@@ -1,0 +1,667 @@
+// @ts-nocheck — Legacy browser script or shared CommonJS module.
+(() => {
+  'use strict';
+
+  const api = window.platform;
+  const element = id => document.getElementById(id);
+  const tr = (value, values = {}, language) => typeof value === 'function' ? window.settingsTranslate?.(value, values, language) ?? '' : String(value ?? '');
+  const note = (text, options = {}) => ({type:'note', text, style:'settings-intro', ...options});
+  const dynamicNote = (format, options = {}) => note('', {...options, format});
+  const uiNote = (text, options = {}) => {
+    const item=note(text, {...options, localized:true});
+    let current=text;
+    Object.defineProperty(item,'text',{enumerable:true,configurable:true,get:()=>current,set:value=>{current=value;item.localized=false;}});
+    return item;
+  };
+  const setUiNote = (item, text) => {item.text=text;item.localized=true;item.format=undefined;};
+  const setDynamicNote = (item, format) => {item.format=format;item.localized=false;};
+  const heading = (title, help) => ({type:'heading', title, help});
+  const group = (kind, blocks, options = {}) => ({type:'group', kind, blocks, ...options});
+  const button = (label, run, options = {}) => ({type:'action', label, run, ...options});
+  const values = fields => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
+  const options = rows => Object.fromEntries(rows.map(row => [row.id, row.name]));
+  const empty = () => ({epoch:0, formEpoch:0, content:[], tabs:[], busy:false});
+  const pages = {platform:empty(), role:empty()};
+  let navigate, status, runtime, launch;
+  let platform, role, mode = '', section = 'desktop', linksPane = 'services';
+  let connectionEdit, candidateId = '', proof, sharedPage = 0;
+  let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
+  let current = null, baseline = '', busy = false;
+
+  async function call(command, input) {
+    const result = await api.settings(command, input);
+    if (result?.error) throw Error(result.error);
+    return result;
+  }
+  const ask = async message => (await call('confirm', {message})).approved;
+  const has = (block, scope = 'role') => ui.items.some(item => item.kind === 'settings' && item.scope === scope && item.block === block);
+  const dirty = () => !!current && JSON.stringify(current.read()) !== baseline;
+  function publish() {
+    if (mode) window.renderPlatformSettings(mode, {...pages[mode], busy});
+  }
+  function reset() {
+    current = null;
+    baseline = '';
+  }
+  async function run(operation) {
+    if (busy) return;
+    busy = true;
+    publish();
+    try {
+      return await operation();
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      busy = false;
+      publish();
+    }
+  }
+  async function save() {
+    if (!current) return true;
+    try {
+      await current.save(current.read());
+      status(tr((($) => $['settings-settings-saved-locally'])));
+      return true;
+    } catch (error) {
+      status(error.message, true);
+      return false;
+    }
+  }
+  async function leave() {
+    if (!dirty()) return true;
+    const {choice} = await call('unsaved');
+    return choice === 1 || choice === 0 && await save();
+  }
+
+  function field(id, spec, initial, extra = {}) {
+    const input = spec.type === 'display' ? 'select' : spec.type || 'text';
+    const choices = spec.type === 'display'
+      ? {auto:'跟随当前位置', ...Object.fromEntries((platform?.displays || []).map(display=>[display.id,display.label]))}
+      : spec.options || {};
+    const parse = value => input === 'number' ? Number(value) : value;
+    let draft = input === 'boolean' ? initial === true : parse(initial ?? '');
+    let control, renderedRevision;
+    const field = {
+      type:'field', id, label:spec.label || id, input, revision:0,
+      get value() {
+        if (control && renderedRevision === field.revision) return input === 'boolean' ? control.checked : parse(control.value);
+        return draft;
+      },
+      set value(value) { draft = value; },
+      attach(next) { control = next; renderedRevision = field.revision; },
+      options:input === 'select' && initial !== undefined && !Object.hasOwn(choices, initial) ? {...choices, [initial]:String(initial)} : choices,
+      unavailableOption:input === 'select' && initial !== undefined && !Object.hasOwn(choices, initial) ? String(initial) : undefined,
+      localizedOptions:mode==='role'&&['outfit','pose','headwear','waist'].includes(id)?Object.fromEntries(Object.entries(role?.presentation?.localized||{}).map(([language,value])=>[language,value.labels?.[({outfit:'outfits',pose:'poses',headwear:'headwear',waist:'waist'})[id]]||{}])):undefined,
+      min:spec.min, max:spec.max, step:spec.step, maxLength:input === 'textarea' ? spec.max || 3000 : spec.maxLength,
+      change(next) {
+        draft = parse(next);
+        extra.onChange?.(draft);
+      },
+    };
+    return Object.assign(field, extra);
+  }
+  function setField(field, value) {
+    field.value = value;
+    field.revision++;
+  }
+  function mapped(specs, source, prefix = '') {
+    return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, field(prefix+key, spec, source[key])]));
+  }
+  function editor(content, controls, read, persist) {
+    formRevision = ui.revision;
+    current = {read, save:persist};
+    baseline = JSON.stringify(read());
+    Object.assign(pages[mode], {content, controls, formEpoch:++formEpoch, save:() => run(save)});
+  }
+  function common(scope) {
+    return Object.keys(platform.schema).filter(key => has(platform.schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
+  }
+  function platformTabs() {
+    return [['desktop',(($) => $['settings-desktop-defaults'])],['sound',(($) => $['settings-sound-defaults'])],['links',(($) => $['settings-connections'])],['connections',(($) => $['settings-bot-connections'])]]
+      .filter(([id]) => ['links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
+  }
+  function roleTabs() {
+    return [['desktop',(($) => $['settings-desktop-and-sound'])],['behavior',(($) => $['settings-companionship-and-routine'])],['character',(($) => $['settings-relationship-and-appearance'])],['series',(($) => $['settings-series-identity'])],['assets',(($) => $['settings-personal-assets'])],['models',(($) => $['settings-qq-companion'])],...(has('proactive')?[['proactive',(($) => $['settings-proactive-care'])]]:[]),['content',(($) => $['settings-content-and-information'])]]
+      .filter(([id]) => id !== 'desktop' || common('role').length > 0);
+  }
+  function tabs(entries) {
+    return entries.map(([id, title]) => ({id, title, selected:id === section, activate:() => run(async () => {
+      if (!await leave()) return;
+      reset();
+      ui = await call('ui');
+      section = id;
+      render();
+    })}));
+  }
+  function start(modeName, requested) {
+    mode = modeName;
+    const choices = mode === 'platform' ? platformTabs() : roleTabs();
+    section = requested || choices[0][0];
+    if (!choices.some(([id]) => id === section)) {
+      status(tr((($) => $['settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it'])), true);
+      section = choices[0][0];
+    }
+    render();
+  }
+  function render() {
+    reset();
+    const choices = mode === 'platform' ? platformTabs() : roleTabs();
+    if (!choices.some(([id]) => id === section)) section = choices[0][0];
+    pages[mode] = {...empty(), epoch:++epoch, tabs:tabs(choices)};
+    if (mode === 'platform') renderPlatform();
+    else renderRole();
+    publish();
+  }
+
+  function renderPlatform() {
+    if (section === 'connections' || section === 'links' && linksPane === 'services') {
+      connections();
+      return;
+    }
+    if (section === 'links') {
+      if (linksPane === 'extensions') extensions();
+      else purposes();
+      return;
+    }
+    const fields = mapped(Object.fromEntries(Object.entries(platform.schema)
+      .filter(([key, spec]) => common('platform').includes(key) && (section === 'sound') === (spec.group === 'sound'))), platform.defaults);
+    editor([], [
+      heading(section === 'sound' ? (($) => $['settings-sound-defaults']) : (($) => $['settings-desktop-defaults']),(($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'])),
+      group('grid', Object.values(fields)),
+    ], () => values(fields), async patch => {
+      platform = await call('defaults', {revision:platform.revision, uiRevision:formRevision, patch});
+      render();
+    });
+  }
+  function linksHeader() {
+    if (section !== 'links') return [];
+    return [heading((($) => $['settings-connections']),(($) => $['settings-configure-model-apis-here-for-all-characters-to-share'])), group('actions',
+      [['services',(($) => $['settings-api-service'])],['purposes',(($) => $['settings-model-purposes'])],['extensions',(($) => $['settings-model-and-memory-enhancements'])]].map(([id, title]) =>
+        button(title, () => run(async () => {
+          if (!await leave()) return;
+          linksPane = id;
+          connectionEdit = null;
+          render();
+        }), {primary:linksPane === id})))];
+  }
+  function connections() {
+    const isApi = section === 'links';
+    const cards = platform.connections.filter(connection => isApi ? connection.type !== 'qq' : connection.type === 'qq').map(connection =>
+      group('card', [
+        note(connection.type.toUpperCase()+' · '+connection.baseUrl),
+        dynamicNote(t=>[t(connection.hasKey?(($) => $['settings-credentials-configured']):(($) => $['settings-no-access-credentials-configured'])),connection.sessionOnly?t((($) => $['settings-this-session-only'])):'',connection.references.length?t((($) => $['settings-used-by']),{names:connection.references.map(ref=>ref.name).join('、')}):t((($) => $['settings-not-used-yet']))].filter(Boolean).join(' · ')),
+        group('actions', [
+          button((($) => $['settings-edit']), () => run(async () => {if (await leave()) {connectionEdit = connection; render();}})),
+          button((($) => $['settings-delete']), () => run(async () => {
+            if (!await leave()) return;
+            if (connection.references.length) throw Error(tr((($) => $['settings-this-connection-is-still-used-by']),{names:connection.references.map(ref=>ref.name).join('、')}));
+            if (!await ask(tr((($) => $['settings-delete-the-connection']),{name:connection.name}))) return;
+            platform = await call('connection-delete', {id:connection.id, revision:platform.revision});
+            connectionEdit = null;
+            render();
+          }), {compact:true}),
+        ]),
+      ], {id:'connection-'+connection.id, title:connection.name}));
+    const source = connectionEdit || {name:'', type:isApi?'chat':'qq', baseUrl:'', self:'', eventPort:3001};
+    const specs = {
+      name:{label:(($) => $['settings-connection-name'])}, type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{chat:'Chat Completions',jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
+      baseUrl:{label:(($) => $['settings-api-base-url'])}, key:{label:isApi?(($) => $['settings-api-key-label']):(($) => $['settings-bridge-access-token-label']),type:'password'}, clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'},
+    };
+    if (!isApi) Object.assign(specs, {
+      eventSecret:{label:(($) => $['settings-qq-event-signing-key']),type:'password'}, clearEventSecret:{label:(($) => $['settings-clear-event-signing-key']),type:'boolean'},
+      self:{label:(($) => $['settings-qq-companion-account-confirm-after-testing'])}, eventPort:{label:(($) => $['settings-qq-local-event-port']),type:'number',min:1024,max:65535},
+    });
+    const fields = mapped(specs, source);
+    editor([...linksHeader(), group('connections', cards)], [
+      heading(source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),(($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones'])),
+      group('grid', Object.values(fields)),
+      button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true}),
+    ], () => ({id:source.id, ...values(fields)}), async connection => {
+      platform = await call('connection-save', {revision:platform.revision, connection});
+      connectionEdit = null;
+      render();
+    });
+  }
+
+  function extensions() {
+    const saved = platform.extensions.data;
+    const services = {'':(($) => $['settings-not-selected']), ...options(platform.connections.filter(connection => connection.type === 'chat'))};
+    const definitions = {
+      chat:{title:(($) => $['settings-chat-response']),help:(($) => $['settings-automatically-fail-over-between-the-primary-model-and-one-backup-both-attempts-may-incur-charges-streaming-first-shows-a-draft-actions-and-final-records-wait-for-final-validation']), fields:{
+        streaming:[(($) => $['settings-stream-dialogue-model-must-support-strict-json-streaming']),'boolean'], failover:[(($) => $['settings-enable-automatic-failover']),'boolean'],
+        allowUncertain:[(($) => $['settings-allow-failover-when-the-result-is-uncertain-such-as-after-a-timeout-may-incur-duplicate-charges']),'boolean'], fallbackConnectionId:[(($) => $['settings-backup-api-service']),'select',services],
+        fallbackModel:[(($) => $['settings-backup-model-name'])], fallbackMaxOutputTokens:[(($) => $['settings-backup-maximum-output-tokens']),'number'], fallbackVision:[(($) => $['settings-i-have-verified-image-support-for-this-service-and-model']),'boolean'],
+        fallbackStreaming:[(($) => $['settings-backup-model-supports-strict-json-streaming-otherwise-use-a-complete-response']),'boolean'],
+      }},
+      embedding:{title:(($) => $['settings-vector-memory']),help:(($) => $['settings-when-enabled-memory-text-and-queries-are-sent-to-the-selected-service-encoding-charges-may-apply-the-local-service-needs-to-be-running-first']), fields:{
+        enabled:[(($) => $['settings-enable-vector-recall']),'boolean'], connectionId:[(($) => $['settings-vector-api-service']),'select',services], protocol:[(($) => $['settings-service-protocol']),'select',{compatible:(($) => $['settings-embeddings-compatible']),ollama:'Ollama'}],
+        model:[(($) => $['settings-model-name'])], revision:[(($) => $['settings-model-weights-version-or-commit-digest'])], dimensions:[(($) => $['settings-vector-dimensions']),'number'],
+      }},
+      backend:{title:(($) => $['settings-external-memory-backend']),help:(($) => $['settings-qdrant-stores-memory-vectors-and-copies-the-local-application-controls-access-and-validates-them-it-falls-back-locally-when-offline']), fields:{
+        enabled:[(($) => $['settings-enable-qdrant-sync-and-search']),'boolean'], connectionId:[(($) => $['settings-qdrant-service']),'select',services], collection:[(($) => $['settings-dedicated-collection-name-starts-with-pet'])],
+      }},
+    };
+    const controls=[], fields={};
+    for (const [key, definition] of Object.entries(definitions)) {
+      const specs = Object.fromEntries(Object.entries(definition.fields).map(([name,[label,type,choices]])=>[name,{label,type,options:choices,min:1}]));
+      fields[key] = mapped(specs, saved[key], 'ext-'+key+'-');
+      controls.push(heading(definition.title,definition.help), group('grid',Object.values(fields[key])));
+    }
+    controls.push(heading((($) => $['settings-shared-memory-backup-and-authorization-title']),(($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here'])));
+    controls.push(group('actions', [['shared-export',(($) => $['settings-export-shared-memory-and-deletion-ledger'])], ['shared-import',(($) => $['settings-restore-shared-memory-backup'])]].map(([command,title]) =>
+      button(title, () => run(async () => {
+        if (!await leave()) return;
+        const result = await call(command);
+        if (!result.cancelled && command === 'shared-import') {platform=result; render();}
+        status(result.cancelled?tr((($) => $['settings-canceled'])):tr((($) => $['settings-shared-memory-operation-completed'])));
+      })))));
+    const shared = platform.sharedMemory;
+    if (shared) {
+      const pagesCount = Math.max(1,Math.ceil(shared.records.length/100));
+      sharedPage = Math.min(sharedPage, pagesCount-1);
+      controls.push(dynamicNote(t=>t((($) => $['settings-shared-records-external-items-await-synchronization-or-deletion']),{count:shared.records.length,pending:shared.pending})));
+      if (pagesCount>1) controls.push(group('actions',[
+        dynamicNote(t=>t((($) => $['settings-page']),{page:sharedPage+1,pages:pagesCount})),
+        ...[[(($) => $['settings-previous-page']),-1],[(($) => $['settings-next-page']),1]].map(([label,delta])=>button(label,()=>{sharedPage+=delta;render();},{disabled:sharedPage+delta<0||sharedPage+delta>=pagesCount})),
+      ]));
+      for (const row of shared.records.slice(sharedPage*100,(sharedPage+1)*100)) {
+        const scope=field('scope-'+row.key,{label:(($) => $['settings-sharing-scope']),type:'select',options:{profile:(($) => $['settings-all-characters-in-the-current-data-directory']),roles:(($) => $['settings-specified-characters-leave-blank-to-revoke-all-access'])}},row.scope.kind);
+        const roles=field('roles-'+row.key,{label:(($) => $['settings-stable-character-ids-separated-by-commas'])},row.scope.roleIds?.join(',')||'');
+        controls.push(group('fieldset',[note(row.text),scope,roles,button((($) => $['settings-apply-this-permission']),()=>run(async()=>{
+          if (!await leave() || !await ask(tr((($) => $['settings-update-read-permission-for-this-shared-memory-data-already-sent-to-a-model-cannot-be-withdrawn'])))) return;
+          platform=await call('shared-scope',{key:row.key,scope:{kind:scope.value,...(scope.value==='roles'?{roleIds:roles.value.split(',').map(s=>s.trim()).filter(Boolean)}:{})},seq:shared.seq});
+          render();
+        }))],{id:'shared-'+row.key,title:row.ownerRoleId}));
+      }
+    }
+    const read = () => ({version:1,...Object.fromEntries(Object.entries(fields).map(([key,group])=>[key,Object.fromEntries(Object.entries(group).map(([name,input])=>[name,name.endsWith('ConnectionId')||name==='connectionId'?input.value||null:input.value]))]))});
+    editor(linksHeader(),controls,read,async data => {platform=await call('extensions-save',{revision:platform.extensions.revision,uiRevision:formRevision,data});render();});
+  }
+
+  function purposes() {
+    const apiSettings = platform.api;
+    const candidate = apiSettings.candidates.find(item => item.id === candidateId);
+    const content = linksHeader();
+    if (!apiSettings.configured && apiSettings.candidates.length) {
+      content.push(heading((($) => $['settings-select-previous-configuration']),(($) => $['settings-choose-one-previous-character-configuration-as-the-initial-global-configuration-then-review-its-purposes-and-save'])));
+      const picker = field('api-migration',{label:(($) => $['settings-initial-global-configuration']),type:'select',options:{'':(($) => $['settings-select-an-option']),new:(($) => $['settings-use-a-new-configuration']), ...Object.fromEntries(apiSettings.candidates.map(item=>[item.id,item.sources.map(source=>source.name).join('、')]))}},candidateId,{
+        onChange(value) {void run(async ()=> {
+          if (!await leave()) {setField(picker,candidateId); return;}
+          candidateId=value;render();
+        });},
+      });
+      content.push(picker);
+    }
+    const services=[...platform.connections,...(candidate?.services||[])], base=candidate?.models||apiSettings.models;
+    const models={}, controls=[];
+    for (const [purpose,title] of Object.entries({chat: (($) => $['settings-text-chat']),presentation: (($) => $['settings-character-presentation']),memory: (($) => $['settings-memory-summary']),image: (($) => $['settings-image-generation'])})) {
+      const saved=base[purpose];
+      const types=purpose==='presentation'?['chat','jev']:purpose==='image'?['image']:['chat'];
+      const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true});
+      const resultFields=group('plain',[]);
+      let serviceVersion=0;
+      const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},saved.connectionId||'',{
+        onChange(){serviceVersion++;resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-service-changed-search-for-models-again']));publish();},
+      });
+      const enabled=field(purpose+'-enabled',{label:(($) => $['settings-enable-this-purpose']),type:'boolean'},saved.enabled);
+      const model=field(purpose+'-model',{label:(($) => $['settings-model-name'])},saved.model);
+      const maxOutputTokens=field(purpose+'-tokens',{label:(($) => $['settings-maximum-output-tokens']),type:'number',min:1},saved.maxOutputTokens);
+      const timeoutMs=field(purpose+'-timeout',{label:(($) => $['settings-timeout-milliseconds']),type:'number',min:1000,max:600000},saved.timeoutMs);
+      const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
+      const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding']),...(saved.visionVerified?{supported:(($) => $['settings-verified-allow-image-understanding'])}:{})}},saved.vision):null;
+      const block=purpose==='chat'?'chat':purpose==='presentation'?'presentationModel':purpose==='memory'?'memory':null;
+      const blocks=[...(block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']))]:[]),connection,enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?[vision]:[])];
+      models[purpose] = ()=>({...saved,...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),connectionId:connection.value||null});
+      if (purpose!=='image') {
+        const commands=[['models-list',(($) => $['settings-find-available-models'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
+        blocks.push(group('actions',commands.map(([command,label]) => button(label,()=>run(async()=>{
+          const connectionId=connection.value,request=current,version=serviceVersion;
+          if (command==='models-list'&&!connectionId) {setUiNote(feedback,(($) => $['settings-please-select-an-api-service-first']));throw Error(tr(feedback.text));}
+          if (command!=='models-list'&&(dirty()||!platform.api.configured)) {setUiNote(feedback,(($) => $['settings-save-the-global-purpose-configuration-before-testing-the-api']));throw Error(tr(feedback.text));}
+          if (command!=='models-list'&&!await ask(tr((($) => $['settings-the-test-sends-sample-data-and-uses-the-configured-output-limit-charges-may-apply-continue'])))) return;
+          setUiNote(feedback,command==='models-list'?(($) => $['settings-retrieving-models']):(($) => $['settings-testing-api']));
+          publish();
+          let result;
+          try {result=await call(command,{purpose,confirmed:true,uiRevision:formRevision,...(command==='models-list'?{connectionId}:{})});}
+          catch(error) {feedback.text=error.message;throw error;}
+          if(request!==current||version!==serviceVersion||connectionId!==connection.value)return;
+          if(command==='models-list'){
+            const items=Array.isArray(result.models)?result.models:result.models?.models||[];
+            const models=Object.fromEntries(items.map(item=>{const id=typeof item==='string'?item:item.id;return [id,id];}));
+            resultFields.blocks=items.length?[field(purpose+'-model-picker',{label:(($) => $['settings-available-models']),type:'select',options:{'':(($) => $['settings-select-a-model-then-save']),...models}},'',{
+              className:'model-picker',formatLabel:t=>t((($) => $['settings-available-models-for']),{purpose:t(title)}),onChange(value){if(value){setField(model,value);publish();}},
+            })]:[];
+            setUiNote(feedback,items.length?(($) => $['settings-model-list-loaded-select-a-model-and-save-to-apply']):(($) => $['settings-the-service-returned-no-models-check-service-permissions-or-enter-the-model-name-manually']));
+            status(tr(feedback.text));
+          } else if(command==='vision-test'){
+            platform=result.platform;render();status(tr((($) => $['settings-image-understanding-verified-all-characters-share-this-model-s-verification-result'])));
+          } else {
+            setUiNote(feedback,(($) => $['settings-api-test-passed-nothing-was-written-to-character-chat-or-memory']));status(tr(feedback.text));
+          }
+        })))),feedback,resultFields);
+      }
+      controls.push(group('fieldset',blocks,{id:'purpose-'+purpose,title,localizeTitle:true}));
+    }
+    editor(content,controls,()=>Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()])),async models => {
+      platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
+      candidateId='';render();
+    });
+  }
+
+  function updateRoleIdentity(language) {
+    const running = runtime(role.characterId);
+    const state=running?.characterId===role.characterId&&running?.phase==='running'?(($) => $['settings-running']):(($) => $['settings-not-running']);
+    element('role-identity').textContent = tr((($) => $['settings-resource-version']),{version:role.version,state:tr(state,undefined,language)},language);
+  }
+  function roleDisplayName(language=window.desketI18n?.language) {
+    return role.presentation?.localized?.[language]?.name || role.name;
+  }
+  function updateRoleName(language) {
+    const name=roleDisplayName(language);
+    const translate=window.desketI18n?.getFixedT(language||window.desketI18n.language);
+    element('role-name').textContent=name;
+    element('role-setting-note').textContent=translate?.(($) => $['core-platform-role-note'],{name})||'角色设置仅作用于 '+name+'。集合共享世界书的修改对同集合角色生效。';
+    const running=runtime(role.characterId),active=running?.characterId===role.characterId&&running?.version===role.version&&running?.phase==='running';
+    element('role-launch').textContent=translate?.(active?(($) => $['core-platform-show-role']):(($) => $['core-common-launch']))||(active?'显示角色':'启动角色');
+  }
+  function renderRole() {
+    updateRoleIdentity();
+    updateRoleName();
+    const launchButton=element('role-launch');
+    launchButton.hidden=!ui.items.some(item=>item.kind==='action'&&item.command==='launch');
+    launchButton.onclick=()=>run(async()=>{if(await leave())await launch(role.characterId,role.version,ui);});
+    if(role.groups.length){
+      const grouping=field('role-group',{label:(($) => $['settings-character-s-work-group']),type:'select',options:options(role.groups)},role.groupId);
+      pages.role.grouping=[grouping,button((($) => $['settings-save-group']),()=>run(async()=>{
+        if(!await leave())return;
+        await call('role-group',{characterId:role.characterId,version:role.version,groupId:grouping.value,revision:role.platformRevision});
+        await reloadRole();render();status(tr((($) => $['settings-character-assigned-to-the-selected-work-group'])));
+      }),{compact:true})];
+    }
+    if(section==='assets'){
+      pages.role.assets={characterId:role.characterId,version:role.version,name:role.name};
+      return;
+    }
+    if(section==='series')return;
+    const missing={
+      desktop:[['desktop',(($) => $['settings-desktop-companion'])],['voice',(($) => $['settings-local-interaction'])],['sound',(($) => $['settings-scenes-and-music'])]],
+      behavior:[['routine',(($) => $['settings-activity-and-routine'])],['care',(($) => $['settings-care-and-relationships'])]],
+      character:[['appearance',(($) => $['settings-character-presentation'])],['relationship',(($) => $['settings-relationship-preference-editor'])]],
+      content:[['scene',(($) => $['settings-scenes-and-music'])],['worldbook',(($) => $['settings-worldbook'])]],
+    }[section]||[];
+    const notes=missing.filter(([block])=>!has(block)).map(([,label])=>dynamicNote(t=>t((($) => $['settings-is-disabled-and-its-settings-are-hidden-existing-preferences-are-retained-enable-the-plugin-to-use-them']),{label:t(label)})));
+    const builders={desktop:desktopSettings,behavior:behaviorSettings,character:characterSettings,models:qqSettings,proactive:proactiveSettings,content:contentSettings};
+    formRevision=ui.revision;
+    const model=builders[section]();
+    editor(notes,model.controls,model.read,async patch=>{
+      if(patch.collectionPatch){
+        const collection=await call('collection-book-save',{characterId:role.characterId,version:role.version,uiRevision:formRevision,...patch.collectionPatch});
+        role.collectionWorldbook=collection;
+        model.committed?.(collection);
+        delete patch.collectionPatch;
+      }
+      role=await call('role-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,section,patch});
+      if(section==='content'&&patch.book&&JSON.stringify(patch.book)!==JSON.stringify(role.worldbook.book)){
+        role.worldbook=await call('worldbook-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+      }
+      render();
+    });
+  }
+  const roleIdentity=()=>({characterId:role.characterId,version:role.version});
+  async function reloadRole(){role=await call('role',roleIdentity());}
+
+  function desktopSettings(){
+    const fields=[], controls=[];
+    for(const [key,spec] of Object.entries(role.schema.common)){
+      if(!common('role').includes(key))continue;
+      const unsupported=!role.capabilities.voice&&['voiceSound','voiceVolume'].includes(key);
+      const input=field(key,spec,role.effective[key],{help:unsupported?(($) => $['settings-this-character-has-no-short-voice-assets']):undefined});
+      const override=field('override-'+key,{label:(($) => $['settings-override']),type:'boolean'},role.sources[key]==='role',{
+        onChange(value){input.disabled=!value||unsupported;publish();},
+      });
+      input.disabled=!override.value||unsupported;
+      const value=platform.defaults[key],label=typeof value==='boolean'?(value?'开启':'关闭'):spec.options?.[value]||value;
+      controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
+      fields.push([key,override,input]);
+    }
+    return {controls:[
+      heading((($) => $['settings-desktop-and-sound']),(($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults'])),
+      group('grid',controls),
+      button((($) => $['settings-follow-platform-defaults-for-all']),()=>{for(const [,override,input] of fields){setField(override,false);input.disabled=true;}publish();},{compact:true}),
+    ],read:()=>Object.fromEntries(fields.filter(([,override])=>override.value).map(([key,,input])=>[key,input.value]))};
+  }
+
+  function behaviorSettings(){
+    const specs=Object.fromEntries(Object.entries(role.schema.behavior).filter(([key])=>key==='careMode'?has('care'):has('routine')));
+    const fields=mapped(specs,role.meta.behavior);
+    const output=uiNote(has('care')?(($) => $['settings-launch-the-character-to-view-values-and-action-cooldowns']):(($) => $['settings-care-is-disabled-its-values-and-effects-are-paused-existing-preferences-are-preserved']),{id:'care-status'});
+    return {controls:[
+      heading((($) => $['settings-companionship-and-routine']),(($) => $['settings-each-character-saves-these-settings-separately-the-activity-and-routine-plugin-controls-free-movement-automatic-sleep-and-local-proactive-speech-the-care-and-relationships-plugin-controls-care-intensity'])),
+      group('grid',Object.values(fields)),output,
+      button((($) => $['settings-view-care-status-no-model-call']),()=>run(async()=>{
+        const value=await call('care-preview',roleIdentity());
+        setDynamicNote(output,t=>{const cooldowns=Object.entries(value.cooldowns||{}).filter(([,ms])=>ms>0).map(([key,ms])=>t((($) => $['settings-sec']),{name:key,seconds:Math.ceil(ms/1000)})).join('、')||t((($) => $['settings-all-available']));return value.reason||t((($) => $['settings-satiety-energy-cleanliness-action-cooldowns']),{state:t(value.enabled?(($) => $['settings-care-active']):(($) => $['settings-care-paused'])),hunger:Math.round(value.hunger),energy:Math.round(value.energy),cleanliness:Math.round(value.cleanliness),cooldowns});});
+      })),
+    ],read:()=>values(fields)};
+  }
+
+  function characterSettings(){
+    const controls=[heading((($) => $['settings-relationship-settings']),(($) => $['settings-personal-preferences-are-stored-with-this-character-the-character-s-core-settings-remain-in-effect'])),dynamicNote(t=>t((($) => $['settings-default-relationship-from-the-character-package']),{text:role.relationshipDefault||t((($) => $['settings-use-the-confirmed-character-pack-information']))}))];
+    const canEditRelationship=has('relationship'),canEditAppearance=has('appearance');
+    const character=canEditRelationship?mapped(Object.fromEntries([['address',(($) => $['settings-name-to-use'])],['relationship',(($) => $['settings-relationship'])],['catchphrase',(($) => $['settings-speech-and-address-habits'])],['notes',(($) => $['settings-additional-preferences'])]].map(([key,label])=>[key,{label,maxLength:600}])),role.meta.character):{};
+    if(canEditRelationship) controls.push(group('grid',Object.values(character)));
+    else controls.push(dynamicNote(t=>t((($) => $['settings-saved-relationship-form-of-address']),{relationship:role.meta.character.relationship||t((($) => $['settings-not-provided'])),address:role.meta.character.address||t((($) => $['settings-not-provided']))})));
+    const persona=mapped({persona:{label:(($) => $['settings-speech-style']),type:'textarea',max:3000},notes:{label:(($) => $['settings-relationship-notes']),type:'textarea',max:1200}},role.meta.persona,'persona-');
+    controls.push(...Object.values(persona));
+    const appearance={};
+    if(canEditAppearance){
+      for(const [key,spec] of Object.entries(role.schema.appearance)){
+        const disabled=key==='adultMode'&&!role.capabilities.adult;
+        appearance[key]=field(key,spec,role.meta.appearance[key]??role.effective[key],{disabled,help:disabled?(($) => $['settings-the-current-pack-has-no-private-adult-assets']):undefined});
+      }
+      controls.push(heading((($) => $['settings-appearance-and-presentation']),(($) => $['settings-set-launch-preferences-here-use-the-character-s-shortcut-menu-for-everyday-outfit-and-pose-changes'])),group('grid',Object.values(appearance)));
+    }
+    let story=()=>role.meta.story;
+    if(role.capabilities.bunji){
+      const groups=field('story-groups',{label:(($) => $['settings-confirmed-story-message-groups-one-per-line']),type:'textarea',max:2400},(role.meta.story.unlockedGroups||[]).join('\n'));
+      const drunk=field('story-drunk',{label:(($) => $['settings-currently-intoxicated']),type:'boolean'},role.meta.story.drunk===true);
+      controls.push(groups,drunk);
+      story=()=>({...role.meta.story,unlockedGroups:groups.value.split(/[\n,，]+/).map(item=>item.trim()).filter(Boolean),drunk:drunk.value});
+    }
+    return {controls,read:()=>({...(canEditRelationship?{character:values(character)}:{}),persona:values(persona),...(canEditAppearance?{appearance:values(appearance)}:{}),story:story()})};
+  }
+
+  function proactiveSettings(){
+    const fields=mapped(role.proactiveSchema,role.meta.proactive,'proactive-');
+    const output=uiNote((($) => $['settings-launch-the-character-to-view-the-schedule-pause-reason-and-delivery-status']),{id:'proactive-status'});
+    async function inspect(generate){
+      if(dirty())throw Error(tr((($) => $['settings-save-proactive-care-settings-first'])));
+      if(generate&&!await ask(tr((($) => $['settings-call-the-chat-model-once-using-the-saved-proactive-care-output-limit-charges-may-apply-this-is-only-a-preview-and-will-not-send-a-message-continue']))))return;
+      const value=await call('proactive-preview',{...roleIdentity(),uiRevision:formRevision,...(generate?{generate:true,confirmed:true}:{})});
+      setDynamicNote(output,t=>generate?t((($) => $['settings-preview']),{text:value.text}):t((($) => $['settings-scheduled-attempts-today-3-consecutive-unanswered']),{condition:value.reason||t((($) => $['settings-conditions-met-waiting-for-the-scheduled-time'])),time:value.next?new Date(value.next).toLocaleString(window.desketI18n?.language||'zh-CN'):t((($) => $['settings-not-scheduled'])),attempts:value.attempts||0,unanswered:value.unanswered||0,result:value.lastResult||t((($) => $['settings-not-yet-run']))}));
+    }
+    return {controls:[
+      heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
+      group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
+      button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
+      button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
+    ],read:()=>({proactive:values(fields)})};
+  }
+
+  function qqSettings(){
+    const saved=role.meta.models.qq;
+    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId||'');
+    const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled);
+    const player=field('qq-player',{label:(($) => $['settings-linked-player-qq'])},role.meta.qq.player);
+    const actions=[['qq-test',(($) => $['settings-test-logged-in-qq-account'])],['qq-bind',(($) => $['settings-confirm-binding-these-accounts'])]].map(([command,label])=>button(label,()=>run(async()=>{
+      if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
+      if(command==='qq-bind'&&(!proof||!await ask(tr((($) => $['settings-confirm-binding-companion-account-to-player-once-bound-private-messages-can-be-received-and-answered-using-the-model']),{self:proof.self,player:role.meta.qq.player}))))return;
+      const result=await call(command,{...roleIdentity(),self:proof?.self,confirmed:true});
+      if(command==='qq-test'){
+        proof=result;status(tr((($) => $['settings-read-the-signed-in-account-check-it-and-confirm-the-binding']),{self:result.self}));
+      }else{
+        await reloadRole();render();status(tr((($) => $['settings-qq-linked'])));
+      }
+    })));
+    return {controls:[
+      heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis'])),
+      button((($) => $['settings-open-global-api-connections']),()=>navigate('settings',{section:'links'}),{compact:true}), group('grid',[connection,enabled]),
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),group('grid',[player]),group('actions',actions),
+    ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value}})};
+  }
+
+  function contentSettings(){
+    const identity=()=>({...roleIdentity(),uiRevision:formRevision});
+    const controls=[];
+    const automatic=has('memory')?field('automaticMemory',{label:(($) => $['settings-automatically-organize-chat-memories-requires-the-memory-model']),type:'boolean'},role.meta.automaticMemory):null;
+    if(automatic)controls.push(automatic);
+    const scenes={};
+    let music;
+    if(has('scene')){
+      const images={'':(($) => $['settings-default-character-scene'])},tracks={'':(($) => $['settings-no-background-music'])};
+      for(const asset of role.assets){
+        if(asset.builtin&&asset.sourceFile)images[asset.id+'|']=asset.name;
+        for(const file of asset.files||[])(file.kind==='music'?tracks:images)[asset.id+'|'+file.path]=asset.name+' / '+file.path;
+      }
+      for(const [key,label] of Object.entries({work: (($) => $['settings-construction-site-scene']),break: (($) => $['settings-rest-area-scene']),home: (($) => $['settings-home-scene']),festival: (($) => $['settings-festival-scene']),bath: (($) => $['settings-bath-scene'])})){
+        scenes[key]=field('scene-binding-'+key,{label,type:'select',options:images},role.meta.content?.scenes?.[key]||'');
+      }
+      music=field('music-binding',{label:(($) => $['settings-scene-background-music']),type:'select',options:tracks},role.meta.content?.music||'');
+      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes'])),...Object.values(scenes),music);
+    }
+    let bookReader,collection;
+    if(has('worldbook')){
+      const book=structuredClone(role.worldbook.book);
+      const enabled=field('worldbook-enabled',{label:(($) => $['settings-enable-worldbook']),type:'boolean'},book.enabled);
+      const budget=field('worldbook-budget',{label:(($) => $['settings-worldbook-limit-per-turn-characters']),type:'number',min:200,max:6000},book.budget);
+      const entries=group('plain',[],{id:'personal-worldbook-entries'});
+      const rows=[];
+      function append(row){
+        const inputs=mapped({
+          title:{label:(($) => $['settings-entry-title'])},content:{label:(($) => $['settings-text']),type:'textarea',max:6000},keywords:{label:(($) => $['settings-keywords-one-per-line']),type:'textarea',max:2700},
+          enabled:{label:(($) => $['settings-enable-entry']),type:'boolean'},always:{label:(($) => $['settings-always-active']),type:'boolean'},priority:{label:(($) => $['settings-priority']),type:'number',min:-100,max:100},
+        },{...row,keywords:row.keywords.join('\n')},'wb-'+row.id+'-');
+        const block=group('fieldset',[...Object.values(inputs),button((($) => $['settings-delete-entry']),()=>{
+          entries.blocks=entries.blocks.filter(item=>item!==block);
+          const index=rows.findIndex(item=>item.row.id===row.id);
+          if(index>=0)rows.splice(index,1);
+          publish();
+        },{compact:true})],{id:'wb-'+row.id});
+        rows.push({row,inputs});entries.blocks.push(block);
+      }
+      book.entries.forEach(append);
+      bookReader=()=>({...book,enabled:enabled.value,budget:budget.value,entries:rows.map(({row,inputs})=>({...row,...values(inputs),keywords:inputs.keywords.value.split(/\n/).map(item=>item.trim()).filter(Boolean)}))});
+      const shared=role.collectionWorldbook?.available===true;
+      const summary=note('',{id:'collection-book-summary',style:'help'});
+      const selection=group('plain',[],{id:'collection-book-selection'});
+      const output=note('',{id:'collection-book-context',pre:true});
+      function resetPreview(){summary.text='';summary.format=undefined;selection.blocks=[];output.text='';output.format=undefined;}
+      if(shared){
+        collection=window.CollectionWorldbookPanel.create({initial:role.collectionWorldbook,field,note,dynamicNote,group,button,call,run,ask,status,identity,refresh:async()=>{await reloadRole();render();},dirty,publish,resetPreview});
+        controls.push(collection.view);
+      }
+      controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving'])),enabled,budget,entries,
+        button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:'新条目',content:'',keywords:[],enabled:true,always:false,priority:0});publish();}),
+        group('actions', [['worldbook-import',(($) => $['settings-import-worldbook'])],['worldbook-export',(($) => $['settings-export-saved-worldbook'])]].map(([command,label])=>button(label,()=>run(async()=>{
+          if(command==='worldbook-export'&&dirty())throw Error(tr((($) => $['settings-save-current-changes-before-exporting'])));
+          const result=await call(command,roleIdentity());
+          if(result.cancelled)return;
+          if(command==='worldbook-export'){status(tr((($) => $['settings-worldbook-exported'])));return;}
+          if(!await ask(tr((($) => $['settings-import-worldbook-entries-saving-will-replace-the-current-worldbook-continue-editing-the-imported-draft']),{count:result.book.entries.length})))return;
+          const draft=current.read();
+          if(Object.hasOwn(draft,'automaticMemory'))role.meta.automaticMemory=draft.automaticMemory;
+          if(draft.content)role.meta.content=draft.content;
+          role.worldbook.book=result.book;render();baseline='imported-worldbook-draft';status(tr((($) => $['settings-imported-as-a-draft-review-and-save-this-section'])));
+        })))));
+      const query=field('worldbook-preview-text',{label:shared?(($) => $['settings-preview-input-uses-saved-collection-entries-and-the-personal-draft']):(($) => $['settings-preview-input-uses-the-personal-worldbook-draft']),type:'textarea',max:12000},'');
+      controls.push(query,button(shared?(($) => $['settings-preview-collection-and-personal-worldbooks']):(($) => $['settings-preview-personal-worldbook']),()=>run(async()=>{
+        const result=await call(shared?'collection-book-preview':'worldbook-preview',{...roleIdentity(),book:bookReader(),text:query.value,spoilers:role.collectionWorldbook?.workspace?.spoilers===true});
+        summary.format=t=>(result.snapshotId?t((($) => $['settings-pinned-snapshot']),{id:result.snapshotId}):'')+t((($) => $['settings-characters']),{used:result.used,budget:result.budget,warnings:(result.warnings||[]).join(' ')});
+        selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:row.title,state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));
+        output.text=result.text||'';output.format=result.text?undefined:t=>t((($) => $['settings-no-worldbook-entries-were-used-this-turn']));status(tr((($) => $['settings-local-request-fragment-generated-preview-again-after-saving-a-new-version'])));
+      }),{id:'collection-book-preview',compact:true}),summary,selection,output);
+    }
+    const entries=[['memory',(($) => $['settings-memories-and-events'])],['bunji',(($) => $['settings-character-archive'])],['workshop',(($) => $['settings-asset-workshop'])],['chat',(($) => $['settings-conversation-journal'])],['logs',(($) => $['settings-request-history'])]];
+    const links=entries.filter(([tab])=>tab!=='bunji'||role.capabilities.archive).map(([tab,label])=>button(label,()=>run(async()=>{
+      if(!await leave())return;
+      if(tab==='bunji')await navigate('archive',roleIdentity());
+      else await call('open-content',{...roleIdentity(),tab});
+    })));
+    for(const item of ui.items.filter(item=>item.kind==='action'&&['library','story'].includes(item.command))){
+      links.push(button(item.label,()=>run(async()=>{if(await leave())await call('ui-action',{id:item.id,...identity()});}),{contributionId:item.id}));
+    }
+    controls.push(heading((($) => $['settings-interaction-data']),(($) => $['settings-open-interaction-data-after-launching-the-character'])),group('actions',links));
+    return {
+      controls,
+      read:()=>({
+        ...(automatic?{automaticMemory:automatic.value}:{}),
+        ...(music?{content:{scenes:values(scenes),music:music.value}}:{}),
+        ...(bookReader?{collectionPatch:collection?.read()||null,book:bookReader()}:{}),
+      }),
+      committed:result=>collection?.commit(result),
+    };
+  }
+
+  async function openPlatform(requested){
+    const contributions=await call('ui');
+    if(!await leave())return false;
+    ui=contributions;
+    platform=await call('platform');
+    start('platform',requested);
+    return true;
+  }
+  async function openRole(characterId,version,requested){
+    const contributions=await call('ui');
+    if(!await leave())return false;
+    ui=contributions;
+    platform=await call('platform');
+    role=await call('role',{characterId,version});
+    proof=null;
+    start('role',requested);
+    return true;
+  }
+  async function reconcile(next,phase='idle'){
+    if(!next||next.revision===ui.revision)return;
+    if(dirty()){
+      status(tr((($) => $['settings-the-plugin-entry-changed-your-current-draft-is-preserved-discard-it-and-reopen-the-settings-the-old-entry-cannot-be-saved'])),true);
+      return;
+    }
+    ui=next;
+    if(!['idle','running'].includes(phase)){
+      reset();
+      for(const [modeName,page] of [['platform','settings'],['role','role']]){
+        if(element('page-'+page).hidden)continue;
+        pages[modeName]={...empty(),epoch:++epoch,content:[uiNote((($) => $['settings-the-character-is-saving-or-the-platform-is-reopening-edit-settings-after-it-finishes']))]};
+        window.renderPlatformSettings(modeName,pages[modeName]);
+      }
+      const launchButton=element('role-launch');
+      if(launchButton)launchButton.hidden=true;
+      return;
+    }
+    if(mode==='platform'&&!element('page-settings').hidden){
+      platform=await call('platform');render();
+    }
+    if(mode==='role'&&!element('page-role').hidden){
+      role=await call('role',roleIdentity()).catch(()=>null);
+      if(role)render();
+      else {reset();return navigate('library');}
+    }
+  }
+
+  window.PlatformSettings={
+    connect(options){
+      ({navigate,status,runtime,launch}=options);
+    },
+    roleSection(){return mode==='role'?section:undefined;},
+    openPlatform,openRole,leave,reconcile,hasUnsavedChanges:dirty,
+    clear(){
+      reset();
+      if(mode){
+        pages[mode]=empty();publish();
+      }
+      mode='';
+    },
+    refreshRuntime(){if(mode==='role'&&role)updateRoleIdentity();},
+  };
+  window.interfaceLanguage?.onChange?.(language=>{if(mode==='role'&&role){updateRoleName(language);updateRoleIdentity(language);}});
+})();

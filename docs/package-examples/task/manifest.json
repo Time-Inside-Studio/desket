@@ -1,0 +1,24 @@
+{
+  "packageType": "function-plugin",
+  "packageId": "example.task",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "离线定时计数",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.2.0",
+  "dependencies": [],
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "permissions": [
+    {"id":"storage.read","purpose":"读取本插件的计数","required":true},
+    {"id":"storage.write","purpose":"保存本插件的计数","required":true},
+    {"id":"ui.contribute","purpose":"提供查询命令","required":true},
+    {"id":"task.run","purpose":"每分钟更新一次本地计数","required":true}
+  ],
+  "contributions": [
+    {"id":"example.task.tick","kind":"task","title":"本地计数","intervalMs":60000},
+    {"id":"example.task.read","kind":"command","title":"查看计数"}
+  ],
+  "data": {"readMin":1,"readMax":1,"write":1}
+}

@@ -1,0 +1,35 @@
+const catalog = {
+  'package-diagnostics-title': 'Import log',
+  'package-diagnostics-help': 'The latest 40 package imports and checks from this session.',
+  'package-diagnostics-region': 'Import records',
+  'package-diagnostics-empty': 'No import records in this session.',
+  'package-diagnostics-refresh': 'Refresh',
+  'package-diagnostics-copy': 'Copy log',
+  'package-diagnostics-duplicate': 'Installed',
+  'package-diagnostics-reused': 'Existing installation reused',
+  'package-diagnostics-command-select-import-files': 'Choose package files',
+  'package-diagnostics-command-select-import-folder': 'Choose resource folder',
+  'package-diagnostics-command-preview': 'Check package file',
+  'package-diagnostics-command-folder': 'Check resource folder',
+  'package-diagnostics-command-delivery-preview': 'Check delivered package',
+  'package-diagnostics-command-install': 'Install package',
+  'package-diagnostics-command-verify': 'Verify installed content',
+  'package-diagnostics-status-succeeded': 'Completed',
+  'package-diagnostics-status-failed': 'Failed',
+  'package-diagnostics-status-cancelled': 'Cancelled',
+  'package-diagnostics-check-installed-metadata': 'Installed package metadata',
+  'package-diagnostics-check-installed-payload': 'Installed package files',
+  'package-diagnostics-check-installed-archive': 'Installed update archive',
+  'package-diagnostics-plugin-host': 'Plugin host',
+  'package-diagnostics-plugin-failure': 'Plugin error ({{reason}})',
+  'package-diagnostics-latest-error': 'Latest error for {{id}}: {{error}}',
+  'package-diagnostics-plugin-error-pkg-task-schedule-damaged':
+    'Task schedule data is damaged. Scheduling stopped; retain and inspect the data.',
+  'package-diagnostics-plugin-error-pkg-task-schedule-clock': 'System time is invalid. Task scheduling stopped.',
+  'package-diagnostics-plugin-error-pkg-task-schedule-failed':
+    'Could not save or schedule tasks. Check the data directory and re-enable the plugin.',
+  'package-diagnostics-plugin-error-pkg-task-failed': 'A plugin task failed. Check the plugin status.',
+  'package-diagnostics-plugin-error-pkg-plugin-exited': 'The plugin process exited unexpectedly. Re-enable the plugin.',
+} as const;
+
+export default catalog;

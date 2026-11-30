@@ -1,0 +1,83 @@
+{
+  "actions": {
+    "hello": [
+      {
+        "text": "你好，我是示例伙伴。",
+        "emotion": "neutral"
+      }
+    ],
+    "feed": [
+      {
+        "text": "谢谢你。",
+        "emotion": "amused"
+      }
+    ],
+    "play": [
+      {
+        "text": "一起玩一会儿吧。",
+        "emotion": "amused"
+      }
+    ],
+    "pet": [
+      {
+        "text": "我在这里。",
+        "emotion": "neutral"
+      }
+    ],
+    "rest": [
+      {
+        "text": "休息一会儿。",
+        "emotion": "tired"
+      }
+    ],
+    "wake": [
+      {
+        "text": "醒来了。",
+        "emotion": "neutral"
+      }
+    ]
+  },
+  "touch": {
+    "crown": [
+      {
+        "text": "嗯？",
+        "emotion": "neutral"
+      }
+    ],
+    "torso": [
+      {
+        "text": "我在听。",
+        "emotion": "neutral"
+      }
+    ]
+  },
+  "contexts": {
+    "repeat": [
+      "听见了。"
+    ],
+    "sleep": [
+      "让我休息一会儿。"
+    ],
+    "tired": [
+      "有些累了。"
+    ],
+    "hungry": [
+      "有点饿。"
+    ],
+    "afterMeal": [
+      "刚吃过。"
+    ],
+    "familiar": [
+      "我在这里。"
+    ]
+  },
+  "home": [
+    {
+      "id": "home",
+      "tag": "general",
+      "text": "你好，我是示例伙伴。",
+      "note": "",
+      "sourceIds": []
+    }
+  ]
+}

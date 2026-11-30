@@ -1,0 +1,21 @@
+
+.model-log-tools label{min-width:0}.model-log-tools select{width:100%;min-width:0}
+#model-log-status:empty{display:none}
+
+.model-log-entry summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;min-height:48px}
+
+.model-log-heading small{color:var(--muted-foreground,var(--muted-foreground));overflow-wrap:anywhere}
+.model-log-badge.error,.model-log-error{color:var(--destructive)}.model-log-badge.cancelled,.model-log-badge.interrupted{color:var(--foreground)}
+.model-log-entry pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:13px/1.7 Consolas,monospace;background:var(--card);border-left:2px solid var(--border);padding:14px;color:var(--foreground)}
+.model-log-entry .help{overflow-wrap:anywhere}
+.app-about>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;color:var(--foreground);font-size:16px;min-height:30px;flex-wrap:wrap}
+.app-about>summary small{color:var(--muted-foreground,var(--muted-foreground));font-size:12px}
+
+.about-content h3{color:var(--foreground);margin:20px 0 9px;font-size:14px}
+
+.about-version>div{min-width:0;border-bottom:1px solid var(--border);padding-bottom:8px}.about-version dt{font-size:11px;color:var(--muted-foreground,var(--foreground))}.about-version dd{margin:3px 0 0;font-variant-numeric:tabular-nums}
+.about-announcement p{line-height:1.9;margin:8px 0}
+.about-component>summary{cursor:pointer;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.about-component>summary small{color:var(--muted-foreground,var(--muted-foreground));font-size:11px}.about-component p{margin:8px 0;font-size:12px}
+.about-component pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:12px/1.7 Consolas,monospace;background:var(--card);border-left:2px solid var(--border);padding:12px;color:var(--foreground)}
+@media(max-width:680px){.about-version{grid-template-columns:minmax(0,1fr)}.about-announcement{padding-left:10px;padding-right:10px}}
+@media(max-width:680px){.model-log-tools{grid-template-columns:1fr;gap:10px}.model-log-entry summary{align-items:flex-start}.model-log-badge{padding:3px 5px}}

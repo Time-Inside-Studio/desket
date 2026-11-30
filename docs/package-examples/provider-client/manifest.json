@@ -1,0 +1,44 @@
+{
+  "packageType": "function-plugin",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.4.0",
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "data": {
+    "readMin": 1,
+    "readMax": 1,
+    "write": 1
+  },
+  "packageId": "example.transform-client",
+  "name": "提供方调用示例",
+  "dependencies": [
+    {
+      "packageType": "function-plugin",
+      "packageId": "example.transform",
+      "range": "1.0.0",
+      "optional": false
+    }
+  ],
+  "permissions": [
+    {
+      "id": "service.call",
+      "purpose": "调用已声明的离线转换服务",
+      "required": true
+    },
+    {
+      "id": "ui.contribute",
+      "purpose": "提供测试命令",
+      "required": true
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.transform-client.run",
+      "kind": "command",
+      "title": "调用离线转换"
+    }
+  ]
+}

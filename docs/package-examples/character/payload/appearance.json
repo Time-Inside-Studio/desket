@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "scenes": {},
+  "composition": {
+    "version": 1,
+    "assets": {
+      "body": {
+        "file": "body.png",
+        "label": "示例伙伴",
+        "category": "body",
+        "pose": "standing",
+        "outfit": "base",
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1,
+        "order": 10,
+        "restricted": false
+      }
+    },
+    "poses": {
+      "standing": {
+        "width": 1,
+        "height": 1,
+        "contentTop": 0,
+        "bodies": {
+          "base": {
+            "default": "body"
+          }
+        },
+        "headwear": {},
+        "waist": {},
+        "eyes": {},
+        "mouths": {},
+        "expressionEyes": {},
+        "expressionMouths": {},
+        "runtimeEyes": {},
+        "runtimeMouths": {
+          "neutral": []
+        },
+        "runtimeEffects": {}
+      }
+    }
+  }
+}

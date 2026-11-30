@@ -1,0 +1,225 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { exposeLanguage } from './language-preload';
+
+exposeLanguage();
+let appearanceCache: unknown;
+let characterInfo: { characterId: string } | undefined;
+function hydrate(value: any) {
+  if (value?.appearanceEdits) appearanceCache = value.appearanceEdits;
+  return value && appearanceCache ? { ...value, appearanceEdits: appearanceCache } : value;
+}
+// Capture full recipes even while the page is still loading scripts and images.
+ipcRenderer.on('state:update', (_, value) => {
+  if (value?.appearanceEdits) appearanceCache = value.appearanceEdits;
+});
+contextBridge.exposeInMainWorld('desket', {
+  platformManaged: typeof process !== 'undefined' && process.argv.includes('--platform-managed-settings'),
+  openManagement: (target) => ipcRenderer.invoke('platform:open-management', target),
+  about: () => ipcRenderer.invoke('app:about'),
+  characterPack: async () => (characterInfo ||= await ipcRenderer.invoke('character:pack')),
+  characterLibrary: (command, input) => ipcRenderer.invoke('character:library', command, input),
+  renderReady: (frame) => ipcRenderer.send('pet:rendered', frame),
+  silentReactionReceipt: (token) => ipcRenderer.send('pet:silent-reaction-receipt', token),
+  characterResource: async (name) => {
+    const result = await ipcRenderer.invoke('character:resource', name);
+    characterInfo = result.pack;
+    return result.data;
+  },
+  characterAsset: (file) => {
+    if (typeof file !== 'string') throw Error('Invalid character asset');
+    if (/^desket-asset:\/\/(?:workshop|pack|content)\//.test(file)) return file;
+    if (
+      !characterInfo ||
+      /[\\:#?%]/.test(file) ||
+      Array.from(file).some((char) => char.charCodeAt(0) < 32) ||
+      file.split('/').some((part) => !part || part === '.' || part === '..')
+    )
+      throw Error('Invalid character asset');
+    return (
+      'desket-asset://character/' +
+      encodeURIComponent(characterInfo.characterId) +
+      '/' +
+      file.split('/').map(encodeURIComponent).join('/')
+    );
+  },
+  get: async () => {
+    const before = appearanceCache,
+      value = await ipcRenderer.invoke('state:get');
+    return value && appearanceCache && appearanceCache !== before
+      ? { ...value, appearanceEdits: appearanceCache }
+      : hydrate(value);
+  },
+  confirm: (message) => ipcRenderer.invoke('ui:confirm', message),
+  action: (action) => ipcRenderer.invoke('pet:action', action),
+  part: (part) => ipcRenderer.invoke('pet:part', part),
+  touch: (part) => ipcRenderer.invoke('pet:touch', part),
+  openMini: () => ipcRenderer.send('mini:open'),
+  closeMini: () => ipcRenderer.send('mini:close'),
+  openLongChat: () => ipcRenderer.send('long-chat:open'),
+  closeLongChat: () => ipcRenderer.send('long-chat:close'),
+  chatSession: () => ipcRenderer.invoke('long-chat:session'),
+  refreshHome: () => ipcRenderer.invoke('home:refresh'),
+  bathNext: (id) => ipcRenderer.invoke('bath:next', id),
+  closeBath: () => ipcRenderer.send('bath:close'),
+  composerDraft: (text) => ipcRenderer.send('composer:draft', text),
+  composerReady: () => ipcRenderer.send('composer:ready'),
+  composerSize: (size) => ipcRenderer.send('composer:size', size),
+  speechSize: (size) => ipcRenderer.send('speech:size', size),
+  speechPage: (page) => ipcRenderer.send('speech:page', page),
+  speechClose: (id) => ipcRenderer.send('speech:close', id),
+  speechHover: (hover) => ipcRenderer.send('speech:hover', hover),
+  speechReady: () => ipcRenderer.send('speech:ready'),
+  replyPlaybackEnd: (id) => ipcRenderer.send('reply:playback-end', id),
+  reminderShown: (id) => ipcRenderer.send('reminder:shown', id),
+  reminderDeferred: (id) => ipcRenderer.send('reminder:deferred', id),
+  onSpeechReadThrough: (callback) => {
+    const fn = () => callback();
+    ipcRenderer.on('speech:read-through', fn);
+    return () => ipcRenderer.removeListener('speech:read-through', fn);
+  },
+  anchors: (anchors) => ipcRenderer.send('pet:anchors', anchors),
+  notice: (text) => ipcRenderer.send('pet:notice', text),
+  journal: (query) => ipcRenderer.invoke('journal:list', query),
+  libraryList: (query) => ipcRenderer.invoke('library:list', query),
+  librarySettings: (settings) => ipcRenderer.invoke('library:settings', settings),
+  libraryReview: (input) => ipcRenderer.invoke('library:review', input),
+  libraryLocalGet: (input) => ipcRenderer.invoke('library:local-get', input),
+  libraryLocalSave: (input) => ipcRenderer.invoke('library:local-save', input),
+  libraryEdit: (input) => ipcRenderer.invoke('library:edit', input),
+  libraryGenerate: () => ipcRenderer.invoke('library:generate'),
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  logs: (command, input) => ipcRenderer.invoke('model-log:run', command, input),
+  data: (command, input) => ipcRenderer.invoke('data:run', command, input),
+  worldbook: (command, input) => ipcRenderer.invoke('worldbook:run', command, input),
+  onLogs: (callback) => {
+    const fn = (_, revision) => callback(revision);
+    ipcRenderer.on('model-log:update', fn);
+    return () => ipcRenderer.removeListener('model-log:update', fn);
+  },
+  hide: () => ipcRenderer.send('pet:hide'),
+  normalAppearance: () => ipcRenderer.invoke('appearance:normal'),
+  closeScene: () => ipcRenderer.send('scene:close'),
+  sceneBackdrop: (selection) => ipcRenderer.invoke('scene:backdrop', selection),
+  settings: (patch) => ipcRenderer.invoke('settings:save', patch),
+  appearanceManual: (patch) => ipcRenderer.invoke('appearance:manual', patch),
+  appearanceStatus: (event) => ipcRenderer.invoke('appearance:status', event),
+  onAppearanceCancel: (callback) => {
+    const fn = () => callback();
+    ipcRenderer.on('appearance:cancel', fn);
+    return () => ipcRenderer.removeListener('appearance:cancel', fn);
+  },
+  appearanceCommit: (event) => ipcRenderer.invoke('appearance:commit', event),
+  appearanceDiscard: (event) => ipcRenderer.invoke('appearance:discard', event),
+  speechGate: (packet) => ipcRenderer.invoke('speech:gate', packet),
+  onAppearanceTask: (callback) => {
+    const fn = (_, task) => callback(task);
+    ipcRenderer.on('appearance:task', fn);
+    return () => ipcRenderer.removeListener('appearance:task', fn);
+  },
+  appearanceTaskResult: (result) => ipcRenderer.send('appearance:task-result', result),
+  character: (patch) => ipcRenderer.invoke('character:save', patch),
+  archive: (command, id, options) => ipcRenderer.invoke('character:archive-read', command, id, options),
+  archiveOpen: (id, action, options) => ipcRenderer.invoke('character:archive-open', id, action, options),
+  openPanel: (tab) => ipcRenderer.send('panel:open', tab),
+  dragStart: (options) => ipcRenderer.send('drag:start', options),
+  dragEnd: (options) => ipcRenderer.invoke('drag:end', options),
+  hit: (data) => ipcRenderer.send('pet:hit', data),
+  menu: () => ipcRenderer.send('pet:menu'),
+  chat: async (input) => {
+    const ready = await ipcRenderer.invoke('appearance:read-through');
+    return ready?.error ? ready : ipcRenderer.invoke('chat:send', input);
+  },
+  onAppearanceFlush: (callback) => {
+    const fn = (_, token) => callback(token);
+    ipcRenderer.on('appearance:flush', fn);
+    return () => ipcRenderer.removeListener('appearance:flush', fn);
+  },
+  appearanceFlushed: (token) => ipcRenderer.send('appearance:flushed', token),
+  cancelChat: () => ipcRenderer.send('chat:cancel'),
+  promptRules: (role) => ipcRenderer.invoke('prompt:rules', role),
+  saveAI: (config) => ipcRenderer.invoke('ai:save', config),
+  listModels: (config) => ipcRenderer.invoke('ai:models', config),
+  testAI: (config) => ipcRenderer.invoke('ai:test', config),
+  testVision: (config) => ipcRenderer.invoke('ai:vision-test', config),
+  cancelAIProbe: () => ipcRenderer.send('ai:cancel'),
+  clearHistory: () => ipcRenderer.invoke('chat:clear'),
+  deleteChatHistory: () => ipcRenderer.invoke('chat:delete-history'),
+  toolbar: (show) => ipcRenderer.send('toolbar:show', show),
+  toolbarMenu: (command) => ipcRenderer.invoke('toolbar:command', command),
+  openFileSearch: () => ipcRenderer.invoke('toolbar:file-search'),
+  onToolbarLayout: (callback) => {
+    const fn = (_, value) => callback(value);
+    ipcRenderer.on('toolbar:layout', fn);
+    return () => ipcRenderer.removeListener('toolbar:layout', fn);
+  },
+  companion: (command, input) => ipcRenderer.invoke('companion:run', command, input),
+  napcat: (action, input) => ipcRenderer.invoke('napcat:run', action, input),
+  onPresentation: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:presentation', fn);
+    return () => ipcRenderer.removeListener('pet:presentation', fn);
+  },
+  importPack: () => ipcRenderer.invoke('pack:import'),
+  onUpdate: (callback) => {
+    const fn = (_, data) => callback(hydrate(data));
+    ipcRenderer.on('state:update', fn);
+    return () => ipcRenderer.removeListener('state:update', fn);
+  },
+  onSpeech: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:speech', fn);
+    return () => ipcRenderer.removeListener('pet:speech', fn);
+  },
+  onMotion: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:motion', fn);
+    return () => ipcRenderer.removeListener('pet:motion', fn);
+  },
+  desktopFrame: (frame) => ipcRenderer.send('desktop:frame', frame),
+  desktopCancel: (frame) => ipcRenderer.send('desktop:cancel', frame),
+  onDesktopInteraction: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('desktop:interaction', fn);
+    return () => ipcRenderer.removeListener('desktop:interaction', fn);
+  },
+  onHover: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:hover', fn);
+    return () => ipcRenderer.removeListener('pet:hover', fn);
+  },
+  onActivity: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:activity', fn);
+    return () => ipcRenderer.removeListener('pet:activity', fn);
+  },
+  onRepaint: (callback) => {
+    const fn = () => callback();
+    ipcRenderer.on('pet:repaint', fn);
+    return () => ipcRenderer.removeListener('pet:repaint', fn);
+  },
+  onTab: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('panel:tab', fn);
+    return () => ipcRenderer.removeListener('panel:tab', fn);
+  },
+  onComposerFocus: (callback) => {
+    const fn = () => callback();
+    ipcRenderer.on('composer:focus', fn);
+    return () => ipcRenderer.removeListener('composer:focus', fn);
+  },
+  onSpeechPage: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('speech:page', fn);
+    return () => ipcRenderer.removeListener('speech:page', fn);
+  },
+  onNotice: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('pet:notice', fn);
+    return () => ipcRenderer.removeListener('pet:notice', fn);
+  },
+  onJournal: (callback) => {
+    const fn = (_, data) => callback(data);
+    ipcRenderer.on('journal:update', fn);
+    return () => ipcRenderer.removeListener('journal:update', fn);
+  },
+});

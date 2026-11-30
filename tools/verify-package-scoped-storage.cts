@@ -1,0 +1,125 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+module.exports=async function({fixture,call,check,page,main,wait,out}){
+ const parent=path.dirname(fixture.project),source=path.join(parent,'scoped-storage');fs.mkdirSync(source);
+ fs.writeFileSync(path.join(source,'main.js'),`import {commands,storage,capabilities} from '@pet/sdk';export function start(){commands.register('example.scoped.run',async a=>{if(a.op==='list')return storage.scopes();if(a.op==='supports')return capabilities.supports('storage.scoped');if(a.op==='set')return storage.scopedSet(a.handle,a.key||'value',a.value);if(a.op==='remove')return storage.scopedRemove(a.handle,a.key);return storage.scopedGet(a.handle,a.key||'value');});}`);
+ const manifest={packageType:'function-plugin',packageId:'example.scoped',publisherId:'example.author',version:'1.0.0',name:'Scoped storage test',license:'MIT',host:'*',sdk:'^0.10.0',dependencies:[],contentKind:'plugin',entrypoint:'payload/main.js',permissions:['ui.contribute','storage.read','storage.write'].map(id=>({id,purpose:'Isolated test',required:true})),contributions:[{id:'example.scoped.run',kind:'command',title:'Scoped test'}],data:{readMin:1,readMax:1,write:1}};
+ const archive=path.join(parent,'scoped-storage.petpkg');await require('../dist/runtime/platform/package-author.cjs').pack({source,manifest,output:archive,signing:fixture.signing});
+ await call('install',{token:(await call('preview',{paths:[archive]})).token});let view=await call('view'),record=view.records.find(r=>r.manifest.packageId===manifest.packageId);assert.ok(record);
+ const permissions=manifest.permissions.map(p=>p.id),command=async args=>{await new Promise(resolve=>setTimeout(resolve,50));return call('plugin-command',{hash:record.contentHash,command:'example.scoped.run',args});};
+ await call('grant',{hash:record.contentHash,permissions,targets:['platform']});view=await call('view');await call('activate',{hash:record.contentHash,generation:view.generation});
+ check('state target grant does not grant scoped storage',(await command({op:'list'})).length===0&&(await command({op:'supports'}))===true);
+ view=await call('view');const world=view.storageScopes.find(s=>s.target.startsWith('world:'));assert.ok(world);
+ await call('grant',{hash:record.contentHash,permissions,targets:[],storageTargets:['platform',world.target]});view=await call('view');await call('activate',{hash:record.contentHash,generation:view.generation});
+ let scopes=await command({op:'list'}),platform=scopes.find(s=>s.kind==='platform'),w=scopes.find(s=>s.kind==='world');assert.ok(platform&&w);
+ await command({op:'set',handle:platform.handle,value:'persisted'});await command({op:'set',handle:w.handle,value:'temporary'});
+ check('independent platform and world values are accessible through issued handles',await command({op:'get',handle:platform.handle})==='persisted'&&await command({op:'get',handle:w.handle})==='temporary');
+ const large='x'.repeat(7800);for(let i=0;i<8;i++){await command({op:'set',handle:platform.handle,key:'p'+i,value:large});await command({op:'set',handle:w.handle,key:'w'+i,value:large});}
+ let rejectedQuota=0;for(const handle of [platform.handle,w.handle])try{await command({op:'set',handle,key:'overflow',value:large});}catch{rejectedQuota++;}
+ check('shared quota rejects both scope writes without losing committed values',rejectedQuota===2&&await command({op:'get',handle:platform.handle,key:'overflow'})===null&&await command({op:'get',handle:w.handle,key:'overflow'})===null&&await command({op:'get',handle:platform.handle,key:'p0'})===large&&await command({op:'get',handle:w.handle,key:'w0'})===large);
+ await command({op:'remove',handle:platform.handle,key:'p0'});await command({op:'set',handle:w.handle,key:'retry',value:large});check('freeing shared quota permits a later world write',await command({op:'get',handle:w.handle,key:'retry'})===large);
+ for(let i=0;i<8;i++){await command({op:'remove',handle:platform.handle,key:'p'+i});await command({op:'remove',handle:w.handle,key:'w'+i});}await command({op:'remove',handle:w.handle,key:'retry'});
+ check('quota cleanup preserves original scope values',await command({op:'get',handle:platform.handle})==='persisted'&&await command({op:'get',handle:w.handle})==='temporary');
+ await main.js(`(()=>{const cache=Object.values(process.mainModule.require('node:module')._cache),find=n=>cache.find(m=>m.filename.replace(/\\\\/g,'/').endsWith('/platform/'+n+'.cjs'));const host=find('package-plugin-host'),files=find('package-files');if(!host||!files)throw Error('Modules unavailable');const p=host.exports.PackagePluginHost.prototype,io=files.exports.fs,save=p.persist,state=global.__scopeWriteFailure={injected:false};p.persist=function(ctx){if(ctx.record.manifest.packageId!=='example.scoped')return save.call(this,ctx);p.persist=save;const file=this.dataFile(ctx.reference),dir=process.mainModule.require('node:path').dirname(file),base=process.mainModule.require('node:path').basename(file)+'.tmp-',before=io.readFileSync(file),write=io.writeFileSync;io.writeFileSync=function(fd,...args){if(typeof fd==='number'){state.injected=true;io.writeSync(fd,Buffer.from('partial'));throw Error('synthetic-partial-write');}return write.call(this,fd,...args);};try{return save.call(this,ctx);}finally{io.writeFileSync=write;state.unchanged=io.readFileSync(file).equals(before);state.temporaryCount=io.readdirSync(dir).filter(n=>n.startsWith(base)).length;}};state.restore=()=>p.persist=save;return true;})()`);
+ let writeFailed=false;try{await command({op:'set',handle:platform.handle,value:'failed'});}catch{writeFailed=true;}finally{await main.js('global.__scopeWriteFailure.restore();true');}
+ const failure=await main.js('({injected:global.__scopeWriteFailure.injected,unchanged:global.__scopeWriteFailure.unchanged,temporaryCount:global.__scopeWriteFailure.temporaryCount})');
+ check('scoped partial write failure preserves file and in-memory value',writeFailed&&failure.injected&&failure.unchanged&&failure.temporaryCount===0&&await command({op:'get',handle:platform.handle})==='persisted');
+ await command({op:'set',handle:platform.handle,value:'retried'});check('scoped write succeeds after partial write failure',await command({op:'get',handle:platform.handle})==='retried');await command({op:'set',handle:platform.handle,value:'persisted'});
+ for(const stage of ['fsyncSync','renameSync']){
+  await main.js(`(()=>{const cache=Object.values(process.mainModule.require('node:module')._cache),find=n=>cache.find(m=>m.filename.replace(/\\\\/g,'/').endsWith('/platform/'+n+'.cjs'));const p=find('package-plugin-host').exports.PackagePluginHost.prototype,io=find('package-files').exports.fs,save=p.persist,stage=${JSON.stringify(stage)},state=global.__scopeStageFailure={injected:false};p.persist=function(ctx){if(ctx.record.manifest.packageId!=='example.scoped')return save.call(this,ctx);p.persist=save;const file=this.dataFile(ctx.reference),path=process.mainModule.require('node:path'),dir=path.dirname(file),base=path.basename(file)+'.tmp-',before=io.readFileSync(file),original=io[stage];io[stage]=function(...args){if(stage==='fsyncSync'||String(args[1])===file){state.injected=true;throw Error('synthetic-'+stage);}return original.apply(this,args);};try{return save.call(this,ctx);}finally{io[stage]=original;state.unchanged=io.readFileSync(file).equals(before);state.temporaryCount=io.readdirSync(dir).filter(n=>n.startsWith(base)).length;}};state.restore=()=>p.persist=save;return true;})()`);
+  let failed=false;try{await command({op:'set',handle:platform.handle,value:'failed-'+stage});}catch{failed=true;}finally{await main.js('global.__scopeStageFailure.restore();true');}
+  const state=await main.js('({injected:global.__scopeStageFailure.injected,unchanged:global.__scopeStageFailure.unchanged,temporaryCount:global.__scopeStageFailure.temporaryCount})');
+  check('scoped '+stage+' failure preserves committed data',failed&&state.injected&&state.unchanged&&state.temporaryCount===0&&await command({op:'get',handle:platform.handle})==='persisted');
+  await command({op:'set',handle:platform.handle,value:'retry-'+stage});check('scoped '+stage+' failure allows retry',await command({op:'get',handle:platform.handle})==='retry-'+stage);await command({op:'set',handle:platform.handle,value:'persisted'});
+ }
+ let denied=false;try{await command({op:'get',handle:'platform'});}catch{denied=true;}check('forged scope handle is denied',denied);
+ view=await call('view');await call('deactivate',{hash:record.contentHash,generation:view.generation});view=await call('view');await call('activate',{hash:record.contentHash,generation:view.generation});scopes=await command({op:'list'});platform=scopes.find(s=>s.kind==='platform');w=scopes.find(s=>s.kind==='world');
+ check('plugin restart retains platform data and clears world data',await command({op:'get',handle:platform.handle})==='persisted'&&await command({op:'get',handle:w.handle})===null);
+ const original=record;
+ async function installVersion(version,code){
+  const dir=path.join(parent,'scoped-'+version);fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,'main.js'),code);
+  const file=path.join(parent,'scoped-'+version+'.petpkg');await require('../dist/runtime/platform/package-author.cjs').pack({source:dir,manifest:{...manifest,version},output:file,signing:fixture.signing});
+  await call('install',{token:(await call('preview',{paths:[file]})).token});const v=await call('view');return v.records.find(r=>r.manifest.packageId===manifest.packageId&&r.manifest.version===version);
+ }
+ const upgraded=await installVersion('1.1.0',fs.readFileSync(path.join(source,'main.js'),'utf8'));
+ await call('grant',{hash:upgraded.contentHash,permissions,targets:[],storageTargets:['platform']});
+ for(const stage of ['writeFileSync','fsyncSync']){
+  await main.js(`(()=>{const mod=Object.values(process.mainModule.require('node:module')._cache).find(m=>m.filename.split(String.fromCharCode(92)).join('/').endsWith('/platform/package-files.cjs')),P=mod.exports,io=P.fs,original=P.writeNew,stage=${JSON.stringify(stage)},state=global.__scopeCandidateFailure={injected:false};P.writeNew=function(file,...args){if(!String(file).split(String.fromCharCode(92)).join('/').includes('/plugin-data/')||!String(file).endsWith('store.json'))return original.call(this,file,...args);P.writeNew=original;const old=io[stage];io[stage]=function(fd,...rest){state.injected=true;if(stage==='writeFileSync')io.writeSync(fd,Buffer.from('partial'));throw Error('synthetic-candidate-failure');};try{return original.call(this,file,...args);}finally{io[stage]=old;state.exists=io.existsSync(file);}};state.restore=()=>P.writeNew=original;return true;})()`);
+  view=await call('view');let failedCandidate=false;try{await call('activate',{hash:upgraded.contentHash,generation:view.generation});}catch{failedCandidate=true;}finally{await main.js('global.__scopeCandidateFailure.restore();true');}
+  const state=await main.js('({injected:global.__scopeCandidateFailure.injected,exists:global.__scopeCandidateFailure.exists})');scopes=await command({op:'list'});platform=scopes.find(s=>s.kind==='platform');check('upgrade candidate '+stage+' failure retains active scoped data and removes partial file',failedCandidate&&state.injected&&!state.exists&&await command({op:'get',handle:platform.handle})==='persisted');
+ }
+ view=await call('view');await call('activate',{hash:upgraded.contentHash,generation:view.generation});record=upgraded;
+ scopes=await command({op:'list'});platform=scopes.find(s=>s.kind==='platform');check('scoped platform data survives signed plugin upgrade',await command({op:'get',handle:platform.handle})==='persisted');
+ await command({op:'set',handle:platform.handle,value:'upgraded'});
+ const failed=await installVersion('1.2.0',`import {storage} from '@pet/sdk';export async function start(){const h=(await storage.scopes()).find(s=>s.kind==='platform').handle;await storage.scopedSet(h,'value','trial-only');throw Error('trial failure');}`);
+ await call('grant',{hash:failed.contentHash,permissions,targets:[],storageTargets:['platform']});view=await call('view');let failedUpgrade=false;try{await call('activate',{hash:failed.contentHash,generation:view.generation});}catch{failedUpgrade=true;}
+ scopes=await command({op:'list'});platform=scopes.find(s=>s.kind==='platform');check('failed trial scoped write leaves active data unchanged',failedUpgrade&&await command({op:'get',handle:platform.handle})==='upgraded');
+ view=await call('view');await call('activate',{hash:original.contentHash,generation:view.generation});record=original;scopes=await command({op:'list'});platform=scopes.find(s=>s.kind==='platform');
+ check('compatible rollback retains upgraded scoped data',await command({op:'get',handle:platform.handle})==='upgraded');
+ await page.js(`(()=>{const card=document.querySelector('[data-package-id="example.scoped"]');[...card.querySelectorAll('button')].find(b=>b.textContent==='审核权限').click();return true;})()`);
+ await wait(()=>page.js('!!document.querySelector(".package-permission")'),'scoped permission dialog');await page.js('document.querySelectorAll(".package-permission input").forEach(e=>e.click());true');
+ check('management UI exposes separate storage authorization',await page.js('[...document.querySelectorAll("[role=dialog] legend")].some(e=>e.textContent.includes("插件私有存储范围"))'));
+ await page.js('[...document.querySelectorAll("[role=dialog] button")].find(b=>b.textContent==="取消").click();true');
+ const platformCommand=(op,input={})=>page.js(`window.platform.command(${JSON.stringify(op)},${JSON.stringify(input)})`);
+ const started=await platformCommand('start',{characterId:'qa.companion',version:'1.0.0'});assert.ok(!started.error,JSON.stringify(started));
+ let runtime=(await platformCommand('view')).instances.find(r=>r.characterId==='qa.companion'&&r.phase==='running');assert.ok(runtime?.profileId);
+ view=await call('view');const character=view.storageScopes.find(s=>s.target==='character:qa.companion'),profile=view.storageScopes.find(s=>s.target==='profile:'+runtime.profileId);assert.ok(character&&profile);
+ await call('grant',{hash:record.contentHash,permissions,targets:[],storageTargets:[character.target,profile.target]});view=await call('view');await call('activate',{hash:record.contentHash,generation:view.generation});
+ scopes=await command({op:'list'});let role=scopes.find(s=>s.kind==='character'),profileScope=scopes.find(s=>s.kind==='profile');assert.ok(role&&profileScope);
+ await command({op:'set',handle:role.handle,value:'role'});await command({op:'set',handle:profileScope.handle,value:'profile'});
+ check('running role and profile have independent storage',await command({op:'get',handle:role.handle})==='role'&&await command({op:'get',handle:profileScope.handle})==='profile');
+ for(const [kind,handle,value] of [['role',role.handle,'role'],['profile',profileScope.handle,'profile']]){
+  await main.js(`(()=>{const cache=Object.values(process.mainModule.require('node:module')._cache),find=n=>cache.find(m=>m.filename.replace(/\\\\/g,'/').endsWith('/platform/'+n+'.cjs'));const p=find('package-plugin-host').exports.PackagePluginHost.prototype,io=find('package-files').exports.fs,save=p.persist,state=global.__scopeRemoveFailure={injected:false};p.persist=function(ctx){if(ctx.record.manifest.packageId!=='example.scoped')return save.call(this,ctx);p.persist=save;const file=this.dataFile(ctx.reference),path=process.mainModule.require('node:path'),dir=path.dirname(file),before=io.readFileSync(file),rename=io.renameSync;io.renameSync=function(from,to){if(to===file){state.injected=true;throw Error('synthetic-remove-rename');}return rename.apply(this,arguments);};try{return save.call(this,ctx);}finally{io.renameSync=rename;state.unchanged=io.readFileSync(file).equals(before);state.temporaryCount=io.readdirSync(dir).filter(n=>n.startsWith('store.json.tmp-')).length;}};state.restore=()=>p.persist=save;return true;})()`);
+  let failed=false;try{await command({op:'remove',handle,key:'value'});}catch{failed=true;}finally{await main.js('global.__scopeRemoveFailure.restore();true');}
+  const state=await main.js('({injected:global.__scopeRemoveFailure.injected,unchanged:global.__scopeRemoveFailure.unchanged,temporaryCount:global.__scopeRemoveFailure.temporaryCount})');
+  check('failed '+kind+' scoped removal preserves both values',failed&&state.injected&&state.unchanged&&state.temporaryCount===0&&await command({op:'get',handle:role.handle})==='role'&&await command({op:'get',handle:profileScope.handle})==='profile');
+  await command({op:'remove',handle,key:'value'});check('failed '+kind+' scoped removal can be retried',await command({op:'get',handle})===null);await command({op:'set',handle,value});
+ }
+ view=await call('view');await call('deactivate',{hash:record.contentHash,generation:view.generation});view=await call('view');await call('activate',{hash:record.contentHash,generation:view.generation});
+ scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');
+ check('role and profile values remain after removal failure and plugin restart',await command({op:'get',handle:role.handle})==='role'&&await command({op:'get',handle:profileScope.handle})==='profile');
+ const otherDir=path.join(parent,'scoped-other');fs.mkdirSync(otherDir);fs.writeFileSync(path.join(otherDir,'main.js'),fs.readFileSync(path.join(source,'main.js'),'utf8').replaceAll('example.scoped.run','example.other.run'));
+ const otherManifest={...manifest,packageId:'example.other',name:'Other scoped test',contributions:[{id:'example.other.run',kind:'command',title:'Other scoped test'}]},otherFile=path.join(parent,'scoped-other.petpkg');
+ await require('../dist/runtime/platform/package-author.cjs').pack({source:otherDir,manifest:otherManifest,output:otherFile,signing:fixture.signing});await call('install',{token:(await call('preview',{paths:[otherFile]})).token});
+ view=await call('view');const other=view.records.find(r=>r.manifest.packageId==='example.other');assert.ok(other);await call('grant',{hash:other.contentHash,permissions,targets:[],storageTargets:[character.target,profile.target]});view=await call('view');await call('activate',{hash:other.contentHash,generation:view.generation});
+ const otherCommand=args=>call('plugin-command',{hash:other.contentHash,command:'example.other.run',args}),otherScopes=await otherCommand({op:'list'}),otherRole=otherScopes.find(s=>s.kind==='character'),otherProfile=otherScopes.find(s=>s.kind==='profile');assert.ok(otherRole&&otherProfile);
+ check('second plugin cannot read first plugin role or profile values',await otherCommand({op:'get',handle:otherRole.handle})===null&&await otherCommand({op:'get',handle:otherProfile.handle})===null);
+ let crossDenied=false;try{await otherCommand({op:'get',handle:role.handle});}catch{crossDenied=true;}check('scope handle cannot be used by another plugin',crossDenied);
+ await otherCommand({op:'set',handle:otherRole.handle,value:'other'});check('second plugin write leaves first plugin data unchanged',await command({op:'get',handle:role.handle})==='role');
+ const extra=[];for(let i=2;i<=4;i++){
+  const characterId='qa.companion'+i,folder=path.join(out,'role-'+i);require('./create-character-pack.cts').createStaticPack({root:folder,image:path.join(parent,'image.png'),characterId,name:'测试伙伴'+i});
+  const identified=await platformCommand('identify',{path:folder});assert.ok(identified.token&&!identified.error,JSON.stringify(identified));const installed=await platformCommand('install',{token:identified.token});assert.ok(!installed.error,JSON.stringify(installed));
+  const start=await platformCommand('start',{characterId,version:'1.0.0'});assert.ok(!start.error,JSON.stringify(start));extra.push(start.instanceId);
+ }
+ const running=(await platformCommand('view')).instances.filter(r=>r.phase==='running'&&r.characterId.startsWith('qa.companion'));assert.equal(running.length,4);
+ view=await call('view');const allTargets=running.flatMap(r=>['character:'+r.characterId,'profile:'+r.profileId]);assert.equal(new Set(allTargets).size,8);
+ for(const p of [record,other]){await call('grant',{hash:p.contentHash,permissions,targets:[],storageTargets:allTargets});view=await call('view');await call('activate',{hash:p.contentHash,generation:view.generation});}
+ const firstScopes=await command({op:'list'}),secondScopes=await otherCommand({op:'list'});assert.equal(firstScopes.length,8);assert.equal(secondScopes.length,8);
+ for(const [i,s] of firstScopes.entries())await command({op:'set',handle:s.handle,value:'first-'+i});
+ for(const [i,s] of secondScopes.entries())await otherCommand({op:'set',handle:s.handle,value:'second-'+i});
+ let isolated=true;for(const [i,s] of firstScopes.entries())isolated=isolated&&await command({op:'get',handle:s.handle})==='first-'+i;
+ for(const [i,s] of secondScopes.entries())isolated=isolated&&await otherCommand({op:'get',handle:s.handle})==='second-'+i;
+ check('four running roles and two plugins retain eight independent scopes each',isolated);
+ for(const instanceId of extra){const result=await platformCommand('stop',{instanceId});assert.ok(result.closed&&!result.error,JSON.stringify(result));}
+ scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');assert.ok(role&&profileScope);
+ await command({op:'set',handle:role.handle,value:'role'});await command({op:'set',handle:profileScope.handle,value:'profile'});
+ const roleTargets=[character.target,profile.target];await call('grant',{hash:upgraded.contentHash,permissions,targets:[],storageTargets:roleTargets});view=await call('view');await call('activate',{hash:upgraded.contentHash,generation:view.generation});record=upgraded;
+ scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');
+ check('role and profile data survive signed plugin upgrade',await command({op:'get',handle:role.handle})==='role'&&await command({op:'get',handle:profileScope.handle})==='profile');
+ await command({op:'set',handle:role.handle,value:'role-upgraded'});await command({op:'set',handle:profileScope.handle,value:'profile-upgraded'});
+ const failedRole=await installVersion('1.3.0',`import {storage} from '@pet/sdk';export async function start(){for(const s of await storage.scopes())await storage.scopedSet(s.handle,'value','trial-only');throw Error('trial failure');}`);
+ await call('grant',{hash:failedRole.contentHash,permissions,targets:[],storageTargets:roleTargets});view=await call('view');let rejected=false;try{await call('activate',{hash:failedRole.contentHash,generation:view.generation});}catch{rejected=true;}
+ scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');
+ check('failed trial preserves committed role and profile data',rejected&&await command({op:'get',handle:role.handle})==='role-upgraded'&&await command({op:'get',handle:profileScope.handle})==='profile-upgraded');
+ view=await call('view');await call('activate',{hash:original.contentHash,generation:view.generation});record=original;scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');
+ check('rollback retains upgraded role and profile data',await command({op:'get',handle:role.handle})==='role-upgraded'&&await command({op:'get',handle:profileScope.handle})==='profile-upgraded');
+ await command({op:'set',handle:role.handle,value:'role'});await command({op:'set',handle:profileScope.handle,value:'profile'});
+ const oldRole=role.handle,oldProfile=profileScope.handle,stopped=await platformCommand('stop',{instanceId:runtime.instanceId});assert.ok(stopped.closed&&!stopped.error);
+ let stale=0;for(const handle of [oldRole,oldProfile])try{await command({op:'get',handle});}catch{stale++;}check('stopping role invalidates its role and profile handles',stale===2);
+ const restarted=await platformCommand('start',{characterId:'qa.companion',version:'1.0.0'});assert.ok(!restarted.error,JSON.stringify(restarted));runtime=(await platformCommand('view')).instances.find(r=>r.characterId==='qa.companion'&&r.phase==='running');
+ scopes=await command({op:'list'});role=scopes.find(s=>s.kind==='character');profileScope=scopes.find(s=>s.kind==='profile');assert.ok(role&&profileScope);
+ check('restarted role receives new handles and retains scoped data',role.handle!==oldRole&&profileScope.handle!==oldProfile&&await command({op:'get',handle:role.handle})==='role'&&await command({op:'get',handle:profileScope.handle})==='profile');
+ const finalStop=await platformCommand('stop',{instanceId:runtime.instanceId});assert.ok(finalStop.closed&&!finalStop.error);
+ await call('revoke',{hash:record.contentHash});denied=false;try{await command({op:'list'});}catch{denied=true;}check('revocation stops scoped storage access',denied);
+};

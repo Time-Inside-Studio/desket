@@ -1,0 +1,49 @@
+@font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-600.woff2') format('woff2');font-weight:600 900;font-display:swap}
+:root {
+  font-family: Geist, 'Microsoft YaHei UI', sans-serif;
+  font-size: 14px;
+  font-synthesis: none;
+  color: var(--foreground);
+  --background: #f4f4f6;
+  --foreground: #1c1c21;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --surface-subtle: #f9f9fb;
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #4f46e5;
+  --primary-foreground: #fff;
+  --selection: #eeedfd;
+  --secondary: #f1f1f4;
+  --secondary-foreground: #4b4b53;
+  --muted: var(--secondary);
+  --muted-foreground: #63636b;
+  --accent: #e9e9ee;
+  --accent-foreground: var(--foreground);
+  --ghost-hover: light-dark(#00000014, #ffffff17);
+  --destructive: #b52c38;
+  --destructive-soft: #fbe9e9;
+  --success: #146c43;
+  --success-soft: #e4f6ec;
+  --warning: #91400c;
+  --warning-soft: #fbf0df;
+  --border: #e3e3e8;
+  --input: #c9c9d2;
+  --ring: var(--primary);
+  --radius: 9px;
+  --line: var(--border);
+  --shadow-control: 0 1px 2px rgb(20 22 30 / 12%);
+  --shadow-popover: 0 16px 44px rgb(20 22 30 / 16%), 0 2px 8px rgb(20 22 30 / 6%);
+  --overlay: rgb(22 22 35 / 32%);
+  --panel-padding: clamp(14px, 2vw, 20px);
+  --panel-gap: 16px;
+  --control-gap: 8px;
+  --motion-control: 150ms;
+  --motion-enter: 230ms;
+  --motion-exit: 140ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --motion-settle: cubic-bezier(.18, .9, .25, 1);
+}
+@theme inline{--color-background:var(--background);--color-foreground:var(--foreground);--color-card:var(--card);--color-card-foreground:var(--card-foreground);--color-popover:var(--popover);--color-popover-foreground:var(--popover-foreground);--color-primary:var(--primary);--color-primary-foreground:var(--primary-foreground);--color-secondary:var(--secondary);--color-secondary-foreground:var(--secondary-foreground);--color-muted:var(--muted);--color-muted-foreground:var(--muted-foreground);--color-accent:var(--accent);--color-accent-foreground:var(--accent-foreground);--color-destructive:var(--destructive);--color-border:var(--border);--color-input:var(--input);--color-ring:var(--ring);--radius-sm:calc(var(--radius) - 4px);--radius-md:calc(var(--radius) - 2px);--radius-lg:var(--radius);--radius-xl:calc(var(--radius) + 4px)}

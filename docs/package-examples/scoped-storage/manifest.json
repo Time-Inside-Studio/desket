@@ -1,0 +1,20 @@
+{
+  "packageType": "function-plugin",
+  "packageId": "example.scoped",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "作用域存储示例",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.10.0",
+  "dependencies": [],
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "permissions": [
+    {"id": "storage.read", "purpose": "读取已授权范围内的计数", "required": true},
+    {"id": "storage.write", "purpose": "保存已授权范围内的计数", "required": true},
+    {"id": "ui.contribute", "purpose": "提供计数命令", "required": true}
+  ],
+  "contributions": [{"id": "example.scoped.count", "kind": "command", "title": "更新范围计数"}],
+  "data": {"readMin": 1, "readMax": 1, "write": 1}
+}

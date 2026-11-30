@@ -1,0 +1,113 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const Author=require('../../dist/runtime/platform/package-author.cjs');
+const {PackageRegistry}=require('../../dist/runtime/platform/package-registry.cjs');
+const C=require('../../dist/runtime/platform/package-contract.cjs');
+function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'pet-registry-test-'));t.after(()=>{assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(root,{recursive:true,force:true});});return root;}
+async function pack(root,{version='1.0.0',id='test.role',publisher='test.author',body='first',dependencies=[],sharedPrefix=false}={}){
+ const source=path.join(root,'source-'+version+'-'+body+'-'+id);fs.mkdirSync(source);fs.writeFileSync(path.join(source,'character-pack.json'),JSON.stringify({name:body}));
+ if(sharedPrefix){
+  fs.mkdirSync(path.join(source,'portrait'));
+  fs.writeFileSync(path.join(source,'portrait','frame.png'),'frame');
+  fs.writeFileSync(path.join(source,'portrait.png'),'cover');
+ }
+ const output=path.join(root,version+'-'+body+'-'+id+'.petpkg');await Author.pack({source,output,manifest:{packageType:'character',packageId:id,publisherId:publisher,version,name:'样包',license:'MIT',host:'>=0.3.0-0 <0.4.0',contentKind:'character',contentManifest:'payload/character-pack.json',dependencies}});return output;
+}
+const options={hostVersion:'0.3.0-preview.8'};
+test('installed record metadata must still match the signed or indexed immutable metadata',async t=>{
+ const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);const record=registry.state.records[0];await registry.verifyObject(record);const manifest=record.manifest;record.manifest={...manifest,name:'changed registry metadata'};await assert.rejects(registry.verifyObject(record),/pkg-object-changed/);record.manifest=manifest;const index=record.index;record.index=[{...index[0],sha256:'0'.repeat(64)}];await assert.rejects(registry.verifyObject(record),/pkg-object-changed/);record.index=index;await registry.verifyObject(record);
+});
+test('install is previewed, immutable, idempotent and persists after reopening',async t=>{
+ const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);assert.equal(registry.view().readOnly,false);
+ const preview=await registry.preview([archive]);assert.equal(preview.packages[0].duplicate,false);assert.equal(registry.view().records.length,0);
+ const result=await registry.install(preview.token);assert.equal(result.ok,true);assert.equal(registry.view().records.length,1);assert.equal(registry.view().records[0].activation,'inactive');
+ const reopened=new PackageRegistry(root,options),again=await reopened.preview([archive]);assert.equal(again.packages[0].duplicate,true);assert.equal((await reopened.install(again.token)).duplicate,true);assert.equal(reopened.view().generation,1);
+ await reopened.verifyObject(reopened.state.records[0]);
+});
+test('installed payload checks by path when a file and folder share a name prefix',async t=>{
+ const root=fixture(t),archive=await pack(root,{sharedPrefix:true}),registry=new PackageRegistry(root,options);
+ await registry.install((await registry.preview([archive])).token);
+ const reopened=new PackageRegistry(root,options),record=reopened.state.records[0];
+ await reopened.verifyObject(record);
+ const duplicate=await reopened.preview([archive]);
+ assert.equal((await reopened.install(duplicate.token)).duplicate,true);
+ // Changing bytes without changing length must still be caught.
+ fs.writeFileSync(path.join(reopened.objectRoot(record.contentHash),'payload','portrait.png'),'other');
+ await assert.rejects(reopened.verifyObject(record),{code:'pkg-object-changed',details:{check:'installed-payload'}});
+});
+test('package import diagnostics track outcomes and copy only bounded structured records',async t=>{
+ const root=fixture(t),archive=await pack(root,{sharedPrefix:true}),registry=new PackageRegistry(root,options);
+ const {createPackageController}=require('../../dist/runtime/platform/package-controller.cjs');
+ let copied;
+ const controller=createPackageController({
+  service:{preview:files=>registry.preview(files),install:token=>registry.install(token),verify:()=>registry.verifyObject(registry.state.records[0])},
+  dialog:{showOpenDialog:async()=>({canceled:true})},window:()=>null,copyText:text=>{copied=text;}
+ });
+ await controller('select-import-files');
+ const plan=await controller('preview',{paths:[archive]});
+ await controller('install',{token:plan.token});
+ const record=registry.state.records[0];
+ fs.writeFileSync(path.join(registry.objectRoot(record.contentHash),'payload','portrait.png'),'other');
+ await assert.rejects(controller('verify',{hash:record.contentHash}),{code:'pkg-object-changed'});
+ const {entries}=await controller('diagnostic-log');
+ assert.deepEqual(entries.map(({command,status})=>[command,status]),[
+  ['verify','failed'],['install','succeeded'],['preview','succeeded'],['select-import-files','cancelled']
+ ]);
+ assert.equal(entries[0].code,'pkg-object-changed');
+ assert.equal(entries[0].check,'installed-payload');
+ assert.deepEqual(entries[2].packages,[{id:'test.role',version:'1.0.0',duplicate:false}]);
+ await controller('copy-diagnostic-log',{text:'renderer text'});
+ assert.deepEqual(JSON.parse(copied),entries);
+ for(const privateValue of [path.basename(archive),root,plan.token,record.contentHash,'renderer text'])assert.equal(copied.includes(privateValue),false);
+ for(let i=0;i<45;i++)await controller('select-import-files');
+ assert.equal((await controller('diagnostic-log')).entries.length,40);
+});
+test('registry view retries a transient pointer identity mismatch but fails closed on a hard link',async t=>{
+ const root=fixture(t),registry=new PackageRegistry(root,options);await registry.mutate(0,()=>{});
+ const io=require('../../dist/runtime/platform/package-files.cjs').fs,original=io.lstatSync,other=path.join(root,'other.json');fs.writeFileSync(other,'different');let calls=0;
+ try{io.lstatSync=function(file,...args){if(path.resolve(String(file))===registry.file&&++calls===3)return original.call(this,other,...args);return original.call(this,file,...args);};const view=registry.view();assert.equal(view.readOnly,false);assert.equal(view.generation,1);assert.ok(calls>=6);}finally{io.lstatSync=original;}
+ const hard=path.join(root,'pointer-hardlink.json');fs.linkSync(registry.file,hard);const view=registry.view();assert.equal(view.readOnly,true);assert.ok(['pkg-filesystem','update-link'].includes(view.error));assert.equal(fs.readFileSync(hard,'utf8'),fs.readFileSync(registry.file,'utf8'));
+});
+test('committed registry remains current if publication cleanup fails',async t=>{
+ const root=fixture(t),registry=new PackageRegistry(root,options);
+ await assert.rejects(registry.mutate(0,()=>{},()=>()=>{throw Error('synthetic cleanup failure');}),/synthetic cleanup failure/);
+ assert.equal(registry.state.generation,1);assert.equal(registry.view().generation,1);const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().generation,1);assert.equal(reopened.view().readOnly,false);
+ await registry.mutate(1,()=>{});assert.equal(registry.view().generation,2);
+});
+test('same version changed bytes, publisher takeover and source changes are rejected',async t=>{
+ const root=fixture(t),a=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([a])).token);
+ const changed=await pack(root,{body:'changed'});await assert.rejects(registry.preview([changed]),/pkg-version-conflict/);
+ const publisher=await pack(root,{version:'2.0.0',publisher:'other.author'});await assert.rejects(registry.preview([publisher]),/pkg-publisher-conflict/);
+ const newer=await pack(root,{version:'1.1.0'}),p=await registry.preview([newer]);fs.appendFileSync(newer,'changed');await assert.rejects(registry.install(p.token),/pkg-source-changed/);assert.equal(registry.view().records.length,1);
+});
+test('multi-package dependency plan commits together and stale plans cannot commit',async t=>{
+ const root=fixture(t),a=await pack(root,{id:'test.a',dependencies:[{packageType:'character',packageId:'test.b',range:'^1.0.0',optional:false}]}),b=await pack(root,{id:'test.b'}),registry=new PackageRegistry(root,options);
+ await assert.rejects(registry.preview([a]),/pkg-dependency-missing/);
+ const both=await registry.preview([a,b]);assert.equal(both.locks.length,2);await registry.install(both.token);assert.equal(registry.view().records.length,2);
+ const other=await pack(root,{id:'test.c'}),p=await registry.preview([other]);await registry.mutate(registry.state.generation,()=>{});await assert.rejects(registry.install(p.token),/pkg-revision-conflict/);
+});
+for(const phase of ['intent','prepared','generation','committed'])test('restart recovers a crash at '+phase+' without exposing half-installed records',async t=>{
+ const root=fixture(t),archive=await pack(root);let once=true;
+ const registry=new PackageRegistry(root,{...options,hooks:{phase:async at=>{if(at===phase&&once){once=false;throw C.fault('pkg-test-crash');}}}});
+ const preview=await registry.preview([archive]);await assert.rejects(registry.install(preview.token),/pkg-test-crash/);
+ const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().readOnly,false);assert.equal(reopened.view().records.length,phase==='committed'?1:0);
+ const retry=await reopened.preview([archive]);await reopened.install(retry.token);assert.equal(reopened.view().records.length,1);
+ const transactions=path.join(root,'package-manager/transactions');for(const dir of fs.readdirSync(transactions)){const result=JSON.parse(fs.readFileSync(path.join(transactions,dir,'result.json')));assert.ok(['committed','aborted'].includes(result.phase));}
+});
+test('corrupt registry generation and transaction journals fail closed and preserve originals',async t=>{
+ const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);
+ const pointer=JSON.parse(fs.readFileSync(path.join(root,'package-manager/registry.json'))),gen=path.join(root,'package-manager/generations',pointer.id+'.json');fs.appendFileSync(gen,'broken');
+ const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().readOnly,true);assert.equal(fs.readFileSync(gen,'utf8').endsWith('broken'),true);await assert.rejects(reopened.preview([archive]),/pkg-registry-damaged/);
+});
+test('tampered installed object is rejected before adapter use',async t=>{
+ const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);
+ const record=registry.state.records[0];fs.writeFileSync(path.join(registry.objectRoot(record.contentHash),'payload/character-pack.json'),'changed');await assert.rejects(registry.verifyObject(record),/pkg-object-changed/);
+});
+test('duplicate and mixed imports reject damaged installed objects without committing or replacing them',async t=>{
+ const root=fixture(t),archive=await pack(root),other=await pack(root,{id:'test.other'}),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);
+ const record=registry.state.records[0],file=path.join(registry.objectRoot(record.contentHash),'payload/character-pack.json'),original=fs.readFileSync(file),generation=registry.state.generation;fs.writeFileSync(file,'damaged');
+ for(const sources of [[archive],[archive,other]]){const preview=await registry.preview(sources);await assert.rejects(registry.install(preview.token),/pkg-object-changed/);assert.equal(fs.readFileSync(file,'utf8'),'damaged');assert.equal(registry.view().generation,generation);assert.equal(registry.view().records.length,1);}
+ fs.writeFileSync(file,original);assert.equal((await registry.install((await registry.preview([archive])).token)).duplicate,true);await registry.install((await registry.preview([archive,other])).token);assert.equal(registry.view().records.length,2);
+});

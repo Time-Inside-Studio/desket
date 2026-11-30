@@ -1,0 +1,62 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+const MiniSearch=require('minisearch');
+const Facts=require('./memory-recall-facts.cjs');
+function tokens(text){const s=String(text).normalize('NFKC').toLowerCase();return [...new Set([...(s.match(/[a-z0-9]{2,}/g)||[]),...(s.match(/[\u3400-\u9fff]{2,}/g)||[]).flatMap(t=>Array.from({length:t.length-1},(_,i)=>t.slice(i,i+2)))])];}
+const limits=Object.freeze({items:6,characters:1200});
+const legacy=()=>process.argv.includes('--memory-search=legacy');
+function rank(rows,query,scores){
+  const terms=new Set(tokens(query));
+  return rows.map(m=>{
+    const matches=tokens(m.text+' '+m.topics.join(' ')).filter(t=>terms.has(t)),lexical=scores?scores.get(m.id)||0:matches.length;
+    const association=Facts.association(m.text,query),score=(scores?3*lexical/(1+lexical):lexical)+association.score+3*Number(!!m.pinned);
+    return {m,matches,lexical,association,score};
+  }).filter(row=>row.lexical>0||row.association.score>0||row.m.pinned).sort((a,b)=>b.score-a.score||Number(!!b.m.pinned)-Number(!!a.m.pinned)||b.m.importance-a.m.importance||b.m.updated-a.m.updated||a.m.id.localeCompare(b.m.id));
+}
+function bound(ranked){
+  const selected=[];let characters=0,countLimited=0,characterLimited=0;
+  for(const row of ranked){if(selected.length>=limits.items){countLimited++;continue;}if(characters+row.m.text.length>limits.characters){characterLimited++;continue;}selected.push(row);characters+=row.m.text.length;}
+  return {selected,characters,countLimited,characterLimited};
+}
+function legacyRetrieve(data,query){return bound(rank(data.memories,query)).selected.map(row=>row.m);}
+class MemorySearch{
+  constructor(memories=[]){this.docs=new Map();this.healthy=false;this.rows=[];this.sync(memories);}
+  sync(memories){
+    this.rows=memories;
+    try{
+      if(!this.healthy){this.index=new MiniSearch({fields:['text','topics'],tokenize:tokens,processTerm:term=>term});this.docs=new Map();}
+      const next=new Map();
+      for(const m of memories){
+        if(next.has(m.id))throw Error('Duplicate memory identity');
+        const signature=JSON.stringify([m.text,m.topics]);next.set(m.id,signature);
+        if(this.docs.get(m.id)===signature)continue;
+        const doc={id:m.id,text:m.text,topics:m.topics.join(' ')};
+        if(this.docs.has(m.id))this.index.replace(doc);else this.index.add(doc);
+      }
+      for(const id of this.docs.keys())if(!next.has(id))this.index.discard(id);
+      this.docs=next;this.healthy=true;
+    }catch{this.index=null;this.docs.clear();this.healthy=false;}
+  }
+  select(query){
+    let scores=null,fallback=legacy()?'legacy-mode':!this.healthy?'index-unavailable':null;
+    if(!fallback)try{
+      const hits=this.index.search(query,{boost:{text:1,topics:2},combineWith:'OR',fuzzy:false,prefix:term=>/^[a-z0-9]{3,}$/.test(term)});
+      scores=new Map(hits.map(hit=>[hit.id,hit.score]));
+    }catch{this.healthy=false;fallback='query-failed';}
+    const ranked=rank(this.rows,query,scores);
+    return {...bound(ranked),eligible:ranked.length,fallback};
+  }
+  search(query){return this.select(query).selected.map(row=>row.m);}
+  explain(query){
+    const result=this.select(query),annotated=new Map(Facts.items(this.rows).map(m=>[m.id,m]));
+    return {items:result.selected.map(row=>{
+      const reasons=[];
+      if(row.lexical>0)reasons.push({kind:'keyword',label:'关键词',terms:row.matches});
+      if(row.association.common.length)reasons.push({kind:'concept',label:'概念关联',concepts:row.association.common});
+      if(row.association.constraint)reasons.push({kind:'constraint',label:'限制关联'});
+      if(row.m.pinned)reasons.push({kind:'pinned',label:'置顶'});
+      return {...annotated.get(row.m.id),reasons};
+    }),limits,characters:result.characters,eligible:result.eligible,omitted:{count:result.countLimited,characters:result.characterLimited},fallback:result.fallback};
+  }
+}
+function retrieve(data,query,now=Date.now()){return new MemorySearch(data.memories).search(query);}
+module.exports={MemorySearch,retrieve,legacyRetrieve,tokens};

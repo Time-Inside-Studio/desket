@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'">
+  <title>示例角色 · 原立绘网格试作</title>
+  <link rel="stylesheet" href="mesh-preview.css">
+  <script defer src="../dist/runtime/composition.js"></script>
+  <script defer src="../dist/runtime/mesh-rig.js"></script>
+  <script defer src="../dist/tools/mesh-preview.js"></script>
+</head>
+<body>
+  <header><div><span class="eyebrow">MOTION LAB / 01</span><h1>原画不换，让身体轻轻动起来。</h1></div><span class="badge">试制 · 未接入桌宠</span></header>
+  <section class="controls" aria-label="预览控制">
+    <label>动作<select id="mode"><option value="idle">原地待机</option><option value="walk">正面小幅挪步</option><option value="neutral">中立／原图校验</option></select></label>
+    <button id="pause" type="button" aria-pressed="false">暂停</button>
+    <label>速度<select id="rate"><option value="1">正常</option><option value="0.5">半速</option><option value="0.25">四分之一速</option></select></label>
+    <label>步态幅度<input id="amount" type="range" min="0" max="1" step="0.05" value="1"></label>
+    <label>相位<input id="phase" type="range" min="0" max="1" step="0.001" value="0"></label>
+    <label>生动动作<select id="clip" disabled><option value="none">无叠加动作</option></select></label>
+    <label>动作幅度<input id="clipStrength" type="range" min="0" max="1" step="0.05" value="1"></label>
+    <label>动作进度<input id="clipPhase" type="range" min="0" max="1" step="0.001" value="0" disabled></label>
+    <button id="replayClip" type="button" disabled>重播动作</button>
+    <label><input id="travel" type="checkbox" checked>模拟位移</label>
+    <label><input id="guides" type="checkbox">骨架／网格</label>
+    <label><input id="contacts" type="checkbox">脚点／支撑</label>
+    <label>调试骨骼<select id="bone" disabled><option>加载中</option></select></label>
+    <label>X<input id="boneX" type="number" step="0.5" value="0" disabled></label>
+    <label>Y<input id="boneY" type="number" step="0.5" value="0" disabled></label>
+    <label>角度°<input id="boneAngle" type="number" step="0.5" value="0" disabled></label>
+    <button id="resetBone" type="button" disabled>重置骨骼</button>
+    <button id="exportRig" type="button" disabled>导出调试参数</button>
+    <label><input id="helmet" type="checkbox">安全帽</label>
+    <label><input id="blink" type="checkbox" checked>眨眼</label>
+    <label><input id="talk" type="checkbox">口型</label>
+    <label>底色<select id="background"><option value="paper">浅色</option><option value="dark">深色</option></select></label>
+  </section>
+  <main>
+    <article><div class="panel-title"><h2>01 / 原立绘</h2><span>同一套眼口与配件</span></div><div class="stage"><canvas id="reference" width="640" height="824" aria-label="未经变形的原作立绘"></canvas></div></article>
+    <article><div class="panel-title"><h2>02 / 局部网格</h2><span id="status" role="status">正在加载</span></div><div class="stage"><canvas id="draft" width="640" height="824" aria-label="局部网格动画预览"></canvas></div></article>
+  </main>
+  <footer><p>不生成新图片 · 不改动原始 PNG · 不镜像手表与口袋</p><p id="metrics">正在准备工作服资源…</p><p>生动动作可叠加待机或挪步；摇尾巴循环，点头只播一次。拖动“动作进度”暂停检查，“重播动作”重新播放。</p><p>网格着色：青色大腿／蓝色小腿／绿色脚板为刚性区；膝盖 ±8 px、脚踝 ±5 px 为过渡带。调试关节请优先调角度，X/Y 会移动连接点。</p><p class="warning">这是正面挪动试作，不是侧面行走。脚滑、遮挡与变形质量仍需视觉验收；本页不会启动或更改正式桌宠。</p><p id="error" role="alert" hidden></p></footer>
+</body>
+</html>

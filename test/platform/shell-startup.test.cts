@@ -1,0 +1,108 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+/* oxlint-disable typescript/no-this-alias */
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {EventEmitter}=require('node:events');
+const {pathToFileURL}=require('node:url');
+const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
+const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false}={}){
+  const writes=[],dialogs=[];let captures=0,finish;
+  const navigation={};
+  const exited=new Promise(resolve=>{finish=resolve;});
+  const app=new EventEmitter();
+  Object.assign(app,{isPackaged,requestSingleInstanceLock:()=>true,disableHardwareAcceleration(){},whenReady:()=>Promise.resolve(),exit:finish,quit(){},getVersion:()=> 'test',getFileIcon:async()=>({})});
+  class Window extends EventEmitter{
+    constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{
+      setWindowOpenHandler(){},executeJavaScript:async()=>true,
+      capturePage:async()=>{captures++;if(captureError)throw Error('UnknownVizError');return {isEmpty:()=>false,toPNG:()=>Buffer.from('PNG')};}
+    });}
+    async loadFile(file){
+      if(loadError)throw Error('Window load failed');
+      const currentUrl=pathToFileURL(file).href;
+      this.webContents.getURL=()=>currentUrl;
+      for(const [name,url] of Object.entries({reload:currentUrl,otherFile:new URL('other.html',currentUrl).href,external:'https://example.org/'})){
+        let prevented=false;
+        this.webContents.emit('will-navigate',{url,preventDefault(){prevented=true;}});
+        navigation[name]=prevented;
+      }
+    }
+    showInactive(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
+  }
+  const mockRequire=id=>{
+    if(id==='electron')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle(){}},dialog:{showErrorBox:(...args)=>dialogs.push(args)}};
+    if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
+    if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
+    if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
+    if(id==='./platform/ui-contributions.cjs')return require('../../dist/runtime/platform/ui-contributions.cjs');
+    if(id==='./platform/probe-capture.cjs')return {captureProbe};
+    if(id.startsWith('./platform/'))return require('../../dist/runtime/'+id.slice(2));
+    return require(id);
+  };
+  mockRequire.cache={};
+  const argv=smoke?['--platform-startup-probe']:[];
+  if(frontendDev)argv.push('--frontend-dev');
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv},setTimeout,Buffer};
+  vm.runInNewContext(source,context);
+  context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const code=await exited;
+  const report=writes.find(entry=>entry.file.endsWith('.json'));
+  return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
+}
+test('only frontend development allows the platform renderer to reload its own page',async()=>{
+  const dev=await runShell({frontendDev:true});
+  assert.deepEqual(dev.navigation,{reload:false,otherFile:true,external:true});
+  const standard=await runShell();
+  assert.deepEqual(standard.navigation,{reload:true,otherFile:true,external:true});
+  const packaged=await runShell({frontendDev:true,isPackaged:true});
+  assert.deepEqual(packaged.navigation,standard.navigation);
+});
+test('packaged probe records success only after the screenshot has been written',async()=>{
+  const result=await runShell();
+  assert.equal(result.code,0);assert.equal(result.report.ok,true);
+  assert.ok(result.writes[0].file.endsWith('.png'));
+  assert.ok(result.writes[1].file.endsWith('.json'));
+  assert.equal(result.dialogs.length,0);
+});
+test('persistent compositor failure exits the probe with failure and no user dialog',async()=>{
+  const result=await runShell({captureError:true});
+  assert.equal(result.code,1);assert.equal(result.report.ok,false);
+  assert.equal(result.report.stage,'probe-capture');assert.match(result.report.error,/UnknownVizError/);
+  assert.equal(result.captures,4);assert.equal(result.dialogs.length,0);
+  assert.equal(result.writes.some(entry=>entry.file.endsWith('.png')),false);
+});
+test('a real non-smoke window load failure still displays a startup error',async()=>{
+  const result=await runShell({smoke:false,loadError:true});
+  assert.equal(result.code,1);assert.equal(result.dialogs.length,1);
+  assert.equal(result.dialogs[0][0],'平台未能打开');assert.equal(result.writes.length,0);
+});
+test('a transient compositor failure can recover without accepting an empty image',async()=>{
+  let calls=0;
+  const png=await captureProbe({webContents:{capturePage:async()=>{
+    calls++;
+    if(calls===1)throw Error('UnknownVizError');
+    return {isEmpty:()=>calls===2,toPNG:()=>Buffer.from('ready')};
+  }}});
+  assert.equal(calls,3);assert.equal(png.toString(),'ready');
+});
+test('platform quit barrier survives partial role disposal and coalesces duplicate quits until lease release',async()=>{
+  const {createLegacyHost}=require('../../dist/runtime/platform/legacy-host.cjs'),{ProfileLeases}=require('../../dist/runtime/platform/ownership.cjs'),{randomUUID}=require('node:crypto');
+  const app=new EventEmitter(),handlers=new Map();let allowed=0,pluginDisposals=0,host,window,releaseFault=true,saves=0,successfulRelease=0;
+  Object.assign(app,{requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getFileIcon:async()=>({}),quit(){const event={preventDefault(){this.prevented=true;}};app.emit('before-quit',event);if(!event.prevented)allowed++;}});
+  class Window extends EventEmitter{
+    constructor(){super();window=this;this.webContents={setWindowOpenHandler(){},on(){},send(){},executeJavaScript:async()=>true};}
+    async loadFile(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
+  }
+  const mockRequire=id=>id==='electron'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id.startsWith('./platform/')?require('../../dist/runtime/'+id.slice(2)):require(id);
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv:[]},setTimeout,Buffer};vm.runInNewContext(source,context);
+  const pack={schemaVersion:1,characterId:'test.b03',packageVersion:'1.0.0'},profile={schemaVersion:1,characterId:pack.characterId,profileId:randomUUID()};
+  context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[]}),resolve:()=>({manifest:pack}),select(){}},plugins:{ready:Promise.resolve(),ui:()=>({revision:0,items:[{kind:'action',command:'launch'}]}),get:()=>true,dispose:async()=>{pluginDisposals++;}},launch:()=>host=createLegacyHost({binding:{pack,profile,instance:{...pack,profileId:profile.profileId,instanceId:randomUUID(),worldId:randomUUID()}},leases:new ProfileLeases(),create:scope=>{
+    scope.own(()=>{if(releaseFault)throw Error('owned release fault');});scope.own(()=>{successfulRelease++;});return {start(){},save(){saves++;}};
+  },restart(){}}),ROOT:'isolated-root'});
+  await new Promise(r=>setImmediate(r));const event={sender:window.webContents,senderFrame:window.webContents.mainFrame};
+  assert.equal((await handlers.get('platform:library')(event,'start',{...pack,version:'1.0.0'})).ok,true);
+  app.quit();app.quit();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+  assert.equal(host.view().phase,'dispose-failed');assert.equal(host.view().writable,true);assert.equal(allowed,0);assert.equal(pluginDisposals,0);assert.equal(saves,1);assert.equal(successfulRelease,1);
+  releaseFault=false;app.quit();app.quit();for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(host.view().writable,false);assert.equal(saves,1);assert.equal(successfulRelease,1);assert.equal(pluginDisposals,1);assert.equal(allowed,1);
+});

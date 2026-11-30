@@ -1,0 +1,13 @@
+#stage-rain{position:absolute;inset:0;pointer-events:none;overflow:hidden;container-type:size}
+#stage-rain i{position:absolute;top:-55px;width:1.6px;border-radius:4px;background:linear-gradient(transparent,#e2f3fd);animation:stage-rain-fall linear infinite}
+@keyframes stage-rain-fall{from{transform:rotate(11deg)}to{transform:translate(-16cqh,calc(100cqh + 62px)) rotate(11deg)}}
+@media(prefers-reduced-motion:reduce){#stage-rain i{animation:none;top:var(--still-top);transform:rotate(11deg)}}
+.rain-surface{padding-top:8px;border-top:1px solid var(--line)}
+#stage .rain-surface[hidden]{display:none}
+.rain-roster{display:grid;gap:6px}
+.rain-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+.rain-row small{grid-column:1/-1;color:var(--muted)}
+.rain-row small:empty,.rain-surface output:empty{display:none}
+.rain-wet{position:absolute;inset:0;pointer-events:none;mask-size:contain;mask-position:center;mask-repeat:no-repeat}
+.actor[data-rain-surface=wet] .rain-wet-body{filter:brightness(.85) saturate(.82)}
+.rain-wet i{position:absolute;width:1.9%;height:2%;border-radius:45% 48% 60% 55%;transform:rotate(19deg);background:linear-gradient(140deg,#f2fbff 9%,#afdafa99 44%,#365779c9 87%);box-shadow:0 1px 3px #25344b}

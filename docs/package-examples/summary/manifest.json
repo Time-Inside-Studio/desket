@@ -1,0 +1,19 @@
+{
+  "packageType": "function-plugin",
+  "packageId": "example.summary",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "平台概要",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.1.0",
+  "dependencies": [],
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "permissions": [
+    {"id": "state.read", "purpose": "读取授权的平台版本与运行数量", "required": true},
+    {"id": "ui.contribute", "purpose": "提供平台概要命令", "required": true}
+  ],
+  "contributions": [{"id": "example.summary.read", "kind": "command", "title": "读取平台概要"}],
+  "data": {"readMin": 1, "readMax": 1, "write": 1}
+}

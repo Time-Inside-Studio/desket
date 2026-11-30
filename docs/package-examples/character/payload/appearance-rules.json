@@ -1,0 +1,21 @@
+{
+  "poseNames": {
+    "standing": "站立"
+  },
+  "outfitNames": {
+    "base": "默认外观"
+  },
+  "headNames": {
+    "none": "无"
+  },
+  "waistNames": {
+    "none": "无"
+  },
+  "defaults": {
+    "pose": "standing",
+    "outfit": "base",
+    "headwear": "none",
+    "waist": "none"
+  },
+  "restrictedOutfits": []
+}

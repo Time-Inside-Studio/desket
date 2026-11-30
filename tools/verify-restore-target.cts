@@ -1,0 +1,8 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+module.exports=async function({main,check,out}){
+ const root=path.join(out,'restore-target-fixture');fs.mkdirSync(root);
+ const result=await main.js(`(()=>{const req=process.mainModule.require.bind(process.mainModule),path=req('node:path'),fs=req('node:fs'),B=req(path.join(path.dirname(process.mainModule.filename),'data-backup.cjs')),root=${JSON.stringify(root)},source=path.join(root,'source'),dest=path.join(root,'destination');fs.mkdirSync(source);fs.mkdirSync(dest);const file='state.json',original=JSON.stringify({hunger:35,settings:{height:310}}),restored=JSON.stringify({hunger:75,settings:{height:420}});fs.writeFileSync(path.join(source,file),restored);fs.writeFileSync(path.join(dest,file),original);const archive=B.inspect(B.create(source,['state'])),legacy=path.join(dest,file+'.restore-tmp');fs.writeFileSync(legacy,'other writer');B.stage(dest,archive,['state']);let completed=false;try{B.applyPending(dest);completed=true;}catch{}return {completed,restored:fs.readFileSync(path.join(dest,file),'utf8')===restored,legacyPreserved:fs.existsSync(legacy)&&fs.readFileSync(legacy,'utf8')==='other writer',pendingRemoved:!fs.existsSync(path.join(dest,'restore-pending.json')),originalBackedUp:fs.readdirSync(path.join(dest,'restore-backups')).some(n=>{const f=path.join(dest,'restore-backups',n,file);return fs.existsSync(f)&&fs.readFileSync(f,'utf8')===original;})};})()`);
+ fs.writeFileSync(path.join(out,'restore-target-observation.json'),JSON.stringify(result,null,2));for(const [key,value]of Object.entries(result))check('restore target '+key,value===true);
+};

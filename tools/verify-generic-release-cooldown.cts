@@ -1,0 +1,6 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+'use strict';
+module.exports=async({main,check})=>{
+ const result=await main.js(`(async()=>{const req=process.mainModule.require.bind(process.mainModule),path=req('node:path'),base=req('electron').app.getAppPath(),{Reactions}=req(path.join(base,'dist/runtime/platform/generic-interaction/engine.cjs')),rows=['a','b'].map(id=>({id,name:id,characterId:id,generation:id,revision:0,visible:true,enabled:true,bounds:{x:0,y:0},shape:{x:0,y:0,width:100,height:100},displayId:'1',capabilities:{expressions:['neutral']}})),engine=new Reactions({rows:()=>rows,now:()=>0,present:async()=>({status:'presented'}),clear(){}});try{const first=engine.dispatch({kind:'release',phase:'release',ids:['a','b'],key:'release:first'}),a=await first?.done,swapped=engine.dispatch({kind:'release',phase:'release',ids:['b','a'],key:'release:second'}),b=await swapped?.done,repeated=engine.dispatch({kind:'release',phase:'release',ids:['a','b'],key:'release:third'});return {first:a?.status,swapped:b?.status,repeated:!!repeated};}finally{engine.close();}})()`);
+ check('release cooldown respects former upper and lower order',result.first==='completed'&&result.swapped==='completed'&&!result.repeated);
+};

@@ -1,0 +1,32 @@
+{
+  "packageType": "function-plugin",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.4.0",
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "data": {
+    "readMin": 1,
+    "readMax": 1,
+    "write": 1
+  },
+  "packageId": "example.transform",
+  "name": "离线转换提供方",
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "service.provide",
+      "purpose": "提供离线文本转换",
+      "required": true
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.transform.upper",
+      "kind": "provider",
+      "title": "大写转换"
+    }
+  ]
+}

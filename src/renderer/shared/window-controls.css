@@ -1,0 +1,184 @@
+:root { color-scheme: light; }
+[hidden] { display: none !important; }
+
+.window-surface {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.window-surface.window-floating { background: transparent; }
+
+:root .window-toasts[data-sonner-theme] {
+  --normal-bg: var(--card);
+  --normal-border: var(--border);
+  --normal-text: var(--card-foreground);
+  --error-bg: var(--destructive-soft);
+  --error-border: var(--border);
+  --error-text: var(--destructive-foreground, var(--destructive));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window-toasts [data-sonner-toast] { transition: none; }
+}
+
+@layer components {
+  .window-surface :where(button:not([data-slot]), input:not([data-slot]):not([type='checkbox'], [type='radio'], [type='range']), select:not([data-slot]), textarea:not([data-slot])) {
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--foreground);
+    font: inherit;
+    transition: background-color var(--motion-control) var(--motion-ease), border-color var(--motion-control) var(--motion-ease);
+  }
+
+  .window-surface :where(button:not([data-slot])):enabled:hover { background: var(--accent); }
+  .window-surface :where(button, select, summary):enabled { cursor: pointer; }
+  .window-surface :where(button, input, select, textarea):disabled { opacity: .5; }
+}
+
+.window-surface :is(a, summary, canvas, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.window-surface :is(input[type='checkbox'], input[type='radio'], input[type='range']) {
+  accent-color: var(--primary);
+}
+
+.window-surface :where(dialog) {
+  margin: auto;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+}
+
+.window-surface dialog {
+  opacity: 0;
+  scale: .98;
+  transition: opacity var(--motion-exit) var(--motion-ease), scale var(--motion-exit) var(--motion-ease),
+    display var(--motion-exit) allow-discrete, overlay var(--motion-exit) allow-discrete;
+}
+
+.window-surface dialog[open] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: var(--motion-enter);
+  transition-timing-function: var(--motion-settle);
+}
+
+@starting-style {
+  .window-surface dialog[open] { opacity: 0; scale: .98; }
+}
+
+.window-surface dialog::backdrop { background: var(--overlay); }
+
+@media (prefers-reduced-motion: reduce) {
+  .window-surface dialog { transition: none; }
+  .window-surface :where(button, input, select, textarea) { transition: none; }
+}
+
+@layer components {
+  :where([data-slot='button'], [data-slot='dialog-close'], [data-slot='tabs-trigger'], [data-slot='switch']) {
+    transition: background-color var(--motion-control) var(--motion-ease),
+      border-color var(--motion-control) var(--motion-ease), color var(--motion-control) var(--motion-ease),
+      box-shadow var(--motion-control) var(--motion-ease), scale var(--motion-control) var(--motion-settle);
+  }
+
+  :where([data-slot='button'], [data-slot='dialog-close']):active:not(:disabled) {
+    scale: .97;
+  }
+
+  :where([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], [data-slot='native-select']) {
+    transition: border-color var(--motion-control) var(--motion-ease),
+      box-shadow var(--motion-control) var(--motion-ease);
+  }
+
+  [data-slot='switch-thumb'] {
+    box-shadow: var(--shadow-control);
+    transition: translate var(--motion-enter) var(--motion-settle);
+  }
+}
+
+:is([data-slot='button'], [data-slot='dialog-close'], [data-slot='badge'], [data-slot='input'],
+    [data-slot='textarea'], [data-slot='select-trigger'], [data-slot='native-select'],
+    [data-slot='tabs-trigger'], [data-slot='switch']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-slot='dialog-overlay'] {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+
+[data-slot='dialog-overlay'][data-state='open'] {
+  animation: desket-fade-in var(--motion-control) ease-out;
+}
+
+[data-slot='dialog-overlay'][data-state='closed'] {
+  animation: desket-fade-out var(--motion-exit) ease-out both;
+}
+
+[data-slot='dialog-content'][data-state='open'] {
+  animation: desket-pop-in var(--motion-enter) var(--motion-settle);
+}
+
+[data-slot='dialog-content'][data-state='closed'] {
+  pointer-events: none;
+  animation: desket-pop-out var(--motion-exit) var(--motion-ease) both;
+}
+
+[data-slot='select-content'][data-state='open'] {
+  animation: desket-menu-in var(--motion-enter) var(--motion-settle);
+}
+
+[data-slot='select-content'][data-state='closed'] {
+  pointer-events: none;
+  animation: desket-menu-out var(--motion-exit) var(--motion-ease) both;
+}
+
+[data-slot='select-content'][data-side='bottom'] { --menu-y: -4px; }
+[data-slot='select-content'][data-side='top'] { --menu-y: 4px; }
+[data-slot='select-content'][data-side='right'] { --menu-x: -4px; --menu-y: 0px; }
+[data-slot='select-content'][data-side='left'] { --menu-x: 4px; --menu-y: 0px; }
+
+[data-slot='tabs-content'][data-state='active']:not([hidden]) {
+  animation: desket-fade-in var(--motion-control) ease-out;
+}
+
+@keyframes desket-fade-in { from { opacity: 0; } }
+@keyframes desket-fade-out { to { opacity: 0; } }
+
+@keyframes desket-pop-in {
+  from { opacity: 0; scale: .98; }
+}
+
+@keyframes desket-pop-out {
+  to { opacity: 0; scale: .98; }
+}
+
+@keyframes desket-menu-in {
+  from { opacity: 0; translate: var(--menu-x, 0) var(--menu-y, -4px); }
+}
+
+@keyframes desket-menu-out {
+  to { opacity: 0; translate: var(--menu-x, 0) var(--menu-y, -4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-slot='dialog-content'], [data-slot='select-content'], [data-slot='dialog-overlay'],
+      [data-slot='tabs-content']) {
+    animation: none !important;
+  }
+
+  :is([data-slot='button'], [data-slot='dialog-close'], [data-slot='input'], [data-slot='textarea'],
+      [data-slot='select-trigger'], [data-slot='native-select'], [data-slot='tabs-trigger'],
+      [data-slot='switch'], [data-slot='switch-thumb']) {
+    transition: none !important;
+    scale: none !important;
+  }
+}

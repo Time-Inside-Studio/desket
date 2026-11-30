@@ -1,0 +1,36 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+const fs=require('node:fs/promises'),assert=require('node:assert/strict'),W=require('../dist/runtime/worldbook.cjs');
+module.exports=async function({panel,store,dialogState,js,wait,delay,check,shot,layout,selectTab}){
+  const value=async(id,text)=>js(panel,`(()=>{const el=document.getElementById(${JSON.stringify(id)});el.value=${JSON.stringify(text)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const click=id=>js(panel,`document.getElementById(${JSON.stringify(id)}).click()`);
+  await selectTab(panel,'settings');
+  await js(panel,'document.querySelector(\'.settings-jump a[href="#worldbook-options"]\').click()');
+  await wait(panel,'document.getElementById("worldbook-options").open && !document.getElementById("wb-controls").disabled');
+  check('settings navigation opens editable per-character worldbook',await js(panel,'document.getElementById("wb-owner").textContent.includes("示例角色")'));
+  await click('wb-add');await value('wb-title','太鼓话题 <img src=x onerror="document.body.remove()">');await value('wb-keywords','太鼓, DRUM');await value('wb-content','聊太鼓时，围绕节奏与练习自然接话。');
+  await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("世界书已保存")');
+  check('entry create and edit persist through real IPC',store.read().book.entries[0].keywords.length===2);
+  check('edited titles remain text and cannot create markup',await js(panel,'!document.querySelector("#wb-list img") && !!document.body'));
+  await value('wb-title','太鼓话题');await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("世界书已保存")');
+  await value('wb-query','一起练 DRUM');await click('wb-preview');await wait(panel,'document.getElementById("wb-preview-summary").textContent.includes("1 条采用")');
+  check('preview explains keyword match and exact supplemental content',await js(panel,'document.getElementById("wb-matches").textContent.includes("关键词命中") && document.getElementById("wb-context").textContent.includes("节奏与练习")'));
+  await js(panel,'document.getElementById("worldbook-options").scrollIntoView({block:"start"})');await delay(120);await layout(panel,'worldbook desktop');await shot(panel,'worldbook-editor');
+  await value('wb-budget',199);await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("200至6000")');
+  check('invalid budget leaves saved worldbook intact',store.read().book.budget===2400);
+  await value('wb-budget',2400);await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("世界书已保存")');
+  await js(panel,'document.getElementById("wb-enabled").click()');await click('wb-preview');await wait(panel,'document.getElementById("wb-preview-summary").textContent.includes("0 条采用")');
+  check('global disable is previewed from unsaved draft',await js(panel,'document.getElementById("wb-matches").textContent.includes("世界书已停用") && document.getElementById("wb-preview-summary").textContent.includes("未保存草稿")'));
+  await js(panel,'document.getElementById("wb-enabled").click()');await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("世界书已保存")');
+  await click('wb-export');await wait(panel,'document.getElementById("wb-status").textContent.includes("JSON 已导出")');
+  assert.deepEqual(JSON.parse(await fs.readFile(dialogState.output,'utf8')),store.read().book);check('JSON export contains current saved settings and entries',true);
+  const imported=W.empty('test.another-character');imported.entries=[{id:'imported',title:'常驻表达参考',content:'自然接话，长短随内容变化。',keywords:[],always:true,enabled:true,priority:9}];await fs.writeFile(dialogState.input,JSON.stringify(imported));
+  await click('wb-import');await wait(panel,'document.getElementById("wb-status").textContent.includes("已导入并保存")');
+  check('confirmed JSON import replaces only the active character worldbook',store.read().book.characterId==='example-work.bunji'&&store.read().book.entries[0].id==='imported');
+  await click('wb-preview');await wait(panel,'document.getElementById("wb-matches").textContent.includes("常驻")');
+  await js(panel,'document.getElementById("wb-preview").scrollIntoView({block:"center"})');await delay(120);await shot(panel,'worldbook-preview');
+  dialogState.cancel=true;await click('wb-import');await wait(panel,'document.getElementById("wb-status").textContent.includes("已取消导入")');check('cancelled import preserves the saved book',store.read().book.entries[0].id==='imported');dialogState.cancel=false;
+  await click('wb-delete');await wait(panel,'document.getElementById("wb-list").options.length===0');await click('wb-save');await wait(panel,'document.getElementById("wb-status").textContent.includes("世界书已保存")');
+  check('delete and save persist an empty book',store.read().book.entries.length===0);
+  await click('wb-reload');await wait(panel,'document.getElementById("wb-status").textContent.includes("还没有条目")');check('reload recovers saved content',true);
+  panel.setSize(820,780);await delay(160);await js(panel,'document.getElementById("worldbook-options").scrollIntoView({block:"start"})');await layout(panel,'worldbook narrower panel');await shot(panel,'worldbook-narrow');
+};

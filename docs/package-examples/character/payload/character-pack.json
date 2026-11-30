@@ -1,0 +1,30 @@
+{
+  "formatVersion": 2,
+  "packageType": "character",
+  "characterId": "example.companion",
+  "name": "示例伙伴",
+  "packageVersion": "1.0.0",
+  "identity": {
+    "actor": "示例伙伴"
+  },
+  "runtime": {
+    "adapter": "layered-v1"
+  },
+  "presentation": {
+    "latinName": "EXAMPLE.COMPANION",
+    "avatar": "body.png"
+  },
+  "capabilities": {
+    "poses": [
+      "standing"
+    ]
+  },
+  "entrypoints": {
+    "appearance": "appearance.json",
+    "profile": "profile.json",
+    "persona": "persona.json",
+    "appearanceRules": "appearance-rules.json",
+    "interactionRules": "interaction-rules.json",
+    "behavior": "behavior.json"
+  }
+}

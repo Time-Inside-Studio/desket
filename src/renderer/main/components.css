@@ -1,0 +1,109 @@
+.inline-disclosure {
+  transition: grid-template-rows var(--motion-enter) var(--motion-settle),
+    opacity var(--motion-control) var(--motion-ease);
+}
+
+.chat-wardrobe-picker[data-open] {
+  interpolate-size: allow-keywords;
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: block-size var(--motion-enter) var(--motion-settle), opacity var(--motion-control) var(--motion-ease);
+}
+
+.chat-wardrobe-picker[data-open='true'] { block-size: auto; opacity: 1; }
+
+.ba-detail[data-open] {
+  transition: opacity var(--motion-exit) var(--motion-ease), translate var(--motion-exit) var(--motion-ease),
+    display var(--motion-exit) allow-discrete;
+}
+
+.ba-detail[data-open='false'] { opacity: 0; translate: 0 4px; }
+.ba-detail[data-open='true'] { transition-duration: var(--motion-enter); }
+@starting-style {
+  .ba-detail[data-open='true'] { opacity: 0; translate: 0 4px; }
+}
+
+.ba-card-arrow { transition: rotate var(--motion-enter) var(--motion-settle), color var(--motion-control) var(--motion-ease); }
+.ba-card[aria-expanded='true'] .ba-card-arrow { rotate: 90deg; }
+
+.appearance-entry-arrow, .appearance-lock-status {
+  transition: transform var(--motion-enter) var(--motion-settle),
+    background-color var(--motion-control) var(--motion-ease), color var(--motion-control) var(--motion-ease);
+}
+
+.ui-bath #steps li {
+  border-block-end: 2px solid transparent;
+  transition: color var(--motion-control) var(--motion-ease),
+    border-color var(--motion-control) var(--motion-ease);
+}
+
+#open-multi-chat[aria-expanded='true'] {
+  background: var(--selection);
+  color: var(--primary);
+}
+
+:is(.window-surface, .app-shell) details:not(:is(#workshop, #story) *) > summary:not([data-slot]) {
+  @apply list-none;
+  transition: color var(--motion-control) var(--motion-ease), background-color var(--motion-control) var(--motion-ease);
+}
+
+:is(.window-surface, .app-shell) details:not(:is(#workshop, #story) *) > summary:not([data-slot])::-webkit-details-marker { display: none; }
+:is(.window-surface, .app-shell) details:not(#appearance, .daily-drawer, :is(#workshop, #story) *) > summary:not([data-slot])::before {
+  content: '';
+  @apply me-2 inline-block size-1.5 shrink-0 -rotate-45 align-[.15em] border-e border-b border-current;
+  transition: rotate var(--motion-enter) var(--motion-settle);
+}
+:is(.window-surface, .app-shell) details[open]:not(:is(#workshop, #story) *) > summary:not([data-slot])::before { rotate: 45deg; }
+
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  :is(.window-surface, .app-shell) details:not([data-slot='collapsible'], :is(#workshop, #story) *)::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size var(--motion-enter) var(--motion-settle),
+      opacity var(--motion-control) ease-out,
+      content-visibility var(--motion-enter) allow-discrete;
+  }
+
+  :is(.window-surface, .app-shell) details:not([data-slot='collapsible'], :is(#workshop, #story) *)[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+
+  :is(.window-surface, .app-shell) details:not([data-slot='collapsible'], :is(#workshop, #story) *):not([open]) > :not(summary) {
+    interactivity: inert;
+  }
+
+  .ui-scene #appearance::details-content {
+    overflow: visible;
+    transition: opacity var(--motion-exit) var(--motion-ease), content-visibility var(--motion-exit) allow-discrete;
+  }
+
+  .ui-scene #appearance[open]::details-content {
+    transition-duration: var(--motion-enter);
+    transition-timing-function: var(--motion-settle);
+  }
+
+  .ui-scene #appearance .appearance-popover {
+    translate: 0 -4px;
+    transition: translate var(--motion-enter) var(--motion-settle);
+  }
+
+  .ui-scene #appearance[open] .appearance-popover { translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.inline-disclosure, .chat-wardrobe-picker,
+    .ba-detail, .ba-card-arrow, .appearance-entry-arrow, .appearance-lock-status, .ui-bath #steps li) {
+    animation: none !important;
+    transition: none;
+  }
+
+  :is(.window-surface, .app-shell) details::details-content,
+  :is(.window-surface, .app-shell) details > summary,
+  :is(.window-surface, .app-shell) details > summary::before,
+  .ui-scene #appearance .appearance-popover { transition: none !important; }
+}

@@ -1,0 +1,45 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+// Main-process schemas. Validation never coerces, removes or defaults user data.
+const Ajv=require('ajv');
+const ajv=new Ajv({strict:true,allErrors:true,coerceTypes:false,useDefaults:false,removeAdditional:false,verbose:false,ownProperties:true});
+// Existing limits count UTF-16 code units, whereas JSON Schema maxLength counts
+// code points. Preserve the storage and protocol limits, including emoji.
+ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(limit,value)=>value.length<=limit});
+const str=max=>({type:'string',...(max===undefined?{}:{maxCodeUnits:max})});
+const num={type:'number'},bool={type:'boolean'};
+const obj=(properties={},required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:true});
+const arr=(items,maxItems)=>({type:'array',...(items===undefined?{}:{items}),...(maxItems===undefined?{}:{maxItems})});
+const choice=values=>({type:'string',enum:values});
+const integer=(minimum,maximum=Number.MAX_SAFE_INTEGER)=>({type:'integer',minimum,maximum});
+const route=obj({provider:choice(['chat','jev']),enabled:bool,baseUrl:str(),model:str()});
+const inbox=obj({id:str(),text:str(2000),status:choice(['pending','generating','done','failed','expired'])});
+const schemas={
+  image:obj({baseUrl:str(500),model:str(500)}),
+  characterManifest:obj({formatVersion:{type:'integer',enum:[1,2]},characterId:{...str(100),pattern:'^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$'},name:str(60),packageVersion:{...str(),pattern:'^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$'},entrypoints:obj(),runtime:obj({adapter:choice(['bunji-v1','layered-v1'])}),identity:obj({actor:str()}),presentation:obj({latinName:str(),avatar:str(),localized:obj()},['latinName','avatar']),capabilities:obj({poses:{...arr(str()),minItems:1}}),packageType:{const:'character'}},['formatVersion','characterId','name','packageVersion','entrypoints','runtime','identity','presentation','capabilities']),
+  companion:obj({version:{const:1},routes:obj({presentation:route,memory:route}),memories:arr(undefined,1000),events:arr(undefined,200),pending:arr(undefined,60),forgotten:arr(undefined,10000),qq:obj(),usage:obj(),occurrences:obj(),outbox:arr(undefined,1000),qqSeen:arr(undefined,5000),proactive:obj(),automaticMemory:bool,memoryPaused:bool,qqInbox:arr(undefined,100),image:obj({baseUrl:str(500),model:str(500)})},['version','routes','memories','events','pending','forgotten','qq','usage','occurrences','outbox','qqSeen','proactive','automaticMemory','memoryPaused']),
+  memory:obj({id:str(),text:str(600),topics:arr(),sources:arr(),importance:num,updated:num,mentions:num}),
+  pending:obj({id:str(),text:str(2000)}),
+  forgotten:{...str(),pattern:'^[a-f0-9]{64}$'},
+  event:obj({id:str(),title:str(160),revision:integer(1),confirmed:bool,enabled:bool,advanceHours:num,remindMinutes:num,channel:choice(['desktop','qq','both'])}),
+  occurrence:obj(),
+  inbox,
+  inboxMedia:obj({media:arr(obj({url:str(4096),file:str(256),summary:str(100)}),3),semantic:bool,omitted:integer(0,100)},[]),
+  outbox:obj({id:str(),text:str(require('./reply-text.cjs').MAX_RECORD),status:choice(['pending','sending','sent','failed','uncertain','expired']),expires:num}),
+  proactive:obj({day:str(),attempts:integer(0,3),next:num,lastChat:num}),
+  dialogue:obj({segments:{...arr(obj({text:str()}),100),minItems:1}}),
+  mood:obj({expressions:{...arr(str(),3),minItems:1},intent:str(),interest:str(),engagement:str()}),
+  memoryEnvelope:obj({memories:arr(undefined,12)}),
+  memoryCandidate:obj({text:str(600),quote:str()})
+};
+const validators=Object.fromEntries(Object.entries(schemas).map(([name,schema])=>[name,ajv.compile(schema)]));
+function is(name,value){const validate=validators[name];if(!validate)throw Error('Unknown validation schema');return validate(value);}
+function assert(name,value,message){
+  if(!is(name,value)){
+    const error=new Error(message);
+    // Deliberately omit values, params and additional-property names.
+    error.validation={schema:name,issues:validators[name].errors.slice(0,8).map(e=>({path:e.schemaPath,keyword:e.keyword}))};
+    throw error;
+  }
+  return value;
+}
+module.exports={is,assert};

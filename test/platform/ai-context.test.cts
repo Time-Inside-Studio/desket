@@ -1,0 +1,62 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+const {listenLoopback}=require('../../tools/loopback-port.cts');
+const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{createRequire}=require('node:module');
+const {createAI}=require('../../dist/runtime/ai-factory.cjs'),{createCanon}=require('../../dist/runtime/canon-factory.cjs'),{createTouchDialogue}=require('../../dist/runtime/touch-dialogue-factory.cjs');
+function fixture(id){
+  const data={persona:{roleInstruction:id+' role',evidenceInstruction:id+' evidence rule',responseInstruction:id+' response rule'},relationship:{label:id+' relationship',instruction:id+' premise',sceneInstruction:id+' scene',groups:[id+'-group'],branch:'none'},profile:{identity:{summary:id+' summary'},styleRules:[]},dialogue:{lines:[{id:id+'-source',actor:id+' actor',zhHans:id+' evidence'}]},canonRules:{outfitScene:{},sceneTerms:{home:'日常'},gates:{}},appearanceRules:{defaults:{outfit:id+'-coat'}},facts:{facts:[]}};
+  const pack={manifest:{name:id+' name',identity:{actor:id+' actor'},characterId:'test.'+id,runtime:{adapter:'layered-v1'}},read:key=>data[key]};
+  const interaction={labels:{[id==='a'?'crown':'torso']:id+' part'},canonicalPart:part=>part==='head'?'crown':part};
+  const canon=createCanon({pack}),touchDialogue=createTouchDialogue({pack,interaction}),mood={instruction:()=>id+' mood',table:()=>[{id:'neutral'}],span:(start,end,emotion)=>({start,end,emotion,sweat:'none',tail:'calm'}),structuredInstruction:id+' structured rule'};
+  return {options:{pack,canon,touchDialogue,mood},data,interaction,part:id==='a'?'head':'torso',stats:{settings:{outfit:id+'-coat',pose:'standing'},story:{}}};
+}
+async function provider(t){
+  const requests=[];let respond=()=>({choices:[{message:{content:'safe response'}}]});
+  const server=http.createServer(async(req,res)=>{let raw='';for await(const bytes of req)raw+=bytes;const body=JSON.parse(raw);requests.push(body);const value=await respond(body);if(!res.destroyed)res.end(JSON.stringify(value));});
+  await listenLoopback(server);t.after(()=>{server.closeAllConnections();server.close();});
+  return {requests,config:{baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'local-test',maxOutputTokens:1024},setRespond:fn=>respond=fn};
+}
+test('cold AI and touch-prompt wrappers plus explicit factories do not import legacy role services',()=>{
+  const forbidden=new Set(['./character-pack.cjs','./canon.cjs','./relationship.cjs','./touch-dialogue.cjs','./interaction.js','./mood-plan.cjs']);
+  function isolated(name){const file=path.resolve(__dirname,'../../src',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!forbidden.has(id),'implicit '+id);return id.endsWith('-factory.cjs')?isolated(id.slice(2)):local(id);}});return module.exports;}
+  assert.equal(isolated('ai.cjs').outputBudget({text:'你好'}).tokens,512);assert.equal(typeof isolated('touch-dialogue.cjs').createTouchDialogue,'function');
+  const f=fixture('a'),api=isolated('ai-factory.cjs').createAI(f.options);assert.equal(api.validateCanonResponse('safe').ok,true);
+  const touch=isolated('touch-dialogue-factory.cjs').createTouchDialogue({pack:f.options.pack,interaction:f.interaction});assert.match(touch.buildPrompt({part:'head'}),/a premise/);
+});
+test('concurrent A/B real HTTP chat and touch requests keep persona evidence mood and relationship selected',async t=>{
+  const p=await provider(t),a=fixture('a'),b=fixture('b'),aa=createAI(a.options),ab=createAI(b.options),annotations=[];
+  await Promise.all([aa.reply({config:p.config,text:'hello a',stats:a.stats,onResult:r=>annotations.push(r)}),ab.reply({config:p.config,text:'hello b',stats:b.stats,onResult:r=>annotations.push(r)})]);
+  for(const id of ['a','b']){const body=p.requests.find(row=>row.messages.at(-1).content==='hello '+id),system=body.messages.filter(row=>row.role==='system').map(row=>row.content).join('\n');for(const value of ['role','summary','evidence','mood','premise'])assert.ok(system.includes(id+' '+value),value);assert.ok(!system.includes((id==='a'?'b':'a')+' role'));assert.equal(body.max_tokens,512);}
+  assert.deepEqual(annotations.map(r=>r.sourceIds[0]).sort(),['a-source','b-source']);
+  await Promise.all([aa.reply({config:p.config,text:'unused',mode:'touch',touchContext:{part:a.part},stats:a.stats}),ab.reply({config:p.config,text:'unused',mode:'touch',touchContext:{part:b.part},stats:b.stats})]);
+  for(const id of ['a','b']){const body=p.requests.find(row=>row.messages.at(-1).content.includes?.(id+' name'));assert.ok(body);assert.match(body.messages.at(-1).content,new RegExp(id+' part'));assert.equal(body.max_tokens,160);assert.ok(!body.messages.some(row=>String(row.content).includes('已交往同居的关系')));}
+  assert.equal(p.requests.length,4);assert.throws(()=>b.options.touchDialogue.buildPrompt({part:'head'}),/未知/);
+});
+test('persona identity relationship and touch-label snapshots survive later source mutation and disabled reads',async t=>{
+  const p=await provider(t),f=fixture('a'),api=createAI(f.options);f.data.persona.roleInstruction='changed role';f.data.relationship.instruction='changed premise';f.interaction.labels.crown='changed label';f.options.pack.manifest.name='changed name';f.options.pack.read=()=>{throw Error('late read');};f.options.touchDialogue.labels.crown='changed public label';
+  await api.reply({config:p.config,text:'unused',mode:'touch',stats:f.stats,touchContext:{part:'head'}});
+  const text=p.requests[0].messages.map(row=>row.content).join('\n');assert.match(text,/a role/);assert.match(text,/a premise/);assert.match(text,/a name/);assert.match(text,/a part/);assert.ok(!text.includes('changed'));
+});
+test('structured chat and library batches preserve selected annotations without mixing history',async t=>{
+  const p=await provider(t),f=fixture('b'),api=createAI(f.options),seen=[];
+  p.setRespond(()=>({choices:[{message:{content:'{"segments":[{"text":"safe response","emotion":"neutral"}]}'}}]}));
+  const result=await api.replyTurn({config:p.config,text:'structured',stats:f.stats,onResult:r=>seen.push(r)});assert.equal(result.text,'safe response');assert.ok(p.requests[0].messages.some(row=>row.content.includes?.('b structured rule')));assert.deepEqual(seen[0].sourceIds,['b-source']);
+  p.setRespond(()=>({choices:[{message:{content:'{"parts":[]}'}}]}));const batch=await api.reply({config:p.config,text:'batch',mode:'touch-library',history:[{role:'user',content:'private old chat'}],stats:f.stats,maxTokens:2048,onResult:r=>seen.push(r)});
+  assert.equal(batch,'{"parts":[]}');assert.equal(p.requests[1].max_tokens,2048);assert.ok(!JSON.stringify(p.requests[1]).includes('private old chat'));assert.equal(seen[1].status,'batch-evidence');assert.deepEqual(seen[1].sourceIds,['b-source']);assert.equal(p.requests.length,2);
+});
+test('selected Canon controls replacements and unavailable data blocks batches before transport',async t=>{
+  const p=await provider(t),f=fixture('a'),base=f.options.canon,notes=[];
+  const api=createAI({...f.options,canon:{...base,validateResponse:()=>({ok:false,reason:'a-only'}),fallback:()=>({text:'a replacement',sourceIds:['a-fallback'],factIds:[]})}});
+  assert.equal(await api.reply({config:p.config,text:'test',stats:f.stats,onResult:r=>notes.push(r)}),'a replacement');assert.deepEqual(notes[0].sourceIds,['a-fallback']);assert.equal(notes[0].reason,'a-only');assert.equal(p.requests.length,1);
+  const unavailable=createAI({...f.options,canon:{...base,buildContext:()=>({error:'a unavailable'}),fallbackText:'a offline'}});
+  assert.equal(await unavailable.reply({config:p.config,text:'test',stats:f.stats}),'a offline');await assert.rejects(unavailable.reply({config:p.config,text:'batch',mode:'touch-library'}),/a unavailable/);assert.equal(p.requests.length,1);
+});
+test('cancelling A request leaves B usable and does not emit an A completion annotation',async t=>{
+  const p=await provider(t),a=fixture('a'),b=fixture('b'),aa=createAI(a.options),ab=createAI(b.options),controller=new AbortController();let release,entered;
+  const ready=new Promise(resolve=>entered=resolve);p.setRespond(body=>body.messages.at(-1).content==='hold a'?new Promise(resolve=>{release=resolve;entered();}):{choices:[{message:{content:'b response'}}]});
+  let completions=0;const pending=aa.reply({config:p.config,text:'hold a',stats:a.stats,signal:controller.signal,onResult:()=>completions++});const rejected=assert.rejects(pending);await ready;controller.abort();await rejected;
+  assert.equal(await ab.reply({config:p.config,text:'go b',stats:b.stats}),'b response');release({choices:[{message:{content:'late a'}}]});assert.equal(completions,0);assert.equal(p.requests.length,2);
+});
+test('invalid explicit services and persona fail instead of resolving the active role',()=>{
+  const f=fixture('a');for(const key of ['canon','touchDialogue','mood'])assert.throws(()=>createAI({...f.options,[key]:null}),/缺少/);f.data.persona={};assert.throws(()=>createAI(f.options),/缺少/);assert.throws(()=>createTouchDialogue({pack:f.options.pack}),/缺少/);
+});

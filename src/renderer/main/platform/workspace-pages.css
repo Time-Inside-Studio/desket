@@ -1,0 +1,149 @@
+.platform-record-copy h2 { font-size: 15px; }
+.platform-record-copy p { font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.platform-record-copy p.error { color: var(--destructive); }
+.platform-record-title > :is(h2, [data-slot='card-title']) { min-width: 0; overflow-wrap: anywhere; }
+
+#page-home .continue-card { padding: var(--panel-padding); border-radius: var(--radius); }
+#page-home #continue-avatar :is(.avatar, .continue-symbol) { width: 56px; height: 56px; border-radius: 10px; }
+#page-home .continue-copy h2 { font-size: clamp(17px, 2.2vw, 23px); }
+
+#page-home .home-history .section-heading { margin: 0 0 10px; }
+
+.library-toolbar .library-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+.library-toolbar [data-slot='select-trigger'] { max-width: min(100%, 220px); height: 34px; }
+
+.platform-search > svg {
+  position: absolute;
+  inset: 50% auto auto 10px;
+  width: 15px;
+  height: 15px;
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.library-toolbar .platform-search input { width: 100%; min-width: 0; height: 34px; padding-inline-start: 31px; }
+#page-library .collection-heading { margin-bottom: 10px; gap: 8px; }
+#page-library .collection-panel { margin-bottom: var(--panel-gap); }
+#page-library .collection-stage { width: min(100%, 97.78dvh, 942px); margin-inline: auto; }
+#page-library .collection-empty { min-height: clamp(135px, 25vw, 210px); margin-bottom: 12px; }
+#page-library .group-create { margin-top: var(--panel-gap); padding: 6px var(--panel-padding); }
+#page-library .group-create .action-row { margin: 4px 0; }
+
+#page-library .character-grid, .home-history .character-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+}
+
+:is(#page-library, #page-home) .character-card {
+  min-width: 0;
+  gap: 12px;
+  padding-block: 12px;
+  border-radius: var(--radius);
+}
+:is(#page-library, #page-home) .character-card > :is([data-slot='card-header'], [data-slot='card-content']) {
+  padding-inline: 13px;
+}
+:is(#page-library, #page-home) .character-card .card-meta { margin-bottom: 10px; }
+:is(#page-library, #page-home) .character-card .character-actions { gap: 5px; }
+:is(#page-library, #page-home) .character-card .character-actions button { min-height: 30px; height: auto; font-size: 12px; }
+
+#page-runtime .runtime-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  box-shadow: none;
+}
+#page-runtime .runtime-summary .action-row { margin: 0; }
+#page-runtime .runtime-summary p { margin-top: 4px; }
+#page-runtime .roster-card, #page-runtime #world-interactions {
+  margin: 0;
+  padding-block: 12px;
+  gap: 12px;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+#page-runtime :is(.roster-card, #world-interactions) > :is([data-slot='card-header'], [data-slot='card-content']) {
+  padding-inline: var(--panel-padding);
+}
+:is(#page-home, #page-runtime) .roster-card .roster-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 6px 12px;
+  padding-block: 10px;
+}
+.roster-card .roster-row .roster-identity { margin: 0; }
+.roster-card .roster-row .roster-row-actions { margin: 0; gap: 5px; justify-content: flex-end; }
+.roster-row-actions button { min-height: 29px; height: auto; padding-inline: 8px; font-size: 12px; }
+.roster-card .roster-row > [role='status'] { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+#page-home .home-overview .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }
+#page-home .home-overview .roster-card .roster-row-actions { justify-content: flex-start; }
+
+.package-filters [data-slot='input'] { width: auto; flex: 1 1 170px; }
+.record-collection[data-view='cards'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  @apply gap-(--panel-gap);
+  animation: desket-section-in var(--motion-enter) var(--motion-settle);
+}
+.record-collection[data-view='cards'] > .plugin-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.record-collection[data-view='cards'] > .plugin-row .platform-record-actions { justify-content: flex-start; }
+.record-collection > :is(.empty-state, .plugin-empty) { grid-column: 1 / -1; }
+.record-collection[data-view='list'] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  animation: desket-section-in var(--motion-enter) var(--motion-settle);
+}
+.record-collection[data-view='list'] > .empty-state { border: 0; }
+#page-packages .package-records[data-view='list'] > .package-record {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#page-packages .package-records[data-view='list'] > .package-record + .package-record {
+  border-top: 1px solid var(--border);
+}
+.package-record [data-slot='card-description'] { overflow-wrap: anywhere; }
+#page-packages .package-record { gap: 8px; padding-block: 12px; border-radius: var(--radius); }
+#page-packages .package-record > :is([data-slot='card-header'], [data-slot='card-content']) { padding-inline: var(--panel-padding); }
+
+#page-packages .package-record .action-row { margin: 8px 0 4px; }
+#page-packages .package-record .action-row button { min-height: 30px; height: auto; font-size: 12px; }
+#page-packages .package-record details { margin: 6px 0 0; }
+
+#page-plugins .page-toolbar { margin-bottom: var(--panel-gap); }
+.record-collection:empty { display: none; }
+.plugin-list[data-view='list'] > .plugin-row + .plugin-row { border-top: 1px solid var(--border); }
+.plugin-row .platform-record-title { margin-bottom: 3px; }
+.plugin-row .plugin-version { margin-top: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.update-facts dt { font-size: 12px; color: var(--muted-foreground); }
+.update-facts dd { margin: 3px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+
+.update-next .platform-record-actions { gap: 8px; }
+
+@container (max-width: 620px) {
+  .platform-record, #page-runtime .runtime-summary,
+  #page-runtime .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }
+  .platform-record-actions, .roster-card .roster-row .roster-row-actions { justify-content: flex-start; }
+  .library-toolbar .library-search { width: 100%; }
+  #page-packages .package-records[data-view='list'] > .package-record {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

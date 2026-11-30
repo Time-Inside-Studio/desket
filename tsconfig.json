@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2024", "DOM"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "types": ["node", "electron"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.cts",
+    "src/**/*.mts",
+    "tools/**/*.ts",
+    "tools/**/*.cts",
+    "tools/**/*.mts",
+    "test/**/*.ts",
+    "test/**/*.tsx",
+    "test/**/*.cts",
+    "test/**/*.mts",
+    "rsbuild.config.ts"
+  ],
+  "exclude": ["src/vendor", "src/creative-workbench/bundle", "node_modules"]
+}

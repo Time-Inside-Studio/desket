@@ -1,0 +1,19 @@
+[
+  {
+    "name": "@antv/algorithm",
+    "version": "0.1.26",
+    "source": "installed npm package.json license=MIT",
+    "notice": "SPDX declaration plus standard MIT terms; no separate original copyright notice available"
+  },
+  {
+    "name": "@antv/event-emitter",
+    "version": "0.1.3",
+    "source": "installed npm package.json license=MIT",
+    "notice": "SPDX declaration plus standard MIT terms; no separate original copyright notice available"
+  },
+  {
+    "name": "@antv/g-lite",
+    "version": "2.7.2",
+    "source": "node_modules/@antv/g/LICENSE (same antvis/g monorepo; original AntV team notice)"
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "packageType": "asset-extension",
+  "packageId": "example.theme",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "独立主题示例",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "contentKind": "theme",
+  "target": {
+    "characterId": "example.companion",
+    "compatibleMajor": 1
+  },
+  "dependencies": [
+    {
+      "packageType": "character",
+      "packageId": "example.companion",
+      "range": "1.0.0",
+      "optional": false
+    }
+  ],
+  "contentManifest": "payload/theme.json"
+}

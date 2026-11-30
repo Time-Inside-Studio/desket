@@ -1,0 +1,13 @@
+{
+  "formatVersion": 2,
+  "packageType": "extension",
+  "packageId": "example.animation",
+  "targetCharacterId": "example.companion",
+  "packageVersion": "1.0.0",
+  "compatibleMajor": 1,
+  "name": "双色循环动画示例",
+  "entrypoints": {
+    "appearance": "appearance.json",
+    "appearanceRules": "rules.json"
+  }
+}

@@ -1,0 +1,62 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+class DialoguePrefix {
+  constructor({maxBytes=256000,maxDepth=12}={}){this.maxBytes=maxBytes;this.maxDepth=maxDepth;this.raw='';this.bytes=0;this.stack=[];this.root=false;this.closed=false;this.failed=false;this.mode='normal';this.partial='';this.target=false;this.escape=false;this.unicode=null;this.high='';}
+  fail(){this.failed=true;throw Object.assign(Error('模型返回的流式台词结构无效，本次回复已中断。'),{code:'invalid-stream-prefix'});}
+  path(){const p=this.stack.at(-1);if(!p){if(this.root)this.fail();return [];}if(p.kind==='object'){if(p.state!=='value')this.fail();return [...p.path,p.key];}if(!['value','valueOrEnd'].includes(p.state))this.fail();return [...p.path,p.index];}
+  consume(){const p=this.stack.at(-1);if(!p){this.root=true;return;}p.state='commaOrEnd';if(p.kind==='array')p.index++;}
+  push(chunk){
+    if(this.closed||this.failed)throw Error('stream-closed');
+    if(typeof chunk!=='string')this.fail();
+    this.bytes+=Buffer.byteLength(chunk);if(this.bytes>this.maxBytes)this.fail();this.raw+=chunk;
+    let output='';
+    const decoded=char=>{
+      const n=char.charCodeAt(0);
+      if(this.high){if(n<0xdc00||n>0xdfff)this.fail();char=this.high+char;this.high='';}
+      else if(n>=0xd800&&n<=0xdbff){this.high=char;return;}
+      else if(n>=0xdc00&&n<=0xdfff)this.fail();
+      this.partial+=char;if(this.target)output+=char;
+    };
+    for(let i=0;i<chunk.length;i++){
+      const ch=chunk[i];
+      if(this.mode==='string'){
+        if(this.unicode!==null){if(!/[a-fA-F0-9]/.test(ch))this.fail();this.unicode+=ch;if(this.unicode.length===4){const value=String.fromCharCode(parseInt(this.unicode,16));this.unicode=null;decoded(value);}continue;}
+        if(this.escape){this.escape=false;if(ch==='u'){this.unicode='';continue;}const escapes={'"':'"','\\':'\\','/':'/','b':'\b','f':'\f','n':'\n','r':'\r','t':'\t'};if(!Object.hasOwn(escapes,ch))this.fail();decoded(escapes[ch]);continue;}
+        if(ch==='\\'){this.escape=true;continue;}
+        if(ch==='"'){
+          if(this.high)this.fail();this.mode='normal';const p=this.stack.at(-1);
+          if(this.keyString){if(p.keys.has(this.partial))this.fail();p.keys.add(this.partial);p.key=this.partial;p.state='colon';}
+          else this.consume();
+          this.target=false;continue;
+        }
+        if(ch.charCodeAt(0)<32)this.fail();decoded(ch);continue;
+      }
+      if(this.mode==='primitive'){
+        if(!/[\s,\]}]/.test(ch)){this.primitive+=ch;continue;}
+        try{const value=JSON.parse(this.primitive);if(value!==null&&typeof value==='object')this.fail();}catch{this.fail();}
+        this.mode='normal';this.consume();i--;continue;
+      }
+      if(/\s/.test(ch))continue;
+      const p=this.stack.at(-1);
+      if(ch==='"'){
+        this.keyString=p?.kind==='object'&&['key','keyOrEnd'].includes(p.state);
+        const path=this.keyString?[]:this.path();this.target=path.length===3&&path[0]==='segments'&&Number.isInteger(path[1])&&path[2]==='text';
+        this.partial='';this.mode='string';continue;
+      }
+      if(ch==='{'||ch==='['){const path=this.path();if(!this.root&&ch!=='{')this.fail();this.consume();this.stack.push({kind:ch==='{'?'object':'array',path,state:ch==='{'?'keyOrEnd':'valueOrEnd',keys:new Set(),index:0});if(this.stack.length>this.maxDepth)this.fail();continue;}
+      if(ch==='}'||ch===']'){
+        if(!p||p.kind!==(ch==='}'?'object':'array')||!['keyOrEnd','valueOrEnd','commaOrEnd'].includes(p.state))this.fail();this.stack.pop();continue;
+      }
+      if(ch===':'){if(p?.kind!=='object'||p.state!=='colon')this.fail();p.state='value';continue;}
+      if(ch===','){if(!p||p.state!=='commaOrEnd')this.fail();p.state=p.kind==='object'?'key':'value';continue;}
+      this.path();this.mode='primitive';this.primitive=ch;
+    }
+    return output;
+  }
+  finish(){
+    if(this.closed||this.failed)throw Error('stream-closed');
+    if(this.mode!=='normal'||this.stack.length||!this.root)this.fail();
+    let value;try{value=JSON.parse(this.raw);require('./validation.cjs').assert('dialogue',value,'invalid-dialogue');if(value.segments.some(s=>!s.text.trim()))this.fail();}catch{this.fail();}
+    this.closed=true;return value;
+  }
+}
+module.exports={DialoguePrefix};

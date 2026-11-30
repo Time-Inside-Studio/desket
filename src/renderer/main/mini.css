@@ -1,0 +1,1 @@
+html,body{margin:0;background:transparent;overflow:hidden}body{padding:3px;font:14px/23px "Microsoft YaHei UI","Segoe UI",sans-serif}button{border:0;background:transparent;color:var(--foreground);border-radius:3px;min-height:36px;padding:5px 8px;font-size:12px;flex-shrink:0}button:hover{background:var(--secondary)}#status-row.error #status{color:var(--destructive)}

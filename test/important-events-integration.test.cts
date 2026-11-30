@@ -1,0 +1,155 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+const {listenLoopback}=require('../tools/loopback-port.cts');
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const http=require('node:http');
+const {Companion}=require('../dist/runtime/companion-runtime.cjs');
+const Events=require('../dist/runtime/important-events.cjs');
+const AI=require('../dist/runtime/ai.cjs');
+const State=require('../dist/runtime/state.cjs');
+
+const safe={isEncryptionAvailable:()=>false};
+function root(t){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-important-events-'));
+  t.after(()=>{
+    const resolved=fs.realpathSync(dir);
+    assert.equal(path.dirname(resolved).toLowerCase(),fs.realpathSync(os.tmpdir()).toLowerCase());
+    assert.ok(path.basename(resolved).startsWith('bunji-important-events-'));
+    fs.rmSync(resolved,{recursive:true,force:true});
+  });
+  return dir;
+}
+async function mockApi(t,handler){
+  const requests=[];
+  const server=http.createServer(async(req,res)=>{
+    let text='';
+    for await(const part of req)text+=part;
+    const body=JSON.parse(text);
+    requests.push({url:req.url,body});
+    const result=handler(body);
+    res.writeHead(result.status||200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify(result.body));
+  });
+  await listenLoopback(server);
+  t.after(()=>{server.closeAllConnections();server.close();});
+  return {requests,baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'};
+}
+
+test('birthday API flow requires confirmation, prepares once, delivers once and repeats annually',async t=>{
+  const blessing='生日快乐。今天的事先放放，陪你过。';
+  const api=await mockApi(t,body=>{
+    if(body.model==='memory-test'){
+      const row=JSON.parse(body.messages[1].content).messages[0];
+      return {body:{choices:[{message:{content:JSON.stringify({memories:[{
+        text:row.text,quote:row.text,sourceId:row.id,
+        event:{title:'玩家生日',when:'2026-11-01T09:00',annual:true}
+      }]})}}]}};
+    }
+    return {body:{choices:[{message:{content:blessing}}]}};
+  });
+  const sent=[],dir=root(t),due=Events.parse('2026-11-01T09:00');
+  const options={root:dir,safe,deliver:async item=>sent.push(item),
+    reply:(text,signal)=>AI.reply({
+      config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:State.defaults()
+    })};
+  const c=new Companion(options);
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:api.baseUrl,model:'memory-test',enabled:true});
+  await c.command('memory:remember',{text:'我的生日是11月1日。'});
+  assert.equal(c.store.data.events.length,1);
+  const candidate=c.view().eventItems[0];
+  assert.equal(candidate.confirmed,false);
+  assert.equal(candidate.enabled,false);
+  await c.tick(due);
+  assert.equal(api.requests.length,1);
+  assert.equal(sent.length,0);
+
+  await c.command('event:save',{...candidate,enabled:true});
+  await c.tick(due-25*3600000);
+  assert.equal(api.requests.length,1);
+  await c.tick(due-24*3600000);
+  await c.tick(due-3600000);
+  assert.equal(api.requests.length,2);
+  assert.equal(sent.length,0);
+  const request=api.requests[1];
+  assert.equal(request.url,'/v1/chat/completions');
+  assert.equal(request.body.model,'dialogue-test');
+  assert.match(request.body.messages.at(-1).content,/玩家生日/);
+  assert.match(request.body.messages.at(-1).content,/2026-11-01T09:00/);
+  assert.equal(Object.values(c.view().occurrences)[0].generation,'done');
+
+  // Recreate the runtime to verify that cached text and delivery receipts survive a restart.
+  const restored=new Companion(options);
+  await restored.tick(due);
+  await restored.tick(due+30000);
+  await new Companion(options).tick(due+60000);
+  assert.equal(api.requests.length,2);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].text,blessing);
+  assert.equal(sent[0].channel,'desktop');
+  assert.equal(sent[0].event,'玩家生日');
+
+  const nextYear=new Companion(options),nextDue=Events.parse('2027-11-01T09:00');
+  await nextYear.tick(nextDue-24*3600000);
+  assert.equal(api.requests.length,3);
+  assert.equal(sent.length,1);
+  await nextYear.tick(nextDue);
+  await nextYear.tick(nextDue+30000);
+  assert.equal(sent.length,2);
+  assert.notEqual(sent[0].id,sent[1].id);
+});
+
+test('birthday API failure is not retried and falls back to a local memo at the due time',async t=>{
+  const api=await mockApi(t,()=>({status:503,body:{error:'offline'}}));
+  const sent=[],due=Events.parse('2026-11-01T09:00');
+  const c=new Companion({root:root(t),safe,deliver:async item=>sent.push(item),
+    reply:(text,signal)=>AI.reply({config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:State.defaults()})});
+  await c.command('event:save',{title:'玩家生日',when:'2026-11-01T09:00',annual:true});
+  await c.tick(due-24*3600000);
+  await c.tick(due-3600000);
+  assert.equal(api.requests.length,1);
+  assert.equal(sent.length,0);
+  assert.equal(Object.values(c.view().occurrences)[0].generation,'failed');
+  await c.tick(due);
+  await c.tick(due+30000);
+  assert.equal(api.requests.length,1);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].text,'备忘：玩家生日');
+});
+
+test('unavailable runtime defers birthdays, catches up within 24 hours and skips expired reminders',async t=>{
+  const due=Events.parse('2026-11-01T09:00'),sent=[];
+  let available=false,generations=0;
+  const c=new Companion({root:root(t),safe,available:()=>available,
+    reply:async()=>{generations++;return '生日快乐。';},deliver:async item=>sent.push(item)});
+  await c.command('event:save',{title:'玩家生日',when:'2026-11-01T09:00'});
+  await c.tick(due);
+  assert.equal(generations,0);
+  assert.equal(sent.length,0);
+  available=true;
+  await c.tick(due+3600000);
+  assert.equal(generations,1);
+  assert.equal(sent.length,1);
+
+  await c.command('event:save',{title:'过期生日',when:'2026-11-01T09:00'});
+  await c.tick(due+24*3600000+1);
+  assert.equal(generations,1);
+  assert.equal(sent.length,1);
+});
+
+test('disabled generation makes no API calls and honors the configured advance reminder',async t=>{
+  const due=Events.parse('2026-11-01T09:00'),sent=[];
+  let generations=0;
+  const c=new Companion({root:root(t),safe,
+    reply:async()=>{generations++;return 'not used';},deliver:async item=>sent.push(item)});
+  await c.command('event:save',{title:'玩家生日',when:'2026-11-01T09:00',generate:false,remindMinutes:30});
+  await c.tick(due-31*60000);
+  assert.equal(sent.length,0);
+  await c.tick(due-30*60000);
+  await c.tick(due);
+  assert.equal(generations,0);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].text,'备忘：玩家生日');
+});

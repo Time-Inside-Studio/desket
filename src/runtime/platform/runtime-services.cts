@@ -1,0 +1,58 @@
+// Application-owned routing. A renderer never selects its own runtime.
+function createRuntimeServices({ipcMain,globalShortcut,onFocus=(_id?: string)=>{},onChange=()=>{}}){
+  const routes=new Map(),events=new Map(),owners=new Map(),roles=new Map(),shortcuts=new Map(),connections=new Map(),subscriptions=new Map();let focused=null,audio=null,audioLease=null;
+  function focus(id){if(!roles.has(id)||roles.get(id).paused||focused===id)return;focused=id;onFocus(id);onChange();}
+  function register(id,{run=fn=>fn()}={}){
+    if(roles.has(id))throw Error('instance-active');const role={run,handles:new Set(),listeners:new Set(),windows:new Set(),actions:null,subscriptions:[],paused:false};roles.set(id,role);
+    const ipc={
+      handle(name,fn){
+        if(!routes.has(name)){routes.set(name,new Map());ipcMain.handle(name,(event,...args)=>{
+          const owner=owners.get(event.sender?.id),target=routes.get(name)?.get(owner),entry=roles.get(owner);
+          if(!entry||entry.paused||!target||event.sender.isDestroyed()||event.senderFrame!==event.sender.mainFrame)throw Error('角色窗口已停止或无权执行此操作');
+          if(['chat:send','appearance:manual','pet:action','panel:open','mini:open'].includes(name))focus(owner);return entry.run(()=>target(event,...args));
+        });}
+        if(routes.get(name).has(id))throw Error('duplicate-role-handler');routes.get(name).set(id,fn);role.handles.add(name);
+      },
+      removeHandler(name){routes.get(name)?.delete(id);role.handles.delete(name);if(routes.get(name)?.size===0){ipcMain.removeHandler(name);routes.delete(name);}},
+      on(name,fn){
+        if(!events.has(name)){const subscribers=new Map(),listener=(event,...args)=>{
+          const owner=owners.get(event.sender?.id),entry=roles.get(owner);if(!entry||entry.paused||event.sender.isDestroyed()||event.senderFrame!==event.sender.mainFrame)return;
+          const handlers=subscribers.get(owner);if(!handlers)return;
+          if(['drag:start','pet:menu','panel:open','mini:open'].includes(name))focus(owner);
+          for(const handler of handlers)Promise.resolve().then(()=>entry.run(()=>handler(event,...args))).catch(()=>{});
+        };events.set(name,{subscribers,listener});ipcMain.on(name,listener);}
+        const subscribers=events.get(name).subscribers;if(!subscribers.has(id))subscribers.set(id,new Set());subscribers.get(id).add(fn);role.listeners.add(name);return ipc;
+      },
+      removeListener(name,fn){const entry=events.get(name);entry?.subscribers.get(id)?.delete(fn);if(entry?.subscribers.get(id)?.size===0){entry.subscribers.delete(id);role.listeners.delete(name);}if(entry&&entry.subscribers.size===0){ipcMain.removeListener(name,entry.listener);events.delete(name);}return ipc;}
+    };
+    function release(){
+      for(const cancel of role.subscriptions.splice(0))cancel();
+      for(const name of [...role.handles])ipc.removeHandler(name);
+      for(const name of [...role.listeners])for(const fn of [...(events.get(name)?.subscribers.get(id)||[])])ipc.removeListener(name,fn);
+      for(const wc of role.windows)if(owners.get(wc)===id)owners.delete(wc);
+      for(const [key,owner] of connections)if(owner===id)connections.delete(key);
+      if(audio?.owner===id)audio=null;let audioError;if(audioLease?.id===id)try{audioLease.release();}catch(error){audioError=error;}roles.delete(id);if(focused===id)focused=[...roles.keys()].at(-1)||null;
+      if(!roles.size){for(const key of shortcuts.keys())globalShortcut.unregister(key);shortcuts.clear();}onChange();if(audioError)throw audioError;
+    }
+    return {ipc,focus:()=>focus(id),pause(){role.paused=true;},
+      window(window){const wc=window.webContents;if(owners.has(wc.id))throw Error('window-already-owned');owners.set(wc.id,id);role.windows.add(wc.id);window.on('focus',()=>focus(id));wc.once('destroyed',()=>{owners.delete(wc.id);role.windows.delete(wc.id);});},
+      subscribe(emitter,name,fn){let names=subscriptions.get(emitter);if(!names){names=new Map();subscriptions.set(emitter,names);}let entry=names.get(name);if(!entry){const subscribers=new Map(),listener=(...args)=>{for(const [id,handlers]of subscribers)for(const handler of handlers)Promise.resolve().then(()=>!roles.get(id)?.paused&&roles.get(id)?.run(()=>handler(...args))).catch(()=>{});};entry={subscribers,listener};names.set(name,entry);emitter.on(name,listener);}if(!entry.subscribers.has(id))entry.subscribers.set(id,new Set());entry.subscribers.get(id).add(fn);const cancel=()=>{entry.subscribers.get(id)?.delete(fn);if(!entry.subscribers.get(id)?.size)entry.subscribers.delete(id);if(!entry.subscribers.size){emitter.removeListener(name,entry.listener);names.delete(name);if(!names.size)subscriptions.delete(emitter);}};role.subscriptions.push(cancel);return cancel;},
+      actions(actions){role.actions=actions;for(const key of Object.keys(actions).filter(k=>k.startsWith('Control+')))if(!shortcuts.has(key)){const accepted=globalShortcut.register(key,()=>{const targets=key==='Control+Alt+H'?[...roles.values()]:[roles.get(focused)],hideAll=key==='Control+Alt+H'&&targets.some(r=>r?.actions?.visible?.());for(const target of targets){const action=key==='Control+Alt+H'&&target?.actions?.visible?(hideAll?target.actions.hide:target.actions.show):target?.actions?.[key];if(action&&!target.paused)Promise.resolve().then(()=>target.run(action)).catch(()=>{});}});if(accepted)shortcuts.set(key,true);}onChange();},
+      connection(key){const existing=connections.get(key);if(existing&&existing!==id)throw Error('此QQ连接已由另一位运行角色使用，请先停止该连接的角色');connections.set(key,id);return ()=>{if(connections.get(key)===id)connections.delete(key);};},
+      muteExcept(wcId){const contents=require('electron').webContents;if(audioLease&&audioLease.id!==id||!audioLease&&audio&&focused!==id&&audio.owner!==id){contents.fromId(wcId)?.setAudioMuted(true);return;}audio={owner:id,wcId};for(const wc of owners.keys()){const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(wc!==wcId);}},
+      audioEnded(wcId){if(audio?.wcId===wcId)audio=null;},
+      release,
+    };
+  }
+  function reserveAudio(id,{external=false}={}){
+    if(!external&&(!roles.has(id)||roles.get(id).paused)||audioLease)throw Error('共同发言音频正在使用');
+    const contents=require('electron').webContents,saved=new Map(),lease={id,release};audioLease=lease;
+    try{for(const [wc,owner]of owners){const window=contents.fromId(wc);if(window&&!window.isDestroyed()){saved.set(wc,window.isAudioMuted());window.setAudioMuted(owner!==id);}}}
+    catch(error){try{release();}catch{}throw error;}
+    function release(){if(audioLease!==lease)return;audioLease=null;let failure;for(const [wc,muted]of saved)try{const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(muted);}catch(error){failure||=error;}if(audio?.owner===id)audio=null;if(failure)throw failure;}
+    return release;
+  }
+  return Object.freeze({register,focus,reserveAudio,reserveStoryAudio:id=>reserveAudio(id,{external:true}),inspect:()=>({roles:roles.size,windows:owners.size,handlers:routes.size,listeners:events.size,shortcuts:shortcuts.size,connections:connections.size,systemListeners:[...subscriptions.values()].reduce((n,m)=>n+m.size,0),audioOwner:audio?.owner||null,worldAudioOwner:audioLease?.id||null,focused})});
+}
+function releaseRoleResources(roleRoutes,requestBudget,instanceId){try{roleRoutes?.release();}finally{requestBudget.release(instanceId);}}
+module.exports={createRuntimeServices,releaseRoleResources};

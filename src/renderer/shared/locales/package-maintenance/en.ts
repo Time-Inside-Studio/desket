@@ -1,0 +1,76 @@
+const catalog = {
+  'package-maintenance-legacy-title': 'Legacy media assets',
+  'package-maintenance-retry-hint': 'Preview again or inspect the restore candidate.',
+  'package-maintenance-legacy-help':
+    'Migration retains the original folder, index, and scene or music references. Disabling the managed version restores use of the legacy assets.',
+  'package-maintenance-legacy-empty': 'No legacy media requires migration.',
+  'package-maintenance-managed': 'Managed',
+  'package-maintenance-needs-check': 'Needs verification',
+  'package-maintenance-migrated': 'Media migrated. Original files and references are retained.',
+  'package-maintenance-migrate': 'Verify and migrate media',
+  'package-maintenance-backup-title': 'Plugin private data backup',
+  'package-maintenance-backup-help':
+    'Backups are unencrypted and may contain private data. Store them securely. Disable the plugin before exporting or restoring. Backups with scheduled tasks use a newer format that older applications cannot read.',
+  'package-maintenance-choose-plugin': 'Choose a plugin to back up',
+  'package-maintenance-choose-version': 'Choose a plugin version',
+  'package-maintenance-exported': 'Plugin private data backup exported.',
+  'package-maintenance-export': 'Export backup',
+  'package-maintenance-preview': 'Preview restore',
+  'package-maintenance-restore-title': 'Restore plugin private data',
+  'package-maintenance-restore-help':
+    'A backup digest does not establish its origin. Restore does not overwrite existing data or restore permissions or trust.',
+  'package-maintenance-plugin': 'Plugin: {{value}}',
+  'package-maintenance-publisher': 'Publisher: {{value}}',
+  'package-maintenance-data-version': 'Data version: {{value}}',
+  'package-maintenance-reset-schedules':
+    'Restore resets recurring schedules and pending retries. A new schedule begins after the plugin is authorized and started. The backup retains original task records.',
+  'package-maintenance-state': 'Status: {{value}}',
+  'package-maintenance-cannot-restore': 'Cannot restore',
+  'package-maintenance-ack': 'I have verified the backup source and plugin details.',
+  'package-maintenance-restored':
+    'Plugin data restored. The plugin remains disabled and existing permissions are unchanged.',
+  'package-maintenance-confirm-restore': 'Confirm restore',
+  'package-maintenance-reason-ready': 'Ready to restore',
+  'package-maintenance-reason-missing-package': 'Install the corresponding plugin version first',
+  'package-maintenance-reason-package-mismatch': 'Plugin publisher or content does not match',
+  'package-maintenance-reason-data-incompatible': 'Plugin version is incompatible with backup data',
+  'package-maintenance-reason-active': 'Disable the plugin first',
+  'package-maintenance-reason-existing-data': 'Existing data cannot be overwritten',
+  'package-maintenance-reason-missing-profile': 'Original profile is missing',
+  'package-maintenance-reason-missing-character': 'Original character is missing',
+  'package-maintenance-tasks': 'Recurring tasks',
+  'package-maintenance-interval': '{{title}}: every {{seconds}} seconds; {{schedule}}',
+  'package-maintenance-persistent': 'resumes after restart',
+  'package-maintenance-session': 'scheduled only while running',
+  'package-maintenance-retry': '; up to {{count}} attempts including the first, {{seconds}} seconds apart',
+  'package-maintenance-pending-title': 'Interrupted plugin data restore',
+  'package-maintenance-pending-help':
+    'Inspect retained restore candidates. Candidates contain private data and are retained.',
+  'package-maintenance-inspect': 'Inspect restore candidates',
+  'package-maintenance-no-pending': 'No marked restore candidates.',
+  'package-maintenance-temporary':
+    'Found {{count}} temporary plugin data files. They may still be in use or have been retained after an interruption. They were not removed and do not establish whether a save succeeded.',
+  'package-maintenance-no-temporary': 'No temporary plugin data files found.',
+  'package-maintenance-unmarked':
+    '{{count}} unmarked data directories are not referenced by the current registry. Their origin is unknown and they were retained.',
+  'package-maintenance-unknown-plugin': 'Unknown plugin',
+  'package-maintenance-unknown-publisher': 'Unknown publisher',
+  'package-maintenance-unknown-state': 'Unknown status',
+  'package-maintenance-referenced': 'Currently referenced',
+  'package-maintenance-unreferenced': 'Not referenced by current registry',
+  'package-maintenance-review-retry': 'Review and retry',
+  'package-maintenance-retry-title': 'Retry plugin data restore',
+  'package-maintenance-retry-help':
+    'A backup marker digest does not establish its origin. Retrying creates new data from the retained marker, keeps the original candidate, and does not overwrite existing data.',
+  'package-maintenance-retry-schedules':
+    'Retry resets recurring schedules and pending retries. A new schedule begins after the plugin is authorized and started.',
+  'package-maintenance-retry-ack': 'I have verified the plugin and backup source.',
+  'package-maintenance-retried': 'Restore retried. The original candidate is retained.',
+  'package-maintenance-confirm-retry': 'Confirm retry',
+  'package-maintenance-integrity-complete': 'Candidate complete',
+  'package-maintenance-integrity-different': 'Candidate differs from marker',
+  'package-maintenance-integrity-missing': 'Candidate data missing',
+  'package-maintenance-integrity-invalid': 'Candidate marker damaged',
+} as const;
+
+export default catalog;

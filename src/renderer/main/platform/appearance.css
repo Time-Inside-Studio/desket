@@ -1,0 +1,121 @@
+:root:active-view-transition-type(platform-appearance)::view-transition {
+  pointer-events: none;
+}
+
+:root:active-view-transition-type(platform-appearance)::view-transition-group(root),
+:root:active-view-transition-type(platform-appearance)::view-transition-old(root) {
+  animation: none;
+}
+
+:root:active-view-transition-type(platform-appearance)::view-transition-old(root),
+:root:active-view-transition-type(platform-appearance)::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+:root:active-view-transition-type(platform-appearance)::view-transition-new(root) {
+  animation: platform-appearance-reveal 440ms var(--motion-ease) both;
+}
+
+@keyframes platform-appearance-reveal {
+  from { clip-path: circle(0 at var(--appearance-origin)); }
+  to { clip-path: circle(var(--appearance-radius) at var(--appearance-origin)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:active-view-transition-type(platform-appearance)::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+:root[data-platform-appearance='dark'] {
+  color-scheme: dark;
+  --background: #18181c;
+  --foreground: #ededf2;
+  --card: #222227;
+  --surface-subtle: #1d1d22;
+  --popover: #29292f;
+  --primary: #aaa4ff;
+  --primary-foreground: #16132b;
+  --selection: #302b50;
+  --secondary: #2a2a31;
+  --secondary-foreground: #d2d2dc;
+  --muted-foreground: #aaaab8;
+  --accent: #34343e;
+  --destructive: #ff9ba6;
+  --destructive-soft: #41242b;
+  --success: #76d8a7;
+  --success-soft: #20392f;
+  --warning: #efbd7b;
+  --warning-soft: #3e3023;
+  --border: #383841;
+  --input: #60606e;
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 32%);
+  --shadow-popover: 0 16px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 24%);
+  --overlay: rgb(8 8 13 / 68%);
+  --theme-paper: #302a22;
+  --theme-paper-raised: #3a3329;
+  --theme-paper-text: #f3e6d2;
+  --theme-paper-muted: #c8b89d;
+  --theme-paper-border: #64543f;
+}
+
+:root[data-platform-appearance='dark'] [data-slot='button'][data-variant='destructive'] {
+  color: #31181e;
+}
+
+:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] {
+  --card: var(--theme-paper);
+  --card-foreground: var(--theme-paper-text);
+  --border: var(--theme-paper-border);
+  --input: #8a7558;
+  --primary-foreground: #16132b;
+  --secondary: var(--theme-paper-raised);
+  --secondary-foreground: var(--theme-paper-text);
+  --muted: var(--theme-paper-raised);
+  --muted-foreground: var(--theme-paper-muted);
+}
+
+:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] .legacy-settings {
+  --card: var(--theme-paper);
+  --card-foreground: var(--theme-paper-text);
+}
+
+:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] :is(.settings-editor, .connection-card) {
+  --foreground: var(--theme-paper-text);
+  --muted-foreground: var(--theme-paper-muted);
+  color: var(--foreground);
+}
+
+:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] .legacy-settings [data-segmented-control] > button:not([aria-current='page']) {
+  background: var(--theme-paper);
+  color: var(--theme-paper-text);
+}
+
+:root[data-platform-appearance='dark'] :is([data-ui-surface='paper'], .theme-card-notice, .theme-card-ticket) {
+  --foreground: var(--theme-paper-text);
+  --muted-foreground: var(--theme-paper-muted);
+  --background: var(--theme-paper);
+  background: var(--theme-paper);
+  color: var(--foreground);
+  border-color: var(--theme-paper-border);
+}
+
+:root[data-platform-appearance='dark'] [data-ui-surface='paper'] {
+  background-image: repeating-linear-gradient(0deg, transparent 0 24px, #64543f55 24px 25px);
+}
+
+:root[data-platform-appearance='dark'] .theme-card-notice {
+  background: linear-gradient(145deg, var(--theme-paper-raised), var(--theme-paper));
+}
+
+:root[data-platform-appearance='dark'] :is(.theme-card-notice, .theme-card-ticket) select {
+  color: var(--foreground);
+}
+
+:root[data-platform-appearance='dark'] :is([data-ui-surface='worksite'], [data-ui-surface='paper']).personal-assets [data-segmented-indicator] {
+  background: var(--theme-paper);
+}
+
+:root[data-platform-appearance='dark'] :is([data-ui-surface='worksite'], [data-ui-surface='paper']).personal-assets [data-slot='tabs-trigger'][data-state='active'] {
+  color: var(--theme-paper-text);
+}

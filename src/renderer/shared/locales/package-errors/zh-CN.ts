@@ -1,0 +1,33 @@
+const catalog = {
+  'package-errors-pkg-in-use': '请先保存并停止使用此包的角色或剧情。',
+  'package-errors-pkg-dependency-missing': '缺少依赖，请一并选择对应版本的依赖包。',
+  'package-errors-pkg-version-conflict': '同一身份和版本已有不同内容，请作者增加版本号。',
+  'package-errors-pkg-required-by-installed': '其他已安装包仍引用此版本，请先处理依赖包。',
+  'package-errors-pkg-required-by-active': '正在使用的包依赖此版本，请先停用依赖包。',
+  'package-errors-pkg-host-incompatible': '此包不支持当前程序版本。',
+  'package-errors-pkg-untrusted-publisher': '此包的发布者尚未受信，或已被撤销。',
+  'package-errors-pkg-permission-required': '请先审核并授予包声明的权限。',
+  'package-errors-pkg-revision-conflict': '安装状态已改变，请重新预览。',
+  'package-errors-pkg-preview-expired': '预览已失效，请重新选择包。',
+  'package-errors-pkg-object-changed': '已安装内容校验失败，详情见「导入日志」。',
+  'package-errors-pkg-stable-entry-required': '本体更新需要从稳定启动入口启动。',
+  'package-errors-pkg-output-exists': '目标文件已存在，请使用新的文件名。',
+  'package-errors-pkg-private-content': '工程中发现个人资料、凭据或私密路径，请检查源工程。',
+  'package-errors-pkg-private-file': '源工程包含个人资料文件，请移出后重新检查。',
+  'package-errors-pkg-plugin-settings-conflict': '设置已改变，请关闭并重新打开后再保存。',
+  'package-errors-pkg-plugin-settings': '设置值无效，请检查字段内容。',
+  'package-errors-pkg-resource-referenced': '角色保存的场景或音乐仍引用此版本，请先在角色设置中更换或清除引用。',
+  'package-errors-pkg-plugin-data-owner-unknown':
+    '存在发布者无法确认的旧插件数据，原资料已保留；请先核对原插件和备份。',
+  'package-errors-pkg-publisher-conflict': '同一包身份已有其他发布者或其保留资料，无法安装；原资料已保留。',
+  'package-errors-pkg-plugin-data-owner-not-orphan': '没有符合条件的旧插件数据，或该插件仍有安装登记。',
+  'package-errors-pkg-plugin-data-owner-changed': '插件包或保留数据已变化，请重新选择并核对。',
+  'package-errors-pkg-update-staged': '请先到更新页取消暂存，再移除导入记录。',
+  'package-errors-pkg-legacy-media-changed': '旧媒体文件与原索引不一致，已停止迁移；原文件保留。',
+  'package-errors-pkg-story-version-conflict': '已有相同剧情版本的其他内容，请保留原件并核对作者版本。',
+  'package-errors-pkg-update-transfer-root': '临时目录与程序或资料目录重叠，请配置独立临时目录。',
+  'package-errors-pkg-disk-space': '磁盘可用空间不足，未完成安装；请释放空间后重新预览。',
+  'package-errors-pkg-registry-capacity': '安装清单已达到本版容量限制，原登记保留。',
+} as const;
+
+export default catalog;

@@ -1,0 +1,170 @@
+[data-segmented-control] > :is(button, [role='tab']) {
+  @apply relative min-w-0 text-xs font-medium text-muted-foreground;
+}
+
+[data-segmented-control] > :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+  @apply bg-card text-foreground shadow-(--shadow-control);
+}
+
+[data-segmented-control]:has(> [data-segmented-indicator]:not([hidden])) >
+    :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+  @apply border-transparent bg-transparent shadow-none;
+}
+
+[data-segmented-indicator] {
+  transition: transform var(--motion-enter) var(--motion-settle),
+    width var(--motion-enter) var(--motion-settle), height var(--motion-enter) var(--motion-settle);
+}
+
+.platform-enter {
+  animation: desket-section-in var(--motion-enter) var(--motion-settle);
+}
+
+[data-segmented-control] > :is(button, [role='tab']):enabled:hover {
+  color: var(--foreground);
+}
+
+@media (forced-colors: active) {
+  [data-segmented-control] > :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@keyframes desket-section-in {
+  from { opacity: .55; translate: 0 4px; }
+}
+
+[data-slot='scroll-area-scrollbar'][data-state='visible'] { animation: desket-fade-in var(--motion-control) ease-out; }
+[data-slot='scroll-area-scrollbar'][data-state='hidden'] { animation: desket-fade-out var(--motion-exit) ease-out both; }
+
+[data-slot='scroll-area-thumb'] {
+  background: color-mix(in srgb, var(--muted-foreground) 38%, transparent);
+  transition: background-color var(--motion-control) var(--motion-ease);
+}
+
+[data-slot='scroll-area-scrollbar']:is(:hover, :active) [data-slot='scroll-area-thumb'] {
+  background-color: color-mix(in srgb, var(--muted-foreground) 68%, transparent);
+}
+
+[data-slot='select-icon'],
+[data-slot='collapsible-trigger'] > svg {
+  transition: rotate var(--motion-enter) var(--motion-settle);
+}
+
+[data-slot='select-trigger'][data-state='open'] [data-slot='select-icon'] { rotate: 180deg; }
+[data-slot='select-content'][data-side] { max-height: min(22rem, var(--radix-select-content-available-height)); }
+[data-slot='select-item'] {
+  overflow-wrap: anywhere;
+  transition: background-color var(--motion-control) var(--motion-ease);
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  [data-slot='native-select'],
+  [data-slot='native-select']::picker(select) { appearance: base-select; }
+
+  [data-slot='native-select']::picker-icon {
+    color: var(--muted-foreground);
+    transition: rotate var(--motion-enter) var(--motion-settle);
+  }
+
+  [data-slot='native-select']:open::picker-icon { rotate: 180deg; }
+
+  [data-slot='native-select']::picker(select) {
+    margin-block: 4px;
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(30rem, calc(100vw - 24px));
+    max-block-size: min(22rem, 60dvh);
+    overflow: auto;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-popover);
+    scrollbar-width: thin;
+    transform-origin: center top;
+    opacity: 0;
+    scale: .98;
+    transition:
+      opacity var(--motion-exit) var(--motion-ease),
+      scale var(--motion-exit) var(--motion-ease),
+      display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+
+  [data-slot='native-select']:open::picker(select) {
+    opacity: 1;
+    scale: 1;
+    transition-duration: var(--motion-enter);
+  }
+
+  @starting-style {
+    [data-slot='native-select']:open::picker(select) { opacity: 0; scale: .98; }
+  }
+
+  [data-slot='native-select'] option {
+    min-block-size: 32px;
+    padding: 6px 9px;
+    border-radius: calc(var(--radius) - 4px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition: background-color var(--motion-control) var(--motion-ease);
+  }
+
+  [data-slot='native-select'] option:checked { background-color: var(--selection); }
+  [data-slot='native-select'] option:is(:hover, :focus-visible) { background-color: var(--accent); }
+  [data-slot='native-select'] option:disabled { opacity: .55; }
+}
+
+[data-slot='collapsible-trigger'] {
+  border-radius: calc(var(--radius) - 3px);
+  cursor: pointer;
+  font-weight: 550;
+  transition: background-color var(--motion-control) var(--motion-ease), color var(--motion-control) var(--motion-ease);
+}
+
+[data-slot='collapsible-trigger']::-webkit-details-marker { display: none; }
+[data-slot='collapsible-trigger']:hover { background: var(--accent); }
+[data-slot='collapsible-trigger']:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+[data-slot='collapsible-trigger'] > svg {
+  color: var(--muted-foreground);
+}
+
+[data-slot='collapsible'][open] > [data-slot='collapsible-trigger'] > svg { rotate: 90deg; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-slot='scroll-area-scrollbar'], [data-slot='scroll-area-thumb'], [data-slot='select-item'],
+    [data-slot='select-icon'], [data-slot='collapsible-trigger'], [data-slot='collapsible-trigger'] > svg,
+    [data-segmented-indicator], .platform-enter) {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  [data-slot='native-select']::picker(select),
+  [data-slot='native-select']::picker-icon,
+  [data-slot='native-select'] option { transition: none; }
+}
+
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  [data-slot='collapsible']::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition: block-size var(--motion-enter) var(--motion-settle), opacity var(--motion-control) ease-out,
+      content-visibility var(--motion-enter) allow-discrete;
+  }
+
+  [data-slot='collapsible'][open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+
+  [data-slot='collapsible']:not([open]) > :not(summary) { interactivity: inert; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='collapsible']::details-content { transition: none; }
+}

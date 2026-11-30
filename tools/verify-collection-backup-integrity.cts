@@ -1,0 +1,10 @@
+// @ts-nocheck — Existing JavaScript contracts need explicit types.
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+module.exports=async function({main,check,out}){
+ const root=path.join(out,'collection-backup-fixture');fs.mkdirSync(root);
+ const result=await main.js(`(()=>{const req=process.mainModule.require.bind(process.mainModule),path=req('node:path'),fs=req('node:fs'),base=path.dirname(process.mainModule.filename),Book=req(path.join(base,'collection-worldbook.cjs')),s=new Book.Store(${JSON.stringify(root)});let v=s.read();s.save(v.workspace,v.revision,Book.BASE.version);v=s.read();const before=fs.readFileSync(s.file),backup=s.file+'.before-save.'+v.revision+'.bak',open=fs.openSync,write=fs.writeFileSync;let backupFd,failed=false;
+ try{fs.openSync=function(file,...args){const fd=open.call(fs,file,...args);if(file===backup)backupFd=fd;return fd;};fs.writeFileSync=function(file,data,...args){if(file===backupFd){write.call(fs,file,Buffer.from('partial'));throw Error('synthetic failure');}return write.call(fs,file,data,...args);};s.save(v.workspace,v.revision,Book.BASE.version);}catch{failed=true;}finally{fs.openSync=open;fs.writeFileSync=write;}
+ const originalPreserved=fs.readFileSync(s.file).equals(before),partialCleaned=!fs.existsSync(backup),lockReleased=!fs.existsSync(s.file+'.lock');fs.writeFileSync(backup,'older partial backup');let rejected=false;try{s.save(v.workspace,v.revision,Book.BASE.version);}catch{rejected=true;}const damagedPreserved=fs.readFileSync(backup,'utf8')==='older partial backup'&&fs.readFileSync(s.file).equals(before);fs.writeFileSync(backup,before);let retried=true;try{s.save(v.workspace,v.revision,Book.BASE.version);}catch{retried=false;}return {failed,originalPreserved,partialCleaned,lockReleased,rejected,damagedPreserved,retried};})()`);
+ fs.writeFileSync(path.join(out,'collection-backup-observation.json'),JSON.stringify(result,null,2));for(const key of ['failed','originalPreserved','partialCleaned','lockReleased','rejected','damagedPreserved','retried'])check('collection backup '+key,result[key]===true);
+};

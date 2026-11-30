@@ -1,0 +1,42 @@
+import React, { memo } from 'react';
+import { Button } from '../../shared/ui/button';
+import { RoleGrouping, SettingsBody, SettingsTabs, settingsView } from './settings-form';
+
+window.renderPlatformSettings = settingsView.publish;
+export const GlobalSettingsSurface = memo(function GlobalSettingsSurface() {
+  return (
+    <div className="legacy-settings grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
+      <SettingsTabs mode="platform" />
+      <SettingsBody mode="platform" />
+    </div>
+  );
+});
+export const RoleSettingsSurface = memo(function RoleSettingsSurface({
+  renderAssets,
+  identityControls,
+}: {
+  renderAssets?: React.ComponentProps<typeof SettingsBody>['renderAssets'];
+  identityControls?: React.ReactNode;
+}) {
+  return (
+    <div className="legacy-settings role-workspace">
+      <header className="platform-surface role-heading [column-gap:var(--panel-gap)] [row-gap:var(--control-gap)] [margin:0] p-(--panel-padding) min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex items-center justify-between gap-[20px]">
+        <div>
+          <h2 id="role-name" />
+          <p id="role-identity" />
+        </div>
+        <Button id="role-launch" type="button">
+          启动角色
+        </Button>
+        <RoleGrouping />
+      </header>
+      <p className="settings-intro mb-[18px] text-[12px] leading-[1.9] text-muted-foreground" id="role-setting-note" />
+      <div className="grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
+        <SettingsTabs mode="role" />
+        <div className="role-settings-content min-w-0">
+          <SettingsBody mode="role" renderAssets={renderAssets} identityControls={identityControls} />
+        </div>
+      </div>
+    </div>
+  );
+});

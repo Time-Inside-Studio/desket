@@ -1,0 +1,23 @@
+{
+  "packageType": "asset-extension",
+  "packageId": "example.animation",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "GIF图层动画示例",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "contentKind": "animation",
+  "target": {
+    "characterId": "example.companion",
+    "compatibleMajor": 1
+  },
+  "dependencies": [
+    {
+      "packageType": "character",
+      "packageId": "example.companion",
+      "range": "1.0.0",
+      "optional": false
+    }
+  ],
+  "contentManifest": "payload/character-pack.json"
+}

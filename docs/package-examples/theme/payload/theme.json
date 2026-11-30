@@ -1,0 +1,38 @@
+{
+  "format": "pet-ui-theme",
+  "version": 1,
+  "hostVersion": 1,
+  "id": "example.theme",
+  "name": "示例界面主题",
+  "credit": "Public MIT example",
+  "scope": {
+    "characterId": "example.companion"
+  },
+  "tokens": {
+    "accent": "#22c55e"
+  },
+  "assets": {},
+  "components": {
+    "button": "default",
+    "card": "notice",
+    "surface": "paper"
+  },
+  "runtime": {
+    "component": "Stack",
+    "children": [
+      {
+        "component": "Title",
+        "binding": "role.name"
+      },
+      {
+        "component": "Text",
+        "text": "这是独立主题样例。"
+      },
+      {
+        "component": "Action",
+        "text": "启动伙伴",
+        "action": "launch"
+      }
+    ]
+  }
+}

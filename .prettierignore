@@ -1,0 +1,15 @@
+node_modules
+output
+dist
+qa
+src/vendor
+src/creative-workbench/bundle
+*.map
+# Modules moved without changing their legacy formatting.
+src/runtime
+src/renderer/*/scripts
+tools/**/*.cts
+test/**/*.cts
+!test/character-archive-privacy.test.cts
+!test/role-context.test.cts
+!test/verify-character-pack.test.cts

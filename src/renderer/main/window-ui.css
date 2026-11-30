@@ -1,0 +1,14 @@
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@import "./components.css";
+@import "../shared/ui/components.css";
+@import "../shared/window-controls.css";
+@source "./**/*.{tsx,ts}";
+@source "../shared/ui";
+@source "../shared/appearance-view.tsx";
+@source "../shared/mount-window.tsx";
+@source "../workshop/bath.tsx";
+@source "../workshop/scene.tsx";
+@source "../workshop/scene-backdrops.tsx";
+@source "../workshop/scenario-stage.tsx";
+@source "../workshop/scenario-stage-view.tsx";

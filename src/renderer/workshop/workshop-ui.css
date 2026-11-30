@@ -1,0 +1,32 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "../main/theme.css";
+@import "../shared/ui/components.css";
+@import "../shared/window-controls.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./**/*.tsx";
+@source "../shared/ui";
+@source "../shared/appearance-view.tsx";
+@source "../shared/mount-window.tsx";
+
+:root:has(.studio-window) {
+  color-scheme: dark;
+  --background: #10171c;
+  --foreground: #dce7e9;
+  --card: #18272d;
+  --surface-subtle: #152128;
+  --card-foreground: var(--foreground);
+  --primary: #95d3bb;
+  --primary-foreground: #123c32;
+  --secondary: #1b2c32;
+  --secondary-foreground: #c0d1d2;
+  --selection: #24413c;
+  --muted-foreground: #a5bfbe;
+  --accent: #2a4343;
+  --accent-foreground: #eef5f5;
+  --destructive: #a74a50;
+  --destructive-foreground: #ffb8a9;
+  --destructive-soft: #482c32;
+  --border: #30454b;
+  --input: #38505a;
+}

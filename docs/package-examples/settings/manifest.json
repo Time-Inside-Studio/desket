@@ -1,0 +1,67 @@
+{
+  "packageType": "function-plugin",
+  "packageId": "example.settings",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "离线设置示例",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.3.0",
+  "dependencies": [],
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "permissions": [
+    {
+      "id": "storage.read",
+      "purpose": "读取插件设置",
+      "required": true
+    },
+    {
+      "id": "storage.write",
+      "purpose": "保存插件设置",
+      "required": true
+    },
+    {
+      "id": "ui.contribute",
+      "purpose": "展示设置和读取命令",
+      "required": true
+    }
+  ],
+  "contributions": [
+    {
+      "id": "example.settings.read",
+      "kind": "command",
+      "title": "查看设置"
+    },
+    {
+      "id": "example.settings.editor",
+      "kind": "settings",
+      "title": "示例设置",
+      "fields": [
+        {
+          "key": "enabled",
+          "title": "启用",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "key": "label",
+          "title": "标签",
+          "type": "string",
+          "default": "你好"
+        },
+        {
+          "key": "count",
+          "title": "数量",
+          "type": "integer",
+          "default": 3
+        }
+      ]
+    }
+  ],
+  "data": {
+    "readMin": 1,
+    "readMax": 1,
+    "write": 1
+  }
+}

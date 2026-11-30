@@ -1,0 +1,2 @@
+html,body{margin:0;background:transparent;overflow:hidden}body{font:14px/23px "Microsoft YaHei UI","Segoe UI",sans-serif;color:var(--foreground);padding:3px;cursor:default}button{font:inherit;border:0;background:transparent;color:inherit;min-height:0;padding:0;border-radius:2px}button:hover{background:transparent;color:inherit}button:focus-visible{outline:1px solid var(--ring);outline-offset:2px}#line{scrollbar-width:thin;scrollbar-color:var(--input) transparent}
+#line:focus-visible{outline:1px solid var(--ring);outline-offset:2px}

@@ -1,0 +1,12 @@
+{
+  "packageType": "character",
+  "packageId": "example.companion",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "最小角色示例",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "contentKind": "character",
+  "contentManifest": "payload/character-pack.json",
+  "dependencies": []
+}

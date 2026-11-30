@@ -1,0 +1,20 @@
+{
+  "packageType": "function-plugin",
+  "packageId": "example.counter",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "离线计数器",
+  "license": "MIT",
+  "host": ">=0.3.0-0 <0.4.0",
+  "sdk": "^0.1.0",
+  "dependencies": [],
+  "contentKind": "plugin",
+  "entrypoint": "payload/main.js",
+  "permissions": [
+    {"id": "storage.read", "purpose": "读取本插件保存的计数", "required": true},
+    {"id": "storage.write", "purpose": "保存本插件的新计数", "required": true},
+    {"id": "ui.contribute", "purpose": "提供离线计数命令", "required": true}
+  ],
+  "contributions": [{"id": "example.counter.next", "kind": "command", "title": "计数加一"}],
+  "data": {"readMin": 1, "readMax": 1, "write": 1}
+}
