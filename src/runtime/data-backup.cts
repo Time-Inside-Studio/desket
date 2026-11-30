@@ -104,6 +104,7 @@ function restoredBytes(row,root){
   if(row.path!=='companion.json')return bytes;
   const data=JSON.parse(bytes.toString('utf8'));
   // A restored snapshot cannot prove whether a later external send succeeded.
+  for(const item of [...data.outbox,...data.qqInbox||[]])if(item.adapter==='qq-official'){item.status=item.status==='sent'||item.status==='done'?item.status:'expired';delete item.replyContext;delete item.media;}
   for(const item of data.outbox)if(['pending','sending','failed'].includes(item.status)){item.status='uncertain';item.error='从备份恢复的未完成消息，请核对送达后再决定是否重发';}
   for(const item of data.qqInbox||[])if(['pending','generating'].includes(item.status)){item.status='failed';item.media=[];item.error='从备份恢复的旧消息不自动生成，请重新发送';}
   for(const job of Object.values(data.occurrences)){

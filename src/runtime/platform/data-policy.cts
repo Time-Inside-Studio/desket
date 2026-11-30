@@ -15,10 +15,10 @@ const inventory=freeze([
   {paths:['Canvas/player/timers/controllers'],category:'memory'},
   {paths:['QA smoke fixtures','preview temporary files','packaging staging'],category:'runTemporary'},
   {paths:['Electron Cache/GPUCache','derived art/thumbnail cache'],category:'derivedCache'},
-  {paths:['state.json','companion.json','journal/','worldbook.json','touch-library.json','shared-settings.json','credentials/','napcat-admin.json','character-library/registry.json'],category:'persistent'},
+  {paths:['state.json','companion.json','journal/','worldbook.json','touch-library.json','shared-settings.json','credentials/','character-library/registry.json'],category:'persistent'},
   {paths:['platform-profiles.json'],category:'persistent',backup:'core-metadata-only'},
   {paths:['toolbar-layout.json'],category:'persistent',backup:'per-character-state-including-regional-badge-offsets'},
-  {paths:['platform-settings.json','platform-credentials/','profile-settings.json'],category:'persistent',backup:'role-preferences-only-no-connection-transfer'},
+  {paths:['platform-settings.json','platform-credentials/','profile-settings.json','companion-qq-official-secret.bin'],category:'persistent',backup:'role-preferences-only-no-connection-transfer'},
   {paths:['platform-settings.json#graphRelations'],category:'persistent',backup:'local-platform-only-excluded-from-individual-role-backups'},
   {paths:['platform-settings.json#graphProfiles'],category:'persistent',backup:'local-platform-only-excluded-from-individual-role-backups'},
   {paths:['platform-settings.json#graphViews'],category:'persistent',backup:'local-platform-only-excluded-from-individual-role-backups'},
@@ -42,7 +42,7 @@ const inventory=freeze([
   {paths:['update-state/selection.json','update-state/selection.prev.json','update-state/builds/','update-state/bootstrap.json','update-transactions/*/NNN-PHASE.json'],category:'recovery',backup:'separate-engine-update-recovery'},
   {paths:['update-state/runtime/*/health-*/session/Local State'],category:'recovery',backup:'private-dpapi-wrapped-key-context-never-role-backup'},
   {paths:['model-logs.json','platform-diagnostics/'],category:'diagnostics'},
-  {paths:['user QQ/NapCat/SnowLuma installations and login sessions'],category:'external'}
+  {paths:['user-managed OneBot services and other external service sessions'],category:'external'}
 ]);
 const DIAGNOSTIC_DIRECTORY='platform-diagnostics';
 function diagnosticPath(file){return /(?:^|\/)(?:platform-diagnostics)(?:[.-][^/]*)?(?:\/|$)/i.test(String(file).replace(/\\/g,'/'));}

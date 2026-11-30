@@ -357,8 +357,7 @@ const catalog = {
     '桥接小号：{{self}}（{{nickname}}），玩家：{{player}}。请核对后点击确认绑定。',
   'panel-third-party-qq-access-carries-account-restriction-risks-confirm-as-the-companion-account-and-as-the-only-player-once-bound-private-messages-can-be-received-and-answered-by-the-dialogue-model':
     '第三方 QQ 接入存在账号风控风险。确认桌宠小号为 {{self}}，唯一玩家为 {{player}}？绑定后可接收其私聊并调用对话模型回复。',
-  'panel-binding-confirmed-and-local-event-listening-started-complete-napcat-event-reporting-configuration-then-send-a-private-message-to-verify-it':
-    '已确认绑定并启动本机事件监听。请完成 NapCat 事件上报配置后自行发一条私聊验收。',
+  'panel-binding-confirmed-send-a-test-message': '绑定已确认，发送一条私聊消息以验证事件回调。',
   'panel-clear-the-access-token-and-event-secret-and-disable-the-bridge': '清除访问令牌和事件密钥，并停用桥接？',
   'panel-bridge-credentials-cleared-configure-and-bind-again': '桥接凭据已清除，须重新设置并绑定。',
   'panel-qq-settings-saved-test-and-confirm-the-binding-on-first-use-or-after-changing-identities':
@@ -426,16 +425,12 @@ const catalog = {
   'panel-included': '已采用',
   'panel-no-additional-content-for-this-turn': '本轮没有补充内容。',
   'panel-confirmed-not-received-continue-undelivered-portion': '已核对未收到，继续未送达部分',
-  'panel-napcat-status': 'NapCat 运行状态',
   'panel-process': '进程',
   'panel-admin-page': '管理页面',
   'panel-onebot-service': 'OneBot 接口',
   'panel-not-checked-yet': '尚未检查',
   'panel-installing': '正在安装…',
-  'panel-napcat-installed': 'NapCat 已安装',
-  'panel-install-napcat': '一键安装 NapCat',
   'panel-starting': '正在启动…',
-  'panel-start-napcat': '启动 NapCat',
   'panel-background-startup-log-may-contain-an-admin-token-keep-private':
     '后台启动日志（可能含管理令牌，请勿公开）：{{log}}',
   'panel-running': '运行中',
@@ -455,30 +450,14 @@ const catalog = {
   'panel-notice': '提示',
   'panel-the-admin-page-responded-but-no-process-was-found-in-this-installation-directory-it-may-have-been-started-elsewhere':
     '管理页已响应，但未发现此安装目录的进程；可能由其他目录启动',
-  'panel-saved-next-time-the-companion-starts-napcat-will-start-automatically-and-try-to-restore-the-enabled-bound-qq-account':
-    '已保存。下次启动桌宠时，将自动启动 NapCat 并尝试恢复已启用、已绑定的 QQ 小号。',
-  'panel-saved-start-napcat-manually-next-time': '已保存，下次由你手动启动 NapCat。',
-  'panel-requested-the-browser-to-open-the-saved-admin-address-if-unavailable-start-napcat-and-check-the-admin-port':
-    '已请求浏览器打开已保存的管理地址；若无法访问，请先启动 NapCat 并核对管理端口。',
-  'panel-opened-the-napcat-installation-directory': '已打开 NapCat 安装目录。',
-  'panel-verifying-and-extracting-bundled-napcat-the-first-installation-needs-about-350-mb':
-    '正在校验并解压随包 NapCat，首次安装约需 350 MB 空间，请稍候…',
   'panel-existing-complete-installation-detected-files-were-not-overwritten':
     '已识别现有完整安装，未覆盖文件：{{folder}}',
-  'panel-installation-complete-and-detected-by-the-companion-you-can-start-napcat':
-    '安装完成，桌宠已自动识别：{{folder}}。可点击「启动 NapCat」。',
   'panel-checking-the-process-and-local-services': '正在检查进程和本机接口…',
   'panel-automatic-recovery-did-not-complete-start-manually-and-check-again':
     '自动恢复未完成：{{error}}。可手动启动后再次检查。',
   'panel-check-complete-a-running-process-does-not-guarantee-qq-is-logged-in-also-check-the-service-status':
     '检查完成。进程运行不等于 QQ 已登录，请结合接口状态判断。',
-  'panel-checking-whether-napcat-is-already-running': '正在检查是否已有 NapCat 运行，避免重复启动…',
   'panel-a-running-process-or-service-was-detected-no-duplicate-was-started': '检测到进程或接口已运行，未重复启动。',
-  'panel-background-startup-requested-if-enabled-and-bound-the-original-account-will-be-restored-when-possible-if-still-logged-out-open-the-browser-configuration-page-startup-log':
-    '已请求后台启动 NapCat；已启用且绑定时会尝试恢复原账号，若仍未登录请打开浏览器配置页。启动日志：{{log}}',
-  'panel-napcat-found': '已找到 NapCat：{{folder}}',
-  'panel-bundled-napcat-v-is-ready-to-install-installation-location':
-    '随包 NapCat v{{version}} 已就绪，请点击「一键安装 NapCat」。安装位置：{{folder}}',
   'panel-offline-installer-not-found-extract-the-complete-companion-package-again':
     '未找到离线安装包，请重新完整解压桌宠。',
   'panel-disabled': '[停用]',

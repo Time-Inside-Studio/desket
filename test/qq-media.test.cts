@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
-const M=require('../dist/runtime/qq-media.cjs'),P=require('../dist/runtime/ai-diagnostics.cjs'),V=require('../dist/runtime/vision-config.cjs'),S=require('../dist/runtime/state.cjs');
+const M=require('../dist/runtime/qq-media.cjs'),P=require('../dist/runtime/ai-diagnostics.cjs'),V=require('../dist/runtime/vision-config.cjs'),{createStateContext}=require('../dist/runtime/state.cjs');
 const image=(patch={})=>({type:'image',data:{url:'https://multimedia.nt.qq.com/download?appid=1&rkey=private-test',file:'test.png',...patch}});
 function jpeg(){const b=Buffer.from([255,216,255,192,0,11,8,0,16,0,32,1,1,17,0,255,217]);return b;}
 test('ordered QQ text, face names, image and marketplace summaries are data, unknown IDs are explicit',()=>{
@@ -77,5 +77,7 @@ test('vision settings are explicit, verified proofs bind endpoint/model/key, cha
   assert.equal(V.save({...config,baseUrl:'https://example.test/other'},tested,{},key).visionVerified,false);
   assert.equal(V.save(config,{}, {vision:'supported',visionProof:'wrong'},key,proof).visionVerified,false);
   assert.equal(V.save(config,{}, {vision:'unsupported'},key).vision,'unsupported');assert.throws(()=>V.save(config,{}, {vision:'invalid'},key));
+  const pack=new (require('../dist/runtime/character-pack.cjs').CharacterPack)(require('node:path').resolve(__dirname,'../docs/package-examples/character/payload'));
+  const S=createStateContext({characterId:pack.manifest.characterId,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),services:{canon:require('../dist/runtime/canon-factory.cjs').createCanon({pack}),dialogue:{action(){},context(){},part(){}},daily:{reaction(){},cooldowns:{}}}});
   assert.equal(S.normalize({ai:tested}).ai.visionVerified,true);assert.equal(S.normalize({ai:{vision:'bogus',visionVerified:true}}).ai.vision,'unknown');
 });

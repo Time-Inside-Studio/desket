@@ -188,7 +188,7 @@
     const isApi = section === 'links';
     const cards = platform.connections.filter(connection => isApi ? connection.type !== 'qq' : connection.type === 'qq').map(connection =>
       group('card', [
-        note(connection.type.toUpperCase()+' · '+connection.baseUrl),
+        note(connection.type==='qq'?(connection.adapter==='qq-official'?'QQ Bot · '+connection.appId:'OneBot v11 · '+connection.baseUrl):connection.type.toUpperCase()+' · '+connection.baseUrl),
         dynamicNote(t=>[t(connection.hasKey?(($) => $['settings-credentials-configured']):(($) => $['settings-no-access-credentials-configured'])),connection.sessionOnly?t((($) => $['settings-this-session-only'])):'',connection.references.length?t((($) => $['settings-used-by']),{names:connection.references.map(ref=>ref.name).join('、')}):t((($) => $['settings-not-used-yet']))].filter(Boolean).join(' · ')),
         group('actions', [
           button((($) => $['settings-edit']), () => run(async () => {if (await leave()) {connectionEdit = connection; render();}})),
@@ -202,21 +202,33 @@
           }), {compact:true}),
         ]),
       ], {id:'connection-'+connection.id, title:connection.name}));
-    const source = connectionEdit || {name:'', type:isApi?'chat':'qq', baseUrl:'', self:'', eventPort:3001};
+    const source = connectionEdit || {name:'', type:isApi?'chat':'qq', adapter:'onebot-v11', baseUrl:'', self:'', eventPort:3001};
+    const official=!isApi&&source.adapter==='qq-official';
     const specs = {
       name:{label:(($) => $['settings-connection-name'])}, type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{chat:'Chat Completions',jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
-      baseUrl:{label:(($) => $['settings-api-base-url'])}, key:{label:isApi?(($) => $['settings-api-key-label']):(($) => $['settings-bridge-access-token-label']),type:'password'}, clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'},
+      baseUrl:{label:(($) => $['settings-api-base-url'])}, key:{label:isApi?(($) => $['settings-api-key-label']):official?'AppSecret':(($) => $['settings-bridge-access-token-label']),type:'password'}, clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'},
     };
-    if (!isApi) Object.assign(specs, {
+    if(official){delete specs.baseUrl;specs.appId={label:'AppID'};}
+    if (!isApi&&!official) Object.assign(specs, {
       eventSecret:{label:(($) => $['settings-qq-event-signing-key']),type:'password'}, clearEventSecret:{label:(($) => $['settings-clear-event-signing-key']),type:'boolean'},
       self:{label:(($) => $['settings-qq-companion-account-confirm-after-testing'])}, eventPort:{label:(($) => $['settings-qq-local-event-port']),type:'number',min:1024,max:65535},
     });
     const fields = mapped(specs, source);
+    if(!isApi){
+      delete fields.type;
+      fields.adapter=field('adapter',{label:(($) => $['settings-service-protocol']),type:'select',options:{
+        'onebot-v11':'OneBot v11','qq-official':(($) => $['settings-qq-official-bot']),
+      }},source.adapter||'onebot-v11',{onChange:adapter=>{
+        const savedBaseline=baseline;
+        connectionEdit={...source,name:fields.name.value,adapter};render();
+        baseline=savedBaseline;publish();
+      }});
+    }
     editor([...linksHeader(), group('connections', cards)], [
       heading(source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),(($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones'])),
       group('grid', Object.values(fields)),
       button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true}),
-    ], () => ({id:source.id, ...values(fields)}), async connection => {
+    ], () => ({id:source.id, type:source.type, ...values(fields)}), async connection => {
       platform = await call('connection-save', {revision:platform.revision, connection});
       connectionEdit = null;
       render();
@@ -490,12 +502,17 @@
 
   function qqSettings(){
     const saved=role.meta.models.qq;
-    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId||'');
+    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId||'',{onChange:()=>{refreshTarget();}});
     const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled);
+    const official=()=>role.connections.find(item=>item.id===connection.value)?.adapter==='qq-official';
+    const target=field('qq-target-id',{label:(($) => $['settings-bot-target-id'])},role.meta.qq.targetId);
+    const scope=field('qq-target-kind',{label:(($) => $['settings-bot-target-kind']),type:'select',options:{
+      private:(($) => $['settings-bot-private']),group:(($) => $['settings-bot-group']),guild:(($) => $['settings-bot-channel']),dm:(($) => $['settings-bot-channel-dm']),
+    }},role.meta.qq.targetKind||'private',{onChange:()=>{refreshTarget();}});
     const player=field('qq-player',{label:(($) => $['settings-linked-player-qq'])},role.meta.qq.player);
     const actions=[['qq-test',(($) => $['settings-test-logged-in-qq-account'])],['qq-bind',(($) => $['settings-confirm-binding-these-accounts'])]].map(([command,label])=>button(label,()=>run(async()=>{
       if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
-      if(command==='qq-bind'&&(!proof||!await ask(tr((($) => $['settings-confirm-binding-companion-account-to-player-once-bound-private-messages-can-be-received-and-answered-using-the-model']),{self:proof.self,player:role.meta.qq.player}))))return;
+      if(command==='qq-bind'&&(!proof||!await ask(tr((($) => $['settings-confirm-binding-companion-account-to-player-once-bound-private-messages-can-be-received-and-answered-using-the-model']),{self:proof.self,player:official()?role.meta.qq.targetId:role.meta.qq.player}))))return;
       const result=await call(command,{...roleIdentity(),self:proof?.self,confirmed:true});
       if(command==='qq-test'){
         proof=result;status(tr((($) => $['settings-read-the-signed-in-account-check-it-and-confirm-the-binding']),{self:result.self}));
@@ -503,11 +520,22 @@
         await reloadRole();render();status(tr((($) => $['settings-qq-linked'])));
       }
     })));
+    const media=button((($) => $['settings-bot-media-reply']),()=>run(async()=>{
+      if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
+      const result=await call('bot-media',roleIdentity());if(result.ok)status(tr((($) => $['settings-bot-media-sent'])));
+    }));
+    const targets=group('grid',[]),buttons=group('actions',[]);
+    function refreshTarget(update=true){
+      targets.blocks=official()?[scope,target]:[player];
+      buttons.blocks=official()&&['private','group'].includes(scope.value)?[...actions,media]:actions;
+      if(update)publish();
+    }
+    refreshTarget(false);
     return {controls:[
       heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis'])),
       button((($) => $['settings-open-global-api-connections']),()=>navigate('settings',{section:'links'}),{compact:true}), group('grid',[connection,enabled]),
-      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),group('grid',[player]),group('actions',actions),
-    ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value}})};
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),targets,buttons,
+    ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }
 
   function contentSettings(){

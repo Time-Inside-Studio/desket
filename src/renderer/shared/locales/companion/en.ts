@@ -551,9 +551,8 @@ const catalog = {
   'companion-use-selected-model': 'Use selected model',
   'companion-candidates-are-filtered-by-name-only-and-may-be-missed-or-misidentified-you-can-enter-an-id-manually-if-the-list-is-unavailable-actual-image-generation-support-cost-and-image-format-must-be-verified-separately-no-generation-request-is-sent-here':
     'Candidates are filtered by name only and may be missed or misidentified. You can enter an ID manually if the list is unavailable. Actual image-generation support, cost and image format must be verified separately. No generation request is sent here.',
-  'companion-napcat-onebot-v11-off-by-default': 'NapCat / OneBot v11 · Off by default',
-  'companion-third-party-qq-bridges-may-violate-platform-rules-and-risk-account-suspension-a-separate-personal-account-is-recommended-this-application-does-not-install-napcat-or-log-in-to-qq-for-you-it-accepts-private-messages-only-from-the-linked-player-groups-strangers-and-the-bot-s-own-messages-are-not-sent-to-the-model-it-parses-text-qq-emoji-names-controlled-images-and-locally-sampled-gif-frame-collages-other-attachments-are-not-expanded':
-    'Third-party QQ bridges may violate platform rules and risk account suspension. A separate personal account is recommended. This application does not install NapCat or log in to QQ for you. It accepts private messages only from the linked player; groups, strangers and the bot’s own messages are not sent to the model. It parses text, QQ emoji names, controlled images and locally sampled GIF frame collages; other attachments are not expanded.',
+  'companion-onebot-v11': 'OneBot v11',
+  'companion-bot-scope-help': 'This connection handles private messages from the linked player.',
   'companion-image-understanding-is-unverified-images-are-not-uploaded-by-default-up-to-3-gif-frames-are-sampled-locally-into-a-collage-for-recognition':
     'Image understanding is unverified; images are not uploaded by default. Up to 3 GIF frames are sampled locally into a collage for recognition.',
   'companion-onebot-http-api-base-url': 'OneBot HTTP API base URL',
@@ -563,9 +562,9 @@ const catalog = {
   'companion-leave-blank-to-keep-the-saved-token-the-bridge-may-also-operate-without-one':
     'Leave blank to keep the saved token; the bridge may also operate without one',
   'companion-event-signing-secret-required': 'Event signing secret (required)',
-  'companion-bridge-secret-help': 'Leave blank to keep the saved secret; it must match the NapCat HTTP event secret',
-  'companion-configure-napcat-s-http-service-for-this-app-then-configure-http-event-reporting-to-the-local-address-above-with-the-same-secret-and-a-standard-x-signature-hmac-sha1-connection-tests-only-read-the-logged-in-account-they-send-no-messages-and-make-no-model-calls-test-and-verify-both-the-secondary-and-player-accounts-before-the-first-binding-changing-an-account-port-or-credential-requires-binding-again':
-    'Configure NapCat’s HTTP service for this app, then configure HTTP event reporting to the local address above with the same secret and a standard X-Signature (HMAC-SHA1). Connection tests only read the logged-in account; they send no messages and make no model calls. Test and verify both the secondary and player accounts before the first binding. Changing an account, port or credential requires binding again.',
+  'companion-bridge-secret-help': 'Use the OneBot HTTP callback signing secret.',
+  'companion-onebot-configuration':
+    'Configure the HTTP API and event callback with matching signing secrets. Test the connection, then confirm the binding.',
   'companion-enable-the-confirmed-qq-bridge': 'Enable the confirmed QQ bridge',
   'companion-allow-proactive-care-off-by-default': 'Allow proactive care (off by default)',
   'companion-minimum-proactive-interval-hours': 'Minimum proactive interval (hours)',
@@ -583,25 +582,12 @@ const catalog = {
   'companion-only-the-latest-50-items-are-shown-an-uncertain-send-is-not-retried-automatically-retry-manually-only-after-checking-in-qq-that-the-current-line-was-not-received-successfully-sent-lines-are-not-resent-or-generated-again':
     'Only the latest 50 items are shown. An uncertain send is not retried automatically. Retry manually only after checking in QQ that the current line was not received. Successfully sent lines are not resent or generated again.',
   'companion-recent-received-messages': 'Recent received messages',
-  'companion-napcat-login-and-configuration': 'NapCat login and configuration',
-  'companion-for-first-use-choose-install-napcat-to-extract-the-bundled-offline-installer-into-the-fixed-user-directory-the-desktop-companion-detects-it-automatically-then-choose-start-napcat-and-open-the-configuration-page-in-a-browser-installation-does-not-log-in-to-qq-once-enabled-and-bound-the-secondary-account-can-be-restored-with-the-companion-you-complete-qr-scanning-and-device-verification-yourself-a-secondary-account-is-recommended':
-    'For first use, choose “Install NapCat” to extract the bundled offline installer into the fixed user directory. The desktop companion detects it automatically. Then choose “Start NapCat” and open the configuration page in a browser. Installation does not log in to QQ. Once enabled and bound, the secondary account can be restored with the companion; you complete QR scanning and device verification yourself. A secondary account is recommended.',
   'companion-local-management-page-url': 'Local management page URL',
   'companion-this-is-the-management-webpage-url-not-onebot-port-3000-only-local-addresses-are-accepted-enter-the-management-token-in-the-browser-instead-of-pasting-a-token-bearing-link':
     'This is the management webpage URL, not OneBot port 3000. Only local addresses are accepted. Enter the management token in the browser instead of pasting a token-bearing link.',
-  'companion-start-napcat-with-the-desktop-companion-and-restore-the-bound-account':
-    'Start NapCat with the desktop companion and restore the bound account',
-  'companion-save-napcat-settings': 'Save NapCat settings',
-  'companion-install-napcat': 'Install NapCat',
-  'companion-start-napcat': 'Start NapCat',
   'companion-check-running-status': 'Check running status',
-  'companion-open-napcat-folder': 'Open NapCat folder',
   'companion-open-the-configuration-page-in-the-browser': 'Open the configuration page in the browser',
   'companion-checking-download-folder': 'Checking download folder…',
-  'companion-webui-management-token-find-it-in-the-napcat-startup-window-or-local-startup-log-and-use-it-to-sign-in-on-the-browser-page-bridge-access-token-set-it-in-the-http-service-and-enter-it-in-the-matching-field-below-event-signing-secret-set-it-in-http-reporting-and-use-the-same-value-here-these-serve-different-purposes-do-not-enter-a-qq-password-or-model-key':
-    'WebUI management token: Find it in the NapCat startup window or local startup log and use it to sign in on the browser page. Bridge access token: Set it in the HTTP service and enter it in the matching field below. Event signing secret: Set it in HTTP reporting and use the same value here. These serve different purposes; do not enter a QQ password or model key.',
-  'companion-configuration-1-set-the-napcat-http-service-usually-to-127-0-0-1-3000-2-set-the-http-event-reporting-url-to-the-value-below-default-http-127-0-0-1-3001-onebot-events-and-put-the-signing-secret-in-the-http-client-token-field-it-must-match-this-app-s-event-secret-3-return-here-save-qq-settings-test-the-connection-and-confirm-binding-closing-the-browser-or-this-app-does-not-stop-the-independently-running-napcat':
-    'Configuration: ① Set the NapCat HTTP service, usually to 127.0.0.1:3000. ② Set the HTTP event reporting URL to the value below (default http://127.0.0.1:3001/onebot/events), and put the signing secret in the HTTP client Token field; it must match this app’s event secret. ③ Return here, save QQ settings, test the connection and confirm binding. Closing the browser or this app does not stop the independently running NapCat.',
   'companion-real-time-chat-first-plans-mood-interest-and-1-3-stages-of-expressions-then-generates-dialogue-and-plays-them-together-once-complete-each-turn-makes-at-most-one-planning-request-and-one-chat-request-memory-processing-is-separate-if-planning-reaches-its-wait-limit-local-presentation-is-used-without-retry-a-complete-valid-plan-is-preferred-when-received-the-selected-idle-expression-returns-after-the-dialogue':
     'Real-time chat first plans mood, interest and 1–3 stages of expressions, then generates dialogue and plays them together once complete. Each turn makes at most one planning request and one chat request (memory processing is separate). If planning reaches its wait limit, local presentation is used without retry. A complete valid plan is preferred when received. The selected idle expression returns after the dialogue.',
   'companion-api-type': 'API type',

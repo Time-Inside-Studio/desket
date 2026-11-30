@@ -17,8 +17,5 @@ test('about information uses shipped versions and includes every direct runtime 
     const component=info.components.find(c=>c.id===id);assert.equal(component.version,metadata.version);assert.equal(component.license,metadata.license);
   }
   for(const component of info.components){assert.ok(component.notice.trim(),component.id);assert.match(component.source,/^https:\/\//);}
-  const napcat=info.components.find(c=>c.id==='napcat');
-  assert.equal(napcat.version,require('../dist/runtime/napcat-bundle.cjs').VERSION);
-  assert.equal(napcat.notice,fs.readFileSync(path.join(__dirname,'../assets/installers/NapCat-LICENSE.txt'),'utf8').trim());
   assert.equal(About.info().version,pkg.version);
 });

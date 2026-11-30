@@ -6,7 +6,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
 const source=path.resolve(__dirname,'..'),root=path.resolve(process.argv.find(a=>a.startsWith('--root='))?.slice(7)||source);
 const out=path.resolve(process.argv.find(a=>a.startsWith('--out='))?.slice(6)||path.join(source,'qa/unified-ui')),checks=[],errors=[],windows=[];
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-let state,S,companion,napcat,imageServer,library,miniHeight=0,speechHeight=0;
+let state,S,companion,imageServer,library,miniHeight=0,speechHeight=0;
 let modelLogs,logClipboard='',logConfirm=true;
 let aboutRequests=0,aboutFail=process.argv.includes('--about-only');
 ipcMain.handle('app:about',()=>{aboutRequests++;if(aboutFail){aboutFail=false;return {error:'版本与组件声明暂时无法读取，请重试。'};}return require(path.join(root,'dist/runtime/about.cjs')).info();});
@@ -16,7 +16,6 @@ ipcMain.handle('model-log:run',(e,command,input)=>{
   if(command==='view')return modelLogs.view();if(command==='level')return modelLogs.setLevel(input);if(command==='clear')return modelLogs.clear();
   if(command==='copy'){logClipboard=modelLogs.export(input);return {ok:true};}return {error:'unknown log command'};
 });
-const napcatCalls=[];
 app.setPath('userData',path.join(out,'profile'));app.commandLine.appendSwitch('disable-gpu');
 const snapshot=()=>structuredClone(state);
 const rows=[
@@ -29,7 +28,6 @@ ipcMain.handle('journal:list',()=>({items:[...rows].reverse(),cursor:null}));
 ipcMain.handle('long-chat:session',()=>({rows:rows.filter(r=>r.role!=='event'),revision:state.chatRevision}));
 ipcMain.handle('chat:send',()=>({error:'连接暂时中断，请稍后重试。'}));
 ipcMain.handle('companion:run',async(_e,command,input)=>{try{return await companion.command(command,input);}catch(e){return {error:e.message};}});
-ipcMain.handle('napcat:run',async(_e,action,input)=>{try{return await napcat.command(action,input);}catch(e){return {error:e.message};}});
 ipcMain.handle('settings:save',(_e,p)=>{state.settings=S.validateSettings(p,state.settings);return snapshot();});
 ipcMain.handle('library:list',(_e,query)=>library.list(query));
 ipcMain.handle('library:local-get',(_e,input)=>library.localBank(input.comboId,input.part,state));
@@ -57,8 +55,6 @@ app.whenReady().then(async()=>{
   try{
     await fs.mkdir(out,{recursive:true});S=require(path.join(root,'dist/runtime/state.cjs'));
     modelLogs=require(path.join(root,'dist/runtime/model-log.cjs')).init(path.join(out,'logs-'+Date.now()+'.json'),{onChange:revision=>{for(const w of windows)if(!w.isDestroyed())w.webContents.send('model-log:update',revision);}});
-    const napcatFolder=path.join(out,'napcat-fixture');await fs.mkdir(napcatFolder,{recursive:true});for(const file of require('../dist/runtime/napcat-bundle.cjs').REQUIRED){await fs.mkdir(path.dirname(path.join(napcatFolder,file)),{recursive:true});await fs.writeFile(path.join(napcatFolder,file),'fixture');}
-    napcat=new (require(path.join(root,'dist/runtime/napcat-admin.cjs')).NapcatAdmin)({file:path.join(napcatFolder,'admin.json'),folder:napcatFolder,electron:{shell:{openExternal:async url=>{napcatCalls.push(url);},openPath:async folder=>{napcatCalls.push(folder);return '';}}}});
     const {Companion}=require(path.join(root,'dist/runtime/companion-runtime.cjs'));
     companion=new Companion({root:path.join(out,'companion-'+Date.now()),safe:{isEncryptionAvailable:()=>false}});companion.qq=new (require(path.join(root,'dist/runtime/qq-runtime.cjs')).QQRuntime)(companion);
     state={...S.defaults(),sleeping:false,displays:[],version:'UI QA',customPack:null,greeting:'坐。今天忙完了？',events:[rows[2]],shortcuts:[],chatRevision:1,busy:false};
@@ -133,16 +129,6 @@ app.whenReady().then(async()=>{
     await require('./verify_panel_navigation.cts')({panel,companion,js,wait,delay,check,shot});
     await js(panel,"document.getElementById('qq-options').open=true;document.getElementById('qq-options').scrollIntoView()");await wait(panel,'window.__qqReady && document.querySelector("#qq-form [name=minHours]").value==="2"');
     check('QQ is opt-in and explains platform risk and signed loopback reports',await js(panel,'!document.querySelector("#qq-form [name=enabled]").checked && !document.querySelector("#qq-form [name=proactive]").checked && document.querySelector("#qq-options").textContent.includes("封号") && document.querySelector("#qq-options").textContent.includes("X-Signature")'));
-    await wait(panel,'document.querySelector("#napcat-status").textContent.includes("已找到")');
-    check('NapCat offers external setup without an embedded guest or stored tokens',await js(panel,'document.querySelector("#napcat-open").textContent.includes("浏览器") && !document.querySelector("webview,iframe,#napcat-viewport") && !document.querySelector("#napcat-address [type=password]")'));
-    await js(panel,'document.querySelector("#napcat-address input").value="http://127.0.0.1:6099/webui?token=fixture";document.querySelector("#napcat-address").requestSubmit()');
-    await wait(panel,'document.querySelector("#napcat-status").textContent.includes("不要包含令牌")');
-    check('NapCat rejects token-bearing addresses without opening a browser',napcatCalls.length===0);
-    await js(panel,'document.querySelector("#napcat-address input").value="http://localhost:6100/webui";document.querySelector("#napcat-address").requestSubmit()');
-    await wait(panel,'document.querySelector("#napcat-status").textContent.includes("已保存")');
-    await js(panel,'document.querySelector("#napcat-open").click()');await wait(panel,'!document.querySelector("#napcat-open").disabled');
-    await js(panel,'document.querySelector("#napcat-folder").click()');await wait(panel,'!document.querySelector("#napcat-folder").disabled');
-    check('NapCat controls use saved local URL and the fixed download folder',napcatCalls.length===2&&napcatCalls[0]==='http://localhost:6100/webui'&&napcatCalls[1]===napcatFolder);
     await js(panel,'(()=>{const f=document.querySelector("#qq-form");f.elements.player.value="123456";f.elements.eventSecret.value="ui-only-signing-secret";f.requestSubmit();})()');await wait(panel,'document.querySelector("#qq-status").textContent.includes("已保存")');
     check('saving disabled QQ settings never opens a listener or sends a message',!companion.qq.receiver&&companion.store.data.qq.player==='123456'&&!companion.store.data.qq.enabled);
     await js(panel,'document.querySelector("#qq-disable").click()');await wait(panel,'document.querySelector("#qq-status").textContent.includes("已停用")');await layout(panel,'QQ settings');await shot(panel,'settings-qq');

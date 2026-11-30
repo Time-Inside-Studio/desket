@@ -3,9 +3,9 @@
 // Pure public layout, never run before packaging. No profile paths or install ID.
 const path=require('node:path'),{spawnSync}=require('node:child_process');
 const C=require('../dist/runtime/platform/update-contract.cjs'),F=require('../dist/runtime/platform/update-files.cjs'),fs=F.fs;
-async function prepareDistribution({sourceRoot,outputRoot,buildId}){
+async function prepareDistribution({sourceRoot,outputRoot,buildId,engineOnly=false}){
   sourceRoot=F.safe(sourceRoot,{directory:true});outputRoot=F.safe(outputRoot,{missing:true,directory:true});C.need(!fs.existsSync(outputRoot)&&!F.overlap(sourceRoot,outputRoot),'update-root-overlap');
-  require('./verify_package.cts').verifyPackage(path.join(sourceRoot,'resources/app.asar'),undefined,{buildId});
+  require('./verify_package.cts').verifyPackage(path.join(sourceRoot,'resources/app.asar'),undefined,{buildId,engineOnly});
   const producer=require('./create-offline-update.cts'),content=await producer.inventory(sourceRoot),{format,schemaVersion,...source}=await producer.sourceReceipt(sourceRoot);
   const executables=fs.readdirSync(sourceRoot).filter(f=>f.endsWith('.exe')&&!f.includes('crashpad'));C.need(executables.length===1,'update-entrypoint');
   F.mkdir(outputRoot);F.mkdir(path.join(outputRoot,'updater'));const launcher=path.join(outputRoot,'PlatformLauncher.exe'),compiled=await require('./compile-platform-launcher.cts').compile();fs.copyFileSync(compiled.binary,launcher,fs.constants.COPYFILE_EXCL);

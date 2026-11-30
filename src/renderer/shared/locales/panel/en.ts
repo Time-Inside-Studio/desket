@@ -388,8 +388,8 @@ const catalog = {
     'Bridge account: {{self}} ({{nickname}}); player: {{player}}. Verify them and confirm the binding.',
   'panel-third-party-qq-access-carries-account-restriction-risks-confirm-as-the-companion-account-and-as-the-only-player-once-bound-private-messages-can-be-received-and-answered-by-the-dialogue-model':
     'Third-party QQ access carries account restriction risks. Confirm {{self}} as the companion account and {{player}} as the only player? Once bound, private messages can be received and answered by the dialogue model.',
-  'panel-binding-confirmed-and-local-event-listening-started-complete-napcat-event-reporting-configuration-then-send-a-private-message-to-verify-it':
-    'Binding confirmed and local event listening started. Complete NapCat event reporting configuration, then send a private message to verify it.',
+  'panel-binding-confirmed-send-a-test-message':
+    'Binding confirmed. Send a private message to verify the event callback.',
   'panel-clear-the-access-token-and-event-secret-and-disable-the-bridge':
     'Clear the access token and event secret and disable the bridge?',
   'panel-bridge-credentials-cleared-configure-and-bind-again': 'Bridge credentials cleared. Configure and bind again.',
@@ -463,16 +463,12 @@ const catalog = {
   'panel-included': 'Included',
   'panel-no-additional-content-for-this-turn': 'No additional content for this turn.',
   'panel-confirmed-not-received-continue-undelivered-portion': 'Confirmed not received; continue undelivered portion',
-  'panel-napcat-status': 'NapCat status',
   'panel-process': 'Process',
   'panel-admin-page': 'Admin page',
   'panel-onebot-service': 'OneBot service',
   'panel-not-checked-yet': 'Not checked yet',
   'panel-installing': 'Installing…',
-  'panel-napcat-installed': 'NapCat installed',
-  'panel-install-napcat': 'Install NapCat',
   'panel-starting': 'Starting…',
-  'panel-start-napcat': 'Start NapCat',
   'panel-background-startup-log-may-contain-an-admin-token-keep-private':
     'Background startup log (may contain an admin token; keep private): {{log}}',
   'panel-running': 'Running',
@@ -494,31 +490,15 @@ const catalog = {
   'panel-notice': 'Notice',
   'panel-the-admin-page-responded-but-no-process-was-found-in-this-installation-directory-it-may-have-been-started-elsewhere':
     'The admin page responded, but no process was found in this installation directory; it may have been started elsewhere.',
-  'panel-saved-next-time-the-companion-starts-napcat-will-start-automatically-and-try-to-restore-the-enabled-bound-qq-account':
-    'Saved. Next time the companion starts, NapCat will start automatically and try to restore the enabled, bound QQ account.',
-  'panel-saved-start-napcat-manually-next-time': 'Saved. Start NapCat manually next time.',
-  'panel-requested-the-browser-to-open-the-saved-admin-address-if-unavailable-start-napcat-and-check-the-admin-port':
-    'Requested the browser to open the saved admin address. If unavailable, start NapCat and check the admin port.',
-  'panel-opened-the-napcat-installation-directory': 'Opened the NapCat installation directory.',
-  'panel-verifying-and-extracting-bundled-napcat-the-first-installation-needs-about-350-mb':
-    'Verifying and extracting bundled NapCat; the first installation needs about 350 MB…',
   'panel-existing-complete-installation-detected-files-were-not-overwritten':
     'Existing complete installation detected; files were not overwritten: {{folder}}',
-  'panel-installation-complete-and-detected-by-the-companion-you-can-start-napcat':
-    'Installation complete and detected by the companion: {{folder}}. You can start NapCat.',
   'panel-checking-the-process-and-local-services': 'Checking the process and local services…',
   'panel-automatic-recovery-did-not-complete-start-manually-and-check-again':
     'Automatic recovery did not complete: {{error}}. Start manually and check again.',
   'panel-check-complete-a-running-process-does-not-guarantee-qq-is-logged-in-also-check-the-service-status':
     'Check complete. A running process does not guarantee QQ is logged in; also check the service status.',
-  'panel-checking-whether-napcat-is-already-running': 'Checking whether NapCat is already running…',
   'panel-a-running-process-or-service-was-detected-no-duplicate-was-started':
     'A running process or service was detected; no duplicate was started.',
-  'panel-background-startup-requested-if-enabled-and-bound-the-original-account-will-be-restored-when-possible-if-still-logged-out-open-the-browser-configuration-page-startup-log':
-    'Background startup requested. If enabled and bound, the original account will be restored when possible. If still logged out, open the browser configuration page. Startup log: {{log}}',
-  'panel-napcat-found': 'NapCat found: {{folder}}',
-  'panel-bundled-napcat-v-is-ready-to-install-installation-location':
-    'Bundled NapCat v{{version}} is ready to install. Installation location: {{folder}}',
   'panel-offline-installer-not-found-extract-the-complete-companion-package-again':
     'Offline installer not found. Extract the complete companion package again.',
   'panel-disabled': '[Disabled]',

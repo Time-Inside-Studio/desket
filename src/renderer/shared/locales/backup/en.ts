@@ -3,7 +3,7 @@ const catalog = {
   'backup-subtitle': 'Export groups and preview restores',
   'backup-expand': 'Expand',
   'backup-help':
-    'Backups are saved only where you choose and may contain private conversations. API keys and NapCat login data are excluded. Review unfinished QQ messages before resending. Restoring selected groups replaces files with matching names and retains the others. Changes apply after fully quitting and restarting; originals are retained automatically.',
+    'Backups are saved only where you choose and may contain private conversations. API keys and bot credentials are excluded. Review unfinished QQ messages before resending. Restoring selected groups replaces files with matching names and retains the others. Changes apply after fully quitting and restarting; originals are retained automatically.',
   'backup-select': 'Choose data groups',
   'backup-group-state': 'Preferences and main save, including recent conversations',
   'backup-group-companion': 'Long-term memories, events, and companion settings',

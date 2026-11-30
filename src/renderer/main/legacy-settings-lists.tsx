@@ -4,15 +4,9 @@ import { Button } from '../shared/ui/button';
 import { usePanelText } from '../shared/panel-text';
 
 type Outgoing = { id: string; title: string; text: string; retry?: () => Promise<void> };
-type Check = { label: string; text: string; ok?: boolean };
 const outbox = createWindowView<Outgoing[]>([]);
 const inbox = createWindowView<string[]>([]);
 const matches = createWindowView<string[]>([]);
-const health = createWindowView<Check[]>([
-  { label: '进程', text: '尚未检查' },
-  { label: '管理页面', text: '尚未检查' },
-  { label: 'OneBot 接口', text: '尚未检查' },
-]);
 
 function RetryDelivery({ retry }: { retry: () => Promise<void> }) {
   const text = usePanelText();
@@ -73,25 +67,10 @@ export function WorldbookMatches() {
   );
 }
 
-export function NapcatHealth() {
-  const text = usePanelText();
-  return (
-    <div id="napcat-health" className="napcat-health" aria-label={text(($) => $['panel-napcat-status'])}>
-      {health.useSnapshot().map(({ label, text: status, ok }) => (
-        <p
-          key={label}
-          className={ok === undefined ? undefined : ok ? 'napcat-health-ok' : 'napcat-health-warn'}
-        >{`${label}：${status}`}</p>
-      ))}
-    </div>
-  );
-}
-
 export const characterSettingsLists = {
   outbox: outbox.publish,
   inbox: inbox.publish,
   matches: matches.publish,
-  health: health.publish,
 };
 
 declare global {

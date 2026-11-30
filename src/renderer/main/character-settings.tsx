@@ -6,12 +6,12 @@ import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
 import { Textarea } from '../shared/ui/textarea';
-import { NapcatHealth, QqInbox, QqOutbox, WorldbookMatches } from './legacy-settings-lists';
+import { QqInbox, QqOutbox, WorldbookMatches } from './legacy-settings-lists';
 
 function settingsApi() {
   return (
     window as Window & {
-      desket?: { platformManaged?: boolean; companion?: unknown; worldbook?: unknown; napcat?: unknown };
+      desket?: { platformManaged?: boolean; companion?: unknown; worldbook?: unknown };
     }
   ).desket;
 }
@@ -321,21 +321,15 @@ export function QqSettingsPanel() {
       <summary>
         <span>
           <b>{__companionText(($) => $['companion-qq-companion'])}</b>
-          <small>{__companionText(($) => $['companion-napcat-onebot-v11-off-by-default'])}</small>
+          <small>{__companionText(($) => $['companion-onebot-v11'])}</small>
         </span>
         <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
           {__companionText(($) => $['companion-expand'])}
         </i>
       </summary>
       <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <NapcatSettings />
         <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-          {__companionText(
-            ($) =>
-              $[
-                'companion-third-party-qq-bridges-may-violate-platform-rules-and-risk-account-suspension-a-separate-personal-account-is-recommended-this-application-does-not-install-napcat-or-log-in-to-qq-for-you-it-accepts-private-messages-only-from-the-linked-player-groups-strangers-and-the-bot-s-own-messages-are-not-sent-to-the-model-it-parses-text-qq-emoji-names-controlled-images-and-locally-sampled-gif-frame-collages-other-attachments-are-not-expanded'
-              ],
-          )}
+          {__companionText(($) => $['companion-bot-scope-help'])}
         </p>
         <p
           id="qq-vision-status"
@@ -393,12 +387,7 @@ export function QqSettingsPanel() {
           </Label>
           <p id="qq-callback" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
           <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-            {__companionText(
-              ($) =>
-                $[
-                  'companion-configure-napcat-s-http-service-for-this-app-then-configure-http-event-reporting-to-the-local-address-above-with-the-same-secret-and-a-standard-x-signature-hmac-sha1-connection-tests-only-read-the-logged-in-account-they-send-no-messages-and-make-no-model-calls-test-and-verify-both-the-secondary-and-player-accounts-before-the-first-binding-changing-an-account-port-or-credential-requires-binding-again'
-                ],
-            )}
+            {__companionText(($) => $['companion-onebot-configuration'])}
           </p>
           <div className="switch-row flex flex-wrap gap-[12px_28px]">
             <Label>
@@ -475,96 +464,5 @@ export function QqSettingsPanel() {
         </section>
       </div>
     </details>
-  );
-}
-
-export function NapcatSettings() {
-  const __companionText = useCompanionText();
-  const api = settingsApi();
-  if (api?.platformManaged || !api?.napcat) return null;
-  return (
-    <section
-      id="napcat-options"
-      className="settings-subcard napcat-setup m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
-    >
-      <h2>{__companionText(($) => $['companion-napcat-login-and-configuration'])}</h2>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-        {__companionText(
-          ($) =>
-            $[
-              'companion-for-first-use-choose-install-napcat-to-extract-the-bundled-offline-installer-into-the-fixed-user-directory-the-desktop-companion-detects-it-automatically-then-choose-start-napcat-and-open-the-configuration-page-in-a-browser-installation-does-not-log-in-to-qq-once-enabled-and-bound-the-secondary-account-can-be-restored-with-the-companion-you-complete-qr-scanning-and-device-verification-yourself-a-secondary-account-is-recommended'
-            ],
-        )}
-      </p>
-      <form id="napcat-address">
-        <Label>
-          {__companionText(($) => $['companion-local-management-page-url'])}
-          <Input name="url" type="url" defaultValue="http://127.0.0.1:6099/webui" maxLength={500} required />
-        </Label>
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-          {__companionText(
-            ($) =>
-              $[
-                'companion-this-is-the-management-webpage-url-not-onebot-port-3000-only-local-addresses-are-accepted-enter-the-management-token-in-the-browser-instead-of-pasting-a-token-bearing-link'
-              ],
-          )}
-        </p>
-        <Label>
-          <Input type="checkbox" name="autoStart" />
-          {' ' +
-            __companionText(
-              ($) => $['companion-start-napcat-with-the-desktop-companion-and-restore-the-bound-account'],
-            )}
-        </Label>
-        <Button type="submit" className="secondary" variant="ghost">
-          {__companionText(($) => $['companion-save-napcat-settings'])}
-        </Button>
-      </form>
-      <div className="napcat-actions">
-        <Button variant="ghost" id="napcat-install" type="button" className="primary">
-          {__companionText(($) => $['companion-install-napcat'])}
-        </Button>
-        <Button id="napcat-start" type="button" className="primary" variant="ghost">
-          {__companionText(($) => $['companion-start-napcat'])}
-        </Button>
-        <Button id="napcat-check" type="button" className="secondary" variant="ghost">
-          {__companionText(($) => $['companion-check-running-status'])}
-        </Button>
-        <Button id="napcat-folder" type="button" className="secondary" variant="ghost">
-          {__companionText(($) => $['companion-open-napcat-folder'])}
-        </Button>
-        <Button id="napcat-open" type="button" className="primary" variant="ghost">
-          {__companionText(($) => $['companion-open-the-configuration-page-in-the-browser'])}
-        </Button>
-      </div>
-      <NapcatHealth />
-      <p
-        id="napcat-log"
-        className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground [overflow-wrap:anywhere]"
-      ></p>
-      <p
-        id="napcat-status"
-        className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-        role="status"
-      >
-        {__companionText(($) => $['companion-checking-download-folder'])}
-      </p>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-        {__companionText(
-          ($) =>
-            $[
-              'companion-webui-management-token-find-it-in-the-napcat-startup-window-or-local-startup-log-and-use-it-to-sign-in-on-the-browser-page-bridge-access-token-set-it-in-the-http-service-and-enter-it-in-the-matching-field-below-event-signing-secret-set-it-in-http-reporting-and-use-the-same-value-here-these-serve-different-purposes-do-not-enter-a-qq-password-or-model-key'
-            ],
-        )}
-      </p>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-        {__companionText(
-          ($) =>
-            $[
-              'companion-configuration-1-set-the-napcat-http-service-usually-to-127-0-0-1-3000-2-set-the-http-event-reporting-url-to-the-value-below-default-http-127-0-0-1-3001-onebot-events-and-put-the-signing-secret-in-the-http-client-token-field-it-must-match-this-app-s-event-secret-3-return-here-save-qq-settings-test-the-connection-and-confirm-binding-closing-the-browser-or-this-app-does-not-stop-the-independently-running-napcat'
-            ],
-        )}
-      </p>
-    </section>
   );
 }

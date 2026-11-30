@@ -381,6 +381,15 @@ const catalog = {
     '恢复集合备份将替换当前集合的个人覆盖和扩展（{{entries}}条，{{conflicts}}条待复核），所有所属角色受影响。继续？',
   'settings-you-can-restore-from-a-collection-backup': '{{error}}。可从集合备份恢复。',
   'settings-csv-rows': '{{id}} · {{file}} · CSV 行 {{rows}}',
+  'settings-qq-official-bot': 'QQ 官方 Bot',
+  'settings-bot-target-id': '目标 OpenID 或频道 ID',
+  'settings-bot-target-kind': '会话类型',
+  'settings-bot-private': '单聊',
+  'settings-bot-group': '群聊',
+  'settings-bot-channel': '频道',
+  'settings-bot-channel-dm': '频道私信',
+  'settings-bot-media-reply': '用媒体文件回复',
+  'settings-bot-media-sent': '媒体已发送',
 } as const;
 
 export default catalog;

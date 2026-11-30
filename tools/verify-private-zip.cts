@@ -25,10 +25,7 @@ function verifyZip(file,{roleFree=false}={}){
           const installer=seen.has(root+'安装 Desket.exe')||seen.has(root+'安装示例角色桌宠.exe');
           if((!legacy&&!stable)||!installer)throw Error('Incomplete portable installer payload');
         }
-        for(const inventory of applications.values()){
-          require('../dist/runtime/napcat-bundle.cjs').assertLicensePresent(inventory.files);
-          if(inventory.files.has('assets/character-pack.json'))require('./verify-character-resources.cts').verifyCharacterResources(file=>inventory.json.get(file),file=>inventory.files.has(file));
-        }
+        for(const inventory of applications.values())if(inventory.files.has('assets/character-pack.json'))require('./verify-character-resources.cts').verifyCharacterResources(file=>inventory.json.get(file),file=>inventory.files.has(file));
         closed=true;resolve({ok:true,files});
       }catch(error){fail(error);}});
       zip.on('entry',entry=>{
@@ -52,8 +49,6 @@ function verifyZip(file,{roleFree=false}={}){
               if(appFile&&!privacy.included(appFile,{roleFree}))throw Error('Non-public application file in ZIP: '+name);
               if(document&&!privacy.PUBLIC_DOCS.has(document))throw Error(`Non-public document in ZIP: ${name}`);
               privacy.assertClean(name,bytes);
-              const bundle=require('../dist/runtime/napcat-bundle.cjs');
-              if(bundle.bundleFile(name))await bundle.auditBundle(bytes);
               if(appFile){
                 const root=name.slice(0,-appFile.length);
                 if(!applications.has(root))applications.set(root,{files:new Set(),json:new Map()});
@@ -70,11 +65,11 @@ function verifyZip(file,{roleFree=false}={}){
                     if(!stat.files){
                       if(!privacy.included(file,{roleFree}))throw Error('Non-public application file in ASAR: '+file);
                       if(stat.unpacked){if(stat.integrity?.algorithm!=='SHA256'||!(/^[a-f0-9]{64}$/.test(stat.integrity.hash)))throw Error('Unproved ASAR unpacked module');unpacked.set(name+'.unpacked/'+file.replaceAll('\\','/'),{hash:stat.integrity.hash,size:stat.size});}
-                      else{privacy.assertClean(file,asar.extractFile(archive,path.normalize(file)));if(bundle.bundleFile(file))await bundle.auditBundle(asar.extractFile(archive,path.normalize(file)));}
+                      else privacy.assertClean(file,asar.extractFile(archive,path.normalize(file)));
                     }
                   }
                   const inventory=new Set(asar.listPackage(archive).filter(entry=>!asar.statFile(archive,path.normalize(entry.replace(/^[/\\]+/,''))).files).map(entry=>entry.replace(/^[/\\]+/,'').replaceAll('\\','/')));
-                  bundle.assertLicensePresent(inventory);
+
                   const entry=inventory.has('dist/runtime/main.cjs')?'dist/runtime/main.cjs':'src/main.cjs';
                   if(inventory.has(entry)&&asar.extractFile(archive,path.normalize(entry)).includes(Buffer.from('creative-workbench/')))
                     require('./verify_package.cts').verifyCreativeWorkbench(file=>asar.extractFile(archive,path.normalize(file)),file=>inventory.has(file));

@@ -82,15 +82,13 @@ function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=f
     assert.ok(read(file).equals(fs.readFileSync(path.join(source,file))),'Stale or missing scenario travel module: '+file);
     files++;
   }
+  for(const file of ['@tencent-connect/qqbot-nodejs/package.json','@tencent-connect/qqbot-nodejs/LICENSE','@tencent-connect/qqbot-nodejs/dist/index.js','ws/package.json','ws/wrapper.mjs','ws/lib/websocket.js'])assert.ok(inventory.has('node_modules/'+file),'Missing bot runtime dependency: '+file);
   verifyRendererWindows(read, file => inventory.has(file));
   verifyPlatformUI(read,file=>inventory.has(file));
   verifyRelationshipGraph(read,file=>allFiles.includes(file));
   if(engineOnly){
     const assets=archive?archive.listPackage(appRoot).filter(file=>/^[/\\]assets[/\\]/.test(file)).map(file=>file.slice(8).split(/[/\\]/)[0]):fs.readdirSync(path.join(appRoot,'assets'));
     assert.ok(assets.every(file=>['ui','icon.ico','icon.png','release.json'].includes(file)),'Engine update contains character resources');
-  }else{
-    const bundle=require('../dist/runtime/napcat-bundle.cjs');
-    assert.ok(inventory.has(bundle.ARCHIVE),'Missing bundled NapCat offline archive');bundle.assertLicensePresent(inventory);
   }
   verifyExpressions(read('dist/runtime/expression.js').toString());
   assert.deepEqual(JSON.parse(read('package.json')),JSON.parse(fs.readFileSync(path.join(source,'package.json'))));

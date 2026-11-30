@@ -57,6 +57,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@antv/g6": "5.0.49",
     "3d-force-graph": "1.79.0",
     "@electron/packager": "^19.0.0",
     "@rsbuild/core": "^2.3.5",
@@ -83,9 +84,9 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.84",
-    "@antv/g6": "5.0.49",
     "@electron/asar": "4.3.2",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@tencent-connect/qqbot-nodejs": "1.0.6",
     "ai": "7.0.162",
     "ajv": "8.20.0",
     "gifuct-js": "2.1.2",

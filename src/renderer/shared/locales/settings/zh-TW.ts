@@ -381,6 +381,15 @@ const catalog = {
     '還原集合備份將取代目前集合的個人覆蓋與擴充（{{entries}}條，{{conflicts}}條待複核），所有所屬角色都會受影響。繼續？',
   'settings-you-can-restore-from-a-collection-backup': '{{error}}。可從集合備份還原。',
   'settings-csv-rows': '{{id}} · {{file}} · CSV 行 {{rows}}',
+  'settings-qq-official-bot': 'QQ 官方 Bot',
+  'settings-bot-target-id': '目標 OpenID 或頻道 ID',
+  'settings-bot-target-kind': '會話類型',
+  'settings-bot-private': '單聊',
+  'settings-bot-group': '群聊',
+  'settings-bot-channel': '頻道',
+  'settings-bot-channel-dm': '頻道私訊',
+  'settings-bot-media-reply': '以媒體檔案回覆',
+  'settings-bot-media-sent': '媒體已傳送',
 } as const;
 
 export default catalog;

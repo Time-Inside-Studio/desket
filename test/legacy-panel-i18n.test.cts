@@ -44,16 +44,3 @@ test('image model and QQ statuses change language without altering drafts or sou
   assert.equal(window.panelVisionStatus('第三方状态原文'),'第三方状态原文');
   assert.equal(outbox[0].text,'作者消息 {{x}} $&');assert.match(inbox[0],/用户消息/);
 });
-
-test('NapCat status changes language without changing the address draft or log',async()=>{
-  const {i18n,tr}=await translator(),{get,host}=elements();let health=[];
-  const form=get('napcat-address');form.elements={url:{value:''},autoStart:{checked:false}};
-  const snapshot={ready:true,bundled:true,url:'http://127.0.0.1:6099',autoStart:false,folder:'C:\\原始目录',log:'后台日志 {{x}}',process:{state:'running'},admin:{reachable:true},bridge:{state:'connected',bound:true,listening:true}};
-  const api={napcat:async()=>snapshot};
-  const window={desket:api,desketI18n:i18n,panelTranslate:tr,characterSettingsLists:{health:value=>health=value}};
-  vm.runInNewContext(script('napcat-setup'),{window,document:{getElementById:id=>id==='qq-options'?host:host,visibilityState:'visible'},setInterval(){}});
-  await new Promise(resolve=>setImmediate(resolve));form.elements.url.value='正在输入的地址';
-  await i18n.changeLanguage('en');
-  assert.equal(form.elements.url.value,'正在输入的地址');assert.equal(get('napcat-install').textContent,'NapCat installed');assert.match(health[0].text,/Running/);
-  assert.match(get('napcat-log').textContent,/后台日志 \{\{x\}\}/);assert.match(get('napcat-status').textContent,/C:\\原始目录/);
-});

@@ -277,9 +277,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(live?.characterId===input.characterId&&live?.version===input.version)return live.proactive(input);
         settings.role(input.characterId,input.version);return {reason:'请先启动此角色查看运行状态'};
       }
-      if(command==='qq-test'||command==='qq-bind'){
+      if(['qq-test','qq-bind','bot-media'].includes(command)){
         if(live?.characterId!==input.characterId)throw Error('请先启动这个角色，再测试或绑定 QQ。');
-        return live.qq(command==='qq-test'?'qq:test':'qq:bind',input);
+        return live.run(()=>live.qq(command==='qq-test'?'qq:test':command==='qq-bind'?'qq:bind':'bot:media',input));
       }
       const globalChange=['defaults','connection-save','connection-delete','api-save','extensions-save','vision-test'].includes(command);
       const affected=globalChange?[...settings.liveRoles.values()]:['role-save','worldbook-save'].includes(command)&&live?[live]:[];

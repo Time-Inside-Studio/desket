@@ -5,10 +5,11 @@ const Prompts=require('./model-prompts.js');
 const Concepts=require('./memory-concepts.cjs');
 const V=require('./validation.cjs');
 const Proactive=require('./proactive-config.cjs');
+const BotAdapters=require('./bot-adapters.cjs');
 const {MemorySearch,retrieve}=require('./memory-search.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const hash=x=>crypto.createHash('sha256').update(String(x).normalize('NFKC').trim()).digest('hex');
-function defaults(){return {version:1,image:{baseUrl:'',model:''},routes:{presentation:{prompt:'',provider:'jev',baseUrl:'https://api.typesafe.ai/v1',model:'jev-latest',enabled:false,maxOutputTokens:Limits.DEFAULT_PLAN_TOKENS,timeoutMs:Limits.DEFAULT_PLAN_TIMEOUT},memory:{prompt:'',provider:'chat',baseUrl:'',model:'',enabled:false}},automaticMemory:true,memories:[],forgotten:[],pending:[],memoryPaused:false,events:[],occurrences:{},usage:{},qq:{enabled:false,baseUrl:'http://127.0.0.1:3000',player:'',self:'',binding:'',eventPort:3001,proactive:false,quietStart:23,quietEnd:8,minHours:2,maxHours:6},qqSeen:[],qqInbox:[],outbox:[],proactiveConfig:Proactive.defaults(),proactive:Proactive.state({day:'',attempts:0,next:0,lastChat:0})};}
+function defaults(){return {version:1,image:{baseUrl:'',model:''},routes:{presentation:{prompt:'',provider:'jev',baseUrl:'https://api.typesafe.ai/v1',model:'jev-latest',enabled:false,maxOutputTokens:Limits.DEFAULT_PLAN_TOKENS,timeoutMs:Limits.DEFAULT_PLAN_TIMEOUT},memory:{prompt:'',provider:'chat',baseUrl:'',model:'',enabled:false}},automaticMemory:true,memories:[],forgotten:[],pending:[],memoryPaused:false,events:[],occurrences:{},usage:{},qq:{adapter:'onebot-v11',enabled:false,baseUrl:'http://127.0.0.1:3000',player:'',self:'',binding:'',eventPort:3001,appId:'',targetId:'',targetKind:'private',proactive:false,quietStart:23,quietEnd:8,minHours:2,maxHours:6},qqSeen:[],qqInbox:[],outbox:[],proactiveConfig:Proactive.defaults(),proactive:Proactive.state({day:'',attempts:0,next:0,lastChat:0})};}
 function validate(v){
   if(v?.image!==undefined)V.assert('image',v.image,'生图设置格式无效');
   V.assert('companion',v,'陪伴资料格式无效或超出容量');
@@ -33,13 +34,13 @@ function validate(v){
     if(['pending','sending','failed','uncertain'].includes(row.status)&&row.partIndex===row.parts.length||row.status==='sent'&&row.partIndex!==row.parts.length)throw new Error('QQ 分句状态无效');
   }
   if(v.proactiveConfig!==undefined)Proactive.config(v.proactiveConfig);Proactive.validateState(Proactive.state(v.proactive));
-  require('./onebot.cjs').config(v.qq);V.assert('proactive',v.proactive,'QQ 调度资料无效');if(v.qqSeen.some(x=>typeof x!=='string'))throw new Error('QQ 调度资料无效');
+  BotAdapters.validateConfig(v.qq);V.assert('proactive',v.proactive,'机器人调度资料无效');if(v.qqSeen.some(x=>typeof x!=='string'))throw new Error('机器人调度资料无效');
   return v;
 }
 class Store{
   constructor(file){this.file=file;this.error='';this.fatal=false;this.revision=0;let value;
     for(const name of [file,file+'.bak'])try{if(fs.statSync(name).size>8*1024*1024)throw new Error('文件过大');value=validate(JSON.parse(fs.readFileSync(name,'utf8')));if(name!==file)this.error='主资料损坏，已从备份恢复；损坏原件仍保留。';break;}catch(e){if(e.code!=='ENOENT')this.error='陪伴资料无法读取。';}
-    if(!value&&this.error){this.fatal=true;this.error='陪伴资料及备份无法读取，已停止写入和后台发送，原件保留。';}this.data=value||defaults();this.data.qq={...defaults().qq,...this.data.qq};this.data.qqInbox||=[];
+    if(!value&&this.error){this.fatal=true;this.error='陪伴资料及备份无法读取，已停止写入和后台发送，原件保留。';}this.data=value||defaults();this.data.qq={...defaults().qq,...BotAdapters.validateConfig(this.data.qq)};this.data.qqInbox||=[];
     for(const role of ['presentation','memory'])this.data.routes[role].prompt??='';
     this.data.image||={baseUrl:'',model:''};
     this.data.routes.presentation.maxOutputTokens??=Limits.DEFAULT_PLAN_TOKENS;

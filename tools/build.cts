@@ -14,19 +14,15 @@ const output=process.argv.find(a=>a.startsWith('--out='))?.slice(6)||'dist';
 const electronZipDir=process.argv.find(a=>a.startsWith('--electron-zip-dir='))?.slice(19);
 const editableSources=process.argv.includes('--editable-sources');
 const engineOnly=process.argv.includes('--engine-only');
+const icon=require('node:path').join(__dirname,'..','assets','icon.ico');
 packager({dir:require('node:path').join(__dirname,'..'),name:Product.DISPLAY_NAME,platform:'win32',arch:'x64',out:output,overwrite:!candidate,
   ...(electronZipDir?{electronZipDir}:{}),
   ...(editableSources?{asar:false}:{asar:{unpack:'{**/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm}'}}),
-  executableName:Product.DISPLAY_NAME,icon:'assets/icon.ico',prune:true,
+  executableName:Product.DISPLAY_NAME,...(require('node:fs').existsSync(icon)?{icon}:{}),prune:true,
   ignore:file=>file!==''&&file!=='/'&&!privacy.included(file,{engineOnly,currentRuntime:true,roleFree:true}),
   afterPrune:[async({buildPath})=>{
     {const fs=require('node:fs'),file=require('node:path').join(buildPath,'assets/release.json'),release=JSON.parse(fs.readFileSync(file,'utf8'));release.version=Product.VERSION;if(buildId)release.build=buildId;fs.writeFileSync(file,JSON.stringify(release,null,2)+'\n');}
     const report=privacy.sanitizeStage(buildPath,require('node:path').join(__dirname,'..'),{engineOnly,currentRuntime:true,roleFree:true});
-    if(!engineOnly){
-      const bundle=require('../dist/runtime/napcat-bundle.cjs');
-      const audit=await bundle.auditBundle(require('node:fs').readFileSync(require('node:path').join(buildPath,bundle.ARCHIVE)));
-      console.log(`NapCat offline bundle: verified ${audit.entries} upstream entries`);
-    }
     console.log(`Privacy: checked ${report.files} files, sanitized ${report.changed} documents`);
   }],
   win32metadata:{CompanyName:'Desket',FileDescription:Product.DISPLAY_NAME,ProductName:Product.DISPLAY_NAME,OriginalFilename:Product.DISPLAY_NAME+'.exe'}

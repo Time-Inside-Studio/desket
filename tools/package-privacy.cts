@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const NapcatBundle = require('../dist/runtime/napcat-bundle.cjs');
 const runtimeSources = require('./runtime-sources.json');
 const rendererFiles = require('../src/electron/renderer-pages.json');
 const rendererWindows = new Set(['dist/renderer/windows']);
@@ -47,7 +46,7 @@ const TITLE_ART = new Map();
 // These dependencies ship sizeable authoring docs, TypeScript sources and even
 // credential-bearing test fixtures. Admit their runtime distributions and legal
 // notices only; every admitted byte still passes the normal privacy scanner.
-const RUNTIME_ONLY_DEPENDENCIES=new Set(['gifuct-js','js-binary-schema-parser','ai','ajv','minisearch','zod','@ai-sdk/gateway','@ai-sdk/provider','@ai-sdk/provider-utils','@ai-sdk/openai-compatible','@vercel/oidc','@standard-schema/spec','@workflow/serde','eventsource-parser','undici','json-schema','fast-deep-equal','fast-uri','json-schema-traverse','require-from-string','semver','yazl','buffer-crc32','quickjs-emscripten-core','@jitl/quickjs-wasmfile-release-sync','@jitl/quickjs-ffi-types']);
+const RUNTIME_ONLY_DEPENDENCIES=new Set(['gifuct-js','js-binary-schema-parser','ai','ajv','minisearch','zod','@ai-sdk/gateway','@ai-sdk/provider','@ai-sdk/provider-utils','@ai-sdk/openai-compatible','@vercel/oidc','@standard-schema/spec','@workflow/serde','eventsource-parser','undici','json-schema','fast-deep-equal','fast-uri','json-schema-traverse','require-from-string','semver','yazl','buffer-crc32','quickjs-emscripten-core','@jitl/quickjs-wasmfile-release-sync','@jitl/quickjs-ffi-types','@tencent-connect/qqbot-nodejs','ws']);
 function dependencyRuntimeFile(file){
   const match=normalize(file).match(/^node_modules\/((?:@[^/]+\/)?[^/]+)(?:\/(.*))?$/);
   if(!match||!RUNTIME_ONLY_DEPENDENCIES.has(match[1]))return true;
@@ -56,7 +55,7 @@ function dependencyRuntimeFile(file){
   if(relative.startsWith('node_modules/'))return dependencyRuntimeFile(relative);
   if(/^(?:package\.json|licen[cs]e(?:[.-][\w-]+)?|notice(?:[.-][\w-]+)?)$/i.test(relative))return true;
   const zod=match[1]==='zod';
-  if(/^(?:index(?:-fetch)?|compile|react)\.[cm]?js$/.test(relative))return true;
+  if(/^(?:index(?:-fetch)?|compile|react|browser|wrapper)\.[cm]?js$/.test(relative))return true;
   const folders=match[1]==='semver'?/^(?:classes|functions|internal|ranges)(?:\/|$)/:zod?/^(?:v3|v4|v4-mini|mini|locales)(?:\/|$)/:/^(?:dist|lib|es6)(?:\/|$)/;
   if(!folders.test(relative)||/(?:^|\/)(?:__tests__|tests?|spec|__fixtures__|fixtures|docs?|examples?|benchmarks?)(?:\/|$)|\.(?:test|spec)\.[cm]?js$/i.test(relative))return false;
   return !path.posix.extname(relative)||/\.(?:[cm]?js|json|wasm)$/.test(relative);
@@ -65,7 +64,7 @@ function dependencyRuntimeFile(file){
 // references with fixed protocol separators, never string literals, calls,
 // fallbacks or arbitrary static prefixes/suffixes inside the interpolation.
 const CREDENTIAL_REFERENCE='\\$\\{[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\}';
-const DYNAMIC_CREDENTIAL=new RegExp('^(?:Bearer )?'+CREDENTIAL_REFERENCE+'(?:[.:-]'+CREDENTIAL_REFERENCE+')*[.:-]?$');
+const DYNAMIC_CREDENTIAL=new RegExp('^(?:(?:Bearer|QQBot) )?'+CREDENTIAL_REFERENCE+'(?:[.:-]'+CREDENTIAL_REFERENCE+')*[.:-]?$');
 
 // Exact SHA-256 fingerprints of the four loopback-only smoke credentials in main.cjs.
 const SMOKE_CREDENTIALS = new Set([
@@ -124,13 +123,13 @@ const PUBLIC_DOCS = new Set([
   'character-archive.md',
   'multi-role-running.md',
   'platform-ui-theme-format.md',
-  'QQ陪伴与NapCat使用说明.md', '对话与动作输入.md',
+  '对话与动作输入.md',
   '角色表现与子状态.md', '角色短语音.md', '美术资源分类.md', '屏幕边缘互动.md',
   '示例角色档案页使用说明.md', '示例角色履历与关系事实.md', '示例角色原作人设与世界观.md',
-  '心情与表情规划.md', 'character-pack-format.md', 'companion-api-settings.md',
+  '心情与表情规划.md', 'character-pack-format.md', 'companion-api-settings.md', 'bot-connections.md',
   'capabilities-and-external-acceptance.md', 'expression-reliability.md',
   'model-logs.md', 'resource-expression-library.md',
-  'separate-updates-20261102.md', 'canon-sources.md', 'NapCat离线安装与许可.md',
+  'separate-updates-20261102.md', 'canon-sources.md',
   'guide/appearance.mdx',
   'guide/backup-update.mdx',
   'guide/character.mdx',
@@ -140,13 +139,6 @@ const PUBLIC_DOCS = new Set([
   'guide/images.json',
   'guide/images/appearance.png',
   'guide/images/memory.png',
-  'guide/images/napcat-binding.png',
-  'guide/images/napcat-bridge.png',
-  'guide/images/napcat-entry.png',
-  'guide/images/napcat-http-client.png',
-  'guide/images/napcat-http-server.png',
-  'guide/images/napcat-network-create.png',
-  'guide/images/napcat-web-login.png',
   'guide/images/quick-chat-api.png',
   'guide/images/quick-chat-input.png',
   'guide/images/quick-chat-save.png',
@@ -157,7 +149,6 @@ const PUBLIC_DOCS = new Set([
   'guide/logs.mdx',
   'guide/memory-events.mdx',
   'guide/models.mdx',
-  'guide/napcat.mdx',
   'guide/navigation.json',
   'guide/quick-start.mdx',
   'guide/troubleshooting.mdx',
@@ -168,13 +159,6 @@ const PUBLIC_DOCS = new Set([
 const PUBLIC_DOC_ASSETS = new Map([
   ['guide/images/appearance.png', '01ff1f18b3f3dbd3f0b4a5d8d8fd3f34188b5b623d152487d9ee40d27e8bae47'],
   ['guide/images/memory.png', 'd3c646ff091cc4c9431a3d919288477e6fee26be4625e41e68ef634d03ff1c62'],
-  ['guide/images/napcat-binding.png', '313277f680689c8372b13f0a818fd9d82f758103368e18d1cc72b079ad474df6'],
-  ['guide/images/napcat-bridge.png', 'f94913aeb2df6373cac13633dedc933e60496ec992e6baa282a665333ce01a7e'],
-  ['guide/images/napcat-entry.png', '16bed37e3673cc3083ac90faf80dc98c7d348b772c65e77d88af149b6df03eb0'],
-  ['guide/images/napcat-http-client.png', 'abd810e5a5bc78c7a00bbdfe1bf2fea60e5cff4c3e6659296f992d555d0423f0'],
-  ['guide/images/napcat-http-server.png', '40950929fe5c08fad670df439b9d9de4f0e4acf26e5a3cf71ef3fc10131b08a9'],
-  ['guide/images/napcat-network-create.png', '70203534ed10f6187a31a0575b744b4c5ceec75e7f2ba1faa5f9a62b8194ed3f'],
-  ['guide/images/napcat-web-login.png', '91cc8ee7ec6c8e5202843cf08d9e39c43b72b3cb31ab27c038a1ba138416be03'],
   ['guide/images/quick-chat-api.png', '228fb5470abbf9c221576280d8bb60e08dd8c0f1d5aaa18b06c4973846f36696'],
   ['guide/images/quick-chat-input.png', '0b8e40bc8c0379c6e11d01a99fee3b3d81bfaebbb027ac26a141e5f739bd21b9'],
   ['guide/images/quick-chat-save.png', '4e40bc7add3f30e667de77a67ee1646ec7b7fe710abfb29bf3b4b7aecb875e5d'],
@@ -225,7 +209,7 @@ function isPrivate(file) {
   // OSCrypt context includes a user-bound encrypted key; no renamed backup or
   // temporary copy belongs in either an application or an outer delivery ZIP.
   if(/^local state(?:[.-].*)?$/i.test(name))return true;
-  if(parts.some(p=>/^(?:platform-dev-data|bunjipetplatformv1dev|local-profile|desket-资料)(?:[.-].*)?$/.test(p)))return true;
+  if(parts.some(p=>/^(?:platform-dev-data|bunjipetplatformv1dev|examplecharacterpetplatformv1dev|local-profile|desket-资料)(?:[.-].*)?$/.test(p)))return true;
   if(parts.includes('desket'))return true;
   if(parts.some(part=>part.startsWith('role-migration-')))return true;
   // M0 scoped logs: cover run folders and renamed temporary/backup directories.
@@ -235,6 +219,7 @@ function isPrivate(file) {
   // Include cleanup and renamed repair variants even outside a journal folder.
   if(/\.jsonl(?:[.-].*)?$/i.test(name))return true;
   // Existing restore originals, pending/completed tasks and atomic rollback
+  if(/(?:^|\/)assets\/installers(?:\/|$)/i.test(normalize(file)))return true;
   // variants stay private even when a recovery folder or task is renamed.
   // Restore staging and target replacement use uniquely named, possibly incomplete private files.
   if(parts.some(p=>/^restore-backups(?:[.-].*)?$/.test(p))||/^(?:restore-pending|completed-restore)\.json(?:[.-].*)?$/i.test(name)||/\.restore-tmp(?:[.-].*)?$/i.test(name))return true;
@@ -250,8 +235,8 @@ function isPrivate(file) {
     /^series-worldbook-(?:workspace|export)(?:[.-].*)?$/i.test(name) ||
     /\.bunji-backup(?:[-.].*)?$/i.test(name) ||
     /(?:^|\/)workshop\/projects(?:\/|$)|(?:^|\/)packs\/[a-f0-9]+(?:\/|$)/i.test(normalize(file)) ||
-    /^(?:\.env(?:\..*)?|credential.*|companion(?:-.*)?\.bin|state\.json|companion\.json(?:[.-].*)?|shared-settings\.json|(?:platform|profile)-settings(?:[.-].*)?\.json(?:[.-].*)?|napcat-admin\.json|registry\.json|model-logs?\.json|touch-library.*\.json|pack(?:-before-workshop)?\.json|expression-labels\.json|appearance-edits\.json|restore-pending\.json|cookies|login data|history)$/i.test(name) ||
-    /\.(?:log|jsonl|db|sqlite3?|pem|key|pk8|pfx|p12|bak|tmp|zip|7z|gz|tgz)$/i.test(name) && !NapcatBundle.bundleFile(file) ||
+    /^(?:\.env(?:\..*)?|credential.*|companion(?:-.*)?\.bin|state\.json|companion\.json(?:[.-].*)?|shared-settings\.json|(?:platform|profile)-settings(?:[.-].*)?\.json(?:[.-].*)?|napcat-admin\.json(?:[.-].*)?|registry\.json|model-logs?\.json|touch-library.*\.json|pack(?:-before-workshop)?\.json|expression-labels\.json|appearance-edits\.json|restore-pending\.json|cookies|login data|history)$/i.test(name) ||
+    /\.(?:log|jsonl|db|sqlite3?|pem|key|pk8|pfx|p12|bak|tmp|zip|7z|gz|tgz)$/i.test(name) ||
     /\.(?:damaged|bak|tmp)(?:[-.]|$)/i.test(name) ||
     /^user-[a-f0-9]+\.png$/i.test(name) && !builtinAsset(file);
 }
@@ -306,8 +291,6 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
   // Admit only its implementation and immutable public fingerprint lists.
   if(file==='tools')return true;
   if(file.startsWith('tools/'))return new Set(['tools/package-privacy.cjs','tools/package-privacy.cts','tools/runtime-sources.json','tools/public-toolbar-badges.json']).has(file);
-  if (file === 'assets/installers') return !engineOnly;
-  if (file.startsWith('assets/installers/')) return !engineOnly && [NapcatBundle.ARCHIVE,NapcatBundle.LICENSE].includes(file);
   if (file === 'docs') return true;
   if (file.startsWith('docs/')) {
     const document=file.slice(5);
@@ -351,9 +334,7 @@ function findings(file, bytes) {
   if (isPrivate(file)) problems.push('private-file');
   // Self-contained author projects remain private after changing their suffix.
   // The archive's central/local entry names are visible even when JSON is compressed.
-  if(bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50&&bytes.includes(Buffer.from('project.json'))&&!NapcatBundle.bundleFile(file))problems.push('private-creative-archive');
-  if (NapcatBundle.bundleFile(file))try{NapcatBundle.assertPinned(bytes);}catch{problems.push('napcat-bundle-integrity');}
-  if (NapcatBundle.licenseFile(file))try{NapcatBundle.assertLicense(bytes);}catch{problems.push('napcat-license-integrity');}
+  if(bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50&&bytes.includes(Buffer.from('project.json')))problems.push('private-creative-archive');
   const builtin = builtinAsset(file);
   if (builtin && crypto.createHash('sha256').update(bytes).digest('hex') !== BUILTIN_ROLE_ASSETS.get(builtin)) problems.push('builtin-asset-integrity');
   // Electron snapshots are the only non-native binary .bin files we distribute.
@@ -367,19 +348,24 @@ function findings(file, bytes) {
     ['personal-path', /[A-Z]:[\\/]+(?:Users|UserData)[\\/]+[^\\/\s`"'<>]+|\/Users\/[^\\/\s`"'<>]+/i],
     ['private-key', /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
     ['credential-format', /\b(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|AIza[\w-]{30,}|xox[baprs]-[\w-]{15,})/],
-    ['url-credential', /https?:\/\/[^\s/"'<>]+:[^\s/"'<>]+@|[?&](?:api[_-]?key|access[_-]?token|token|secret|password)=[^\s&#"'<>]+/i],
+    ['url-credential', /https?:\/\/[^\s/"'<>]+:[^\s/"'<>]+@|[?&](?:app[_-]?secret|api[_-]?key|access[_-]?token|token|secret|password)=[^\s&#"'<>]+/i],
   ];
   for (const [rule, pattern] of rules) {
     // The readable PixiJS path utility contains two public documentation
     // examples. Admit only their exact digests in the engine/module map; every
     // other path (including additional paths in the same file) still fails.
-    if(rule==='personal-path'&&/(?:^|\/)(?:src\/vendor|dist\/renderer\/story)\/story-engine\.mjs(?:\.map)?$/.test(normalize(file))){
+    if(rule==='personal-path'&&normalize(file).startsWith('node_modules/@tencent-connect/qqbot-nodejs/dist/')){
+      const routes=/\/v2\/users\/(?:\{(?:openid|id)\}|\$\{(?:targetId|openid)\})\/(?:messages|stream_messages|files|upload_prepare|upload_part_finish)\b|\/users\/@me\/guilds\b/g;
+      const example = 'C:'+String.fromCharCode(92)+['Users','1','file.txt'].join(String.fromCharCode(92));
+      const filtered=normalize(file).endsWith('/protocol/utils/decode-media-path.js')?text.replace('Windows local paths (e.g. '+example+')',''):text;
+      if(pattern.test(filtered.replace(routes,'')))problems.push(rule);
+    }else if(rule==='personal-path'&&/(?:^|\/)(?:src\/vendor|dist\/renderer\/story)\/story-engine\.mjs(?:\.map)?$/.test(normalize(file))){
       const examples=new Set(['094d2f0047842e0764189f5fb03803013c168cb5934ba679cc71a5a0da9d01f9','89500addb9dfbf4c6cb83a58af4530262c2ca785c8d38e7ce7a235784565463b','e59dc884d8e889b42bf595a06301b15ac3d4067f70b8af9a1f9fab455da524ae']);
       const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
       if([...text.matchAll(new RegExp(pattern.source,'gi'))].some(m=>!examples.has(digest(m[0]))&&!(normalize(file).endsWith('.map')&&examples.has(digest(m[0].replace(/\\\\/g,'\\'))))))problems.push(rule);
     }else if(pattern.test(text))problems.push(rule);
   }
-  const assignments = /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)["']?\s*[:=]\s*(["'`])([^"'`\r\n]{1,1000})\1(?=\s*[,;}\)\]\r\n])/gi;
+  const assignments = /\b(?:app[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)["']?\s*[:=]\s*(["'`])([^"'`\r\n]{1,1000})\1(?=\s*[,;}\)\]\r\n])/gi;
   for (const match of text.matchAll(assignments)) {
     const smoke = /^src\/runtime\/electron\/desktop\.cts$|(?:^|\/)(?:dist\/runtime|src)\/main\.cjs$/.test(normalize(file)) && SMOKE_CREDENTIALS.has(crypto.createHash('sha256').update(match[2]).digest('hex'));
     const dynamicBearer = match[1] === '`' && DYNAMIC_CREDENTIAL.test(match[2]);
@@ -430,8 +416,9 @@ function findings(file, bytes) {
       for (const [key, val] of Object.entries(obj)) {
         if(key==='format'&&['bunji-story-dlc','bunji-story-library'].includes(val))problems.push('private-story-dlc');
         if(key==='format'&&val==='bunji-worldbook')problems.push('private-worldbook');
-        if (/^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)$/i.test(key) && val) problems.push('credential-field');
-        if (key === 'qq' && val && ['player', 'self', 'binding'].some(k => val[k])) problems.push('qq-binding');
+        if (/^(?:app[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)$/i.test(key) && val) problems.push('credential-field');
+        if (key === 'qq' && val && ['player', 'self', 'binding', 'appId', 'targetId'].some(k => val[k])) problems.push('qq-binding');
+        if ((obj.adapter==='qq-official'&&obj.appId&&(obj.targetId||obj.keyRef)) || (key === 'replyContext' && val?.kind && val?.targetId)) problems.push('private-bot-context');
         check(val);
       }
     }

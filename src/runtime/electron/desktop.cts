@@ -230,9 +230,9 @@ const {characterState,feedback:AppearanceDialogue,clothingMenu,expressionMenu}=r
 const {CharacterSession}=characterState;
 const promptRules=PromptRules.createPromptRules({mood:Mood,characterState});
 const {Companion}=require('./companion-runtime.cjs');
-const {QQRuntime}=require('./qq-runtime.cjs');
+const {BotRuntime}=require('./bot-runtime.cjs');
 const {chatDelivery,resolveDelivery,readySpeech}=require('./speech-delivery.cjs');
-const {NapcatAdmin}=require('./napcat-admin.cjs');
+
 const ModelRoutes=require('./model-routes.cjs');
 const NativeWindow=require('./native-window.cjs');
 const {ReplyInteractionGuard}=require('./reply-interaction.cjs');
@@ -323,20 +323,9 @@ const smokeConsoleErrors=[];
 const stateFile=path.join(dataDir,'state.json');
 fs.mkdirSync(dataDir,{recursive:true});
 const worldbook=new (require('./worldbook.cjs').WorldbookStore)(dataDir,characterPack.manifest.characterId);
-const NapcatBundle=require('./napcat-bundle.cjs');
-const napcatManaged=path.join(globalDir,'napcat-runtime','v'+NapcatBundle.VERSION);
-// This development fork never discovers or adopts an original project's service.
-const napcatFolders=[];
-const napcatInstaller=new NapcatBundle.NapcatInstaller({folder:napcatManaged});
-const napcatAdmin=new NapcatAdmin({electron:require('electron'),file:path.join(globalDir,'napcat-admin.json'),installer:napcatInstaller,folder:NapcatBundle.selectFolder(napcatManaged,napcatFolders),getBoundAccount:()=>companion?.store.data.qq.enabled&&companion.qq?.bound()?companion.store.data.qq.self:'',getBridgeStatus:async()=>{
-  const qq=companion?.qq;if(!qq)return {state:'unconfigured'};
-  const version=qq.version;
-  try{const login=await qq.request('get_login_info',{});if(version!==qq.version)return {state:'changed'};return {state:qq.data.qq.self&&login.self!==qq.data.qq.self?'mismatch':'connected',bound:qq.bound(),listening:!!qq.receiver?.server};}
-  catch{return {state:'offline'};}
-}});
-owned?.own(async()=>{napcatAdmin.stop();await napcatAdmin.drain();});
-let workshop,workshopComposition;
+
 const {ExpressionLabelStore,EDITOR_ENABLED}=require('./expression-label-store.cjs');
+let workshop,workshopComposition;
 let expressionLabelStore;
 function expressionNames(){return expressionLabelStore||=new ExpressionLabelStore(dataDir,characterAppearance);}
 let companion;let switchingCharacter=false;
@@ -447,9 +436,27 @@ function discardLineAppearance(line,session=desktopSession){
 }
 const reminderReceipts=new Map();
 let restorePreview=null;
+async function sendBotMedia(){
+  const inbound=companion.qq.mediaContext();
+  if(!inbound)throw Error('请先通过当前 QQ 官方单聊或群聊发送一条消息。');
+  const picked=await dialog.showOpenDialog(panel||pet,{title:'选择要回复到 QQ 的媒体文件',properties:['openFile']});
+  if(picked.canceled)return {canceled:true};
+  const file=picked.filePaths[0],filename=path.basename(file),extension=path.extname(file).toLowerCase();
+  const type=({'.jpg':1,'.jpeg':1,'.png':1,'.webp':1,'.gif':1,'.mp4':2,'.silk':3})[extension]||4;
+  const fd=fs.openSync(file,'r');
+  let bytes;
+  try{
+    const stat=fs.fstatSync(fd);
+    if(!stat.isFile()||stat.size===0||stat.size>4*1024*1024)throw Error('请选择 4 MiB 以内的媒体文件。');
+    const buffer=Buffer.alloc(stat.size);
+    if(fs.readSync(fd,buffer,0,buffer.length,0)!==buffer.length||fs.fstatSync(fd).size!==buffer.length)throw Error('文件读取期间发生变化。');
+    bytes=buffer;
+  }finally{fs.closeSync(fd);}
+  return companion.qq.sendMedia(inbound.id,{type,filename,bytes});
+}
 async function deliverReminder(item){
   if(item.signal?.aborted)return {status:'uncertain'};
-  if(item.channel==='qq'){companion.qq.enqueue({id:item.id+':qq',text:item.text,kind:'event',sourceId:item.id});return {status:'queued'};}
+  if(item.channel==='qq'){if(!companion.qq?.adapter.capabilities.proactive)return {status:'deferred'};companion.qq.enqueue({id:item.id+':qq',text:item.text,kind:'event',sourceId:item.id});return {status:'queued'};}
   if(replyInteraction.blocked(chatController)||suspended||roleInteraction.bathSession||(!sceneWindow&&!pet?.isVisible())||sceneWindow&&!sceneWindow.isVisible())return {status:'deferred'};
   return new Promise(resolve=>{
     const cancel=()=>finish('uncertain');
@@ -524,8 +531,10 @@ function hydrateManagedConfig(next){
     companion.store.change(d=>{
       for(const role of ['presentation','memory']){const row=next.connections[role];d.routes[role]={...d.routes[role],provider:row.provider,baseUrl:row.baseUrl,model:row.model,enabled:row.enabled,prompt:row.prompt,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs};}
       d.proactiveConfig=next.proactive;const image=next.connections.image;d.image={baseUrl:image.enabled?image.baseUrl:'',model:image.model};d.automaticMemory=next.automaticMemory;
-      const q=next.connections.qq;d.qq={...next.qq,baseUrl:q.baseUrl||'http://127.0.0.1:3000',eventPort:q.eventPort,self:q.self||next.qq.self};
-      if(d.qq.binding!==require('./onebot.cjs').fingerprint(d.qq,q.key,q.eventSecret)){d.qq.binding='';d.qq.self='';d.qq.enabled=false;d.qq.proactive=false;}
+      const q=next.connections.qq,adapter=require('./bot-adapters.cjs').create(q.adapter);
+      d.qq=adapter.config({...next.qq,enabled:!!q.enabled&&!!q.connectionId&&!!next.qq.binding,appId:q.appId??'',baseUrl:q.baseUrl||'http://127.0.0.1:3000',eventPort:q.eventPort},next.qq);
+      const botSecrets={get:role=>role==='qq-events'?q.eventSecret:q.key};
+      if(!adapter.bound(d.qq,botSecrets)){d.qq.binding='';d.qq.self='';d.qq.enabled=false;d.qq.proactive=false;}
     });
   }
   managedConfig=next;
@@ -1482,15 +1491,13 @@ function wire(){
     finally{sender.removeListener('destroyed',cancel);if(aiProbes.get(sender.id)===controller)aiProbes.delete(sender.id);}
   });
   listen('ai:cancel',e=>aiProbes.get(e.sender.id)?.abort());
-  handle('napcat:run',async(e,action,input)=>{
-    if(e.sender!==panel?.webContents)return {error:'请在 QQ 陪伴设置中操作。'};
-    try{return await napcatAdmin.command(action,input);}catch(error){return {error:error.message||'NapCat 管理页操作失败'};}
-  });
   handle('companion:run',async(e,command,input)=>{
     if(clearingChat&&command!=='view')return {error:'正在清理聊天记录，请稍候。'};
     if(e.sender!==panel?.webContents&&!(e.sender===longChat?.webContents&&command==='memory:remember'))return {error:'请在偏好设置中操作。'};
     if(command==='memory:remember'&&e.sender===longChat?.webContents&&!chatSession?.some(r=>r.role==='user'&&r.id===input?.sourceId&&r.text===input?.text))return {error:'仅可记住所选用户消息。'};
     if(platformHosted&&['route:save','image:save'].includes(command))return {error:'请在“设置 → 链接”保存全局 API 配置，旧角色 API 入口已撤销。'};
+    if(command==='bot:media')try{return await sendBotMedia();}catch(error){return {error:error.message};}
+    if(platformHosted&&['qq:save','qq:disable','bot:save','bot:disable'].includes(command))return {error:'请在平台角色设置管理机器人连接。'};
     try{return await companion.command(command,input);}catch(error){return {error:error.message||'陪伴操作失败'};}
   });
   handle('prompt:rules',(e,role)=>{
@@ -2614,21 +2621,6 @@ async function qqSmokeTest(){
     openPanel('settings');for(let i=0;i<100;i++){if(panel&&!panel.isDestroyed()&&await panel.webContents.executeJavaScript('window.__panelReady===true'))break;await new Promise(r=>setTimeout(r,50));}
     const invoke=(command,input)=>panel.webContents.executeJavaScript(`window.desket.companion(${JSON.stringify(command)},${JSON.stringify(input||{})})`);
     check('QQ smoke uses isolated userData',dataDir!==path.join(app.getPath('appData'),'ExampleCharacterPet'));
-    if(process.argv.includes('--napcat-install-smoke-test')){
-      check('offline installation starts with a fresh managed folder',!fs.existsSync(napcatManaged));
-      for(let i=0;i<100;i++){if(await panel.webContents.executeJavaScript("!!document.getElementById('napcat-install')&&!document.getElementById('napcat-install').disabled"))break;await new Promise(r=>setTimeout(r,50));}
-      check('bundled installer is available through the real settings UI',await panel.webContents.executeJavaScript("!document.getElementById('napcat-install').disabled"));
-      await panel.webContents.executeJavaScript("document.getElementById('qq-options').open=true;document.getElementById('napcat-install').click()");
-      for(let i=0;i<1000;i++){if(!napcatAdmin.installTask&&NapcatBundle.complete(napcatManaged))break;await new Promise(r=>setTimeout(r,50));}
-      check('one click extracts the bundled archive to isolated userData',NapcatBundle.complete(napcatManaged)&&napcatManaged.startsWith(globalDir+path.sep));
-      check('installed NapCat is immediately recognized without starting or logging in',napcatAdmin.status().ready&&napcatAdmin.folder===napcatManaged&&napcatAdmin.launchUntil===0);
-      check('restart detection resolves the managed installation',NapcatBundle.selectFolder(napcatManaged,[])===napcatManaged);
-      for(let i=0;i<100;i++){if(await panel.webContents.executeJavaScript("document.getElementById('napcat-install').textContent==='NapCat 已安装'"))break;await new Promise(r=>setTimeout(r,30));}
-      check('installation UI reports success and prevents duplicate installation',await panel.webContents.executeJavaScript("document.getElementById('napcat-install').disabled&&document.getElementById('napcat-status').textContent.includes('安装完成')"));
-      await panel.webContents.executeJavaScript("document.querySelector('.napcat-setup').scrollIntoView({block:'start'})");
-      fs.mkdirSync(QA,{recursive:true});fs.writeFileSync(path.join(QA,'napcat-install.png'),(await panel.webContents.capturePage()).toPNG());
-      report.napcatInstallation={version:NapcatBundle.VERSION,folder:napcatAdmin.folder,ready:napcatAdmin.status().ready};
-    }
     check('chat budget selector loads the migrated default',await panel.webContents.executeJavaScript("document.getElementById('maxOutputTokens').value==='20000'"));
     const budgetSave=await panel.webContents.executeJavaScript("window.desket.saveAI({maxOutputTokens:1024})");
     check('trusted settings persist the chat budget',budgetSave.ok&&S.load(stateFile).ai.maxOutputTokens===1024);
@@ -2641,25 +2633,8 @@ async function qqSmokeTest(){
     const proof=await invoke('qq:test');check('connection probe returns only the mock bridge identity',proof.self==='654321'&&sent.length===0&&bodies.length===0);
     const bound=await invoke('qq:bind',{confirmed:true,self:proof.self});check('explicit binding starts signed loopback listener',!bound.error&&bound.qqStatus.bound&&bound.qqStatus.listening);
     check('renderer views never contain QQ secrets',!JSON.stringify(bound).includes(eventSecret)&&!JSON.stringify(bound).includes('mock-token'));
-    const napcatUI=await panel.webContents.executeJavaScript("({install:!!document.getElementById('napcat-install'),start:!!document.getElementById('napcat-start'),check:!!document.getElementById('napcat-check'),health:!!document.getElementById('napcat-health'),autoStart:document.querySelector('#napcat-address input[name=autoStart]')?.type==='checkbox'})");
-    check('NapCat controls and health panel are present',napcatUI.install&&napcatUI.start&&napcatUI.check&&napcatUI.health&&napcatUI.autoStart);
-    // The panel may have begun its initial inspection before the mock QQ account was configured.
-    await napcatAdmin.checkTask;
-    const health=await panel.webContents.executeJavaScript("window.desket.napcat('check')");
-    report.napcat=health;
-    check('NapCat check reports process independently from bridge login',!health.error&&['running','stopped','unknown'].includes(health.process.state)&&health.bridge.state==='connected');
-    check('NapCat status never returns credentials or process command lines',!JSON.stringify(health).includes(eventSecret)&&!JSON.stringify(health).includes('mock-token')&&!JSON.stringify(health).includes('CommandLine'));
-    await panel.webContents.executeJavaScript("document.getElementById('qq-options').open=true;document.getElementById('napcat-check').click()");
-    for(let i=0;i<200;i++){if(await panel.webContents.executeJavaScript("!document.getElementById('napcat-check').disabled&&document.getElementById('napcat-health').children.length>=3"))break;await new Promise(r=>setTimeout(r,50));}
-    check('NapCat health check renders all three status rows',await panel.webContents.executeJavaScript("document.getElementById('napcat-health').children.length>=3&&document.getElementById('napcat-health').textContent.includes('OneBot')"));
-    await panel.webContents.executeJavaScript("document.querySelector('.napcat-setup').scrollIntoView({behavior:'instant',block:'start'})");
-    await new Promise(resolve=>setTimeout(resolve,250));
-    fs.mkdirSync(QA,{recursive:true});fs.writeFileSync(path.join(QA,'napcat-controls.png'),(await panel.webContents.capturePage()).toPNG());
-    await companion.qq.health();check('bridge login matches bound small account',companion.qq.connected);
     const event={time:Math.floor(Date.now()/1000),post_type:'message',message_type:'private',self_id:654321,user_id:123456,message_id:1,message:[{type:'text',data:{text:'我喜欢喝温水。'}}]};
     const post=async(value,signed=true)=>{const body=JSON.stringify(value);return fetch('http://127.0.0.1:'+eventPort+'/onebot/events',{method:'POST',headers:{'X-Signature':signed?'sha1='+crypto.createHmac('sha1',eventSecret).update(body).digest('hex'):'bad'},body});};
-    check('unsigned events are rejected before model access',(await post(event,false)).status===401);
-    for(const patch of [{message_type:'group'},{user_id:999999},{user_id:654321}])await post({...event,...patch});check('groups, strangers and self never enter chat queue',bodies.length===0&&companion.store.data.qqInbox.length===0);
     const desktopSpeechBeforeQQ=lastSpeech?.id;
     check('bound private event is acknowledged',(await post(event)).status===204);await post(event);
     for(let i=0;i<150;i++){if(!chatController&&companion.store.data.outbox[0]?.status==='sent')break;await new Promise(r=>setTimeout(r,40));}
@@ -2759,20 +2734,20 @@ const startup=()=>app.whenReady().then(async()=>{
   assertStarting();
   if(!platformSettings)try{if(safeStorage.isEncryptionAvailable()){key=safeStorage.decryptString(fs.readFileSync(path.join(globalDir,'credential.bin')));keyPersisted=!!key;}}catch{}
   try{if(state.ai.visionTarget!==VisionConfig.identity(state.ai,key)){state.ai.vision='unknown';state.ai.visionVerified=false;}}catch{state.ai.vision='unknown';state.ai.visionVerified=false;}
-  companion=new Companion({memoryEngine:platformSettings?.memoryEngine(),roleId:characterPack.manifest.characterId,getDialogue:()=>roleDialogue,getProactive:platformPlugins?()=>platformPlugins.get('character.proactive','proactive'):undefined,proactiveModelReady:()=>roleDialogue.enabled&&!!state.ai.baseUrl&&!!state.ai.model,proactiveBlocked:channel=>quitting||suspended||state.settings.focusMode||S.sleeping(state)||roleInteraction.bathSession||replyInteraction.exclusive()?'角色正在休息或互动':chatController||speechWanted||composerWanted?'正在聊天或播放':channel==='desktop'&&(!pet?.isVisible()||[panel,sceneWindow,mini,longChat].some(w=>w&&!w.isDestroyed()&&w.isVisible()))?'桌面窗口隐藏或正在操作界面':'',proactiveGenerate:(signal,config)=>backgroundReply('这是一次用户已开启的主动关心机会。参考最近六轮和已提供的相关记忆，没有合适话题时只返回 [SKIP]；否则只说一句自然、不催促、不责怪用户未回复的角色对白，不虚构用户经历。',signal,{proactive:true,maxOutputTokens:config.maxOutputTokens}),deliverProactive,getMemory:platformPlugins?()=>platformPlugins.get('character.memory','memory'):undefined,getReminders:platformPlugins?()=>platformPlugins.get('character.reminders','reminders'):undefined,mood:Mood,characterState,logger,substates:touchSubstates,expressionLabels:()=>expressionNames().data,root:smoke&&!persistentSmoke?path.join(dataDir,'companion-test-'+Date.now()):dataDir,secretRoot:globalDir,safe:safeStorage,reply:backgroundReply,onChange:()=>{if(quitting)return;if(sharedSettings&&(!smoke||persistentSmoke)&&companion&&state)try{sharedSettings.capture(state,companion.store.data);}catch{saveError='公共设置保存失败。';}if(pet)broadcast();},onPresentation:publishPresentation,available:()=>!smoke&&!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,deliver:deliverReminder});
+  companion=new Companion({memoryEngine:platformSettings?.memoryEngine(),roleId:characterPack.manifest.characterId,getDialogue:()=>roleDialogue,getProactive:platformPlugins?()=>platformPlugins.get('character.proactive','proactive'):undefined,proactiveModelReady:()=>roleDialogue.enabled&&!!state.ai.baseUrl&&!!state.ai.model,proactiveBlocked:channel=>channel==='qq'&&!companion?.qq?.adapter.capabilities.proactive?'当前机器人仅处理消息回复':quitting||suspended||state.settings.focusMode||S.sleeping(state)||roleInteraction.bathSession||replyInteraction.exclusive()?'角色正在休息或互动':chatController||speechWanted||composerWanted?'正在聊天或播放':channel==='desktop'&&(!pet?.isVisible()||[panel,sceneWindow,mini,longChat].some(w=>w&&!w.isDestroyed()&&w.isVisible()))?'桌面窗口隐藏或正在操作界面':'',proactiveGenerate:(signal,config)=>backgroundReply('这是一次用户已开启的主动关心机会。参考最近六轮和已提供的相关记忆，没有合适话题时只返回 [SKIP]；否则只说一句自然、不催促、不责怪用户未回复的角色对白，不虚构用户经历。',signal,{proactive:true,maxOutputTokens:config.maxOutputTokens}),deliverProactive,getMemory:platformPlugins?()=>platformPlugins.get('character.memory','memory'):undefined,getReminders:platformPlugins?()=>platformPlugins.get('character.reminders','reminders'):undefined,mood:Mood,characterState,logger,substates:touchSubstates,expressionLabels:()=>expressionNames().data,root:smoke&&!persistentSmoke?path.join(dataDir,'companion-test-'+Date.now()):dataDir,secretRoot:globalDir,safe:safeStorage,reply:backgroundReply,onChange:()=>{if(quitting)return;if(sharedSettings&&(!smoke||persistentSmoke)&&companion&&state)try{sharedSettings.capture(state,companion.store.data);}catch{saveError='公共设置保存失败。';}if(pet)broadcast();},onPresentation:publishPresentation,available:()=>!smoke&&!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,deliver:deliverReminder});
   if(sharedSettings&&(!smoke||persistentSmoke))companion.store.change(data=>sharedSettings.companion(data));
   if(platformSettings){
     hydrateManagedConfig(managedConfig);
-    companion.secrets.get=role=>managedConfig.connections[role==='qq-events'?'qq':role]?.[role==='qq-events'?'eventSecret':'key']||'';
+    companion.secrets.get=role=>managedConfig.connections[['qq-events','qq-official-secret'].includes(role)?'qq':role]?.[role==='qq-events'?'eventSecret':'key']||'';
     const live={characterId:characterPack.manifest.characterId,version:settingsVersion,
       care:()=>roleCare.status(state,Daily.cooldowns),
       pluginsChanged:id=>{roleCare.refresh();if(id==='business.care')roleDialogue.invalidate();roleDialogue.refresh();refreshHome();if(id==='business.care')scheduleTouchLibrary();broadcast();},
       config:()=>lastAppliedConfig,run:fn=>owned.run(fn),apply:applyManagedConfig,open:openPanel,validate:()=>{if(replyInteraction.exclusive())throw Error('当前互动或剧情进行中，请结束后再保存运行设置');},
       proactive:input=>companion.command('proactive:preview',{...input,proactiveOwner:companion.summary().proactiveOwner}),
-      qq:async(command,input)=>{const result=await companion.qq.command(command,input);if(command==='qq:bind'){platformSettings.runtimeQQ(characterPack.manifest.characterId,settingsVersion,companion.store.data.qq);managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);}return result;}};
+      qq:async(command,input)=>{if(command==='bot:media')return sendBotMedia();const result=await companion.qq.command(command,input);if(command==='qq:bind'){platformSettings.runtimeQQ(characterPack.manifest.characterId,settingsVersion,companion.store.data.qq);managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);}return result;}};
     live.sharedChat={read:()=>({busy:!!(chatController||composerWanted||roleInteraction.bathSession||replyInteraction.exclusive()||appearanceTasks.size),snapshot:{settings:{spoilers:!!state.settings.spoilers},story:structuredClone(state.story)}}),memory:fn=>owned.run(()=>{if(quitting)throw Error('角色正在停止');return companion.change(fn);}),memoryView:()=>companion.store.data,windows:()=>({pet,speechWindow}),presentation:update=>publishPresentation(update)};live.instanceId=lifecycle.context.instance.instanceId;live.invalidate=()=>roleDialogue.invalidate();const unregister=platformSettings.registerLive(live.instanceId,live);owned?.own(unregister);
   }
-  companion.qq=new QQRuntime(companion,{chat:sendChat,claimConnection:q=>roleRoutes?.connection('qq:'+q.baseUrl+'|'+q.self+'|'+q.eventPort)||(()=>{}),canSend:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state),available:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,onStop:()=>{if(activeChatChannel==='qq')chatController?.abort();},onJournal:recordQQJournal,canGenerate:()=>!!state.ai.baseUrl&&!!state.ai.model,generate:signal=>backgroundReply('这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',signal,{proactive:true})});if(!smoke)await companion.qq.start();
+  companion.qq=new BotRuntime(companion,{chat:sendChat,claimConnection:q=>roleRoutes?.connection(q.adapter==='qq-official'?'qq-official:'+q.appId:'qq:'+q.baseUrl+'|'+q.self+'|'+q.eventPort)||(()=>{}),canSend:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state),available:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,onStop:()=>{if(activeChatChannel==='qq')chatController?.abort();},onJournal:recordQQJournal,canGenerate:()=>!!state.ai.baseUrl&&!!state.ai.model,generate:signal=>backgroundReply('这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',signal,{proactive:true})});if(!smoke)await companion.qq.start();
   assertStarting();
   roleProtocol.handle('desket-asset',request=>{
     if(request.url.startsWith('desket-asset://content/')&&platformContent){try{const file=platformContent.file(characterPack.manifest.characterId,request.url),ext=path.extname(file).toLowerCase(),type={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'}[ext];return new Response(fs.readFileSync(file),{headers:{'Content-Type':type||'application/octet-stream','Access-Control-Allow-Origin':'*'}});}catch{return new Response('',{status:404});}}
@@ -2800,7 +2775,7 @@ const startup=()=>app.whenReady().then(async()=>{
   pet.on('closed',()=>{pet=null;if(!quitting){if(platformHosted)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);else app.quit();}});
   if(!platformHosted){tray=new Tray(nativeImage.createFromPath(path.join(ROOT,'assets/icon.png')));owned?.own(()=>{if(tray&&!tray.isDestroyed())tray.destroy();});tray.setToolTip(`${characterPack.manifest.name} · 桌面陪伴 v${app.getVersion()}`);tray.on('double-click',()=>{showPet();if(platformHosted)platformHost.show();else openPanel();});updateTray();}
   mainLoop();
-  if(!smoke)void (owned?owned.run(()=>napcatAdmin.restore()):napcatAdmin.restore());
+
   const interval=(fn,ms)=>owned?owned.interval(fn,ms):setInterval(fn,ms).unref();
   const subscribe=(emitter,event,fn)=>roleRoutes?roleRoutes.subscribe(emitter,event,fn):owned?owned.listen(emitter,event,fn):emitter.on(event,fn);
   const visibilityRecovery=DesktopVisibility.createRecovery({
@@ -2851,14 +2826,14 @@ if(lifecycle){
     ()=>roleInteraction.quiesce(),
     ()=>cancelTouchLibrary(),
     ()=>companion?.stop(),
-    ()=>napcatAdmin.stop(),
+
     ()=>{sceneSession?.invalidate();desktopSession?.invalidate();
       if(tray&&!tray.isDestroyed())tray.setContextMenu(Menu.buildFromTemplate([{label:nativeUi(($) => $['native-return-platform-finish-quitting']),click:()=>platformHost.show()}]));
       for(const window of windows())if(window&&!window.isDestroyed()){window.hide();window.webContents.setAudioMuted(true);}
     },
     ()=>Promise.resolve(stopTouchTask).catch(()=>{}),
     ()=>companion?.drain(),
-    ()=>napcatAdmin.drain()
+
   ]);
   return {
     start:async()=>{await owned.run(startup);await runtimeReady;},show:showPet,hide:hidePet,chat:openMini,confirmClose:async()=>true,

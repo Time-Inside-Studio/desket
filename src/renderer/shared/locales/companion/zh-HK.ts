@@ -528,9 +528,8 @@ const catalog = {
   'companion-use-selected-model': '填入所選模型',
   'companion-candidates-are-filtered-by-name-only-and-may-be-missed-or-misidentified-you-can-enter-an-id-manually-if-the-list-is-unavailable-actual-image-generation-support-cost-and-image-format-must-be-verified-separately-no-generation-request-is-sent-here':
     '候選僅按名稱篩選，可能誤判或遺漏。列表沒有權限時也可手動填 ID；真正的生圖可用性、費用及圖片格式需要另行確認，當前不會發送生成請求。',
-  'companion-napcat-onebot-v11-off-by-default': 'NapCat / OneBot v11 · 預設關閉',
-  'companion-third-party-qq-bridges-may-violate-platform-rules-and-risk-account-suspension-a-separate-personal-account-is-recommended-this-application-does-not-install-napcat-or-log-in-to-qq-for-you-it-accepts-private-messages-only-from-the-linked-player-groups-strangers-and-the-bot-s-own-messages-are-not-sent-to-the-model-it-parses-text-qq-emoji-names-controlled-images-and-locally-sampled-gif-frame-collages-other-attachments-are-not-expanded':
-    '第三方 QQ 橋接可能違反平台規則、造成封號或賬號風險。建議僅使用個人小號。本程序不安裝 NapCat、不代登錄 QQ，只接收綁定玩家的私聊；羣聊、陌生人及自身訊息不會交給模型；僅解析文字、QQ 表情名稱及受控圖片及 GIF 抽幀拼圖，其他附件不展開。',
+  'companion-onebot-v11': 'OneBot v11',
+  'companion-bot-scope-help': '此連線處理已綁定玩家的私聊。',
   'companion-image-understanding-is-unverified-images-are-not-uploaded-by-default-up-to-3-gif-frames-are-sampled-locally-into-a-collage-for-recognition':
     '尚未驗證圖片理解能力；預設不上傳圖片。GIF 本地抽取至多3幀拼圖識別。',
   'companion-onebot-http-api-base-url': 'OneBot HTTP 接口基礎地址',
@@ -540,9 +539,9 @@ const catalog = {
   'companion-leave-blank-to-keep-the-saved-token-the-bridge-may-also-operate-without-one':
     '留空保留，允許橋接本身未設令牌',
   'companion-event-signing-secret-required': '事件上報簽名密鑰（必須設定）',
-  'companion-bridge-secret-help': '留空保留；須與 NapCat HTTP 上報 secret 一致',
-  'companion-configure-napcat-s-http-service-for-this-app-then-configure-http-event-reporting-to-the-local-address-above-with-the-same-secret-and-a-standard-x-signature-hmac-sha1-connection-tests-only-read-the-logged-in-account-they-send-no-messages-and-make-no-model-calls-test-and-verify-both-the-secondary-and-player-accounts-before-the-first-binding-changing-an-account-port-or-credential-requires-binding-again':
-    '在 NapCat 配置 HTTP 服務供本程序調用；另設 HTTP 事件上報到上述本機地址，並設定相同 secret，發送標準 X-Signature（HMAC-SHA1）簽名。連接測試只讀取登錄賬號，不發訊息、不調用模型。首次綁定須測試並核對小號與玩家賬號；修改賬號、端口或憑據後須重新綁定。',
+  'companion-bridge-secret-help': '使用 OneBot HTTP 事件上報的簽署金鑰。',
+  'companion-onebot-configuration':
+    '在 OneBot v11 服務設定 HTTP API 和事件回調，使用一致的事件簽署金鑰。測試通過後確認綁定。',
   'companion-enable-the-confirmed-qq-bridge': '啓用已確認的 QQ 橋接',
   'companion-allow-proactive-care-off-by-default': '允許主動關心（預設關閉）',
   'companion-minimum-proactive-interval-hours': '主動間隔最小小時',
@@ -560,25 +559,12 @@ const catalog = {
   'companion-only-the-latest-50-items-are-shown-an-uncertain-send-is-not-retried-automatically-retry-manually-only-after-checking-in-qq-that-the-current-line-was-not-received-successfully-sent-lines-are-not-resent-or-generated-again':
     '僅展示最近50項。發送狀態不明確時不會自動重發；只有通過 QQ 核對當前句未收到後才能手動重試；已成功的句子不會重發，不再次生成。',
   'companion-recent-received-messages': '最近接收狀態',
-  'companion-napcat-login-and-configuration': 'NapCat 登錄與配置',
-  'companion-for-first-use-choose-install-napcat-to-extract-the-bundled-offline-installer-into-the-fixed-user-directory-the-desktop-companion-detects-it-automatically-then-choose-start-napcat-and-open-the-configuration-page-in-a-browser-installation-does-not-log-in-to-qq-once-enabled-and-bound-the-secondary-account-can-be-restored-with-the-companion-you-complete-qr-scanning-and-device-verification-yourself-a-secondary-account-is-recommended':
-    '首次使用先點擊「一鍵安裝 NapCat」，從隨包離線安裝包解壓到固定使用者目錄，桌寵會自動識別；隨後點擊「啓動 NapCat」並打開瀏覽器配置頁。安裝不會登錄 QQ。已啓用並綁定後，可隨桌寵恢復原小號；掃碼和設備驗證由你完成。建議使用小號。',
   'companion-local-management-page-url': '本機管理頁地址',
   'companion-this-is-the-management-webpage-url-not-onebot-port-3000-only-local-addresses-are-accepted-enter-the-management-token-in-the-browser-instead-of-pasting-a-token-bearing-link':
     '這是管理網頁地址，不是 OneBot 的 3000 端口。只允許本機地址；不要粘貼帶 token 的鏈接，管理令牌請在瀏覽器頁面中輸入。',
-  'companion-start-napcat-with-the-desktop-companion-and-restore-the-bound-account':
-    '隨桌寵啓動 NapCat 並恢復已綁定賬號',
-  'companion-save-napcat-settings': '儲存 NapCat 設定',
-  'companion-install-napcat': '一鍵安裝 NapCat',
-  'companion-start-napcat': '啓動 NapCat',
   'companion-check-running-status': '檢查運行狀態',
-  'companion-open-napcat-folder': '打開 NapCat 目錄',
   'companion-open-the-configuration-page-in-the-browser': '在瀏覽器打開配置頁',
   'companion-checking-download-folder': '正在檢查下載目錄…',
-  'companion-webui-management-token-find-it-in-the-napcat-startup-window-or-local-startup-log-and-use-it-to-sign-in-on-the-browser-page-bridge-access-token-set-it-in-the-http-service-and-enter-it-in-the-matching-field-below-event-signing-secret-set-it-in-http-reporting-and-use-the-same-value-here-these-serve-different-purposes-do-not-enter-a-qq-password-or-model-key':
-    'WebUI 管理令牌：在 NapCat 啓動窗口或本地啓動日誌查看，用於瀏覽器網頁登錄。橋接訪問令牌：在 HTTP 服務中設定，填到下方同名輸入框。事件簽名密鑰：在 HTTP 上報中設定，須與桌寵一致。三者用途不同，不要填 QQ 密碼或模型密鑰。',
-  'companion-configuration-1-set-the-napcat-http-service-usually-to-127-0-0-1-3000-2-set-the-http-event-reporting-url-to-the-value-below-default-http-127-0-0-1-3001-onebot-events-and-put-the-signing-secret-in-the-http-client-token-field-it-must-match-this-app-s-event-secret-3-return-here-save-qq-settings-test-the-connection-and-confirm-binding-closing-the-browser-or-this-app-does-not-stop-the-independently-running-napcat':
-    '配置順序：① NapCat HTTP 服務通常設為 127.0.0.1:3000；② HTTP 事件上報地址使用下方顯示值（預設 http://127.0.0.1:3001/onebot/events），在 HTTP 客户端的 Token 中設定簽名密鑰（與桌寵事件簽名密鑰一致）；③ 回到這裏儲存 QQ 設定、測試連接並確認綁定。關閉瀏覽器或退出桌寵不會關閉獨立運行的 NapCat。',
   'companion-real-time-chat-first-plans-mood-interest-and-1-3-stages-of-expressions-then-generates-dialogue-and-plays-them-together-once-complete-each-turn-makes-at-most-one-planning-request-and-one-chat-request-memory-processing-is-separate-if-planning-reaches-its-wait-limit-local-presentation-is-used-without-retry-a-complete-valid-plan-is-preferred-when-received-the-selected-idle-expression-returns-after-the-dialogue':
     '實時聊天先判斷心情、興致與1–3階段表情，再生成台詞，完整後一起播放。每輪最多一次規劃和一次對話請求（記憶整理另計）。規劃達到等待上限不重試，使用本地表現；收到完整有效規劃時優先保留。待機使用所選表情，對話期間臨時跟隨情緒，閲讀結束恢復。',
   'companion-api-type': '接口類型',

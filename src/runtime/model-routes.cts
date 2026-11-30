@@ -199,7 +199,7 @@ async function extract(config,key,rows,signal,logger=ModelLog){
 }
 class Secrets{
   constructor(root,safe){this.root=root;this.safe=safe;this.cache=new Map();this.persisted=new Set();}
-  file(role){if(!['presentation','memory','qq','qq-events','image'].includes(role))throw new Error('无效凭据分区');return path.join(this.root,'companion-'+role+'.bin');}
+  file(role){if(!['presentation','memory','qq','qq-events','qq-official-secret','image'].includes(role))throw new Error('无效凭据分区');return path.join(this.root,'companion-'+role+'.bin');}
   get(role){if(this.cache.has(role))return this.cache.get(role);let key='';try{if(this.safe.isEncryptionAvailable()){key=this.safe.decryptString(fs.readFileSync(this.file(role)));this.persisted.add(role);}}catch{}this.cache.set(role,key);return key;}
   set(role,key){const file=this.file(role);if(key&&this.safe.isEncryptionAvailable()){fs.mkdirSync(this.root,{recursive:true});fs.writeFileSync(file+'.tmp',this.safe.encryptString(key));fs.renameSync(file+'.tmp',file);this.persisted.add(role);}else{fs.rmSync(file,{force:true});this.persisted.delete(role);}this.cache.set(role,key);}
 }

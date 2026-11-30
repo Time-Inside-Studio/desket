@@ -18,7 +18,7 @@
 - `bun run check` 编译界面并执行 TypeScript、格式、静态分析及 JavaScript 语法检查。
 - `bun run test` 运行项目测试。一些专项工具需要外部角色包、历史 QA 样本、Windows 桌面或本地服务。
 - `bun run build --candidate --engine-only --out=output/my-build` 构建纯引擎候选。
-- `bun run build:portable --candidate --out=output/my-portable` 构建完整便携 ZIP。使用 `bun run verify:privacy "<ZIP路径>"` 复核产物。
+- `bun run build:portable --candidate --engine-only --out=output/my-portable` 构建含安装器和公开说明的引擎便携 ZIP。使用 `bun run verify:privacy "<ZIP路径>"` 复核产物。
 - `bun run build --source --out=output/my-source` 制作源码包。每次构建使用新的输出目录。
 - `bun tools/package-source.cts --verify="源码ZIP完整路径"` 扫描最终源码 ZIP 并核对逐文件摘要。
 

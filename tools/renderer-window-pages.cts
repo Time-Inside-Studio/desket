@@ -97,7 +97,6 @@ module.exports = {
         "appearance-controls.js",
         "companion-panel.js",
         "qq-panel.js",
-        "napcat-setup.js",
         "image-panel.js",
         "worldbook-panel.js",
       ],

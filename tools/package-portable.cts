@@ -10,7 +10,7 @@ function run(command,args){const result=spawnSync(command,args,{cwd:root,stdio:'
 async function main(){
   // Keep staging outside dist, never re-zip an old application or a used install.
   const args=process.argv.slice(2);
-  if(args.some(arg=>arg!=='--candidate'&&!arg.startsWith('--out=')&&!arg.startsWith('--electron-zip-dir=')&&!arg.startsWith('--build-id=')))throw Error('Supported options: --candidate --out=<directory> --electron-zip-dir=<directory> --build-id=<candidate-id>');
+  if(args.some(arg=>arg!=='--candidate'&&arg!=='--engine-only'&&!arg.startsWith('--out=')&&!arg.startsWith('--electron-zip-dir=')&&!arg.startsWith('--build-id=')))throw Error('Supported options: --candidate --engine-only --out=<directory> --electron-zip-dir=<directory> --build-id=<candidate-id>');
   const buildId=args.find(a=>a.startsWith('--build-id='))?.slice(11);
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-portable-'));
   const output=path.resolve(root,args.find(a=>a.startsWith('--out='))?.slice(6)||'dist');
@@ -22,7 +22,7 @@ async function main(){
     run(process.execPath,[path.join(__dirname,'build.cts'),...args.filter(a=>!a.startsWith('--out=')),'--out='+path.join(temporary,'build')]);
     const delivery=path.join(temporary,name);fs.mkdirSync(delivery);
     const application=path.join(temporary,'build','Desket-win32-x64');
-    console.log('Public engine layout: '+JSON.stringify(await require('./prepare-update-distribution.cts').prepareDistribution({sourceRoot:application,outputRoot:path.join(delivery,'engine'),buildId})));
+    console.log('Public engine layout: '+JSON.stringify(await require('./prepare-update-distribution.cts').prepareDistribution({sourceRoot:application,outputRoot:path.join(delivery,'engine'),buildId,engineOnly:args.includes('--engine-only')})));
     const asar=require('@electron/asar'),archive=path.join(application,'resources/app.asar');
     const packagedFiles=new Set(asar.listPackage(archive).map(file=>file.replace(/^[/\\]+/,'').replaceAll('\\','/')));
     for(const file of privacy.PUBLIC_DOCS){if(!packagedFiles.has('docs/'+file))continue;const target=path.join(delivery,'使用文档',file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,asar.extractFile(archive,path.normalize('docs/'+file)));}

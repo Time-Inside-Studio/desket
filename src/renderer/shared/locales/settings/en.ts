@@ -394,6 +394,15 @@ const catalog = {
     'Restoring the collection backup replaces its personal overrides and extensions ({{entries}} entries, {{conflicts}} awaiting review) for every character in the collection. Continue?',
   'settings-you-can-restore-from-a-collection-backup': '{{error}}. You can restore from a collection backup.',
   'settings-csv-rows': '{{id}} · {{file}} · CSV rows {{rows}}',
+  'settings-qq-official-bot': 'QQ Official Bot',
+  'settings-bot-target-id': 'Target OpenID or channel ID',
+  'settings-bot-target-kind': 'Conversation type',
+  'settings-bot-private': 'Direct chat',
+  'settings-bot-group': 'Group chat',
+  'settings-bot-channel': 'Channel',
+  'settings-bot-channel-dm': 'Channel direct message',
+  'settings-bot-media-reply': 'Reply with a media file',
+  'settings-bot-media-sent': 'Media reply sent',
 } as const;
 
 export default catalog;

@@ -25,8 +25,6 @@ module.exports=async({panel,js,wait,delay,check,shot,layout,selectTab,aboutReque
   await layout(panel,'about desktop');await js(panel,"document.querySelector('#app-about').scrollIntoView({block:'start'})");await shot(panel,'about-desktop');
   const before=aboutRequests();await js(panel,"document.querySelector('#app-about').open=false");await delay(30);await js(panel,"document.querySelector('#app-about').open=true");await delay(30);
   check('reopening about reuses static metadata',aboutRequests()===before);
-  await js(panel,"document.querySelector('[data-component=napcat]').open=true;document.querySelector('[data-component=napcat]').scrollIntoView({block:'start'})");
-  check('NapCat license includes upstream copyright and noncommercial terms',await js(panel,"document.querySelector('[data-component=napcat] pre').textContent.includes('Copyright © 2024 Mlikiowa') && document.querySelector('[data-component=napcat] pre').textContent.includes('Non-Commercial Use')"));
   await shot(panel,'about-license');
   panel.setSize(720,780);await delay(120);await layout(panel,'about narrow');
   await js(panel,"document.querySelector('[data-component=ai]').open=true;document.querySelector('[data-component=ai]').scrollIntoView({block:'start'})");

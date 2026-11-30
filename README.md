@@ -8,6 +8,7 @@ Desket 是一个现代化桌宠平台。
 
 完整便携 ZIP 内含 Desket 引擎和安装器，角色包与素材独立分发。解压后运行安装器，选择新的程序目录和外部资料目录。
 
+- [配置机器人连接](docs/bot-connections.md)
 - [配置模型接口](docs/companion-api-settings.md)、[模型日志](docs/model-logs.md)
 - [多人聊天与自动闲聊](docs/shared-chat.md)、[角色档案](docs/character-archive.md)
 - [资源导入、制包与更新](docs/package-management.md)、[角色包格式](docs/character-pack-format.md)、[插件 SDK](docs/package-plugin-sdk.md)

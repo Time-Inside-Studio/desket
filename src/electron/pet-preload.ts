@@ -153,7 +153,6 @@ contextBridge.exposeInMainWorld('desket', {
     return () => ipcRenderer.removeListener('toolbar:layout', fn);
   },
   companion: (command, input) => ipcRenderer.invoke('companion:run', command, input),
-  napcat: (action, input) => ipcRenderer.invoke('napcat:run', action, input),
   onPresentation: (callback) => {
     const fn = (_, data) => callback(data);
     ipcRenderer.on('pet:presentation', fn);

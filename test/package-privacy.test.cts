@@ -480,7 +480,7 @@ test('delivery policy excludes persisted user data, backups and internal documen
   ]) assert.equal(privacy.included(file),false,file);
   for(const file of ['assets/2026-11-10.jsonl.cleaning','src/2026-11-10.jsonl.damaged-123','assets/legacy.jsonl.bak','assets/journal/2026-11-10.jsonl'])assert.equal(privacy.included(file),false,file);
   for(const file of ['assets/restore-backups.bak/run/original.txt','src/restore-pending.json.lock','assets/completed-restore.json','assets/completed-restore.json.bak','assets/label.json.restore-tmp','assets/label.json.restore-tmp.bak'])assert.equal(privacy.included(file),false,file);
-  for(const file of ['src/journal.cjs','src/model-log.cjs','assets/character-pack.json','assets/archive/docs/canon.md','docs/首次使用与分发.md'])assert.equal(privacy.included(file),true,file);
+  for(const file of ['src/journal.cjs','src/model-log.cjs','assets/character-pack.json','assets/archive/docs/canon.md','docs/bot-connections.md'])assert.equal(privacy.included(file),true,file);
   assert.equal(privacy.included('assets/character-pack.json',{engineOnly:true}),false);
   assert.equal(privacy.included('assets/ui/app.png',{engineOnly:true}),true);
 });
@@ -516,33 +516,24 @@ test('final ZIP and ASAR scans reject worldbook exports even after renaming',asy
   fs.mkdirSync(path.join(app,'assets'),{recursive:true});fs.writeFileSync(path.join(app,'assets/renamed.txt'),bytes);await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));await assert.rejects(verifyZip(await archive()),/private-worldbook/);
 });
 
-test('only the exact pristine NapCat archive is public, never runtime or repacked ZIP variants',async t=>{
-  const bundle=require('../dist/runtime/napcat-bundle.cjs'),bytes=fs.readFileSync(path.resolve(__dirname,'..',bundle.ARCHIVE));
-  assert.equal(privacy.included(bundle.ARCHIVE),true);assert.equal(privacy.included(bundle.ARCHIVE,{engineOnly:true}),false);
-  assert.deepEqual(privacy.findings(bundle.ARCHIVE,bytes),[]);
-  assert.deepEqual(privacy.findings('delivery/ExampleCharacterPet-win32-x64/resources/app/'+bundle.ARCHIVE,bytes),[]);
-  for(const file of [bundle.ARCHIVE+'.tmp',bundle.ARCHIVE+'.bak',bundle.ARCHIVE+'.part',bundle.ARCHIVE+'.curlpartial',bundle.ARCHIVE.replace('installers/','workshop/'),'assets/installers/another.zip','assets/installers/extra.json','assets/napcat-runtime/'+path.basename(bundle.ARCHIVE)])assert.equal(privacy.included(file),false,file);
-  const changed=Buffer.from(bytes);changed[changed.length-1]^=1;assert.ok(privacy.findings(bundle.ARCHIVE,changed).includes('napcat-bundle-integrity'));
-  assert.equal((await bundle.auditBundle(bytes)).entries,833);
-  assert.doesNotThrow(()=>bundle.assertLicense(fs.readFileSync(path.resolve(__dirname,'..',bundle.LICENSE))));
-  assert.ok(privacy.findings(bundle.LICENSE,Buffer.from('changed license')).includes('napcat-license-integrity'));
-  assert.throws(()=>bundle.assertLicensePresent(new Set([bundle.ARCHIVE])),/license is missing/);
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-bundle-privacy-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const folder=path.join(root,'delivery'),target=path.join(folder,'ExampleCharacterPet-win32-x64/resources/app',bundle.ARCHIVE);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,'repacked used installation');
-  const zip=path.join(root,'bad.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,zip]).status,0);
-  await assert.rejects(verifyZip(zip),/napcat-bundle-integrity/);
-  const app=path.join(root,'app'),asset=path.join(app,bundle.ARCHIVE);fs.mkdirSync(path.dirname(asset),{recursive:true});fs.writeFileSync(asset,'repacked installation');
-  fs.unlinkSync(target);await require('@electron/asar').createPackage(app,path.join(folder,'app.asar'));
-  const asarZip=path.join(root,'bad-asar.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,asarZip]).status,0);
-  await assert.rejects(verifyZip(asarZip),/napcat-bundle-integrity/);
+test('the previous installer, legacy user state and official bot data stay out of public packages',()=>{
+  for(const file of ['assets/installers/NapCat-LICENSE.txt','assets/installers/NapCat.zip','src/napcat-admin.json.bak','assets/napcat-runtime.tmp/node.exe','src/companion-qq-official-secret.bin.tmp']){
+    assert.equal(privacy.included(file),false,file);
+  }
+  const scan=value=>privacy.findings('src/renamed.json',Buffer.from(JSON.stringify(value)));
+  assert.ok(scan({appSecret:['synthetic','credential'].join('-')}).includes('credential-field'));
+  assert.ok(scan({qq:{adapter:'qq-official',targetId:'fixture-openid'}}).includes('qq-binding'));
+  assert.ok(scan({replyContext:{kind:'group',targetId:'fixture-openid'}}).includes('private-bot-context'));
+  assert.equal(privacy.included('node_modules/@tencent-connect/qqbot-nodejs/dist/index.js'),true);
+  assert.equal(privacy.included('node_modules/@tencent-connect/qqbot-nodejs/src/test.ts'),false);
 });
 
 test('documentation staging is idempotent and leaves source data intact',t=>{
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-privacy-test-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const source=path.join(base,'source'),stage=path.join(base,'stage');
   fs.mkdirSync(path.join(source,'docs'),{recursive:true});
-  const file='docs/QQ陪伴与NapCat使用说明.md';
-  const original=Buffer.from('C:\\Users\\private-person\\Downloads\\NapCat\n'+source);
+  const file='docs/bot-connections.md';
+  const original=Buffer.from('C:\\Users\\private-person\\Downloads\\LocalBot\n'+source);
   fs.writeFileSync(path.join(source,file),original);fs.cpSync(source,stage,{recursive:true});
   fs.writeFileSync(path.join(stage,'docs','internal.md'),'private notes');
   const first=privacy.sanitizeStage(stage,source);
@@ -691,4 +682,29 @@ test('production collection worldbook files and renamed nested exports never ent
  for(const file of ['src/collection-worldbook.cjs','src/collection-worldbook-model.cjs','src/collection-worldbook-panel.js','assets/series-canon/example-work/reviewed-shared-lore.json'])assert.equal(privacy.included(file),true,file);
  for(const format of ['pet-collection-worldbook','pet-collection-worldbook-backup'])for(const ext of ['json','txt'])assert.ok(privacy.findings('assets/renamed.'+ext,Buffer.from(JSON.stringify({nested:{format}}))).includes('private-series-worldbook'));
  const backup=require('../dist/runtime/data-backup.cjs');for(const file of ['collection-worldbook.json','collection-worldbook.json.before-save.hash.bak','worldbook-shared/collection-worldbook.json'])assert.equal(backup.group(file),null);
+});
+
+
+test('final ZIP quarantines removed bot installers and detached reply context at both boundaries',async t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bot-private-zip-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const delivery=path.join(base,'delivery'),app=path.join(base,'app');
+  let builds=0;
+  const zip=()=>{
+    const archive=path.join(base,'delivery-'+ ++builds+'.zip');
+    assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,archive],{windowsHide:true}).status,0);
+    return archive;
+  };
+  const installer='assets/installers/NapCat-LICENSE.txt',outer=path.join(delivery,'resources/app',installer);
+  fs.mkdirSync(path.dirname(outer),{recursive:true});fs.writeFileSync(outer,'fixture');
+  await assert.rejects(verifyZip(zip()),/Non-public application file/);
+  fs.unlinkSync(outer);
+  const inner=path.join(app,installer);
+  fs.mkdirSync(path.dirname(inner),{recursive:true});fs.writeFileSync(inner,'fixture');
+  await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));
+  await assert.rejects(verifyZip(zip()),/Non-public application file in ASAR/);
+  fs.unlinkSync(inner);
+  fs.writeFileSync(path.join(app,'assets','renamed.txt'),JSON.stringify({replyContext:{kind:'group',targetId:'fixture-openid'}}));
+  await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));
+  await assert.rejects(verifyZip(zip()),/private-bot-context/);
 });

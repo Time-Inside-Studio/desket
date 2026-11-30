@@ -259,8 +259,3 @@
   .ui-bath #dialogue{padding:12px}
 }
 @media(prefers-reduced-motion:reduce){.ui-shell *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-.ui-panel .napcat-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.ui-panel .napcat-health{padding:10px 14px;margin:12px 0;border:1px solid var(--border,var(--border));background:var(--surface-subtle)}
-.ui-panel .napcat-health p{margin:5px 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
-.ui-panel .napcat-health-ok{color:var(--success)}
-.ui-panel .napcat-health-warn{color:var(--warning)}

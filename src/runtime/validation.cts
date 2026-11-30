@@ -12,7 +12,9 @@ const arr=(items,maxItems)=>({type:'array',...(items===undefined?{}:{items}),...
 const choice=values=>({type:'string',enum:values});
 const integer=(minimum,maximum=Number.MAX_SAFE_INTEGER)=>({type:'integer',minimum,maximum});
 const route=obj({provider:choice(['chat','jev']),enabled:bool,baseUrl:str(),model:str()});
-const inbox=obj({id:str(),text:str(2000),status:choice(['pending','generating','done','failed','expired'])});
+const adapter=choice(['onebot-v11','qq-official']);
+const replyContext=obj({kind:choice(['private','group','guild','dm']),targetId:str(256),messageId:str(256),eventId:str(256),deadline:integer(1)},['kind','targetId','messageId','deadline']);
+const inbox=obj({id:str(),text:str(2000),status:choice(['pending','generating','done','failed','expired']),adapter,replyContext},['id','text','status']);
 const schemas={
   image:obj({baseUrl:str(500),model:str(500)}),
   characterManifest:obj({formatVersion:{type:'integer',enum:[1,2]},characterId:{...str(100),pattern:'^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$'},name:str(60),packageVersion:{...str(),pattern:'^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$'},entrypoints:obj(),runtime:obj({adapter:choice(['bunji-v1','layered-v1'])}),identity:obj({actor:str()}),presentation:obj({latinName:str(),avatar:str(),localized:obj()},['latinName','avatar']),capabilities:obj({poses:{...arr(str()),minItems:1}}),packageType:{const:'character'}},['formatVersion','characterId','name','packageVersion','entrypoints','runtime','identity','presentation','capabilities']),
@@ -24,7 +26,7 @@ const schemas={
   occurrence:obj(),
   inbox,
   inboxMedia:obj({media:arr(obj({url:str(4096),file:str(256),summary:str(100)}),3),semantic:bool,omitted:integer(0,100)},[]),
-  outbox:obj({id:str(),text:str(require('./reply-text.cjs').MAX_RECORD),status:choice(['pending','sending','sent','failed','uncertain','expired']),expires:num}),
+  outbox:obj({id:str(),text:str(require('./reply-text.cjs').MAX_RECORD),status:choice(['pending','sending','sent','failed','uncertain','expired']),expires:num,adapter,replyContext,mediaReply:bool,errorCode:str(50)},['id','text','status','expires']),
   proactive:obj({day:str(),attempts:integer(0,3),next:num,lastChat:num}),
   dialogue:obj({segments:{...arr(obj({text:str()}),100),minItems:1}}),
   mood:obj({expressions:{...arr(str(),3),minItems:1},intent:str(),interest:str(),engagement:str()}),

@@ -37,6 +37,7 @@
 /docs/*
 !/docs/character-pack-format.md
 !/docs/companion-api-settings.md
+!/docs/bot-connections.md
 !/docs/character-archive.md
 !/docs/model-logs.md
 !/docs/package-management.md
