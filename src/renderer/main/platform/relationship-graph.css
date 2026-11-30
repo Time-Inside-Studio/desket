@@ -37,427 +37,38 @@
 }
 
 @scope (.relationship-graph) {
-  h2 {
-    font-size: 17px;
-    font-weight: 600;
-    margin: 6px 0 0;
+  :scope {
+    min-width: 0;
+    max-width: 100%;
   }
-  .library input {
-    width: 100%;
-    padding: 9px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--card);
+
+  .graph-workspace,
+  .library,
+  .map-column,
+  .details {
+    min-width: 0;
   }
-  .person img {
-    width: 29px;
-    height: 29px;
-    border-radius: 50%;
-  }
-  .person span {
-    font-size: 12px;
-  }
-  .person[aria-pressed='true'] {
-    background: var(--selection);
-    border-color: var(--border);
-  }
-  .map-actions button {
-    font-size: 11px;
-    padding: 7px 9px;
-  }
+
   .stage {
-    background-color: var(--card);
-    background-image: radial-gradient(var(--border) 0.7px, transparent 0.7px);
+    background-color: var(--graph-canvas);
+    background-image: radial-gradient(var(--border) 0.75px, transparent 0.75px);
     background-size: 20px 20px;
   }
+
   .graph-layer canvas {
     display: block;
   }
-  .legend span {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .legend i {
-    width: 6px;
-    height: 6px;
-    display: block;
-    border-radius: 50%;
-  }
+
   .port {
-    background: var(--primary);
+    background: var(--graph-node-installed);
   }
   .archive {
-    background: var(--teal);
+    background: var(--graph-node-person);
   }
   .background {
     background: var(--violet);
   }
-  .map-footer label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-    font-size: 10px;
-  }
-  .map-footer input {
-    accent-color: var(--primary);
-  }
-  .details h2 {
-    font-size: 25px;
-    font-weight: 500;
-    letter-spacing: 2px;
-    margin: 0 0 5px;
-  }
-  .detail-section h3 {
-    font-size: 11px;
-    letter-spacing: 1px;
-    color: var(--muted-foreground);
-    font-weight: 400;
-    margin: 0 0 10px;
-  }
-  .detail-section p {
-    font-size: 12px;
-    line-height: 1.9;
-    margin: 0;
-  }
-  .traits {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  .traits span {
-    padding: 4px 7px;
-    font-size: 10px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
-  .relation-button small {
-    color: var(--muted-foreground);
-    font-size: 10px;
-  }
-  .empty-detail h2 {
-    font-size: 22px;
-    line-height: 1.6;
-    margin: 20px 0 16px;
-  }
-  .empty-detail p {
-    font-size: 12px;
-    line-height: 1.9;
-    color: var(--muted-foreground);
-  }
-  .empty-illustration {
-    height: 130px;
-    position: relative;
-    margin: 10px 0 28px;
-  }
-  .empty-illustration span {
-    position: absolute;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--border);
-    border-radius: 50%;
-    background: var(--card);
-    z-index: 1;
-  }
-  .empty-illustration span:nth-child(1) {
-    left: 28px;
-    top: 30px;
-  }
-  .empty-illustration span:nth-child(2) {
-    left: 115px;
-    top: 12px;
-  }
-  .empty-illustration span:nth-child(3) {
-    left: 155px;
-    top: 88px;
-  }
-  .empty-illustration span:nth-child(4) {
-    left: 65px;
-    top: 90px;
-    background: var(--secondary);
-  }
-  .empty-illustration:after {
-    content: '';
-    position: absolute;
-    inset: 35px 45px 25px 45px;
-    border: 1px solid var(--border);
-    transform: rotate(-18deg);
-  }
-  .bottom > span {
-    font-size: 11px;
-    color: var(--muted-foreground);
-  }
-  .primary:hover {
-    background: var(--secondary);
-    color: var(--primary-foreground);
-  }
-  @container (min-width: 1200px) {
-    .graph-workspace {
-      grid-template-columns: 200px minmax(0, 1fr) 310px;
-    }
-  }
-  @container (max-width: 1050px) {
-    .graph-workspace {
-      grid-template-columns: 145px minmax(0, 1fr) 220px;
-    }
-    .library {
-      padding: 20px 10px;
-    }
-    .graph-details-content {
-      padding: 22px 16px;
-    }
-    .map-footer {
-      justify-content: flex-start;
-    }
-    .mapbar {
-      padding: 16px 12px;
-    }
-    .map-actions {
-      justify-content: flex-end;
-    }
-    .legend {
-      gap: 8px;
-    }
-    .empty-illustration {
-      transform: scale(0.8);
-      transform-origin: left;
-    }
-  }
-  @container (max-width: 760px) {
-    .graph-workspace {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .library {
-      border: 0;
-      border-bottom: 1px solid var(--border);
-      padding: 14px;
-    }
-    .library input {
-      max-width: 260px;
-    }
-    .people-list {
-      display: flex;
-      gap: 4px;
-      width: max-content;
-    }
-    .person {
-      width: auto;
-      flex-shrink: 0;
-    }
-    .details {
-      border-left: 0;
-      border-top: 1px solid var(--border);
-    }
-    .detail-avatar {
-      float: left;
-      margin: 0 16px 12px 0;
-      width: 50px;
-      height: 50px;
-    }
-    .details .detail-section {
-      margin-top: 18px;
-    }
-    .bottom > span {
-      line-height: 1.7;
-    }
-  }
 
-  .library select {
-    max-width: 100%;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--card);
-    color: var(--foreground);
-    margin: 0 0 20px;
-    font: inherit;
-  }
-  .claim strong {
-    font-size: 12px;
-    font-weight: 500;
-  }
-  .claim p {
-    white-space: pre-wrap;
-  }
-  .details #evidence p {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    line-height: 1.8;
-  }
-  .mapbar h2 {
-    font-size: 18px;
-  }
-  #group {
-    min-width: 0;
-  }
-  .details h2 {
-    overflow-wrap: anywhere;
-  }
-  @container (max-width: 760px) {
-    .graph-workspace {
-      height: auto;
-      grid-template-rows: auto;
-      margin: 0;
-    }
-    .library .search-label {
-      display: block;
-    }
-    .library select {
-      display: block;
-      max-width: 220px;
-      margin-bottom: 10px;
-    }
-    .people {
-      flex: none;
-      min-height: 0;
-      max-height: 60px;
-    }
-    .stage {
-      height: clamp(320px, 65dvh, 460px);
-      flex: none;
-    }
-    .details {
-      max-height: 460px;
-    }
-    .library {
-      display: block;
-    }
-    .library-note {
-      display: block;
-    }
-    .mapbar {
-      align-items: flex-start;
-      flex-wrap: wrap;
-    }
-  }
-  dialog {
-    margin: auto;
-    width: min(820px, 94vw);
-    max-height: 90dvh;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--background);
-    color: var(--foreground);
-    box-shadow: 0 20px 80px rgb(20 22 30 / 12%);
-  }
-  dialog::backdrop {
-    background: var(--overlay);
-  }
-  dialog h2 {
-    font-size: 21px;
-    letter-spacing: 0;
-  }
-  .edit-field > span {
-    display: block;
-    margin-bottom: 7px;
-  }
-  .edit-field input,
-  .edit-field textarea,
-  #review-content textarea {
-    font: inherit;
-    color: var(--foreground);
-    width: 100%;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--card);
-  }
-  .edit-field textarea {
-    min-height: 86px;
-    resize: vertical;
-    line-height: 1.7;
-  }
-  textarea:focus-visible,
-  select:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 2px;
-  }
-  .edit-card summary {
-    cursor: pointer;
-    line-height: 1.8;
-    font-size: 12px;
-  }
-  .edit-card select {
-    padding: 8px;
-    font: inherit;
-  }
-  .local-label {
-    font-size: 11px !important;
-    color: var(--foreground);
-    line-height: 1.8;
-  }
-  .original-claim summary {
-    cursor: pointer;
-    color: var(--teal);
-    line-height: 1.8;
-  }
-  .original-claim p {
-    white-space: pre-wrap;
-    line-height: 1.9;
-  }
-  #draft-choice {
-    width: min(500px, 94vw);
-  }
-  #draft-choice p {
-    font-size: 13px;
-    line-height: 1.8;
-  }
-
-  .map-footer button {
-    font-size: 11px;
-    padding: 7px 9px;
-  }
-  .claim pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: 11px;
-  }
-  .relation-pickers label {
-    display: grid;
-    gap: 8px;
-  }
-  .relation-pickers select {
-    min-width: 0;
-    width: 100%;
-    font: inherit;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--card);
-  }
-  .relation-summary p {
-    white-space: pre-wrap;
-    margin: 8px 0;
-  }
-  .relation-summary strong {
-    font-size: 14px;
-  }
-  .relation-summary small {
-    color: var(--muted-foreground);
-  }
-  .float-tooltip-kap .relation-summary {
-    color: var(--foreground);
-    background: var(--card);
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-
-  .relation-toolbar select {
-    font: inherit;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--secondary);
-    color: var(--foreground);
-  }
-  .relation-key i {
-    display: inline-block;
-    width: 15px;
-    height: 3px;
-    margin-left: 6px;
-  }
   .key-family {
     background: var(--graph-edge-family);
   }
@@ -470,6 +81,211 @@
   .key-social {
     background: var(--graph-edge-social);
   }
+
+  .empty-illustration::after {
+    content: '';
+    position: absolute;
+    inset: 22px 22%;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    transform: rotate(-10deg);
+    pointer-events: none;
+  }
+  .empty-illustration span {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: var(--shadow-control);
+    z-index: 1;
+  }
+  .empty-illustration span:nth-child(1) {
+    left: 17%;
+    top: 22px;
+    border-color: color-mix(in oklab, var(--graph-node-installed) 45%, var(--border));
+  }
+  .empty-illustration span:nth-child(2) {
+    left: 48%;
+    top: 12px;
+    border-color: color-mix(in oklab, var(--graph-node-person) 45%, var(--border));
+  }
+  .empty-illustration span:nth-child(3) {
+    left: 74%;
+    top: 54px;
+  }
+  .empty-illustration span:nth-child(4) {
+    left: 33%;
+    top: 60px;
+    background: var(--secondary);
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  :is(.original-claim, .edit-card) > summary:has(> svg)::before {
+    display: none;
+  }
+  :is(.original-claim, .edit-card)[open] > summary > svg {
+    transform: rotate(90deg);
+  }
+  .edit-card > summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.6;
+  }
+
+  .float-tooltip-kap .relation-summary {
+    max-width: min(360px, 85vw);
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-popover);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .float-tooltip-kap .relation-summary strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .float-tooltip-kap .relation-summary small {
+    color: var(--muted-foreground);
+    font-size: 11px;
+  }
+  .float-tooltip-kap .relation-summary p {
+    margin: 6px 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  dialog {
+    margin: auto;
+    padding: 0;
+    width: min(820px, 94vw);
+    max-width: min(820px, 94vw);
+    max-height: 90dvh;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    transition:
+      opacity var(--motion-exit) var(--motion-ease),
+      transform var(--motion-exit) var(--motion-ease),
+      display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+  dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition-duration: var(--motion-enter);
+    transition-timing-function: var(--motion-settle);
+  }
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+  dialog::backdrop {
+    background: var(--overlay);
+    opacity: 0;
+    transition:
+      opacity var(--motion-exit) var(--motion-ease),
+      display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+  dialog[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--motion-enter);
+  }
+  @starting-style {
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    dialog,
+    dialog[open],
+    dialog::backdrop,
+    dialog[open]::backdrop {
+      transition: none;
+      transform: none;
+    }
+  }
+  #draft-choice {
+    width: min(480px, 94vw);
+    max-width: min(480px, 94vw);
+  }
+  .relation-pickers > * {
+    min-width: 0;
+  }
+
+  @container (min-width: 1200px) {
+    .graph-workspace {
+      grid-template-columns: 232px minmax(0, 1fr) 336px;
+    }
+  }
+
+  @container (max-width: 1050px) {
+    .graph-workspace {
+      grid-template-columns: 176px minmax(0, 1fr) 248px;
+    }
+  }
+
+  @container (max-width: 760px) {
+    .graph-workspace {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+      grid-template-rows: auto;
+    }
+    .library {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .people {
+      flex: none;
+      min-height: 0;
+      max-height: 56px;
+    }
+    .people-list {
+      display: flex;
+      flex-direction: row;
+      gap: 6px;
+      width: max-content;
+    }
+    .person {
+      width: auto;
+      flex-shrink: 0;
+    }
+    .stage {
+      height: clamp(320px, 60dvh, 460px);
+      flex: none;
+    }
+    .details {
+      max-height: 460px;
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+    .relation-toolbar > div {
+      flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .relation-pickers {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   [hidden] {
     display: none !important;
   }
