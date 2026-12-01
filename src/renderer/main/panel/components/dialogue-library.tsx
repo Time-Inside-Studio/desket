@@ -14,7 +14,6 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
     <section id={'library'} className="page platform-enter m-auto" hidden>
       <header className={'library-heading'}>
         <div>
-          <div className={'eyebrow'}>{'BUNJI / DIALOGUE'}</div>
           <h1>{__companionText(($) => $['companion-touch-and-edge-dialogue'])}</h1>
           <p>{__companionText(($) => $['companion-leave-a-familiar-response-for-each-touch'])}</p>
         </div>

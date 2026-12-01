@@ -8,7 +8,6 @@ export function Memory() {
     <section id={'memory'} className="page platform-enter m-auto" hidden>
       <header className={'settings-head flex justify-between gap-[20px] mb-[14px] items-end'}>
         <div>
-          <div className={'eyebrow'}>{'BUNJI / MEMORY'}</div>
           <h1>{__companionText(($) => $['companion-memory-summary'])}</h1>
           <p>{__companionText(($) => $['companion-remember-the-things-you-shared-and-the-days-ahead'])}</p>
         </div>

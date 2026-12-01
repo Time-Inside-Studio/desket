@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { localizedRoleName } from '../../shared/i18n';
 import { useTranslation } from 'react-i18next';
 import { mountWindow } from '../../shared/mount-window';
+import { ScrollArea } from '../../shared/ui/scroll-area';
 import { ThemeScope } from '../platform/theme';
 import { type Appearance, genericCharacter, panelApi, roleTheme } from './window-bridge';
 import { PanelNavigation } from './components/navigation';
@@ -34,7 +35,7 @@ function Panel() {
       .then((current) => {
         if (active && !hasUpdate && current) setAppearance(current);
       })
-      .catch(console.error);
+      .catch(() => null);
     return () => {
       active = false;
       unsubscribe();
@@ -45,9 +46,6 @@ function Panel() {
   }, [appearance]);
   return (
     <ThemeScope theme={theme} className="app-shell current-role bg-background text-foreground">
-      <header className="platform-window-bar current-role-titlebar">
-        <span>{t(($) => $['core-panel-identity-title'])}</span>
-      </header>
       <PanelNavigation
         platformManaged={platformManaged}
         hasArchive={!!pack?.features?.archive}
@@ -55,22 +53,30 @@ function Panel() {
         latinName={latinName}
         avatar={avatar}
       />
-      <main>
-        <Overview generic={generic} />
-        <Journal />
-        <Interaction generic={generic} name={name} />
-        <DialogueLibrary generic={generic} name={name} />
-        <Settings generic={generic} name={name} hasVoice={!!pack?.presentation.voice} />
-        <Memory />
-        <Archive generic={generic} />
-        <Diagnostics />
-        <div
-          id={'toast'}
-          className="fixed bottom-[24px] left-1/2 z-20 max-w-[85%] -translate-x-1/2 border border-primary bg-card px-[20px] py-[12px] text-[13px] text-foreground shadow-[0_5px_25px_rgb(20_22_30_/_12%)]"
-          role={'status'}
-          hidden
-        />
-      </main>
+      <header className="platform-window-bar current-role-titlebar">
+        <span>{t(($) => $['core-panel-identity-title'])}</span>
+      </header>
+      <ScrollArea
+        className="current-role-scroll min-h-0 min-w-0"
+        viewport={{ id: 'panel-main-viewport', className: 'overscroll-contain' }}
+      >
+        <main>
+          <Overview generic={generic} />
+          <Journal />
+          <Interaction generic={generic} name={name} />
+          <DialogueLibrary generic={generic} name={name} />
+          <Settings generic={generic} name={name} hasVoice={!!pack?.presentation.voice} />
+          <Memory />
+          <Archive generic={generic} />
+          <Diagnostics />
+        </main>
+      </ScrollArea>
+      <div
+        id={'toast'}
+        className="fixed bottom-[24px] left-1/2 z-20 max-w-[85%] -translate-x-1/2 border border-primary bg-card px-[20px] py-[12px] text-[13px] text-foreground shadow-[0_5px_25px_rgb(20_22_30_/_12%)]"
+        role={'status'}
+        hidden
+      />
     </ThemeScope>
   );
 }

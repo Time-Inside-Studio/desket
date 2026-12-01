@@ -24,7 +24,6 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
     <section id={'settings'} className="page platform-enter m-auto" hidden>
       <header className={'settings-head flex justify-between gap-[20px] mb-[14px] items-end'}>
         <div>
-          <div className={'eyebrow'}>{'BUNJI / OPTIONS'}</div>
           <h1>{__companionText(($) => $['companion-preferences'])}</h1>
           <p>
             {__companionText(($) => $['companion-arrange-every-detail-of-your-companionship-according-to-your-habits'])}

@@ -36,13 +36,6 @@ export function Overview({ generic }: { generic: boolean }) {
               height={500}
               aria-label={__companionText(($) => $['companion-bunji-character-artwork'])}
             />
-            <span
-              className={
-                'portrait-label absolute tracking-[2px] text-foreground bottom-[8px] right-[20px] [font:10px_Segoe_UI,sans-serif]'
-              }
-            >
-              {'BUNJI / 示例角色'}
-            </span>
           </div>
         </div>
         <div className={'stat-grid grid grid-cols-[repeat(3,1fr)] gap-[12px] m-[15px_0_20px]'}>

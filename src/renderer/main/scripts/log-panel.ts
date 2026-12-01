@@ -5,20 +5,20 @@
   const tr = (value, values = {}) => typeof value === 'function' ? window.panelTranslate?.(value, values) ?? '' : String(value ?? '');
   const status=key=>{statusKey=key;$('model-log-status').textContent=tr(key);};
   const rawStatus=text=>{statusKey='';$('model-log-status').textContent=text;};
-  const aboutStatus=(key,values={})=>{aboutKey=key;aboutValues=values;$('about-status').textContent=tr(key,values);};
+  const aboutStatus=(key,values={})=>{aboutKey=key;aboutValues=values;if($('about-status'))$('about-status').textContent=tr(key,values);};
   let aboutReady=false,aboutLoading=false;
   async function loadAbout(){
-    if(aboutReady||aboutLoading)return;aboutLoading=true;
-    aboutStatus((($) => $['panel-loading-version-and-component-information']));$('about-retry').hidden=true;
+    if(aboutReady||aboutLoading||!$('app-about'))return;aboutLoading=true;
+    aboutStatus((($) => $['panel-loading-version-and-component-information']));if($('about-retry'))$('about-retry').hidden=true;
     try{
       const info=await api.about();if(info.error)throw Error(info.error);
       window.renderPanelAbout(info);
       aboutStatus((($) => $['panel-listed-main-runtime-components-and-direct-dependencies']),{count:info.components.length});aboutReady=true;
-    }catch(error){if(error.message){aboutKey='';$('about-status').textContent=error.message;}else aboutStatus((($) => $['panel-version-and-component-information-is-temporarily-unavailable']));$('about-retry').hidden=false;}
+    }catch(error){if(error.message){aboutKey='';if($('about-status'))$('about-status').textContent=error.message;}else aboutStatus((($) => $['panel-version-and-component-information-is-temporarily-unavailable']));if($('about-retry'))$('about-retry').hidden=false;}
     finally{aboutLoading=false;}
   }
-  $('app-about').addEventListener('toggle',()=>{if($('app-about').open)void loadAbout();});
-  $('about-retry').onclick=loadAbout;
+  $('app-about')?.addEventListener('toggle',()=>{if($('app-about').open)void loadAbout();});
+  if($('about-retry'))$('about-retry').onclick=loadAbout;
   $('usage-day').onchange=render;
   $('usage-price').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;try{data=await api.logs('price',{model:f.model.value,input:Number(f.input.value),output:Number(f.output.value),currency:f.currency.value});if(data.error)throw Error(data.error);render();status((($) => $['panel-estimated-prices-saved-no-model-request-was-made']));}catch(error){rawStatus(error.message);}};
   function renderCount(){$('model-log-count').textContent=tr(($) => $['panel-entries-updated-locally'],{filtered:filtered.length,total:data.rows.length});}

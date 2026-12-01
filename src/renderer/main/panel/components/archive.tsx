@@ -15,7 +15,6 @@ export function Archive({ generic }: { generic: boolean }) {
     >
       <header className={'ba-header flex justify-between gap-[18px] mb-[18px] items-center'}>
         <div>
-          <div className={'ba-kicker text-[10px] tracking-[2px] text-primary'}>{'BUNJI / CHARACTER ARCHIVE'}</div>
           <h1>{'示例角色'}</h1>
           <p>{__companionText(($) => $['companion-a-character-s-background-relationships-and-life-together'])}</p>
         </div>

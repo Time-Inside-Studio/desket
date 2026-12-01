@@ -2,14 +2,13 @@ import { useCompanionText } from '../../../shared/companion-text';
 import { NativeSelect } from '../../../shared/ui/native-select';
 import { Button } from '../../../shared/ui/button';
 import { Label } from '../../../shared/ui/label';
-import { AboutComponents, AboutReleaseNotes, AboutVersion, ModelLogList, ModelUsage } from '../../diagnostics-view';
+import { ModelLogList, ModelUsage } from '../../diagnostics-view';
 
 export function Diagnostics() {
   const __companionText = useCompanionText();
   return (
     <section id={'logs'} className="page platform-enter m-auto" hidden>
       <header>
-        <div className={'eyebrow'}>{'BUNJI / LOCAL DIAGNOSTICS'}</div>
         <h1>{__companionText(($) => $['companion-model-log'])}</h1>
         <p>
           {__companionText(
@@ -17,59 +16,6 @@ export function Diagnostics() {
           )}
         </p>
       </header>
-      <details
-        id={'app-about'}
-        className={
-          'settings-card app-about bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'
-        }
-      >
-        <summary>
-          <span>{__companionText(($) => $['companion-about'])}</span>
-          <small>{__companionText(($) => $['companion-version-project-notice-and-component-licenses'])}</small>
-        </summary>
-        <div className={'about-content pt-[4px] [overflow-wrap:anywhere] select-text border-t border-border mt-[12px]'}>
-          <h2>{'Desket'}</h2>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
-            {'免费同人作品 · 制作：项目作者（b站同名）'}
-          </p>
-          <AboutVersion />
-          <p
-            id={'about-status'}
-            className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-            role={'status'}
-          >
-            {__companionText(($) => $['companion-expand-to-load-version-and-component-information'])}
-          </p>
-          <Button variant="ghost" id={'about-retry'} type={'button'} hidden>
-            {__companionText(($) => $['companion-reload'])}
-          </Button>
-          <section
-            className={'about-announcement border-l-[3px] border-border bg-card mt-[16px] p-[1px_15px_8px]'}
-            aria-labelledby={'about-announcement-title'}
-          >
-            <h3 id={'about-announcement-title'}>{__companionText(($) => $['companion-project-notice'])}</h3>
-            <p>{'本作品为基于示例作品游戏作品的免费同人作品，所有资源版权均属于示例作品以及其作者。'}</p>
-            <p>{'本桌宠以及其示例作品的apk版本以及由 项目作者 制作（b站同名）（请不要再倒卖apk，有能力支持作者）。'}</p>
-            <p>
-              {
-                '如果想支持一下本项目以及其余两个角色的桌宠版本（包括后续维护），大概可以支持一下爱发电（plus账号生成中）'
-              }
-            </p>
-          </section>
-          <h3>{__companionText(($) => $['companion-release-notes'])}</h3>
-          <AboutReleaseNotes />
-          <h3>{__companionText(($) => $['companion-plugins-and-third-party-component-notices'])}</h3>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
-            {__companionText(
-              ($) =>
-                $[
-                  'companion-the-main-runtime-components-and-direct-dependencies-are-listed-below-their-copyrights-and-licenses-belong-to-their-respective-authors-expand-a-component-for-its-purpose-source-and-license-indirect-dependency-licenses-are-distributed-with-that-component-you-configure-model-services-yourself'
-                ],
-            )}
-          </p>
-          <AboutComponents />
-        </div>
-      </details>
       <div className={'settings-card bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'}>
         <div className={'model-log-tools grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-[18px]'}>
           <Label>

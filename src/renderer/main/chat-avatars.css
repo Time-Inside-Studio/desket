@@ -1,69 +1,59 @@
 .ui-long-chat #chat-dock {
-  flex: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 10;
   min-width: 0;
-  padding: 4px var(--panel-padding) 14px;
+  padding: 20px var(--panel-padding) 14px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--background) 88%, transparent) 0%,
+    color-mix(in srgb, var(--background) 56%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.ui-long-chat .long-chat-latest {
+  pointer-events: auto;
 }
 
 .ui-long-chat #current-exchange {
   display: flex;
   align-items: flex-end;
-  gap: 14px;
-  padding: 0 6px;
+  gap: 12px;
   min-width: 0;
 }
 
 .ui-long-chat #chat-head {
   display: block;
   flex: none;
-  width: 104px;
-  height: 114px;
+  width: 88px;
+  height: 96px;
   background: transparent;
   border: 0;
   pointer-events: none;
 }
 
-.ui-long-chat .current-reply {
-  flex: 1;
-  min-width: 0;
-  max-height: 114px;
-  margin: 0 0 8px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--primary);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--primary) 5%, var(--card));
-}
-
-.ui-long-chat #current-reply {
-  padding: 10px 14px;
-}
-
-.ui-long-chat #current-text {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: 450 14px/1.75 var(--reading-font, var(--ui-font));
-  color: var(--foreground);
-}
-
-.ui-long-chat #current-text.placeholder {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--muted-foreground);
-}
-
 .ui-long-chat #form {
   margin: 0;
   padding: 10px 12px;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: var(--shadow-popover);
   transition:
     border-color var(--motion-control) var(--motion-ease),
-    box-shadow var(--motion-control) var(--motion-ease);
+    box-shadow var(--motion-control) var(--motion-ease),
+    background-color var(--motion-control) var(--motion-ease);
 }
 
 .ui-long-chat #form:focus-within {
   border-color: var(--ring);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--ring) 16%, transparent),
-    var(--shadow-control);
+    var(--shadow-popover);
 }
 
 .ui-long-chat #form.error {
@@ -75,9 +65,6 @@
 }
 
 .ui-long-chat .input-row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
   min-width: 0;
 }
 
@@ -88,11 +75,6 @@
   letter-spacing: 0.02em;
   color: var(--muted-foreground);
   padding: 0 2px;
-}
-
-.ui-long-chat .chat-field + .chat-field {
-  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  padding-top: 6px;
 }
 
 .ui-long-chat #message {
@@ -125,9 +107,13 @@
   color: var(--secondary-foreground);
 }
 
+.ui-long-chat :is(#message, #action):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .ui-long-chat #send {
   flex: none;
-  align-self: flex-end;
 }
 
 .ui-long-chat .composer-footer {
@@ -149,31 +135,16 @@
 
 @media (max-width: 680px), (max-height: 560px) {
   .ui-long-chat #chat-dock {
-    padding: 2px 12px 10px;
+    padding: 14px 12px 10px;
   }
 
   .ui-long-chat #current-exchange {
     gap: 10px;
-    padding: 0 4px;
   }
 
   .ui-long-chat #chat-head {
-    width: 84px;
-    height: 92px;
-  }
-
-  .ui-long-chat .current-reply {
-    max-height: 96px;
-    margin-bottom: 6px;
-  }
-
-  .ui-long-chat #current-reply {
-    padding: 8px 11px;
-  }
-
-  .ui-long-chat #current-text {
-    font-size: 13.5px;
-    line-height: 23px;
+    width: 72px;
+    height: 80px;
   }
 
   .ui-long-chat #form {

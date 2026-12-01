@@ -14,7 +14,6 @@ export function Interaction({ generic, name }: { generic: boolean; name: string 
   return (
     <section id={'interaction'} className="page platform-enter m-auto" hidden>
       <header>
-        <div className={'eyebrow'}>{'BUNJI / INTERACTION'}</div>
         <h1>{__companionText(($) => $['companion-solo-scene-interaction'])}</h1>
         <p>
           {generic

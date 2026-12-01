@@ -6,7 +6,7 @@ import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
 
 type Message = { id: string; role: 'user' | 'assistant'; text: string; channel?: string };
-type PendingMessage = Message & { draft?: string };
+type PendingMessage = Message & { draft?: string; phase?: string };
 type Messages = {
   rows: Message[];
   name: string;
@@ -37,7 +37,7 @@ function Remember({
       type="button"
       variant="ghost"
       size="xs"
-      className="entry-remember text-button h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground"
+      className="entry-remember text-button h-6 shrink-0 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground hover:text-foreground"
       disabled={busy || disabled}
       onClick={async () => {
         setBusy(true);
@@ -62,7 +62,7 @@ export function LongChatMessages() {
       ? [
           ...rows,
           { ...pending, role: 'user' as const },
-          { id: 'waiting', role: 'assistant' as const, text: pending.draft || '……' },
+          { id: 'waiting', role: 'assistant' as const, text: pending.draft || '' },
         ]
       : rows;
   return (
@@ -73,32 +73,47 @@ export function LongChatMessages() {
         role: 'log',
         'aria-live': 'polite',
         'aria-label': t(($) => $['core-chat-conversation'], { name }),
-        className: 'overscroll-contain px-(--panel-padding) py-5',
+        className: 'overscroll-contain px-(--panel-padding) pt-5',
       }}
     >
       <div className="long-chat-stream mx-auto flex w-full max-w-[760px] flex-col gap-3">
         {entries.map((row, index) => {
           const isPending = index >= rows.length;
+          const isStreamingAssistant = isPending && row.role === 'assistant';
+          const hasDraft = isStreamingAssistant && row.text.length > 0;
+          const showRemember = row.role === 'user' && !isPending && !!remember;
           return (
-            <article
-              className={`entry ${row.role}${isPending ? ' pending' : ''}`}
-              key={`${isPending ? 'pending:' : ''}${row.id}`}
-              data-id={row.id}
-            >
-              <div className="entry-body min-w-0">
-                <div className="entry-meta flex items-center justify-between gap-2">
-                  <small className="text-[11px] font-medium tracking-[0.01em] text-muted-foreground">
-                    {`${row.role === 'user' ? t(($) => $['core-chat-you']) : name}${row.channel === 'qq' ? ' · QQ' : ''}${isPending && row.role === 'assistant' ? ' · ' + t(($) => $['core-chat-generating-draft']) : ''}`}
-                  </small>
-                  {row.role === 'user' && remember && (
-                    <Remember row={row} owner={memoryOwner} disabled={memoryEnabled === false} remember={remember} />
+            <div className={`entry-row ${row.role}`} key={`${isPending ? 'pending:' : ''}${row.id}`}>
+              {showRemember && (
+                <Remember row={row} owner={memoryOwner} disabled={memoryEnabled === false} remember={remember} />
+              )}
+              <article
+                className={`entry ${row.role}${isPending ? ' pending' : ''}${isStreamingAssistant ? ' streaming' : ''}`}
+                data-id={row.id}
+              >
+                <div className="entry-body min-w-0">
+                  {isStreamingAssistant && !hasDraft ? (
+                    <p className="entry-text m-0 flex items-center gap-1" aria-label={t(($) => $['core-chat-waiting'])}>
+                      <span className="typing-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="entry-text m-0 whitespace-pre-wrap text-[14px] leading-[1.78] text-foreground [overflow-wrap:anywhere] select-text">
+                      {row.text}
+                      {isStreamingAssistant && <span className="streaming-caret" aria-hidden="true" />}
+                    </p>
+                  )}
+                  {row.channel === 'qq' && (
+                    <div className="entry-meta mt-1 flex items-center justify-end gap-2">
+                      <small className="text-[10.5px] font-medium tracking-[0.02em] text-muted-foreground">QQ</small>
+                    </div>
                   )}
                 </div>
-                <p className="entry-text mt-1 mb-0 whitespace-pre-wrap text-[14px] leading-[1.78] text-foreground [overflow-wrap:anywhere] select-text">
-                  {row.text}
-                </p>
-              </div>
-            </article>
+              </article>
+            </div>
           );
         })}
         {!rows.length && !busy && (
