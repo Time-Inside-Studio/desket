@@ -1,3 +1,4 @@
+import { Shirt } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../shared/ui/button';
@@ -16,16 +17,18 @@ export function ChatWardrobePicker() {
   return (
     <div className="chat-wardrobe flex min-w-0 items-start gap-1.5">
       <Button
-        variant="ghost"
+        variant="outline"
+        size="xs"
         type="button"
-        className="chat-wardrobe-toggle"
+        className="chat-wardrobe-toggle h-6 gap-1 px-2 text-[11px]"
         aria-label={t(($) => $['core-wardrobe-ui-choose'])}
         aria-controls="chat-wardrobe-picker"
         aria-expanded={wardrobe.open}
         title={t(($) => $['core-wardrobe-ui-choose'])}
         onClick={wardrobe.toggle}
       >
-        {'@'}
+        <Shirt className="size-3" />
+        <span>{'@'}</span>
       </Button>
       <div
         className="chat-wardrobe-picker flex min-w-0 flex-wrap items-center gap-1"
@@ -36,11 +39,22 @@ export function ChatWardrobePicker() {
         aria-label={t(($) => $['core-wardrobe-ui-outfits'])}
       >
         {wardrobe.options.map(({ id, name, disabled, title, choose }) => (
-          <Button key={id} variant="ghost" type="button" disabled={disabled} title={title} onClick={choose}>
+          <Button
+            key={id}
+            variant="outline"
+            size="xs"
+            type="button"
+            className="h-6 px-2 text-[11px]"
+            disabled={disabled}
+            title={title}
+            onClick={choose}
+          >
             {name}
           </Button>
         ))}
-        {!wardrobe.options.length && <span>{t(($) => $['core-wardrobe-ui-empty'])}</span>}
+        {!wardrobe.options.length && (
+          <span className="text-[11px] text-muted-foreground">{t(($) => $['core-wardrobe-ui-empty'])}</span>
+        )}
       </div>
     </div>
   );

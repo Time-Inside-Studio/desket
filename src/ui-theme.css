@@ -161,25 +161,13 @@
 .ui-panel .library-entry small{font-size:11px}
 
 /* Separate windows share the same shell, without inheriting panel layout. */
-.ui-shell:is(.ui-long-chat,.ui-bath,.ui-scene)>header{
+.ui-shell:is(.ui-bath,.ui-scene)>header{
   padding:11px 20px;border-bottom:1px solid var(--border);
   background:var(--card);
 }
-.ui-shell:is(.ui-long-chat,.ui-bath)>header h1{font:500 22px/1.5 var(--ui-font);color:var(--foreground)}
-.ui-shell:is(.ui-long-chat,.ui-bath)>header p{font-size:12px;color:var(--muted-foreground)}
-.ui-long-chat .entry{width:fit-content;max-width:88%;padding:11px 15px;margin:0 0 14px;border:1px solid var(--border);border-left:3px solid var(--border);background:var(--background)}
-.ui-long-chat .entry.user{margin-left:auto;border-left:1px solid var(--border);border-right:3px solid var(--border);background:var(--selection)}
-.ui-long-chat .entry small{font-size:11px;color:var(--muted-foreground)}
-.ui-long-chat .entry.user small{color:var(--primary)}
-.ui-long-chat .entry p{font:500 15px/1.9 var(--ui-font);margin:5px 0 0;color:var(--foreground)}
-.ui-long-chat #form{margin:0 18px 14px;padding:12px 14px}
-.ui-long-chat #message{font:500 15px/1.8 var(--ui-font);min-height:65px;padding:0;background:transparent;border:0;border-radius:var(--radius)}
-.ui-long-chat #status:empty{display:none}
-.ui-long-chat #form:focus-within,.ui-mini #form:focus-within{border-color:var(--ring)}
-.ui-long-chat #form>small{font-size:11px;color:var(--muted-foreground);line-height:1.7}
-.ui-long-chat #status{font-size:12px;color:var(--foreground)}
-.ui-long-chat #form.error #status{color:var(--destructive)}
-.ui-long-chat #send{background:var(--primary);border-color:var(--border);color:var(--primary-foreground)}
+.ui-shell.ui-bath>header h1{font:500 22px/1.5 var(--ui-font);color:var(--foreground)}
+.ui-shell.ui-bath>header p{font-size:12px;color:var(--muted-foreground)}
+.ui-mini #form:focus-within{border-color:var(--ring)}
 .ui-bath{background:var(--secondary);font-family:var(--ui-font)}
 .ui-bath #steps{background:var(--secondary);border-bottom:1px solid var(--border);color:var(--foreground);font-size:13px}
 .ui-bath #steps li.active{color:var(--primary);border-bottom:2px solid var(--border)}
@@ -199,16 +187,6 @@
 .ui-pet #toolbar button{font:500 12px/1.6 var(--ui-font);padding:4px 8px;min-height:30px;clip-path:none;border:0;background:transparent;color:var(--foreground)}
 .ui-pet #toolbar button:hover{background:var(--secondary);color:var(--foreground)}
 .ui-pet #system-status{border-radius:var(--radius);background:var(--card);border-color:var(--border);font:500 12px/1.8 var(--ui-font);color:var(--foreground)}
-.ui-mini{font:500 14px/23px var(--ui-font)}
-.ui-mini #form{padding:5px 6px}
-.ui-mini #message{font:500 14px/23px var(--ui-font);padding:6px 4px;height:35px;max-height:81px;background:transparent;border:0;line-height:23px}
-.ui-mini .composer button{min-height:31px;padding:4px 7px;font-size:12px}
-.ui-mini #close{background:transparent;border:0;font-size:22px;width:24px;padding:0;clip-path:none}
-.ui-mini #send{color:var(--primary-foreground);background:var(--primary);border-color:var(--border)}
-.ui-mini #cancel{background:transparent;color:var(--foreground)}
-.ui-mini #status-row{border-color:var(--border)}
-.ui-mini #status{font:500 11px/17px var(--ui-font);color:var(--foreground)}
-.ui-mini #settings{font-size:11px;min-height:25px;padding:2px 5px}
 .ui-speech{font:500 15px/23px var(--ui-font);color:var(--foreground)}
 .ui-speech #card{padding:11px 12px}
 .ui-speech #line{font:500 15px/23px var(--ui-font);padding:0;min-height:23px;background:transparent;color:inherit;border:0}
@@ -249,12 +227,7 @@
   .ui-panel .journal-tools nav{flex-wrap:wrap}
   .ui-panel #chat{height:calc(100vh - 160px)}
   .ui-panel .journal-footer{flex-wrap:wrap}
-  .ui-shell:is(.ui-long-chat,.ui-bath,.ui-scene)>header{padding:9px 12px;gap:8px}
-  .ui-long-chat #conversation{padding:14px 12px}
-  .ui-long-chat .entry{max-width:94%;padding:10px 12px}
-  .ui-long-chat #form{margin:0 10px 10px;padding:10px 11px}
-  .ui-long-chat .composer-footer{flex-wrap:wrap}
-  .ui-long-chat #status{flex-basis:100%}
+  .ui-shell:is(.ui-bath,.ui-scene)>header{padding:9px 12px;gap:8px}
   .ui-bath #steps{font-size:12px}
   .ui-bath #dialogue{padding:12px}
 }

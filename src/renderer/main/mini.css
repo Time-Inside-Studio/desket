@@ -1,1 +1,104 @@
-html,body{margin:0;background:transparent;overflow:hidden}body{padding:3px;font:14px/23px "Microsoft YaHei UI","Segoe UI",sans-serif}button{border:0;background:transparent;color:var(--foreground);border-radius:3px;min-height:36px;padding:5px 8px;font-size:12px;flex-shrink:0}button:hover{background:var(--secondary)}#status-row.error #status{color:var(--destructive)}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  padding: 4px;
+  font: 400 13.5px/22px Geist, 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+}
+
+.mini-theme-scope {
+  --reading-font: var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+  --ui-font: var(--reading-font);
+  font-family: var(--reading-font);
+  background: transparent !important;
+}
+
+.ui-mini #form {
+  padding: 8px 10px 7px;
+  transition:
+    border-color var(--motion-control) var(--motion-ease),
+    box-shadow var(--motion-control) var(--motion-ease);
+}
+
+.ui-mini #form:focus-within {
+  border-color: var(--ring);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ring) 16%, transparent),
+    var(--shadow-popover);
+}
+
+.ui-mini #message {
+  min-height: 35px;
+  height: 35px;
+  max-height: 81px;
+  padding: 4px 2px;
+  font: 400 13.5px/22px var(--reading-font);
+  color: var(--foreground);
+}
+
+.ui-mini #action {
+  min-height: 35px;
+  height: 35px;
+  max-height: 81px;
+  padding: 4px 2px;
+  font: 400 12.5px/20px var(--reading-font);
+  color: var(--secondary-foreground);
+}
+
+.ui-mini .chat-field > span {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+  padding: 0 2px;
+}
+
+.ui-mini #status-row.error #status {
+  color: var(--destructive);
+}
+
+.mini-theme-scope[data-ui-surface='worksite'] {
+  --card: #fffbf0;
+  --card-foreground: #26231f;
+  --border: #d9c9ac;
+  --input: #baa88a;
+  --secondary: #efe5d1;
+  --secondary-foreground: #3a3228;
+  --muted: #efe5d1;
+  --muted-foreground: #756750;
+}
+
+.mini-theme-scope[data-ui-surface='paper'] {
+  --card: #fffcf3;
+  --card-foreground: #372f24;
+  --border: #ddcfb6;
+  --input: #bfa988;
+  --secondary: #efe6d0;
+  --secondary-foreground: #4c4030;
+  --muted: #efe6d0;
+  --muted-foreground: #756750;
+}
+
+:root[data-platform-appearance='dark'] .mini-theme-scope[data-ui-surface='worksite'],
+:root[data-platform-appearance='dark'] .mini-theme-scope[data-ui-surface='paper'] {
+  --card: var(--theme-paper);
+  --card-foreground: var(--theme-paper-text);
+  --border: var(--theme-paper-border);
+  --input: #8a7558;
+  --secondary: var(--theme-paper-raised);
+  --secondary-foreground: var(--theme-paper-text);
+  --muted: var(--theme-paper-raised);
+  --muted-foreground: var(--theme-paper-muted);
+  background-image: none;
+}
+
+@media (max-width: 280px) {
+  .ui-mini #open-dialogue span {
+    display: none;
+  }
+}

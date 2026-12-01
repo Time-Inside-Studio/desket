@@ -25,7 +25,7 @@ module.exports = {
     },
     "long-chat.html": {
       title: "对话窗口",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: desket-asset:",
+      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: desket-asset:; font-src 'self' data:",
       bodyClass: "window-surface ui-shell ui-long-chat",
       styles: [
         sharedUI,
@@ -50,7 +50,7 @@ module.exports = {
     },
     "mini.html": {
       title: "快速聊天",
-      policy: controlsPolicy,
+      policy: controlsPolicy + "; font-src 'self' data:",
       bodyClass: "window-surface window-floating ui-shell ui-mini",
       styles: [
         sharedUI,

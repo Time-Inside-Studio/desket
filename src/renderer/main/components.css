@@ -13,6 +13,32 @@
 
 .chat-wardrobe-picker[data-open='true'] { block-size: auto; opacity: 1; }
 
+.chat-action-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--motion-enter) var(--motion-settle),
+    opacity var(--motion-control) var(--motion-ease);
+}
+
+.chat-action-panel > div {
+  overflow: hidden;
+}
+
+.chat-action-panel[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.chat-action-panel[data-open='true'] .chat-field-action {
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.chat-action-chevron {
+  transition: transform var(--motion-enter) var(--motion-settle);
+}
+
 .ba-detail[data-open] {
   transition: opacity var(--motion-exit) var(--motion-ease), translate var(--motion-exit) var(--motion-ease),
     display var(--motion-exit) allow-discrete;
@@ -96,7 +122,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.inline-disclosure, .chat-wardrobe-picker,
+  :is(.inline-disclosure, .chat-wardrobe-picker, .chat-action-panel, .chat-action-chevron,
     .ba-detail, .ba-card-arrow, .appearance-entry-arrow, .appearance-lock-status, .ui-bath #steps li) {
     animation: none !important;
     transition: none;

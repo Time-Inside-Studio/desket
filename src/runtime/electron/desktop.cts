@@ -711,7 +711,10 @@ function openMini(){recoverEdgePeek();
 function ensureChatSession(){if(chatSession===null)chatSession=state.history.map((m,i)=>({id:'context-'+i,role:m.role,text:m.content,time:null}));return chatSession;}
 function openLongChat(){
   ensureChatSession();if(longChat&&!longChat.isDestroyed()){revealPanel(longChat);return;}
-  const w=new BrowserWindow({title:roleTitle(($) => $['native-window-character-chat']),width:780,height:720,minWidth:620,minHeight:490,show:false,autoHideMenuBar:true,backgroundColor:'#f4f4f6',webPreferences:prefs()});longChat=w;secureWindow(w);
+  const appearance=platformHost?.appearance?.()||'light',dark=appearance==='dark';
+  const colors={color:dark?'#18181c':'#f4f4f6',symbolColor:dark?'#f0f0f4':'#1c1c21'};
+  const w=new BrowserWindow({title:roleTitle(($) => $['native-window-character-chat']),width:780,height:720,minWidth:620,minHeight:490,show:false,autoHideMenuBar:true,backgroundColor:colors.color,titleBarStyle:'hidden',titleBarOverlay:{...colors,height:46},icon:path.join(ROOT,'assets/icon.png'),webPreferences:prefs()});longChat=w;secureWindow(w);
+  applyWindowAppearance(w,appearance);
   w.on('close',e=>{if(!quitting){e.preventDefault();w.hide();}});w.on('closed',()=>longChat=null);
   w.loadFile(rendererPage('long-chat.html')).then(()=>revealPanel(w));
 }
@@ -725,16 +728,21 @@ function revealPanel(window){
   // Windows can honor a launcher's SW_HIDE on the first ShowWindow call.
   setImmediate(()=>{if(!quitting&&!window.isDestroyed()&&!window.isVisible()&&(window!==sceneWindow||sceneRestore?.wanted)){window.show();window.focus();}});
 }
-function applyPanelAppearance(appearance){
-  if(!panel||panel.isDestroyed())return;
+function applyWindowAppearance(window,appearance){
+  if(!window||window.isDestroyed())return;
   const dark=appearance==='dark';
   const colors={color:dark?'#18181c':'#f4f4f6',symbolColor:dark?'#f0f0f4':'#18181b'};
-  panel.setBackgroundColor(colors.color);
+  window.setBackgroundColor(colors.color);
   if(process.platform==='win32'){
-    if(panel.setWindowButtonsTheme)panel.setWindowButtonsTheme(appearance);
-    else panel.setTitleBarOverlay({...colors,height:46});
+    if(window.setWindowButtonsTheme)window.setWindowButtonsTheme(appearance);
+    else window.setTitleBarOverlay({...colors,height:46});
   }
-  panel.webContents.send('panel:appearance',appearance);
+  window.webContents.send('panel:appearance',appearance);
+}
+function applyPanelAppearance(appearance){
+  applyWindowAppearance(panel,appearance);
+  applyWindowAppearance(longChat,appearance);
+  if(mini&&!mini.isDestroyed())mini.webContents.send('panel:appearance',appearance);
 }
 owned?.listen(app,'desket:appearance-changed',applyPanelAppearance);
 
@@ -1285,9 +1293,9 @@ function wire(){
   listen('pet:silent-reaction-receipt',(e,token)=>{if(fromPet(e)&&worldSilentWaiter?.token===token)worldSilentWaiter.finish('presented');});
   listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(platformHosted&&!lifecycle?.signal.aborted&&e.sender===pet?.webContents){if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}clearTimeout(readyTimeout);readyResolve();}});
   handle('character:pack',()=>characterPack.summary());
-  handle('panel:appearance',event=>event.sender===panel?.webContents?(platformHost?.appearance?.()||'light'):null);
+  handle('panel:appearance',event=>[panel?.webContents,longChat?.webContents,mini?.webContents].includes(event.sender)?(platformHost?.appearance?.()||'light'):null);
   handle('character:panel-theme',event=>{
-    if(event.sender!==panel?.webContents||event.senderFrame!==event.sender.mainFrame)return null;
+    if(![panel?.webContents,longChat?.webContents,mini?.webContents].includes(event.sender)||event.senderFrame!==event.sender.mainFrame)return null;
     const {resolvePanelTheme}=require('./platform/ui-theme.cjs');
     const {characterId,presentation}=characterPack.manifest;
     return resolvePanelTheme(characterPack,()=>{
