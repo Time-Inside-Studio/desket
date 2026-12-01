@@ -9,7 +9,7 @@
   });
   const pack=await api.characterPack();
   const roleName=()=>pack.presentation.localized?.[window.desketI18n?.language]?.name||pack.name;
-  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');$('.portrait-label').textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
+  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');const portraitLabel=$('.portrait-label');if(portraitLabel)portraitLabel.textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
   identity();
   const generic=pack.runtime.adapter!=='bunji-v1';
   window.renderGenericCharacterPreferences(generic,pack,!!api.platformManaged);
@@ -179,7 +179,7 @@
     $('#rest-action').textContent=tr(state.sleeping?(($) => $['panel-wake-up']):(($) => $['panel-rest-a-while']));
     const dk=JSON.stringify([state.displays,window.desketI18n?.language]);if(dk!==displayKey){displayKey=dk;const select=$('#displayId'),selected=select.value,displays=[{id:'auto',label:tr((($) => $['panel-follow-current-location']))},...(state.displays||[])];window.renderWindowOptions('displayId',displays.map(d=>({value:d.id,label:d.label+(d.primary?tr((($) => $['panel-primary-display'])):'')})));if([...select.options].some(option=>option.value===selected))select.value=selected;}
     $('#desktop-status').textContent=[state.settings.focusMode?tr((($) => $['panel-focus-mode-is-on-companion-activity-is-paused-and-clicks-pass-through'])):'',state.settings.clickThrough?tr((($) => $['panel-full-click-through-is-on-turn-it-off-from-the-tray'])):'',...(state.shortcutErrors||[]),state.recoveryNotice||''].filter(Boolean).join(' ');
-    $('#panel-mode').textContent=tr(state.settings.adultMode?(($) => $['panel-adult-assets-enabled']):(($) => $['panel-normal-mode']));
+    const panelMode=$('#panel-mode');if(panelMode)panelMode.textContent=tr(state.settings.adultMode?(($) => $['panel-adult-assets-enabled']):(($) => $['panel-normal-mode']));
     const library=state.touchLibrary;
     $('#touch-library-status').textContent=library?(library.error||tr((($) => $['panel-today-s-candidates-retained-available-daily-lines-including-shared-edge-interactions-untriggered-special-lines-today-s-candidates-and-retained-local-lines-rotate-together-interaction-does-not-wait-for-generation']),{status:tr(library.pending?(($) => $['panel-generating-today-s-candidates']):(($) => $['panel-local-dialogue-library'])),drafts:library.drafts,retained:library.retained,normal:library.normal,special:library.special})):tr((($) => $['panel-no-model-candidates-or-retained-lines-are-available-interactions-use-built-in-local-responses']));
     $('#touch-library-status').setAttribute('aria-busy',String(!!library?.pending));

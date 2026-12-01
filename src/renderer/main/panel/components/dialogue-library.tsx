@@ -13,13 +13,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
   return (
     <section id={'library'} className="page platform-enter m-auto" hidden>
       <header className={'library-heading'}>
-        <div>
-          <h1>{__companionText(($) => $['companion-touch-and-edge-dialogue'])}</h1>
-          <p>{__companionText(($) => $['companion-leave-a-familiar-response-for-each-touch'])}</p>
-        </div>
-        <span className={'page-badge'}>
-          {__companionText(($) => $['companion-edit-locally-changes-apply-immediately'])}
-        </span>
+        <h1>{__companionText(($) => $['companion-touch-and-edge-dialogue'])}</h1>
       </header>
       <div
         className={
@@ -28,7 +22,6 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
       >
         <div className={'editor-heading'}>
           <h2>{__companionText(($) => $['companion-daily-dialogue-editor'])}</h2>
-          <span className={'page-badge'}>{__companionText(($) => $['companion-no-api-call'])}</span>
         </div>
         <div className={'local-editor-layout'}>
           <div className={'local-editor-selection'}>

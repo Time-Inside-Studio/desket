@@ -25,9 +25,14 @@ export const RoleSettingsSurface = memo(function RoleSettingsSurface({
           <h2 id="role-name" />
           <p id="role-identity" />
         </div>
-        <Button id="role-launch" type="button">
-          启动角色
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button id="role-open-panel" variant="outline" type="button" hidden>
+            打开角色面板
+          </Button>
+          <Button id="role-launch" type="button">
+            启动角色
+          </Button>
+        </div>
         <RoleGrouping />
       </header>
       <p className="settings-intro mb-[18px] text-[12px] leading-[1.9] text-muted-foreground" id="role-setting-note" />

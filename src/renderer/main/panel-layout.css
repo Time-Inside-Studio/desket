@@ -73,7 +73,6 @@
   max-width: 100%;
   padding: 8px 12px;
   border: 0;
-  border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
 }
 .current-role .brand-character { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -82,6 +81,7 @@
 .current-role .brand-name small { display: block; font: 10px/1.4 var(--reading-font); letter-spacing: 0; }
 .current-role .panel-nav-shell {
   display: flex;
+  align-items: stretch;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -101,17 +101,31 @@
   font: 400 13px/1.25 var(--reading-font);
 }
 .current-role :is(#panel-nav, .panel-management-links) .nav-item:hover { background: var(--secondary); color: var(--foreground); }
-.current-role :is(#panel-nav, .panel-management-links) .nav-item[aria-current='page'] {
+.current-role :is(#panel-nav, .panel-management-links) .nav-item[aria-current='page'],
+.current-role :is(#panel-nav, .panel-management-links) .nav-item.active {
   background: var(--card);
   color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-control);
   font-weight: 500;
+}
+.current-role #panel-nav:has(.nav-highlight:not([hidden])) .nav-item:is([aria-current='page'], .active) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.current-role #panel-nav .nav-item {
+  border: 1px solid transparent;
+}
+.current-role :is(#panel-nav, .panel-management-links) .nav-item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .current-role .panel-management-links {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px 10px;
-  border-block-start: 1px solid var(--border);
 }
 .current-role .panel-external-icon { margin-inline-start: auto; color: var(--muted-foreground); }
 .current-role .panel-nav-arrow { flex: none; padding-inline: 8px; }
@@ -358,4 +372,519 @@
   .ui-panel .settings-sections :is(.two-col, .compact-switches) { grid-template-columns: 1fr; }
   .ui-panel .library-local { padding: 16px; }
   .ui-panel .editor-label { display: block; }
+}
+
+
+/* ==========================================================================
+   Unified modern surface polish for Current Role pages
+   ========================================================================== */
+
+.current-role .page > header {
+  margin-bottom: 20px;
+}
+
+.current-role .page > header h1 {
+  font: 600 20px/1.35 var(--reading-font);
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.current-role .page > header p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+
+/* Shared cards & badges */
+.current-role :is(.settings-card, .part-card, .daily-drawer, .library-config, .library-entry) {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-control);
+}
+
+.current-role .settings-card h2 {
+  font: 600 15px/1.4 var(--reading-font);
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.current-role .settings-card h2::before,
+.current-role .settings-card h2::after {
+  display: none;
+}
+
+.current-role :is(.page-badge, .settings-head-note) {
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* 1. Overview (概览) */
+.current-role .companion-overview .hero {
+  height: 276px;
+  min-height: 276px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 76% 48%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 64%),
+    var(--card);
+  box-shadow: var(--shadow-control);
+}
+
+.current-role .companion-overview .hero::before {
+  display: none;
+}
+
+.current-role .companion-overview .hero-copy {
+  width: 52%;
+  padding: 22px 12px 22px 24px;
+}
+
+.current-role .companion-overview .hero h2 {
+  font: 600 18px/1.6 var(--reading-font);
+  color: var(--foreground);
+  text-shadow: none;
+  margin: 0 0 10px;
+}
+
+.current-role .companion-overview .hero p {
+  font: 400 12.5px/1.75 var(--reading-font);
+  color: var(--muted-foreground);
+}
+
+.current-role .companion-overview .stat-grid {
+  gap: 10px;
+}
+
+.current-role .companion-overview .stat-grid article {
+  padding: 12px 15px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-control);
+}
+
+.current-role .companion-overview .stat-grid article div {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.current-role .companion-overview .stat-grid b {
+  font: 600 18px/1.2 var(--reading-font);
+  color: var(--foreground);
+}
+
+.current-role progress {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--secondary);
+}
+
+.current-role progress::-webkit-progress-bar {
+  background: var(--secondary);
+  border-radius: 999px;
+}
+
+.current-role progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.current-role .daily-drawer {
+  margin: 14px 0 20px;
+  background: var(--card);
+}
+
+.current-role .daily-drawer > summary {
+  padding: 13px 16px;
+}
+
+.current-role .daily-drawer b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.current-role .daily-drawer small {
+  color: var(--muted-foreground);
+}
+
+.current-role #companion .daily-drawer .action-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.current-role #companion .daily-drawer button {
+  min-height: 36px;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.current-role #companion .daily-drawer button:hover:enabled {
+  background: var(--secondary);
+  border-color: var(--input);
+}
+
+.current-role #companion .journal {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  overflow: hidden;
+  box-shadow: var(--shadow-control);
+}
+
+.current-role #companion .journal:empty {
+  border-style: dashed;
+  background: var(--surface-subtle);
+  box-shadow: none;
+  padding: 0 14px;
+}
+
+.current-role #companion .journal p {
+  border: 0;
+  background: transparent;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--foreground);
+}
+
+.current-role #companion .journal p + p {
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.current-role #relationship-summary {
+  margin-top: 14px;
+  font-size: 11.5px !important;
+  color: var(--muted-foreground) !important;
+}
+
+/* 2. Interaction (单人场景互动) */
+.current-role .interaction-preview {
+  top: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 68%),
+    var(--card);
+  box-shadow: var(--shadow-control);
+}
+
+.current-role .interaction-preview .preview-status {
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  padding: 6px 10px;
+}
+
+.current-role .part-group {
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+
+.current-role .part-group h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+  margin: 0 0 10px;
+}
+
+.current-role .part-group button {
+  min-height: 34px;
+  border-radius: calc(var(--radius) - 3px);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.current-role .part-group button:hover:enabled {
+  background: var(--secondary);
+  border-color: var(--input);
+}
+
+.current-role #interaction-feedback {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  font: 450 14px/1.75 var(--reading-font);
+  padding: 12px 15px;
+}
+
+/* 3. Dialogue Library (点击与边缘台词) */
+.current-role .library-local {
+  border-left: 1px solid var(--border);
+  padding: 20px;
+}
+
+.current-role .local-editor-writing textarea {
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--input);
+  background: var(--surface-subtle);
+  padding: 12px 14px;
+  font: 400 13.5px/1.85 var(--reading-font);
+}
+
+.current-role .library-entry {
+  border-left: 1px solid var(--border);
+  padding: 13px 16px;
+}
+
+/* 4. Journal (对话记录) */
+.current-role #chat {
+  height: calc(100dvh - var(--caption-height, 46px) - 48px);
+}
+
+.current-role .journal-tools {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.current-role .journal-tools [data-segmented-control] {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+.current-role .journal-tools [data-segmented-control] > button {
+  position: relative;
+  min-height: 28px;
+  height: 28px;
+  padding: 3px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--secondary-foreground);
+  font-size: 12px;
+}
+
+.current-role .journal-tools [data-segmented-control] > button:hover {
+  background: transparent;
+  color: var(--foreground);
+}
+
+.current-role .journal-tools [data-segmented-control] > button:is(.active, [aria-current='page'], [aria-pressed='true']) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.current-role .journal-chat-row {
+  min-width: 0;
+}
+
+.current-role .journal-chat-row.user {
+  justify-content: flex-end;
+}
+
+.current-role .journal-chat-row.assistant {
+  justify-content: flex-start;
+}
+
+.current-role .journal-chat-bubble {
+  width: fit-content;
+  max-width: min(78%, 640px);
+  margin: 0;
+  padding: 8px 13px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(20 22 30 / 4%);
+}
+
+.current-role .journal-chat-bubble.assistant {
+  border-top-left-radius: 4px;
+}
+
+.current-role .journal-chat-bubble.user {
+  border-top-right-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+}
+
+.current-role .journal-chat-bubble p {
+  margin: 0;
+  font: 400 13.5px/1.68 var(--reading-font);
+  color: var(--foreground);
+}
+
+.current-role .journal-chat-row .copy-entry,
+.current-role .journal-table-row .copy-entry {
+  opacity: 0;
+  transition: opacity var(--motion-control) var(--motion-ease);
+}
+
+.current-role .journal-chat-row:is(:hover, :focus-within) .copy-entry,
+.current-role .journal-table-row:is(:hover, :focus-within) .copy-entry {
+  opacity: 1;
+}
+
+.current-role .journal-table-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+}
+
+.current-role .journal-table-row.user {
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+
+.current-role .journal-day {
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--muted-foreground);
+  font: 500 11.5px/1.6 var(--reading-font);
+  padding: 10px 0 6px;
+}
+
+.current-role .journal-entry {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 11px 15px;
+  margin: 4px 0 8px;
+  box-shadow: 0 1px 2px rgb(20 22 30 / 4%);
+}
+
+.current-role .journal-entry.user {
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 24%, var(--border));
+}
+
+.current-role .journal-entry.event {
+  background: var(--surface-subtle);
+}
+
+.current-role .journal-entry p {
+  font: 400 14px/1.78 var(--reading-font);
+  color: var(--foreground);
+  margin-top: 5px;
+}
+
+.current-role .journal-entry.user p {
+  color: var(--foreground);
+}
+
+.current-role .journal-entry .copy-entry {
+  opacity: 0;
+  transition: opacity var(--motion-control) var(--motion-ease);
+}
+
+.current-role .journal-entry:is(:hover, :focus-within) .copy-entry {
+  opacity: 1;
+}
+
+.current-role .journal-footer #desktop-chat {
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+}
+
+.current-role .chat-privacy {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+/* 5. Memory & Diagnostics (记忆总结 / 模型日志) */
+.current-role .settings-jump a {
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid transparent;
+  padding: 7px 10px;
+  color: var(--secondary-foreground);
+  font-weight: 400;
+}
+
+.current-role .settings-jump a[aria-current] {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: var(--shadow-control);
+}
+
+.current-role .settings-details > summary {
+  padding: 13px 16px;
+  background: transparent;
+}
+
+.current-role .settings-details > summary::before {
+  border-radius: 5px;
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.current-role .settings-details[open] > summary {
+  background: transparent;
+}
+
+.current-role .settings-subcard {
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+@container (max-width: 640px) {
+  .current-role #companion .daily-drawer .action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* ==========================================================================
+   EXPERIMENTAL: Wide-viewport multi-column layout for Current Role (easy to revert)
+   ========================================================================== */
+.current-role .current-role-scroll main > .page {
+  max-width: 1640px;
+}
+
+@container (min-width: 1120px) {
+  .current-role #companion .daily-drawer .action-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .current-role #library .library-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .current-role :is(#memory, #settings) .settings-sections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .current-role :is(#memory, #settings) .settings-sections > .settings-card {
+    margin-bottom: 0;
+  }
 }

@@ -121,7 +121,7 @@
       .filter(([id]) => ['links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
   }
   function roleTabs() {
-    return [['desktop',(($) => $['settings-desktop-and-sound'])],['behavior',(($) => $['settings-companionship-and-routine'])],['character',(($) => $['settings-relationship-and-appearance'])],['series',(($) => $['settings-series-identity'])],['assets',(($) => $['settings-personal-assets'])],['models',(($) => $['settings-qq-companion'])],...(has('proactive')?[['proactive',(($) => $['settings-proactive-care'])]]:[]),['content',(($) => $['settings-content-and-information'])]]
+    return [['desktop',(($) => $['settings-desktop-and-sound'])],['persona',(($) => $['settings-companionship-and-routine'])],['worldbook',(($) => $['settings-worldbook'])],['assets',(($) => $['settings-personal-assets'])],['models',(($) => $['settings-qq-companion'])]]
       .filter(([id]) => id !== 'desktop' || common('role').length > 0);
   }
   function tabs(entries) {
@@ -133,8 +133,10 @@
       render();
     })}));
   }
+  const legacyRoleSections = { character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
   function start(modeName, requested) {
     mode = modeName;
+    if (modeName === 'role' && requested && legacyRoleSections[requested]) requested = legacyRoleSections[requested];
     const choices = mode === 'platform' ? platformTabs() : roleTabs();
     section = requested || choices[0][0];
     if (!choices.some(([id]) => id === section)) {
@@ -375,6 +377,11 @@
     element('role-setting-note').textContent=translate?.(($) => $['core-platform-role-note'],{name})||'角色设置仅作用于 '+name+'。集合共享世界书的修改对同集合角色生效。';
     const running=runtime(role.characterId),active=running?.characterId===role.characterId&&running?.version===role.version&&running?.phase==='running';
     element('role-launch').textContent=translate?.(active?(($) => $['core-platform-show-role']):(($) => $['core-common-launch']))||(active?'显示角色':'启动角色');
+    const panelButton=element('role-open-panel');
+    if(panelButton){
+      panelButton.hidden=!active;
+      panelButton.textContent=translate?.(($) => $['core-platform-open-role-panel'])||'打开角色面板';
+    }
   }
   function renderRole() {
     updateRoleIdentity();
@@ -382,6 +389,10 @@
     const launchButton=element('role-launch');
     launchButton.hidden=!ui.items.some(item=>item.kind==='action'&&item.command==='launch');
     launchButton.onclick=()=>run(async()=>{if(await leave())await launch(role.characterId,role.version,ui);});
+    const panelButton=element('role-open-panel');
+    if(panelButton){
+      panelButton.onclick=()=>run(async()=>{if(await leave())await call('open-content',{...roleIdentity(),tab:'companion'});});
+    }
     if(role.groups.length){
       const grouping=field('role-group',{label:(($) => $['settings-character-s-work-group']),type:'select',options:options(role.groups)},role.groupId);
       pages.role.grouping=[grouping,button((($) => $['settings-save-group']),()=>run(async()=>{
@@ -392,29 +403,43 @@
     }
     if(section==='assets'){
       pages.role.assets={characterId:role.characterId,version:role.version,name:role.name};
-      return;
     }
-    if(section==='series')return;
     const missing={
       desktop:[['desktop',(($) => $['settings-desktop-companion'])],['voice',(($) => $['settings-local-interaction'])],['sound',(($) => $['settings-scenes-and-music'])]],
-      behavior:[['routine',(($) => $['settings-activity-and-routine'])],['care',(($) => $['settings-care-and-relationships'])]],
-      character:[['appearance',(($) => $['settings-character-presentation'])],['relationship',(($) => $['settings-relationship-preference-editor'])]],
-      content:[['scene',(($) => $['settings-scenes-and-music'])],['worldbook',(($) => $['settings-worldbook'])]],
+      persona:[['relationship',(($) => $['settings-relationship-preference-editor'])],['routine',(($) => $['settings-activity-and-routine'])],['care',(($) => $['settings-care-and-relationships'])]],
+      worldbook:[['worldbook',(($) => $['settings-worldbook'])]],
+      assets:[['appearance',(($) => $['settings-character-presentation'])],['scene',(($) => $['settings-scenes-and-music'])]],
     }[section]||[];
     const notes=missing.filter(([block])=>!has(block)).map(([,label])=>dynamicNote(t=>t((($) => $['settings-is-disabled-and-its-settings-are-hidden-existing-preferences-are-retained-enable-the-plugin-to-use-them']),{label:t(label)})));
-    const builders={desktop:desktopSettings,behavior:behaviorSettings,character:characterSettings,models:qqSettings,proactive:proactiveSettings,content:contentSettings};
+    const builders={desktop:desktopSettings,persona:personaSettings,worldbook:worldbookSettings,assets:appearanceAndAssetsSettings,models:qqSettings};
     formRevision=ui.revision;
     const model=builders[section]();
+    if(!model.controls.length){
+      pages.role.content=notes;
+      return;
+    }
+    const saveRoleSection=async(targetSection,targetPatch)=>{
+      role=await call('role-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,section:targetSection,patch:targetPatch});
+    };
     editor(notes,model.controls,model.read,async patch=>{
-      if(patch.collectionPatch){
-        const collection=await call('collection-book-save',{characterId:role.characterId,version:role.version,uiRevision:formRevision,...patch.collectionPatch});
-        role.collectionWorldbook=collection;
-        model.committed?.(collection);
-        delete patch.collectionPatch;
-      }
-      role=await call('role-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,section,patch});
-      if(section==='content'&&patch.book&&JSON.stringify(patch.book)!==JSON.stringify(role.worldbook.book)){
-        role.worldbook=await call('worldbook-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+      if(section==='persona'){
+        if(patch.characterPatch)await saveRoleSection('character',patch.characterPatch);
+        if(patch.behaviorPatch&&Object.keys(patch.behaviorPatch).length)await saveRoleSection('behavior',patch.behaviorPatch);
+        if(patch.proactivePatch)await saveRoleSection('proactive',patch.proactivePatch);
+      }else if(section==='worldbook'){
+        if(patch.collectionPatch){
+          const collection=await call('collection-book-save',{characterId:role.characterId,version:role.version,uiRevision:formRevision,...patch.collectionPatch});
+          role.collectionWorldbook=collection;
+          model.committed?.(collection);
+        }
+        if(patch.book&&JSON.stringify(patch.book)!==JSON.stringify(role.worldbook.book)){
+          role.worldbook=await call('worldbook-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+        }
+      }else if(section==='assets'){
+        if(patch.appearancePatch)await saveRoleSection('character',patch.appearancePatch);
+        if(patch.contentPatch)await saveRoleSection('content',patch.contentPatch);
+      }else{
+        await saveRoleSection(section,patch);
       }
       render();
     });
@@ -459,12 +484,44 @@
 
   function characterSettings(){
     const controls=[heading((($) => $['settings-relationship-settings']),(($) => $['settings-personal-preferences-are-stored-with-this-character-the-character-s-core-settings-remain-in-effect'])),dynamicNote(t=>t((($) => $['settings-default-relationship-from-the-character-package']),{text:role.relationshipDefault||t((($) => $['settings-use-the-confirmed-character-pack-information']))}))];
-    const canEditRelationship=has('relationship'),canEditAppearance=has('appearance');
+    const canEditRelationship=has('relationship');
     const character=canEditRelationship?mapped(Object.fromEntries([['address',(($) => $['settings-name-to-use'])],['relationship',(($) => $['settings-relationship'])],['catchphrase',(($) => $['settings-speech-and-address-habits'])],['notes',(($) => $['settings-additional-preferences'])]].map(([key,label])=>[key,{label,maxLength:600}])),role.meta.character):{};
     if(canEditRelationship) controls.push(group('grid',Object.values(character)));
     else controls.push(dynamicNote(t=>t((($) => $['settings-saved-relationship-form-of-address']),{relationship:role.meta.character.relationship||t((($) => $['settings-not-provided'])),address:role.meta.character.address||t((($) => $['settings-not-provided']))})));
     const persona=mapped({persona:{label:(($) => $['settings-speech-style']),type:'textarea',max:3000},notes:{label:(($) => $['settings-relationship-notes']),type:'textarea',max:1200}},role.meta.persona,'persona-');
     controls.push(...Object.values(persona));
+    let story=()=>role.meta.story;
+    if(role.capabilities.bunji){
+      const groups=field('story-groups',{label:(($) => $['settings-confirmed-story-message-groups-one-per-line']),type:'textarea',max:2400},(role.meta.story.unlockedGroups||[]).join('\n'));
+      const drunk=field('story-drunk',{label:(($) => $['settings-currently-intoxicated']),type:'boolean'},role.meta.story.drunk===true);
+      controls.push(groups,drunk);
+      story=()=>({...role.meta.story,unlockedGroups:groups.value.split(/[\n,，]+/).map(item=>item.trim()).filter(Boolean),drunk:drunk.value});
+    }
+    return {controls,read:()=>({...(canEditRelationship?{character:values(character)}:{}),persona:values(persona),story:story()})};
+  }
+
+  function personaSettings(){
+    const relationship=characterSettings();
+    const behavior=behaviorSettings();
+    const proactive=has('proactive')?proactiveSettings():null;
+    const controls=[
+      ...relationship.controls,
+      ...behavior.controls,
+      ...(proactive?proactive.controls:[]),
+    ];
+    return {
+      controls,
+      read:()=>({
+        characterPatch:relationship.read(),
+        behaviorPatch:behavior.read(),
+        ...(proactive?{proactivePatch:proactive.read()}:{}),
+      }),
+    };
+  }
+
+  function appearanceAndAssetsSettings(){
+    const controls=[];
+    const canEditAppearance=has('appearance');
     const appearance={};
     if(canEditAppearance){
       for(const [key,spec] of Object.entries(role.schema.appearance)){
@@ -473,14 +530,27 @@
       }
       controls.push(heading((($) => $['settings-appearance-and-presentation']),(($) => $['settings-set-launch-preferences-here-use-the-character-s-shortcut-menu-for-everyday-outfit-and-pose-changes'])),group('grid',Object.values(appearance)));
     }
-    let story=()=>role.meta.story;
-    if(role.capabilities.bunji){
-      const groups=field('story-groups',{label:(($) => $['settings-confirmed-story-message-groups-one-per-line']),type:'textarea',max:2400},(role.meta.story.unlockedGroups||[]).join('\n'));
-      const drunk=field('story-drunk',{label:(($) => $['settings-currently-intoxicated']),type:'boolean'},role.meta.story.drunk===true);
-      controls.push(groups,drunk);
-      story=()=>({...role.meta.story,unlockedGroups:groups.value.split(/[\n,，]+/).map(item=>item.trim()).filter(Boolean),drunk:drunk.value});
+    const scenes={};
+    let music;
+    if(has('scene')){
+      const images={'':(($) => $['settings-default-character-scene'])},tracks={'':(($) => $['settings-no-background-music'])};
+      for(const asset of role.assets){
+        if(asset.builtin&&asset.sourceFile)images[asset.id+'|']=asset.name;
+        for(const file of asset.files||[])(file.kind==='music'?tracks:images)[asset.id+'|'+file.path]=asset.name+' / '+file.path;
+      }
+      for(const [key,label] of Object.entries({work: (($) => $['settings-construction-site-scene']),break: (($) => $['settings-rest-area-scene']),home: (($) => $['settings-home-scene']),festival: (($) => $['settings-festival-scene']),bath: (($) => $['settings-bath-scene'])})){
+        scenes[key]=field('scene-binding-'+key,{label,type:'select',options:images},role.meta.content?.scenes?.[key]||'');
+      }
+      music=field('music-binding',{label:(($) => $['settings-scene-background-music']),type:'select',options:tracks},role.meta.content?.music||'');
+      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes'])),...Object.values(scenes),music);
     }
-    return {controls,read:()=>({...(canEditRelationship?{character:values(character)}:{}),persona:values(persona),...(canEditAppearance?{appearance:values(appearance)}:{}),story:story()})};
+    return {
+      controls,
+      read:()=>({
+        ...(canEditAppearance?{appearancePatch:{appearance:values(appearance)}}:{}),
+        ...(music?{contentPatch:{...(has('memory')?{automaticMemory:role.meta.automaticMemory===true}:{}),content:{scenes:values(scenes),music:music.value}}}:{}),
+      }),
+    };
   }
 
   function proactiveSettings(){
@@ -538,25 +608,9 @@
     ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }
 
-  function contentSettings(){
+  function worldbookSettings(){
     const identity=()=>({...roleIdentity(),uiRevision:formRevision});
     const controls=[];
-    const automatic=has('memory')?field('automaticMemory',{label:(($) => $['settings-automatically-organize-chat-memories-requires-the-memory-model']),type:'boolean'},role.meta.automaticMemory):null;
-    if(automatic)controls.push(automatic);
-    const scenes={};
-    let music;
-    if(has('scene')){
-      const images={'':(($) => $['settings-default-character-scene'])},tracks={'':(($) => $['settings-no-background-music'])};
-      for(const asset of role.assets){
-        if(asset.builtin&&asset.sourceFile)images[asset.id+'|']=asset.name;
-        for(const file of asset.files||[])(file.kind==='music'?tracks:images)[asset.id+'|'+file.path]=asset.name+' / '+file.path;
-      }
-      for(const [key,label] of Object.entries({work: (($) => $['settings-construction-site-scene']),break: (($) => $['settings-rest-area-scene']),home: (($) => $['settings-home-scene']),festival: (($) => $['settings-festival-scene']),bath: (($) => $['settings-bath-scene'])})){
-        scenes[key]=field('scene-binding-'+key,{label,type:'select',options:images},role.meta.content?.scenes?.[key]||'');
-      }
-      music=field('music-binding',{label:(($) => $['settings-scene-background-music']),type:'select',options:tracks},role.meta.content?.music||'');
-      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes'])),...Object.values(scenes),music);
-    }
     let bookReader,collection;
     if(has('worldbook')){
       const book=structuredClone(role.worldbook.book);
@@ -596,9 +650,6 @@
           if(result.cancelled)return;
           if(command==='worldbook-export'){status(tr((($) => $['settings-worldbook-exported'])));return;}
           if(!await ask(tr((($) => $['settings-import-worldbook-entries-saving-will-replace-the-current-worldbook-continue-editing-the-imported-draft']),{count:result.book.entries.length})))return;
-          const draft=current.read();
-          if(Object.hasOwn(draft,'automaticMemory'))role.meta.automaticMemory=draft.automaticMemory;
-          if(draft.content)role.meta.content=draft.content;
           role.worldbook.book=result.book;render();baseline='imported-worldbook-draft';status(tr((($) => $['settings-imported-as-a-draft-review-and-save-this-section'])));
         })))));
       const query=field('worldbook-preview-text',{label:shared?(($) => $['settings-preview-input-uses-saved-collection-entries-and-the-personal-draft']):(($) => $['settings-preview-input-uses-the-personal-worldbook-draft']),type:'textarea',max:12000},'');
@@ -609,23 +660,9 @@
         output.text=result.text||'';output.format=result.text?undefined:t=>t((($) => $['settings-no-worldbook-entries-were-used-this-turn']));status(tr((($) => $['settings-local-request-fragment-generated-preview-again-after-saving-a-new-version'])));
       }),{id:'collection-book-preview',compact:true}),summary,selection,output);
     }
-    const entries=[['memory',(($) => $['settings-memories-and-events'])],['bunji',(($) => $['settings-character-archive'])],['workshop',(($) => $['settings-asset-workshop'])],['chat',(($) => $['settings-conversation-journal'])],['logs',(($) => $['settings-request-history'])]];
-    const links=entries.filter(([tab])=>tab!=='bunji'||role.capabilities.archive).map(([tab,label])=>button(label,()=>run(async()=>{
-      if(!await leave())return;
-      if(tab==='bunji')await navigate('archive',roleIdentity());
-      else await call('open-content',{...roleIdentity(),tab});
-    })));
-    for(const item of ui.items.filter(item=>item.kind==='action'&&['library','story'].includes(item.command))){
-      links.push(button(item.label,()=>run(async()=>{if(await leave())await call('ui-action',{id:item.id,...identity()});}),{contributionId:item.id}));
-    }
-    controls.push(heading((($) => $['settings-interaction-data']),(($) => $['settings-open-interaction-data-after-launching-the-character'])),group('actions',links));
     return {
       controls,
-      read:()=>({
-        ...(automatic?{automaticMemory:automatic.value}:{}),
-        ...(music?{content:{scenes:values(scenes),music:music.value}}:{}),
-        ...(bookReader?{collectionPatch:collection?.read()||null,book:bookReader()}:{}),
-      }),
+      read:()=>bookReader?{collectionPatch:collection?.read()||null,book:bookReader()}:{},
       committed:result=>collection?.commit(result),
     };
   }

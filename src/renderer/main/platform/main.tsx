@@ -547,7 +547,7 @@ function Workspace({ children, viewportRef }: { children: React.ReactNode; viewp
       className="workspace-scroll [grid-area:2/2/3/-1]"
       viewport={{ ref: viewportRef, role: 'region', 'aria-label': t(($) => $['core-platform-current-page']) }}
     >
-      <main className="workspace-content mx-auto max-w-[1440px] px-(--workspace-gutter) pb-8">{children}</main>
+      <main className="workspace-content mx-auto max-w-[1640px] px-(--workspace-gutter) pb-8">{children}</main>
     </ScrollArea>
   );
 }
@@ -868,16 +868,21 @@ export function App() {
     });
   }
 
-  useEffect(() => window.platform.onNativeFileDrop?.(({ paths, x, y }) => {
-    if (!document.elementFromPoint(x, y)?.closest('#resource-zone')) return;
-    setDragging(false);
-    if (busy || !canImport) return;
-    if (paths.length !== 1) {
-      notify(t(($) => $['platform-extra-one-folder']), true);
-      return;
-    }
-    void identify(paths[0]);
-  }));
+  useEffect(() =>
+    window.platform.onNativeFileDrop?.(({ paths, x, y }) => {
+      if (!document.elementFromPoint(x, y)?.closest('#resource-zone')) return;
+      setDragging(false);
+      if (busy || !canImport) return;
+      if (paths.length !== 1) {
+        notify(
+          t(($) => $['platform-extra-one-folder']),
+          true,
+        );
+        return;
+      }
+      void identify(paths[0]);
+    }),
+  );
   const resourceChange = (patch: any) => setResource((r: any) => ({ ...r, ...patch, pending: null }));
   async function cancelPreview() {
     if (operation.current) return;
@@ -1108,7 +1113,13 @@ export function App() {
         { id: 'space', label: t(($) => $['core-nav-space']), items: spaceNav },
         { id: 'manage', label: t(($) => $['core-nav-manage']), items: manageNav },
         ...(window.platform.devMemory
-          ? [{ id: 'dev', label: i18n.language.startsWith('zh') ? '开发' : 'Development', items: [{ page: 'devtools', label: 'DevTools' }] }]
+          ? [
+              {
+                id: 'dev',
+                label: i18n.language.startsWith('zh') ? '开发' : 'Development',
+                items: [{ page: 'devtools', label: 'DevTools' }],
+              },
+            ]
           : []),
       ]}
       page={page}
@@ -1761,14 +1772,14 @@ export function App() {
           )}
         </section>
         <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1100px]"
+          className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"
           id="page-settings"
           hidden={page !== 'settings'}
         >
           <GlobalSettingsSurface />
         </section>
         <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1100px]"
+          className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"
           id="page-role"
           hidden={page !== 'role'}
         >
@@ -1899,7 +1910,10 @@ export function App() {
           </div>
         </section>
         {devToolsOpened && window.platform.devMemory && (
-          <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" hidden={page !== 'devtools'}>
+          <section
+            className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
+            hidden={page !== 'devtools'}
+          >
             <React.Suspense fallback={null}>
               <DevTools active={page === 'devtools'} sample={window.platform.devMemory} />
             </React.Suspense>

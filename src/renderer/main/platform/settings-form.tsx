@@ -423,7 +423,7 @@ export function SettingsBody({
         </form>
       )}
       {model.assets && renderAssets?.(model.assets)}
-      {active === 'series' && identityControls}
+      {active === 'persona' && identityControls}
     </div>
   );
 }

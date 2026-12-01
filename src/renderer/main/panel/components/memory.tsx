@@ -11,13 +11,6 @@ export function Memory() {
           <h1>{__companionText(($) => $['companion-memory-summary'])}</h1>
           <p>{__companionText(($) => $['companion-remember-the-things-you-shared-and-the-days-ahead'])}</p>
         </div>
-        <span
-          className={
-            'settings-head-note p-[5px_10px] whitespace-nowrap text-[11px] text-foreground border border-border'
-          }
-        >
-          {__companionText(($) => $['companion-memories-and-events-are-saved-locally'])}
-        </span>
       </header>
       <div className={'settings-workspace'}>
         <ScrollArea

@@ -15,7 +15,7 @@
   function showIdentity(){
     const name=displayName();
     archiveTitle().textContent=api.platformManaged?name:t(($) => $['archive-window-title'],{name});
-    root.querySelector('.ba-kicker').textContent=data.identity.characterId+' / '+data.identity.version;
+    const kicker=root.querySelector('.ba-kicker');if(kicker)kicker.textContent=data.identity.characterId+' / '+data.identity.version;
   }
   const request=(command,id)=>api.archive(command,id,{revision:data?.revision});
   const query=()=>$('ba-search').value.trim().toLocaleLowerCase();

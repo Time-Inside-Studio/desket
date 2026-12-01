@@ -29,13 +29,6 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
             {__companionText(($) => $['companion-arrange-every-detail-of-your-companionship-according-to-your-habits'])}
           </p>
         </div>
-        <span
-          className={
-            'settings-head-note p-[5px_10px] whitespace-nowrap text-[11px] text-foreground border border-border'
-          }
-        >
-          {__companionText(($) => $['companion-stored-locally'])}
-        </span>
       </header>
       <div className={'settings-workspace'}>
         <ScrollArea

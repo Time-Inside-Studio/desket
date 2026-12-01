@@ -1,18 +1,38 @@
-
-
-.settings-body, .settings-role-grouping {
+.settings-body,
+.settings-role-grouping {
   container: settings-form / inline-size;
 }
 
-.settings-field + .settings-field { border-top: 1px solid var(--border); }
-.settings-field[data-layout='stacked'] { grid-template-columns: minmax(0, 1fr); }
+.settings-editor {
+  box-shadow: var(--shadow-control);
+}
 
-.settings-field-copy [data-slot='label'] { display: block; font-size: 13px; line-height: 1.5; }
+.settings-field {
+  padding-block: 10px;
+}
+
+.settings-field + .settings-field {
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.settings-field[data-layout='stacked'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-field-copy [data-slot='label'] {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
 .settings-field-copy p {
   margin-top: 3px;
+  max-width: 54ch;
   color: var(--muted-foreground);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 11.5px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
@@ -25,13 +45,28 @@
   font-size: 13px;
 }
 
+.settings-field-control > select {
+  padding-inline-end: 30px;
+}
+
 .settings-field-control > textarea {
   flex-basis: 100%;
   min-height: 84px;
   resize: vertical;
 }
 
-.settings-override [data-slot='label'] { color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
+.settings-override {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.settings-override [data-slot='label'] {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
 
 .settings-field input[data-settings-switch] {
   appearance: none;
@@ -46,7 +81,9 @@
   border-radius: 999px;
   background: var(--secondary);
   cursor: pointer;
-  transition: background-color var(--motion-control) var(--motion-ease), border-color var(--motion-control) var(--motion-ease);
+  transition:
+    background-color var(--motion-control) var(--motion-ease),
+    border-color var(--motion-control) var(--motion-ease);
 }
 
 .settings-field input[data-settings-switch]::before {
@@ -59,43 +96,132 @@
   transition: translate var(--motion-enter) var(--motion-settle);
 }
 
-.settings-field input[data-settings-switch]:checked { border-color: var(--primary); background: var(--primary); }
-.settings-field input[data-settings-switch]:checked::before { translate: 14px; }
-.settings-field input[data-settings-switch]:disabled { cursor: default; }
+.settings-field input[data-settings-switch]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
 
-.settings-role-grouping > .settings-field { flex: 1 1 320px; }
-.settings-role-grouping select { color: var(--card-foreground); }
-.settings-role-grouping > [data-slot='button'] { margin-inline-start: auto; }
+.settings-field input[data-settings-switch]:checked::before {
+  translate: 14px;
+}
+
+.settings-field input[data-settings-switch]:disabled {
+  cursor: default;
+}
+
+.settings-role-grouping > .settings-field {
+  flex: 1 1 320px;
+}
+
+.settings-role-grouping select {
+  color: var(--card-foreground);
+}
+
+.settings-role-grouping > [data-slot='button'] {
+  margin-inline-start: auto;
+}
 
 @container settings-form (max-width: 390px) {
-  .settings-field { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .settings-field:has(.settings-override, select, textarea, input:not([type='checkbox'])) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (forced-colors: active) {
-  .settings-field input[data-settings-switch] { appearance: auto; width: 16px; height: 16px; }
-  .settings-field input[data-settings-switch]::before { content: none; }
+  .settings-field input[data-settings-switch] {
+    appearance: auto;
+    width: 16px;
+    height: 16px;
+  }
+
+  .settings-field input[data-settings-switch]::before {
+    content: none;
+  }
 }
 
 .settings-body .connection-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 
-.settings-body .connection-list:empty { display: none; }
-.settings-body .settings-section-heading { margin: 0 0 16px; }
-.settings-body :is(form, fieldset) > .settings-section-heading:not(:first-child) { margin-top: 20px; }
-.settings-body .settings-section-heading h3 { margin-bottom: 4px; }
+.settings-body .connection-list:empty {
+  display: none;
+}
 
-.settings-body fieldset { min-inline-size: 0; }
-.settings-body .setting-actions { margin-block: 12px; gap: 8px; }
+.settings-body .settings-section-heading {
+  margin: 0 0 12px;
+}
+
+.settings-body :is(form, fieldset) > .settings-section-heading:not(:first-child) {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-body .settings-section-heading h3 {
+  margin-bottom: 3px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.settings-body .settings-section-heading p {
+  max-width: 68ch;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+.settings-body fieldset {
+  min-inline-size: 0;
+  border-radius: calc(var(--radius) - 1px);
+  background: var(--surface-subtle);
+}
+
+.settings-body .setting-actions {
+  margin-block: 10px 14px;
+  gap: 8px;
+}
 
 .settings-body .settings-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding-top: 14px;
-  margin-top: 18px;
+  margin-top: 20px;
+  margin-inline: calc(var(--panel-padding) * -1);
+  margin-bottom: calc(var(--panel-padding) * -1);
+  padding: 12px var(--panel-padding);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* ==========================================================================
+   EXPERIMENTAL: Wide-viewport multi-column layout (easy to revert)
+   ========================================================================== */
+@container settings-form (min-width: 920px) {
+  .settings-field-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    align-items: start;
+  }
+
+  .settings-field-group > .settings-field[data-layout='stacked'] {
+    grid-column: 1 / -1;
+  }
+
+  .settings-field-group > .settings-field + .settings-field {
+    border-top: 0;
+  }
+
+  .settings-field-group > .settings-field {
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
 }

@@ -366,6 +366,8 @@ export const platformSettingsTabs: Record<string, AppSelector> = {
 
 export const roleSettingsTabs: Record<string, AppSelector> = {
   desktop: ($) => $['core-settings-tabs-role-desktop'],
+  persona: ($) => $['core-settings-tabs-role-persona'],
+  worldbook: ($) => $['core-settings-tabs-role-worldbook'],
   behavior: ($) => $['core-settings-tabs-role-behavior'],
   character: ($) => $['core-settings-tabs-role-character'],
   series: ($) => $['core-settings-tabs-role-series'],

@@ -1,9 +1,13 @@
-import { useCompanionText } from '../shared/companion-text';
 import { Fragment } from 'react';
+import { Copy } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useCompanionText } from '../shared/companion-text';
 import { createWindowView } from '../shared/window-view';
 import { ScrollArea } from '../shared/ui/scroll-area';
+import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
-import { useTranslation } from 'react-i18next';
+
+export type JournalViewMode = 'chat' | 'table';
 
 type JournalRow = {
   id: string;
@@ -23,7 +27,7 @@ const kinds = {
   event: ($) => $['companion-relationship-events'],
 };
 
-export function PanelJournal() {
+export function PanelJournal({ view = 'chat' }: { view?: JournalViewMode }) {
   const __companionText = useCompanionText();
   const { i18n } = useTranslation();
   const journal = journalView.useSnapshot();
@@ -33,7 +37,28 @@ export function PanelJournal() {
       row.time === null
         ? __companionText(($) => $['companion-older-entry-time-not-recorded'])
         : new Date(row.time).toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric' }),
+    shortTime:
+      row.time === null
+        ? __companionText(($) => $['companion-older-records'])
+        : new Date(row.time).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
+    fullTime:
+      row.time === null
+        ? '—'
+        : new Date(row.time).toLocaleString(i18n.language, {
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+    speaker:
+      row.role === 'user'
+        ? __companionText(($) => $['companion-you'])
+        : row.role === 'event'
+          ? __companionText(($) => $['companion-shared-memories'])
+          : journal.name,
+    kindLabel: `${row.context?.channel === 'qq' ? 'QQ · ' : ''}${__companionText(kinds[row.kind])}`,
   }));
+
   return (
     <ScrollArea
       className="min-h-[100px] flex-1"
@@ -42,48 +67,10 @@ export function PanelJournal() {
         role: 'log',
         'aria-label': __companionText(($) => $['companion-complete-local-journal']),
         'aria-live': 'off',
-        className: 'overscroll-contain p-[3px_13px_16px_2px] [scrollbar-gutter:stable]',
+        className: 'overscroll-contain py-3 pr-3 pl-0.5 [scrollbar-gutter:stable]',
       }}
     >
-      {entries?.map(({ row, day }, index) => (
-        <Fragment key={row.id}>
-          {entries[index - 1]?.day !== day && (
-            <h2 className="journal-day sticky top-0 z-[1] bg-card p-[13px_0_8px] m-0 text-[11px] text-foreground tracking-[.5px]">
-              {day}
-            </h2>
-          )}
-          <article
-            className={`journal-entry border-l-[2px] border-border p-[10px_16px_12px] m-[4px_0_12px] bg-card rounded-[0_3px_3px_0] ${row.role}`}
-            data-id={row.id}
-          >
-            <div className="entry-meta flex items-center gap-[10px] text-[10px] text-muted-foreground">
-              <strong>
-                {row.role === 'user'
-                  ? __companionText(($) => $['companion-you'])
-                  : row.role === 'event'
-                    ? __companionText(($) => $['companion-shared-memories'])
-                    : journal.name}
-              </strong>
-              <time>
-                {row.time === null
-                  ? __companionText(($) => $['companion-older-records'])
-                  : new Date(row.time).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })}
-              </time>
-              <span className="entry-kind text-foreground">{`${row.context?.channel === 'qq' ? 'QQ · ' : ''}${__companionText(kinds[row.kind])}`}</span>
-              <Button
-                variant="ghost"
-                type="button"
-                className="copy-entry min-h-[23px] ml-auto opacity-[.5] [font-size:10px] px-[5px] py-0 border-0 bg-transparent text-foreground"
-                onClick={() => journal.copy(row.text)}
-              >
-                {__companionText(($) => $['companion-copy-full-text'])}
-              </Button>
-            </div>
-            <p>{row.text}</p>
-          </article>
-        </Fragment>
-      ))}
-      {!entries?.length && (
+      {!entries?.length ? (
         <p className="journal-empty p-[60px_20px] text-center leading-[1.8] text-[13px] text-muted-foreground">
           {journal
             ? __companionText(($) => $['companion-this-page-is-empty-visit-the-desktop-to-chat-with'], {
@@ -91,6 +78,121 @@ export function PanelJournal() {
               })
             : __companionText(($) => $['companion-opening-notes'])}
         </p>
+      ) : view === 'table' ? (
+        <div className="journal-table-wrap overflow-x-auto rounded-(--radius) border border-border bg-card shadow-(--shadow-control)">
+          <table className="journal-table w-full border-collapse text-left text-[12.5px]">
+            <thead>
+              <tr className="border-b border-border bg-(--surface-subtle) text-[11px] font-medium text-muted-foreground">
+                <th className="w-[104px] px-3 py-2 font-medium">时间</th>
+                <th className="w-[88px] px-3 py-2 font-medium">角色</th>
+                <th className="w-[92px] px-3 py-2 font-medium">类型</th>
+                <th className="px-3 py-2 font-medium">内容</th>
+                <th className="w-[44px] px-2 py-2 text-right font-medium" aria-label="操作" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/70">
+              {entries.map(({ row, fullTime, speaker, kindLabel }) => (
+                <tr
+                  key={row.id}
+                  data-id={row.id}
+                  className={`journal-entry journal-table-row ${row.role} transition-colors hover:bg-secondary/50`}
+                >
+                  <td className="px-3 py-2 align-top text-[11.5px] whitespace-nowrap text-muted-foreground tabular-nums">
+                    {fullTime}
+                  </td>
+                  <td className="px-3 py-2 align-top text-[12px] font-medium whitespace-nowrap text-foreground">
+                    {speaker}
+                  </td>
+                  <td className="px-3 py-2 align-top whitespace-nowrap">
+                    <Badge
+                      variant={row.role === 'user' ? 'secondary' : 'outline'}
+                      className="text-[10.5px] font-normal"
+                    >
+                      {kindLabel}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-2 align-top leading-[1.6] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] select-text">
+                    {row.text}
+                  </td>
+                  <td className="px-2 py-1.5 align-top text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      type="button"
+                      className="copy-entry text-muted-foreground hover:text-foreground"
+                      title={__companionText(($) => $['companion-copy-full-text'])}
+                      aria-label={__companionText(($) => $['companion-copy-full-text'])}
+                      onClick={() => journal.copy(row.text)}
+                    >
+                      <Copy className="size-3" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="journal-chat-stream flex flex-col gap-2">
+          {entries.map(({ row, day, shortTime, kindLabel }, index) => (
+            <Fragment key={row.id}>
+              {entries[index - 1]?.day !== day && (
+                <div className="journal-day-divider sticky top-0 z-[1] my-1 flex items-center justify-center py-1">
+                  <span className="rounded-full border border-border bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur-sm">
+                    {day}
+                  </span>
+                </div>
+              )}
+              {row.role === 'event' ? (
+                <article
+                  className="journal-entry event mx-auto my-0.5 flex max-w-[85%] items-center gap-2 rounded-full border border-border/80 bg-(--surface-subtle) px-3.5 py-1 text-[12px] text-muted-foreground"
+                  data-id={row.id}
+                >
+                  <span className="select-text">{row.text}</span>
+                  <time className="shrink-0 text-[10.5px] tabular-nums opacity-75">{shortTime}</time>
+                </article>
+              ) : (
+                <div className={`journal-chat-row flex items-end gap-1.5 ${row.role}`}>
+                  {row.role === 'user' && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      type="button"
+                      className="copy-entry shrink-0 text-muted-foreground hover:text-foreground"
+                      title={__companionText(($) => $['companion-copy-full-text'])}
+                      aria-label={__companionText(($) => $['companion-copy-full-text'])}
+                      onClick={() => journal.copy(row.text)}
+                    >
+                      <Copy className="size-3" />
+                    </Button>
+                  )}
+                  <article className={`journal-entry journal-chat-bubble ${row.role}`} data-id={row.id}>
+                    <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-[1.68] text-foreground [overflow-wrap:anywhere] select-text">
+                      {row.text}
+                    </p>
+                    <div className="journal-bubble-meta mt-1 flex items-center justify-end gap-1.5 text-[10.5px] text-muted-foreground">
+                      {row.kind !== 'chat' || row.context?.channel === 'qq' ? <span>{kindLabel}</span> : null}
+                      <time className="tabular-nums">{shortTime}</time>
+                    </div>
+                  </article>
+                  {row.role !== 'user' && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      type="button"
+                      className="copy-entry shrink-0 text-muted-foreground hover:text-foreground"
+                      title={__companionText(($) => $['companion-copy-full-text'])}
+                      aria-label={__companionText(($) => $['companion-copy-full-text'])}
+                      onClick={() => journal.copy(row.text)}
+                    >
+                      <Copy className="size-3" />
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Fragment>
+          ))}
+        </div>
       )}
     </ScrollArea>
   );

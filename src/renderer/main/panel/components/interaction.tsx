@@ -1,5 +1,4 @@
 import { useCompanionText } from '../../../shared/companion-text';
-import { usePanelText } from '../../../shared/panel-text';
 import { AppearanceOverview } from '../../../shared/appearance-view';
 import { WindowOptions } from '../../../shared/window-options';
 import { InteractionParts } from '../../interaction-parts';
@@ -8,20 +7,13 @@ import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
 
-export function Interaction({ generic, name }: { generic: boolean; name: string }) {
+export function Interaction() {
   const __companionText = useCompanionText();
-  const text = usePanelText();
   return (
     <section id={'interaction'} className="page platform-enter m-auto" hidden>
-      <header>
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1>{__companionText(($) => $['companion-solo-scene-interaction'])}</h1>
-        <p>
-          {generic
-            ? text(($) => $['panel-choose-an-appearance-and-interact-with'], { name })
-            : __companionText(($) => $['companion-choose-a-body-part-to-interact-with-the-current-character'])}
-          <span id={'panel-mode'} />
-        </p>
-        <Button variant="ghost" data-tab={'library'}>
+        <Button variant="outline" size="sm" data-tab={'library'}>
           {__companionText(($) => $['companion-configure-touch-interactions-and-dialogue'])}
         </Button>
       </header>

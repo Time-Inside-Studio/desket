@@ -45,7 +45,7 @@ function Panel() {
     document.documentElement.dataset.platformAppearance = appearance;
   }, [appearance]);
   return (
-    <ThemeScope theme={theme} className="app-shell current-role bg-background text-foreground">
+    <ThemeScope theme={theme} data-navigation="side" className="app-shell current-role bg-background text-foreground">
       <PanelNavigation
         platformManaged={platformManaged}
         hasArchive={!!pack?.features?.archive}
@@ -63,7 +63,7 @@ function Panel() {
         <main>
           <Overview generic={generic} />
           <Journal />
-          <Interaction generic={generic} name={name} />
+          <Interaction />
           <DialogueLibrary generic={generic} name={name} />
           <Settings generic={generic} name={name} hasVoice={!!pack?.presentation.voice} />
           <Memory />
