@@ -10,7 +10,7 @@ type Listener = () => void;
 const command =
   (channel: string): Command =>
   (name, input) =>
-    ipcRenderer.invoke(channel, name, input);
+    input === undefined ? ipcRenderer.invoke(channel, name) : ipcRenderer.invoke(channel, name, input);
 
 function subscribe(channel: string, callback: Listener): Listener {
   const handler = () => callback();
@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('platform', {
   archive: command('platform:archive'),
   graph: command('platform:graph'),
   chat: command('platform:chat'),
+  ...(process.argv.includes('--desket-devtools')
+    ? { devMemory: (detail = false) => ipcRenderer.invoke('platform:dev-memory', detail) }
+    : {}),
   setAppearance: (appearance: 'light' | 'dark') => ipcRenderer.invoke('platform:appearance', appearance),
   onChatChange: (callback: Listener) => subscribe('platform:chat-changed', callback),
   onNavigate: (callback: (target: unknown) => void) => {

@@ -11,10 +11,15 @@
     constructor({id,pose,bounds,shape,area,side,mode='horizontal',anchor,anchorPoints,now=Date.now()}){
       this.id=id;this.pose=pose;this.size={width:bounds.width,height:bounds.height};this.source={...shape};this.area={...area};this.side=side;this.mode=mode;this.progress=0;this.started=now;this.autonomous=true;this.grabbed=null;
       this.hh=shape.height*(pose.endsWith('sitting')?.32:.23);if(id.endsWith('tojiro'))this.hh=shape.height*(pose.endsWith('sitting')?.28:.20);
+      // Keep a readable head silhouette exposed at the bottom edge. Author
+      // anchors can be too shallow for asymmetric artwork, which previously
+      // left only ears or hair above the screen boundary.
+      const minimumVisible=side==='bottom'?shape.height*(pose.endsWith('sitting')?.34:.28):shape.height*.18;
+      this.hh=Math.max(this.hh,minimumVisible);
       const authored=anchorPoints?.[side==='left'?'edgeLeft':side==='right'?'edgeRight':'edgeBottom'];this.px=authored?.x??shape.x+shape.width/2;this.py=authored?.y??shape.y+this.hh/2;if(authored)this.hh=Math.max(8,Math.min(shape.height,2*(this.py-shape.y)));this.from={tx:bounds.x+this.px,ty:bounds.y+this.py};this.anchor=clamp(anchor??this.from.ty,area.y+shape.width/2,area.y+area.height-shape.width/2);this.current={...this.from,angle:0};this.sample={};this.tick(now);
     }
     theta(){return (this.mode==='upward'?15:90)*Math.PI/180;}
-    target(){const a=this.area,theta=this.theta();return {tx:this.side==='bottom'?this.from.tx:this.side==='left'?a.x+this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))-1:a.x+a.width-this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))+1,ty:this.side==='bottom'?a.y+a.height-this.hh/2+1:this.anchor,angle:this.side==='bottom'?0:(this.side==='left'?theta:-theta)};}
+    target(){const a=this.area,theta=this.theta();return {tx:this.side==='bottom'?this.from.tx:this.side==='left'?a.x+this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))-1:a.x+a.width-this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))+1,ty:this.side==='bottom'?a.y+a.height-this.hh/2:this.anchor,angle:this.side==='bottom'?0:(this.side==='left'?theta:-theta)};}
     tick(now){
       if(this.autonomous){const candidate=this.id.split('.').at(-1),id=['bunji','tojiro','kumade'].includes(candidate)?candidate:'bunji',s=Motion.sample(id,this.side,now-this.started);this.sample=s;this.progress=s.progress;const end=this.target();this.current={tx:mix(this.from.tx,end.tx,s.progress),ty:mix(this.from.ty,end.ty,s.progress)-(s.inward||0),angle:end.angle*s.progress};if(s.done)this.autonomous=false;}
       if(this.transition){const t=clamp((now-this.transition.at)/240,0,1),e=t*t*(3-2*t),end=this.target();this.current.angle=mix(this.transition.angle,end.angle*this.progress,e);if(!this.grabbed&&this.progress===1)this.current.tx=mix(this.transition.tx,end.tx,e);if(t===1)this.transition=null;}

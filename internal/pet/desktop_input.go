@@ -1,0 +1,311 @@
+package pet
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+func (p *Window) nearbyPets() []*Window {
+	if p.peers == nil {
+		return nil
+	}
+	return p.peers()
+}
+
+func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Window, []body) {
+	var windows []*Window
+	var bodies []body
+	screen := hitCanvas{X: float64(area.X), Y: float64(area.Y), Width: float64(area.Width), Height: float64(area.Height)}
+	for _, other := range p.nearbyPets() {
+		if other.hidden || !other.native.IsVisible() || other.native.IsMinimized() || other.lastHit.Pose == "" {
+			continue
+		}
+		b := other.native.Bounds()
+		row := body{bounds: b, area: displayForBounds(displays, b, other.input.DisplayID).WorkArea, shape: other.lastHit.silhouette(),
+			movable: !other.input.LockPosition && !other.input.WorldHeld && !other.input.InteractionLocked && other.gesture == nil && other.localPeek == nil && other.resize == nil}
+		if other.localPeek != nil {
+			row.bounds, row.shape = mygo.Rectangle{}, other.localPeek.visible()
+		}
+		if overlaps(row.box(), screen) {
+			windows, bodies = append(windows, other), append(bodies, row)
+		}
+	}
+	return windows, bodies
+}
+
+func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
+	if p.localPeek != nil {
+		if p.localPeek.started.IsZero() && p.localPeek.drag(point) {
+			p.restoreLocalPeek()
+			d.initial, d.start, d.grip = p.native.Bounds(), point, Point{}
+		} else {
+			p.applyLocalPeek()
+		}
+		return
+	}
+	current := p.native.Bounds()
+	next := d.target(point, current)
+	displays := mygo.Screen.Displays()
+	area := displayForBounds(displays, next, p.input.DisplayID).WorkArea
+	if area.Width <= 0 || area.Height <= 0 {
+		return
+	}
+	shape := p.lastHit.silhouette()
+	measured := next
+	if p.input.ActivityArea == "bottom" {
+		next.Y = rounded(float64(area.Y+area.Height) - shape.Y - shape.Height)
+		measured.Y = next.Y + point.ScreenY - d.start.ScreenY
+	}
+	bounded := clampBody(measured, area, shape)
+	next = clampBody(next, area, shape)
+	peers, others := p.peerBodies(area, displays)
+	crossed := displayForBounds(displays, current, p.input.DisplayID).WorkArea != area
+	origin := current
+	if crossed {
+		var found bool
+		origin, found = settleBody(next, area, shape, others)
+		if !found {
+			return
+		}
+	}
+	bodies := append([]body{{bounds: origin, area: area, shape: shape}}, others...)
+	moveBodies(bodies, next)
+	for i, peer := range peers {
+		if bodies[i+1].bounds != others[i].bounds {
+			b := bodies[i+1].bounds
+			peer.native.SetPosition(b.X, b.Y)
+		}
+	}
+	next = bodies[0].bounds
+	if next != current {
+		p.native.SetPosition(next.X, next.Y)
+	}
+	// A pet blocking the drag takes pressure before the work-area edge.
+	target := clampBody(measured, area, shape)
+	if next.X != target.X {
+		measured.X, bounded.X = next.X, next.X
+	}
+	if p.input.ActivityArea != "bottom" && next.Y != target.Y {
+		measured.Y, bounded.Y = next.Y, next.Y
+	}
+	pose, motion := d.edge.step(point, measured, bounded, p.input)
+	if pose != "" {
+		d.initial, d.start, d.grip = next, point, Point{}
+		point.Pose = pose
+		p.onPointer("pose", point)
+	}
+	if motion != p.edgeMotion {
+		p.edgeMotion = motion
+		p.refreshInputRegion()
+		p.native.Invalidate()
+	}
+	if pose == "" && p.input.AllowPeek && !p.input.Sleeping {
+		sides := []struct {
+			side            string
+			pressure, depth float64
+		}{
+			{"left", float64(bounded.X - measured.X), shape.Width},
+			{"right", float64(measured.X - bounded.X), shape.Width},
+			{"bottom", float64(measured.Y - bounded.Y), shape.Height},
+		}
+		for _, candidate := range sides {
+			if candidate.pressure < clamp(candidate.depth*.45, 32, 80) ||
+				candidate.side == "bottom" && !strings.HasSuffix(d.edge.pose, "sitting") ||
+				!externalEdge(candidate.side, area, displays, p.input.DisplayID != "auto" && p.input.DisplayID != "") {
+				continue
+			}
+			peek := newEdgePeek(candidate.side, p.input.PeekMode, p.input.CharacterID, d.edge.pose, next, area, shape, p.lastAnchors.Points, float64(point.ScreenY), time.Now())
+			for step := 0; step <= 20; step++ {
+				sample := *peek
+				sample.advance(peek.started.Add(peek.duration * time.Duration(step) / 20))
+				if peekBlocked(sample.visible(), others) {
+					return
+				}
+			}
+			p.localPeek, p.edgeMotion = peek, SpriteMotion{}
+			p.applyLocalPeek()
+			p.schedulePeek()
+			break
+		}
+	}
+}
+
+func peekBlocked(visible hitCanvas, peers []body) bool {
+	for _, peer := range peers {
+		if overlaps(visible, peer.box()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Window) spriteMotion() SpriteMotion {
+	motion := p.frame.Motion
+	if p.gesture != nil && p.gesture.direct {
+		motion.SquashX, motion.SquashY = p.edgeMotion.SquashX, p.edgeMotion.SquashY
+		motion.Right, motion.Bottom = p.edgeMotion.Right, p.edgeMotion.Bottom
+	}
+	return motion
+}
+
+func (p *Window) effectivePeek() *Peek {
+	if p.localPeek == nil {
+		return p.frame.Peek
+	}
+	t := p.localPeek.transform()
+	b, a := p.localPeek.bounds(), p.localPeek.area
+	t.TX, t.TY = t.TX-float64(b.X), t.TY-float64(b.Y)
+	t.Clip = hitCanvas{X: float64(a.X - b.X), Y: float64(a.Y - b.Y), Width: float64(a.Width), Height: float64(a.Height)}
+	return &t
+}
+
+func (p *Window) applyLocalPeek() {
+	peek := p.localPeek
+	b := peek.bounds()
+	if p.native.Bounds() != b {
+		p.native.SetBounds(b)
+	}
+	p.refreshInputRegion()
+	p.native.Invalidate()
+	if !peek.reported {
+		peek.reported = true
+		restore := peek.restored()
+		p.onPointer("peek", Pointer{Bounds: &b, Restore: &restore})
+	}
+}
+
+func (p *Window) RestorePeek() {
+	mygo.RunOnMain(p.restoreLocalPeek)
+}
+
+func (p *Window) restoreLocalPeek() {
+	if p.localPeek == nil {
+		return
+	}
+	b := p.localPeek.restored()
+	p.stopPeekTimer()
+	p.native.SetBounds(b)
+	p.localPeek = nil
+	p.refreshInputRegion()
+	p.native.Invalidate()
+	p.onPointer("unpeek", Pointer{Bounds: &b})
+}
+
+func (p *Window) stopPeekTimer() {
+	if p.peekTimer != nil {
+		p.peekTimer.Stop()
+		p.peekTimer = nil
+	}
+}
+
+func (p *Window) schedulePeek() {
+	peek := p.localPeek
+	if peek == nil || peek.started.IsZero() {
+		return
+	}
+	p.peekTimer = time.AfterFunc(16*time.Millisecond, func() {
+		mygo.RunOnMain(func() {
+			if p.localPeek != peek || p.native.IsDestroyed() {
+				return
+			}
+			peek.advance(time.Now())
+			_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
+			if peekBlocked(peek.visible(), others) {
+				p.restoreLocalPeek()
+				return
+			}
+			p.applyLocalPeek()
+			p.schedulePeek()
+		})
+	})
+}
+
+type wheelResize struct {
+	from, to mygo.Rectangle
+	height   int
+	start    time.Time
+	timer    *time.Timer
+}
+
+func (p *Window) scroll(delta int) {
+	now := time.Now()
+	if p.gesture != nil || p.input.LockSize || p.input.Ignore || p.input.InteractionLocked ||
+		p.input.Height <= 0 || now.Sub(p.lastWheel) < 65*time.Millisecond {
+		return
+	}
+	p.lastWheel = now
+	height := p.input.Height
+	if p.resize != nil {
+		height = p.resize.height
+	}
+	nextHeight := max(220, min(600, height+delta))
+	if nextHeight == height {
+		return
+	}
+	p.restoreLocalPeek()
+	b := p.native.Bounds()
+	displays := mygo.Screen.Displays()
+	area := displayForBounds(displays, b, p.input.DisplayID).WorkArea
+	if area.Width <= 0 || area.Height <= 0 || b.Width <= 0 || b.Height <= 0 {
+		return
+	}
+	width, outerHeight := sizeForHeight(nextHeight, area)
+	var feet *Point
+	if point, ok := p.lastAnchors.Points["feet"]; ok {
+		feet = &point
+	}
+	next, shape := anchoredResize(b, area, width, outerHeight, p.lastHit.silhouette(), feet, p.input.ActivityArea == "bottom")
+	_, others := p.peerBodies(area, displays)
+	next, ok := settleBody(next, area, shape, others)
+	if !ok {
+		return
+	}
+	p.cancelResize()
+	job := &wheelResize{from: b, to: next, height: nextHeight, start: now}
+	p.resize = job
+	p.stepResize(job)
+}
+
+func (p *Window) stepResize(job *wheelResize) {
+	t := clamp(float64(time.Since(job.start))/float64(180*time.Millisecond), 0, 1)
+	if t == 1 {
+		p.finishResize()
+		return
+	}
+	ease := 1 - math.Pow(1-t, 3)
+	lerp := func(a, b int) int { return rounded(float64(a) + float64(b-a)*ease) }
+	p.native.SetBounds(mygo.Rectangle{
+		X: lerp(job.from.X, job.to.X), Y: lerp(job.from.Y, job.to.Y),
+		Width: lerp(job.from.Width, job.to.Width), Height: lerp(job.from.Height, job.to.Height),
+	})
+	job.timer = time.AfterFunc(16*time.Millisecond, func() {
+		mygo.RunOnMain(func() {
+			if p.resize == job && !p.native.IsDestroyed() {
+				p.stepResize(job)
+			}
+		})
+	})
+}
+
+func (p *Window) cancelResize() {
+	if p.resize != nil {
+		if p.resize.timer != nil {
+			p.resize.timer.Stop()
+		}
+		p.resize = nil
+	}
+}
+
+func (p *Window) finishResize() {
+	job := p.resize
+	if job == nil {
+		return
+	}
+	p.native.SetBounds(job.to)
+	p.cancelResize()
+	p.input.Height = job.height
+	p.onScroll(job.height, p.native.Bounds())
+}

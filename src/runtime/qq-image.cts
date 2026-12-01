@@ -1,6 +1,7 @@
 const {nativeImage}=require('electron');
 async function normalize(bytes,info,{signal}: { signal?: AbortSignal } = {}){
   let image;
+  if(info.mime!=='image/gif'&&nativeImage.normalizeForModel)return nativeImage.normalizeForModel(bytes);
   if(info.mime==='image/gif'){
     const sheet=await require('./gif-frames.cjs').decodeGif(bytes,{signal});
     const gap=8,width=sheet.width*sheet.frames.length+gap*(sheet.frames.length-1),height=sheet.height;
@@ -9,6 +10,10 @@ async function normalize(bytes,info,{signal}: { signal?: AbortSignal } = {}){
       const s=(y*sheet.width+x)*4,p=(y*width+index*(sheet.width+gap)+x)*4,a=frame.rgba[s+3]/255;
       bitmap[p]=Math.round(frame.rgba[s+2]*a+255*(1-a));bitmap[p+1]=Math.round(frame.rgba[s+1]*a+255*(1-a));bitmap[p+2]=Math.round(frame.rgba[s]*a+255*(1-a));
     }});
+    if(nativeImage.normalizeForModel){
+      for(let i=0;i<bitmap.length;i+=4){const blue=bitmap[i];bitmap[i]=bitmap[i+2];bitmap[i+2]=blue;}
+      return nativeImage.normalizeForModel(bitmap,width,height);
+    }
     image=nativeImage.createFromBitmap(bitmap,{width,height});
   }else image=nativeImage.createFromBuffer(bytes);
   if(image.isEmpty())throw Error('图片解码失败');

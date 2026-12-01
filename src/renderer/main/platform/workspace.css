@@ -1,6 +1,8 @@
 .app-shell {
-  --caption-height: 46px;
-  --caption-controls: max(0px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%)));
+  box-sizing: border-box;
+  --caption-height: var(--mygo-titlebar-height, 46px);
+  --caption-inset-left: var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px));
+  --caption-controls: var(--mygo-titlebar-inset-right, max(0px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%))));
   --caption-actions-width: 72px;
   --sidebar-default-width: 212px;
   --sidebar-size: clamp(168px, var(--sidebar-drag-width, var(--sidebar-preferred-width, var(--sidebar-default-width))), min(320px, 36vw));
@@ -11,6 +13,7 @@
 
 .platform-sidebar-toggle,
 .platform-caption-actions {
+  --app-region: no-drag;
   -webkit-app-region: no-drag;
   color: var(--secondary-foreground);
 }
@@ -32,7 +35,11 @@
 
 .platform-caption-actions > button:active { scale: none; }
 
-.platform-language-options { -webkit-app-region: no-drag; }
+.platform-window-bar { --app-region: drag; }
+.platform-language-options {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
 
 .nav-highlight {
   box-shadow: var(--nav-selection-shadow);
@@ -103,7 +110,7 @@
 [data-navigation='side'] .nav-item[aria-current='page'] > svg { color: var(--foreground); }
 
 .app-shell[data-navigation='top'] {
-  grid-template-columns: 122px minmax(0, 1fr) calc(var(--caption-controls) + var(--caption-actions-width) + 16px);
+  grid-template-columns: calc(max(14px, var(--caption-inset-left)) + 108px) minmax(0, 1fr) calc(var(--caption-controls) + var(--caption-actions-width) + 16px);
 }
 
 [data-navigation='top'] .platform-navigation {

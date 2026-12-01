@@ -20,7 +20,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   if(smoke&&!app.isReady?.())app.disableHardwareAcceleration();
   controller=createMultiRoleController({library:characterLibrary,launch,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
-  const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;
+  const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;  const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');  if(devTools){    const sampleMemory=require('./platform/memory-diagnostics.cjs').createMemoryDiagnostics({app,BrowserWindow,runtimeServices,packageService,characterLibrary});    ipcMain.handle('platform:dev-memory',(event,detail)=>{      if(!trusted(event))throw Error('DevTools is available from the platform window.');      return sampleMemory(detail===true);    });    app.once('will-quit',()=>ipcMain.removeHandler('platform:dev-memory'));  }
   const Language=require('./platform/language.cjs');let languageStore;
   const language=()=>languageStore||=Language.createLanguageStore(settings.root);
   const currentLanguage=()=>previewLanguage?.get()||language().get();
@@ -31,7 +31,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     const colors=windowColors[appearance];
     window.setBackgroundColor(colors.color);
-    if(process.platform==='win32')window.setTitleBarOverlay({...colors,height:46});
+    if (process.platform === 'win32') {      if (window.setWindowButtonsTheme) window.setWindowButtonsTheme(appearance);      else window.setTitleBarOverlay({ ...colors, height: 46 });    }
   });
   const activity=require('./platform/activity-gate.cjs').createActivityGate();
   const formCommands=new Set(['confirm','unsaved','defaults','connection-save','api-save','extensions-save','role-save','worldbook-save','collection-book-save']);
@@ -170,7 +170,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   let readArchive;
   bind('platform:archive',async(event,command,input={},ticket)=>{await plugins?.ready;ticket.check();readArchive??=require('./character-archive.cjs').createLibraryArchive({library:characterLibrary,content,shell});return readArchive(command,input);});
   bind('platform:settings',async(event,command,input={},ticket)=>{
-    if(!trusted(event)||!settings)return {error:'请从平台管理窗口操作。'};
+    if(!trusted(event)||!settings)return {error:'请从平台管理窗口操作。'};    input??={};
     if(command==='confirm'){if(typeof input.message!=='string'||input.message.length>1000)return {approved:false};const result=await dialog.showMessageBox(window,{type:'question',message:input.message,buttons:[native(($) => $['native-confirm-continue']),native(($) => $['native-confirm-cancel'])],defaultId:1,cancelId:1});return {approved:result.response===0};}
     if(command==='unsaved'){const result=await dialog.showMessageBox(window,{type:'question',message:native(($) => $['native-unsaved-settings-title']),detail:native(($) => $['native-unsaved-settings-detail']),buttons:[native(($) => $['native-unsaved-settings-save']),native(($) => $['native-unsaved-settings-discard']),native(($) => $['native-confirm-cancel'])],defaultId:0,cancelId:2});return {choice:result.response};}
     await plugins?.ready;
@@ -380,8 +380,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }
     window=new BrowserWindow({title:Product.DISPLAY_NAME,width:1160,height:820,minWidth:760,minHeight:580,show:false,backgroundColor:windowColors.light.color,autoHideMenuBar:true,
       ...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors.light,height:46}}:{}),
-      webPreferences:{preload:path.join(ROOT,'dist/electron/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke}});
-    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      webPreferences:{preload:path.join(ROOT,'dist/electron/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke,        ...(devTools?{additionalArguments:['--desket-devtools']}:{}),}});
+    if (process.platform === 'win32') window.setWindowButtonsTheme?.('light');    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     const platformPage=rendererPage('platform.html');
     const developmentPageUrl=!app.isPackaged&&process.argv.includes('--frontend-dev')?pathToFileURL(platformPage).href:null;
     window.webContents.on('will-navigate',event=>{

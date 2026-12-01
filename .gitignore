@@ -17,6 +17,11 @@
 !/test/
 !/assets/
 !/docs/
+!/cmd/
+!/internal/
+!/sidecar/
+!/go.mod
+!/go.sum
 
 # The local install can still use these resources; they do not travel with a clone.
 /assets/*

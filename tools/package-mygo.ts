@@ -1,0 +1,107 @@
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { verifyRuntime } from './verify-mygo-runtime';
+
+const require = createRequire(import.meta.url);
+const root = resolve(import.meta.dirname, '..');
+const { version } = require('../package.json');
+const suffix = process.platform === 'win32' ? '.exe' : '';
+const defaultOutput = join(root, 'dist', 'mygo-release', `Desket-${version}-${process.platform}-${process.arch}`);
+const target = resolve(process.argv[2] || defaultOutput);
+const mac = process.platform === 'darwin';
+
+async function run(args: string[], cwd: string, env = process.env) {
+  const child = spawn(args[0], args.slice(1), { cwd, env, stdio: ['ignore', 'inherit', 'inherit'] });
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.once('exit', resolve);
+    child.once('error', reject);
+  });
+  if (status !== 0) throw Error(`${args[1]} failed with status ${status}`);
+}
+
+function copyPublic(privacy: any, sourceRoot: string, stage: string, relative: string) {
+  if (!privacy.included(relative, { engineOnly: true, currentRuntime: true, roleFree: true })) return;
+  const source = join(sourceRoot, relative);
+  const dest = join(stage, relative);
+  const stat = lstatSync(source, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (stat.isDirectory()) {
+    for (const entry of readdirSync(source)) copyPublic(privacy, sourceRoot, stage, relative + '/' + entry);
+  } else if (stat.isFile()) {
+    const bytes = privacy.sanitize(relative, readFileSync(source), root);
+    privacy.assertClean(relative, bytes);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, bytes);
+  } else {
+    throw Error(`Unexpected package entry: ${relative}`);
+  }
+}
+
+if (existsSync(target)) throw Error(`Delivery already exists: ${target}. Supply a new destination.`);
+mkdirSync(dirname(target), { recursive: true });
+const temp = mkdtempSync(join(dirname(target), '.desket-stage-'));
+try {
+  const binaries = join(temp, 'build');
+  const dependencies = join(temp, 'dependencies');
+  const delivery = join(temp, 'delivery');
+  const stage = mac ? join(delivery, 'Desket.app', 'Contents', 'MacOS') : delivery;
+  await run([process.execPath, 'tools/build-mygo.ts'], root, { ...process.env, DESKET_BUILD_DIR: binaries });
+  process.env.DESKET_PACKAGE_RUNTIME_DIR = join(binaries, 'dist/runtime');
+  const privacy = require('./package-privacy.cts');
+  mkdirSync(stage, { recursive: true });
+  for (const name of ['assets', 'docs', 'src', 'tools', 'package.json', 'README.md']) {
+    copyPublic(privacy, root, stage, name);
+  }
+  for (const name of ['dist/runtime', 'dist/electron', 'dist/renderer']) {
+    copyPublic(privacy, binaries, stage, name);
+  }
+  const rendererPages = 'src/electron/renderer-pages.json';
+  mkdirSync(join(stage, 'src/electron'), { recursive: true });
+  cpSync(join(root, rendererPages), join(stage, rendererPages));
+  mkdirSync(dependencies);
+  cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
+  cpSync(join(root, 'bun.lock'), join(dependencies, 'bun.lock'));
+  await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
+  cpSync(join(dependencies, 'node_modules'), join(stage, 'node_modules'), { recursive: true });
+  // Scan production dependencies with the same file policy as the source distribution.
+  privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
+  const shim = join(stage, 'dist/node_modules/electron');
+  mkdirSync(shim, { recursive: true });
+  cpSync(join(binaries, 'dist/node_modules/electron'), shim, { recursive: true });
+  for (const name of ['desket-go', 'desket-runtime']) {
+    cpSync(join(binaries, name + suffix), join(stage, name + suffix));
+  }
+  writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version }) + '\n', 'utf8');
+  if (mac) {
+    writeFileSync(join(dirname(stage), 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.desket.desktop</string>
+<key>CFBundleName</key><string>Desket</string>
+<key>CFBundleExecutable</key><string>desket-go</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+`, 'utf8');
+  }
+  privacy.scanDirectory(delivery);
+  await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
+  if (process.platform === 'win32') {
+    // Publish the marker last so the launcher only detects a complete delivery.
+    mkdirSync(target);
+    try {
+      for (const entry of readdirSync(delivery)) {
+        if (entry !== 'desket-portable.json') cpSync(join(delivery, entry), join(target, entry), { recursive: true });
+      }
+      cpSync(join(delivery, 'desket-portable.json'), join(target, 'desket-portable.json'));
+    } catch (error) {
+      rmSync(target, { recursive: true, force: true });
+      throw error;
+    }
+  } else {
+    renameSync(delivery, target);
+  }
+  console.log(target);
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}

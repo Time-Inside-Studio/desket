@@ -1,14 +1,18 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
-const {fork}=require('node:child_process');
+const {fork,spawn}=require('node:child_process');
 const C=require('./package-contract.cjs');
 class PluginProcess{
  constructor({modules,entrypoint,rpc=async()=>{throw C.fault('pkg-permission-denied');},timeout=3000}){
   C.relative(entrypoint);C.need(Object.hasOwn(modules,entrypoint)&&Object.entries(modules).every(([name,source])=>{C.relative(name);return name.endsWith('.js')&&typeof source==='string'&&Buffer.byteLength(source)<=1024*1024;}),'pkg-plugin-source');
   C.need(Buffer.byteLength(JSON.stringify(modules))<=8*1024*1024,'pkg-plugin-source');
   this.pending=new Map();this.seq=0;this.rpc=rpc;this.timeout=timeout;this.closed=false;this.requests=[];this.inflight=0;
-  this.child=fork(path.join(__dirname,'package-plugin-worker.cjs'),[],{execPath:process.execPath,windowsHide:true,serialization:'json',stdio:['ignore','ignore','ignore','ipc'],
-   env:{SystemRoot:process.env.SystemRoot||'',TEMP:process.env.TEMP||'',TMP:process.env.TMP||'',ELECTRON_RUN_AS_NODE:'1'}});
+  const childOptions={windowsHide:true,serialization:'json',stdio:['ignore','ignore','ignore','ipc'],
+    env:{SystemRoot:process.env.SystemRoot||'',TEMP:process.env.TEMP||'',TMP:process.env.TMP||''}};
+  this.child=globalThis[Symbol.for('desket.electron')]
+    ?spawn(process.execPath,['--desket-plugin-worker'],{...childOptions,cwd:require('electron').app.getAppPath()})
+    :fork(path.join(__dirname,'package-plugin-worker.cjs'),[],{...childOptions,execPath:process.execPath,
+      env:{...childOptions.env,ELECTRON_RUN_AS_NODE:'1'}});
   this.exited=new Promise(resolve=>{this.child.once('exit',(code,signal)=>{this.closed=true;for(const item of this.pending.values()){clearTimeout(item.timer);item.controller?.abort();item.reject(C.fault('pkg-plugin-exited'));}this.pending.clear();resolve({code,signal});});});
   this.child.on('error',()=>{this.close().catch(()=>{});});
   this.child.on('message',message=>this.receive(message));

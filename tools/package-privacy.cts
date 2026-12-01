@@ -6,6 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const runtimeSources = require('./runtime-sources.json');
+const runtimeDir = process.env.DESKET_PACKAGE_RUNTIME_DIR || path.resolve(__dirname, '../dist/runtime');
 const rendererFiles = require('../src/electron/renderer-pages.json');
 const rendererWindows = new Set(['dist/renderer/windows']);
 const rendererTemplates = new Set();
@@ -181,11 +182,11 @@ function isPrivate(file) {
   const normalized=normalize(file);
   if (/(?:^|\/)local storage(?:[._-].*)?(?:\/|$)/i.test(normalized)) return true;
   if (normalized.split('/').includes('示例角色图包') || /(?:^|\/)tools\/public-original-art\.json$/.test(normalized)) return true;
-  if(require('../dist/runtime/platform/data-policy.cjs').multiChatPath(file))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).multiChatPath(file))return true;
   // Includes plugin scoped stores, registry ownership metadata, grants, restore candidates and package-manager-transfer-* handoffs.
-  if(require('../dist/runtime/platform/data-policy.cjs').packageDataPath(file))return true;
-  if(require('../dist/runtime/platform/data-policy.cjs').profileMetadataPath(file))return true;
-  if(require('../dist/runtime/platform/data-policy.cjs').graphViewPath(file))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).packageDataPath(file))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).profileMetadataPath(file))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).graphViewPath(file))return true;
   // This reviewed module shares its basename with the private staging folder.
   // Recognize both ASAR-relative and editable delivery paths, while checking
   // their ancestors too: private update directories remain private throughout.
@@ -194,9 +195,9 @@ function isPrivate(file) {
   const runtimePath=runtimePaths.get(relative) ?? relative;
   const stagingCode=/^src\/platform\/update-(?:staging|selection)\.cjs$/.test(runtimePath);
   const recoveryPath=stagingCode?normalized.slice(0,normalized.lastIndexOf('/')+1)+'implementation.cjs':normalized;
-  if(require('../dist/runtime/platform/data-policy.cjs').updateRecoveryPath(recoveryPath))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).updateRecoveryPath(recoveryPath))return true;
   const storyPath=runtimePaths.has(relative) ? (appLocation?.[1] ?? '') + runtimePath : rendererPaths.get(normalized) ?? normalized;
-  if(require('../dist/runtime/platform/data-policy.cjs').storyDataPath(storyPath)||require('../dist/runtime/platform/data-policy.cjs').extendedMemoryPath(normalized))return true;
+  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).storyDataPath(storyPath)||require(path.join(runtimeDir,'platform/data-policy.cjs')).extendedMemoryPath(normalized))return true;
   const parts = normalize(file).toLowerCase().split('/');
   const name = parts.at(-1);
   // Settings backup staging can contain incomplete private JSON after interruption.
@@ -381,7 +382,7 @@ function findings(file, bytes) {
     function check(obj) {
       if (!obj || typeof obj !== 'object') return;
       if(['pet-series-worldbook-workspace','pet-series-worldbook-export','pet-collection-worldbook','pet-collection-worldbook-backup'].includes(obj.format))problems.push('private-series-worldbook');
-      if(obj.format==='pet-platform-engine-distribution')try{const decoded=require('../dist/runtime/platform/engine-distribution.cjs').validate(obj);if(decoded.index.some(row=>isPrivate(row.path)))problems.push('private-distribution-index');problems.push(...findings('engine-public-index.json',decoded.raw));}catch{problems.push('invalid-engine-distribution');}
+      if(obj.format==='pet-platform-engine-distribution')try{const decoded=require(path.join(runtimeDir,'platform/engine-distribution.cjs')).validate(obj);if(decoded.index.some(row=>isPrivate(row.path)))problems.push('private-distribution-index');problems.push(...findings('engine-public-index.json',decoded.raw));}catch{problems.push('invalid-engine-distribution');}
       if(Object.hasOwn(obj,'unanswered')&&Object.hasOwn(obj,'lastDelivery')&&Object.hasOwn(obj,'task'))problems.push('private-proactive-state');
       if(Object.hasOwn(obj,'maxUnanswered')&&Object.hasOwn(obj,'minHours')&&Object.hasOwn(obj,'maxOutputTokens'))problems.push('private-proactive-config');
       if(Object.hasOwn(obj,'careResumedAt'))problems.push('private-care-state');

@@ -10,8 +10,10 @@ declare global {
       archive(name: string, input?: unknown): Promise<any>;
       graph(name: string, input?: unknown): Promise<any>;
       chat(name: string, input?: unknown): Promise<any>;
+      devMemory?(detail?: boolean): Promise<import('../renderer/main/platform/dev-memory-types').MemorySnapshot>;
       setAppearance(appearance: 'light' | 'dark'): Promise<void>;
       droppedPath(file: File): string;
+      onNativeFileDrop?(callback: (event: { paths: string[]; x: number; y: number }) => void): () => void;
       onChange(callback: () => void): () => void;
       onChatChange(callback: () => void): () => void;
       onNavigate(callback: (target: any) => void): () => void;

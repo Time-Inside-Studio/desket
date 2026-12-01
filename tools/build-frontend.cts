@@ -47,13 +47,13 @@ function packageLicenses(modules, { allowMetadataFallback = false } = {}) {
 }
 
 function writeNotices(file, packages) {
-  fs.writeFileSync(path.join(root, file), packages.map((item) => item.name + ' ' + item.version + '\n' + item.text).join('\n\n----------------\n\n'));
+  fs.writeFileSync(file, packages.map((item) => item.name + ' ' + item.version + '\n' + item.text).join('\n\n----------------\n\n'));
 }
 
-async function buildTarget(name) {
+async function buildTarget(name, appRoot) {
   const configUrl = pathToFileURL(path.join(root, 'rsbuild.config.ts')).href;
   const { createFrontendConfig } = await import(configUrl);
-  const config = createFrontendConfig(name);
+  const config = createFrontendConfig(name, appRoot);
   const rsbuild = await createRsbuild({
     cwd: root,
     config,
@@ -74,8 +74,7 @@ function buildCss(source, output) {
   if (result.status !== 0) throw Error('UI style compilation failed: ' + (result.stderr || result.error?.message || 'unknown error'));
 }
 
-function bundleFiles(folder) {
-  const base = path.join(root, folder);
+function bundleFiles(base) {
   const files = [];
   function walk(relative = '') {
     for (const entry of fs.readdirSync(path.join(base, relative), { withFileTypes: true })) {
@@ -89,12 +88,16 @@ function bundleFiles(folder) {
 }
 
 function writeManifest(folder, name, manifest) {
-  fs.writeFileSync(path.join(root, folder, name), JSON.stringify(manifest, null, 2) + '\n');
+  fs.writeFileSync(path.join(folder, name), JSON.stringify(manifest, null, 2) + '\n');
 }
 
-async function build(group = 'all') {
+async function build(group = 'all', appRoot = root) {
   if (group !== 'all' && !Object.hasOwn(groups, group)) throw Error('Unknown frontend build group: ' + group);
-  require('./build-electron.cts').buildRuntime();
+  require('./build-electron.cts').buildRuntime(appRoot);
+  const renderer = path.join(appRoot, 'dist/renderer');
+  const platformFolder = path.join(renderer, 'platform');
+  const graphFolder = path.join(renderer, 'relationship-graph');
+  const sceneFolder = path.join(renderer, 'scene-ui');
   const includeMain = group === 'all' || group === 'main';
   const includeWorkshop = group === 'all' || group === 'workshop';
   // Build the engine before its consumers so a workshop-only build has the
@@ -103,44 +106,44 @@ async function build(group = 'all') {
     ? [...groups.main, ...groups.workshop]
     : groups[group];
   const modules = {};
-  for (const target of targets) modules[target] = await buildTarget(target);
-  if (includeMain) buildCss('src/renderer/main/platform/styles.css', 'dist/renderer/platform/platform-ui.css');
-  buildCss('src/renderer/main/window-ui.css', 'dist/renderer/platform/window-ui.css');
+  for (const target of targets) modules[target] = await buildTarget(target, appRoot);
+  if (includeMain) buildCss('src/renderer/main/platform/styles.css', path.join(platformFolder, 'platform-ui.css'));
+  buildCss('src/renderer/main/window-ui.css', path.join(platformFolder, 'window-ui.css'));
   if (includeWorkshop) {
-    buildCss('src/renderer/workshop/workshop-ui.css', 'dist/renderer/scene-ui/workshop-ui.css');
+    buildCss('src/renderer/workshop/workshop-ui.css', path.join(sceneFolder, 'workshop-ui.css'));
   }
   const platformPackages = includeMain ? packageLicenses(modules.platform) : [];
   const graphPackages = includeMain ? packageLicenses(modules.relationshipGraph, { allowMetadataFallback: true }) : [];
   if ((includeMain && (!platformPackages.some((item) => item.name === 'react') || graphPackages.filter((item) => item.name === 'three').length !== 1))) throw Error('Frontend dependency inventory is incomplete');
   if (includeMain) {
-    writeNotices('dist/renderer/platform/platform-ui-NOTICES.txt', platformPackages);
-    writeNotices('dist/renderer/relationship-graph/relationship-graph-NOTICES.txt', graphPackages);
+    writeNotices(path.join(platformFolder, 'platform-ui-NOTICES.txt'), platformPackages);
+    writeNotices(path.join(graphFolder, 'relationship-graph-NOTICES.txt'), graphPackages);
   }
   if (includeWorkshop) {
-    writeNotices('dist/renderer/scene-ui/NOTICES.txt', packageLicenses(modules.sceneSurfaces));
-    writeManifest('dist/renderer/scene-ui', 'manifest.json', { formatVersion: 1, files: bundleFiles('dist/renderer/scene-ui') });
+    writeNotices(path.join(sceneFolder, 'NOTICES.txt'), packageLicenses(modules.sceneSurfaces));
+    writeManifest(sceneFolder, 'manifest.json', { formatVersion: 1, files: bundleFiles(sceneFolder) });
   }
-  const platformFolder = 'dist/renderer/platform';
   if (includeMain) writeManifest(platformFolder, 'platform-ui-manifest.json', {
     formatVersion: 1,
     source: 'shadcn/ui new-york-v4; React; Tailwind CSS',
     packages: platformPackages.map(({ text, ...item }) => item),
-    sha256: hash(path.join(root, platformFolder, 'platform-ui.js')),
-    cssSha256: hash(path.join(root, platformFolder, 'platform-ui.css')),
+    sha256: hash(path.join(platformFolder, 'platform-ui.js')),
+    cssSha256: hash(path.join(platformFolder, 'platform-ui.css')),
     files: bundleFiles(platformFolder),
   });
-  const graphFolder = 'dist/renderer/relationship-graph';
   if (includeMain) writeManifest(graphFolder, 'relationship-graph-manifest.json', {
     formatVersion: 1,
     packages: graphPackages.map(({ text, ...item }) => item),
-    sha256: hash(path.join(root, graphFolder, 'relationship-graph.js')),
+    sha256: hash(path.join(graphFolder, 'relationship-graph.js')),
     files: bundleFiles(graphFolder),
   });
 }
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  const group = args.length === 0 ? 'all' : args.length === 1 && args[0].startsWith('--group=') ? args[0].slice(8) : '';
-  build(group).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+  const group = args.find(arg => arg.startsWith('--group='))?.slice(8) ?? 'all';
+  const appRoot = args.find(arg => arg.startsWith('--app-root='))?.slice(11);
+  if (args.some(arg => !arg.startsWith('--group=') && !arg.startsWith('--app-root='))) throw Error('Unknown frontend build option');
+  build(group, appRoot ? path.resolve(root, appRoot) : root).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
 }
 module.exports = { build };

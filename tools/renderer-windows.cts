@@ -85,7 +85,7 @@ function developmentPage(page, origin) {
   };
 }
 
-function windowAssets(group, root, development) {
+function windowAssets(group, root, development, appRoot = root) {
   const registered = entries[group];
   if (!registered) throw Error('Unknown renderer group: ' + group);
   const files = new Set(registered);
@@ -105,7 +105,7 @@ function windowAssets(group, root, development) {
       const page = windowPages[file];
       text = renderPage(development ? developmentPage(page, development.origin) : page, resolve);
     } else if (file.endsWith('.js')) {
-      text = development ? development.readScript(file) : fs.readFileSync(path.join(root, 'dist/runtime', file), 'utf8');
+      text = development ? development.readScript(file) : fs.readFileSync(path.join(appRoot, 'dist/runtime', file), 'utf8');
     } else {
       const projectFile = path.join('src/renderer', group, file);
       const input = fs.existsSync(path.join(root, projectFile)) ? projectFile : source;

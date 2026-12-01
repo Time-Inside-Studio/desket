@@ -37,24 +37,79 @@ function layout(body,area,{expanded=false,preference,obstacles=[]}={}){
  // Pathologically narrow work areas: keep every control reachable as a compact
  // grid. Never displace a pet or overwrite the saved preference for a fallback.
  const width=Math.min(216,safe.width),columns=clamp(Math.floor(width/70),1,3);
- const height=Math.min(expanded?64+Math.ceil(BUTTON_DEPTHS.length/columns)*40:58,safe.height);
+ const rows=Math.ceil(BUTTON_DEPTHS.length/columns);
+ const height=Math.min(expanded?64+rows*40:58,safe.height);
  const bounds={x:Math.round(clamp(center.x-width/2,safe.x,safe.x+safe.width-width)),y:Math.round(clamp(center.y-height/2,safe.y,safe.y+safe.height-height)),width:Math.round(width),height:Math.round(height)};
- const badge={x:bounds.x+3,y:bounds.y+3,width:Math.min(52,width-6),height:Math.min(52,height-6)};
- const buttons=BUTTON_DEPTHS.map((_,i)=>({x:bounds.x+3+(i%columns)*70,y:bounds.y+62+Math.floor(i/columns)*40,width:Math.min(64,width-6),height:36}));
+ const insetX=Math.min(3,Math.floor((bounds.width-1)/2)),insetY=Math.min(3,Math.floor((bounds.height-1)/2));
+ const availableHeight=bounds.height-2*insetY;
+ const badgeSize=Math.min(52,bounds.width-2*insetX,expanded?Math.max(1,availableHeight-rows*20,Math.floor(availableHeight/(rows+1))):availableHeight);
+ const badge={x:bounds.x+insetX,y:bounds.y+insetY,width:badgeSize,height:badgeSize};
+ const stepX=Math.min(70,Math.floor((bounds.width-2*insetX)/columns));
+ const gap=Math.min(7,Math.max(0,Math.floor((bounds.height-2*insetY-badgeSize-rows)/(rows+1))));
+ const stepY=Math.min(40,Math.max(0,Math.floor((bounds.height-2*insetY-badgeSize-gap)/rows)));
+ const buttons=BUTTON_DEPTHS.map((_,i)=>({x:bounds.x+insetX+(i%columns)*stepX,y:badge.y+badgeSize+gap+Math.floor(i/columns)*stepY,width:Math.min(64,stepX),height:Math.min(36,stepY)}));
  return {bounds,badge,buttons,side:preferred,compact:true,crowded:true,center:{x:badge.x+badge.width/2,y:badge.y+badge.height/2},body,area};
 }
 // Store/validate above remain solely for legacy backup compatibility. Runtime
 // deliberately never opens or writes the former custom-position file.
 const CLOSE_ENVELOPE_MS=220;
+const contains=(r,p)=>r&&p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
+
+function toward(point,origin,target){
+ const x=target.x+target.width/2-origin.x,y=target.y+target.height/2-origin.y;
+ const dx=point.x-origin.x,dy=point.y-origin.y,distance=Math.hypot(x,y);
+ if(!distance)return false;
+ const progress=(dx*x+dy*y)/(distance*distance);
+ // Widen the pointer corridor as it approaches the target rectangle.
+ const width=10+Math.min(target.width,target.height)/2*clamp(progress,0,1);
+ return progress>=-10/distance&&progress<=1+10/distance&&Math.abs(dx*y-dy*x)<=width*distance;
+}
+
 class Runtime{
  constructor({badge,screen,refresh}){this.badge=badge;this.screen=screen;this.refresh=refresh;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;this.closeTimer=null;this.closingUntil=0;}
- attach(w){this.window=w;w.on('blur',()=>{setTimeout(()=>{if(!w.isDestroyed()&&!w.isFocused()&&!this.menuOpen)this.collapse();},100);});w.on('closed',()=>{this.window=null;this.cancel(false);});}
+ attach(w){this.window=w;this.key=this.packet=this.ignored=undefined;w.on('blur',()=>{setTimeout(()=>{if(!w.isDestroyed()&&!w.isFocused()&&!this.menuOpen)this.collapse();},100);});w.on('closed',()=>{this.window=null;this.cancel(false);});}
  compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:this.expanded||Date.now()<this.closingUntil,obstacles,preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
- publish(){const w=this.window,g=this.geometry;if(!w||w.isDestroyed()||!g||!w.__ready)return;const actual=w.getBounds(),local=r=>({...r,x:r.x-g.bounds.x+(g.bounds.width-actual.width)/2,y:r.y-g.bounds.y});const packet={expanded:this.expanded,editing:false,region:this.region,side:g.side,compact:g.compact,crowded:g.crowded,badge:local(g.badge),buttons:g.buttons.map(local),asset:this.badge||null};const key=JSON.stringify([packet,actual.width,actual.height]);this.packet=packet;if(key!==this.key){this.key=key;w.webContents.send('toolbar:layout',packet);}}
+ publish(){
+  const w=this.window,g=this.geometry;if(!w||w.isDestroyed()||!g||!w.__ready)return;
+  const actual=w.getBounds(),offsetX=w.setInputRegion?0:(g.bounds.width-actual.width)/2;
+  const local=r=>({...r,x:r.x-g.bounds.x+offsetX,y:r.y-g.bounds.y});
+  const packet={expanded:this.expanded,editing:false,region:this.region,side:g.side,compact:g.compact,crowded:g.crowded,badge:local(g.badge),buttons:g.buttons.map(local),asset:this.badge||null};
+  const key=JSON.stringify(packet);this.packet=packet;
+  if(key!==this.key){
+   this.key=key;
+   w.setInputRegion?.(packet.expanded?[packet.badge,...packet.buttons]:[packet.badge]);
+   w.webContents.send('toolbar:layout',packet);
+  }
+ }
  stopClosing(){clearTimeout(this.closeTimer);this.closeTimer=null;this.closingUntil=0;}
  collapse(){if(!this.expanded)return;this.stopClosing();this.expanded=false;this.closingUntil=Date.now()+CLOSE_ENVELOPE_MS;this.closeTimer=setTimeout(()=>{this.stopClosing();if(this.window&&!this.window.isDestroyed())this.refresh();},CLOSE_ENVELOPE_MS);this.refresh();}
- cancel(refresh=true){this.stopClosing();this.expanded=false;if(refresh)this.refresh();}
+ cancel(refresh=true){this.stopClosing();this.expanded=false;this.clearPointer();if(refresh)this.refresh();}
+ clearPointer(){this.origin=null;this.tracking=false;}
  command(command){if(command==='toggle'){if(this.expanded)this.collapse();else{this.stopClosing();this.expanded=true;this.refresh();}}else if(command==='collapse')this.collapse();else return {error:'徽章菜单操作无效'};return {ok:true};}
- tick(){const w=this.window;if(!w||w.isDestroyed()||!w.isVisible())return;const cursor=this.screen.getCursorScreenPoint(),b=w.getBounds(),p=this.packet;if(!p)return;const local={x:cursor.x-b.x,y:cursor.y-b.y},inside=r=>local.x>=r.x&&local.x<r.x+r.width&&local.y>=r.y&&local.y<r.y+r.height;const hit=inside(p.badge)||p.expanded&&p.buttons.some(inside),pass=!hit;if(pass!==this.ignored){this.ignored=pass;w.setIgnoreMouseEvents(pass,{forward:true});}this.hovered=hit;}
+ tick(cursor=this.screen.getCursorScreenPoint()){
+  const w=this.window,p=this.packet;
+  this.hovered=false;
+  if(!w||w.isDestroyed()||!w.isVisible()||!p)return;
+  const b=w.getBounds(),local={x:cursor.x-b.x,y:cursor.y-b.y};
+  this.hovered=contains(p.badge,local)||p.expanded&&p.buttons.some(r=>contains(r,local));
+  const pass=!this.hovered;
+  if(!w.setInputRegion&&pass!==this.ignored){this.ignored=pass;w.setIgnoreMouseEvents(pass,{forward:true});}
+ }
+ trackPointer(cursor,onPet){
+  if(onPet||this.hovered){
+   this.origin={point:cursor,onPet};
+   return this.tracking=true;
+  }
+  const g=this.geometry,origin=this.origin;
+  if(!g||!origin)return this.tracking=false;
+  const targets=this.expanded?[g.badge,...g.buttons]:[g.badge];
+  if(!origin.onPet){
+   const x=clamp(g.badge.x+g.badge.width/2,g.body.x,g.body.x+g.body.width);
+   const y=clamp(g.badge.y+g.badge.height/2,g.body.y,g.body.y+g.body.height);
+   targets.push({x:x-14,y:y-14,width:28,height:28});
+  }
+  this.tracking=targets.some(target=>toward(cursor,origin.point,target));
+  return this.tracking;
+ }
 }
 module.exports={REGIONS,Store,validate,layout,regionFor,Runtime};

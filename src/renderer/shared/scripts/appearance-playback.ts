@@ -5,12 +5,12 @@
     return session?{...state,settings:session.settings,renderPose:session.settings.pose}:state;
   }
   const events=line=>line?.appearanceEvents||line?.appearanceEvent?.events||(line?.appearanceEvent?[line.appearanceEvent]:[]);
-  async function prepare(event,state,manifest,image){
+  async function prepare(event,state,manifest,image,composition=globalThis.DesketComposition){
     if(!event.changed)return null;
     const previews=[];
-    const C=globalThis.DesketComposition,rig=new C.Rig(manifest,image);
+    const C=composition,rig=new C.Rig(manifest,image);
     try{
-    if(event.transition)for(const step of event.transition.stages){previews.push(step.cover?{cover:true}:await prepare({...event,settings:step.settings,transition:null},state,manifest,image));}
+    if(event.transition)for(const step of event.transition.stages){previews.push(step.cover?{cover:true}:await prepare({...event,settings:step.settings,transition:null},state,manifest,image,C));}
     const target={...state,settings:event.settings,renderPose:event.settings.pose};
     const background=event.surface==='scene'?manifest.scenes?.[event.location]:null;
     await Promise.all([rig.update(target),background?image(background.file):null]);

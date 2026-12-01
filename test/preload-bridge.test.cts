@@ -7,6 +7,34 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+test('platform preload omits optional IPC inputs across the JSON bridge', async () => {
+  const calls = [];
+  const apis = {};
+  const ipcRenderer = { invoke: async (...args) => calls.push(JSON.parse(JSON.stringify(args))) };
+  const contextBridge = { exposeInMainWorld: (name, value) => { apis[name] = value; } };
+  const source = fs.readFileSync(path.join(__dirname, '../dist/electron/platform-preload.cjs'), 'utf8');
+  vm.runInNewContext(source, { require: () => ({ contextBridge, ipcRenderer }), process: { argv: [] } });
+
+  await apis.platform.settings('platform');
+  await apis.platform.settings('role', { characterId: 'test.role' });
+  assert.equal(apis.platform.devMemory, undefined);
+  assert.deepEqual(calls, [
+    ['platform:settings', 'platform'],
+    ['platform:settings', 'role', { characterId: 'test.role' }],
+  ]);
+});
+
+test('platform preload opens memory sampling behind the development argument', async () => {
+  let platform;
+  const ipcRenderer = { invoke: async (...args) => args };
+  const contextBridge = { exposeInMainWorld: (name, value) => { if (name === 'platform') platform = value; } };
+  const source = fs.readFileSync(path.join(__dirname, '../dist/electron/platform-preload.cjs'), 'utf8');
+  vm.runInNewContext(source, {
+    require: () => ({ contextBridge, ipcRenderer }), process: { argv: ['--desket-devtools'] },
+  });
+  assert.deepEqual(await platform.devMemory(true), ['platform:dev-memory', true]);
+});
+
 test('pet preload keeps the latest appearance update when an older request returns', async () => {
   const listeners = [];
   const replies = [];

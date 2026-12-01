@@ -1,0 +1,43 @@
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const frontendDev = process.argv.includes('--frontend-dev');
+const target = resolve(root, process.env.DESKET_BUILD_DIR || (frontendDev ? 'dist/mygo-dev' : 'dist/mygo'));
+const dist = join(target, 'dist');
+const suffix = process.platform === 'win32' ? '.exe' : '';
+
+if (target === root) throw new Error('Use a dedicated Go build directory.');
+
+async function run(command: string[], extraEnv: Record<string, string> = {}) {
+  const child = spawn(command[0], command.slice(1), {
+    cwd: root,
+    env: { ...process.env, ...extraEnv },
+    stdio: 'inherit',
+  });
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.once('exit', resolve);
+    child.once('error', reject);
+  });
+  if (status !== 0) throw new Error(`${command[0]} exited with status ${status}`);
+}
+
+await mkdir(target, { recursive: true });
+const shim = join(dist, 'node_modules', 'electron');
+await mkdir(shim, { recursive: true });
+await writeFile(join(shim, 'package.json'), '{"name":"electron","private":true,"main":"index.cjs"}\n');
+await writeFile(
+  join(shim, 'index.cjs'),
+  "const shim = globalThis[Symbol.for('desket.electron')];\n" +
+    "if (!shim) throw new Error('Start the Desket runtime through its Bun entry point.');\n" +
+    'module.exports = shim;\n',
+);
+
+await run([process.execPath, 'tools/build-electron.cts', '--app-root=' + target]);
+if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
+await run([
+  process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
+  '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',
+]);
+await run(['go', 'build', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go']);

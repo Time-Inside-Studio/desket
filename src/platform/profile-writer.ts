@@ -69,7 +69,40 @@ export function ordinary(app: Pick<App, 'getPath'>, args: string[] = process.arg
   ) {
     throw Error('隔离资料目录必须为绝对路径');
   }
-  const lease = acquire(explicit || app.getPath('userData'));
+  const root = explicit || app.getPath('userData');
+  const lease = process.platform === 'darwin' ? acquireMac(root) : acquire(root);
   process.once('exit', () => lease.close());
   return lease;
+}
+
+function acquireMac(root: string) {
+  const files = require(path.join(__dirname, '../../dist/runtime/platform/update-files.cjs'));
+  root = files.safe(path.resolve(root), { missing: true, directory: true });
+  fs.mkdirSync(root, { recursive: true });
+  files.safe(root, { directory: true });
+  const lockPath = path.join(root, '.desket-profile-writer');
+  const { O_CREAT, O_RDWR, O_NOFOLLOW } = fs.constants;
+  const file = fs.openSync(lockPath, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600);
+  try {
+    const ffi = require('koffi');
+    const libc = ffi.load('/usr/lib/libSystem.B.dylib');
+    const flock = libc.func('int flock(int fd, int operation)');
+    const LOCK_EX = 2;
+    const LOCK_NB = 4;
+    if (flock(file, LOCK_EX | LOCK_NB) !== 0) {
+      throw Error('资料正在由另一进程使用，已停止启动。');
+    }
+  } catch (error) {
+    fs.closeSync(file);
+    throw error;
+  }
+  let closed = false;
+  return Object.freeze({
+    root,
+    close() {
+      if (closed) return;
+      closed = true;
+      fs.closeSync(file);
+    },
+  });
 }

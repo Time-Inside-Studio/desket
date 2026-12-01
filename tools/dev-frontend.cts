@@ -2,28 +2,50 @@ import type { App } from 'electron';
 
 const fs: typeof import('node:fs') = require('node:fs');
 const path: typeof import('node:path') = require('node:path');
-const { stripTypeScriptTypes } = require('node:module') as typeof import('node:module');
 const { pathToFileURL } = require('node:url') as typeof import('node:url');
 const { windowAssets } = require('./renderer-windows.cts');
+const { compile } = require('./build-runtime.cts') as { compile(source: string): string };
 const pages: Record<string, string[]> = require('../src/electron/renderer-pages.json');
 const runtimeSources: Record<string, string> = require('./runtime-sources.json');
 
+type DevAssets = { bytes: number; files: number; largest: { name: string; bytes: number }[] };
+
 async function startFrontendDev(app: App, root: string) {
-  const { createFrontendDevConfig } = await import(pathToFileURL(path.join(root, 'rsbuild.config.ts')).href);
+  const sourceRoot = path.resolve(__dirname, '..');
+  const { createFrontendDevConfig } = await import(pathToFileURL(path.join(sourceRoot, 'rsbuild.config.ts')).href);
   const { createRsbuild } = await import('@rsbuild/core');
-  const rsbuild = await createRsbuild({ cwd: root, config: createFrontendDevConfig() });
+  const rsbuild = await createRsbuild({ cwd: sourceRoot, config: createFrontendDevConfig(path.join(root, 'output/renderer-dev/rsbuild')) });
+  const devApp = app as App & { getDesketDevAssets?: () => DevAssets | undefined };
+  let assets: DevAssets | undefined;
+  rsbuild.onAfterDevCompile(({ stats }) => {
+    if (stats.hasErrors()) return;
+    const compilations = 'stats' in stats ? stats.stats : [stats];
+    const files = compilations.flatMap(compilation => {
+      const { assets = [] } = compilation.toJson({ all: false, assets: true, relatedAssets: true, assetsSpace: Infinity });
+      return assets.flatMap(asset => [asset, ...(asset.related ?? [])]).flatMap(({ name, size }) =>
+        name && Number.isFinite(size) ? [{ name, bytes: size }] : []);
+    });
+    assets = {
+      bytes: files.reduce((sum, file) => sum + file.bytes, 0),
+      files: files.length,
+      largest: files.sort((a, b) => b.bytes - a.bytes).slice(0, 5),
+    };
+  });
   const { server, port } = await rsbuild.startDevServer();
+  devApp.getDesketDevAssets = () => assets;
   const rendererRoot = path.join(root, 'output/renderer-dev');
   fs.mkdirSync(rendererRoot, { recursive: true });
   const windowsRoot = fs.mkdtempSync(path.join(rendererRoot, 'dev-windows-'));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watcher: import('node:fs').FSWatcher | undefined;
-  app.once('quit', () => {
+  const cleanup = () => {
     clearTimeout(timer);
     watcher?.close();
     void server.close();
+    delete devApp.getDesketDevAssets;
     if (path.dirname(windowsRoot) === rendererRoot) fs.rmSync(windowsRoot, { recursive: true, force: true });
-  });
+  };
+  app.once('quit', cleanup);
 
   const options = {
     outputRoot: path.relative(root, windowsRoot).replaceAll(path.sep, '/'),
@@ -31,7 +53,7 @@ async function startFrontendDev(app: App, root: string) {
     readScript(file: string) {
       const source = runtimeSources['dist/runtime/' + file];
       if (!source) throw Error('Unregistered renderer script: ' + file);
-      return stripTypeScriptTypes(fs.readFileSync(path.join(root, source), 'utf8'));
+      return compile(source);
     },
   };
   const watchedFiles = new Set<string>();
@@ -46,7 +68,7 @@ async function startFrontendDev(app: App, root: string) {
     }
   }
   function writeWindows() {
-    const groups = Object.keys(pages).map((group) => [group, windowAssets(group, root, options)] as const);
+    const groups = Object.keys(pages).map((group) => [group, windowAssets(group, sourceRoot, options)] as const);
     for (const [group, assets] of groups) {
       for (const [file, text] of assets) {
         const destination = path.join(windowsRoot, group, file);
@@ -58,21 +80,26 @@ async function startFrontendDev(app: App, root: string) {
     }
   }
   const { setDevelopmentRendererRoot } = require(path.join(root, 'dist/runtime/renderer-page.cjs'));
-  writeWindows();
-  setDevelopmentRendererRoot(windowsRoot);
-
-  watcher = fs.watch(path.join(root, 'src'), { recursive: true }, (_event, file) => {
-    if (!file || !watchedFiles.has('src/' + file.replaceAll(path.sep, '/'))) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      try {
-        writeWindows();
-        server.sockWrite('full-reload');
-      } catch (error) {
-        console.error(error);
-      }
-    }, 75);
-  });
+  try {
+    writeWindows();
+    setDevelopmentRendererRoot(windowsRoot);
+    watcher = fs.watch(path.join(sourceRoot, 'src'), { recursive: true }, (_event, file) => {
+      if (!file || !watchedFiles.has('src/' + file.replaceAll(path.sep, '/'))) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          writeWindows();
+          server.sockWrite('full-reload');
+        } catch (error) {
+          console.error(error);
+        }
+      }, 75);
+    });
+  } catch (error) {
+    app.removeListener('quit', cleanup);
+    cleanup();
+    throw error;
+  }
 }
 
 module.exports = { startFrontendDev };

@@ -15,8 +15,8 @@ function expressionMenu(settings,pose,apply,labels,text=defaultText){
     {label:text(($) => $['native-show-blush-custom-expression']),enabled:!info.back,type:'checkbox',checked:settings.expression==='custom'&&settings.expressionBlush===true,click:()=>choose({expression:'custom',expressionBlush:!settings.expressionBlush})}];
 }
 
-function clothingMenu(settings,edits,apply,openWorkshop,wake=()=>{},shownPose=settings.pose,localized={},text=defaultText){
-  const available=patch=>!canExecute||canExecute({...settings,pose:shownPose},edits,patch);
+function clothingMenu(settings,edits,apply,openWorkshop,wake=()=>{},shownPose=settings.pose,localized={},text=defaultText,{validateChoices=true}={}){
+  const available=patch=>!validateChoices||!canExecute||canExecute({...settings,pose:shownPose},edits,patch);
   const display=(kind,id,fallback)=>Object.hasOwn(localized[kind]||{},id)?localized[kind][id]:fallback;
   const wearLabels={full:($)=>$['native-wear-normal'],shirtless:($)=>$['native-remove-top']};
   const bodyLabels={normal:($)=>$['native-body-normal'],aroused:($)=>$['native-aroused'],sweaty:($)=>$['native-sweating'],wet:($)=>$['native-wet']};

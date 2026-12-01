@@ -7,7 +7,7 @@ const commands={dev:['.','--frontend-dev'],start:['.'],test:['tools/run-tests.ct
 const name=process.argv[2],command=name==='build'&&process.argv.includes('--source')?['tools/package-source.cts']:commands[name];
 if(!command){console.error('Unknown development command');process.exitCode=1;}
 else{
-  require('./build-electron.cts').build();
+  if(name!=='portable'&&(name!=='build'||command[0]==='tools/package-source.cts'))require('./build-electron.cts').build();
   if(['start','check','test'].includes(name)){
     const frontend=spawnSync('bun',[path.join(__dirname,'build-frontend.cts')],{cwd:root,stdio:'inherit',windowsHide:true});
     if(frontend.status!==0){process.exitCode=frontend.status??1;return;}

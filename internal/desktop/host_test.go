@@ -1,0 +1,59 @@
+package desktop
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestWindowsAssetSourcesRespectsContentSecurityPolicy(t *testing.T) {
+	html := `<meta http-equiv="Content-Security-Policy" content="script-src 'self'; img-src 'self' desket-asset: data:; media-src petstory:; connect-src desket-asset:">`
+	got := windowsAssetSources(html)
+	for _, directive := range []string{
+		"script-src 'self';",
+		"img-src 'self' desket-asset: http://*.desket-asset.localhost data:;",
+		"media-src petstory: http://*.petstory.localhost;",
+		"connect-src desket-asset: http://*.desket-asset.localhost",
+	} {
+		if !strings.Contains(got, directive) {
+			t.Errorf("missing %q in %s", directive, got)
+		}
+	}
+}
+
+func TestServeFrontendLimitsDevelopmentPagesToDevelopmentMode(t *testing.T) {
+	root := t.TempDir()
+	regular := "dist/renderer/main.html"
+	development := "output/renderer-dev/dev-windows-test/main.html"
+	profile := "output/platform-dev-data/state.json"
+	for _, file := range []string{regular, development, profile} {
+		fullPath := filepath.Join(root, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fullPath, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		path string
+		dev  bool
+		want int
+	}{
+		{regular, false, http.StatusOK},
+		{development, true, http.StatusOK},
+		{development, false, http.StatusNotFound},
+		{profile, true, http.StatusNotFound},
+		{"output/renderer-dev/dev-windows-test/../../platform-dev-data/state.json", true, http.StatusNotFound},
+	} {
+		host := &Host{root: root, frontendDev: test.dev}
+		response := httptest.NewRecorder()
+		host.serveFrontend(response, httptest.NewRequest(http.MethodGet, "/"+test.path, nil))
+		if response.Code != test.want {
+			t.Errorf("%s (dev=%v): status %d, want %d", test.path, test.dev, response.Code, test.want)
+		}
+	}
+}

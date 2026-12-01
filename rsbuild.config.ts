@@ -1,6 +1,7 @@
 import { defineConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindPostcss from '@tailwindcss/postcss';
 
@@ -42,7 +43,7 @@ const platformEntries = {
   speech: './src/renderer/main/speech.tsx',
 };
 
-export function createFrontendDevConfig() {
+export function createFrontendDevConfig(outputRoot = 'output/renderer-dev/rsbuild') {
   const sharedStyles = './src/renderer/main/window-ui.css';
   const workshopStyles = './src/renderer/workshop/workshop-ui.css';
   return defineConfig({
@@ -65,14 +66,19 @@ export function createFrontendDevConfig() {
         'relationship-graph/relationship-graph': targets.relationshipGraph.entry,
       },
     },
-    server: { host: '127.0.0.1', port: 0, publicDir: false, cors: { origin: 'null' } },
+    server: {
+      host: '127.0.0.1',
+      port: 0,
+      publicDir: false,
+      cors: { origin: ['null', 'http://app.desket.localhost', 'desket://app'] },
+    },
     dev: {
       assetPrefix: true,
       client: { host: '127.0.0.1', port: '<port>' },
       lazyCompilation: false,
     },
     output: {
-      distPath: { root: 'output/renderer-dev/rsbuild', js: '', css: '' },
+      distPath: { root: outputRoot, js: '', css: '' },
       filename: { js: '[name].js', css: '[name].css' },
       filenameHash: false,
       sourceMap: { js: 'cheap-module-source-map', css: true },
@@ -88,13 +94,13 @@ export function createFrontendDevConfig() {
   });
 }
 
-export function createFrontendConfig(target: string) {
+export function createFrontendConfig(target: string, appRoot = root) {
   if (target === 'mainWindows' || target === 'workshopWindows') {
     const group = target === 'mainWindows' ? 'main' : 'workshop';
     return defineConfig({
       source: { entry: {} },
       performance: { printFileSize: false },
-      output: { distPath: { root: 'dist/renderer/windows/' + group }, cleanDistPath: true, minify: false },
+      output: { distPath: { root: join(appRoot, 'dist/renderer/windows', group) }, cleanDistPath: true, minify: false },
       tools: { htmlPlugin: false },
       plugins: [
         {
@@ -104,7 +110,7 @@ export function createFrontendConfig(target: string) {
               config.entry ??= {};
             });
             api.processAssets({ stage: 'additional' }, ({ compilation, sources }) => {
-              for (const [file, content] of windowAssets(group, root)) {
+              for (const [file, content] of windowAssets(group, root, undefined, appRoot)) {
                 compilation.emitAsset(file, new sources.RawSource(content));
               }
             });
@@ -126,7 +132,7 @@ export function createFrontendConfig(target: string) {
     },
     output: {
       target: 'web',
-      distPath: { root: current.distPath, js: '', css: '' },
+      distPath: { root: join(appRoot, current.distPath), js: '', css: '' },
       filename: { js: current.filename },
       assetPrefix: './',
       cleanDistPath: true,

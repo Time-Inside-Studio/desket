@@ -5,7 +5,6 @@ const {spawnSync}=require('node:child_process');
 const privacy=require('./package-privacy.cts');
 const {verifyZip}=require('./verify-private-zip.cts');
 const root=path.resolve(__dirname,'..');
-const Product=require('../dist/runtime/product.cjs');
 function run(command,args){const result=spawnSync(command,args,{cwd:root,stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)throw Error('Packaging command failed');}
 async function main(){
   // Keep staging outside dist, never re-zip an old application or a used install.
@@ -13,9 +12,9 @@ async function main(){
   if(args.some(arg=>arg!=='--candidate'&&arg!=='--engine-only'&&!arg.startsWith('--out=')&&!arg.startsWith('--electron-zip-dir=')&&!arg.startsWith('--build-id=')))throw Error('Supported options: --candidate --engine-only --out=<directory> --electron-zip-dir=<directory> --build-id=<candidate-id>');
   const buildId=args.find(a=>a.startsWith('--build-id='))?.slice(11);
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-portable-'));
-  const output=path.resolve(root,args.find(a=>a.startsWith('--out='))?.slice(6)||'dist');
-  const version=require('../package.json').version;
-  const name=`${Product.DISPLAY_NAME}-${version}-Windows-x64-完整便携版`;
+  const output=path.resolve(root,args.find(a=>a.startsWith('--out='))?.slice(6)||'dist/electron-release');
+  const {productName,version}=require('../package.json');
+  const name=`${productName}-${version}-Windows-x64-完整便携版`;
   const zipFile=path.join(output,name+'.zip');
   const pending=path.join(temporary,name+'.zip');
   try{

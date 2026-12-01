@@ -1,6 +1,7 @@
 // Application-owned routing. A renderer never selects its own runtime.
-function createRuntimeServices({ipcMain,globalShortcut,onFocus=(_id?: string)=>{},onChange=()=>{}}){
+function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string)=>{},onChange=()=>{}}){
   const routes=new Map(),events=new Map(),owners=new Map(),roles=new Map(),shortcuts=new Map(),connections=new Map(),subscriptions=new Map();let focused=null,audio=null,audioLease=null;
+  app?.on('desket:shortcut-rejected', key => shortcuts.delete(key));
   function focus(id){if(!roles.has(id)||roles.get(id).paused||focused===id)return;focused=id;onFocus(id);onChange();}
   function register(id,{run=fn=>fn()}={}){
     if(roles.has(id))throw Error('instance-active');const role={run,handles:new Set(),listeners:new Set(),windows:new Set(),actions:null,subscriptions:[],paused:false};roles.set(id,role);

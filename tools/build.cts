@@ -1,19 +1,23 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {packager}=require('@electron/packager');
 const {spawnSync}=require('node:child_process');
-require('./build-electron.cts').build();
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
 const privacy=require('./package-privacy.cts');
-const Product=require('../dist/runtime/product.cjs');
-const frontend=spawnSync('bun',[require('node:path').join(__dirname,'build-frontend.cts')],{cwd:require('node:path').join(__dirname,'..'),stdio:'inherit',windowsHide:true});
-if(frontend.status!==0)throw Error('Frontend build failed');
 const candidate=process.argv.includes('--candidate');
 require('./verify-release.cts')[candidate?'verifyCandidate':'verify']();
 const buildId=process.argv.find(a=>a.startsWith('--build-id='))?.slice(11);
 if(buildId!==undefined&&(!candidate||!/^[a-zA-Z0-9.-]+$/.test(buildId)))throw Error('A candidate build ID must contain only letters, digits, dots and hyphens');
-const output=process.argv.find(a=>a.startsWith('--out='))?.slice(6)||'dist';
+const output=process.argv.find(a=>a.startsWith('--out='))?.slice(6)||'dist/electron-release';
 const electronZipDir=process.argv.find(a=>a.startsWith('--electron-zip-dir='))?.slice(19);
 const editableSources=process.argv.includes('--editable-sources');
 const engineOnly=process.argv.includes('--engine-only');
+for(const tool of ['build-electron.cts','build-frontend.cts']){
+  const result=spawnSync('bun',[path.join(__dirname,tool)],{cwd:root,stdio:'inherit',windowsHide:true});
+  if(result.error)throw result.error;
+  if(result.status!==0)throw Error(tool+' failed');
+}
+const Product=require('../dist/runtime/product.cjs');
 const icon=require('node:path').join(__dirname,'..','assets','icon.ico');
 packager({dir:require('node:path').join(__dirname,'..'),name:Product.DISPLAY_NAME,platform:'win32',arch:'x64',out:output,overwrite:!candidate,
   ...(electronZipDir?{electronZipDir}:{}),

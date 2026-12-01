@@ -9,12 +9,12 @@ const esbuild = require('esbuild');
 const root = path.resolve(__dirname, '..');
 
 
-function buildRuntime() {
-  if (stripTypeScriptTypes) {
-    require('./build-runtime.cts').buildRuntime();
+function buildRuntime(appRoot = root) {
+  if (stripTypeScriptTypes || process.versions.bun) {
+    require('./build-runtime.cts').buildRuntime(appRoot);
     return;
   }
-  const result = spawnSync(require('electron'), ['--disable-warning=ExperimentalWarning', path.join(__dirname, 'build-runtime.cts')], {
+  const result = spawnSync(require('electron'), ['--disable-warning=ExperimentalWarning', path.join(__dirname, 'build-runtime.cts'), '--app-root=' + appRoot], {
     cwd: root,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: 'inherit',
@@ -24,8 +24,8 @@ function buildRuntime() {
   if (result.status !== 0) throw Error('Electron runtime compilation failed');
 }
 
-function build() {
-  buildRuntime();
+function build(appRoot = root) {
+  buildRuntime(appRoot);
   const entries = [
     ['src/electron/main.ts', 'main', false],
     ['src/electron/product.ts', 'product', false],
@@ -55,7 +55,7 @@ function build() {
     esbuild.buildSync({
       absWorkingDir: root,
       entryPoints: [source],
-      outfile: path.join(root, `dist/electron/${name}.cjs`),
+      outfile: path.join(appRoot, `dist/electron/${name}.cjs`),
       bundle,
       external: bundle ? ['electron'] : [],
       platform: 'node',
@@ -68,7 +68,7 @@ function build() {
   esbuild.buildSync({
     absWorkingDir: root,
     entryPoints: ['tools/verify-character-pack.ts'],
-    outfile: path.join(root, 'dist/tools/verify-character-pack.cjs'),
+    outfile: path.join(appRoot, 'dist/tools/verify-character-pack.cjs'),
     platform: 'node',
     format: 'cjs',
     target: 'node24',
@@ -77,7 +77,7 @@ function build() {
   esbuild.buildSync({
     absWorkingDir: root,
     entryPoints: ['tools/external-plugin-p0/preload.cts'],
-    outfile: path.join(root, 'dist/tools/external-plugin-p0/preload.cjs'),
+    outfile: path.join(appRoot, 'dist/tools/external-plugin-p0/preload.cjs'),
     platform: 'node',
     format: 'cjs',
     target: 'node24',
@@ -85,5 +85,8 @@ function build() {
   });
 }
 
-if (require.main === module) build();
+if (require.main === module) {
+  const appRoot = process.argv.find(arg => arg.startsWith('--app-root='))?.slice(11);
+  build(appRoot ? path.resolve(root, appRoot) : root);
+}
 module.exports = { build, buildRuntime };

@@ -5,8 +5,8 @@ const fs=require('node:fs'),crypto=require('node:crypto');
 const privacy=require('./package-privacy.cts');
 const fixtures={};
 const legacyRuntimeFiles=new Set(Object.keys(require('./runtime-sources.json')).map(file=>'src/'+file.slice('dist/runtime/'.length)));
-const roots=new Set(['src','tools','test']);
-const files=new Set(['package.json','package-lock.json','bun.lock','rsbuild.config.ts','tsconfig.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','.gitignore','current-release.json','SOURCE-MANIFEST.json','开发启动.cmd']);
+const roots=new Set(['src','tools','test','cmd','internal','sidecar']);
+const files=new Set(['package.json','package-lock.json','bun.lock','go.mod','go.sum','rsbuild.config.ts','tsconfig.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','.gitignore','current-release.json','SOURCE-MANIFEST.json','开发启动.cmd']);
 function included(file){
   if(legacyRuntimeFiles.has(file))return false;
   if(files.has(file))return true;

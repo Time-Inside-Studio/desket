@@ -5,6 +5,9 @@ const {PluginProcess}=require('./package-plugin-process.cjs');
 const ID=/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 class PackagePluginHost{
+ memoryWorkers(){
+  return [...this.live.values()].flatMap(({record,process})=>process?.child.pid&&!process.closed?[{pid:process.child.pid,name:record.manifest.packageId}]:[]);
+ }
  constructor(registry,{readState=async()=>null,scopeCatalogue=()=>[],fetchImpl=null,setTimer=setTimeout,clearTimer=clearTimeout,now=Date.now}={}){
   this.registry=registry;this.readState=readState;this.scopeCatalogue=scopeCatalogue;this.fetch=fetchImpl;this.setTimer=setTimer;this.clearTimer=clearTimer;this.now=now;this.live=new Map();this.grants=new Map();this.grantEpoch=new Map();this.grantChanging=new Set();this.revoked=new Set();this.errors=new Map();this.closed=false;this.closingHost=false;this.backgroundRestarts=new Set();
   this.trustFile=path.join(registry.root,'trust.json');this.grantsFile=path.join(registry.root,'grants.json');

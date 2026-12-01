@@ -48,6 +48,7 @@ registerPlatformExtraResources();
 
 const Packages = React.lazy(() => import('./packages'));
 const RelationshipGraph = React.lazy(() => import('../relationship-graph'));
+const DevTools = React.lazy(() => import('./dev-tools'));
 function localizeLibrary(view: any, language: string, ungrouped: string) {
   if (!view) return view;
   const items = view.items?.map((item: any) => ({
@@ -565,10 +566,12 @@ export function App() {
       update: t(($) => $['core-nav-update']),
       packages: t(($) => $['core-nav-packages']),
       archive: t(($) => $['core-nav-archive']),
+      ...(window.platform.devMemory ? { devtools: 'DevTools' } : {}),
     }),
     [i18n.language, t],
   );
   const [chatOpen, setChatOpen] = useState(false);
+  const [devToolsOpened, setDevToolsOpened] = useState(false);
   const [pluginView, setPluginView] = useState<RecordView>('list');
   const [packageView, setPackageView] = useState<RecordView>('list');
   const [breadcrumbs, setBreadcrumbs] = useState<PageLocation[]>([{ page: 'home' }]);
@@ -762,6 +765,7 @@ export function App() {
       return nextBreadcrumbs(currentTrail, destination);
     });
     setPage(name);
+    if (name === 'devtools') setDevToolsOpened(true);
     if (name === 'runtime' && target?.section === 'chat') setChatOpen(true);
     if (name === 'plugins') setPlugins(await settings('plugins'));
     if (name === 'update') setUpdate(await window.platform.update('status'));
@@ -863,6 +867,17 @@ export function App() {
       }
     });
   }
+
+  useEffect(() => window.platform.onNativeFileDrop?.(({ paths, x, y }) => {
+    if (!document.elementFromPoint(x, y)?.closest('#resource-zone')) return;
+    setDragging(false);
+    if (busy || !canImport) return;
+    if (paths.length !== 1) {
+      notify(t(($) => $['platform-extra-one-folder']), true);
+      return;
+    }
+    void identify(paths[0]);
+  }));
   const resourceChange = (patch: any) => setResource((r: any) => ({ ...r, ...patch, pending: null }));
   async function cancelPreview() {
     if (operation.current) return;
@@ -1092,6 +1107,9 @@ export function App() {
       groups={[
         { id: 'space', label: t(($) => $['core-nav-space']), items: spaceNav },
         { id: 'manage', label: t(($) => $['core-nav-manage']), items: manageNav },
+        ...(window.platform.devMemory
+          ? [{ id: 'dev', label: i18n.language.startsWith('zh') ? '开发' : 'Development', items: [{ page: 'devtools', label: 'DevTools' }] }]
+          : []),
       ]}
       page={page}
       revision={view?.ui?.revision}
@@ -1293,6 +1311,7 @@ export function App() {
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragging(false);
+                  if (window.platform.onNativeFileDrop) return;
                   if (busy || !canImport) return;
                   if (e.dataTransfer.files.length !== 1) {
                     notify(
@@ -1879,6 +1898,13 @@ export function App() {
             )}
           </div>
         </section>
+        {devToolsOpened && window.platform.devMemory && (
+          <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" hidden={page !== 'devtools'}>
+            <React.Suspense fallback={null}>
+              <DevTools active={page === 'devtools'} sample={window.platform.devMemory} />
+            </React.Suspense>
+          </section>
+        )}
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
           id="page-update"

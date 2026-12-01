@@ -9,6 +9,12 @@ for(const side of ['left','right','bottom'])for(const mode of side==='bottom'?['
   assert.equal(p.drag({x:start.x+(side==='left'?400:side==='right'?-400:0),y:start.y+(side==='bottom'?-400:0)}),true);assert.equal(Math.abs(p.current.angle),0);assert.equal(p.source.width,shape.width);assert.equal(p.source.height,shape.height);assert.equal(p.visible().width,shape.width);
 });
 test('grabbing autonomous entry freezes its exact visible pose and cancels both rebounds',()=>{for(const side of ['left','bottom']){const p=peek(side);p.tick(side==='bottom'?550:240);const at={x:p.current.tx,y:p.current.ty};p.grab(at,side==='bottom'?550:240);const frozen={...p.current};p.tick(5000);assert.deepEqual(p.current,frozen);assert.equal(p.autonomous,false);}});
+test('bottom peeking keeps a readable head-sized exposed region for asymmetric artwork',()=>{
+  const p=peek('bottom');p.tick(2000);
+  const visible=p.visible();
+  assert.ok(visible.height>=shape.height*.34-0.01);
+});
+
 test('switching a held side head uses symmetric 15-degree body tilt and no instantaneous angle jump',()=>{for(const side of ['left','right']){const p=peek(side);p.tick(2000);const previous=p.current.angle;p.setMode('upward',2000);assert.equal(p.current.angle,previous);p.tick(2240);assert.ok(Math.abs(Math.abs(p.current.angle)-Math.PI/12)<1e-9);}});
 test('visible mask hit uses the same inverse transform and excludes hidden source pixels',()=>{const p=peek('left');p.tick(2000);const b=p.window(),t=p.view(b),hit={width:1,height:1,mask:[255],canvas:shape,regions:[]};const visible=p.visible();assert.equal(G.hitTest({x:visible.x+2,y:visible.y+visible.height/2},b,hit,t),true);assert.equal(G.hitTest({x:area.x-2,y:visible.y+10},b,hit,t),false);assert.equal(G.hitTest({x:area.x+250,y:visible.y+10},b,hit,t),false);});
 test('adjoining monitor seams allow crossing while explicit display restriction permits peeking',()=>{const displays=[{bounds:{x:-1200,y:20,width:1200,height:900}},{bounds:{x:0,y:20,width:1000,height:900}}];assert.equal(P.external('right',area,displays),false);assert.equal(P.external('left',area,displays),true);assert.equal(P.external('right',area,displays,true),true);});

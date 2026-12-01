@@ -4,7 +4,7 @@
  if(window.__badgeDrawerAnimation)return;
  const actions=document.querySelector('#actions'),badge=document.querySelector('#badge');
  const buttons=Array.from(actions.querySelectorAll('button')),motion=matchMedia('(prefers-reduced-motion: reduce)');
- let last=null,layout=null,revision=0,timer,frame,closing=false;
+ let last=null,revision=0,timer,frame,closing=false;
  const diagnostic=window.__badgeDrawerAnimation={version:'20261114-r2',phase:'closed',targetExpanded:false,reducedMotion:motion.matches};
  const setPhase=phase=>{diagnostic.phase=phase;};
  function geometry(value){
@@ -18,7 +18,7 @@
   });
  }
  function show(value){
-  layout=value;geometry(value);const expanded=!!value.expanded;
+  geometry(value);const expanded=!!value.expanded;
   diagnostic.targetExpanded=expanded;diagnostic.reducedMotion=motion.matches;
   badge.setAttribute('aria-expanded',String(expanded));actions.inert=!expanded;
   if(last===expanded){actions.hidden=!expanded&&!closing;return;}
@@ -40,8 +40,6 @@
   }
  }
  window.desket.onToolbarLayout(show);
- // The original renderer updates labels and hidden state on state broadcasts.
- window.desket.onUpdate(()=>{if(layout)show(layout);});
  motion.addEventListener('change',()=>{
   diagnostic.reducedMotion=motion.matches;
   if(!motion.matches)return;

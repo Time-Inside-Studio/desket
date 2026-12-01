@@ -26,10 +26,15 @@ function compile(source) {
     }).outputFiles[0].text;
   }
   const input = fs.readFileSync(path.join(root, source), 'utf8');
-  return stripTypeScriptTypes(input, { mode: 'strip' });
+  if (stripTypeScriptTypes) return stripTypeScriptTypes(input, { mode: 'strip' });
+  return require('esbuild').transformSync(input, {
+    loader: 'ts',
+    sourcefile: source,
+    target: 'esnext',
+  }).code;
 }
 
-function buildRuntime() {
+function buildRuntime(appRoot = root) {
   const modules = Object.entries(runtimeSources).map(([destination, source]) => {
     if (!destinationPattern.test(destination) || !sourcePattern.test(source)) {
       throw Error('Invalid runtime module path: ' + destination);
@@ -41,7 +46,7 @@ function buildRuntime() {
   }
 
   for (const { destination, code } of modules) {
-    const output = path.join(root, destination);
+    const output = path.join(appRoot, destination);
     if (fs.existsSync(output) && fs.readFileSync(output, 'utf8') === code) continue;
     fs.mkdirSync(path.dirname(output), { recursive: true });
     const temporary = output + '.' + randomUUID() + '.tmp';
@@ -54,5 +59,8 @@ function buildRuntime() {
   }
 }
 
-if (require.main === module) buildRuntime();
-module.exports = { buildRuntime };
+if (require.main === module) {
+  const appRoot = process.argv.find(arg => arg.startsWith('--app-root='))?.slice(11);
+  buildRuntime(appRoot ? path.resolve(root, appRoot) : root);
+}
+module.exports = { buildRuntime, compile };

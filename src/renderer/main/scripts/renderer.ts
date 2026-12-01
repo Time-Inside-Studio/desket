@@ -35,6 +35,12 @@
   const clicks=new window.DesketGesture.Clicks(part=>{if(!state?.bodyInteractionBlocked)api.touch(part);},part=>{if(!state?.bodyInteractionBlocked)api.part(part);});
   const facePlayer=new window.DesketExpression.Player({policy:manifest.characterRules?.appearance?.expressionPolicy});
   const rig=new window.DesketComposition.Rig(manifest,file=>image(file.startsWith('desket-asset:')?file:window.desket.characterAsset(file)),message=>showSpeech({text:text((($) => $['core-toolbar-system-hint']),'系统提示：'+message,{text:message}),system:true}));
+  const visualTransitionKey=(value,bundle)=>JSON.stringify([
+    value?.settings?.mode,bundle?.pose,bundle?.settings?.outfit,
+    bundle?.settings?.headwear,bundle?.settings?.waist,!!bundle?.settings?.shoes,
+    !!value?.sleeping,bundle?.settings?.expression,bundle?.settings?.expressionEyes,
+    bundle?.settings?.expressionMouth,!!bundle?.settings?.expressionBlush,
+  ]);
   let appearanceLine=null,appearancePreview=null;
   const appearancePlayer=new DesketAppearancePlayback.Client({surface:'desktop',getState:()=>state,isActive:()=>active&&!document.hidden,
     load:event=>DesketAppearancePlayback.prepare(event,state,manifest,file=>image(file.startsWith('desket-asset:')?file:window.desket.characterAsset(file))),
@@ -58,7 +64,7 @@
       if(!rig.bundle){parts={};transition=null;drawnBox=null;ctx.clearRect(0,0,canvas.width,canvas.height);alphaMask=null;}
       await pending;if(id!==loadId)return;
       if(!rig.bundle)throw rig.error||new Error(text((($) => $['core-toolbar-body-missing']),'没有可用身体素材'));
-      result.bundle=rig.bundle;result.info=rig.bundle.info;result.pose=rig.bundle.pose;
+      result.bundle=rig.bundle;result.info=rig.bundle.info;result.pose=rig.bundle.pose;result.transitionKey=visualTransitionKey(state,rig.bundle);
       if(state.settings.mode==='custom'&&state.customPack){
         const tag=motion.dragging&&!motion.edgePose?'drag':state.sleeping?'sleep':motion.walking?'walk':window.DesketComposition.seated(pose)?'sit':'idle';
         const actual=state.customPack.states[tag]?tag:'idle';
@@ -66,7 +72,7 @@
         try{result.custom=await Promise.all(frames.map(image));result.pose=window.DesketComposition.front(pose);}catch{if(motion.dragging&&motion.edgePose){hit(true);throw new Error(text((($) => $['core-toolbar-motion-unavailable']),'目标动作帧无法读取，保持原姿态'));}result.custom=null;const message=text((($) => $['core-toolbar-motion-fallback']),'动作帧无法读取，已回退到原作立绘。');showSpeech({text:text((($) => $['core-toolbar-system-hint']),'系统提示：'+message,{text:message}),system:true});}
       }
       if(id!==loadId)return;
-      if(parts.info&&parts.pose!==pose)transition={parts,start:performance.now()};parts=result;draw(performance.now());hit(!!motion.dragging&&motion.poseRevision>0);window.__petReady=true;api.renderReady?.();
+      if(parts.info&&parts.transitionKey!==result.transitionKey)transition={parts,start:performance.now()};parts=result;draw(performance.now());hit(!!motion.dragging&&motion.poseRevision>0);window.__petReady=true;api.renderReady?.();
     }catch{window.__petReady=false;const message=text((($) => $['core-toolbar-asset-failed']),'素材加载失败，请检查素材或切回原作立绘。');showSpeech({text:text((($) => $['core-toolbar-system-hint']),'系统提示：'+message,{text:message}),system:true});}
   }
   function draw(now,stable=false){

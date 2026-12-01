@@ -6,7 +6,9 @@ Desket 是一个现代化桌宠平台。
 
 ## 安装与使用
 
-完整便携 ZIP 内含 Desket 引擎和安装器，角色包与素材独立分发。解压后运行安装器，选择新的程序目录和外部资料目录。
+Go 版便携目录在 Windows 上通过 `desket-go.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
+
+Electron 版完整便携 ZIP 内含引擎和安装器。解压后可用安装器选择程序目录和外部资料目录。
 
 - [配置机器人连接](docs/bot-connections.md)
 - [配置模型接口](docs/companion-api-settings.md)、[模型日志](docs/model-logs.md)
@@ -15,15 +17,31 @@ Desket 是一个现代化桌宠平台。
 
 ## 从源码运行
 
-需要 Bun 和 Electron 安装脚本所需的 Node.js。通过 Git 克隆时，先运行 `git lfs install`，并用 `git lfs pull` 获取仓库登记的字体和合成媒体。
+桌面迁移版使用 Go 1.27.3 或更新版本、Bun 1.4.4，以及系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。通过 Git 克隆时，使用 Git LFS 获取仓库登记的字体和合成媒体。
 
 角色包、附加素材和外部连接组件按各自来源准备。
 
-在仓库根目录执行：
+在项目根目录构建并运行桌面迁移版。
 
 ```sh
-bun install
+bun install --frozen-lockfile --ignore-scripts
 bun run dev
 ```
 
-`bun run dev` 使用开发服务器，`bun run start` 使用构建后的前端。检查、测试、打包与源码分享步骤见[从源码安装、运行与构建](docs/source-sharing.md)。
+`bun run dev` 构建 Go 宿主和 Bun 业务进程，再启动带热更新的 Rsbuild 前端。React 和样式改动由 Rsbuild 热更新，旧版窗口脚本改动会刷新页面。Go 和 Bun 业务改动通过重新运行 `bun run dev` 生效。
+
+`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。Go 版默认在 `output/platform-dev-data-mygo` 保存开发数据。可以通过 `bun run start --profile-root <绝对路径>` 使用已有开发资料。
+
+`bun run test:mygo` 运行 Bun 兼容层和 Go 宿主的单元测试。
+
+## 分别打包
+
+| 版本 | 命令 | 默认输出 |
+| --- | --- | --- |
+| Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/` 下的便携目录 |
+| Electron 引擎候选 | `bun run build:electron` | `dist/electron-release/Desket-win32-x64/` |
+| Electron 引擎便携版 | `bun run build:electron:portable` | `dist/electron-release/` 下的便携 ZIP、SHA-256 |
+
+Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile`。
+
+Electron 版使用 `dist/electron`、`dist/runtime` 和 `dist/renderer` 构建。Electron 依赖准备、开发命令和候选产物说明见[源码构建](docs/source-sharing.md)。

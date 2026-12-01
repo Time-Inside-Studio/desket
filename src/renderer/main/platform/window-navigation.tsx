@@ -6,6 +6,7 @@ import {
   Activity,
   ArrowUpToLine,
   Blocks,
+  Bug,
   Globe,
   House,
   Library,
@@ -43,6 +44,7 @@ const icons = {
   settings: Settings,
   update: ArrowUpToLine,
   packages: Package,
+  devtools: Bug,
 };
 
 function readPreferences(): Preferences {
@@ -254,7 +256,7 @@ export function PlatformWindow({
       data-navigation={side ? 'side' : 'top'}
     >
       <header
-        className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-[8px] bg-background ps-[max(14px,env(titlebar-area-x,0px))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
+        className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-[8px] bg-background ps-[max(14px,var(--caption-inset-left))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
         aria-label={t(($) => $['core-platform-title-bar'])}
       >
         <Button
