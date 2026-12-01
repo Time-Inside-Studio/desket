@@ -68,7 +68,8 @@ async function startFrontendDev(app: App, root: string) {
     }
   }
   function writeWindows() {
-    const groups = Object.keys(pages).map((group) => [group, windowAssets(group, sourceRoot, options)] as const);
+    const distribution = Reflect.get(globalThis, Symbol.for('desket.electron')) ? 'mygo' : 'development';
+    const groups = Object.keys(pages).map((group) => [group, windowAssets(group, sourceRoot, options, root, distribution)] as const);
     for (const [group, assets] of groups) {
       for (const [file, text] of assets) {
         const destination = path.join(windowsRoot, group, file);

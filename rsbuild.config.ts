@@ -38,7 +38,7 @@ const platformEntries = {
   toolbar: './src/renderer/main/toolbar.tsx',
   'empty-library': './src/renderer/main/empty-library.tsx',
   'long-chat': './src/renderer/main/long-chat.tsx',
-  panel: './src/renderer/main/panel.tsx',
+  panel: './src/renderer/main/panel/main.tsx',
   pet: './src/renderer/main/pet.tsx',
   speech: './src/renderer/main/speech.tsx',
 };
@@ -94,7 +94,7 @@ export function createFrontendDevConfig(outputRoot = 'output/renderer-dev/rsbuil
   });
 }
 
-export function createFrontendConfig(target: string, appRoot = root) {
+export function createFrontendConfig(target: string, appRoot = root, distribution = 'development') {
   if (target === 'mainWindows' || target === 'workshopWindows') {
     const group = target === 'mainWindows' ? 'main' : 'workshop';
     return defineConfig({
@@ -110,7 +110,7 @@ export function createFrontendConfig(target: string, appRoot = root) {
               config.entry ??= {};
             });
             api.processAssets({ stage: 'additional' }, ({ compilation, sources }) => {
-              for (const [file, content] of windowAssets(group, root, undefined, appRoot)) {
+              for (const [file, content] of windowAssets(group, root, undefined, appRoot, distribution)) {
                 compilation.emitAsset(file, new sources.RawSource(content));
               }
             });

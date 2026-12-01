@@ -4,7 +4,7 @@ window.DesketPortrait=class {
   constructor(canvas,manifest){
     window.desket.onPresentation?.(update=>this.player?.patch(update.id,update.segments,update.revision+1,performance.now()));
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{willReadFrequently:true});this.manifest=manifest;this.player=new window.DesketExpression.Player({policy:manifest.characterRules?.appearance?.expressionPolicy});
-    this.rig=new window.DesketComposition.Rig(manifest,file=>new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>resolve(im);im.onerror=()=>reject(new Error(file));im.src=file.startsWith('desket-asset:')?file:window.desket.characterAsset(file);}),message=>{this.warning=message;});
+    this.rig=new window.DesketComposition.Rig(manifest,file=>new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>resolve(im);im.onerror=()=>reject(new Error(file));im.src=window.desket.characterAsset(file);}),message=>{this.warning=message;});
     this.parts={};this.ready=false;this.disposed=false;this.lastFrame=0;this.tick=this.tick.bind(this);requestAnimationFrame(this.tick);
   }
   image(file){return this.rig.image(file);}

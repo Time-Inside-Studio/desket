@@ -24,6 +24,7 @@ type memoryWindow struct {
 	ID         int              `json:"id"`
 	Visible    bool             `json:"visible"`
 	BrowserPID int              `json:"browserPid,omitempty"`
+	Kind       string           `json:"kind"`
 	Pet        *pet.ImageMemory `json:"pet,omitempty"`
 }
 
@@ -45,6 +46,10 @@ func (h *Host) MemoryDiagnostics(detail bool) (any, error) {
 	for id, window := range h.native {
 		pets[id] = window
 	}
+	toolbars := make(map[int]*Toolbar, len(h.toolbars))
+	for id, window := range h.toolbars {
+		toolbars[id] = window
+	}
 	h.mu.RUnlock()
 
 	rows := make([]memoryWindow, 0, len(windows))
@@ -54,11 +59,15 @@ func (h *Host) MemoryDiagnostics(detail bool) (any, error) {
 			if window.IsDestroyed() {
 				continue
 			}
-			row := memoryWindow{ID: id, Visible: window.IsVisible()}
-			if native := pets[id]; native != nil {
+			row := memoryWindow{ID: id, Visible: window.IsVisible(), Kind: "native-window"}
+			if toolbars[id] != nil {
+				row.Kind = "native-toolbar"
+			} else if native := pets[id]; native != nil {
+				row.Kind = "native-pet"
 				stats := native.ImageMemory()
 				row.Pet = &stats
 			} else if pid := window.Page().ProcessID(); pid > 0 {
+				row.Kind = "webview"
 				row.BrowserPID = pid
 				if _, seen := kinds[pid]; !seen {
 					kinds[pid] = "webview"

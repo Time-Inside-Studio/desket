@@ -9,6 +9,15 @@ const pages = require('./renderer-window-pages.cts');
 
 const outputRoot = 'dist/renderer/windows';
 
+function registeredFiles(group, target = 'development') {
+  const files = entries[group];
+  if (!files) throw Error('Unknown renderer group: ' + group);
+  const omitted = target === 'mygo'
+    ? new Set(['empty-library.html', 'pet.html', 'toolbar.html'])
+    : target === 'electron-release' ? new Set(['empty-library.html']) : new Set();
+  return files.filter(file => !omitted.has(file));
+}
+
 function outputReference(source, output, reference, files) {
   if (/^(?:[a-z][a-z0-9+.-]*:|[/?#])/i.test(reference)) return reference;
   const [pathname, suffix = ''] = reference.split(/(?=[?#])/s, 2);
@@ -85,14 +94,14 @@ function developmentPage(page, origin) {
   };
 }
 
-function windowAssets(group, root, development, appRoot = root) {
-  const registered = entries[group];
-  if (!registered) throw Error('Unknown renderer group: ' + group);
+function windowAssets(group, root, development, appRoot = root, target = 'development') {
+  const allPages = registeredFiles(group).filter(file => file.endsWith('.html'));
+  const registered = registeredFiles(group, target);
   const files = new Set(registered);
   const windowPages = pages[group];
   const registeredPages = registered.filter((file) => file.endsWith('.html'));
-  if (registeredPages.length !== Object.keys(windowPages).length ||
-      registeredPages.some((file) => !Object.hasOwn(windowPages, file))) {
+  if (allPages.length !== Object.keys(windowPages).length ||
+      allPages.some((file) => !Object.hasOwn(windowPages, file))) {
     throw Error('Renderer page definitions differ from registration: ' + group);
   }
   const artifacts = new Map();
@@ -132,4 +141,4 @@ function windowAssets(group, root, development, appRoot = root) {
   return artifacts;
 }
 
-module.exports = { windowAssets };
+module.exports = { registeredFiles, windowAssets };

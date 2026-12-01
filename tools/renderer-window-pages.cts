@@ -67,8 +67,8 @@ module.exports = {
       ],
     },
     "panel.html": {
-      title: "Desket · 陪伴手记",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; connect-src 'self'",
+      title: "Desket · 当前角色",
+      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; font-src 'self' data:; connect-src 'self'",
       bodyClass: "window-surface ui-shell ui-panel",
       styles: [
         sharedUI,

@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const privacy=require('./package-privacy.cts');
 const rendererFiles=require('../src/electron/renderer-pages.json');
+const {registeredFiles}=require('./renderer-windows.cts');
 function verifyExpressions(code){
   const vm=require('node:vm'),box={module:{exports:{}}};vm.runInNewContext(code,box);
   for(const name of ['Player','Effects']){assert.equal(typeof box.module.exports[name],'function','Missing expression constructor: '+name);new box.module.exports[name]();}
@@ -24,7 +25,7 @@ function verifyRelationshipGraph(read,exists){
   assert.equal(manifest.packages.filter(p=>p.name==='three').length,1,'Graph must have one Three.js version');
 }
 
-function verifyRendererWindows(read, exists) {
+function verifyRendererWindows(read, exists, distribution = 'development') {
   const sceneRoot = 'dist/renderer/scene-ui/';
   assert.ok(exists(sceneRoot + 'manifest.json'), 'Missing scene UI manifest');
   const scene = JSON.parse(read(sceneRoot + 'manifest.json'));
@@ -33,8 +34,12 @@ function verifyRendererWindows(read, exists) {
     assert.ok(exists(sceneRoot + file), 'Missing scene UI artifact: ' + file);
     assert.equal(require('node:crypto').createHash('sha256').update(read(sceneRoot + file)).digest('hex'), scene.files[file], 'Changed scene UI artifact: ' + file);
   }
-  for (const [group, files] of Object.entries(rendererFiles)) {
+  for (const group of Object.keys(rendererFiles)) {
+    const files = registeredFiles(group,distribution);
     const root = 'dist/renderer/windows/' + group + '/';
+    for (const omitted of rendererFiles[group].filter(file => !files.includes(file))) {
+      assert.ok(!exists(root + omitted), 'Unexpected renderer asset: ' + root + omitted);
+    }
     assert.ok(exists(root + 'manifest.json'), 'Missing renderer manifest: ' + group);
     const manifest = JSON.parse(read(root + 'manifest.json'));
     assert.equal(manifest.formatVersion, 1);
@@ -83,7 +88,7 @@ function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=f
     files++;
   }
   for(const file of ['@tencent-connect/qqbot-nodejs/package.json','@tencent-connect/qqbot-nodejs/LICENSE','@tencent-connect/qqbot-nodejs/dist/index.js','ws/package.json','ws/wrapper.mjs','ws/lib/websocket.js'])assert.ok(inventory.has('node_modules/'+file),'Missing bot runtime dependency: '+file);
-  verifyRendererWindows(read, file => inventory.has(file));
+  verifyRendererWindows(read, file => inventory.has(file), 'electron-release');
   verifyPlatformUI(read,file=>inventory.has(file));
   verifyRelationshipGraph(read,file=>allFiles.includes(file));
   if(engineOnly){

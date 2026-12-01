@@ -24,6 +24,23 @@ func TestWindowsAssetSourcesRespectsContentSecurityPolicy(t *testing.T) {
 	}
 }
 
+func TestServeAssetPreservesTheWebViewCORSOrigin(t *testing.T) {
+	host := &Host{resource: func(*http.Request) (*http.Response, error) {
+		return &http.Response{Header: http.Header{
+			"Access-Control-Allow-Origin": {"*"},
+			"Content-Type":                {"image/png"},
+		}}, nil
+	}}
+	origin := "http://app.desket.localhost"
+	response := httptest.NewRecorder()
+	response.Header().Set("Access-Control-Allow-Origin", origin)
+	host.serveAsset(response, httptest.NewRequest(http.MethodGet, "/body.png", nil))
+	values := response.Result().Header.Values("Access-Control-Allow-Origin")
+	if len(values) != 1 || values[0] != origin {
+		t.Fatalf("expected a single allowed origin, got %q", values)
+	}
+}
+
 func TestServeFrontendLimitsDevelopmentPagesToDevelopmentMode(t *testing.T) {
 	root := t.TempDir()
 	regular := "dist/renderer/main.html"

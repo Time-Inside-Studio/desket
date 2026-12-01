@@ -1197,9 +1197,9 @@ export function App() {
                   )}
                 </div>
                 <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
-                  {recent && (
+                  {recent && !recentRunning && (
                     <span className="continue-label text-[12px] font-semibold text-primary">
-                      {recentRunning ? t(($) => $['core-home-accompanying']) : t(($) => $['core-home-last-companion'])}
+                      {t(($) => $['core-home-last-companion'])}
                     </span>
                   )}
                   <h2 id="continue-name">

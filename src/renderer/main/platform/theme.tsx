@@ -88,7 +88,9 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
                   '--muted-foreground': `light-dark(${theme.tokens.muted}, color-mix(in srgb, ${theme.tokens.muted} 10%, #aaaab8))`,
                 }
               : {}),
-            ...(theme.tokens?.font ? { fontFamily: `"pet-theme-${theme.id}",sans-serif` } : {}),
+            ...(theme.tokens?.font
+              ? { '--role-theme-font': `"pet-theme-${theme.id}"`, fontFamily: `"pet-theme-${theme.id}", Geist, sans-serif` }
+              : {}),
           }
         : undefined,
     [theme],
@@ -216,12 +218,10 @@ export function RuntimeComposition({ theme, role, runtime, actions }: any) {
           </ActionButton>
         );
       case 'Status':
-        return (
+        return runtime.phase === 'running' ? null : (
           <div key={key} className="runtime-signal flex items-center gap-[8px] tracking-[2px] text-[12px]">
             <i />
-            {runtime.phase === 'running'
-              ? t(($) => $['core-home-accompanying'])
-              : t(($) => $['platform-extra-waiting-for-role'])}
+            {t(($) => $['platform-extra-waiting-for-role'])}
           </div>
         );
       case 'Separator':

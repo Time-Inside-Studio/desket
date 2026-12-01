@@ -9,14 +9,11 @@
   });
   const pack=await api.characterPack();
   const roleName=()=>pack.presentation.localized?.[window.desketI18n?.language]?.name||pack.name;
-  $('.brand-avatar img').src=api.characterAsset(pack.presentation.avatar);
-  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;$('.brand-avatar img').alt=i?.t(($) => $['core-panel-identity-avatar'],{name})||name+'头像';$('.brand-name b').textContent=name;$('.brand-name small').textContent=latin;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-title'])||'陪伴手记');$('.portrait-label').textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
+  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');$('.portrait-label').textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
   identity();
   const generic=pack.runtime.adapter!=='bunji-v1';
   window.renderGenericCharacterPreferences(generic,pack,!!api.platformManaged);
-  document.querySelector('[data-tab="bunji"]').hidden=!pack.features?.archive;
   if(generic){
-    document.querySelector('[data-tab="bunji"]').hidden=!pack.features?.archive;
     $('#story-groups').closest('label').hidden=true;$('#story-groups').closest('label').nextElementSibling.hidden=true;
     $('#story-branch').closest('.two-col').hidden=true;
   }
@@ -31,6 +28,7 @@
   const notices=new Set();let displayKey='';
   function toast(text,error=false){$('#toast').textContent=text;$('#toast').classList.toggle('error',error);$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,error?7000:4500);}
   const nav=$('#panel-nav'),navShell=nav.parentElement,navPrev=$('#panel-nav-prev'),navNext=$('#panel-nav-next');
+  const sidebar=$('#current-role-sidebar');
   const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
   let navigationEpoch=0,navFrame=0;
   function revealNav(button,behavior=scrollBehavior()){
@@ -41,11 +39,10 @@
   }
   function updateNav(){
     // Compare with the full shell, so showing the arrows cannot create its own overflow.
-    const overflow=nav.scrollWidth>navShell.clientWidth+1;
+    const overflow=getComputedStyle(nav).flexDirection==='row'&&nav.scrollWidth>navShell.clientWidth+1;
     navPrev.hidden=navNext.hidden=!overflow;
     navPrev.disabled=nav.scrollLeft<=1;
     navNext.disabled=nav.scrollLeft>=nav.scrollWidth-nav.clientWidth-1;
-    document.documentElement.style.setProperty('--panel-header-height',$('body>aside').getBoundingClientRect().height+'px');
   }
   function scheduleNav(){cancelAnimationFrame(navFrame);navFrame=requestAnimationFrame(updateNav);}
   function resizeNav(){updateNav();revealNav(nav.contains(document.activeElement)?document.activeElement:nav.querySelector('.active'),'instant');}
@@ -59,11 +56,12 @@
     if(delta<0&&nav.scrollLeft<=1||delta>0&&nav.scrollLeft>=nav.scrollWidth-nav.clientWidth-1)return;
     e.preventDefault();nav.scrollBy({left:delta,behavior:'instant'});
   },{passive:false});
-  new ResizeObserver(scheduleNav).observe($('body>aside'));
-  new ResizeObserver(scheduleNav).observe(nav);
+  const navObserver=new ResizeObserver(scheduleNav);
+  navObserver.observe(sidebar);
+  navObserver.observe(nav);
   window.addEventListener('resize',resizeNav);
   document.fonts.ready.then(()=>{resizeNav();if(location.hash==='#bunji')$('#bunji').scrollIntoView({block:'start'});});
-  function tab(id){if(api.platformManaged&&id==='settings'){api.openManagement({page:'settings'});return;}navigationEpoch++;if(!['companion','interaction','library','chat','settings','bunji','logs','about','memory'].includes(id))id='companion';document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==(id==='about'?'logs':id));document.querySelectorAll('[data-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.tab===id);el.setAttribute('aria-current',el.dataset.tab===id?'page':'false');});requestAnimationFrame(()=>revealNav(nav.querySelector('.active')));if(id==='memory')requestAnimationFrame(()=>$('#memory').scrollIntoView({block:'start'}));if(id==='chat'&&!journalLoaded)loadJournal('reset');if(id==='library')window.DesketLibraryPanel?.activate();window.DesktopArchivePanel?.activate(id==='bunji');window.DesketLogPanel?.activate(id==='logs'||id==='about');if(id==='about'){const about=$('#app-about');about.open=true;requestAnimationFrame(()=>{about.scrollIntoView({block:'start'});about.querySelector('summary').focus({preventScroll:true});});}}
+  function tab(id){if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'desktop'});return;}if(api.platformManaged&&id==='bunji'){api.openManagement({page:'archive'});return;}navigationEpoch++;if(!['companion','interaction','library','chat','settings','bunji','logs','about','memory'].includes(id))id='companion';document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==(id==='about'?'logs':id));document.querySelectorAll('[data-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.tab===id);el.setAttribute('aria-current',el.dataset.tab===id?'page':'false');});requestAnimationFrame(()=>revealNav(nav.querySelector('.active')));if(id==='memory')requestAnimationFrame(()=>$('#memory').scrollIntoView({block:'start'}));if(id==='chat'&&!journalLoaded)loadJournal('reset');if(id==='library')window.DesketLibraryPanel?.activate();window.DesktopArchivePanel?.activate(id==='bunji');window.DesketLogPanel?.activate(id==='logs'||id==='about');if(id==='about'){const about=$('#app-about');about.open=true;requestAnimationFrame(()=>{about.scrollIntoView({block:'start'});about.querySelector('summary').focus({preventScroll:true});});}}
   document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{if(el.dataset.tab==='companion')api.refreshHome();tab(el.dataset.tab);});api.onTab(tab);
   async function openSetting(selector){
     if(api.platformManaged){if(['#chat-options','#companion-options','#image-options','#memory-model-options'].includes(selector)){await api.openManagement({page:'settings',section:'links'});return;}const section=selector==='#qq-options'?'models':['#worldbook-options','#memory-options','#memory-section','#event-options','#event-section'].includes(selector)?'content':selector==='#character-options'?'character':selector==='#schedule-options'?'behavior':'desktop';await api.openManagement({page:'role',section});return;}
@@ -91,7 +89,10 @@
     const selected=draft||state.settings;
     portraits[1].previewFace=previewFace;
     await Promise.all([portraits[0].update(state),portraits[1].update({...state,renderPose:draft?null:state.renderPose,sleeping:draft?false:state.sleeping,settings:selected})]);
-    if(portraits.some(p=>p.error))toast(tr((($) => $['panel-system-the-character-preview-could-not-be-loaded-check-its-assets'])),true);
+    if(portraits.some(p=>p.error)){
+      console.error('Character portrait failed to load',portraits.find(p=>p.error).error);
+      toast(tr((($) => $['panel-system-the-character-preview-could-not-be-loaded-check-its-assets'])),true);
+    }
     for(const p of portraits)if(p.warning&&!notices.has(p.warning)){notices.add(p.warning);toast(p.warning,true);}
   }
   function editor(){
@@ -175,7 +176,7 @@
     const voiceReason=(!pack.presentation.voice?tr((($) => $['panel-this-character-package-has-no-short-voice-sounds'])):'')||hugReason||(!state.settings.voiceSound||state.settings.voiceVolume===0?tr((($) => $['panel-enable-character-voice-sounds-and-turn-up-the-volume-first'])):'');
     $('#voice-action').disabled=!!voiceReason;$('#voice-action').title=voiceReason||tr((($) => $['panel-play-s-short-voice-sounds']),{name});$('#voice-status').textContent=voiceReason;
     for(const k of ['hunger','energy','cleanliness']){$('#'+k).value=state[k];$('#'+k+'-value').textContent=Math.round(state[k])+(state.careEnabled===false?tr((($) => $['panel-paused'])):'');}
-    $('#rest-action').textContent=tr(state.sleeping?(($) => $['panel-wake-up']):(($) => $['panel-rest-a-while']));$('#side-status').textContent=tr(state.sleeping?(($) => $['panel-resting']):(($) => $['panel-local-companionship-active']));
+    $('#rest-action').textContent=tr(state.sleeping?(($) => $['panel-wake-up']):(($) => $['panel-rest-a-while']));
     const dk=JSON.stringify([state.displays,window.desketI18n?.language]);if(dk!==displayKey){displayKey=dk;const select=$('#displayId'),selected=select.value,displays=[{id:'auto',label:tr((($) => $['panel-follow-current-location']))},...(state.displays||[])];window.renderWindowOptions('displayId',displays.map(d=>({value:d.id,label:d.label+(d.primary?tr((($) => $['panel-primary-display'])):'')})));if([...select.options].some(option=>option.value===selected))select.value=selected;}
     $('#desktop-status').textContent=[state.settings.focusMode?tr((($) => $['panel-focus-mode-is-on-companion-activity-is-paused-and-clicks-pass-through'])):'',state.settings.clickThrough?tr((($) => $['panel-full-click-through-is-on-turn-it-off-from-the-tray'])):'',...(state.shortcutErrors||[]),state.recoveryNotice||''].filter(Boolean).join(' ');
     $('#panel-mode').textContent=tr(state.settings.adultMode?(($) => $['panel-adult-assets-enabled']):(($) => $['panel-normal-mode']));
@@ -305,5 +306,12 @@
     for(const button of document.querySelectorAll('#companion [data-action="feed"], #companion [data-action="rest"]'))button.hidden=true;
     for(const target of document.querySelectorAll('[data-bunji-target="settings"]'))target.onclick=e=>{e.preventDefault();e.stopPropagation();api.openManagement({page:'role',section:'character'});};
   }
-  const initial=await api.get();chatPromptEditor.set(initial.ai.prompt);$('#vision').value=initial.ai.vision||'unknown';for(const k of ['baseUrl','model','persona','notes','maxOutputTokens'])$('#'+k).value=initial.ai[k];for(const k of ['address','relationship','catchphrase'])$('#'+k).value=initial.character[k];$('#character-notes').value=initial.character.notes;$('#story-groups').value=(initial.story?.unlockedGroups||[]).join('\n');$('#story-drunk').checked=!!initial.story?.drunk;render(initial);document.querySelector('.version').textContent='PERSONAL EDITION · '+initial.version+(initial.build?' · '+initial.build:'');portraits.forEach(p=>p.speak({text:initial.greeting}));api.onUpdate(render);tab(location.hash.slice(1)||'companion');window.__panelReady=true;
-})().catch(()=>{document.querySelector('#toast').hidden=false;document.querySelector('#toast').textContent=window.panelTranslate?.('面板未能初始化，请退出后重新打开。')||'面板未能初始化，请退出后重新打开。';});
+  const initial=await api.get();chatPromptEditor.set(initial.ai.prompt);$('#vision').value=initial.ai.vision||'unknown';for(const k of ['baseUrl','model','persona','notes','maxOutputTokens'])$('#'+k).value=initial.ai[k];for(const k of ['address','relationship','catchphrase'])$('#'+k).value=initial.character[k];$('#character-notes').value=initial.character.notes;$('#story-groups').value=(initial.story?.unlockedGroups||[]).join('\n');$('#story-drunk').checked=!!initial.story?.drunk;render(initial);portraits.forEach(p=>p.speak({text:initial.greeting}));api.onUpdate(render);tab(location.hash.slice(1)||'companion');window.__panelReady=true;
+  void api.currentRoleTheme().then(window.renderCurrentRoleTheme).catch(error=>console.warn('Current role theme unavailable',error));
+})().catch(error=>{
+  console.error('Current role panel initialization failed',error);
+  const toast=document.querySelector('#toast');
+  if(!toast)return;
+  toast.hidden=false;
+  toast.textContent=window.desketI18n?.t(($) => $['core-panel-load-error'])||'当前角色面板未能加载，请关闭后重新打开。';
+});

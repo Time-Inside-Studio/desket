@@ -7,7 +7,8 @@ const {createMultiRoleController}=require('./platform/multi-role-controller.cjs'
 const UI=require('./platform/ui-contributions.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
 module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage}){
-  let window,controller,tray,exiting=false,startupStage='window',identified=null;
+  let window,controller,tray,exiting=false,startupStage='window',identified=null;
+  let currentAppearance='light';
   const errors=[];let changeTimer,collectionImport=null,multiChat=null;
   const openMultiChat=async()=>{if(!multiChat)throw Error('共同聊天服务尚未就绪');if(!controller.view().canManage)throw Error('平台正在停止');navigate({page:'runtime',section:'chat'});return {ok:true};};
   function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
@@ -29,6 +30,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
   ipcMain.handle('platform:appearance',(event,appearance)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
+    currentAppearance=appearance;
+    app.emit('desket:appearance-changed',appearance);
     const colors=windowColors[appearance];
     window.setBackgroundColor(colors.color);
     if (process.platform === 'win32') {      if (window.setWindowButtonsTheme) window.setWindowButtonsTheme(appearance);      else window.setTitleBarOverlay({ ...colors, height: 46 });    }
@@ -480,5 +483,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   }
   function updateTray(){if(!tray||tray.isDestroyed()||!controller)return;tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));}
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,openMultiChat,setMultiChat:value=>{multiChat=value;notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {show,navigate,appearance:()=>currentAppearance,openMultiChat,setMultiChat:value=>{multiChat=value;notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

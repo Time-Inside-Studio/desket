@@ -3,6 +3,8 @@
 @import "./components.css";
 @import "../shared/ui/components.css";
 @import "../shared/window-controls.css";
+@import "./workspace-shell.css";
+@import "./platform/appearance.css";
 @source "./**/*.{tsx,ts}";
 @source "../shared/ui";
 @source "../shared/appearance-view.tsx";

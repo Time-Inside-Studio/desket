@@ -50,10 +50,10 @@ function writeNotices(file, packages) {
   fs.writeFileSync(file, packages.map((item) => item.name + ' ' + item.version + '\n' + item.text).join('\n\n----------------\n\n'));
 }
 
-async function buildTarget(name, appRoot) {
+async function buildTarget(name, appRoot, distribution) {
   const configUrl = pathToFileURL(path.join(root, 'rsbuild.config.ts')).href;
   const { createFrontendConfig } = await import(configUrl);
-  const config = createFrontendConfig(name, appRoot);
+  const config = createFrontendConfig(name, appRoot, distribution);
   const rsbuild = await createRsbuild({
     cwd: root,
     config,
@@ -91,7 +91,7 @@ function writeManifest(folder, name, manifest) {
   fs.writeFileSync(path.join(folder, name), JSON.stringify(manifest, null, 2) + '\n');
 }
 
-async function build(group = 'all', appRoot = root) {
+async function build(group = 'all', appRoot = root, distribution = 'development') {
   if (group !== 'all' && !Object.hasOwn(groups, group)) throw Error('Unknown frontend build group: ' + group);
   require('./build-electron.cts').buildRuntime(appRoot);
   const renderer = path.join(appRoot, 'dist/renderer');
@@ -106,7 +106,7 @@ async function build(group = 'all', appRoot = root) {
     ? [...groups.main, ...groups.workshop]
     : groups[group];
   const modules = {};
-  for (const target of targets) modules[target] = await buildTarget(target, appRoot);
+  for (const target of targets) modules[target] = await buildTarget(target, appRoot, distribution);
   if (includeMain) buildCss('src/renderer/main/platform/styles.css', path.join(platformFolder, 'platform-ui.css'));
   buildCss('src/renderer/main/window-ui.css', path.join(platformFolder, 'window-ui.css'));
   if (includeWorkshop) {
@@ -143,7 +143,11 @@ if (require.main === module) {
   const args = process.argv.slice(2);
   const group = args.find(arg => arg.startsWith('--group='))?.slice(8) ?? 'all';
   const appRoot = args.find(arg => arg.startsWith('--app-root='))?.slice(11);
-  if (args.some(arg => !arg.startsWith('--group=') && !arg.startsWith('--app-root='))) throw Error('Unknown frontend build option');
-  build(group, appRoot ? path.resolve(root, appRoot) : root).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+  const distribution = args.find(arg => arg.startsWith('--distribution='))?.slice(15) ?? 'development';
+  if (!['development', 'mygo', 'electron-release'].includes(distribution) ||
+      args.some(arg => !arg.startsWith('--group=') && !arg.startsWith('--app-root=') && !arg.startsWith('--distribution='))) {
+    throw Error('Unknown frontend build option');
+  }
+  build(group, appRoot ? path.resolve(root, appRoot) : root, distribution).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
 }
 module.exports = { build };

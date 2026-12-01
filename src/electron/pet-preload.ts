@@ -17,6 +17,13 @@ contextBridge.exposeInMainWorld('desket', {
   openManagement: (target) => ipcRenderer.invoke('platform:open-management', target),
   about: () => ipcRenderer.invoke('app:about'),
   characterPack: async () => (characterInfo ||= await ipcRenderer.invoke('character:pack')),
+  currentRoleTheme: () => ipcRenderer.invoke('character:panel-theme'),
+  panelAppearance: (): Promise<'light' | 'dark' | null> => ipcRenderer.invoke('panel:appearance'),
+  onPanelAppearance: (listener: (appearance: 'light' | 'dark') => void) => {
+    const receive = (_event: unknown, appearance: 'light' | 'dark') => listener(appearance);
+    ipcRenderer.on('panel:appearance', receive);
+    return () => ipcRenderer.removeListener('panel:appearance', receive);
+  },
   characterLibrary: (command, input) => ipcRenderer.invoke('character:library', command, input),
   renderReady: (frame) => ipcRenderer.send('pet:rendered', frame),
   silentReactionReceipt: (token) => ipcRenderer.send('pet:silent-reaction-receipt', token),

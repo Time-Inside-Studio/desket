@@ -73,9 +73,15 @@ test('missing builtin resources open the neutral platform instead of exiting wit
 test('both renderer groups ship their registered windows and verify their bytes',()=>{
  const root=path.resolve(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file)),exists=file=>fs.existsSync(path.join(root,file));
  const {verifyRendererWindows}=require('../tools/verify_package.cts'),{rendererPage}=require('../dist/runtime/renderer-page.cjs');
- const manifests=require('../src/electron/renderer-pages.json');
+ const manifests=require('../src/electron/renderer-pages.json'); const {registeredFiles}=require('../tools/renderer-windows.cts');
+ const distribution=exists('dist/renderer/windows/main/empty-library.html')?'development':'electron-release';
+ const verify=(load,has)=>verifyRendererWindows(load,has,distribution);
+
  const pages=require('../tools/renderer-window-pages.cts');
- for(const [group,files] of Object.entries(manifests))for(const file of files.filter(file=>file.endsWith('.html'))){
+ assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','mygo').includes(file)),['empty-library.html','pet.html','toolbar.html']);
+ assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','electron-release').includes(file)),['empty-library.html']);
+ for(const group of Object.keys(manifests))for(const file of registeredFiles(group,distribution).filter(file=>file.endsWith('.html'))){
+
   const windowFile=path.join(root,'dist/renderer/windows',group,file);
   assert.equal(rendererPage(file),windowFile);
   const generated=fs.readFileSync(windowFile,'utf8');
@@ -93,13 +99,16 @@ test('both renderer groups ship their registered windows and verify their bytes'
  assert.throws(()=>rendererPage('relationship-graph.html'),/Unknown Electron renderer page/);
  assert.equal(require('../tools/package-privacy.cts').included('dist/electron/relationship-graph-preload.cjs'),false);
  assert.equal(require('../tools/package-privacy.cts').included('dist/renderer/platform/relationship-graph.js'),false);
- assert.doesNotThrow(()=>verifyRendererWindows(read,exists));
+ assert.doesNotThrow(()=>verify(read,exists));
+
  const worker='dist/renderer/windows/main/graph-layout-worker.js';
- assert.throws(()=>verifyRendererWindows(read,file=>file!==worker&&exists(file)),/Missing renderer asset/);
+ assert.throws(()=>verify(read,file=>file!==worker&&exists(file)),/Missing renderer asset/);
+
  const player='dist/renderer/windows/workshop/scene.html';
- assert.throws(()=>verifyRendererWindows(file=>file===player?Buffer.from('changed'):read(file),exists),/Changed renderer asset/);
+ assert.throws(()=>verify(file=>file===player?Buffer.from('changed'):read(file),exists),/Changed renderer asset/);
+
  assert.equal(require('../tools/package-privacy.cts').included('dist/renderer/scene-ui/timeline-player.js'),false);
  const workshopStyle='dist/renderer/scene-ui/workshop-ui.css';
  assert.ok(require('../tools/package-privacy.cts').included(workshopStyle));
- assert.throws(()=>verifyRendererWindows(file=>file===workshopStyle?Buffer.from('changed'):read(file),exists),/Changed scene UI artifact/);
+ assert.throws(()=>verify(file=>file===workshopStyle?Buffer.from('changed'):read(file),exists),/Changed scene UI artifact/);
 });

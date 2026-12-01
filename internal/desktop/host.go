@@ -34,6 +34,7 @@ type Host struct {
 	mu          sync.RWMutex
 	windows     map[int]*mygo.Window
 	native      map[int]*pet.Window
+	toolbars    map[int]*Toolbar
 	trays       map[int]*mygo.Tray
 	sessions    map[string]*mygo.Session
 	partitions  map[int]string
@@ -74,7 +75,7 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	}
 	h := &Host{
 		root: abs, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
-		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), trays: make(map[int]*mygo.Tray),
+		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), toolbars: make(map[int]*Toolbar), trays: make(map[int]*mygo.Tray),
 		sessions: make(map[string]*mygo.Session), partitions: make(map[int]string), boundsSeq: make(map[int]uint64),
 	}
 	mygo.BindAs("DesketBridge", &bridge{host: h})
@@ -141,6 +142,9 @@ func (h *Host) serveAsset(w http.ResponseWriter, r *http.Request) {
 		defer response.Body.Close()
 	}
 	for key, values := range response.Header {
+		if strings.EqualFold(key, "Access-Control-Allow-Origin") && w.Header().Get(key) != "" {
+			continue
+		}
 		for _, value := range values {
 			w.Header().Add(key, value)
 		}
@@ -213,6 +217,7 @@ type options struct {
 	TitleBarStyle   string               `json:"titleBarStyle"`
 	TitleBarOverlay struct{ Height int } `json:"titleBarOverlay"`
 	NativePack      string               `json:"desketNativePack"`
+	NativeToolbar   bool                 `json:"desketNativeToolbar"`
 	Interaction     pet.InteractionRules `json:"desketInteractionRules"`
 	WebPreferences  struct {
 		Preload             string   `json:"preload"`
@@ -234,7 +239,35 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	}
 	var w *mygo.Window
 	var nativePet *pet.Window
-	if o.NativePack != "" {
+	if o.NativeToolbar {
+		toolbar := NewToolbar(mygo.WindowOptions{
+			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
+			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
+			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true,
+		}, func(action string) {
+			raw, _ := json.Marshal(action)
+			if action == "toggle" {
+				_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{raw})
+				return
+			}
+			collapse, _ := json.Marshal("collapse")
+			_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{collapse})
+			switch action {
+			case "feed", "rest":
+				_, _ = h.invoke(id, "invoke", "pet:action", []json.RawMessage{raw})
+			case "chat":
+				_, _ = h.invoke(id, "send", "mini:open", nil)
+			case "search":
+				_, _ = h.invoke(id, "invoke", "toolbar:file-search", nil)
+			case "hide":
+				_, _ = h.invoke(id, "send", "pet:hide", nil)
+			}
+		})
+		w = toolbar.Native()
+		h.mu.Lock()
+		h.toolbars[id] = toolbar
+		h.mu.Unlock()
+	} else if o.NativePack != "" {
 		p, err := pet.New(pet.Options{
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, AlwaysOnTop: o.AlwaysOnTop,
@@ -316,6 +349,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		h.mu.Lock()
 		delete(h.windows, id)
 		delete(h.native, id)
+		delete(h.toolbars, id)
 		delete(h.boundsSeq, id)
 		partition := h.partitions[id]
 		delete(h.partitions, id)
@@ -368,7 +402,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	w.OnMinimize(event("minimize"))
 	w.OnRestore(event("restore"))
 	w.OnReadyToShow(event("ready-to-show"))
-	if o.NativePack == "" {
+	if o.NativePack == "" && !o.NativeToolbar {
 		page := w.Page()
 		page.OnDidFinishLoad(event("did-finish-load"))
 		page.OnAudibleChanged(func(audible bool) {
@@ -449,7 +483,14 @@ func (h *Host) Send(id int, channel string, args []json.RawMessage) error {
 	}
 	h.mu.RLock()
 	p := h.native[id]
+	toolbar := h.toolbars[id]
 	h.mu.RUnlock()
+	if toolbar != nil {
+		if len(args) == 0 {
+			return nil
+		}
+		return toolbar.Update(channel, args[0])
+	}
 	if p != nil {
 		if len(args) == 0 {
 			return fmt.Errorf("missing native pet data for %s", channel)
@@ -504,14 +545,22 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			return nil, fmt.Errorf("window %d is not a native pet", id)
 		}
 		return nil, p.PreloadImages(paths)
+	case "ready-native":
+		h.mu.RLock()
+		native := h.native[id] != nil || h.toolbars[id] != nil
+		h.mu.RUnlock()
+		if !native {
+			return nil, fmt.Errorf("window %d is not a native surface", id)
+		}
+		h.event(id, "did-finish-load")
+		h.event(id, "ready-to-show")
+		return nil, nil
 	case "loadFile", "loadURL":
 		h.mu.RLock()
-		p := h.native[id]
+		native := h.native[id] != nil || h.toolbars[id] != nil
 		h.mu.RUnlock()
-		if p != nil {
-			h.event(id, "did-finish-load")
-			h.event(id, "ready-to-show")
-			return nil, nil
+		if native {
+			return nil, fmt.Errorf("window %d has no renderer page", id)
 		}
 		var name string
 		if err = arg(0, &name); err != nil {

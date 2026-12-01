@@ -24,7 +24,7 @@ copyFileSync(join(root, 'package.json'), join(buildDir, 'package.json'));
 const profile = join(root, 'output', 'platform-dev-data-mygo');
 let status: number | null;
 do {
-  const child = spawn(executable, ['-root', buildDir, '-profile-root', profile, ...(frontendDev ? ['-frontend-dev'] : []), ...args], {
+  const child = spawn(executable, ['-root', buildDir, '-profile-root', profile, ...(frontendDev ? ['-frontend-dev'] : []), '--', ...args], {
     cwd: buildDir,
     stdio: ['inherit', 'inherit', 'inherit'],
   });

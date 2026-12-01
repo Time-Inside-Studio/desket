@@ -35,7 +35,7 @@ await writeFile(
 );
 
 await run([process.execPath, 'tools/build-electron.cts', '--app-root=' + target]);
-if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
+if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target, '--distribution=mygo']);
 await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
   '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',

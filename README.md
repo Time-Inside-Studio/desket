@@ -32,6 +32,8 @@ bun run dev
 
 `bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。Go 版默认在 `output/platform-dev-data-mygo` 保存开发数据。可以通过 `bun run start --profile-root <绝对路径>` 使用已有开发资料。
 
+Go 版的悬浮菜单使用 MyGo 原生 UI，布局计算、预测热区和业务动作继续复用现有运行时。台词气泡和快捷输入框暂时保留系统 WebView，以便继续使用已有的文字排版、输入法、动态高度和流式状态同步。
+
 `bun run test:mygo` 运行 Bun 兼容层和 Go 宿主的单元测试。
 
 ## 分别打包

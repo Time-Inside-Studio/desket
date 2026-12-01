@@ -21,6 +21,8 @@ export async function verifyRuntime(root: string, samplePack?: string) {
   const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');
   let platformWindowId = 0;
   let petWindowId = 0;
+  let panelWindowId = 0;
+  let panelRequested = false;
   let rendered = false;
   let started = false;
   let platformReady = false;
@@ -37,10 +39,16 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       if (method) requests.push(method + (params?.method ? ':' + params.method : ''));
       if (method === 'dialog.showErrorBox') throw Error(params.content || params.title);
       if (method === 'window.create' && params.options.desketNativePack) petWindowId = params.id;
+      if (method === 'window.command' && params.method === 'ready-native') {
+        send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
+        send({ method: 'window.event', params: { id: params.id, event: 'ready-to-show' } });
+      }
       if (method === 'window.command' && params.method === 'loadURL') {
         const page = fileURLToPath(params.args[0]);
         assert.ok(existsSync(page), 'The runtime requested a missing renderer page');
+        assert.doesNotMatch(page, /[\\/](?:empty-library|pet|toolbar)\.html$/, 'A native window requested a renderer page');
         if (/[\\/]platform\.html$/.test(page)) platformWindowId = params.id;
+        if (/[\\/]panel\.html$/.test(page)) panelWindowId = params.id;
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
       }
       if (method === 'window.send' && params.id === petWindowId && params.channel === 'native-pet:frame' && !rendered) {
@@ -76,6 +84,18 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       if (!method && id === 4) {
         assert.ok(result?.ok, error || result?.error || 'Role startup failed');
         assert.ok(rendered, 'Role startup completed without a native pet frame');
+        send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
+      }
+      if (panelWindowId && !panelRequested) {
+        panelRequested = true;
+        const url = 'desket-asset://character/' + encodeURIComponent(sample.characterId) + '/' +
+          sample.presentation.avatar.split('/').map(encodeURIComponent).join('/');
+        send({ id: 5, method: 'protocol.request', params: { id: panelWindowId, url } });
+      }
+      if (!method && id === 5) {
+        assert.equal(result?.status, 200, error || 'The role panel did not resolve its portrait asset');
+        assert.equal(result.headers['content-type'], 'image/png');
+        assert.ok(result.body, 'The portrait asset response was empty');
         shutdownRequested = true;
         send({ method: 'app.shutdown' });
       }

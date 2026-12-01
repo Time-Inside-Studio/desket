@@ -98,6 +98,20 @@ function loadCollection(source,relative,groupId,{includeData=true}={}){
   return loadTheme(source,relative,undefined,groupId,includeData);
 }
 function resolve(library,input){try{return load(library.resolve(input.characterId,input.version));}catch(error){return {theme:null,warning:'此角色主题未能加载，已使用默认界面。'+(String(error.message).startsWith('UI主题：')?error.message:'请检查主题资源。')};}}
+function resolvePanelTheme(pack, collectionTheme, loadRoleTheme = () => load(pack).theme) {
+  let collection, role;
+  try { collection = collectionTheme?.(); } catch {}
+  try { role = loadRoleTheme(); } catch {}
+  if (!role && !collection) return null;
+  const fontSource = role?.tokens?.font ? role : collection;
+  const font = fontSource?.tokens?.font;
+  return {
+    id: role?.id ?? collection.id,
+    tokens: { ...collection?.tokens, ...role?.tokens },
+    components: { ...collection?.components, ...role?.components },
+    resources: font ? { [font]: fontSource.resources[font] } : {},
+  };
+}
 function resolveCollection(library,content,{groupId,roles}){
   check(typeof groupId==='string'&&GROUP.test(groupId)&&Array.isArray(roles)&&roles.length<=24,'集合查询无效');
   let shared=null,warning=null;
@@ -129,4 +143,4 @@ function resolveCollection(library,content,{groupId,roles}){
   }
   return {theme:shared||legacy,layers,warning};
 }
-module.exports={FORMAT,HOST_VERSION,validate,load,loadCollection,resolve,resolveCollection};
+module.exports={FORMAT,HOST_VERSION,validate,load,loadCollection,resolve,resolveCollection,resolvePanelTheme};

@@ -264,7 +264,7 @@ let longChat=null,homeCard=null,chatSession=null;
 let chatRevision=0,chatPending=null,chatClearRevision=0;
 let clearingChat=false,toolbarWindow=null,toolbarWanted=false,toolbarTimer=null,toolbarHovered=false;
 const ToolbarLayout=require('./toolbar-layout.cjs');
-const toolbarUI=new ToolbarLayout.Runtime({badge:characterPack.manifest.presentation.badge,screen,refresh:()=>syncFloats()});
+const toolbarUI=new ToolbarLayout.Runtime({badge:characterPack.manifest.presentation.badge,screen,refresh:()=>syncFloats(),labels:()=>({badge:nativeUi(($) => $['core-toolbar-badge']),feed:nativeUi(($) => $['core-toolbar-feed']),rest:nativeUi(($) => $['core-toolbar-rest']),chat:nativeUi(($) => $['core-toolbar-quick']),search:nativeUi(($) => $['core-toolbar-find']),hide:nativeUi(($) => $['core-toolbar-hide'])})});
 const fileSearch=require('./file-search-window.cjs').createFileSearchWindow({text:nativeUi});
 owned?.own(fileSearch.close);
 let touchLibrary=null,touchGenerator=null,stoppingTouchTask=null;
@@ -381,10 +381,17 @@ function refreshRoleLanguage(){
   try{fileSearch.setLanguage();updateTray();if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
 }
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>openPanel('workshop'),()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
-const allowed=new Set(['pet.html','panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html','toolbar.html'].map(f=>pathToFileURL(rendererPage(f)).href));
+const nativeDesktop=!!globalThis[Symbol.for('desket.electron')];
+const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
+if(!nativeDesktop)webPages.push('pet.html','toolbar.html');
+const allowed=new Set(webPages.map(f=>pathToFileURL(rendererPage(f)).href));
 function trusted(event){
   if(quitting)return false;
-  try{return !event.sender.isDestroyed()&&event.senderFrame===event.sender.mainFrame&&allowed.has(event.senderFrame?.url?.split('#')[0]);}catch{return false;}
+  try{
+    if(event.sender.isDestroyed()||event.senderFrame!==event.sender.mainFrame)return false;
+    if(nativeDesktop&&(event.sender===pet?.webContents&&pet.nativeFrames||event.sender===toolbarWindow?.webContents&&toolbarWindow.nativeToolbar))return true;
+    return allowed.has(event.senderFrame?.url?.split('#')[0]);
+  }catch{return false;}
 }
 function fromPet(event){return !!pet&&!pet.isDestroyed()&&event.sender===pet.webContents;}
 function handle(name,fn){
@@ -660,12 +667,14 @@ function syncFloats(){
     if(enabled&&wanted&&w.__ready){if(!w.isVisible()){w.showInactive();if(w===speechWindow)raiseObscuredSpeech();}}else if(w.isVisible())w.hide();
   }
 }
-function floatWindow(bounds,title,useContentSize=false){const w=new BrowserWindow({...bounds,title,useContentSize,transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,backgroundColor:'#00000000',webPreferences:prefs()});secureWindow(w);floatingMovers.set(w,NativeWindow.create(w,screen,displays));w.on('closed',()=>floatingMovers.delete(w));return w;}
+function floatWindow(bounds,title,useContentSize=false,nativeToolbar=false){const w=new BrowserWindow({...bounds,title,useContentSize,transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,backgroundColor:'#00000000',webPreferences:prefs(),...(nativeToolbar?{desketNativeToolbar:true}:{})});secureWindow(w);floatingMovers.set(w,NativeWindow.create(w,screen,displays));w.on('closed',()=>floatingMovers.delete(w));return w;}
 async function ensureToolbarWindow(){
   if(quitting)return;if(toolbarWindow&&!toolbarWindow.isDestroyed())return toolbarWindow;
-  const w=floatWindow(floatBounds().toolbar,roleTitle(($) => $['native-window-character-controls']),!!pet.nativeFrames);toolbarWindow=w;
+  const w=floatWindow(floatBounds().toolbar,roleTitle(($) => $['native-window-character-controls']),!!pet.nativeFrames,nativeDesktop);toolbarWindow=w;
   toolbarUI.attach(w);
-  w.on('closed',()=>{if(toolbarWindow===w)toolbarWindow=null;});await w.loadFile(rendererPage('toolbar.html'));
+  w.on('closed',()=>{if(toolbarWindow===w)toolbarWindow=null;});
+  if(nativeDesktop)await w.readyNativeSurface();
+  else await w.loadFile(rendererPage('toolbar.html'));
   if(!w.isDestroyed()){w.__ready=true;sendState(w,snapshot());syncFloats();}return w;
 }
 function showToolbar(show,delayed=false){  if(!show&&toolbarUI.menuOpen)return;
@@ -716,15 +725,29 @@ function revealPanel(window){
   // Windows can honor a launcher's SW_HIDE on the first ShowWindow call.
   setImmediate(()=>{if(!quitting&&!window.isDestroyed()&&!window.isVisible()&&(window!==sceneWindow||sceneRestore?.wanted)){window.show();window.focus();}});
 }
+function applyPanelAppearance(appearance){
+  if(!panel||panel.isDestroyed())return;
+  const dark=appearance==='dark';
+  const colors={color:dark?'#18181c':'#f4f4f6',symbolColor:dark?'#f0f0f4':'#18181b'};
+  panel.setBackgroundColor(colors.color);
+  if(process.platform==='win32'){
+    if(panel.setWindowButtonsTheme)panel.setWindowButtonsTheme(appearance);
+    else panel.setTitleBarOverlay({...colors,height:46});
+  }
+  panel.webContents.send('panel:appearance',appearance);
+}
+owned?.listen(app,'desket:appearance-changed',applyPanelAppearance);
+
 function openPanel(tab='companion'){
   if(quitting)return;
   if(platformHosted&&tab==='settings'){platformHost.navigate({page:'settings'});return;}
   if(!['companion','interaction','library','chat','settings','bunji','logs','memory'].includes(tab))tab='companion';
   if(tab==='companion'){refreshHome();broadcast();}
   if(panel&&!panel.isDestroyed()){revealPanel(panel);panel.webContents.send('panel:tab',tab);return;}
-  panel=new BrowserWindow({title:roleTitle(($) => $['native-window-character-journal']),width:980,height:780,minWidth:760,minHeight:610,show:false,backgroundColor:'#f4f4f6',titleBarStyle:'hidden',titleBarOverlay:{color:'#ffffff',symbolColor:'#1c1c21',height:70},autoHideMenuBar:true,icon:path.join(ROOT,'assets/icon.png'),webPreferences:prefs()});
+  panel=new BrowserWindow({title:roleTitle(($) => $['native-window-character-journal']),width:980,height:780,minWidth:760,minHeight:610,show:false,backgroundColor:'#f4f4f6',titleBarStyle:'hidden',titleBarOverlay:{color:'#f4f4f6',symbolColor:'#1c1c21',height:46},autoHideMenuBar:true,icon:path.join(ROOT,'assets/icon.png'),webPreferences:prefs()});
   secureWindow(panel);
-  const window=panel;
+  const window=panel;
+  applyPanelAppearance(platformHost?.appearance?.()||'light');
   window.loadFile(rendererPage('panel.html'),{hash:tab}).then(()=>revealPanel(window)).catch(e=>dialog.showErrorBox(nativeUi(($) => $['native-could-not-open-companion-journal']),e.message));
   panel.on('closed',()=>{panel=null;broadcast();});
 }
@@ -1261,7 +1284,20 @@ function wire(){
   handle('state:get',()=>snapshot());handle('pet:action',(_e,action)=>doAction(action));
   listen('pet:silent-reaction-receipt',(e,token)=>{if(fromPet(e)&&worldSilentWaiter?.token===token)worldSilentWaiter.finish('presented');});
   listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(platformHosted&&!lifecycle?.signal.aborted&&e.sender===pet?.webContents){if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}clearTimeout(readyTimeout);readyResolve();}});
-  handle('character:pack',()=>characterPack.summary());
+  handle('character:pack',()=>characterPack.summary());
+  handle('panel:appearance',event=>event.sender===panel?.webContents?(platformHost?.appearance?.()||'light'):null);
+  handle('character:panel-theme',event=>{
+    if(event.sender!==panel?.webContents||event.senderFrame!==event.sender.mainFrame)return null;
+    const {resolvePanelTheme}=require('./platform/ui-theme.cjs');
+    const {characterId,presentation}=characterPack.manifest;
+    return resolvePanelTheme(characterPack,()=>{
+      const groupId=platformContent?.groupFor(characterId,presentation)||presentation.collectionId;
+      return groupId ? characterLibrary.collectionTheme?.(groupId) : null;
+    },()=>{
+      const pack=settingsVersion ? characterLibrary.resolve(characterId,settingsVersion) : characterPack;
+      return require('./platform/ui-theme.cjs').load(pack).theme;
+    });
+  });
   handle('character:resource',(_e,name)=>{
     if(name==='appearanceCapabilities')return {pack:characterPack.summary(),data:characterState.capabilities?.view((activeAppearance()||ensureDesktopAppearance()).settings,appearanceSnapshot().appearanceEdits)||null};
     if(!['appearance','layerCatalog'].includes(name))throw Error('Unknown renderer character resource');
@@ -2780,13 +2816,13 @@ const startup=()=>app.whenReady().then(async()=>{
   const a=screen.getPrimaryDisplay().workArea;const size=G.sizeFor(state.settings.height,a);
   const b=place({...size,x:manualDragTest?a.x+a.width-size.width-140:state.bounds?.x??(platformHosted?a.x+a.width*((selection?.slot||0)+.5)/(selection?.capacity||4)-size.width/2:a.x+a.width-size.width-24),y:manualDragTest?a.y:state.bounds?.y??a.y+a.height-size.height});
   mover.reset(b.x);roamAnchor=b.x;behavior.reset(Date.now());
-  const nativeFrames=globalThis[Symbol.for('desket.electron')]&&require('./native-pet-frames.cjs').createNativePetFrames({    pack:characterPack,appearance:characterAppearance,composition:dialogueComposition,    workshopFile:(id,packId,frame)=>id?workshopStore().file(id):path.join(dataDir,'packs',packId,frame),    preloadImages:files=>pet.preloadNativeImages(files),    invoke:(channel,data)=>ipcMain.invokeNative(pet.webContents,channel,data),    receipt:(channel,data)=>ipcMain.sendNative(pet.webContents,channel,data),  });  pet=new BrowserWindow({...b,title:roleTitle(($) => $['native-window-character-companion']),transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,alwaysOnTop:state.settings.alwaysOnTop,webPreferences:prefs(),...(nativeFrames?{desketNativePack:characterPack.root,desketInteractionRules:characterPack.read('interactionRules'),desketNativeFrames:nativeFrames}:{})});  secureWindow(pet);
+  const nativeFrames=nativeDesktop&&require('./native-pet-frames.cjs').createNativePetFrames({    pack:characterPack,appearance:characterAppearance,composition:dialogueComposition,    workshopFile:(id,packId,frame)=>id?workshopStore().file(id):path.join(dataDir,'packs',packId,frame),    preloadImages:files=>pet.preloadNativeImages(files),    invoke:(channel,data)=>ipcMain.invokeNative(pet.webContents,channel,data),    receipt:(channel,data)=>ipcMain.sendNative(pet.webContents,channel,data),  });  pet=new BrowserWindow({...b,title:roleTitle(($) => $['native-window-character-companion']),transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,alwaysOnTop:state.settings.alwaysOnTop,webPreferences:prefs(),...(nativeFrames?{desketNativePack:characterPack.root,desketInteractionRules:characterPack.read('interactionRules'),desketNativeFrames:nativeFrames}:{})});  secureWindow(pet);
   windowMover=NativeWindow.create(pet,screen,displays);
   registerWorldRole();
   wire();
   if(owned)owned.listen(app,'desket:language-changed',refreshRoleLanguage);else app.on('desket:language-changed',refreshRoleLanguage);
   pet.webContents.once('did-finish-load',()=>{if(lifecycle?.signal.aborted||quitting)return;showPet();speak({text:snapshot().greeting,expression:'neutral'});if(platformHosted){if(!smoke){state.onboarded=true;persist();scheduleTouchLibrary();}return;}if(persistentSmoke)require('../../tools/character-library-smoke.cts')({state,companion,S,characterPack,characterLibrary,globalDir,dataDir,QA,openPanel,panel:()=>panel,pet:()=>pet,lastSpeech:()=>lastSpeech,errors:smokeConsoleErrors,persist,saveError:()=>saveError,journal,finish:code=>{quitting=true;companion.stop();app.exit(code);}});else if(smoke&&process.argv.includes('--performance-smoke-test'))require('../../tools/performance-smoke.cts')({state,setSettings,snapshot,speak,dismiss:dismissChatForDrag,openPanel,openScene,hidePet,scene:()=>sceneWindow,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--project-reliability-smoke-test'))require('../../tools/project-reliability-smoke.cts')({state,setSettings,speak,deliverReminder,dismiss:dismissChatForDrag,clearGuard:()=>replyInteraction.clear(),hidePet,showPet,openPanel,openScene,panel:()=>panel,sceneWindow:()=>sceneWindow,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--humor-smoke-test'))require('../../tools/humor-smoke.cts')({state,companion,setSettings,sendChat,openScene,dismiss:dismissChatForDrag,lastSpeech:()=>lastSpeech,pet:()=>pet,sceneWindow:()=>sceneWindow,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--desktop-interaction-smoke-test'))require('../../tools/desktop-interaction-smoke.cts')({state,screen,desktopInteraction,doAction,speak,setSettings,dismissChatForDrag,showPet,hidePet,openScene,startBath,snapshot,movePet,areaFor,pet:()=>pet,speech:()=>speechWindow,scene:()=>sceneWindow,bath:()=>roleInteraction.bathWindow,setPack:pack=>{customPack=pack;},qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--pose-repeat-smoke-test'))require('../../tools/pose-repeat-smoke.cts')({poseRepeat,setSettings,dismissChatForDrag,snapshot,screen,ipcMain,updateDrag,endDrag,areaFor,movePet,hit:()=>hit,drag:()=>drag,ignored:()=>ignored,pet:()=>pet,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--model-prompts-smoke-test'))require('../../tools/model-prompts-smoke.cts')({state,companion,setSettings,sendChat,openPanel,panel:()=>panel,lastSpeech:()=>lastSpeech,stateFile,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--sentence-output-smoke-test'))require('../../tools/sentence-output-smoke.cts')({state,companion,setSettings,sendChat,openScene,pet:()=>pet,speech:()=>speechWindow,scene:()=>sceneWindow,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--appearance-smoke-test'))require('../../tools/appearance-smoke.cts')({state,companion,setSettings,sendChat,openScene,openPanel,panel:()=>panel,pet:()=>pet,speech:()=>speechWindow,desktop:()=>desktopSession,scene:()=>sceneSession,sceneWindow:()=>sceneWindow,qa:QA,errors:smokeConsoleErrors,finish:code=>{quitting=true;app.exit(code);}});else if(smoke&&process.argv.includes('--reliable-turn-smoke-test'))reliableTurnSmokeTest();else if(smoke&&process.argv.includes('--multimonitor-smoke-test'))multimonitorSmokeTest();else if(smoke&&process.argv.includes('--mood-plan-smoke-test'))moodPlanSmokeTest();else if(smoke&&process.argv.includes('--channel-scene-smoke-test'))channelSceneSmokeTest();else if(smoke&&process.argv.includes('--chat-layout-smoke-test'))chatLayoutSmokeTest();else if(smoke&&process.argv.includes('--edge-smoke-test'))edgeSmokeTest();else if(smoke&&process.argv.includes('--outfit-smoke-test'))outfitSmokeTest();else if(smoke&&process.argv.includes('--qq-smoke-test'))qqSmokeTest();else if(smoke&&process.argv.includes('--canon-smoke-test'))canonSmokeTest();else if(smoke&&process.argv.includes('--message-ui-test'))messageUiProbe();else if(smoke&&process.argv.includes('--drag-smoke-test'))dragPerformanceSmokeTest();else if(manualDragTest)manualDragProbe();else if(smoke){if(process.argv.includes('--drag-profile'))dragProfile();else smokeTest();}else{if(!state.onboarded||state.settings.startPanel)openPanel('companion');state.onboarded=true;persist();scheduleTouchLibrary();}});
-  pet.loadFile(rendererPage('pet.html')).catch(failStartup);  if(nativeFrames)sendState(pet,snapshot());
+  (nativeFrames?pet.readyNativeSurface():pet.loadFile(rendererPage('pet.html'))).catch(failStartup);  if(nativeFrames)sendState(pet,snapshot());
   if(lifecycle)pet.on('close',event=>{if(!quitting){event.preventDefault();void platformHost?.stopInstance(lifecycle.context.instance.instanceId);}});
   pet.on('blur',()=>{if(drag&&!drag.system)endDrag(true);});
   pet.on('closed',()=>{pet=null;if(!quitting){if(platformHosted)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);else app.quit();}});

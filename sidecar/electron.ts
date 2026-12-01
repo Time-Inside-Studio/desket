@@ -136,6 +136,10 @@ export function createElectron(host: Host, config: Config) {
         }
         return;
       }
+      if (this.owner.nativeToolbar) {
+        host.send('window.send', { id: this.id, channel, args });
+        return;
+      }
       host.send('window.send', { id: this.id, channel, args });
     }
     getURL() { return this.url; }
@@ -144,7 +148,7 @@ export function createElectron(host: Host, config: Config) {
     isAudioMuted() { return this.muted; }
     setAudioMuted(muted: boolean) {
       this.muted = muted;
-      if (!this.owner.nativeFrames) this.owner.command('setAudioMuted', muted);
+      if (!this.owner.nativeFrames && !this.owner.nativeToolbar) this.owner.command('setAudioMuted', muted);
     }
     invalidate() { this.owner.command('invalidate'); }
     setWindowOpenHandler(_handler: Function) {}
@@ -160,12 +164,14 @@ export function createElectron(host: Host, config: Config) {
       pointer(phase: string, point: unknown): Promise<void>;
       dispose(): void;
     };
+    nativeToolbar = false;
     constructor(options: any = {}) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
       this.alwaysOnTop = options.alwaysOnTop === true;
       this.useContentSize = options.useContentSize === true;
-      const { desketNativeFrames, ...windowOptions } = options;
+      const { desketNativeFrames, desketNativeToolbar, ...windowOptions } = options;
       this.nativeFrames = desketNativeFrames;
+      this.nativeToolbar = desketNativeToolbar === true;
       this.bounds = { x: options.x ?? 0, y: options.y ?? 0, width: options.width ?? 800, height: options.height ?? 600 };
       this.webContents = new WebContents(this, options.webPreferences); windows.set(this.id, this);
       const serializable = { ...windowOptions, webPreferences: { ...options.webPreferences, session: undefined, partition: this.webContents.session.partition } };
@@ -174,6 +180,14 @@ export function createElectron(host: Host, config: Config) {
     static getAllWindows() { return [...windows.values()]; }
     static fromWebContents(contents: WebContents) { return windows.get(contents.id) || null; }
     command(method: string, ...args: unknown[]) { host.send('window.command', { id: this.id, method, args }); }
+    async readyNativeSurface() {
+      this.webContents.loading = true;
+      try {
+        await host.call('window.command', { id: this.id, method: 'ready-native', args: [] });
+      } finally {
+        this.webContents.loading = false;
+      }
+    }
     async loadFile(file: string, options: any = {}) { const url = pathToFileURL(file); if (options.hash) url.hash = options.hash; if (options.query) for (const [key, value] of Object.entries(options.query)) url.searchParams.set(key, String(value)); return this.loadURL(url.href); }
     async loadURL(url: string) {
       this.webContents.url = url;

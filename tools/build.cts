@@ -13,7 +13,8 @@ const electronZipDir=process.argv.find(a=>a.startsWith('--electron-zip-dir='))?.
 const editableSources=process.argv.includes('--editable-sources');
 const engineOnly=process.argv.includes('--engine-only');
 for(const tool of ['build-electron.cts','build-frontend.cts']){
-  const result=spawnSync('bun',[path.join(__dirname,tool)],{cwd:root,stdio:'inherit',windowsHide:true});
+  const flags=tool==='build-frontend.cts'?['--distribution=electron-release']:[];
+  const result=spawnSync('bun',[path.join(__dirname,tool),...flags],{cwd:root,stdio:'inherit',windowsHide:true});
   if(result.error)throw result.error;
   if(result.status!==0)throw Error(tool+' failed');
 }
