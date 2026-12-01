@@ -11,7 +11,7 @@ import { Collapsible } from '../../shared/ui/collapsible';
 import { notify } from './notifications';
 import { Input } from '../../shared/ui/input';
 import { ScenarioLine } from './scenario-line';
-import { scenarioLayout, scenarioCapacity } from '../../../../dist/runtime/scenario-stage/layout.cjs';
+import { scenarioLayout, scenarioCapacity } from '../../../runtime/scenario-stage/layout.cts';
 import { localizedCatalogLabel, localizedSpeakerName } from '../../shared/catalog-display.mts';
 import { localizedGroupChatReason } from '../../shared/group-chat-display.mts';
 
