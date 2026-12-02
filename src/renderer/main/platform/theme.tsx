@@ -71,6 +71,8 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
               ? {
                   '--theme-accent': theme.tokens.accent,
                   '--primary': 'light-dark(var(--theme-accent), color-mix(in srgb, var(--theme-accent) 30%, #aaa4ff))',
+                  '--primary-fill': 'var(--primary)',
+                  '--primary-fill-foreground': 'var(--primary-foreground)',
                 }
               : {}),
             ...(theme.tokens?.background

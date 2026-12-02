@@ -182,6 +182,96 @@
   background: var(--surface-subtle);
 }
 
+.settings-body fieldset.purpose-card {
+  background: var(--card);
+}
+
+.settings-body .purpose-card .settings-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding-block: 7px;
+  border-top: 0;
+}
+
+.settings-body .purpose-card .settings-field-control {
+  justify-content: stretch;
+}
+
+.settings-body .purpose-card .settings-field-control > :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  max-width: none;
+}
+
+.settings-body .settings-header-switch input[data-settings-switch] {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.settings-body .settings-header-switch input[data-settings-switch]::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  transition: transform 150ms ease;
+}
+
+.settings-body .settings-header-switch input[data-settings-switch]:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.settings-body .settings-header-switch input[data-settings-switch]:checked::before {
+  transform: translateX(14px);
+}
+
+.settings-body .settings-split .settings-editor .settings-field-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-body .settings-split .settings-editor .settings-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding-block: 7px;
+}
+
+.settings-body .settings-split .settings-editor .settings-field-control {
+  justify-content: stretch;
+}
+
+.settings-body .settings-split .settings-editor .settings-field-control > :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  max-width: none;
+}
+
+.settings-body .settings-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-body .settings-collapsible > summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform 140ms ease;
+}
+
+.settings-body .settings-collapsible[open] > summary::before {
+  transform: rotate(90deg);
+}
+
 .settings-body .setting-actions {
   margin-block: 10px 14px;
   gap: 8px;

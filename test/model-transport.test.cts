@@ -1,7 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http');
-const {chatRequest,requestJSON,endpoint}=require('../dist/runtime/model-transport.cjs');
+const {chatRequest,streamChatRequest,requestJSON,endpoint}=require('../dist/runtime/model-transport.cjs');
+const {StreamDialogueFilter}=require('../dist/runtime/dialogue-stream.cjs');
 async function server(t,handler){
   const calls=[],s=http.createServer(async(req,res)=>{let raw='';for await(const chunk of req)raw+=chunk;const call={url:req.url,headers:req.headers,body:JSON.parse(raw)};calls.push(call);handler(call,res);});
   await listenLoopback(s);t.after(()=>{s.closeAllConnections();s.close();});return {base:'http://127.0.0.1:'+s.address().port,calls};
@@ -69,4 +70,50 @@ test('non-chat protocols remain plain JSON requests and legacy override is expli
 });
 test('unsafe completion addresses fail before network access',()=>{
   for(const value of ['http://example.invalid/v1','https://user:synthetic@example.invalid/v1','https://example.invalid/?key=synthetic','file:///synthetic'])assert.throws(()=>endpoint(value));
+});
+test('responses protocol normalizes request payloads and non-streaming output',async t=>{
+  const mock=await server(t,(_call,res)=>{
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify({id:'resp_1',status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'收到，响应正常。'}]}],usage:{input_tokens:12,output_tokens:5,total_tokens:17}}));
+  });
+  const result=await chatRequest(mock.base+'/v1',{provider:'responses',body:body(),key:'synthetic-resp-key'});
+  assert.equal(mock.calls[0].url,'/v1/responses');
+  assert.equal(mock.calls[0].body.instructions,'规则甲\n\n规则乙');
+  assert.equal(mock.calls[0].body.max_output_tokens,512);
+  assert.deepEqual(mock.calls[0].body.input,[{type:'message',role:'user',content:[{type:'input_text',text:'你好'}]}]);
+  assert.equal(mock.calls[0].body.stream,true);
+  assert.equal(mock.calls[0].body.store,false);
+  assert.equal(result.choices[0].message.content,'收到，响应正常。');
+  assert.deepEqual(result.usage,{prompt_tokens:12,completion_tokens:5,total_tokens:17});
+});
+test('direct SSE streaming works for both chat completions and responses protocols',async t=>{
+  const mock=await server(t,(call,res)=>{
+    res.writeHead(200,{'Content-Type':'text/event-stream'});
+    if(call.url.endsWith('/responses')){
+      res.write('event: response.output_text.delta\ndata: '+JSON.stringify({type:'response.output_text.delta',delta:'你好，'})+'\n\n');
+      res.write('event: response.output_text.delta\ndata: '+JSON.stringify({type:'response.output_text.delta',delta:'世界。'})+'\n\n');
+      res.write('event: response.completed\ndata: '+JSON.stringify({type:'response.completed',response:{status:'completed',output_text:'你好，世界。',usage:{input_tokens:8,output_tokens:4,total_tokens:12}}})+'\n\n');
+    }else{
+      res.write('data: '+JSON.stringify({choices:[{delta:{content:'第一段，'}}]})+'\n\n');
+      res.write('data: '+JSON.stringify({choices:[{delta:{content:'第二段。'},finish_reason:'stop'}],usage:{prompt_tokens:6,completion_tokens:4,total_tokens:10}})+'\n\n');
+      res.write('data: [DONE]\n\n');
+    }
+    res.end();
+  });
+  const chatDeltas=[],chatResult=await streamChatRequest(mock.base+'/v1',{provider:'chat',body:body(),onDelta:d=>chatDeltas.push(d)});
+  assert.deepEqual(chatDeltas,['第一段，','第二段。']);
+  assert.equal(chatResult.choices[0].message.content,'第一段，第二段。');
+  assert.equal(chatResult.choices[0].finish_reason,'stop');
+  const respDeltas=[],respResult=await streamChatRequest(mock.base+'/v1',{provider:'responses',body:body(),onDelta:d=>respDeltas.push(d)});
+  assert.deepEqual(respDeltas,['你好，','世界。']);
+  assert.equal(respResult.choices[0].message.content,'你好，世界。');
+  assert.deepEqual(respResult.usage,{prompt_tokens:8,completion_tokens:4,total_tokens:12});
+});
+test('StreamDialogueFilter extracts structured JSON text and gracefully handles fenced JSON or plain text',()=>{
+  const fenced=new StreamDialogueFilter();
+  const out1=['```json\n','{"segments":[{"text":"你好','，世界"}]}','\n```'].map(chunk=>fenced.push(chunk)).join('');
+  assert.equal(out1,'你好，世界');
+  const plain=new StreamDialogueFilter();
+  const out2=['直接说话，','不带JSON。'].map(chunk=>plain.push(chunk)).join('');
+  assert.equal(out2,'直接说话，不带JSON。');
 });

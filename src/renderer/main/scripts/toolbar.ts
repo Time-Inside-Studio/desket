@@ -36,7 +36,7 @@
  api.onToolbarLayout(next=>{layout=next;render();});api.onUpdate(next=>{state=next;render();});
  $('#badge').onclick=()=>api.toolbarMenu('toggle');
  $('#file-search').onclick=()=>api.openFileSearch();
- $('#feed').onclick=()=>{api.toolbarMenu('collapse');api.action('feed');};$('#rest').onclick=()=>{api.toolbarMenu('collapse');api.action('rest');};$('#chat').onclick=()=>{api.toolbarMenu('collapse');api.openMini();};$('#hide').onclick=()=>{api.toolbarMenu('collapse');api.hide();};
+ $('#feed').onclick=()=>{api.toolbarMenu('collapse');api.action('feed');};$('#rest').onclick=()=>{api.toolbarMenu('collapse');api.action('rest');};$('#chat').onclick=()=>{api.openMini();api.toolbarMenu('collapse');};$('#hide').onclick=()=>{api.toolbarMenu('collapse');api.hide();};
  document.body.onpointerenter=()=>api.toolbar(true);document.body.onpointerleave=()=>api.toolbar(false);document.addEventListener('focusin',()=>api.toolbar(true));document.addEventListener('focusout',e=>{if(!e.relatedTarget)api.toolbar(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape')api.toolbarMenu('collapse');});document.addEventListener('contextmenu',e=>{e.preventDefault();api.menu();});
  pack=await api.characterPack();
  if(!state){const initial=await api.get();state??=initial;}

@@ -108,6 +108,7 @@ type edgePeek struct {
 	power                   float64
 	grab                    *peekGrab
 	reported                bool
+	lastReportedVis         mygo.Rectangle
 }
 
 type peekGrab struct {
@@ -133,11 +134,22 @@ func newEdgePeek(side, mode, character, pose string, origin, area mygo.Rectangle
 	case strings.HasSuffix(character, "kumade"):
 		p.duration = 1650 * time.Millisecond
 	}
-	p.head = shape.Height * head
+	minimumVisible := shape.Height * 0.18
+	if side == "bottom" {
+		if strings.HasSuffix(pose, "sitting") {
+			minimumVisible = shape.Height * 0.34
+		} else {
+			minimumVisible = shape.Height * 0.28
+		}
+	}
+	p.head = max(shape.Height*head, minimumVisible)
 	p.pivot = Point{X: shape.X + shape.Width/2, Y: shape.Y + p.head/2}
 	if point, ok := anchors[map[string]string{"left": "edgeLeft", "right": "edgeRight", "bottom": "edgeBottom"}[side]]; ok {
 		p.pivot = point
-		p.head = clamp(2*(point.Y-shape.Y), 8, shape.Height)
+		if side == "bottom" && p.pivot.Y < shape.Y+minimumVisible/2 {
+			p.pivot.Y = shape.Y + minimumVisible/2
+		}
+		p.head = clamp(2*(p.pivot.Y-shape.Y), minimumVisible, shape.Height)
 	}
 	p.source = Point{X: float64(origin.X) + p.pivot.X, Y: float64(origin.Y) + p.pivot.Y}
 	p.current = p.source

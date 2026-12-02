@@ -55,6 +55,7 @@ type Window struct {
 	onTouch        func(string, bool)
 	gesture        *dragGesture
 	clickTimer     *time.Timer
+	clickPart      string
 	onRightClick   func()
 	onRendered     func(string)
 	rendered       bool
@@ -91,6 +92,8 @@ type Pointer struct {
 	Distance float64
 	Bounds   *mygo.Rectangle
 	Restore  *mygo.Rectangle
+	Visible  *mygo.Rectangle
+	Side     string
 	Event    string
 }
 
@@ -439,6 +442,7 @@ func (p *Window) cancelClick() {
 		p.clickTimer.Stop()
 		p.clickTimer = nil
 	}
+	p.clickPart = ""
 }
 
 func (p *Window) click(part string) {
@@ -446,15 +450,23 @@ func (p *Window) click(part string) {
 		return
 	}
 	if p.clickTimer != nil {
+		prev := p.clickPart
 		p.cancelClick()
-		p.onTouch(part, true)
-		return
+		if prev == part {
+			p.onTouch(part, true)
+			return
+		}
+		if prev != "" {
+			p.onTouch(prev, false)
+		}
 	}
+	p.clickPart = part
 	var timer *time.Timer
-	timer = time.AfterFunc(280*time.Millisecond, func() {
+	timer = time.AfterFunc(210*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
 			if p.clickTimer == timer {
 				p.clickTimer = nil
+				p.clickPart = ""
 				p.onTouch(part, false)
 			}
 		})

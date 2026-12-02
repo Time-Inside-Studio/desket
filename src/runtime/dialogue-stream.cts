@@ -59,4 +59,65 @@ class DialoguePrefix {
     this.closed=true;return value;
   }
 }
-module.exports={DialoguePrefix};
+class StreamDialogueFilter {
+  constructor(options={}){
+    this.options=options;
+    this.mode='detect';
+    this.lead='';
+    this.prefix=null;
+    this.emitted=false;
+    this.done=false;
+  }
+  push(chunk){
+    if(typeof chunk!=='string'||!chunk||this.done)return '';
+    if(this.mode==='plain'){this.emitted=true;return chunk;}
+    if(this.mode==='detect'){
+      this.lead+=chunk;
+      const trimmed=this.lead.replace(/^\s+/,'');
+      if(!trimmed)return '';
+      if(trimmed.startsWith('```')){
+        const nl=trimmed.indexOf('\n');
+        if(nl<0)return '';
+        const rest=trimmed.slice(nl+1).replace(/^\s+/,'');
+        if(!rest)return '';
+        if(rest[0]==='{'){
+          this.mode='json';
+          this.prefix=new DialoguePrefix(this.options);
+          return this._pushJson(rest);
+        }
+        this.mode='plain';this.emitted=true;return rest;
+      }
+      if(trimmed[0]==='`'){
+        if(trimmed.length<3)return '';
+      }
+      if(trimmed[0]==='{'){
+        this.mode='json';
+        this.prefix=new DialoguePrefix(this.options);
+        return this._pushJson(trimmed);
+      }
+      this.mode='plain';this.emitted=true;return this.lead;
+    }
+    return this._pushJson(chunk);
+  }
+  _pushJson(chunk){
+    if(!this.prefix||this.done)return '';
+    if(this.prefix.root&&!this.prefix.stack.length){this.done=true;return '';}
+    try{
+      const out=this.prefix.push(chunk);
+      if(out)this.emitted=true;
+      if(this.prefix.root&&!this.prefix.stack.length)this.done=true;
+      return out;
+    }catch{
+      if(this.prefix.root&&!this.prefix.stack.length){this.done=true;return '';}
+      if(!this.emitted){
+        const fallback=this.prefix.raw;
+        this.prefix=null;this.mode='plain';this.emitted=true;
+        return fallback;
+      }
+      this.done=true;
+      return '';
+    }
+  }
+  finish(){this.done=true;return null;}
+}
+module.exports={DialoguePrefix,StreamDialogueFilter};

@@ -20,7 +20,7 @@
   const button = (label, run, options = {}) => ({type:'action', label, run, ...options});
   const values = fields => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
   const options = rows => Object.fromEntries(rows.map(row => [row.id, row.name]));
-  const empty = () => ({epoch:0, formEpoch:0, content:[], tabs:[], busy:false});
+  const empty = () => ({epoch:0, formEpoch:0, header:[], layout:'default', content:[], tabs:[], busy:false});
   const pages = {platform:empty(), role:empty()};
   let navigate, status, runtime, launch;
   let platform, role, mode = '', section = 'desktop', linksPane = 'services';
@@ -107,11 +107,11 @@
   function mapped(specs, source, prefix = '') {
     return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, field(prefix+key, spec, source[key])]));
   }
-  function editor(content, controls, read, persist) {
+  function editor(content, controls, read, persist, extra = {}) {
     formRevision = ui.revision;
     current = {read, save:persist};
     baseline = JSON.stringify(read());
-    Object.assign(pages[mode], {content, controls, formEpoch:++formEpoch, save:() => run(save)});
+    Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(save)});
   }
   function common(scope) {
     return Object.keys(platform.schema).filter(key => has(platform.schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
@@ -175,23 +175,81 @@
       render();
     });
   }
+  function protocolLabel(connection) {
+    if (connection.type === 'qq') return connection.adapter === 'qq-official' ? 'QQ 官方 Bot' : 'OneBot v11';
+    return ({chat:'Chat Completions', responses:'OpenAI Responses', jev:'Jev 专用协议', image:'生图接口'})[connection.type] || connection.type.toUpperCase();
+  }
+  function switchLinksPane(nextPane) {
+    return run(async () => {
+      if (!await leave()) return;
+      linksPane = nextPane;
+      connectionEdit = null;
+      render();
+    });
+  }
   function linksHeader() {
     if (section !== 'links') return [];
-    return [heading((($) => $['settings-connections']),(($) => $['settings-configure-model-apis-here-for-all-characters-to-share'])), group('actions',
-      [['services',(($) => $['settings-api-service'])],['purposes',(($) => $['settings-model-purposes'])],['extensions',(($) => $['settings-model-and-memory-enhancements'])]].map(([id, title]) =>
-        button(title, () => run(async () => {
-          if (!await leave()) return;
-          linksPane = id;
-          connectionEdit = null;
-          render();
-        }), {primary:linksPane === id})))];
+    const apiCount = platform.connections.filter(c => c.type !== 'qq').length;
+    const enabledCount = Object.values(platform.api?.models || {}).filter(m => m?.enabled).length;
+    const ext = platform.extensions?.data;
+    const activeExt = [
+      ext?.chat?.streaming ? '流式' : '',
+      ext?.chat?.failover ? '容灾' : '',
+      ext?.embedding?.enabled ? '向量' : '',
+      ext?.backend?.enabled ? 'Qdrant' : '',
+    ].filter(Boolean);
+    const steps = [
+      {
+        id: 'services',
+        step: '01',
+        title: (($) => $['settings-api-service']),
+        subtitle: '填写接口地址与密钥，供所有角色共享',
+        badge: apiCount ? `已添 ${apiCount} 个` : '待添加',
+        badgeTone: apiCount ? 'ok' : 'warn',
+      },
+      {
+        id: 'purposes',
+        step: '02',
+        title: (($) => $['settings-model-purposes']),
+        subtitle: '为聊天、表现、记忆与生图分配模型',
+        badge: enabledCount ? `已启用 ${enabledCount}/4` : '待配置',
+        badgeTone: enabledCount ? 'ok' : 'muted',
+      },
+      {
+        id: 'extensions',
+        step: '03',
+        title: (($) => $['settings-model-and-memory-enhancements']),
+        subtitle: '流式输出、故障切换与向量记忆',
+        badge: activeExt.length ? activeExt.join(' · ') : '默认配置',
+        badgeTone: activeExt.length ? 'accent' : 'muted',
+      },
+    ];
+    return [
+      heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share'])),
+      group('stepper', steps.map(step => button(step.title, () => switchLinksPane(step.id), {
+        primary: linksPane === step.id,
+        step: step.step,
+        subtitle: step.subtitle,
+        badge: step.badge,
+        badgeTone: step.badgeTone,
+      }))),
+    ];
   }
   function connections() {
     const isApi = section === 'links';
-    const cards = platform.connections.filter(connection => isApi ? connection.type !== 'qq' : connection.type === 'qq').map(connection =>
-      group('card', [
-        note(connection.type==='qq'?(connection.adapter==='qq-official'?'QQ Bot · '+connection.appId:'OneBot v11 · '+connection.baseUrl):connection.type.toUpperCase()+' · '+connection.baseUrl),
-        dynamicNote(t=>[t(connection.hasKey?(($) => $['settings-credentials-configured']):(($) => $['settings-no-access-credentials-configured'])),connection.sessionOnly?t((($) => $['settings-this-session-only'])):'',connection.references.length?t((($) => $['settings-used-by']),{names:connection.references.map(ref=>ref.name).join('、')}):t((($) => $['settings-not-used-yet']))].filter(Boolean).join(' · ')),
+    const items = platform.connections.filter(connection => isApi ? connection.type !== 'qq' : connection.type === 'qq');
+    const cards = items.map(connection => {
+      const urlText = connection.type === 'qq' && connection.adapter === 'qq-official'
+        ? 'AppID · ' + connection.appId
+        : connection.baseUrl;
+      const meta = [
+        tr(connection.hasKey ? (($) => $['settings-credentials-configured']) : (($) => $['settings-no-access-credentials-configured'])),
+        connection.sessionOnly ? tr((($) => $['settings-this-session-only'])) : '',
+        connection.references.length
+          ? tr((($) => $['settings-used-by']), {names:connection.references.map(ref => ref.name).join('、')})
+          : tr((($) => $['settings-not-used-yet'])),
+      ].filter(Boolean);
+      return group('card', [
         group('actions', [
           button((($) => $['settings-edit']), () => run(async () => {if (await leave()) {connectionEdit = connection; render();}})),
           button((($) => $['settings-delete']), () => run(async () => {
@@ -203,17 +261,31 @@
             render();
           }), {compact:true}),
         ]),
-      ], {id:'connection-'+connection.id, title:connection.name}));
+      ], {
+        id: 'connection-' + connection.id,
+        title: connection.name,
+        badge: protocolLabel(connection),
+        badgeTone: 'accent',
+        url: urlText,
+        meta,
+        active: connectionEdit?.id === connection.id,
+      });
+    });
     const source = connectionEdit || {name:'', type:isApi?'chat':'qq', adapter:'onebot-v11', baseUrl:'', self:'', eventPort:3001};
     const official=!isApi&&source.adapter==='qq-official';
     const specs = {
-      name:{label:(($) => $['settings-connection-name'])}, type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{chat:'Chat Completions',jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
-      baseUrl:{label:(($) => $['settings-api-base-url'])}, key:{label:isApi?(($) => $['settings-api-key-label']):official?'AppSecret':(($) => $['settings-bridge-access-token-label']),type:'password'}, clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'},
+      name:{label:(($) => $['settings-connection-name'])},
+      type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{chat:'Chat Completions',responses:'OpenAI Responses',jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
+      baseUrl:{label:(($) => $['settings-api-base-url'])},
+      key:{label:isApi?(($) => $['settings-api-key-label']):official?'AppSecret':(($) => $['settings-bridge-access-token-label']),type:'password'},
+      ...(source.id && source.hasKey ? {clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'}} : {}),
     };
     if(official){delete specs.baseUrl;specs.appId={label:'AppID'};}
     if (!isApi&&!official) Object.assign(specs, {
-      eventSecret:{label:(($) => $['settings-qq-event-signing-key']),type:'password'}, clearEventSecret:{label:(($) => $['settings-clear-event-signing-key']),type:'boolean'},
-      self:{label:(($) => $['settings-qq-companion-account-confirm-after-testing'])}, eventPort:{label:(($) => $['settings-qq-local-event-port']),type:'number',min:1024,max:65535},
+      eventSecret:{label:(($) => $['settings-qq-event-signing-key']),type:'password'},
+      ...(source.id && source.hasEventSecret ? {clearEventSecret:{label:(($) => $['settings-clear-event-signing-key']),type:'boolean'}} : {}),
+      self:{label:(($) => $['settings-qq-companion-account-confirm-after-testing'])},
+      eventPort:{label:(($) => $['settings-qq-local-event-port']),type:'number',min:1024,max:65535},
     });
     const fields = mapped(specs, source);
     if(!isApi){
@@ -226,92 +298,210 @@
         baseline=savedBaseline;publish();
       }});
     }
-    editor([...linksHeader(), group('connections', cards)], [
+    const leftContent = cards.length
+      ? [
+          group('connections', cards),
+          ...(isApi ? [group('callout', [
+            note('API 服务已就绪，下一步可以为「文字聊天」「角色表现」等用途分配模型。', {style:'help'}),
+            button('下一步：前往用途配置 →', () => switchLinksPane('purposes'), {primary:true}),
+          ])] : []),
+        ]
+      : [
+          group('callout', [
+            note(isApi ? '还没有保存的 API 服务。请在右侧填写名称、协议、基础地址与密钥并保存，随后即可分配模型用途。' : '还没有保存的机器人连接，请在右侧填写配置并保存。', {style:'help'}),
+          ]),
+        ];
+    const formControls = [
       heading(source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),(($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones'])),
+      ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
       group('grid', Object.values(fields)),
-      button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true}),
-    ], () => ({id:source.id, type:source.type, ...values(fields)}), async connection => {
+    ];
+    editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields)}), async connection => {
       platform = await call('connection-save', {revision:platform.revision, connection});
       connectionEdit = null;
       render();
-    });
+    }, {header: linksHeader(), layout: 'split'});
   }
 
   function extensions() {
     const saved = platform.extensions.data;
     const services = {'':(($) => $['settings-not-selected']), ...options(platform.connections.filter(connection => connection.type === 'chat'))};
+    const chatServices = {'':(($) => $['settings-not-selected']), ...options(platform.connections.filter(connection => ['chat', 'responses'].includes(connection.type)))};
     const definitions = {
-      chat:{title:(($) => $['settings-chat-response']),help:(($) => $['settings-automatically-fail-over-between-the-primary-model-and-one-backup-both-attempts-may-incur-charges-streaming-first-shows-a-draft-actions-and-final-records-wait-for-final-validation']), fields:{
-        streaming:[(($) => $['settings-stream-dialogue-model-must-support-strict-json-streaming']),'boolean'], failover:[(($) => $['settings-enable-automatic-failover']),'boolean'],
-        allowUncertain:[(($) => $['settings-allow-failover-when-the-result-is-uncertain-such-as-after-a-timeout-may-incur-duplicate-charges']),'boolean'], fallbackConnectionId:[(($) => $['settings-backup-api-service']),'select',services],
-        fallbackModel:[(($) => $['settings-backup-model-name'])], fallbackMaxOutputTokens:[(($) => $['settings-backup-maximum-output-tokens']),'number'], fallbackVision:[(($) => $['settings-i-have-verified-image-support-for-this-service-and-model']),'boolean'],
-        fallbackStreaming:[(($) => $['settings-backup-model-supports-strict-json-streaming-otherwise-use-a-complete-response']),'boolean'],
-      }},
-      embedding:{title:(($) => $['settings-vector-memory']),help:(($) => $['settings-when-enabled-memory-text-and-queries-are-sent-to-the-selected-service-encoding-charges-may-apply-the-local-service-needs-to-be-running-first']), fields:{
-        enabled:[(($) => $['settings-enable-vector-recall']),'boolean'], connectionId:[(($) => $['settings-vector-api-service']),'select',services], protocol:[(($) => $['settings-service-protocol']),'select',{compatible:(($) => $['settings-embeddings-compatible']),ollama:'Ollama'}],
-        model:[(($) => $['settings-model-name'])], revision:[(($) => $['settings-model-weights-version-or-commit-digest'])], dimensions:[(($) => $['settings-vector-dimensions']),'number'],
-      }},
-      backend:{title:(($) => $['settings-external-memory-backend']),help:(($) => $['settings-qdrant-stores-memory-vectors-and-copies-the-local-application-controls-access-and-validates-them-it-falls-back-locally-when-offline']), fields:{
-        enabled:[(($) => $['settings-enable-qdrant-sync-and-search']),'boolean'], connectionId:[(($) => $['settings-qdrant-service']),'select',services], collection:[(($) => $['settings-dedicated-collection-name-starts-with-pet'])],
-      }},
+      chat:{
+        title:(($) => $['settings-chat-response']),
+        help:'开启流式输出以获得实时回复草稿；可选配置备用服务，在主模型限流或不可用时自动切换。',
+        fields:{
+          streaming:['流式输出对话（实时显示回复草稿，自动兼容结构化与纯文本）','boolean'],
+          failover:[(($) => $['settings-enable-automatic-failover']),'boolean'],
+          allowUncertain:[(($) => $['settings-allow-failover-when-the-result-is-uncertain-such-as-after-a-timeout-may-incur-duplicate-charges']),'boolean'],
+          fallbackConnectionId:[(($) => $['settings-backup-api-service']),'select',chatServices],
+          fallbackModel:[(($) => $['settings-backup-model-name'])],
+          fallbackMaxOutputTokens:[(($) => $['settings-backup-maximum-output-tokens']),'number'],
+          fallbackVision:[(($) => $['settings-i-have-verified-image-support-for-this-service-and-model']),'boolean'],
+          fallbackStreaming:['备用模型同样使用流式输出','boolean'],
+        },
+      },
+      embedding:{
+        title:(($) => $['settings-vector-memory']),
+        help:(($) => $['settings-when-enabled-memory-text-and-queries-are-sent-to-the-selected-service-encoding-charges-may-apply-the-local-service-needs-to-be-running-first']),
+        fields:{
+          enabled:[(($) => $['settings-enable-vector-recall']),'boolean'],
+          connectionId:[(($) => $['settings-vector-api-service']),'select',services],
+          protocol:[(($) => $['settings-service-protocol']),'select',{compatible:(($) => $['settings-embeddings-compatible']),ollama:'Ollama'}],
+          model:[(($) => $['settings-model-name'])],
+          revision:[(($) => $['settings-model-weights-version-or-commit-digest'])],
+          dimensions:[(($) => $['settings-vector-dimensions']),'number'],
+        },
+      },
+      backend:{
+        title:(($) => $['settings-external-memory-backend']),
+        help:(($) => $['settings-qdrant-stores-memory-vectors-and-copies-the-local-application-controls-access-and-validates-them-it-falls-back-locally-when-offline']),
+        fields:{
+          enabled:[(($) => $['settings-enable-qdrant-sync-and-search']),'boolean'],
+          connectionId:[(($) => $['settings-qdrant-service']),'select',services],
+          collection:[(($) => $['settings-dedicated-collection-name-starts-with-pet'])],
+        },
+      },
     };
-    const controls=[], fields={};
+    const fields={};
     for (const [key, definition] of Object.entries(definitions)) {
       const specs = Object.fromEntries(Object.entries(definition.fields).map(([name,[label,type,choices]])=>[name,{label,type,options:choices,min:1}]));
       fields[key] = mapped(specs, saved[key], 'ext-'+key+'-');
-      controls.push(heading(definition.title,definition.help), group('grid',Object.values(fields[key])));
     }
-    controls.push(heading((($) => $['settings-shared-memory-backup-and-authorization-title']),(($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here'])));
-    controls.push(group('actions', [['shared-export',(($) => $['settings-export-shared-memory-and-deletion-ledger'])], ['shared-import',(($) => $['settings-restore-shared-memory-backup'])]].map(([command,title]) =>
-      button(title, () => run(async () => {
-        if (!await leave()) return;
-        const result = await call(command);
-        if (!result.cancelled && command === 'shared-import') {platform=result; render();}
-        status(result.cancelled?tr((($) => $['settings-canceled'])):tr((($) => $['settings-shared-memory-operation-completed'])));
-      })))));
+    const chatCard = group('purpose-card', [
+      fields.chat.streaming,
+      fields.chat.failover,
+      group('collapsible', [
+        fields.chat.allowUncertain,
+        fields.chat.fallbackConnectionId,
+        fields.chat.fallbackModel,
+        fields.chat.fallbackMaxOutputTokens,
+        fields.chat.fallbackVision,
+        fields.chat.fallbackStreaming,
+      ], {
+        title: '备用切换详细参数',
+        summary: saved.chat.failover ? (saved.chat.fallbackModel ? '备用：' + saved.chat.fallbackModel : '已开启备用切换') : '未开启备用切换',
+        defaultOpen: saved.chat.failover,
+      }),
+    ], {
+      id: 'ext-card-chat',
+      title: definitions.chat.title,
+      subtitle: definitions.chat.help,
+      badge: saved.chat.streaming ? '流式已开' : '流式未开',
+      badgeTone: saved.chat.streaming ? 'ok' : 'muted',
+    });
+    const embeddingCard = group('purpose-card', [
+      group('collapsible', [
+        fields.embedding.connectionId,
+        fields.embedding.protocol,
+        fields.embedding.model,
+        fields.embedding.revision,
+        fields.embedding.dimensions,
+      ], {
+        title: '向量模型连接参数',
+        summary: saved.embedding.enabled && saved.embedding.model ? saved.embedding.model + ' · ' + saved.embedding.dimensions + 'd' : '未启用',
+        defaultOpen: saved.embedding.enabled,
+      }),
+    ], {
+      id: 'ext-card-embedding',
+      title: definitions.embedding.title,
+      subtitle: definitions.embedding.help,
+      badge: saved.embedding.enabled ? '已启用' : '未启用',
+      badgeTone: saved.embedding.enabled ? 'ok' : 'muted',
+      headerToggle: fields.embedding.enabled,
+    });
+    const backendCard = group('purpose-card', [
+      group('collapsible', [
+        fields.backend.connectionId,
+        fields.backend.collection,
+      ], {
+        title: 'Qdrant 集合配置',
+        summary: saved.backend.enabled ? saved.backend.collection : '未启用',
+        defaultOpen: saved.backend.enabled,
+      }),
+    ], {
+      id: 'ext-card-backend',
+      title: definitions.backend.title,
+      subtitle: definitions.backend.help,
+      badge: saved.backend.enabled ? '已启用' : '未启用',
+      badgeTone: saved.backend.enabled ? 'ok' : 'muted',
+      headerToggle: fields.backend.enabled,
+    });
+    const sharedBlocks = [
+      group('actions', [['shared-export',(($) => $['settings-export-shared-memory-and-deletion-ledger'])], ['shared-import',(($) => $['settings-restore-shared-memory-backup'])]].map(([command,title]) =>
+        button(title, () => run(async () => {
+          if (!await leave()) return;
+          const result = await call(command);
+          if (!result.cancelled && command === 'shared-import') {platform=result; render();}
+          status(result.cancelled?tr((($) => $['settings-canceled'])):tr((($) => $['settings-shared-memory-operation-completed'])));
+        })))),
+    ];
     const shared = platform.sharedMemory;
     if (shared) {
       const pagesCount = Math.max(1,Math.ceil(shared.records.length/100));
       sharedPage = Math.min(sharedPage, pagesCount-1);
-      controls.push(dynamicNote(t=>t((($) => $['settings-shared-records-external-items-await-synchronization-or-deletion']),{count:shared.records.length,pending:shared.pending})));
-      if (pagesCount>1) controls.push(group('actions',[
+      sharedBlocks.push(dynamicNote(t=>t((($) => $['settings-shared-records-external-items-await-synchronization-or-deletion']),{count:shared.records.length,pending:shared.pending})));
+      if (pagesCount>1) sharedBlocks.push(group('actions',[
         dynamicNote(t=>t((($) => $['settings-page']),{page:sharedPage+1,pages:pagesCount})),
         ...[[(($) => $['settings-previous-page']),-1],[(($) => $['settings-next-page']),1]].map(([label,delta])=>button(label,()=>{sharedPage+=delta;render();},{disabled:sharedPage+delta<0||sharedPage+delta>=pagesCount})),
       ]));
       for (const row of shared.records.slice(sharedPage*100,(sharedPage+1)*100)) {
         const scope=field('scope-'+row.key,{label:(($) => $['settings-sharing-scope']),type:'select',options:{profile:(($) => $['settings-all-characters-in-the-current-data-directory']),roles:(($) => $['settings-specified-characters-leave-blank-to-revoke-all-access'])}},row.scope.kind);
         const roles=field('roles-'+row.key,{label:(($) => $['settings-stable-character-ids-separated-by-commas'])},row.scope.roleIds?.join(',')||'');
-        controls.push(group('fieldset',[note(row.text),scope,roles,button((($) => $['settings-apply-this-permission']),()=>run(async()=>{
+        sharedBlocks.push(group('fieldset',[note(row.text),scope,roles,button((($) => $['settings-apply-this-permission']),()=>run(async()=>{
           if (!await leave() || !await ask(tr((($) => $['settings-update-read-permission-for-this-shared-memory-data-already-sent-to-a-model-cannot-be-withdrawn'])))) return;
           platform=await call('shared-scope',{key:row.key,scope:{kind:scope.value,...(scope.value==='roles'?{roleIds:roles.value.split(',').map(s=>s.trim()).filter(Boolean)}:{})},seq:shared.seq});
           render();
         }))],{id:'shared-'+row.key,title:row.ownerRoleId}));
       }
     }
+    const sharedCard = group('purpose-card', sharedBlocks, {
+      id: 'ext-card-shared',
+      title: (($) => $['settings-shared-memory-backup-and-authorization-title']),
+      subtitle: (($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here']),
+      badge: shared ? `${shared.records.length} 条记录` : '本地',
+      badgeTone: 'muted',
+    });
+    const controls = [group('purpose-grid', [chatCard, embeddingCard, backendCard, sharedCard])];
     const read = () => ({version:1,...Object.fromEntries(Object.entries(fields).map(([key,group])=>[key,Object.fromEntries(Object.entries(group).map(([name,input])=>[name,name.endsWith('ConnectionId')||name==='connectionId'?input.value||null:input.value]))]))});
-    editor(linksHeader(),controls,read,async data => {platform=await call('extensions-save',{revision:platform.extensions.revision,uiRevision:formRevision,data});render();});
+    editor([],controls,read,async data => {platform=await call('extensions-save',{revision:platform.extensions.revision,uiRevision:formRevision,data});render();},{header:linksHeader()});
   }
 
   function purposes() {
     const apiSettings = platform.api;
     const candidate = apiSettings.candidates.find(item => item.id === candidateId);
-    const content = linksHeader();
+    const content = [];
     if (!apiSettings.configured && apiSettings.candidates.length) {
-      content.push(heading((($) => $['settings-select-previous-configuration']),(($) => $['settings-choose-one-previous-character-configuration-as-the-initial-global-configuration-then-review-its-purposes-and-save'])));
-      const picker = field('api-migration',{label:(($) => $['settings-initial-global-configuration']),type:'select',options:{'':(($) => $['settings-select-an-option']),new:(($) => $['settings-use-a-new-configuration']), ...Object.fromEntries(apiSettings.candidates.map(item=>[item.id,item.sources.map(source=>source.name).join('、')]))}},candidateId,{
-        onChange(value) {void run(async ()=> {
-          if (!await leave()) {setField(picker,candidateId); return;}
-          candidateId=value;render();
-        });},
-      });
-      content.push(picker);
+      content.push(group('callout', [
+        heading((($) => $['settings-select-previous-configuration']),(($) => $['settings-choose-one-previous-character-configuration-as-the-initial-global-configuration-then-review-its-purposes-and-save'])),
+        field('api-migration',{label:(($) => $['settings-initial-global-configuration']),type:'select',options:{'':(($) => $['settings-select-an-option']),new:(($) => $['settings-use-a-new-configuration']), ...Object.fromEntries(apiSettings.candidates.map(item=>[item.id,item.sources.map(source=>source.name).join('、')]))}},candidateId,{
+          onChange(value) {void run(async ()=> {
+            if (!await leave()) {render(); return;}
+            candidateId=value;render();
+          });},
+        }),
+      ]));
     }
     const services=[...platform.connections,...(candidate?.services||[])], base=candidate?.models||apiSettings.models;
-    const models={}, controls=[];
+    const apiServices = services.filter(service => service.type !== 'qq');
+    if (!apiServices.length) {
+      content.push(group('callout', [
+        note('还没有可用的 API 服务。请先在第 1 步添加至少一个接口连接，再回来为各用途分配模型。', {style:'help'}),
+        button('前往添加 API 服务', () => switchLinksPane('services'), {primary:true}),
+      ]));
+    }
+    const purposeMeta = {
+      chat: {subtitle:'驱动角色日常对话与快速聊天（核心）'},
+      presentation: {subtitle:'根据语境自动规划表情与外观变化（可选）'},
+      memory: {subtitle:'从对话中自动提炼长期记忆要点（可选）'},
+      image: {subtitle:'用于角色相关图片生成（可选）'},
+    };
+    const models={}, purposeCards=[];
     for (const [purpose,title] of Object.entries({chat: (($) => $['settings-text-chat']),presentation: (($) => $['settings-character-presentation']),memory: (($) => $['settings-memory-summary']),image: (($) => $['settings-image-generation'])})) {
       const saved=base[purpose];
-      const types=purpose==='presentation'?['chat','jev']:purpose==='image'?['image']:['chat'];
-      const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true});
+      const types=purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:['chat','responses'];
+      const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
       const resultFields=group('plain',[]);
       let serviceVersion=0;
       const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},saved.connectionId||'',{
@@ -324,7 +514,11 @@
       const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
       const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding']),...(saved.visionVerified?{supported:(($) => $['settings-verified-allow-image-understanding'])}:{})}},saved.vision):null;
       const block=purpose==='chat'?'chat':purpose==='presentation'?'presentationModel':purpose==='memory'?'memory':null;
-      const blocks=[...(block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']))]:[]),connection,enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?[vision]:[])];
+      const blocks=[
+        ...(block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[]),
+        connection,
+        model,
+      ];
       models[purpose] = ()=>({...saved,...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),connectionId:connection.value||null});
       if (purpose!=='image') {
         const commands=[['models-list',(($) => $['settings-find-available-models'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
@@ -352,14 +546,32 @@
           } else {
             setUiNote(feedback,(($) => $['settings-api-test-passed-nothing-was-written-to-character-chat-or-memory']));status(tr(feedback.text));
           }
-        })))),feedback,resultFields);
+        })))),resultFields,feedback);
       }
-      controls.push(group('fieldset',blocks,{id:'purpose-'+purpose,title,localizeTitle:true}));
+      if (vision) blocks.push(vision);
+      const advancedSummary = [
+        `上限 ${saved.maxOutputTokens}`,
+        `超时 ${Math.round(saved.timeoutMs / 1000)}s`,
+        saved.prompt?.trim() ? '含附加提示词' : '',
+      ].filter(Boolean).join(' · ');
+      blocks.push(group('collapsible', [maxOutputTokens, timeoutMs, prompt], {
+        title: '高级参数',
+        summary: advancedSummary,
+      }));
+      purposeCards.push(group('purpose-card', blocks, {
+        id: 'purpose-' + purpose,
+        title,
+        subtitle: purposeMeta[purpose].subtitle,
+        badge: saved.enabled ? '已启用' : '未启用',
+        badgeTone: saved.enabled ? 'ok' : 'muted',
+        headerToggle: enabled,
+        localizeTitle: true,
+      }));
     }
-    editor(content,controls,()=>Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()])),async models => {
+    editor(content,[group('purpose-grid', purposeCards)],()=>Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()])),async models => {
       platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
       candidateId='';render();
-    });
+    },{header:linksHeader()});
   }
 
   function updateRoleIdentity(language) {

@@ -70,6 +70,14 @@ test('native pet only repeats its window input policy when settings change', () 
     .toEqual([false, true, false]);
 });
 
+test('native toolbar window forwards desketNativeToolbar to the Go desktop host', () => {
+  const { electron, messages } = fixture();
+  const toolbar = new electron.BrowserWindow({ desketNativeToolbar: true, show: false });
+  expect(toolbar.nativeToolbar).toBe(true);
+  const created = messages.find(({ method, args }) => method === 'window.create' && args.id === toolbar.id);
+  expect(created?.args.options.desketNativeToolbar).toBe(true);
+});
+
 test('local pet drags report final bounds to the runtime along with release', async () => {
   const { electron } = fixture();
   const pet = new electron.BrowserWindow({

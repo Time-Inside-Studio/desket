@@ -34,9 +34,9 @@
   --card: #222227;
   --surface-subtle: #1d1d22;
   --popover: #29292f;
-  --primary: #aaa4ff;
+  --primary: var(--theme-color);
   --primary-foreground: #16132b;
-  --selection: #302b50;
+  --selection: color-mix(in srgb, var(--theme-color) 12%, var(--background));
   --secondary: #2a2a31;
   --secondary-foreground: #d2d2dc;
   --muted-foreground: #aaaab8;

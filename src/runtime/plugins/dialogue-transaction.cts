@@ -78,7 +78,7 @@ async function sendChat(c,text,options={},ownedSignal){
 function aiConfig(c,text='',extra={}){
   const payload={personal:c.worldbook.snapshot(),collection:c.collectionWorldbook||null};
   const selected=c.platformPlugins?c.platformPlugins.context('core.worldbook',payload):payload;
-  return {...c.state.ai,timeoutMs:c.managedConfig?.connections.chat.timeoutMs??25000,...c.state.character,notes:[c.state.ai.notes,c.state.character.notes].filter(Boolean).join('\n'),characterProfile:c.characterProfile,scene:require('../role-context.cjs').effective(c.state,c.activeAppearance()).scene,memories:c.companion?.memories(text)||[],worldbook:selected?.personal,collectionWorldbook:selected?.collection,...extra};
+  return {...c.state.ai,provider:c.managedConfig?.connections.chat.provider||c.state.ai.provider||'chat',timeoutMs:c.managedConfig?.connections.chat.timeoutMs??25000,...c.state.character,notes:[c.state.ai.notes,c.state.character.notes].filter(Boolean).join('\n'),characterProfile:c.characterProfile,scene:require('../role-context.cjs').effective(c.state,c.activeAppearance()).scene,memories:c.companion?.memories(text)||[],worldbook:selected?.personal,collectionWorldbook:selected?.collection,...extra};
 }
 async function backgroundReply(c,text,signal,{proactive=false,maxOutputTokens}={}){
   if(!c.roleDialogue.enabled)throw Error('角色对话插件已停用');

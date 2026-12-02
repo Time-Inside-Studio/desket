@@ -23,7 +23,7 @@ function prepare(input,saved={},savedKey=''){
 }
 function baseOf(input){
   const url=new URL(endpoint(input));
-  url.pathname=url.pathname.replace(/\/chat\/completions$/,'').replace(/\/models$/,'').replace(/\/+$/,'');
+  url.pathname=url.pathname.replace(/\/chat\/completions$/,'').replace(/\/responses$/,'').replace(/\/models$/,'').replace(/\/+$/,'');
   return url.href.replace(/\/$/,'');
 }
 async function request(url,options){
@@ -77,10 +77,15 @@ async function listModels(options){
   if(!models.length)throw new Error('未检索到可用模型，请检查密钥权限，或手动填写模型名称。');
   return {models,baseUrl:result.baseUrl};
 }
+async function withResponsesBase(options,chatBody){
+  const transport=require('./model-transport.cjs'),base=baseOf(options.baseUrl),req=target=>(options.logger??ModelLog).track('probe',{model:chatBody.model,service:ModelLog.service(target)},[options.key],async trace=>{trace.request(chatBody);const data=await transport.streamChatRequest(target,{...options,provider:'responses',body:chatBody,trace});trace.response(ModelLog.visible(data));return data;});
+  try{return {data:await req(base),baseUrl:base};}catch(error){if(![404,405].includes(error.httpStatus??error.status)||new URL(base).pathname!=='/')throw error;return {data:await req(base+'/v1'),baseUrl:base+'/v1'};}
+}
 async function testConnection(options){
   const model=options.model?.trim();if(!model)throw new Error('请先选择或填写模型名称。');
   const start=Date.now();
-  const {data,baseUrl}=await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',{model,max_tokens:require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),stream:false,messages:[{role:'user',content:'Reply with OK.'}]});
+  const max_tokens=require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),chatBody={model,max_tokens,stream:false,messages:[{role:'user',content:'Reply with OK.'}]};
+  const {data,baseUrl}=options.provider==='responses'?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
   Content.text(data,'接口诊断');
   return {model,baseUrl,latencyMs:Date.now()-start};
 }
@@ -96,7 +101,8 @@ function visionChallenge(){
 async function testVision(options){
   const model=options.model?.trim();if(!model)throw Error('请先选择或填写模型名称。');
   const start=Date.now(),challenge=visionChallenge();
-  const {data,baseUrl}=await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',{model,max_tokens:require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),temperature:0,stream:false,messages:[{role:'user',content:[{type:'text',text:'看图，只输出从左到右两个色块的颜色，用中文逗号隔开。颜色使用红色、蓝色、黄色或绿色。不要解释。'},{type:'image_url',image_url:{url:challenge.url}}]}]});
+  const max_tokens=require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),chatBody={model,max_tokens,temperature:0,stream:false,messages:[{role:'user',content:[{type:'text',text:'看图，只输出从左到右两个色块的颜色，用中文逗号隔开。颜色使用红色、蓝色、黄色或绿色。不要解释。'},{type:'image_url',image_url:{url:challenge.url}}]}]};
+  const {data,baseUrl}=options.provider==='responses'?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
   const content=Content.text(data,'图片理解诊断');
   if(typeof content!=='string'||content.replace(/[\s,，。.!！]/g,'')!==challenge.answer.replace('，',''))throw Error('图片理解样例未通过，能力仍未确认；这不等于模型明确不支持图片。请检查接口兼容性。');
   return {model,baseUrl,latencyMs:Date.now()-start,vision:'supported'};

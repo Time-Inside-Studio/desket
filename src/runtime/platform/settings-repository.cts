@@ -94,7 +94,7 @@ class SettingsRepository{
   saveConnection(input,revision){
     const {data,revision:current}=this.core();if(revision!==current)throw Error('连接已改变，请重新载入');
     const old=input.id?data.connections.find(c=>c.id===input.id):null;if(input.id&&!old)throw Error('连接不存在');
-    const type=input.type;if(!['chat','jev','image','qq'].includes(type))throw Error('连接协议无效');
+    const type=input.type;if(!['chat','responses','jev','image','qq'].includes(type))throw Error('连接协议无效');
     const adapter=type==='qq'?require('../bot-adapter.cjs').adapterId(input.adapter??old?.adapter):undefined;
     const official=adapter==='qq-official';
     const appId=official?String(input.appId??old?.appId??'').trim():undefined;
@@ -139,7 +139,7 @@ class SettingsRepository{
     const core=this.core();
     for(const purpose of ['chat','presentation','memory','image','qq']){
       const cfg=purpose==='chat'?state.ai:purpose==='qq'?c.qq:purpose==='image'?c.image:c.routes[purpose];
-      const type=purpose==='qq'?'qq':purpose==='image'?'image':cfg.provider==='jev'?'jev':'chat';
+      const type=purpose==='qq'?'qq':purpose==='image'?'image':cfg.provider==='jev'?'jev':cfg.provider==='responses'?'responses':'chat';
       let connectionId=null;
       if(had&&(cfg?.baseUrl||purpose==='qq'&&cfg?.appId)&&(!core.data.api||purpose==='qq')){
         connectionId=hash(ctx.profile.profileId+':'+purpose).slice(0,32);
@@ -190,7 +190,7 @@ class SettingsRepository{
         const core=this.core();for(const purpose of ['qq']){
           const row=patch.models?.[purpose];if(!row)throw Error('缺少用途配置');const c=core.data.connections.find(c=>c.id===row.connectionId);
           if(row.connectionId&&!c)throw Error('所选连接不存在');
-          if(c&&!(purpose==='presentation'?['chat','jev']:purpose==='image'?['image']:purpose==='qq'?['qq']:['chat']).includes(c.type))throw Error('连接协议与用途不兼容');
+          if(c&&!(purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:purpose==='qq'?['qq']:['chat','responses']).includes(c.type))throw Error('连接协议与用途不兼容');
           if(typeof row.enabled!=='boolean'||!Number.isSafeInteger(row.maxOutputTokens)||row.maxOutputTokens<1||!Number.isInteger(row.timeoutMs)||row.timeoutMs<1000||row.timeoutMs>600000)throw Error('模型开关、额度或超时无效');
           const next={connectionId:row.connectionId||null,model:text(row.model||'',500,'模型名称').trim(),enabled:row.enabled,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,prompt:require('../model-prompts.js').validate(row.prompt||''),vision:['unknown','unsupported'].includes(row.vision)?row.vision:meta.models[purpose].vision,visionVerified:meta.models[purpose].visionVerified,visionTarget:meta.models[purpose].visionTarget};
           if(next.enabled&&(!c||purpose!=='qq'&&!next.model))throw Error('启用前请选择连接并填写模型');
@@ -234,7 +234,7 @@ class SettingsRepository{
     const view=this.role(characterId,version),core=this.core(),meta=view.meta,connections={};
     for(const [purpose,row] of Object.entries(meta.models)){
       if(purpose!=='qq'&&core.data.api){connections[purpose]=this.resolveApi(purpose);continue;}
-      const c=core.data.connections.find(c=>c.id===row.connectionId);connections[purpose]={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':'chat',key:c?this.secret(c):'',eventSecret:c?this.secret(c,'eventSecret'):'',adapter:c?.adapter,appId:c?.appId,self:c?.self||'',eventPort:c?.eventPort||3001};
+      const c=core.data.connections.find(c=>c.id===row.connectionId);connections[purpose]={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key:c?this.secret(c):'',eventSecret:c?this.secret(c,'eventSecret'):'',adapter:c?.adapter,appId:c?.appId,self:c?.self||'',eventPort:c?.eventPort||3001};
     }
     const extensions=this.resolvedExtensions();connections.chat.frontendRouting=extensions.chat;connections.chat.extensionRevision=extensions.revision;
     return {view,settings:view.effective,character:meta.character,story:meta.story,persona:meta.persona,connections,qq:meta.qq,automaticMemory:meta.automaticMemory,proactive:meta.proactive};

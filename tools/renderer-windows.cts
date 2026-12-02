@@ -13,7 +13,7 @@ function registeredFiles(group, target = 'development') {
   const files = entries[group];
   if (!files) throw Error('Unknown renderer group: ' + group);
   const omitted = target === 'mygo'
-    ? new Set(['empty-library.html', 'pet.html', 'toolbar.html'])
+    ? new Set(['empty-library.html', 'pet.html'])
     : target === 'electron-release' ? new Set(['empty-library.html']) : new Set();
   return files.filter(file => !omitted.has(file));
 }

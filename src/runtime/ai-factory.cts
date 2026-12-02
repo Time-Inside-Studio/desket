@@ -43,7 +43,7 @@ async function replyTurn(options){
   return typeof result==='string'?{text:result,presentation:null,diagnostic:{reason:'canonical-replacement'}}:result;
 }
 async function generate({config,key,history=[],text,images=[],attachmentNotice='',stats={},signal,timeoutMs=25000,mode='chat',touchContext=null,maxTokens,onResult,turnPlan=null,trace,structured=false,onDelta,onAttempt}) {
-  const url=endpoint(config.baseUrl);
+  const url=endpoint(config.baseUrl,config.provider);
   if (!config.model?.trim()) throw new Error('请先填写模型名称。');
   const touchInstruction=mode==='touch-library'?`\n这是后台台词库生成任务。按照用户指定的JSON格式返回候选台词；不要把JSON当作角色对白。suitable只表示角色、关系、剧情和场景是否一致，不作道德或敏感词审查。`:mode==='touch'?`\n这是一次部位触摸互动。按照触摸提示中的部位、衣装、当前场景、剧情和${adapter==='bunji-v1'?'已交往同居的关系':'角色包声明的关系'}回应。不要把触摸提示复述成说明，不要把回应写成旁白。`:'';
   // Structured touch context never enters the formal chat history.
@@ -90,9 +90,9 @@ async function generate({config,key,history=[],text,images=[],attachmentNotice='
   if(mode==='chat'&&config.appearancePlan)body.messages.push({role:'system',content:'本地已批准的表现计划：'+JSON.stringify(config.appearancePlan)+'。以该计划自然回应，不再独立判断或输出身体状态、衣服或子状态。changed=false表示本轮保持画面，不得声称正在或已经完成未批准的换衣、姿态、身体或地点变化；可自然回应、暂缓或澄清，不提系统、字段或技术原因。changed=true时，本轮落实已批准的变化，不一边答应完成一边推到以后。'+(structured?'在segments旁添加appearanceSegments整数数组，按events顺序绑定完成行动后的台词片段（从0开始）；单一事件也兼容appearanceSegment。不能编造不存在的阶段。':'')});
   trace.request(body);
   const routing=mode==='chat'&&config.frontendRouting?config.frontendRouting:null;
-  const prefix=routing?.streaming&&structured?new (require('./dialogue-stream.cjs').DialoguePrefix)():null;
-  const data=await (routing?require('./model-routing.cjs').requestChat:chatRequest)(url,{routing,key,body,signal,timeoutMs,maxBytes:256000,profile:'chat',trace,hasImages:images.length>0,onAttempt,onDelta:delta=>{const visible=prefix?prefix.push(delta):delta;if(visible)onDelta?.(visible);}});
-  if(prefix?.raw)prefix.finish();
+  const filter=routing?.streaming&&structured?new (require('./dialogue-stream.cjs').StreamDialogueFilter)():null;
+  const data=await (routing?require('./model-routing.cjs').requestChat:chatRequest)(url,{routing,provider:config.provider,key,body,signal,timeoutMs,maxBytes:256000,profile:'chat',trace,hasImages:images.length>0,onAttempt,onDelta:delta=>{const visible=filter?filter.push(delta):delta;if(visible)onDelta?.(visible);}});
+  filter?.finish();
   if(config.memories?._validate&&!config.memories._validate())throw Error('记忆或共享授权已改变，旧回复已取消。');
   trace.response(ModelLog.visible(data));trace.note({finish:data?.choices?.[0]?.finish_reason,usage:data?.usage});
   const visible=Content.inspect(data);trace.note({response:Content.diagnostic(visible)});

@@ -78,7 +78,7 @@ test('both renderer groups ship their registered windows and verify their bytes'
  const verify=(load,has)=>verifyRendererWindows(load,has,distribution);
 
  const pages=require('../tools/renderer-window-pages.cts');
- assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','mygo').includes(file)),['empty-library.html','pet.html','toolbar.html']);
+ assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','mygo').includes(file)),['empty-library.html','pet.html']);
  assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','electron-release').includes(file)),['empty-library.html']);
  for(const group of Object.keys(manifests))for(const file of registeredFiles(group,distribution).filter(file=>file.endsWith('.html'))){
 

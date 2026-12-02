@@ -113,7 +113,7 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 		}
 		for _, candidate := range sides {
 			if candidate.pressure < clamp(candidate.depth*.45, 32, 80) ||
-				candidate.side == "bottom" && !strings.HasSuffix(d.edge.pose, "sitting") ||
+				candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) ||
 				!externalEdge(candidate.side, area, displays, p.input.DisplayID != "auto" && p.input.DisplayID != "") {
 				continue
 			}
@@ -170,10 +170,13 @@ func (p *Window) applyLocalPeek() {
 	}
 	p.refreshInputRegion()
 	p.native.Invalidate()
-	if !peek.reported {
+	rawVis := peek.visible()
+	vis := mygo.Rectangle{X: rounded(rawVis.X), Y: rounded(rawVis.Y), Width: rounded(rawVis.Width), Height: rounded(rawVis.Height)}
+	if !peek.reported || (peek.started.IsZero() && vis != peek.lastReportedVis) {
 		peek.reported = true
+		peek.lastReportedVis = vis
 		restore := peek.restored()
-		p.onPointer("peek", Pointer{Bounds: &b, Restore: &restore})
+		p.onPointer("peek", Pointer{Bounds: &b, Restore: &restore, Visible: &vis, Side: peek.side})
 	}
 }
 

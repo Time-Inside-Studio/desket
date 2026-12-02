@@ -13,7 +13,7 @@ function validate(models,connections){
     const r=models[p],c=connections.find(c=>c.id===r?.connectionId);
     if(!r||typeof r.enabled!=='boolean'||typeof r.model!=='string'||r.model.length>500||typeof r.prompt!=='string'||r.prompt.length>12000||!Number.isSafeInteger(r.maxOutputTokens)||r.maxOutputTokens<1||!Number.isInteger(r.timeoutMs)||r.timeoutMs<1000||r.timeoutMs>600000)throw Error(names[p]+'参数无效');
     if(r.connectionId!==null&&(typeof r.connectionId!=='string'||!c))throw Error('所选 API 服务不存在');
-    if(c&&!(p==='presentation'?['chat','jev']:p==='image'?['image']:['chat']).includes(c.type))throw Error('连接协议与用途不兼容');
+    if(c&&!(p==='presentation'?['chat','responses','jev']:p==='image'?['image']:['chat','responses']).includes(c.type))throw Error('连接协议与用途不兼容');
     if(r.enabled&&(!c||!r.model.trim()))throw Error('启用前请选择连接并填写模型');
     const vision=r.vision??'unknown';if(!['unknown','supported','unsupported'].includes(vision))throw Error('图片理解设置无效');
     result[p]={connectionId:r.connectionId,model:r.model.trim(),enabled:r.enabled,maxOutputTokens:r.maxOutputTokens,timeoutMs:r.timeoutMs,prompt:require('../model-prompts.js').validate(r.prompt),vision:p==='chat'?vision:'unknown',visionVerified:p==='chat'&&r.visionVerified===true,visionTarget:p==='chat'&&typeof r.visionTarget==='string'?r.visionTarget:''};
@@ -37,7 +37,7 @@ function methods({json,read}){return {
         legacy=true;models=defaults();
         for(const p of PURPOSES){
           const cfg=p==='chat'?{...state?.ai,...shared?.ai}:p==='image'?{...comp?.image,...shared?.image}:{...comp?.routes?.[p],...shared?.routes?.[p]};
-          if(cfg.baseUrl){const connectionId='legacy-api-'+digest([id,p,cfg.baseUrl]).slice(0,24);services.push({id:connectionId,name:(items.find(i=>i.characterId===id)?.name||id)+' · 原'+names[p],type:p==='image'?'image':cfg.provider==='jev'?'jev':'chat',baseUrl:cfg.baseUrl,legacyPurpose:p});models[p]={...models[p],...cfg,connectionId,enabled:p==='chat'?true:p==='image'?!!cfg.model:cfg.enabled===true};}
+          if(cfg.baseUrl){const connectionId='legacy-api-'+digest([id,p,cfg.baseUrl]).slice(0,24);services.push({id:connectionId,name:(items.find(i=>i.characterId===id)?.name||id)+' · 原'+names[p],type:p==='image'?'image':cfg.provider==='jev'?'jev':cfg.provider==='responses'?'responses':'chat',baseUrl:cfg.baseUrl,legacyPurpose:p});models[p]={...models[p],...cfg,connectionId,enabled:p==='chat'?true:p==='image'?!!cfg.model:cfg.enabled===true};}
         }
       }
       if(!PURPOSES.some(p=>models[p].connectionId||models[p].enabled))continue;
@@ -81,19 +81,19 @@ function methods({json,read}){return {
     data.version=2;data.api={models,migration:history};this.writeCore(data,revision);return this.apiView();
   },
   resolveApiService(purpose,connectionId){
-    const types={chat:['chat'],presentation:['chat','jev'],memory:['chat']};
+    const types={chat:['chat','responses'],presentation:['chat','responses','jev'],memory:['chat','responses']};
     if(!Object.hasOwn(types,purpose))throw Error('该用途不支持检索文字模型');
     const c=this.core().data.connections.find(c=>c.id===connectionId);
     if(!c)throw Error('请先选择已保存的 API 服务；新服务须先在“API 服务”中保存');
     if(!types[purpose].includes(c.type))throw Error('连接协议与用途不兼容');
-    return {baseUrl:c.baseUrl,provider:c.type==='jev'?'jev':'chat',key:this.secret(c)};
+    return {baseUrl:c.baseUrl,provider:c.type==='jev'?'jev':c.type==='responses'?'responses':'chat',key:this.secret(c)};
   },
   resolveApi(purpose){
     if(!PURPOSES.includes(purpose))throw Error('API 用途无效');
     const {data}=this.core();if(!data.api)throw Error('请先在“设置 → 链接”保存全局 API 配置');
     const row=data.api.models[purpose],c=data.connections.find(c=>c.id===row.connectionId);
     const key=c?this.secret(c):'';
-    const result={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':'chat',key};
+    const result={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key};
     if(purpose==='chat'&&row.visionVerified&&require('../vision-config.cjs').identity(result,key)!==row.visionTarget)Object.assign(result,{vision:'unknown',visionVerified:false,visionTarget:''});
     return result;
   },

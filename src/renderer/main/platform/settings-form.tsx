@@ -68,8 +68,28 @@ type Block =
     }
   | {
       type: 'group';
-      kind: 'grid' | 'actions' | 'fieldset' | 'card' | 'connections' | 'plain';
+      kind:
+        | 'grid'
+        | 'actions'
+        | 'fieldset'
+        | 'card'
+        | 'connections'
+        | 'plain'
+        | 'stepper'
+        | 'callout'
+        | 'purpose-grid'
+        | 'purpose-card'
+        | 'collapsible';
       title?: UiLabel;
+      subtitle?: UiLabel;
+      summary?: UiLabel;
+      badge?: string;
+      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
+      url?: string;
+      meta?: string[];
+      active?: boolean;
+      defaultOpen?: boolean;
+      headerToggle?: Field;
       localizeTitle?: boolean;
       id?: string;
       blocks: Block[];
@@ -83,6 +103,10 @@ type Block =
       disabled?: boolean;
       primary?: boolean;
       compact?: boolean;
+      step?: string;
+      subtitle?: UiLabel;
+      badge?: string;
+      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
       run: () => void;
     };
 type Tab = { id: string; title: UiLabel; selected: boolean; activate: () => void };
@@ -90,6 +114,8 @@ type SettingsTranslator = SettingsTranslate;
 type Model = {
   epoch: number;
   formEpoch: number;
+  header?: Block[];
+  layout?: 'default' | 'split';
   content: Block[];
   controls?: Block[];
   tabs: Tab[];
@@ -233,11 +259,39 @@ const noteClasses = {
 const groups = {
   grid: 'settings-field-group mt-[4px] mb-[10px] grid',
   actions: 'setting-actions flex flex-wrap gap-[10px] mt-[15px]',
-  connections: 'connection-list grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[15px] mb-[22px]',
-  card: 'connection-card min-w-0 rounded-[9px] border border-border bg-card p-(--panel-padding) [overflow-wrap:anywhere]',
+  connections: 'connection-list grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[14px] mb-[20px]',
+  card: 'connection-card min-w-0 rounded-[10px] border border-border bg-card p-(--panel-padding) [overflow-wrap:anywhere] transition-[border-color,box-shadow] duration-150',
   plain: undefined,
   fieldset: undefined,
+  stepper: 'links-stepper grid gap-2.5 sm:grid-cols-3 mb-5',
+  callout:
+    'links-callout mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-muted/50 px-4 py-3',
+  'purpose-grid': 'purpose-grid grid gap-4 min-[1100px]:grid-cols-2 items-start',
+  'purpose-card': undefined,
+  collapsible: undefined,
 };
+
+const badgeTones = {
+  ok: 'bg-primary/12 text-primary border-primary/25',
+  accent: 'bg-primary/12 text-primary border-primary/25',
+  warn: 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30',
+  muted: 'bg-muted text-muted-foreground border-border',
+};
+
+function HeaderSwitch({ field }: { field: Field }) {
+  const uid = useId();
+  const text = useSettingsText();
+  const label = uiLabel(text, field.label);
+  return (
+    <label
+      htmlFor={uid}
+      className="settings-header-switch inline-flex shrink-0 cursor-pointer items-center gap-2 text-[12px] font-medium text-muted-foreground select-none"
+    >
+      <span>{label}</span>
+      <FormControl field={field} id={uid} />
+    </label>
+  );
+}
 
 function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
   const text = useSettingsText();
@@ -296,7 +350,137 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
           </Button>
         );
       case 'group': {
+        if (block.kind === 'stepper') {
+          return (
+            <nav key={key} id={block.id} className={groups.stepper} aria-label="API 配置步骤">
+              {block.blocks.map((item, stepIndex) => {
+                if (item.type !== 'action') return null;
+                const tone = item.badgeTone ?? 'muted';
+                return (
+                  <div
+                    key={item.id || stepIndex}
+                    data-active={item.primary ? 'true' : undefined}
+                    onClick={() => {
+                      if (!busy && !item.disabled) item.run();
+                    }}
+                    className={cn(
+                      'links-step group relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-[10px] border px-3.5 py-3 transition-[border-color,background-color,box-shadow] duration-150',
+                      item.primary
+                        ? 'border-primary/50 bg-card shadow-[0_1px_4px_rgba(0,0,0,0.06)]'
+                        : 'border-border bg-card/60 hover:border-border/90 hover:bg-card',
+                      (busy || item.disabled) && 'pointer-events-none opacity-60',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {item.step && (
+                          <span
+                            className={cn(
+                              'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums',
+                              item.primary
+                                ? 'bg-primary text-primary-foreground'
+                                : 'bg-muted text-muted-foreground',
+                            )}
+                          >
+                            {item.step}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          id={item.id}
+                          disabled={busy || item.disabled}
+                          aria-current={item.primary ? 'step' : undefined}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            item.run();
+                          }}
+                          className="truncate bg-transparent p-0 text-left text-[13.5px] font-semibold text-foreground outline-none focus-visible:underline"
+                        >
+                          {uiLabel(text, item.label)}
+                        </button>
+                      </div>
+                      {item.badge && (
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
+                            badgeTones[tone],
+                          )}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    {item.subtitle && (
+                      <p className="m-0 truncate text-[12px] leading-snug text-muted-foreground">
+                        {uiLabel(text, item.subtitle)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </nav>
+          );
+        }
         const children = <Blocks blocks={block.blocks} busy={busy} />;
+        if (block.kind === 'purpose-card') {
+          const tone = block.badgeTone ?? 'muted';
+          return (
+            <fieldset
+              key={key}
+              id={block.id}
+              className="purpose-card m-0 min-w-0 rounded-[10px] border border-border bg-card p-4"
+            >
+              <div className="purpose-card-head mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-border/70 pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {block.title && (
+                      <legend className="float-left m-0 p-0 text-[14.5px] font-semibold text-foreground">
+                        {uiLabel(text, block.title)}
+                      </legend>
+                    )}
+                    {block.badge && (
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
+                          badgeTones[tone],
+                        )}
+                      >
+                        {block.badge}
+                      </span>
+                    )}
+                  </div>
+                  {block.subtitle && (
+                    <p className="mt-1 mb-0 text-[12px] leading-relaxed text-muted-foreground">
+                      {uiLabel(text, block.subtitle)}
+                    </p>
+                  )}
+                </div>
+                {block.headerToggle && <HeaderSwitch field={block.headerToggle} />}
+              </div>
+              <div className="purpose-card-body">{children}</div>
+            </fieldset>
+          );
+        }
+        if (block.kind === 'collapsible') {
+          return (
+            <details
+              key={key}
+              id={block.id}
+              open={block.defaultOpen}
+              className="settings-collapsible mt-3 rounded-[8px] border border-border/80 bg-muted/30 px-3 py-2"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-0.5 text-[12.5px] font-medium text-muted-foreground select-none hover:text-foreground">
+                <span>{block.title ? uiLabel(text, block.title) : '高级参数'}</span>
+                {block.summary && (
+                  <span className="truncate text-[11.5px] font-normal text-muted-foreground/85">
+                    {uiLabel(text, block.summary)}
+                  </span>
+                )}
+              </summary>
+              <div className="mt-2 border-t border-border/60 pt-2">{children}</div>
+            </details>
+          );
+        }
         if (block.kind === 'fieldset')
           return (
             <fieldset key={key} id={block.id}>
@@ -304,13 +488,62 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
               {children}
             </fieldset>
           );
-        if (block.kind === 'card')
+        if (block.kind === 'card') {
+          const tone = block.badgeTone ?? 'muted';
           return (
-            <article key={key} id={block.id} className={groups.card}>
-              {block.title && <h3>{uiLabel(text, block.title)}</h3>}
+            <article
+              key={key}
+              id={block.id}
+              className={cn(
+                groups.card,
+                block.active && 'border-primary/60 ring-2 ring-primary/15',
+              )}
+            >
+              {(block.title || block.badge) && (
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  {block.title && (
+                    <h3 className="m-0 text-[14px] font-semibold text-foreground">{uiLabel(text, block.title)}</h3>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    {block.active && (
+                      <span className="rounded-full border border-primary/30 bg-primary/12 px-2 py-0.5 text-[11px] font-medium leading-none text-primary">
+                        编辑中
+                      </span>
+                    )}
+                    {block.badge && (
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
+                          badgeTones[tone],
+                        )}
+                      >
+                        {block.badge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {block.url && (
+                <p className="mt-0 mb-2 truncate font-mono text-[11.5px] text-muted-foreground" title={block.url}>
+                  {block.url}
+                </p>
+              )}
+              {block.meta && block.meta.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {block.meta.map((chip, chipIndex) => (
+                    <span
+                      key={chipIndex}
+                      className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              )}
               {children}
             </article>
           );
+        }
         return (
           <div key={key} id={block.id} className={groups[block.kind]}>
             {children}
@@ -403,25 +636,40 @@ export function SettingsBody({
       className="settings-body platform-enter min-w-0"
       key={model.epoch}
     >
-      <Blocks blocks={model.content} busy={model.busy} />
-      {model.save && (
-        <form
-          key={model.formEpoch}
-          className="settings-editor min-w-0 rounded-[9px] border border-border bg-card p-(--panel-padding)"
-          onSubmit={(event) => {
-            event.preventDefault();
-            model.save();
-          }}
-        >
-          <Blocks blocks={model.controls} busy={model.busy} />
-          <div className="settings-save flex items-center gap-[16px] pt-[20px] mt-[25px] border-t border-border">
-            <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
-            <Button type="submit" disabled={model.busy}>
-              {t(($) => $['core-settings-ui-save-section'])}
-            </Button>
+      {model.header && model.header.length > 0 && <Blocks blocks={model.header} busy={model.busy} />}
+      <div
+        className={cn(
+          model.layout === 'split' &&
+            'settings-split grid min-w-0 items-start gap-5 min-[940px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]',
+        )}
+      >
+        {model.content.length > 0 && (
+          <div className="min-w-0">
+            <Blocks blocks={model.content} busy={model.busy} />
           </div>
-        </form>
-      )}
+        )}
+        {model.save && (
+          <form
+            key={model.formEpoch}
+            className={cn(
+              'settings-editor min-w-0 rounded-[10px] border border-border bg-card p-(--panel-padding)',
+              model.layout === 'split' && 'min-[940px]:sticky min-[940px]:top-(--workspace-sticky-top)',
+            )}
+            onSubmit={(event) => {
+              event.preventDefault();
+              model.save();
+            }}
+          >
+            <Blocks blocks={model.controls} busy={model.busy} />
+            <div className="settings-save flex items-center gap-[16px] pt-[20px] mt-[25px] border-t border-border">
+              <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
+              <Button type="submit" disabled={model.busy}>
+                {t(($) => $['core-settings-ui-save-section'])}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
       {model.assets && renderAssets?.(model.assets)}
       {active === 'persona' && identityControls}
     </div>

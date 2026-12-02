@@ -13,9 +13,12 @@
   --surface-subtle: #f9f9fb;
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: #4f46e5;
+  --theme-color: #c5cff8;
+  --primary: color-mix(in srgb, var(--theme-color) 24%, #20275b);
   --primary-foreground: #fff;
-  --selection: #eeedfd;
+  --primary-fill: var(--theme-color);
+  --primary-fill-foreground: #242b54;
+  --selection: var(--theme-color);
   --secondary: #f1f1f4;
   --secondary-foreground: #4b4b53;
   --muted: var(--secondary);

@@ -44,7 +44,7 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
   }
   async function pointer(phase, point) {
     if (phase === 'peek' || phase === 'unpeek') {
-      receipt('drag:native-peek', point.Restore || null);
+      receipt('drag:native-peek', phase === 'peek' ? { restore: point.Restore || null, visible: point.Visible || null, side: point.Side || '' } : null);
       return;
     }
     if (phase === 'press') {

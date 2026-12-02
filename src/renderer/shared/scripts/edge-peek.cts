@@ -16,7 +16,7 @@
       // left only ears or hair above the screen boundary.
       const minimumVisible=side==='bottom'?shape.height*(pose.endsWith('sitting')?.34:.28):shape.height*.18;
       this.hh=Math.max(this.hh,minimumVisible);
-      const authored=anchorPoints?.[side==='left'?'edgeLeft':side==='right'?'edgeRight':'edgeBottom'];this.px=authored?.x??shape.x+shape.width/2;this.py=authored?.y??shape.y+this.hh/2;if(authored)this.hh=Math.max(8,Math.min(shape.height,2*(this.py-shape.y)));this.from={tx:bounds.x+this.px,ty:bounds.y+this.py};this.anchor=clamp(anchor??this.from.ty,area.y+shape.width/2,area.y+area.height-shape.width/2);this.current={...this.from,angle:0};this.sample={};this.tick(now);
+      const authored=anchorPoints?.[side==='left'?'edgeLeft':side==='right'?'edgeRight':'edgeBottom'];this.px=authored?.x??shape.x+shape.width/2;this.py=authored?.y??shape.y+this.hh/2;if(authored){if(side==='bottom'&&this.py<shape.y+minimumVisible/2)this.py=shape.y+minimumVisible/2;this.hh=Math.max(minimumVisible,Math.min(shape.height,2*(this.py-shape.y)));}this.from={tx:bounds.x+this.px,ty:bounds.y+this.py};this.anchor=clamp(anchor??this.from.ty,area.y+shape.width/2,area.y+area.height-shape.width/2);this.current={...this.from,angle:0};this.sample={};this.tick(now);
     }
     theta(){return (this.mode==='upward'?15:90)*Math.PI/180;}
     target(){const a=this.area,theta=this.theta();return {tx:this.side==='bottom'?this.from.tx:this.side==='left'?a.x+this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))-1:a.x+a.width-this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))+1,ty:this.side==='bottom'?a.y+a.height-this.hh/2:this.anchor,angle:this.side==='bottom'?0:(this.side==='left'?theta:-theta)};}

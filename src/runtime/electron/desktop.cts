@@ -254,7 +254,7 @@ function activeAppearance(){return sceneSession||desktopSession;}
 function ensureDesktopAppearance(){if(!desktopSession)desktopSession=new CharacterSession(state.settings,state.sceneLocation||'home',currentPose(),'desktop');return desktopSession;}
 function sceneStats(){return {...require('./role-context.cjs').effective(state,activeAppearance()).stats,careEnabled:roleCare.enabled};}
 let mini=null,mover=new Motion(),roamAnchor=null,suspended=false,lastHover=null,lastSpeech=null,lastInteraction=Date.now(),shortcutErrors=[];
-let resizeAnimation=null,nativePeekBounds=null;
+let resizeAnimation=null,nativePeekBounds=null,nativePeek=null;
 let worldRole=null,worldVisual=null;
 const worldPressure=new Map(),worldSpeechReceipts=new Map();let worldSilent=null,worldSilentWaiter=null;
 let portraitPose=null;
@@ -382,8 +382,8 @@ function refreshRoleLanguage(){
 }
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>openPanel('workshop'),()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const nativeDesktop=!!globalThis[Symbol.for('desket.electron')];
-const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
-if(!nativeDesktop)webPages.push('pet.html','toolbar.html');
+const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html','toolbar.html'];
+if(!nativeDesktop)webPages.push('pet.html');
 const allowed=new Set(webPages.map(f=>pathToFileURL(rendererPage(f)).href));
 function trusted(event){
   if(quitting)return false;
@@ -532,7 +532,7 @@ function prefs(){return {...(roleSession?{session:roleSession}:{}),preload:path.
 function hydrateManagedConfig(next){
   state.settings=S.validateSettings(next.settings,state.settings);state.character={...next.character};state.story=Canon.companionStory(next.story);
   const chat=next.connections.chat;
-  state.ai={...state.ai,...next.persona,baseUrl:chat.enabled?chat.baseUrl:'',model:chat.model,prompt:chat.prompt,maxOutputTokens:chat.maxOutputTokens,vision:chat.vision,visionVerified:chat.visionVerified,visionTarget:chat.visionTarget};
+  state.ai={...state.ai,...next.persona,provider:chat.provider||'chat',baseUrl:chat.enabled?chat.baseUrl:'',model:chat.model,prompt:chat.prompt,maxOutputTokens:chat.maxOutputTokens,vision:chat.vision,visionVerified:chat.visionVerified,visionTarget:chat.visionTarget};
   key=chat.key;keyPersisted=!!key&&!next.view.connections.find(c=>c.id===chat.connectionId)?.sessionOnly;
   if(companion){
     companion.store.change(d=>{
@@ -637,12 +637,12 @@ function raiseObscuredSpeech(){
   if(!speechWanted||!speechWindow||speechWindow.isDestroyed()||!speechWindow.isVisible()||quitting||suspended)return;
   if(peerBodies(speechWindow.getBounds()).length)speechWindow.moveTop();
 }function floatingAnchors(b){  if(!edgePeek||!uiAnchors?.points)return uiAnchors;  const transform=edgePeek.transform();  const points=Object.fromEntries(Object.entries(uiAnchors.points).map(([name,point])=>{    if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y))return [name,point];    const projected=PeekGeometry.forward(transform,point.x,point.y);    return [name,{x:projected.x-b.x,y:projected.y-b.y}];  }));  return {...uiAnchors,frame:{width:b.width,height:b.height},points};}
-function floatBounds(){const b=pet.getBounds(),area=areaFor(b),peekVisible=edgePeek?.visible(),enabled=!edgePeek?.hidden&&pet.isVisible()&&!state.settings.focusMode&&!state.settings.clickThrough&&!suspended,body=peekVisible?{...peekVisible,x:peekVisible.x-b.x,y:peekVisible.y-b.y}:G.silhouette(hit,b);
+function floatBounds(){const b=pet.getBounds(),area=areaFor(b),peekVisible=edgePeek?.visible()||nativePeek?.visible,peekSide=edgePeek?.side||nativePeek?.side,enabled=!edgePeek?.hidden&&pet.isVisible()&&!state.settings.focusMode&&!state.settings.clickThrough&&!suspended,body=peekVisible?{...peekVisible,x:peekVisible.x-b.x,y:peekVisible.y-b.y}:G.silhouette(hit,b);
   const speechVisible=enabled&&speechWanted,speechObstacles=speechVisible?peerBodies(area):[];
-  const anchors=floatingAnchors(b),result=floatingLayout(b,anchors,area,{speechHeight,composerHeight,body,toolbarVisible:false,composerVisible:enabled&&composerWanted,speechVisible,speechObstacles});result.toolbar=toolbarUI.compute({...body,x:b.x+body.x+result.petShift.x,y:b.y+body.y+result.petShift.y},area,[...(speechVisible?[result.speech]:[]),...(enabled&&composerWanted?[result.composer]:[])],edgePeek?.side,authorPoints(b).badge,authorPoints(b).toolbar);return result;}
+  const anchors=floatingAnchors(b),result=floatingLayout(b,anchors,area,{speechHeight,composerHeight,body,toolbarVisible:false,composerVisible:enabled&&composerWanted,speechVisible,speechObstacles});result.toolbar=toolbarUI.compute({...body,x:b.x+body.x+result.petShift.x,y:b.y+body.y+result.petShift.y},area,[...(speechVisible?[result.speech]:[]),...(enabled&&composerWanted?[result.composer]:[])],peekSide,nativePeek?undefined:authorPoints(b).badge,nativePeek?undefined:authorPoints(b).toolbar);return result;}
 function positionFloat(window,b){
   if(!window||window.isDestroyed())return;
-  const petBounds=pet.getBounds(),edge= edgePeek?{side:edgePeek.side,progress:edgePeek.progress,current:edgePeek.current,visible:edgePeek.visible()}:null;  const key=JSON.stringify([b,petBounds,areaFor(petBounds),edge]);if(window.__placementKey===key)return;window.__placementKey=key;
+  const petBounds=pet.getBounds(),edge=edgePeek?{side:edgePeek.side,progress:edgePeek.progress,current:edgePeek.current,visible:edgePeek.visible()}:nativePeek?{side:nativePeek.side,visible:nativePeek.visible}:null;  const key=JSON.stringify([b,petBounds,areaFor(petBounds),edge]);if(window.__placementKey===key)return;window.__placementKey=key;
   // The badge changes envelope when opening. Let Electron handle the DPI
   // transition as one bounds operation rather than moving this HWND via FFI.
   if(window===toolbarWindow){window.setBounds(b);window.__layoutSize={width:b.width,height:b.height};return;}
@@ -664,18 +664,17 @@ function syncFloats(){
   if(!enabled||composerWanted){toolbarHovered=false;toolbarUI.cancel(false);}
   for(const [w,wanted]of [[mini,composerWanted],[speechWindow,speechWanted],[toolbarWindow,toolbarWanted&&!composerWanted]])if(w&&!w.isDestroyed()){
     const top=state.settings.alwaysOnTop&&!state.settings.focusMode;if(w.__top!==top){w.__top=top;DesktopVisibility.setTopmost(w,top);}
-    if(enabled&&wanted&&w.__ready){if(!w.isVisible()){w.showInactive();if(w===speechWindow)raiseObscuredSpeech();}}else if(w.isVisible())w.hide();
+    if(enabled&&wanted&&w.__ready){if(!w.isVisible()){w.showInactive();if(top)w.moveTop();if(w===speechWindow)raiseObscuredSpeech();}}else if(w.isVisible())w.hide();
   }
 }
 function floatWindow(bounds,title,useContentSize=false,nativeToolbar=false){const w=new BrowserWindow({...bounds,title,useContentSize,transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,backgroundColor:'#00000000',webPreferences:prefs(),...(nativeToolbar?{desketNativeToolbar:true}:{})});secureWindow(w);floatingMovers.set(w,NativeWindow.create(w,screen,displays));w.on('closed',()=>floatingMovers.delete(w));return w;}
 async function ensureToolbarWindow(){
   if(quitting)return;if(toolbarWindow&&!toolbarWindow.isDestroyed())return toolbarWindow;
-  const w=floatWindow(floatBounds().toolbar,roleTitle(($) => $['native-window-character-controls']),!!pet.nativeFrames,nativeDesktop);toolbarWindow=w;
+  const w=floatWindow(floatBounds().toolbar,roleTitle(($) => $['native-window-character-controls']),!!pet.nativeFrames,false);toolbarWindow=w;
   toolbarUI.attach(w);
   w.on('closed',()=>{if(toolbarWindow===w)toolbarWindow=null;});
-  if(nativeDesktop)await w.readyNativeSurface();
-  else await w.loadFile(rendererPage('toolbar.html'));
-  if(!w.isDestroyed()){w.__ready=true;sendState(w,snapshot());syncFloats();}return w;
+  try{await w.loadFile(rendererPage('toolbar.html'));}catch(error){if(toolbarWindow===w)toolbarWindow=null;if(!w.isDestroyed())w.destroy();throw error;}
+  if(!w.isDestroyed()){w.__ready=true;w.__placementKey='';sendState(w,snapshot());syncFloats();}return w;
 }
 function showToolbar(show,delayed=false){  if(!show&&toolbarUI.menuOpen)return;
   if(composerWanted||replyInteraction.exclusive()){toolbarWanted=false;toolbarHovered=false;syncFloats();return;}
@@ -683,7 +682,7 @@ function showToolbar(show,delayed=false){  if(!show&&toolbarUI.menuOpen)return;
   if(!show){toolbarUI.clearPointer();toolbarUI.collapse();}
   toolbarWanted=!state.settings.focusMode&&!state.settings.clickThrough&&(show||!state.settings.toolbarAutoHide);
   if(toolbarWanted)ensureToolbarWindow().catch(()=>notify(nativeUi(($) => $['native-notice-toolbar-failed'])));syncFloats();
-}function trackToolbar(cursor,onPet){  if(toolbarUI.trackPointer(cursor,onPet)){clearTimeout(toolbarTimer);toolbarTimer=null;}  else showToolbar(false,true);  if(onPet!==lastHover){lastHover=onPet;pet.webContents.send('pet:hover',onPet);}}
+}function trackToolbar(cursor,onPet){  if(toolbarUI.trackPointer(cursor,onPet)){clearTimeout(toolbarTimer);toolbarTimer=null;if(onPet&&!toolbarWanted&&!composerWanted&&!replyInteraction.exclusive()&&!state.settings.focusMode&&!state.settings.clickThrough)showToolbar(true);}  else showToolbar(false,true);  if(onPet!==lastHover){lastHover=onPet;pet.webContents.send('pet:hover',onPet);}}
 async function ensureSpeechWindow(){
   if(quitting)return;if(speechWindow&&!speechWindow.isDestroyed()){syncFloats();return speechWindow;}
   const w=floatWindow(floatBounds().speech,roleTitle(($) => $['native-window-character-speech']));speechWindow=w;
@@ -694,18 +693,18 @@ function closeMini(){composerWanted=false;if(mini&&!mini.isDestroyed())mini.hide
 function revealMini(){
   const window=mini;
   const allowed=()=>window===mini&&!quitting&&window&&!window.isDestroyed()&&window.__ready&&composerWanted&&pet?.isVisible()&&!state.settings.focusMode&&!state.settings.clickThrough&&!suspended&&!drag?.active;
-  const focus=()=>{window.show();window.focus();window.webContents.send('composer:focus');};
-  syncFloats();if(!allowed())return;focus();
+  const focus=()=>{window.show();window.moveTop();window.focus();window.webContents.send('composer:focus');};
+  window.__placementKey='';syncFloats();if(!allowed())return;focus();
   // SW_HIDE launchers need a retry, but a close/hide during loading must win.
   setImmediate(()=>{if(allowed()&&!window.isVisible())focus();});
 }
-function openMini(){recoverEdgePeek();
+function openMini(){recoverEdgePeek();if(pet&&!pet.isDestroyed()&&!pet.isVisible())showPet();
   worldRole?.interrupt('打开私人聊天');
   if(quitting||replyInteraction.exclusive())return;if(sceneWindow&&!sceneWindow.isDestroyed()){revealPanel(sceneWindow);sceneWindow.webContents.send('composer:focus');return;}clearTimeout(toolbarTimer);toolbarHovered=false;toolbarWanted=false;composerWanted=true;broadcast();
   if(mini&&!mini.isDestroyed()){revealMini();return;}
   const window=floatWindow(floatBounds().composer,roleTitle(($) => $['native-window-character-quick-chat']));mini=window;
   // The renderer acknowledges readiness after installing handlers and measuring.
-  window.loadFile(rendererPage('mini.html')).catch(()=>{if(mini===window&&!window.isDestroyed()){window.destroy();notify(nativeUi(($) => $['native-notice-quick-chat-failed']));}});
+  window.loadFile(rendererPage('mini.html')).then(()=>{if(mini===window&&!window.isDestroyed()&&!window.__ready){window.__ready=true;revealMini();}}).catch(()=>{if(mini===window&&!window.isDestroyed()){window.destroy();notify(nativeUi(($) => $['native-notice-quick-chat-failed']));}});
   window.on('closed',()=>{if(mini!==window)return;mini=null;const wanted=composerWanted;composerWanted=false;if(!quitting){if(wanted)showToolbar(true);broadcast();}});
 }
 function ensureChatSession(){if(chatSession===null)chatSession=state.history.map((m,i)=>({id:'context-'+i,role:m.role,text:m.content,time:null}));return chatSession;}
@@ -1197,7 +1196,7 @@ function tick(){
   if(quitting||!pet||pet.isDestroyed()||!pet.isVisible()||suspended)return;
   if(resizeAnimation){const r=resizeAnimation,t=Math.min(1,(now-r.start)/180),ease=1-Math.pow(1-t,3),b={};for(const k of ['x','y','width','height'])b[k]=Math.round(r.from[k]+(r.to[k]-r.from[k])*ease);setAnchoredBounds(b);mover.reset(pet.getBounds().x);if(t>=1){resizeAnimation=null;remember();persist();}return;}
   if(drag){
-    if(drag.native)return;if(drag.awaitingShape&&now>drag.shapeDeadline){endDrag(true);return;}
+    if(drag.native){if(now-drag.time>45000)endDrag(true);return;}if(drag.awaitingShape&&now>drag.shapeDeadline){endDrag(true);return;}
     if(drag.finishAfterShape)return;
     if(!drag.system&&now-drag.time>45000){endDrag();return;}
     updateDrag(drag.system?null:screen.getCursorScreenPoint(),now);
@@ -1208,6 +1207,11 @@ function tick(){
     advancePeek(now);if(!edgePeek)return;const b=pet.getBounds(),hover=!toolbarUI.hovered&&G.hitTest(cursor,b,hit,edgePeek.view(b));
     const pass=state.settings.clickThrough||state.settings.focusMode||!hover;if(ignored!==pass){pet.setIgnoreMouseEvents(pass,{forward:true});ignored=pass;}trackToolbar(cursor,hover);return;
   }
+  if(nativePeekBounds){
+    if(S.sleeping(state)||!roleInteraction.enabled){recoverEdgePeek();return;}
+    const b=nativePeek?.visible||pet.getBounds(),hover=!toolbarUI.hovered&&cursor.x>=b.x&&cursor.x<b.x+b.width&&cursor.y>=b.y&&cursor.y<b.y+b.height;
+    trackToolbar(cursor,hover);return;
+  }
   let b=pet.getBounds();
   // Recover stale/off-screen coordinates, including a DPI resize after drop.
   const safe=place(b);if(safe.x!==b.x||safe.y!==b.y){movePet(safe.x,safe.y);b=pet.getBounds();mover.reset(b.x);}
@@ -1289,7 +1293,7 @@ function wire(){
   const archive=ArchiveBridge.createArchive({pack:characterPack,canon:Canon,shell,projection:platformContent?()=>require('./character-archive.cjs').createProjection({library:characterLibrary,content:platformContent,characterId:characterPack.manifest.characterId,version:settingsVersion}):undefined});
   handle('character:archive-read',ArchiveBridge.panelOnly(()=>panel,archive.read));
   handle('character:archive-open',ArchiveBridge.panelOnly(()=>panel,archive.open));
-  handle('state:get',()=>snapshot());handle('pet:action',(_e,action)=>doAction(action));
+  handle('state:get',e=>{if(e.sender===toolbarWindow?.webContents){toolbarUI.key=undefined;toolbarUI.publish();}return snapshot();});handle('pet:action',(_e,action)=>doAction(action));
   listen('pet:silent-reaction-receipt',(e,token)=>{if(fromPet(e)&&worldSilentWaiter?.token===token)worldSilentWaiter.finish('presented');});
   listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(platformHosted&&!lifecycle?.signal.aborted&&e.sender===pet?.webContents){if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}clearTimeout(readyTimeout);readyResolve();}});
   handle('character:pack',()=>characterPack.summary());
@@ -1520,7 +1524,7 @@ function wire(){
   handle('drag:end',(_e,input)=>{
     if(drag?.native&&Number.isFinite(input?.distance))drag.distance=Math.max(drag.distance,input.distance);
     if(drag?.native&&input?.edgeEvent)drag.edge.event=input.edgeEvent;    return endDrag(!!input?.cancel&&!drag?.system);
-  });  listen('drag:native-pose',(e,pose)=>{    if(!fromPet(e)||!drag?.native||!canEdgePose(pose))return;    drag.pose=pose;drag.edge.changed=true;publishMotion(dragMotion(drag,pet.getBounds()));  });  listen('drag:native-peek',(e,bounds)=>{    if(!fromPet(e))return;    nativePeekBounds=bounds?{x:bounds.X,y:bounds.Y,width:bounds.Width,height:bounds.Height}:null;    remember();persist();syncFloats();  });
+  });  listen('drag:native-pose',(e,pose)=>{    if(!fromPet(e)||!drag?.native||!canEdgePose(pose))return;    drag.pose=pose;drag.edge.changed=true;publishMotion(dragMotion(drag,pet.getBounds()));  });  listen('drag:native-peek',(e,bounds)=>{    if(!fromPet(e))return;    nativePeekBounds=bounds&&Number.isFinite((bounds.restore||bounds).X)?{x:(bounds.restore||bounds).X,y:(bounds.restore||bounds).Y,width:(bounds.restore||bounds).Width,height:(bounds.restore||bounds).Height}:null;nativePeek=nativePeekBounds?{restore:nativePeekBounds,visible:bounds?.visible&&Number.isFinite(bounds.visible.X)?{x:bounds.visible.X,y:bounds.visible.Y,width:bounds.visible.Width,height:bounds.visible.Height}:null,side:bounds?.side||''}:null;remember();persist();syncFloats();if(!nativePeekBounds&&composerWanted&&mini&&!mini.isDestroyed())revealMini();  });
   listen('pet:hit',(e,h)=>{
     if(!fromPet(e)||!h||!Number.isInteger(h.width)||!Number.isInteger(h.height)||h.width<1||h.height<1||h.width*h.height>200000||h.mask?.length!==h.width*h.height)return;
     const rect=r=>r&&['x','y','width','height'].every(k=>Number.isFinite(r[k]))&&r.width>=0&&r.height>=0;

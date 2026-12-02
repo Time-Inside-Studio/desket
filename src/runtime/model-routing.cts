@@ -7,7 +7,7 @@ function eligible(error,{signal,bodyStarted,attempt,remaining,allowUncertain}){
 }
 async function requestChat(baseUrl,{routing,body,key,signal,timeoutMs=25000,onDelta,onAttempt,...options}){
   const totalTimeout=AbortSignal.timeout(timeoutMs);signal=AbortSignal.any([totalTimeout,...[signal].filter(Boolean)]);
-  const deadline=Date.now()+timeoutMs,primary={baseUrl,key,model:body.model,maxOutputTokens:body.max_tokens},fallback=routing?.fallback,attempts=[];
+  const deadline=Date.now()+timeoutMs,primary={baseUrl,provider:options.provider||'chat',key,model:body.model,maxOutputTokens:body.max_tokens},fallback=routing?.fallback,attempts=[];
   const candidates=[primary];if(routing?.failover&&fallback&&routing.fallbackModel&&(!options.hasImages||routing.fallbackVision))candidates.push({...fallback,model:routing.fallbackModel,maxOutputTokens:routing.fallbackMaxOutputTokens});
   let bodyStarted=false;
   for(let i=0;i<candidates.length;i++){
@@ -17,7 +17,7 @@ async function requestChat(baseUrl,{routing,body,key,signal,timeoutMs=25000,onDe
     try{
       const outgoing={...body,model:c.model};if(c.maxOutputTokens!==undefined)outgoing.max_tokens=Math.min(body.max_tokens??c.maxOutputTokens,c.maxOutputTokens);
       const attemptTimeout=i===0&&candidates.length>1&&routing?.allowUncertain?Math.max(1,Math.floor(remaining*.6)):remaining;
-      const opts={...options,profile:'chat',body:outgoing,key:c.key,signal,timeoutMs:attemptTimeout,onDelta:delta=>{bodyStarted=true;onDelta?.(delta);}};
+      const opts={...options,provider:c.provider||'chat',profile:'chat',body:outgoing,key:c.key,signal,timeoutMs:attemptTimeout,onDelta:delta=>{bodyStarted=true;onDelta?.(delta);}};
       const streaming=routing?.streaming&&(i===0||routing.fallbackStreaming===true);const result=await (streaming?streamChatRequest(c.baseUrl,opts):chatRequest(c.baseUrl,opts));attempt.status='success';attempt.usage=result.usage;attempt.usageKnown=Number.isSafeInteger(result.usage?.prompt_tokens)&&Number.isSafeInteger(result.usage?.completion_tokens);options.trace?.note({routing:{attempts},actualModel:c.model});return result;
     }catch(error){
       if(totalTimeout.aborted)error=Object.assign(Error('等待回复超时。'),{code:'timeout'});attempt.status=signal?.aborted?'cancelled':'error';attempt.reason=error.httpStatus?String(error.httpStatus):error.code||'invalid-response';options.trace?.note({routing:{attempts}});

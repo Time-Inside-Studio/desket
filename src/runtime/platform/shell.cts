@@ -315,7 +315,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           if(command==='models-list')return {models:await owned(signal=>Models.listModels(row,row.key,signal,probeLogger))};
           if(command==='vision-test'){
             if(input.purpose!=='chat')throw Error('仅聊天模型可以验证图片理解');
-            await owned(signal=>Probe.testVision({baseUrl:row.baseUrl,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}));
+            await owned(signal=>Probe.testVision({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}));
             ticket.check();
             settings.verifyApiVision(require('./vision-config.cjs').identity(row,row.key),revision);
             await applyLives();
@@ -323,7 +323,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           }
           if(input.purpose==='presentation')return {result:await owned(signal=>Models.presentation({...row,enabled:true},row.key,'我今天终于把工作做好了。','仅为模拟测试',signal,undefined,probeLogger))};
           if(input.purpose==='memory')return {result:await owned(signal=>Models.extract(row,row.key,[{id:'probe',text:'我喜欢喝温水。',time:Date.now()}],signal,probeLogger))};
-          return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
+          return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
       await applyLives();

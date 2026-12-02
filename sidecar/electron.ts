@@ -169,9 +169,9 @@ export function createElectron(host: Host, config: Config) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
       this.alwaysOnTop = options.alwaysOnTop === true;
       this.useContentSize = options.useContentSize === true;
-      const { desketNativeFrames, desketNativeToolbar, ...windowOptions } = options;
+      const { desketNativeFrames, ...windowOptions } = options;
       this.nativeFrames = desketNativeFrames;
-      this.nativeToolbar = desketNativeToolbar === true;
+      this.nativeToolbar = options.desketNativeToolbar === true;
       this.bounds = { x: options.x ?? 0, y: options.y ?? 0, width: options.width ?? 800, height: options.height ?? 600 };
       this.webContents = new WebContents(this, options.webPreferences); windows.set(this.id, this);
       const serializable = { ...windowOptions, webPreferences: { ...options.webPreferences, session: undefined, partition: this.webContents.session.partition } };
