@@ -5,6 +5,7 @@
 @import "../shared/window-controls.css";
 @import "./workspace-shell.css";
 @import "./platform/appearance.css";
+@plugin "./platform/default-theme.ts";
 @source "./**/*.{tsx,ts}";
 @source "../shared/ui";
 @source "../shared/appearance-view.tsx";

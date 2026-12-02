@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { deriveThemePalette } from '../src/renderer/main/platform/theme-palette';
+
+function luminance(hex: string) {
+  const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255);
+  const [red, green, blue] = channels.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function expectReadable(text: string, background: string) {
+  const a = luminance(text);
+  const b = luminance(background);
+  const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  assert.ok(ratio >= 4.5, `${text} on ${background} has ${ratio.toFixed(2)}:1 contrast`);
+}
+
+test('accent colors stay readable through both modes and button states', () => {
+  for (const seed of ['#c5cff8', '#c6fced', '#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff']) {
+    const palette = deriveThemePalette(seed, undefined);
+    assert.ok(palette);
+    assert.equal(palette.light.fillForeground, '#ffffff');
+    for (const [colors, background, card] of [
+      [palette.light, '#f4f4f6', '#ffffff'],
+      [palette.dark, '#18181c', '#29292f'],
+    ] as const) {
+      expectReadable(colors.primary, background);
+      expectReadable(colors.primary, card);
+      expectReadable(colors.primary, colors.selection);
+      expectReadable(colors.primaryForeground, colors.primary);
+      expectReadable(colors.fillForeground, colors.fill);
+      expectReadable(colors.fillForeground, colors.hover);
+      assert.notEqual(colors.fill, colors.hover);
+    }
+  }
+});
+
+test('custom backgrounds and invalid accent values use readable colors or the host preset', () => {
+  for (const background of ['#000000', '#757575', '#ffffff']) {
+    const palette = deriveThemePalette('#c6fced', background, 'paper');
+    assert.ok(palette);
+    expectReadable(palette.light.primary, background);
+    expectReadable(palette.light.primary, palette.light.selection);
+    expectReadable(palette.dark.primary, '#302a22');
+  }
+  assert.equal(deriveThemePalette('var(--accent)', undefined), null);
+});

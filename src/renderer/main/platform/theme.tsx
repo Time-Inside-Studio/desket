@@ -5,8 +5,22 @@ import { Separator } from '../../shared/ui/separator';
 import { cn } from '../../shared/ui/utils';
 import { useTranslation } from 'react-i18next';
 import { platformExtra, translateKnown } from '../../shared/dynamic-selectors';
+import { accentProperties, deriveThemePalette } from './theme-palette';
 
 export const ThemeContext = createContext<any>(null);
+
+function themeColorStyle(accent: unknown, background: unknown, surface: string | undefined) {
+  const palette = deriveThemePalette(accent, background, surface);
+  if (!palette) return;
+  const light = accentProperties(palette.light);
+  const dark = accentProperties(palette.dark);
+  return {
+    ...Object.fromEntries(
+      Object.entries(light).map(([property, color]) => [property, `light-dark(${color}, ${dark[property]})`]),
+    ),
+    '--ring': 'var(--primary)',
+  };
+}
 export function useRoleTheme(identity: any, revision = 0) {
   const { t } = useTranslation();
   const [result, setResult] = useState<any>({ theme: null, warning: null, key: '' });
@@ -67,14 +81,7 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
     () =>
       theme
         ? {
-            ...(theme.tokens?.accent
-              ? {
-                  '--theme-accent': theme.tokens.accent,
-                  '--primary': 'light-dark(var(--theme-accent), color-mix(in srgb, var(--theme-accent) 30%, #aaa4ff))',
-                  '--primary-fill': 'var(--primary)',
-                  '--primary-fill-foreground': 'var(--primary-foreground)',
-                }
-              : {}),
+            ...themeColorStyle(theme.tokens?.accent, theme.tokens?.background, theme.components?.surface),
             ...(theme.tokens?.background
               ? {
                   '--background': `light-dark(${theme.tokens.background}, color-mix(in srgb, ${theme.tokens.background} 10%, #18181c))`,
