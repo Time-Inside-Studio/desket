@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const Worldbook=require('./worldbook.cjs');
+const {translateKnownMessage}=require('./platform/native-dialog-i18n.cjs');
 function create({store,dialog,getPanel,documents,characterName,text=(selector,values)=>require('./platform/native-dialog-i18n.cjs').text('zh-CN',selector,values)}){
   let pending=null;
   return async function command(event,action,input={}){
@@ -29,7 +30,7 @@ function create({store,dialog,getPanel,documents,characterName,text=(selector,va
         const result=store.save(pending.book,pending.revision);pending=null;return result;
       }
       throw Error('未知世界书操作');
-    }catch(error){return {error:error instanceof SyntaxError?'世界书 JSON 格式无效':error.message};}
+    }catch(error){return {error:error instanceof SyntaxError?'世界书 JSON 格式无效':translateKnownMessage(error.message,text)};}
   };
 }
 module.exports={create};

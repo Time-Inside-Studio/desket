@@ -1,5 +1,6 @@
-import { Fragment, useId, useLayoutEffect, useRef } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from 'lucide-react';
 import {
   settingsOptions,
   settingsFields,
@@ -14,7 +15,7 @@ import { createWindowView } from '../../shared/window-view';
 import { Button } from '../../shared/ui/button';
 import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
-import { NativeSelect } from '../../shared/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
 import { Textarea } from '../../shared/ui/textarea';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { cn } from '../../shared/ui/utils';
@@ -83,7 +84,8 @@ type Block =
       title?: UiLabel;
       subtitle?: UiLabel;
       summary?: UiLabel;
-      badge?: string;
+      formatSummary?: (text: SettingsTranslator) => string;
+      badge?: UiLabel;
       badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
       url?: string;
       meta?: string[];
@@ -132,9 +134,87 @@ export const settingsView = {
   publish: (mode: 'platform' | 'role', model: Model) => (mode === 'platform' ? platform : role).publish(model),
 };
 
-function FormControl({ field, id, descriptionId }: { field: Field; id: string; descriptionId?: string }) {
+const EMPTY_SELECT_SENTINEL = '__desket_empty__';
+
+function FormSelect({
+  field,
+  id,
+  descriptionId,
+  value,
+}: {
+  field: Field;
+  id: string;
+  descriptionId?: string;
+  value: string;
+}) {
   const { t, i18n } = useTranslation();
   const text = useSettingsText();
+  const [selected, setSelected] = useState(value);
+  const options = Object.entries(field.options ?? {}).map(([key, label]) => ({
+    key,
+    text: field.formatOption
+      ? field.formatOption(key, label, text)
+      : key === field.unavailableOption
+        ? text(($) => $['settings-currently-unavailable'], { value: key })
+        : localizedOption(
+            field.localizedOptions,
+            i18n.language,
+            key,
+            translateKnown(t, settingsOptions, `${field.id}.${key}`, uiLabel(text, label)),
+          ),
+  }));
+  const encode = (v: string) => (v === '' ? EMPTY_SELECT_SENTINEL : v);
+  const decode = (v: string) => (v === EMPTY_SELECT_SENTINEL ? '' : v);
+  const handleSelect = (nextEncoded: string) => {
+    const next = decode(nextEncoded);
+    setSelected(next);
+    field.change(next);
+  };
+  return (
+    <div className="relative w-full min-w-0">
+      <select
+        name={field.id}
+        id={id + '-native'}
+        className={cn('sr-only', field.className)}
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={field.disabled}
+        ref={field.attach}
+        value={selected}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          setSelected(next);
+          field.change(next);
+        }}
+      >
+        {options.map((opt) => (
+          <option key={opt.key} value={opt.key}>
+            {opt.text}
+          </option>
+        ))}
+      </select>
+      <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
+        <SelectTrigger
+          id={id}
+          aria-describedby={descriptionId}
+          className="h-8.5 w-full min-w-0 rounded-md border-border bg-card px-2.5 text-[13px] text-foreground shadow-none"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => (
+            <SelectItem key={opt.key} value={encode(opt.key)} className="text-[13px]">
+              {opt.text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function FormControl({ field, id, descriptionId }: { field: Field; id: string; descriptionId?: string }) {
+  const { t } = useTranslation();
   const common = {
     name: field.id,
     id,
@@ -143,27 +223,12 @@ function FormControl({ field, id, descriptionId }: { field: Field; id: string; d
     ref: field.attach,
     'aria-describedby': descriptionId,
   };
-  const value = typeof field.value === 'boolean' ? '' : (field.value ?? '');
+  const value = typeof field.value === 'boolean' ? '' : String(field.value ?? '');
   const change = (event) => field.change(event.currentTarget.value);
   return (
     <Fragment key={field.revision}>
       {field.input === 'select' ? (
-        <NativeSelect {...common} defaultValue={value} onChange={change}>
-          {Object.entries(field.options ?? {}).map(([key, label]) => (
-            <option key={key} value={key}>
-              {field.formatOption
-                ? field.formatOption(key, label, text)
-                : key === field.unavailableOption
-                  ? text(($) => $['settings-currently-unavailable'], { value: key })
-                  : localizedOption(
-                      field.localizedOptions,
-                      i18n.language,
-                      key,
-                      translateKnown(t, settingsOptions, `${field.id}.${key}`, uiLabel(text, label)),
-                    )}
-            </option>
-          ))}
-        </NativeSelect>
+        <FormSelect field={field} id={id} descriptionId={descriptionId} value={value} />
       ) : field.input === 'boolean' ? (
         <Input
           {...common}
@@ -259,14 +324,13 @@ const noteClasses = {
 const groups = {
   grid: 'settings-field-group mt-[4px] mb-[10px] grid',
   actions: 'setting-actions flex flex-wrap gap-[10px] mt-[15px]',
-  connections: 'connection-list grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[14px] mb-[20px]',
-  card: 'connection-card min-w-0 rounded-[10px] border border-border bg-card p-(--panel-padding) [overflow-wrap:anywhere] transition-[border-color,box-shadow] duration-150',
+  connections: 'connection-list grid gap-2.5 mb-5',
+  card: 'connection-card min-w-0 rounded-[8px] border border-border bg-card px-4 py-3 [overflow-wrap:anywhere] transition-[border-color] duration-150',
   plain: undefined,
   fieldset: undefined,
-  stepper: 'links-stepper grid gap-2.5 sm:grid-cols-3 mb-5',
-  callout:
-    'links-callout mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-muted/50 px-4 py-3',
-  'purpose-grid': 'purpose-grid grid gap-4 min-[1100px]:grid-cols-2 items-start',
+  stepper: 'links-subnav flex flex-wrap items-center gap-1.5 mb-4 pb-3 border-b border-border',
+  callout: 'links-callout mb-4 flex flex-wrap items-center justify-between gap-3 py-2 text-[12.5px] text-muted-foreground',
+  'purpose-grid': 'purpose-stack',
   'purpose-card': undefined,
   collapsible: undefined,
 };
@@ -352,10 +416,9 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
       case 'group': {
         if (block.kind === 'stepper') {
           return (
-            <nav key={key} id={block.id} className={groups.stepper} aria-label="API 配置步骤">
+            <nav key={key} id={block.id} className={groups.stepper} aria-label={text(($) => $['settings-links-navigation'])}>
               {block.blocks.map((item, stepIndex) => {
                 if (item.type !== 'action') return null;
-                const tone = item.badgeTone ?? 'muted';
                 return (
                   <div
                     key={item.id || stepIndex}
@@ -364,56 +427,28 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       if (!busy && !item.disabled) item.run();
                     }}
                     className={cn(
-                      'links-step group relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-[10px] border px-3.5 py-3 transition-[border-color,background-color,box-shadow] duration-150',
+                      'inline-flex cursor-pointer items-center gap-2 rounded-[7px] px-3 py-1.5 text-[13px] transition-colors',
                       item.primary
-                        ? 'border-primary/50 bg-card shadow-[0_1px_4px_rgba(0,0,0,0.06)]'
-                        : 'border-border bg-card/60 hover:border-border/90 hover:bg-card',
+                        ? 'bg-secondary font-medium text-foreground'
+                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
                       (busy || item.disabled) && 'pointer-events-none opacity-60',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {item.step && (
-                          <span
-                            className={cn(
-                              'inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums',
-                              item.primary
-                                ? 'bg-primary text-primary-foreground'
-                                : 'bg-muted text-muted-foreground',
-                            )}
-                          >
-                            {item.step}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          id={item.id}
-                          disabled={busy || item.disabled}
-                          aria-current={item.primary ? 'step' : undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            item.run();
-                          }}
-                          className="truncate bg-transparent p-0 text-left text-[13.5px] font-semibold text-foreground outline-none focus-visible:underline"
-                        >
-                          {uiLabel(text, item.label)}
-                        </button>
-                      </div>
-                      {item.badge && (
-                        <span
-                          className={cn(
-                            'shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
-                            badgeTones[tone],
-                          )}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    {item.subtitle && (
-                      <p className="m-0 truncate text-[12px] leading-snug text-muted-foreground">
-                        {uiLabel(text, item.subtitle)}
-                      </p>
+                    <button
+                      type="button"
+                      id={item.id}
+                      disabled={busy || item.disabled}
+                      aria-current={item.primary ? 'page' : undefined}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        item.run();
+                      }}
+                      className="bg-transparent p-0 text-left text-inherit outline-none focus-visible:underline"
+                    >
+                      {uiLabel(text, item.label)}
+                    </button>
+                    {item.badge && (
+                      <span className="text-[11px] font-normal text-muted-foreground">{item.badge}</span>
                     )}
                   </div>
                 );
@@ -423,61 +458,54 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
         }
         const children = <Blocks blocks={block.blocks} busy={busy} />;
         if (block.kind === 'purpose-card') {
-          const tone = block.badgeTone ?? 'muted';
           return (
             <fieldset
               key={key}
               id={block.id}
-              className="purpose-card m-0 min-w-0 rounded-[10px] border border-border bg-card p-4"
+              className="purpose-section min-w-0"
             >
-              <div className="purpose-card-head mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-border/70 pb-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {block.title && (
-                      <legend className="float-left m-0 p-0 text-[14.5px] font-semibold text-foreground">
-                        {uiLabel(text, block.title)}
-                      </legend>
-                    )}
-                    {block.badge && (
-                      <span
-                        className={cn(
-                          'rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
-                          badgeTones[tone],
-                        )}
-                      >
-                        {block.badge}
-                      </span>
-                    )}
-                  </div>
+                  {block.title && (
+                    <legend className="float-left m-0 p-0 text-[14px] font-semibold text-foreground">
+                      {uiLabel(text, block.title)}
+                    </legend>
+                  )}
                   {block.subtitle && (
-                    <p className="mt-1 mb-0 text-[12px] leading-relaxed text-muted-foreground">
+                    <p className="mt-0.5 mb-0 clear-left text-[12px] text-muted-foreground">
                       {uiLabel(text, block.subtitle)}
                     </p>
                   )}
                 </div>
                 {block.headerToggle && <HeaderSwitch field={block.headerToggle} />}
               </div>
-              <div className="purpose-card-body">{children}</div>
+              <div className="purpose-section-body">{children}</div>
             </fieldset>
           );
         }
         if (block.kind === 'collapsible') {
+          const summary = block.formatSummary?.(text) ?? (block.summary ? uiLabel(text, block.summary) : '');
           return (
             <details
               key={key}
               id={block.id}
               open={block.defaultOpen}
-              className="settings-collapsible mt-3 rounded-[8px] border border-border/80 bg-muted/30 px-3 py-2"
+              className="settings-collapsible"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-0.5 text-[12.5px] font-medium text-muted-foreground select-none hover:text-foreground">
-                <span>{block.title ? uiLabel(text, block.title) : '高级参数'}</span>
-                {block.summary && (
-                  <span className="truncate text-[11.5px] font-normal text-muted-foreground/85">
-                    {uiLabel(text, block.summary)}
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1.5 text-[12.5px] font-medium text-muted-foreground select-none hover:text-foreground">
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <ChevronRight className="settings-collapsible-chevron size-3.5 shrink-0 transition-transform duration-150" />
+                  <span className="truncate">
+                    {uiLabel(text, block.title ?? (($) => $['settings-advanced-parameters']))}
+                  </span>
+                </span>
+                {summary && (
+                  <span className="shrink-0 truncate text-[11.5px] font-normal text-muted-foreground/80">
+                    {summary}
                   </span>
                 )}
               </summary>
-              <div className="mt-2 border-t border-border/60 pt-2">{children}</div>
+              <div className="pt-1">{children}</div>
             </details>
           );
         }
@@ -517,7 +545,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                           badgeTones[tone],
                         )}
                       >
-                        {block.badge}
+                        {uiLabel(text, block.badge)}
                       </span>
                     )}
                   </div>

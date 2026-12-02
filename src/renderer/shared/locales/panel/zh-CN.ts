@@ -400,6 +400,7 @@ const catalog = {
   'panel-keyword-matched': '关键词命中',
   'panel-no-match': '未命中',
   'panel-not-included-budget-exhausted': '额度不足，未采用',
+  'panel-worldbook-outside-timeline': '超出当前时间轴条件',
   'panel-unsaved-changes-save-to-apply-them-from-the-next-conversation': '有未保存的修改；保存后从下一次对话生效。',
   'panel-current-character-entries': '当前角色：{{name}} · {{count}} 条',
   'panel-current-character': '当前角色',

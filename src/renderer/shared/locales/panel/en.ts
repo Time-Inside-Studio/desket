@@ -435,6 +435,7 @@ const catalog = {
   'panel-keyword-matched': 'Keyword matched',
   'panel-no-match': 'No match',
   'panel-not-included-budget-exhausted': 'Not included: budget exhausted',
+  'panel-worldbook-outside-timeline': 'Outside the current timeline conditions',
   'panel-unsaved-changes-save-to-apply-them-from-the-next-conversation':
     'Unsaved changes. Save to apply them from the next conversation.',
   'panel-current-character-entries': 'Current character: {{name}} · {{count}} entries',

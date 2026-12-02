@@ -132,7 +132,7 @@
     $('#cancel').hidden = !state.busy;
     $('#settings').hidden = !!(state.ai.baseUrl && state.ai.model);
     $('#status').textContent =
-      error ||
+      (typeof error === 'function' ? i?.t(error) : error) ||
       (state.dialogueEnabled === false
         ? i?.t(($) => $['core-chat-disabled']) || '角色对话插件已停用，聊天记录仍可查看。'
         : isBusy
@@ -203,6 +203,7 @@
       pending = '';
       optimistic = null;
       await render(await api.get());
+      await refreshSessions();
     }
   };
 
@@ -230,9 +231,73 @@
     labels();
     void render(state);
   });
+  let sessionState = { activeSessionId: '', sessions: [] };
+  function syncSessionControls(list) {
+    if (!list || !Array.isArray(list.sessions)) return;
+    sessionState = list;
+    window.renderLongChatSessions?.({
+      activeSessionId: list.activeSessionId,
+      sessions: list.sessions,
+      onSwitch: async (id) => {
+        if (!id || id === sessionState.activeSessionId || !api.sessionSwitch) return;
+        try {
+          const res = await api.sessionSwitch(id);
+          if (res?.list) syncSessionControls(res.list);
+          if (Array.isArray(res?.rows)) {
+            rows = res.rows;
+            revision = res.revision ?? revision;
+            renderKey = '';
+            draw();
+          }
+        } catch {
+          error = ($) => $['core-chat-session-switch-error'];
+          render(state);
+        }
+      },
+      onCreate: async () => {
+        if (!api.sessionCreate) return;
+        try {
+          const res = await api.sessionCreate({});
+          if (res?.list) syncSessionControls(res.list);
+          rows = [];
+          renderKey = '';
+          draw();
+          input.focus();
+        } catch {
+          error = ($) => $['core-chat-session-create-error'];
+          render(state);
+        }
+      },
+      onDelete: async (id) => {
+        if (!id || sessionState.sessions.length <= 1 || !api.sessionDelete) return;
+        try {
+          const res = await api.sessionDelete(id);
+          if (res?.list) syncSessionControls(res.list);
+          else await refreshSessions();
+          if (Array.isArray(res?.rows)) {
+            rows = res.rows;
+            revision = res.revision ?? revision;
+            renderKey = '';
+            draw();
+          }
+        } catch {
+          error = ($) => $['core-chat-session-delete-error'];
+          render(state);
+        }
+      },
+    });
+  }
+  async function refreshSessions() {
+    if (!api.sessionList) return;
+    try {
+      syncSessionControls(await api.sessionList());
+    } catch {}
+  }
+
   labels();
   api.onUpdate(render);
   await render(state);
+  await refreshSessions();
   fitInput();
   syncDockSpace();
   input.focus();

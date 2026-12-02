@@ -2,7 +2,7 @@
 (()=>{if(window.desket.platformManaged)return;
   const api=window.desket;if(!api.worldbook)return;
   const host=document.getElementById('worldbook-options');if(!host)return;
-  const $=id=>host.querySelector('#'+id),reasons={'book-disabled':(($) => $['panel-worldbook-disabled']),disabled:(($) => $['panel-entry-disabled']),always:(($) => $['panel-always-included']),keyword:(($) => $['panel-keyword-matched']),unmatched:(($) => $['panel-no-match']),budget:(($) => $['panel-not-included-budget-exhausted'])};
+  const $=id=>host.querySelector('#'+id),reasons={'book-disabled':(($) => $['panel-worldbook-disabled']),disabled:(($) => $['panel-entry-disabled']),always:(($) => $['panel-always-included']),keyword:(($) => $['panel-keyword-matched']),unmatched:(($) => $['panel-no-match']),budget:(($) => $['panel-not-included-budget-exhausted']),timeline:($) => $['panel-worldbook-outside-timeline']};
   let book=null,revision=null,selected=null,dirty=false,busy=false,pack=null,previewResult=null,previewDirty=false,statusText='',statusValues={};
   const tr = (value, values = {}) => typeof value === 'function' ? window.panelTranslate?.(value, values) ?? '' : String(value ?? '');
   function status(text,values={}){statusText=text;statusValues=values;$('wb-status').textContent=tr(text,values);}

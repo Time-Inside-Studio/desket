@@ -171,7 +171,7 @@ function dialoguePorts(){return {
     get S(){return S;},
     get state(){return state;},
     get doAction(){return doAction;},
-    get ensureChatSession(){return ensureChatSession;},
+    get ensureChatSession(){return ensureChatSession;},get sessionStore(){return ensureSessionStore();},
     get activeChatChannel(){return activeChatChannel;},set activeChatChannel(value){activeChatChannel=value;},
     get chatEpoch(){return chatEpoch;},set chatEpoch(value){chatEpoch=value;},
     get chatPending(){return chatPending;},set chatPending(value){chatPending=value;},
@@ -260,7 +260,7 @@ const worldPressure=new Map(),worldSpeechReceipts=new Map();let worldSilent=null
 let portraitPose=null;
 let windowMover=null,displays=[],loopTimer=null;
 let speechWindow=null,journal=null,composerWanted=false,composerDraft='',composerActionDraft='',speechWanted=false,speechHovered=false,uiAnchors=null,settledAuthorFoot=null,composerHeight=78,speechHeight=142,systemNotice='';
-let longChat=null,homeCard=null,chatSession=null;
+let longChat=null,homeCard=null,chatSession=null,sessionStore=null;
 let chatRevision=0,chatPending=null,chatClearRevision=0;
 let clearingChat=false,toolbarWindow=null,toolbarWanted=false,toolbarTimer=null,toolbarHovered=false;
 const ToolbarLayout=require('./toolbar-layout.cjs');
@@ -532,7 +532,7 @@ function prefs(){return {...(roleSession?{session:roleSession}:{}),preload:path.
 function hydrateManagedConfig(next){
   state.settings=S.validateSettings(next.settings,state.settings);state.character={...next.character};state.story=Canon.companionStory(next.story);
   const chat=next.connections.chat;
-  state.ai={...state.ai,...next.persona,provider:chat.provider||'chat',baseUrl:chat.enabled?chat.baseUrl:'',model:chat.model,prompt:chat.prompt,maxOutputTokens:chat.maxOutputTokens,vision:chat.vision,visionVerified:chat.visionVerified,visionTarget:chat.visionTarget};
+  state.ai={...state.ai,...next.persona,provider:chat.provider||'chat',inlinePresentation:next.connections.presentation?.inlinePresentation===true,baseUrl:chat.enabled?chat.baseUrl:'',model:chat.model,prompt:chat.prompt,maxOutputTokens:chat.maxOutputTokens,vision:chat.vision,visionVerified:chat.visionVerified,visionTarget:chat.visionTarget};
   key=chat.key;keyPersisted=!!key&&!next.view.connections.find(c=>c.id===chat.connectionId)?.sessionOnly;
   if(companion){
     companion.store.change(d=>{
@@ -707,7 +707,8 @@ function openMini(){recoverEdgePeek();if(pet&&!pet.isDestroyed()&&!pet.isVisible
   window.loadFile(rendererPage('mini.html')).then(()=>{if(mini===window&&!window.isDestroyed()&&!window.__ready){window.__ready=true;revealMini();}}).catch(()=>{if(mini===window&&!window.isDestroyed()){window.destroy();notify(nativeUi(($) => $['native-notice-quick-chat-failed']));}});
   window.on('closed',()=>{if(mini!==window)return;mini=null;const wanted=composerWanted;composerWanted=false;if(!quitting){if(wanted)showToolbar(true);broadcast();}});
 }
-function ensureChatSession(){if(chatSession===null)chatSession=state.history.map((m,i)=>({id:'context-'+i,role:m.role,text:m.content,time:null}));return chatSession;}
+function ensureSessionStore(){if(!sessionStore){const {SessionStore}=require('./session-store.cjs');sessionStore=new SessionStore(dataDir,state.history);}return sessionStore;}
+function ensureChatSession(){if(chatSession===null){const store=ensureSessionStore();chatSession=store.readMessages();}return chatSession;}
 function openLongChat(){
   ensureChatSession();if(longChat&&!longChat.isDestroyed()){revealPanel(longChat);return;}
   const appearance=platformHost?.appearance?.()||'light',dark=appearance==='dark';
@@ -1360,7 +1361,12 @@ function wire(){
     openLongChat();
   });
   listen('long-chat:close',()=>longChat?.hide());
-  handle('long-chat:session',e=>{if(e.sender!==longChat?.webContents)throw new Error('无效窗口');return {rows:ensureChatSession(),revision:chatRevision};});
+  handle('long-chat:session',e=>{if(e.sender!==longChat?.webContents)throw new Error('无效窗口');return {rows:ensureChatSession(),revision:chatRevision,sessions:ensureSessionStore().list()};});
+  handle('session:list',()=>ensureSessionStore().list());
+  handle('session:create',(_e,input={})=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),created=store.create(input);chatSession=[];state.history=[];chatRevision++;persist();broadcast();return {active:created,list:store.list()};});
+  handle('session:switch',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),active=store.switchTo(id);chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;persist();broadcast();return {active,list:store.list(),rows:chatSession,revision:chatRevision};});
+  handle('session:update',(_e,input={})=>{const store=ensureSessionStore(),updated=store.update(input.id,input.patch||input);broadcast();return {active:updated,list:store.list()};});
+  handle('session:delete',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),list=store.remove(id);const active=store.active();chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;persist();broadcast();return {active,list,rows:chatSession,revision:chatRevision};});
   handle('home:refresh',()=>{refreshHome();broadcast();return homeCard;});
   handle('bath:next',(e,id)=>{if(e.sender!==roleInteraction.bathWindow?.webContents)throw new Error('无效窗口');return advanceBath(id);});
   listen('bath:close',e=>{if(e.sender===roleInteraction.bathWindow?.webContents)roleInteraction.bathWindow.close();});

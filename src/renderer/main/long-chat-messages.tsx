@@ -17,7 +17,7 @@ type Messages = {
   remember?: (message: Message, owner?: string) => Promise<void>;
 };
 
-export const chatMessages = createWindowView<Messages>({ rows: [], name: '示例角色', busy: false });
+export const chatMessages = createWindowView<Messages>({ rows: [], name: '', busy: false });
 
 function Remember({
   row,
@@ -72,7 +72,7 @@ export function LongChatMessages() {
         id: 'conversation',
         role: 'log',
         'aria-live': 'polite',
-        'aria-label': t(($) => $['core-chat-conversation'], { name }),
+        'aria-label': name ? t(($) => $['core-chat-conversation'], { name }) : t(($) => $['core-chat-title']),
         className: 'overscroll-contain px-(--panel-padding) pt-5',
       }}
     >
@@ -121,7 +121,7 @@ export function LongChatMessages() {
             <span className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-(--shadow-control)">
               <MessageCircle className="size-4" />
             </span>
-            <p className="m-0 text-[13px] leading-[1.7]">{'坐。有什么事，慢慢说。'}</p>
+            <p className="m-0 text-[13px] leading-[1.7]">{t(($) => $['core-chat-empty'])}</p>
           </div>
         )}
       </div>

@@ -83,7 +83,7 @@ class SettingsRepository{
     return ref;
   }
   connectionView(c){const present=ref=>!!ref&&/^[a-f0-9-]{36}$/.test(ref)&&(this.session.has(ref)||fs.existsSync(path.join(this.root,'platform-credentials',ref+'.bin')));return {id:c.id,name:c.name,type:c.type,adapter:c.type==='qq'?(c.adapter||'onebot-v11'):undefined,appId:c.type==='qq'?c.appId:undefined,baseUrl:c.baseUrl,self:c.self||'',eventPort:c.eventPort||3001,hasKey:present(c.keyRef),hasEventSecret:present(c.eventSecretRef),sessionOnly:[c.keyRef,c.eventSecretRef].some(ref=>ref&&this.session.has(ref))};}
-  platform(){const {data,revision}=this.core();return {revision,defaults:data.defaults,connections:data.connections.map(c=>({...this.connectionView(c),references:this.references(c.id)})),api:this.apiView(),extensions:this.extensions(),sharedMemory:this.memoryEngine().overview(),schema:clone(Schema.common)};}
+  platform(){const {data,revision}=this.core();const localNlp=new (require('../local-nlp-bridge.cjs').LocalNLPBridge)(this.root).inspect();return {revision,defaults:data.defaults,connections:data.connections.map(c=>({...this.connectionView(c),references:this.references(c.id)})),api:this.apiView(),extensions:this.extensions(),sharedMemory:this.memoryEngine().overview(),localNlp,schema:clone(Schema.common)};}
   references(id){
     const rows=this.extensionReferences(id),core=this.core(),installed=this.library.view().items,identities=new Map(installed.map(item=>[item.characterId,item.name]));
     if(core.data.api)for(const [purpose,row]of Object.entries(core.data.api.models))if(row.connectionId===id)rows.push({characterId:'platform',name:'全局 '+purpose});

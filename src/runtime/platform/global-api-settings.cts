@@ -5,7 +5,7 @@ const PURPOSES=['chat','presentation','memory','image'];
 const names={chat:'文字聊天',presentation:'角色表现',memory:'记忆总结',image:'生图'};
 const copy=value=>structuredClone(value);
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function defaults(){return Object.fromEntries(PURPOSES.map(p=>[p,{connectionId:null,model:'',enabled:false,maxOutputTokens:p==='chat'?20000:2400,timeoutMs:60000,prompt:'',vision:'unknown',visionVerified:false,visionTarget:''}]));}
+function defaults(){return Object.fromEntries(PURPOSES.map(p=>[p,{connectionId:null,model:'',enabled:false,maxOutputTokens:p==='chat'?20000:2400,timeoutMs:60000,prompt:'',vision:'unknown',visionVerified:false,visionTarget:'',...(p==='presentation'?{mode:'inline'}:p==='memory'?{mode:'inherit'}:{}) }]));}
 function validate(models,connections){
   if(!models||typeof models!=='object'||Array.isArray(models)||Object.keys(models).some(p=>!PURPOSES.includes(p)))throw Error('全局 API 用途配置无效');
   const result={};
@@ -14,9 +14,13 @@ function validate(models,connections){
     if(!r||typeof r.enabled!=='boolean'||typeof r.model!=='string'||r.model.length>500||typeof r.prompt!=='string'||r.prompt.length>12000||!Number.isSafeInteger(r.maxOutputTokens)||r.maxOutputTokens<1||!Number.isInteger(r.timeoutMs)||r.timeoutMs<1000||r.timeoutMs>600000)throw Error(names[p]+'参数无效');
     if(r.connectionId!==null&&(typeof r.connectionId!=='string'||!c))throw Error('所选 API 服务不存在');
     if(c&&!(p==='presentation'?['chat','responses','jev']:p==='image'?['image']:['chat','responses']).includes(c.type))throw Error('连接协议与用途不兼容');
-    if(r.enabled&&(!c||!r.model.trim()))throw Error('启用前请选择连接并填写模型');
+    const mode=p==='presentation'?(r.mode??(r.enabled?'custom':'inline')):p==='memory'?(r.mode??(r.enabled?'custom':'disabled')):undefined;
+    if(p==='presentation'&&!['inline','custom','disabled'].includes(mode))throw Error('角色表现模式无效');
+    if(p==='memory'&&!['inherit','custom','disabled'].includes(mode))throw Error('记忆总结模式无效');
+    const customEnabled=p==='presentation'||p==='memory'?mode==='custom':r.enabled;
+    if(customEnabled&&(!c||!r.model.trim()))throw Error('启用前请选择连接并填写模型');
     const vision=r.vision??'unknown';if(!['unknown','supported','unsupported'].includes(vision))throw Error('图片理解设置无效');
-    result[p]={connectionId:r.connectionId,model:r.model.trim(),enabled:r.enabled,maxOutputTokens:r.maxOutputTokens,timeoutMs:r.timeoutMs,prompt:require('../model-prompts.js').validate(r.prompt),vision:p==='chat'?vision:'unknown',visionVerified:p==='chat'&&r.visionVerified===true,visionTarget:p==='chat'&&typeof r.visionTarget==='string'?r.visionTarget:''};
+    result[p]={connectionId:r.connectionId,model:r.model.trim(),enabled:p==='presentation'||p==='memory'?mode==='custom':r.enabled,maxOutputTokens:r.maxOutputTokens,timeoutMs:r.timeoutMs,prompt:require('../model-prompts.js').validate(r.prompt),vision:p==='chat'?vision:'unknown',visionVerified:p==='chat'&&r.visionVerified===true,visionTarget:p==='chat'&&typeof r.visionTarget==='string'?r.visionTarget:'',...(mode?{mode}:{})};
   }
   return result;
 }
@@ -76,7 +80,7 @@ function methods({json,read}){return {
     const chat=models.chat,connection=data.connections.find(c=>c.id===chat.connectionId);
     const target=require('../vision-config.cjs').identity({...chat,baseUrl:connection?.baseUrl||''},connection?this.secret(connection):'');
     const retain=previous?.visionVerified&&previous.visionTarget===target&&chat.vision==='supported';
-    chat.visionVerified=!!retain;chat.visionTarget=target;if(chat.vision==='supported'&&!retain)chat.vision='unknown';
+    chat.visionVerified=!!retain;chat.visionTarget=target;
     const history=data.api?.migration||{selected:chosen?.id||'new',sources:candidates.map(c=>({id:c.id,sources:c.sources,models:c.models})),confirmedAt:new Date().toISOString()};
     data.version=2;data.api={models,migration:history};this.writeCore(data,revision);return this.apiView();
   },
@@ -92,9 +96,10 @@ function methods({json,read}){return {
     if(!PURPOSES.includes(purpose))throw Error('API 用途无效');
     const {data}=this.core();if(!data.api)throw Error('请先在“设置 → 链接”保存全局 API 配置');
     const row=data.api.models[purpose],c=data.connections.find(c=>c.id===row.connectionId);
+    if(purpose==='memory'&&row.mode==='inherit'){const chatRow=data.api.models.chat,chatConn=data.connections.find(x=>x.id===chatRow.connectionId);return {...row,connectionId:chatRow.connectionId,model:chatRow.model,enabled:!!(chatRow.enabled&&chatConn&&chatRow.model.trim()),baseUrl:chatConn?.baseUrl||'',provider:chatConn?.type==='jev'?'jev':chatConn?.type==='responses'?'responses':'chat',key:chatConn?this.secret(chatConn):''};}
     const key=c?this.secret(c):'';
-    const result={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key};
-    if(purpose==='chat'&&row.visionVerified&&require('../vision-config.cjs').identity(result,key)!==row.visionTarget)Object.assign(result,{vision:'unknown',visionVerified:false,visionTarget:''});
+    const result={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key,...(purpose==='presentation'?{inlinePresentation:(row.mode??(row.enabled?'custom':'inline'))==='inline'}:{})};
+    if(purpose==='chat'&&row.visionVerified&&require('../vision-config.cjs').identity(result,key)!==row.visionTarget)Object.assign(result,{visionVerified:false,visionTarget:''});
     return result;
   },
   verifyApiVision(target,revision){

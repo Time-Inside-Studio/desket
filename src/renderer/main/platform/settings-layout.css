@@ -182,24 +182,46 @@
   background: var(--surface-subtle);
 }
 
-.settings-body fieldset.purpose-card {
-  background: var(--card);
+.settings-body .purpose-stack {
+  display: grid;
+  gap: 0;
 }
 
-.settings-body .purpose-card .settings-field {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-  padding-block: 7px;
-  border-top: 0;
+.settings-body fieldset.purpose-section {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
 }
 
-.settings-body .purpose-card .settings-field-control {
-  justify-content: stretch;
+.settings-body fieldset.purpose-section + fieldset.purpose-section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
 }
 
-.settings-body .purpose-card .settings-field-control > :is(input:not([type='checkbox']), select, textarea) {
-  width: 100%;
-  max-width: none;
+.settings-body .purpose-section fieldset {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.settings-body .purpose-section .settings-field {
+  padding-block: 8px;
+}
+
+.settings-body .settings-collapsible {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
 }
 
 .settings-body .settings-header-switch input[data-settings-switch] {
@@ -257,18 +279,18 @@
   max-width: none;
 }
 
+.settings-body p.help {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
 .settings-body .settings-collapsible > summary::-webkit-details-marker {
   display: none;
 }
 
-.settings-body .settings-collapsible > summary::before {
-  content: '▸';
-  display: inline-block;
-  margin-right: 6px;
-  transition: transform 140ms ease;
-}
-
-.settings-body .settings-collapsible[open] > summary::before {
+.settings-body .settings-collapsible[open] > summary .settings-collapsible-chevron {
   transform: rotate(90deg);
 }
 

@@ -28,7 +28,8 @@ async function generateScopedTurn(options,generate){
       options.onStage?.('判断表现');
       const wardrobe=wardrobeRequest(options);
       const appearanceContext=options.appearanceContext?.automatic===false?undefined:options.appearanceContext;
-      let plan=await this.planTurn({...options,appearanceContext:wardrobe&&appearanceContext?{...appearanceContext,explicitWardrobeRequest:wardrobe}:appearanceContext,onMoodDiagnostic:value=>{diagnostic=value;}},signal);
+      const inlineMode=options.config?.inlinePresentation===true&&!this.store.data.routes.presentation.enabled;
+      let plan=inlineMode?null:await this.planTurn({...options,appearanceContext:wardrobe&&appearanceContext?{...appearanceContext,explicitWardrobeRequest:wardrobe}:appearanceContext,onMoodDiagnostic:value=>{diagnostic=value;}},signal);
       if(signal.aborted)throw new Error('已取消');
       const requestDecision=this.appearanceRequests.prepare(wardrobe?{}:options,plan);
       const eager=requestDecision&&diagnostic?.reason==='model'&&plan?.intent==='accept'&&!plan.appearance;
@@ -53,7 +54,11 @@ async function generateScopedTurn(options,generate){
       const appearancePlan=appearanceEvent?{...describe(appearanceEvent),events:(appearanceEvent.events||[appearanceEvent]).map(describe)}:options.appearanceContext?{outfit:options.appearanceContext.outfit,wear:options.appearanceContext.wear,pose:options.appearanceContext.pose,location:options.appearanceContext.location,body:options.appearanceContext.body,substate:options.appearanceContext.substate,timing:'start',changed:false,outcome:appearanceOutcome}:null;
       const fallback=AppearanceOutcome.failureReply(appearanceOutcome);
       options.onStage?.('生成台词');
-      const generated=fallback?{text:fallback}:await generate({signal,turnPlan:plan,appearancePlan});
+      let inlineHead=null,inlineAppearanceTask=null;
+      const onHead=head=>{inlineHead=head;if(inlineMode&&head?.appearance&&options.prepareAppearance){try{const decoded=require('../character-state.cjs').decode(head.appearance);const reconciled=require('../appearance-meaning.cjs').reconcile(decoded,head.intent||'respond');const evt=options.prepareAppearance(reconciled);if(evt){appearanceEvent=evt;if(options.preflightAppearance)inlineAppearanceTask=Promise.resolve(options.preflightAppearance(evt.events||[evt],signal)).catch(()=>false);}}catch{}}};
+      const generated=fallback?{text:fallback}:await generate({signal,turnPlan:plan,appearancePlan,inlinePresentation:inlineMode,inlineAppearanceContext:inlineMode?appearanceContext:null,onHead});
+      if(inlineAppearanceTask){const ok=await inlineAppearanceTask;if(!ok){options.discardAppearance?.();appearanceEvent=null;appearanceOutcome={status:'held',reason:'asset-load-failed',recognized:true};}}
+      if(inlineMode&&(inlineHead||generated?.head)){const h=inlineHead||generated.head;try{plan=this.mood.validate({expressions:[h.mood||'neutral'],intent:h.intent||'respond',interest:h.interest||'topic',engagement:h.engagement||'normal',happiness:Number.isInteger(h.happiness)?h.happiness:0,desktopAction:h.desktopAction==='hug'?'hug':'none'});diagnostic={reason:'inline-packet',finalPlan:plan};}catch{}}
       const text=fallback||(typeof generated==='string'?generated:generated.text);
       if(signal.aborted)throw new Error('已取消');
       // Nothing is published here: the caller commits text and faces in one payload.

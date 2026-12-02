@@ -1,7 +1,26 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const MiniSearch=require('minisearch');
 const Facts=require('./memory-recall-facts.cjs');
-function tokens(text){const s=String(text).normalize('NFKC').toLowerCase();return [...new Set([...(s.match(/[a-z0-9]{2,}/g)||[]),...(s.match(/[\u3400-\u9fff]{2,}/g)||[]).flatMap(t=>Array.from({length:t.length-1},(_,i)=>t.slice(i,i+2)))])];}
+const STOPWORDS=new Set(['的','了','呢','啊','吗','吧','着','过','就','都','而','及','与','或','在','是','我','你','他','她','它','们','这','那','有','也','很','把','被','让','给']);
+const segmenter=typeof Intl!=='undefined'&&typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh-CN',{granularity:'word'}):null;
+function tokens(text){
+  const s=String(text).normalize('NFKC').toLowerCase(),out=new Set();
+  if(segmenter){
+    for(const seg of segmenter.segment(s)){
+      if(!seg.isWordLike)continue;
+      const w=seg.segment.trim();
+      if(!w||STOPWORDS.has(w))continue;
+      if(/^[a-z0-9]+$/.test(w)){if(w.length>=2)out.add(w);}
+      else if(/[\u3400-\u9fff]/.test(w)){
+        if(w.length>=2)out.add(w);
+        if(w.length>=3)for(let i=0;i<w.length-1;i++)out.add(w.slice(i,i+2));
+      }
+    }
+  }
+  for(const m of s.match(/[a-z0-9]{2,}/g)||[])out.add(m);
+  for(const t of s.match(/[\u3400-\u9fff]{2,}/g)||[])for(let i=0;i<t.length-1;i++){const bg=t.slice(i,i+2);if(!STOPWORDS.has(bg))out.add(bg);}
+  return [...out];
+}
 const limits=Object.freeze({items:6,characters:1200});
 const legacy=()=>process.argv.includes('--memory-search=legacy');
 function rank(rows,query,scores){

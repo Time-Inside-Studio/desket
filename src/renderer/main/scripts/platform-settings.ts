@@ -176,8 +176,8 @@
     });
   }
   function protocolLabel(connection) {
-    if (connection.type === 'qq') return connection.adapter === 'qq-official' ? 'QQ 官方 Bot' : 'OneBot v11';
-    return ({chat:'Chat Completions', responses:'OpenAI Responses', jev:'Jev 专用协议', image:'生图接口'})[connection.type] || connection.type.toUpperCase();
+    if (connection.type === 'qq') return connection.adapter === 'qq-official' ? (($) => $['settings-qq-official-bot']) : 'OneBot v11';
+    return ({chat:'Chat Completions', responses:'OpenAI Responses', jev:($) => $['settings-jev-specific-protocol'], image:($) => $['settings-image-api']})[connection.type] || connection.type.toUpperCase();
   }
   function switchLinksPane(nextPane) {
     return run(async () => {
@@ -190,48 +190,16 @@
   function linksHeader() {
     if (section !== 'links') return [];
     const apiCount = platform.connections.filter(c => c.type !== 'qq').length;
-    const enabledCount = Object.values(platform.api?.models || {}).filter(m => m?.enabled).length;
-    const ext = platform.extensions?.data;
-    const activeExt = [
-      ext?.chat?.streaming ? '流式' : '',
-      ext?.chat?.failover ? '容灾' : '',
-      ext?.embedding?.enabled ? '向量' : '',
-      ext?.backend?.enabled ? 'Qdrant' : '',
-    ].filter(Boolean);
     const steps = [
-      {
-        id: 'services',
-        step: '01',
-        title: (($) => $['settings-api-service']),
-        subtitle: '填写接口地址与密钥，供所有角色共享',
-        badge: apiCount ? `已添 ${apiCount} 个` : '待添加',
-        badgeTone: apiCount ? 'ok' : 'warn',
-      },
-      {
-        id: 'purposes',
-        step: '02',
-        title: (($) => $['settings-model-purposes']),
-        subtitle: '为聊天、表现、记忆与生图分配模型',
-        badge: enabledCount ? `已启用 ${enabledCount}/4` : '待配置',
-        badgeTone: enabledCount ? 'ok' : 'muted',
-      },
-      {
-        id: 'extensions',
-        step: '03',
-        title: (($) => $['settings-model-and-memory-enhancements']),
-        subtitle: '流式输出、故障切换与向量记忆',
-        badge: activeExt.length ? activeExt.join(' · ') : '默认配置',
-        badgeTone: activeExt.length ? 'accent' : 'muted',
-      },
+      {id:'services', title:(($) => $['settings-api-service']), badge: apiCount ? String(apiCount) : ''},
+      {id:'purposes', title:(($) => $['settings-model-purposes']), badge:''},
+      {id:'extensions', title:(($) => $['settings-model-and-memory-enhancements']), badge:''},
     ];
     return [
       heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share'])),
       group('stepper', steps.map(step => button(step.title, () => switchLinksPane(step.id), {
         primary: linksPane === step.id,
-        step: step.step,
-        subtitle: step.subtitle,
         badge: step.badge,
-        badgeTone: step.badgeTone,
       }))),
     ];
   }
@@ -299,18 +267,8 @@
       }});
     }
     const leftContent = cards.length
-      ? [
-          group('connections', cards),
-          ...(isApi ? [group('callout', [
-            note('API 服务已就绪，下一步可以为「文字聊天」「角色表现」等用途分配模型。', {style:'help'}),
-            button('下一步：前往用途配置 →', () => switchLinksPane('purposes'), {primary:true}),
-          ])] : []),
-        ]
-      : [
-          group('callout', [
-            note(isApi ? '还没有保存的 API 服务。请在右侧填写名称、协议、基础地址与密钥并保存，随后即可分配模型用途。' : '还没有保存的机器人连接，请在右侧填写配置并保存。', {style:'help'}),
-          ]),
-        ];
+      ? [group('connections', cards)]
+      : [note(isApi ? (($) => $['settings-services-empty']) : (($) => $['settings-bots-empty']), {style:'help'})];
     const formControls = [
       heading(source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),(($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones'])),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
@@ -330,16 +288,16 @@
     const definitions = {
       chat:{
         title:(($) => $['settings-chat-response']),
-        help:'开启流式输出以获得实时回复草稿；可选配置备用服务，在主模型限流或不可用时自动切换。',
+        help:($) => $['settings-streaming-help'],
         fields:{
-          streaming:['流式输出对话（实时显示回复草稿，自动兼容结构化与纯文本）','boolean'],
+          streaming:[($) => $['settings-stream-dialogue'],'boolean'],
           failover:[(($) => $['settings-enable-automatic-failover']),'boolean'],
           allowUncertain:[(($) => $['settings-allow-failover-when-the-result-is-uncertain-such-as-after-a-timeout-may-incur-duplicate-charges']),'boolean'],
           fallbackConnectionId:[(($) => $['settings-backup-api-service']),'select',chatServices],
           fallbackModel:[(($) => $['settings-backup-model-name'])],
           fallbackMaxOutputTokens:[(($) => $['settings-backup-maximum-output-tokens']),'number'],
           fallbackVision:[(($) => $['settings-i-have-verified-image-support-for-this-service-and-model']),'boolean'],
-          fallbackStreaming:['备用模型同样使用流式输出','boolean'],
+          fallbackStreaming:[($) => $['settings-stream-fallback-model'],'boolean'],
         },
       },
       embedding:{
@@ -380,8 +338,12 @@
         fields.chat.fallbackVision,
         fields.chat.fallbackStreaming,
       ], {
-        title: '备用切换详细参数',
-        summary: saved.chat.failover ? (saved.chat.fallbackModel ? '备用：' + saved.chat.fallbackModel : '已开启备用切换') : '未开启备用切换',
+        title: ($) => $['settings-fallback-details'],
+        formatSummary: t => {
+          if (!saved.chat.failover) return t(($) => $['settings-fallback-disabled']);
+          if (!saved.chat.fallbackModel) return t(($) => $['settings-fallback-enabled']);
+          return t(($) => $['settings-fallback-model-summary'], {model:saved.chat.fallbackModel});
+        },
         defaultOpen: saved.chat.failover,
       }),
     ], {
@@ -391,7 +353,29 @@
       badge: saved.chat.streaming ? '流式已开' : '流式未开',
       badgeTone: saved.chat.streaming ? 'ok' : 'muted',
     });
+    const localNlp = platform.localNlp;
+    const nlpErrors = {
+      'invalid-path': ($) => $['settings-local-nlp-invalid-path'],
+      'invalid-manifest': ($) => $['settings-local-nlp-invalid-manifest'],
+      incompatible: ($) => $['settings-local-nlp-incompatible'],
+      'missing-entry': ($) => $['settings-local-nlp-missing-entry'],
+      integrity: ($) => $['settings-local-nlp-integrity'],
+    };
+    const nlpStatus = dynamicNote(t => {
+      if (!localNlp?.installed) return t(($) => $['settings-local-nlp-builtin'], {path:'extensions/local-nlp/'});
+      if (localNlp.error) {
+        const detail = t(nlpErrors[localNlp.errorCode] ?? (($) => $['settings-local-nlp-read-error']));
+        return t(($) => $['settings-local-nlp-fallback'], {detail});
+      }
+      const toggle = enabled => t(enabled ? (($) => $['settings-on']) : (($) => $['settings-off']));
+      return t(($) => $['settings-local-nlp-detected'], {
+        name: localNlp.name,
+        tokenize: toggle(localNlp.capabilities?.tokenize),
+        embed: toggle(localNlp.capabilities?.embed),
+      });
+    }, {style:'help'});
     const embeddingCard = group('purpose-card', [
+      nlpStatus,
       group('collapsible', [
         fields.embedding.connectionId,
         fields.embedding.protocol,
@@ -399,8 +383,10 @@
         fields.embedding.revision,
         fields.embedding.dimensions,
       ], {
-        title: '向量模型连接参数',
-        summary: saved.embedding.enabled && saved.embedding.model ? saved.embedding.model + ' · ' + saved.embedding.dimensions + 'd' : '未启用',
+        title: ($) => $['settings-embedding-connection-parameters'],
+        formatSummary: t => saved.embedding.enabled && saved.embedding.model
+          ? t(($) => $['settings-embedding-model-summary'], {model:saved.embedding.model,dimensions:saved.embedding.dimensions})
+          : t(($) => $['settings-disabled']),
         defaultOpen: saved.embedding.enabled,
       }),
     ], {
@@ -416,8 +402,8 @@
         fields.backend.connectionId,
         fields.backend.collection,
       ], {
-        title: 'Qdrant 集合配置',
-        summary: saved.backend.enabled ? saved.backend.collection : '未启用',
+        title: ($) => $['settings-qdrant-collection-configuration'],
+        summary: saved.backend.enabled ? saved.backend.collection : (($) => $['settings-disabled']),
         defaultOpen: saved.backend.enabled,
       }),
     ], {
@@ -487,15 +473,15 @@
     const apiServices = services.filter(service => service.type !== 'qq');
     if (!apiServices.length) {
       content.push(group('callout', [
-        note('还没有可用的 API 服务。请先在第 1 步添加至少一个接口连接，再回来为各用途分配模型。', {style:'help'}),
-        button('前往添加 API 服务', () => switchLinksPane('services'), {primary:true}),
+        note(($) => $['settings-purpose-needs-service'], {style:'help'}),
+        button(($) => $['settings-add-api-service'], () => switchLinksPane('services'), {primary:true}),
       ]));
     }
     const purposeMeta = {
-      chat: {subtitle:'驱动角色日常对话与快速聊天（核心）'},
-      presentation: {subtitle:'根据语境自动规划表情与外观变化（可选）'},
-      memory: {subtitle:'从对话中自动提炼长期记忆要点（可选）'},
-      image: {subtitle:'用于角色相关图片生成（可选）'},
+      chat: ($) => $['settings-purpose-chat-help'],
+      presentation: ($) => $['settings-purpose-presentation-help'],
+      memory: ($) => $['settings-purpose-memory-help'],
+      image: ($) => $['settings-purpose-image-help'],
     };
     const models={}, purposeCards=[];
     for (const [purpose,title] of Object.entries({chat: (($) => $['settings-text-chat']),presentation: (($) => $['settings-character-presentation']),memory: (($) => $['settings-memory-summary']),image: (($) => $['settings-image-generation'])})) {
@@ -504,6 +490,22 @@
       const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
       const resultFields=group('plain',[]);
       let serviceVersion=0;
+      const defaultMode = purpose==='presentation' ? (saved.mode ?? (saved.enabled ? 'custom' : 'inline')) : purpose==='memory' ? (saved.mode ?? (saved.enabled ? 'custom' : 'inherit')) : undefined;
+      const modeOptions = {
+        presentation: {
+          inline: ($) => $['settings-presentation-mode-inline'],
+          custom: ($) => $['settings-presentation-mode-custom'],
+          disabled: ($) => $['settings-presentation-mode-disabled'],
+        },
+        memory: {
+          inherit: ($) => $['settings-memory-mode-inherit'],
+          custom: ($) => $['settings-memory-mode-custom'],
+          disabled: ($) => $['settings-memory-mode-disabled'],
+        },
+      };
+      const modeField = modeOptions[purpose]
+        ? field(purpose+'-mode',{label:($) => $['settings-purpose-mode'],type:'select',options:modeOptions[purpose]},defaultMode,{onChange(){publish();}})
+        : null;
       const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},saved.connectionId||'',{
         onChange(){serviceVersion++;resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-service-changed-search-for-models-again']));publish();},
       });
@@ -512,17 +514,21 @@
       const maxOutputTokens=field(purpose+'-tokens',{label:(($) => $['settings-maximum-output-tokens']),type:'number',min:1},saved.maxOutputTokens);
       const timeoutMs=field(purpose+'-timeout',{label:(($) => $['settings-timeout-milliseconds']),type:'number',min:1000,max:600000},saved.timeoutMs);
       const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
-      const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding']),...(saved.visionVerified?{supported:(($) => $['settings-verified-allow-image-understanding'])}:{})}},saved.vision):null;
+      const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{supported:saved.visionVerified?(($) => $['settings-verified-allow-image-understanding']):(($) => $['settings-vision-allow-multimodal']),unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding'])}},saved.vision):null;
       const block=purpose==='chat'?'chat':purpose==='presentation'?'presentationModel':purpose==='memory'?'memory':null;
-      const blocks=[
-        ...(block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[]),
-        connection,
-        model,
-      ];
-      models[purpose] = ()=>({...saved,...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),connectionId:connection.value||null});
+      const customFields=[connection, model];
+      models[purpose] = () => {
+        const currentMode = modeField ? modeField.value : undefined;
+        return {
+          ...saved,
+          ...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),
+          ...(currentMode ? {mode:currentMode, enabled:currentMode==='custom'} : {}),
+          connectionId:connection.value||null,
+        };
+      };
       if (purpose!=='image') {
         const commands=[['models-list',(($) => $['settings-find-available-models'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
-        blocks.push(group('actions',commands.map(([command,label]) => button(label,()=>run(async()=>{
+        customFields.push(group('actions',commands.map(([command,label]) => button(label,()=>run(async()=>{
           const connectionId=connection.value,request=current,version=serviceVersion;
           if (command==='models-list'&&!connectionId) {setUiNote(feedback,(($) => $['settings-please-select-an-api-service-first']));throw Error(tr(feedback.text));}
           if (command!=='models-list'&&(dirty()||!platform.api.configured)) {setUiNote(feedback,(($) => $['settings-save-the-global-purpose-configuration-before-testing-the-api']));throw Error(tr(feedback.text));}
@@ -548,23 +554,38 @@
           }
         })))),resultFields,feedback);
       }
-      if (vision) blocks.push(vision);
-      const advancedSummary = [
-        `上限 ${saved.maxOutputTokens}`,
-        `超时 ${Math.round(saved.timeoutMs / 1000)}s`,
-        saved.prompt?.trim() ? '含附加提示词' : '',
-      ].filter(Boolean).join(' · ');
-      blocks.push(group('collapsible', [maxOutputTokens, timeoutMs, prompt], {
-        title: '高级参数',
-        summary: advancedSummary,
-      }));
+      if (vision) customFields.push(vision);
+      const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, prompt], {
+        title: ($) => $['settings-advanced-parameters'],
+        formatSummary: t => [
+          t(($) => $['settings-purpose-advanced-summary'], {
+            tokens: saved.maxOutputTokens,
+            seconds: Math.round(saved.timeoutMs / 1000),
+          }),
+          saved.prompt?.trim() ? t(($) => $['settings-purpose-extra-prompt']) : '',
+        ].filter(Boolean).join(' · '),
+      });
+      const blocks=block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[];
+      if (modeField) {
+        blocks.push(modeField, group('collapsible', [...customFields, advancedDrawer], {
+          title: ($) => $['settings-purpose-custom-model'],
+          summary: defaultMode === 'custom' && saved.model ? saved.model : (($) => $['settings-purpose-custom-only']),
+          defaultOpen: defaultMode === 'custom',
+        }));
+      } else if (purpose === 'image') {
+        blocks.push(group('collapsible', [...customFields, advancedDrawer], {
+          title: ($) => $['settings-purpose-image-model'],
+          summary: saved.enabled && saved.model ? saved.model : (($) => $['settings-disabled']),
+          defaultOpen: saved.enabled,
+        }));
+      } else {
+        blocks.push(...customFields, advancedDrawer);
+      }
       purposeCards.push(group('purpose-card', blocks, {
         id: 'purpose-' + purpose,
         title,
-        subtitle: purposeMeta[purpose].subtitle,
-        badge: saved.enabled ? '已启用' : '未启用',
-        badgeTone: saved.enabled ? 'ok' : 'muted',
-        headerToggle: enabled,
+        subtitle: purposeMeta[purpose],
+        ...(modeField ? {} : {headerToggle: enabled}),
         localizeTitle: true,
       }));
     }
