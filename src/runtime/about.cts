@@ -11,7 +11,6 @@ const DEPENDENCIES=[
   ['yauzl','yauzl','ZIP 资源包读取与校验','https://github.com/thejoshwolfe/yauzl'],
   ['yazl','yazl','可重复的标准资源包与更新包写入','https://github.com/thejoshwolfe/yazl'],
   ['semver','semver','包版本范围与精确依赖求解','https://github.com/npm/node-semver'],
-  ['@electron/asar','asar','标准本体构建的 ASAR 内容检查','https://github.com/electron/asar'],
   ['quickjs-emscripten-core','QuickJS Emscripten Core','外部插件受限 JavaScript 运行桥','https://github.com/justjake/quickjs-emscripten'],
   ['@jitl/quickjs-wasmfile-release-sync','QuickJS WASM Release Sync','外部插件独立进程中的 WebAssembly JavaScript 引擎','https://github.com/justjake/quickjs-emscripten'],
   ['gifuct-js','gifuct-js','GIF 表情包解码、时序抽帧与拼图识别','https://github.com/matt-way/gifuct-js'],
@@ -25,9 +24,8 @@ function license(folder){
 }
 function info({version=pkg.version,versions=process.versions,executable=process.execPath,platform=process.platform,arch=process.arch}={}){
   const components=[
-    {id:'electron',name:'Electron',version:versions.electron||'未知',purpose:'桌面应用运行环境与窗口管理',license:'MIT',source:'https://github.com/electron/electron',notice:license(path.join(ROOT,'node_modules/electron'))||license(path.dirname(executable))},
-    {id:'chromium',name:'Chromium',version:versions.chrome||'未知',purpose:'页面渲染引擎（随 Electron 提供）',license:'BSD 等多种许可',source:'https://www.chromium.org/',notice:'Chromium 及其所含第三方组件保留各自版权与许可。完整声明随运行环境提供，见程序目录中的 LICENSES.chromium.html。'},
-    {id:'node',name:'Node.js',version:versions.node||'未知',purpose:'本地文件、网络与后台任务（随 Electron 提供）',license:'MIT 及所含组件各自许可',source:'https://github.com/nodejs/node',notice:'Node.js 及其所含第三方组件保留各自版权与许可。完整许可说明见 Node.js 项目 LICENSE 及随 Electron 提供的第三方声明。'},
+    {id:'bun',name:'Bun',version:versions.bun||'未知',purpose:'桌面应用业务进程',license:'MIT',source:'https://github.com/oven-sh/bun',notice:''},
+    {id:'mygo',name:'mygo',version:'0.9.2',purpose:'原生窗口、系统 WebView 与桌面交互',license:'MIT',source:'https://github.com/egoist/mygo',notice:''},
     ...DEPENDENCIES.map(([id,name,purpose,source])=>{
       const folder=path.join(ROOT,'node_modules',id),metadata=JSON.parse(fs.readFileSync(path.join(folder,'package.json'),'utf8'));
       return {id,name,version:metadata.version,purpose,source,license:metadata.license||'见许可原文',notice:license(folder)};

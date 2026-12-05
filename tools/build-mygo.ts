@@ -29,18 +29,18 @@ await mkdir(target, { recursive: true });
 const metadata = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 metadata.version = buildVersion(root, metadata.version);
 await writeFile(join(target, 'package.json'), JSON.stringify(metadata, null, 2) + '\n', 'utf8');
-const shim = join(dist, 'node_modules', 'electron');
+const shim = join(dist, 'node_modules', 'desket-host');
 await mkdir(shim, { recursive: true });
-await writeFile(join(shim, 'package.json'), '{"name":"electron","private":true,"main":"index.cjs"}\n');
+await writeFile(join(shim, 'package.json'), '{"name":"desket-host","private":true,"main":"index.cjs"}\n');
 await writeFile(
   join(shim, 'index.cjs'),
-  "const shim = globalThis[Symbol.for('desket.electron')];\n" +
+  "const shim = globalThis[Symbol.for('desket.host')];\n" +
     "if (!shim) throw new Error('Start the Desket runtime through its Bun entry point.');\n" +
     'module.exports = shim;\n',
 );
 
-await run([process.execPath, 'tools/build-electron.cts', '--app-root=' + target]);
-if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target, '--distribution=mygo']);
+await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target]);
+if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
 await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
   '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',

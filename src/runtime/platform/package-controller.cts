@@ -60,7 +60,6 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   if(command==='migrate')return service.migrate(input.packageId,input.version);
   if(command==='migrate-media')return service.migrateMedia(input.id);
   if(['activate','deactivate','uninstall'].includes(command))return service[command](input.hash,input.generation);
-  if(command==='stage-engine')return service.stageEngine(input.hash);
   if(command==='grant')return service.operation(()=>{C.need(service.plugins,'pkg-plugin-unavailable');const view=service.view();C.need(Array.isArray(input.targets||[])&&(input.targets||[]).every(t=>view.targets.includes(t))&&Array.isArray(input.storageTargets||[])&&(input.storageTargets||[]).every(t=>view.storageScopes.some(s=>s.target===t)),'pkg-target-denied');return service.plugins.grant(input.hash,input);});
   if(command==='revoke')return service.operation(()=>service.plugins.revoke(input.hash));
   if(command==='plugin-command')return service.operation(()=>service.plugins.command(input.hash,input.command,input.args||{}));
@@ -83,15 +82,7 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   if(command==='author-key'){
    const files=await choose(($) => $['native-package-signing-key-file'],['openFile']);return files?{token:remember('key',files[0]),name:path.basename(files[0])}:{cancelled:true};
   }
-  if(command==='engine-build'){
-   const files=await choose(($) => $['native-update-source-build-folder'],['openDirectory']);return files?{token:remember('engine-build',files[0]),name:path.basename(files[0])}:{cancelled:true};
-  }
-  if(command==='engine-check'||command==='engine-pack')return service.operation(async()=>{
-   const Engine=require('./package-engine-author.cjs'),sourceRoot=selection(input.sourceToken,'engine-build'),targetRoot=selection(input.targetToken,'engine-build');
-   if(command==='engine-check'){const source=await Engine.sourceReceipt(sourceRoot),target=await Engine.sourceReceipt(targetRoot);return {sourceBuildId:source.buildId,targetBuildId:target.buildId,version:target.version};}
-   const output=await dialog.showSaveDialog(parent(),{title:translate(($) => $['native-update-output-directory']),defaultPath:'offline-update-package'});guard();if(output.canceled)return {cancelled:true};
-   const result=await Engine.create({sourceRoot,targetRoot,outputRoot:output.filePath,privateKey:selection(input.keyToken,'key'),keyId:input.keyId,entrypoint:input.entrypoint});return {...result,token:remember('archive',path.join(output.filePath,'offline-update.zip'))};
-  });
+
   if(command==='author-check'||command==='author-pack')return service.operation(async()=>{
    const value={...selection(input.token,'author'),manifest:input.manifest};const planned=await Project.check(value);
    if(command==='author-check')return planned;

@@ -12,7 +12,7 @@ test('platform preload omits optional IPC inputs across the JSON bridge', async 
   const apis = {};
   const ipcRenderer = { invoke: async (...args) => calls.push(JSON.parse(JSON.stringify(args))) };
   const contextBridge = { exposeInMainWorld: (name, value) => { apis[name] = value; } };
-  const source = fs.readFileSync(path.join(__dirname, '../dist/electron/platform-preload.cjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../dist/host/platform-preload.cjs'), 'utf8');
   vm.runInNewContext(source, { require: () => ({ contextBridge, ipcRenderer }), process: { argv: [] } });
 
   await apis.platform.settings('platform');
@@ -28,7 +28,7 @@ test('platform preload opens memory sampling behind the development argument', a
   let platform;
   const ipcRenderer = { invoke: async (...args) => args };
   const contextBridge = { exposeInMainWorld: (name, value) => { if (name === 'platform') platform = value; } };
-  const source = fs.readFileSync(path.join(__dirname, '../dist/electron/platform-preload.cjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../dist/host/platform-preload.cjs'), 'utf8');
   vm.runInNewContext(source, {
     require: () => ({ contextBridge, ipcRenderer }), process: { argv: ['--desket-devtools'] },
   });
@@ -44,7 +44,7 @@ test('pet preload keeps the latest appearance update when an older request retur
     on: (event, callback) => { if (event === 'state:update') listeners.push(callback); },
     send() {},
   };
-  const source = fs.readFileSync(path.join(__dirname, '../dist/electron/pet-preload.cjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../dist/host/pet-preload.cjs'), 'utf8');
   vm.runInNewContext(source, {
     require: () => ({ contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } }, ipcRenderer }),
   });

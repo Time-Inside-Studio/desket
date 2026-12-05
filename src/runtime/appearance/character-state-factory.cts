@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const crypto=require('node:crypto');
-const {createDecoder,locations,signature}=require('../electron/appearance/state-input.cjs');
+const {createDecoder,locations,signature}=require('../host/appearance/state-input.cjs');
 const clone=v=>structuredClone(v);
 
 // All services are borrowed. The caller owns their lifetimes; this factory

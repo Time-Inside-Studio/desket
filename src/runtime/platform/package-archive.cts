@@ -24,14 +24,6 @@ function stream(zip, entry) { return new Promise((resolve, reject) => zip.openRe
 function close(zip) { if (zip) { zip.removeAllListeners(); zip.on('error', () => {}); zip.close(); } }
 function decode(raw, options) {
   const m = C.parse(raw['manifest.json']);
-  if (m.packageFormatVersion === 1 && m.packageType === 'engine-update') {
-    C.need(options.source, 'pkg-update-source-required');
-    const U = require('./update-contract.cjs'), trust = options.updateTrust || require('./update-trust.cjs');
-    const v = U.validate(raw, options.source, trust);
-    return {manifest: {...m, name: '桌宠平台更新', host: '*', publisherId: 'pet-platform.engine', dependencies: [], contentKind: 'engine'},
-      index: v.index, files: v.index.length, bytes: v.bytes, engine: v.engine, legacy: 'engine-v1',
-      trust: {status: 'trusted', keyId: v.signatureKeyId, publisherId: 'pet-platform.engine'}, contentHash: C.digest(U.signedBytes(raw))};
-  }
   if (m.packageFormatVersion === 2 && m.packageType === 'function-plugin') {
     const E = require('./external-plugin-contract.cjs'), v = E.verifyMetadata(raw, options);
     const range = r => '>=' + r.minVersion + ' <' + r.maxExclusiveVersion;
@@ -66,7 +58,7 @@ async function verify(file, options = {}) {
       }
     });
     C.need(raw['manifest.json'] && raw['files.json'], 'pkg-metadata-missing'); const result = decode(raw, options);
-    const limit = C.LIMITS[result.manifest.packageType] || require('./update-contract.cjs').LIMITS;
+    const limit = C.LIMITS[result.manifest.packageType];
     C.need(stat.size <= limit.archive && result.bytes === declaredBytes && entries.filter(e => !e.dir).length === result.index.length, 'pkg-payload-size');
     const indexed = new Map(result.index.map(row => [row.path, row])), directories = new Set();
     for (const row of result.index) { const parts = row.path.split('/'); while (parts.length > 1) { parts.pop(); directories.add(parts.join('/') + '/'); } }

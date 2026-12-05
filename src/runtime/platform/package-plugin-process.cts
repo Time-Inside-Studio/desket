@@ -9,10 +9,10 @@ class PluginProcess{
   this.pending=new Map();this.seq=0;this.rpc=rpc;this.timeout=timeout;this.closed=false;this.requests=[];this.inflight=0;
   const childOptions={windowsHide:true,serialization:'json',stdio:['ignore','ignore','ignore','ipc'],
     env:{SystemRoot:process.env.SystemRoot||'',TEMP:process.env.TEMP||'',TMP:process.env.TMP||''}};
-  this.child=globalThis[Symbol.for('desket.electron')]
-    ?spawn(process.execPath,['--desket-plugin-worker'],{...childOptions,cwd:require('electron').app.getAppPath()})
+  this.child=globalThis[Symbol.for('desket.host')]
+    ?spawn(process.execPath,['--desket-plugin-worker'],{...childOptions,cwd:require('desket-host').app.getAppPath()})
     :fork(path.join(__dirname,'package-plugin-worker.cjs'),[],{...childOptions,execPath:process.execPath,
-      env:{...childOptions.env,ELECTRON_RUN_AS_NODE:'1'}});
+      env:childOptions.env});
   this.exited=new Promise(resolve=>{this.child.once('exit',(code,signal)=>{this.closed=true;for(const item of this.pending.values()){clearTimeout(item.timer);item.controller?.abort();item.reject(C.fault('pkg-plugin-exited'));}this.pending.clear();resolve({code,signal});});});
   this.child.on('error',()=>{this.close().catch(()=>{});});
   this.child.on('message',message=>this.receive(message));

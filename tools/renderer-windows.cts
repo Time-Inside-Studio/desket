@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path').posix;
 const { createHash } = require('node:crypto');
-const entries = require('../src/electron/renderer-pages.json');
+const entries = require('../src/desktop/renderer-pages.json');
 const pages = require('./renderer-window-pages.cts');
 
 const outputRoot = 'dist/renderer/windows';
@@ -12,10 +12,7 @@ const outputRoot = 'dist/renderer/windows';
 function registeredFiles(group, target = 'development') {
   const files = entries[group];
   if (!files) throw Error('Unknown renderer group: ' + group);
-  const omitted = target === 'mygo'
-    ? new Set(['empty-library.html', 'pet.html'])
-    : target === 'electron-release' ? new Set(['empty-library.html']) : new Set();
-  return files.filter(file => !omitted.has(file));
+  return files;
 }
 
 function outputReference(source, output, reference, files) {

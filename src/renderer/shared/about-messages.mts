@@ -20,7 +20,7 @@ const messages: Record<string, PanelSelector> = {
   'gifuct-js 使用的 GIF 二进制结构解析组件': ($) => $['panel-gif-binary-structure-parser-used-by-gifuct-js'],
   未知: ($) => $['panel-unknown'],
   桌面应用运行环境与窗口管理: ($) => $['panel-desktop-application-runtime-and-window-management'],
-  '页面渲染引擎（随 Electron 提供）': ($) => $['panel-page-rendering-engine-provided-with-electron'],
+  '页面渲染引擎（随 桌面宿主 提供）': ($) => $['panel-page-rendering-engine-provided-with-desktop host'],
   'BSD 等多种许可': ($) => $['panel-bsd-and-other-licenses'],
   'Chromium 及其所含第三方组件保留各自版权与许可。完整声明随运行环境提供，见程序目录中的 LICENSES.chromium.html。': (
     $,
@@ -28,13 +28,13 @@ const messages: Record<string, PanelSelector> = {
     $[
       'panel-chromium-and-its-third-party-components-retain-their-respective-copyrights-and-licenses-full-notices-are-provided-with-the-runtime-in-licenses-chromium-html-in-the-application-directory'
     ],
-  '本地文件、网络与后台任务（随 Electron 提供）': ($) =>
-    $['panel-local-files-networking-and-background-tasks-provided-with-electron'],
+  '本地文件、网络与后台任务（随 桌面宿主 提供）': ($) =>
+    $['panel-local-files-networking-and-background-tasks-provided-with-desktop host'],
   'MIT 及所含组件各自许可': ($) => $['panel-mit-and-licenses-of-included-components'],
-  'Node.js 及其所含第三方组件保留各自版权与许可。完整许可说明见 Node.js 项目 LICENSE 及随 Electron 提供的第三方声明。':
+  'Node.js 及其所含第三方组件保留各自版权与许可。完整许可说明见 Node.js 项目 LICENSE 及随 桌面宿主 提供的第三方声明。':
     ($) =>
       $[
-        'panel-node-js-and-its-third-party-components-retain-their-respective-copyrights-and-licenses-see-the-node-js-project-license-and-the-third-party-notices-provided-with-electron-for-full-terms'
+        'panel-node-js-and-its-third-party-components-retain-their-respective-copyrights-and-licenses-see-the-node-js-project-license-and-the-third-party-notices-provided-with-desktop host-for-full-terms'
       ],
   见许可原文: ($) => $['panel-see-license-text'],
   '可选 QQ 陪伴桥接，安装配置后启用': ($) =>

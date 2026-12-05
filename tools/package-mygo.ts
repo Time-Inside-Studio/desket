@@ -59,11 +59,11 @@ try {
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
   writeFileSync(releaseFile, JSON.stringify({ ...release, version }, null, 2) + '\n', 'utf8');
-  for (const name of ['dist/runtime', 'dist/electron', 'dist/renderer']) {
+  for (const name of ['dist/runtime', 'dist/host', 'dist/renderer']) {
     copyPublic(privacy, binaries, stage, name);
   }
-  const rendererPages = 'src/electron/renderer-pages.json';
-  mkdirSync(join(stage, 'src/electron'), { recursive: true });
+  const rendererPages = 'src/desktop/renderer-pages.json';
+  mkdirSync(join(stage, 'src/desktop'), { recursive: true });
   cpSync(join(root, rendererPages), join(stage, rendererPages));
   mkdirSync(dependencies);
   cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
@@ -72,9 +72,9 @@ try {
   cpSync(join(dependencies, 'node_modules'), join(stage, 'node_modules'), { recursive: true });
   // Scan production dependencies with the same file policy as the source distribution.
   privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
-  const shim = join(stage, 'dist/node_modules/electron');
+  const shim = join(stage, 'dist/node_modules/desket-host');
   mkdirSync(shim, { recursive: true });
-  cpSync(join(binaries, 'dist/node_modules/electron'), shim, { recursive: true });
+  cpSync(join(binaries, 'dist/node_modules/desket-host'), shim, { recursive: true });
   for (const name of ['desket-go', 'desket-runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
   }

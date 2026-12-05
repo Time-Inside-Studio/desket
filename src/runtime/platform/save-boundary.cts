@@ -1,2 +1,2 @@
 // Compatibility entry for existing lifecycle callers.
-module.exports = require('../../electron/save-boundary.cjs');
+module.exports = require('../../host/save-boundary.cjs');

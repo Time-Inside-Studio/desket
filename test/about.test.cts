@@ -3,11 +3,10 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const About=require('../dist/runtime/about.cjs'),pkg=require('../package.json'),release=require('../assets/release.json');
 test('about information uses shipped versions and includes every direct runtime dependency with its license',()=>{
-  const info=About.info({version:'test-version',versions:{electron:'42.0.0',chrome:'148.0.0',node:'24.0.0'},platform:'win32',arch:'x64'});
+  const info=About.info({version:'test-version',versions:{bun:'1.4.4',node:'24.0.0'},platform:'win32',arch:'x64'});
   assert.equal(info.version,'test-version');assert.equal(info.build,release.build);assert.equal(info.date,release.date);
   assert.equal(info.platform,'Windows');assert.equal(info.arch,'x64');assert.equal(info.maker,'项目作者（b站同名）');
-  assert.equal(info.components.find(c=>c.id==='electron').version,'42.0.0');
-  assert.equal(info.components.find(c=>c.id==='chromium').version,'148.0.0');
+  assert.equal(info.components.find(c=>c.id==='mygo').version,'0.9.2');
   assert.equal(info.components.find(c=>c.id==='node').version,'24.0.0');
   assert.equal(new Set(info.components.map(c=>c.id)).size,info.components.length);
   assert.deepEqual(About.DEPENDENCIES.map(([id])=>id).filter(id=>id!=='js-binary-schema-parser').sort(),Object.keys(pkg.dependencies).sort());

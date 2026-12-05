@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('./renderer-page.cjs');
-const {BrowserWindow,ipcMain,dialog,Tray,Menu,nativeImage,shell}=require('electron'),path=require('node:path'),fs=require('node:fs');
+const {BrowserWindow,ipcMain,dialog,Tray,Menu,nativeImage,shell}=require('desket-host'),path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const Product=require('./product.cjs');
 const {createMultiRoleController}=require('./platform/multi-role-controller.cjs');
@@ -45,7 +45,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};
     if(channel==='platform:chat'&&command==='visibility'&&input?.visible===false){multiChat?.stopText();return {ok:true};}
     let ticket;
-    try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:update'&&command==='confirm'||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}
+    try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}
     catch(error){return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-platform-operation-failed']),...(error.code?{code:error.code,details:error.details}:{})};}
     finally{ticket?.close();}
   });
@@ -156,7 +156,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='capacity'){if(input.revision!==settings.core().revision)throw Error('设置已改变，请重新载入');if(!Number.isInteger(input.maxInstances)||input.maxInstances<controller.view().instances.filter(r=>r.leaseHeld).length)throw Error('请先停止多余角色再降低容量');const saved=settings.saveMultiRole({...settings.multiRole(),maxInstances:input.maxInstances});controller.changed();return saved;}
       if(command==='resync'){const row=controller.view().instances.find(r=>r.instanceId===input.instanceId),live=row&&settings.liveRoles.get(row.instanceId);if(!live)throw Error('运行角色不存在');await live.run(()=>live.apply(settings.resolve(live.characterId,live.version),live.config?.()));requestBudget?.resume(live.instanceId);controller.markSync(live.instanceId,'');return {ok:true};}
       if(command==='stop'){if(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return {cancelled:true};return await controller.stop(input);}
-      if(command==='restart'){ticket.close();const prepared=await shutdown.prepare('quit');if(!prepared.ready)return prepared;if(smoke)return {ok:true,restarting:true};await require('./platform/update-client.cjs').relaunch(app);return {ok:true,restarting:true};}
+      if(command==='restart'){ticket.close();const prepared=await shutdown.prepare('quit');if(!prepared.ready)return prepared;if(smoke)return {ok:true,restarting:true};app.relaunch();app.quit();return {ok:true,restarting:true};}
       return {error:'未知的平台操作。'};
     }catch(error){return {error:error.message};}
   });
@@ -166,7 +166,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       await plugins?.ready;ticket.check();return packageCommands(command,input,ticket);
     });
     const runPackages=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>window,copyText:text=>require('electron').clipboard.writeText(text),translate:nativeUi
+      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi
     });
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
@@ -232,7 +232,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const selected=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-asset-folder-images-music']),properties:['openDirectory']});ticket.check();if(selected.canceled)return {cancelled:true};return content.preview(selected.filePaths[0],input);
       }
       if(command==='asset-install')return content.install(input.token);
-      if(command==='platform')return {...settings.platform(),displays:require('electron').screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`}))};
+      if(command==='platform')return {...settings.platform(),displays:require('desket-host').screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`}))};
       if(command==='shared-scope'){settings.memoryEngine().authorize(input.key,input.scope,input.seq);return settings.platform();}
       if(command==='shared-export'){
         const chosen=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-shared-memories-deletion-ledger']),defaultPath:'shared.pet-memory-backup'});ticket.check();if(chosen.canceled)return {cancelled:true};
@@ -332,24 +332,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     };
     try{return requestBudget?await requestBudget.scope('platform',ticket.signal,execute,2):await execute();}catch(error){return {error:error.message||'设置操作未完成，资料已保留'};}finally{settings.busy=false;}
   });
-  bind('platform:update',async(event,command,input={},ticket)=>{
-    const client=require('./platform/update-client.cjs').get();
-    if(!client)return {available:false,message:'请从新布局的稳定入口启动后使用离线更新。现有程序及资料仍可正常使用。'};
-    if(command==='status')return client.request('status');
-    if(command==='cancel')return client.request('cancel',{transactionId:input.transactionId});
-    if(command==='previous'){const result=await client.request('previous');ticket.check();return result;}
-    if(command==='choose'){
-      const selected=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-offline-application-update']),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-offline-update']),extensions:['zip']}]});ticket.check();if(selected.canceled)return {cancelled:true};
-      const result=await client.request('stage',{archive:selected.filePaths[0]});ticket.check();return result;
-    }
-    if(command==='confirm'){
-      const status=await client.request('status');ticket.check();if(!status.target||status.target.transactionId!==input.transactionId)throw Error('更新预检已改变，请重新检查。');
-      if(settings.session.size){const result=await dialog.showMessageBox(window,{type:'question',message:nativeUi(($) => $['native-update-session-credentials-title']),detail:nativeUi(($) => $['native-update-session-credentials-detail']),buttons:[nativeUi(($) => $['native-continue-update']),native(($) => $['native-confirm-cancel'])],defaultId:1,cancelId:1});ticket.check();if(result.response!==0)return {cancelled:true};}
-      ticket.close();const prepared=await shutdown.prepare('update');if(!prepared.ready)return prepared;
-      const result=await client.request('activate',{transactionId:status.target.transactionId});if(result.accepted)setTimeout(()=>app.quit(),100);return result;
-    }
-    throw Error('未知的更新操作。');
-  });
+
   let loaded=false;
   app.on('second-instance',()=>{if(loaded)show();});
   const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,
@@ -383,7 +366,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }
     window=new BrowserWindow({title:Product.DISPLAY_NAME,width:1160,height:820,minWidth:760,minHeight:580,show:false,backgroundColor:windowColors.light.color,autoHideMenuBar:true,
       ...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors.light,height:46}}:{}),
-      webPreferences:{preload:path.join(ROOT,'dist/electron/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke,        ...(devTools?{additionalArguments:['--desket-devtools']}:{}),}});
+      webPreferences:{preload:path.join(ROOT,'dist/host/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke,        ...(devTools?{additionalArguments:['--desket-devtools']}:{}),}});
     if (process.platform === 'win32') window.setWindowButtonsTheme?.('light');    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     const platformPage=rendererPage('platform.html');
     const developmentPageUrl=!app.isPackaged&&process.argv.includes('--frontend-dev')?pathToFileURL(platformPage).href:null;
@@ -406,7 +389,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     startupStage='loaded';
     loaded=true;
     if(smoke)window.showInactive();else show();
-    await require('./platform/startup-ready.cjs').ready(require('./platform/update-client.cjs').get(),window);
+
     if(smoke&&process.argv.includes('--platform-smoke-test')){
       require(path.join(ROOT,'tools/platform-shell-smoke.cts'))({app,characterLibrary,controller,QA,window,errors});
     }
@@ -457,8 +440,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       app.exit(report.ok?0:1);
     }
   }).catch(async error=>{
-    const client=require('./platform/update-client.cjs').get();
-    if(client)await client.request('startup-failed',{reasonCode:/^update-[a-z-]+$/.test(error.code||'')?error.code:'update-start-window-failed'}).catch(()=>{});
+
+
     // An automated diagnostic failure must never block on a native modal or
     // report a successful startup before all of its checks have completed.
     if(smoke){

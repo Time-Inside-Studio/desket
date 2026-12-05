@@ -1,2 +1,2 @@
 // Compatibility entry for existing lifecycle callers.
-module.exports = require('../../electron/stop-stages.cjs');
+module.exports = require('../../host/stop-stages.cjs');

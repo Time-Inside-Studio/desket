@@ -1,6 +1,10 @@
-import type { BrowserWindow } from 'electron';
+type StartupWindow = {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  isMinimized(): boolean;
+  webContents: {isDestroyed(): boolean; executeJavaScript(expression: string): Promise<unknown>};
+};
 
-type StartupWindow = Pick<BrowserWindow, 'isDestroyed' | 'isVisible' | 'isMinimized' | 'webContents'>;
 type WaitOptions = {
   visible?: boolean;
   timeoutMs?: number;

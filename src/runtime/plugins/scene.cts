@@ -3,7 +3,7 @@ module.exports=function scenePlugin({root,sourceDir}){
     dependencies:{'base.library':{minVersion:'1.0.0',maxExclusiveVersion:'2.0.0'},'base.presentation':{minVersion:'1.0.0',maxExclusiveVersion:'2.0.0'}},
     description:'提供情景窗口、场景表现与音乐播放。停用时关闭场景并恢复桌面角色，保留背景和音乐选择。',
     create({registerScene,dependency}){let feature,release;return {
-      start(){dependency('library.service','library');dependency('character.presentation','presentation');const {BrowserWindow,screen}=require('electron');feature=require('./scene-runtime.cjs').createSceneRuntime({BrowserWindow,screen,root,sourceDir});release=registerScene(feature);},
+      start(){dependency('library.service','library');dependency('character.presentation','presentation');const {BrowserWindow,screen}=require('desket-host');feature=require('./scene-runtime.cjs').createSceneRuntime({BrowserWindow,screen,root,sourceDir});release=registerScene(feature);},
       async stop(){await feature?.close();release?.();release=null;},dispose(){feature=null;}
     };}
   };

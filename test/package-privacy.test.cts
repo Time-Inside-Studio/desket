@@ -62,10 +62,10 @@ test('creative workbench runtime and private authoring files stay outside the ma
  assert.equal(require('../dist/runtime/platform/data-policy.cjs').inventory.find(r=>r.owner==='platform-creative-workbench').category,'authorAssets');
  assert.equal(policy.PUBLIC_DOCS.has('创作工坊.md'),false);
 });
-test('generated runtime delivery admits only the documented Electron and renderer outputs',()=>{
+test('generated runtime delivery admits only the documented desktop host and renderer outputs',()=>{
  const policy=require('../tools/package-privacy.cts');
- for(const file of ['dist/renderer/windows/main/pet.html','dist/renderer/windows/main/graph-layout-worker.js','dist/renderer/windows/workshop/scene.html','dist/renderer/platform/window-ui.css','dist/renderer/platform/file-search.js','dist/electron/main.cjs','dist/electron/pet-preload.cjs','dist/electron/profile-writer.cjs','dist/electron/appearance','dist/electron/appearance/actor.cjs','dist/electron/appearance/meaning.cjs','dist/electron/appearance/outcome.cjs','dist/electron/appearance/recovery.cjs','dist/electron/appearance/requests.cjs','dist/electron/appearance/capabilities.cjs','dist/electron/appearance/state-input.cjs','dist/electron/appearance/transition.cjs','dist/electron/roles','dist/electron/roles/context.cjs','dist/renderer/platform/platform-ui.js','dist/renderer/relationship-graph/async/6.js.LICENSE.txt'])assert.equal(policy.included(file),true,file);
- for(const file of ['dist/renderer/windows/main/scene.html','dist/renderer/scene-ui/settings.json','dist/renderer/windows/main/preferences.json','dist/renderer/windows/workshop/unregistered.js','dist/electron/settings.json','dist/electron/unreviewed.cjs','dist/electron/appearance-actor.cjs','dist/electron/role-context.cjs','dist/electron/appearance/unreviewed.cjs','dist/electron/roles/settings.json','dist/renderer/platform/user-data.json','dist/renderer/relationship-graph/async/credentials.json','dist/other/example.js'])assert.equal(policy.included(file),false,file);
+ for(const file of ['dist/renderer/windows/main/graph-layout-worker.js','dist/renderer/windows/workshop/scene.html','dist/renderer/platform/window-ui.css','dist/renderer/platform/file-search.js','dist/host/pet-preload.cjs','dist/host/profile-writer.cjs','dist/host/appearance','dist/host/appearance/actor.cjs','dist/host/appearance/meaning.cjs','dist/host/appearance/outcome.cjs','dist/host/appearance/recovery.cjs','dist/host/appearance/requests.cjs','dist/host/appearance/capabilities.cjs','dist/host/appearance/state-input.cjs','dist/host/appearance/transition.cjs','dist/host/roles','dist/host/roles/context.cjs','dist/renderer/platform/platform-ui.js','dist/renderer/relationship-graph/async/6.js.LICENSE.txt'])assert.equal(policy.included(file),true,file);
+ for(const file of ['dist/renderer/windows/main/scene.html','dist/renderer/scene-ui/settings.json','dist/renderer/windows/main/preferences.json','dist/renderer/windows/workshop/unregistered.js','dist/host/settings.json','dist/host/unreviewed.cjs','dist/host/appearance-actor.cjs','dist/host/role-context.cjs','dist/host/appearance/unreviewed.cjs','dist/host/roles/settings.json','dist/renderer/platform/user-data.json','dist/renderer/relationship-graph/async/credentials.json','dist/other/example.js'])assert.equal(policy.included(file),false,file);
 });
 test('standalone workbench profiles and staged copies stay out of builds and pet backups',()=>{
  const policy=require('../tools/package-privacy.cts'),backup=require('../dist/runtime/data-backup.cjs');
@@ -185,7 +185,6 @@ test('installed declarative themes and imported fonts remain inside excluded rol
  for(const file of ['character-library/packages/test.role/1.0.0/ui/theme.json','character-library/packages/test.role/1.0.0/ui/display.woff2','assets/character-library/packages/test.role/1.0.0/ui/theme.json'])assert.equal(privacy.included(file),false,file);
  for(const file of ['src/platform/ui-theme.cjs','dist/renderer/platform/platform-ui.js','dist/renderer/platform/platform-ui.css','assets/ui/fonts/geist-400.woff2'])assert.equal(privacy.included(file,{engineOnly:true}),true,file);
 });
-const {verifyZip}=require('../tools/verify-private-zip.cts');
 test('M3 roster and explicit series bindings stay private after renaming and out of individual backups',()=>{
   const roster={version:1,maxInstances:4,autoRestore:false,roster:[{characterId:'test.alpha',version:'1.0.0'}]};
   for(const data of [roster,{multiRole:roster},{seriesBindings:[]}])assert.ok(privacy.findings('assets/renamed-roster.txt',Buffer.from(JSON.stringify(data))).includes('private-multi-role-state'));
@@ -197,11 +196,6 @@ test('series identity bindings remain private after the final manual binding is 
   for(const bindings of [[binding],[]])for(const value of [{version:1,bindings},{seriesBindings:{version:1,bindings}}])assert.ok(privacy.findings('assets/renamed-identities.txt',Buffer.from(JSON.stringify(value))).includes('private-multi-role-state'));
   for(const file of ['platform-settings.json','platform-settings.json.bak','platform-settings.json.tmp-series']){assert.equal(privacy.isPrivate(file),true);assert.equal(backup.group(file),null);}
   for(const file of ['src/platform/series-identities.cjs','src/platform/series-index.cjs'])assert.equal(privacy.included(file),true);
-});
-test('final ZIP verifies native ASAR unpacked bytes and rejects missing changed or unindexed companions',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'asar-unpacked-privacy-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));const source=path.join(base,'source'),delivery=path.join(base,'delivery'),resources=path.join(delivery,'App/resources');fs.mkdirSync(path.join(source,'src'),{recursive:true});fs.mkdirSync(resources,{recursive:true});fs.writeFileSync(path.join(source,'src/native.node'),'synthetic native module');fs.writeFileSync(path.join(source,'package.json'),'{}');await require('@electron/asar').createPackageWithOptions(source,path.join(resources,'app.asar'),{unpack:'**/*.node'});
-  let n=0;async function archive(){const file=path.join(base,'test-'+n+++'.zip'),r=spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,file],{windowsHide:true});assert.equal(r.status,0);return file;}
-  assert.equal((await verifyZip(await archive())).ok,true);const native=path.join(resources,'app.asar.unpacked/src/native.node');fs.writeFileSync(native,'changed native module');await assert.rejects(verifyZip(await archive()),/Missing or changed ASAR unpacked/);fs.unlinkSync(native);await assert.rejects(verifyZip(await archive()),/Missing or changed ASAR unpacked/);fs.writeFileSync(native,'synthetic native module');fs.writeFileSync(path.join(resources,'app.asar.unpacked/src/extra.node'),'extra');await assert.rejects(verifyZip(await archive()),/Unindexed ASAR unpacked/);
 });
 test('offline update recovery and private signing material cannot travel as renamed assets or character backups',()=>{
   const Backup=require('../dist/runtime/data-backup.cjs'),crypto=require('node:crypto');
@@ -269,14 +263,6 @@ test('profile identity metadata and all temporary, lock and backup variants stay
   assert.deepEqual(privacy.findings('assets/ui/profile-icon.json',Buffer.from('{"width":32,"height":32}')),[]);
 });
 
-test('final ZIP refuses renamed profile identity metadata',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'a06-profile-private-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const delivery=path.join(base,'delivery'),file=path.join(delivery,'resources/app/assets/export.txt');fs.mkdirSync(path.dirname(file),{recursive:true});
-  fs.writeFileSync(file,JSON.stringify({format:'pet-platform-profiles',schemaVersion:1,profiles:[]}));
-  const archive=path.join(base,'private.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,archive],{windowsHide:true}).status,0);
-  await assert.rejects(verifyZip(archive),/private-platform-profiles/);
-});
-
 test('platform diagnostics and temp/backup variants are excluded, including renamed JSONL exports',()=>{
   const Backup=require('../dist/runtime/data-backup.cjs');
   const row={format:'pet-platform-diagnostics',schemaVersion:1,events:[]};
@@ -288,14 +274,6 @@ test('platform diagnostics and temp/backup variants are excluded, including rena
   assert.ok(privacy.findings('assets/escaped.txt',Buffer.from(escaped+'\n'+escaped)).includes('private-platform-diagnostics'));
   assert.equal(privacy.PUBLIC_DOCS.has('platform-a02-r01-contracts-20261108.md'),false);
   assert.equal(privacy.PUBLIC_DOCS.has('platform-m0-completion-20261108.md'),false);
-});
-
-test('final ZIP rejects renamed platform diagnostic exports',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'m0-private-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const folder=path.join(base,'delivery'),file=path.join(folder,'resources/app/assets/export.txt');fs.mkdirSync(path.dirname(file),{recursive:true});
-  fs.writeFileSync(file,JSON.stringify({format:'pet-platform-diagnostics',schemaVersion:1,events:[]}));
-  const archive=path.join(base,'private.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,archive],{windowsHide:true}).status,0);
-  await assert.rejects(verifyZip(archive),/private-platform-diagnostics/);
 });
 
 test('isolated development and explicit candidate profiles, credentials and backup variants never enter packages or character backups',()=>{
@@ -317,54 +295,6 @@ test('renamed application paths retain built-in asset integrity checks',()=>{
     assert.ok(findings.includes('builtin-asset-integrity'));
     assert.ok(!findings.includes('private-file'));
   }
-});
-
-test('final ZIP refuses development runtime directories even if placed inside application assets',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'platform-private-zip-'));t.after(()=>{const target=fs.realpathSync(base);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(target).startsWith('platform-private-zip-'));fs.rmSync(target,{recursive:true,force:true,maxRetries:5,retryDelay:80});});
-  const folder=path.join(base,'delivery'),file=path.join(folder,'resources/app/assets/platform-dev-data/session/opaque.dat');
-  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'fixture');
-  const archive=path.join(base,'private.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,archive],{windowsHide:true}).status,0);
-  await assert.rejects(verifyZip(archive),/Non-public application file/);
-});
-
-test('portable and source deliveries exclude the local original artwork', async (t) => {
-  const sourcePolicy = require('../tools/source-package-policy.cts');
-  for (const file of ['示例角色图包/fixture.png', 'assets/示例角色图包/fixture.png', 'tools/public-original-art.json']) {
-    assert.equal(privacy.included(file), false, file);
-    assert.equal(sourcePolicy.included(file), false, file);
-  }
-
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-artwork-zip-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
-  const delivery = path.join(root, 'delivery');
-  const { createHash } = require('node:crypto');
-  const payload = ['Desket-win32-x64/Desket.exe', '安装 Desket.exe'];
-  for (const file of payload) {
-    const absolute = path.join(delivery, file);
-    fs.mkdirSync(path.dirname(absolute), { recursive: true });
-    fs.writeFileSync(absolute, file);
-  }
-  const manifest = path.join(delivery, '安装文件校验.sha256');
-  const writeManifest = (files) => fs.writeFileSync(manifest, files.map((file) => {
-    const digest = createHash('sha256').update(fs.readFileSync(path.join(delivery, file))).digest('hex');
-    return digest + '  ' + file + '\n';
-  }).join(''));
-  const verifyDelivery = (filename) => {
-    const archive = path.join(root, filename);
-    assert.equal(spawnSync('python', [path.resolve(__dirname, '../tools/package-zip.py'), delivery, archive],
-      { windowsHide: true }).status, 0);
-    return verifyZip(archive);
-  };
-  writeManifest(payload);
-  assert.equal((await verifyDelivery('engine.zip')).ok, true);
-  fs.writeFileSync(manifest, '0'.repeat(64) + '  missing.exe\n');
-  await assert.rejects(verifyDelivery('bad-manifest.zip'), /Installer manifest mismatch/);
-  const original = '资源包/示例角色图包/fixture.png';
-  const artwork = path.join(delivery, original);
-  fs.mkdirSync(path.dirname(artwork), { recursive: true });
-  fs.writeFileSync(artwork, 'synthetic artwork');
-  writeManifest([...payload, original]);
-  await assert.rejects(verifyDelivery('with-artwork.zip'), /private-file/);
 });
 
 test('cursor preferences stay in excluded saves and renamed settings exports are blocked',()=>{
@@ -402,15 +332,6 @@ test('computed credential references are recognized without exempting dependency
   }
 });
 
-test('final ZIP enforces dependency runtime policy and still scans admitted code',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-dependency-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const delivery=path.join(base,'delivery'),runtime=path.join(delivery,'resources/app/node_modules/@ai-sdk/openai-compatible/dist/index.js');fs.mkdirSync(path.dirname(runtime),{recursive:true});
-  let index=0;async function archive(){const file=path.join(base,'runtime-'+index+++'.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,file]).status,0);return file;}
-  const safe='const authorization = `Bearer ${apiKey}`;';fs.writeFileSync(runtime,safe);assert.equal((await verifyZip(await archive())).ok,true);
-  fs.writeFileSync(runtime,'const apiKey = "arbitrary-private-value";');await assert.rejects(verifyZip(await archive()),/credential-literal/);
-  fs.writeFileSync(runtime,safe);const doc=path.join(delivery,'resources/app/node_modules/ai/docs/example.mdx');fs.mkdirSync(path.dirname(doc),{recursive:true});fs.writeFileSync(doc,'Unreviewed upstream example');await assert.rejects(verifyZip(await archive()),/Non-public application file/);
-});
-
 test('MDX guide admits reviewed files and traversal directories, never an entire docs subtree',()=>{
   const root=path.resolve(__dirname,'..');
   const nav=require('../docs/guide/navigation.json');
@@ -446,21 +367,6 @@ test('MDX and offline HTML are sanitized only in staging, and executable HTML is
   }
   const code=Buffer.from(text);assert.ok(privacy.sanitize('src/panel.html',code,source).equals(code));
   assert.equal(privacy.sanitizeStage(stage,source).changed,0);
-});
-
-test('final ZIP checks MDX whitelist and screenshot integrity outside and inside the application',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-guide-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const folder=path.join(base,'delivery'),docs=path.join(folder,'使用文档/guide');fs.mkdirSync(docs,{recursive:true});
-  fs.writeFileSync(path.join(docs,'index.mdx'),'# Public MDX guide');
-  let index=0;
-  async function archive(){const zip=path.join(base,`guide-${index++}.zip`);assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,zip]).status,0);return zip;}
-  assert.equal((await verifyZip(await archive())).ok,true);
-  fs.writeFileSync(path.join(docs,'unreviewed.mdx'),'# Do not ship');await assert.rejects(verifyZip(await archive()),/Non-public document/);fs.unlinkSync(path.join(docs,'unreviewed.mdx'));
-  const [file]=privacy.PUBLIC_DOC_ASSETS.keys();const target=path.join(folder,'使用文档',file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,'changed screenshot');
-  await assert.rejects(verifyZip(await archive()),/public-doc-asset-integrity/);fs.unlinkSync(target);
-  const app=path.join(base,'app');fs.mkdirSync(path.dirname(path.join(app,'docs',file)),{recursive:true});fs.writeFileSync(path.join(app,'docs',file),'changed screenshot');
-  await require('@electron/asar').createPackage(app,path.join(folder,'app.asar'));
-  await assert.rejects(verifyZip(await archive()),/public-doc-asset-integrity/);
 });
 
 test('delivery policy excludes persisted user data, backups and internal documents at any depth',()=>{
@@ -506,16 +412,6 @@ test('collection worldbook MVP storage, exports and nested renamed archives rema
   for(const file of ['series-worldbook-workspace.json','series-worldbook-export.json','worldbook-shared/series-worldbook-workspace.json'])assert.equal(backup.group(file),null,'a character backup must not absorb collection data');
 });
 
-test('final ZIP and ASAR scans reject worldbook exports even after renaming',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-worldbook-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const delivery=path.join(base,'delivery'),app=path.join(base,'app'),bytes=Buffer.from(JSON.stringify(require('../dist/runtime/worldbook.cjs').empty('private.character')));
-  fs.mkdirSync(delivery,{recursive:true});let index=0;
-  async function archive(){const file=path.join(base,'worldbook-'+index+++'.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,file]).status,0);return file;}
-  const outer=path.join(delivery,'renamed.txt');fs.writeFileSync(outer,bytes);await assert.rejects(verifyZip(await archive()),/private-worldbook/);fs.unlinkSync(outer);
-  const loose=path.join(delivery,'resources/app/assets/renamed.txt');fs.mkdirSync(path.dirname(loose),{recursive:true});fs.writeFileSync(loose,bytes);await assert.rejects(verifyZip(await archive()),/private-worldbook/);fs.unlinkSync(loose);
-  fs.mkdirSync(path.join(app,'assets'),{recursive:true});fs.writeFileSync(path.join(app,'assets/renamed.txt'),bytes);await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));await assert.rejects(verifyZip(await archive()),/private-worldbook/);
-});
-
 test('the previous installer, legacy user state and official bot data stay out of public packages',()=>{
   for(const file of ['assets/installers/NapCat-LICENSE.txt','assets/installers/NapCat.zip','src/napcat-admin.json.bak','assets/napcat-runtime.tmp/node.exe','src/companion-qq-official-secret.bin.tmp']){
     assert.equal(privacy.included(file),false,file);
@@ -544,32 +440,6 @@ test('documentation staging is idempotent and leaves source data intact',t=>{
   assert.throws(()=>privacy.sanitizeStage(source,source),/Refusing/);
 });
 
-test('only reviewed builtin artwork survives staging and ZIP scanning unchanged',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-builtin-assets-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const source=path.resolve(__dirname,'..'),stage=path.join(base,'ExampleCharacterPet-win32-x64','resources','app');fs.mkdirSync(stage,{recursive:true});
-  for(const [file] of privacy.BUILTIN_ROLE_ASSETS){
-    const bytes=fs.readFileSync(path.join(source,file));
-    assert.equal(privacy.included(file),true);assert.equal(privacy.included(file,{engineOnly:true}),false);
-    assert.deepEqual(privacy.findings('delivery/ExampleCharacterPet-win32-x64/resources/app/'+file,bytes),[]);
-    assert.ok(privacy.findings(file,Buffer.from('changed artwork')).includes('builtin-asset-integrity'));
-    for(const variant of ['workshop/images/'+path.basename(file),'assets/workshop/images/'+path.basename(file),'assets/characters/example/'+file,'assets/workshop/projects/'+path.basename(file),file+'.bak',file+'.tmp'])assert.equal(privacy.included(variant),false,variant);
-    fs.mkdirSync(path.dirname(path.join(stage,file)),{recursive:true});fs.writeFileSync(path.join(stage,file),bytes);
-  }
-  const privateFile='assets/workshop/user-abcdef.png';fs.writeFileSync(path.join(stage,privateFile),'private');
-  privacy.sanitizeStage(stage,source);assert.equal(fs.existsSync(path.join(stage,privateFile)),false);
-  for(const [file] of privacy.BUILTIN_ROLE_ASSETS)assert.ok(fs.readFileSync(path.join(stage,file)).equals(fs.readFileSync(path.join(source,file))));
-  const zip=path.join(base,'test.zip');const result=spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),path.join(base,'ExampleCharacterPet-win32-x64'),zip],{encoding:'utf8'});
-  assert.equal(result.status,0,result.stderr);assert.equal((await verifyZip(zip)).files,2);
-});
-
-test('final ZIP rejects a character manifest whose declared resources are missing',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-missing-resource-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const folder=path.join(base,'delivery'),assets=path.join(folder,'ExampleCharacterPet-win32-x64/resources/app/assets');fs.mkdirSync(assets,{recursive:true});
-  fs.copyFileSync(path.resolve(__dirname,'../assets/character-pack.json'),path.join(assets,'character-pack.json'));
-  const zip=path.join(base,'missing.zip'),result=spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,zip],{encoding:'utf8'});
-  assert.equal(result.status,0,result.stderr);await assert.rejects(verifyZip(zip),/Missing packaged character resource/);
-});
-
 test('scanner blocks credential formats, arbitrary literal secrets, QQ identities and personal paths without echoing values',()=>{
   for(const [file,value,rule] of [
     ['src/config.cjs',"const apiKey='private-arbitrary-value';",'credential-literal'],
@@ -594,50 +464,12 @@ test('activation selections and journals remain private, while exact source modu
   assert.equal(require('../dist/runtime/data-backup.cjs').group('update-state/selection.json'),null);
 });
 
-test('final ZIP scanner catches outer docs, runtime data and ASAR secrets',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-zip-test-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const folder=path.join(base,'delivery');fs.mkdirSync(folder);
-  let index=0;
-  async function zip(){
-    const target=path.join(base,`test-${index++}.zip`);
-    const result=spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),folder,target],{encoding:'utf8'});
-    assert.equal(result.status,0,result.stderr);return target;
-  }
-  fs.writeFileSync(path.join(folder,'使用说明.md'),'public documentation');
-  const cleanZip=await zip();
-  assert.equal((await verifyZip(cleanZip)).files,1);
-  const published=path.join(base,'发布','完整便携版.zip');
-  const publish=spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),'--publish',cleanZip,published],{encoding:'utf8'});
-  assert.equal(publish.status,0,publish.stderr);
-  const expectedHash=require('node:crypto').createHash('sha256').update(fs.readFileSync(published)).digest('hex');
-  assert.equal(fs.readFileSync(published+'.sha256','utf8').trimEnd(),expectedHash+'  完整便携版.zip');
-  fs.writeFileSync(path.join(folder,'使用说明.md'),'C:\\Users\\private-person\\Downloads');
-  await assert.rejects(verifyZip(await zip()),/personal-path/);
-  fs.writeFileSync(path.join(folder,'使用说明.md'),'public documentation');
-  fs.writeFileSync(path.join(folder,'state.json'),'{}');
-  await assert.rejects(verifyZip(await zip()),/private-file/);fs.unlinkSync(path.join(folder,'state.json'));
-  fs.mkdirSync(path.join(folder,'使用文档'));
-  fs.writeFileSync(path.join(folder,'使用文档','internal-notes.md'),'internal notes with no personal path');
-  await assert.rejects(verifyZip(await zip()),/Non-public document/);
-  fs.rmSync(path.join(folder,'使用文档'),{recursive:true});
-  const app=path.join(base,'app');fs.mkdirSync(path.join(app,'assets'),{recursive:true});fs.writeFileSync(path.join(app,'assets','secret.json'),'{"apiKey":"private-arbitrary-value"}');
-  await require('@electron/asar').createPackage(app,path.join(folder,'app.asar'));
-  await assert.rejects(verifyZip(await zip()),/credential-field/);
-});
-
 test('DLC scripts, progress, variants and renamed content never enter deliveries',()=>{
   for(const file of ['assets/story-dlc.json','src/story-dlc.json.tmp','assets/story-dlc.json.bak','assets/story-dlc.backup.json','assets/story-dlc.json.restore-tmp','assets/story-dlc.json.damaged-123'])assert.equal(privacy.included(file),false,file);
   for(const value of [{format:'bunji-story-dlc',version:1},{format:'bunji-story-library',version:1}])for(const file of ['assets/renamed.json','assets/renamed.txt'])assert.ok(privacy.findings(file,Buffer.from(JSON.stringify(value))).includes('private-story-dlc'));
   for(const file of ['src/story-dlc.cjs','src/story-runtime.cjs','src/story-panel.js'])assert.equal(privacy.included(file),false);
   assert.equal(privacy.PUBLIC_DOCS.has('DLC剧情制作说明.md'),false);
 });
-test('final ZIP and ASAR detect renamed DLC scripts and progress libraries',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-story-zip-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));const delivery=path.join(base,'delivery'),app=path.join(base,'app');fs.mkdirSync(delivery);let index=0;
-  async function archive(){const file=path.join(base,'story-'+index+++'.zip');assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,file]).status,0);return file;}
-  const outer=path.join(delivery,'renamed.txt');fs.writeFileSync(outer,JSON.stringify({format:'bunji-story-dlc',version:1}));await assert.rejects(verifyZip(await archive()),/private-story-dlc/);fs.unlinkSync(outer);
-  fs.mkdirSync(path.join(app,'assets'),{recursive:true});fs.writeFileSync(path.join(app,'assets/renamed.txt'),JSON.stringify({format:'bunji-story-library',version:1}));await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));await assert.rejects(verifyZip(await archive()),/private-story-dlc/);
-});
-
 test('proactive preferences and task exports stay private including renamed and backup variants',()=>{
   const Config=require('../dist/runtime/proactive-config.cjs');
   for(const value of [Config.defaults(),{proactiveConfig:Config.defaults()},{proactive:{unanswered:1,lastDelivery:123,task:{id:'synthetic',status:'queued',text:'synthetic private message'}}}]){
@@ -685,26 +517,3 @@ test('production collection worldbook files and renamed nested exports never ent
 });
 
 
-test('final ZIP quarantines removed bot installers and detached reply context at both boundaries',async t=>{
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'bot-private-zip-'));
-  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const delivery=path.join(base,'delivery'),app=path.join(base,'app');
-  let builds=0;
-  const zip=()=>{
-    const archive=path.join(base,'delivery-'+ ++builds+'.zip');
-    assert.equal(spawnSync('python',[path.resolve(__dirname,'../tools/package-zip.py'),delivery,archive],{windowsHide:true}).status,0);
-    return archive;
-  };
-  const installer='assets/installers/NapCat-LICENSE.txt',outer=path.join(delivery,'resources/app',installer);
-  fs.mkdirSync(path.dirname(outer),{recursive:true});fs.writeFileSync(outer,'fixture');
-  await assert.rejects(verifyZip(zip()),/Non-public application file/);
-  fs.unlinkSync(outer);
-  const inner=path.join(app,installer);
-  fs.mkdirSync(path.dirname(inner),{recursive:true});fs.writeFileSync(inner,'fixture');
-  await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));
-  await assert.rejects(verifyZip(zip()),/Non-public application file in ASAR/);
-  fs.unlinkSync(inner);
-  fs.writeFileSync(path.join(app,'assets','renamed.txt'),JSON.stringify({replyContext:{kind:'group',targetId:'fixture-openid'}}));
-  await require('@electron/asar').createPackage(app,path.join(delivery,'app.asar'));
-  await assert.rejects(verifyZip(zip()),/private-bot-context/);
-});

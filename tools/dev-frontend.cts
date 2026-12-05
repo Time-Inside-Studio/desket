@@ -1,21 +1,21 @@
-import type { App } from 'electron';
+import type { DesktopApp } from '../sidecar/desktop-host';
 
 const fs: typeof import('node:fs') = require('node:fs');
 const path: typeof import('node:path') = require('node:path');
 const { pathToFileURL } = require('node:url') as typeof import('node:url');
 const { windowAssets } = require('./renderer-windows.cts');
 const { compile } = require('./build-runtime.cts') as { compile(source: string): string };
-const pages: Record<string, string[]> = require('../src/electron/renderer-pages.json');
+const pages: Record<string, string[]> = require('../src/desktop/renderer-pages.json');
 const runtimeSources: Record<string, string> = require('./runtime-sources.json');
 
 type DevAssets = { bytes: number; files: number; largest: { name: string; bytes: number }[] };
 
-async function startFrontendDev(app: App, root: string) {
+async function startFrontendDev(app: DesktopApp, root: string) {
   const sourceRoot = path.resolve(__dirname, '..');
   const { createFrontendDevConfig } = await import(pathToFileURL(path.join(sourceRoot, 'rsbuild.config.ts')).href);
   const { createRsbuild } = await import('@rsbuild/core');
   const rsbuild = await createRsbuild({ cwd: sourceRoot, config: createFrontendDevConfig(path.join(root, 'output/renderer-dev/rsbuild')) });
-  const devApp = app as App & { getDesketDevAssets?: () => DevAssets | undefined };
+  const devApp = app as DesktopApp & { getDesketDevAssets?: () => DevAssets | undefined };
   let assets: DevAssets | undefined;
   rsbuild.onAfterDevCompile(({ stats }) => {
     if (stats.hasErrors()) return;
@@ -68,7 +68,7 @@ async function startFrontendDev(app: App, root: string) {
     }
   }
   function writeWindows() {
-    const distribution = Reflect.get(globalThis, Symbol.for('desket.electron')) ? 'mygo' : 'development';
+    const distribution = Reflect.get(globalThis, Symbol.for('desket.host')) ? 'mygo' : 'development';
     const groups = Object.keys(pages).map((group) => [group, windowAssets(group, sourceRoot, options, root, distribution)] as const);
     for (const [group, assets] of groups) {
       for (const [file, text] of assets) {

@@ -64,7 +64,7 @@ test('packaged character media references must survive privacy filtering',()=>{
 
 test('missing builtin resources open the neutral platform instead of exiting with a ExampleCharacter error',()=>{
  const vm=require('node:vm');let opened;
- const box={module:{exports:{}},require:name=>name==='electron'?{}:name==='./platform-shell.cjs'?options=>{opened=options;return 'platform';}:name==='./renderer-page.cjs'?require('../dist/runtime/renderer-page.cjs'):require(name)};
+ const box={module:{exports:{}},require:name=>name==='desket-host'?{}:name==='./platform-shell.cjs'?options=>{opened=options;return 'platform';}:name==='./renderer-page.cjs'?require('../dist/runtime/renderer-page.cjs'):require(name)};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../dist/runtime/empty-library.cjs'),'utf8'),box);
  const library={builtin:null};assert.equal(box.module.exports({app:{},characterLibrary:library,smoke:false}),'platform');
  assert.equal(opened.characterLibrary,library);assert.equal(opened.smoke,false);
@@ -73,13 +73,13 @@ test('missing builtin resources open the neutral platform instead of exiting wit
 test('both renderer groups ship their registered windows and verify their bytes',()=>{
  const root=path.resolve(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file)),exists=file=>fs.existsSync(path.join(root,file));
  const {verifyRendererWindows}=require('../tools/verify_package.cts'),{rendererPage}=require('../dist/runtime/renderer-page.cjs');
- const manifests=require('../src/electron/renderer-pages.json'); const {registeredFiles}=require('../tools/renderer-windows.cts');
- const distribution=exists('dist/renderer/windows/main/empty-library.html')?'development':'electron-release';
+ const manifests=require('../src/desktop/renderer-pages.json'); const {registeredFiles}=require('../tools/renderer-windows.cts');
+ const distribution=exists('dist/renderer/windows/main/empty-library.html')?'development':'desktop host-release';
  const verify=(load,has)=>verifyRendererWindows(load,has,distribution);
 
  const pages=require('../tools/renderer-window-pages.cts');
  assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','mygo').includes(file)),['empty-library.html','pet.html']);
- assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','electron-release').includes(file)),['empty-library.html']);
+ assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','desktop host-release').includes(file)),['empty-library.html']);
  for(const group of Object.keys(manifests))for(const file of registeredFiles(group,distribution).filter(file=>file.endsWith('.html'))){
 
   const windowFile=path.join(root,'dist/renderer/windows',group,file);
@@ -95,9 +95,9 @@ test('both renderer groups ship their registered windows and verify their bytes'
    assert.ok(fs.existsSync(path.resolve(path.dirname(windowFile),url)),`${file}: ${url}`);
   }
  }
- assert.throws(()=>rendererPage('../pet.html'),/Unknown Electron renderer page/);
- assert.throws(()=>rendererPage('relationship-graph.html'),/Unknown Electron renderer page/);
- assert.equal(require('../tools/package-privacy.cts').included('dist/electron/relationship-graph-preload.cjs'),false);
+ assert.throws(()=>rendererPage('../pet.html'),/Unknown 桌面宿主 renderer page/);
+ assert.throws(()=>rendererPage('relationship-graph.html'),/Unknown 桌面宿主 renderer page/);
+ assert.equal(require('../tools/package-privacy.cts').included('dist/host/relationship-graph-preload.cjs'),false);
  assert.equal(require('../tools/package-privacy.cts').included('dist/renderer/platform/relationship-graph.js'),false);
  assert.doesNotThrow(()=>verify(read,exists));
 

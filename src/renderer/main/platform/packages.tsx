@@ -55,7 +55,7 @@ const defaults = (
   selectors: Record<string, (catalog: Record<string, string>) => string>,
   catalog: Record<string, string>,
 ) => Object.fromEntries(Object.entries(selectors).map(([id, selector]) => [id, selector(catalog)]));
-const types = defaults(packageTypes, packageUIResources['zh-CN']);
+const { 'engine-update': _retired, ...types } = defaults(packageTypes, packageUIResources['zh-CN']);
 const states = defaults(packageStates, packageUIResources['zh-CN']);
 const reasons = defaults(errorSelectors, packageErrorsResources['zh-CN']);
 async function call(command: string, input: any = {}) {
@@ -410,117 +410,6 @@ function initial(type: string) {
         : { target: { groupId: 'ungrouped' } }),
   };
 }
-function EngineAuthor({ act, busy, notify }: any) {
-  const { t } = useTranslation();
-  const [source, setSource] = useState<any>(null),
-    [target, setTarget] = useState<any>(null),
-    [key, setKey] = useState<any>(null),
-    [keyId, setKeyId] = useState('self-use.stable-v1'),
-    [entrypoint, setEntrypoint] = useState('Desket.exe'),
-    [checked, setChecked] = useState<any>(null),
-    [built, setBuilt] = useState<any>(null);
-  return (
-    <div>
-      <p>{t(($) => $['package-author-engine-help'])}</p>
-      <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-        {[
-          [t(($) => $['package-author-source']), setSource, source],
-          [t(($) => $['package-author-target']), setTarget, target],
-        ].map(([label, set, value]: any) => (
-          <Button
-            key={label}
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                const r = await call('engine-build');
-                if (!r.cancelled) {
-                  set(r);
-                  setChecked(null);
-                  setBuilt(null);
-                }
-              })
-            }
-          >
-            {label}：{value?.name || t(($) => $['package-author-choose-folder'])}
-          </Button>
-        ))}
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            act(async () => {
-              const r = await call('author-key');
-              if (!r.cancelled) setKey(r);
-            })
-          }
-        >
-          {t(($) => $['package-author-key'], { name: key?.name || t(($) => $['package-author-choose-file']) })}
-        </Button>
-      </div>
-      <label>
-        {t(($) => $['package-author-key-id'])}
-        <Input value={keyId} onChange={(e) => setKeyId(e.target.value)} />
-      </label>
-      <label>
-        {t(($) => $['package-author-entry'])}
-        <Input
-          value={entrypoint}
-          onChange={(e) => {
-            setEntrypoint(e.target.value);
-            setChecked(null);
-          }}
-        />
-      </label>
-      <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-        <Button
-          disabled={busy || !source || !target}
-          onClick={() =>
-            act(async () =>
-              setChecked(await call('engine-check', { sourceToken: source.token, targetToken: target.token })),
-            )
-          }
-        >
-          {t(($) => $['package-author-check-build'])}
-        </Button>
-        <Button
-          disabled={busy || !checked || !key}
-          onClick={() =>
-            act(async () => {
-              const r = await call('engine-pack', {
-                sourceToken: source.token,
-                targetToken: target.token,
-                keyToken: key.token,
-                keyId,
-                entrypoint,
-              });
-              if (!r.cancelled) {
-                setBuilt(r);
-                notify(t(($) => $['package-author-engine-built']));
-              }
-            })
-          }
-        >
-          {t(($) => $['package-author-build-update'])}
-        </Button>
-        {built && (
-          <Button
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                await call('deliver', { token: built.token });
-                notify(t(($) => $['package-author-engine-delivered']));
-              })
-            }
-          >
-            {t(($) => $['package-author-deliver-update'])}
-          </Button>
-        )}
-      </div>
-      {checked && <p role="status">{t(($) => $['package-author-checked-build'], { version: checked.version })}</p>}
-    </div>
-  );
-}
 function Author({ act, busy, notify }: any) {
   const { t } = useTranslation();
   const [source, setSource] = useState<any>(null),
@@ -578,183 +467,177 @@ function Author({ act, busy, notify }: any) {
             </NativeSelect>
           </label>
         </div>
-        {manifest.packageType === 'engine-update' ? (
-          <EngineAuthor act={act} busy={busy} notify={notify} />
-        ) : (
-          <>
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-              <Button variant="outline" disabled={busy} onClick={() => select()}>
-                {t(($) => $['package-author-content-folder'])}
-              </Button>
-              <Button variant="outline" disabled={busy} onClick={() => select(true)}>
-                {t(($) => $['package-author-open-project'])}
-              </Button>
-              <span>{source?.sourceName || t(($) => $['package-author-no-project'])}</span>
-            </div>
-            <div className="package-fields grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-[12px] m-[16px_0]">
-              {['packageId', 'publisherId', 'name', 'version', 'license', 'host'].map((id) => (
-                <label key={id}>
-                  {translateKnown(t, packageAuthorFields, id, id)}
-                  <Input
-                    aria-label={t(($) => $['package-author-field-label'], {
-                      title: translateKnown(t, packageAuthorFields, id, id),
-                    })}
-                    value={manifest[id] || ''}
-                    disabled={busy}
-                    onChange={(e) => patch({ [id]: e.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-            {manifest.packageType === 'asset-extension' && (
-              <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                <label>
-                  {t(($) => $['package-author-kind'])}{' '}
-                  <NativeSelect
-                    value={manifest.contentKind}
-                    onChange={(e) =>
-                      patch({
-                        contentKind: e.target.value,
-                        ...(e.target.value === 'media'
-                          ? { contentManifest: undefined }
-                          : {
-                              contentManifest:
-                                e.target.value === 'appearance'
-                                  ? 'payload/character-pack.json'
-                                  : 'payload/content.json',
-                            }),
-                      })
-                    }
-                  >
-                    {['media', 'appearance', 'theme', 'story'].map((id) => (
-                      <option key={id} value={id}>
-                        {translateKnown(t, packageAuthorKinds, id, id)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-                <label>
-                  {t(($) => $['package-author-target-scope'])}{' '}
-                  <NativeSelect
-                    value={manifest.target?.characterId ? 'characterId' : 'groupId'}
-                    onChange={(e) =>
-                      patch({
-                        target: { [e.target.value]: e.target.value === 'groupId' ? 'ungrouped' : 'local.companion' },
-                      })
-                    }
-                  >
-                    <option value="groupId">{t(($) => $['package-author-collection'])}</option>
-                    <option value="characterId">{t(($) => $['package-author-character'])}</option>
-                  </NativeSelect>
-                </label>
-                <Input
-                  aria-label={t(($) => $['package-author-target-id'])}
-                  value={manifest.target?.characterId || manifest.target?.groupId || ''}
-                  onChange={(e) =>
-                    patch({ target: { [manifest.target?.characterId ? 'characterId' : 'groupId']: e.target.value } })
-                  }
-                />
-              </div>
-            )}
-            {manifest.contentManifest && (
-              <label>
-                {t(($) => $['package-author-manifest'])}
-                <Input value={manifest.contentManifest} onChange={(e) => patch({ contentManifest: e.target.value })} />
-              </label>
-            )}
-            <Collapsible label={t(($) => $['package-author-full-manifest'])}>
-              <label>
-                {t(($) => $['package-author-json'])}
-                <Textarea
-                  aria-label={t(($) => $['package-author-metadata'])}
-                  rows={14}
-                  value={raw || JSON.stringify(manifest, null, 2)}
-                  onChange={(e) => {
-                    setRaw(e.target.value);
-                    setChecked(null);
-                    setBuilt(null);
-                  }}
-                />
-              </label>
-            </Collapsible>
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    const r = await call('author-key');
-                    if (!r.cancelled) setKey(r);
-                  })
-                }
-              >
-                {t(($) => $['package-author-choose-key'])}
-              </Button>
-              <span>{key?.name || t(($) => $['package-author-key-hint'])}</span>
+        <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+          <Button variant="outline" disabled={busy} onClick={() => select()}>
+            {t(($) => $['package-author-content-folder'])}
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={() => select(true)}>
+            {t(($) => $['package-author-open-project'])}
+          </Button>
+          <span>{source?.sourceName || t(($) => $['package-author-no-project'])}</span>
+        </div>
+        <div className="package-fields grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-[12px] m-[16px_0]">
+          {['packageId', 'publisherId', 'name', 'version', 'license', 'host'].map((id) => (
+            <label key={id}>
+              {translateKnown(t, packageAuthorFields, id, id)}
               <Input
-                aria-label={t(($) => $['package-author-signing-key'])}
-                value={keyId}
-                onChange={(e) => setKeyId(e.target.value)}
-              />
-            </div>
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-              <Button
-                id="package-author-check"
-                disabled={busy || !source}
-                onClick={() =>
-                  act(async () => {
-                    setChecked(await call('author-check', { token: source.token, manifest: value() }));
-                    notify(t(($) => $['package-author-checked']));
-                  })
-                }
-              >
-                {t(($) => $['package-author-check'])}
-              </Button>
-              <Button
-                id="package-author-pack"
-                disabled={busy || !checked}
-                onClick={() =>
-                  act(async () => {
-                    const r = await call('author-pack', {
-                      token: source.token,
-                      manifest: value(),
-                      keyToken: key?.token,
-                      keyId,
-                    });
-                    if (!r.cancelled) {
-                      setBuilt(r);
-                      notify(t(($) => $['package-author-built']));
-                    }
-                  })
-                }
-              >
-                {t(($) => $['package-author-build'])}
-              </Button>
-              {built && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    act(async () => {
-                      const r = await call('deliver', { token: built.token });
-                      if (!r.cancelled) notify(t(($) => $['package-author-delivered']));
-                    })
-                  }
-                >
-                  {t(($) => $['package-author-deliver'])}
-                </Button>
-              )}
-            </div>
-            {checked && (
-              <p role="status">
-                {t(($) => $['package-author-checked-summary'], {
-                  count: checked.files,
-                  size: (checked.bytes / 1048576).toFixed(1),
+                aria-label={t(($) => $['package-author-field-label'], {
+                  title: translateKnown(t, packageAuthorFields, id, id),
                 })}
-              </p>
-            )}
-            {built && <p role="status">{t(($) => $['package-author-built-summary'], { name: built.fileName })}</p>}
-          </>
+                value={manifest[id] || ''}
+                disabled={busy}
+                onChange={(e) => patch({ [id]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+        {manifest.packageType === 'asset-extension' && (
+          <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+            <label>
+              {t(($) => $['package-author-kind'])}{' '}
+              <NativeSelect
+                value={manifest.contentKind}
+                onChange={(e) =>
+                  patch({
+                    contentKind: e.target.value,
+                    ...(e.target.value === 'media'
+                      ? { contentManifest: undefined }
+                      : {
+                          contentManifest:
+                            e.target.value === 'appearance'
+                              ? 'payload/character-pack.json'
+                              : 'payload/content.json',
+                        }),
+                  })
+                }
+              >
+                {['media', 'appearance', 'theme', 'story'].map((id) => (
+                  <option key={id} value={id}>
+                    {translateKnown(t, packageAuthorKinds, id, id)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label>
+              {t(($) => $['package-author-target-scope'])}{' '}
+              <NativeSelect
+                value={manifest.target?.characterId ? 'characterId' : 'groupId'}
+                onChange={(e) =>
+                  patch({
+                    target: { [e.target.value]: e.target.value === 'groupId' ? 'ungrouped' : 'local.companion' },
+                  })
+                }
+              >
+                <option value="groupId">{t(($) => $['package-author-collection'])}</option>
+                <option value="characterId">{t(($) => $['package-author-character'])}</option>
+              </NativeSelect>
+            </label>
+            <Input
+              aria-label={t(($) => $['package-author-target-id'])}
+              value={manifest.target?.characterId || manifest.target?.groupId || ''}
+              onChange={(e) =>
+                patch({ target: { [manifest.target?.characterId ? 'characterId' : 'groupId']: e.target.value } })
+              }
+            />
+          </div>
         )}
+        {manifest.contentManifest && (
+          <label>
+            {t(($) => $['package-author-manifest'])}
+            <Input value={manifest.contentManifest} onChange={(e) => patch({ contentManifest: e.target.value })} />
+          </label>
+        )}
+        <Collapsible label={t(($) => $['package-author-full-manifest'])}>
+          <label>
+            {t(($) => $['package-author-json'])}
+            <Textarea
+              aria-label={t(($) => $['package-author-metadata'])}
+              rows={14}
+              value={raw || JSON.stringify(manifest, null, 2)}
+              onChange={(e) => {
+                setRaw(e.target.value);
+                setChecked(null);
+                setBuilt(null);
+              }}
+            />
+          </label>
+        </Collapsible>
+        <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              act(async () => {
+                const r = await call('author-key');
+                if (!r.cancelled) setKey(r);
+              })
+            }
+          >
+            {t(($) => $['package-author-choose-key'])}
+          </Button>
+          <span>{key?.name || t(($) => $['package-author-key-hint'])}</span>
+          <Input
+            aria-label={t(($) => $['package-author-signing-key'])}
+            value={keyId}
+            onChange={(e) => setKeyId(e.target.value)}
+          />
+        </div>
+        <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+          <Button
+            id="package-author-check"
+            disabled={busy || !source}
+            onClick={() =>
+              act(async () => {
+                setChecked(await call('author-check', { token: source.token, manifest: value() }));
+                notify(t(($) => $['package-author-checked']));
+              })
+            }
+          >
+            {t(($) => $['package-author-check'])}
+          </Button>
+          <Button
+            id="package-author-pack"
+            disabled={busy || !checked}
+            onClick={() =>
+              act(async () => {
+                const r = await call('author-pack', {
+                  token: source.token,
+                  manifest: value(),
+                  keyToken: key?.token,
+                  keyId,
+                });
+                if (!r.cancelled) {
+                  setBuilt(r);
+                  notify(t(($) => $['package-author-built']));
+                }
+              })
+            }
+          >
+            {t(($) => $['package-author-build'])}
+          </Button>
+          {built && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  const r = await call('deliver', { token: built.token });
+                  if (!r.cancelled) notify(t(($) => $['package-author-delivered']));
+                })
+              }
+            >
+              {t(($) => $['package-author-deliver'])}
+            </Button>
+          )}
+        </div>
+        {checked && (
+          <p role="status">
+            {t(($) => $['package-author-checked-summary'], {
+              count: checked.files,
+              size: (checked.bytes / 1048576).toFixed(1),
+            })}
+          </p>
+        )}
+        {built && <p role="status">{t(($) => $['package-author-built-summary'], { name: built.fileName })}</p>}
       </CardContent>
     </Card>
   );
@@ -840,9 +723,7 @@ export default function Packages({
     act(async () => {
       await call(command, { hash: r.contentHash, generation: view.generation });
       notify(
-        command === 'stage-engine'
-          ? t(($) => $['package-ui-staged'])
-          : command === 'verify'
+        command === 'verify'
             ? t(($) => $['package-ui-checked'])
             : t(($) => $['package-ui-updated']),
       );
@@ -1182,53 +1063,28 @@ export default function Packages({
                             : ''}
                         </p>
                         <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                          {m.packageType === 'engine-update' ? (
-                            <>
-                              <Button
-                                disabled={
-                                  busy ||
-                                  r.availability !== 'ready' ||
-                                  r.activation === 'applied' ||
-                                  r.activation === 'restart-required'
-                                }
-                                onClick={() => change('stage-engine', r)}
-                              >
-                                {t(($) => $['package-ui-stage'])}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                disabled={busy || r.activation === 'restart-required'}
-                                onClick={() => setConfirm(r)}
-                              >
-                                {t(($) => $['package-ui-remove'])}
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button
-                                disabled={busy || active || r.inUse.length > 0}
-                                onClick={() => change('activate', r)}
-                              >
-                                {m.packageType === 'character'
-                                  ? t(($) => $['package-ui-default'])
-                                  : t(($) => $['package-ui-enable'])}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                disabled={busy || !active || r.inUse.length > 0}
-                                onClick={() => change('deactivate', r)}
-                              >
-                                {t(($) => $['package-ui-disable'])}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                disabled={busy || active || r.inUse.length > 0}
-                                onClick={() => setConfirm(r)}
-                              >
-                                {t(($) => $['package-ui-uninstall'])}
-                              </Button>
-                            </>
-                          )}
+                          <Button
+                            disabled={busy || active || r.inUse.length > 0}
+                            onClick={() => change('activate', r)}
+                          >
+                            {m.packageType === 'character'
+                              ? t(($) => $['package-ui-default'])
+                              : t(($) => $['package-ui-enable'])}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={busy || !active || r.inUse.length > 0}
+                            onClick={() => change('deactivate', r)}
+                          >
+                            {t(($) => $['package-ui-disable'])}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={busy || active || r.inUse.length > 0}
+                            onClick={() => setConfirm(r)}
+                          >
+                            {t(($) => $['package-ui-uninstall'])}
+                          </Button>
                           {m.packageType === 'function-plugin' && (
                             <>
                               <Button
@@ -1799,9 +1655,7 @@ export default function Packages({
             <DialogTitle>
               {t(($) => $['package-security-remove-title'], {
                 action:
-                  confirm?.manifest.packageType === 'engine-update'
-                    ? t(($) => $['package-ui-remove'])
-                    : t(($) => $['package-ui-uninstall']),
+                  t(($) => $['package-ui-uninstall']),
                 name:
                   confirm?.manifest.packageType === 'character'
                     ? characterName(confirm.manifest)
@@ -1809,9 +1663,7 @@ export default function Packages({
               })}
             </DialogTitle>
             <DialogDescription>
-              {confirm?.manifest.packageType === 'engine-update'
-                ? t(($) => $['package-security-remove-update'])
-                : t(($) => $['package-security-remove-package'])}
+              {t(($) => $['package-security-remove-package'])}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

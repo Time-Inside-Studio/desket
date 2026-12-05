@@ -4,7 +4,6 @@ import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Activity,
-  ArrowUpToLine,
   Blocks,
   Bug,
   Globe,
@@ -42,7 +41,6 @@ const icons = {
   runtime: Activity,
   plugins: Blocks,
   settings: Settings,
-  update: ArrowUpToLine,
   packages: Package,
   devtools: Bug,
 };

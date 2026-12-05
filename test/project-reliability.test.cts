@@ -68,7 +68,7 @@ test('transport initializes every window, invalidates revisions and preload hydr
   assert.ok(transport.packet(a,first).appearanceEdits);assert.equal(transport.packet(a,first).appearanceEdits,undefined);assert.ok(transport.packet(b,first).appearanceEdits);
   assert.ok(transport.packet(a,{...first,appearanceEdits:{revision:2,entries:{two:'new'}}}).appearanceEdits);
   let api,listener;const ipc={invoke:async()=>first,on:(event,cb)=>{if(event==='state:update')listener=cb;},send(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/electron/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer:ipc})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/host/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer:ipc})});
   return api.get().then(()=>{let result;api.onUpdate(value=>result=value);listener(null,{settings:{outfit:'casual'}});assert.equal(result.appearanceEdits.entries.one,'recipe');});
 });
 test('late touch candidate preserves real local priority and does not consume a special line',t=>{
@@ -91,7 +91,7 @@ test('unrecognized reminder receipts remain uncertain across restart',async t=>{
 });
 test('preload captures recipe changes before page subscription and does not regress on a late state:get',async()=>{
   const listeners=[],replies=[];let api;const ipc={invoke:()=>new Promise(r=>replies.push(r)),on:(event,fn)=>{if(event==='state:update')listeners.push(fn);},send(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/electron/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer:ipc})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/host/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer:ipc})});
   const pending=api.get(),fresh={revision:2,entries:{fresh:true}};for(const fn of listeners)fn(null,{appearanceEdits:fresh});replies.shift()({settings:{outfit:'work'},appearanceEdits:{revision:1,entries:{old:true}}});
   assert.equal((await pending).appearanceEdits.revision,2);let seen;api.onUpdate(s=>seen=s);for(const fn of listeners)fn(null,{settings:{outfit:'casual'}});assert.equal(seen.appearanceEdits.entries.fresh,true);
 });

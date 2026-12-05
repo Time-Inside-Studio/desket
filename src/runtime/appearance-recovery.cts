@@ -1,2 +1,2 @@
 // Compatibility entry for existing CommonJS callers.
-module.exports = require('../electron/appearance/recovery.cjs');
+module.exports = require('../host/appearance/recovery.cjs');

@@ -10,7 +10,7 @@ const runtimeSources = require('./runtime-sources.json');
 const root = path.resolve(__dirname, '..');
 const destinationPattern = /^dist\/runtime\/(?:[\w-]+\/)*[\w-]+\.(?:cjs|js)$/;
 const sourcePattern = /^src\/(?:runtime|renderer)\/(?:[\w-]+\/)*[\w-]+\.c?ts$/;
-const browserTools = ['mesh-preview', 'external-plugin-p0/guest'];
+const browserTools = ['mesh-preview'];
 
 function compile(source) {
   if (source === 'src/renderer/workshop/scripts/scenario-stage/entry-preview.ts') {

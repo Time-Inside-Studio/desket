@@ -24,7 +24,7 @@ const preloadShim = `(function(){
   once(channel, listener) { const wrapped = (...args) => { this.removeListener(channel, wrapped); listener(...args); }; return this.on(channel, wrapped); }
  };
  window.mygo.on("desket:ipc", message => { for (const listener of listeners.get(message.channel) || []) listener({}, ...convert(message.args, convertURL)); });
- const electron = {ipcRenderer, contextBridge: {exposeInMainWorld(name, value) {
+ const host = {ipcRenderer, contextBridge: {exposeInMainWorld(name, value) {
   if (name === 'platform') {
    value.onNativeFileDrop = listener => {
     let active = true;
@@ -43,5 +43,5 @@ const preloadShim = `(function(){
   }
   window[name] = value;
  }}, webUtils: {getPathForFile(file) { return file.path || ""; }}};
- window.__desketRequire = name => { if (name === "electron") return electron; throw new Error("Unsupported preload module: " + name); };
+ window.__desketRequire = name => { if (name === "desket-host") return host; throw new Error("Unsupported preload module: " + name); };
 })();`

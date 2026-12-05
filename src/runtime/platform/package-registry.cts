@@ -12,7 +12,7 @@ const HASH = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 function empty() { return {format: 'pet-package-manager-registry', version: 1, generation: 0, records: [], active: {}, deliveries: []}; }
-function disk(root,incoming){const needed=incoming.reduce((n,r)=>n+r.bytes+3*C.LIMITS.metadata+(r.engine?r.archiveBytes||C.LIMITS.character.archive:0),0),stat=P.fs.statfsSync(root),free=Number(stat.bavail)*Number(stat.bsize);C.need(free>=needed+64*1024*1024,'pkg-disk-space',{needed,free});return {needed,free};}
+function disk(root,incoming){const needed=incoming.reduce((n,r)=>n+r.bytes+3*C.LIMITS.metadata,0),stat=P.fs.statfsSync(root),free=Number(stat.bavail)*Number(stat.bsize);C.need(free>=needed+64*1024*1024,'pkg-disk-space',{needed,free});return {needed,free};}
 function validate(state) {
   C.need(state?.format === 'pet-package-manager-registry' && state.version === 1 && Number.isSafeInteger(state.generation) && state.generation >= 0 && Array.isArray(state.records) && state.records.length <= 2048 &&
     state.active && typeof state.active === 'object' && !Array.isArray(state.active) && Array.isArray(state.deliveries), 'pkg-registry-damaged');
@@ -45,9 +45,9 @@ function checkPluginDataOwner(state,manifest){
   C.need((owner||installed[0].manifest.publisherId)===manifest.publisherId,'pkg-publisher-conflict');
 }
 class PackageRegistry {
-  constructor(root, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), source, updateTrust, hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}} = {}) {
+  constructor(root, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}} = {}) {
     this.root = path.resolve(root, 'package-manager'); this.file = path.join(this.root, 'registry.json');
-    this.options = {hostVersion, sdkVersion, trustedKeys, revokedKeyIds, source, updateTrust};
+    this.options = {hostVersion, sdkVersion, trustedKeys, revokedKeyIds};
     this.hooks = hooks; this.inUse = inUse; this.available = available; this.validateContent = validateContent; this.previews = new Map(); this.error = null;
     try { P.directory(this.root); this.withLock(() => this.recover()); this.load(); } catch (e) { this.error = e.code || 'pkg-registry-io'; this.state = empty(); }
   }
@@ -155,7 +155,6 @@ class PackageRegistry {
       for (const r of plan.incoming) if (!next.records.some(s=>s.contentHash===r.contentHash)) {
         const record={manifest:r.manifest,index:r.index,contentHash:r.contentHash,archiveHash:r.archiveHash,trust:r.trust,legacy:r.legacy||null,
           installedAt:new Date().toISOString(),locks:plan.locks.filter(l=>C.key(l)!==C.key(r.manifest)),activation:'inactive'};
-        if(r.engine){record.engine=r.engine;record.sourceReceipt=this.options.source;}
         next.records.push(record);added.push(r);
       }
       if(plan.delivery){const previous=next.deliveries.find(d=>d.id===plan.delivery.id);C.need(!previous||previous.archiveHash===plan.delivery.archiveHash&&previous.contentHash===plan.delivery.contentHash,'pkg-delivery-id-conflict');if(!previous)next.deliveries.push({...plan.delivery,receivedAt:new Date().toISOString()});}
@@ -174,9 +173,6 @@ class PackageRegistry {
           if(r.sourceKind==='folder'){
             P.directory(stage);await P.copyIndexed(r.source,path.join(stage,'payload'),r.index);for(const [name,raw] of Object.entries(r.raw))P.writeNew(path.join(stage,name),raw);
           }else{const verified=await A.extract(r.source,stage,this.options);C.need(verified.contentHash===r.contentHash && verified.archiveHash===r.archiveHash,'pkg-source-changed');}
-          if(r.manifest.packageType==='engine-update'){
-            const archive=path.join(stage,'archive.zip');await P.fs.promises.copyFile(r.source,archive,P.fs.constants.COPYFILE_EXCL);C.need(await P.hash(archive)===r.archiveHash,'pkg-source-changed');
-          }
         }
         for(const r of added)await this.validateContent(r,path.join(tx,'staging',r.contentHash),plan);
         for(const r of added){
@@ -193,13 +189,8 @@ class PackageRegistry {
   async verifyObjectBytes(record) {
     const root=this.objectRoot(record.contentHash),raw={};P.safe(root,{directory:true});
     for(const name of ['manifest.json','files.json','signature.json','engine-update.json'])if(P.fs.existsSync(path.join(root,name)))raw[name]=P.read(path.join(root,name));
-    const checked=A.decode(raw,{...this.options,source:record.sourceReceipt||this.options.source});
+    const checked=A.decode(raw,this.options);
     C.need(checked.contentHash===record.contentHash&&C.canonical(checked.manifest)===C.canonical(record.manifest)&&C.canonical(checked.index)===C.canonical(record.index)&&C.canonical(checked.trust)===C.canonical(record.trust),'pkg-object-changed',{check:'installed-metadata'});
-    if(record.manifest.packageType==='engine-update'){
-      await require('./update-verifier.cjs').verifyStaged(path.join(root,'payload'),record.index);
-      C.need(await P.hash(path.join(root,'archive.zip'))===record.archiveHash,'pkg-object-changed',{check:'installed-archive'});
-      return root;
-    }
     const actual=await P.inventory(path.join(root,'payload'),{type:record.manifest.packageType});
     // A directory traversal and a flat path sort can order the same files differently.
     const expected=new Map(record.index.map(row=>[row.path,row]));

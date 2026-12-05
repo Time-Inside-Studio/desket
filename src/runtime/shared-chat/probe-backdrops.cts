@@ -1,7 +1,7 @@
 'use strict';
 
 const assert=require('node:assert/strict');
-const {BrowserWindow}=require('electron');
+const {BrowserWindow}=require('desket-host');
 
 async function run({check,chat,click,js,until,calls,service,settings,controller,versions}){
  const owners={'example-work.bunji':['home','bath'],'example-work.tojiro':['tojiro-room'],'example-work.kumade':['living','kumade-bath']};

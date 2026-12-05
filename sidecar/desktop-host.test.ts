@@ -1,0 +1,329 @@
+import { expect, test } from 'bun:test';
+import { createDesktopHost } from './desktop-host';
+import { createKeyedStorage, createSafeStorage } from './safe-storage';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const appPath = resolve(import.meta.dir, '../dist/mygo-test');
+
+function fixture(respond?: (method: string, args: any) => Promise<unknown>) {
+  const messages: { method: string; args: any }[] = [];
+  const desktopHost = createDesktopHost({
+    send(method, args) { messages.push({ method, args }); },
+    async call(method, args) {
+      messages.push({ method, args });
+      return respond?.(method, args);
+    },
+  }, { dataDir: import.meta.dir, appPath });
+  return { desktopHost, messages };
+}
+
+test('a late native move cannot roll back a newer requested position', async () => {
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  window.setPosition(20, 30);
+  window.setPosition(40, 50);
+  window.setPosition(40, 50);
+  const commands = messages.filter(({ method }) => method === 'window.command');
+  expect(commands.map(message => message.args.args[1])).toEqual([1, 2]);
+  await desktopHost.dispatch('window.event', { id: window.id, event: 'move', boundsSeq: 1, bounds: { x: 20, y: 30 } });
+  expect(window.getBounds()).toMatchObject({ x: 40, y: 50 });
+  await desktopHost.dispatch('window.event', { id: window.id, event: 'resize', boundsSeq: 2, bounds: { width: 801 } });
+  expect(window.getBounds()).toMatchObject({ x: 40, y: 50, width: 801 });
+});
+
+test('popup waits for its own selection while incoming renderer events continue', async () => {
+  const picked = Promise.withResolvers<number>();
+  const { desktopHost, messages } = fixture(async () => picked.promise);
+  const window = new desktopHost.BrowserWindow();
+  const events: string[] = [];
+  const menu = desktopHost.Menu.buildFromTemplate([{ label: 'Outfits', submenu: [{ label: 'Original', click: () => events.push('select') }] }]);
+  const pending = menu.popup({ window, callback: () => events.push('close') });
+  await desktopHost.dispatch('window.event', { id: window.id, event: 'focus' });
+  expect(window.isFocused()).toBe(true);
+  expect(events).toEqual([]);
+  picked.resolve(messages.at(-1)?.args.items[0].submenu[0].action);
+  await pending;
+  expect(events).toEqual(['select', 'close']);
+});
+
+test('native dialog requests keep the optional owner window', async () => {
+  const { desktopHost, messages } = fixture();
+  const owner = new desktopHost.BrowserWindow();
+  const options = { title: 'Import' };
+  await desktopHost.dialog.showOpenDialog(owner, options);
+  expect(messages.at(-1)).toEqual({ method: 'dialog.showOpenDialog', args: { ownerId: owner.id, options } });
+  await desktopHost.dialog.showMessageBox(options);
+  expect(messages.at(-1)).toEqual({ method: 'dialog.showMessageBox', args: { ownerId: undefined, options } });
+});
+
+test('native pet only repeats its window input policy when settings change', () => {
+  const { desktopHost, messages } = fixture();
+  const pet = new desktopHost.BrowserWindow({ desketNativeFrames: { update() {} } });
+  const update = (clickThrough: boolean) => pet.webContents.send('state:update', { settings: { clickThrough } });
+  update(false);
+  update(true);
+  update(true);
+  update(false);
+  expect(messages.filter(({ args }) => args.channel === 'native-pet:input').map(({ args }) => args.args[0].ignore))
+    .toEqual([false, true, false]);
+});
+
+test('native toolbar window forwards desketNativeToolbar to the Go desktop host', () => {
+  const { desktopHost, messages } = fixture();
+  const toolbar = new desktopHost.BrowserWindow({ desketNativeToolbar: true, show: false });
+  expect(toolbar.nativeToolbar).toBe(true);
+  const created = messages.find(({ method, args }) => method === 'window.create' && args.id === toolbar.id);
+  expect(created?.args.options.desketNativeToolbar).toBe(true);
+});
+
+test('local pet drags report final bounds to the runtime along with release', async () => {
+  const { desktopHost } = fixture();
+  const pet = new desktopHost.BrowserWindow({
+    desketNativeFrames: { pointer(phase: string) {
+      expect(phase).toBe('release');
+      expect(pet.getBounds()).toEqual({ x: 80, y: 90, width: 300, height: 400 });
+    } },
+  });
+  await desktopHost.dispatch('pet.pointer', {
+    id: pet.id, phase: 'release',
+    pointer: { Bounds: { X: 80, Y: 90, Width: 300, Height: 400 }, ScreenX: 100, ScreenY: 150 },
+  });
+});
+
+test('role IPC receives the stable main frame and original renderer URL', async () => {
+  const { desktopHost } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  const frame = window.webContents.mainFrame;
+  const url = 'file:///desket/main/panel.html#chat';
+  await window.loadURL(url);
+  desktopHost.ipcMain.handle('role:get', event => {
+    expect(event.sender).toBe(window.webContents);
+    expect(event.senderFrame).toBe(frame);
+    return event.senderFrame.url;
+  });
+  expect(await desktopHost.dispatch('renderer.invoke', { id: window.id, channel: 'role:get' })).toBe(url);
+});
+
+test('closing a native window observes runtime cancellation and removes its web contents once', async () => {
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  window.once('close', event => event.preventDefault());
+  let destroyed = 0;
+  window.webContents.on('destroyed', () => destroyed++);
+  const close = () => desktopHost.dispatch('window.event', { id: window.id, event: 'close' });
+  await close();
+  expect(window.isDestroyed()).toBe(false);
+  await close();
+  await desktopHost.dispatch('window.event', { id: window.id, event: 'closed' });
+  expect(window.isDestroyed()).toBe(true);
+  expect(desktopHost.webContents.fromId(window.id)).toBeUndefined();
+  expect(destroyed).toBe(1);
+  expect(messages.filter(item => item.args.method === 'destroy')).toHaveLength(1);
+});
+
+test('window focus follows native events and clears when the window leaves the screen', async () => {
+  const { desktopHost } = fixture();
+  const a = new desktopHost.BrowserWindow({ show: false });
+  const b = new desktopHost.BrowserWindow();
+  const event = (window: typeof a, name: string) => desktopHost.dispatch('window.event', { id: window.id, event: name });
+
+  a.showInactive();
+  expect(a.isFocused()).toBe(false);
+  await event(a, 'focus');
+  expect(a.isFocused()).toBe(true);
+  await event(b, 'focus');
+  await event(a, 'blur');
+  expect(a.isFocused()).toBe(false);
+  expect(b.isFocused()).toBe(true);
+  await event(b, 'minimize');
+  await event(b, 'restore');
+  expect(b.isFocused()).toBe(false);
+  await event(b, 'focus');
+  b.hide();
+  b.showInactive();
+  expect(b.isFocused()).toBe(false);
+  await event(b, 'focus');
+  b.destroy();
+  expect(b.isFocused()).toBe(false);
+});
+
+test('toolbar stays expanded after refocus and collapses after sustained blur', async () => {
+  const { Runtime } = require(join(appPath, 'dist/runtime/toolbar-layout.cjs'));
+  const { desktopHost } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  const toolbar = new Runtime({ screen: desktopHost.screen, refresh() {} });
+  const event = (name: string) => desktopHost.dispatch('window.event', { id: window.id, event: name });
+  toolbar.attach(window);
+  try {
+    toolbar.command('toggle');
+    await event('focus');
+    await event('blur');
+    await event('focus');
+    await Bun.sleep(150);
+    expect(toolbar.expanded).toBe(true);
+
+    await event('blur');
+    await Bun.sleep(150);
+    expect(toolbar.expanded).toBe(false);
+  } finally {
+    window.destroy();
+  }
+});
+
+test('toolbar uses the native content bounds and keeps all actions inside a short work area', () => {
+  const { Runtime } = require(join(appPath, 'dist/runtime/toolbar-layout.cjs'));
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow({ show: false, useContentSize: true });
+  Object.assign(window, { __ready: true });
+  const toolbar = new Runtime({ screen: desktopHost.screen, refresh() {} });
+  toolbar.attach(window);
+  try {
+    toolbar.command('toggle');
+    const bounds = toolbar.compute({ x: 40, y: 30, width: 90, height: 60 }, { x: 0, y: 0, width: 160, height: 128 }, []);
+    window.setBounds(bounds);
+    toolbar.publish();
+    expect(messages.at(-3)?.args.method).toBe('setContentBounds');
+    const region = messages.at(-2)?.args.args[0];
+    expect(messages.at(-2)?.args.method).toBe('setInputRegion');
+    expect(region).toHaveLength(6);
+    for (const rect of region) {
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.height).toBeGreaterThan(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.width);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(bounds.height);
+    }
+    expect(messages.at(-1)?.args.args[0].buttons).toEqual(region.slice(1));
+  } finally {
+    window.destroy();
+  }
+});
+
+test('toolbar predicts the mouse path across transparent gaps without capturing clicks', () => {
+  const { Runtime } = require(join(appPath, 'dist/runtime/toolbar-layout.cjs'));
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow({ useContentSize: true });
+  Object.assign(window, { __ready: true });
+  const toolbar = new Runtime({ screen: desktopHost.screen, refresh() {} });
+  toolbar.attach(window);
+  try {
+    toolbar.command('toggle');
+    const body = { x: 410, y: 180, width: 190, height: 400 };
+    window.setBounds(toolbar.compute(body, { x: 0, y: 0, width: 1800, height: 1000 }, []));
+    toolbar.publish();
+    const badge = toolbar.geometry.badge;
+    const badgeCenter = { x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 };
+    const towardBadge = { x: body.x + body.width + 2, y: badgeCenter.y };
+    const betweenBadgeAndButton = { x: badge.x + badge.width + 12, y: badgeCenter.y };
+    toolbar.trackPointer({ x: body.x + body.width - 3, y: badgeCenter.y }, true);
+    toolbar.tick(towardBadge);
+    expect(toolbar.hovered).toBe(false);
+    expect(toolbar.trackPointer(towardBadge, false)).toBe(true);
+    toolbar.tick(badgeCenter);
+    expect(toolbar.trackPointer(badgeCenter, false)).toBe(true);
+    toolbar.tick(betweenBadgeAndButton);
+    expect(toolbar.hovered).toBe(false);
+    expect(toolbar.trackPointer(betweenBadgeAndButton, false)).toBe(true);
+    expect(toolbar.trackPointer({ x: 1600, y: 800 }, false)).toBe(false);
+    const nativeRegion = messages.find(message => message.args.method === 'setInputRegion');
+    expect(nativeRegion?.args.args[0]).toHaveLength(6);
+  } finally {
+    window.destroy();
+  }
+});
+
+test('the native memory sampler is restricted to unpackaged development mode', async () => {
+  const calls: string[] = [];
+  const host = { send() {}, async call(method: string) { calls.push(method); return {}; } };
+  const config = { appPath: import.meta.dir, dataDir: import.meta.dir };
+  expect(createDesktopHost(host, config).app.getDesketMemory).toBeUndefined();
+  expect(createDesktopHost(host, { ...config, frontendDev: true, packaged: true }).app.getDesketMemory).toBeUndefined();
+  const app = createDesktopHost(host, { ...config, frontendDev: true, inspectHeap: async () => ({ objects: 12 }) }).app;
+  expect(await app.getDesketMemory?.(true)).toEqual({ desktop: {}, heap: { objects: 12 } });
+  expect(calls).toEqual(['diagnostics.memory']);
+});
+
+test('role protocol handlers resolve assets from the calling window partition', async () => {
+  const { desktopHost } = fixture();
+  const first = desktopHost.session.fromPartition('role-first');
+  const second = desktopHost.session.fromPartition('role-second');
+  first.protocol.handle('desket-asset', () => new Response('first'));
+  second.protocol.handle('desket-asset', request => new Response('second:' + request.headers.get('range')));
+  const a = new desktopHost.BrowserWindow({ webPreferences: { session: first } });
+  const b = new desktopHost.BrowserWindow({ webPreferences: { session: second } });
+  const request = (id: number) => desktopHost.dispatch('protocol.request', {
+    id, url: 'desket-asset://character/body.png', headers: { range: 'bytes=0-9' },
+  });
+  const read = (response: { body: string }) => Buffer.from(response.body, 'base64').toString();
+  expect(read(await request(a.id))).toBe('first');
+  expect(read(await request(b.id))).toBe('second:bytes=0-9');
+  first.protocol.unhandle('desket-asset');
+  expect((await request(a.id)).status).toBe(404);
+  expect((await request(b.id)).status).toBe(200);
+});
+
+test('web contents audio state and idle state reach existing runtime callers', async () => {
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  window.webContents.setAudioMuted(true);
+  expect(desktopHost.webContents.fromId(window.id)?.isAudioMuted()).toBe(true);
+  expect(messages.at(-1)?.args).toEqual({ id: window.id, method: 'setAudioMuted', args: [true] });
+  let playing = false;
+  window.webContents.on('media-started-playing', () => { playing = true; });
+  await desktopHost.dispatch('window.event', { id: window.id, event: 'media-started-playing' });
+  await desktopHost.dispatch('display.update', { idle: 42 });
+  expect(playing).toBe(true);
+  expect(desktopHost.powerMonitor.getSystemIdleTime()).toBe(42);
+});
+
+test('global shortcuts clear rejected and released callbacks', async () => {
+  const { desktopHost, messages } = fixture();
+  let calls = 0;
+  const key = 'Control+Alt+H';
+  const callback = () => { calls++; };
+  expect(desktopHost.globalShortcut.register(key, callback)).toBe(true);
+  expect(desktopHost.globalShortcut.register(key, callback)).toBe(false);
+  await desktopHost.dispatch('shortcut.event', { accelerator: key });
+  await desktopHost.dispatch('shortcut.rejected', { accelerator: key });
+  await desktopHost.dispatch('shortcut.event', { accelerator: key });
+  expect(calls).toBe(1);
+  expect(desktopHost.globalShortcut.register(key, callback)).toBe(true);
+  desktopHost.globalShortcut.unregister(key);
+  expect(messages.at(-1)?.method).toBe('shortcut.unregister');
+});
+
+test('screen matching uses window overlap and preserves the native primary display', async () => {
+  const { desktopHost } = fixture();
+  const left = { id: 3, bounds: { x: -1600, y: 0, width: 1600, height: 900 } };
+  const primary = { id: 8, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  await desktopHost.dispatch('display.update', { displays: [left, primary], primaryDisplayId: primary.id });
+  expect(desktopHost.screen.getPrimaryDisplay()).toEqual(primary);
+  expect(desktopHost.screen.getDisplayMatching({ x: -150, y: 100, width: 200, height: 100 })).toEqual(left);
+  expect(desktopHost.screen.getDisplayMatching({ x: 2300, y: 1200, width: 80, height: 80 })).toEqual(primary);
+});
+
+test.if(process.platform === 'win32')('Windows protection round-trips credentials and rejects corrupt data', () => {
+  const storage = createSafeStorage(resolve(import.meta.dir, '..'));
+  const sample = '测试凭据 🔒';
+  expect(storage.isEncryptionAvailable()).toBe(true);
+  const encrypted = storage.encryptString(sample);
+  expect(encrypted.includes(Buffer.from(sample))).toBe(false);
+  expect(storage.decryptString(encrypted)).toBe(sample);
+  expect(() => storage.decryptString(Buffer.from('invalid blob'))).toThrow();
+});
+
+test('Keychain-backed credential format authenticates ciphertext and never creates keys during reads', () => {
+  const requests: boolean[] = [];
+  const store = createKeyedStorage(create => {
+    requests.push(create);
+    return Buffer.alloc(32, 17);
+  });
+  const encrypted = store.encryptString('测试凭据');
+  expect(store.decryptString(encrypted)).toBe('测试凭据');
+  expect(store.encryptString('测试凭据')).not.toEqual(encrypted);
+  encrypted[encrypted.length - 1] ^= 1;
+  expect(() => store.decryptString(encrypted)).toThrow();
+  expect(() => store.decryptString(encrypted.subarray(0, 5))).toThrow();
+  expect(requests).toEqual([true, false, true, false]);
+});

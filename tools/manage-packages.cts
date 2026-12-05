@@ -5,12 +5,11 @@ const path=require('node:path'),Project=require('../dist/runtime/platform/packag
 async function run(args){
  const [command,...rest]=args,options={};
  for(const arg of rest){const match=/^--([a-z-]+)=(.+)$/.exec(arg);C.need(match&&!Object.hasOwn(options,match[1]),'pkg-cli-arguments');options[match[1]]=match[2];}
- const allowed={check:['project'],plan:['project'],pack:['project','output','key','key-id'],test:['project','permissions','targets','storage-targets','dependencies','command','task','interaction','participants','args'],verify:['archive','publisher','source'],deliver:['archive','directory','publisher','source'],scan:['directory','publisher','source'],'engine-pack':['source','target','output','key','key-id','entrypoint']}[command];
+ const allowed={check:['project'],plan:['project'],pack:['project','output','key','key-id'],test:['project','permissions','targets','storage-targets','dependencies','command','task','interaction','participants','args'],verify:['archive','publisher','source'],deliver:['archive','directory','publisher','source'],scan:['directory','publisher','source']}[command];
  C.need(allowed&&Object.keys(options).every(k=>allowed.includes(k)),'pkg-cli-arguments');
  if(command==='check'||command==='plan')return Project.check(Project.project(options.project));
  if(command==='pack')return Project.pack(Project.project(options.project),{output:options.output,keyFile:options.key,keyId:options['key-id']});
  if(command==='test'){C.need(options.project,'pkg-cli-arguments');return require('../dist/runtime/platform/package-sdk-test.cjs').run({projectFile:options.project,permissions:options.permissions?options.permissions.split(','):[],targets:options.targets?options.targets.split(','):[],storageTargets:options['storage-targets']?options['storage-targets'].split(','):[],dependencies:options.dependencies?C.parse(Buffer.from(options.dependencies)):[],command:options.command,task:options.task,interaction:options.interaction,participants:options.participants?C.parse(Buffer.from(options.participants)):undefined,args:options.args?C.parse(Buffer.from(options.args)): {}});}
- if(command==='engine-pack')return require('../dist/runtime/platform/package-engine-author.cjs').create({sourceRoot:options.source,targetRoot:options.target,outputRoot:options.output,privateKey:options.key,keyId:options['key-id'],entrypoint:options.entrypoint});
  const trustedKeys=new Map();if(options.publisher){const key=Project.publicKey(options.publisher);trustedKeys.set(key.keyId,key);}
  const verify={trustedKeys,...(options.source?{source:C.parse(require('../dist/runtime/platform/package-files.cjs').read(options.source))}:{})};
  if(command==='scan')return Delivery.scan(options.directory,verify);

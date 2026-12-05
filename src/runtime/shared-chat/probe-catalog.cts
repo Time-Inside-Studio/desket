@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {BrowserWindow} = require('electron');
+const {BrowserWindow} = require('desket-host');
 
 async function run({check,chat,click,js,until,calls,service,store,controller,output}) {
   const find = fragment => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().includes(fragment));

@@ -36,10 +36,8 @@ const platformEntries = {
   'file-search': './src/renderer/main/file-search.tsx',
   mini: './src/renderer/main/mini.tsx',
   toolbar: './src/renderer/main/toolbar.tsx',
-  'empty-library': './src/renderer/main/empty-library.tsx',
   'long-chat': './src/renderer/main/long-chat.tsx',
   panel: './src/renderer/main/panel/main.tsx',
-  pet: './src/renderer/main/pet.tsx',
   speech: './src/renderer/main/speech.tsx',
 };
 
@@ -104,7 +102,7 @@ export function createFrontendConfig(target: string, appRoot = root, distributio
       tools: { htmlPlugin: false },
       plugins: [
         {
-          name: 'desket-electron-windows',
+          name: 'desket-window-pages',
           setup(api) {
             api.modifyRspackConfig((config) => {
               config.entry ??= {};

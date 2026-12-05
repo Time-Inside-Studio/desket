@@ -27,8 +27,8 @@ test('source ZIP verifies with a complete manifest and excludes the local artwor
     fs.rmSync(resolved, { recursive: true, force: true });
   });
   const required = [
-    'package.json', 'package-lock.json', 'src/runtime/electron/desktop.cts',
-    'tools/runtime-sources.json', 'tools/dev-run.cts', 'docs/source-sharing.md',
+    'package.json', 'bun.lock', 'src/runtime/desktop.cts',
+    'tools/runtime-sources.json', 'tools/build-mygo.ts', 'docs/source-sharing.md',
   ];
   async function archive(name, paths) {
     const file = path.join(temporary, name);

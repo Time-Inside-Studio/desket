@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
-const {dialog,powerMonitor}=require('electron');
+const {dialog,powerMonitor}=require('desket-host');
 const fs=require('node:fs'),path=require('node:path');
 const {Directory}=require('./directory.cjs'),{Store}=require('./store.cjs'),{Service}=require('./service.cjs'),{Memory}=require('./memory.cjs');
 const {createStage}=require('../scenario-stage/window.cjs');

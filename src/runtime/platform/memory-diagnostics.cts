@@ -1,4 +1,4 @@
-// @ts-nocheck — Runs with Electron or its Bun compatibility layer.
+// @ts-nocheck — Runs with 桌面宿主 or its Bun compatibility layer.
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 
@@ -70,7 +70,7 @@ function createMemoryDiagnostics({ app, BrowserWindow, runtimeServices, packageS
         (/webview|webkit/i.test(row.name) ? 'webview-child' : 'child'),
     }));
     const showProcess = new Set(processes.map(row => row.pid));
-    if (!showProcess.has(process.pid)) processes.push({ pid: process.pid, name: process.versions.bun ? 'Bun' : 'Electron', workingBytes: rss, kind: 'runtime' });
+    if (!showProcess.has(process.pid)) processes.push({ pid: process.pid, name: process.versions.bun ? 'Bun' : '桌面宿主', workingBytes: rss, kind: 'runtime' });
     for (const [pid, name] of workers) {
       if (!showProcess.has(pid)) processes.push({ pid, name, workingBytes: null, kind: 'plugin' });
     }
@@ -82,7 +82,7 @@ function createMemoryDiagnostics({ app, BrowserWindow, runtimeServices, packageS
       processes, processInfo: desktop?.processInfo ?? true,
       windows: rendererRows.map(row => ({ ...row, ...nativeWindows.get(row.id) })),
       runtime: {
-        name: process.versions.bun ? 'Bun' : 'Electron', pid: process.pid,
+        name: process.versions.bun ? 'Bun' : '桌面宿主', pid: process.pid,
         rss, heapUsed, heapTotal, external, arrayBuffers,
         roles: runtimeServices?.inspect().roles ?? 0, plugins: workers.size,
         cachedPacks: characterLibrary?.packCache?.size ?? 0,

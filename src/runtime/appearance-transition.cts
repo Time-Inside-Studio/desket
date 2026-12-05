@@ -1,2 +1,2 @@
 // Compatibility entry for existing CommonJS callers.
-module.exports = require('../electron/appearance/transition.cjs');
+module.exports = require('../host/appearance/transition.cjs');

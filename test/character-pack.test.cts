@@ -79,7 +79,7 @@ test('changing pack identity, persona or evidence rules invalidates the dialogue
 });
 test('preload builds encoded media URLs from the discovered identity and limits file paths',async()=>{
   let api;const pack={characterId:'test.second-character'},ipcRenderer={on(){},invoke:async(channel,name)=>channel==='character:pack'?pack:{pack,data:{entry:name}}};
-  vm.runInNewContext(fs.readFileSync(require.resolve('../dist/electron/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer})});
+  vm.runInNewContext(fs.readFileSync(require.resolve('../dist/host/pet-preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_,value)=>api=value},ipcRenderer})});
   assert.equal((await api.characterResource('appearance')).entry,'appearance');
   assert.equal(api.characterAsset('image folder/body.png'),'desket-asset://character/test.second-character/image%20folder/body.png');
   assert.equal(api.characterAsset('desket-asset://workshop/user-abc.png'),'desket-asset://workshop/user-abc.png');

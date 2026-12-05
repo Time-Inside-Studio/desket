@@ -57,7 +57,7 @@ test('platform IPC translates known errors in the current language and preserves
 });
 
 test('desktop fixed notices use the active language',async()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/electron/desktop.cts'),'utf8');
+  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
   const excerpt=source.slice(source.indexOf('function qqCheck()'),source.indexOf('function periodicCheck()'));
   let locale='en';const notices=[];
   const context={module:{exports:{}},smoke:false,quitting:false,owned:null,companion:{qq:{tick:async()=>{throw Error('unavailable');}}},
@@ -114,7 +114,7 @@ test('worldbook dialogs translate without changing cancel behavior',async()=>{
 });
 
 test('desktop menus use the active language and preserve role and action identities',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/electron/desktop.cts'),'utf8');
+  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
   const excerpt=source.slice(source.indexOf('function edgePeekMenu('),source.indexOf('function updateTray()'));
   let locale='en';const actions=[],poseNames={standing:'作者姿态'};
   const context={module:{exports:{}},interfaceLocale:()=>locale,nativeTextFor:()=>((key,values)=>Native.text(locale,key,values)),

@@ -1,7 +1,7 @@
 'use strict';
 
 const {rendererPage}=require('./renderer-page.cjs');
-const {BrowserWindow,dialog,screen,shell}=require('electron');
+const {BrowserWindow,dialog,screen,shell}=require('desket-host');
 const {randomUUID}=require('node:crypto');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -79,7 +79,7 @@ function createFileSearchWindow({reveal=file=>shell.showItemInFolder(file),text=
       const x=Math.max(area.x,Math.min(anchor.x+anchor.width+12,area.x+area.width-width));
       const y=Math.max(area.y,Math.min(anchor.y,area.y+area.height-height));
       const window=new BrowserWindow({title:text(($) => $['native-companion-find-files']),width,height,minWidth:Math.min(470,width),minHeight:Math.min(380,height),x,y,
-        show:false,backgroundColor:'#f4f4f6',webPreferences:{preload:path.join(__dirname,'../electron/file-search-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+        show:false,backgroundColor:'#f4f4f6',webPreferences:{preload:path.join(__dirname,'../host/file-search-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
       panel=window;
       window.removeMenu();
       window.webContents.setWindowOpenHandler(()=>({action:'deny'}));

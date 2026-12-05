@@ -4,7 +4,7 @@
 const {rendererPage}=require('../renderer-page.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
-const {BrowserWindow, ipcMain} = require('electron');
+const {BrowserWindow, ipcMain} = require('desket-host');
 const {roomArt, placements, stageAssets, stageDisplayActors} = require('./assets.cjs');
 const {localStageVoices} = require('./original-audio.cjs');
 const {dialogueArt} = require('./dialogue-art.cjs');
@@ -182,7 +182,7 @@ function createStage({service, library, directory, onAck, canStart = () => true,
   }
 
   function createWindow(options) {
-    const window = new BrowserWindow({...options,webPreferences:{preload:path.join(__dirname,'../../electron/scenario-stage-preload.cjs'),contextIsolation:true,
+    const window = new BrowserWindow({...options,webPreferences:{preload:path.join(__dirname,'../../host/scenario-stage-preload.cjs'),contextIsolation:true,
       sandbox:true,nodeIntegration:false,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'}});
     window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     window.webContents.on('will-navigate',event => event.preventDefault());

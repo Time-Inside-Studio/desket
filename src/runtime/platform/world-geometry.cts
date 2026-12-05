@@ -1,5 +1,5 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-// Global Electron DIP throughout. Bodies exclude transparent window padding.
+// Global 桌面宿主 DIP throughout. Bodies exclude transparent window padding.
 const EPS=0.01;
 const right=r=>r.x+r.width,bottom=r=>r.y+r.height;
 const valid=r=>r&&['x','y','width','height'].every(k=>Number.isFinite(r[k]))&&r.width>0&&r.height>0;

@@ -1,6 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import type { IpcRendererEvent } from 'electron';
-import { exposeLanguage } from '../electron/language-preload';
+import { contextBridge, ipcRenderer } from 'desket-host';
+import type { IpcRendererEvent } from 'desket-host';
+import { exposeLanguage } from '../desktop/language-preload';
 
 exposeLanguage();
 

@@ -36,7 +36,7 @@ function verify(file){
         for(const [file,expected]of Object.entries(manifest.files)){
           const row=actual.get(file);if(!row||row.sha256!==expected.sha256||row.size!==expected.size)throw Error('Source manifest mismatch: '+file);
         }
-        for(const file of ['package.json','package-lock.json','src/runtime/electron/desktop.cts','tools/runtime-sources.json','tools/dev-run.cts','docs/source-sharing.md'])if(!actual.has(file))throw Error('Missing source entry: '+file);
+        for(const file of ['package.json','bun.lock','src/runtime/desktop.cts','tools/runtime-sources.json','tools/build-mygo.ts','docs/source-sharing.md'])if(!actual.has(file))throw Error('Missing source entry: '+file);
         closed=true;resolve({ok:true,files:actual.size,reviewedSyntheticFixtures:0});
       }catch(error){fail(error);}});
       zip.readEntry();

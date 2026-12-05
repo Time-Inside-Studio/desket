@@ -8,6 +8,6 @@
     "src/vendor/**",
     "src/creative-workbench/bundle/**",
     "src/runtime/**",
-    "src/electron/*.js"
+    "src/desktop/*.js"
   ]
 }

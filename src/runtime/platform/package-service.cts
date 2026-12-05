@@ -5,8 +5,8 @@ const {PackageRegistry}=require('./package-registry.cjs');
 const {PackagePluginHost}=require('./package-plugin-host.cjs');
 const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
- constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,getUpdateClient=()=>require('./update-client.cjs').get()}){
-  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.getUpdateClient=getUpdateClient;this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;
+ constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null}){
+  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;
   this.registry=new PackageRegistry(root,{hostVersion,inUse:r=>this.usage(r)});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
@@ -68,8 +68,6 @@ class PackageService{
    C.need(false,'pkg-content-kind-unsupported');
   }
  }
- refreshUpdateSource(){const client=this.getUpdateClient();if(client?.context){const ctx=client.context;this.registry.options.source=require('./update-layout.cjs').build(ctx.installRoot,ctx.buildId).source;}return client;}
- async syncEngineStatus(){const client=this.getUpdateClient();this.engineStatus=client?await client.request('status'):{available:false};return this.engineStatus;}
  async operation(action){C.need(!this.busy,'pkg-busy');this.busy=true;try{const result=await action();this.changed();return result;}finally{this.busy=false;}}
  view(){
   const state=this.registry.view(),plugin=this.plugins?.view()||{publishers:[],grants:[],runtime:[],errors:[{reason:this.pluginError}]};
@@ -79,7 +77,6 @@ class PackageService{
     availability=record.manifest.permissions.some(p=>p.required&&!grant?.permissions.includes(p.id))?'permission-required':record.trust.keyId&&this.registry.options.revokedKeyIds.has(record.trust.keyId)?'publisher-revoked':'ready';
     activation=runtime?.running?'running':record.activation==='active'?'stopped':'inactive';
    }
-   if(m.packageType==='engine-update'){const status=this.engineStatus;activation=status?.buildId===record.engine?.targetBuildId?'applied':status?.target?.buildId===record.engine?.targetBuildId?'restart-required':'inactive';availability=!status?.available?'stable-entry-required':status.buildId!==record.sourceReceipt?.buildId&&activation!=='applied'?'source-incompatible':status.error?'update-failed':'ready';}
    const diagnostic=this.registry.health?.get(record.contentHash);if(diagnostic)availability='verification-failed';
    return {...record,availability,activation,...(diagnostic?{diagnostic}:{})};
   });
@@ -104,7 +101,7 @@ class PackageService{
   const backup=path.join(this.registry.root,'migration-backups');P.directory(backup);P.writeNew(path.join(backup,require('node:crypto').randomUUID()+'.json'),C.bytes({format:'pet-package-manager-migration',version:1,legacyRegistry:library.legacyRegistry}));
   const plan=await this.registry.preview([{folder:source}]);const result=await this.registry.install(plan.token);library.refresh();return {...result,originalRetained:true};
  });}
- async preview(paths){return this.operation(async()=>{this.refreshUpdateSource();return this.registry.preview(paths);});}
+ async preview(paths){return this.operation(async()=>{return this.registry.preview(paths);});}
  async install(token){return this.operation(()=>this.registry.install(token));}
  async verify(hash){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');await this.registry.verifyObject(record);return {ok:true};});}
  async activate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');
@@ -114,16 +111,7 @@ class PackageService{
  async deactivate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');return record.manifest.packageType==='function-plugin'?this.plugins.deactivate(hash,generation):this.lifecycle.deactivate(hash,generation);});}
  async uninstall(hash,generation){return this.operation(async()=>{
   const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');C.need(this.registry.state.active[C.key(record.manifest)]!==hash,'pkg-deactivate-first');
-  if(record.manifest.packageType==='engine-update'){
-   const status=await this.syncEngineStatus();C.need(status?.target?.buildId!==record.engine.targetBuildId,'pkg-update-staged');
-   const result=await this.registry.mutate(generation,next=>{next.records=next.records.filter(r=>r.contentHash!==hash);});return {...result,dataRetained:true,programRetained:true};
-  }
   return this.lifecycle.uninstall(hash,generation);
- });}
- async stageEngine(hash){return this.operation(async()=>{const client=this.refreshUpdateSource();C.need(client,'pkg-stable-entry-required');const record=this.registry.state.records.find(r=>r.contentHash===hash&&r.manifest.packageType==='engine-update');C.need(record,'pkg-not-installed');
-  const root=await this.registry.verifyObject(record);C.need(client.context?.installRoot&&client.context?.profileRoot,'pkg-stable-entry-required');
-  const result=await require('./package-engine-transfer.cjs').transfer({archive:path.join(root,'archive.zip'),archiveHash:record.archiveHash,installRoot:client.context.installRoot,profileRoot:client.context.profileRoot},archive=>client.request('stage',{archive}));
-  this.engineStatus=result;return result;
  });}
  snapshot(){this.registry.load();return {format:'pet-package-manager-snapshot',version:1,packages:this.registry.state.records.map(r=>({packageType:r.manifest.packageType,packageId:r.manifest.packageId,publisherId:r.manifest.publisherId,version:r.manifest.version,contentHash:r.contentHash,active:this.registry.state.active[C.key(r.manifest)]===r.contentHash}))};}
  restorePreview(value){C.need(value?.format==='pet-package-manager-snapshot'&&value.version===1&&Array.isArray(value.packages)&&value.packages.length<=2048&&Object.keys(value).every(k=>['format','version','packages'].includes(k)),'pkg-snapshot');this.registry.load();

@@ -563,7 +563,6 @@ export function App() {
       role: t(($) => $['core-nav-role']),
       settings: t(($) => $['core-nav-settings']),
       plugins: t(($) => $['core-nav-plugins']),
-      update: t(($) => $['core-nav-update']),
       packages: t(($) => $['core-nav-packages']),
       archive: t(($) => $['core-nav-archive']),
       ...(window.platform.devMemory ? { devtools: 'DevTools' } : {}),
@@ -590,7 +589,6 @@ export function App() {
     [archiveTarget, setArchiveTarget] = useState<any>(null),
     [roleTarget, setRoleTarget] = useState<any>(null),
     [plugins, setPlugins] = useState<any>(null),
-    [update, setUpdate] = useState<any>(null),
     [collectionName, setCollectionName] = useState(''),
     [revision, setRevision] = useState(0),
     [brokenTheme, setBrokenTheme] = useState('');
@@ -768,7 +766,6 @@ export function App() {
     if (name === 'devtools') setDevToolsOpened(true);
     if (name === 'runtime' && target?.section === 'chat') setChatOpen(true);
     if (name === 'plugins') setPlugins(await settings('plugins'));
-    if (name === 'update') setUpdate(await window.platform.update('status'));
     return true;
   }
   async function launch(characterId: string, version?: string) {
@@ -888,17 +885,6 @@ export function App() {
     if (operation.current) return;
     setPreviewOpen(false);
     await act(() => command('cancel'));
-  }
-  async function updateAction(action: string) {
-    await act(async () => {
-      const r = await window.platform.update(
-        action,
-        ['confirm', 'cancel'].includes(action) ? { transactionId: update?.target?.transactionId } : {},
-      );
-      if (r.error) throw Error(r.error);
-      if (r.accepted) notify(t(($) => $['platform-extra-update-accepted']));
-      else setUpdate(await window.platform.update('status'));
-    });
   }
   callbacks.current = { navigate, launch, identify, notify, refresh };
   useEffect(() => {
@@ -1105,7 +1091,6 @@ export function App() {
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
-    { page: 'update', label: t(($) => $['core-nav-update']) },
   ];
   return (
     <PlatformWindow
@@ -1919,77 +1904,6 @@ export function App() {
             </React.Suspense>
           </section>
         )}
-        <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
-          id="page-update"
-          hidden={page !== 'update'}
-        >
-          <section
-            className="platform-surface update-panel min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground"
-            aria-label={t(($) => $['core-update-ui-label'])}
-          >
-            <dl className="update-facts grid grid-cols-2 gap-x-(--panel-gap) gap-y-(--control-gap) p-(--panel-padding)">
-              <div>
-                <dt>{t(($) => $['core-update-ui-current'])}</dt>
-                <dd>{update?.version || view?.version || t(($) => $['core-common-loading'])}</dd>
-              </div>
-              <div>
-                <dt>{t(($) => $['core-update-ui-target'])}</dt>
-                <dd id="update-target">{update?.target?.version || t(($) => $['core-update-ui-unstaged'])}</dd>
-              </div>
-            </dl>
-            <div className="platform-record update-next grid grid-cols-[minmax(0,1fr)_minmax(0,min(40%,340px))] items-center gap-x-(--panel-gap) gap-y-(--control-gap) p-(--panel-padding) border-t border-border">
-              <div className="platform-record-copy min-w-0">
-                <h2>
-                  {update?.target ? t(($) => $['core-update-ui-confirm']) : t(($) => $['core-update-ui-prepare'])}
-                </h2>
-                <p id="update-status" role="status">
-                  {update?.error ||
-                    update?.message ||
-                    {
-                      running: t(($) => $['core-update-ui-running']),
-                      staged: t(($) => $['core-update-ui-staged']),
-                      blocked: t(($) => $['core-update-ui-blocked']),
-                    }[update?.phase] ||
-                    t(($) => $['core-update-ui-checking'])}
-                </p>
-              </div>
-              <div className="platform-record-actions flex min-w-0 flex-wrap justify-end gap-(--control-gap)">
-                <Button
-                  id="update-choose"
-                  variant={update?.target ? 'outline' : 'default'}
-                  disabled={busy || !update?.available}
-                  onClick={() => updateAction('choose')}
-                >
-                  {t(($) => $['core-update-ui-choose'])}
-                </Button>
-                <Button
-                  id="update-previous"
-                  variant="outline"
-                  disabled={busy || !update?.hasPrevious}
-                  onClick={() => updateAction('previous')}
-                >
-                  {t(($) => $['core-update-ui-previous'])}
-                </Button>
-                {update?.target && (
-                  <>
-                    <Button id="update-confirm" disabled={busy} onClick={() => updateAction('confirm')}>
-                      {update.target.kind === 'switch'
-                        ? t(($) => $['core-update-ui-switch'])
-                        : t(($) => $['core-update-ui-start'])}
-                    </Button>
-                    <Button id="update-cancel" variant="outline" disabled={busy} onClick={() => updateAction('cancel')}>
-                      {t(($) => $['core-update-ui-cancel'])}
-                    </Button>
-                  </>
-                )}
-                <Button id="update-refresh" variant="ghost" disabled={busy} onClick={() => updateAction('status')}>
-                  {t(($) => $['core-update-ui-refresh'])}
-                </Button>
-              </div>
-            </div>
-          </section>
-        </section>
       </Workspace>
       <Dialog
         open={previewOpen || !!importStatus}

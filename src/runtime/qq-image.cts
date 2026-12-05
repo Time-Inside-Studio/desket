@@ -1,4 +1,4 @@
-const {nativeImage}=require('electron');
+const {nativeImage}=require('desket-host');
 async function normalize(bytes,info,{signal}: { signal?: AbortSignal } = {}){
   let image;
   if(info.mime!=='image/gif'&&nativeImage.normalizeForModel)return nativeImage.normalizeForModel(bytes);
@@ -19,7 +19,7 @@ async function normalize(bytes,info,{signal}: { signal?: AbortSignal } = {}){
   if(image.isEmpty())throw Error('图片解码失败');
   const size=image.getSize();if(size.width*size.height>16000000)throw Error('图片尺寸超过安全上限');
   if(Math.max(size.width,size.height)>1280)image=image.resize(size.width>=size.height?{width:1280}:{height:1280});
-  // Electron bitmaps use premultiplied BGRA; composite transparency on white.
+  // 桌面宿主 bitmaps use premultiplied BGRA; composite transparency on white.
   const scaled=image.getSize(),bitmap=image.toBitmap();
   for(let i=0;i<bitmap.length;i+=4){const alpha=bitmap[i+3]/255;for(let c=0;c<3;c++)bitmap[i+c]=Math.min(255,Math.round(bitmap[i+c]+255*(1-alpha)));bitmap[i+3]=255;}
   return nativeImage.createFromBitmap(bitmap,{width:scaled.width,height:scaled.height}).toJPEG(85);

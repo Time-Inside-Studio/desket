@@ -2,7 +2,7 @@ import { Console } from 'node:console';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
-import { createElectron } from './electron';
+import { createDesktopHost } from './desktop-host';
 import { createRPC } from './rpc';
 
 globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
@@ -26,13 +26,13 @@ const rpc = createRPC(async (method, payload) => {
   if (method === 'app.start') {
     if (started) throw new Error('Desket runtime is already started');
     started = true;
-    await electron.dispatch('display.update', payload);
+    await desktopHost.dispatch('display.update', payload);
     await legacyRequire(join(root, 'dist/runtime/main.cjs')).startApplication();
     return;
   }
-  return electron.dispatch(method, payload);
+  return desktopHost.dispatch(method, payload);
 }, () => {
-  if (started) electron.app.quit();
+  if (started) desktopHost.app.quit();
   const timer = setTimeout(() => process.exit(0), 1200);
   timer.unref();
 });
@@ -42,7 +42,7 @@ const host = {
   send(method: string, params: any) {
     if (method === 'app.quit' || method === 'app.exit') {
       process.exitCode = typeof params?.code === 'number' ? params.code : 0;
-      electron.app.emit('quit', {}, process.exitCode);
+      desktopHost.app.emit('quit', {}, process.exitCode);
       setImmediate(() => process.exit(method === 'app.quit' && relaunchRequested ? restartExitCode : process.exitCode));
       return;
     }
@@ -53,7 +53,7 @@ const host = {
     rpc.send(method, params);
   },
 };
-const electron = createElectron(host, {
+const desktopHost = createDesktopHost(host, {
   dataDir: join(profileRoot, 'appdata', 'Desket'),
   appPath: root,
   packaged: existsSync(join(root, 'desket-portable.json')),
@@ -85,4 +85,4 @@ const electron = createElectron(host, {
   },
   version,
 });
-Reflect.set(globalThis, Symbol.for('desket.electron'), electron);
+Reflect.set(globalThis, Symbol.for('desket.host'), desktopHost);

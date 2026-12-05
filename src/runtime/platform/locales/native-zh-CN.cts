@@ -1,4 +1,4 @@
-// @ts-nocheck — CommonJS locale resource for Electron.
+// @ts-nocheck — CommonJS locale resource for 桌面宿主.
 module.exports = {
   "native-import-character-or-media-folder": "选择角色包或图片与音乐文件夹",
   "native-choose-character-extension-assets-folder": "选择角色或扩展素材文件夹",

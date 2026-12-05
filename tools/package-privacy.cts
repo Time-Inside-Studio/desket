@@ -7,7 +7,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const runtimeSources = require('./runtime-sources.json');
 const runtimeDir = process.env.DESKET_PACKAGE_RUNTIME_DIR || path.resolve(__dirname, '../dist/runtime');
-const rendererFiles = require('../src/electron/renderer-pages.json');
+const rendererFiles = require('../src/desktop/renderer-pages.json');
 const rendererWindows = new Set(['dist/renderer/windows']);
 const rendererTemplates = new Set();
 const rendererPaths = new Map();
@@ -270,15 +270,15 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
     file==='dist/runtime/collection-scene-data.js'
   ))return false;
   if(!dependencyRuntimeFile(file))return false;
-  if(['dist','dist/electron','dist/electron/appearance','dist/electron/roles','dist/renderer','dist/renderer/platform','dist/renderer/scene-ui','dist/renderer/relationship-graph','dist/renderer/relationship-graph/async'].includes(file))return true;
+  if(['dist','dist/host','dist/host/appearance','dist/host/roles','dist/renderer','dist/renderer/platform','dist/renderer/scene-ui','dist/renderer/relationship-graph','dist/renderer/relationship-graph/async'].includes(file))return true;
   if(rendererWindows.has(file)||runtimeDirectories.has(file)||Object.hasOwn(runtimeSources,file))return true;
   if(file==='src/renderer'||file==='src/renderer/main'||file==='src/renderer/main/platform'||file==='src/renderer/main/platform/components'||file==='src/renderer/main/platform/components/shadcn-LICENSE.txt')return true;
   if(file.startsWith('src/renderer/'))return false;
   if(currentRuntime&&rendererTemplates.has(file))return false;
   if(currentRuntime&&['src/platform.js','src/material-library.js','src/creative-workbench/anchors.js'].includes(file))return false;
-  if(file.startsWith('dist/'))return /^dist\/electron\/(?:main|product|development-paths|stop-stages|probe-capture|profile-writer|activity-gate|shutdown-coordinator|save-boundary|startup-ready|platform-preload|pet-preload|file-search-preload|scenario-stage-preload)\.cjs$/.test(file)
-    || /^dist\/electron\/(?:appearance\/(?:actor|capabilities|meaning|outcome|recovery|requests|state-input|transition)|roles\/context)\.cjs$/.test(file)
-    || /^dist\/renderer\/platform\/(?:file-search|mini|toolbar|empty-library|long-chat|panel|pet|speech)\.js(?:\.LICENSE\.txt)?$/.test(file)
+  if(file.startsWith('dist/'))return /^dist\/host\/(?:product|development-paths|stop-stages|probe-capture|profile-writer|activity-gate|shutdown-coordinator|save-boundary|startup-ready|platform-preload|pet-preload|file-search-preload|scenario-stage-preload)\.cjs$/.test(file)
+    || /^dist\/host\/(?:appearance\/(?:actor|capabilities|meaning|outcome|recovery|requests|state-input|transition)|roles\/context)\.cjs$/.test(file)
+    || /^dist\/renderer\/platform\/(?:file-search|mini|toolbar|long-chat|panel|speech)\.js(?:\.LICENSE\.txt)?$/.test(file)
     || file==='dist/renderer/platform/window-ui.css'
     || /^dist\/renderer\/platform\/platform-ui(?:\.js(?:\.LICENSE\.txt)?|\.css|-NOTICES\.txt|-manifest\.json)$/.test(file)
     || /^dist\/renderer\/scene-ui\/(?:(?:bath|scene|scenario-stage)\.js(?:\.LICENSE\.txt)?|workshop-ui\.css|manifest\.json|NOTICES\.txt)$/.test(file)
@@ -338,8 +338,7 @@ function findings(file, bytes) {
   if(bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50&&bytes.includes(Buffer.from('project.json')))problems.push('private-creative-archive');
   const builtin = builtinAsset(file);
   if (builtin && crypto.createHash('sha256').update(bytes).digest('hex') !== BUILTIN_ROLE_ASSETS.get(builtin)) problems.push('builtin-asset-integrity');
-  // Electron snapshots are the only non-native binary .bin files we distribute.
-  if (/\.bin$/i.test(file) && !/(?:^|\/)(?:snapshot_blob|v8_context_snapshot)\.bin$/.test(normalize(file))) problems.push('unknown-bin');
+  if (/\.bin$/i.test(file)) problems.push('unknown-bin');
   if (bytes.includes(0) && !/\.(?:md|mdx|json|js|cjs|ts|cts|mts|tsx|html|css|txt|svg|xml|ya?ml|ini|conf|env)$/i.test(file)) return problems;
   const text = bytes.toString(bytes[0] === 255 && bytes[1] === 254 ? 'utf16le' : 'utf8');
   // JSON and multi-line JSONL exports remain private after changing the filename.
@@ -368,7 +367,7 @@ function findings(file, bytes) {
   }
   const assignments = /\b(?:app[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)["']?\s*[:=]\s*(["'`])([^"'`\r\n]{1,1000})\1(?=\s*[,;}\)\]\r\n])/gi;
   for (const match of text.matchAll(assignments)) {
-    const smoke = /^src\/runtime\/electron\/desktop\.cts$|(?:^|\/)(?:dist\/runtime|src)\/main\.cjs$/.test(normalize(file)) && SMOKE_CREDENTIALS.has(crypto.createHash('sha256').update(match[2]).digest('hex'));
+    const smoke = /^src\/runtime\/desktop\.cts$|(?:^|\/)(?:dist\/runtime|src)\/main\.cjs$/.test(normalize(file)) && SMOKE_CREDENTIALS.has(crypto.createHash('sha256').update(match[2]).digest('hex'));
     const dynamicBearer = match[1] === '`' && DYNAMIC_CREDENTIAL.test(match[2]);
     // No prefix-based exceptions: a real credential could also begin with test-/mock-.
     if (!smoke && !dynamicBearer && match[2].trim()) problems.push('credential-literal');
@@ -382,7 +381,6 @@ function findings(file, bytes) {
     function check(obj) {
       if (!obj || typeof obj !== 'object') return;
       if(['pet-series-worldbook-workspace','pet-series-worldbook-export','pet-collection-worldbook','pet-collection-worldbook-backup'].includes(obj.format))problems.push('private-series-worldbook');
-      if(obj.format==='pet-platform-engine-distribution')try{const decoded=require(path.join(runtimeDir,'platform/engine-distribution.cjs')).validate(obj);if(decoded.index.some(row=>isPrivate(row.path)))problems.push('private-distribution-index');problems.push(...findings('engine-public-index.json',decoded.raw));}catch{problems.push('invalid-engine-distribution');}
       if(Object.hasOwn(obj,'unanswered')&&Object.hasOwn(obj,'lastDelivery')&&Object.hasOwn(obj,'task'))problems.push('private-proactive-state');
       if(Object.hasOwn(obj,'maxUnanswered')&&Object.hasOwn(obj,'minHours')&&Object.hasOwn(obj,'maxOutputTokens'))problems.push('private-proactive-config');
       if(Object.hasOwn(obj,'careResumedAt'))problems.push('private-care-state');

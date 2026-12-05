@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-// A staged app.asar is an opaque file. Electron's patched fs interprets it as a
+// A staged app.asar is an opaque file. 桌面宿主's patched fs interprets it as a
 // virtual directory, so updater I/O must use the unpatched native filesystem.
-const fs=process.versions.electron?require('original-fs'):require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {need,fault}=require('./update-contract.cjs');
 function absolute(file){
   need(typeof file==='string'&&path.isAbsolute(file)&&!/[\x00-\x1f"<>|?*]/.test(file)&&!file.startsWith('\\\\')&&path.resolve(file)!==path.parse(path.resolve(file)).root,'update-path');

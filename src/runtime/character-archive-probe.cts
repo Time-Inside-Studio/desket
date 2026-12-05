@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label){for(let i=0;i<240;i++){if(await fn())return;await wait(75);}throw Error('等待超时：'+label);}
 async function run({app,host,library,settings,plugins,root,QA}){
-  const {BrowserWindow}=require('electron'),checks=[],errors=[];let passed=false;
+  const {BrowserWindow}=require('desket-host'),checks=[],errors=[];let passed=false;
   const js=(win,code)=>win.webContents.executeJavaScript(code),check=(name,value)=>{assert.ok(value,name);checks.push(name);console.log('PASS '+name);};
   app.on('web-contents-created',(_e,c)=>c.on('console-message',(_e,d)=>{if(d.level>=3)errors.push(d.message);}));
   const source=process.argv.includes('--archive-restart')?'restart':'first';

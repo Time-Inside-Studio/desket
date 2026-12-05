@@ -1,6 +1,6 @@
 'use strict';
 
-const {BrowserWindow}=require('electron');
+const {BrowserWindow}=require('desket-host');
 const fs=require('node:fs'),path=require('node:path');
 
 async function run({check,until,controller,directory,calls,output}){

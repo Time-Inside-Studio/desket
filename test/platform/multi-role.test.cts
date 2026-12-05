@@ -79,7 +79,7 @@ test('role IPC uses registered main-frame ownership; polling never steals focus 
 });
 test('audio lease acquisition failure restores prior windows and permits a later lease',()=>{
   const Module=require('node:module'),original=Module._load,windows=new Map(),ipc=new EventEmitter();ipc.handle=()=>{};ipc.removeHandler=()=>{};
-  Module._load=function(request,...args){return request==='electron'?{webContents:{fromId:id=>windows.get(id)}}:original.call(this,request,...args);};
+  Module._load=function(request,...args){return request==='desket-host'?{webContents:{fromId:id=>windows.get(id)}}:original.call(this,request,...args);};
   try{const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister:()=>{}}}),a=services.register('a'),b=services.register('b');
    function win(id){const w=new EventEmitter(),wc=new EventEmitter();wc.id=id;wc.muted=false;wc.isDestroyed=()=>false;wc.isAudioMuted=()=>wc.muted;wc.setAudioMuted=v=>{if(wc.fail){wc.fail=false;throw Error('synthetic mute failure');}wc.muted=v;};w.webContents=wc;windows.set(id,wc);return w;}
    const wa=win(1),wb=win(2);a.window(wa);b.window(wb);wa.webContents.muted=true;wb.webContents.fail=true;

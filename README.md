@@ -8,7 +8,7 @@ Desket 是一个现代化桌宠平台。
 
 Go 版便携目录在 Windows 上通过 `desket-go.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
 
-Electron 版完整便携 ZIP 内含引擎和安装器。解压后可用安装器选择程序目录和外部资料目录。
+Go + Bun 版通过便携目录启动，角色包与素材独立分发。
 
 - [配置机器人连接](docs/bot-connections.md)
 - [配置模型接口](docs/companion-api-settings.md)、[模型日志](docs/model-logs.md)
@@ -41,9 +41,9 @@ Go 版的悬浮菜单使用 MyGo 原生 UI，布局计算、预测热区和业�
 | 版本 | 命令 | 默认输出 |
 | --- | --- | --- |
 | Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/` 下的便携目录 |
-| Electron 引擎候选 | `bun run build:electron` | `dist/electron-release/Desket-win32-x64/` |
-| Electron 引擎便携版 | `bun run build:electron:portable` | `dist/electron-release/` 下的便携 ZIP、SHA-256 |
+| 桌面宿主 引擎候选 | `bun run build:desktop host` | `dist/desktop host-release/Desket-win32-x64/` |
+| 桌面宿主 引擎便携版 | `bun run build:desktop host:portable` | `dist/desktop host-release/` 下的便携 ZIP、SHA-256 |
 
 Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile`。
 
-Electron 版使用 `dist/electron`、`dist/runtime` 和 `dist/renderer` 构建。Electron 依赖准备、开发命令和候选产物说明见[源码构建](docs/source-sharing.md)。
+Go + Bun 版使用 `dist/mygo`、`dist/runtime` 和 `dist/renderer` 构建。

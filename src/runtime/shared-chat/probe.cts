@@ -15,7 +15,7 @@ async function run(deps){
   }
   const checks=[],check=(name,value)=>{assert.ok(value,name);checks.push(name);console.log('PASS '+name);};
   await until(()=>host.window(),'platform window');
-  const window=host.window(),js=source=>window.webContents.executeJavaScript(source,true),{BrowserWindow}=require('electron');
+  const window=host.window(),js=source=>window.webContents.executeJavaScript(source,true),{BrowserWindow}=require('desket-host');
   await until(()=>js("!!document.querySelector('#multi-chat:enabled')"),'platform ready');
   const visible=()=>js("!document.querySelector('#page-runtime').hidden&&!!document.querySelector('#inline-chat')"),count=BrowserWindow.getAllWindows().length;
   check('chat is not expanded by default',!await visible());

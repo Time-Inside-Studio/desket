@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await wait(75);}throw Error('Timed out: '+label);}
 async function run({app,host,library,settings,plugins,root,ROOT,QA}){
- const {BrowserWindow}=require('electron'),checks=[],errors=[],requests=[];let server;
+ const {BrowserWindow}=require('desket-host'),checks=[],errors=[],requests=[];let server;
  const check=(name,value)=>{assert.ok(value,name);checks.push(name);console.log('PASS '+name);};
  const js=(window,code)=>window.webContents.executeJavaScript(code);
  const call=(window,method,arg)=>js(window,`window.desket.${method}(${JSON.stringify(arg)})`);

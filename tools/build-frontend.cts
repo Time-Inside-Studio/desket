@@ -70,7 +70,7 @@ function buildCss(source, output) {
     '-o',
     output,
     '--minify',
-  ], { cwd: root, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', windowsHide: true });
+  ], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (result.status !== 0) throw Error('UI style compilation failed: ' + (result.stderr || result.error?.message || 'unknown error'));
 }
 
@@ -93,7 +93,7 @@ function writeManifest(folder, name, manifest) {
 
 async function build(group = 'all', appRoot = root, distribution = 'development') {
   if (group !== 'all' && !Object.hasOwn(groups, group)) throw Error('Unknown frontend build group: ' + group);
-  require('./build-electron.cts').buildRuntime(appRoot);
+  require('./build-runtime.cts').buildRuntime(appRoot);
   const renderer = path.join(appRoot, 'dist/renderer');
   const platformFolder = path.join(renderer, 'platform');
   const graphFolder = path.join(renderer, 'relationship-graph');
@@ -144,7 +144,7 @@ if (require.main === module) {
   const group = args.find(arg => arg.startsWith('--group='))?.slice(8) ?? 'all';
   const appRoot = args.find(arg => arg.startsWith('--app-root='))?.slice(11);
   const distribution = args.find(arg => arg.startsWith('--distribution='))?.slice(15) ?? 'development';
-  if (!['development', 'mygo', 'electron-release'].includes(distribution) ||
+  if (!['development', 'mygo'].includes(distribution) ||
       args.some(arg => !arg.startsWith('--group=') && !arg.startsWith('--app-root=') && !arg.startsWith('--distribution='))) {
     throw Error('Unknown frontend build option');
   }

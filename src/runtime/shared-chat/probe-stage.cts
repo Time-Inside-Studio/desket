@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const {BrowserWindow} = require('electron');
+const {BrowserWindow} = require('desket-host');
 const {Store} = require('./store.cjs');
 const {scenarioLayout} = require('../scenario-stage/layout.cjs');
 const {localStageVoices} = require('../scenario-stage/original-audio.cjs');

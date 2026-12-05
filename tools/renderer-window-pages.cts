@@ -8,13 +8,6 @@ const nestedSharedUI = "../" + sharedUI;
 
 module.exports = {
   main: {
-    "empty-library.html": {
-      title: "桌宠资源库",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'",
-      bodyClass: "window-surface",
-      styles: [sharedUI, "empty-library.css"],
-      scripts: ["../dist/renderer/platform/empty-library.js"],
-    },
     "file-search.html": {
       title: "桌宠 · 查找文件",
       policy: "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; form-action 'none'",
@@ -99,32 +92,6 @@ module.exports = {
         "qq-panel.js",
         "image-panel.js",
         "worldbook-panel.js",
-      ],
-    },
-    "pet.html": {
-      title: "Desket",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; connect-src 'self' desket-asset:",
-      bodyClass: "window-surface window-floating ui-shell ui-pet",
-      styles: [
-        sharedUI,
-        "pet.css",
-        "ui-theme.css",
-        "pet-cursor.css",
-      ],
-      scripts: [
-        "../dist/renderer/platform/pet.js",
-        "anchors.js",
-        "interaction.js",
-        "expression.js",
-        "composition.js",
-        "appearance-playback.js",
-        "gesture.js",
-        "pet-cursor.js",
-        "desktop-interaction.js",
-        "edge-motion.js",
-        "edge-peek.js",
-        "authored-action.js",
-        "renderer.js",
       ],
     },
     "platform.html": {
