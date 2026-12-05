@@ -54,6 +54,10 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
       return;
     }
     if (!pressed) return;
+    if (phase === 'move') {
+      receipt('drag:native-move');
+      return;
+    }
     if (phase === 'pose') {
       receipt('drag:native-pose', point.Pose);
       return;

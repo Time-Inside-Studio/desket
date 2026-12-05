@@ -24,7 +24,8 @@ class WorldCoordinator{
     return Object.freeze({
       move:(target,options)=>this.move(id,target,options),reconcile:()=>this.reconcile(id),
       canResize:bounds=>this.canResize(id,bounds),
-      interrupt:reason=>this.interrupt(id,reason),busy:()=>this.locks.has(id)||this.seats.held(id),seatPreview:()=>this.seats.preview(id),seatCommit:()=>this.seats.commit(id),
+      interrupt:reason=>this.interrupt(id,reason),busy:()=>this.locks.has(id)||this.seats.held(id),seatPreview:()=>this.seats.preview(id),seatCommit:()=>this.seats.commit(id),seatCancel:()=>this.seats.clearPreview(id),
+
       canRide:target=>!!this.seats.planRide(id,target),ride:target=>this.seats.ride(id,target),
       view:()=>this.roleView(id),
       release:()=>{if(released)return;released=true;this.interrupt(id,'角色已停止');this.roles.delete(id);for(const key of this.cooldowns.keys())if(key.split('|').includes(id))this.cooldowns.delete(key);if(!this.roles.size){clearInterval(this.timer);this.timer=null;}this.changed();}

@@ -24,7 +24,8 @@ func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Wi
 			continue
 		}
 		b := other.native.Bounds()
-		row := body{bounds: b, area: displayForBounds(displays, b, other.input.DisplayID).WorkArea, shape: other.lastHit.silhouette(),
+		shape := other.lastHit.silhouette()
+		row := body{bounds: b, area: displayForBounds(displays, spriteBounds(b, shape), other.input.DisplayID).WorkArea, shape: shape,
 			movable: !other.input.LockPosition && !other.input.WorldHeld && !other.input.InteractionLocked && other.gesture == nil && other.localPeek == nil && other.resize == nil}
 		if other.localPeek != nil {
 			row.bounds, row.shape = mygo.Rectangle{}, other.localPeek.visible()
@@ -37,8 +38,20 @@ func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Wi
 }
 
 func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
-	if p.localPeek != nil {
-		if p.localPeek.started.IsZero() && p.localPeek.drag(point) {
+	if peek := p.localPeek; peek != nil {
+		if peek.grab == nil && d.peekStart != nil {
+			start := *d.peekStart
+			tangent := point.ScreenY - start.ScreenY
+			if peek.side == "bottom" {
+				tangent = point.ScreenX - start.ScreenX
+			}
+			if peek.inwardDistance(start, point) < dragThreshold && math.Abs(float64(tangent)) < dragThreshold {
+				return
+			}
+			p.stopPeekTimer()
+			peek.beginGrab(start)
+		}
+		if peek.drag(point) {
 			p.restoreLocalPeek()
 			d.initial, d.start, d.grip = p.native.Bounds(), point, Point{}
 		} else {
@@ -49,11 +62,14 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	current := p.native.Bounds()
 	next := d.target(point, current)
 	displays := mygo.Screen.Displays()
-	area := displayForBounds(displays, next, p.input.DisplayID).WorkArea
+	shape := p.lastHit.silhouette()
+	previous := displayForBounds(displays, spriteBounds(current, shape), p.input.DisplayID)
+	cursor := mygo.Point{X: point.ScreenX, Y: point.ScreenY}
+	display := dragDisplay(displays, previous, cursor, p.input.DisplayID)
+	area := display.WorkArea
 	if area.Width <= 0 || area.Height <= 0 {
 		return
 	}
-	shape := p.lastHit.silhouette()
 	measured := next
 	if p.input.ActivityArea == "bottom" {
 		next.Y = rounded(float64(area.Y+area.Height) - shape.Y - shape.Height)
@@ -62,7 +78,7 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	bounded := clampBody(measured, area, shape)
 	next = clampBody(next, area, shape)
 	peers, others := p.peerBodies(area, displays)
-	crossed := displayForBounds(displays, current, p.input.DisplayID).WorkArea != area
+	crossed := previous.ID != display.ID
 	origin := current
 	if crossed {
 		var found bool
@@ -82,6 +98,11 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	next = bodies[0].bounds
 	if next != current {
 		p.native.SetPosition(next.X, next.Y)
+		if len(p.nearbyPets()) != 0 {
+			bounds := p.native.Bounds()
+			point.Bounds = &bounds
+			p.onPointer("move", point)
+		}
 	}
 	// A pet blocking the drag takes pressure before the work-area edge.
 	target := clampBody(measured, area, shape)
@@ -90,6 +111,21 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	}
 	if p.input.ActivityArea != "bottom" && next.Y != target.Y {
 		measured.Y, bounded.Y = next.Y, next.Y
+	}
+	restricted := p.input.DisplayID != "auto" && p.input.DisplayID != ""
+	horizontalSide := "left"
+	if measured.X > bounded.X {
+		horizontalSide = "right"
+	}
+	if !externalEdge(horizontalSide, display, displays, cursor, restricted) {
+		measured.X = bounded.X
+	}
+	verticalSide := "top"
+	if measured.Y > bounded.Y {
+		verticalSide = "bottom"
+	}
+	if !externalEdge(verticalSide, display, displays, cursor, restricted) {
+		measured.Y = bounded.Y
 	}
 	pose, motion := d.edge.step(point, measured, bounded, p.input)
 	if pose != "" {
@@ -113,8 +149,7 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 		}
 		for _, candidate := range sides {
 			if candidate.pressure < clamp(candidate.depth*.45, 32, 80) ||
-				candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) ||
-				!externalEdge(candidate.side, area, displays, p.input.DisplayID != "auto" && p.input.DisplayID != "") {
+				candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) {
 				continue
 			}
 			peek := newEdgePeek(candidate.side, p.input.PeekMode, p.input.CharacterID, d.edge.pose, next, area, shape, p.lastAnchors.Points, float64(point.ScreenY), time.Now())
@@ -126,6 +161,7 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 				}
 			}
 			p.localPeek, p.edgeMotion = peek, SpriteMotion{}
+			d.peekStart = &point
 			p.applyLocalPeek()
 			p.schedulePeek()
 			break
@@ -192,6 +228,7 @@ func (p *Window) restoreLocalPeek() {
 	p.stopPeekTimer()
 	p.native.SetBounds(b)
 	p.localPeek = nil
+	p.edgeMotion = SpriteMotion{}
 	p.refreshInputRegion()
 	p.native.Invalidate()
 	p.onPointer("unpeek", Pointer{Bounds: &b})

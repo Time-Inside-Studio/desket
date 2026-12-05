@@ -13,7 +13,8 @@ async function main(){
   const buildId=args.find(a=>a.startsWith('--build-id='))?.slice(11);
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-portable-'));
   const output=path.resolve(root,args.find(a=>a.startsWith('--out='))?.slice(6)||'dist/electron-release');
-  const {productName,version}=require('../package.json');
+  const {productName,version:baseVersion}=require('../package.json');
+  const version=require('./build-version.cts').buildVersion(root,baseVersion);
   const name=`${productName}-${version}-Windows-x64-完整便携版`;
   const zipFile=path.join(output,name+'.zip');
   const pending=path.join(temporary,name+'.zip');

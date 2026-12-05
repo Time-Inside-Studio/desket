@@ -86,11 +86,13 @@ test('the native frame adapter delegates only drag lifecycle and advanced drag h
     adapter.update('state:update', { settings, energy: 100 }, () => {});
     await adapter.pointer('press', point);
     await adapter.pointer('drag', point);
+    await adapter.pointer('move', point);
     await adapter.pointer('handoff', point);
     await adapter.pointer('release', point);
     expect(calls).toEqual([
       { channel: 'drag:start', data: { pose: 'standing', client: { x: 130, y: 260 }, native: true } },
       { channel: 'drag:native-active', data: undefined },
+      { channel: 'drag:native-move', data: undefined },
       { channel: 'drag:native-handoff', data: undefined },
       { channel: 'drag:end', data: { cancel: false, distance: 26 } },
     ]);

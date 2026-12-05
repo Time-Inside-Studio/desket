@@ -48,3 +48,29 @@ func TestDirectDragTracksGripAndDefersAtWorkAreaEdge(t *testing.T) {
 		t.Fatalf("direct position = %+v", target)
 	}
 }
+
+func TestDragFollowsPointerAcrossDisplays(t *testing.T) {
+	main := mygo.Display{ID: 1, Bounds: mygo.Rectangle{Width: 1920, Height: 1080}}
+	right := mygo.Display{ID: 2, Bounds: mygo.Rectangle{X: 1920, Y: 240, Width: 1080, Height: 840}}
+	above := mygo.Display{ID: 3, Bounds: mygo.Rectangle{X: 200, Y: -900, Width: 1600, Height: 900}}
+	displays := []mygo.Display{main, right, above}
+	for _, tc := range []struct {
+		cursor    mygo.Point
+		preferred string
+		want      int64
+	}{
+		{mygo.Point{X: 1920, Y: 500}, "auto", right.ID},
+		{mygo.Point{X: 1920, Y: 500}, "1", main.ID},
+		{mygo.Point{X: 1920, Y: 100}, "auto", main.ID},
+		{mygo.Point{X: 900, Y: -1}, "auto", above.ID},
+	} {
+		if got := dragDisplay(displays, main, tc.cursor, tc.preferred).ID; got != tc.want {
+			t.Errorf("cursor %v with preference %q selected %v, want %v", tc.cursor, tc.preferred, got, tc.want)
+		}
+	}
+	if externalEdge("right", main, displays, mygo.Point{Y: 500}, false) ||
+		!externalEdge("right", main, displays, mygo.Point{Y: 100}, false) ||
+		externalEdge("top", main, displays, mygo.Point{X: 900}, false) {
+		t.Fatal("edge pressure must be enabled only outside display seams")
+	}
+}

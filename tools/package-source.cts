@@ -50,7 +50,7 @@ async function main(){
   const out=path.resolve(root,args.find(a=>a.startsWith('--out='))?.slice(6)||'output/source-sharing');
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'pet-source-'));
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).replaceAll('-','');
-  const version=require('../package.json').version,name='通用桌宠平台-'+version+'-完整源码-'+day;
+  const version=require('./build-version.cts').buildVersion(root,require('../package.json').version),name='通用桌宠平台-'+version+'-完整源码-'+day;
   const stage=path.join(temporary,name),pending=path.join(temporary,name+'.zip');
   try{
     fs.mkdirSync(stage);const files={};let sanitized=0;

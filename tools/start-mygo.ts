@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -20,7 +20,6 @@ for (const name of ['assets', 'src', 'tools', 'node_modules']) {
   }
   if (realpathSync(target) !== realpathSync(source)) throw new Error('Unexpected Go build directory entry: ' + target);
 }
-copyFileSync(join(root, 'package.json'), join(buildDir, 'package.json'));
 const profile = join(root, 'output', 'platform-dev-data-mygo');
 let status: number | null;
 do {

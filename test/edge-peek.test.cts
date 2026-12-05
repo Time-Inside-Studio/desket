@@ -9,6 +9,14 @@ for(const side of ['left','right','bottom'])for(const mode of side==='bottom'?['
   assert.equal(p.drag({x:start.x+(side==='left'?400:side==='right'?-400:0),y:start.y+(side==='bottom'?-400:0)}),true);assert.equal(Math.abs(p.current.angle),0);assert.equal(p.source.width,shape.width);assert.equal(p.source.height,shape.height);assert.equal(p.visible().width,shape.width);
 });
 test('grabbing autonomous entry freezes its exact visible pose and cancels both rebounds',()=>{for(const side of ['left','bottom']){const p=peek(side);p.tick(side==='bottom'?550:240);const at={x:p.current.tx,y:p.current.ty};p.grab(at,side==='bottom'?550:240);const frozen={...p.current};p.tick(5000);assert.deepEqual(p.current,frozen);assert.equal(p.autonomous,false);}});
+test('releasing a partial inward pull requests a full restore',()=>{
+  const p=peek('right','upward');p.tick(2000);
+  const start={x:p.current.tx,y:p.current.ty};
+  p.grab(start,2000);
+  assert.equal(p.drag({x:start.x-25,y:start.y}),false);
+  assert.equal(p.release(),true);
+});
+
 test('bottom peeking keeps a readable head-sized exposed region for asymmetric artwork',()=>{
   const p=peek('bottom');p.tick(2000);
   const visible=p.visible();

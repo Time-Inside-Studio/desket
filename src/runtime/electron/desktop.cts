@@ -582,7 +582,12 @@ function secureWindow(w){
   w.on('focus',()=>{if(w===pet||w===panel||w===sceneWindow)raiseFloats();});
 }
 function refreshDisplays(){displays=screen.getAllDisplays();windowMover?.refresh(displays);for(const mover of floatingMovers.values())mover.refresh(displays);}
-function areaFor(b){return (displays.find(d=>String(d.id)===state?.settings.displayId)||G.displayForBounds(displays,b)||screen.getDisplayMatching(b)).workArea;}
+function displayForPet(b){
+  const shape=G.silhouette(hit,b);
+  const body={x:b.x+shape.x,y:b.y+shape.y,width:shape.width,height:shape.height};
+  return displays.find(d=>String(d.id)===state?.settings.displayId)||G.displayForBounds(displays,body)||screen.getDisplayMatching(b);
+}
+function areaFor(b){return displayForPet(b).workArea;}
 function place(b){const area=areaFor(b),visible=G.silhouette(hit,b);return G.clampVisible({...b,...(state?.settings.activityArea==='bottom'&&!headSeatVisual?{y:area.y+area.height-visible.y-visible.height}:{})},area,visible);}
 function motionView(result,b=pet.getBounds()){return {...result,pose:edgePeek?.pose||headSeatVisual?.pose||result.pose,peek:edgePeek?.view(b)||null,viewport:G.viewport(b,areaFor(b))};}
 function movePetRaw(x,y,floats=true){if(!windowMover?.move(x,y)){const b=pet.getBounds(),size=G.sizeFor(state.settings.height,areaFor({...b,x,y}));pet.setBounds({...size,x:Math.round(x),y:Math.round(y)});}if(floats)positionFloats();}
@@ -1017,9 +1022,9 @@ function registerWorldRole(){
       if(quitting||!pet||pet.isDestroyed())return null;
       const bounds=pet.getBounds(),v=G.silhouette(hit,bounds),area=areaFor(bounds);
       const shown=edgePeek?.visible(),shape=shown?{x:shown.x-bounds.x,y:shown.y-bounds.y,width:Math.max(1,shown.width),height:Math.max(1,shown.height)}:{x:Math.floor(v.x),y:Math.floor(v.y),width:Math.ceil(v.x+v.width)-Math.floor(v.x),height:Math.ceil(v.y+v.height)-Math.floor(v.y)};
-      return {name:characterPack.manifest.name,characterId:characterPack.manifest.characterId,version:settingsVersion,capabilities:{expressions:require('./platform/generic-interaction/capabilities.cjs').expressions(characterAppearance,currentPose())},bounds,shape,area,anchors:authorPoints(bounds),displayId:String((G.displayForBounds(displays,bounds)||screen.getDisplayMatching(bounds)).id),
+      return {name:characterPack.manifest.name,characterId:characterPack.manifest.characterId,version:settingsVersion,capabilities:{expressions:require('./platform/generic-interaction/capabilities.cjs').expressions(characterAppearance,currentPose())},bounds,shape,area,anchors:authorPoints(bounds),displayId:String(displayForPet(bounds).id),
         visible:!edgePeek?.hidden&&pet.isVisible()&&!pet.isMinimized()&&!sceneWindow,enabled:roleInteraction.enabled&&!suspended&&!state.settings.focusMode&&!state.settings.clickThrough,
-        sleeping:S.sleeping(state),dragging:!!drag?.active,locked:!!state.settings.lockPosition||!!edgePeek,bottomOnly:state.settings.activityArea==='bottom'&&!edgePeek&&!headSeatVisual,peek:!!edgePeek,canSit:canEdgePose('sitting'),pose:currentPose(),poseReady:seatPoseReady(currentPose()),seatReady:headSeatVisual?.ready===true,
+        sleeping:S.sleeping(state),dragging:!!drag?.active,locked:!!state.settings.lockPosition||!!edgePeek||!!nativePeekBounds,bottomOnly:state.settings.activityArea==='bottom'&&!edgePeek&&!nativePeekBounds&&!headSeatVisual,peek:!!edgePeek||!!nativePeekBounds,canSit:canEdgePose('sitting'),pose:currentPose(),poseReady:seatPoseReady(currentPose()),seatReady:headSeatVisual?.ready===true,
         busy:!!(chatController||composerWanted||resizeAnimation||appearanceTasks.size||roleInteraction.bathSession||roleInteraction.touchWaiter.pending||replyInteraction.exclusive()||speechWanted&&!String(lastSpeech?.source||'').startsWith('world-'))};
     },
     apply(bounds,{source}={}){if(quitting||!pet||pet.isDestroyed())return;movePetRaw(Math.round(bounds.x),Math.round(bounds.y),false);mover.reset(pet.getBounds().x);roamAnchor=pet.getBounds().x;if(source==='push')remember();queueMicrotask(()=>{if(!quitting&&pet&&!pet.isDestroyed())positionFloats();});},
@@ -1143,20 +1148,32 @@ function endDrag(cancelSystem=false){
     if(pet&&!pet.isDestroyed()){const b=pet.getBounds(),area=areaFor(b),visible=G.silhouette(hit,b),next=G.clampVisible({...b,...(state.settings.activityArea==='bottom'&&!headSeatVisual?{y:area.y+area.height-visible.y-visible.height}:{})},area,visible);if(b.x!==next.x||b.y!==next.y)movePet(next.x,next.y);}
   }else if(d&&!d.native&&!cancelSystem&&!quitting&&!suspended)updateDrag(screen.getCursorScreenPoint(),Date.now(),false);
   if(d?.awaitingShape&&!cancelSystem){d.finishAfterShape=true;return {distance:d.distance,moved:true,pending:true};}
-  drag=null;windowMover?.end();
-  if(edgePeek){edgePeek.release();peekMotion();remember();persist();return {distance:d?.distance||0,moved:!!d?.active};}
+  const seatReady=d?.active&&!cancelSystem&&!edgePeek&&!nativePeekBounds&&worldRole?.seatPreview()?.ready;
+  drag=null;windowMover?.end();
+  if(d&&!seatReady)worldRole?.seatCancel();
+  if(edgePeek){
+    if(edgePeek.release()&&!cancelSystem)recoverEdgePeek();
+    else {peekMotion();remember();}
+    persist();
+    return {distance:d?.distance||0,moved:!!d?.active};
+  }
   if(d?.edge.changed&&!cancelSystem){
     const edits=appearanceSnapshot().appearanceEdits;
     desktopSession?.followPose(d.pose,edits);
     if(state.settings.behaviorMode==='free'){poseHold.set(d.pose,Date.now());behavior.phase=dialogueComposition.seated(d.pose)?'sit':'idle';behavior.until=Date.now()+60000;}
     else state.settings=dialogueComposition.poseSettings(edits,state.settings,d.pose)||state.settings;
   }
-  if(d&&pet&&!pet.isDestroyed()&&!quitting&&!suspended){const b=pet.getBounds(),next=place(b);if(b.x!==next.x||b.y!==next.y)movePet(next.x,next.y);}
+  if(nativePeekBounds){
+    peekMotion();remember();persist();
+    if(d?.edge.changed)broadcast();
+    return {distance:d?.distance||0,moved:!!d?.active};
+  }
+  if(d&&!seatReady&&pet&&!pet.isDestroyed()&&!quitting&&!suspended){const b=pet.getBounds(),next=place(b);if(b.x!==next.x||b.y!==next.y)movePet(next.x,next.y);}
   if(pet&&!pet.isDestroyed()){const b=pet.getBounds();mover.reset(b.x);roamAnchor=b.x;if(d)publishMotion(motionView({walking:false,direction,speed:0,pose:cancelSystem?currentPose():d.pose,dragging:false,edge:null,phase:dialogueComposition.seated(d.pose)?'sit':'idle'},b));}
   if(d){remember();persist();}
   if(d?.edge.changed)broadcast();
   if(d?.active&&!cancelSystem){
-    if(worldRole?.view().seatPreview?.ready)void worldRole.seatCommit();
+    if(seatReady)void worldRole.seatCommit();
     else edgeReply(d);
   }
   if(manualDragTest&&d?.active){fs.mkdirSync(QA,{recursive:true});fs.appendFileSync(path.join(QA,'manual-drag.jsonl'),JSON.stringify({time:Date.now(),system:!!d.system,sessions:windowMover.systemSessions,pose:d.pose,before:d.bounds,after:pet.getBounds(),physical:windowMover.physicalBounds(),timing:windowMover.timing})+'\n');}
@@ -1197,7 +1214,15 @@ function tick(){
   if(quitting||!pet||pet.isDestroyed()||!pet.isVisible()||suspended)return;
   if(resizeAnimation){const r=resizeAnimation,t=Math.min(1,(now-r.start)/180),ease=1-Math.pow(1-t,3),b={};for(const k of ['x','y','width','height'])b[k]=Math.round(r.from[k]+(r.to[k]-r.from[k])*ease);setAnchoredBounds(b);mover.reset(pet.getBounds().x);if(t>=1){resizeAnimation=null;remember();persist();}return;}
   if(drag){
-    if(drag.native){if(now-drag.time>45000)endDrag(true);return;}if(drag.awaitingShape&&now>drag.shapeDeadline){endDrag(true);return;}
+    if(drag.native){
+      if(now-drag.time>45000)endDrag(true);
+      else if(drag.active&&!nativePeekBounds&&worldRole){
+        worldRole.seatPreview();
+        publishMotion(dragMotion(drag,pet.getBounds()));
+      }
+      return;
+    }
+    if(drag.awaitingShape&&now>drag.shapeDeadline){endDrag(true);return;}
     if(drag.finishAfterShape)return;
     if(!drag.system&&now-drag.time>45000){endDrag();return;}
     updateDrag(drag.system?null:screen.getCursorScreenPoint(),now);
@@ -1520,6 +1545,9 @@ function wire(){
     drag.active=true;
     dismissChatForDrag();
     publishMotion(dragMotion(drag,pet.getBounds()));
+  });
+  listen('drag:native-move',e=>{
+    if(fromPet(e)&&drag?.native)drag.time=Date.now();
   });
   listen('drag:native-handoff',e=>{
     if(!fromPet(e)||!drag?.native)return;

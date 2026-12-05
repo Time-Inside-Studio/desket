@@ -1,9 +1,10 @@
 package pet
 
 import (
-	"github.com/egoist/mygo"
 	"math"
 	"strconv"
+
+	"github.com/egoist/mygo"
 )
 
 func clamp(v, a, b float64) float64 { return math.Max(a, math.Min(v, b)) }
@@ -24,6 +25,22 @@ func displayForBounds(ds []mygo.Display, b mygo.Rectangle, preferred string) myg
 		}
 	}
 	return best
+}
+
+func dragDisplay(displays []mygo.Display, current mygo.Display, cursor mygo.Point, preferred string) mygo.Display {
+	if preferred == "" || preferred == "auto" {
+		for _, display := range displays {
+			if displayContains(display.Bounds, cursor) {
+				return display
+			}
+		}
+	}
+	return current
+}
+
+func spriteBounds(bounds mygo.Rectangle, shape hitCanvas) mygo.Rectangle {
+	return mygo.Rectangle{X: bounds.X + rounded(shape.X), Y: bounds.Y + rounded(shape.Y),
+		Width: rounded(shape.Width), Height: rounded(shape.Height)}
 }
 func clampBody(b, a mygo.Rectangle, s hitCanvas) mygo.Rectangle {
 	b.X = rounded(clamp(float64(b.X), float64(a.X)-s.X, float64(a.X+a.Width)-s.X-s.Width))

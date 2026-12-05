@@ -19,14 +19,22 @@ for(const tool of ['build-electron.cts','build-frontend.cts']){
   if(result.status!==0)throw Error(tool+' failed');
 }
 const Product=require('../dist/runtime/product.cjs');
+const version=require('./build-version.cts').buildVersion(root,Product.VERSION);
 const icon=require('node:path').join(__dirname,'..','assets','icon.ico');
-packager({dir:require('node:path').join(__dirname,'..'),name:Product.DISPLAY_NAME,platform:'win32',arch:'x64',out:output,overwrite:!candidate,
+packager({dir:require('node:path').join(__dirname,'..'),name:Product.DISPLAY_NAME,appVersion:version,platform:'win32',arch:'x64',out:output,overwrite:!candidate,
   ...(electronZipDir?{electronZipDir}:{}),
   ...(editableSources?{asar:false}:{asar:{unpack:'{**/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm}'}}),
   executableName:Product.DISPLAY_NAME,...(require('node:fs').existsSync(icon)?{icon}:{}),prune:true,
   ignore:file=>file!==''&&file!=='/'&&!privacy.included(file,{engineOnly,currentRuntime:true,roleFree:true}),
   afterPrune:[async({buildPath})=>{
-    {const fs=require('node:fs'),file=require('node:path').join(buildPath,'assets/release.json'),release=JSON.parse(fs.readFileSync(file,'utf8'));release.version=Product.VERSION;if(buildId)release.build=buildId;fs.writeFileSync(file,JSON.stringify(release,null,2)+'\n');}
+    const fs=require('node:fs');
+    const packageFile=path.join(buildPath,'package.json');
+    const metadata=JSON.parse(fs.readFileSync(packageFile,'utf8'));
+    fs.writeFileSync(packageFile,JSON.stringify({...metadata,version},null,2)+'\n','utf8');
+    const releaseFile=path.join(buildPath,'assets/release.json');
+    const release=JSON.parse(fs.readFileSync(releaseFile,'utf8'));
+    if(buildId)release.build=buildId;
+    fs.writeFileSync(releaseFile,JSON.stringify({...release,version},null,2)+'\n','utf8');
     const report=privacy.sanitizeStage(buildPath,require('node:path').join(__dirname,'..'),{engineOnly,currentRuntime:true,roleFree:true});
     console.log(`Privacy: checked ${report.files} files, sanitized ${report.changed} documents`);
   }],
@@ -34,7 +42,7 @@ packager({dir:require('node:path').join(__dirname,'..'),name:Product.DISPLAY_NAM
 }).then(paths=>{
   for(const root of paths){
     const appRoot=require('node:path').join(root,'resources','app');
-    const report=require('./verify_package.cts').verifyPackage(require('node:fs').existsSync(appRoot+'.asar')?appRoot+'.asar':appRoot,undefined,{engineOnly,buildId});
+    const report=require('./verify_package.cts').verifyPackage(require('node:fs').existsSync(appRoot+'.asar')?appRoot+'.asar':appRoot,undefined,{engineOnly,buildId,version});
     console.log('Verified '+report.files+' source and asset files: '+root);
   }
   for(const root of paths)require('./build-retention.cts').afterVerified(root);

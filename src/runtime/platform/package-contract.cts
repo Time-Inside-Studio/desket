@@ -144,7 +144,9 @@ function metadata(raw, {trustedKeys = new Map(), revokedKeyIds = new Set()} = {}
 function compatible(m, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], platform = process.platform, arch = process.arch}) {
   const matchesHost = version => semver.satisfies(version, m.host, {includePrerelease: true});
   // The Desket development version retains the preceding package host contract.
-  need(matchesHost(hostVersion) || (hostVersion === '0.1.0-dev' && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
+  const baseHost = hostVersion?.replace(/(-dev)-[a-f0-9]{7}$/, '$1');
+  need(matchesHost(hostVersion) || (baseHost !== hostVersion && matchesHost(baseHost)) ||
+    (baseHost === '0.1.0-dev' && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
   const supported=Array.isArray(sdkVersion)?sdkVersion:[sdkVersion];
   need(!m.sdk || supported.some(v=>semver.satisfies(v,m.sdk,{includePrerelease:true})), 'pkg-sdk-incompatible');
   if(m.contributions?.some(c=>c.kind==='task'))need(supported.some(v=>semver.gte(v,'0.2.0')&&semver.satisfies(v,m.sdk,{includePrerelease:true})),'pkg-sdk-incompatible');

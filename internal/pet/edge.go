@@ -71,21 +71,24 @@ func (e *edgeDrag) step(point Pointer, requested, bounded mygo.Rectangle, policy
 	return
 }
 
-func externalEdge(side string, area mygo.Rectangle, displays []mygo.Display, restricted bool) bool {
-	if restricted || side == "bottom" {
+func externalEdge(side string, display mygo.Display, displays []mygo.Display, cursor mygo.Point, restricted bool) bool {
+	if restricted {
 		return true
 	}
-	edge := area.X - 1
-	if side == "right" {
-		edge = area.X + area.Width + 1
+	a := display.Bounds
+	probe := cursor
+	switch side {
+	case "left":
+		probe.X = a.X - 1
+	case "right":
+		probe.X = a.X + a.Width
+	case "top":
+		probe.Y = a.Y - 1
+	case "bottom":
+		probe.Y = a.Y + a.Height
 	}
-	root := mygo.Point{X: area.X + area.Width/2, Y: area.Y + area.Height/2}
 	for _, d := range displays {
-		a := d.Bounds
-		if displayContains(a, root) {
-			continue
-		}
-		if edge >= a.X && edge < a.X+a.Width && a.Y < area.Y+area.Height && a.Y+a.Height > area.Y {
+		if d.ID != display.ID && displayContains(d.Bounds, probe) {
 			return false
 		}
 	}
@@ -243,24 +246,18 @@ func (p *edgePeek) beginGrab(point Pointer) {
 func (p *edgePeek) drag(point Pointer) bool {
 	g := p.grab
 	if g == nil {
-		p.beginGrab(point)
 		return false
 	}
 	x, y := float64(point.ScreenX), float64(point.ScreenY)
-	dx, dy := x-float64(g.point.ScreenX), y-float64(g.point.ScreenY)
-	var inward float64
 	switch p.side {
 	case "left":
-		inward = dx
 		x = max(x, float64(g.point.ScreenX))
 	case "right":
-		inward = -dx
 		x = min(x, float64(g.point.ScreenX))
 	case "bottom":
-		inward = -dy
 		y = min(y, float64(g.point.ScreenY))
 	}
-	amount := 1 - clamp(inward/g.distance, 0, 1)
+	amount := 1 - clamp(float64(p.inwardDistance(g.point, point))/g.distance, 0, 1)
 	p.progress = g.progress * amount
 	sin, cos := math.Sincos(g.angle * amount)
 	lx, ly := g.local.X, g.local.Y
@@ -274,6 +271,17 @@ func (p *edgePeek) drag(point Pointer) bool {
 		p.current.Y = clamp(p.current.Y, float64(p.area.Y)+p.head/2, float64(p.area.Y+p.area.Height)-p.shape.Height+p.head/2+(p.shape.Height-p.head)*p.progress)
 	}
 	return p.progress <= 0
+}
+
+func (p *edgePeek) inwardDistance(from, to Pointer) int {
+	switch p.side {
+	case "left":
+		return to.ScreenX - from.ScreenX
+	case "right":
+		return from.ScreenX - to.ScreenX
+	default:
+		return from.ScreenY - to.ScreenY
+	}
 }
 
 func (p *edgePeek) endGrab() { p.grab = nil }

@@ -373,6 +373,9 @@ func (p *Window) press(point Pointer) {
 	d.direct = (p.input.DirectDrag || p.localPeek != nil) && p.frame.Peek == nil && p.lastHit.Pose != ""
 	if d.direct {
 		d.initial = p.native.Bounds()
+		if p.localPeek != nil {
+			d.peekStart = &point
+		}
 		if grip, ok := p.lastAnchors.Points["grip"]; ok {
 			d.grip = Point{X: point.X - grip.X, Y: point.Y - grip.Y}
 		}
@@ -406,6 +409,10 @@ func (p *Window) release(point Pointer) {
 	}
 	if !point.Canceled {
 		p.movePointer(point)
+	}
+	if peek := p.localPeek; !point.Canceled && peek != nil && peek.grab != nil &&
+		peek.inwardDistance(peek.grab.point, point) >= dragThreshold {
+		p.restoreLocalPeek()
 	}
 	p.gesture = nil
 	point.Local, point.Distance = d.direct, d.distance

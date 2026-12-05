@@ -53,10 +53,16 @@ function verifyRendererWindows(read, exists, distribution = 'development') {
   }
 }
 
-function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=false,buildId}={}){
+function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=false,buildId,version}={}){
   if(buildId!==undefined)assert.match(buildId,/^[a-zA-Z0-9.-]+$/,'Invalid candidate build ID');
   const archive=appRoot.endsWith('.asar')?require('@electron/asar'):null;
   const read=file=>archive?archive.extractFile(appRoot,path.normalize(file)):fs.readFileSync(path.join(appRoot,file));
+  const sourceMetadata=JSON.parse(fs.readFileSync(path.join(source,'package.json'),'utf8'));
+  const packagedMetadata=JSON.parse(read('package.json'));
+  const packagedVersion=packagedMetadata.version;
+  assert.ok(typeof packagedVersion==='string'&&require('./build-version.cts').matchesBuildVersion(sourceMetadata.version,packagedVersion),'Unexpected application version');
+  if(version!==undefined)assert.equal(packagedVersion,version,'Unexpected build version');
+  assert.deepEqual(packagedMetadata,{...sourceMetadata,version:packagedVersion});
   const allowed=new Set(['src','dist','assets','docs','tools','node_modules','package.json','README.md']);
   if(!engineOnly)allowed.add('mvp');
   const entries=archive?archive.listPackage(appRoot).map(file=>file.replace(/^[/\\]+/,'').split(/[/\\]/)[0]):fs.readdirSync(appRoot);
@@ -74,7 +80,7 @@ function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=f
       if(!privacy.included(file,{engineOnly,currentRuntime:true,roleFree:true}))continue;
       if(entry.isDirectory())compare(file);
       else if(entry.isFile()){
-        if(file==='assets/release.json'){const expected=JSON.parse(fs.readFileSync(path.join(source,file),'utf8'));expected.version=JSON.parse(fs.readFileSync(path.join(source,'package.json'),'utf8')).version;if(buildId)expected.build=buildId;assert.deepEqual(JSON.parse(read(file)),expected,'Unexpected candidate release metadata');}
+        if(file==='assets/release.json'){const expected=JSON.parse(fs.readFileSync(path.join(source,file),'utf8'));expected.version=packagedVersion;if(buildId)expected.build=buildId;assert.deepEqual(JSON.parse(read(file)),expected,'Unexpected candidate release metadata');}
         else assert.ok(read(file).equals(privacy.sanitize(file,fs.readFileSync(path.join(source,file)),source)),'Stale or mismatched packaged file: '+file);
         files++;
       }
@@ -96,7 +102,6 @@ function verifyPackage(appRoot,source=path.resolve(__dirname,'..'),{engineOnly=f
     assert.ok(assets.every(file=>['ui','icon.ico','icon.png','release.json'].includes(file)),'Engine update contains character resources');
   }
   verifyExpressions(read('dist/runtime/expression.js').toString());
-  assert.deepEqual(JSON.parse(read('package.json')),JSON.parse(fs.readFileSync(path.join(source,'package.json'))));
   assert.ok(read('README.md').equals(privacy.sanitize('README.md',fs.readFileSync(path.join(source,'README.md')),source)),'Stale packaged README');
   return {ok:true,files,appRoot};
 }

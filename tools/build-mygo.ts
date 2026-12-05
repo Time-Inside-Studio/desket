@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+
+const { buildVersion } = require('./build-version.cts');
 
 const root = resolve(import.meta.dirname, '..');
 const frontendDev = process.argv.includes('--frontend-dev');
@@ -24,6 +26,9 @@ async function run(command: string[], extraEnv: Record<string, string> = {}) {
 }
 
 await mkdir(target, { recursive: true });
+const metadata = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+metadata.version = buildVersion(root, metadata.version);
+await writeFile(join(target, 'package.json'), JSON.stringify(metadata, null, 2) + '\n', 'utf8');
 const shim = join(dist, 'node_modules', 'electron');
 await mkdir(shim, { recursive: true });
 await writeFile(join(shim, 'package.json'), '{"name":"electron","private":true,"main":"index.cjs"}\n');

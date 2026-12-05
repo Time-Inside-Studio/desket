@@ -87,6 +87,7 @@ type dragGesture struct {
 	distance                  float64
 	direct, active, bodyPress bool
 	edge                      edgeDrag
+	peekStart                 *Pointer
 }
 
 func (d *dragGesture) track(point Pointer) {

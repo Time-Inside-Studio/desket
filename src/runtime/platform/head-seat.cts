@@ -21,6 +21,7 @@ function rideRoute(upper,lower,obstacles){
 }
 class HeadSeats{
   constructor(world){this.world=world;this.seats=new Map();this.candidates=new Map();}
+  clearPreview(id){if(this.candidates.delete(id))this.world.changed();}
   held(id){return [...this.seats.values()].some(s=>s.upper===id||s.lower===id);}
   view(id){const s=[...this.seats.values()].find(s=>s.upper===id||s.lower===id),c=this.candidates.get(id);return {seat:s?{upper:s.upper,lower:s.lower,phase:s.phase}:null,seatPreview:c?{lower:c.lower,ready:this.world.now()-c.since>=160}:null};}
   preview(id){

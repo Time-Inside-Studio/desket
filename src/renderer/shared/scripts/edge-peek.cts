@@ -39,7 +39,11 @@
       else this.current.ty=clamp(this.current.ty,a.y+this.hh/2,a.y+a.height-this.source.height+this.hh/2+(this.source.height-this.hh)*this.progress);
       return this.progress<=0;
     }
-    release(){this.grabbed=null;}
+    release(){
+      const g=this.grabbed;
+      this.grabbed=null;
+      return !!g&&g.progress>0&&(g.progress-this.progress)*g.distance>=6*g.progress;
+    }
     restored(){return {...this.size,x:Math.round(this.current.tx-this.px),y:Math.round(this.current.ty-this.py)};}
   }
   return {Peek,inverse,forward,box,intersect,external,fitView};

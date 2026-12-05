@@ -5,8 +5,9 @@ import { dirname, join, resolve } from 'node:path';
 import { verifyRuntime } from './verify-mygo-runtime';
 
 const require = createRequire(import.meta.url);
+const { buildVersion } = require('./build-version.cts');
 const root = resolve(import.meta.dirname, '..');
-const { version } = require('../package.json');
+const version = buildVersion(root, require('../package.json').version);
 const suffix = process.platform === 'win32' ? '.exe' : '';
 const defaultOutput = join(root, 'dist', 'mygo-release', `Desket-${version}-${process.platform}-${process.arch}`);
 const target = resolve(process.argv[2] || defaultOutput);
@@ -51,9 +52,13 @@ try {
   process.env.DESKET_PACKAGE_RUNTIME_DIR = join(binaries, 'dist/runtime');
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
-  for (const name of ['assets', 'docs', 'src', 'tools', 'package.json', 'README.md']) {
+  for (const name of ['assets', 'docs', 'src', 'tools', 'README.md']) {
     copyPublic(privacy, root, stage, name);
   }
+  copyPublic(privacy, binaries, stage, 'package.json');
+  const releaseFile = join(stage, 'assets/release.json');
+  const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
+  writeFileSync(releaseFile, JSON.stringify({ ...release, version }, null, 2) + '\n', 'utf8');
   for (const name of ['dist/runtime', 'dist/electron', 'dist/renderer']) {
     copyPublic(privacy, binaries, stage, name);
   }
