@@ -19,7 +19,7 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    copyText(JSON.stringify(diagnostics,null,2));
    return {ok:true};
   }
-  if(command==='view'){await service.syncEngineStatus();return service.view();}
+  if(command==='view')return service.view();
   if(command==='gc-preview')return service.operation(async()=>{const result=await service.registry.garbageCollect(input.generation);return {...result,token:remember('gc',result)};});
   if(command==='gc')return service.operation(()=>{const plan=selection(input.token,'gc');return service.registry.garbageCollect(plan.generation,{preview:false,expected:plan.items});});
   if(command==='snapshot-export'){
@@ -94,11 +94,11 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   if(command==='deliver'){
    const archive=input.token?selection(input.token,'archive'):(await choose(($) => $['native-choose-completed-package'],['openFile'],archives))?.[0];if(!archive)return {cancelled:true};
    const dirs=await choose(($) => $['native-choose-local-delivery-folder'],['openDirectory','createDirectory']);if(!dirs)return {cancelled:true};
-   return service.operation(async()=>{service.refreshUpdateSource();return Delivery.deliver({archive,directory:dirs[0],...service.registry.options});});
+   return service.operation(async()=>Delivery.deliver({archive,directory:dirs[0],...service.registry.options}));
   }
   if(command==='delivery-scan'){
    const dirs=await choose(($) => $['native-choose-local-receiving-folder'],['openDirectory']);if(!dirs)return {cancelled:true};
-   return service.operation(async()=>{service.refreshUpdateSource();return {...await Delivery.scan(dirs[0],service.registry.options),token:remember('delivery',dirs[0])};});
+   return service.operation(async()=>({...await Delivery.scan(dirs[0],service.registry.options),token:remember('delivery',dirs[0])}));
   }
   if(command==='delivery-preview')return service.operation(()=>Delivery.preview(service.registry,selection(input.token,'delivery'),input.id));
   throw C.fault('pkg-command');
