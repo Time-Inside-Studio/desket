@@ -56,6 +56,7 @@
 
 - [x] 建立 `desket.db` 与 schema version
 - [x] 将 package manager 的安装记录和激活状态同步到 SQLite
+- [x] 提供角色设置、记忆、事件和世界书的显式迁移命令
 - [ ] 迁移角色设置、聊天、记忆、事件、关系和世界书
 - [ ] 迁移 package registry 与激活状态
 - [ ] 增加事务、WAL、完整性检查和备份快照

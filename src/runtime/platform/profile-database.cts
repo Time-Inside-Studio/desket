@@ -160,8 +160,35 @@ class ProfileDatabase {
 
   createProfile({ profileId, characterId, label, settings = {}, now = Date.now() }) {
     this.db.query(`INSERT INTO role_profiles(profile_id, character_id, label, settings_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(profile_id) DO UPDATE SET character_id=excluded.character_id, label=excluded.label,
+      settings_json=excluded.settings_json, updated_at=excluded.updated_at`)
       .run(profileId, characterId, label, json(settings), now, now);
+  }
+
+  upsertMemory({ memoryId, profileId, content, metadata = {}, createdAt = Date.now(), updatedAt = createdAt }) {
+    this.db.query(`INSERT INTO memories(memory_id, profile_id, content, metadata_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(memory_id) DO UPDATE SET profile_id=excluded.profile_id, content=excluded.content,
+      metadata_json=excluded.metadata_json, updated_at=excluded.updated_at`)
+      .run(memoryId, profileId, content, json(metadata), createdAt, updatedAt);
+  }
+
+  upsertWorldbookEntry({ entryId, ownerKind, ownerId, title, content, metadata = {}, updatedAt = Date.now() }) {
+    this.db.query(`INSERT INTO worldbook_entries(entry_id, owner_kind, owner_id, title, content, metadata_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(entry_id) DO UPDATE SET owner_kind=excluded.owner_kind, owner_id=excluded.owner_id,
+      title=excluded.title, content=excluded.content, metadata_json=excluded.metadata_json, updated_at=excluded.updated_at`)
+      .run(entryId, ownerKind, ownerId, title, content, json(metadata), updatedAt);
+  }
+
+  upsertImportantEvent({ eventId, ownerKind, ownerId, title, occurredAt = null, content, metadata = {}, updatedAt = Date.now() }) {
+    this.db.query(`INSERT INTO important_events(event_id, owner_kind, owner_id, title, occurred_at, content, metadata_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(event_id) DO UPDATE SET owner_kind=excluded.owner_kind, owner_id=excluded.owner_id,
+      title=excluded.title, occurred_at=excluded.occurred_at, content=excluded.content,
+      metadata_json=excluded.metadata_json, updated_at=excluded.updated_at`)
+      .run(eventId, ownerKind, ownerId, title, occurredAt, content, json(metadata), updatedAt);
   }
 
   upsertPackageRecord({ contentHash, manifest, index, installedAt = new Date().toISOString() }) {
