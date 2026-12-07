@@ -64,13 +64,8 @@ class WorldbookStore{
   read(){
     if(this.database&&this.profileId){
       const rows=this.database.listWorldbookEntries('character',this.characterId),meta=rows.find(row=>row.id===META_ID),entries=rows.filter(row=>row.id!==META_ID);
-      if(rows.length||!fs.existsSync(this.file)){
-        const book=validate({format:FORMAT,version:VERSION,characterId:this.characterId,enabled:meta?.enabled!==false,budget:Number.isInteger(meta?.budget)?meta.budget:2400,entries},this.characterId);
-        return {book,revision:rows.length?digest(Buffer.from(JSON.stringify(book,null,2)+'\n')):'new'};
-      }
-      const legacy=this.readFile();
-      this.database.transaction(()=>this.database.replaceWorldbookEntries('character',this.characterId,[{id:META_ID,title:'',content:'',enabled:legacy.book.enabled,budget:legacy.book.budget},...legacy.book.entries]));
-      return legacy;
+      const book=validate({format:FORMAT,version:VERSION,characterId:this.characterId,enabled:meta?.enabled!==false,budget:Number.isInteger(meta?.budget)?meta.budget:2400,entries},this.characterId);
+      return {book,revision:rows.length?digest(Buffer.from(JSON.stringify(book,null,2)+'\n')):'new'};
     }
     return this.readFile();
   }

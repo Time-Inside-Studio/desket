@@ -43,10 +43,8 @@ class Store{
     if(!value&&this.error){this.fatal=true;this.error='陪伴资料及备份无法读取，已停止写入和后台发送，原件保留。';}this.data=value||defaults();this.data.qq={...defaults().qq,...BotAdapters.validateConfig(this.data.qq)};this.data.qqInbox||=[];
     if(this.database&&this.profileId){
       const storedMemories=this.database.listMemories(this.profileId),storedEvents=this.database.listImportantEvents('character',this.characterId);
-      if(storedMemories.length||!this.data.memories.length)this.data.memories=storedMemories;
-      else this.database.transaction(()=>this.database.replaceMemories(this.profileId,this.data.memories));
-      if(storedEvents.length||!this.data.events.length)this.data.events=storedEvents;
-      else this.database.transaction(()=>this.database.replaceImportantEvents('character',this.characterId,this.data.events));
+      this.data.memories=storedMemories;
+      this.data.events=storedEvents;
     }
     for(const role of ['presentation','memory'])this.data.routes[role].prompt??='';
     this.data.image||={baseUrl:'',model:''};

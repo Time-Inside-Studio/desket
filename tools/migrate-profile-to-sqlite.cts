@@ -71,7 +71,7 @@ function migrateData(source, target) {
           messages += chat.sessions.reduce((total, item) => total + item.rows.length, 0);
         }
 
-        const companion = copyJSON(dataRoot, targetRole, 'companion.json', Companion.validate) || {};
+        const companion = copyJSON(dataRoot, targetRole, 'companion.json', Companion.validate, value => ({ ...value, memories: [], events: [] })) || {};
         for (const memory of companion.memories || []) {
           if (!memory?.id || typeof memory.text !== 'string') continue;
           database.upsertMemory({
@@ -87,8 +87,8 @@ function migrateData(source, target) {
           if (!event?.id || typeof event.title !== 'string') continue;
           database.upsertImportantEvent({
             eventId: `${profile.profileId}:${event.id}`,
-            ownerKind: 'profile',
-            ownerId: profile.profileId,
+            ownerKind: 'character',
+            ownerId: profile.characterId,
             title: event.title,
             occurredAt: event.when || null,
             content: event.content || event.text || '',
@@ -97,13 +97,22 @@ function migrateData(source, target) {
           });
         }
 
-        const worldbook = copyJSON(dataRoot, targetRole, 'worldbook.json', value => Worldbook.validate(value, profile.characterId)) || {};
+        const worldbookRaw = readData(path.join(dataRoot, 'worldbook.json'));
+        const worldbook = worldbookRaw === null ? Worldbook.empty(profile.characterId) : Worldbook.validate(JSON.parse(worldbookRaw), profile.characterId);
+        database.upsertWorldbookEntry({
+          entryId: '__desket_worldbook_meta__',
+          ownerKind: 'character',
+          ownerId: profile.characterId,
+          title: '',
+          content: '',
+          metadata: { enabled: worldbook.enabled, budget: worldbook.budget },
+        });
         for (const entry of worldbook.entries || []) {
           if (!entry?.id || typeof entry.title !== 'string' || typeof entry.content !== 'string') continue;
           database.upsertWorldbookEntry({
             entryId: `profile:${profile.profileId}:${entry.id}`,
-            ownerKind: 'profile',
-            ownerId: profile.profileId,
+            ownerKind: 'character',
+            ownerId: profile.characterId,
             title: entry.title,
             content: entry.content,
             metadata: entry,

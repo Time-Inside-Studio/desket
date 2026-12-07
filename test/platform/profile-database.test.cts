@@ -148,7 +148,8 @@ test('migrates role settings, memories, events and worldbook entries', (t) => {
   try {
     assert.equal(db.db.query('SELECT COUNT(*) AS count FROM memories').get().count, 1);
     assert.equal(db.db.query('SELECT COUNT(*) AS count FROM important_events').get().count, 1);
-    assert.equal(db.db.query('SELECT COUNT(*) AS count FROM worldbook_entries').get().count, 1);
+    assert.equal(db.db.query('SELECT COUNT(*) AS count FROM worldbook_entries').get().count, 2);
+    assert.equal(db.db.query("SELECT COUNT(*) AS count FROM worldbook_entries WHERE entry_id = '__desket_worldbook_meta__'").get().count, 1);
     const chat = new SessionStore(db, { profileId, characterId: 'example.character' });
     assert.deepEqual(chat.readMessages(), rows);
     assert.deepEqual(chat.list().sessions.map(session => session.id), ['festival', 'default']);
@@ -161,6 +162,7 @@ test('migrates role settings, memories, events and worldbook entries', (t) => {
   }
   assert.equal(fs.readFileSync(path.join(target, 'desket-profile-version'), 'utf8'), '4\n');
   assert.equal(fs.existsSync(path.join(appData, 'characters/example.character/sessions')), false);
+  assert.equal(fs.existsSync(path.join(appData, 'characters/example.character/worldbook.json')), false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(appData, 'characters/example.character/state.json'), 'utf8')).history, undefined);
   assert.match(fs.readFileSync(path.join(sessions, 'festival.jsonl'), 'utf8'), /已有消息/);
   assert.throws(() => migrate(source, target), /目标须/);

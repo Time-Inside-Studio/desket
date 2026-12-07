@@ -10,6 +10,7 @@ test('database-backed companion data is primary across restart and rolls back on
   const options={database:db,profile:{profileId:'profile-1',characterId:'character-1'}},store=new Store.Store(path.join(dir,'companion.json'),options);
   store.change(data=>{Store.putMemory(data,{text:'用户喜欢茶'});data.events.push(Events.event({title:'初次见面',when:'2026-01-01T12:00'}));});
   assert.equal(JSON.parse(fs.readFileSync(store.file,'utf8')).memories.length,0);assert.equal(db.listMemories('profile-1').length,1);assert.equal(db.listImportantEvents('character','character-1').length,1);
+  const stale=JSON.parse(fs.readFileSync(store.file,'utf8')),staleData=Store.defaults();Store.putMemory(staleData,{text:'文件中的旧记忆'});staleData.events.push(Events.event({title:'文件中的旧事件',when:'2026-01-02T12:00'}));stale.memories=staleData.memories;stale.events=staleData.events;fs.writeFileSync(store.file,JSON.stringify(stale));
   const reopened=new Store.Store(store.file,options);assert.equal(reopened.data.memories[0].text,'用户喜欢茶');assert.equal(reopened.data.events[0].title,'初次见面');
   const rename=fs.renameSync;try{fs.renameSync=()=>{throw Error('synthetic companion file failure');};assert.throws(()=>reopened.change(data=>Store.putMemory(data,{text:'第二条'})),/synthetic companion file failure/);}finally{fs.renameSync=rename;}
   assert.equal(db.listMemories('profile-1').length,1);db.close();

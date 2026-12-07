@@ -48,6 +48,7 @@ test('database-backed worldbook survives restart and rejects stale revisions',t=
   db.upsertCharacter({characterId:owner,name:'角色',manifest:{}});db.createProfile({profileId:'profile-1',characterId:owner,label:'默认档案'});
   const first=new W.WorldbookStore(folder,owner,{database:db,profileId:'profile-1'}),book=fixture();
   const saved=first.save(book,'new');assert.equal(fs.existsSync(first.file),false);assert.equal(first.read().book.entries.length,1);
+  fs.writeFileSync(first.file,JSON.stringify({...W.empty(owner),entries:[{id:'stale',title:'文件旧资料',content:'文件内容',enabled:true,always:true,keywords:[],priority:0}]}));
   const second=new W.WorldbookStore(folder,owner,{database:db,profileId:'profile-1'});assert.deepEqual(second.read().book,saved.book);
   const changed=structuredClone(saved.book);changed.entries[0].content='数据库中的新资料';const next=second.save(changed,saved.revision);assert.match(next.book.entries[0].content,/数据库/);
   assert.throws(()=>first.save(saved.book,saved.revision),/重新载入/);db.close();
