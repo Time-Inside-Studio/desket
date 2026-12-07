@@ -21,7 +21,7 @@ function prepare(){
  write(path.join(root,'animation/payload/rules.json'),{outfitNames:{blink:'双色循环'}});write(path.join(root,'animation/manifest.json'),{...manifest('animation','GIF图层动画示例','animation'),contentManifest:'payload/character-pack.json'});
  write(path.join(root,'theme/payload/theme.json'),{format:'pet-ui-theme',version:1,hostVersion:1,id:'example.theme',name:'示例界面主题',credit:'Public MIT example',scope:{characterId:'example.companion'},tokens:{accent:'#22c55e'},assets:{},components:{button:'default',card:'notice',surface:'paper'},runtime:{component:'Stack',children:[{component:'Title',binding:'role.name'},{component:'Text',text:'这是独立主题样例。'},{component:'Action',text:'启动伙伴',action:'launch'}]}});
  write(path.join(root,'theme/manifest.json'),{...manifest('theme','独立主题示例','theme'),contentManifest:'payload/theme.json'});
- write(path.join(root,'../package-schemas-v3.json'),{format:'pet-package-public-schemas',version:3,schemas:C.schemas});
+ write(path.join(root,'../package-schemas-v4.json'),{format:'pet-package-public-schemas',version:4,schemas:C.schemas});
  return ['character','media','animation','theme'];
 }
 module.exports={prepare};if(require.main===module)console.log(JSON.stringify({prepared:prepare()}));

@@ -5,13 +5,25 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 export async function verifyRuntime(root: string, samplePack?: string) {
   const sample = samplePack ? JSON.parse(await readFile(join(samplePack, 'character-pack.json'), 'utf8')) : undefined;
   const made = await mkdtemp(join(await realpath(tmpdir()), 'desket-package-'));
+  const archive = join(made, 'fixture.petpkg');
+  if (samplePack) {
+    try {
+      const manifest = JSON.parse(await readFile(join(samplePack, '..', 'manifest.json'), 'utf8'));
+      const require = createRequire(import.meta.url);
+      await require(join(root, 'dist/runtime/platform/package-author.cjs')).pack({ source: samplePack, output: archive, manifest });
+    } catch (error) {
+      await rm(made, { recursive: true, force: true });
+      throw error;
+    }
+  }
   const executable = join(root, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
-  const child = spawn(executable, ['--profile-root=' + made], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const child = spawn(executable, ['--profile-root=' + join(made, 'profile')], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const exit = new Promise<number | null>((resolve, reject) => {
     child.once('exit', resolve);
     child.once('error', reject);
@@ -28,9 +40,9 @@ export async function verifyRuntime(root: string, samplePack?: string) {
   let platformReady = false;
   let shutdownRequested = false;
   const requests: string[] = [];
-  const library = (id: number, command: string, input: object) => send({
+  const invoke = (id: number, channel: string, command: string, input: object) => send({
     id, method: 'renderer.invoke',
-    params: { id: platformWindowId, channel: 'platform:library', args: [command, input] },
+    params: { id: platformWindowId, channel, args: [command, input] },
   });
   try {
     send({ id: 1, method: 'app.start', params: {} });
@@ -67,7 +79,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       }
       if (started && platformWindowId && !platformReady) {
         platformReady = true;
-        if (samplePack) library(2, 'identify', { path: samplePack });
+        if (samplePack) invoke(2, 'platform:packages', 'preview', { paths: [archive] });
         else {
           shutdownRequested = true;
           send({ method: 'app.shutdown' });
@@ -75,11 +87,11 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       }
       if (!method && id === 2) {
         assert.ok(result?.token, error || result?.error || 'Role preview did not return an import token');
-        library(3, 'install', { token: result.token });
+        invoke(3, 'platform:packages', 'install', { token: result.token });
       }
       if (!method && id === 3) {
         assert.ok(result?.ok, error || result?.error || 'Role installation failed');
-        library(4, 'start', { characterId: sample.characterId, version: sample.packageVersion });
+        invoke(4, 'platform:library', 'start', { characterId: sample.characterId, version: sample.packageVersion });
       }
       if (!method && id === 4) {
         assert.ok(result?.ok, error || result?.error || 'Role startup failed');

@@ -69,14 +69,17 @@ func run() error {
 	}
 	profileRoot := *profile
 	if profileRoot == "" {
-		profileRoot = filepath.Join(root, "output", "platform-dev-data")
+		profileRoot = filepath.Join(root, "output", "platform-dev-data-v4")
 		if packaged {
 			config, err := os.UserConfigDir()
 			if err != nil {
 				return err
 			}
-			profileRoot = filepath.Join(config, "Desket", "profile")
+			profileRoot = filepath.Join(config, "Desket", "profile-v4")
 		}
+	}
+	if err := checkProfileRoot(profileRoot); err != nil {
+		return err
 	}
 	suffix := ""
 	if runtime.GOOS == "windows" {
@@ -215,6 +218,53 @@ func run() error {
 	}
 	_ = client.Close()
 	return <-finished
+}
+
+func checkProfileRoot(root string) error {
+	root = filepath.Clean(root)
+	incompatible := errors.New("Desket v4 requires an empty profile directory or a profile prepared for v4")
+	if filepath.Dir(root) == root {
+		return incompatible
+	}
+	for dir := root; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err == nil && !info.IsDir() {
+			return incompatible
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) || err == nil && len(entries) == 0 {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name() != "desket-profile-version" {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Size() != 2 {
+			return incompatible
+		}
+		value, err := os.ReadFile(filepath.Join(root, entry.Name()))
+		if err != nil {
+			return err
+		}
+		if string(value) == "4\n" {
+			return nil
+		}
+	}
+	return incompatible
 }
 
 func applicationRoot(override, executable string) (root string, packaged bool, err error) {

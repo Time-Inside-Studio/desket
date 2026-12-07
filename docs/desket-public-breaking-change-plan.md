@@ -8,7 +8,7 @@
 
 ## 当前基线
 
-- 公共包合同为 v3，包类型包含 `character`、`asset-extension`、`function-plugin`。
+- 本轮改造前的公共包合同为 v3，包类型包含 `character`、`asset-extension`、`function-plugin`。
 - 集合主题使用 `asset-extension` 配合 `target.groupId` 表达。
 - 角色库仍有 `character-library/registry.json` 与 package manager 的桥接层。
 - 用户数据由多个 JSON、JSONL、备份和临时文件组成。
@@ -41,7 +41,7 @@
 - [x] 增加集合包内容合同和校验器
 - [x] 增加集合包样例与单元测试
 - [x] 让现有 package manager 预览并安装 v4 集合包
-- [ ] 将公共包格式切换到 v4
+- [x] 将公共归档格式切换到 v4
 - [ ] 角色包移除集合级内容字段
 - [ ] 移除旧角色库桥接层
 
@@ -57,10 +57,11 @@
 - [x] 建立 `desket.db` 与 schema version
 - [x] 将 package manager 的安装记录和激活状态同步到 SQLite
 - [x] 提供角色设置、记忆、事件和世界书的显式迁移命令
+- [x] 隔离 v4 资料目录，并将跨版本迁移入口移至开发源码
 - [ ] 迁移角色设置、聊天、记忆、事件、关系和世界书
 - [ ] 迁移 package registry 与激活状态
 - [ ] 增加事务、WAL、完整性检查和备份快照
-- [ ] 提供旧 JSON/JSONL 的一次性迁移命令
+- [ ] 将迁移命令扩展到剩余资料和 SQLite 主读写模型
 
 ### 阶段 4：发行版瘦身与启动性能
 
@@ -90,7 +91,7 @@
 1. 合法集合包能够通过内容校验。
 2. 缺少 `collectionId`、重复成员、越界路径、重复入口或错误主题作用域时校验失败。
 3. 集合包合同不依赖角色包的旧 `character-pack.json` 结构。
-4. 现有 v3 运行时行为在本切片中保持可构建，完整 v4 切换在后续切片完成。
+4. v4 运行时切换已开始，旧格式迁移使用开发脚本。
 
 ## 主要文件规划
 

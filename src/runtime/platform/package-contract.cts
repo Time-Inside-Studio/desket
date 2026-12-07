@@ -1,6 +1,5 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-// Public v3 package contract. Existing signed update-v1/plugin-v2 formats keep
-// their original validators; their bytes are never reserialized for signatures.
+// Public v4 content package contract.
 const crypto = require('node:crypto');
 const Ajv = require('ajv');
 const semver = require('semver');
@@ -24,7 +23,7 @@ const permission = object({id: {enum: ['state.read', 'storage.read', 'storage.wr
   purpose: text(300), required: {type: 'boolean'}, origins: {type: 'array', maxItems: 16, uniqueItems: true, items: text(200)}}, ['id', 'purpose', 'required']);
 const settingField=object({key:{type:'string',pattern:'^[a-zA-Z][a-zA-Z0-9_-]{0,63}$'},title:text(80),type:{enum:['boolean','string','integer']},default:{anyOf:[{type:'boolean'},{type:'string'},{type:'integer'}]}});
 const schemas = {
-  manifest: object({packageFormatVersion: {enum: [3, 4]}, packageType: {enum: TYPES.slice(0, 4)}, packageId: id,
+  manifest: object({packageFormatVersion: {const: 4}, packageType: {enum: TYPES.slice(0, 4)}, packageId: id,
     publisherId: id, version: text(80), name: text(80), description: text(1000), license: text(200),
     host: text(160), sdk: text(160), platform: {const: 'win32'}, arch: {enum: ['any', 'x64', 'arm64']},
     fileIndex: object({path: {const: 'files.json'}, sha256: hash}),
@@ -79,7 +78,7 @@ function manifest(value) {
     need(value.packageFormatVersion === 4 && value.contentKind === 'collection' && !!value.contentManifest && !value.entrypoint && !value.permissions && !value.contributions && !value.target, 'pkg-collection-contract');
   }
   if (value.packageType === 'asset-extension') {
-    need(!['character', 'plugin'].includes(value.contentKind) && !value.entrypoint && !value.permissions && !value.contributions && !!value.target, 'pkg-asset-contract');
+    need(!['character', 'collection', 'plugin'].includes(value.contentKind) && !value.entrypoint && !value.permissions && !value.contributions && !!value.target, 'pkg-asset-contract');
     need(!!value.target.characterId !== !!value.target.groupId, 'pkg-asset-target');
     if (value.contentKind === 'theme' && value.target.groupId) need(value.target.compatibleMajor === undefined, 'pkg-theme-target');
     if (['appearance', 'story', 'theme', 'animation'].includes(value.contentKind)) need(!!value.contentManifest, 'pkg-content-manifest');
@@ -127,7 +126,7 @@ function index(value, type) {
   return {files: value.length, bytes: total};
 }
 function signedBytes(raw) {
-  const parts = [Buffer.from('pet-platform-package-v3\0')];
+  const parts = [Buffer.from('pet-platform-package-v4\0')];
   for (const name of ['manifest.json', 'files.json']) { const data = raw[name], size = Buffer.alloc(8); need(Buffer.isBuffer(data), 'pkg-metadata'); size.writeBigUInt64BE(BigInt(data.length)); parts.push(size, data); }
   return Buffer.concat(parts);
 }

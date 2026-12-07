@@ -1219,7 +1219,7 @@ export function App() {
                   disabled={busy || (!!recent && !recentRunning && (!view.canStart || view.canLaunch === false))}
                   onClick={() => {
                     if (recent) return launch(recent.characterId, recent.version);
-                    if (firstRole && canImport) return identify();
+                    if (firstRole && canImport) return navigate('packages');
                     return navigate('library');
                   }}
                 >
@@ -1604,7 +1604,7 @@ export function App() {
                         {t(($) => $['core-common-clear-filter'])}
                       </Button>
                     ) : (
-                      <Button size="sm" disabled={busy || !canImport} onClick={() => identify()}>
+                      <Button size="sm" disabled={busy || !canImport} onClick={() => navigate('packages')}>
                         {t(($) => $['core-platform-import-role'])}
                       </Button>
                     )}

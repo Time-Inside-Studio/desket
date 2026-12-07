@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),crypto=require('node:crypto');
-const MAX=128*1024*1024;
+const MAX=128*1024*1024, BACKUP_VERSION=4;
+
 function group(file){
   // Shared chat archives belong to the platform, never to one pet's backup.
   if(require('./platform/data-policy.cjs').multiChatPath(file))return null;
@@ -50,12 +51,14 @@ function create(root,selected,{characterId}={}){
   const files=inventory(root).files.filter(x=>selected.includes(x.group));
   if(!files.length)throw Error('所选资料为空');
   if(files.reduce((n,x)=>n+x.bytes,0)>MAX/2)throw Error('所选资料超过64 MB，请分组备份');
-  return zlib.gzipSync(Buffer.from(JSON.stringify({version:1,...(characterId?{characterId}:{}),created:new Date().toISOString(),files:files.map(x=>{const bytes=fs.readFileSync(path.join(root,x.path));return {...x,sha256:digest(bytes),data:bytes.toString('base64')};})})),{level:6});
+  return zlib.gzipSync(Buffer.from(JSON.stringify({version:BACKUP_VERSION,...(characterId?{characterId}:{}),created:new Date().toISOString(),files:files.map(x=>{const bytes=fs.readFileSync(path.join(root,x.path));return {...x,sha256:digest(bytes),data:bytes.toString('base64')};})})),{level:6});
+
 }
 function inspect(bytes){
   if(bytes.length>MAX)throw Error('备份文件过大');
   const raw=JSON.parse(zlib.gunzipSync(bytes,{maxOutputLength:MAX}).toString('utf8'));
-  if(raw.version!==1||!Array.isArray(raw.files)||!raw.files.length||raw.files.length>10000)throw Error('备份格式无效');
+  if(raw.version!==BACKUP_VERSION||!Array.isArray(raw.files)||!raw.files.length||raw.files.length>10000)throw Error('备份格式无效，当前需要 v4 角色备份');
+
   const seen=new Set();let total=0;
   for(const row of raw.files){
     if(typeof row.path!=='string'||!group(row.path)||row.path.includes('..')||row.path.includes('\\')||seen.has(row.path)||typeof row.data!=='string'||!/^[A-Za-z0-9+/]*={0,2}$/.test(row.data))throw Error('备份包含无效、重复或不允许恢复的路径');

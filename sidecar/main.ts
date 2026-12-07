@@ -3,12 +3,13 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
 import { createDesktopHost } from './desktop-host';
+import { prepareProfileRoot } from './profile-root';
 import { createRPC } from './rpc';
 
 globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
 const root = resolve(process.cwd());
 const profileArg = process.argv.find((value) => value.startsWith('--profile-root='));
-const profileRoot = profileArg?.slice('--profile-root='.length) ?? join(root, 'output', 'platform-dev-data');
+const profileRoot = profileArg?.slice('--profile-root='.length) ?? join(root, 'output', 'platform-dev-data-v4');
 if (!isAbsolute(profileRoot)) throw new Error('The Desket profile root must be absolute.');
 if (!profileArg) process.argv.push('--profile-root=' + profileRoot);
 
@@ -25,6 +26,7 @@ let started = false;
 const rpc = createRPC(async (method, payload) => {
   if (method === 'app.start') {
     if (started) throw new Error('Desket runtime is already started');
+    prepareProfileRoot(profileRoot);
     started = true;
     await desktopHost.dispatch('display.update', payload);
     await legacyRequire(join(root, 'dist/runtime/main.cjs')).startApplication();

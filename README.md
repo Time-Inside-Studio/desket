@@ -30,7 +30,7 @@ bun run dev
 
 `bun run dev` 构建 Go 宿主和 Bun 业务进程，再启动带热更新的 Rsbuild 前端。React 和样式改动由 Rsbuild 热更新，旧版窗口脚本改动会刷新页面。Go 和 Bun 业务改动通过重新运行 `bun run dev` 生效。
 
-`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。Go 版默认在 `output/platform-dev-data-mygo` 保存开发数据。可以通过 `bun run start --profile-root <绝对路径>` 使用已有开发资料。
+`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。开发资料默认位于 `output/platform-dev-data-mygo-v4`。使用既有开发资料时，可按[迁移说明](docs/dev-migration-to-v4.md)生成 v4 目录，再通过 `bun run start --profile-root <绝对路径>` 启动。
 
 Go 版的悬浮菜单使用 MyGo 原生 UI，布局计算、预测热区和业务动作继续复用现有运行时。台词气泡和快捷输入框暂时保留系统 WebView，以便继续使用已有的文字排版、输入法、动态高度和流式状态同步。
 
@@ -44,6 +44,6 @@ Go 版的悬浮菜单使用 MyGo 原生 UI，布局计算、预测热区和业�
 | 桌面宿主 引擎候选 | `bun run build:desktop host` | `dist/desktop host-release/Desket-win32-x64/` |
 | 桌面宿主 引擎便携版 | `bun run build:desktop host:portable` | `dist/desktop host-release/` 下的便携 ZIP、SHA-256 |
 
-Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile`。
+Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v4`。
 
 Go + Bun 版使用 `dist/mygo`、`dist/runtime` 和 `dist/renderer` 构建。

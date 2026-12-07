@@ -6,7 +6,7 @@ const API=require('../../dist/runtime/platform/global-api-settings.cjs'),{Charac
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'global-api-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(root).startsWith('global-api-'));fs.rmSync(root,{recursive:true,force:true});});
-  const pack=new CharacterLibrary(root).builtin;
+  const pack=new CharacterLibrary(root,{builtinRoot:path.resolve(__dirname,'../../docs/package-examples/character/payload')}).builtin;
   const library={view:()=>({items:['test.alpha','test.beta'].map(characterId=>({characterId,name:characterId,version:'bundled'}))}),resolve(id){const p=Object.create(pack);p.manifest={...pack.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return p;}};
   const safeStorage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from('enc:'+s),decryptString:b=>{if(!b.toString().startsWith('enc:'))throw Error('invalid');return b.toString().slice(4);}};
   const repo=new SettingsRepository(root,{library,safeStorage});
@@ -52,12 +52,10 @@ test('model discovery resolves a saved service before global API adoption withou
   assert.throws(()=>repo.resolveApiService('memory',jev.id),/协议/);
   assert.equal(repo.resolveApiService('presentation',jev.id).provider,'jev');
 });
-test('migration reads raw legacy settings without creating profiles and fails closed on unavailable old credentials',t=>{
-  const {root,repo,save,safeStorage}=fixture(t),dir=path.join(root,'characters','test.alpha');fs.mkdirSync(dir,{recursive:true});
+test('legacy raw settings and credentials are outside API candidate discovery',t=>{
+  const {root,repo,safeStorage}=fixture(t),dir=path.join(root,'characters','test.alpha');fs.mkdirSync(dir,{recursive:true});
   const file=path.join(dir,'state.json'),bytes=JSON.stringify({version:4,hunger:80,settings:{},ai:{baseUrl:'http://127.0.0.1:9876/v1',model:'raw'}});fs.writeFileSync(file,bytes);fs.writeFileSync(path.join(root,'credential.bin'),safeStorage.encryptString('old-synthetic'));
-  const candidate=repo.apiView().candidates[0];assert.equal(repo.profiles.listPrimary().length,0);assert.equal(fs.readFileSync(file,'utf8'),bytes);
-  safeStorage.isEncryptionAvailable=()=>false;assert.throws(()=>save(candidate.models,{candidateId:candidate.id}),/旧凭据/);assert.equal(fs.existsSync(path.join(root,FILE)),false);
-  safeStorage.isEncryptionAvailable=()=>true;save(candidate.models,{candidateId:candidate.id});assert.equal(repo.resolveApi('chat').key,'old-synthetic');assert.equal(fs.readFileSync(file,'utf8'),bytes);
+  assert.deepEqual(repo.apiView().candidates,[]);assert.equal(repo.profiles.listPrimary().length,0);assert.equal(fs.readFileSync(file,'utf8'),bytes);assert.equal(fs.existsSync(path.join(root,FILE)),false);
 });
 test('stale settings, invalid protocols and held locks cannot overwrite the last saved global API',t=>{
   const {root,repo,service,save}=fixture(t),c=service(),models=API.defaults();Object.assign(models.chat,{connectionId:c.id,enabled:true,model:'good'});save(models);

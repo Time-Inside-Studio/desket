@@ -22,6 +22,6 @@
 
 使用源码 CLI 时，在样例目录之外创建作者本地工程 JSON：`format` 为 `pet-package-manager-project`，`version` 为 1，`source` 指向对应 payload，`manifest` 取样例清单。执行 `bun tools/manage-packages.cts pack --project=工程.json --output=新文件.petpkg`。插件还需 `--key=目录外私钥 --key-id=自选密钥ID`；具体参数和公钥描述格式见[插件 SDK](../package-plugin-sdk.md)。工程、私钥与本地信任不得放进公开内容。
 
-公共 v3 JSON Schema 位于上级 `package-schemas-v3.json`。角色／扩展沿用 character-pack v2；主题沿用 pet-ui-theme v1；更新沿用独立受信 v1 合同。不同版本的合同不能凭改名互换。
+公共 v4 JSON Schema 位于上级 `package-schemas-v4.json`。角色／扩展沿用 character-pack v2；主题沿用 pet-ui-theme v1；更新沿用独立受信 v1 合同。不同版本的合同不能凭改名互换。
 
 本体更新需要两个通过标准构建的完整程序及受信密钥；按[本体更新制包步骤](../package-management.md#本体更新制包)生成。本目录不携带更新私钥、不替换接收端信任，也不提供可用于任意安装版本的更新包。实际交付更新样包只适用于其来源描述声明的精确构建。

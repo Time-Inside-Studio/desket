@@ -106,7 +106,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(!folder){const selected=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-import-character-or-media-folder']),properties:['openDirectory']});ticket.check();if(selected.canceled)return {cancelled:true};folder=selected.filePaths[0];}
         if(command==='select-import-folder')return {path:folder};
         folder=path.resolve(folder);if(!fs.statSync(folder).isDirectory())throw Error('请拖入或选择资源文件夹。');
-        if(fs.existsSync(path.join(folder,'character-pack.json')))return {...await controller.preview(folder),kind:'package'};
+        if(fs.existsSync(path.join(folder,'character-pack.json')))throw Error('角色资源请在资源包页面导入 v4 .petpkg。');
         const inventory=require('./platform/content-library.cjs').inspect(folder),token=require('node:crypto').randomUUID();
         identified={folder,token,time:Date.now()};return {kind:'media',token,name:path.basename(folder),files:inventory.files.length,bytes:inventory.bytes};
       }
@@ -126,7 +126,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='exit-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){if(controller.view().runtime.leaseHeld)throw Error('角色仍持有写入租约');setImmediate(()=>app.quit());return {ok:true};}
       if(command==='hide-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){setTimeout(()=>window.close(),10);return {ok:true};}
-      if(command==='preview'){
+      if(command==='preview'&&smoke){
         if(!controller.view().canManage)throw Error('请先保存并返回平台，再导入资源。');
         controller.cancelPreview();
         const fixture=smoke&&process.argv.find(arg=>arg.startsWith('--character-import-root='))?.slice(24);
@@ -138,7 +138,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         return chosen.canceled?controller.cancelPreview():controller.preview(chosen.filePaths[0]);
       }
       if(command==='cancel'){identified=null;return controller.cancelPreview();}
-      if(command==='install')return controller.install(input.token);
+      if(command==='install'&&smoke)return controller.install(input.token);
       if(command==='start'||command==='restore'){if(settings?.busy)throw Error('正在保存设置，请稍后再启动角色');if(plugins){UI.assertRevision(plugins.ui(),input.uiRevision);if(!plugins.get('character.runtime','desktop')||!plugins.ui().items.some(i=>i.kind==='action'&&i.command==='launch'&&(!input.actionId||i.id===input.actionId)))throw Error('请先在插件启用“桌面陪伴”及其依赖');}return command==='restore'?await controller.restore():await controller.start(input);}
       if(['show','hide','chat'].includes(command))return controller[command](input);
       if(command==='select'){controller.focus(input.instanceId);return {ok:true};}

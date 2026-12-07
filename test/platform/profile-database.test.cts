@@ -44,24 +44,41 @@ test('rolls back a failed transaction', (t) => {
 test('migrates role settings, memories, events and worldbook entries', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-migrate-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(root, 'platform-profiles.json'), JSON.stringify({
+  const source = path.join(root, 'old');
+  const target = path.join(root, 'v4');
+  fs.mkdirSync(source);
+  const profileId = '00000000-0000-4000-8000-000000000001';
+  fs.writeFileSync(path.join(source, 'platform-profiles.json'), JSON.stringify({
     format: 'pet-platform-profiles', schemaVersion: 1, profiles: [{
-      schemaVersion: 1, profileId: '00000000-0000-4000-8000-000000000001', characterId: 'example.character', storage: 'legacy-primary',
+      schemaVersion: 1, profileId, characterId: 'example.character', storage: 'legacy-primary',
     }],
   }));
-  const dataRoot = path.join(root, 'characters', 'example.character');
+  const dataRoot = path.join(source, 'characters', 'example.character');
   fs.mkdirSync(dataRoot, { recursive: true });
-  fs.writeFileSync(path.join(dataRoot, 'profile-settings.json'), JSON.stringify({ name: '示例角色', label: '默认档案' }));
-  fs.writeFileSync(path.join(dataRoot, 'companion.json'), JSON.stringify({
-    memories: [{ id: 'memory-1', text: '用户喜欢茶', created: 1, updated: 2 }],
-    events: [{ id: 'event-1', title: '初次见面', when: '2026-01-01', text: '事件内容' }],
-  }));
-  fs.writeFileSync(path.join(dataRoot, 'worldbook.json'), JSON.stringify({ entries: [{ id: 'entry-1', title: '背景', content: '资料' }] }));
-  const result = migrate(root);
+  const Companion = require('../../dist/runtime/companion-store.cjs');
+  const Worldbook = require('../../dist/runtime/worldbook.cjs');
+  const Sessions = require('../../dist/runtime/session-store.cjs');
+  const companion = Companion.defaults();
+  Companion.putMemory(companion, { text: '用户喜欢茶' }, 1);
+  companion.events.push(require('../../dist/runtime/important-events.cjs').event({ title: '初次见面', when: '2026-01-01T12:00' }));
+  fs.writeFileSync(path.join(dataRoot, 'companion.json'), JSON.stringify(companion));
+  const book = Worldbook.empty('example.character');
+  book.entries.push({ id: 'entry-1', title: '背景', content: '资料', enabled: true, always: true, keywords: [], priority: 0 });
+  fs.writeFileSync(path.join(dataRoot, 'worldbook.json'), JSON.stringify(book));
+  new Sessions.SessionStore(dataRoot, [{ role: 'user', content: '已有消息' }]);
+  const result = migrate(source, target);
   assert.equal(result.migrated, 1);
-  const db = new ProfileDatabase(path.join(root, 'desket.db'));
-  assert.equal(db.db.query('SELECT COUNT(*) AS count FROM memories').get().count, 1);
-  assert.equal(db.db.query('SELECT COUNT(*) AS count FROM important_events').get().count, 1);
-  assert.equal(db.db.query('SELECT COUNT(*) AS count FROM worldbook_entries').get().count, 1);
-  db.close();
+  const appData = path.join(target, 'appdata', 'Desket');
+  const db = new ProfileDatabase(path.join(appData, 'desket.db'));
+  try {
+    assert.equal(db.db.query('SELECT COUNT(*) AS count FROM memories').get().count, 1);
+    assert.equal(db.db.query('SELECT COUNT(*) AS count FROM important_events').get().count, 1);
+    assert.equal(db.db.query('SELECT COUNT(*) AS count FROM worldbook_entries').get().count, 1);
+  } finally {
+    db.close();
+  }
+  assert.equal(fs.readFileSync(path.join(target, 'desket-profile-version'), 'utf8'), '4\n');
+  assert.match(fs.readFileSync(path.join(appData, 'characters/example.character/sessions/default.jsonl'), 'utf8'), /已有消息/);
+  assert.throws(() => migrate(source, target), /目标须/);
+  assert.equal(fs.existsSync(path.join(source, 'desket.db')), false);
 });

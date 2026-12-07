@@ -1,6 +1,14 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
-const B=require('../dist/runtime/data-backup.cjs'),S=require('../dist/runtime/state.cjs');
+const B=require('../dist/runtime/data-backup.cjs'),S=require('../dist/runtime/state.cjs');test('v4 restore rejects backups from the previous profile generation',t=>{
+  const dir=root(t);
+  fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({settings:{},hunger:76}),'utf8');
+  const current=B.inspect(B.create(dir,['state'],{characterId:'example.companion'}));
+  assert.equal(current.version,4);
+  current.version=1;
+  assert.throws(()=>B.inspect(zlib.gzipSync(JSON.stringify(current))),/需要 v4 角色备份/);
+});
+
 function root(t){const r=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-backup-'));t.after(()=>fs.rmSync(r,{recursive:true,force:true}));return r;}
 test('grouped backup omits credentials, previews overwrites and applies only selected groups at next startup',t=>{
   const r=root(t);S.save(path.join(r,'state.json'),S.defaults());fs.writeFileSync(path.join(r,'secrets.json'),'PRIVATE_KEY');fs.mkdirSync(path.join(r,'journal'));fs.writeFileSync(path.join(r,'journal','2026-11-02.jsonl'),JSON.stringify({text:'原来的聊天'})+'\n');

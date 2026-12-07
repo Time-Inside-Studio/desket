@@ -10,6 +10,7 @@ const files=new Set(['package.json','bun.lock','go.mod','go.sum','rsbuild.config
 function included(file){
   if(legacyRuntimeFiles.has(file))return false;
   if(files.has(file))return true;
+  if(file==='docs/dev-migration-to-v4.md')return true;
   if(file==='docs'||file.startsWith('docs/'))return privacy.included(file);
   if(file==='assets'||file.startsWith('assets/'))return privacy.included(file,{roleFree:true});
   if(!roots.has(file.split('/')[0]))return false;

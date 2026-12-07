@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path'),crypto=require('node:crypto');
 const C=require('./package-contract.cjs'),P=require('./package-files.cjs'),Project=require('./package-project.cjs'),Delivery=require('./package-delivery.cjs');
-const loggedCommands=new Set(['select-import-files','select-import-folder','preview','folder','delivery-preview','install','verify']);
+const loggedCommands=new Set(['select-import-files','preview','delivery-preview','install','verify']);
 const integrityChecks=new Set(['installed-metadata','installed-payload','installed-archive']);
 function createPackageController({service,dialog,window:parent,check=()=>{},copyText,translate=(selector,values)=>require('./native-dialog-i18n.cjs').text('zh-CN',selector,values)}){
  const selected=new Map();
@@ -49,16 +49,8 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    if(command==='select-import-files')return {paths:files};
    C.need(Array.isArray(files)&&files.every(f=>typeof f==='string'&&f.length<4096),'pkg-input');return service.preview(files);
   }
-  if(command==='folder'||command==='select-import-folder'){
-   const folder=(command==='folder'?input.folder:undefined)||(await choose(($) => $['native-choose-legacy-character-extension-folder'],['openDirectory']))?.[0];if(!folder)return {cancelled:true};
-   C.need(typeof folder==='string'&&folder.length<4096,'pkg-input');
-   if(command==='select-import-folder')return {folder};
-   return service.preview([{folder}]);
-  }
   if(command==='install')return service.install(input.token);
   if(command==='verify')return service.verify(input.hash);
-  if(command==='migrate')return service.migrate(input.packageId,input.version);
-  if(command==='migrate-media')return service.migrateMedia(input.id);
   if(['activate','deactivate','uninstall'].includes(command))return service[command](input.hash,input.generation);
   if(command==='grant')return service.operation(()=>{C.need(service.plugins,'pkg-plugin-unavailable');const view=service.view();C.need(Array.isArray(input.targets||[])&&(input.targets||[]).every(t=>view.targets.includes(t))&&Array.isArray(input.storageTargets||[])&&(input.storageTargets||[]).every(t=>view.storageScopes.some(s=>s.target===t)),'pkg-target-denied');return service.plugins.grant(input.hash,input);});
   if(command==='revoke')return service.operation(()=>service.plugins.revoke(input.hash));

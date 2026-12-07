@@ -79,8 +79,9 @@ const PUBLIC_DOCS = new Set([
   'source-sharing.md',
   'shared-chat.md',
   'package-management.md',
+  'package-collection-format.md',
   'package-plugin-sdk.md',
-  'package-schemas-v3.json',
+  'package-schemas-v4.json',
   'package-sdk/pet-sdk.d.ts',
   'package-examples/README.md',
   'package-examples/character/manifest.json',
@@ -92,6 +93,13 @@ const PUBLIC_DOCS = new Set([
   'package-examples/character/payload/appearance-rules.json',
   'package-examples/character/payload/interaction-rules.json',
   'package-examples/character/payload/behavior.json',
+  'package-examples/collection/manifest.json',
+  'package-examples/collection/payload/collection.json',
+  'package-examples/collection/payload/relations.json',
+  'package-examples/collection/payload/lore.json',
+  'package-examples/collection/payload/timeline.json',
+  'package-examples/collection/payload/theme.json',
+  'package-examples/collection/payload/ui.json',
   'package-examples/media/manifest.json',
   'package-examples/media/payload/scene.png',
   'package-examples/media/payload/silence.wav',
@@ -260,6 +268,7 @@ const SCENARIO_TRAVEL_FILES = new Set(Object.entries({
 
 function included(file, {engineOnly = false, currentRuntime = false, roleFree = false} = {}) {
   file = normalize(file);
+  if (file === 'tools/migrate-profile-to-sqlite.cts' || file === 'docs/dev-migration-to-v4.md') return false;
   if (isPrivate(file)) return false;
   if (file === 'dist/runtime/workshop.cjs' || file === 'src/workshop.cjs') return false;
   if (/^(?:src\/(?:creative-workbench|story-studio)(?:\/|$)|src\/vendor\/story-engine|src\/(?:story-(?:dlc|runtime|panel|controller)|workshop-panel)\.|dist\/renderer\/(?:creative|story)(?:\/|$))/.test(file)) return false;

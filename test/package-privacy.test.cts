@@ -87,11 +87,11 @@ test('scoped storage example is individually public without widening its folder'
  assert.equal(privacy.included('docs/package-examples/scoped-storage/project.json'),false);assert.equal(privacy.included('docs/package-examples/scoped-storage/payload/private.json'),false);
 });
 test('synthetic character media animation theme samples and v3 schemas are individually admitted and privacy checked',()=>{
- const privacy=require('../tools/package-privacy.cts'),files=['package-schemas-v3.json','package-examples/README.md','package-examples/character/manifest.json',...['character-pack.json','body.png','appearance.json','profile.json','persona.json','appearance-rules.json','interaction-rules.json','behavior.json'].map(f=>'package-examples/character/payload/'+f),
+ const privacy=require('../tools/package-privacy.cts'),files=['package-schemas-v4.json','package-examples/README.md','package-examples/character/manifest.json',...['character-pack.json','body.png','appearance.json','profile.json','persona.json','appearance-rules.json','interaction-rules.json','behavior.json'].map(f=>'package-examples/character/payload/'+f),
   'package-examples/media/manifest.json','package-examples/media/payload/scene.png','package-examples/media/payload/silence.wav','package-examples/animation/manifest.json',...['character-pack.json','appearance.json','rules.json','blink.gif'].map(f=>'package-examples/animation/payload/'+f),'package-examples/theme/manifest.json','package-examples/theme/payload/theme.json'];
  for(const file of files){assert.equal(privacy.PUBLIC_DOCS.has(file),true,file);assert.equal(privacy.included('docs/'+file),true,file);assert.deepEqual(privacy.findings('docs/'+file,fs.readFileSync(path.join(__dirname,'../docs',file))),[],file);}
  for(const file of ['docs/package-examples/character/project.json','docs/package-examples/animation/payload/unknown.gif','docs/package-examples/theme/payload/profile-settings.json','docs/package-examples/private.pem'])assert.equal(privacy.included(file),false,file);
- assert.deepEqual(JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/package-schemas-v3.json'))).schemas,require('../dist/runtime/platform/package-contract.cjs').schemas);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/package-schemas-v4.json'))).schemas,require('../dist/runtime/platform/package-contract.cjs').schemas);
 });
 test('package state, archives, trust, transactions and renamed snapshots remain private',()=>{
  const privacy=require('../tools/package-privacy.cts'),backup=require('../dist/runtime/data-backup.cjs');

@@ -45,6 +45,6 @@ test('revoking a provider while it runs cancels the dependent call',async t=>{
  await f.host.revoke(provider.contentHash);finish({});assert.ok(await result);assert.equal(f.host.live.has('function-plugin:test.provider'),false);
 });
 test('provider declarations and caller permission require SDK 0.4',()=>{
- const m=structuredClone(require('../../docs/package-examples/counter/manifest.json'));m.packageFormatVersion=3;m.fileIndex={path:'files.json',sha256:'a'.repeat(64)};m.sdk='^0.4.0';m.permissions.push({id:'service.provide',purpose:'测试',required:true});m.contributions.push({kind:'provider',id:'example.counter.echo',title:'回声'});C.manifest(m);
+ const m=structuredClone(require('../../docs/package-examples/counter/manifest.json'));m.packageFormatVersion=4;m.fileIndex={path:'files.json',sha256:'a'.repeat(64)};m.sdk='^0.4.0';m.permissions.push({id:'service.provide',purpose:'测试',required:true});m.contributions.push({kind:'provider',id:'example.counter.echo',title:'回声'});C.manifest(m);
  assert.throws(()=>C.compatible(m,{hostVersion:'0.3.0-preview.8',platform:'win32',sdkVersion:['0.3.0']}),/pkg-sdk-incompatible/);m.sdk='^0.3.0';assert.throws(()=>C.manifest(m),/pkg-contribution/);
 });

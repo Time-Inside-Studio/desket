@@ -7,7 +7,7 @@ function saveAPI(repo,models){return repo.saveApi({revision:repo.core().revision
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'platform-settings-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(root).startsWith('platform-settings-'));fs.rmSync(root,{recursive:true,force:true});});
-  const original=new CharacterLibrary(root),pack=original.builtin;
+  const pack=new CharacterLibrary(root,{builtinRoot:path.resolve(__dirname,'../../docs/package-examples/character/payload')}).builtin;
   const library={view:()=>({items:['test.alpha','test.beta'].map(characterId=>({characterId,version:'bundled',name:characterId}))}),resolve(id){assert.ok(['test.alpha','test.beta'].includes(id));const selected=Object.create(pack);selected.manifest={...pack.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return selected;}};
   const safeStorage={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from('encrypted:'+value),decryptString:value=>{const str=value.toString();if(!str.startsWith('encrypted:'))throw Error('damaged');return str.slice(10);}};
   const repo=new SettingsRepository(root,{library,safeStorage});
@@ -54,12 +54,12 @@ test('connections hide secrets, reject in-use deletion and enforce protocol and 
   const fresh=role('alpha');models.memory={...models.memory,connectionId:c.id,enabled:true,model:'mock'};saveAPI(repo,models);
   assert.throws(()=>repo.saveConnection({...c,type:'image'},repo.platform().revision),/协议/);
 });
-test('legacy migration preserves effective values and bytes and can be retried without duplicate connections',t=>{
+test('platform and role settings initialize from current defaults instead of historical saves',t=>{
   const {root,repo,role}=fixture(t),dir=path.join(root,'characters','test.alpha');fs.mkdirSync(dir,{recursive:true});
   const state={version:4,hunger:76,settings:{height:420,sleepStart:1},character:{address:'原称呼'},ai:{baseUrl:'http://127.0.0.1:9000/v1',model:'local'}};
   fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify(state));fs.writeFileSync(path.join(root,'shared-settings.json'),JSON.stringify({version:1,settings:{height:455,sleepStart:23},ai:{},routes:{},image:{}}));
-  const before=fs.readFileSync(path.join(dir,'state.json'));const a=role('alpha');assert.equal(a.effective.height,455);assert.equal(a.effective.sleepStart,23);assert.equal(a.sources.height,'role');assert.equal(a.meta.character.address,'原称呼');
-  assert.deepEqual(fs.readFileSync(path.join(dir,'state.json')),before);const ids=repo.platform().connections.map(c=>c.id);fs.unlinkSync(path.join(dir,ROLE_FILE));role('alpha');assert.deepEqual(repo.platform().connections.map(c=>c.id),ids);
+  const before=fs.readFileSync(path.join(dir,'state.json'));const a=role('alpha');assert.equal(a.effective.height,390);assert.equal(a.sources.height,'platform');assert.notEqual(a.meta.character.address,'原称呼');
+  assert.deepEqual(fs.readFileSync(path.join(dir,'state.json')),before);assert.deepEqual(repo.platform().connections,[]);
 });
 test('runtime shortcuts update only that role and do not capture platform defaults',t=>{
   const {repo,role}=fixture(t);role('alpha');repo.runtimePatch('test.alpha','bundled',{height:470,walking:true});assert.equal(role('alpha').effective.height,470);assert.equal(role('alpha').effective.behaviorMode,'free');assert.equal(role('beta').effective.height,390);assert.equal(repo.platform().defaults.height,390);
@@ -81,7 +81,7 @@ test('character backups restore preferences without transplanting profile identi
 test('held write locks and unavailable paths do not replace the last saved settings',t=>{
   const {root,repo}=fixture(t);repo.defaults({height:300},repo.platform().revision);const file=path.join(root,FILE),before=fs.readFileSync(file);fs.writeFileSync(file+'.lock','test-owned-lock');assert.throws(()=>repo.defaults({height:400},repo.platform().revision));assert.deepEqual(fs.readFileSync(file),before);assert.equal(fs.readFileSync(file+'.lock','utf8'),'test-owned-lock');
 });
-
+
 test('failed settings backup write preserves both committed settings and previous backup, then retries',t=>{
  const {root,repo}=fixture(t);repo.defaults({height:300},repo.platform().revision);repo.defaults({height:320},repo.platform().revision);
  const file=path.join(root,FILE),before=fs.readFileSync(file),backup=fs.readFileSync(file+'.bak'),revision=repo.platform().revision,open=fs.openSync,write=fs.writeFileSync;let backupFd;
@@ -94,7 +94,7 @@ test('settings backup temporary collision preserves the other writer and both sa
  try{crypto.randomUUID=()=>++count===1?'primary':'owned';assert.throws(()=>repo.defaults({height:340},revision),{code:'EEXIST'});}finally{crypto.randomUUID=original;}
  assert.equal(fs.readFileSync(collision,'utf8'),'other writer');assert.deepEqual(fs.readFileSync(file),before);assert.deepEqual(fs.readFileSync(file+'.bak'),backup);assert.equal(fs.existsSync(file+'.lock'),false);assert.equal(fs.existsSync(file+'.tmp-primary'),false);repo.defaults({height:340},revision);assert.equal(repo.platform().defaults.height,340);
 });
-
+
 test('revoked memory settings preserve saved memory choices while other model and content fields can save',t=>{
   const {repo,role,save}=fixture(t);let a=save(role('alpha'),'content',{automaticMemory:true});
   const original=structuredClone(a.meta.models.memory),models=structuredClone(a.meta.models);models.chat.prompt='统一聊天配置';
@@ -102,7 +102,7 @@ test('revoked memory settings preserve saved memory choices while other model an
   assert.deepEqual(a.meta.models.memory,original);assert.equal(repo.resolve('test.alpha','bundled').connections.chat.prompt,'统一聊天配置');
   a=repo.saveRole({...a,section:'content',patch:{}},{contentMemoryEnabled:false});assert.equal(a.meta.automaticMemory,true);
 });
-
+
 test('proactive tokens save independently above chat limits and survive reopen; malformed values preserve settings',t=>{
   const {repo,role}=fixture(t);let a=role('alpha');const Proactive=require('../../dist/runtime/proactive-config.cjs');
   assert.equal(a.meta.proactive.enabled,false);assert.equal(a.meta.proactive.maxOutputTokens,300);
@@ -110,7 +110,7 @@ test('proactive tokens save independently above chat limits and survive reopen; 
   assert.equal(role('alpha').meta.proactive.maxOutputTokens,123456);assert.notEqual(a.meta.models.chat.maxOutputTokens,123456);assert.equal(role('beta').meta.proactive.maxOutputTokens,300);
   assert.throws(()=>repo.saveRole({...a,section:'proactive',patch:{proactive:{...a.meta.proactive,maxOutputTokens:0}}}),/正整数/);assert.equal(role('alpha').meta.proactive.maxOutputTokens,123456);
 });
-
+
 test('real content membership shares one store across arbitrary IDs, preserving separate personal books',t=>{
  const {repo,role}=fixture(t);const oldView=repo.library.view;repo.library.view=()=>({...oldView(),extensions:[]});repo.content=new(require('../../dist/runtime/platform/content-library.cjs').ContentLibrary)({settings:repo,library:repo.library});
  const assign=id=>repo.content.assign({characterId:'test.'+id,version:'bundled',groupId:'example-work',revision:repo.core().revision});assign('alpha');assign('beta');

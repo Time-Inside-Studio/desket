@@ -23,6 +23,12 @@ test('indexed copies complete short writes and reject stalled or denied output w
  await assert.rejects(P.copyIndexed(source,path.join(root,'stalled'),index,{write:()=>0}),/pkg-io-write/);await assert.rejects(P.copyIndexed(source,path.join(root,'denied'),index,{write:()=>{throw Object.assign(Error('owned write denial'),{code:'EACCES'});}}),/owned write denial/);assert.deepEqual(fs.readFileSync(path.join(source,'file.bin')),bytes);
 });
 const dep = (id, range = '*', optional = false) => ({packageType: 'character', packageId: id, range, optional});
+test('rejects pre-v4 archives at the archive metadata boundary', () => {
+  for (const version of [2, 3]) {
+    const manifest = C.bytes({packageFormatVersion: version});
+    assert.throws(() => Archive.decode({'manifest.json': manifest}), /pkg-format-unsupported/);
+  }
+});
 test('atomic metadata write cleans its own failed temporary file and preserves the previous value',t=>{
  const root=fixture(t),P=require('../../dist/runtime/platform/package-files.cjs'),file=path.join(root,'grants.json');fs.writeFileSync(file,'previous');
  const io=P.fs,write=io.writeFileSync,sync=io.fsyncSync,random=crypto.randomUUID;
@@ -47,6 +53,7 @@ test('real ZIP roundtrip is reproducible, independently checked and extractable'
   const first = await Author.pack({source, manifest: manifest(), output: a});
   await Author.pack({source, manifest: manifest(), output: b}); assert.deepEqual(fs.readFileSync(a), fs.readFileSync(b));
   const checked = await Archive.verify(a); assert.equal(checked.archiveHash, first.archiveHash); assert.equal(checked.trust.status, 'local-unsigned');
+  assert.equal(checked.manifest.packageFormatVersion, 4);
   const dest = path.join(root, 'unpacked'); await Archive.extract(a, dest); assert.equal(fs.readFileSync(path.join(dest, 'payload/character-pack.json'), 'utf8'), '{"name":"离线样包"}');
   await assert.rejects(Archive.extract(a, dest), /pkg-stage-exists/);
   await assert.rejects(Author.pack({source, manifest: manifest(), output: a}), /pkg-output-exists/);

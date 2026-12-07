@@ -56,6 +56,10 @@ try {
     copyPublic(privacy, root, stage, name);
   }
   copyPublic(privacy, binaries, stage, 'package.json');
+  const packageMetadata = join(stage, 'package.json');
+  const metadata = JSON.parse(readFileSync(packageMetadata, 'utf8'));
+  delete metadata.scripts?.['migrate:sqlite'];
+  writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
   writeFileSync(releaseFile, JSON.stringify({ ...release, version }, null, 2) + '\n', 'utf8');

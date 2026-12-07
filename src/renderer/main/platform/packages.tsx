@@ -91,45 +91,6 @@ async function consumePreview(
     clear();
   }
 }
-function LegacyMedia({ view, act, busy, notify }: any) {
-  const { t } = useTranslation();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t(($) => $['package-maintenance-legacy-title'])}</CardTitle>
-        <CardDescription>{t(($) => $['package-maintenance-legacy-help'])}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {!view?.legacyMedia?.length ? (
-          <p>{t(($) => $['package-maintenance-legacy-empty'])}</p>
-        ) : (
-          view.legacyMedia.map((asset: any) => (
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]" key={asset.id}>
-              <span>
-                {asset.name} ·{' '}
-                {asset.migrated
-                  ? t(($) => $['package-maintenance-managed'])
-                  : t(($) => $['package-maintenance-needs-check'])}
-              </span>
-              <Button
-                variant="outline"
-                disabled={busy || asset.migrated}
-                onClick={() =>
-                  act(async () => {
-                    await call('migrate-media', { id: asset.id });
-                    notify(t(($) => $['package-maintenance-migrated']));
-                  })
-                }
-              >
-                {t(($) => $['package-maintenance-migrate'])}
-              </Button>
-            </div>
-          ))
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 function PluginBackupExport({ view, act, busy, notify }: any) {
   const { t } = useTranslation();
   const [hash, setHash] = useState(''),
@@ -710,7 +671,7 @@ export default function Packages({
   }, []);
   const preview = (command = 'preview', input = {}) =>
     act(async () => {
-      const picker = command === 'preview' ? 'select-import-files' : command === 'folder' ? 'select-import-folder' : '';
+      const picker = command === 'preview' ? 'select-import-files' : '';
       const source = picker ? await call(picker) : input;
       if (source.cancelled) return;
       const r = await withImportLoading(
@@ -761,9 +722,6 @@ export default function Packages({
       <div className="platform-surface page-toolbar package-toolbar min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5 justify-start">
         <Button id="packages-import" disabled={busy} onClick={() => preview()}>
           {t(($) => $['package-ui-import-file'])}
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={() => preview('folder')}>
-          {t(($) => $['package-ui-import-folder'])}
         </Button>
         <Button variant="outline" onClick={openDiagnostics}>
           {t(($) => $['package-ui-log'])}
@@ -828,7 +786,6 @@ export default function Packages({
             ))}
           </>
         )}
-        {tab === 'maintenance' && <LegacyMedia view={view} act={act} busy={busy} notify={notify} />}
         {tab === 'maintenance' && <PluginBackupExport view={view} act={act} busy={busy} notify={notify} />}
         {tab === 'maintenance' && <PluginBackupPending act={act} busy={busy} notify={notify} />}
         {tab === 'maintenance' && (
@@ -859,40 +816,6 @@ export default function Packages({
         {tab === 'author' && <Author act={act} busy={busy} notify={notify} />}
         {tab === 'maintenance' && (
           <>
-            <Card>
-              <CardHeader>
-                <CardTitle>{t(($) => $['package-inventory-title'])}</CardTitle>
-                <CardDescription>{t(($) => $['package-inventory-help'])}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {!view?.legacy.length && <p>{t(($) => $['package-inventory-empty'])}</p>}
-                {view?.legacy.map((r: any) => (
-                  <div
-                    className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]"
-                    key={r.packageId + '@' + r.version}
-                  >
-                    <span>
-                      {r.packageId} · {r.version} ·{' '}
-                      {r.migrated
-                        ? t(($) => $['package-maintenance-managed'])
-                        : t(($) => $['package-inventory-legacy'])}
-                    </span>
-                    <Button
-                      variant="outline"
-                      disabled={busy || r.migrated}
-                      onClick={() =>
-                        act(async () => {
-                          await call('migrate', { packageId: r.packageId, version: r.version });
-                          notify(t(($) => $['package-inventory-migrated']));
-                        })
-                      }
-                    >
-                      {t(($) => $['package-inventory-migrate'])}
-                    </Button>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
             <Card>
               <CardHeader>
                 <CardTitle>{t(($) => $['package-inventory-snapshot-title'])}</CardTitle>

@@ -24,14 +24,7 @@ function stream(zip, entry) { return new Promise((resolve, reject) => zip.openRe
 function close(zip) { if (zip) { zip.removeAllListeners(); zip.on('error', () => {}); zip.close(); } }
 function decode(raw, options) {
   const m = C.parse(raw['manifest.json']);
-  if (m.packageFormatVersion === 2 && m.packageType === 'function-plugin') {
-    const E = require('./external-plugin-contract.cjs'), v = E.verifyMetadata(raw, options);
-    const range = r => '>=' + r.minVersion + ' <' + r.maxExclusiveVersion;
-    return {manifest: {...m, name: m.displayName, host: range(m.host), sdk: range(m.sdkApi), contentKind: 'plugin',
-      dependencies: m.dependencies.map(d => ({packageType: 'function-plugin', packageId: d.id, range: range(d.range), optional: d.optional, allowPrerelease: d.allowPrerelease === true}))},
-      index: v.index, files: v.index.length, bytes: v.payloadBytes, legacy: 'plugin-v2',
-      trust: {status: 'trusted', publisherId: v.publisherId, keyId: v.keyId}, contentHash: C.digest(E.signedBytes(raw))};
-  }
+  C.need(m.packageFormatVersion === 4, 'pkg-format-unsupported');
   C.need(!raw['engine-update.json'], 'pkg-archive-extra'); return C.metadata(raw, options);
 }
 async function verify(file, options = {}) {

@@ -19,6 +19,7 @@ function validate(state) {
   const identities = new Set(), owners = new Map();
   for (const r of state.records) {
     const m = r.manifest, identity = C.versionKey(m);
+    C.need(m.packageFormatVersion === 4, 'pkg-format-unsupported');
     C.need(C.TYPES.includes(m.packageType) && semver.valid(m.version) && /^[a-z][a-z0-9.-]+$/.test(m.packageId) &&
       typeof m.publisherId === 'string' && HASH.test(r.contentHash) && Array.isArray(r.index) && Array.isArray(r.locks) && !identities.has(identity), 'pkg-registry-damaged');
     identities.add(identity); C.need(!owners.has(C.key(m)) || owners.get(C.key(m)) === m.publisherId, 'pkg-registry-publisher'); owners.set(C.key(m), m.publisherId);

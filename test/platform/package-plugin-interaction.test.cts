@@ -89,7 +89,7 @@ test('interrupted interaction cannot commit late scoped storage writes',async t=
  assert.equal(entries.get('before'),'kept');assert.equal(entries.has('late'),false);assert.equal(w.spoken.length,0);
 });
 test('SDK 0.5 is required for interaction permission',()=>{
- const m=structuredClone(require('../../docs/package-examples/counter/manifest.json'));m.packageFormatVersion=3;m.fileIndex={path:'files.json',sha256:'a'.repeat(64)};m.sdk='^0.5.0';m.permissions.push({id:'interaction.handle',purpose:'测试',required:true});m.contributions.push({kind:'interaction',id:m.packageId+'.hello',title:'对话'});C.manifest(m);assert.throws(()=>C.compatible(m,{hostVersion:'0.3.0-preview.8',platform:'win32',sdkVersion:['0.4.0']}),/pkg-sdk-incompatible/);m.sdk='^0.4.0';assert.throws(()=>C.manifest(m),/pkg-contribution/);
+ const m=structuredClone(require('../../docs/package-examples/counter/manifest.json'));m.packageFormatVersion=4;m.fileIndex={path:'files.json',sha256:'a'.repeat(64)};m.sdk='^0.5.0';m.permissions.push({id:'interaction.handle',purpose:'测试',required:true});m.contributions.push({kind:'interaction',id:m.packageId+'.hello',title:'对话'});C.manifest(m);assert.throws(()=>C.compatible(m,{hostVersion:'0.3.0-preview.8',platform:'win32',sdkVersion:['0.4.0']}),/pkg-sdk-incompatible/);m.sdk='^0.4.0';assert.throws(()=>C.manifest(m),/pkg-contribution/);
 });
 
 for(const action of ['pause','revoke'])test(action+' cancels pending interaction and prevents late output',async t=>{

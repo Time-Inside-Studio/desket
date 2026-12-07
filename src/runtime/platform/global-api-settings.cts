@@ -32,34 +32,24 @@ function methods({json,read}){return {
     for(const item of items)if(!locations.has(item.characterId))locations.set(item.characterId,require('../character-pack.cjs').storageRoot(this.root,item.characterId));
     for(const [id,root] of locations){
       const meta=json(this.root,path.join(root,'profile-settings.json'));
-      let models,services=[],legacy=false;
-      if(meta){models=Object.fromEntries(PURPOSES.map(p=>[p,{...defaults()[p],...meta.models?.[p]}]));}
-      else{
-        const state=json(this.root,path.join(root,'state.json')),comp=json(this.root,path.join(root,'companion.json'));
-        const shared=json(this.root,path.join(this.root,'shared-settings.json'));
-        if(!state&&!comp&&!shared)continue;
-        legacy=true;models=defaults();
-        for(const p of PURPOSES){
-          const cfg=p==='chat'?{...state?.ai,...shared?.ai}:p==='image'?{...comp?.image,...shared?.image}:{...comp?.routes?.[p],...shared?.routes?.[p]};
-          if(cfg.baseUrl){const connectionId='legacy-api-'+digest([id,p,cfg.baseUrl]).slice(0,24);services.push({id:connectionId,name:(items.find(i=>i.characterId===id)?.name||id)+' · 原'+names[p],type:p==='image'?'image':cfg.provider==='jev'?'jev':cfg.provider==='responses'?'responses':'chat',baseUrl:cfg.baseUrl,legacyPurpose:p});models[p]={...models[p],...cfg,connectionId,enabled:p==='chat'?true:p==='image'?!!cfg.model:cfg.enabled===true};}
-        }
-      }
+      if(!meta)continue;
+      let models=Object.fromEntries(PURPOSES.map(p=>[p,{...defaults()[p],...meta.models?.[p]}]));
       if(!PURPOSES.some(p=>models[p].connectionId||models[p].enabled))continue;
       models=Object.fromEntries(PURPOSES.map(p=>[p,{...defaults()[p],...Object.fromEntries(Object.keys(defaults()[p]).filter(k=>Object.hasOwn(models[p],k)).map(k=>[k,models[p][k]]))}]));
-      const serviceFor=connectionId=>core.data.connections.find(c=>c.id===connectionId)||services.find(c=>c.id===connectionId);
+      const serviceFor=connectionId=>core.data.connections.find(c=>c.id===connectionId);
       // Credential references (not secret plaintext) distinguish services safely.
-      const signature=digest(PURPOSES.map(p=>{const {connectionId,...r}=models[p],c=serviceFor(connectionId);return [r,c&&[c.type,c.baseUrl,c.keyRef|| (legacy?'legacy:'+p:'')]];}));
+      const signature=digest(PURPOSES.map(p=>{const {connectionId,...r}=models[p],c=serviceFor(connectionId);return [r,c&&[c.type,c.baseUrl,c.keyRef||'']];}));
       const name=items.find(i=>i.characterId===id)?.name||id;
       const previous=groups.get(signature);
       if(previous)previous.sources.push({characterId:id,name});
-      else groups.set(signature,{id:signature,models,services,sources:[{characterId:id,name}]});
+      else groups.set(signature,{id:signature,models,services:[],sources:[{characterId:id,name}]});
     }
     return [...groups.values()];
   },
   apiView(){
     const {data,revision}=this.core();
     const candidates=data.api?[]:this.apiCandidates();
-    return {revision,configured:!!data.api,models:copy(data.api?.models||defaults()),candidates:candidates.map(c=>({...c,services:c.services.map(({legacyPurpose,...s})=>s)})),migration:data.api?.migration||null};
+    return {revision,configured:!!data.api,models:copy(data.api?.models||defaults()),candidates,migration:data.api?.migration||null};
   },
   saveApi(input){
     const {data,revision}=this.core();if(input.revision!==revision)throw Error('平台 API 设置已改变，请重新载入');
@@ -67,11 +57,7 @@ function methods({json,read}){return {
     const chosen=candidates.find(c=>c.id===input.candidateId);
     const selected=input.candidateId==='new';
     if(candidates.length&&!chosen&&!selected)throw Error('旧 API 方案已改变，请重新载入');
-    const services=chosen?.services||[];
-    let models=validate(input.models,[...data.connections,...services]);
-    // Decrypt all needed legacy keys before writing any config or new credentials.
-    const staged=services.filter(c=>Object.values(models).some(r=>r.connectionId===c.id)).map(c=>({c,key:this.legacySecret(c.legacyPurpose==='chat'?'credential.bin':'companion-'+c.legacyPurpose+'.bin')}));
-    for(const {c,key} of staged)if(!data.connections.some(s=>s.id===c.id)){const {legacyPurpose,...service}=c;data.connections.push({...service,keyRef:this.storeSecret(key),eventSecretRef:null});}
+    const models=validate(input.models,data.connections);
     const previous=data.api?.models.chat;
     for(const p of PURPOSES){
       // Validate decryptability for enabled services before activating migration.

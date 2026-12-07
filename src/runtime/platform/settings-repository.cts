@@ -37,12 +37,7 @@ class SettingsRepository{
   saveMultiRole(value){const next=require('./multi-role-config.cjs').validate(value);if(next.autoRestore)throw Error('当前版本仅支持手动恢复阵容');const {data,revision}=this.core();data.multiRole=next;this.writeCore(data,revision);return next;}
   core(){
     const file=path.join(this.root,FILE),bytes=read(this.root,file);let data=bytes===null?null:JSON.parse(bytes);
-    if(!data){
-      const old=json(this.root,path.join(this.root,'shared-settings.json'));
-      if(old&&(old.version!==1||!object(old.settings)||!object(old.ai)||!object(old.routes)))throw Error('旧公共设置损坏，已停止迁移');
-      const legacy=old||json(this.root,path.join(this.root,'state.json'));
-      data={format:FORMAT,version:1,defaults:{...Schema.values(Schema.common),...Schema.validate(Schema.pick(legacy?.settings,Object.keys(Schema.common)),Schema.common)},connections:[],legacy:!!old};
-    }
+    if(!data)data={format:FORMAT,version:1,defaults:Schema.values(Schema.common),connections:[]};
     if(data.format!==FORMAT||![1,2].includes(data.version)||!Array.isArray(data.connections)||!object(data.defaults))throw Error('平台设置损坏，已停止写入');
     if(data.version===2){if(!object(data.api)||!object(data.api.migration))throw Error('平台 API 设置损坏，已停止写入');require('./global-api-settings.cjs').validate(data.api.models,data.connections);}
     if(data.careResumedAt!==undefined&&(!Number.isSafeInteger(data.careResumedAt)||data.careResumedAt<0))throw Error('养成恢复时间无效，原设置已保留');
@@ -122,37 +117,14 @@ class SettingsRepository{
     const state=require('../state.cjs').createStateContext({characterId,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),services:{canon,dialogue:{action:noop,context:noop,part:noop},daily:{cooldowns:{},reaction:noop}}});
     return {pack,...location,state,dispose:()=>state.dispose()};
   }
-  legacySecret(name){
-    const file=path.join(this.root,name);if(read(this.root,file)===null)return '';
-    if(!this.safe?.isEncryptionAvailable())throw Error('旧凭据暂时无法解密，已停止迁移并保留原文件');
-    try{return this.safe.decryptString(fs.readFileSync(file));}catch{throw Error('旧凭据无法解密，已停止迁移并保留原文件');}
-  }
-  migrate(ctx){
+  ensureRoleSettings(ctx){
     const file=path.join(ctx.dataRoot,ROLE_FILE),existing=json(this.root,file);if(existing){this.validateMeta(existing,ctx);existing.qq=require('../bot-adapters.cjs').validateConfig(existing.qq);existing.proactive=Proactive.config(existing.proactive||Proactive.legacy(existing.qq));return existing;}
-    const raw=json(this.root,path.join(ctx.dataRoot,'state.json')),comp=json(this.root,path.join(ctx.dataRoot,'companion.json'));
-    if(raw&&(!object(raw.settings)||!Number.isFinite(raw.hunger))||comp&&(!object(comp.routes)||!object(comp.qq)))throw Error('角色旧资料损坏，已停止迁移');
-    const old=json(this.root,path.join(this.root,'shared-settings.json'));
-    if(old&&(old.version!==1||!object(old.settings)||!object(old.ai)||!object(old.routes)))throw Error('旧公共设置损坏，已停止迁移');
-    const state=ctx.state.normalize(raw||ctx.state.defaults()),c=comp||require('../companion-store.cjs').defaults(),had=!!(raw||comp);
-    if(had&&old){state.settings=ctx.state.validateSettings({...state.settings,...old.settings},state.settings);state.ai={...state.ai,...old.ai};for(const purpose of ['presentation','memory'])c.routes[purpose]={...c.routes[purpose],...old.routes?.[purpose]};c.image={...c.image,...old.image};}
-    const meta={format:ROLE_FORMAT,version:1,characterId:ctx.profile.characterId,profileId:ctx.profile.profileId,overrides:had?Schema.pick(state.settings,Object.keys(Schema.common)):{},behavior:Schema.pick(state.settings,Object.keys(Schema.behavior)),appearance:Schema.pick(state.settings,[...Object.keys(Schema.appearance),'outfit','pose','headwear','waist','shoes','expression']),character:state.character,story:state.story,persona:{persona:state.ai.persona,notes:state.ai.notes},models:{},qq:{adapter:'onebot-v11',...c.qq},automaticMemory:c.automaticMemory,proactive:Proactive.config(c.proactiveConfig||Proactive.legacy(c.qq)),migrated:had};
-    const core=this.core();
+    const state=ctx.state.defaults(),c=require('../companion-store.cjs').defaults();
+    const meta={format:ROLE_FORMAT,version:1,characterId:ctx.profile.characterId,profileId:ctx.profile.profileId,overrides:{},behavior:Schema.pick(state.settings,Object.keys(Schema.behavior)),appearance:Schema.pick(state.settings,[...Object.keys(Schema.appearance),'outfit','pose','headwear','waist','shoes','expression']),character:state.character,story:state.story,persona:{persona:state.ai.persona,notes:state.ai.notes},models:{},qq:c.qq,automaticMemory:c.automaticMemory,proactive:c.proactiveConfig};
     for(const purpose of ['chat','presentation','memory','image','qq']){
       const cfg=purpose==='chat'?state.ai:purpose==='qq'?c.qq:purpose==='image'?c.image:c.routes[purpose];
-      const type=purpose==='qq'?'qq':purpose==='image'?'image':cfg.provider==='jev'?'jev':cfg.provider==='responses'?'responses':'chat';
-      let connectionId=null;
-      if(had&&(cfg?.baseUrl||purpose==='qq'&&cfg?.appId)&&(!core.data.api||purpose==='qq')){
-        connectionId=hash(ctx.profile.profileId+':'+purpose).slice(0,32);
-        if(!core.data.connections.some(row=>row.id===connectionId)){
-          const official=purpose==='qq'&&cfg.adapter==='qq-official';
-          const key=this.legacySecret(official?'companion-qq-official-secret.bin':purpose==='chat'?'credential.bin':'companion-'+purpose+'.bin'),eventSecret=purpose==='qq'&&!official?this.legacySecret('companion-qq-events.bin'):'';
-          core.data.connections.push({id:connectionId,name:ctx.pack.manifest.name+' · 原'+({chat:'聊天',presentation:'表现',memory:'记忆',image:'生图',qq:'QQ'})[purpose],type,...(official?{adapter:'qq-official',appId:cfg.appId}:{}),baseUrl:official?'':url(cfg.baseUrl),self:cfg.self||'',eventPort:cfg.eventPort||3001,keyRef:this.storeSecret(key),eventSecretRef:this.storeSecret(eventSecret)});
-        }
-      }
-      meta.models[purpose]={connectionId,model:cfg?.model||'',enabled:purpose==='chat'?!!cfg?.baseUrl:purpose==='image'?!!(cfg?.baseUrl&&cfg?.model):purpose==='qq'?cfg.enabled===true:cfg?.enabled===true,maxOutputTokens:cfg?.maxOutputTokens||(purpose==='chat'?20000:2400),timeoutMs:cfg?.timeoutMs||60000,prompt:cfg?.prompt||'',vision:purpose==='chat'?state.ai.vision:'unknown',visionVerified:purpose==='chat'&&state.ai.visionVerified,visionTarget:purpose==='chat'?state.ai.visionTarget:''};
+      meta.models[purpose]={connectionId:null,model:cfg?.model||'',enabled:false,maxOutputTokens:cfg?.maxOutputTokens||(purpose==='chat'?20000:2400),timeoutMs:cfg?.timeoutMs||60000,prompt:cfg?.prompt||'',vision:'unknown',visionVerified:false,visionTarget:''};
     }
-    // Connections commit first. Deterministic migration IDs make an interrupted retry safe.
-    if(had)this.writeCore(core.data,core.revision);
     this.validateMeta(meta,ctx);atomic(this.root,file,meta,hash(''));return meta;
   }
   validateMeta(meta,ctx){
@@ -164,7 +136,7 @@ class SettingsRepository{
   }
   role(characterId,version){
     const ctx=this.context(characterId,version);try{
-      const meta=this.migrate(ctx),core=this.core(),revision=hash(read(this.root,path.join(ctx.dataRoot,ROLE_FILE))||'');
+      const meta=this.ensureRoleSettings(ctx),core=this.core(),revision=hash(read(this.root,path.join(ctx.dataRoot,ROLE_FILE))||'');
       if(!core.data.api&&meta.models.chat.visionVerified){try{const row=meta.models.chat,c=core.data.connections.find(c=>c.id===row.connectionId);if(!c||require('../vision-config.cjs').identity({...row,baseUrl:c.baseUrl},this.secret(c))!==row.visionTarget)Object.assign(row,{vision:'unknown',visionVerified:false,visionTarget:''});}catch{Object.assign(meta.models.chat,{vision:'unknown',visionVerified:false,visionTarget:''});}}
       const rules=ctx.pack.read('appearanceRules'),base=ctx.state.defaults();
       const settings=ctx.state.validateSettings({...core.data.defaults,...meta.overrides,...meta.behavior,...meta.appearance},base.settings);
@@ -173,7 +145,7 @@ class SettingsRepository{
   }
   saveRole(input,{desktopFields,modelPurposes=['chat','presentation','memory','image','qq'],contentMemoryEnabled=true}={}){
     const ctx=this.context(input.characterId,input.version);try{
-      const meta=clone(this.migrate(ctx)),priorConnectionId=meta.models.qq.connectionId,file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
+      const meta=clone(this.ensureRoleSettings(ctx)),priorConnectionId=meta.models.qq.connectionId,file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
       if(input.profileId!==meta.profileId||input.revision!==revision||input.platformRevision!==this.core().revision)throw Error('角色或平台设置已改变，请重新载入');
       const patch=input.patch||{};
       if(input.section==='desktop'){const validated=Schema.validate(patch,Schema.common);if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}else meta.overrides=validated;}
@@ -221,15 +193,15 @@ class SettingsRepository{
   collectionPreview(input){const book=require('../collection-worldbook.cjs');if(!book.available)throw Error('集合共享世界书资料尚未安装');const ctx=this.context(input.characterId,input.version);try{const personal=input.book?Worldbook.validate(input.book,input.characterId):new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId).snapshot();return book.select(this.collectionBook().snapshot(this.content?.groupFor(input.characterId)||'ungrouped'),personal,String(input.text||''),input.spoilers===true);}finally{ctx.dispose();}}
   runtimePatch(characterId,version,patch){
     const ctx=this.context(characterId,version);try{
-      const meta=this.migrate(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
+      const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
       const common=Schema.pick(patch,Object.keys(Schema.common)),behavior=Schema.pick(patch,Object.keys(Schema.behavior));
       if(typeof patch.walking==='boolean')behavior.behaviorMode=patch.walking?'free':'fixed';
       if(!Object.keys(common).length&&!Object.keys(behavior).length)return;
       Object.assign(meta.overrides,Schema.validate(common,Schema.common));Object.assign(meta.behavior,Schema.validate(behavior,Schema.behavior));atomic(this.root,file,meta,revision);
     }finally{ctx.dispose();}
   }
-  runtimeQQ(characterId,version,qq){const ctx=this.context(characterId,version);try{const meta=this.migrate(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');meta.qq=clone(qq);meta.models.qq.enabled=qq.enabled;atomic(this.root,file,meta,revision);}finally{ctx.dispose();}}
-  verifyVision(characterId,version,target){const ctx=this.context(characterId,version);try{const meta=this.migrate(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');Object.assign(meta.models.chat,{vision:'supported',visionVerified:true,visionTarget:target});atomic(this.root,file,meta,revision);}finally{ctx.dispose();}return this.role(characterId,version);}
+  runtimeQQ(characterId,version,qq){const ctx=this.context(characterId,version);try{const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');meta.qq=clone(qq);meta.models.qq.enabled=qq.enabled;atomic(this.root,file,meta,revision);}finally{ctx.dispose();}}
+  verifyVision(characterId,version,target){const ctx=this.context(characterId,version);try{const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');Object.assign(meta.models.chat,{vision:'supported',visionVerified:true,visionTarget:target});atomic(this.root,file,meta,revision);}finally{ctx.dispose();}return this.role(characterId,version);}
   resolve(characterId,version){
     const view=this.role(characterId,version),core=this.core(),meta=view.meta,connections={};
     for(const [purpose,row] of Object.entries(meta.models)){
