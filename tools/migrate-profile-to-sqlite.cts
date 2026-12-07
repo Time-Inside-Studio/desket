@@ -62,7 +62,6 @@ function migrateData(source, target) {
           profileId: profile.profileId,
           characterId: profile.characterId,
           label: settings.label || '默认档案',
-          settings,
         });
         const chat = readSessions(dataRoot, state?.history);
         if (chat) {
