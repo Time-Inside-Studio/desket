@@ -10,6 +10,7 @@
   "scripts": {
     "build:mygo": "bun tools/build-mygo.ts",
     "build:mygo:portable": "bun tools/package-mygo.ts",
+    "migrate:sqlite": "bun tools/migrate-profile-to-sqlite.cts",
     "dev": "bun tools/build-mygo.ts --frontend-dev && bun tools/start-mygo.ts --frontend-dev",
     "start": "bun tools/start-mygo.ts",
     "test:mygo": "bun tools/build-runtime.cts --app-root=dist/mygo-test && bun test sidecar && go test ./...",
