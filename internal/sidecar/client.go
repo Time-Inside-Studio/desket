@@ -39,6 +39,7 @@ type Client struct {
 
 func Start(root, program string, args []string, receive Handler) (*Client, error) {
 	cmd := exec.Command(program, args...)
+	configureChildProcess(cmd)
 	cmd.Dir = root
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()

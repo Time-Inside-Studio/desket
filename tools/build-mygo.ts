@@ -45,4 +45,7 @@ await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
   '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',
 ]);
-await run(['go', 'build', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go']);
+const goBuildArgs = process.platform === 'win32'
+  ? ['go', 'build', '-ldflags=-H=windowsgui', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go']
+  : ['go', 'build', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go'];
+await run(goBuildArgs);
