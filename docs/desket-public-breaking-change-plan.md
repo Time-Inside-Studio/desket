@@ -55,6 +55,7 @@
 ### 阶段 3：SQLite 数据层
 
 - [x] 建立 `desket.db` 与 schema version
+- [x] 将 package manager 的安装记录和激活状态同步到 SQLite
 - [ ] 迁移角色设置、聊天、记忆、事件、关系和世界书
 - [ ] 迁移 package registry 与激活状态
 - [ ] 增加事务、WAL、完整性检查和备份快照
@@ -71,6 +72,7 @@
 ### 阶段 5：Go 宿主与安装器
 
 - [ ] 隐藏 Bun 子进程窗口并统一诊断输出
+- [x] 隐藏 Bun 子进程窗口并使用 Windows GUI subsystem
 - [ ] 保持 Go 对 Bun runtime 的启动、退出、重启和崩溃监督
 - [ ] 实现自定义安装器
 - [ ] 实现独立卸载器和用户资料保留策略
