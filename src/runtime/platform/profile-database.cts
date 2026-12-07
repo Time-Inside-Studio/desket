@@ -174,23 +174,6 @@ class ProfileDatabase {
       .run(profileId, characterId, label, json(settings), now, now);
   }
 
-  ensureProfile({ profileId, characterId, label = '默认档案', settings = {}, now = Date.now() }) {
-    this.db.query(`INSERT INTO characters(character_id, name, manifest_json, updated_at)
-      VALUES (?, ?, '{}', ?) ON CONFLICT(character_id) DO NOTHING`).run(characterId, label, now);
-    this.createProfile({ profileId, characterId, label, settings, now });
-  }
-
-  readProfileSettings(profileId) {
-    const row = this.db.query('SELECT settings_json FROM role_profiles WHERE profile_id = ?').get(profileId);
-    return row ? JSON.parse(row.settings_json || '{}') : null;
-  }
-
-  saveProfileSettings(profileId, settings, updatedAt = Date.now()) {
-    const result = this.db.query('UPDATE role_profiles SET settings_json = ?, updated_at = ? WHERE profile_id = ?')
-      .run(json(settings), updatedAt, profileId);
-    if (result.changes !== 1) throw Error('角色档案不存在');
-  }
-
   ensureChatProfile({ profileId, characterId, name }) {
     this.db.query(`INSERT INTO characters(character_id, name, manifest_json, updated_at)
       VALUES (?, ?, '{}', ?) ON CONFLICT(character_id) DO NOTHING`).run(characterId, name, Date.now());

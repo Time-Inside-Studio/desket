@@ -2,8 +2,7 @@
 /* oxlint-disable eslint/no-unused-vars */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository,FILE,ROLE_FILE}=require('../../dist/runtime/platform/settings-repository.cjs');
-const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');const {ProfileDatabase}=require('../../dist/runtime/platform/profile-database.cjs');
-
+const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
 function saveAPI(repo,models){return repo.saveApi({revision:repo.core().revision,candidateId:'new',models:Object.fromEntries(['chat','presentation','memory','image'].map(p=>[p,models[p]]))});}
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'platform-settings-'));
@@ -16,14 +15,6 @@ function fixture(t){
   const save=(view,section,patch)=>repo.saveRole({characterId:view.characterId,profileId:view.profileId,version:view.version,revision:view.revision,platformRevision:view.platformRevision,section,patch});
   return {root,repo,role,save,library,safeStorage};
 }
-test('role settings prefer the SQLite profile row and keep a file mirror',t=>{
-  const f=fixture(t),db=new ProfileDatabase(path.join(f.root,'desket.db'));f.repo.database=db;
-  let view=f.role('alpha');f.save(view,'character',{character:{address:'数据库档案'}});view=f.role('alpha');
-  assert.equal(view.meta.character.address,'数据库档案');assert.equal(db.readProfileSettings(view.profileId).character.address,'数据库档案');
-  fs.writeFileSync(path.join(f.root,'characters','test.alpha',ROLE_FILE),'{damaged');assert.equal(f.role('alpha').meta.character.address,'数据库档案');
-  db.close();
-});
-
 test('platform defaults are lazy, new roles inherit and individual overrides survive reopen',t=>{
   const {root,repo,role,save,library,safeStorage}=fixture(t);assert.equal(repo.platform().defaults.height,390);assert.equal(fs.existsSync(path.join(root,FILE)),false);
   let a=role('alpha'),b=role('beta');assert.equal(a.sources.height,'platform');a=save(a,'desktop',{height:480});
