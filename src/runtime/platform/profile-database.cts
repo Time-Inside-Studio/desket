@@ -1,0 +1,181 @@
+// @ts-nocheck
+const fs = require('node:fs');
+const path = require('node:path');
+const { Database } = require('bun:sqlite');
+
+const FORMAT = 'desket-profile-database';
+const SCHEMA_VERSION = 1;
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS package_records (
+    content_hash TEXT PRIMARY KEY,
+    package_type TEXT NOT NULL,
+    package_id TEXT NOT NULL,
+    publisher_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    manifest_json TEXT NOT NULL,
+    index_json TEXT NOT NULL,
+    installed_at TEXT NOT NULL,
+    UNIQUE(package_type, package_id, publisher_id, version)
+  )`,
+  `CREATE TABLE IF NOT EXISTS package_activation (
+    package_type TEXT NOT NULL,
+    package_id TEXT NOT NULL,
+    content_hash TEXT NOT NULL REFERENCES package_records(content_hash),
+    activated_at TEXT NOT NULL,
+    PRIMARY KEY(package_type, package_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS collections (
+    collection_id TEXT PRIMARY KEY,
+    package_hash TEXT REFERENCES package_records(content_hash),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    manifest_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS characters (
+    character_id TEXT PRIMARY KEY,
+    package_hash TEXT REFERENCES package_records(content_hash),
+    name TEXT NOT NULL,
+    collection_id TEXT REFERENCES collections(collection_id),
+    manifest_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS role_profiles (
+    profile_id TEXT PRIMARY KEY,
+    character_id TEXT NOT NULL REFERENCES characters(character_id),
+    label TEXT NOT NULL,
+    settings_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL REFERENCES role_profiles(profile_id),
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    message_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(session_id),
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS memories (
+    memory_id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL REFERENCES role_profiles(profile_id),
+    content TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS worldbook_entries (
+    entry_id TEXT PRIMARY KEY,
+    owner_kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS important_events (
+    event_id TEXT PRIMARY KEY,
+    owner_kind TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    occurred_at TEXT,
+    content TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_characters_collection ON characters(collection_id)',
+  'CREATE INDEX IF NOT EXISTS idx_profiles_character ON role_profiles(character_id)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_profile ON sessions(profile_id, updated_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_memories_profile ON memories(profile_id, updated_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_worldbook_owner ON worldbook_entries(owner_kind, owner_id)',
+  'CREATE INDEX IF NOT EXISTS idx_events_owner ON important_events(owner_kind, owner_id, occurred_at)',
+];
+
+function json(value) {
+  return JSON.stringify(value ?? {});
+}
+
+class ProfileDatabase {
+  constructor(file) {
+    this.file = path.resolve(file);
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    this.db = Database.open(this.file);
+    this.db.run('PRAGMA foreign_keys = ON');
+    this.db.run('PRAGMA journal_mode = WAL');
+    this.db.run('PRAGMA busy_timeout = 5000');
+    this.migrate();
+  }
+
+  migrate() {
+    const apply = this.db.transaction(() => {
+      for (const statement of SCHEMA) this.db.run(statement);
+      const row = this.db.query('SELECT value FROM schema_meta WHERE key = ?').get('schema.version');
+      const version = row ? Number(row.value) : 0;
+      if (!Number.isInteger(version) || version > SCHEMA_VERSION) throw Error('desket-profile-database schema is newer than this runtime');
+      if (version < SCHEMA_VERSION) {
+        this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)').run('schema.version', String(SCHEMA_VERSION));
+      }
+      this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)').run('database.format', FORMAT);
+    });
+    apply();
+  }
+
+  transaction(callback) {
+    return this.db.transaction(callback)();
+  }
+
+  schemaVersion() {
+    const row = this.db.query('SELECT value FROM schema_meta WHERE key = ?').get('schema.version');
+    return Number(row?.value || 0);
+  }
+
+  upsertCollection({ collectionId, packageHash = null, name, description = '', manifest, updatedAt = Date.now() }) {
+    this.db.query(`INSERT INTO collections(collection_id, package_hash, name, description, manifest_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(collection_id) DO UPDATE SET package_hash=excluded.package_hash, name=excluded.name,
+      description=excluded.description, manifest_json=excluded.manifest_json, updated_at=excluded.updated_at`)
+      .run(collectionId, packageHash, name, description, json(manifest), updatedAt);
+  }
+
+  upsertCharacter({ characterId, packageHash = null, name, collectionId = null, manifest, updatedAt = Date.now() }) {
+    this.db.query(`INSERT INTO characters(character_id, package_hash, name, collection_id, manifest_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(character_id) DO UPDATE SET package_hash=excluded.package_hash, name=excluded.name,
+      collection_id=excluded.collection_id, manifest_json=excluded.manifest_json, updated_at=excluded.updated_at`)
+      .run(characterId, packageHash, name, collectionId, json(manifest), updatedAt);
+  }
+
+  createProfile({ profileId, characterId, label, settings = {}, now = Date.now() }) {
+    this.db.query(`INSERT INTO role_profiles(profile_id, character_id, label, settings_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(profileId, characterId, label, json(settings), now, now);
+  }
+
+  appendMessage({ messageId, sessionId, role, content, createdAt = Date.now() }) {
+    this.db.query('INSERT INTO messages(message_id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(messageId, sessionId, role, content, createdAt);
+  }
+
+  close() {
+    try {
+      this.db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+    } finally {
+      this.db.close();
+    }
+  }
+}
+
+module.exports = { FORMAT, SCHEMA_VERSION, ProfileDatabase };
