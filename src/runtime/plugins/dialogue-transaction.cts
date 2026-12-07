@@ -22,7 +22,7 @@ async function sendChat(c,text,options={},ownedSignal){
 
     if(c.S.sleeping(c.state))c.doAction('sitChat');
     if(channel!=='qq')c.replyInteraction.clear();
-    c.ensureChatSession();const controller=new AbortController();c.chatController=controller;c.activeChatChannel=channel;const epoch=c.chatEpoch,startedAt=Date.now();c.chatPending={id:options.id||crypto.randomUUID(),text:text.trim(),...(input.structured?{dialogue:input.dialogue,action:input.action}:{}),time:options.time||startedAt,channel};c.broadcast();
+    c.ensureChatSession();const store=externalShared?null:c.sessionStore,sessionId=store?.active().id;const controller=new AbortController();c.chatController=controller;c.activeChatChannel=channel;const epoch=c.chatEpoch,startedAt=Date.now();c.chatPending={id:options.id||crypto.randomUUID(),text:text.trim(),...(input.structured?{dialogue:input.dialogue,action:input.action}:{}),time:options.time||startedAt,channel};c.broadcast();
     try{
       let canonResult,turnPlan=null,turnPresentation=null,appearanceEvent=null,moodDiagnostic=null,localOnly=false,notice='',hasImages=false,spokenText=null;
       const stats={...require('../role-context.cjs').effective(c.state,session||c.activeAppearance()).stats,careEnabled:c.careEnabled};
@@ -51,10 +51,16 @@ async function sendChat(c,text,options={},ownedSignal){
       })();
       if(epoch!==c.chatEpoch||controller.signal.aborted||ownedSignal?.aborted)return {error:'已取消这次对话。'};
       if(config.memories?._validate&&!config.memories._validate())throw Error('记忆或共享授权已改变，旧回复已取消。');
-      if(!localOnly&&!externalShared){c.state.history.push({role:'user',content:(text.trim()+(hasImages?'\n[本轮图片不保留在历史中，后续不能假装重新看到图片]':'')).slice(0,2000)},{role:'assistant',content});c.state.history=c.state.history.slice(-12);c.persist();}
-      let presentation=turnPresentation;try{c.Presentation.validate(spokenText||content,presentation);}catch{presentation=c.Mood.localPresentation(spokenText||content,{text,history:externalShared?[]:c.state.history,stats:{...c.state,careEnabled:c.careEnabled}});}
-      const user=committedUser(c.chatPending),assistant={id:crypto.randomUUID(),time:Date.now(),role:'assistant',text:content,spokenText:spokenText||content,channel,presentation};c.chatSession.push(user,assistant);c.chatRevision++;
-      try{if(c.sessionStore&&!externalShared){const active=c.sessionStore.active();c.sessionStore.append(active.id,[user,assistant]);}}catch{}
+      const userContext=(text.trim()+(hasImages?'\n[本轮图片不保留在历史中，后续不能假装重新看到图片]':'')).slice(0,2000);
+      const contextHistory=externalShared?[]:localOnly?c.state.history:[...c.state.history,{role:'user',content:userContext},{role:'assistant',content}].slice(-12);
+      let presentation=turnPresentation;try{c.Presentation.validate(spokenText||content,presentation);}catch{presentation=c.Mood.localPresentation(spokenText||content,{text,history:contextHistory,stats:{...c.state,careEnabled:c.careEnabled}});}
+      const user=committedUser(c.chatPending),assistant={id:crypto.randomUUID(),time:Date.now(),role:'assistant',text:content,spokenText:spokenText||content,channel,presentation};
+      if(store){
+        try{store.append(sessionId,[user,assistant],{contextTexts:localOnly?[null,null]:[userContext,content]});}
+        catch(error){throw new Error('聊天记录写入失败，请检查磁盘空间和资料目录权限。',{cause:error});}
+        c.state.history=contextHistory;
+      }
+      c.chatSession.push(user,assistant);c.chatRevision++;
       if(session?.lastPreparation?.status==='held'&&session.lastPreparation.recognized)assistant.appearanceFailure={sessionId:session.id,revision:session.revision};
       if(session&&session===c.activeAppearance()&&appearanceEvent&&c.resolveDelivery(delivery,c.sceneWindow)!=='none'){
         const events=appearanceEvent.events||[appearanceEvent];

@@ -246,6 +246,7 @@ function isPrivate(file) {
     /(?:^|\/)workshop\/projects(?:\/|$)|(?:^|\/)packs\/[a-f0-9]+(?:\/|$)/i.test(normalize(file)) ||
     /^(?:\.env(?:\..*)?|credential.*|companion(?:-.*)?\.bin|state\.json|companion\.json(?:[.-].*)?|shared-settings\.json|(?:platform|profile)-settings(?:[.-].*)?\.json(?:[.-].*)?|napcat-admin\.json(?:[.-].*)?|registry\.json|model-logs?\.json|touch-library.*\.json|pack(?:-before-workshop)?\.json|expression-labels\.json|appearance-edits\.json|restore-pending\.json|cookies|login data|history)$/i.test(name) ||
     /\.(?:log|jsonl|db|sqlite3?|pem|key|pk8|pfx|p12|bak|tmp|zip|7z|gz|tgz)$/i.test(name) ||
+    /\.(?:db|sqlite3?)-(?:wal|shm|journal)$/i.test(name) ||
     /\.(?:damaged|bak|tmp)(?:[-.]|$)/i.test(name) ||
     /^user-[a-f0-9]+\.png$/i.test(name) && !builtinAsset(file);
 }

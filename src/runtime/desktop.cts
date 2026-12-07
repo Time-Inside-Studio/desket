@@ -403,7 +403,7 @@ function listen(name,fn){
   if(owned)owned.listen(roleIPC,name,handler);else ipcMain.on(name,handler);
 }
 function persist(){if(lifecycle?.signal.aborted)return;saveState();}
-function saveState(){try{S.save(stateFile,state);if((!smoke||persistentSmoke)&&sharedSettings)sharedSettings.capture(state,companion?.store.data);saveError='';}catch{saveError='存档或公共设置写入失败，请检查磁盘空间和用户目录权限。';}}
+function saveState(){try{S.save(stateFile,{...state,history:undefined});if((!smoke||persistentSmoke)&&sharedSettings)sharedSettings.capture(state,companion?.store.data);saveError='';}catch{saveError='存档或公共设置写入失败，请检查磁盘空间和用户目录权限。';}}
 const saveBoundary=require('./platform/save-boundary.cjs').createSaveBoundary({
   state:({closing})=>{if(closing){S.advance(state);remember();saveState();}else persist();if(saveError)throw Error(saveError);},
   logs:()=>{modelLogs.flush();if(modelLogs.error)throw Error(modelLogs.error);},
@@ -435,7 +435,7 @@ function sendState(w,full){  if(w===pet&&w.nativeFrames)full={...full,nativeDra
 function broadcast(){if(quitting)return;desktopSession?.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneSession){sceneSession.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneContext)sceneContext={...sceneContext,outfit:sceneSession.settings.outfit,helmet:sceneSession.settings.outfit==='work'&&sceneSession.settings.helmet,pose:currentPose(),scene:sceneSession.location};}else if(sceneContext&&(sceneContext.outfit!==state.settings.outfit||sceneContext.helmet!==(state.settings.outfit==='work'&&state.settings.helmet)))sceneContext=Dialogue.part(state,sceneContext.part,currentPose());const full=snapshot();for(const w of windows())if(w&&!w.isDestroyed()&&!w.webContents.isDestroyed())sendState(w,full);syncFloats();updateTray();}
 function journalContext(result={}){return {outfit:result.outfit||sceneStats().settings.outfit,pose:result.pose||currentPose(),scene:result.scene||sceneStats().sceneLocation,...(result.part?{part:result.part}:{}),...(result.event?{event:result.event}:{}),...(result.relationship?{relationship:result.relationship}:{}),...(result.source?{source:result.source}:{}),...(result.channel?{channel:result.channel}:{}),...(result.libraryCategory?{libraryCategory:result.libraryCategory,libraryId:result.libraryId}:{}),...(result.canon?{canonStatus:result.canon.status||'',canonReason:result.canon.reason||result.canon.review||'',canonSourceIds:(result.canon.sourceIds||[]).join(',')}:{})};}
 function writeJournal(rows){if(!quitting)journal?.append(rows).catch(()=>{});}
-function recordQQJournal(row){if(quitting||clearingChat)return;writeJournal(row);if(row.role==='assistant'&&row.context?.source!=='qq-reply'){state.history.push({role:'assistant',content:row.text});state.history=state.history.slice(-12);ensureChatSession().push({...row,presentation:Presentation.segments(row.text),channel:'qq'});chatRevision++;persist();broadcast();}}
+function recordQQJournal(row){if(quitting||clearingChat)return;writeJournal(row);if(row.role==='assistant'&&row.context?.source!=='qq-reply'){recordChatRow({...row,presentation:Presentation.segments(row.text),channel:'qq'});}}
 function notify(text){systemNotice=text;for(const w of [pet,panel,mini])if(w&&!w.isDestroyed())w.webContents.send('pet:notice',{text});}
 function discardLineAppearance(line,session=desktopSession){
   const events=line?.appearanceEvents||line?.appearanceEvent?.events||(line?.appearanceEvent?[line.appearanceEvent]:[]);
@@ -477,7 +477,7 @@ async function deliverReminder(item){
 }
 async function deliverProactive(item){
   const receipt=await deliverReminder({...item,source:'proactive'});
-  if(receipt?.status==='presented'&&!item.signal.aborted&&!quitting){state.history.push({role:'assistant',content:item.text});state.history=state.history.slice(-12);ensureChatSession().push({id:item.id,time:Date.now(),role:'assistant',text:item.text,channel:'desktop',kind:'event',context:{channel:'desktop',source:'proactive'},presentation:Presentation.segments(item.text)});chatRevision++;persist();broadcast();}
+  if(receipt?.status==='presented'&&!item.signal.aborted&&!quitting){recordChatRow({id:item.id,time:Date.now(),role:'assistant',text:item.text,channel:'desktop',kind:'event',context:{channel:'desktop',source:'proactive'},presentation:Presentation.segments(item.text)});}
   return receipt;
 }
 function speak(result,delivery={surface:'desktop'}){
@@ -560,7 +560,7 @@ async function applyManagedConfig(next,previous){
     // Runtime pose changes are transient. Only changed preferences are applied.
     const current=state.settings;hydrateManagedConfig(next);state.settings=current;
     if(Object.keys(patch).length){if(replyInteraction.exclusive())throw Error('设置已保存；当前互动结束后重新打开角色应用外观偏好');setSettings(patch);}
-    if(JSON.stringify(previous?.story)!==JSON.stringify(next.story)){state.history=[];chatEpoch++;chatController?.abort();}
+    if(JSON.stringify(previous?.story)!==JSON.stringify(next.story)){resetChatContext();chatEpoch++;chatController?.abort();}
     if(oldQQ&&changedQQ&&!smoke)await companion.qq.start();
     persist();if(saveError)throw Error(saveError);lastAppliedConfig=next;broadcast();
   }finally{applyingManagedSettings=false;}
@@ -712,8 +712,22 @@ function openMini(){recoverEdgePeek();if(pet&&!pet.isDestroyed()&&!pet.isVisible
   window.loadFile(rendererPage('mini.html')).then(()=>{if(mini===window&&!window.isDestroyed()&&!window.__ready){window.__ready=true;revealMini();}}).catch(()=>{if(mini===window&&!window.isDestroyed()){window.destroy();notify(nativeUi(($) => $['native-notice-quick-chat-failed']));}});
   window.on('closed',()=>{if(mini!==window)return;mini=null;const wanted=composerWanted;composerWanted=false;if(!quitting){if(wanted)showToolbar(true);broadcast();}});
 }
-function ensureSessionStore(){if(!sessionStore){const {SessionStore}=require('./session-store.cjs');sessionStore=new SessionStore(dataDir,state.history);}return sessionStore;}
+function ensureSessionStore(){
+  if(!sessionStore){
+    const {SessionStore}=require('./session-store.cjs');
+    sessionStore=new SessionStore(packageService.database,{...profileBinding.binding.profile,name:characterPack.manifest.name});
+  }
+  return sessionStore;
+}
 function ensureChatSession(){if(chatSession===null){const store=ensureSessionStore();chatSession=store.readMessages();}return chatSession;}
+function recordChatRow(row){
+  const store=ensureSessionStore();
+  const visible=ensureChatSession();
+  try{store.append(store.active().id,[row]);}
+  catch{notify('聊天记录写入失败，请检查磁盘空间和资料目录权限。');return;}
+  visible.push(row);state.history=store.historyForContext();chatRevision++;broadcast();
+}
+function resetChatContext(){ensureSessionStore().resetContext();state.history=[];}
 function openLongChat(){
   ensureChatSession();if(longChat&&!longChat.isDestroyed()){revealPanel(longChat);return;}
   const appearance=platformHost?.appearance?.()||'light',dark=appearance==='dark';
@@ -1388,10 +1402,10 @@ function wire(){
   listen('long-chat:close',()=>longChat?.hide());
   handle('long-chat:session',e=>{if(e.sender!==longChat?.webContents)throw new Error('无效窗口');return {rows:ensureChatSession(),revision:chatRevision,sessions:ensureSessionStore().list()};});
   handle('session:list',()=>ensureSessionStore().list());
-  handle('session:create',(_e,input={})=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),created=store.create(input);chatSession=[];state.history=[];chatRevision++;persist();broadcast();return {active:created,list:store.list()};});
-  handle('session:switch',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),active=store.switchTo(id);chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;persist();broadcast();return {active,list:store.list(),rows:chatSession,revision:chatRevision};});
+  handle('session:create',(_e,input={})=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),created=store.create(input);chatSession=[];state.history=[];chatRevision++;broadcast();return {active:created,list:store.list()};});
+  handle('session:switch',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),active=store.switchTo(id);chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;broadcast();return {active,list:store.list(),rows:chatSession,revision:chatRevision};});
   handle('session:update',(_e,input={})=>{const store=ensureSessionStore(),updated=store.update(input.id,input.patch||input);broadcast();return {active:updated,list:store.list()};});
-  handle('session:delete',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),list=store.remove(id);const active=store.active();chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;persist();broadcast();return {active,list,rows:chatSession,revision:chatRevision};});
+  handle('session:delete',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),list=store.remove(id);const active=store.active();chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;broadcast();return {active,list,rows:chatSession,revision:chatRevision};});
   handle('home:refresh',()=>{refreshHome();broadcast();return homeCard;});
   handle('bath:next',(e,id)=>{if(e.sender!==roleInteraction.bathWindow?.webContents)throw new Error('无效窗口');return advanceBath(id);});
   listen('bath:close',e=>{if(e.sender===roleInteraction.bathWindow?.webContents)roleInteraction.bathWindow.close();});
@@ -1523,7 +1537,7 @@ function wire(){
     state.settings=S.validateSettings({height},state.settings);
     mover.reset(pet.getBounds().x);remember();persist();broadcast();
   });
-  handle('character:save',(_e,patch)=>{if(platformSettings&&Object.keys(patch||{}).some(k=>k!=='story'))return {error:'请从平台角色设置修改关系与相处偏好。'};roleDialogue.invalidate();if(!patch||typeof patch!=='object')return snapshot();cancelTouchLibrary();for(const k of Object.keys(state.character))if(typeof patch[k]==='string')state.character[k]=patch[k].trim().slice(0,600);if(patch.story&&typeof patch.story==='object'){const story=Canon.companionStory(patch.story);if(JSON.stringify(story)!==JSON.stringify(state.story)){state.story=story;chatEpoch++;chatController?.abort();state.history=[];sceneSession?.invalidate();desktopSession?.invalidate();sceneContext=sceneSession?{part:'crown',text:'',scene:sceneSession.location}:null;}}scheduleTouchLibrary();persist();broadcast();return snapshot();});
+  handle('character:save',(_e,patch)=>{if(platformSettings&&Object.keys(patch||{}).some(k=>k!=='story'))return {error:'请从平台角色设置修改关系与相处偏好。'};roleDialogue.invalidate();if(!patch||typeof patch!=='object')return snapshot();cancelTouchLibrary();for(const k of Object.keys(state.character))if(typeof patch[k]==='string')state.character[k]=patch[k].trim().slice(0,600);if(patch.story&&typeof patch.story==='object'){const story=Canon.companionStory(patch.story);if(JSON.stringify(story)!==JSON.stringify(state.story)){state.story=story;chatEpoch++;chatController?.abort();resetChatContext();sceneSession?.invalidate();desktopSession?.invalidate();sceneContext=sceneSession?{part:'crown',text:'',scene:sceneSession.location}:null;}}scheduleTouchLibrary();persist();broadcast();return snapshot();});
   listen('panel:open',(_e,tab)=>openPanel(tab));
   listen('pet:menu',event=>{    if(toolbarUI.menuOpen||replyInteraction.exclusive()||!pet||pet.isDestroyed())return;    const owner=event.sender===toolbarWindow?.webContents&&toolbarWindow.isVisible()?toolbarWindow:pet;    const menu=Menu.buildFromTemplate(desktopMenu());    const finish=()=>{toolbarUI.menuOpen=false;toolbarUI.collapse();};    toolbarUI.menuOpen=true;    try{menu.popup({window:owner,callback:finish});}    catch(error){finish();throw error;}  });
   listen('drag:start',function startDrag(e,input){
@@ -1641,7 +1655,7 @@ function wire(){
   });
   handle('chat:send',(e,text)=>sendChat(text,e.sender===sceneWindow?.webContents?{scene:{...sceneContext,backdrop:sceneRestore?.backdrop},sceneWindow}:{}));
   listen('chat:cancel',()=>{if(replyInteraction.exclusive())return;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();broadcast();});
-  handle('chat:clear',()=>{chatEpoch++;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();chatClearRevision++;state.history=[];persist();broadcast();return {ok:true};});
+  handle('chat:clear',()=>{chatEpoch++;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();resetChatContext();chatClearRevision++;broadcast();return {ok:true};});
   handle('chat:delete-history',async e=>{
     if(e.sender!==panel?.webContents)return {error:'仅可在对话记录面板清理聊天。'};
     if(clearingChat)return {error:'正在清理，请稍候。'};
@@ -1651,9 +1665,9 @@ function wire(){
     clearingChat=true;const qqPaused=companion.qq?.paused;if(companion.qq)companion.qq.paused=true;
     chatEpoch++;chatController?.abort();sceneSession?.invalidate();desktopSession?.invalidate();companion.cancel('proactive');replyInteraction.clear();
     try{
-      companion.clearPendingChat();modelLogs.clear();if(modelLogs.error)throw Error(modelLogs.error);state.history=[];chatSession=[];chatPending=null;chatRevision++;chatClearRevision++;
+      companion.clearPendingChat();modelLogs.clear();if(modelLogs.error)throw Error(modelLogs.error);ensureSessionStore().clearAllMessages();state.history=[];chatSession=[];chatPending=null;chatRevision++;chatClearRevision++;
       if(lastSpeech?.source==='chat'){pet?.webContents.send('speech:page',{...lastSpeech,phase:'complete',page:0,offset:0});lastSpeech=null;speechWanted=false;speechHovered=false;}
-      S.save(stateFile,state);saveError='';broadcast();
+      S.save(stateFile,{...state,history:undefined});saveError='';broadcast();
       const result=await journal.clearKind('chat');await scrubBackups(stateFile,companion.store.file);
       if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision:journal.revision,reset:true});
       return {ok:true,...result};
@@ -1682,8 +1696,9 @@ const startup=()=>app.whenReady().then(async()=>{
   if(restored&&platformSettings)managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);
   state=S.startSession(smoke&&!persistentSmoke?S.defaults():S.normalize(sharedSettings?sharedSettings.state(S.load(stateFile)):S.load(stateFile)));if(restored)state.recoveryNotice=restored;if(smoke)state.settings.autoSleep=false;try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);readPack();if(!customPack)state.settings.mode='original';
   if(!state.settings.adultMode&&packRestricted())state.settings.mode='original';
+  state.history=ensureSessionStore().historyForContext();
   refreshHome();journal=new Journal(path.join(dataDir,smoke&&!persistentSmoke?'journal-test-'+Date.now():'journal'),{onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision});},onError:()=>{if(pet&&!pet.isDestroyed())broadcast();}});
-  try{await journal.migrate(state);}catch{journal.error='旧记录导入暂未完成，原存档仍保留。';}
+  try{await journal.migrate({events:state.events,history:[]});}catch{journal.error='旧记录导入暂未完成，原存档仍保留。';}
   assertStarting();
   if(!platformSettings)try{if(safeStorage.isEncryptionAvailable()){key=safeStorage.decryptString(fs.readFileSync(path.join(globalDir,'credential.bin')));keyPersisted=!!key;}}catch{}
   try{if(state.ai.visionTarget!==VisionConfig.identity(state.ai,key)){state.ai.vision='unknown';state.ai.visionVerified=false;}}catch{state.ai.vision='unknown';state.ai.visionVerified=false;}

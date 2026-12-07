@@ -41,6 +41,40 @@ test('rolls back a failed transaction', (t) => {
   db.close();
 });
 
+test('upgrades populated v1 chat tables while preserving the profile and message order', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-upgrade-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'desket.db');
+  const { Database } = require('bun:sqlite');
+  const previous = new Database(file);
+  try {
+    previous.run(`
+      CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO schema_meta VALUES ('schema.version', '1');
+      CREATE TABLE role_profiles(profile_id TEXT PRIMARY KEY);
+      INSERT INTO role_profiles VALUES ('previous');
+      CREATE TABLE sessions(session_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES role_profiles(profile_id),
+        title TEXT NOT NULL, summary TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE messages(message_id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(session_id),
+        role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE INDEX idx_sessions_profile ON sessions(profile_id, updated_at DESC);
+      CREATE INDEX idx_messages_session ON messages(session_id, created_at);
+      INSERT INTO sessions VALUES ('default', 'previous', '旧会话', '旧摘要', 1, 4);
+      INSERT INTO messages VALUES ('second', 'default', 'assistant', '回复', 3), ('first', 'default', 'user', '问题', 2);
+    `);
+  } finally { previous.close(); }
+
+  const database = new ProfileDatabase(file);
+  try {
+    const { SessionStore } = require('../../dist/runtime/session-store.cjs');
+    const store = new SessionStore(database, { profileId: 'previous' });
+    assert.equal(database.schemaVersion(), SCHEMA_VERSION);
+    assert.equal(store.active().summary, '旧摘要');
+    assert.deepEqual(store.readMessages().map(row => row.id), ['first', 'second']);
+    assert.deepEqual(database.db.query('PRAGMA foreign_key_check').all(), []);
+  } finally { database.close(); }
+});
+
 test('migrates role settings, memories, events and worldbook entries', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-migrate-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -57,7 +91,7 @@ test('migrates role settings, memories, events and worldbook entries', (t) => {
   fs.mkdirSync(dataRoot, { recursive: true });
   const Companion = require('../../dist/runtime/companion-store.cjs');
   const Worldbook = require('../../dist/runtime/worldbook.cjs');
-  const Sessions = require('../../dist/runtime/session-store.cjs');
+  const { SessionStore } = require('../../dist/runtime/session-store.cjs');
   const companion = Companion.defaults();
   Companion.putMemory(companion, { text: '用户喜欢茶' }, 1);
   companion.events.push(require('../../dist/runtime/important-events.cjs').event({ title: '初次见面', when: '2026-01-01T12:00' }));
@@ -65,20 +99,52 @@ test('migrates role settings, memories, events and worldbook entries', (t) => {
   const book = Worldbook.empty('example.character');
   book.entries.push({ id: 'entry-1', title: '背景', content: '资料', enabled: true, always: true, keywords: [], priority: 0 });
   fs.writeFileSync(path.join(dataRoot, 'worldbook.json'), JSON.stringify(book));
-  new Sessions.SessionStore(dataRoot, [{ role: 'user', content: '已有消息' }]);
+  const sessions = path.join(dataRoot, 'sessions');
+  fs.mkdirSync(sessions);
+  fs.writeFileSync(path.join(sessions, 'index.json'), JSON.stringify({
+    format: 'desket-sessions', version: 1, activeSessionId: 'festival',
+    sessions: [
+      { id: 'festival', title: '祭典', timelineId: 'event', timelineOrder: 5, memoryPolicy: 'isolated',
+        pinned: true, createdAt: 100, updatedAt: 200, summary: '旧摘要' },
+      { id: 'default', title: '默认会话', createdAt: 1, updatedAt: 1 },
+    ],
+  }), 'utf8');
+  const rows = [
+    { id: 'u1', role: 'user', text: '已有消息', time: 50 },
+    { id: 'a1', role: 'assistant', text: '已有回复', time: 40, presentation: [{ text: '已有回复' }] },
+  ];
+  fs.writeFileSync(path.join(sessions, 'festival.jsonl'), rows.map(row => JSON.stringify(row)).join('\n'), 'utf8');
+  fs.writeFileSync(path.join(dataRoot, 'state.json'), JSON.stringify({
+    settings: {}, hunger: 76, history: [{ role: 'user', content: '旧上下文缓存' }],
+  }), 'utf8');
   const result = migrate(source, target);
   assert.equal(result.migrated, 1);
+  assert.equal(result.sessions, 2);
+  assert.equal(result.messages, 2);
   const appData = path.join(target, 'appdata', 'Desket');
   const db = new ProfileDatabase(path.join(appData, 'desket.db'));
   try {
     assert.equal(db.db.query('SELECT COUNT(*) AS count FROM memories').get().count, 1);
     assert.equal(db.db.query('SELECT COUNT(*) AS count FROM important_events').get().count, 1);
     assert.equal(db.db.query('SELECT COUNT(*) AS count FROM worldbook_entries').get().count, 1);
+    const chat = new SessionStore(db, { profileId, characterId: 'example.character' });
+    assert.deepEqual(chat.readMessages(), rows);
+    assert.deepEqual(chat.list().sessions.map(session => session.id), ['festival', 'default']);
+    assert.equal(chat.active().summary, '旧摘要');
+    assert.equal(chat.active().timelineOrder, 5);
+    assert.equal(chat.active().memoryPolicy, 'isolated');
+    assert.deepEqual(chat.historyForContext(), []);
   } finally {
     db.close();
   }
   assert.equal(fs.readFileSync(path.join(target, 'desket-profile-version'), 'utf8'), '4\n');
-  assert.match(fs.readFileSync(path.join(appData, 'characters/example.character/sessions/default.jsonl'), 'utf8'), /已有消息/);
+  assert.equal(fs.existsSync(path.join(appData, 'characters/example.character/sessions')), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(appData, 'characters/example.character/state.json'), 'utf8')).history, undefined);
+  assert.match(fs.readFileSync(path.join(sessions, 'festival.jsonl'), 'utf8'), /已有消息/);
   assert.throws(() => migrate(source, target), /目标须/);
+  const corruptTarget = path.join(root, 'corrupt');
+  fs.appendFileSync(path.join(sessions, 'festival.jsonl'), '\n{malformed', 'utf8');
+  assert.throws(() => migrate(source, corruptTarget));
+  assert.equal(fs.existsSync(corruptTarget), false);
   assert.equal(fs.existsSync(path.join(source, 'desket.db')), false);
 });

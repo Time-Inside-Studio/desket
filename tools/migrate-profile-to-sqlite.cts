@@ -5,6 +5,7 @@ const { prepareProfileRoot } = require('../sidecar/profile-root.ts');
 
 const { ProfileRepository } = require('../dist/runtime/platform/profile-repository.cjs');
 const { ProfileDatabase } = require('../dist/runtime/platform/profile-database.cjs');
+const { SessionStore, MAX_SESSIONS, MEMORY_POLICIES, safeId } = require('../dist/runtime/session-store.cjs');
 
 function readData(file) {
   require('../dist/runtime/platform/package-files.cjs').safe(file, { missing: true });
@@ -14,12 +15,12 @@ function readData(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
-function copyJSON(source, target, name, validate = value => value) {
+function copyJSON(source, target, name, validate = value => value, serialize = value => value) {
   const raw = readData(path.join(source, name));
   if (raw === null) return null;
   const value = validate(JSON.parse(raw));
   fs.mkdirSync(path.dirname(path.join(target, name)), { recursive: true });
-  fs.writeFileSync(path.join(target, name), JSON.stringify(value, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  fs.writeFileSync(path.join(target, name), JSON.stringify(serialize(value), null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
   return value;
 }
 
@@ -30,6 +31,8 @@ function migrateData(source, target) {
   const Companion = require('../dist/runtime/companion-store.cjs');
   const Worldbook = require('../dist/runtime/worldbook.cjs');
   let migrated = 0;
+  let sessions = 0;
+  let messages = 0;
   try {
     copyJSON(source, target, 'platform-profiles.json', require('../dist/runtime/platform/profile-repository.cjs').validateIndex);
     copyJSON(source, target, 'platform-settings.json', value => {
@@ -45,11 +48,10 @@ function migrateData(source, target) {
               value.profileId !== profile.profileId || value.characterId !== profile.characterId) throw Error('角色设置身份无效');
           return value;
         }) || {};
-        copyJSON(dataRoot, targetRole, 'state.json', value => {
+        const state = copyJSON(dataRoot, targetRole, 'state.json', value => {
           if (!value?.settings || !Number.isFinite(value.hunger)) throw Error('角色状态格式无效');
           return value;
-        });
-        copySessions(dataRoot, targetRole);
+        }, ({ history, ...state }) => state);
         const characterName = settings.character?.name || settings.name || profile.characterId;
         database.upsertCharacter({
           characterId: profile.characterId,
@@ -62,6 +64,12 @@ function migrateData(source, target) {
           label: settings.label || '默认档案',
           settings,
         });
+        const chat = readSessions(dataRoot, state?.history);
+        if (chat) {
+          new SessionStore(database, { ...profile, name: characterName }, chat);
+          sessions += chat.sessions.length;
+          messages += chat.sessions.reduce((total, item) => total + item.rows.length, 0);
+        }
 
         const companion = copyJSON(dataRoot, targetRole, 'companion.json', Companion.validate) || {};
         for (const memory of companion.memories || []) {
@@ -104,29 +112,74 @@ function migrateData(source, target) {
         migrated++;
       }
     });
-    return { migrated, schemaVersion: database.schemaVersion() };
+    return { migrated, sessions, messages, schemaVersion: database.schemaVersion() };
   } finally {
     database.close();
   }
 }
 
-function copySessions(source, target) {
-  const index = copyJSON(source, target, 'sessions/index.json', value => {
-    if (value?.format !== 'desket-sessions' || value.version !== 1 || !Array.isArray(value.sessions) || value.sessions.length > 200) {
-      throw Error('会话索引格式无效');
-    }
-    const ids = new Set(value.sessions.map(row => row?.id));
-    if (ids.size !== value.sessions.length || !ids.has(value.activeSessionId) ||
-        [...ids].some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(id))) throw Error('会话标识无效');
-    return value;
-  });
-  for (const session of index?.sessions || []) {
-    const file = 'sessions/' + session.id + '.jsonl';
-    const raw = readData(path.join(source, file));
-    if (raw === null) continue;
-    for (const line of raw.split('\n')) if (line.trim()) JSON.parse(line);
-    fs.writeFileSync(path.join(target, file), raw, { encoding: 'utf8', flag: 'wx' });
+function readSessions(source, history) {
+  const raw = readData(path.join(source, 'sessions', 'index.json'));
+  if (raw === null) {
+    if (!Array.isArray(history) || history.length === 0) return null;
+    const now = Date.now();
+    const rows = history.flatMap((row, index) => ['user', 'assistant'].includes(row?.role) && typeof row.content === 'string'
+      ? [{ id: 'migrated-' + index, role: row.role, text: row.content, time: now - (history.length - index) * 1000 }] : []);
+    return { activeSessionId: 'default', sessions: [{
+      session: { id: 'default', title: '默认会话', automaticTitle: 'default', timelineId: 'default', timelineOrder: null,
+        memoryPolicy: 'timeline', pinned: false, archived: false, summary: '', createdAt: now, updatedAt: now },
+      rows,
+    }] };
   }
+  const index = JSON.parse(raw);
+  if (index?.format !== 'desket-sessions' || index.version !== 1 || !Array.isArray(index.sessions) ||
+      index.sessions.length === 0 || index.sessions.length > MAX_SESSIONS) throw Error('会话索引格式无效');
+  const ids = new Set(index.sessions.map(row => row?.id));
+  if (ids.size !== index.sessions.length || !ids.has(index.activeSessionId) || ![...ids].every(safeId)) throw Error('会话标识无效');
+  const sessions = index.sessions.map(session => {
+    if (typeof session.title !== 'string' || !session.title.trim() || !Number.isFinite(session.createdAt) ||
+        !Number.isFinite(session.updatedAt)) throw Error('会话资料格式无效');
+    const numbered = /^会话 ([1-9][0-9]*)$/.exec(session.title);
+    const automatic = session.id === 'default' && session.title === '默认会话' ? 'default' : numbered ? Number(numbered[1]) : null;
+    const rawMessages = readData(path.join(source, 'sessions', session.id + '.jsonl'));
+    if (rawMessages === null && session.messageCount > 0) throw Error('会话缺少消息文件：' + session.id);
+    const rows = (rawMessages ?? '').split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
+    return {
+      session: {
+        ...session,
+        automaticTitle: session.automaticTitle === undefined ? automatic : session.automaticTitle,
+        timelineId: session.timelineId ?? 'default',
+        timelineOrder: session.timelineOrder ?? null,
+        memoryPolicy: MEMORY_POLICIES.includes(session.memoryPolicy) ? session.memoryPolicy : 'timeline',
+        pinned: session.pinned === true,
+        archived: session.archived === true,
+        summary: session.summary ?? '',
+      },
+      rows,
+      ...(session.id === index.activeSessionId && Array.isArray(history) ? { contextTexts: activeContext(rows, history) } : {}),
+    };
+  });
+  return { activeSessionId: index.activeSessionId, sessions };
+}
+
+function activeContext(rows, history) {
+  // Keep the active session's saved context boundary and its separate model input.
+  const texts = Array(rows.length).fill(null);
+  let current = rows.length - 1;
+  for (const item of history.slice(-12).reverse()) {
+    const { role, content } = item ?? {};
+    if (!['user', 'assistant'].includes(role) || typeof content !== 'string') continue;
+    for (let index = current; index >= 0; --index) {
+      const row = rows[index];
+      const match = row?.text === content || (role === 'user' && typeof row?.text === 'string' &&
+        (content.startsWith(row.text + '\n[本轮图片') || row.text.slice(0, 2000) === content));
+      if (row?.role !== role || row.incomplete || !match) continue;
+      texts[index] = content;
+      current = index - 1;
+      break;
+    }
+  }
+  return texts;
 }
 
 function migrate(source, target) {

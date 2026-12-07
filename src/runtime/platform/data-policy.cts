@@ -17,6 +17,7 @@ const inventory=freeze([
   {paths:['Electron Cache/GPUCache','derived art/thumbnail cache'],category:'derivedCache'},
   {paths:['state.json','companion.json','journal/','worldbook.json','touch-library.json','shared-settings.json','credentials/','character-library/registry.json'],category:'persistent'},
   {paths:['platform-profiles.json'],category:'persistent',backup:'core-metadata-only'},
+  {paths:['desket.db','desket.db-wal','desket.db-shm','desket.db-journal'],category:'persistent',backup:'profile-database'},
   {paths:['toolbar-layout.json'],category:'persistent',backup:'per-character-state-including-regional-badge-offsets'},
   {paths:['platform-settings.json','platform-credentials/','profile-settings.json','companion-qq-official-secret.bin'],category:'persistent',backup:'role-preferences-only-no-connection-transfer'},
   {paths:['platform-settings.json#graphRelations'],category:'persistent',backup:'local-platform-only-excluded-from-individual-role-backups'},

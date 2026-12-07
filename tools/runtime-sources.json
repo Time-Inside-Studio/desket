@@ -189,6 +189,7 @@
   "dist/runtime/platform/package-plugin-worker.cjs": "src/runtime/platform/package-plugin-worker.cts",
   "dist/runtime/platform/package-project.cjs": "src/runtime/platform/package-project.cts",
   "dist/runtime/platform/profile-database.cjs": "src/runtime/platform/profile-database.cts",
+  "dist/runtime/platform/profile-schema-v2.cjs": "src/runtime/platform/profile-schema-v2.cts",
   "dist/runtime/platform/package-registry.cjs": "src/runtime/platform/package-registry.cts",
   "dist/runtime/platform/package-sdk-test.cjs": "src/runtime/platform/package-sdk-test.cts",
   "dist/runtime/platform/package-service.cjs": "src/runtime/platform/package-service.cts",

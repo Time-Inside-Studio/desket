@@ -4,7 +4,7 @@ const path = require('node:path');
 const { Database } = require('bun:sqlite');
 
 const FORMAT = 'desket-profile-database';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS schema_meta (
@@ -113,24 +113,32 @@ class ProfileDatabase {
     this.file = path.resolve(file);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.db = Database.open(this.file);
-    this.db.run('PRAGMA foreign_keys = ON');
-    this.db.run('PRAGMA journal_mode = WAL');
-    this.db.run('PRAGMA busy_timeout = 5000');
-    this.migrate();
+    try {
+      this.db.run('PRAGMA busy_timeout = 5000');
+      this.db.run('PRAGMA foreign_keys = ON');
+      this.db.run('PRAGMA journal_mode = WAL');
+      this.migrate();
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
   }
 
   migrate() {
     const apply = this.db.transaction(() => {
-      for (const statement of SCHEMA) this.db.run(statement);
+      this.db.run(SCHEMA[0]);
       const row = this.db.query('SELECT value FROM schema_meta WHERE key = ?').get('schema.version');
       const version = row ? Number(row.value) : 0;
-      if (!Number.isInteger(version) || version > SCHEMA_VERSION) throw Error('desket-profile-database schema is newer than this runtime');
+      if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) throw Error('Unsupported Desket database schema');
+      if (version === 0) for (const statement of SCHEMA.slice(1)) this.db.run(statement);
+      if (version < 2) this.db.run(require('./profile-schema-v2.cjs'));
       if (version < SCHEMA_VERSION) {
-        this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)').run('schema.version', String(SCHEMA_VERSION));
+        const write = this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)');
+        write.run('schema.version', String(SCHEMA_VERSION));
+        write.run('database.format', FORMAT);
       }
-      this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)').run('database.format', FORMAT);
     });
-    apply();
+    apply.immediate();
   }
 
   transaction(callback) {
@@ -164,6 +172,15 @@ class ProfileDatabase {
       ON CONFLICT(profile_id) DO UPDATE SET character_id=excluded.character_id, label=excluded.label,
       settings_json=excluded.settings_json, updated_at=excluded.updated_at`)
       .run(profileId, characterId, label, json(settings), now, now);
+  }
+
+  ensureChatProfile({ profileId, characterId, name }) {
+    this.db.query(`INSERT INTO characters(character_id, name, manifest_json, updated_at)
+      VALUES (?, ?, '{}', ?) ON CONFLICT(character_id) DO NOTHING`).run(characterId, name, Date.now());
+    this.db.query(`INSERT INTO role_profiles(profile_id, character_id, label, settings_json, created_at, updated_at)
+      VALUES (?, ?, ?, '{}', ?, ?) ON CONFLICT(profile_id) DO NOTHING`).run(profileId, characterId, '默认档案', Date.now(), Date.now());
+    const row = this.db.query('SELECT character_id FROM role_profiles WHERE profile_id = ?').get(profileId);
+    if (row?.character_id !== characterId) throw Error('聊天档案的角色身份不匹配。');
   }
 
   upsertMemory({ memoryId, profileId, content, metadata = {}, createdAt = Date.now(), updatedAt = createdAt }) {
@@ -206,11 +223,6 @@ class ProfileDatabase {
         VALUES (?, ?, ?, ?)`)
         .run(row.packageType, row.packageId, row.contentHash, row.activatedAt || new Date().toISOString());
     }
-  }
-
-  appendMessage({ messageId, sessionId, role, content, createdAt = Date.now() }) {
-    this.db.query('INSERT INTO messages(message_id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(messageId, sessionId, role, content, createdAt);
   }
 
   close() {

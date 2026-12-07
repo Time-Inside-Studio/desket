@@ -5,38 +5,71 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { SessionStore } = require('../dist/runtime/session-store.cjs');
+const { ProfileDatabase } = require('../dist/runtime/platform/profile-database.cjs');
 const Worldbook = require('../dist/runtime/worldbook.cjs');
 
-test('SessionStore migrates legacy history, creates/switches/deletes sessions, and persists JSONL', () => {
+test('sessions persist in SQLite across reopen, with independent profile identity and transactional turns', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-sessions-'));
+  const file = path.join(dir, 'desket.db');
+  const profile = { profileId: 'profile-1', characterId: 'test.role', name: '测试角色' };
+  const other = { profileId: 'profile-2', characterId: 'test.other', name: '另一角色' };
+  let database = new ProfileDatabase(file);
   try {
-    const store = new SessionStore(dir, [
-      { role: 'user', content: '你好' },
-      { role: 'assistant', content: '嗯，我在。' },
-    ]);
+    const store = new SessionStore(database, profile);
+    const otherStore = new SessionStore(database, other);
     assert.equal(store.list().sessions.length, 1);
-    assert.equal(store.readMessages().length, 2);
+    assert.deepEqual(store.readMessages(), []);
+    assert.equal(otherStore.active().id, 'default');
 
     const s2 = store.create({ title: '祭典之夜', timelineId: 'ch3-festival', timelineOrder: 3, memoryPolicy: 'isolated' });
     assert.equal(store.active().id, s2.id);
     assert.equal(store.active().timelineOrder, 3);
     assert.equal(store.active().memoryPolicy, 'isolated');
-    store.append(s2.id, [
-      { id: 'u1', role: 'user', text: '去逛祭典吗？', time: Date.now() },
-      { id: 'a1', role: 'assistant', text: '走吧。', time: Date.now() },
-    ]);
-    assert.equal(store.readMessages(s2.id).length, 2);
+    const turn = [
+      { id: 'u1', role: 'user', text: '去逛祭典吗？', time: 30, action: '招手' },
+      { id: 'a1', role: 'assistant', text: '走吧。', time: 10, presentation: [{ text: '走吧。' }] },
+    ];
+    assert.throws(() => store.append(s2.id, [turn[0], { ...turn[1], text: null }]), /消息格式无效/);
+    assert.deepEqual(store.readMessages(), []);
+    assert.equal(store.active().messageCount, 0);
+    store.append(s2.id, turn);
+    store.update(s2.id, { summary: '约好去祭典', pinned: true, archived: true });
+    store.resetContext();
+    store.append(s2.id, [{ ...turn[1], id: 'a2' }], { contextTexts: [null] });
+    assert.deepEqual(store.historyForContext(), []);
+    assert.deepEqual(otherStore.readMessages(), []);
 
-    const reloaded = new SessionStore(dir, []);
+    database.close();
+    database = new ProfileDatabase(file);
+    const reloaded = new SessionStore(database, profile);
     assert.equal(reloaded.list().sessions.length, 2);
     assert.equal(reloaded.active().id, s2.id);
-    assert.equal(reloaded.readMessages(s2.id).length, 2);
+    assert.equal(reloaded.active().summary, '约好去祭典');
+    assert.equal(reloaded.active().pinned, true);
+    assert.equal(reloaded.active().archived, true);
+    assert.deepEqual(reloaded.readMessages(s2.id).slice(0, 2), turn);
+    assert.deepEqual(reloaded.historyForContext(), []);
+    reloaded.append(s2.id, [turn[0]], { contextTexts: ['用于模型的文字'] });
+    assert.deepEqual(reloaded.historyForContext(), [{ role: 'user', content: '用于模型的文字' }]);
+    assert.equal(new SessionStore(database, other).active().id, 'default');
 
     reloaded.switchTo('default');
     assert.equal(reloaded.active().id, 'default');
+    reloaded.switchTo(s2.id);
     reloaded.remove(s2.id);
     assert.equal(reloaded.list().sessions.length, 1);
+    assert.equal(reloaded.active().id, 'default');
+    assert.equal(database.db.query('SELECT COUNT(*) AS count FROM messages').get().count, 0);
+    reloaded.append('default', turn);
+    const reopenedOther = new SessionStore(database, other);
+    reopenedOther.append('default', [turn[0]]);
+    reloaded.clearAllMessages();
+    assert.equal(reloaded.active().messageCount, 0);
+    assert.deepEqual(reloaded.readMessages(), []);
+    assert.deepEqual(reopenedOther.readMessages(), [turn[0]]);
+    assert.equal(fs.existsSync(path.join(dir, 'sessions')), false);
   } finally {
+    database.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

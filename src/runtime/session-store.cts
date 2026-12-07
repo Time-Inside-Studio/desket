@@ -1,277 +1,239 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 
-const FORMAT = 'desket-sessions';
-const VERSION = 1;
-const DIR_NAME = 'sessions';
-const INDEX_FILE = 'index.json';
 const MAX_SESSIONS = 200;
 const MEMORY_POLICIES = ['timeline', 'isolated', 'global'];
+const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+const cleanTitle = value => String(value ?? '').replace(/[\r\n\0]/g, ' ').trim().slice(0, 80);
 
-function safeId(id) {
-  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+function view(row) {
+  return {
+    automaticTitle: null,
+    ...JSON.parse(row.metadata_json),
+    id: row.session_id,
+    title: row.title,
+    summary: row.summary,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    messageCount: row.message_count,
+  };
 }
 
-function cleanTitle(value, fallback) {
-  const s = String(value ?? '').replace(/[\r\n\0]/g, ' ').trim().slice(0, 80);
-  return s || fallback;
-}
-
-function automaticTitle(session) {
-  if (session.automaticTitle !== undefined) return session.automaticTitle;
-  if (session.id === 'default' && session.title === '默认会话') return 'default';
-  const numbered = /^会话 ([1-9][0-9]*)$/.exec(session.title);
-  return numbered ? Number(numbered[1]) : null;
-}
-
-function atomicWriteJson(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.tmp-${crypto.randomUUID()}`;
-  const bytes = Buffer.from(JSON.stringify(data, null, 2) + '\n', 'utf8');
-  let fd;
-  try {
-    fd = fs.openSync(temp, 'wx');
-    fs.writeFileSync(fd, bytes);
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = undefined;
-    fs.renameSync(temp, file);
-  } finally {
-    if (fd !== undefined) {
-      try { fs.closeSync(fd); } catch {}
-    }
-    if (fs.existsSync(temp)) {
-      try { fs.unlinkSync(temp); } catch {}
-    }
-  }
+function metadata({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived }) {
+  return JSON.stringify({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived });
 }
 
 class SessionStore {
-  constructor(dataRoot, initialHistory = []) {
-    this.root = path.join(dataRoot, DIR_NAME);
-    this.indexFile = path.join(this.root, INDEX_FILE);
-    this.index = this._loadOrInit(initialHistory);
-  }
-
-  _sessionFile(id) {
-    if (!safeId(id)) throw Error('会话标识无效');
-    return path.join(this.root, `${id}.jsonl`);
-  }
-
-  _loadOrInit(initialHistory) {
-    try {
-      if (fs.existsSync(this.indexFile)) {
-        const parsed = JSON.parse(fs.readFileSync(this.indexFile, 'utf8'));
-        if (parsed?.format === FORMAT && parsed.version === VERSION && Array.isArray(parsed.sessions) && parsed.sessions.length) {
-          if (!parsed.sessions.some((s) => s.id === parsed.activeSessionId)) {
-            parsed.activeSessionId = parsed.sessions[0].id;
-          }
-          return parsed;
-        }
+  constructor(database, profile, initial) {
+    this.db = database.db;
+    this.profileId = profile.profileId;
+    if (!initial && this.activeRow()) return;
+    this.write(() => {
+      if (this.activeRow()) {
+        if (initial) throw Error('聊天档案已初始化。');
+        return;
       }
-    } catch {
-      // Fall through to clean initialization if corrupted.
-    }
-    const now = Date.now();
-    const defaultId = 'default';
-    const migrated = Array.isArray(initialHistory)
-      ? initialHistory
-          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-          .map((m, i) => ({
-            id: `migrated-${i}`,
-            role: m.role,
-            text: m.content,
-            time: now - (initialHistory.length - i) * 1000,
-          }))
-      : [];
-    const index = {
-      format: FORMAT,
-      version: VERSION,
-      activeSessionId: defaultId,
-      sessions: [
-        {
-          id: defaultId,
-          title: '默认会话',
-          automaticTitle: 'default',
-          timelineId: 'default',
-          timelineOrder: null,
-          memoryPolicy: 'timeline',
-          pinned: false,
-          archived: false,
-          createdAt: now,
-          updatedAt: now,
-          messageCount: migrated.length,
-          summary: '',
-        },
-      ],
-    };
-    this._saveIndex(index);
-    if (migrated.length) {
-      this._writeMessages(defaultId, migrated);
-    }
-    return index;
+      database.ensureChatProfile(profile);
+      if (initial) {
+        for (const { session, rows, contextTexts } of [...initial.sessions].reverse()) {
+          this.insertMessages(this.insertSession(session, rows.length), rows, contextTexts);
+        }
+        this.setActive(this.requireSession(initial.activeSessionId).session_key);
+        return;
+      }
+      const now = Date.now();
+      this.setActive(this.insertSession({
+        id: 'default', title: '默认会话', automaticTitle: 'default', timelineId: 'default',
+        timelineOrder: null, memoryPolicy: 'timeline', pinned: false, archived: false,
+        summary: '', createdAt: now, updatedAt: now,
+      }));
+    });
   }
 
-  _saveIndex(index = this.index) {
-    this.index = index;
-    atomicWriteJson(this.indexFile, index);
+  write(action) {
+    return this.db.transaction(action).immediate();
   }
 
-  _writeMessages(id, rows) {
-    const file = this._sessionFile(id);
-    fs.mkdirSync(this.root, { recursive: true });
-    const lines = rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
-    const temp = `${file}.tmp-${crypto.randomUUID()}`;
-    fs.writeFileSync(temp, lines, 'utf8');
-    fs.renameSync(temp, file);
-  }
-
-  list() {
-    return {
-      activeSessionId: this.index.activeSessionId,
-      sessions: this.index.sessions.map((s) => ({ ...s, automaticTitle: automaticTitle(s) })),
-    };
+  activeRow() {
+    return this.db.query(`
+      SELECT s.* FROM active_chat_sessions a JOIN sessions s ON s.session_key = a.session_key
+      WHERE a.profile_id = ?
+    `).get(this.profileId);
   }
 
   active() {
-    return this.index.sessions.find((s) => s.id === this.index.activeSessionId) || this.index.sessions[0];
+    return view(this.activeRow());
   }
 
-  get(id) {
-    return this.index.sessions.find((s) => s.id === id) || null;
+  sessionRow(id) {
+    if (!safeId(id)) return null;
+    return this.db.query('SELECT * FROM sessions WHERE profile_id = ? AND session_id = ?').get(this.profileId, id);
+  }
+
+  requireSession(id) {
+    const row = this.sessionRow(id);
+    if (!row) throw Error('会话不存在');
+    return row;
+  }
+
+  list() {
+    const rows = this.db.query(`
+      SELECT s.*, s.session_key = a.session_key AS is_active FROM sessions s
+      JOIN active_chat_sessions a ON a.profile_id = s.profile_id
+      WHERE s.profile_id = ? ORDER BY s.session_key DESC
+    `).all(this.profileId);
+    return { activeSessionId: rows.find(row => row.is_active)?.session_id, sessions: rows.map(view) };
+  }
+
+  insertSession(session, messageCount = 0) {
+    return this.db.query(`
+      INSERT INTO sessions(profile_id, session_id, title, summary, created_at, updated_at, metadata_json, message_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING session_key
+    `).get(this.profileId, session.id, session.title, session.summary, session.createdAt, session.updatedAt,
+      metadata(session), messageCount).session_key;
+  }
+
+  setActive(key) {
+    this.db.query(`
+      INSERT INTO active_chat_sessions(profile_id, session_key) VALUES (?, ?)
+      ON CONFLICT(profile_id) DO UPDATE SET session_key = excluded.session_key
+    `).run(this.profileId, key);
+  }
+
+  saveMetadata(key, session) {
+    this.db.query(`
+      UPDATE sessions SET title = ?, summary = ?, updated_at = ?, metadata_json = ?, message_count = ?
+      WHERE session_key = ?
+    `).run(session.title, session.summary, session.updatedAt, metadata(session), session.messageCount, key);
   }
 
   create({ title, timelineId = 'default', timelineOrder = null, memoryPolicy = 'timeline' } = {}) {
-    if (this.index.sessions.length >= MAX_SESSIONS) throw Error('会话数量已达上限');
-    const policy = MEMORY_POLICIES.includes(memoryPolicy) ? memoryPolicy : 'timeline';
-    const order = Number.isFinite(timelineOrder) ? Math.floor(timelineOrder) : null;
-    const now = Date.now();
-    const number = this.index.sessions.length + 1;
-    const customTitle = cleanTitle(title, '');
-    const meta = {
-      id: crypto.randomUUID(),
-      title: customTitle || `会话 ${number}`,
-      automaticTitle: customTitle ? null : number,
-      timelineId: typeof timelineId === 'string' && timelineId.trim() ? timelineId.trim().slice(0, 64) : 'default',
-      timelineOrder: order,
-      memoryPolicy: policy,
-      pinned: false,
-      archived: false,
-      createdAt: now,
-      updatedAt: now,
-      messageCount: 0,
-      summary: '',
-    };
-    this.index.sessions.unshift(meta);
-    this.index.activeSessionId = meta.id;
-    this._saveIndex();
-    return { ...meta };
+    return this.write(() => {
+      const { count } = this.db.query('SELECT COUNT(*) AS count FROM sessions WHERE profile_id = ?').get(this.profileId);
+      if (count >= MAX_SESSIONS) throw Error('会话数量已达上限');
+      const now = Date.now();
+      const customTitle = cleanTitle(title);
+      const session = {
+        id: randomUUID(),
+        title: customTitle || '会话 ' + (count + 1),
+        automaticTitle: customTitle ? null : count + 1,
+        timelineId: typeof timelineId === 'string' && timelineId.trim() ? timelineId.trim().slice(0, 64) : 'default',
+        timelineOrder: Number.isFinite(timelineOrder) ? Math.floor(timelineOrder) : null,
+        memoryPolicy: MEMORY_POLICIES.includes(memoryPolicy) ? memoryPolicy : 'timeline',
+        pinned: false, archived: false, createdAt: now, updatedAt: now, messageCount: 0, summary: '',
+      };
+      this.setActive(this.insertSession(session));
+      return session;
+    });
   }
 
   switchTo(id) {
-    const target = this.get(id);
-    if (!target) throw Error('会话不存在');
-    this.index.activeSessionId = target.id;
-    this._saveIndex();
-    return { ...target };
+    return this.write(() => {
+      const target = this.requireSession(id);
+      this.setActive(target.session_key);
+      return view(target);
+    });
   }
 
   update(id, patch = {}) {
-    const target = this.get(id);
-    if (!target) throw Error('会话不存在');
-    if (patch.title !== undefined) {
-      const title = cleanTitle(patch.title, '');
+    return this.write(() => {
+      const target = this.requireSession(id);
+      const session = view(target);
+      const title = patch.title === undefined ? '' : cleanTitle(patch.title);
       if (title) {
-        target.title = title;
-        target.automaticTitle = null;
+        session.title = title;
+        session.automaticTitle = null;
       }
-    }
-    if (patch.timelineId !== undefined && typeof patch.timelineId === 'string' && patch.timelineId.trim()) {
-      target.timelineId = patch.timelineId.trim().slice(0, 64);
-    }
-    if (patch.timelineOrder !== undefined) {
-      target.timelineOrder = Number.isFinite(patch.timelineOrder) ? Math.floor(patch.timelineOrder) : null;
-    }
-    if (patch.memoryPolicy !== undefined && MEMORY_POLICIES.includes(patch.memoryPolicy)) {
-      target.memoryPolicy = patch.memoryPolicy;
-    }
-    if (typeof patch.pinned === 'boolean') target.pinned = patch.pinned;
-    if (typeof patch.archived === 'boolean') target.archived = patch.archived;
-    if (typeof patch.summary === 'string') target.summary = patch.summary.slice(0, 2000);
-    target.updatedAt = Date.now();
-    this._saveIndex();
-    return { ...target };
+      if (typeof patch.timelineId === 'string' && patch.timelineId.trim()) session.timelineId = patch.timelineId.trim().slice(0, 64);
+      if (patch.timelineOrder !== undefined) session.timelineOrder = Number.isFinite(patch.timelineOrder) ? Math.floor(patch.timelineOrder) : null;
+      if (MEMORY_POLICIES.includes(patch.memoryPolicy)) session.memoryPolicy = patch.memoryPolicy;
+      if (typeof patch.pinned === 'boolean') session.pinned = patch.pinned;
+      if (typeof patch.archived === 'boolean') session.archived = patch.archived;
+      if (typeof patch.summary === 'string') session.summary = patch.summary.slice(0, 2000);
+      session.updatedAt = Date.now();
+      this.saveMetadata(target.session_key, session);
+      return session;
+    });
   }
 
   remove(id) {
-    if (this.index.sessions.length <= 1) throw Error('至少保留一个会话');
-    const idx = this.index.sessions.findIndex((s) => s.id === id);
-    if (idx === -1) throw Error('会话不存在');
-    this.index.sessions.splice(idx, 1);
-    if (this.index.activeSessionId === id) {
-      this.index.activeSessionId = this.index.sessions[0].id;
-    }
-    this._saveIndex();
-    try {
-      const file = this._sessionFile(id);
-      if (fs.existsSync(file)) fs.unlinkSync(file);
-    } catch {}
-    return this.list();
+    return this.write(() => {
+      const target = this.requireSession(id);
+      const replacement = this.db.query(`
+        SELECT session_key FROM sessions WHERE profile_id = ? AND session_key <> ? ORDER BY session_key DESC LIMIT 1
+      `).get(this.profileId, target.session_key);
+      if (!replacement) throw Error('至少保留一个会话');
+      if (this.activeRow().session_key === target.session_key) this.setActive(replacement.session_key);
+      this.db.query('DELETE FROM sessions WHERE session_key = ?').run(target.session_key);
+      return this.list();
+    });
   }
 
-  readMessages(id = this.index.activeSessionId, { limit = 200 } = {}) {
-    const file = this._sessionFile(id);
-    if (!fs.existsSync(file)) return [];
-    const raw = fs.readFileSync(file, 'utf8');
-    const rows = [];
-    for (const line of raw.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        rows.push(JSON.parse(trimmed));
-      } catch {}
-    }
-    return limit > 0 && rows.length > limit ? rows.slice(-limit) : rows;
+  readMessages(id = this.active().id, { limit = 200 } = {}) {
+    const target = this.sessionRow(id);
+    if (!target) return [];
+    const rows = this.db.query(`
+      SELECT payload_json FROM messages WHERE session_key = ? ORDER BY position DESC LIMIT ?
+    `).all(target.session_key, limit > 0 ? Math.floor(limit) : -1);
+    return rows.reverse().map(row => JSON.parse(row.payload_json));
   }
 
-  append(id, rows) {
-    const target = this.get(id);
-    if (!target || !Array.isArray(rows) || !rows.length) return;
-    const file = this._sessionFile(id);
-    fs.mkdirSync(this.root, { recursive: true });
-    const payload = rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
-    fs.appendFileSync(file, payload, 'utf8');
-    target.messageCount += rows.length;
-    target.updatedAt = Date.now();
-    if (automaticTitle(target) !== null) {
-      const firstUser = rows.find((r) => r.role === 'user' && typeof r.text === 'string' && r.text.trim());
-      if (firstUser && target.messageCount <= rows.length) {
-        target.title = cleanTitle(firstUser.text.slice(0, 24), target.title);
-        target.automaticTitle = null;
+  insertMessages(key, rows, contextTexts) {
+    const insert = this.db.query('INSERT INTO messages(session_key, role, payload_json, context_text) VALUES (?, ?, ?, ?)');
+    for (const [index, row] of rows.entries()) {
+      if (typeof row?.id !== 'string' || typeof row.role !== 'string' || typeof row.text !== 'string' || !Number.isFinite(row.time)) {
+        throw Error('聊天消息格式无效。');
       }
+      const usable = (row.role === 'user' || row.role === 'assistant') && !row.incomplete;
+      insert.run(key, row.role, JSON.stringify(row), contextTexts ? contextTexts[index] : usable ? row.text : null);
     }
-    this._saveIndex();
   }
 
-  clearMessages(id = this.index.activeSessionId) {
-    const target = this.get(id);
-    if (!target) return;
-    this._writeMessages(id, []);
-    target.messageCount = 0;
-    target.summary = '';
-    target.updatedAt = Date.now();
-    this._saveIndex();
+  append(id, rows, { contextTexts } = {}) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    this.write(() => {
+      const target = this.requireSession(id);
+      const session = view(target);
+      this.insertMessages(target.session_key, rows, contextTexts);
+      const firstUser = rows.find(row => row.role === 'user' && row.text.trim());
+      if (session.messageCount === 0 && session.automaticTitle !== null && firstUser) {
+        session.title = cleanTitle(firstUser.text.slice(0, 24)) || session.title;
+        session.automaticTitle = null;
+      }
+      session.messageCount += rows.length;
+      session.updatedAt = Date.now();
+      this.saveMetadata(target.session_key, session);
+    });
   }
 
-  historyForContext(id = this.index.activeSessionId, maxTurns = 12) {
-    const rows = this.readMessages(id, { limit: maxTurns * 2 });
-    return rows
-      .filter((r) => (r.role === 'user' || r.role === 'assistant') && !r.incomplete && typeof r.text === 'string')
-      .slice(-maxTurns)
-      .map((r) => ({ role: r.role, content: r.text }));
+  resetContext(id = this.active().id) {
+    this.write(() => {
+      const target = this.requireSession(id);
+      this.db.query(`
+        UPDATE sessions SET context_after = (SELECT IFNULL(MAX(position), 0) FROM messages WHERE session_key = ?)
+        WHERE session_key = ?
+      `).run(target.session_key, target.session_key);
+    });
+  }
+
+  clearAllMessages() {
+    this.write(() => {
+      this.db.query('DELETE FROM messages WHERE session_key IN (SELECT session_key FROM sessions WHERE profile_id = ?)')
+        .run(this.profileId);
+      this.db.query(`
+        UPDATE sessions SET message_count = 0, summary = '', context_after = 0, updated_at = ? WHERE profile_id = ?
+      `).run(Date.now(), this.profileId);
+    });
+  }
+
+  historyForContext(id = this.active().id, maxTurns = 12) {
+    const target = this.requireSession(id);
+    return this.db.query(`
+      SELECT role, context_text AS content FROM messages
+      WHERE session_key = ? AND position > ? AND context_text IS NOT NULL
+      ORDER BY position DESC LIMIT ?
+    `).all(target.session_key, target.context_after, maxTurns).reverse();
   }
 }
 
-module.exports = { SessionStore, FORMAT, VERSION, MEMORY_POLICIES };
+module.exports = { SessionStore, MAX_SESSIONS, MEMORY_POLICIES, safeId };
