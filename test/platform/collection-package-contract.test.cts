@@ -81,7 +81,7 @@ test('rejects a scoped theme belonging to another collection', (t) => {
 });
 
 test('installs a v4 collection package through the package manager', async (t) => {
-  const root = fixture(t);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-collection-install-'));
   const source = path.join(root, 'source');
   const fixtureRoot = path.join(root, 'fixture');
   fs.mkdirSync(fixtureRoot, { recursive: true });
@@ -115,7 +115,10 @@ test('installs a v4 collection package through the package manager', async (t) =
     empty: true,
     settings: { root: path.join(root, 'profile'), core: () => ({ data: { groups: [], assets: [] } }) },
   });
-  t.after(() => service.close());
+  t.after(async () => {
+    await service.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
   const preview = await service.preview([archive]);
   await service.install(preview.token);
   const record = service.registry.state.records.find((row) => row.manifest.packageId === 'example.collection');
@@ -123,4 +126,8 @@ test('installs a v4 collection package through the package manager', async (t) =
   assert.equal(record.manifest.packageType, 'collection');
   assert.equal(service.library.collections()[0].collectionId, 'example.collection');
   assert.ok(service.content.groups().groups.some((group) => group.id === 'example.collection'));
+  assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 1);
+  assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 0);
+  await service.activate(record.contentHash, service.registry.state.generation);
+  assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 1);
 });

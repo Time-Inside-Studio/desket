@@ -6,17 +6,28 @@ const {PackagePluginHost}=require('./package-plugin-host.cjs');
 const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
  constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null}){
-  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;
+  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=new (require('./profile-database.cjs').ProfileDatabase)(path.join(this.root,'desket.db'));
   this.registry=new PackageRegistry(root,{hostVersion,inUse:r=>this.usage(r)});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
   this.lifecycle=createLifecycle(this.registry,{validate:r=>this.validateContent(r,this.registry.objectRoot(r.contentHash)),beforeChange:(action,r)=>this.checkContentReferences(action,r)});
   try{this.plugins=new PackagePluginHost(this.registry,{readState:target=>this.readState(target),scopeCatalogue:()=>this.scopeCatalogue()});}catch(error){this.pluginError=error.code||'pkg-trust-unavailable';}
   this.unregisterContext=require('./package-context.cjs').register(this.root,this);
+  this.syncDatabase();
  }
  get library(){if(!this._library){const {ManagedCharacterLibrary}=require('./package-library.cjs');this._library=new ManagedCharacterLibrary(this.root,this.libraryOptions,this.registry);}return this._library;}
  get content(){if(!this._content){const {ManagedContentLibrary}=require('./package-library.cjs');this._content=new ManagedContentLibrary({settings:this.settings,library:this.library},this.registry);}return this._content;}
  changed(){for(const listener of this.listeners)listener();}
+ syncDatabase(){
+  this.registry.load();
+  this.database.transaction(()=>{
+   for(const record of this.registry.state.records)this.database.upsertPackageRecord(record);
+   this.database.replacePackageActivations(Object.entries(this.registry.state.active).flatMap(([key,contentHash])=>{
+    const record=this.registry.state.records.find(row=>C.key(row.manifest)===key&&row.contentHash===contentHash);if(!record)return[];
+    return [{packageType:record.manifest.packageType,packageId:record.manifest.packageId,contentHash}];
+   }));
+  });
+ }
  onChange(listener){this.listeners.add(listener);return()=>this.listeners.delete(listener);}
  checkContentReferences(action,record){
   if(record.manifest.contentKind!=='media'||!['deactivate','uninstall'].includes(action))return;
@@ -106,16 +117,16 @@ class PackageService{
   const plan=await this.registry.preview([{folder:source}]);const result=await this.registry.install(plan.token);library.refresh();return {...result,originalRetained:true};
  });}
  async preview(paths){return this.operation(async()=>{return this.registry.preview(paths);});}
- async install(token){return this.operation(()=>this.registry.install(token));}
+ async install(token){return this.operation(async()=>{const result=await this.registry.install(token);this.syncDatabase();return result;});}
  async verify(hash){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');await this.registry.verifyObject(record);return {ok:true};});}
  async activate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');
-  if(record.manifest.packageType==='function-plugin'){C.need(this.plugins,'pkg-plugin-unavailable');return this.plugins.activate(hash,generation);}
-  C.need(record.manifest.packageType!=='engine-update','pkg-use-engine-updater');return this.lifecycle.activate(hash,generation);
+  if(record.manifest.packageType==='function-plugin'){C.need(this.plugins,'pkg-plugin-unavailable');const result=await this.plugins.activate(hash,generation);this.syncDatabase();return result;}
+  C.need(record.manifest.packageType!=='engine-update','pkg-use-engine-updater');const result=await this.lifecycle.activate(hash,generation);this.syncDatabase();return result;
  });}
- async deactivate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');return record.manifest.packageType==='function-plugin'?this.plugins.deactivate(hash,generation):this.lifecycle.deactivate(hash,generation);});}
+ async deactivate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');const result=record.manifest.packageType==='function-plugin'?await this.plugins.deactivate(hash,generation):await this.lifecycle.deactivate(hash,generation);this.syncDatabase();return result;});}
  async uninstall(hash,generation){return this.operation(async()=>{
   const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');C.need(this.registry.state.active[C.key(record.manifest)]!==hash,'pkg-deactivate-first');
-  return this.lifecycle.uninstall(hash,generation);
+  const result=await this.lifecycle.uninstall(hash,generation);this.syncDatabase();return result;
  });}
  snapshot(){this.registry.load();return {format:'pet-package-manager-snapshot',version:1,packages:this.registry.state.records.map(r=>({packageType:r.manifest.packageType,packageId:r.manifest.packageId,publisherId:r.manifest.publisherId,version:r.manifest.version,contentHash:r.contentHash,active:this.registry.state.active[C.key(r.manifest)]===r.contentHash}))};}
  restorePreview(value){C.need(value?.format==='pet-package-manager-snapshot'&&value.version===1&&Array.isArray(value.packages)&&value.packages.length<=2048&&Object.keys(value).every(k=>['format','version','packages'].includes(k)),'pkg-snapshot');this.registry.load();
@@ -124,6 +135,6 @@ class PackageService{
   }return {generation:this.registry.state.generation,actions,missing};
  }
  async restore(){if(this.plugins)await this.plugins.restore();}
- async close(){if(this.plugins)await this.plugins.close();this.unregisterContext?.();}
+ async close(){if(this.plugins)await this.plugins.close();this.unregisterContext?.();this.database.close();}
 }
 module.exports={PackageService};

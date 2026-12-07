@@ -164,6 +164,23 @@ class ProfileDatabase {
       .run(profileId, characterId, label, json(settings), now, now);
   }
 
+  upsertPackageRecord({ contentHash, manifest, index, installedAt = new Date().toISOString() }) {
+    this.db.query(`INSERT INTO package_records(content_hash, package_type, package_id, publisher_id, version, manifest_json, index_json, installed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(content_hash) DO UPDATE SET manifest_json=excluded.manifest_json, index_json=excluded.index_json,
+      installed_at=excluded.installed_at`)
+      .run(contentHash, manifest.packageType, manifest.packageId, manifest.publisherId, manifest.version, json(manifest), json(index), installedAt);
+  }
+
+  replacePackageActivations(active) {
+    this.db.run('DELETE FROM package_activation');
+    for (const row of active) {
+      this.db.query(`INSERT INTO package_activation(package_type, package_id, content_hash, activated_at)
+        VALUES (?, ?, ?, ?)`)
+        .run(row.packageType, row.packageId, row.contentHash, row.activatedAt || new Date().toISOString());
+    }
+  }
+
   appendMessage({ messageId, sessionId, role, content, createdAt = Date.now() }) {
     this.db.query('INSERT INTO messages(message_id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(messageId, sessionId, role, content, createdAt);
