@@ -5,6 +5,7 @@
 | 目录 | 内容 | 导入顺序与使用方式 |
 | --- | --- | --- |
 | character | example.companion，最小分层角色 | 第一个制作、导入；在角色库选择 1.0.0 启动 |
+| collection | example.collection，角色集合 v4 内容合同 | 在角色包之后导入；提供集合关系、世界书、时间线和集合级 UI 入口 |
 | media | example.media，图片与短静音音频 | 依赖角色 1.0.0；启用后从角色设置选择场景／音乐 |
 | animation | example.animation，双色循环 GIF 图层 | 依赖角色 1.0.0；启用后在角色外观选择“双色循环”衣装 |
 | theme | example.theme，独立声明式界面主题 | 依赖角色 1.0.0；启用后角色卡与运行界面使用该主题 |

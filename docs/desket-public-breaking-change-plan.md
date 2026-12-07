@@ -1,0 +1,101 @@
+# Desket Public Breaking Change 实施计划
+
+## 目标
+
+建立新的公共资源与本地数据边界，完成角色包、角色集合包、SQLite 数据层、发布版运行时和安装器的统一改造。
+
+本计划以一次明确的格式切换为前提。新版本使用新的包格式和本地数据版本，旧格式通过一次性迁移工具处理。
+
+## 当前基线
+
+- 公共包合同为 v3，包类型包含 `character`、`asset-extension`、`function-plugin`。
+- 集合主题使用 `asset-extension` 配合 `target.groupId` 表达。
+- 角色库仍有 `character-library/registry.json` 与 package manager 的桥接层。
+- 用户数据由多个 JSON、JSONL、备份和临时文件组成。
+- Go 宿主通过 stdin/stdout JSON RPC 监督独立的 Bun runtime。
+- 发布脚本会将生产依赖目录复制到发布目录。
+
+## 目标资源模型
+
+### 角色包
+
+角色包保存人物自身内容，包括性格、口癖、个人故事、局部关系、角色视角的重要事件、档案、对话、行为、互动规则和角色美术资源。
+
+角色包通过稳定的 `collectionId` 引用所属角色集合。角色包可以在没有集合包时独立运行。
+
+### 角色集合包
+
+角色集合包使用一级 `packageType: "collection"`，保存作品整体关系、世界书、完整事件与时间线、集合主题背景和集合专属 UI 贡献。
+
+集合包以 `collectionId` 为稳定身份。角色集合包可以声明成员身份映射、主题入口、窗口贡献、世界书入口和事件资料入口。
+
+### 用户数据
+
+用户编辑的关系、聊天、记忆、重要事件完成状态、角色设置、集合世界书覆盖和包激活状态进入 SQLite。媒体和不可变内容继续使用内容对象存储。
+
+## 实施阶段
+
+### 阶段 1：公共包契约
+
+- [x] 建立本计划文档
+- [x] 增加集合包内容合同和校验器
+- [x] 增加集合包样例与单元测试
+- [x] 让现有 package manager 预览并安装 v4 集合包
+- [ ] 将公共包格式切换到 v4
+- [ ] 角色包移除集合级内容字段
+- [ ] 移除旧角色库桥接层
+
+### 阶段 2：资源管理器
+
+- [ ] 让 package manager 成为角色、集合和扩展资源的唯一登记源
+- [ ] 增加集合包激活、替换、依赖和引用检查
+- [ ] 将集合主题、世界书、事件和 UI 贡献接入集合包
+- [ ] 增加集合包导入、导出和恢复快照
+
+### 阶段 3：SQLite 数据层
+
+- [x] 建立 `desket.db` 与 schema version
+- [ ] 迁移角色设置、聊天、记忆、事件、关系和世界书
+- [ ] 迁移 package registry 与激活状态
+- [ ] 增加事务、WAL、完整性检查和备份快照
+- [ ] 提供旧 JSON/JSONL 的一次性迁移命令
+
+### 阶段 4：发行版瘦身与启动性能
+
+- [ ] 将 Bun runtime 及静态依赖编译进 runtime executable
+- [ ] 将 QuickJS WASM、字体和必要资源作为编译资源
+- [ ] 发布目录保留运行时资源与用户内容，移除完整生产 `node_modules`
+- [ ] 延迟加载插件、集合资料和非首屏服务
+- [ ] 记录 Go 启动、管理窗口首帧和首角色 ready 耗时
+
+### 阶段 5：Go 宿主与安装器
+
+- [ ] 隐藏 Bun 子进程窗口并统一诊断输出
+- [ ] 保持 Go 对 Bun runtime 的启动、退出、重启和崩溃监督
+- [ ] 实现自定义安装器
+- [ ] 实现独立卸载器和用户资料保留策略
+- [ ] 增加 `.petpkg` 文件关联和快捷方式管理
+
+## 当前实施切片
+
+本轮先实现集合包内容合同、校验器和测试。该切片先建立新的领域模型，随后接入 v4 manifest、package manager 和 SQLite。
+
+当前已经增加 SQLite 基础层，包含 WAL、外键、事务、schema version、角色、集合、档案、会话、消息、记忆、世界书、重要事件和包登记表。业务资料迁移与运行时接入属于后续切片。
+
+验收条件如下：
+
+1. 合法集合包能够通过内容校验。
+2. 缺少 `collectionId`、重复成员、越界路径、重复入口或错误主题作用域时校验失败。
+3. 集合包合同不依赖角色包的旧 `character-pack.json` 结构。
+4. 现有 v3 运行时行为在本切片中保持可构建，完整 v4 切换在后续切片完成。
+
+## 主要文件规划
+
+- `src/runtime/platform/collection-package.cts`
+- `docs/package-collection-format.md`
+- `docs/package-schemas-v4.json`
+- `test/platform/collection-package-contract.test.cts`
+- `src/runtime/platform/package-contract.cts`
+- `src/runtime/platform/package-service.cts`
+- `src/runtime/platform/package-library.cts`
+

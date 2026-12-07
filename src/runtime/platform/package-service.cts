@@ -46,6 +46,10 @@ class PackageService{
  }
  async validateContent(record,stage,plan){
   const m=record.manifest;this.library.refresh();
+  if(m.packageType==='collection'){
+   C.need(m.packageFormatVersion===4&&m.contentManifest,'pkg-collection-contract');
+   return require('./collection-package.cjs').load(stage,m.contentManifest);
+  }
   if(m.packageType==='character'||['appearance','animation'].includes(m.contentKind)){
    const type=m.packageType==='character'?'character':'extension',opposite=type==='character'?'extension':'character',existing=this.library.registry.packages[m.packageId];
    C.need(!existing||existing.type===type,'pkg-type-conflict');

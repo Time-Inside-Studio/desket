@@ -6,10 +6,11 @@ const Ajv = require('ajv');
 const semver = require('semver');
 const {strictJSON} = require('./update-contract.cjs');
 
-const TYPES = Object.freeze(['character', 'asset-extension', 'function-plugin', 'engine-update']);
+const TYPES = Object.freeze(['character', 'collection', 'asset-extension', 'function-plugin', 'engine-update']);
 const LIMITS = Object.freeze({metadata: 1024 * 1024, files: 10000, path: 240,
   dependencies: 64, candidates: 256, solverSteps: 20000,
   character: {archive: 1024 ** 3, payload: 1024 ** 3, file: 64 * 1024 ** 2},
+  collection: {archive: 512 * 1024 ** 2, payload: 512 * 1024 ** 2, file: 32 * 1024 ** 2},
   'asset-extension': {archive: 512 * 1024 ** 2, payload: 512 * 1024 ** 2, file: 32 * 1024 ** 2},
   'function-plugin': {archive: 64 * 1024 ** 2, payload: 128 * 1024 ** 2, file: 16 * 1024 ** 2}});
 const id = {type: 'string', maxLength: 100, pattern: '^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$'};
@@ -23,12 +24,12 @@ const permission = object({id: {enum: ['state.read', 'storage.read', 'storage.wr
   purpose: text(300), required: {type: 'boolean'}, origins: {type: 'array', maxItems: 16, uniqueItems: true, items: text(200)}}, ['id', 'purpose', 'required']);
 const settingField=object({key:{type:'string',pattern:'^[a-zA-Z][a-zA-Z0-9_-]{0,63}$'},title:text(80),type:{enum:['boolean','string','integer']},default:{anyOf:[{type:'boolean'},{type:'string'},{type:'integer'}]}});
 const schemas = {
-  manifest: object({packageFormatVersion: {const: 3}, packageType: {enum: TYPES.slice(0, 3)}, packageId: id,
+  manifest: object({packageFormatVersion: {enum: [3, 4]}, packageType: {enum: TYPES.slice(0, 4)}, packageId: id,
     publisherId: id, version: text(80), name: text(80), description: text(1000), license: text(200),
     host: text(160), sdk: text(160), platform: {const: 'win32'}, arch: {enum: ['any', 'x64', 'arm64']},
     fileIndex: object({path: {const: 'files.json'}, sha256: hash}),
     dependencies: {type: 'array', maxItems: LIMITS.dependencies, items: dependency},
-    contentKind: {enum: ['character', 'appearance', 'media', 'story', 'theme', 'animation', 'plugin']},
+    contentKind: {enum: ['character', 'collection', 'appearance', 'media', 'story', 'theme', 'animation', 'plugin']},
     contentManifest: text(240), entrypoint: text(240),
     target: object({characterId: id, groupId: {type:'string',maxLength:100,pattern:'^[a-z][a-z0-9.-]*$'}, compatibleMajor: {type: 'integer', minimum: 0}}, []),
     permissions: {type: 'array', maxItems: 16, items: permission},
@@ -74,6 +75,9 @@ function manifest(value) {
   }
   for (const prop of ['entrypoint', 'contentManifest']) if (value[prop]) relative(value[prop]);
   if (value.packageType === 'character') need(value.contentKind === 'character' && !!value.contentManifest && !value.entrypoint && !value.permissions && !value.contributions && !value.target, 'pkg-character-contract');
+  if (value.packageType === 'collection') {
+    need(value.packageFormatVersion === 4 && value.contentKind === 'collection' && !!value.contentManifest && !value.entrypoint && !value.permissions && !value.contributions && !value.target, 'pkg-collection-contract');
+  }
   if (value.packageType === 'asset-extension') {
     need(!['character', 'plugin'].includes(value.contentKind) && !value.entrypoint && !value.permissions && !value.contributions && !!value.target, 'pkg-asset-contract');
     need(!!value.target.characterId !== !!value.target.groupId, 'pkg-asset-target');

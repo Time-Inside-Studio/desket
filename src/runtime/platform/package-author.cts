@@ -14,7 +14,8 @@ function assertPublic(name, data, manifest) {
 }
 async function plan({source, manifest, signal}) {
   const rows = await P.inventory(source, {type: manifest.packageType, signal});
-  const rawIndex = C.bytes(rows), m = C.manifest({...manifest, packageFormatVersion: 3, fileIndex: {path: 'files.json', sha256: C.digest(rawIndex)}});
+  const packageFormatVersion = manifest.packageFormatVersion ?? (manifest.packageType === 'collection' ? 4 : 3);
+  const rawIndex = C.bytes(rows), m = C.manifest({...manifest, packageFormatVersion, fileIndex: {path: 'files.json', sha256: C.digest(rawIndex)}});
   for (const row of rows) {
     const relative = row.path.slice(8), data = P.read(path.join(source, relative), C.LIMITS[m.packageType].file);
     C.need(data.length === row.bytes && C.digest(data) === row.sha256, 'pkg-source-changed'); assertPublic(relative, data, m);

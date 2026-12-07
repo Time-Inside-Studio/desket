@@ -1,0 +1,124 @@
+// @ts-nocheck
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const Collection = require('../../dist/runtime/platform/collection-package.cjs');
+const { PackageService } = require('../../dist/runtime/platform/package-service.cjs');
+const { pack } = require('../../dist/runtime/platform/package-author.cjs');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-collection-contract-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'payload'), { recursive: true });
+  return root;
+}
+
+function writeCollection(root, patch = {}) {
+  fs.mkdirSync(path.join(root, 'payload'), { recursive: true });
+  const collection = {
+    format: Collection.FORMAT,
+    version: Collection.VERSION,
+    collectionId: 'example.collection',
+    name: '示例集合',
+    members: [{ characterId: 'example.character', entityId: 'example.entity' }],
+    entrypoints: {
+      relations: 'payload/relations.json',
+      worldbook: 'payload/lore.json',
+      timeline: 'payload/timeline.json',
+      theme: 'payload/theme.json',
+      ui: 'payload/ui.json',
+    },
+    ...patch,
+  };
+  fs.writeFileSync(path.join(root, 'payload/collection.json'), JSON.stringify(collection), 'utf8');
+  for (const name of ['relations', 'lore', 'timeline', 'theme', 'ui']) {
+    fs.writeFileSync(path.join(root, `payload/${name}.json`), JSON.stringify({
+      collectionId: collection.collectionId,
+      ...(name === 'theme' ? { scope: { collectionId: collection.collectionId } } : {}),
+    }), 'utf8');
+  }
+}
+
+test('validates and loads a collection package with scoped documents', (t) => {
+  const root = fixture(t);
+  writeCollection(root);
+  const result = Collection.load(root);
+  assert.equal(result.manifest.collectionId, 'example.collection');
+  assert.equal(result.documents.theme.scope.collectionId, 'example.collection');
+  assert.equal(result.manifest.members[0].characterId, 'example.character');
+});
+
+test('rejects duplicate members and an invalid collection identifier', () => {
+  assert.throws(() => Collection.validate({
+    format: Collection.FORMAT,
+    version: Collection.VERSION,
+    collectionId: 'Example.Collection',
+    name: '示例集合',
+    members: [{ characterId: 'example.character' }],
+    entrypoints: { relations: 'payload/relations.json' },
+  }), /pkg-collection-contract/);
+  assert.throws(() => Collection.validate({
+    format: Collection.FORMAT,
+    version: Collection.VERSION,
+    collectionId: 'example.collection',
+    name: '示例集合',
+    members: [{ characterId: 'example.character' }, { characterId: 'example.character' }],
+    entrypoints: { relations: 'payload/relations.json' },
+  }), /pkg-collection-contract/);
+});
+
+test('rejects a scoped theme belonging to another collection', (t) => {
+  const root = fixture(t);
+  writeCollection(root);
+  fs.writeFileSync(path.join(root, 'payload/theme.json'), JSON.stringify({
+    collectionId: 'example.collection',
+    scope: { collectionId: 'other.collection' },
+  }), 'utf8');
+  assert.throws(() => Collection.load(root), /pkg-collection-contract/);
+});
+
+test('installs a v4 collection package through the package manager', async (t) => {
+  const root = fixture(t);
+  const source = path.join(root, 'source');
+  const fixtureRoot = path.join(root, 'fixture');
+  fs.mkdirSync(fixtureRoot, { recursive: true });
+  writeCollection(fixtureRoot);
+  fs.mkdirSync(source, { recursive: true });
+  for (const file of fs.readdirSync(path.join(fixtureRoot, 'payload'))) {
+    fs.copyFileSync(path.join(fixtureRoot, 'payload', file), path.join(source, file));
+  }
+  const archive = path.join(root, 'example.collection.petpkg');
+  await pack({
+    source,
+    output: archive,
+    manifest: {
+      packageFormatVersion: 4,
+      packageType: 'collection',
+      packageId: 'example.collection',
+      publisherId: 'example.author',
+      version: '1.0.0',
+      name: '示例集合',
+      license: 'MIT',
+      host: '*',
+      contentKind: 'collection',
+      contentManifest: 'payload/collection.json',
+      dependencies: [],
+    },
+  });
+
+  const service = new PackageService({
+    root: path.join(root, 'profile'),
+    hostVersion: '0.4.0',
+    empty: true,
+    settings: { root: path.join(root, 'profile'), core: () => ({ data: { groups: [], assets: [] } }) },
+  });
+  t.after(() => service.close());
+  const preview = await service.preview([archive]);
+  await service.install(preview.token);
+  const record = service.registry.state.records.find((row) => row.manifest.packageId === 'example.collection');
+  assert.equal(record.manifest.packageFormatVersion, 4);
+  assert.equal(record.manifest.packageType, 'collection');
+});

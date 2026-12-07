@@ -1,0 +1,13 @@
+{
+  "packageFormatVersion": 4,
+  "packageType": "collection",
+  "packageId": "example.collection",
+  "publisherId": "example.author",
+  "version": "1.0.0",
+  "name": "示例集合",
+  "license": "MIT",
+  "host": ">=0.4.0-0 <0.5.0",
+  "contentKind": "collection",
+  "contentManifest": "payload/collection.json",
+  "dependencies": []
+}

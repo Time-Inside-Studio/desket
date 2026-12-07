@@ -1,0 +1,8 @@
+{
+  "collectionId": "example.collection",
+  "scope": {
+    "collectionId": "example.collection"
+  },
+  "format": "pet-ui-theme",
+  "version": 1
+}

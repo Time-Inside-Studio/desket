@@ -1,0 +1,20 @@
+{
+  "format": "desket-collection-package",
+  "version": 1,
+  "collectionId": "example.collection",
+  "name": "示例集合",
+  "description": "集合包内容合同示例",
+  "members": [
+    {
+      "characterId": "example.companion",
+      "entityId": "example.companion"
+    }
+  ],
+  "entrypoints": {
+    "relations": "payload/relations.json",
+    "worldbook": "payload/lore.json",
+    "timeline": "payload/timeline.json",
+    "theme": "payload/theme.json",
+    "ui": "payload/ui.json"
+  }
+}

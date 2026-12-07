@@ -1,0 +1,66 @@
+{
+  "format": "pet-package-public-schemas",
+  "version": 4,
+  "breakingChange": true,
+  "manifestDelta": {
+    "packageType": [
+      "character",
+      "collection",
+      "asset-extension",
+      "function-plugin"
+    ],
+    "contentKind": [
+      "character",
+      "collection",
+      "appearance",
+      "media",
+      "story",
+      "theme",
+      "animation",
+      "plugin"
+    ],
+    "collection": {
+      "required": [
+        "packageFormatVersion",
+        "packageType",
+        "packageId",
+        "publisherId",
+        "version",
+        "name",
+        "license",
+        "host",
+        "fileIndex",
+        "dependencies",
+        "contentKind",
+        "contentManifest"
+      ],
+      "packageType": "collection",
+      "contentKind": "collection",
+      "contentManifest": "payload/collection.json",
+      "target": null,
+      "entrypoint": null,
+      "permissions": null,
+      "contributions": null
+    }
+  },
+  "collectionContent": {
+    "format": "desket-collection-package",
+    "version": 1,
+    "required": [
+      "format",
+      "version",
+      "collectionId",
+      "name",
+      "members",
+      "entrypoints"
+    ],
+    "entrypointKinds": [
+      "relations",
+      "worldbook",
+      "timeline",
+      "theme",
+      "ui",
+      "archive"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "collectionId": "example.collection",
+  "scope": {
+    "collectionId": "example.collection"
+  },
+  "windows": [],
+  "menus": [],
+  "quickActions": []
+}
