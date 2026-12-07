@@ -2,6 +2,7 @@
 const path=require('node:path');
 const {CharacterLibrary,extensionManifest,compose}=require('../character-library.cjs');
 const {ContentLibrary}=require('./content-library.cjs');
+const Collection=require('./collection-package.cjs');
 const C=require('./package-contract.cjs');
 const P=require('./package-files.cjs');
 class ManagedCharacterLibrary extends CharacterLibrary{
@@ -29,6 +30,19 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  base(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.base(id,version);}
  readProfile(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.readProfile(id,version);}
  theme(id,version){return this.manager.state.records.find(r=>r.manifest.contentKind==='theme'&&r.manifest.target.characterId===id&&this.manager.state.active[C.key(r.manifest)]===r.contentHash&&(r.manifest.target.compatibleMajor===undefined||Number(version.split('.')[0])===r.manifest.target.compatibleMajor));}
+ collections(){
+  this.refresh();
+  const rows=[];
+  for(const record of this.manager.state.records){
+   if(record.manifest.packageType!=='collection')continue;
+   try{
+    this.check(record);
+    const loaded=Collection.load(this.manager.objectRoot(record.contentHash),record.manifest.contentManifest);
+    rows.push({collectionId:loaded.manifest.collectionId,packageId:record.manifest.packageId,version:record.manifest.version,name:loaded.manifest.name,description:loaded.manifest.description||'',contentHash:record.contentHash,active:this.manager.state.active[C.key(record.manifest)]===record.contentHash});
+   }catch(error){this.error='集合资源无法加载，原资料已保留：'+error.message;}
+  }
+  return rows;
+ }
  themeSource(record,stage=this.manager.objectRoot(record.contentHash)){
   return {file:name=>{
    const relative=C.relative('payload/'+name);
@@ -40,6 +54,15 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  }
  collectionTheme(groupId){
   this.refresh();
+  const collection=this.manager.state.records.find(row=>row.manifest.packageType==='collection'&&this.manager.state.active[C.key(row.manifest)]===row.contentHash);
+  if(collection){
+   this.check(collection);
+   const loaded=Collection.load(this.manager.objectRoot(collection.contentHash),collection.manifest.contentManifest);
+   if(loaded.manifest.collectionId===groupId&&loaded.manifest.entrypoints.theme){
+    const theme=require('./ui-theme.cjs').loadCollection(this.themeSource(collection),loaded.manifest.entrypoints.theme,groupId,{includeData:false}).theme;
+    return theme?{...theme,contentHash:collection.contentHash}:null;
+   }
+  }
   const record=this.manager.state.records.find(row=>row.manifest.contentKind==='theme'&&
    row.manifest.target.groupId===groupId&&this.manager.state.active[C.key(row.manifest)]===row.contentHash);
   if(!record)return null;

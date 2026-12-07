@@ -121,4 +121,6 @@ test('installs a v4 collection package through the package manager', async (t) =
   const record = service.registry.state.records.find((row) => row.manifest.packageId === 'example.collection');
   assert.equal(record.manifest.packageFormatVersion, 4);
   assert.equal(record.manifest.packageType, 'collection');
+  assert.equal(service.library.collections()[0].collectionId, 'example.collection');
+  assert.ok(service.content.groups().groups.some((group) => group.id === 'example.collection'));
 });

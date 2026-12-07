@@ -21,6 +21,9 @@ class ContentLibrary{
     try{name=this.settings.collectionBook?.().read().workspace.displayName||name;}catch{}
     const groups=[{id:'example-work',name},{id:'ungrouped',name:'未分组'},...(data.groups||[])];
     const known=new Set(groups.map(group=>group.id));
+    for(const collection of this.library.collections?.()||[])if(!known.has(collection.collectionId)){
+      known.add(collection.collectionId);groups.push({id:collection.collectionId,name:collection.name});
+    }
     for(const {presentation}of items){
       const id=presentation?.collectionId;
       if(!id||known.has(id))continue;
