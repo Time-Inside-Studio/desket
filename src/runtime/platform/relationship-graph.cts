@@ -88,7 +88,8 @@ class RelationshipGraph{
    edge.attitudes={};for(const c of edge.claims){const directions=c.attitudes||(!c.networkReviewed&&c.text?{[c.source]:c.text}:{});for(const [id,value]of Object.entries(directions))if(value)edge.attitudes[id]=unique([...(edge.attitudes[id]||'').split('\n').filter(Boolean),value]).join('\n');}
   }
   graph.declarationCount=graph.edges.length;graph.edges=[...pairs.values()];graph.warnings=unique(graph.warnings);
-  graph.editable=!!this.content.settings?.writeCore;Profiles.apply(graph,this.content.settings?.core().data.graphProfiles);
+  graph.editable=!!this.content.settings?.writeCore;Profiles.apply(graph,this.content.settings?.graphProfiles?this.content.settings.graphProfiles():this.content.settings?.core().data.graphProfiles);
+
   if(graph.profileReview.length)graph.warnings.push(graph.profileReview.length+' 项本地人物编辑待复核，请查看顶部入口');
   if(options.canon&&groupId==='example-work'&&options.spoilers!==true){
    const people=graph.canon?Canon.manifest().people:[];
@@ -103,7 +104,8 @@ class RelationshipGraph{
   }
   if(options.canon&&groupId==='example-work'&&!graph.canon)graph.warnings.push('当前安装仅提供角色包内的人物资料。');
   graph.relationEditable=!!this.content.settings?.writeCore;
-  Relations.apply(graph,this.content.settings?.core().data.graphRelations,{spoilers:!options.canon||options.spoilers===true});
+  Relations.apply(graph,this.content.settings?.graphRelations?this.content.settings.graphRelations():this.content.settings?.core().data.graphRelations,{spoilers:!options.canon||options.spoilers===true});
+
   if(options.canon&&graph.groupId==='example-work'){graph.coverage='原作资料仍待语义与条件核对。'+(options.spoilers?' 已开启剧透资料。':` 已显示基础关系；另有${graph.hiddenRelations||0}条原作关系说明及${graph.hiddenLocalRelations||0}条本地关系、${graph.hiddenDetails||0}项资料因剧透隐藏。`);}
   for(const edge of graph.edges)if(edge.userEdited)edge.categories=unique([...(edge.categories||[]),'local']);
   if(graph.relationReview.length)graph.warnings.push(graph.relationReview.length+'项本地关系身份待复核，旧内容仍保留。');

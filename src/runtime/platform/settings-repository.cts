@@ -44,6 +44,28 @@ class SettingsRepository{
     require('./multi-role-config.cjs').validate(data.multiRole);require('./series-index.cjs').validate(data.seriesBindings);require('./graph-profile-overrides.cjs').validate(data.graphProfiles);require('./graph-views.cjs').validate(data.graphViews);require('./graph-relation-overrides.cjs').validate(data.graphRelations);
     Schema.validate(data.defaults,Schema.common);return {data,revision:hash(bytes||'')};
   }
+  graphProfiles(){
+    const value=this.database?{format:'pet-graph-profile-overrides',version:1,entries:this.database.listGraphProfileOverrides()}:this.core().data.graphProfiles;
+    return require('./graph-profile-overrides.cjs').validate(value);
+  }
+
+  saveGraphProfiles(value){
+    const next=require('./graph-profile-overrides.cjs').validate(value);
+    if(this.database){this.database.transaction(()=>this.database.replaceGraphProfileOverrides(next.entries));return {ok:true};}
+    const {data,revision}=this.core();data.graphProfiles=next;this.writeCore(data,revision);return {ok:true};
+  }
+
+  graphRelations(){
+    const value=this.database?{format:'pet-graph-relation-overrides',version:1,entries:this.database.listGraphRelationOverrides()}:this.core().data.graphRelations;
+    return require('./graph-relation-overrides.cjs').validate(value);
+  }
+
+  saveGraphRelations(value){
+    const next=require('./graph-relation-overrides.cjs').validate(value);
+    if(this.database){this.database.transaction(()=>this.database.replaceGraphRelationOverrides(next.entries));return {ok:true};}
+    const {data,revision}=this.core();data.graphRelations=next;this.writeCore(data,revision);return {ok:true};
+  }
+
   writeCore(data,revision){return atomic(this.root,path.join(this.root,FILE),data,revision);}
   contentReferences(assetIds){
     const ids=new Set(assetIds),rows=[];
@@ -185,7 +207,8 @@ class SettingsRepository{
     }finally{ctx.dispose();}
   }
   worldbook(input){const ctx=this.context(input.characterId,input.version);try{if(ctx.profile.profileId!==input.profileId)throw Error('档案身份不匹配');return new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).save(input.book,input.revision);}finally{ctx.dispose();}}
-  collectionBook(){return new (require('../collection-worldbook.cjs').Store)(this.root);}
+  collectionBook(){return new (require('../collection-worldbook.cjs').Store)(this.root,{database:this.database,collectionId:'example-work'});}
+
   collectionView(input){const group=this.content?.groupFor(input.characterId),book=require('../collection-worldbook.cjs');if(group!=='example-work'||!book.available)return {available:false,groupId:group||'ungrouped'};return {available:true,...this.collectionBook().view({spoilers:input.spoilers===true,query:input.query||''})};}
   collectionSave(input){if(!require('../collection-worldbook.cjs').available)throw Error('集合共享世界书资料尚未安装');if(this.content?.groupFor(input.characterId)!=='example-work')throw Error('角色当前不属于示例作品集合');const s=this.collectionBook(),M=require('../collection-worldbook-model.cjs');let value=s.read().workspace;
     if(!Array.isArray(input.actions)||input.actions.length>400)throw Error('集合保存操作无效');for(const a of input.actions)value=M.mutate(s.base,value,a.action,a.value);

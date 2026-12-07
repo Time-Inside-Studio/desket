@@ -14,6 +14,7 @@ test('creates a transactional profile database with role and collection records'
   const file = path.join(root, 'profile', 'desket.db');
   const db = new ProfileDatabase(file);
   assert.equal(db.schemaVersion(), SCHEMA_VERSION);
+  assert.equal(db.db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='collection_workspaces'").get().name, 'collection_workspaces');
   assert.equal(db.db.query('SELECT value FROM schema_meta WHERE key = ?').get('database.format').value, FORMAT);
 
   db.transaction(() => {
@@ -38,6 +39,19 @@ test('rolls back a failed transaction', (t) => {
     throw Error('synthetic failure');
   }), /synthetic failure/);
   assert.equal(db.db.query('SELECT COUNT(*) AS count FROM collections').get().count, 0);
+  db.close();
+});
+
+test('stores graph business overrides and collection workspaces in SQLite', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-graph-db-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const db = new ProfileDatabase(path.join(root, 'desket.db'));
+  db.replaceGraphProfileOverrides([{ groupId: 'group', nodeId: 'node', anchor: 'a'.repeat(64), fields: {}, additions: [], changes: [], updatedAt: 1 }]);
+  db.replaceGraphRelationOverrides([{ groupId: 'group', a: 'a', b: 'b', anchors: ['a'.repeat(64), 'b'.repeat(64)], label: '关系', attitudes: ['', ''], notes: '', spoiler: false, updatedAt: 2 }]);
+  db.writeCollectionWorkspace('group', { format: 'pet-collection-worldbook', version: 1, groupId: 'group', baseVersion: 'base', enabled: true, spoilers: false, displayName: '集合', overrides: [], additions: [] }, 3);
+  assert.equal(db.listGraphProfileOverrides()[0].nodeId, 'node');
+  assert.equal(db.listGraphRelationOverrides()[0].label, '关系');
+  assert.equal(db.readCollectionWorkspace('group').workspace.displayName, '集合');
   db.close();
 });
 

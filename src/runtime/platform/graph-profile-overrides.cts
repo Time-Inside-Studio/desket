@@ -57,7 +57,8 @@ function apply(graph,value){
 }
 function save(settings,graph,input){
  if(!settings?.writeCore)throw Error('当前资料库不支持保存人物编辑');
- const {data,revision}=settings.core(),stored=structuredClone(validate(data.graphProfiles));
+  const stored=structuredClone(settings.graphProfiles?settings.graphProfiles():validate(settings.core().data.graphProfiles));
+
  const node=graph.nodes.find(n=>n.id===input.nodeId),previous=stored.entries.find(e=>e.groupId===graph.groupId&&e.nodeId===input.nodeId);
  if(input.action==='reset'){
   if(!previous||input.anchor!==previous.anchor)throw Error('本地编辑已改变，请重新载入');
@@ -72,7 +73,10 @@ function save(settings,graph,input){
   if(node.original.details.length+entry.additions.length>600)throw Error('此人物资料超过显示上限');
   stored.entries=stored.entries.filter(e=>e!==previous);stored.entries.push(entry);
  }
- if(input.action==='reset')stored.entries=stored.entries.filter(e=>e!==previous);
- validate(stored);data.graphProfiles=stored;settings.writeCore(data,revision);return {ok:true};
+  if(input.action==='reset')stored.entries=stored.entries.filter(e=>e!==previous);
+
+  validate(stored);if(settings.saveGraphProfiles)return settings.saveGraphProfiles(stored);
+  const {data,revision}=settings.core();data.graphProfiles=stored;settings.writeCore(data,revision);return {ok:true};
+
 }
 module.exports={FORMAT,validate,validateEntry,apply,save,detailKey,signature,anchor};

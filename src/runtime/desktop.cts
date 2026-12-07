@@ -198,7 +198,7 @@ function dialoguePorts(){return {
     get seriesIdentity(){const rows=platformSettings?.series?.snapshot()||[];return rows.find(r=>r.characterId===characterPack.manifest.characterId);},
     get managedConfig(){return managedConfig;},get characterProfile(){return characterProfile;},
     get platformPlugins(){return platformPlugins;},get worldbook(){return worldbook;},
-    get collectionWorldbook(){return platformSettings?new (require('./collection-worldbook.cjs').Store)(platformSettings.root).snapshot(platformContent.groupFor(characterPack.manifest.characterId)):null;},
+    get collectionWorldbook(){return platformSettings?new (require('./collection-worldbook.cjs').Store)(platformSettings.root,{database:platformSettings.database,collectionId:platformContent.groupFor(characterPack.manifest.characterId)}).snapshot(platformContent.groupFor(characterPack.manifest.characterId)):null;},
     get roleDialogue(){return roleDialogue;},get AI(){return AI;},get aiConfig(){return aiConfig;},
     onInvalidate(){chatEpoch++;chatController?.abort();companion?.cancel('dialogue');companion?.cancel('presentation');cancelTouchLibrary();companion?.proactiveService()?.cancel(companion,'对话服务或配置已改变');},
     get quitting(){return quitting;}

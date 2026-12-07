@@ -4,7 +4,7 @@ const path = require('node:path');
 const { Database } = require('bun:sqlite');
 
 const FORMAT = 'desket-profile-database';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS schema_meta (
@@ -95,6 +95,26 @@ const SCHEMA = [
     metadata_json TEXT NOT NULL DEFAULT '{}',
     updated_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS graph_profile_overrides (
+    group_id TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(group_id, node_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS graph_relation_overrides (
+    group_id TEXT NOT NULL,
+    endpoint_a TEXT NOT NULL,
+    endpoint_b TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(group_id, endpoint_a, endpoint_b)
+  )`,
+  `CREATE TABLE IF NOT EXISTS collection_workspaces (
+    collection_id TEXT PRIMARY KEY,
+    workspace_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
   'CREATE INDEX IF NOT EXISTS idx_characters_collection ON characters(collection_id)',
   'CREATE INDEX IF NOT EXISTS idx_profiles_character ON role_profiles(character_id)',
   'CREATE INDEX IF NOT EXISTS idx_sessions_profile ON sessions(profile_id, updated_at DESC)',
@@ -102,6 +122,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS idx_memories_profile ON memories(profile_id, updated_at DESC)',
   'CREATE INDEX IF NOT EXISTS idx_worldbook_owner ON worldbook_entries(owner_kind, owner_id)',
   'CREATE INDEX IF NOT EXISTS idx_events_owner ON important_events(owner_kind, owner_id, occurred_at)',
+  'CREATE INDEX IF NOT EXISTS idx_graph_profile_group ON graph_profile_overrides(group_id)',
+  'CREATE INDEX IF NOT EXISTS idx_graph_relation_group ON graph_relation_overrides(group_id)',
 ];
 
 function json(value) {
@@ -132,6 +154,7 @@ class ProfileDatabase {
       if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) throw Error('Unsupported Desket database schema');
       if (version === 0) for (const statement of SCHEMA.slice(1)) this.db.run(statement);
       if (version < 2) this.db.run(require('./profile-schema-v2.cjs'));
+      if (version > 0 && version < 3) this.db.run(require('./profile-schema-v3.cjs'));
       if (version < SCHEMA_VERSION) {
         const write = this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)');
         write.run('schema.version', String(SCHEMA_VERSION));
@@ -288,6 +311,42 @@ class ProfileDatabase {
         updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
       });
     }
+  }
+
+  listGraphProfileOverrides() {
+    return this.db.query('SELECT payload_json FROM graph_profile_overrides ORDER BY group_id, node_id').all()
+      .map(row => JSON.parse(row.payload_json));
+  }
+
+  replaceGraphProfileOverrides(entries) {
+    this.db.run('DELETE FROM graph_profile_overrides');
+    for (const entry of entries || []) this.db.query(`INSERT INTO graph_profile_overrides(group_id, node_id, payload_json, updated_at)
+      VALUES (?, ?, ?, ?)`).run(entry.groupId, entry.nodeId, json(entry), Number.isFinite(entry.updatedAt) ? entry.updatedAt : Date.now());
+  }
+
+  listGraphRelationOverrides() {
+    return this.db.query('SELECT payload_json FROM graph_relation_overrides ORDER BY group_id, endpoint_a, endpoint_b').all()
+      .map(row => JSON.parse(row.payload_json));
+  }
+
+  replaceGraphRelationOverrides(entries) {
+    this.db.run('DELETE FROM graph_relation_overrides');
+    for (const entry of entries || []) {
+      const [endpointA, endpointB] = [entry.a, entry.b].sort();
+      this.db.query(`INSERT INTO graph_relation_overrides(group_id, endpoint_a, endpoint_b, payload_json, updated_at)
+        VALUES (?, ?, ?, ?, ?)`).run(entry.groupId, endpointA, endpointB, json(entry), Number.isFinite(entry.updatedAt) ? entry.updatedAt : Date.now());
+    }
+  }
+
+  readCollectionWorkspace(collectionId) {
+    const row = this.db.query('SELECT workspace_json, updated_at FROM collection_workspaces WHERE collection_id = ?').get(collectionId);
+    return row ? { workspace: JSON.parse(row.workspace_json), updatedAt: row.updated_at } : null;
+  }
+
+  writeCollectionWorkspace(collectionId, workspace, updatedAt = Date.now()) {
+    this.db.query(`INSERT INTO collection_workspaces(collection_id, workspace_json, updated_at)
+      VALUES (?, ?, ?) ON CONFLICT(collection_id) DO UPDATE SET workspace_json=excluded.workspace_json, updated_at=excluded.updated_at`)
+      .run(collectionId, json(workspace), updatedAt);
   }
 
   upsertPackageRecord({ contentHash, manifest, index, installedAt = new Date().toISOString() }) {

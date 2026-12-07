@@ -35,11 +35,16 @@ function migrateData(source, target) {
   let messages = 0;
   try {
     copyJSON(source, target, 'platform-profiles.json', require('../dist/runtime/platform/profile-repository.cjs').validateIndex);
-    copyJSON(source, target, 'platform-settings.json', value => {
+    const platformSettings = copyJSON(source, target, 'platform-settings.json', value => {
       if (value?.format !== 'pet-platform-settings' || ![1, 2].includes(value.version)) throw Error('平台设置格式无效');
       return value;
+    }, value => {
+      const { graphProfiles, graphRelations, ...configuration } = value;
+      return configuration;
     });
     database.transaction(() => {
+      database.replaceGraphProfileOverrides(platformSettings?.graphProfiles?.entries || []);
+      database.replaceGraphRelationOverrides(platformSettings?.graphRelations?.entries || []);
       for (const location of profiles.listPrimary()) {
         const { profile, dataRoot } = location;
         const targetRole = Packs.storageRoot(target, profile.characterId);
@@ -70,11 +75,13 @@ function migrateData(source, target) {
           messages += chat.sessions.reduce((total, item) => total + item.rows.length, 0);
         }
 
-        const companion = copyJSON(dataRoot, targetRole, 'companion.json', Companion.validate, value => ({ ...value, memories: [], events: [] })) || {};
+        const companionRaw = readData(path.join(dataRoot, 'companion.json'));
+        const companion = companionRaw === null ? {} : Companion.validate(JSON.parse(companionRaw));
+        copyJSON(dataRoot, targetRole, 'companion.json', Companion.validate, value => ({ ...value, memories: [], events: [] }));
         for (const memory of companion.memories || []) {
           if (!memory?.id || typeof memory.text !== 'string') continue;
           database.upsertMemory({
-            memoryId: `${profile.profileId}:${memory.id}`,
+            memoryId: memory.id,
             profileId: profile.profileId,
             content: memory.text,
             metadata: memory,
@@ -85,7 +92,7 @@ function migrateData(source, target) {
         for (const event of companion.events || []) {
           if (!event?.id || typeof event.title !== 'string') continue;
           database.upsertImportantEvent({
-            eventId: `${profile.profileId}:${event.id}`,
+            eventId: event.id,
             ownerKind: 'character',
             ownerId: profile.characterId,
             title: event.title,
@@ -109,7 +116,7 @@ function migrateData(source, target) {
         for (const entry of worldbook.entries || []) {
           if (!entry?.id || typeof entry.title !== 'string' || typeof entry.content !== 'string') continue;
           database.upsertWorldbookEntry({
-            entryId: `profile:${profile.profileId}:${entry.id}`,
+            entryId: entry.id,
             ownerKind: 'character',
             ownerId: profile.characterId,
             title: entry.title,
@@ -120,6 +127,12 @@ function migrateData(source, target) {
         migrated++;
       }
     });
+    const collectionRaw = readData(path.join(source, 'collection-worldbook.json'));
+    if (collectionRaw !== null) {
+      const Collection = require('../dist/runtime/collection-worldbook-model.cjs');
+      const workspace = Collection.validate(JSON.parse(collectionRaw));
+      database.transaction(() => database.writeCollectionWorkspace('example-work', workspace));
+    }
     return { migrated, sessions, messages, schemaVersion: database.schemaVersion() };
   } finally {
     database.close();

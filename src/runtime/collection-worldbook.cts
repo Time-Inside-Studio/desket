@@ -21,17 +21,27 @@ function backupOriginal(file,backup,revision){
  let fd,owned=false;try{fd=fs.openSync(backup,'wx');owned=true;fs.writeFileSync(fd,original);fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;owned=false;}
  finally{try{if(fd!==undefined)fs.closeSync(fd);}finally{if(owned&&fs.existsSync(backup))fs.unlinkSync(backup);}}
 }
-class Store{
- constructor(root){this.root=path.resolve(root);this.file=path.join(this.root,FILE);this.base=BASE;}
- revision(){safe(this.file);if(!fs.existsSync(this.file))return 'new';const stat=fs.statSync(this.file);if(!stat.isFile()||stat.size>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');return M.hash(fs.readFileSync(this.file,'utf8'));}
- read(){safe(this.file);if(!fs.existsSync(this.file))return {workspace:M.empty(BASE),revision:'new'};const stat=fs.statSync(this.file);if(!stat.isFile()||stat.size>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');
-  const raw=fs.readFileSync(this.file,'utf8');if(Buffer.byteLength(raw)>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');const revision=M.hash(raw);
-  try{return {workspace:M.validate(JSON.parse(raw)),revision};}catch{throw Error('集合世界书读取失败，原件已保留，请从集合备份恢复');}}
+class Store{
+
+ constructor(root,{database=null,collectionId='example-work'}={}){this.root=path.resolve(root);this.file=path.join(this.root,FILE);this.base=BASE;this.database=database;this.collectionId=collectionId;}
+
+ revision(){if(this.database)return this.read().revision;safe(this.file);if(!fs.existsSync(this.file))return 'new';const stat=fs.statSync(this.file);if(!stat.isFile()||stat.size>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');return M.hash(fs.readFileSync(this.file,'utf8'));}
+
+ read(){
+  if(this.database){const row=this.database.readCollectionWorkspace(this.collectionId);if(!row)return {workspace:M.empty(BASE),revision:'new'};const raw=JSON.stringify(row.workspace,null,2)+'\n';return {workspace:M.validate(row.workspace),revision:M.hash(raw)};}
+  safe(this.file);if(!fs.existsSync(this.file))return {workspace:M.empty(BASE),revision:'new'};const stat=fs.statSync(this.file);if(!stat.isFile()||stat.size>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');
+
+  const raw=fs.readFileSync(this.file,'utf8');if(Buffer.byteLength(raw)>M.MAX_BYTES)throw Error('集合世界书文件异常，原件已保留');const revision=M.hash(raw);
+
+  try{return {workspace:M.validate(JSON.parse(raw)),revision};}catch{throw Error('集合世界书读取失败，原件已保留，请从集合备份恢复');}}
+
  view(options={}){try{const r=this.read();return {...M.publicView(BASE,r.workspace,options),revision:r.revision,recovery:false};}catch(e){return {...M.publicView(BASE,M.empty(BASE),options),rows:[],revision:(()=>{try{return this.revision();}catch{return 'unavailable';}})(),recovery:true,errorNote:e.message};}}
  save(value,revision,baseVersion,{restore=false}={}){
   requireAvailable();
   if(baseVersion!==BASE.version)throw Error('基础版本已变化，请重新载入');const workspace=M.validate(value);M.effective(BASE,workspace);workspace.baseVersion=BASE.version;
   const raw=JSON.stringify(workspace,null,2)+'\n';if(Buffer.byteLength(raw)>M.MAX_BYTES)throw Error('集合资料超过1 MB');
+  if(this.database){const current=this.read();if(current.revision!==revision)throw Error('集合世界书已在其他位置修改，请重新载入');this.database.transaction(()=>this.database.writeCollectionWorkspace(this.collectionId,workspace));return {workspace,revision:M.hash(raw)};}
+
   safe(this.file);fs.mkdirSync(this.root,{recursive:true});safe(this.file+'.lock');let release,temp;
   try{release=require('./platform/profile-index-lock.cjs').acquire(this.file+'.lock',{label:'集合世界书'});}catch{throw Error('集合世界书正在保存或有遗留锁，请检查后重试');}
   try{if(this.revision()!==revision)throw Error('集合世界书已在其他位置修改，请重新载入');if(!restore)this.read();

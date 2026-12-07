@@ -38,12 +38,14 @@ function apply(graph,value,{spoilers=true}={}){
 }
 function save(settings,graph,input,{spoilers=true}={}){
  if(typeof settings?.writeCore!=='function')throw Error('当前资料库不可保存关系');
- const {data,revision}=settings.core(),stored=structuredClone(validate(data.graphRelations));
+ const stored=structuredClone(settings.graphRelations?settings.graphRelations():validate(settings.core().data.graphRelations));
+
  const ids=pair(input.a,input.b);
  const old=stored.entries.find(e=>key(e.groupId,e.a,e.b)===key(graph.groupId,...ids));
  if(input.action==='relation-discard-review'){
   if(!spoilers||!old||matching(graph,old)||JSON.stringify(input.anchors)!==JSON.stringify(old.anchors))throw Error('待复核关系已变化，请重新载入后复核');
-  stored.entries=stored.entries.filter(e=>e!==old);data.graphRelations=stored;settings.writeCore(data,revision);return {ok:true};
+  stored.entries=stored.entries.filter(e=>e!==old);if(settings.saveGraphRelations)return settings.saveGraphRelations(stored);const {data,revision}=settings.core();data.graphRelations=stored;settings.writeCore(data,revision);return {ok:true};
+
  }
  if(ids[0]===ids[1]||!ids.every(id=>graph.nodes.some(n=>n.id===id)))throw Error('请选择当前作品中的两个不同人物');
  const a=graph.nodes.find(n=>n.id===ids[0]),b=graph.nodes.find(n=>n.id===ids[1]);
@@ -57,6 +59,7 @@ function save(settings,graph,input,{spoilers=true}={}){
  }else if(input.action==='relation-reset'){
   if(!old)throw Error('此关系没有本地修订');stored.entries=stored.entries.filter(e=>e!==old);
  }else throw Error('不支持的关系编辑操作');
- validate(stored);data.graphRelations=stored;settings.writeCore(data,revision);return {ok:true};
+ validate(stored);if(settings.saveGraphRelations)return settings.saveGraphRelations(stored);const {data,revision}=settings.core();data.graphRelations=stored;settings.writeCore(data,revision);return {ok:true};
+
 }
 module.exports={FORMAT,validate,apply,save,pair,key,edgeId};
