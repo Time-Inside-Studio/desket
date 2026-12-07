@@ -118,14 +118,18 @@ class SettingsRepository{
     return {pack,...location,state,dispose:()=>state.dispose()};
   }
   ensureRoleSettings(ctx){
-    const file=path.join(ctx.dataRoot,ROLE_FILE),existing=json(this.root,file);if(existing){this.validateMeta(existing,ctx);existing.qq=require('../bot-adapters.cjs').validateConfig(existing.qq);existing.proactive=Proactive.config(existing.proactive||Proactive.legacy(existing.qq));return existing;}
+    const file=path.join(ctx.dataRoot,ROLE_FILE),stored=this.database?.readProfileSettings(ctx.profile.profileId);
+    if(stored?.format===ROLE_FORMAT){this.validateMeta(stored,ctx);stored.qq=require('../bot-adapters.cjs').validateConfig(stored.qq);stored.proactive=Proactive.config(stored.proactive||Proactive.legacy(stored.qq));return stored;}
+    const existing=json(this.root,file);if(existing){this.validateMeta(existing,ctx);existing.qq=require('../bot-adapters.cjs').validateConfig(existing.qq);existing.proactive=Proactive.config(existing.proactive||Proactive.legacy(existing.qq));this.database?.ensureProfile({profileId:ctx.profile.profileId,characterId:ctx.profile.characterId,settings:existing});return existing;}
+
     const state=ctx.state.defaults(),c=require('../companion-store.cjs').defaults();
     const meta={format:ROLE_FORMAT,version:1,characterId:ctx.profile.characterId,profileId:ctx.profile.profileId,overrides:{},behavior:Schema.pick(state.settings,Object.keys(Schema.behavior)),appearance:Schema.pick(state.settings,[...Object.keys(Schema.appearance),'outfit','pose','headwear','waist','shoes','expression']),character:state.character,story:state.story,persona:{persona:state.ai.persona,notes:state.ai.notes},models:{},qq:c.qq,automaticMemory:c.automaticMemory,proactive:c.proactiveConfig};
     for(const purpose of ['chat','presentation','memory','image','qq']){
       const cfg=purpose==='chat'?state.ai:purpose==='qq'?c.qq:purpose==='image'?c.image:c.routes[purpose];
       meta.models[purpose]={connectionId:null,model:cfg?.model||'',enabled:false,maxOutputTokens:cfg?.maxOutputTokens||(purpose==='chat'?20000:2400),timeoutMs:cfg?.timeoutMs||60000,prompt:cfg?.prompt||'',vision:'unknown',visionVerified:false,visionTarget:''};
     }
-    this.validateMeta(meta,ctx);atomic(this.root,file,meta,hash(''));return meta;
+    this.validateMeta(meta,ctx);meta.qq=require('../bot-adapters.cjs').validateConfig(meta.qq);meta.proactive=Proactive.config(meta.proactive||Proactive.legacy(meta.qq));atomic(this.root,file,meta,hash(''));this.database?.ensureProfile({profileId:ctx.profile.profileId,characterId:ctx.profile.characterId,settings:meta});return meta;
+
   }
   validateMeta(meta,ctx){
     if(meta.format!==ROLE_FORMAT||meta.version!==1||meta.characterId!==ctx.profile.characterId||meta.profileId!==ctx.profile.profileId||!object(meta.models)||!object(meta.character)||!object(meta.appearance)||!object(meta.persona)||!object(meta.story)||!object(meta.qq)||typeof meta.automaticMemory!=='boolean')throw Error('角色设置身份或格式无效，原文件已保留');
@@ -136,7 +140,7 @@ class SettingsRepository{
   }
   role(characterId,version){
     const ctx=this.context(characterId,version);try{
-      const meta=this.ensureRoleSettings(ctx),core=this.core(),revision=hash(read(this.root,path.join(ctx.dataRoot,ROLE_FILE))||'');
+      const meta=this.ensureRoleSettings(ctx),core=this.core(),revision=this.database?.readProfileSettings(ctx.profile.profileId)?hash(JSON.stringify(meta)):hash(read(this.root,path.join(ctx.dataRoot,ROLE_FILE))||'');
       if(!core.data.api&&meta.models.chat.visionVerified){try{const row=meta.models.chat,c=core.data.connections.find(c=>c.id===row.connectionId);if(!c||require('../vision-config.cjs').identity({...row,baseUrl:c.baseUrl},this.secret(c))!==row.visionTarget)Object.assign(row,{vision:'unknown',visionVerified:false,visionTarget:''});}catch{Object.assign(meta.models.chat,{vision:'unknown',visionVerified:false,visionTarget:''});}}
       const rules=ctx.pack.read('appearanceRules'),base=ctx.state.defaults();
       const settings=ctx.state.validateSettings({...core.data.defaults,...meta.overrides,...meta.behavior,...meta.appearance},base.settings);
@@ -145,7 +149,7 @@ class SettingsRepository{
   }
   saveRole(input,{desktopFields,modelPurposes=['chat','presentation','memory','image','qq'],contentMemoryEnabled=true}={}){
     const ctx=this.context(input.characterId,input.version);try{
-      const meta=clone(this.ensureRoleSettings(ctx)),priorConnectionId=meta.models.qq.connectionId,file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
+      const meta=clone(this.ensureRoleSettings(ctx)),priorConnectionId=meta.models.qq.connectionId,file=path.join(ctx.dataRoot,ROLE_FILE),fileRevision=hash(read(this.root,file)||''),revision=this.database?.readProfileSettings(ctx.profile.profileId)?hash(JSON.stringify(meta)):fileRevision;
       if(input.profileId!==meta.profileId||input.revision!==revision||input.platformRevision!==this.core().revision)throw Error('角色或平台设置已改变，请重新载入');
       const patch=input.patch||{};
       if(input.section==='desktop'){const validated=Schema.validate(patch,Schema.common);if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}else meta.overrides=validated;}
@@ -181,7 +185,11 @@ class SettingsRepository{
           if(patch.content.music&&this.content?.choice(input.characterId,patch.content.music)?.kind!=='music')throw Error('请选择此角色可用的音乐');meta.content={scenes,music:patch.content.music||null};}
       }
       else throw Error('设置分区无效');
-      this.validateMeta(meta,ctx);atomic(this.root,file,meta,revision);return this.role(input.characterId,input.version);
+      this.validateMeta(meta,ctx);
+      const previousDatabase=this.database?.readProfileSettings(ctx.profile.profileId);
+      try{this.database?.saveProfileSettings(ctx.profile.profileId,meta);atomic(this.root,file,meta,fileRevision);}catch(error){if(this.database&&previousDatabase)this.database.saveProfileSettings(ctx.profile.profileId,previousDatabase);throw error;}
+      return this.role(input.characterId,input.version);
+
     }finally{ctx.dispose();}
   }
   worldbook(input){const ctx=this.context(input.characterId,input.version);try{if(ctx.profile.profileId!==input.profileId)throw Error('档案身份不匹配');return new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).save(input.book,input.revision);}finally{ctx.dispose();}}
