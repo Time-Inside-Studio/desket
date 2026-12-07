@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const FORMAT='bunji-worldbook',VERSION=1,MAX_BYTES=1024*1024,MAX_ENTRIES=200;
 const FILE='worldbook.json';
+const META_ID='__desket_worldbook_meta__';
 function empty(characterId){return {format:FORMAT,version:VERSION,characterId,enabled:true,budget:2400,entries:[]};}
 function object(value){return value&&typeof value==='object'&&!Array.isArray(value);}
 function string(value,max,label){if(typeof value!=='string'||!value.trim()||value.length>max||value.includes('\0'))throw Error(label+'无效或过长');return value.trim();}
@@ -59,8 +60,21 @@ function select(value,text='',{timelineOrder=null,spoilers=true}={}){
 }
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 class WorldbookStore{
-  constructor(root,characterId){this.root=root;this.characterId=characterId;this.file=path.join(root,FILE);}
+  constructor(root,characterId,{database=null,profileId=null}={}){this.root=root;this.characterId=characterId;this.file=path.join(root,FILE);this.database=database;this.profileId=profileId;}
   read(){
+    if(this.database&&this.profileId){
+      const rows=this.database.listWorldbookEntries('character',this.characterId),meta=rows.find(row=>row.id===META_ID),entries=rows.filter(row=>row.id!==META_ID);
+      if(rows.length||!fs.existsSync(this.file)){
+        const book=validate({format:FORMAT,version:VERSION,characterId:this.characterId,enabled:meta?.enabled!==false,budget:Number.isInteger(meta?.budget)?meta.budget:2400,entries},this.characterId);
+        return {book,revision:rows.length?digest(Buffer.from(JSON.stringify(book,null,2)+'\n')):'new'};
+      }
+      const legacy=this.readFile();
+      this.database.transaction(()=>this.database.replaceWorldbookEntries('character',this.characterId,[{id:META_ID,title:'',content:'',enabled:legacy.book.enabled,budget:legacy.book.budget},...legacy.book.entries]));
+      return legacy;
+    }
+    return this.readFile();
+  }
+  readFile(){
     if(!fs.existsSync(this.file))return {book:empty(this.characterId),revision:'new'};
     if(fs.lstatSync(this.file).isSymbolicLink()||fs.statSync(this.file).size>MAX_BYTES)throw Error('世界书文件异常或超过1 MB，原文件未修改');
     const bytes=fs.readFileSync(this.file);
@@ -71,6 +85,11 @@ class WorldbookStore{
   save(value,revision){
     const book=validate(value,this.characterId);
     const bytes=Buffer.from(JSON.stringify(book,null,2)+'\n');if(bytes.length>MAX_BYTES)throw Error('世界书总大小超过1 MB');
+    if(this.database&&this.profileId){
+      const current=this.read();if(revision!==current.revision)throw Error('世界书已在其他位置修改，请重新载入后再保存');
+      this.database.transaction(()=>this.database.replaceWorldbookEntries('character',this.characterId,[{id:META_ID,title:'',content:'',enabled:book.enabled,budget:book.budget},...book.entries]));
+      return {book,revision:digest(bytes)};
+    }
     const safe=require('./platform/update-files.cjs').safe,lock=this.file+'.lock';safe(this.root,{missing:true,directory:true});fs.mkdirSync(this.root,{recursive:true});safe(this.file,{missing:true});safe(lock,{missing:true});let lockFd,temp,fd;
     try{lockFd=fs.openSync(lock,'wx');}catch(error){if(error.code==='EEXIST')throw Error('世界书正在保存或有遗留锁，请检查后重试');throw error;}
     try{const current=this.read();if(revision!==current.revision)throw Error('世界书已在其他位置修改，请重新载入后再保存');

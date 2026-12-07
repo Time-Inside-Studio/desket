@@ -2,8 +2,18 @@
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const Store=require('../dist/runtime/companion-store.cjs'),Models=require('../dist/runtime/model-routes.cjs'),Events=require('../dist/runtime/important-events.cjs'),{Companion}=require('../dist/runtime/companion-runtime.cjs');
+const {ProfileDatabase}=require('../dist/runtime/platform/profile-database.cjs');
 const safe={isEncryptionAvailable:()=>false};
 function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-companion-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
+test('database-backed companion data is primary across restart and rolls back on file failure',t=>{
+  const dir=root(t),db=new ProfileDatabase(path.join(dir,'desket.db'));db.upsertCharacter({characterId:'character-1',name:'角色',manifest:{}});db.createProfile({profileId:'profile-1',characterId:'character-1',label:'默认档案'});
+  const options={database:db,profile:{profileId:'profile-1',characterId:'character-1'}},store=new Store.Store(path.join(dir,'companion.json'),options);
+  store.change(data=>{Store.putMemory(data,{text:'用户喜欢茶'});data.events.push(Events.event({title:'初次见面',when:'2026-01-01T12:00'}));});
+  assert.equal(JSON.parse(fs.readFileSync(store.file,'utf8')).memories.length,0);assert.equal(db.listMemories('profile-1').length,1);assert.equal(db.listImportantEvents('character','character-1').length,1);
+  const reopened=new Store.Store(store.file,options);assert.equal(reopened.data.memories[0].text,'用户喜欢茶');assert.equal(reopened.data.events[0].title,'初次见面');
+  const rename=fs.renameSync;try{fs.renameSync=()=>{throw Error('synthetic companion file failure');};assert.throws(()=>reopened.change(data=>Store.putMemory(data,{text:'第二条'})),/synthetic companion file failure/);}finally{fs.renameSync=rename;}
+  assert.equal(db.listMemories('profile-1').length,1);db.close();
+});
 async function server(t,fn){const requests=[],s=http.createServer(async(req,res)=>{let text='';for await(const data of req)text+=data;const body=JSON.parse(text);requests.push({url:req.url,body,auth:req.headers.authorization});try{const result=await fn(body,req);res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));}catch{res.statusCode=500;res.end('{}');}});await listenLoopback(s);t.after(()=>{s.closeAllConnections();s.close();});return {baseUrl:'http://127.0.0.1:'+s.address().port+'/v1',requests};}
 const response=x=>({choices:[{message:{content:JSON.stringify(x)}}]});
 test('stopped companion drains an uncancellable job without late profile writes or notifications',async t=>{

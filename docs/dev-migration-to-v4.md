@@ -11,18 +11,30 @@ bun run start --profile-root="D:\Desket\profile-v4-dev"
 
 目标使用尚未建立的绝对路径，父目录需要已存在。脚本完成校验和数据库写入后发布目标目录，源文件保持原样。重新迁移时选用新的目标目录。
 
+迁移完成后，运行时以 `appdata/Desket/desket.db` 作为角色记忆、重要事件和个人世界书的主资料源。角色目录中的 `companion.json` 保留 QQ 队列、主动关心、连接引用和运行时状态，个人世界书条目和记忆内容由数据库提供重启后的恢复结果。
+
 ## 脚本处理的资料
 
 | 内容 | 输出 |
 | --- | --- |
 | 平台档案索引、平台设置 | v4 资料目录内的运行时配置 |
-| 角色设置、状态、陪伴记录、角色世界书 | v4 资料目录内的运行时文件 |
+| 角色设置、状态、陪伴运行时资料 | v4 资料目录内的运行时文件 |
 | 私聊会话、活跃会话、消息、摘要、时间线和记忆策略 | `appdata/Desket/desket.db` 中按角色档案分区的聊天记录 |
 | 角色档案、记忆、重要事件、角色世界书条目 | `appdata/Desket/desket.db` 中的结构化迁移结果 |
 
 脚本以带平台档案索引的上一代资料为来源。曾通过早期 v4 脚本生成的资料也可作为来源，源路径指向其中的 `appdata/Desket`。脚本输出迁移的档案、会话和消息数量，供开发环境核对。源资料只有角色状态中的对话历史时，脚本将其导入该角色的默认会话。
 
-历史角色备份可先在原版本中恢复成资料目录。凭据、角色包登记、插件私有数据、素材对象、集合覆盖和工坊文件需要分别处理。迁移后按原 ID 安装重新构建的角色包，并重新填写连接凭据。运行时从 SQLite 读取私聊会话，从业务文件读取设置与陪伴记录。退出 Desket 后可复制完整资料目录来保存 SQLite 私聊资料，角色备份覆盖其现有文件分组。
+历史角色备份可先在原版本中恢复成资料目录。凭据、角色包登记、插件私有数据、素材对象、集合覆盖和工坊文件需要分别处理。迁移后按原 ID 安装重新构建的角色包，并重新填写连接凭据。运行时从 SQLite 读取私聊会话、记忆、重要事件和个人世界书，从业务文件读取设置与调度状态。退出 Desket 后可复制完整资料目录来保存 SQLite 私聊资料，角色备份覆盖其现有文件分组。
+
+## 开发环境核对
+
+可使用 Bun 检查迁移后的行数和档案归属。
+
+```powershell
+bun -e "const {Database}=require('bun:sqlite'); const db=new Database('D:/Desket/profile-v4-dev/appdata/Desket/desket.db'); console.log(db.query('select profile_id, count(*) as memories from memories group by profile_id').all()); console.log(db.query('select owner_kind, owner_id, count(*) as entries from worldbook_entries group by owner_kind, owner_id').all()); db.close();"
+```
+
+应用启动后可在角色记忆和世界书页面读取迁移结果，编辑会直接写入 SQLite。开发环境可以通过关闭并重新启动应用检查资料恢复。
 
 ## 资源包重新制包
 

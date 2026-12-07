@@ -2,6 +2,7 @@
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const W=require('../dist/runtime/worldbook.cjs'),Backup=require('../dist/runtime/data-backup.cjs');
+const {ProfileDatabase}=require('../dist/runtime/platform/profile-database.cjs');
 const owner='example-work.bunji';
 function fixture(){return {...W.empty(owner),entries:[{id:'festival',title:'祭典的鼓',keywords:['太鼓','DRUM'],content:'聊到太鼓时，可具体聊节奏和练习。',enabled:true,always:false,priority:5}]};}
 function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-worldbook-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
@@ -41,6 +42,15 @@ test('store isolates characters, saves atomically and rejects stale saves or dam
   assert.throws(()=>a.save(old.book,old.revision),/重新载入/);
   assert.throws(()=>b.save(fixture(),'new'),/其他角色/);
   const damaged='{broken-json';fs.writeFileSync(a.file,damaged);assert.throws(()=>a.read(),/原文件未修改/);assert.equal(a.snapshot().enabled,false);assert.throws(()=>a.save(fixture(),old.revision));assert.equal(fs.readFileSync(a.file,'utf8'),damaged);
+});
+test('database-backed worldbook survives restart and rejects stale revisions',t=>{
+  const folder=root(t),db=new ProfileDatabase(path.join(folder,'desket.db'));
+  db.upsertCharacter({characterId:owner,name:'角色',manifest:{}});db.createProfile({profileId:'profile-1',characterId:owner,label:'默认档案'});
+  const first=new W.WorldbookStore(folder,owner,{database:db,profileId:'profile-1'}),book=fixture();
+  const saved=first.save(book,'new');assert.equal(fs.existsSync(first.file),false);assert.equal(first.read().book.entries.length,1);
+  const second=new W.WorldbookStore(folder,owner,{database:db,profileId:'profile-1'});assert.deepEqual(second.read().book,saved.book);
+  const changed=structuredClone(saved.book);changed.entries[0].content='数据库中的新资料';const next=second.save(changed,saved.revision);assert.match(next.book.entries[0].content,/数据库/);
+  assert.throws(()=>first.save(saved.book,saved.revision),/重新载入/);db.close();
 });
 test('worldbook save preserves foreign temporary files and releases its lock on failure',t=>{
  const store=new W.WorldbookStore(root(t),owner);store.save(fixture(),'new');const before=fs.readFileSync(store.file),revision=store.read().revision,legacy=store.file+'.tmp',collision=store.file+'.tmp-collision',crypto=require('node:crypto'),random=crypto.randomUUID;

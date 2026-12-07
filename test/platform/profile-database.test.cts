@@ -41,6 +41,28 @@ test('rolls back a failed transaction', (t) => {
   db.close();
 });
 
+test('stores role memories, events and worldbook entries transactionally', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-role-data-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const db = new ProfileDatabase(path.join(root, 'desket.db'));
+  db.upsertCharacter({ characterId: 'character-1', name: '角色', manifest: {} });
+  db.createProfile({ profileId: 'profile-1', characterId: 'character-1', label: '默认档案' });
+  db.transaction(() => {
+    db.replaceMemories('profile-1', [{ id: 'memory-1', text: '用户喜欢茶', fingerprint: 'fingerprint', created: 1, updated: 2, pinned: true }]);
+    db.replaceImportantEvents('character', 'character-1', [{ id: 'event-1', title: '初次见面', when: '2026-01-01T12:00', enabled: true }]);
+    db.replaceWorldbookEntries('character', 'character-1', [{ id: 'entry-1', title: '背景', content: '资料', enabled: true }]);
+  });
+  assert.equal(db.listMemories('profile-1')[0].text, '用户喜欢茶');
+  assert.equal(db.listImportantEvents('character', 'character-1')[0].title, '初次见面');
+  assert.equal(db.listWorldbookEntries('character', 'character-1')[0].content, '资料');
+  assert.throws(() => db.transaction(() => {
+    db.replaceMemories('profile-1', [{ id: 'memory-2', text: '临时写入' }]);
+    throw Error('synthetic role data failure');
+  }), /synthetic role data failure/);
+  assert.equal(db.listMemories('profile-1')[0].id, 'memory-1');
+  db.close();
+});
+
 test('upgrades populated v1 chat tables while preserving the profile and message order', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-profile-upgrade-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -7,7 +7,7 @@ const ModelLog=require('./model-log.cjs');
 const AppearanceOutcome=require('./appearance-outcome.cjs');
 const {AppearanceRequests}=require('./appearance-requests.cjs');
 class Companion{
-  constructor({root,secretRoot=root,safe,reply,onChange=()=>{},onPresentation=()=>{},deliver=()=>{},available=()=>true,expressionLabels=()=>undefined,mood=Mood,characterState,substates,logger=ModelLog,getReminders,getMemory,getDialogue,getProactive,proactiveGenerate,proactiveModelReady,proactiveBlocked,deliverProactive,memoryEngine,roleId}){
+  constructor({root,secretRoot=root,safe,reply,onChange=()=>{},onPresentation=()=>{},deliver=()=>{},available=()=>true,expressionLabels=()=>undefined,mood=Mood,characterState,substates,logger=ModelLog,getReminders,getMemory,getDialogue,getProactive,proactiveGenerate,proactiveModelReady,proactiveBlocked,deliverProactive,memoryEngine,roleId,database,profile}){
     if(!mood||['context','reconcile','complete','validate'].some(key=>typeof mood[key]!=='function'))throw new TypeError('陪伴服务缺少心情上下文');
     if(substates!==undefined&&(!substates||typeof substates.visualRequest!=='function'))throw new TypeError('陪伴服务缺少显式子状态服务');
     this.proactiveManaged=typeof getProactive==='function';this.getProactive=getProactive;this.proactiveGenerate=proactiveGenerate;this.proactiveModelReady=proactiveModelReady;this.proactiveBlocked=proactiveBlocked;this.deliverProactive=deliverProactive;
@@ -20,7 +20,7 @@ class Companion{
     this.logger=logger;this.mood=mood;this.moodRoutes=logger===ModelLog&&mood===Mood&&characterState===undefined?Models:Models.createMoodRoutes({mood,characterState,logger});
     this.expressionLabels=expressionLabels;
     this.appearanceRequests=new AppearanceRequests();
-    this.store=new Store(path.join(root,'companion.json'));this.secrets=new Models.Secrets(secretRoot,safe);this.reply=reply;this.onChange=onChange;this.onPresentation=onPresentation;this.deliver=deliver;this.available=available;this.jobs=new Map();this.pendingJobs=new Set();this.epoch=0;this.memoryEpoch=0;this.presentationEpoch=0;this.eventBusy=false;
+    this.store=new Store(path.join(root,'companion.json'),{database,profile});this.secrets=new Models.Secrets(secretRoot,safe);this.reply=reply;this.onChange=onChange;this.onPresentation=onPresentation;this.deliver=deliver;this.available=available;this.jobs=new Map();this.pendingJobs=new Set();this.epoch=0;this.memoryEpoch=0;this.presentationEpoch=0;this.eventBusy=false;
     this.memoryEngine=memoryEngine;this.roleId=roleId;this.releaseMemory=memoryEngine?.register(roleId,this.store);
   }
   change(fn){if(this.stopped)return;const result=this.store.change(fn);this.onChange();return result;}

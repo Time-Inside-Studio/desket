@@ -38,9 +38,16 @@ function validate(v){
   return v;
 }
 class Store{
-  constructor(file){this.file=file;this.error='';this.fatal=false;this.revision=0;let value;
+  constructor(file,{database=null,profile=null}={}){this.file=file;this.database=database;this.profile=profile;this.profileId=profile?.profileId||null;this.characterId=profile?.characterId||this.profileId;this.error='';this.fatal=false;this.revision=0;let value;
     for(const name of [file,file+'.bak'])try{if(fs.statSync(name).size>8*1024*1024)throw new Error('文件过大');value=validate(JSON.parse(fs.readFileSync(name,'utf8')));if(name!==file)this.error='主资料损坏，已从备份恢复；损坏原件仍保留。';break;}catch(e){if(e.code!=='ENOENT')this.error='陪伴资料无法读取。';}
     if(!value&&this.error){this.fatal=true;this.error='陪伴资料及备份无法读取，已停止写入和后台发送，原件保留。';}this.data=value||defaults();this.data.qq={...defaults().qq,...BotAdapters.validateConfig(this.data.qq)};this.data.qqInbox||=[];
+    if(this.database&&this.profileId){
+      const storedMemories=this.database.listMemories(this.profileId),storedEvents=this.database.listImportantEvents('character',this.characterId);
+      if(storedMemories.length||!this.data.memories.length)this.data.memories=storedMemories;
+      else this.database.transaction(()=>this.database.replaceMemories(this.profileId,this.data.memories));
+      if(storedEvents.length||!this.data.events.length)this.data.events=storedEvents;
+      else this.database.transaction(()=>this.database.replaceImportantEvents('character',this.characterId,this.data.events));
+    }
     for(const role of ['presentation','memory'])this.data.routes[role].prompt??='';
     this.data.image||={baseUrl:'',model:''};
     this.data.routes.presentation.maxOutputTokens??=Limits.DEFAULT_PLAN_TOKENS;
@@ -54,7 +61,21 @@ class Store{
     const proactiveTask=this.data.proactive.task;if(proactiveTask&&['generating','sending','queued'].includes(proactiveTask.status)){proactiveTask.status=proactiveTask.status==='generating'?'failed':'uncertain';this.data.proactive.lastResult='上次任务已中断，不自动重发';for(const row of this.data.outbox)if(row.kind==='proactive'&&row.id===proactiveTask.id&&['pending','sending'].includes(row.status))row.status='uncertain';}
     this.searchIndex=new MemorySearch(this.data.memories);
   }
-  change(fn){if(this.fatal)throw new Error(this.error);const next=clone(this.data),result=fn(next);validate(next);const text=JSON.stringify(next,null,2);if(Buffer.byteLength(text)>8*1024*1024)throw new Error('陪伴资料超过 8 MB，请清理记录');fs.mkdirSync(path.dirname(this.file),{recursive:true});if(fs.existsSync(this.file))fs.copyFileSync(this.file,this.error?this.file+'.damaged-'+Date.now():this.file+'.bak');fs.writeFileSync(this.file+'.tmp',text);fs.renameSync(this.file+'.tmp',this.file);this.data=next;this.error='';this.revision++;this.searchIndex.sync(next.memories);return result;}
+  change(fn){
+    if(this.fatal)throw new Error(this.error);
+    const next=clone(this.data),result=fn(next);validate(next);
+    const persisted=this.database&&this.profileId?{...next,memories:[],events:[]}:next;
+    const text=JSON.stringify(persisted,null,2);if(Buffer.byteLength(text)>8*1024*1024)throw new Error('陪伴资料超过 8 MB，请清理记录');
+    const previousMemories=clone(this.data.memories),previousEvents=clone(this.data.events),hasDatabase=!!(this.database&&this.profileId);
+    if(hasDatabase)this.database.transaction(()=>{this.database.replaceMemories(this.profileId,next.memories);this.database.replaceImportantEvents('character',this.characterId,next.events);});
+    try{
+      fs.mkdirSync(path.dirname(this.file),{recursive:true});if(fs.existsSync(this.file))fs.copyFileSync(this.file,this.error?this.file+'.damaged-'+Date.now():this.file+'.bak');fs.writeFileSync(this.file+'.tmp',text);fs.renameSync(this.file+'.tmp',this.file);
+    }catch(error){
+      try{if(hasDatabase)this.database.transaction(()=>{this.database.replaceMemories(this.profileId,previousMemories);this.database.replaceImportantEvents('character',this.characterId,previousEvents);});}catch{}
+      throw error;
+    }
+    this.data=next;this.error='';this.revision++;this.searchIndex.sync(next.memories);return result;
+  }
   retrieve(query){return this.searchIndex.search(query);}
   explain(query){return this.searchIndex.explain(query);}
 }

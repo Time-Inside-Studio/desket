@@ -7,6 +7,7 @@ const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
  constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null}){
   this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=new (require('./profile-database.cjs').ProfileDatabase)(path.join(this.root,'desket.db'));
+  if(this.settings)this.settings.database=this.database;
   this.registry=new PackageRegistry(root,{hostVersion,inUse:r=>this.usage(r)});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);

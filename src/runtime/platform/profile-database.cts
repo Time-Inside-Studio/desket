@@ -191,6 +191,59 @@ class ProfileDatabase {
       .run(memoryId, profileId, content, json(metadata), createdAt, updatedAt);
   }
 
+  listMemories(profileId) {
+    return this.db.query(`SELECT memory_id, profile_id, content, metadata_json, created_at, updated_at
+      FROM memories WHERE profile_id = ? ORDER BY created_at, memory_id`).all(profileId).map(row => ({
+      ...JSON.parse(row.metadata_json || '{}'),
+      id: row.memory_id,
+      text: row.content,
+      created: row.created_at,
+      updated: row.updated_at,
+    }));
+  }
+
+  replaceMemories(profileId, memories) {
+    this.db.query('DELETE FROM memories WHERE profile_id = ?').run(profileId);
+    for (const memory of memories || []) {
+      const { id, text, created, updated, ...metadata } = memory;
+      this.upsertMemory({
+        memoryId: id,
+        profileId,
+        content: text,
+        metadata,
+        createdAt: Number.isFinite(created) ? created : Date.now(),
+        updatedAt: Number.isFinite(updated) ? updated : Date.now(),
+      });
+    }
+  }
+
+  listWorldbookEntries(ownerKind, ownerId) {
+    return this.db.query(`SELECT entry_id, title, content, metadata_json, updated_at
+      FROM worldbook_entries WHERE owner_kind = ? AND owner_id = ? ORDER BY updated_at, entry_id`).all(ownerKind, ownerId).map(row => ({
+      ...JSON.parse(row.metadata_json || '{}'),
+      id: row.entry_id,
+      title: row.title,
+      content: row.content,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  replaceWorldbookEntries(ownerKind, ownerId, entries) {
+    this.db.query('DELETE FROM worldbook_entries WHERE owner_kind = ? AND owner_id = ?').run(ownerKind, ownerId);
+    for (const entry of entries || []) {
+      const { id, title, content, updatedAt, ...metadata } = entry;
+      this.upsertWorldbookEntry({
+        entryId: id,
+        ownerKind,
+        ownerId,
+        title,
+        content,
+        metadata,
+        updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+      });
+    }
+  }
+
   upsertWorldbookEntry({ entryId, ownerKind, ownerId, title, content, metadata = {}, updatedAt = Date.now() }) {
     this.db.query(`INSERT INTO worldbook_entries(entry_id, owner_kind, owner_id, title, content, metadata_json, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -206,6 +259,35 @@ class ProfileDatabase {
       title=excluded.title, occurred_at=excluded.occurred_at, content=excluded.content,
       metadata_json=excluded.metadata_json, updated_at=excluded.updated_at`)
       .run(eventId, ownerKind, ownerId, title, occurredAt, content, json(metadata), updatedAt);
+  }
+
+  listImportantEvents(ownerKind, ownerId) {
+    return this.db.query(`SELECT event_id, title, occurred_at, content, metadata_json, updated_at
+      FROM important_events WHERE owner_kind = ? AND owner_id = ? ORDER BY updated_at, event_id`).all(ownerKind, ownerId).map(row => ({
+      ...JSON.parse(row.metadata_json || '{}'),
+      id: row.event_id,
+      title: row.title,
+      when: row.occurred_at,
+      content: row.content,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  replaceImportantEvents(ownerKind, ownerId, events) {
+    this.db.query('DELETE FROM important_events WHERE owner_kind = ? AND owner_id = ?').run(ownerKind, ownerId);
+    for (const event of events || []) {
+      const { id, title, when, content = '', updatedAt, ...metadata } = event;
+      this.upsertImportantEvent({
+        eventId: id,
+        ownerKind,
+        ownerId,
+        title,
+        occurredAt: when || null,
+        content,
+        metadata,
+        updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+      });
+    }
   }
 
   upsertPackageRecord({ contentHash, manifest, index, installedAt = new Date().toISOString() }) {
