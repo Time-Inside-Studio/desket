@@ -77,6 +77,7 @@ const SMOKE_CREDENTIALS = new Set([
 
 const PUBLIC_DOCS = new Set([
   'source-sharing.md',
+  'mygo-release.md',
   'shared-chat.md',
   'package-management.md',
   'package-collection-format.md',
@@ -364,7 +365,7 @@ function findings(file, bytes) {
     // The readable PixiJS path utility contains two public documentation
     // examples. Admit only their exact digests in the engine/module map; every
     // other path (including additional paths in the same file) still fails.
-    if(rule==='personal-path'&&normalize(file).startsWith('node_modules/@tencent-connect/qqbot-nodejs/dist/')){
+    if(rule==='personal-path'&&(normalize(file).startsWith('node_modules/@tencent-connect/qqbot-nodejs/dist/')||normalize(file)==='dist/vendor/tencent-connect-qqbot-nodejs.mjs')){
       const routes=/\/v2\/users\/(?:\{(?:openid|id)\}|\$\{(?:targetId|openid)\})\/(?:messages|stream_messages|files|upload_prepare|upload_part_finish)\b|\/users\/@me\/guilds\b/g;
       const example = 'C:'+String.fromCharCode(92)+['Users','1','file.txt'].join(String.fromCharCode(92));
       const filtered=normalize(file).endsWith('/protocol/utils/decode-media-path.js')?text.replace('Windows local paths (e.g. '+example+')',''):text;

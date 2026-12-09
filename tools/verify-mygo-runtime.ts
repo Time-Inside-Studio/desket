@@ -23,6 +23,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
     }
   }
   const executable = join(root, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
+  const startTime = performance.now();
   const child = spawn(executable, ['--profile-root=' + join(made, 'profile')], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const exit = new Promise<number | null>((resolve, reject) => {
     child.once('exit', resolve);
@@ -39,6 +40,9 @@ export async function verifyRuntime(root: string, samplePack?: string) {
   let started = false;
   let platformReady = false;
   let shutdownRequested = false;
+  let platformReadyMs = 0;
+  let roleStartTime = 0;
+  let firstRoleReadyMs: number | undefined;
   const requests: string[] = [];
   const invoke = (id: number, channel: string, command: string, input: object) => send({
     id, method: 'renderer.invoke',
@@ -79,6 +83,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       }
       if (started && platformWindowId && !platformReady) {
         platformReady = true;
+        platformReadyMs = performance.now() - startTime;
         if (samplePack) invoke(2, 'platform:packages', 'preview', { paths: [archive] });
         else {
           shutdownRequested = true;
@@ -91,11 +96,13 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       }
       if (!method && id === 3) {
         assert.ok(result?.ok, error || result?.error || 'Role installation failed');
+        roleStartTime = performance.now();
         invoke(4, 'platform:library', 'start', { characterId: sample.characterId, version: sample.packageVersion });
       }
       if (!method && id === 4) {
         assert.ok(result?.ok, error || result?.error || 'Role startup failed');
         assert.ok(rendered, 'Role startup completed without a native pet frame');
+        firstRoleReadyMs = performance.now() - roleStartTime;
         send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
       }
       if (panelWindowId && !panelRequested) {
@@ -147,10 +154,15 @@ export async function verifyRuntime(root: string, samplePack?: string) {
     clearTimeout(pluginTimer);
     plugin.kill();
   }
+  return { platformReadyMs, firstRoleReadyMs };
 }
 
 if (import.meta.main) {
   assert.ok(process.argv[2], 'Provide a staged application directory');
-  await verifyRuntime(resolve(process.argv[2]), process.argv[3] ? resolve(process.argv[3]) : undefined);
-  console.log(process.argv[3] ? 'Desket packaged runtime, sample role and QuickJS worker passed.' : 'Desket packaged runtime and QuickJS worker passed.');
+  const sample = process.argv[3] && !process.argv[3].startsWith('--') ? resolve(process.argv[3]) : undefined;
+  const runs = Number(process.argv.find(arg => arg.startsWith('--runs='))?.slice(7) || 1);
+  assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 30, 'Use 1–30 runs');
+  const timings = [];
+  for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample));
+  console.log(JSON.stringify({ timings }, null, 2));
 }

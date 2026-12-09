@@ -1,0 +1,104 @@
+import { build } from 'esbuild';
+import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, relative, resolve } from 'node:path';
+
+export async function bundleDependencies(root: string, stage: string, installed: string, shim: string) {
+  const requireDependency = createRequire(join(installed, 'package.json'));
+  const { dependencies } = requireDependency('./package.json');
+  const vendor = join(stage, 'dist/vendor');
+  mkdirSync(vendor, { recursive: true });
+  const paths = new Map<string, string>();
+  const packages = new Set<string>(Object.keys(dependencies));
+  const esm = new Set(['ai', '@ai-sdk/openai-compatible', '@tencent-connect/qqbot-nodejs']);
+  const wasmPackage = '@jitl/quickjs-wasmfile-release-sync';
+
+  function copy(source: string, target: string) {
+    mkdirSync(dirname(join(vendor, target)), { recursive: true });
+    cpSync(source, join(vendor, target));
+  }
+
+  copy(shim, 'desket-host.cjs');
+  paths.set('desket-host', 'desket-host.cjs');
+  copy(requireDependency.resolve(wasmPackage + '/wasm'), 'quickjs.wasm');
+  paths.set(wasmPackage + '/wasm', 'quickjs.wasm');
+  const native = '@koromix/koffi-' + process.platform + '-' + process.arch;
+  const koffiRoot = dirname(requireDependency.resolve('koffi'));
+  copy(join(koffiRoot, 'src/koffi/index.cjs'), 'koffi/src/koffi/index.cjs');
+  copy(join(koffiRoot, 'src/koffi/src/static.cjs'), 'koffi/src/koffi/src/static.cjs');
+  const nativeEntry = requireDependency.resolve(native);
+  copy(nativeEntry, native + '/index.js');
+  const nativeBinary = process.platform + '_' + process.arch + '/koffi.node';
+  copy(join(dirname(nativeEntry), nativeBinary), native + '/' + nativeBinary);
+  paths.set('koffi', 'koffi/src/koffi/index.cjs');
+  packages.add(native);
+
+  for (const name of [...Object.keys(dependencies), wasmPackage + '/emscripten-module']) {
+    if (name === 'koffi') continue;
+    const format = esm.has(name) ? 'esm' : 'cjs';
+    const file = name.replace(/^@/, '').replaceAll('/', '-') + (format === 'esm' ? '.mjs' : '.cjs');
+    const result = await build({
+      stdin: {
+        contents: format === 'esm' ? `export * from ${JSON.stringify(name)};` : `module.exports = require(${JSON.stringify(name)});`,
+        resolveDir: installed,
+      },
+      absWorkingDir: installed,
+      outfile: join(vendor, file),
+      bundle: true,
+      platform: 'node',
+      format,
+      target: 'node24',
+      minifyWhitespace: true,
+      minifySyntax: true,
+      minifyIdentifiers: name !== '@tencent-connect/qqbot-nodejs',
+      legalComments: 'eof',
+      metafile: true,
+    });
+    paths.set(name, file);
+    for (const input of Object.keys(result.metafile.inputs)) {
+      const match = input.match(/(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//);
+      if (match) packages.add(match[1]);
+    }
+  }
+  const notices = Object.fromEntries([...packages].sort().map(name => {
+    const directory = join(installed, 'node_modules', name);
+    const { version, license, author } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+    const files = readdirSync(directory).filter(file => /^(?:licen[cs]e|notice|copying)(?:[.-].*)?$/i.test(file) && statSync(join(directory, file)).isFile());
+    const notice = files.map(file => readFileSync(join(directory, file), 'utf8')).join('\n') ||
+      [name, typeof author === 'string' ? author : author?.name, license].filter(Boolean).join('\n');
+    return [name, { version, license, notice }];
+  }));
+  writeFileSync(join(vendor, 'notices.json'), JSON.stringify(notices, null, 2) + '\n', 'utf8');
+
+  for (const directory of ['dist/runtime', 'dist/host', 'tools']) {
+    const base = join(stage, directory);
+    for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !/\.(?:cjs|js)$/.test(entry.name)) continue;
+      const input = join(entry.parentPath, entry.name);
+      const source = readFileSync(input, 'utf8');
+      if (![...paths.keys()].some(name => source.includes("'" + name + "'") || source.includes('"' + name + '"'))) continue;
+      const result = await build({
+        absWorkingDir: root,
+        entryPoints: [input],
+        bundle: true,
+        write: false,
+        platform: 'node',
+        format: 'cjs',
+        target: 'node24',
+        logOverride: { 'duplicate-object-key': 'silent' },
+        plugins: [{
+          name: 'desket-vendor',
+          setup(builder) {
+            builder.onResolve({ filter: /.*/ }, args => {
+              if (args.kind === 'entry-point') return;
+              const file = paths.get(args.path);
+              const path = file ? './' + relative(dirname(input), resolve(vendor, file)).replaceAll('\\', '/') : args.path;
+              return { path, external: true };
+            });
+          },
+        }],
+      });
+      writeFileSync(input, result.outputFiles[0].text, 'utf8');
+    }
+  }
+}

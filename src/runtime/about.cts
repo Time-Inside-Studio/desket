@@ -23,10 +23,13 @@ function license(folder){
   return '';
 }
 function info({version=pkg.version,versions=process.versions,executable=process.execPath,platform=process.platform,arch=process.arch}={}){
+  const noticesPath=path.join(ROOT,'dist/vendor/notices.json');
+  const bundled=fs.existsSync(noticesPath)?JSON.parse(fs.readFileSync(noticesPath,'utf8')):null;
   const components=[
     {id:'bun',name:'Bun',version:versions.bun||'未知',purpose:'桌面应用业务进程',license:'MIT',source:'https://github.com/oven-sh/bun',notice:''},
     {id:'mygo',name:'mygo',version:'0.9.2',purpose:'原生窗口、系统 WebView 与桌面交互',license:'MIT',source:'https://github.com/egoist/mygo',notice:''},
     ...DEPENDENCIES.map(([id,name,purpose,source])=>{
+      if(bundled?.[id])return {id,name,purpose,source,...bundled[id]};
       const folder=path.join(ROOT,'node_modules',id),metadata=JSON.parse(fs.readFileSync(path.join(folder,'package.json'),'utf8'));
       return {id,name,version:metadata.version,purpose,source,license:metadata.license||'见许可原文',notice:license(folder)};
     }),

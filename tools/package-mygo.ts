@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { verifyRuntime } from './verify-mygo-runtime';
+import { bundleDependencies } from './bundle-mygo-dependencies';
 
 const require = createRequire(import.meta.url);
 const { buildVersion } = require('./build-version.cts');
@@ -60,6 +61,7 @@ try {
   const metadata = JSON.parse(readFileSync(packageMetadata, 'utf8'));
   delete metadata.scripts?.['migrate:sqlite'];
   delete metadata.scripts?.['generate:profile-migration'];
+  delete metadata.scripts?.['build:mygo:installer'];
   writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
@@ -74,12 +76,8 @@ try {
   cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
   cpSync(join(root, 'bun.lock'), join(dependencies, 'bun.lock'));
   await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
-  cpSync(join(dependencies, 'node_modules'), join(stage, 'node_modules'), { recursive: true });
-  // Scan production dependencies with the same file policy as the source distribution.
   privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
-  const shim = join(stage, 'dist/node_modules/desket-host');
-  mkdirSync(shim, { recursive: true });
-  cpSync(join(binaries, 'dist/node_modules/desket-host'), shim, { recursive: true });
+  await bundleDependencies(root, stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
   for (const name of ['desket-go', 'desket-runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
   }

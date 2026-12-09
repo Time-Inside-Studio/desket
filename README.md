@@ -41,9 +41,12 @@ Go 版的悬浮菜单使用 MyGo 原生 UI，布局计算、预测热区和业�
 | 版本 | 命令 | 默认输出 |
 | --- | --- | --- |
 | Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/` 下的便携目录 |
+| Windows 安装版 | `bun run build:mygo:installer <便携目录>` | `dist/mygo-release/` 下的 Setup.exe |
 | 桌面宿主 引擎候选 | `bun run build:desktop host` | `dist/desktop host-release/Desket-win32-x64/` |
 | 桌面宿主 引擎便携版 | `bun run build:desktop host:portable` | `dist/desktop host-release/` 下的便携 ZIP、SHA-256 |
 
 Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v4`。
+
+Windows 安装版使用 NSIS。构建时可通过 `MAKENSIS` 指定编译器路径。发布流程、档案保留策略和启动测量见[桌面发布说明](docs/mygo-release.md)。
 
 Go + Bun 版使用 `dist/mygo`、`dist/runtime` 和 `dist/renderer` 构建。
