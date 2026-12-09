@@ -85,6 +85,21 @@ func (h *Host) trayEvent(id int, event string, action int) {
 	}
 }
 
+// TrayRegistered queries the native shell for the icon's bounds.
+func (h *Host) TrayRegistered() bool {
+	var registered bool
+	mygo.RunOnMain(func() {
+		for _, tray := range h.trays {
+			bounds := tray.Bounds()
+			if bounds.Width > 0 && bounds.Height > 0 {
+				registered = true
+				break
+			}
+		}
+	})
+	return registered
+}
+
 func nativeMenu(items []trayItem, selectAction func(int)) *mygo.Menu {
 	var convert func([]trayItem) []*mygo.MenuItem
 	convert = func(items []trayItem) []*mygo.MenuItem {

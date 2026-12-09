@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -39,8 +40,9 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 	var lastStatus any
+	pageReady := false
 	for {
-		if window, err := host.Window(int(id.Load())); err == nil && window.IsVisible() {
+		if window, err := host.Window(int(id.Load())); !pageReady && err == nil && window.IsVisible() {
 			// React marks readiness after the preload bridge completes the first data refresh.
 			result, err := window.Page().EvalContext(ctx, `(() => {
 				const title = document.getElementById('home-overview-title');
@@ -52,16 +54,40 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 			})()`)
 			if err == nil {
 				lastStatus = result
-				if status, ok := result.(map[string]any); ok && status["bridge"] == true && status["ready"] == true && status["content"] == true {
-					fmt.Printf("Management page ready in %d ms\n", time.Since(startedAt).Milliseconds())
-					return nil
-				}
+				status, ok := result.(map[string]any)
+				pageReady = ok && status["bridge"] == true && status["ready"] == true && status["content"] == true
 			} else {
 				lastStatus = err.Error()
 			}
 		}
+		if pageReady && (runtime.GOOS != "windows" || host.TrayRegistered()) {
+			fmt.Printf("Management page ready in %d ms\n", time.Since(startedAt).Milliseconds())
+			if runtime.GOOS == "windows" {
+				fmt.Println("Desket tray icon registered with Windows")
+				window, err := host.Window(int(id.Load()))
+				if err != nil {
+					return err
+				}
+				window.Close()
+				for window.IsVisible() {
+					select {
+					case <-ctx.Done():
+						return errors.New("closing the management window did not hide it")
+					case <-ticker.C:
+					}
+				}
+				if window.IsDestroyed() || !host.TrayRegistered() {
+					return errors.New("Desket did not stay in the tray after closing the management window")
+				}
+				fmt.Println("Desket stayed in the tray after closing the management window")
+			}
+			return nil
+		}
 		select {
 		case <-ctx.Done():
+			if pageReady {
+				return errors.New("Windows did not report a registered Desket tray icon")
+			}
 			if lastStatus == nil {
 				return errors.New("management page did not open")
 			}

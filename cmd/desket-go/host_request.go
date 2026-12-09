@@ -29,6 +29,8 @@ func hostRequest(host *desktop.Host, method string, raw json.RawMessage) (any, e
 		return nil, host.ShortcutCommand(method, data.Accelerator)
 	case "tray.create", "tray.setToolTip", "tray.setContextMenu", "tray.destroy":
 		return nil, host.TrayCommand(method, raw)
+	case "tray.isRegistered":
+		return host.TrayRegistered(), nil
 	case "window.create", "window.command", "window.send":
 		var data struct {
 			ID      int

@@ -380,10 +380,17 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(smoke)window.webContents.on('console-message',(_event,details)=>{if(details.level>=3)errors.push(details.message);});
     let closing=false;
     window.on('close',event=>{
-      if(exiting||closing)return;
-      if(!hasRuntime()){event.preventDefault();app.quit();return;}
-      event.preventDefault();closing=true;
-      window.webContents.executeJavaScript('window.PlatformSettings.leave()').then(async approved=>{if(!approved||!await leaveGraph())return;if(hasRuntime())window.hide();else{exiting=true;window.close();}}).catch(()=>{}).finally(()=>{closing=false;});
+      if(exiting)return;
+      event.preventDefault();
+      if(closing)return;
+      closing=true;
+      void (async()=>{
+        const keepInTray=process.platform==='win32'&&await tray?.isRegistered?.().catch(()=>false);
+        if(!keepInTray&&!hasRuntime()){app.quit();return;}
+        if(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()')||!await leaveGraph())return;
+        if(keepInTray||hasRuntime())window.hide();
+        else app.quit();
+      })().catch(()=>{}).finally(()=>{closing=false;});
     });
     await window.loadFile(platformPage);
     startupStage='loaded';

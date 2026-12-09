@@ -17,25 +17,23 @@ try {
         $profile = Join-Path $runRoot "profile-$index"
         $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $app 'desket-go.exe'))
         $start.WorkingDirectory = $app
+        $start.ArgumentList.Add('--verify-startup')
         $start.ArgumentList.Add('--profile-root')
         $start.ArgumentList.Add($profile)
+        $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
         $start.UseShellExecute = $false
-        $clock = [Diagnostics.Stopwatch]::StartNew()
         $process = [Diagnostics.Process]::Start($start)
         try {
+            $output = $process.StandardOutput.ReadToEndAsync()
             $errors = $process.StandardError.ReadToEndAsync()
-            while ($clock.Elapsed.TotalSeconds -lt 25) {
-                $process.Refresh()
-                if ($process.HasExited) { throw "Desket exited with $($process.ExitCode). $($errors.GetAwaiter().GetResult())" }
-                if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
-                Start-Sleep -Milliseconds 10
+            if (!$process.WaitForExit(60000)) { throw 'Desket startup verification timed out.' }
+            if ($process.ExitCode -ne 0) {
+                throw "Desket exited with $($process.ExitCode). $($errors.GetAwaiter().GetResult())"
             }
-            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Timed out waiting for the management window.' }
-            $samples.Add([Math]::Round($clock.Elapsed.TotalMilliseconds, 1))
-            if (!$process.CloseMainWindow() -or !$process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
-                throw 'The measurement instance did not shut down cleanly.'
-            }
+            $timing = [regex]::Match($output.GetAwaiter().GetResult(), 'Management page ready in (\d+) ms')
+            if (!$timing.Success) { throw 'Missing management page ready timing.' }
+            $samples.Add([double]$timing.Groups[1].Value)
         } finally {
             if (!$process.HasExited) {
                 $process.Kill($true)
@@ -53,7 +51,7 @@ try {
         platform = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         files = $inventory.Count
         bytes = [long]$inventory.Sum
-        freshProfileWindowVisibleMs = $samples.ToArray()
+        freshProfilePageReadyMs = $samples.ToArray()
         medianMs = [Math]::Round($median, 1)
     } | ConvertTo-Json
 } finally {

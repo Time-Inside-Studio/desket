@@ -308,6 +308,9 @@ export function createDesktopHost(host: Host, config: Config) {
     }
 
     select(action: number) { this.actions.get(action)?.(); }
+    async isRegistered() {
+      return !this.destroyed && await host.call('tray.isRegistered', {}) === true;
+    }
     isDestroyed() { return this.destroyed; }
     destroy() {
       if (this.destroyed) return;
