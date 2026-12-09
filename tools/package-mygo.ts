@@ -95,6 +95,7 @@ try {
   privacy.scanDirectory(delivery);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
   if (process.platform === 'win32') {
+    await run([join(stage, 'desket-go.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);
     // Publish the marker last so the launcher only detects a complete delivery.
     mkdirSync(target);
     try {

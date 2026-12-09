@@ -74,6 +74,8 @@ export async function bundleDependencies(root: string, stage: string, installed:
     const base = join(stage, directory);
     for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !/\.(?:cjs|js)$/.test(entry.name)) continue;
+      // Go evaluates these scripts inside WebView with its own require shim.
+      if (directory === 'dist/host' && entry.name.endsWith('-preload.cjs')) continue;
       const input = join(entry.parentPath, entry.name);
       const source = readFileSync(input, 'utf8');
       if (![...paths.keys()].some(name => source.includes("'" + name + "'") || source.includes('"' + name + '"'))) continue;

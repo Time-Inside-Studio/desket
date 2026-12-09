@@ -14,7 +14,7 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 ## Windows 启动基线
 
-在 Windows 10.0.26300 x64、AMD Ryzen 7 9700X 上，以 `46d631d` 为基准构建原便携版与瘦身版。交替运行两轮，每轮五次，每次启用独立的空档案。窗口指标从启动 Go 进程计至检测到可见的管理窗口，包含系统 WebView 初始化时间。操作系统文件缓存沿用日常桌面环境。
+在 Windows 10.0.26300 x64、AMD Ryzen 7 9700X 上，以 `46d631d` 为基准构建原便携版与初版瘦身版。交替运行两轮，每轮五次，每次启用独立的空档案。下表的历史窗口指标计至窗口出现。初版瘦身版存在预加载桥接故障，该批窗口耗时仅用于追溯启动过程。操作系统文件缓存沿用日常桌面环境。
 
 | 指标 | 原便携版 | 瘦身版 |
 | --- | ---: | ---: |
@@ -25,7 +25,9 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 | Bun 业务进程准备完成中位数，5 次 | 263 ms | 232 ms |
 | 样例角色 ready 中位数，5 次 | 193 ms | 186 ms |
 
-业务进程和样例角色指标来自 RPC 测试，角色计时从已安装样例角色收到启动请求开始。真实窗口的中位数接近，慢启动样本在两轮之间有波动。最终便携版加入本文后共有 611 个文件，Setup.exe 约 53.0 MiB。
+业务进程和样例角色指标来自 RPC 测试，角色计时从已安装样例角色收到启动请求开始。最终便携版加入本文后共有 611 个文件，Setup.exe 约 53.0 MiB。
+
+Windows 打包还会以临时空档案启动真实 WebView。验证要求平台 API 完成首次数据刷新，管理页的首页标题可见，程序在检查结束后退出。可用 `--verify-startup --profile-root <空档案的绝对路径>` 单独运行同一项验证，输出从 Go 进程启动到管理页就绪的耗时。
 
 ```powershell
 ./tools/measure-mygo-startup.ps1 -AppDirectory dist/mygo-release/windows-x64 -Runs 5

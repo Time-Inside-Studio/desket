@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"desket-go/internal/desktop"
@@ -48,9 +49,11 @@ func main() {
 var packaged bool
 
 func run() error {
+	startedAt := time.Now()
 	rootFlag := flag.String("root", "", "Desket application directory")
 	profile := flag.String("profile-root", "", "isolated Desket profile directory")
 	frontendDev := flag.Bool("frontend-dev", false, "enable Rsbuild frontend hot reload")
+	verifyStartup := flag.Bool("verify-startup", false, "verify the management page using an empty test profile")
 	flag.Parse()
 	executable, err := os.Executable()
 	if err != nil {
@@ -68,6 +71,18 @@ func run() error {
 		return errors.New("profile-root must be an absolute directory")
 	}
 	profileRoot := *profile
+	if *verifyStartup {
+		if profileRoot == "" {
+			return errors.New("verify-startup requires an explicit empty profile-root")
+		}
+		entries, err := os.ReadDir(profileRoot)
+		if err == nil && len(entries) > 0 {
+			return errors.New("verify-startup requires an empty profile-root")
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	if profileRoot == "" {
 		profileRoot = filepath.Join(root, "output", "platform-dev-data-v4")
 		if packaged {
@@ -99,6 +114,7 @@ func run() error {
 	mygo.App.SetPath(mygo.PathUserData, filepath.Join(profileRoot, "mygo-webview"))
 	var client *sidecar.Client
 	var runErr error
+	var managementWindow atomic.Int64
 	finished := make(chan error, 1)
 	notify := func(method string, args any) {
 		if client == nil {
@@ -175,6 +191,11 @@ func run() error {
 	})
 	mygo.App.WhenReady(func() {
 		client, runErr = sidecar.Start(root, program, args, func(method string, params json.RawMessage) (any, error) {
+			if *verifyStartup && method == "window.command" {
+				if id := managementNavigation(params); id != 0 {
+					managementWindow.Store(int64(id))
+				}
+			}
 			return hostRequest(host, method, params)
 		})
 		if runErr != nil {
@@ -191,6 +212,11 @@ func run() error {
 		go func() {
 			select {
 			case <-client.Done():
+				if *verifyStartup {
+					finished <- errors.New("Desket runtime exited before management page verification")
+					mygo.App.Quit()
+					return
+				}
 			case err := <-startRuntime(client, initial):
 				if err != nil {
 					fmt.Fprintln(os.Stderr, "Desket runtime startup:", err)
@@ -199,7 +225,18 @@ func run() error {
 					mygo.App.Quit()
 					return
 				}
-				go sendSystemState(client, host.PetPointerState)
+				if *verifyStartup {
+					err := verifyManagementPage(host, &managementWindow, startedAt)
+					if err != nil {
+						_ = client.Close()
+						finished <- err
+						mygo.App.Quit()
+						return
+					}
+					notify("app.shutdown", nil)
+				} else {
+					go sendSystemState(client, host.PetPointerState)
+				}
 				<-client.Done()
 			}
 			finished <- client.Err()
