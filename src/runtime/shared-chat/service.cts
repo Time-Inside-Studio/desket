@@ -112,7 +112,7 @@ class Service{
  }
  async round(s,order,signal,{follow=false}={}){
   s.stage='generating';s.batchStep=0;s.turn=s.row.lines.filter(line=>line.kind==='assistant').length;this.notify();
-  const prepared=Context.buildRound({settings:this.settings,library:this.library,root:this.root,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop,audience:s.audience});
+  const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop,audience:s.audience});
   let turns;
   try{turns=await this.request(s,order[0],requestSignal=>this.generate(prepared,requestSignal),signal);}
   catch(error){

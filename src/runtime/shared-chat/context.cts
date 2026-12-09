@@ -1,15 +1,14 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
-const path=require('node:path');
-const W=require('../worldbook.cjs'),C=require('../collection-worldbook.cjs');
+const C=require('../collection-worldbook.cjs');
 const Transport=require('../model-transport.cjs'),Content=require('../model-content.cjs');
 
 function route(settings,purpose){const r=settings.resolveApi(purpose);if(!r.enabled||!r.baseUrl?.trim()||!r.model?.trim())throw Error('请在平台设置 → 链接中配置并启用'+({chat:'文字聊天',presentation:'角色表现',memory:'记忆总结'}[purpose]));Transport.endpoint(r.baseUrl);return structuredClone(r);}
-function build({settings,library,root,role,participants,session,backdrop}){
+function build({settings,library,role,participants,session,backdrop}){
  const config=route(settings,'chat'),resolved=settings.resolve(role.characterId,role.version),pack=library.resolve(role.characterId,role.version),profile=pack.read('profile'),persona=pack.read('persona');
  if(resolved.view.profileId!==role.profileId)throw Error('角色档案身份已经改变');
- const location=settings.profiles.findPrimary(role.characterId),personal=new W.WorldbookStore(location.dataRoot,role.characterId).snapshot();
- const collection=new C.Store(root).snapshot(settings.content.groupFor(role.characterId));
+ const personal=resolved.view.worldbook?.book;
+ const collection=settings.collectionBook().snapshot(settings.content.groupFor(role.characterId));
  const spoilers=collection?.workspace?.spoilers===true;
  const text=[backdrop?.name,session.topic,...session.lines.slice(-16).map(l=>l.text)].filter(Boolean).join('\n').slice(-6000),world=C.select(collection,personal,text,spoilers);
  const versions=settings.series.versions();for(const p of participants){const old=versions.get(p.characterId);versions.set(p.characterId,{...old,characterId:p.characterId,version:p.version});}

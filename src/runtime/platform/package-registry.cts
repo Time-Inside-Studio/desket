@@ -1,6 +1,5 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-// Durable generation pointer + immutable objects. No package payload is visible
-// to adapters until the registry pointer commits its transaction generation.
+// SQLite publishes the registry generation after the immutable objects are ready.
 const path = require('node:path');
 const crypto = require('node:crypto');
 const C = require('./package-contract.cjs');
@@ -46,8 +45,10 @@ function checkPluginDataOwner(state,manifest){
   C.need((owner||installed[0].manifest.publisherId)===manifest.publisherId,'pkg-publisher-conflict');
 }
 class PackageRegistry {
-  constructor(root, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}} = {}) {
-    this.root = path.resolve(root, 'package-manager'); this.file = path.join(this.root, 'registry.json');
+  constructor(root, {database, hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}} = {}) {
+    this.root = path.resolve(root, 'package-manager');
+    this.databaseFile = path.resolve(root, 'desket.db');
+    this.database = database;
     this.options = {hostVersion, sdkVersion, trustedKeys, revokedKeyIds};
     this.hooks = hooks; this.inUse = inUse; this.available = available; this.validateContent = validateContent; this.previews = new Map(); this.error = null;
     try { P.directory(this.root); this.withLock(() => this.recover()); this.load(); } catch (e) { this.error = e.code || 'pkg-registry-io'; this.state = empty(); }
@@ -73,19 +74,29 @@ class PackageRegistry {
     try { P.fs.writeFileSync(fd, C.bytes({pid: process.pid, id: crypto.randomUUID()})); P.fs.fsyncSync(fd); return await action(); }
     finally { P.fs.closeSync(fd); P.safe(file); P.fs.unlinkSync(file); }
   }
-  pointer() {
-    if (!P.fs.existsSync(this.file)) return null;
-    const p = C.parse(P.read(this.file)); C.need(p.format === 'pet-package-manager-pointer' && UUID.test(p.id) && HASH.test(p.sha256), 'pkg-registry-damaged'); return p;
+  withDatabase(action, {readonly = true} = {}) {
+    for (const suffix of ['', '-wal', '-shm', '-journal']) P.safe(this.databaseFile + suffix, {missing: true});
+    if (this.database) return action(this.database);
+    if (readonly && !P.fs.existsSync(this.databaseFile)) return null;
+    const {ProfileDatabase} = require('./profile-database.cjs');
+    const database = new ProfileDatabase(this.databaseFile, {readonly});
+    try { return action(database); } finally { database.close(); }
   }
   load() {
-    const pointer = this.pointer();
-    if (!pointer) { this.state = empty(); this.pointerValue = null; return this.state; }
-    const raw = P.read(path.join(this.root, 'generations', pointer.id + '.json'));
-    C.need(C.digest(raw) === pointer.sha256, 'pkg-registry-damaged');
-    this.state = validate(C.parse(raw)); this.pointerValue = pointer; return this.state;
+    let saved;
+    try {
+      saved = this.withDatabase(database => database.readPackageRegistry());
+    } catch (error) {
+      if (error instanceof SyntaxError || error.code === 'SQLITE_NOTADB' || error.code === 'SQLITE_CORRUPT') throw C.fault('pkg-registry-damaged');
+      throw error;
+    }
+    if (saved) C.need(UUID.test(saved.transactionId), 'pkg-registry-damaged');
+    this.state = saved ? validate(saved.state) : empty();
+    this.transactionId = saved?.transactionId ?? null;
+    return this.state;
   }
   recover() {
-    const txRoot = path.join(this.root, 'transactions'); P.directory(txRoot); this.load();
+    const txRoot = path.join(this.root, 'sqlite-transactions'); P.directory(txRoot); this.load();
     for (const row of P.fs.readdirSync(txRoot, {withFileTypes: true})) {
       C.need(row.isDirectory() && UUID.test(row.name), 'pkg-transaction-damaged'); const root = path.join(txRoot, row.name); P.safe(root, {directory: true});
       const intentFile = path.join(root, 'intent.json');
@@ -93,16 +104,17 @@ class PackageRegistry {
       // never owned a generation or committed any state; retain it for diagnosis.
       if (!P.fs.existsSync(intentFile)) continue;
       const intent = C.parse(P.read(intentFile));
-      C.need(intent.format === 'pet-package-manager-transaction' && intent.id === row.name && UUID.test(intent.next?.id) && HASH.test(intent.next?.sha256), 'pkg-transaction-damaged');
+      C.need(intent.format === 'pet-package-manager-sqlite-transaction' && intent.id === row.name &&
+        Number.isSafeInteger(intent.generation) && intent.generation > 0 &&
+        (intent.base === null ? intent.generation === 1 : UUID.test(intent.base)), 'pkg-transaction-damaged');
       const done = path.join(root, 'result.json'); if (P.fs.existsSync(done)) {
         const result = C.parse(P.read(done)); C.need(result.format === 'pet-package-manager-receipt' && result.id === row.name && ['committed', 'aborted'].includes(result.phase), 'pkg-transaction-damaged'); continue;
       }
-      const current = this.pointerValue;
-      const committed = current?.id === intent.next.id && current.sha256 === intent.next.sha256;
-      const unchanged = C.canonical(current) === C.canonical(intent.base);
+      const committed = this.transactionId === intent.id && this.state.generation === intent.generation;
+      const unchanged = this.transactionId === intent.base && this.state.generation === intent.generation - 1;
       C.need(committed || unchanged, 'pkg-transaction-ambiguous');
-      P.writeNew(done, C.bytes({format: 'pet-package-manager-receipt', id: row.name, phase: committed ? 'committed' : 'aborted', recovered: true}));
       const stage = path.join(root, 'staging'); if (P.fs.existsSync(stage)) P.removeOwned(root, stage);
+      P.writeNew(done, C.bytes({format: 'pet-package-manager-receipt', id: row.name, phase: committed ? 'committed' : 'aborted', recovered: true}));
     }
   }
   ready() { C.need(!this.error&&!this.readOnly, this.error || 'pkg-registry-read-only'); }
@@ -203,16 +215,20 @@ class PackageRegistry {
   }
   async commit(next, prepare = async()=>{}, beforePublish = ()=>{}) {
     validate(next); next.generation=this.state.generation+1;
-    const id=crypto.randomUUID(),root=path.join(this.root,'transactions',id),gen=crypto.randomUUID(),raw=C.bytes(next);
-    C.need(raw.length<=C.LIMITS.metadata,'pkg-registry-capacity');
-    const pointer={format:'pet-package-manager-pointer',id:gen,sha256:C.digest(raw)};P.directory(root);
-    P.writeNew(path.join(root,'intent.json'),C.bytes({format:'pet-package-manager-transaction',id,base:this.pointerValue,next:pointer}));
+    const id=crypto.randomUUID(),root=path.join(this.root,'sqlite-transactions',id);
+    C.need(C.bytes(next).length<=C.LIMITS.metadata,'pkg-registry-capacity');
+    P.directory(root);
+    P.writeNew(path.join(root,'intent.json'),C.bytes({format:'pet-package-manager-sqlite-transaction',id,base:this.transactionId,generation:next.generation}));
     await this.hooks.phase?.('intent',id);await prepare(root);await this.hooks.phase?.('prepared',id);
-    P.directory(path.join(this.root,'generations'));P.writeNew(path.join(this.root,'generations',gen+'.json'),raw);
-    await this.hooks.phase?.('generation',id);const release=beforePublish();try{P.atomic(this.file,C.bytes(pointer));this.state=next;this.pointerValue=pointer;}finally{if(typeof release==='function')release();}
+    await this.hooks.phase?.('generation',id);
+    const release=beforePublish();
+    try{
+      this.withDatabase(database=>database.writePackageRegistry(next,id),{readonly:false});
+      this.state=next;this.transactionId=id;
+    }finally{if(typeof release==='function')release();}
     await this.hooks.phase?.('committed',id);
-    P.writeNew(path.join(root,'result.json'),C.bytes({format:'pet-package-manager-receipt',id,phase:'committed'}));
     const stage=path.join(root,'staging');if(P.fs.existsSync(stage))P.removeOwned(root,stage);
+    P.writeNew(path.join(root,'result.json'),C.bytes({format:'pet-package-manager-receipt',id,phase:'committed'}));
     return {ok:true,generation:next.generation,transactionId:id};
   }
   async mutate(expectedGeneration, operation, beforePublish = ()=>{}) {
@@ -232,7 +248,7 @@ class PackageRegistry {
   }
 }
 function snapshot(root,options={}){
- const registry=Object.create(PackageRegistry.prototype);registry.root=path.resolve(root,'package-manager');registry.file=path.join(registry.root,'registry.json');registry.readOnly=true;registry.error=null;
+ const registry=Object.create(PackageRegistry.prototype);registry.root=path.resolve(root,'package-manager');registry.databaseFile=path.resolve(root,'desket.db');registry.readOnly=true;registry.error=null;
  registry.options={hostVersion:require('../../../package.json').version,sdkVersion:['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'],trustedKeys:new Map(),revokedKeyIds:new Set(),...options};registry.inUse=()=>[];registry.available=()=>[];
  try{const trustFile=path.join(registry.root,'trust.json');if(P.fs.existsSync(trustFile)){const trust=C.parse(P.read(trustFile));C.need(trust.format==='pet-package-manager-trust'&&Array.isArray(trust.keys)&&Array.isArray(trust.revoked),'pkg-trust-damaged');for(const key of trust.keys)registry.options.trustedKeys.set(key.keyId,key);registry.options.revokedKeyIds=new Set(trust.revoked);}registry.load();}catch(error){registry.error=error.code||'pkg-registry-io';registry.state=empty();}
  return registry;

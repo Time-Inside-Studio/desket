@@ -44,8 +44,21 @@ test('whole rounds require an exact roster and accept action-only or single-role
 test('offline confirmation respects the formal profile lease without spawning a runtime',async()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pet-live-chat-'));
  try{const {ProfileRepository}=require('../../dist/runtime/platform/profile-repository.cjs'),{ProfileLeases}=require('../../dist/runtime/platform/ownership.cjs'),{Memory}=require('../../dist/runtime/shared-chat/memory.cjs'),profiles=new ProfileRepository(root),leases=new ProfileLeases(),worldId=crypto.randomUUID(),binding=profiles.bindPrimary({schemaVersion:1,characterId:'test.actor',packageVersion:'1.0.0'},{worldId}),p={characterId:'test.actor',version:'1.0.0',profileId:binding.binding.profile.profileId};
-  const memory=new Memory({profiles,leases,worldId,plugins:{get:()=>({})},controller:{view:()=>({instances:[]})},library:{resolve:()=>({manifest:{packageVersion:'1.0.0'}})}}),taken=leases.acquire(binding.binding),input={source:'multi-chat:lease-test',text:'今天一起休息。',names:['甲','乙']};
-  await assert.rejects(memory.put(p,input),/写入者/);assert.equal(fs.existsSync(path.join(binding.dataRoot,'companion.json')),false);taken.release();assert.ok((await memory.put(p,input)).id);assert.equal((await memory.put(p,input)).duplicate,true);
+  const {ProfileDatabase}=require('../../dist/runtime/platform/profile-database.cjs'),file=path.join(root,'desket.db');
+  let database=new ProfileDatabase(file);
+  try{
+   const settings={database},memory=new Memory({settings,profiles,leases,worldId,plugins:{get:()=>({})},controller:{view:()=>({instances:[]})},library:{resolve:()=>({manifest:{packageVersion:'1.0.0'}})}}),taken=leases.acquire(binding.binding),input={source:'multi-chat:lease-test',text:'今天一起休息。',names:['甲','乙']};
+   await assert.rejects(memory.put(p,input),/写入者/);
+   assert.deepEqual(database.listMemories(p.profileId),[]);
+   taken.release();
+   const result=await memory.put(p,input);
+   assert.ok(result.id);
+   database.close();
+   settings.database=database=new ProfileDatabase(file);
+   assert.equal((await memory.put(p,input)).duplicate,true);
+   assert.deepEqual(database.listMemories(p.profileId).map(row=>row.id),[result.id]);
+   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(binding.dataRoot,'companion.json'),'utf8')).memories,[]);
+  }finally{database.close();}
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 test('partial memory confirmation locks text and retries only failed targets',async()=>{
@@ -55,9 +68,9 @@ test('partial memory confirmation locks text and retries only failed targets',as
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 test('shared context selects the bound profile worldbook and manual relationships, excludes conditioned lore and private data',()=>temporary(root=>{
- const W=require('../../dist/runtime/worldbook.cjs'),Context=require('../../dist/runtime/shared-chat/context.cjs'),a=participant('a'),b=participant('b'),book=W.empty('a');book.entries=[{id:'public',title:'共同资料',content:'allowed-worldbook-content',keywords:[],always:true,enabled:true,priority:1}];fs.mkdirSync(path.join(root,'a'));fs.writeFileSync(path.join(root,'a','worldbook.json'),JSON.stringify(book));
+ const W=require('../../dist/runtime/worldbook.cjs'),Context=require('../../dist/runtime/shared-chat/context.cjs'),a=participant('a'),b=participant('b'),book=W.empty('a');book.entries=[{id:'public',title:'共同资料',content:'allowed-worldbook-content',keywords:[],always:true,enabled:true,priority:1}];
  const profile={summary:'角色介绍',relationships:[{id:'known',role:'朋友',summary:'allowed-manual-relation'},{id:'conditional',conditions:['not-proven'],summary:'forbidden-conditional'}]},pack={read:name=>({profile,persona:{roleInstruction:'allowed-persona',responseInstruction:'自然说话'},appearance:{}}[name])};
- const settings={resolveApi:()=>({enabled:true,baseUrl:'http://127.0.0.1:12345/v1',model:'local',maxOutputTokens:600}),resolve:()=>({view:{profileId:a.profileId},persona:{notes:'allowed-custom-persona'},history:['private-history'],memories:['private-memory']}),profiles:{findPrimary:()=>({dataRoot:path.join(root,'a')})},content:{groupFor:()=> 'ungrouped'},series:{versions:()=>new Map(),context:()=>({}),resolve:()=>({characterId:'b',status:'manual'})}};
+ const settings={resolveApi:()=>({enabled:true,baseUrl:'http://127.0.0.1:12345/v1',model:'local',maxOutputTokens:600}),resolve:()=>({view:{profileId:a.profileId,worldbook:{book}},persona:{notes:'allowed-custom-persona'},history:['private-history'],memories:['private-memory']}),collectionBook:()=>({snapshot:()=>null}),content:{groupFor:()=> 'ungrouped'},series:{versions:()=>new Map(),context:()=>({}),resolve:()=>({characterId:'b',status:'manual'})}};
  const request=Context.build({settings,library:{resolve:()=>pack},root,role:a,participants:[a,b],session:{topic:'休息',lines:[]}}),text=JSON.stringify(request.messages);
  for(const word of ['allowed-worldbook-content','allowed-manual-relation','allowed-persona','allowed-custom-persona'])assert.ok(text.includes(word),word);for(const word of ['forbidden-conditional','private-history','private-memory'])assert.ok(!text.includes(word),word);
  settings.resolve=()=>({view:{profileId:crypto.randomUUID()},persona:{}});assert.throws(()=>Context.build({settings,library:{resolve:()=>pack},root,role:a,participants:[a,b],session:{topic:'休息',lines:[]}}),/身份/);

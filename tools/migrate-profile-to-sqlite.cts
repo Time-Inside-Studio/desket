@@ -226,15 +226,53 @@ function migrate(source, target) {
   }
 }
 
-function main(args) {
+async function migratePackageRegistry(root) {
+  if (!path.isAbsolute(root)) throw Error('迁移需要使用绝对路径');
+  const P = require('../dist/runtime/platform/package-files.cjs');
+  const C = require('../dist/runtime/platform/package-contract.cjs');
+  const R = require('../dist/runtime/platform/package-registry.cjs');
+  P.safe(root, { directory: true });
+  const profileIndex = readData(path.join(root, 'platform-profiles.json'));
+  if (profileIndex === null) throw Error('源资料目录缺少平台档案索引');
+  require('../dist/runtime/platform/profile-repository.cjs').validateIndex(JSON.parse(profileIndex));
+  const file = path.join(root, 'desket.db');
+  for (const suffix of ['', '-wal', '-shm', '-journal']) P.safe(file + suffix, { missing: true });
+  const database = new ProfileDatabase(file);
+  try {
+    const snapshot = R.snapshot(root);
+    if (snapshot.error) throw Error(snapshot.error);
+    const registry = new R.PackageRegistry(root, { ...snapshot.options, database });
+    return await registry.mutate(0, async next => {
+      const pointer = C.parse(P.read(path.join(registry.root, 'registry.json')));
+      if (pointer?.format !== 'pet-package-manager-pointer' ||
+          !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(pointer.id) ||
+          !/^[0-9a-f]{64}$/.test(pointer.sha256)) throw Error('旧包登记指针格式无效');
+      const bytes = P.read(path.join(registry.root, 'generations', pointer.id + '.json'));
+      if (C.digest(bytes) !== pointer.sha256) throw Error('旧包登记校验失败');
+      const previous = R.validate(C.parse(bytes));
+      for (const record of previous.records) await registry.verifyObject(record);
+      Object.assign(next, previous, { generation: next.generation });
+    });
+  } finally {
+    database.close();
+  }
+}
+
+async function main(args) {
   const source = args.find(value => value.startsWith('--source='))?.slice('--source='.length);
   const target = args.find(value => value.startsWith('--target='))?.slice('--target='.length);
+  const registryRoot = args.find(value => value.startsWith('--registry-root='))?.slice('--registry-root='.length);
   if (!args.includes('--dev') || process.env.NODE_ENV === 'production') throw Error('资料迁移脚本仅供开发环境使用');
+  if (registryRoot) {
+    if (source || target) throw Error('包登记迁移独立使用 --registry-root');
+    console.log(JSON.stringify(await migratePackageRegistry(registryRoot), null, 2));
+    return;
+  }
   if (!source || !target) throw Error('用法：bun run migrate:sqlite --source=旧资料目录 --target=新 v4 资料目录');
   console.log(JSON.stringify(migrate(source, target), null, 2));
 }
 
-module.exports = { migrate };
+module.exports = { migrate, migratePackageRegistry };
 if (require.main === module) {
-  try { main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
 }

@@ -28,7 +28,17 @@ class MemoryEngine{
   options(){return this.settings.resolvedExtensions();}
   snapshotValid(role,store,snapshot){const current=new Map(this.eligible(role,store).map(m=>[m.key,m.revision]));return snapshot.every(m=>current.get(m.key)===m.revision);}
   register(role,store){this.contexts.set(role,store);return ()=>{if(this.contexts.get(role)===store)this.contexts.delete(role);};}
-  sourceValid(row,data){if(row.imported===true)return content(row)===row.revision;const source=data.sources[row.key];if(!source||source.revision!==row.revision)return false;const live=this.contexts.get(source.role);if(live)return live.data.memories.some(m=>m.id===source.id&&content(m)===row.revision);const loc=this.settings.profiles?.findPrimary(source.role);if(!loc)return false;try{const raw=require('./platform/settings-repository.cjs').readSafe(this.root,path.join(loc.dataRoot,'companion.json'));return JSON.parse(raw).memories.some(m=>m.id===source.id&&content(m)===row.revision);}catch{return false;}}
+  sourceValid(row,data){
+    if(row.imported===true)return content(row)===row.revision;
+    const source=data.sources[row.key];
+    if(!source||source.revision!==row.revision)return false;
+    const matches=memory=>memory.id===source.id&&content(memory)===row.revision;
+    const live=this.contexts.get(source.role);
+    if(live)return live.data.memories.some(matches);
+    const location=this.settings.profiles?.findPrimary(source.role);
+    if(!location||!this.settings.database)return false;
+    try{return this.settings.database.listMemories(location.profile.profileId).some(matches);}catch{return false;}
+  }
   overview(){const {data}=this.read();return {seq:data.seq,records:data.records.map(r=>({key:r.key,text:r.text,scope:r.scope,ownerRoleId:r.ownerRoleId})),pending:data.outbox.length,status:{...this.status}};}
   authorize(key,scope,seq){if(!['profile','roles'].includes(scope?.kind)||scope.kind==='roles'&&(!Array.isArray(scope.roleIds)||scope.roleIds.length>24||scope.roleIds.some(r=>typeof r!=='string'||r.length>100)))throw Error('共享授权范围无效');this.change(d=>{if(d.seq!==seq)throw Error('共享目录已改变，请重新载入');const row=d.records.find(r=>r.key===key);if(!row||d.tombstones.includes(key))throw Error('共享记录已失效');row.scope=clone(scope);this.enqueue(d,key,'delete');});}
   sync(role,store){

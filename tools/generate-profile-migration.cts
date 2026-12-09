@@ -2,34 +2,23 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const target = path.resolve(__dirname, '../src/runtime/platform/profile-schema-v3.cts');
+const target = path.resolve(__dirname, '../src/runtime/platform/profile-schema-v4.cts');
 const sql = `
-CREATE TABLE graph_profile_overrides (
-  group_id TEXT NOT NULL,
-  node_id TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY(group_id, node_id)
-);
+DELETE FROM package_activation;
+UPDATE collections SET package_hash = NULL WHERE package_hash IS NOT NULL;
+UPDATE characters SET package_hash = NULL WHERE package_hash IS NOT NULL;
+DELETE FROM package_records;
 
-CREATE TABLE graph_relation_overrides (
-  group_id TEXT NOT NULL,
-  endpoint_a TEXT NOT NULL,
-  endpoint_b TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY(group_id, endpoint_a, endpoint_b)
-);
+ALTER TABLE package_records ADD COLUMN registry_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE package_records ADD COLUMN registry_order INTEGER NOT NULL DEFAULT 0;
 
-CREATE TABLE collection_workspaces (
-  collection_id TEXT PRIMARY KEY,
-  workspace_json TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
+CREATE TABLE package_registry (
+  singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+  generation INTEGER NOT NULL CHECK(generation > 0),
+  transaction_id TEXT NOT NULL,
+  metadata_json TEXT NOT NULL
 );
-
-CREATE INDEX idx_graph_profile_group ON graph_profile_overrides(group_id);
-CREATE INDEX idx_graph_relation_group ON graph_relation_overrides(group_id);
 `;
 
-fs.writeFileSync(target, `// Generated SQLite migration from schema v2 to v3.\nmodule.exports = ${JSON.stringify(sql)};\n`, { encoding: 'utf8' });
+fs.writeFileSync(target, `// Generated SQLite migration from schema v3 to v4.\nmodule.exports = \`${sql}\`;\n`, { encoding: 'utf8' });
 console.log(target);

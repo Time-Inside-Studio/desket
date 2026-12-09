@@ -59,6 +59,7 @@ try {
   const packageMetadata = join(stage, 'package.json');
   const metadata = JSON.parse(readFileSync(packageMetadata, 'utf8'));
   delete metadata.scripts?.['migrate:sqlite'];
+  delete metadata.scripts?.['generate:profile-migration'];
   writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));

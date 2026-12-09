@@ -64,11 +64,13 @@ test('package import diagnostics track outcomes and copy only bounded structured
  for(let i=0;i<45;i++)await controller('select-import-files');
  assert.equal((await controller('diagnostic-log')).entries.length,40);
 });
-test('registry view retries a transient pointer identity mismatch but fails closed on a hard link',async t=>{
+test('registry view fails closed on a hard-linked SQLite database',async t=>{
  const root=fixture(t),registry=new PackageRegistry(root,options);await registry.mutate(0,()=>{});
- const io=require('../../dist/runtime/platform/package-files.cjs').fs,original=io.lstatSync,other=path.join(root,'other.json');fs.writeFileSync(other,'different');let calls=0;
- try{io.lstatSync=function(file,...args){if(path.resolve(String(file))===registry.file&&++calls===3)return original.call(this,other,...args);return original.call(this,file,...args);};const view=registry.view();assert.equal(view.readOnly,false);assert.equal(view.generation,1);assert.ok(calls>=6);}finally{io.lstatSync=original;}
- const hard=path.join(root,'pointer-hardlink.json');fs.linkSync(registry.file,hard);const view=registry.view();assert.equal(view.readOnly,true);assert.ok(['pkg-filesystem','update-link'].includes(view.error));assert.equal(fs.readFileSync(hard,'utf8'),fs.readFileSync(registry.file,'utf8'));
+ const hard=path.join(root,'registry-hardlink.db');
+ fs.linkSync(registry.databaseFile,hard);
+ const view=registry.view();
+ assert.equal(view.readOnly,true);
+ assert.ok(['pkg-filesystem','update-link'].includes(view.error));
 });
 test('committed registry remains current if publication cleanup fails',async t=>{
  const root=fixture(t),registry=new PackageRegistry(root,options);
@@ -94,12 +96,38 @@ for(const phase of ['intent','prepared','generation','committed'])test('restart 
  const preview=await registry.preview([archive]);await assert.rejects(registry.install(preview.token),/pkg-test-crash/);
  const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().readOnly,false);assert.equal(reopened.view().records.length,phase==='committed'?1:0);
  const retry=await reopened.preview([archive]);await reopened.install(retry.token);assert.equal(reopened.view().records.length,1);
- const transactions=path.join(root,'package-manager/transactions');for(const dir of fs.readdirSync(transactions)){const result=JSON.parse(fs.readFileSync(path.join(transactions,dir,'result.json')));assert.ok(['committed','aborted'].includes(result.phase));}
+ const transactions=path.join(root,'package-manager/sqlite-transactions');for(const dir of fs.readdirSync(transactions)){const result=JSON.parse(fs.readFileSync(path.join(transactions,dir,'result.json')));assert.ok(['committed','aborted'].includes(result.phase));}
 });
-test('corrupt registry generation and transaction journals fail closed and preserve originals',async t=>{
+test('corrupt SQLite registry fails closed and preserves the original file',async t=>{
  const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);
- const pointer=JSON.parse(fs.readFileSync(path.join(root,'package-manager/registry.json'))),gen=path.join(root,'package-manager/generations',pointer.id+'.json');fs.appendFileSync(gen,'broken');
- const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().readOnly,true);assert.equal(fs.readFileSync(gen,'utf8').endsWith('broken'),true);await assert.rejects(reopened.preview([archive]),/pkg-registry-damaged/);
+ fs.writeFileSync(registry.databaseFile,'broken');
+ const reopened=new PackageRegistry(root,options);assert.equal(reopened.view().readOnly,true);assert.equal(fs.readFileSync(registry.databaseFile,'utf8'),'broken');await assert.rejects(reopened.preview([archive]),/pkg-registry-damaged/);
+});
+test('the development command imports verified v4 objects into the SQLite registry once',async t=>{
+ const root=fixture(t),archive=await pack(root),source=new PackageRegistry(root,options);
+ await source.install((await source.preview([archive])).token);
+ const [record]=source.state.records, key=C.key(record.manifest);
+ const target=path.join(root,'migration'),manager=path.join(target,'package-manager'),id=require('node:crypto').randomUUID();
+ const generation=C.bytes({...source.state,active:{[key]:record.contentHash}});
+ fs.mkdirSync(path.join(manager,'generations'),{recursive:true});
+ fs.cpSync(source.objectRoot(record.contentHash),path.join(manager,'objects',record.contentHash),{recursive:true});
+ fs.writeFileSync(path.join(target,'platform-profiles.json'),JSON.stringify({format:'pet-platform-profiles',schemaVersion:1,profiles:[]}));
+ const pointer=path.join(manager,'registry.json');
+ fs.writeFileSync(pointer,C.bytes({format:'pet-package-manager-pointer',id,sha256:C.digest(generation)}));
+ fs.writeFileSync(path.join(manager,'generations',id+'.json'),generation);
+ const {migratePackageRegistry}=require('../../tools/migrate-profile-to-sqlite.cts');
+ assert.deepEqual(new PackageRegistry(target,options).state.records,[]);
+ await migratePackageRegistry(target);
+ fs.writeFileSync(pointer,'old registry retired');
+ const reopened=new PackageRegistry(target,options);
+ assert.deepEqual(reopened.state.records,[record]);
+ assert.deepEqual(reopened.state.active,{[key]:record.contentHash});
+ await assert.rejects(migratePackageRegistry(target),/pkg-revision-conflict/);
+ const lifecycle=require('../../dist/runtime/platform/package-lifecycle.cjs').createLifecycle(reopened);
+ await lifecycle.uninstall(record.contentHash,reopened.state.generation);
+ const after=new PackageRegistry(target,options);
+ assert.deepEqual(after.state.active,{});
+ assert.deepEqual(after.state.records,[]);
 });
 test('tampered installed object is rejected before adapter use',async t=>{
  const root=fixture(t),archive=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([archive])).token);

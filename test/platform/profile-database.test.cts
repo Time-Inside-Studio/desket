@@ -87,6 +87,14 @@ test('upgrades populated v1 chat tables while preserving the profile and message
     previous.run(`
       CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
       INSERT INTO schema_meta VALUES ('schema.version', '1');
+      CREATE TABLE package_records(content_hash TEXT PRIMARY KEY, package_type TEXT NOT NULL, package_id TEXT NOT NULL,
+        publisher_id TEXT NOT NULL, version TEXT NOT NULL, manifest_json TEXT NOT NULL, index_json TEXT NOT NULL,
+        installed_at TEXT NOT NULL, UNIQUE(package_type, package_id, publisher_id, version));
+      CREATE TABLE package_activation(package_type TEXT NOT NULL, package_id TEXT NOT NULL,
+        content_hash TEXT NOT NULL REFERENCES package_records(content_hash), activated_at TEXT NOT NULL,
+        PRIMARY KEY(package_type, package_id));
+      CREATE TABLE collections(collection_id TEXT PRIMARY KEY, package_hash TEXT REFERENCES package_records(content_hash));
+      CREATE TABLE characters(character_id TEXT PRIMARY KEY, package_hash TEXT REFERENCES package_records(content_hash));
       CREATE TABLE role_profiles(profile_id TEXT PRIMARY KEY);
       INSERT INTO role_profiles VALUES ('previous');
       CREATE TABLE sessions(session_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES role_profiles(profile_id),
@@ -97,6 +105,9 @@ test('upgrades populated v1 chat tables while preserving the profile and message
       CREATE INDEX idx_messages_session ON messages(session_id, created_at);
       INSERT INTO sessions VALUES ('default', 'previous', '旧会话', '旧摘要', 1, 4);
       INSERT INTO messages VALUES ('second', 'default', 'assistant', '回复', 3), ('first', 'default', 'user', '问题', 2);
+      INSERT INTO package_records VALUES ('old-mirror', 'collection', 'test.collection', 'test.author', '1.0.0', '{}', '[]', '');
+      INSERT INTO package_activation VALUES ('collection', 'test.collection', 'old-mirror', '');
+      INSERT INTO collections VALUES ('test.collection', 'old-mirror');
     `);
   } finally { previous.close(); }
 
@@ -107,6 +118,9 @@ test('upgrades populated v1 chat tables while preserving the profile and message
     assert.equal(database.schemaVersion(), SCHEMA_VERSION);
     assert.equal(store.active().summary, '旧摘要');
     assert.deepEqual(store.readMessages().map(row => row.id), ['first', 'second']);
+    assert.equal(database.readPackageRegistry(), null);
+    assert.equal(database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 0);
+    assert.equal(database.db.query('SELECT package_hash FROM collections').get().package_hash, null);
     assert.deepEqual(database.db.query('PRAGMA foreign_key_check').all(), []);
   } finally { database.close(); }
 });

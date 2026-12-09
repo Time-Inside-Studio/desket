@@ -17,7 +17,16 @@ class Memory{
   if(live){if(live.phase!=='running'||live.syncError)throw Error('角色正在启动、停止或等待保存，请稍后重试');const port=this.settings.liveRoles.get(live.instanceId)?.sharedChat;if(!port)throw Error('运行角色暂不支持确认写入');if(port.read().busy)throw Error('角色正在私聊或其他活动，请稍后重试');return port.memory(writer(input));}
   const pack=this.library.resolve(participant.characterId,participant.version),binding=this.profiles.bindPrimary({schemaVersion:1,characterId:participant.characterId,packageVersion:pack.manifest.packageVersion},{worldId:this.worldId,instanceId:crypto.randomUUID()});
   const lease=this.leases.acquire(binding.binding);if(lease.status!=='accepted')throw Error('档案已有写入者，请稍后重试');
-  try{const file=path.join(loc.dataRoot,'companion.json');require('../collection-worldbook.cjs').safe(file);const store=new Companion.Store(file);if(!lease.canWrite())throw Error('写入租约失效');return store.change(writer(input));}finally{lease.release();}
+  try{
+   const database=this.settings.database;
+   const file=path.join(loc.dataRoot,'companion.json');
+   require('../collection-worldbook.cjs').safe(file);
+   if(!lease.canWrite())throw Error('写入租约失效');
+   return database.transaction(()=>{
+    database.ensureChatProfile({...loc.profile,name:pack.manifest.name||loc.profile.characterId});
+    return new Companion.Store(file,{database,profile:loc.profile}).change(writer(input));
+   });
+  }finally{lease.release();}
  }
  async confirm({sessionId,candidateId,text,targets}){
   const row=this.store.session(sessionId),candidate=row.candidates.find(c=>c.id===candidateId);

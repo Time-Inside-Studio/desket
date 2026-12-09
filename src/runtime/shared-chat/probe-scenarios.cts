@@ -57,7 +57,24 @@ async function run(h){
    check('renderer has no errors',h.errors.length===0);
    fs.writeFileSync(path.join(output,'scenario-report.json'),JSON.stringify({pass:true,packaged:app.isPackaged,checks},null,2));return;
   }
-  for(const id of ids){const context=settings.context(id,versions[id]);try{fs.mkdirSync(context.dataRoot,{recursive:true});const state=context.state.defaults();state.settings.autoSleep=false;state.settings.proactive=false;state.settings.behaviorMode='fixed';state.history=[{role:'user',content:'private-injected-sentinel'}];fs.writeFileSync(path.join(context.dataRoot,'state.json'),JSON.stringify(state));const personal=new(require('../companion-store.cjs').Store)(path.join(context.dataRoot,'companion.json'));personal.change(d=>require('../companion-store.cjs').putMemory(d,{text:'private-injected-sentinel',sources:['manual'],pinned:true}));}finally{context.dispose();}}
+  const database=settings.database,{SessionStore}=require('../session-store.cjs'),Companion=require('../companion-store.cjs');
+  for(const id of ids){
+   const context=settings.context(id,versions[id]);
+   try{
+    fs.mkdirSync(context.dataRoot,{recursive:true});
+    const state=context.state.defaults();
+    state.settings.autoSleep=false;state.settings.proactive=false;state.settings.behaviorMode='fixed';
+    delete state.history;
+    fs.writeFileSync(path.join(context.dataRoot,'state.json'),JSON.stringify(state));
+    const profile={...context.profile,name:context.pack.manifest.name};
+    const chat=new SessionStore(database,profile);
+    if(!chat.readMessages().some(row=>row.id==='private-probe')){
+     chat.append(chat.active().id,[{id:'private-probe',role:'user',text:'private-injected-sentinel',time:Date.now()}]);
+    }
+    const personal=new Companion.Store(path.join(context.dataRoot,'companion.json'),{database,profile});
+    personal.change(d=>Companion.putMemory(d,{text:'private-injected-sentinel',sources:['manual'],pinned:true}));
+   }finally{context.dispose();}
+  }
   await click('input[name="inline-chat-mode"][value="window"]');
   await chat('preferences',{windowSelection:ids});
   await until(()=>js("document.querySelectorAll('#inline-chat input[data-character]:checked').length===3"),'UI installed roster');
@@ -83,8 +100,8 @@ async function run(h){
   window.hide();await until(()=>!service.active,'window hiding stops text mode');
   check('hiding the platform drops unacknowledged text',store.session(hiddenSession).status==='cancelled'&&store.session(hiddenSession).lines.length===0);
   await h.host.openMultiChat();await until(()=>js("!document.hidden&&!!document.querySelector('#chat-start:enabled')"),'platform restored');
-  await chat('summary',{id:record.id});record=store.session(record.id);check('summary alone does not write offline memory',record.candidates.length===1&&record.participants.every(p=>new(require('../companion-store.cjs').Store)(path.join(settings.profiles.findPrimary(p.characterId).dataRoot,'companion.json')).data.memories.length===1));
-  const confirm={sessionId:record.id,candidateId:record.candidates[0].id,text:'本次大家一起休息，聊得很轻松。',targets:[ids[0],ids[1]]};let result=await service.confirm(confirm);check('offline profile confirmation succeeds without pet windows',result.results.every(r=>r.ok)&&controller.view().instances.length===0);result=await service.confirm(confirm);check('offline repeated confirmation is idempotent',result.results.every(r=>r.ok)&&new (require('../companion-store.cjs').Store)(path.join(settings.profiles.findPrimary(ids[0]).dataRoot,'companion.json')).data.memories.length===2);
+  await chat('summary',{id:record.id});record=store.session(record.id);check('summary alone does not write offline memory',record.candidates.length===1&&record.participants.every(p=>database.listMemories(p.profileId).length===1));
+  const confirm={sessionId:record.id,candidateId:record.candidates[0].id,text:'本次大家一起休息，聊得很轻松。',targets:[ids[0],ids[1]]};let result=await service.confirm(confirm);check('offline profile confirmation succeeds without pet windows',result.results.every(r=>r.ok)&&controller.view().instances.length===0);result=await service.confirm(confirm);check('offline repeated confirmation is idempotent',result.results.every(r=>r.ok)&&database.listMemories(settings.profiles.findPrimary(ids[0]).profile.profileId).length===2);
   const image=await window.webContents.capturePage();fs.writeFileSync(path.join(output,'window-chat.png'),image.toPNG());
   const fourthPreview=await h.library.preview(path.join(h.QA,'fixtures','fourth'));await h.library.install(fourthPreview.token);await until(()=>directory.rows('window').length>=4,'fourth role discovered');const four=directory.rows('window').slice(0,4).map(r=>r.characterId);check('imported fourth package appears dynamically',four.length===4);
   await service.start({surface:'window',ids:four,topic:'四人顺序验收'});await until(()=>!service.active,'four person completion',80000);const fourRecord=store.data.sessions.at(-1),fourLines=fourRecord.lines.filter(l=>l.kind==='assistant');check('four installed roles complete two rounds without pets',fourRecord.status==='completed'&&fourLines.length===8&&new Set(fourLines.slice(0,4).map(line=>line.speaker)).size===4&&new Set(fourLines.slice(4).map(line=>line.speaker)).size===4&&controller.view().instances.length===0);

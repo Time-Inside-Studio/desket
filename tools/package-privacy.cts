@@ -269,7 +269,7 @@ const SCENARIO_TRAVEL_FILES = new Set(Object.entries({
 
 function included(file, {engineOnly = false, currentRuntime = false, roleFree = false} = {}) {
   file = normalize(file);
-  if (file === 'tools/migrate-profile-to-sqlite.cts' || file === 'docs/dev-migration-to-v4.md') return false;
+  if (['tools/migrate-profile-to-sqlite.cts', 'tools/generate-profile-migration.cts', 'docs/dev-migration-to-v4.md'].includes(file)) return false;
   if (isPrivate(file)) return false;
   if (file === 'dist/runtime/workshop.cjs' || file === 'src/workshop.cjs') return false;
   if (/^(?:src\/(?:creative-workbench|story-studio)(?:\/|$)|src\/vendor\/story-engine|src\/(?:story-(?:dlc|runtime|panel|controller)|workshop-panel)\.|dist\/renderer\/(?:creative|story)(?:\/|$))/.test(file)) return false;

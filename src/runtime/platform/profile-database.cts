@@ -4,7 +4,7 @@ const path = require('node:path');
 const { Database } = require('bun:sqlite');
 
 const FORMAT = 'desket-profile-database';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS schema_meta (
@@ -131,12 +131,17 @@ function json(value) {
 }
 
 class ProfileDatabase {
-  constructor(file) {
+  constructor(file, { readonly = false } = {}) {
     this.file = path.resolve(file);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    this.db = Database.open(this.file);
+    this.readonly = readonly;
+    if (!readonly) fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    this.db = Database.open(this.file, { readonly });
     try {
       this.db.run('PRAGMA busy_timeout = 5000');
+      if (readonly) {
+        if (this.schemaVersion() !== SCHEMA_VERSION) throw Error('Unsupported Desket database schema');
+        return;
+      }
       this.db.run('PRAGMA foreign_keys = ON');
       this.db.run('PRAGMA journal_mode = WAL');
       this.migrate();
@@ -155,6 +160,7 @@ class ProfileDatabase {
       if (version === 0) for (const statement of SCHEMA.slice(1)) this.db.run(statement);
       if (version < 2) this.db.run(require('./profile-schema-v2.cjs'));
       if (version > 0 && version < 3) this.db.run(require('./profile-schema-v3.cjs'));
+      if (version < 4) this.db.run(require('./profile-schema-v4.cjs'));
       if (version < SCHEMA_VERSION) {
         const write = this.db.query('INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)');
         write.run('schema.version', String(SCHEMA_VERSION));
@@ -349,26 +355,60 @@ class ProfileDatabase {
       .run(collectionId, json(workspace), updatedAt);
   }
 
-  upsertPackageRecord({ contentHash, manifest, index, installedAt = new Date().toISOString() }) {
-    this.db.query(`INSERT INTO package_records(content_hash, package_type, package_id, publisher_id, version, manifest_json, index_json, installed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(content_hash) DO UPDATE SET manifest_json=excluded.manifest_json, index_json=excluded.index_json,
-      installed_at=excluded.installed_at`)
-      .run(contentHash, manifest.packageType, manifest.packageId, manifest.publisherId, manifest.version, json(manifest), json(index), installedAt);
+  readPackageRegistry() {
+    return this.transaction(() => {
+      const head = this.db.query('SELECT generation, transaction_id, metadata_json FROM package_registry WHERE singleton = 1').get();
+      if (!head) return null;
+      const records = this.db.query(`SELECT content_hash, manifest_json, index_json, installed_at, registry_json
+        FROM package_records ORDER BY registry_order`).all().map(row => ({
+        ...JSON.parse(row.registry_json),
+        contentHash: row.content_hash,
+        manifest: JSON.parse(row.manifest_json),
+        index: JSON.parse(row.index_json),
+        installedAt: row.installed_at,
+      }));
+      const active = Object.fromEntries(this.db.query('SELECT package_type, package_id, content_hash FROM package_activation').all()
+        .map(row => [row.package_type + ':' + row.package_id, row.content_hash]));
+      return { transactionId: head.transaction_id, state: { ...JSON.parse(head.metadata_json), generation: head.generation, records, active } };
+    });
   }
 
-  replacePackageActivations(active) {
-    this.db.run('DELETE FROM package_activation');
-    for (const row of active) {
-      this.db.query(`INSERT INTO package_activation(package_type, package_id, content_hash, activated_at)
-        VALUES (?, ?, ?, ?)`)
-        .run(row.packageType, row.packageId, row.contentHash, row.activatedAt || new Date().toISOString());
-    }
+  writePackageRegistry(state, transactionId) {
+    return this.db.transaction(() => {
+      const { generation, records, active, ...metadata } = state;
+      const head = this.db.query('SELECT generation FROM package_registry WHERE singleton = 1').get();
+      if (generation !== (head?.generation ?? 0) + 1) throw require('./package-contract.cjs').fault('pkg-revision-conflict');
+
+      this.db.run('DELETE FROM package_activation');
+      const hashes = new Set(records.map(record => record.contentHash));
+      for (const { content_hash: hash } of this.db.query('SELECT content_hash FROM package_records').all()) {
+        if (hashes.has(hash)) continue;
+        this.db.query('UPDATE collections SET package_hash = NULL WHERE package_hash = ?').run(hash);
+        this.db.query('UPDATE characters SET package_hash = NULL WHERE package_hash = ?').run(hash);
+        this.db.query('DELETE FROM package_records WHERE content_hash = ?').run(hash);
+      }
+      const saveRecord = this.db.query(`INSERT INTO package_records(content_hash, package_type, package_id, publisher_id,
+        version, manifest_json, index_json, installed_at, registry_json, registry_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(content_hash) DO UPDATE SET manifest_json=excluded.manifest_json, index_json=excluded.index_json,
+        installed_at=excluded.installed_at, registry_json=excluded.registry_json, registry_order=excluded.registry_order`);
+      const activate = this.db.query(`INSERT INTO package_activation(package_type, package_id, content_hash, activated_at)
+        VALUES (?, ?, ?, ?)`);
+      for (const [position, record] of records.entries()) {
+        const { contentHash, manifest, index, installedAt, ...details } = record;
+        const { packageType, packageId, publisherId, version } = manifest;
+        saveRecord.run(contentHash, packageType, packageId, publisherId, version, json(manifest), json(index),
+          installedAt, json(details), position);
+        if (active[packageType + ':' + packageId] === contentHash) activate.run(packageType, packageId, contentHash, new Date().toISOString());
+      }
+      this.db.query(`INSERT INTO package_registry(singleton, generation, transaction_id, metadata_json) VALUES (1, ?, ?, ?)
+        ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation, transaction_id=excluded.transaction_id,
+        metadata_json=excluded.metadata_json`).run(generation, transactionId, json(metadata));
+    }).immediate();
   }
 
   close() {
     try {
-      this.db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+      if (!this.readonly) this.db.run('PRAGMA wal_checkpoint(TRUNCATE)');
     } finally {
       this.db.close();
     }
