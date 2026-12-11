@@ -88,7 +88,7 @@ if(worldCoordinator&&platformSettings&&(!smoke||process.argv.includes('--generic
 }
 if(platformHosted)platformHost=require('./platform-shell.cjs')({app,characterLibrary,settings:platformSettings,plugins:platformPlugins,content:platformContent,packageService,launch:selection=>platformPlugins.launch(selection),singleInstanceOwned:true,smoke,restartProbe,startupProbe,connectionsProbe,resourcesProbe,QA,ROOT,runtimeServices,requestBudget,worldCoordinator});
 
-const multiChat=platformHost?.controller?require('./shared-chat/host.cjs').attach({app,host:platformHost,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,profiles,leases:profileLeases,worldId:platformWorldId,budget:requestBudget,root:globalDir,ROOT,runtimeServices}):null;
+const multiChat=platformHost?.controller?require('./shared-chat/host.cjs').attach({app,host:platformHost,library:characterLibrary,content:platformContent,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,profiles,leases:profileLeases,worldId:platformWorldId,budget:requestBudget,root:globalDir,ROOT,runtimeServices}):null;
 if(smoke&&multiChat&&process.argv.includes('--multi-chat-probe'))void require('./shared-chat/probe.cjs').run({app,host:platformHost,multiChat,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,genericProbeHost,profiles,root:globalDir,ROOT,QA});
 if(smoke&&platformHost&&process.argv.includes('--appearance-adaptation-probe'))void require('./appearance-adaptation-probe.cjs').run({app,host:platformHost,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,root:globalDir,ROOT,QA});
 if(smoke&&platformHost&&process.argv.includes('--archive-probe'))void require('./character-archive-probe.cjs').run({app,host:platformHost,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,root:globalDir,ROOT,QA});
@@ -1645,13 +1645,13 @@ function wire(){
   });
   handle('scene:backdrop',(event,selection)=>{
     if(event.sender!==sceneWindow?.webContents||!sceneRestore)throw Error('请在自由情景窗口选择背景');
-    const catalog=require('./scenario-backdrops.cjs'),roles=[characterPack.manifest.characterId];
-    if(selection===undefined)return catalog.list(roles);
+    const Backdrops=require('./scenario-backdrops.cjs'),groupId=platformContent?.groupFor(characterPack.manifest.characterId,characterPack.manifest.presentation)||characterPack.manifest.presentation.collectionId;    const catalog=Backdrops.createCatalog(characterLibrary.collectionScenes?.(groupId)||[]);
+    if(selection===undefined)return catalog.list();
     if(chatController)throw Error('请等待当前回复结束');
     if(selection===null){sceneRestore.backdrop=null;return null;}
-    const backdrop=catalog.get(selection,roles),image=catalog.image(selection,roles);
+    const backdrop=catalog.get(selection),image=catalog.image(selection);
     sceneRestore.backdrop=backdrop;
-    return {...backdrop,image};
+    return {id:backdrop.id,name:backdrop.name,group:backdrop.group,opening:backdrop.opening,image};
   });
   handle('chat:send',(e,text)=>sendChat(text,e.sender===sceneWindow?.webContents?{scene:{...sceneContext,backdrop:sceneRestore?.backdrop},sceneWindow}:{}));
   listen('chat:cancel',()=>{if(replyInteraction.exclusive())return;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();broadcast();});

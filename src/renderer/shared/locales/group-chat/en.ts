@@ -21,6 +21,7 @@ const catalog = {
   'group-chat-same-screen': 'Desktop companions must be on the same screen.',
   'group-chat-choose-scene': 'Choose a setting and enter',
   'group-chat-scene-hint': 'Choose a location, environment, characters, and background.',
+  'group-chat-no-collection-scenes': 'Enable a character collection package with scenes to start a scene chat.',
   'group-chat-installed': 'Installed characters',
   'group-chat-capacity': 'Installed characters · {{count}} / {{capacity}}',
   'group-chat-not-running': 'Not running',

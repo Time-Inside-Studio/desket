@@ -3,11 +3,11 @@
 (async()=>{
   const api=window.desket,$=s=>document.querySelector(s),canvas=$('#figure'),bubble=$('#bubble'),stage=$('#stage'),input=$('#message');
   const tr = (value, values = {}) => typeof value === 'function' ? window.sceneTranslate?.(value, values) ?? '' : String(value ?? '');
-  const [manifest]=await Promise.all([window.desket.characterResource('appearance').then(manifest=>{
+  const [manifest,,backdrops]=await Promise.all([window.desket.characterResource('appearance').then(manifest=>{
     window.DesketComposition.configureManifest(manifest);
     window.DesketInteraction.configure(manifest.characterRules?.interactions);
-    return manifest;
-  }),document.fonts.ready]);
+    return {...manifest,scenes:{}};
+  }),document.fonts.ready,api.sceneBackdrop().catch(()=>[])]);
   const portrait=new window.DesketPortrait(canvas,manifest);window.__scenePortrait=portrait;
   const petCursor=new window.DesketPetCursor(canvas,e=>portrait.containsPoint(e.clientX,e.clientY));
   portrait.onDraw=()=>petCursor.refresh();
@@ -15,6 +15,17 @@
   const sequence=new window.DesketSceneBubble.Sequence(),queue=[];
   const sceneNames={work:(($) => $['scene-worksite-materials-yard']),break:(($) => $['scene-worksite-break-room']),home:(($) => $['scene-home']),festival:(($) => $['scene-festival']),bath:(($) => $['scene-bath'])};
   const backdropSelect=$('#scene-backdrop'),backdropField=$('#scene-backdrop-field');
+  window.renderSceneBackdrops(backdrops.length?backdrops:null);
+  const backdropImages=new Map();
+  function followLocation(location){
+    const row=backdrops.find(item=>item.id.endsWith(':'+location));
+    if(!row)return null;
+    if(!backdropImages.has(row.id)){
+      const request=api.sceneBackdrop(row.id).catch(()=>{backdropImages.delete(row.id);return null;});
+      backdropImages.set(row.id,request);
+    }
+    return backdropImages.get(row.id);
+  }
   let chosenBackdrop=null,selectingBackdrop=false;
   let serial=0,speechKey='',latest=await api.get(),error='',errorKey='',statusKey='',appearanceErrorKey='',appearanceNotice='',pending=false,composing=false,settling=false,active=true,hover=false,lastFrame=0,current=null,clock=null,speechVersion=0;
   function identity(){const i=window.desketI18n,pack=latest.characterPack,name=pack.presentation?.localized?.[i?.language]?.name||pack.name;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-scene'])||'情景互动');canvas.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-scene-interaction'],{name})||'点击'+name+'的不同部位互动');bubble.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-reply'],{name})||name+'的回应');}
@@ -144,12 +155,10 @@
     $('#helmet-label').hidden=c.outfit!=='work';$('#helmet').checked=state.settings.helmet;
     const key=c.id||[c.part,c.text,c.emotion,c.scene].join(':');if(key!==speechKey){receive(c);speechKey=key;}
     try{
-      const bg=selected?null:manifest.scenes?.[c.scene];
-      if(selected)stage.style.backgroundImage=selected.image?`url("${selected.image}")`:'none';
-      const [,background]=await Promise.all([portrait.update(state),bg?portrait.image(bg.file):Promise.resolve(null)]);if(id!==serial)return;
-      if(!portrait.ready||bg&&!background)throw new Error('立绘缺失');
-      if(!selected)stage.style.backgroundImage=bg?`url("${window.desket.characterAsset(bg.file)}")`:'none';
-      if(portrait.warning){statusKey='';$('#status').textContent=portrait.warning;}else setStatus(bg||selected?.image?'':(($) => $['scene-the-background-image-is-unavailable-a-plain-background-is-shown']));
+      const [,backdrop]=await Promise.all([portrait.update(state),selected||followLocation(c.scene)]);if(id!==serial)return;
+      if(!portrait.ready)throw new Error('立绘缺失');
+      stage.style.backgroundImage=backdrop?.image?`url("${backdrop.image}")`:'none';
+      if(portrait.warning){statusKey='';$('#status').textContent=portrait.warning;}else setStatus(backdrop?.image?'':(($) => $['scene-the-background-image-is-unavailable-a-plain-background-is-shown']));
       if(!bubble.hidden)position(false);window.__sceneKey=[portrait.pose,c.outfit,c.helmet,c.scene].join(':');window.__sceneReady=true;
     }catch{if(id===serial)setStatus((($) => $['scene-system-scene-assets-could-not-be-loaded-you-can-still-chat-using-the-input-field']));}
   }
@@ -159,9 +168,6 @@
     catch{backdropSelect.value=chosenBackdrop?.id||'';setStatus((($) => $['scene-the-background-could-not-be-changed-the-current-background-was-kept']));}
     finally{selectingBackdrop=false;composer();}
   };
-  void api.sceneBackdrop().then(rows=>{
-    window.renderSceneBackdrops(rows);
-  }).catch(()=>{});
   $('#form').onsubmit=async e=>{
     e.preventDefault();const draft=DesketChatInput.capture($('#form'));if((!draft.dialogue.trim()&&!draft.action.trim())||latest.busy||pending)return;
     try{DesketChatInput.normalize(draft.payload);}catch(e){error=e.message;errorKey='';composer();return;}

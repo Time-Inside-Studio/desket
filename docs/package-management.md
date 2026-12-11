@@ -33,6 +33,12 @@
 
 角色内容保留 `character-pack.json` 和原有角色合同，清单使用 `contentManifest: "payload/character-pack.json"`。外观和动画扩展使用已有角色扩展格式；媒体包只放支持的图片和音频，并指定角色或作品分组。主题包使用主题清单。角色字段见[角色包格式](character-pack-format.md)。剧情制作、导出和恢复由独立应用 Desket Story 负责。
 
+### 集合场景资源
+
+集合包可选声明 `entrypoints.scenes`，向角色情景互动提供背景，向多人舞台提供背景、前景、道具、对白框、姓名牌、环境音、音乐和站位。字段见[角色集合包格式](package-collection-format.md)。
+
+启用含场景的集合包后，所属集合的角色可以进入对应场景。多人舞台使用同一集合的角色。
+
 源码工作区的 CLI 与桌面向导共用作者和接收校验后端。CLI 需要工作区的 Node 与依赖；安装版直接使用桌面向导。
 
 ```powershell

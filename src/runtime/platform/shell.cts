@@ -38,9 +38,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   });
   const activity=require('./platform/activity-gate.cjs').createActivityGate();
   const formCommands=new Set(['confirm','unsaved','defaults','connection-save','api-save','extensions-save','role-save','worldbook-save','collection-book-save']);
-  const reads=new Set(['ui','plugins','view','portrait','theme','collection-theme','scenario-backdrop','scenario-voice','inspect-settings-probe','quit','status']);
+  const reads=new Set(['ui','plugins','view','portrait','theme','collection-theme','scenario-backdrop','inspect-settings-probe','quit','status']);
   const graphReads=new Set(['initialize','group','view','canon-page','evidence']);
-  const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-voice','scenario-stage-focus','scenario-catalog','scenario-turn','scenario-nudge','scenario-pause','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
+  const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-stage-focus','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
   const bind=(channel,handler)=>ipcMain.handle(channel,async(event,command,input={})=>{
     if(!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};
     if(channel==='platform:chat'&&command==='visibility'&&input?.visible===false){multiChat?.stopText();return {ok:true};}

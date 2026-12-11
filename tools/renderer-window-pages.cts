@@ -149,7 +149,7 @@ module.exports = {
     },
     "scenario-stage/index.html": {
       title: "多人情景聊天 · 雨天休息室",
-      policy: "default-src 'self'; img-src 'self' file:; media-src 'self' file: blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      policy: "default-src 'self'; img-src 'self' desket-asset:; media-src 'self' blob: desket-asset:; style-src 'self' 'unsafe-inline'; script-src 'self'",
       viewport: "width=device-width, initial-scale=1",
       bodyClass: "window-surface",
       styles: [nestedSharedUI, "stage.css"],

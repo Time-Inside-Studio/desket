@@ -20,6 +20,23 @@ test('confirmed memory is exact, pinned, source marked and retry idempotent',()=
 test('source marker protects a successful memory when the receipt is lost and edited content is retried',()=>{const data=Companion.defaults();writer({source:'multi-chat:one',text:'原确认内容',names:['甲','乙']})(data);assert.throws(()=>writer({source:'multi-chat:one',text:'另一段内容',names:['甲','乙']})(data),/已写入其他内容/);assert.equal(data.memories.length,1);assert.ok(data.memories[0].text.endsWith('原确认内容'));});
 test('forgotten candidates are not resurrected by confirmation',()=>{const data=Companion.defaults(),put=writer({source:'multi-chat:one',text:'今天一起休息。',names:['甲','乙']});const m=put(data);Companion.forget(data,m.id);assert.throws(()=>put(data),/遗忘/);});
 function serviceFixture(root){const store=new Store(root);let now=1000000,idle=100;const rows=[{characterId:'single',displayId:'A',eligible:true},{characterId:'a',displayId:'B',eligible:true},{characterId:'b',displayId:'B',eligible:true},{characterId:'c',displayId:'B',eligible:true}];const service=new Service({store,now:()=>now,idle:()=>idle,world:{suspended:false},directory:{rows:()=>rows},plugins:{get:()=>({})},settings:{resolveApi:()=>({enabled:true,baseUrl:'http://127.0.0.1:12345/v1',model:'local'})}});return {service,store,rows,setNow:n=>now=n,setIdle:n=>idle=n};}
+test('collection scenes enforce authored seats and persist five participants',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-collection-chat-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {service,store}=serviceFixture(root);
+ const participants=['a','b','c','d','e'].map(participant);
+ service.directory.bind=(_surface,ids)=>participants.filter(role=>ids.includes(role.characterId));
+ const backdrop={id:'test.collection:break',collectionId:'test.collection',name:'休息室',
+  layout:{seats:participants.map(role=>({characterId:role.characterId})),beatsPerRound:2}};
+ const backdropCatalog={get:()=>backdrop};
+ await assert.rejects(service.start({backdropId:'break',ids:['a','b']}),/集合包/);
+ await assert.rejects(service.start({backdropId:backdrop.id,backdropCatalog,ids:['a','missing']}),/站位/);
+ const {sessionId}=await service.start({backdropId:backdrop.id,backdropCatalog,ids:participants.map(role=>role.characterId)});
+ const recorded=store.session(sessionId);
+ assert.equal(recorded.collectionScene,backdrop.id);
+ assert.equal(recorded.participants.length,5);
+ assert.equal(new Store(root).session(sessionId).participants.length,5);
+});
 test('autonomy waits a full interval then idle, missing pairs remain enabled',()=>temporary(root=>{const f=serviceFixture(root);f.service.settingsChange({autonomous:true,intervalMinutes:1});assert.equal(f.service.status().code,'interval');f.setNow(1060001);f.setIdle(0);assert.equal(f.service.status().code,'idle');f.setIdle(100);assert.equal(f.service.status().code,'ready');for(const r of f.rows)r.eligible=false;assert.equal(f.service.status().code,'roles');assert.equal(f.store.data.settings.autonomous,true);}));
 test('pair selection skips lone monitor, respects exclusions and favours least used',()=>temporary(root=>{const f=serviceFixture(root);assert.equal(f.service.pair().length,0);f.setNow(1060000);assert.deepEqual(f.service.pair().map(r=>r.characterId),['a','b']);f.service.lastUsed.set('a',100);assert.deepEqual(f.service.pair().map(r=>r.characterId),['b','c']);f.store.change(v=>v.settings.excluded=['b','c']);assert.equal(f.service.pair().length,0);}));
 test('rolling hour cap, changed interval and restart never catch up missed calls',()=>temporary(root=>{const f=serviceFixture(root);f.service.settingsChange({autonomous:true,intervalMinutes:20});f.setNow(10000000);f.store.change(v=>{v.settings.attempts=[8000000,8500000,8700000];v.settings.lastAttempt=8700000;});assert.equal(f.service.status().code,'interval');f.service.settingsChange({intervalMinutes:1});assert.equal(f.service.status().code,'interval');f.service.started=10000000;f.setNow(10030000);assert.equal(f.service.status().code,'interval');}));

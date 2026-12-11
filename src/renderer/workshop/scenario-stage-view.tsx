@@ -2,7 +2,6 @@ import { useSceneText } from '../shared/scene-text';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { createWindowView } from '../shared/window-view';
 import { Button } from '../shared/ui/button';
-import { Input } from '../shared/ui/input';
 import { NativeSelect as Select } from '../shared/ui/native-select';
 import { localizedCatalogLabel } from '../shared/catalog-display.mts';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +17,6 @@ type Role = {
 type Stance = { id: string; label: string; disabled: boolean; change: () => void };
 type HistoryLine = { id?: string; name: string; text: string; kind?: string; speaker?: string };
 type Scenery = { tea?: string; food?: string };
-const defaultRoles = new Set(['bunji', 'tojiro', 'kumade'].map((id) => `example-work.${id}`));
 const teaLocations = [
   [532, 690],
   [820, 674],
@@ -26,7 +24,6 @@ const teaLocations = [
   [1262, 633],
   [1537, 625],
 ];
-const roster = createWindowView<Role[]>([]);
 const stage = createWindowView<{ roles: Role[]; scenery: Scenery; fill: boolean }>({
   roles: [],
   scenery: {},
@@ -36,27 +33,10 @@ const stances = createWindowView<Stance[]>([]);
 const history = createWindowView<HistoryLine[]>([]);
 
 export const scenarioStageView = {
-  roster: roster.publishSync,
   stage: stage.publishSync,
   stances: stances.publish,
   history: history.publish,
 };
-
-export function ScenarioRoster() {
-  const roles = roster.useSnapshot();
-  const { i18n } = useTranslation();
-  return (
-    <div id="roster" className="grid grid-cols-[repeat(3,1fr)] gap-2">
-      {roles.map((role) => (
-        <label key={role.characterId}>
-          <Input type="checkbox" value={role.characterId} defaultChecked={defaultRoles.has(role.characterId)} />
-          {localizedCatalogLabel(role, i18n.language)}
-          <small>{role.version}</small>
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export function ScenarioCameraFill() {
   return (

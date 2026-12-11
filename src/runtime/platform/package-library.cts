@@ -70,6 +70,21 @@ class ManagedCharacterLibrary extends CharacterLibrary{
   const {theme}=require('./ui-theme.cjs').loadCollection(this.themeSource(record),record.manifest.contentManifest.slice(8),groupId);
   return {...theme,contentHash:record.contentHash};
  }
+ collectionScenes(groupId){
+  if(!groupId)return [];
+  this.refresh();
+  for(const collection of this.manager.state.records){
+   if(collection.manifest.packageType!=='collection'||this.manager.state.active[C.key(collection.manifest)]!==collection.contentHash)continue;
+   try{
+    this.check(collection);
+    const root=this.manager.objectRoot(collection.contentHash);
+    const {manifest,scenes}=Collection.load(root,collection.manifest.contentManifest,collection.index);
+    if(manifest.collectionId===groupId&&scenes)
+     return scenes.map(scene=>({...scene,collectionId:groupId}));
+   }catch(error){this.error='集合场景资源无法加载：'+error.message;}
+  }
+  return [];
+ }
  resolve(...args){this.refresh();for(const r of this.manager.state.records)if(['appearance','animation'].includes(r.manifest.contentKind)&&this.manager.state.active[C.key(r.manifest)]===r.contentHash)this.check(r);
   const pack=super.resolve(...args),theme=this.theme(pack.manifest.characterId,pack.manifest.packageVersion);if(!theme)return pack;this.check(theme);
   const wrapped=Object.create(pack);wrapped.manifest=structuredClone(pack.manifest);wrapped.manifest.presentation={...wrapped.manifest.presentation,ui:theme.manifest.contentManifest.slice(8)};

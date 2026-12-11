@@ -8,7 +8,6 @@ import {
   ScenarioCameraFill,
   ScenarioHistory,
   ScenarioProps,
-  ScenarioRoster,
   ScenarioStances,
   ScenarioTarget,
   scenarioStageView,
@@ -17,33 +16,10 @@ import {
 function ScenarioStage() {
   const __sceneText = useSceneText();
   return (
-    <>
-      <main
-        id={'launcher'}
-        className="mx-auto my-[44px] w-[min(720px,calc(100%_-_56px))] rounded-[20px] border border-border bg-card px-[32px] py-[28px]"
-        hidden
-      >
-        <h1>{__sceneText(($) => $['scene-group-scene-chat'])}</h1>
-        <p className={'muted'}>{__sceneText(($) => $['scene-rainy-lounge-offline-preview'])}</p>
-        <form id={'entry-form'} className="mt-[20px] mb-[10px] grid justify-items-start gap-[18px]">
-          <fieldset>
-            <legend>{__sceneText(($) => $['scene-choose-2-3-characters'])}</legend>
-            <ScenarioRoster />
-          </fieldset>
-          <label className={'field grid w-full gap-[5px]'}>
-            {__sceneText(($) => $['scene-scene-description'])}
-            <Input id={'topic'} required maxLength={500} />
-          </label>
-          <Button className={'primary'} id={'enter'}>
-            {__sceneText(($) => $['scene-enter-scene'])}
-          </Button>
-        </form>
-        <p id={'entry-error'} className={'error'} role={'status'} />
-      </main>
       <main id={'stage'} className="mx-auto max-w-[1500px] px-[20px] pt-[14px] pb-[20px]" hidden>
         <header>
           <div>
-            <h1>{__sceneText(($) => $['scene-rainy-lounge'])}</h1>
+            <h1 id="stage-title" />
             <p id={'stage-topic'} className={'muted max-w-[65ch] whitespace-pre-wrap [overflow-wrap:anywhere]'} />
           </div>
           <div className={'toolbar'}>
@@ -171,7 +147,6 @@ function ScenarioStage() {
           <ScenarioHistory />
         </details>
       </main>
-    </>
   );
 }
 

@@ -47,12 +47,46 @@
     "worldbook": "payload/worldbook.json",
     "timeline": "payload/timeline.json",
     "theme": "payload/theme.json",
-    "ui": "payload/ui.json"
+    "ui": "payload/ui.json",
+    "scenes": "payload/scenes.json"
   }
 }
 ```
 
-集合文档使用相同的 `collectionId`。`theme` 和 `ui` 可以声明 `scope.collectionId`，平台据此将贡献限制在当前集合。
+集合文档使用相同的 `collectionId`。`theme` 和 `ui` 可以额外声明 `scope.collectionId`。
+
+`scenes` 是可选入口，采用 `desket-collection-scenes` 格式。它提供作品共享的场景目录、背景、前景、道具、对白框、姓名牌和音频。角色包提供人物立绘、表情、动作帧、语音和角色卡。
+
+```json
+{
+  "format": "desket-collection-scenes",
+  "version": 1,
+  "collectionId": "example.collection",
+  "scenes": [
+    {
+      "id": "break",
+      "group": "工地与公司",
+      "name": "工地休息室 · 雨天",
+      "opening": "雨天的休息室，桌上有刚泡好的茶",
+      "scenery": {
+        "background": "payload/scenes/break/background.jpg",
+        "tables": "payload/scenes/break/tables.png",
+        "tea": "payload/scenes/break/tea.png",
+        "food": "payload/scenes/break/food.png",
+        "ambient": "payload/scenes/break/rain.ogg",
+        "dialogue": {
+          "frame": "payload/scenes/ui/dialogue-frame.png",
+          "nameplate": "payload/scenes/ui/dialogue-nameplate.png"
+        }
+      }
+    }
+  ]
+}
+```
+
+每个场景声明一张背景图，可选声明 `tables`（前景）、`tea`、`food`、`dialogue`、`music` 和 `ambient`。对白框与姓名牌成对提供。图片支持 PNG、JPEG、WebP、GIF，音频支持 OGG、WAV、MP3。路径从包根起算，素材随集合包归档。
+
+可选的 `layout.seats` 为 2–5 名角色指定站位。每项填写 `characterId`、`center`（水平中心）、`floor`（脚底纵坐标）、`height`（显示高度）和 `stance`（`standing` 或 `sitting`）。坐标按 1920 × 1080 画布填写。省略站位时，舞台为 2–3 名角色自动排位。`layout.beatsPerRound` 可设置每轮 1–3 段发言。
 
 ## 与角色包的关系
 

@@ -86,6 +86,15 @@ test('installs a v4 collection package through the package manager', async (t) =
   const fixtureRoot = path.join(root, 'fixture');
   fs.mkdirSync(fixtureRoot, { recursive: true });
   writeCollection(fixtureRoot);
+  const scenes = {
+    format: 'desket-collection-scenes', version: 1, collectionId: 'example.collection',
+    scenes: [{id: 'break', group: '共享场景', name: '休息室', opening: '在休息室坐下。', scenery: {background: 'payload/room.jpg'}}],
+  };
+  fs.writeFileSync(path.join(fixtureRoot, 'payload', 'scenes.json'), JSON.stringify(scenes), 'utf8');
+  fs.writeFileSync(path.join(fixtureRoot, 'payload', 'room.jpg'), Buffer.from('room-art'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'payload', 'collection.json'), 'utf8'));
+  manifest.entrypoints.scenes = 'payload/scenes.json';
+  fs.writeFileSync(path.join(fixtureRoot, 'payload', 'collection.json'), JSON.stringify(manifest), 'utf8');
   fs.mkdirSync(source, { recursive: true });
   for (const file of fs.readdirSync(path.join(fixtureRoot, 'payload'))) {
     fs.copyFileSync(path.join(fixtureRoot, 'payload', file), path.join(source, file));
@@ -129,5 +138,8 @@ test('installs a v4 collection package through the package manager', async (t) =
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 1);
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 0);
   await service.activate(record.contentHash, service.registry.state.generation);
+  const [scene] = service.library.collectionScenes('example.collection');
+  assert.equal(scene.id, 'break');
+  assert.match(scene.scenery.background, /^file:/);
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 1);
 });

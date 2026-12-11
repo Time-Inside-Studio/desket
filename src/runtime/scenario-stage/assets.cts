@@ -3,47 +3,60 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {scenarioLayout} = require('./layout.cjs');
+const {pathToFileURL, fileURLToPath} = require('node:url');
+const {randomUUID} = require('node:crypto');
+const PackageFiles = require('../platform/package-files.cjs');
 const {profiles} = require('../expression.js');
 
-const seats = {
-  bunji: {center:778, floor:944, scale:.84 * 1236 * .5 / 596, stance:'sitting', eyes:[227,283], near:true, facePlayer:true},
-  tojiro: {center:960, floor:714, scale:.60 * 1128 * .5 / 524, stance:'sitting', eyes:[266,279]},
-  kumade: {center:600, floor:784, scale:.68 * 1256 * .5 / 560, stance:'sitting', eyes:[260,239]},
-  kitanomon: {center:1268, floor:729, height:515, stance:'standing', eyes:[356,88], poseHeights:{sitting:405}},
-  sasakichi: {center:1580, floor:721, height:373, stance:'sitting', eyes:[490,148], poseHeights:{standing:495, sitting:390}},
-};
-const tables = [seats.kumade, seats.tojiro, seats.kitanomon, seats.sasakichi];
-
-function placements(cast) {
-  const prefix = 'example-work.';
-  const assigned = cast.map(({characterId}) => {
-    const key = characterId.slice(prefix.length);
-    return characterId.startsWith(prefix) && Object.hasOwn(seats, key) ? seats[key] : null;
+function createStageMedia(protocol) {
+  const files = new Map();
+  const mime = {'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif',
+    '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'};
+  protocol.handle('desket-asset', request => {
+    const url = new URL(request.url);
+    const file = url.hostname === 'stage' && files.get(url.pathname);
+    if (file && request.method === 'GET') {
+      try {
+        const bytes = PackageFiles.read(file, 64 * 1024 * 1024);
+        return new Response(bytes, {headers:{'Content-Type':mime[path.extname(file).toLowerCase()]}});
+      } catch {}
+    }
+    return new Response('', {status:404});
   });
-  if (cast.length > 3 && (cast.length > scenarioLayout('break').seats.length || assigned.some(seat => !seat) || new Set(assigned).size !== cast.length)) {
-    throw Error('四或五位同场时，请选择雨天休息室有固定站位的角色');
-  }
-  const free = tables.filter(seat => !assigned.includes(seat));
-  return cast.map((role, index) => {
-    const seat = assigned[index];
-    if (seat) return {...role, seat};
-    const {center, floor} = free.shift();
-    return {...role, seat:{center, floor, height:470, stance:'sitting'}};
-  });
+  return {
+    attach(window) {
+      const registered = new Map();
+      window.once('closed', () => {
+        for (const key of registered.values()) files.delete(key);
+      });
+      // Only assets selected by the host are registered. Renderer URLs
+      // carry opaque IDs, so they never resolve arbitrary local paths.
+      function expose(value) {
+        if (typeof value === 'string' && value.startsWith('file:')) {
+          const file = fileURLToPath(value);
+          if (!mime[path.extname(file).toLowerCase()]) return null;
+          if (!registered.has(file)) {
+            const key = '/' + randomUUID();
+            registered.set(file,key);
+            files.set(key,file);
+          }
+          return 'desket-asset://stage' + registered.get(file);
+        }
+        if (Array.isArray(value)) return value.map(expose);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,expose(item)]));
+        return value;
+      }
+      return expose;
+    },
+  };
 }
 
-function roomArt(root) {
-  if (!root) return {background:pathToFileURL(path.join(__dirname, '../../../src/scenario-art/break.jpg')).href};
-  const room = '03_场景背景/genba/Background_genba_tsumeshonai_ame';
-  const get = relative => {
-    const file = path.resolve(root, relative);
-    if (!fs.existsSync(file)) throw Error(`找不到雨天休息室素材「${path.basename(relative)}」，请检查此前使用的场景素材目录。`);
-    return pathToFileURL(file).href;
-  };
-  return {background:get(`${room}.png`), tables:get(`${room}_temae.png`),
-    tea:get('04_道具/Item_yunomi_ocha.png'), food:get('04_道具/Item_bentou_yakiniku.png')};
+function placementsWithLayout(cast, layout) {
+  if (!layout?.seats) return cast.map((role,index)=>({...role,seat:{
+    center:1920*(index+1)/(cast.length+1),floor:900,height:480,stance:'standing',
+  }}));
+  const byCharacter = new Map(layout.seats.map(seat => [seat.characterId, seat]));
+  return cast.map(role => ({...role, seat: byCharacter.get(role.characterId)}));
 }
 
 function stageDisplayActors(actors,participants,library) {
@@ -78,4 +91,4 @@ function stageAssets(pack) {
     voice:pack.manifest.presentation.voice ? file(pack.manifest.presentation.voice) : null};
 }
 
-module.exports = {roomArt, placements, stageAssets, stageDisplayActors};
+module.exports = {placementsWithLayout, stageAssets, stageDisplayActors, createStageMedia};

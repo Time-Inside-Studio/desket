@@ -11,36 +11,6 @@ const glyphs = text => Array.from(segmenter.segment(text), glyph => glyph.segmen
 const sceneWidth = 1920;
 const sceneHeight = 1080;
 
-async function launcher() {
-  document.title = tr((($) => $['scene-group-scene-chat-rainy-lounge']));
-  window.desketI18n?.on('languageChanged', () => { document.title = tr((($) => $['scene-group-scene-chat-rainy-lounge'])); });
-  el('launcher').hidden = false;
-  const {roles, topic, skipped} = await command('boot');
-  el('entry-error').textContent = skipped.length ? tr((($) => $['scene-character-packs-not-loaded']), {names:skipped.join('、')}) : '';
-  el('topic').value = topic;
-  window.scenarioStageView.roster(roles);
-  const choices = [...el('roster').querySelectorAll('input[type=checkbox]')];
-  let opening = false;
-  const selected = () => choices.filter(choice => choice.checked).map(choice => choice.value);
-  function refresh() {
-    const count = selected().length;
-    for (const choice of choices) choice.disabled = opening || !choice.checked && count >= 3;
-    el('enter').disabled = opening || count < 2 || !el('topic').value.trim();
-  }
-  el('entry-form').addEventListener('input', refresh);
-  el('entry-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    if (el('enter').disabled) return;
-    opening = true;
-    refresh();
-    el('entry-error').textContent = '';
-    try { await command('start', {ids:selected(), topic:el('topic').value}); }
-    catch (error) { el('entry-error').textContent = message(error); }
-    finally { opening = false; refresh(); }
-  });
-  refresh();
-}
-
 function layer(img, source) {
   img.hidden = !source;
   if (source && img.getAttribute('src') !== source) img.src = source;
@@ -114,7 +84,8 @@ function upperBodyCamera(actor, width, height) {
 
 async function stage() {
   el('stage').hidden = false;
-  const {state:initial, actors:roles, scenery, adjustableVoice, completeVoice, environmentOptions, manualActors, alternateSharedSlots, travelOptions, onlineScenario} = await command('boot');
+  const {state:initial, actors:roles, scenery, title, adjustableVoice, completeVoice, environmentOptions, manualActors, alternateSharedSlots, travelOptions, onlineScenario} = await command('boot');
+  el('stage-title').textContent = title;
   window.createStageEnvironment?.({options:environmentOptions,scenery,command});
   const travel = window.createStageTravel?.({options:travelOptions, roles, command,
     prefersRain:() => scenery.environment?.weather === 'rain'});
@@ -133,6 +104,20 @@ async function stage() {
   const actors = new Map(roles.map(role => [role.characterId, buildActor(role)]));
   const foregroundActor = [...actors.values()].find(actor => actor.role.seat.near);
   let state = initial, display = null, frame = 0, muted = false, wide = false, audio, activeSound, acting = false;
+  const backgroundAudio = [scenery.music, scenery.ambient].filter(Boolean).map(source => {
+    const track = new Audio(source);
+    track.loop = true;
+    track.volume = .2;
+    return track;
+  });
+  function syncBackgroundAudio() {
+    for (const track of backgroundAudio) {
+      if (muted || document.hidden) track.pause();
+      else if (track.paused) void track.play().catch(() => {
+        if (!muted && !document.hidden) el('audio-error').textContent = tr((($) => $['scene-voice-effect-playback-failed']));
+      });
+    }
+  }
   const appearance = window.createStageActorStates?.({actors, setPose:(actor, stance) => {
     setPose(actor, stance);
     if (actor.pose.closeup && display?.line.speaker === actor.role.characterId) focus();
@@ -480,6 +465,7 @@ async function stage() {
     muted = !muted;
     el('sound').ariaPressed = String(!muted);
     if (muted) { clearInterval(previewTimer); silence(); }
+    syncBackgroundAudio();
     controls();
   };
   if (adjustableVoice) {
@@ -511,7 +497,9 @@ async function stage() {
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { clearInterval(previewTimer); silence(); }
+    syncBackgroundAudio();
   });
+  window.addEventListener('pagehide', () => backgroundAudio.forEach(track => track.pause()));
   new ResizeObserver(focus).observe(el('view'));
   window.scene.onState(render);
   if (foregroundActor) faceActor(foregroundActor, false);
@@ -520,14 +508,12 @@ async function stage() {
   const visibleArt = [el('room'), el('tables'), ...tea, food, ...[...actors.values()].map(actor => actor.body)].filter(asset => asset.hasAttribute('src'));
   await Promise.all([...visibleArt.map(asset => asset.decode()), loadDialogueArt(scenery.dialogue)]);
   await command('ready');
+  syncBackgroundAudio();
 }
 
-const isStage = new URLSearchParams(location.search).get('mode') === 'stage';
-void (isStage ? stage() : launcher()).catch(error => {
-  el(isStage ? 'status' : 'entry-error').textContent = message(error);
-  if (isStage) {
-    el('exit').onclick = () => void command('exit');
-    for (const id of ['next', 'nudge', 'pause', 'send']) el(id).disabled = true;
-    void command('failed').catch(() => {});
-  }
+void stage().catch(error => {
+  el('status').textContent = message(error);
+  el('exit').onclick = () => void command('exit');
+  for (const id of ['next', 'nudge', 'pause', 'send']) el(id).disabled = true;
+  void command('failed').catch(() => {});
 });

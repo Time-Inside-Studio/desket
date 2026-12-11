@@ -61,10 +61,9 @@ test('missing shared worldbook preserves saved data and falls back to personal e
   assert.match(book.select(null, personal, '').text, /自己的背景/);
 });
 
-test('missing scene resources leave catalog operations unavailable', async () => {
-  const { createCatalogHost } = require('../dist/runtime/scenario-stage/catalog-host.cjs');
-  const host = createCatalogHost({ library: {}, directory: {} });
-  assert.equal(host.available, false);
-  assert.throws(() => host.load(), /找不到本机场景素材/);
-  assert.throws(() => host.select({}, {}), /找不到本机场景素材/);
+test('an empty collection catalog offers no scene and rejects the former built-in IDs', () => {
+  const { createCatalog } = require('../dist/runtime/scenario-backdrops.cjs');
+  const catalog = createCatalog();
+  assert.deepEqual(catalog.list(), []);
+  for (const id of ['break', 'office', 'example-work:break']) assert.throws(() => catalog.get(id), /集合包/);
 });

@@ -2,11 +2,10 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const safe=require('../collection-worldbook.cjs').safe;
-const {scenarioCapacity}=require('../scenario-stage/layout.cjs');
 const FORMAT='pet-multi-chat-live',BACKUP='pet-multi-chat-live-backup',LIMIT=8*1024*1024;
 const clone=structuredClone,hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const fresh=()=>({format:FORMAT,version:1,revision:0,settings:{autonomous:false,excluded:[],intervalMinutes:20,sidebarFontSize:14,sidebarCollapsed:false,selected:{window:[],desktop:[]},attempts:[],lastAttempt:0},sessions:[],receipts:{}});
-const recordCapacity=row=>row.scenarioTravel===true?8:row.surface==='window'&&!row.autonomous?Math.max(4,scenarioCapacity('break',row.participants.map(role=>role?.characterId))):4;
+const recordCapacity=row=>row.scenarioTravel===true?8:row.surface==='window'&&!row.autonomous?5:4;
 function validate(v){
  if(!v||Object.keys(v).some(k=>!['format','version','revision','settings','sessions','receipts'].includes(k)))throw Error('共同资料包含不允许的字段');
  const s=v?.settings;

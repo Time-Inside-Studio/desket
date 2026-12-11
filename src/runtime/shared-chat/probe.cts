@@ -8,7 +8,7 @@ async function run(deps){
   assert.ok(process.argv.includes('--smoke-test')&&process.argv.includes('--multi-chat-probe'));
   assert.equal(path.resolve(root),path.join(path.resolve(QA),'smoke-data'));
   await app.whenReady();await deps.plugins.ready;
-  const fixtures=process.argv.includes('--scenario-catalog-probe')&&process.env.BUNJI_SCENARIO_PROBE_FIXTURES || path.join(QA,'fixtures');
+  const fixtures=path.join(QA,'fixtures');
   if(!process.argv.includes('--verify-live-resume'))for(const entry of fs.readdirSync(fixtures,{withFileTypes:true})){
    if(!entry.isDirectory()||entry.name==='fourth')continue;
    const inspected=await library.preview(path.join(fixtures,entry.name));await library.install(inspected.token);

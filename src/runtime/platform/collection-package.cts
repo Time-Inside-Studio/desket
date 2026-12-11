@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const C = require('./package-contract.cjs');
+const Scenes = require('./collection-scenes.cjs');
 
 const FORMAT = 'desket-collection-package';
 const VERSION = 1;
@@ -69,7 +70,7 @@ function validate(value) {
   const entries = object(value.entrypoints, 'collection-entrypoints');
   const entryKeys = Object.keys(entries);
   if (entryKeys.length === 0 || entryKeys.length > MAX_ENTRYPOINTS) fail('collection-entrypoints');
-  if (!entryKeys.every((key) => ['relations', 'worldbook', 'timeline', 'theme', 'ui', 'archive'].includes(key))) fail('collection-entrypoint-name');
+  if (!entryKeys.every((key) => ['relations', 'worldbook', 'timeline', 'theme', 'ui', 'scenes', 'archive'].includes(key))) fail('collection-entrypoint-name');
   const normalizedEntrypoints = {};
   for (const key of entryKeys) normalizedEntrypoints[key] = entrypoint(entries[key], 'collection-entrypoint-path');
   return {
@@ -99,12 +100,16 @@ function validateScopedDocument(value, collectionId, label) {
   return structuredClone(value);
 }
 
-function load(root, manifestPath = 'payload/collection.json') {
+function load(root, manifestPath = 'payload/collection.json', index) {
   const manifest = validate(readJSON(root, manifestPath));
   const documents = {};
+  let scenes;
   for (const [kind, relative] of Object.entries(manifest.entrypoints)) {
     const value = readJSON(root, relative);
-    if (['relations', 'worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
+    if (kind === 'scenes') {
+      documents.scenes = Scenes.validate(value, manifest.collectionId);
+      scenes = Scenes.resolve(root, documents.scenes, index);
+    } else if (['relations', 'worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
       documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind);
     } else {
       documents[kind] = structuredClone(value);
@@ -116,7 +121,7 @@ function load(root, manifestPath = 'payload/collection.json') {
   if (documents.ui?.scope?.collectionId !== undefined && documents.ui.scope.collectionId !== manifest.collectionId) {
     fail('collection-ui-scope');
   }
-  return { manifest, documents };
+  return { manifest, documents, ...(scenes ? {scenes} : {}) };
 }
 
 module.exports = { FORMAT, VERSION, validate, load };

@@ -10,15 +10,13 @@ import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Collapsible } from '../../shared/ui/collapsible';
 import { notify } from './notifications';
 import { Input } from '../../shared/ui/input';
-import { ScenarioLine } from './scenario-line';
-import { scenarioLayout, scenarioCapacity } from '../../../runtime/scenario-stage/layout.cts';
 import { localizedCatalogLabel, localizedSpeakerName } from '../../shared/catalog-display.mts';
 import { localizedGroupChatReason } from '../../shared/group-chat-display.mts';
 
 registerGroupChatResources();
 
 type Surface = 'window' | 'desktop' | 'scenario';
-type Backdrop = { id: string; group: string; name: string; opening: string };
+type Backdrop = { id: string; group: string; name: string; opening: string; collectionId?: string; seats?: string[] };
 
 async function chat(name: string, input: object = {}) {
   const result = await window.platform.chat(name, input);
@@ -60,7 +58,7 @@ function Lines({ lines, live, participants, log = false }: any) {
         {live && (
           <li key={live.id} data-live-id={live.id} className="select-text">
             <strong>{speaker(live)}</strong>{' '}
-            {live.speech ? <ScenarioLine id={live.id} text={live.speech} fullText={live.text} /> : live.text}
+            {live.text}
           </li>
         )}
       </ol>
@@ -145,13 +143,10 @@ export function InlineChat({
     [pending, setPending] = useState(''),
     [topic, setTopic] = useState('今天一起休息一下'),
     [insert, setInsert] = useState('');
-  const [backdropId, setBackdropId] = useState('break'),
+  const [backdropId, setBackdropId] = useState(''),
     [sceneDraft, setSceneDraft] = useState<string | null>(null);
   const [stageSelections, setStageSelections] = useState<Record<string, string[]>>({});
   const [backdropImage, setBackdropImage] = useState<{ id: string; image: string | null } | null>(null);
-  const [movement, setMovement] = useState(''),
-    [addressed, setAddressed] = useState(''),
-    [follow, setFollow] = useState(false);
   const requestBusy = useRef(''),
     toggle = useRef<HTMLButtonElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -163,10 +158,9 @@ export function InlineChat({
   const stageWindow = !!current?.stageWindow;
   const displayMode: Surface = current?.backdrop ? 'scenario' : current?.surface || mode;
   const scenario = displayMode === 'scenario';
-  const chooseScene = scenario && !current && snapshot?.scenarioCatalog;
   const backdrops: Backdrop[] = snapshot?.backdrops || [];
-  const backdrop: Backdrop | undefined = current?.backdrop || backdrops.find((choice) => choice.id === backdropId);
-  const imageId = conversationVisible && scenario && !stageWindow && !chooseScene ? backdrop?.id : undefined;
+  const backdrop: Backdrop | undefined = current?.backdrop || backdrops.find((choice) => choice.id === backdropId) || backdrops[0];
+  const imageId = conversationVisible && scenario && !stageWindow ? backdrop?.id : undefined;
   const visibleImage = backdropImage?.id === imageId ? backdropImage : undefined;
 
   useEffect(() => {
@@ -289,16 +283,20 @@ export function InlineChat({
   const installed = snapshot?.windowRoles || [],
     desktop = snapshot?.desktopRoles || [];
   const sceneId = scenario ? backdrop?.id : undefined;
-  const layout = sceneId ? scenarioLayout(sceneId) : null;
+  const collectionScene = scenario && backdrop?.collectionId ? backdrop : undefined;
+  const sceneRoles = collectionScene
+    ? installed.filter((role: any) => role.collectionId === collectionScene.collectionId &&
+        (!collectionScene.seats || collectionScene.seats.includes(role.characterId)))
+    : installed;
   const savedIds: string[] = snapshot?.settings.selected || [];
   const textIds: string[] = (
     current?.surface === 'window'
       ? current.participants.map((role: any) => role.characterId)
-      : layout && sceneId
+      : collectionScene && sceneId
         ? (stageSelections[sceneId] ?? savedIds)
         : savedIds
-  ).filter((id: string) => installed.some((role: any) => role.characterId === id));
-  const capacity = scenario ? scenarioCapacity(sceneId, textIds) : 4;
+  ).filter((id: string) => sceneRoles.some((role: any) => role.characterId === id));
+  const capacity = scenario ? collectionScene?.seats?.length ?? 3 : 4;
   const roster = selected.map((id: string) => desktop.find((role: any) => role.instanceId === id));
   const compatible = roster.every((role: any) => role?.eligible && role.displayId === roster[0]?.displayId);
   const blockers = roster.flatMap((role: any, index: number) =>
@@ -429,18 +427,6 @@ export function InlineChat({
                     <p className="small muted text-[12px]">{t(($) => $['group-chat-same-screen'])}</p>
                   ) : null)}
               </>
-            ) : chooseScene ? (
-              <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                <Button
-                  id="chat-open-scene-catalog"
-                  type="button"
-                  disabled={mutating}
-                  onClick={() => void act('scenario-catalog')}
-                >
-                  {t(($) => $['group-chat-choose-scene'])}
-                </Button>
-                <p className="small muted text-[12px]">{t(($) => $['group-chat-scene-hint'])}</p>
-              </div>
             ) : (
               <fieldset
                 className="action-row inline-chat-roles p-0 min-w-0 items-center m-[20px_0_10px] flex flex-wrap gap-[10px] flex-wrap border-0"
@@ -451,10 +437,10 @@ export function InlineChat({
                     ? t(($) => $['group-chat-capacity'], { count: textIds.length, capacity })
                     : t(($) => $['group-chat-installed'])}
                 </legend>
-                {installed.map((role: any) => {
+                {sceneRoles.map((role: any) => {
                   const checked = textIds.includes(role.characterId),
                     added = [...textIds, role.characterId];
-                  const roomFull = !checked && added.length > (scenario ? scenarioCapacity(sceneId, added) : 4);
+                  const roomFull = !checked && added.length > capacity;
                   return (
                     <label key={role.characterId} title={reason(role.reason) || undefined}>
                       <Input
@@ -464,7 +450,7 @@ export function InlineChat({
                         disabled={(!checked && !role.eligible) || roomFull}
                         onChange={(event) => {
                           const next = event.target.checked ? added : textIds.filter((id) => id !== role.characterId);
-                          if (layout && sceneId) setStageSelections((previous) => ({ ...previous, [sceneId]: next }));
+                          if (collectionScene && sceneId) setStageSelections((previous) => ({ ...previous, [sceneId]: next }));
                           else void act('preferences', { windowSelection: next });
                         }}
                       />
@@ -478,14 +464,14 @@ export function InlineChat({
                     </label>
                   );
                 })}
-                {!installed.length && (
+                {!sceneRoles.length && (
                   <p className="small muted text-[12px]">
                     {snapshot ? t(($) => $['group-chat-no-roles']) : t(($) => $['group-chat-loading-roles'])}
                   </p>
                 )}
               </fieldset>
             )}
-            {scenario && !chooseScene && !current?.scenarioTravel && (
+            {scenario && (
               <div className="inline-chat-form m-[8px_0_0]">
                 <label htmlFor="chat-backdrop">{t(($) => $['group-chat-backdrop'])}</label>
                 <NativeSelect
@@ -518,6 +504,10 @@ export function InlineChat({
                   >
                     {t(($) => $['group-chat-focus-stage'])}
                   </Button>
+                ) : !backdrop ? (
+                  <p role="status" className="small muted text-[12px]">
+                    {t(($) => $['group-chat-no-collection-scenes'])}
+                  </p>
                 ) : visibleImage?.image ? (
                   <img
                     className="inline-chat-backdrop block w-full min-h-[64px] max-h-[220px] object-cover rounded-[8px] bg-muted mt-[8px] mx-0 mb-0"
@@ -535,17 +525,6 @@ export function InlineChat({
                 )}
               </div>
             )}
-            {current?.scenarioTravel && stageWindow && (
-              <Button
-                id="chat-focus-stage"
-                type="button"
-                disabled={locked}
-                onClick={() => void act('scenario-stage-focus')}
-              >
-                {t(($) => $['group-chat-focus-stage'])}
-              </Button>
-            )}
-            {!chooseScene && !current?.scenarioTravel && (
               <form
                 className="inline-chat-form m-[8px_0_0]"
                 onSubmit={async (event) => {
@@ -562,9 +541,6 @@ export function InlineChat({
                         };
                   if (await act('start', input)) {
                     setInsert('');
-                    setMovement('');
-                    setAddressed('');
-                    setFollow(false);
                   }
                 }}
               >
@@ -588,7 +564,6 @@ export function InlineChat({
                   </Button>
                 </div>
               </form>
-            )}
             <div className="inline-chat-heading justify-between my-[4px] flex items-center flex-wrap gap-[8px] min-w-0">
               <p className="small muted text-[12px]" role="status">
                 {statusText}
@@ -641,87 +616,7 @@ export function InlineChat({
             {current?.live?.expressionStatus && (
               <p className="small muted text-[12px]">{reason(current.live.expressionStatus)}</p>
             )}
-            {stageWindow || chooseScene ? null : scenario ? (
-              <form
-                className="inline-chat-form m-[8px_0_0]"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  if (!active || locked || !(insert.trim() || movement.trim())) return;
-                  if (await act('scenario-turn', { text: insert, action: movement, target: addressed, follow })) {
-                    setInsert('');
-                    setMovement('');
-                  }
-                }}
-              >
-                <label htmlFor="chat-addressed">{t(($) => $['group-chat-addressed'])}</label>
-                <NativeSelect
-                  id="chat-addressed"
-                  disabled={!active || locked}
-                  value={addressed}
-                  onChange={(event) => setAddressed(event.target.value)}
-                >
-                  <option value="">{t(($) => $['group-chat-everyone'])}</option>
-                  {current?.participants.map((role: any) => (
-                    <option key={role.characterId} value={role.characterId}>
-                      {characterName(role.characterId, role.name)}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <label htmlFor="chat-scenario-speech">{t(($) => $['core-chat-dialogue'])}</label>
-                <Input
-                  id="chat-scenario-speech"
-                  maxLength={500}
-                  value={insert}
-                  disabled={!active || locked}
-                  onChange={(event) => setInsert(event.target.value)}
-                />
-                <label htmlFor="chat-scenario-action">{t(($) => $['core-chat-action'])}</label>
-                <Input
-                  id="chat-scenario-action"
-                  maxLength={500}
-                  value={movement}
-                  disabled={!active || locked}
-                  onChange={(event) => setMovement(event.target.value)}
-                />
-                <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                  <label>
-                    <Input
-                      type="checkbox"
-                      checked={follow}
-                      disabled={!active || locked}
-                      onChange={(event) => {
-                        setFollow(event.target.checked);
-                        if (!event.target.checked) void act('scenario-pause', { followOnly: true });
-                      }}
-                    />
-                    {t(($) => $['group-chat-follow'])}
-                  </label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!active || locked || current.stage !== 'waiting'}
-                    onClick={() => void act('scenario-nudge')}
-                  >
-                    {t(($) => $['group-chat-nudge'])}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!active || locked || current.stage === 'waiting'}
-                    onClick={() => void act('scenario-pause')}
-                  >
-                    {t(($) => $['group-chat-pause'])}
-                  </Button>
-                  <Button
-                    id="chat-scenario-send"
-                    type="submit"
-                    disabled={!active || locked || !(insert.trim() || movement.trim())}
-                  >
-                    {t(($) => $['core-chat-send'])}
-                  </Button>
-                </div>
-              </form>
-            ) : (
+            {!scenario && (
               <form
                 className="inline-chat-form inline-chat-fields m-[8px_0_0] flex items-center flex-wrap gap-[8px] min-w-0"
                 onSubmit={async (event) => {

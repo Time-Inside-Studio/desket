@@ -3,8 +3,6 @@
 const crypto=require('node:crypto');
 const Context=require('./context.cjs'),Expression=require('./expression-plan.cjs');
 const {Desktop}=require('./desktop.cjs');
-const Backdrops=require('../scenario-backdrops.cjs');
-const {scenarioLayout,scenarioCapacity}=require('../scenario-stage/layout.cjs');
 const StageFaces=require('./stage-faces.cjs');
 function bounded(task,signal,ms,message){return new Promise((resolve,reject)=>{let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);fn(value);};const abort=()=>finish(reject,Error('共同聊天已取消')),timer=setTimeout(()=>finish(reject,Error(message)),ms);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)return abort();Promise.resolve().then(task).then(v=>finish(resolve,v),e=>finish(reject,e));});}
 class Service{
@@ -34,41 +32,32 @@ class Service{
   this.store.change(v=>{const s=v.settings;for(const k of ['autonomous','intervalMinutes','sidebarFontSize','sidebarCollapsed'])if(Object.hasOwn(input,k))s[k]=input[k];if(input.excluded!==undefined)s.excluded=input.excluded;if(input.selected!==undefined){if(this.active)throw Error('请先停止聊天再修改参与者');s.selected=input.selected;}if(input.autonomous===true&&!this.store.data.settings.autonomous||input.intervalMinutes!==undefined&&input.intervalMinutes!==this.store.data.settings.intervalMinutes)s.lastAttempt=this.now();});
   if(this.active?.row.autonomous&&(!this.store.data.settings.autonomous||this.active.row.participants.some(p=>this.store.data.settings.excluded.includes(p.characterId))))this.stop('自动闲聊已关闭或参与角色被排除');this.notify();return {ok:true};
  }
- async start({surface='window',ids,byInstance=false,topic='今天一起休息一下',autonomous=false,backdropId,scene}){
+ async start({surface='window',ids,byInstance=false,topic='今天一起休息一下',autonomous=false,backdropId,backdropCatalog}){
   this.store.check();if(this.closed||this.suspended||this.world.suspended)throw Error('共同聊天暂不可用');if(this.active||this.summaryTask||this.confirming)throw Error('已有共同聊天或记忆操作，请稍候');if(this.unsaved.size)throw Error('请先重试保存内存记录');if(this.store.data.sessions.length>=100)throw Error('已保存100场，请先备份并清理');
-  if(typeof topic!=='string'||!topic.trim()||topic.length>(scene?1000:500))throw Error(`话题须为1–${scene?1000:500}字`);
+  if(typeof topic!=='string'||!topic.trim()||topic.length>500)throw Error('话题须为1–500字');
+  let backdrop=null;
   let limit=4;
   if(backdropId!==undefined){
    if(surface!=='window'||autonomous||!Array.isArray(ids)||ids.length<2)throw Error('多人情景聊天须手动选择至少两位角色');
-   limit=scenarioCapacity(backdropId,ids);
-   if(ids.length>limit)throw Error(scenarioLayout(backdropId)&&limit===3?'四或五位同场时，请选择雨天休息室有固定站位的角色':`多人情景聊天须选择2–${limit}位角色`);
+   backdrop=backdropCatalog?.get(backdropId);
+   if(!backdrop?.collectionId)throw Error('请选择已启用集合包中的场景');
+   const seats=backdrop.layout?.seats;
+   if(seats&&!ids.every(id=>seats.some(seat=>seat.characterId===id)))throw Error('请选择此场景设有站位的角色');
+   limit=seats?.length??3;
+   if(ids.length>limit)throw Error(`多人情景聊天须选择2–${limit}位角色`);
   }
-  const backdrop=scene|| (backdropId===undefined?null:Backdrops.get(backdropId,ids));
-  const provider=this.provider('chat');Context.route(this.settings,'chat');const participants=this.directory.bind(surface,ids,{byInstance,limit:scene?8:limit,minimum:scene?1:2});
-  const id=crypto.randomUUID(),now=this.now(),controller=new AbortController(),row={id,surface,autonomous,participants,topic:topic.trim(),started:now,ended:null,status:'active',reason:'',lines:[],candidates:[],...(scene?{scenarioTravel:true}:{})};
+  const provider=this.provider('chat');Context.route(this.settings,'chat');const participants=this.directory.bind(surface,ids,{byInstance,limit});
+  const id=crypto.randomUUID(),now=this.now(),controller=new AbortController(),row={id,surface,autonomous,participants,topic:topic.trim(),started:now,ended:null,status:'active',reason:'',lines:[],candidates:[],...(backdrop?{collectionScene:backdrop.id}:{})};
   const s={id,row,controller,provider,stage:backdrop?'waiting':'preparing',deadline:now+(autonomous?180000:600000),queue:[],live:null,worldSession:null,backdrop,
-   scenarioSpoken:backdrop&&participants.length>3?new Set():null,...(scene?{cast:participants,audience:new Map()}:null)};
+   scenarioSpoken:backdrop&&participants.length>3?new Set():null};
   if(surface==='desktop')this.reserveDesktop(s);
   this.active=s;try{this.store.record(row);}catch(e){this.finish(s,'failed',e.message);throw e;}
   for(const p of participants)this.lastUsed.set(p.characterId,now);
   this.notify();if(!backdrop)s.task=this.run(s).catch(e=>{if(this.active===s)this.finish(s,'failed',e.message);});return {ok:true,sessionId:id};
  }
  isLive(s){return this.active===s&&!s.controller.signal.aborted&&!this.closed;}
- cast(s){return s.cast||s.row.participants;}
- remember(s,line){s.audience?.set(line.id,new Set(this.cast(s).map(role=>role.characterId)));s.row.lines.push(line);}
- moveScenario(s,participants,backdrop){
-  if(!this.isLive(s)||!s.audience||s.batch||s.stage!=='waiting')throw Error('请先结束本轮对白，或停止接话');
-  this.check(s);
-  if(!this.directory.valid(participants,'window',s.id))throw Error('下一幕角色状态或档案已经改变');
-  const all=new Map(s.row.participants.map(role=>[role.characterId,role]));
-  for(const role of participants){const previous=all.get(role.characterId);if(previous&&(previous.version!==role.version||previous.profileId!==role.profileId))throw Error('场内不可更换同一角色的版本或档案');all.set(role.characterId,role);}
-  if(s.row.lines.length>=80)throw Error('达到本场聊天记录上限');
-  const line={id:crypto.randomUUID(),kind:'user',speaker:'scene',name:'换场',text:`来到${backdrop.name}。现在在场：${participants.map(role=>role.name).join('、')}。`,time:this.now()};
-  const row={...s.row,participants:[...all.values()],lines:[...s.row.lines,line]};
-  this.store.record(row);
-  s.row=row;s.cast=participants;s.backdrop=backdrop;s.failure=null;s.sceneAction=null;s.scenarioSpoken=participants.length>3?new Set():null;
-  s.audience.set(line.id,new Set(participants.map(role=>role.characterId)));this.notify();
- }
+ cast(s){return s.row.participants;}
+ remember(s,line){s.row.lines.push(line);}
  async request(s,role,run,signal=s.controller.signal){
   const owner=role.instanceId||'shared-chat:'+role.profileId;
   const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
@@ -112,7 +101,7 @@ class Service{
  }
  async round(s,order,signal,{follow=false}={}){
   s.stage='generating';s.batchStep=0;s.turn=s.row.lines.filter(line=>line.kind==='assistant').length;this.notify();
-  const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop,audience:s.audience});
+  const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop});
   let turns;
   try{turns=await this.request(s,order[0],requestSignal=>this.generate(prepared,requestSignal),signal);}
   catch(error){
@@ -160,7 +149,6 @@ class Service{
  scenarioTurn({text='',action='',target='',follow=false}={},nudge=false,sceneAction=null){
   const s=this.active;
   if(!s?.backdrop)throw Error('请先进入多人情景聊天');
-  if(s.travelPending)throw Error('正在加载新取景');
   this.check(s);
   if(nudge&&s.batch)throw Error('请等待当前接话结束');
   if([text,action].some(value=>typeof value!=='string'||value.length>500)||typeof target!=='string'||typeof follow!=='boolean')throw Error('台词和动作各限500字');
@@ -169,7 +157,7 @@ class Service{
   if(target&&addressed<0)throw Error('点名角色不在本场');
   if(!nudge&&!text.trim()&&!action.trim())throw Error('请输入台词或动作');
   s.toPlayer=!nudge;s.sceneAction=sceneAction;
-  const count=nudge||follow?Math.min(cast.length,scenarioLayout(s.backdrop.id)?.beatsPerRound??3):1;
+  const count=nudge||follow?Math.min(cast.length,s.backdrop.layout?.beatsPerRound??3):1;
   if(s.row.lines.length+(nudge?0:1)+count>80){this.finish(s,'completed','达到本场聊天记录上限');return {ok:true};}
   s.batch?.abort();s.live=null;s.failure=null;
   if(!nudge){
@@ -190,7 +178,7 @@ class Service{
  }
  retryRound(){
   const s=this.active;
-  if(!s?.failure||s.batch||s.travelPending||s.stage!=='waiting')throw Error('没有可重试的回复');
+  if(!s?.failure||s.batch||s.stage!=='waiting')throw Error('没有可重试的回复');
   this.check(s);
   const retry=s.failure;
   if(s.row.surface==='desktop')this.reserveDesktop(s);

@@ -27,36 +27,17 @@ async function run(h){
    }
    const single=body.messages.some(message=>message.content.includes('当前情景地点：'));
    const input=body.messages[0].content.includes('为这场日常聊天写一轮互动')?JSON.parse(body.messages.at(-1).content):null;
-   const shortStageReply=process.argv.includes('--scenario-stage-probe')&&input?.completedConversation.at(-1)?.text.endsWith(' 短句验收');
-   const wardrobe=process.argv.includes('--scenario-joint-probe')&&presentation&&body.messages[0].content.includes('只返回心情JSON')?JSON.parse(body.messages.at(-1).content).appearanceContext?.explicitWardrobeRequest:null;
-   const value=summary?{items:['这次共同互动中，大家谈到一起休息。']}:wardrobe?{expressions:['neutral'],intent:'accept',interest:'topic',engagement:'normal',appearance:null}:presentation?{expression:'amused'}:single?{segments:[{text:'嗯，我在。',emotion:'neutral'}]}:generic?{text:silent?'':'慢一点，别撞到了。',silent,meaning:'小心避让。'}:{text:shortStageReply?'嗯。':longReply?'字'.repeat(100):'一起歇一会儿，慢慢聊。',action:'nod',expression:'neutral'};
+   const value=summary?{items:['这次共同互动中，大家谈到一起休息。']}:presentation?{expression:'amused'}:single?{segments:[{text:'嗯，我在。',emotion:'neutral'}]}:generic?{text:silent?'':'慢一点，别撞到了。',silent,meaning:'小心避让。'}:{text:longReply?'字'.repeat(100):'一起歇一会儿，慢慢聊。',action:'nod',expression:'neutral'};
    const actionTrial=input?.completedConversation.at(-1)?.text==='一起喝茶';
    const turns=input?.speakerOrder.map((speaker,index)=>actionTrial&&index===1?{speaker,action:'给大家倒茶'}:{speaker,text:actionTrial&&index===2?'谢谢你倒茶。':value.text,motion:'nod'});
-   const privateReply=process.argv.includes('--scenario-joint-probe')&&!input&&!presentation&&!summary&&!generic;
-   const content=turns?.length>1?JSON.stringify({turns}):input?value.text:JSON.stringify(privateReply?{segments:[{text:'好，换好了。',emotion:'neutral'}],appearanceSegment:0}:value);
+   const content=turns?.length>1?JSON.stringify({turns}):input?value.text:JSON.stringify(value);
    const truncate=input&&(input.topic.endsWith('模型失败验收')||input.completedConversation.at(-1)?.text==='截断验收')&&!calls.slice(0,-1).some(call=>call.messages.at(-1).content===body.messages.at(-1).content);
    if(slow)await sleep(2500);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:truncate?'length':'stop',message:{content:truncate?content.slice(0,-4):content}}]}));});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/v1';
   const initial=directory.rows('window');check('real library supplies at least three installed roles',initial.length>=3);check('preview starts with no pet instances',controller.view().instances.length===0);
   const ids=initial.slice(0,3).map(r=>r.characterId),versions=Object.fromEntries(initial.map(r=>[r.characterId,r.version]));
   service.settingsChange({autonomous:true,intervalMinutes:1});check('unconfigured autonomy stays on and waits for model',service.status().code==='model'&&store.data.settings.autonomous);service.settingsChange({autonomous:false});
-  settings.saveConnection({name:'本机验收模型',type:'chat',baseUrl:url},settings.core().revision);const connection=settings.core().data.connections[0].id,models=require('../platform/global-api-settings.cjs').defaults();for(const purpose of ['chat','memory','presentation'])Object.assign(models[purpose],{connectionId:connection,enabled:purpose!=='presentation'||!process.argv.includes('--scenario-stage-probe'),model:purpose==='presentation'?'local-expression':'local-dialogue',timeoutMs:25000});settings.saveApi({revision:settings.core().revision,candidateId:'new',models});
-  if(process.argv.includes('--scenario-catalog-probe')){
-   await require('./probe-catalog.cjs').run({check,chat,click,js,until,calls,service,store,controller,output});
-   if(process.argv.includes('--scenario-joint-probe'))await require('./probe-wardrobe.cjs').run({check,until,controller,directory,calls,output});
-   check('platform renderer has no errors',h.errors.length===0);
-   fs.writeFileSync(path.join(output,'catalog-report.json'),JSON.stringify({pass:true,packaged:app.isPackaged,checks},null,2));return;
-  }
-  if(process.argv.includes('--scenario-stage-probe')){
-   await require('./probe-stage.cjs').run({check,chat,click,js,until,calls,service,controller,store});
-   check('platform renderer has no errors',h.errors.length===0);
-   fs.writeFileSync(path.join(output,'stage-report.json'),JSON.stringify({pass:true,packaged:app.isPackaged,checks},null,2));return;
-  }
-  if(process.argv.includes('--scenario-chat-probe')){
-   await require('./probe-backdrops.cjs').run({check,chat,click,js,until,calls,service,settings,controller,versions});
-   check('renderer has no errors',h.errors.length===0);
-   fs.writeFileSync(path.join(output,'scenario-report.json'),JSON.stringify({pass:true,packaged:app.isPackaged,checks},null,2));return;
-  }
+  settings.saveConnection({name:'本机验收模型',type:'chat',baseUrl:url},settings.core().revision);const connection=settings.core().data.connections[0].id,models=require('../platform/global-api-settings.cjs').defaults();for(const purpose of ['chat','memory','presentation'])Object.assign(models[purpose],{connectionId:connection,enabled:true,model:purpose==='presentation'?'local-expression':'local-dialogue',timeoutMs:25000});settings.saveApi({revision:settings.core().revision,candidateId:'new',models});
   const database=settings.database,{SessionStore}=require('../session-store.cjs'),Companion=require('../companion-store.cjs');
   for(const id of ids){
    const context=settings.context(id,versions[id]);

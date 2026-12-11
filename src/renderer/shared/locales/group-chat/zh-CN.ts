@@ -21,6 +21,7 @@ const catalog = {
   'group-chat-same-screen': '参与桌宠须在同一屏幕。',
   'group-chat-choose-scene': '选择取景并进入场景',
   'group-chat-scene-hint': '可选择地点、环境、出场角色和预设背景。',
+  'group-chat-no-collection-scenes': '启用含场景的角色集合包，即可开始情景聊天。',
   'group-chat-installed': '已安装角色',
   'group-chat-capacity': '已安装角色 · {{count}} / {{capacity}}',
   'group-chat-not-running': '未运行',

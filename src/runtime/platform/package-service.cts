@@ -49,7 +49,7 @@ class PackageService{
   const m=record.manifest;this.library.refresh();
   if(m.packageType==='collection'){
    C.need(m.packageFormatVersion===4&&m.contentManifest,'pkg-collection-contract');
-   return require('./collection-package.cjs').load(stage,m.contentManifest);
+   return require('./collection-package.cjs').load(stage,m.contentManifest,record.index);
   }
   if(m.packageType==='character'||['appearance','animation'].includes(m.contentKind)){
    const type=m.packageType==='character'?'character':'extension',opposite=type==='character'?'extension':'character',existing=this.library.registry.packages[m.packageId];
