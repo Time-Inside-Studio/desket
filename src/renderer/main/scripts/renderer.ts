@@ -102,7 +102,7 @@
     const moving=motion.walking&&!down&&!state.sleeping;
     const weight=Math.min(1,(motion.speed||0)/28);
     const bob=stable||motion.peek||motion.edgePose?0:motion.dragging?-4*dpr:moving?Math.sin(now/160)*1.3*dpr*weight:now-dropAt<320?Math.sin((now-dropAt)/320*Math.PI)*2*dpr:motion.worldAction==='bounce'?Math.abs(Math.sin(Date.now()/180))*-5*dpr:animation==='bounce'&&now<until?Math.abs(Math.sin(now/150))*-5*dpr:0;
-    const breathe=stable||motion.peek?1:1+Math.sin(now/(state.sleeping?900:1300))*.0025;
+    const breathe=stable||motion.peek?1:window.DesketExpression.breathingScale(now,state.sleeping);
     if(!stable){const edge=edgeSample(now),ax=((edge.horizontal==='right'?shapeBox.right:shapeBox.left)/100*rect.width-stage.x+rect.x)*dpr,ay=((edge.vertical==='bottom'?shapeBox.bottom:shapeBox.top)/150*rect.height-stage.y+rect.y)*dpr;ctx.translate(ax,ay);ctx.scale(1-edge.x,1-edge.y);ctx.translate(-ax,-ay);window.__edgeFeedback=edge;}
     ctx.translate(width/2,height+bob);const turnProgress=Math.min(1,(now-turnAt)/180);drawnMirrored=(turnProgress<.5?oldDirection:motion.direction)<0;if(drawnMirrored)ctx.scale(-1,1);ctx.scale(1,breathe);if(turnProgress<1)ctx.globalAlpha=.85+.15*Math.abs(turnProgress*2-1);
     const paint=(layers,opacity)=>{

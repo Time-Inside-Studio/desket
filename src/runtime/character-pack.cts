@@ -26,7 +26,15 @@ function validateManifest(raw){
   if(raw.runtime.adapter==='bunji-v1'&&raw.characterId!==DEFAULT_ID)throw Error('Unsupported character runtime adapter or identity');
   if(!raw.identity.actor)throw Error('Missing character actor');
   relativeFile(raw.presentation.avatar);
-  if(raw.presentation.voice!==undefined)relativeFile(raw.presentation.voice);
+  if(raw.presentation.voice!==undefined)relativeFile(raw.presentation.voice);
+  const stageVoices=raw.presentation.stageVoices;
+  if(stageVoices!==undefined){
+    if(!jsonObject(stageVoices)||Object.keys(stageVoices).length>512)throw Error('舞台语音索引无效');
+    for(const [id,file] of Object.entries(stageVoices)){
+      if(!/^[a-z][a-z0-9.-]{0,99}$/.test(id)||!/\.(?:ogg|wav|mp3)$/i.test(relativeFile(file)))throw Error('舞台语音素材无效');
+    }
+  }
+
   if(raw.presentation.badge!==undefined){
     relativeFile(raw.presentation.badge);
     if(!/\.(?:png|webp)$/i.test(raw.presentation.badge))throw Error('徽章素材须为 PNG 或 WebP');
@@ -47,6 +55,7 @@ class CharacterPack{
     for(const file of Object.values(this.manifest.entrypoints))this.file(file);
     this.file(this.manifest.presentation.avatar);
     if(this.manifest.presentation.badge)this.file(this.manifest.presentation.badge);
+    for(const file of Object.values(this.manifest.presentation.stageVoices||{}))this.file(file);
   }
   file(relative){
     relativeFile(relative);const candidate=path.resolve(this.root,relative);

@@ -13,6 +13,7 @@ import { Input } from '../shared/ui/input';
 import { NativeSelect as Select } from '../shared/ui/native-select';
 import { Textarea } from '../shared/ui/textarea';
 import { sceneBackdrops, SceneBackdrops } from './scene-backdrops';
+import { applyWindowTheme } from '../main/platform/window-theme';
 
 function Scene() {
   const __sceneText = useSceneText();
@@ -267,6 +268,7 @@ function Scene() {
 }
 
 mountWindow(<Scene />);
+applyWindowTheme();
 window.renderSceneBackdrops = sceneBackdrops.publishSync;
 
 window.renderWindowOptions = publishOptions;

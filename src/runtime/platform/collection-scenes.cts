@@ -63,7 +63,7 @@ function validateScenery(value, label = 'scene-scenery') {
 
 function validateScene(value) {
   object(value, 'collection-scene');
-  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'layout'];
+  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'layout', 'script'];
   if (!Object.keys(value).every(key => allowed.includes(key))) fail('collection-scene-fields');
   const result = {
     id: id(value.id, 'collection-scene-id'),
@@ -95,7 +95,36 @@ function validateScene(value) {
     }
     result.layout = structuredClone(value.layout);
   }
+  if (value.script !== undefined) result.script = validateScript(value.script, result.layout?.seats);
   return result;
+}
+
+function validateScript(value, seats) {
+  if (!Array.isArray(value) || !value.length || value.length > 80) fail('collection-scene-script-length');
+  const {profiles} = require('../expression.js');
+  const steps = value.map(step => {
+    object(step, 'collection-scene-script-step');
+    if (!Object.keys(step).every(key => ['speaker', 'text', 'action', 'motion', 'emotion', 'camera', 'stance', 'waitFor', 'voice'].includes(key))) fail('collection-scene-script-fields');
+    id(step.speaker, 'collection-scene-script-speaker');
+    if (step.text !== undefined) text(step.text, 500, 'collection-scene-script-text');
+    if (step.action !== undefined) text(step.action, 500, 'collection-scene-script-action');
+    if (![step.text, step.action].some(entry => entry?.trim())) fail('collection-scene-script-empty-step');
+    if (step.voice !== undefined) {
+      id(step.voice, 'collection-scene-script-voice');
+      if (!step.text?.trim()) fail('collection-scene-script-voice-text');
+    }
+    const options = {
+      motion:['none', 'nod', 'eat'], emotion:Object.keys(profiles), camera:['wide', 'speaker'],
+      stance:['standing', 'sitting'], waitFor:['continue'],
+    };
+    for (const [key, choices] of Object.entries(options)) {
+      if (step[key] !== undefined && !choices.includes(step[key])) fail('collection-scene-script-' + key);
+    }
+    return {...step};
+  });
+  const speakers = new Set(steps.map(step => step.speaker));
+  if (speakers.size > (seats?.length ?? 3) || seats && [...speakers].some(speaker => !seats.some(seat => seat.characterId === speaker))) fail('collection-scene-script-cast');
+  return steps;
 }
 
 function validate(value, collectionId) {

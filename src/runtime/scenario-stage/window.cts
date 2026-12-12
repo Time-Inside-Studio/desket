@@ -3,6 +3,7 @@
 
 const {rendererPage}=require('../renderer-page.cjs');
 const path = require('node:path');
+const {pathToFileURL} = require('node:url');
 const {BrowserWindow, ipcMain, session: browserSessions} = require('desket-host');
 const {placementsWithLayout, stageAssets, stageDisplayActors, createStageMedia} = require('./assets.cjs');
 
@@ -19,8 +20,11 @@ function createStage({service, library, directory, onAck}) {
     if (!session || session.id !== entry?.id) return null;
     const line = session.live;
     const speaker = line && session.row.participants.find(role => role.characterId === line.speaker);
+    const voice = line?.cue?.voice;
     return {sessionId:session.id, topic:session.row.topic, phase:session.stage, lines:session.row.lines,
-      live:line && {...line, volume:speaker ? directory.voiceVolume(speaker) : 0}, failure:session.failure?.message};
+      live:line && {...line, ...(voice ? {cue:{...line.cue,voice:entry.voices.get(line.speaker)?.get(voice)}} : {}),
+        volume:speaker ? directory.voiceVolume(speaker) : 0}, failure:session.failure?.message,
+      scripted:!!session.backdrop.script, scriptComplete:session.scriptIndex === session.backdrop.script?.length};
   }
 
   function sync() {
@@ -44,14 +48,15 @@ function createStage({service, library, directory, onAck}) {
     if (name === 'ready' && !entry.ready) {
       entry.ready = true;
       service.active.stageActors = entry.actors;
-      const result = service.scenarioTurn({}, true);
       entry.window.show();
+      const result = service.active.backdrop.script ? service.playScript(service.active) : service.scenarioTurn({}, true);
       entry.resolve();
       return result;
     }
     if (!entry.ready || !entry.window.isVisible() || entry.window.isMinimized()) throw Error('请先打开演出舞台');
     if (name === 'ack') return onAck(input.id);
     if (name === 'pause') return service.stopScenarioTurn();
+    if (name === 'finish-script') return service.finishScript();
     if (name === 'retry') return service.retryRound();
     if (name === 'turn' || name === 'nudge') {
       if (service.active.batch) throw Error('请等待本轮结束或先停止接话');
@@ -65,8 +70,15 @@ function createStage({service, library, directory, onAck}) {
     const scene = session.backdrop;
     if (!scene?.collectionId) throw Error('请选择已启用集合包中的场景');
     const roles = placementsWithLayout(session.row.participants,scene.layout);
+    const voices = new Map();
     const actors = stageDisplayActors(roles.map(role => {
       const pack = library.resolve(role.characterId, role.version);
+      const cues = new Set(scene.script?.filter(step=>step.speaker===role.characterId&&step.voice).map(step=>step.voice));
+      voices.set(role.characterId,new Map([...cues].map(id=>{
+        const file=pack.manifest.presentation.stageVoices?.[id];
+        if(!file)throw Error(`角色 ${role.name} 缺少舞台语音 ${id}`);
+        return [id,pathToFileURL(pack.file(file)).href];
+      })));
       const assets = stageAssets(pack);
       return {characterId:role.characterId, name:role.name, seat:role.seat, ...assets, exactVoice:!!assets.voice};
     }),session.row.participants,library);
@@ -77,9 +89,10 @@ function createStage({service, library, directory, onAck}) {
     const window = createWindow({title:scene.name, width:1260, height:850,
       minWidth:740, minHeight:540, show:false, backgroundColor:'#f4f4f6', autoHideMenuBar:true}, mediaSession);
     const expose = stageMedia.attach(window);
+    for(const clips of voices.values())for(const [id,url] of clips)clips.set(id,expose(url));
     const stageActors = actors.map(actor => ({...actor,poses:expose(actor.poses),rear:expose(actor.rear),voice:expose(actor.voice)}));
     const loaded = Promise.withResolvers();
-    const entry = {id:session.id, window, actors:stageActors, scenery:expose(scene.scenery), title:scene.name,
+    const entry = {id:session.id, window, actors:stageActors, scenery:expose(scene.scenery), title:scene.name, voices,
       ready:false, resolve:loaded.resolve, fail:loaded.reject};
     current = entry;
     window.on('minimize', () => { if (service.active === session && session.batch) service.stopScenarioTurn(); });

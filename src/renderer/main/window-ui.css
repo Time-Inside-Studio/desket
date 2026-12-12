@@ -5,6 +5,11 @@
 @import "../shared/window-controls.css";
 @import "./workspace-shell.css";
 @import "./platform/appearance.css";
+
+[data-role-button="sign"] :is(button,[data-slot="button"]) { --radius: 3px; }
+[data-role-button="stamp"] :is(button,[data-slot="button"]) { --radius: 3px; font-weight: 700; }
+[data-role-card="notice"] :is([data-slot="card"],#pet-menu) { --radius: 3px; }
+[data-role-card="ticket"] :is([data-slot="card"],#pet-menu) { --radius: 3px; border-style: dashed; }
 @plugin "./platform/default-theme.ts";
 @source "./**/*.{tsx,ts}";
 @source "../shared/ui";

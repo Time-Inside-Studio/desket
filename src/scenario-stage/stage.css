@@ -23,9 +23,7 @@ header{justify-content:space-between;margin-bottom:12px}
 .prop{transform:translate(-50%,-50%);filter:drop-shadow(1px 4px 2px #25181072)}
 .actor.placeholder{aspect-ratio:1;height:24%;display:grid;align-content:start;justify-items:center;border-radius:14px;background:var(--secondary);padding:8px;overflow:hidden}
 .actor.placeholder .layers{position:relative;width:100%;height:70px}
-.layers{animation:breathe 3.8s ease-in-out infinite;animation-delay:var(--phase)}
 .layers img{position:absolute;width:100%;height:100%;object-fit:contain;pointer-events:none}
-@keyframes breathe{50%{transform:scale(1.007,1.018)}}
 .actor.motion{animation:nod .48s ease-in-out}
 @keyframes nod{50%{transform:translateY(2%) rotate(1.5deg)}}
 #view:has(.dialogue.original-frame){container-type:inline-size}

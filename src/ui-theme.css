@@ -1,7 +1,7 @@
 /* Layout for the companion panel, conversation windows, and interactive scenes. */
 :root{--ui-bg:var(--background);--ui-raised:var(--card);
   --ui-soft:var(--secondary-foreground);--ui-dim:var(--muted-foreground);
-  --ui-font:Geist,"Microsoft YaHei UI","Segoe UI",sans-serif;
+  --ui-font:var(--role-theme-font, Geist),"Microsoft YaHei UI","Segoe UI",sans-serif;
 }
 .ui-shell{font:500 14px/1.7 var(--ui-font);color:var(--foreground)}
 .ui-shell :is(button.active,button[aria-pressed=true]){background:var(--selection);color:var(--primary)}
@@ -189,6 +189,7 @@
 .ui-pet #system-status{border-radius:var(--radius);background:var(--card);border-color:var(--border);font:500 12px/1.8 var(--ui-font);color:var(--foreground)}
 .ui-speech{font:500 15px/23px var(--ui-font);color:var(--foreground)}
 .ui-speech #card{padding:11px 12px}
+.ui-speech #card{background:var(--role-theme-background,var(--card))}
 .ui-speech #line{font:500 15px/23px var(--ui-font);padding:0;min-height:23px;background:transparent;color:inherit;border:0}
 .ui-speech #line:hover{background:transparent;color:inherit}
 

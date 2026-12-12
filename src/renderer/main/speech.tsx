@@ -2,6 +2,7 @@ import { mountWindow } from '../shared/mount-window';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Card } from '../shared/ui/card';
 import { useTranslation } from 'react-i18next';
+import { applyWindowTheme } from './platform/window-theme';
 
 function Speech() {
   const { t } = useTranslation();
@@ -29,3 +30,4 @@ function Speech() {
 }
 
 mountWindow(<Speech />);
+applyWindowTheme();

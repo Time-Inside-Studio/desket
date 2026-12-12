@@ -16,7 +16,7 @@ import { localizedGroupChatReason } from '../../shared/group-chat-display.mts';
 registerGroupChatResources();
 
 type Surface = 'window' | 'desktop' | 'scenario';
-type Backdrop = { id: string; group: string; name: string; opening: string; collectionId?: string; seats?: string[] };
+type Backdrop = { id: string; group: string; name: string; opening: string; collectionId?: string; seats?: string[]; scriptCast?: string[] };
 
 async function chat(name: string, input: object = {}) {
   const result = await window.platform.chat(name, input);
@@ -311,6 +311,7 @@ export function InlineChat({
       ? selected.length >= 2 && compatible
       : textIds.length >= 2 &&
         textIds.length <= capacity &&
+        (collectionScene?.scriptCast ?? []).every((id: string) => textIds.includes(id)) &&
         textIds.every((id) => installed.find((role: any) => role.characterId === id)?.eligible);
   const active = !!current,
     locked = !manageable || !!pending,

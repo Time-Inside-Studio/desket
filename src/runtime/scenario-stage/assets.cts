@@ -7,6 +7,7 @@ const {pathToFileURL, fileURLToPath} = require('node:url');
 const {randomUUID} = require('node:crypto');
 const PackageFiles = require('../platform/package-files.cjs');
 const {profiles} = require('../expression.js');
+const {faceMappings} = require('../composition.js');
 
 function createStageMedia(protocol) {
   const files = new Map();
@@ -69,21 +70,26 @@ function stageDisplayActors(actors,participants,library) {
 
 function stageAssets(pack) {
   const {poses, assets} = pack.read('appearance').composition || {};
+  const rules = pack.read('appearanceRules');
   const file = relative => pathToFileURL(pack.file(relative)).href;
   const layer = id => id && assets?.[id] && !assets[id].restricted ? file(assets[id].file) : null;
   const posesOnStage = {};
   for (const key of ['sitting', 'standing']) {
     const pose = poses?.[key];
-    const body = layer(pose?.bodies?.work?.default || pose?.bodies?.normal?.default || pose?.bodies?.casual?.default);
-    if (!body) continue;
+    if (!pose) continue;
+    const outfits = ['work', 'normal', 'casual', rules?.defaults?.outfit];
+    const outfit = outfits.find(id => id && !rules?.restrictedOutfits?.includes(id) && layer(pose.bodies?.[id]?.default));
+    if (!outfit) continue;
+    const body = layer(pose.bodies[outfit].default);
+    const face = faceMappings(pose, outfit);
     const headwear = pack.manifest.characterId === 'example-work.tojiro' ? layer(pose.headwear?.towel) : null;
     const expressions = Object.fromEntries(Object.entries(profiles).flatMap(([emotion, profile]) => {
-      const eyes = emotion !== 'sleep' && layer(pose.runtimeEyes?.[profile.eyes]);
+      const eyes = emotion !== 'sleep' && layer(face.eyes[profile.eyes]);
       return eyes ? [[emotion, eyes]] : [];
     }));
     posesOnStage[key] = {width:pose.width, height:pose.height, body, headwear,
-      eyes:layer(pose.runtimeEyes?.neutral), closed:layer(pose.runtimeEyes?.sleep), expressions,
-      mouths:(pose.runtimeMouths?.neutral || []).map(layer), eat:(pose.runtimeMouths?.eat || []).map(layer)};
+      eyes:layer(face.eyes.neutral), blink:layer(face.eyes.blink), closed:layer(face.eyes.sleep), expressions,
+      mouths:(face.mouths.neutral || []).map(layer), eat:(face.mouths.eat || []).map(layer)};
   }
   const placeholder = !Object.keys(posesOnStage).length;
   if (placeholder) posesOnStage.standing = {width:1, height:1, body:file(pack.manifest.presentation.avatar), mouths:[], eat:[]};

@@ -137,6 +137,8 @@ contextBridge.exposeInMainWorld('desket', {
   dragEnd: (options) => ipcRenderer.invoke('drag:end', options),
   hit: (data) => ipcRenderer.send('pet:hit', data),
   menu: () => ipcRenderer.send('pet:menu'),
+  menuItems: () => ipcRenderer.invoke('pet:menu-items'),
+  menuChoice: (id: number | null) => ipcRenderer.send('pet:menu-choice', id),
   chat: async (input) => {
     const ready = await ipcRenderer.invoke('appearance:read-through');
     return ready?.error ? ready : ipcRenderer.invoke('chat:send', input);

@@ -4,8 +4,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {fileURLToPath}=require('node:url');
 
-const publicEntry=({id,group,name,opening,collectionId,layout})=>({id,group,name,opening,
- ...(collectionId?{collectionId,seats:layout?.seats?.map(seat=>seat.characterId)}:{})});
+const publicEntry=({id,group,name,opening,collectionId,layout,script})=>({id,group,name,opening,
+ ...(collectionId?{collectionId,seats:layout?.seats?.map(seat=>seat.characterId)}:{}),
+ ...(script?{scriptCast:[...new Set(script.map(step=>step.speaker))]}:{})});
 
 function createCatalog(scenes=[]){
  const catalog=scenes.map(scene=>({...scene,id:scene.collectionId+':'+scene.id}));

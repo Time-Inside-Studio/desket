@@ -3,11 +3,21 @@
 (function(root,factory){
   const node=typeof module==='object'&&module.exports;
   const expression=node?require('./expression.js'):root.DesketExpression;
-  const createComposition=(options={})=>factory(options);
+  function faceMappings(info, outfit) {
+    function forOutfit(base, outfits) {
+      if (!outfits) return base || {};
+      return Object.hasOwn(outfits, outfit) ? outfits[outfit] : {neutral:base?.neutral};
+    }
+    return {
+      eyes:forOutfit(info.runtimeEyes, info.runtimeEyesByOutfit),
+      mouths:forOutfit(info.runtimeMouths, info.runtimeMouthsByOutfit),
+    };
+  }
+  const createComposition=(options={})=>factory(options,faceMappings);
   // Legacy callers retain one context. Only using that compatibility API may
   // resolve the active pack; importing or creating an explicit context never does.
   let legacy;
-  const api={createComposition,initializeLegacy(options){
+  const api={createComposition,faceMappings,initializeLegacy(options){
     const next=createComposition({expression,...options});
     legacy?.dispose();legacy=next;return legacy;
   }};
@@ -16,7 +26,7 @@
   for(const key of Object.keys(shape))Object.defineProperty(api,key,{enumerable:true,get:()=>current()[key]});
   shape.dispose();
   if(node)module.exports=api;else root.DesketComposition=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function({expression:E,rules:initialRules}={}){
+})(typeof globalThis!=='undefined'?globalThis:this,function({expression:E,rules:initialRules},faceMappings){
   const poseNames={},outfitNames={},headNames={},waistNames={},clothingNames={};
   const rigs=new Set();let disposed=false;
   // Transient previews may be dropped by old callers without dispose(). Keep
@@ -73,8 +83,7 @@
     const eye=String(face.eyes||'eyes-neutral').replace(/^eyes-/,''),mouth=String(face.mouth||'mouth-neutral').replace(/^mouth-/,'');
     const match=mouth.match(/^(.*?)(?:-([12]))?$/),family=match[1]==='talk'?'neutral':match[1],frame=Number(match[2]||0);
     const blush=preview||manual?info.runtimeBlush:info.expressionBlush?.[face.blushVariant]||info.runtimeBlush;
-    const runtimeEyes=info.runtimeEyesByOutfit?(Object.hasOwn(info.runtimeEyesByOutfit,bundle.settings.outfit)?info.runtimeEyesByOutfit[bundle.settings.outfit]:{neutral:info.runtimeEyes.neutral}):info.runtimeEyes;
-    const runtimeMouths=info.runtimeMouthsByOutfit?(Object.hasOwn(info.runtimeMouthsByOutfit,bundle.settings.outfit)?info.runtimeMouthsByOutfit[bundle.settings.outfit]:{neutral:info.runtimeMouths.neutral}):info.runtimeMouths;
+    const {eyes:runtimeEyes,mouths:runtimeMouths}=faceMappings(info,bundle.settings.outfit);
     return [preview&&info.eyes[preview.eyes]||manual&&info.expressionEyes?.[bundle.settings.expressionEyes]||runtimeEyes[manual?'neutral':eye]||runtimeEyes.neutral,
       preview&&info.mouths[preview.mouth]||manual&&info.expressionMouths?.[bundle.settings.expressionMouth]||runtimeMouths[manual?'neutral':family]?.[frame]||runtimeMouths.neutral?.[0],
       (preview?preview.blush:manual?bundle.settings.expressionBlush:face.blush)?blush:null].filter(Boolean);
@@ -83,7 +92,7 @@
     face=E.selected(face,bundle.settings);
     const ids=faceIds(bundle,face,preview);if(bundle.info.back||preview)return ids;
     const mouth=bundle.settings?.expression==='custom'&&!face.dialogueActive?'neutral':String(face.mouth||'mouth-neutral').replace(/^mouth-/,'').replace(/-[12]$/,'');
-    const info=bundle.info,runtimeMouths=info.runtimeMouthsByOutfit?(Object.hasOwn(info.runtimeMouthsByOutfit,bundle.settings.outfit)?info.runtimeMouthsByOutfit[bundle.settings.outfit]:{neutral:info.runtimeMouths.neutral}):info.runtimeMouths;
+    const {mouths:runtimeMouths}=faceMappings(bundle.info,bundle.settings.outfit);
     return [...new Set([...ids,...(runtimeMouths[mouth]||runtimeMouths.neutral||[])])];
   }
   function effectLayers(manifest,bundle,effects={},now=Date.now()){

@@ -109,7 +109,7 @@ module.exports = {
     },
     "speech.html": {
       title: "当前台词",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' desket-asset:",
+      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' desket-asset:; font-src 'self' data:",
       bodyClass: "window-surface window-floating ui-shell ui-speech",
       styles: [sharedUI, "speech.css", "ui-theme.css"],
       scripts: [
@@ -125,10 +125,17 @@ module.exports = {
     },
     "toolbar.html": {
       title: "桌宠操作",
-      policy: controlsPolicy + "; img-src 'self' desket-asset:",
+      policy: controlsPolicy + "; img-src 'self' desket-asset: data:; font-src 'self' data:",
       bodyClass: "window-surface window-floating",
       styles: [sharedUI, "toolbar.css"],
       scripts: ["../dist/renderer/platform/toolbar.js", "toolbar.js", "toolbar-animation.js"],
+    },
+    "pet-menu.html": {
+      title: "桌宠操作",
+      policy: controlsPolicy + "; font-src 'self' data:",
+      bodyClass: "window-surface",
+      styles: [sharedUI],
+      scripts: ["../dist/renderer/platform/pet-menu.js"],
     },
   },
   workshop: {
@@ -148,17 +155,17 @@ module.exports = {
       ],
     },
     "scenario-stage/index.html": {
-      title: "多人情景聊天 · 雨天休息室",
+      title: "多人情景聊天",
       policy: "default-src 'self'; img-src 'self' desket-asset:; media-src 'self' blob: desket-asset:; style-src 'self' 'unsafe-inline'; script-src 'self'",
       viewport: "width=device-width, initial-scale=1",
       bodyClass: "window-surface",
       styles: [nestedSharedUI, "stage.css"],
-      headScripts: ["stage-audio.js", "camera.js", "stage.js"],
+      headScripts: ["../expression.js", "stage-audio.js", "camera.js", "stage.js"],
       scripts: ["../../dist/renderer/scene-ui/scenario-stage.js"],
     },
     "scene.html": {
       title: "情景互动",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; media-src 'self' desket-asset:; connect-src 'self' desket-asset:",
+      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; media-src 'self' desket-asset:; connect-src 'self' desket-asset:; font-src 'self' data:",
       bodyClass: "window-surface ui-shell ui-scene",
       styles: [
         sharedUI,

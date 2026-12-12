@@ -43,13 +43,16 @@ class Service{
    if(!backdrop?.collectionId)throw Error('请选择已启用集合包中的场景');
    const seats=backdrop.layout?.seats;
    if(seats&&!ids.every(id=>seats.some(seat=>seat.characterId===id)))throw Error('请选择此场景设有站位的角色');
+   if(backdrop.script?.some(step=>!ids.includes(step.speaker)))throw Error('请选择剧本中的全部发言角色');
    limit=seats?.length??3;
    if(ids.length>limit)throw Error(`多人情景聊天须选择2–${limit}位角色`);
   }
-  const provider=this.provider('chat');Context.route(this.settings,'chat');const participants=this.directory.bind(surface,ids,{byInstance,limit});
+  const provider=backdrop?.script?null:this.provider('chat');
+  if(!backdrop?.script)Context.route(this.settings,'chat');
+  const participants=this.directory.bind(surface,ids,{byInstance,limit});
   const id=crypto.randomUUID(),now=this.now(),controller=new AbortController(),row={id,surface,autonomous,participants,topic:topic.trim(),started:now,ended:null,status:'active',reason:'',lines:[],candidates:[],...(backdrop?{collectionScene:backdrop.id}:{})};
   const s={id,row,controller,provider,stage:backdrop?'waiting':'preparing',deadline:now+(autonomous?180000:600000),queue:[],live:null,worldSession:null,backdrop,
-   scenarioSpoken:backdrop&&participants.length>3?new Set():null};
+   scenarioSpoken:backdrop&&participants.length>3?new Set():null, scriptIndex:0};
   if(surface==='desktop')this.reserveDesktop(s);
   this.active=s;try{this.store.record(row);}catch(e){this.finish(s,'failed',e.message);throw e;}
   for(const p of participants)this.lastUsed.set(p.characterId,now);
@@ -139,9 +142,9 @@ class Service{
    const segments=expressionStatus?Expression.local({name:role.name,capabilities},text):[];
    const line={id,kind:'assistant',speaker:role.characterId,name:role.name,text,time:this.now()};
    const outfit=s.batchStep===0&&s.sceneAction?.actor===role.characterId?s.sceneAction.outfit:null;
-   s.stage='presenting';s.live={...line,expressionStatus,...(faces?{motion:result.motion,faces}:null),...(outfit?{actorEvents:[{start:0,actor:role.characterId,outfit}]}:null),...(s.backdrop&&result.text?{speech:result.text,toPlayer:!!s.toPlayer&&s.batchStep===0}:null)};this.notify();
+   s.stage='presenting';s.live={...line,expressionStatus,...(faces?{motion:result.motion,faces}:null),...(outfit?{actorEvents:[{start:0,actor:role.characterId,outfit}]}:null),...(s.backdrop&&result.text?{speech:result.text,toPlayer:!!s.toPlayer&&s.batchStep===0}:null),...(s.backdrop?.script?{cue:{motion:result.motion,emotion:result.emotion,camera:result.camera,stance:result.stance,voice:result.voice}}:null)};this.notify();
    if(s.worldSession)await bounded(()=>this.desktop.present(s.worldSession,line,{signal,segments,action:capabilities.actions.includes(result.motion)?result.motion:'none'}),signal,require('../platform/world-speech-timing.cjs').receiptTimeout(line.text)+2000,'桌宠气泡展示超时');
-   else await bounded(()=>this.presentWindow(line,signal),signal,20000,'聊天窗口展示超时');
+   else await bounded(()=>this.presentWindow(line,signal),signal,result.voice?120000:20000,'聊天窗口展示超时');
    if(!this.isLive(s)||signal.aborted)return;this.check(s);this.remember(s,line);s.live=null;this.save(s.row);
    if(s.scenarioSpoken){s.scenarioSpoken.add(role.characterId);if(s.scenarioSpoken.size===this.cast(s).length)s.scenarioSpoken.clear();}
    this.notify();
@@ -150,6 +153,10 @@ class Service{
   const s=this.active;
   if(!s?.backdrop)throw Error('请先进入多人情景聊天');
   this.check(s);
+  if(s.backdrop.script){
+   if(!nudge || s.batch)throw Error('请通过舞台继续按钮推进剧本');
+   return this.playScript(s,true);
+  }
   if(nudge&&s.batch)throw Error('请等待当前接话结束');
   if([text,action].some(value=>typeof value!=='string'||value.length>500)||typeof target!=='string'||typeof follow!=='boolean')throw Error('台词和动作各限500字');
   const cast=this.cast(s);
@@ -167,6 +174,40 @@ class Service{
    try{this.save(s.row);}catch(error){this.finish(s,'failed',error.message);throw error;}
   }
   return this.startScenarioRound(s,this.scenarioOrder(s,count,cast[addressed]),!nudge&&follow);
+ }
+ playScript(s, continued=false){
+  const batch=new AbortController();
+  const signal=AbortSignal.any([batch.signal,s.controller.signal]);
+  s.batch=batch;
+  s.task=this.runScript(s,signal,continued).catch(error=>{
+   if(!signal.aborted&&this.isLive(s))this.finish(s,'failed',error.message);
+  }).finally(()=>{
+   if(!this.isLive(s)||s.batch!==batch)return;
+   s.batch=null;s.stage='waiting';this.notify();
+  });
+  return {ok:true};
+ }
+ async runScript(s,signal,continued){
+  const script=s.backdrop.script;
+  while(this.isLive(s)&&!signal.aborted){
+   this.check(s);
+   const step=script[s.scriptIndex];
+   if(!step){
+    s.stage='waiting';this.notify();return;
+   }
+   if(step.waitFor==='continue'&&!continued)return;
+   continued=false;
+   const role=this.cast(s).find(participant=>participant.characterId===step.speaker);
+   s.turn=s.scriptIndex;
+   await this.present(s,role,step,null,signal,crypto.randomUUID());
+   if(s.row.lines.length>s.scriptIndex)s.scriptIndex++;
+  }
+ }
+ finishScript(){
+  const s=this.active;
+  if(!s?.backdrop?.script || s.batch || s.scriptIndex!==s.backdrop.script.length)throw Error('剧本尚未演完');
+  this.finish(s,'completed','剧本演出结束');
+  return {ok:true};
  }
  startScenarioRound(s,order,follow=false){
   const batch=new AbortController(),signal=AbortSignal.any([batch.signal,s.controller.signal]);s.batch=batch;s.following=follow;
@@ -195,7 +236,7 @@ class Service{
   }
   s.batch?.abort();s.batch=null;s.live=null;s.stage='waiting';this.notify();return {ok:true};
  }
- check(s){if(this.now()>=s.deadline)throw Error('共同聊天达到时限');if(this.plugins.get('character.dialogue','dialogue')!==s.provider)throw Error('对话插件已停用或重新加载');Context.route(this.settings,'chat');if(!this.directory.valid(this.cast(s),s.row.surface,s.id))throw Error('参与角色状态或档案已经改变');if(s.worldSession&&(!this.world.sessions.has(s.id)||s.worldSession.controller.signal.aborted))throw Error('桌面互动已经中断');}
+ check(s){if(this.now()>=s.deadline)throw Error('共同聊天达到时限');if(!s.backdrop?.script){if(this.plugins.get('character.dialogue','dialogue')!==s.provider)throw Error('对话插件已停用或重新加载');Context.route(this.settings,'chat');}if(!this.directory.valid(this.cast(s),s.row.surface,s.id))throw Error('参与角色状态或档案已经改变');if(s.worldSession&&(!this.world.sessions.has(s.id)||s.worldSession.controller.signal.aborted))throw Error('桌面互动已经中断');}
  save(row){try{this.store.record(row);this.unsaved.delete(row.id);}catch(e){this.unsaved.set(row.id,structuredClone(row));this.error=e.message;throw e;}}
  finish(s,status,reason){if(this.active!==s)return;this.active=null;s.controller.abort();s.live=null;s.row.status=status;s.row.reason=reason;s.row.ended=this.now();s.row.queuedDropped=s.queue.length;try{this.save(s.row);}catch{}this.notify();}
  stop(reason='用户停止'){if(this.active)this.finish(this.active,'cancelled',reason);return {ok:true};}

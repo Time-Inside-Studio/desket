@@ -88,6 +88,41 @@
 
 可选的 `layout.seats` 为 2–5 名角色指定站位。每项填写 `characterId`、`center`（水平中心）、`floor`（脚底纵坐标）、`height`（显示高度）和 `stance`（`standing` 或 `sitting`）。坐标按 1920 × 1080 画布填写。省略站位时，舞台为 2–3 名角色自动排位。`layout.beatsPerRound` 可设置每轮 1–3 段发言。
 
+### 固定剧本
+
+在场景对象中加入 `script` 数组即可进入剧本演出模式。数组顺序决定播放顺序，每项填写 `speaker` 和至少一项 `text`（台词）或 `action`（动作描述）。角色选择包含全部发言角色。剧本可包含 1–80 段，台词和动作描述各限 500 字。
+
+```json
+{
+  "script": [
+    { "speaker": "example.host", "text": "茶已经泡好了。", "stance": "standing", "camera": "wide" },
+    {
+      "speaker": "example.guest",
+      "text": "谢谢，正好想休息一下。",
+      "action": "尝了一口点心",
+      "motion": "eat",
+      "emotion": "amused",
+      "camera": "speaker",
+      "waitFor": "continue"
+    }
+  ]
+}
+```
+
+- `motion` 支持 `none`、`nod` 和 `eat`。咀嚼使用角色包的 `eat` 嘴型帧。
+- `emotion` 使用角色表现的情绪标识，例如 `neutral`、`amused`。 `stance` 支持 `standing` 和 `sitting`。
+- `camera` 支持 `wide`（全景）和 `speaker`（发言角色近景）。
+- `voice` 引用该发言角色在角色包 `presentation.stageVoices` 中声明的语音 ID。例如 `voice: "greeting"` 对应 `"stageVoices": {"greeting": "voice/greeting.ogg"}`。剪辑支持 OGG、WAV 和 MP3，字幕按剧本台词推进。
+- `waitFor: "continue"` 在本段开始前等待玩家确认。其他段落在前一段展示完毕后自动播放。演出结束时通过舞台按钮返回。
+
+带 `script` 的场景直接播放包内剧本。只有 `scenery` 和 `layout` 的场景可以用于模型驱动的自由聊天。
+
+### 桌宠和角色窗口主题
+
+`entrypoints.theme` 指向完整的 `pet-ui-theme` 文档，填写同一 `collectionId` 和 `scope.collectionId`。集合主题的字体、配色和组件样式用于桌宠右键菜单、徽章快捷操作、桌面气泡及独立情景互动窗口。角色主题可覆盖配色、字体和组件样式。
+
+可通过 `desktop.badge` 引用主题 `assets` 中的图片 ID。徽章文件与其他主题素材一起打包，`assets.*.file` 相对于包内的 `payload/` 目录。使用原有角色徽章或平台通用徽章的集合可以省略 `desktop`。
+
 ## 与角色包的关系
 
 - 角色包保存角色自身的身份、人设、局部关系和角色美术资源。

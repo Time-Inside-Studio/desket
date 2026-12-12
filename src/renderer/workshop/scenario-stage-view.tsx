@@ -89,7 +89,7 @@ export function ScenarioActors({ near = false }: { near?: boolean }) {
   const { i18n } = useTranslation();
   return (
     <div id={near ? 'near-actors' : 'actors'} className={near ? 'absolute inset-0 z-[4]' : 'absolute inset-0 z-[1]'}>
-      {roles.map((role, index) => {
+      {roles.map((role) => {
         if (Boolean(role.seat?.near) !== near) return null;
         return (
           <div
@@ -101,7 +101,6 @@ export function ScenarioActors({ near = false }: { near?: boolean }) {
             data-role={role.characterId}
             role="img"
             aria-label={localizedCatalogLabel(role, i18n.language)}
-            style={{ '--phase': `${-0.63 * index}s` }}
           >
             <div className="layers absolute inset-0 origin-bottom">
               <img data-layer="body" alt="" draggable={false} />

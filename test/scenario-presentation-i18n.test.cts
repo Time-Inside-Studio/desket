@@ -1,6 +1,42 @@
 // @ts-nocheck — Synthetic stage actors exercise the runtime projection.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {stageDisplayActors}=require('../dist/runtime/scenario-stage/assets.cjs');
+const {stageAssets,stageDisplayActors}=require('../dist/runtime/scenario-stage/assets.cjs');
+
+test('stage actors use the eye and mouth frames bound to their stage outfit', () => {
+  const path = require('node:path');
+  const { pathToFileURL } = require('node:url');
+  const file = relative => path.resolve('fixture', relative);
+  const url = id => pathToFileURL(file(`${id}.png`)).href;
+  const assets = Object.fromEntries(
+    ['standing', 'sitting', 'neutral', 'other-blink', 'blink', 'closed', 'talk', 'chew']
+      .map(id => [id, {file:`${id}.png`}]),
+  );
+  const face = {
+    runtimeEyes:{neutral:'neutral', blink:'other-blink'},
+    runtimeEyesByOutfit:{coat:{neutral:'neutral', blink:'blink', sleep:'closed'}},
+    runtimeMouths:{neutral:['neutral']},
+    runtimeMouthsByOutfit:{coat:{neutral:['neutral', 'talk'], eat:['neutral', 'chew']}},
+  };
+  const pack = {
+    manifest:{characterId:'local.role', presentation:{}},
+    file,
+    read(name) {
+      if (name === 'appearanceRules') return {defaults:{outfit:'coat'}};
+      return {composition:{assets, poses:{
+        standing:{width:100, height:200, bodies:{coat:{default:'standing'}}, ...face},
+        sitting:{width:100, height:150, bodies:{normal:{default:'sitting'}}, ...face},
+      }}};
+    },
+  };
+  const { poses } = stageAssets(pack);
+  assert.equal(poses.standing.blink, url('blink'));
+  assert.equal(poses.standing.closed, url('closed'));
+  assert.deepEqual(poses.standing.mouths, [url('neutral'), url('talk')]);
+  assert.deepEqual(poses.standing.eat, [url('neutral'), url('chew')]);
+  assert.equal(poses.sitting.eyes, url('neutral'));
+  assert.equal(poses.sitting.blink, null);
+  assert.deepEqual(poses.sitting.eat, []);
+});
 test('stage display names use the pinned character package without changing actors or dialogue',async()=>{
   const source=[{characterId:'local.role',name:'原始角色',seat:{stance:'standing'},poses:{standing:{body:'original.png'}}}],participants=[{characterId:'local.role',version:'1.2.3',name:'原始角色'}],calls=[];
   const library={resolve(id,version){calls.push([id,version]);return {manifest:{presentation:{localized:{en:{name:'Display name'},'zh-TW':{name:'顯示名稱'}}}}};}};

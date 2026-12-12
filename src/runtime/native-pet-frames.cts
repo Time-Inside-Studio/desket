@@ -174,7 +174,7 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
           speech?.animation === 'bounce' && time - speechAt < 6000 ? -5 * Math.abs(Math.sin(now / 150)) : 0;
         frame.motion = {
           x: transform.x, y: transform.y + bob, scale: transform.scale,
-          breath: 1 + Math.round(Math.sin(now / (sleeping ? 900 : 1300)) * 5) / 2000,
+          breath: Math.round(Expression.breathingScale(now, sleeping) * 2000) / 2000,
           squashX: squash.x, squashY: squash.y,
           right: edgeTarget.horizontal === 'right', bottom: edgeTarget.vertical === 'bottom',
         };

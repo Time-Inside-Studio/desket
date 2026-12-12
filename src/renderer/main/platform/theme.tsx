@@ -5,22 +5,10 @@ import { Separator } from '../../shared/ui/separator';
 import { cn } from '../../shared/ui/utils';
 import { useTranslation } from 'react-i18next';
 import { platformExtra, translateKnown } from '../../shared/dynamic-selectors';
-import { accentProperties, deriveThemePalette } from './theme-palette';
+import { windowThemeStyle } from './window-theme';
 
 export const ThemeContext = createContext<any>(null);
 
-function themeColorStyle(accent: unknown, background: unknown, surface: string | undefined) {
-  const palette = deriveThemePalette(accent, background, surface);
-  if (!palette) return;
-  const light = accentProperties(palette.light);
-  const dark = accentProperties(palette.dark);
-  return {
-    ...Object.fromEntries(
-      Object.entries(light).map(([property, color]) => [property, `light-dark(${color}, ${dark[property]})`]),
-    ),
-    '--ring': 'var(--primary)',
-  };
-}
 export function useRoleTheme(identity: any, revision = 0) {
   const { t } = useTranslation();
   const [result, setResult] = useState<any>({ theme: null, warning: null, key: '' });
@@ -81,24 +69,9 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
     () =>
       theme
         ? {
-            ...themeColorStyle(theme.tokens?.accent, theme.tokens?.background, theme.components?.surface),
-            ...(theme.tokens?.background
-              ? {
-                  '--background': `light-dark(${theme.tokens.background}, color-mix(in srgb, ${theme.tokens.background} 10%, #18181c))`,
-                }
-              : {}),
-            ...(theme.tokens?.foreground
-              ? {
-                  '--foreground': `light-dark(${theme.tokens.foreground}, color-mix(in srgb, ${theme.tokens.foreground} 10%, #ededf2))`,
-                }
-              : {}),
-            ...(theme.tokens?.muted
-              ? {
-                  '--muted-foreground': `light-dark(${theme.tokens.muted}, color-mix(in srgb, ${theme.tokens.muted} 10%, #aaaab8))`,
-                }
-              : {}),
+            ...windowThemeStyle(theme),
             ...(theme.tokens?.font
-              ? { '--role-theme-font': `"pet-theme-${theme.id}"`, fontFamily: `"pet-theme-${theme.id}", Geist, sans-serif` }
+              ? { fontFamily: `"pet-theme-${theme.id}", Geist, sans-serif` }
               : {}),
           }
         : undefined,

@@ -46,6 +46,16 @@
   const segmenter=new Intl.Segmenter('zh-CN',{granularity:'grapheme'});
   function boundaries(text){return new Set([0,...[...segmenter.segment(text)].map(s=>s.index+s.segment.length)]);}
   function readingTime(text){return Math.max(4200,2000+[...segmenter.segment(String(text))].length*220);}
+  function isBlinking(now, sleeping = false) {
+    return !sleeping && now % 5100 > 4950;
+  }
+  function breathingScale(now, sleeping = false) {
+    return 1 + Math.sin(now / (sleeping ? 900 : 1300)) * .0025;
+  }
+  const mouthCycle = [0, 1, 0, 2, 0, 0, 1, 0];
+  function mouthFrame(elapsed) {
+    return mouthCycle[Math.floor(Math.max(0, elapsed) / 115) % mouthCycle.length];
+  }
   class Player{
     constructor({policy=null}={}){this.policy=policy;this.pace=null;this.started=-Infinity;this.until=-Infinity;this.speechEnd=-Infinity;this.enter='neutral';this.settle='neutral';this.animation=null;this.idleSince=null;}
     paced(candidate,time,priority=false){
@@ -88,9 +98,9 @@
         }else if(e&&this.pace)emotion=this.pace.emotion;
       }else if(sleeping)this.pace=null;
       const p=profiles[emotion];const transition=active&&!e&&elapsed<110;
-      const blink=!sleeping&&(transition||now%5100>4950);
+      const blink=!sleeping&&(transition||isBlinking(now));
       const speaking=active&&!sleeping&&!this.silent&&this.pausedAt==null&&(e?e.speaking:elapsed>=130&&now<this.speechEnd);
-      const cycle=[0,1,0,2,0,0,1,0],frame=speaking?cycle[Math.floor(Math.max(0,elapsed-130)/115)%cycle.length]:0;
+      const frame=speaking?mouthFrame(elapsed-130):0;
       const base=this.animation==='eat'&&speaking?'eat':p.mouth;
       let gaze=null;
       if(active||sleeping||energy<18)this.idleSince=null;
@@ -116,5 +126,5 @@
       return {faceUntil:this.faceUntil>now?this.faceUntil:0,activityUntil:this.activityUntil>now?this.activityUntil:0};
     }
   }
-  return {Player,Effects,profiles,names,selected,valid,infer,evidence,localRules,ruleVersion,boundaries,readingTime};
+  return {Player,Effects,profiles,names,selected,valid,infer,evidence,localRules,ruleVersion,boundaries,readingTime,isBlinking,breathingScale,mouthFrame};
 });

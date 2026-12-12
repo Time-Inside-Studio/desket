@@ -43,6 +43,19 @@ test('collection scenes reject resources outside the package',()=>{
  },'example.collection'),/pkg-collection-scenes/);
 });
 
+test('collection scripts validate stage cues and publish the required cast', () => {
+ const script=[{speaker:'example.a',text:'准备好了。',camera:'wide',voice:'greeting'},{speaker:'example.b',action:'点头',motion:'nod',waitFor:'continue'}];
+ const scene={id:'break', name:'休息室', scenery:{background:'payload/room.png'}, script};
+ const manifest={format:Scenes.FORMAT,version:Scenes.VERSION,collectionId:'example.collection',scenes:[scene]};
+ const validated=Scenes.validate(manifest,manifest.collectionId).scenes[0];
+ assert.deepEqual(validated.script,script);
+ const catalog=Backdrops.createCatalog([{...validated,collectionId:manifest.collectionId}]);
+ assert.deepEqual(catalog.list()[0].scriptCast,['example.a','example.b']);
+ assert.equal(catalog.list()[0].script,undefined);
+ assert.throws(()=>Scenes.validate({...manifest,scenes:[{...scene,script:[{...script[0],camera:'unknown'}]}]},manifest.collectionId),/pkg-collection-scenes/);
+ assert.throws(()=>Scenes.validate({...manifest,scenes:[{...scene,script:[{...script[0],voice:'../greeting.ogg'}]}]},manifest.collectionId),/pkg-collection-scenes/);
+});
+
 test('the stage protocol serves registered media only until its window closes', async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-stage-media-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

@@ -54,12 +54,13 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  }
  collectionTheme(groupId){
   this.refresh();
-  const collection=this.manager.state.records.find(row=>row.manifest.packageType==='collection'&&this.manager.state.active[C.key(row.manifest)]===row.contentHash);
-  if(collection){
+  for(const collection of this.manager.state.records){
+   if(collection.manifest.packageType!=='collection'||this.manager.state.active[C.key(collection.manifest)]!==collection.contentHash)continue;
    this.check(collection);
    const loaded=Collection.load(this.manager.objectRoot(collection.contentHash),collection.manifest.contentManifest);
    if(loaded.manifest.collectionId===groupId&&loaded.manifest.entrypoints.theme){
-    const theme=require('./ui-theme.cjs').loadCollection(this.themeSource(collection),loaded.manifest.entrypoints.theme,groupId,{includeData:false}).theme;
+    const relative=loaded.manifest.entrypoints.theme.slice('payload/'.length);
+    const theme=require('./ui-theme.cjs').loadCollection(this.themeSource(collection),relative,groupId).theme;
     return theme?{...theme,contentHash:collection.contentHash}:null;
    }
   }

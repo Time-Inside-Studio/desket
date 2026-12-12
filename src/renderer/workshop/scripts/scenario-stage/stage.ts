@@ -12,7 +12,7 @@ const sceneWidth = 1920;
 const sceneHeight = 1080;
 
 function layer(img, source) {
-  img.hidden = !source;
+  if (img.hidden !== !source) img.hidden = !source;
   if (source && img.getAttribute('src') !== source) img.src = source;
 }
 
@@ -31,10 +31,11 @@ async function loadDialogueArt(art) {
   }
 }
 
-function buildActor(role) {
+function buildActor(role, index) {
   const node = document.querySelector('.actor[data-role="' + CSS.escape(role.characterId) + '"]');
-  const [body, eyes, mouth, headwear] = node.querySelectorAll('.layers img');
-  const actor = {role, node, body, eyes, mouth, headwear, front:true};
+  const layers = node.querySelector('.layers');
+  const [body, eyes, mouth, headwear] = layers.querySelectorAll('img');
+  const actor = {role, node, layers, body, eyes, mouth, headwear, front:true, phase:index * 630};
   setPose(actor, role.seat.stance);
   return actor;
 }
@@ -68,9 +69,19 @@ function faceActor(actor, front) {
 
 function drawExpression(actor) {
   const emotion = actor.manualEmotion ?? actor.weatherEmotion ?? actor.emotion;
-  const eyes = actor.front && actor.pose.expressions?.[emotion];
-  actor.node.dataset.emotion = eyes ? emotion : 'neutral';
-  layer(actor.eyes, actor.front ? eyes || actor.pose.eyes : null);
+  const eyes = actor.pose.expressions?.[emotion];
+  const closed = actor.chewing && actor.manualEmotion == null ? actor.pose.closed : null;
+  const blink = actor.blinking ? actor.pose.blink : null;
+  const shownEmotion = actor.front && eyes ? emotion : 'neutral';
+  if (actor.node.dataset.emotion !== shownEmotion) actor.node.dataset.emotion = shownEmotion;
+  layer(actor.eyes, actor.front ? closed || blink || eyes || actor.pose.eyes : null);
+}
+
+function drawIdleMotion(actor, now) {
+  const time = now + actor.phase;
+  actor.blinking = window.DesketExpression.isBlinking(time);
+  actor.layers.style.scale = `1 ${window.DesketExpression.breathingScale(time)}`;
+  drawExpression(actor);
 }
 
 function upperBodyCamera(actor, width, height) {
@@ -101,9 +112,21 @@ async function stage() {
   layer(el('tables'), scenery.tables);
   const tea = [...el('props').querySelectorAll('[data-scenery=tea]')];
   const food = el('props').querySelector('[data-scenery=food]');
-  const actors = new Map(roles.map(role => [role.characterId, buildActor(role)]));
+  const actors = new Map(roles.map((role,index) => [role.characterId, buildActor(role,index)]));
   const foregroundActor = [...actors.values()].find(actor => actor.role.seat.near);
-  let state = initial, display = null, frame = 0, muted = false, wide = false, audio, activeSound, acting = false;
+  let state = initial, display = null, frame = 0, idleFrame = 0, lastIdleFrame = -Infinity;
+  let muted = false, wide = false, audio, activeSound, acting = false;
+  function animateIdle(now) {
+    if (now - lastIdleFrame >= 30) {
+      for (const actor of actors.values()) drawIdleMotion(actor, now);
+      lastIdleFrame = now;
+    }
+    idleFrame = requestAnimationFrame(animateIdle);
+  }
+  function syncIdleMotion() {
+    cancelAnimationFrame(idleFrame);
+    if (!document.hidden) idleFrame = requestAnimationFrame(animateIdle);
+  }
   const backgroundAudio = [scenery.music, scenery.ambient].filter(Boolean).map(source => {
     const track = new Audio(source);
     track.loop = true;
@@ -144,10 +167,12 @@ async function stage() {
   function focus() {
     showSharedSlots();
     const box = el('view');
-    const actor = !wide && display ? actors.get(display.line.speaker) : null;
+    const cue = display?.line.cue;
+    const actor = !wide && display && cue?.camera !== 'wide' ? actors.get(display.line.speaker) : null;
     let zoom = 1;
     if (actor && display.line.speech) zoom = display.line.toPlayer ? 2.6 : actor.role.seat.near ? 1.12 : 1.21;
     if (actor && display.eating && !display.line.toPlayer) zoom = 1.6;
+    if (actor && cue?.camera === 'speaker') zoom = 2.6;
     let center = actor?.node.offsetLeft || 0;
     let face = actor ? actor.node.offsetTop + actor.node.offsetHeight * .26 : 0;
     if (actor && zoom === 2.6 && actor.stance === actor.role.seat.stance && actor.role.seat.eyes) {
@@ -224,16 +249,21 @@ async function stage() {
 
   function mouth(actor, index = 0, eating = false) {
     if (!actor.front) return;
-    const frames = eating && actor.pose.eat.length ? actor.pose.eat : actor.pose.mouths;
-    layer(actor.mouth, frames.length ? frames[index % frames.length] : null);
+    const frames = eating ? actor.pose.eat : actor.pose.mouths;
+    layer(actor.mouth, frames[index] || frames[0] || actor.pose.mouths[0]);
   }
 
   function followVoice(actor) {
+    const clip = display?.clip;
+    if (clip) {
+      mouth(actor, voicePlaying(clip) ? window.DesketExpression.mouthFrame(clip.currentTime * 1000) : 0);
+      return;
+    }
     let latest = Infinity;
     for (const voice of actor.voices) {
       if (voice !== previewVoice && voicePlaying(voice)) latest = Math.min(latest, voice.currentTime);
     }
-    mouth(actor, Number.isFinite(latest) ? 1 + Math.floor(latest / .06) % 2 : 0);
+    mouth(actor, Number.isFinite(latest) ? window.DesketExpression.mouthFrame(latest * 1000) : 0);
   }
 
   function setExpression(actor, emotion) {
@@ -258,9 +288,10 @@ async function stage() {
     if (!keepVoice) silence();
     if (display) {
       const actor = actors.get(display.line.speaker);
+      actor.chewing = false;
       mouth(actor);
-      if (appearance) drawExpression(actor);
-      else if (actor.front) layer(actor.eyes, actor.pose.eyes);
+      if (!appearance) actor.emotion = 'neutral';
+      drawExpression(actor);
       actor.node.classList.remove('motion');
       if (display.line.faces) for (const member of actors.values()) setExpression(member, 'neutral');
     }
@@ -291,12 +322,14 @@ async function stage() {
   function play(line) {
     stopDisplay(completeVoice && !display);
     const actor = actors.get(line.speaker);
+    const cue = line.cue;
+    if (cue?.stance) setPose(actor, cue.stance);
     if (alternateSharedSlots) actor.slotTurn = ++slotSequence;
     const spoken = line.speech || '';
     const prefix = spoken ? line.text.slice(0, -spoken.length) : line.text;
-    const hasFood = /吃了|嚼了/u.test(prefix);
+    const hasFood = cue ? cue.motion === 'eat' : /吃了|嚼了/u.test(prefix);
     food.hidden = !hasFood || !scenery.food;
-    const eating = hasFood && actor.pose.eat.length > 0;
+    const eating = hasFood && actor.pose.eat.some(Boolean);
     let duration = 0;
     const speechParts = completeVoice ? /[^，、；：。！？…—,.!?;:\n]+|[，、；：。！？…—,.!?;:\n]+/gu
       : /[^，、；：。！？…,.!?;:\n]+|[，、；：。！？…,.!?;:\n]+/gu;
@@ -308,31 +341,49 @@ async function stage() {
       return {chars, pause, begin, end:duration};
     }) || [];
     display = {line, eating, acknowledged:false};
+    if (cue?.voice) {
+      display.clip = new Audio(cue.voice);
+      display.clip.preload = 'auto';
+    }
+    if (cue?.emotion) setExpression(actor, cue.emotion);
     appearance?.begin(line);
     actor.volume = line.volume ?? 1;
     if (actor.voice && !adjustableVoice) actor.voice.volume = actor.volume * .3;
-    if (foregroundActor) faceActor(foregroundActor, actor === foregroundActor && line.toPlayer);
+    if (foregroundActor) faceActor(foregroundActor, actor === foregroundActor && (line.toPlayer || cue?.camera === 'speaker'));
     el('speaker').textContent = displayName(actor.role) || line.name;
     renderAddress(line);
     el('subtitle').textContent = prefix;
     el('subtitle-viewport').scrollTop = 0;
     el('next').disabled = false;
-    if (prefix || line.motion === 'nod' || line.motion === 'bounce') actor.node.classList.add('motion');
+    if (cue ? cue.motion === 'nod' : prefix || line.motion === 'nod' || line.motion === 'bounce') actor.node.classList.add('motion');
     focus();
     const begin = performance.now(), lead = eating ? 720 : 0;
     const hold = Math.min(3900, 1100 + glyphs(line.text).length * 40);
     const pace = Math.max(1, duration / 9000);
-    let previousPulse = -Infinity, partIndex = 0, cursor = 0, shown = '';
+    let previousPulse = -Infinity, partIndex = 0, shown = '';
     function tick(now) {
       if (!display || display.line.id !== line.id || display.acknowledged) return;
       if (display.finishRequested) {
+        actor.chewing = false;
         if (!hasVoicePlaying()) { receipts(); return; }
         followVoice(actor);
       } else if (now - begin < lead) {
-        mouth(actor, Math.floor((now - begin) / 120) + 1, true);
-        if (actor.front && actor.manualEmotion == null && actor.pose.closed) layer(actor.eyes, actor.pose.closed);
+        actor.chewing = true;
+        mouth(actor, window.DesketExpression.mouthFrame(now - begin), true);
       } else {
+        actor.chewing = false;
         const elapsed = (now - begin - lead) * pace;
+        const clip = display.clip;
+        if (clip && !display.clipStarted) {
+          display.clipStarted = true;
+          if (!muted && !document.hidden && stageVolume) {
+            clip.volume = stageVolume;
+            activeVoices.add(clip);
+            void clip.play().catch(error => {
+              if (error.name !== 'AbortError') el('audio-error').textContent = tr(($) => $['scene-voice-effect-playback-failed'], {name:displayName(actor.role)});
+            });
+          }
+        }
         while (parts[partIndex]?.end <= elapsed) {
           shown += parts[partIndex++].chars.join('');
           if (!completeVoice) previousPulse = -Infinity;
@@ -348,20 +399,20 @@ async function stage() {
           }
         }
         if (!showExpressions(line, spoken ? Math.max(0, text.length - prefix.length - 1) : 0) && actor.front) {
-          if (actor.manualEmotion != null) drawExpression(actor);
-          else layer(actor.eyes, actor.pose.eyes);
+          drawExpression(actor);
         }
         appearance?.advance(line, spoken ? Math.max(0, text.length - prefix.length - 1) : 0);
-        if (completeVoice) {
-          if (part && !part.pause && !voicePlaying(previewVoice) && now - previousPulse >= 100) {
+        if (clip && voicePlaying(clip)) followVoice(actor);
+        else if (part && !part.pause) {
+          if (!clip && (!completeVoice || !voicePlaying(previewVoice)) && now - previousPulse >= 100) {
             pulse(actor);
             previousPulse = now;
           }
-          followVoice(actor);
-        } else if (!part || part.pause) { silence(); mouth(actor); }
+          mouth(actor, window.DesketExpression.mouthFrame(elapsed + 115));
+        } else if (completeVoice) followVoice(actor);
         else {
-          if (now - previousPulse >= 100) { pulse(actor); previousPulse = now; cursor++; }
-          mouth(actor, [1, 2, 1, 0][cursor % 4]);
+          silence();
+          mouth(actor);
         }
         if (now - begin >= lead + duration / pace + hold) {
           receipts();
@@ -380,6 +431,11 @@ async function stage() {
 
   function controls() {
     const waiting = state?.phase === 'waiting';
+    const scripted = !!state?.scripted;
+    el('talk').hidden = scripted;
+    if (scripted) el('nudge').textContent = state.scriptComplete
+      ? tr(($) => $['scene-finish-and-return-to-stories'])
+      : tr(($) => $['scene-continue']);
     rain?.(state?.rain,waiting && !acting);
     travel?.setWaiting(waiting && !acting);
     el('nudge').disabled = el('send').disabled = acting || !waiting;
@@ -430,7 +486,7 @@ async function stage() {
       });
       actor.voice = actor.voices[0];
     } else if (actor.role.voice) { actor.voice = new Audio(actor.role.voice); actor.voice.volume = .3; }
-    if (manualActors) continue;
+    if (manualActors || initial?.scripted) continue;
     stanceActions.push({actor, change() {
       setPose(actor, actor.stance === 'sitting' ? 'standing' : 'sitting');
       if (actor === foregroundActor) faceActor(actor, display?.line.speaker === id && display.line.toPlayer);
@@ -456,7 +512,7 @@ async function stage() {
     if (await operate('turn', {text, action, target:el('target').value, follow:el('follow').checked})) el('words').value = el('action').value = '';
   };
   el('next').onclick = receipts;
-  el('nudge').onclick = () => void operate('nudge');
+  el('nudge').onclick = () => void operate(state?.scriptComplete ? 'finish-script' : 'nudge');
   el('pause').onclick = () => void operate('pause');
   el('retry').onclick = () => void operate('retry');
   el('exit').onclick = () => void send('exit');
@@ -477,6 +533,7 @@ async function stage() {
       for (const actor of actors.values()) {
         for (const voice of actor.voices) voice.volume = stageVolume;
       }
+      if (display?.clip) display.clip.volume = stageVolume;
       controls();
     };
     el('voice-preview').onclick = () => {
@@ -497,9 +554,13 @@ async function stage() {
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { clearInterval(previewTimer); silence(); }
+    syncIdleMotion();
     syncBackgroundAudio();
   });
-  window.addEventListener('pagehide', () => backgroundAudio.forEach(track => track.pause()));
+  window.addEventListener('pagehide', () => {
+    cancelAnimationFrame(idleFrame);
+    backgroundAudio.forEach(track => track.pause());
+  });
   new ResizeObserver(focus).observe(el('view'));
   window.scene.onState(render);
   if (foregroundActor) faceActor(foregroundActor, false);
@@ -508,6 +569,7 @@ async function stage() {
   const visibleArt = [el('room'), el('tables'), ...tea, food, ...[...actors.values()].map(actor => actor.body)].filter(asset => asset.hasAttribute('src'));
   await Promise.all([...visibleArt.map(asset => asset.decode()), loadDialogueArt(scenery.dialogue)]);
   await command('ready');
+  syncIdleMotion();
   syncBackgroundAudio();
 }
 

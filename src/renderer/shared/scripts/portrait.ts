@@ -21,7 +21,7 @@ window.DesketPortrait=class {
   draw(now){
     const b=this.previewBundle||this.rig.bundle;if(this.cover){this.ctx.fillStyle='#253346';this.ctx.fillRect(0,0,this.canvas.width,this.canvas.height);this.canvas.dataset.transition='covered';return;}this.canvas.dataset.transition=this.previewBundle?'clothing':'stable';if(!this.state||!b){this.clear();return;}const r=this.canvas.getBoundingClientRect();if(!r.width||!r.height)return;
     const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(r.width*dpr),height=Math.round(r.height*dpr);if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}this.clear();
-    const scale=Math.min(width/b.info.width,height/b.info.height),w=b.info.width*scale,h=b.info.height*scale,x=(width-w)/2,y=height-h;
+    const scale=Math.min(width/b.info.width,height/b.info.height),w=b.info.width*scale,h=b.info.height*scale*window.DesketExpression.breathingScale(now,this.state.sleeping),x=(width-w)/2,y=height-h;
     const face=window.DesketExpression.selected(this.player.sample(now,this.state.sleeping,this.state.careEnabled===false?100:this.state.energy),this.state.settings);this.face=face;
     this.rig.draw(this.ctx,x,y,w,h,face,this.previewFace,b,this.state.visualEffects);this.info=b.info;this.pose=b.pose;
     this.box={x:r.x+x/dpr,y:r.y+y/dpr,width:w/dpr,height:h/dpr};

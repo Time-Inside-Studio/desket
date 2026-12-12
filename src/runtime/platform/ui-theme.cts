@@ -11,11 +11,11 @@ function text(value,max=120){check(typeof value==='string'&&value.length>0&&valu
 function assetId(value,assets){check(typeof value==='string'&&Object.hasOwn(assets,value),'素材引用不存在');}
 function validate(raw,characterId,groupId){
   const collection=groupId!==undefined;
-  keys(raw,['format','version','id','name','hostVersion','scope','credit','tokens','assets','components','runtime','scene','collectionLayer']);
+  keys(raw,['format','version','id','name','hostVersion','scope','credit','tokens','assets','components','runtime','scene','collectionLayer',...(collection?['collectionId','desktop']:[])]);
   check(raw.format===FORMAT&&raw.version===1&&raw.hostVersion===HOST_VERSION,'格式或宿主版本不兼容');
   check(ID.test(raw.id),'主题ID无效');text(raw.name,60);text(raw.credit,160);
   keys(raw.scope,collection?['collectionId']:['characterId','collectionId']);
-  if(collection)check(GROUP.test(groupId)&&raw.scope.collectionId===groupId,'主题不属于此集合');
+  if(collection)check(GROUP.test(groupId)&&raw.scope.collectionId===groupId&&(raw.collectionId===undefined||raw.collectionId===groupId),'主题不属于此集合');
   else check(raw.scope.characterId===characterId,'主题不属于此角色');
   if(raw.scope.collectionId!==undefined)check(typeof raw.scope.collectionId==='string'&&GROUP.test(raw.scope.collectionId),'作品ID无效');
   keys(raw.tokens||{},['accent','background','foreground','muted','font']);
@@ -45,6 +45,10 @@ function validate(raw,characterId,groupId){
   }
   if(!collection||raw.runtime!==undefined)tree(raw.runtime);
   function image(id){assetId(id,raw.assets);check(raw.assets[id].kind==='image','场景素材必须为图片');}
+  if(raw.desktop!==undefined){
+    keys(raw.desktop,['badge']);
+    image(raw.desktop.badge);
+  }
   function mask(value){check(typeof value==='string'&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)&&Buffer.from(value,'base64').length===4050,'人物点击区域无效');}
   if(raw.collectionLayer!==undefined){
     check(!collection&&raw.scope.collectionId&&!raw.scene,'人物图层须属于一个集合');
@@ -105,11 +109,13 @@ function resolvePanelTheme(pack, collectionTheme, loadRoleTheme = () => load(pac
   if (!role && !collection) return null;
   const fontSource = role?.tokens?.font ? role : collection;
   const font = fontSource?.tokens?.font;
+  const badge = collection?.desktop?.badge;
   return {
     id: role?.id ?? collection.id,
     tokens: { ...collection?.tokens, ...role?.tokens },
     components: { ...collection?.components, ...role?.components },
     resources: font ? { [font]: fontSource.resources[font] } : {},
+    ...(badge && collection.resources?.[badge] ? { badge:collection.resources[badge] } : {}),
   };
 }
 function resolveCollection(library,content,{groupId,roles}){

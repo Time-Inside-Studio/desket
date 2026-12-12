@@ -36,6 +36,7 @@ const platformEntries = {
   'file-search': './src/renderer/main/file-search.tsx',
   mini: './src/renderer/main/mini.tsx',
   toolbar: './src/renderer/main/toolbar.tsx',
+  'pet-menu': './src/renderer/main/pet-menu.tsx',
   'long-chat': './src/renderer/main/long-chat.tsx',
   panel: './src/renderer/main/panel/main.tsx',
   speech: './src/renderer/main/speech.tsx',

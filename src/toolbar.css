@@ -1,5 +1,7 @@
 html,body{margin:0;padding:0;background:transparent;overflow:hidden}body{font:13px/1.5 "Microsoft YaHei UI","Segoe UI",sans-serif}#badge{filter:drop-shadow(0 2px 2px #0005)}#badge:hover{filter:drop-shadow(0 0 3px #d6ac5b)}#badge:focus-visible{outline:2px solid var(--ring);outline-offset:0}#generic-badge[hidden]{display:none}#actions button{border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--foreground);font:500 13px/1.5 "Microsoft YaHei UI",sans-serif;padding:0;box-shadow:0 2px 3px rgb(20 22 30 / 12%)}#actions button:hover,#actions button:focus-visible{background:var(--secondary);color:var(--foreground);border-color:var(--border)}#actions button:focus-visible{outline:1px solid var(--ring);outline-offset:0}#actions button:disabled{opacity:.5;cursor:default}body[hidden],#actions[hidden],#badge-image[hidden]{display:none}
 html,body{width:100%;height:100%}
+#actions button{font-family:var(--role-theme-font,"Microsoft YaHei UI"),sans-serif;background:var(--role-theme-background,var(--card))}
+#actions button:hover{background:var(--selection,var(--secondary))}
 #actions button{opacity:0;transform:translate(var(--fold-x,0px),var(--fold-y,0px)) scale(.6);transform-origin:center;transition:transform 220ms cubic-bezier(.2,.8,.2,1),opacity 140ms ease;transition-delay:var(--enter-delay,0ms);will-change:transform,opacity}
   #actions.drawer-open button{opacity:1;transform:translate(0,0) scale(1)}
   #actions.drawer-open button:disabled{opacity:.5}

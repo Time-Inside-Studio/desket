@@ -1,6 +1,7 @@
 import { mountWindow } from '../shared/mount-window';
 import { Button } from '../shared/ui/button';
 import { useTranslation } from 'react-i18next';
+import { applyWindowTheme } from './platform/window-theme';
 
 function Toolbar() {
   const { t } = useTranslation();
@@ -70,3 +71,4 @@ function Toolbar() {
 }
 
 mountWindow(<Toolbar />);
+applyWindowTheme();

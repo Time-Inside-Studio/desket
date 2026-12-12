@@ -37,6 +37,37 @@ test('collection scenes enforce authored seats and persist five participants',as
  assert.equal(recorded.participants.length,5);
  assert.equal(new Store(root).session(sessionId).participants.length,5);
 });
+test('collection scripts play offline in order, await a cue and save the completed performance', async t => {
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-script-chat-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {service,store}=serviceFixture(root);
+ const cast=['a','b','c'].map(participant);
+ service.directory.bind=(_surface,ids)=>cast.filter(role=>ids.includes(role.characterId));
+ service.directory.valid=()=>true;
+ service.plugins.get=()=>{throw Error('script must play offline');};
+ const cues=[];
+ service.presentWindow=async ()=>{cues.push(service.active.live.cue);};
+ const backdrop={id:'test.collection:break', collectionId:'test.collection', script:[
+  {speaker:'a',text:'茶泡好了。',camera:'wide'},
+  {speaker:'b',text:'谢谢。',action:'尝了一口点心',motion:'eat',waitFor:'continue'},
+ ]};
+ const input={backdropId:backdrop.id,backdropCatalog:{get:()=>backdrop}};
+ await assert.rejects(service.start({...input,ids:['a','c']}),/全部发言角色/);
+ const {sessionId}=await service.start({...input,ids:['a','b']});
+ const session=service.active;
+ service.playScript(session);
+ await session.task;
+ assert.equal(session.stage,'waiting');
+ assert.equal(session.scriptIndex,1);
+ assert.throws(()=>service.finishScript(),/尚未演完/);
+ service.scenarioTurn({},true);
+ await session.task;
+ assert.deepEqual(cues.map(cue=>[cue.camera,cue.motion]),[['wide',undefined],[undefined,'eat']]);
+ service.finishScript();
+ const finished=store.session(sessionId);
+ assert.equal(finished.status,'completed');
+ assert.deepEqual(finished.lines.map(line=>line.text),['茶泡好了。','（尝了一口点心） 谢谢。']);
+});
 test('autonomy waits a full interval then idle, missing pairs remain enabled',()=>temporary(root=>{const f=serviceFixture(root);f.service.settingsChange({autonomous:true,intervalMinutes:1});assert.equal(f.service.status().code,'interval');f.setNow(1060001);f.setIdle(0);assert.equal(f.service.status().code,'idle');f.setIdle(100);assert.equal(f.service.status().code,'ready');for(const r of f.rows)r.eligible=false;assert.equal(f.service.status().code,'roles');assert.equal(f.store.data.settings.autonomous,true);}));
 test('pair selection skips lone monitor, respects exclusions and favours least used',()=>temporary(root=>{const f=serviceFixture(root);assert.equal(f.service.pair().length,0);f.setNow(1060000);assert.deepEqual(f.service.pair().map(r=>r.characterId),['a','b']);f.service.lastUsed.set('a',100);assert.deepEqual(f.service.pair().map(r=>r.characterId),['b','c']);f.store.change(v=>v.settings.excluded=['b','c']);assert.equal(f.service.pair().length,0);}));
 test('rolling hour cap, changed interval and restart never catch up missed calls',()=>temporary(root=>{const f=serviceFixture(root);f.service.settingsChange({autonomous:true,intervalMinutes:20});f.setNow(10000000);f.store.change(v=>{v.settings.attempts=[8000000,8500000,8700000];v.settings.lastAttempt=8700000;});assert.equal(f.service.status().code,'interval');f.service.settingsChange({intervalMinutes:1});assert.equal(f.service.status().code,'interval');f.service.started=10000000;f.setNow(10030000);assert.equal(f.service.status().code,'interval');}));

@@ -1,7 +1,7 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
 (async()=>{
  const api=window.desket,$=s=>document.querySelector(s),ids=Array.from(document.querySelectorAll('#actions button'),button=>button.id);let layout=null,state=null;
- let pack;
+ let pack, themedBadge;
  function geometry(el,r){for(const key of ['x','y','width','height'])el.style[key==='x'?'left':key==='y'?'top':key]=r[key]+'px';}
  function render(){
   if(!layout)return;
@@ -18,12 +18,10 @@
   });
   $('#rest').textContent=i?.t(state?.sleeping?(($) => $['core-toolbar-wake']):(($) => $['core-toolbar-rest']))||(state?.sleeping?'叫醒':'休息');
   const image=$('#badge-image');
-  image.hidden=!layout.asset;
-  $('#generic-badge').hidden=!!layout.asset;
-  if(layout.asset){
-   const url=api.characterAsset(layout.asset);
-   if(image.getAttribute('src')!==url)image.src=url;
-  }
+  const url=themedBadge||layout.asset&&api.characterAsset(layout.asset);
+  image.hidden=!url;
+  $('#generic-badge').hidden=!!url;
+  if(url&&image.getAttribute('src')!==url)image.src=url;
   window.__toolbarLayout=layout;
  }
  function labels(){
@@ -34,6 +32,7 @@
  }
  window.desketI18n?.on('languageChanged',labels);
  api.onToolbarLayout(next=>{layout=next;render();});api.onUpdate(next=>{state=next;render();});
+ void api.currentRoleTheme().then(theme=>{themedBadge=theme?.badge;render();}).catch(()=>{});
  $('#badge').onclick=()=>api.toolbarMenu('toggle');
  $('#file-search').onclick=()=>api.openFileSearch();
  $('#feed').onclick=()=>{api.toolbarMenu('collapse');api.action('feed');};$('#rest').onclick=()=>{api.toolbarMenu('collapse');api.action('rest');};$('#chat').onclick=()=>{api.openMini();api.toolbarMenu('collapse');};$('#hide').onclick=()=>{api.toolbarMenu('collapse');api.hide();};
