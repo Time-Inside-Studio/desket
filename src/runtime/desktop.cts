@@ -387,25 +387,32 @@ function refreshRoleLanguage(){
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
 const allowed=new Set(webPages.map(f=>pathToFileURL(rendererPage(f)).href));
+function activeCollectionTheme(){
+  const {characterId,presentation}=characterPack.manifest;
+  const groupId=platformContent?.groupFor(characterId,presentation)||presentation.collectionId;
+  return groupId ? characterLibrary.collectionTheme?.(groupId) : null;
+}
 function characterWindowTheme(){
   const {resolvePanelTheme,load}=require('./platform/ui-theme.cjs');
-  const {characterId,presentation}=characterPack.manifest;
-  return resolvePanelTheme(characterPack,()=>{
-    const groupId=platformContent?.groupFor(characterId,presentation)||presentation.collectionId;
-    return groupId ? characterLibrary.collectionTheme?.(groupId) : null;
-  },()=>{
+  const {characterId}=characterPack.manifest;
+  return resolvePanelTheme(characterPack,activeCollectionTheme,()=>{
     const pack=settingsVersion ? characterLibrary.resolve(characterId,settingsVersion) : characterPack;
     return load(pack).theme;
   });
 }
 function toolbarArtwork(){
-  const collectionBadge=characterWindowTheme()?.badge?.split(',',2)[1];
-  let roleBadge;
-  try{
-    const relative=characterPack.manifest.presentation.badge;
-    if(relative)roleBadge=characterPack.file(relative);
-  }catch{}
-  return {collectionBadge,roleBadge};
+  let theme;
+  try{theme=activeCollectionTheme();}catch{}
+  const collectionImage=id=>id ? theme.resources?.[id]?.split(',',2)[1] : undefined;
+  const {badge,toolbarActions}=characterPack.manifest.presentation;
+  const roleImage=relative=>{
+    if(relative)try{return characterPack.file(relative);}catch{}
+  };
+  const images=(entries,resolve)=>Object.fromEntries(Object.entries(entries||{}).map(([action,ref])=>[action,resolve(ref)]));
+  return {
+    collectionBadge:collectionImage(theme?.desktop?.badge),roleBadge:roleImage(badge),
+    collectionActions:images(theme?.desktop?.actions,collectionImage),roleActions:images(toolbarActions,roleImage),
+  };
 }
 function trusted(event){
   if(quitting)return false;

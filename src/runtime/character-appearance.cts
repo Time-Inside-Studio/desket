@@ -353,7 +353,7 @@ function readAppearanceSource(directory: string) {
     if (entry !== 'appearance') checkFile(relative);
   }
   for (const relative of [manifest.presentation.avatar, manifest.presentation.voice, manifest.presentation.badge,
-    ...Object.values<string>(manifest.presentation.stageVoices ?? {})]) {
+    ...Object.values<string>(manifest.presentation.stageVoices ?? {}), ...Object.values<string>(manifest.presentation.toolbarActions ?? {})]) {
     if (relative) checkFile(relative);
   }
   const model = validateAppearance(strictJSON(Files.read(file(manifest.entrypoints.appearance), 4 * 1024 * 1024)));

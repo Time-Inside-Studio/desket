@@ -5,6 +5,25 @@ const root=path.resolve(__dirname,'../..'),digest=b=>crypto.createHash('sha256')
 function cleanup(temp){const resolved=fs.realpathSync(temp);assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));assert.ok(/^pet-ui-(?:theme|limit)-/.test(path.basename(resolved)));fs.rmSync(resolved,{recursive:true,force:true});}
 function raw(){return {format:'pet-ui-theme',version:1,hostVersion:1,id:'test.worksite',name:'测试主题',credit:'测试作者',scope:{characterId:'test.theme-role'},tokens:{accent:'#bc752c'},assets:{},components:{button:'sign',card:'notice',surface:'worksite'},runtime:{component:'Stack',children:[{component:'Title',binding:'role.name'},{component:'Action',text:'显示角色',action:'show'}]}};}
 test('theme contract accepts host composition and isolates the returned declaration',()=>{const a=raw(),r=Theme.validate(a,'test.theme-role');a.components.button='stamp';assert.equal(r.components.button,'sign');});
+test('role toolbar artwork must reference supported actions and existing pack images', t => {
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'pet-ui-theme-'));
+  t.after(()=>cleanup(temp));
+  const source=path.join(temp,'role');
+  require('../../tools/create-character-pack.cts').createStaticPack({root:source,
+    image:path.join(root,'docs/package-examples/character/payload/body.png'),characterId:'test.theme-role',name:'主题测试伙伴'});
+  const file=path.join(source,'character-pack.json');
+  const manifest=JSON.parse(fs.readFileSync(file,'utf8'));
+  const save=actions=>{
+    manifest.presentation.toolbarActions=actions;
+    fs.writeFileSync(file,JSON.stringify(manifest));
+  };
+  save({feed:'body.png',wake:'body.png'});
+  assert.equal(new CharacterPack(source).manifest.presentation.toolbarActions.wake,'body.png');
+  for(const actions of [{launch:'body.png'},{rest:'../body.png'},{chat:'missing.png'},{hide:'profile.json'}]){
+    save(actions);
+    assert.throws(()=>new CharacterPack(source));
+  }
+});
 test('current role panel inherits collection tokens and keeps their font when the role overrides its accent', () => {
   const collection = {
     id: 'test.collection',
@@ -33,7 +52,7 @@ test('enabled collection themes load indexed artwork from payload and expose the
   const id='test.collection';
   const bytes=fs.readFileSync(path.join(root,'docs/package-examples/character/payload/body.png'));
   fs.writeFileSync(path.join(payload,'art.png'),bytes);
-  const theme={...raw(),collectionId:id,scope:{collectionId:id},desktop:{badge:'art'},
+  const theme={...raw(),collectionId:id,scope:{collectionId:id},desktop:{badge:'art',actions:{feed:'art'}},
     assets:{art:{kind:'image',file:'art.png',sha256:digest(bytes)}},scene:{width:1920,height:1080,background:'art'}};
   fs.writeFileSync(path.join(payload,'theme.json'),JSON.stringify(theme),'utf8');
   fs.writeFileSync(path.join(payload,'collection.json'),JSON.stringify({format:'desket-collection-package',version:1,collectionId:id,
@@ -47,6 +66,9 @@ test('enabled collection themes load indexed artwork from payload and expose the
   const loaded=library.collectionTheme(id);
   assert.match(loaded.resources.art,/^data:image\/png;base64,/);
   assert.equal(Theme.resolvePanelTheme(null,()=>loaded,()=>null).badge,loaded.resources.art);
+  assert.equal(loaded.resources[loaded.desktop.actions.feed],loaded.resources.art);
+  assert.throws(()=>Theme.validate({...theme,desktop:{actions:{feed:'missing'}}},undefined,id),/素材引用不存在/);
+  assert.throws(()=>Theme.validate({...theme,desktop:{actions:{launch:'art'}}},undefined,id),/未支持的字段/);
 });
 test('theme contract rejects incompatible versions, executable code and unregistered bindings/actions',()=>{for(const change of [r=>r.hostVersion=2,r=>r.scope.characterId='test.other',r=>r.script='evil.js',r=>r.components.button='ExternalButton',r=>r.runtime={component:'Script'},r=>r.runtime={component:'Action',action:'quit'},r=>r.runtime={component:'Text',binding:'secret.key'},r=>r.runtime={component:'Image',asset:'missing'},r=>r.tokens.accent='url(https://example.com)',r=>r.runtime.children=Array(21).fill({component:'Text',text:'a'})]){const r=raw();change(r);assert.throws(()=>Theme.validate(r,'test.theme-role'));}});
 test('theme contract rejects resource traversal, unsupported files and excessive trees',()=>{for(const file of ['../bad.png','/root.png','D:/bad.png','https://example.com/a.png','ui/code.js']){const r=raw();r.assets.img={file,kind:'image',sha256:'0'.repeat(64)};assert.throws(()=>Theme.validate(r,'test.theme-role'));}const r=raw();let n=r.runtime;for(let i=0;i<8;i++){n.children=[{component:'Stack'}];n=n.children[0];}assert.throws(()=>Theme.validate(r,'test.theme-role'),/过深/);});

@@ -46,8 +46,12 @@ function validate(raw,characterId,groupId){
   if(!collection||raw.runtime!==undefined)tree(raw.runtime);
   function image(id){assetId(id,raw.assets);check(raw.assets[id].kind==='image','场景素材必须为图片');}
   if(raw.desktop!==undefined){
-    keys(raw.desktop,['badge']);
-    image(raw.desktop.badge);
+    keys(raw.desktop,['badge','actions']);
+    if(raw.desktop.badge!==undefined)image(raw.desktop.badge);
+    if(raw.desktop.actions!==undefined){
+      keys(raw.desktop.actions,require('../character-presentation.cjs').toolbarActions);
+      for(const asset of Object.values(raw.desktop.actions))image(asset);
+    }
   }
   function mask(value){check(typeof value==='string'&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)&&Buffer.from(value,'base64').length===4050,'人物点击区域无效');}
   if(raw.collectionLayer!==undefined){

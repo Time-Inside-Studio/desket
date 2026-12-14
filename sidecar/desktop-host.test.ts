@@ -75,7 +75,8 @@ test('native toolbar forwards artwork and waits for Go window creation', async (
   const { desktopHost, messages } = fixture(async method => {
     if (method === 'window.create') return creation.promise;
   });
-  const artwork = { collectionBadge: 'YQ==', roleBadge: 'fixture.png' };
+  const artwork = { collectionBadge: 'YQ==', roleBadge: 'fixture.png',
+    collectionActions: { feed: 'Yg==' }, roleActions: { wake: 'wake.png' } };
   const toolbar = new desktopHost.BrowserWindow({
     desketNativeToolbar: true, desketToolbarArtwork: artwork, show: false,
   });

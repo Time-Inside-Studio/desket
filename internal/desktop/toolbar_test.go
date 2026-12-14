@@ -28,19 +28,65 @@ func TestToolbarBadgeArtworkFallback(t *testing.T) {
 	if err := os.WriteFile(file, role.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artwork := toolbarArtwork{CollectionBadge: collection.Bytes(), RoleBadge: file}
-	bitmap := artwork.bitmap()
-	if width, _ := ui.ImageSize(bitmap); width != 32 {
-		t.Fatalf("expected collection artwork, got width %v", width)
-	}
-	artwork.CollectionBadge = []byte("invalid image")
-	bitmap = artwork.bitmap()
-	if width, _ := ui.ImageSize(bitmap); width != 48 {
+	if width, _ := ui.ImageSize(toolbarBitmap(file, collection.Bytes())); width != 48 {
 		t.Fatalf("expected role artwork, got width %v", width)
 	}
-	artwork.RoleBadge = file + ".missing"
-	if artwork.bitmap() != nil {
-		t.Fatal("expected generic badge")
+	if err := os.WriteFile(file, []byte("invalid image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if width, _ := ui.ImageSize(toolbarBitmap(file, collection.Bytes())); width != 32 {
+		t.Fatalf("expected collection artwork, got width %v", width)
+	}
+	if toolbarBitmap(file, []byte("invalid image")) != nil {
+		t.Fatal("expected platform fallback")
+	}
+}
+
+func TestToolbarShowsWakeArtworkAndKeepsRestAction(t *testing.T) {
+	icon := func(fill color.RGBA) *ui.Bitmap {
+		picture := image.NewRGBA(image.Rect(0, 0, 20, 20))
+		draw.Draw(picture, picture.Bounds(), image.NewUniform(fill), image.Point{}, draw.Src)
+		return ui.NewBitmap(picture)
+	}
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	actions := make(chan string, 1)
+	toolbar := &Toolbar{
+		icons:   map[string]*ui.Bitmap{"rest": icon(red), "wake": icon(green)},
+		visible: true,
+		layout: toolbarLayout{
+			Expanded: true,
+			Badge:    toolbarRect{Width: 52, Height: 52},
+			Buttons:  []toolbarRect{{X: 70, Width: 80, Height: 36}, {X: 70, Y: 40, Width: 80, Height: 36}},
+			Labels:   map[string]string{"feed": "Feed", "rest": "Rest", "wake": "Wake"},
+		},
+		status:   toolbarStatus{InteractionEnabled: true},
+		onAction: func(action string) { actions <- action },
+	}
+	view := ui.NewTester(toolbar.view, 160, 85)
+	view.Frame()
+	view.Advance(toolbarMenuDuration)
+	expectColor := func(want color.RGBA) {
+		t.Helper()
+		picture := view.Image()
+		for x := 74; x < 116; x++ {
+			if picture.RGBAAt(x, 58) == want {
+				return
+			}
+		}
+		t.Fatalf("expected action artwork color %v", want)
+	}
+	expectColor(red)
+	toolbar.status.Sleeping = true
+	view.Frame()
+	expectColor(green)
+	view.ClickAt(96, 58)
+	select {
+	case got := <-actions:
+		if got != "rest" {
+			t.Fatalf("expected rest action, got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected rest action from the illustrated button")
 	}
 }
 

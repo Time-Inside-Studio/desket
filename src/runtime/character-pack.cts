@@ -43,12 +43,20 @@ function validateCharacterInfo(raw,required){
     relativeFile(raw.presentation.badge);
     if(!/\.(?:png|webp)$/i.test(raw.presentation.badge))throw Error('徽章素材须为 PNG 或 WebP');
   }
+  const {toolbarActions,validateLocalized}=require('./character-presentation.cjs');
+  const actions=raw.presentation.toolbarActions;
+  if(actions!==undefined){
+    if(!jsonObject(actions))throw Error('快捷菜单图片映射无效');
+    for(const [action,file] of Object.entries(actions)){
+      if(!toolbarActions.includes(action)||!/\.(?:png|webp)$/i.test(relativeFile(file)))throw Error('快捷菜单动作或图片无效');
+    }
+  }
   if(raw.presentation.ui!==undefined){relativeFile(raw.presentation.ui);if(!raw.presentation.ui.endsWith('.json'))throw Error('UI主题入口必须为JSON清单');}
   const {collectionId,collectionName}=raw.presentation;
   if(collectionId!==undefined&&(typeof collectionId!=='string'||!/^[a-z][a-z0-9.-]{0,99}$/.test(collectionId)||collectionId==='ungrouped'))throw Error('作品ID无效');
   if(collectionName!==undefined&&(!collectionId||typeof collectionName!=='string'||!collectionName.trim()||collectionName.length>60||/[\x00-\x1f]/.test(collectionName)))throw Error('作品名称无效');
   if(raw.presentation.description!==undefined&&(typeof raw.presentation.description!=='string'||raw.presentation.description.length>240||/[\x00-\x1f]/.test(raw.presentation.description)))throw Error('角色展示说明无效');
-  require('./character-presentation.cjs').validateLocalized(raw.presentation.localized,collectionId);
+  validateLocalized(raw.presentation.localized,collectionId);
   return raw;
 }
 class CharacterPack{
@@ -58,6 +66,7 @@ class CharacterPack{
     for(const file of Object.values(this.manifest.entrypoints))this.file(file);
     this.file(this.manifest.presentation.avatar);
     if(this.manifest.presentation.badge)this.file(this.manifest.presentation.badge);
+    for(const file of Object.values(this.manifest.presentation.toolbarActions||{}))this.file(file);
     for(const file of Object.values(this.manifest.presentation.stageVoices||{}))this.file(file);
   }
   file(relative){

@@ -17,28 +17,31 @@ import (
 )
 
 type toolbarArtwork struct {
-	CollectionBadge []byte `json:"collectionBadge"`
-	RoleBadge       string `json:"roleBadge"`
+	CollectionBadge   []byte            `json:"collectionBadge"`
+	RoleBadge         string            `json:"roleBadge"`
+	CollectionActions map[string][]byte `json:"collectionActions"`
+	RoleActions       map[string]string `json:"roleActions"`
 }
 
-func (artwork toolbarArtwork) bitmap() *ui.Bitmap {
-	if len(artwork.CollectionBadge) > 0 {
-		if bitmap := decodeToolbarBadge(bytes.NewReader(artwork.CollectionBadge)); bitmap != nil {
-			return bitmap
+var toolbarActions = [...]string{"feed", "rest", "chat", "hide"}
+
+func toolbarBitmap(role string, collection []byte) *ui.Bitmap {
+	if role != "" {
+		file, err := os.Open(role)
+		if err == nil {
+			defer file.Close()
+			if bitmap := decodeToolbarImage(file); bitmap != nil {
+				return bitmap
+			}
 		}
 	}
-	if artwork.RoleBadge == "" {
-		return nil
+	if len(collection) > 0 {
+		return decodeToolbarImage(bytes.NewReader(collection))
 	}
-	file, err := os.Open(artwork.RoleBadge)
-	if err != nil {
-		return nil
-	}
-	defer file.Close()
-	return decodeToolbarBadge(file)
+	return nil
 }
 
-func decodeToolbarBadge(source io.ReadSeeker) *ui.Bitmap {
+func decodeToolbarImage(source io.ReadSeeker) *ui.Bitmap {
 	config, _, err := image.DecodeConfig(source)
 	const maxPixels = 4096 * 4096
 	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > maxPixels/config.Height {
@@ -77,6 +80,7 @@ func (rect toolbarRect) place(element ui.Element) ui.Element {
 type Toolbar struct {
 	window   *mygo.Window
 	badge    *ui.Bitmap
+	icons    map[string]*ui.Bitmap
 	mu       sync.RWMutex
 	layout   toolbarLayout
 	status   toolbarStatus
@@ -92,7 +96,14 @@ const toolbarBadgeDuration = 160 * time.Millisecond
 const toolbarMenuDuration = 190 * time.Millisecond
 
 func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction func(string)) *Toolbar {
-	toolbar := &Toolbar{badge: artwork.bitmap(), onAction: onAction}
+	toolbar := &Toolbar{
+		badge: toolbarBitmap(artwork.RoleBadge, artwork.CollectionBadge),
+		icons: make(map[string]*ui.Bitmap), onAction: onAction,
+	}
+	for _, action := range toolbarActions {
+		toolbar.icons[action] = toolbarBitmap(artwork.RoleActions[action], artwork.CollectionActions[action])
+	}
+	toolbar.icons["wake"] = toolbarBitmap(artwork.RoleActions["wake"], artwork.CollectionActions["wake"])
 	options.Content = ui.View(toolbar.view)
 	toolbar.window = mygo.NewWindow(options)
 	return toolbar
@@ -259,17 +270,31 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 		if menuTarget == 1 {
 			c.OnWindowShortcut(0, ui.KeyEscape, func() { toolbar.action("collapse") })
 		}
-		for index, action := range []string{"feed", "rest", "chat", "hide"} {
+		for index, action := range toolbarActions {
 			if index >= len(layout.Buttons) {
 				break
 			}
-			label := layout.Labels[action]
+			appearance := action
 			if action == "rest" && status.Sleeping {
-				label = layout.Labels["wake"]
+				appearance = "wake"
 			}
+			label := layout.Labels[appearance]
 			disabled := (action == "feed" || action == "rest") && !status.InteractionEnabled
-			button := ui.Button(c, label).FontSize(13).Padding(0, 4).Disabled(disabled)
 			rect := layout.Buttons[index]
+			icon := toolbar.icons[appearance]
+			var button ui.Element
+			if icon != nil && rect.Width >= 64 && rect.Height >= 20 {
+				button = ui.Button(c, "").Label(label).Gap(4).Children(func() {
+					picture := ui.Image(c, icon).Size(20, 20).Fit(ui.Contain).PassThrough()
+					if disabled {
+						picture.Opacity(.45)
+					}
+					ui.Text(c, label).SingleLine().PassThrough()
+				})
+			} else {
+				button = ui.Button(c, label)
+			}
+			button.FontSize(13).Padding(0, 4).Disabled(disabled)
 			rect.place(button)
 			scale := .9 + .1*menuProgress
 			offset := .18 * (1 - menuProgress)

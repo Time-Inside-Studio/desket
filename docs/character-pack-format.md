@@ -58,7 +58,9 @@
 
 ## 集合与角色素材
 
-`presentation.collectionId` 指定默认集合，`presentation.collectionName` 指定默认显示名。用户可以在角色库重新分组。`presentation.badge` 可指向角色包内的 PNG 或 WebP 静态图片，由桌宠的原生快捷菜单用作展开徽章。徽章依次尝试当前集合主题的 `desktop.badge`、角色包的 `presentation.badge` 和平台通用徽章。展开后的操作按钮使用应用统一样式。
+`presentation.collectionId` 指定默认集合，`presentation.collectionName` 指定默认显示名。用户可以在角色库重新分组。`presentation.badge` 可指向角色包内的 PNG 或 WebP 静态图片，由桌宠的原生快捷菜单用作展开徽章。徽章优先读取角色包，其次读取当前集合主题的 `desktop.badge`，最后使用平台通用徽章。
+
+可选的 `presentation.toolbarActions` 为展开后的操作按钮提供图标。它将 `feed`（喂食）、`rest`（休息）、`wake`（叫醒）、`chat`（聊天）和 `hide`（收纳）映射到相对角色内容目录的 PNG 或 WebP 路径。`rest` 和 `wake` 对应同一个按钮的两种状态。每项独立按角色包、集合主题的 `desktop.actions`、平台默认按钮的顺序回退。图标与本地化操作文字一起显示。
 
 `presentation.localized` 用于角色库、角色设置和作品分类中展示的角色元数据。键支持 `zh-CN`、`zh-HK`、`zh-TW` 与 `en`；每种语言可以提供 `name`、`description`、`collectionName` 和 `latinName`。缺少当前语言时回退到清单中的原始展示值。台词、剧情、档案正文、角色人设与素材内容继续由角色包原文决定。
 
