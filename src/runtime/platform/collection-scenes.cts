@@ -1,6 +1,5 @@
 // @ts-nocheck
-// Collection-owned shared scene resources. Character packages remain responsible
-// for the actor artwork and voice assets used inside these scenes.
+// Scene catalogs and scenery shared by the collection and character formats.
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -8,6 +7,7 @@ const C = require('./package-contract.cjs');
 const P = require('./package-files.cjs');
 
 const FORMAT = 'desket-collection-scenes';
+const CHARACTER_FORMAT = 'desket-character-scenes';
 const VERSION = 1;
 const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const IMAGE = /\.(?:png|jpe?g|webp|gif)$/i;
@@ -32,9 +32,9 @@ function id(value, label) {
   return value;
 }
 
-function asset(value, type, label) {
+function asset(value, type, label, payload) {
   try {
-    const relative = C.relative(value);
+    const relative = C.relative(value, {payload});
     if (!type.test(relative)) fail(label);
     return relative;
   } catch {
@@ -42,38 +42,39 @@ function asset(value, type, label) {
   }
 }
 
-function validateScenery(value, label = 'scene-scenery') {
+function validateScenery(value, payload, label = 'scene-scenery') {
   if (value === undefined) return undefined;
   object(value, label);
   const allowed = ['background', 'tables', 'tea', 'food', 'dialogue', 'music', 'ambient'];
   if (!Object.keys(value).every(key => allowed.includes(key))) fail(label + '-fields');
   const result = {};
   for (const key of ['background', 'tables', 'tea', 'food', 'music', 'ambient']) {
-    if (value[key] !== undefined) result[key] = asset(value[key], ['music', 'ambient'].includes(key) ? AUDIO : IMAGE, label + '-' + key);
+    if (value[key] !== undefined) result[key] = asset(value[key], ['music', 'ambient'].includes(key) ? AUDIO : IMAGE, label + '-' + key, payload);
   }
   if (value.dialogue !== undefined) {
     object(value.dialogue, label + '-dialogue');
     if (!Object.keys(value.dialogue).every(key => ['frame', 'nameplate'].includes(key))) fail(label + '-dialogue-fields');
     if (typeof value.dialogue.frame !== 'string' || typeof value.dialogue.nameplate !== 'string') fail(label + '-dialogue-pair');
     result.dialogue = {};
-    for (const key of ['frame', 'nameplate']) result.dialogue[key] = asset(value.dialogue[key], IMAGE, label + '-dialogue-' + key);
+    for (const key of ['frame', 'nameplate']) result.dialogue[key] = asset(value.dialogue[key], IMAGE, label + '-dialogue-' + key, payload);
   }
   return result;
 }
 
-function validateScene(value) {
+function validateScene(value, shared) {
   object(value, 'collection-scene');
-  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'layout', 'script'];
+  const allowed = ['id', 'group', 'name', 'opening', 'scenery', ...(shared ? ['layout', 'script'] : ['location'])];
   if (!Object.keys(value).every(key => allowed.includes(key))) fail('collection-scene-fields');
   const result = {
     id: id(value.id, 'collection-scene-id'),
-    group: text(value.group ?? '集合场景', 80, 'collection-scene-group'),
+    group: text(value.group ?? (shared ? '集合场景' : '角色场景'), 80, 'collection-scene-group'),
     name: text(value.name, 120, 'collection-scene-name'),
     opening: text(value.opening ?? value.name, 500, 'collection-scene-opening'),
   };
-  const scenery = validateScenery(value.scenery);
+  const scenery = validateScenery(value.scenery, shared);
   if (!scenery?.background) fail('collection-scene-background');
   result.scenery = scenery;
+  if (value.location !== undefined) result.location = id(value.location, 'character-scene-location');
   if (value.layout !== undefined) {
     object(value.layout, 'collection-scene-layout');
     if (!Object.keys(value.layout).every(key => ['seats', 'beatsPerRound'].includes(key))) fail('collection-scene-layout-fields');
@@ -127,28 +128,42 @@ function validateScript(value, seats) {
   return steps;
 }
 
-function validate(value, collectionId) {
+function validateCatalog(value, format, ownerKey, ownerId) {
   object(value, 'collection-scenes');
-  if (!Object.keys(value).every(key => ['format','version','collectionId','scenes'].includes(key))) fail('collection-scenes-fields');
-  if (value.format !== FORMAT || value.version !== VERSION) fail('collection-scenes-version');
-  if (value.collectionId !== collectionId) fail('collection-scenes-identity');
+  if (!Object.keys(value).every(key => ['format','version',ownerKey,'scenes'].includes(key))) fail('collection-scenes-fields');
+  if (value.format !== format || value.version !== VERSION) fail('collection-scenes-version');
+  if (value[ownerKey] !== ownerId) fail('collection-scenes-identity');
   if (!Array.isArray(value.scenes) || value.scenes.length === 0 || value.scenes.length > 128) fail('collection-scenes-list');
-  const scenes = value.scenes.map(validateScene), seen = new Set();
+  const scenes = value.scenes.map(scene => validateScene(scene, format === FORMAT)), seen = new Set(), locations = new Set();
   for (const scene of scenes) {
     if (seen.has(scene.id)) fail('collection-scene-duplicate');
     seen.add(scene.id);
+    if (scene.location) {
+      if (locations.has(scene.location)) fail('character-scene-location-duplicate');
+      locations.add(scene.location);
+    }
   }
-  return {format: FORMAT, version: VERSION, collectionId, scenes};
+  return {format, version: VERSION, [ownerKey]:ownerId, scenes};
 }
 
-function materialize(source, scene, indexed) {
+function validate(value, collectionId) {
+  return validateCatalog(value, FORMAT, 'collectionId', collectionId);
+}
+
+function characterScenes(pack) {
+  const {characterId, entrypoints} = pack.manifest;
+  if (!Object.hasOwn(entrypoints, 'scenes')) return [];
+  const document = validateCatalog(pack.read('scenes'), CHARACTER_FORMAT, 'characterId', characterId);
+  return document.scenes.map(scene => materialize(scene, relative => pack.file(relative), C.LIMITS.character.file));
+}
+
+function materialize(scene, resolveFile, limit) {
   const url = relative => {
-    if (indexed && !indexed.has(relative)) fail('collection-scene-resource-index');
-    const file = path.join(source, C.relative(relative).slice('payload/'.length));
+    const file = resolveFile(relative);
     try {
       P.safe(file);
       const stat = fs.statSync(file);
-      if (stat.isFile() && stat.size > 0 && stat.size <= C.LIMITS.collection.file) return pathToFileURL(file).href;
+      if (stat.isFile() && stat.size > 0 && stat.size <= limit) return pathToFileURL(file).href;
     } catch {}
     fail('collection-scene-resource-file');
   };
@@ -163,7 +178,10 @@ function resolve(root, document, index) {
 
 function resolvePayload(source, document, index) {
   const indexed = index && new Set(index.map(entry => entry.path));
-  return document.scenes.map(scene => materialize(source, scene, indexed));
+  return document.scenes.map(scene => materialize(scene, relative => {
+    if (indexed && !indexed.has(relative)) fail('collection-scene-resource-index');
+    return path.join(source, C.relative(relative).slice('payload/'.length));
+  }, C.LIMITS.collection.file));
 }
 
-module.exports = {FORMAT, VERSION, validate, resolve, resolvePayload};
+module.exports = {FORMAT, VERSION, validate, resolve, resolvePayload, characterScenes};

@@ -87,6 +87,8 @@
 
 每个场景声明一张背景图，可选声明 `tables`（前景）、`tea`、`food`、`dialogue`、`music` 和 `ambient`。对白框与姓名牌成对提供。图片支持 PNG、JPEG、WebP、GIF，音频支持 OGG、WAV、MP3。路径从包根起算，素材随集合包归档。
 
+单人情景窗口与多人舞台共用集合的自由聊天场景及其素材。单人专属地点由[角色包的场景目录](character-pack-format.md#角色专属情景)提供，固定剧本在多人舞台播放。
+
 可选的 `layout.seats` 为 2–5 名角色指定站位。每项填写 `characterId`、`center`（水平中心）、`floor`（脚底纵坐标）、`height`（显示高度）和 `stance`（`standing` 或 `sitting`）。坐标按 1920 × 1080 画布填写。省略站位时，舞台为 2–3 名角色自动排位。`layout.beatsPerRound` 可设置每轮 1–3 段发言。
 
 ### 固定剧本

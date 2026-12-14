@@ -142,6 +142,9 @@ function Scene() {
         <Button id={'close'}>{__sceneText(($) => $['scene-return-to-desktop'])}</Button>
       </header>
       <main id={'stage'} className="relative isolate min-h-0 flex-1 overflow-hidden bg-cover bg-center">
+        <div className="scene-art" aria-hidden="true">
+          <img id="scene-background" alt="" hidden />
+        </div>
         <label
           id={'scene-backdrop-field'}
           className="absolute top-3 left-3 z-[3] max-w-[calc(100%_-_24px)] rounded-[6px] bg-card px-2 py-[6px] text-[12px] text-foreground"
@@ -151,12 +154,22 @@ function Scene() {
           <SceneBackdrops />
         </label>
         <canvas id={'figure'} aria-label={__sceneText(($) => $['scene-interact-with-bunji'])} tabIndex={0} />
+        <div className="scene-art scene-foreground" aria-hidden="true">
+          <img id="scene-tables" alt="" hidden />
+          <img id="scene-tea" alt="" hidden />
+          <img id="scene-food" alt="" hidden />
+        </div>
         <aside
           id={'bubble'}
           className={'speech-bubble absolute z-[2] text-foreground p-[14px_18px] max-h-[65%]'}
           aria-label={__sceneText(($) => $['scene-bunji-s-response'])}
           hidden
         >
+          <img id="scene-dialogue-frame" alt="" hidden />
+          <div id="scene-speaker" aria-hidden="true" hidden>
+            <img id="scene-dialogue-nameplate" alt="" />
+            <span />
+          </div>
           <svg
             id={'bubble-art'}
             className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"

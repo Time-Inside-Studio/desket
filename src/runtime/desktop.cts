@@ -1300,6 +1300,7 @@ async function openPetMenu(event){
     toolbarUI.collapse();
   }
 }
+const sceneMedia=require('./scenario-stage/assets.cjs').createSceneMedia();
 function wire(){
   handle('toolbar:command',(event,command)=>{
     if(event.sender!==toolbarWindow?.webContents||!toolbarWindow.isVisible()||quitting||suspended||state.settings.focusMode||state.settings.clickThrough)return;
@@ -1669,17 +1670,23 @@ function wire(){
     if(activeChatChannel==='qq'&&(next.visionTarget!==state.ai.visionTarget||next.vision!==state.ai.vision))chatController?.abort();
     roleDialogue.invalidate();cancelTouchLibrary();state.ai=next;visionProof=null;scheduleTouchLibrary();persist();broadcast();return {ok:true,sessionOnly:!!key&&!keyPersisted};
   });
-  handle('scene:backdrop',(event,selection)=>{
-    if(event.sender!==sceneWindow?.webContents||!sceneRestore)throw Error('请在自由情景窗口选择背景');
-    const Backdrops=require('./scenario-backdrops.cjs'),groupId=platformContent?.groupFor(characterPack.manifest.characterId,characterPack.manifest.presentation)||characterPack.manifest.presentation.collectionId;    const catalog=Backdrops.createCatalog(characterLibrary.collectionScenes?.(groupId)||[]);
+  const sceneCatalog=()=>{
+    const groupId=platformContent?.groupFor(characterPack.manifest.characterId,characterPack.manifest.presentation)||characterPack.manifest.presentation.collectionId;
+    return require('./scenario-backdrops.cjs').createCatalog(characterLibrary.collectionScenes?.(groupId)||[],characterPack);
+  };
+  handle('scene:backdrop',(event,selection)=>{
+    if(event.sender!==sceneWindow?.webContents||!sceneRestore)throw Error('请在自由情景窗口选择背景');
+    const catalog=sceneCatalog();
     if(selection===undefined)return catalog.list();
-    if(chatController)throw Error('请等待当前回复结束');
-    if(selection===null){sceneRestore.backdrop=null;return null;}
-    const backdrop=catalog.get(selection),image=catalog.image(selection);
-    sceneRestore.backdrop=backdrop;
-    return {id:backdrop.id,name:backdrop.name,group:backdrop.group,opening:backdrop.opening,image};
-  });
-  handle('chat:send',(e,text)=>sendChat(text,e.sender===sceneWindow?.webContents?{scene:{...sceneContext,backdrop:sceneRestore?.backdrop},sceneWindow}:{}));
+    const automatic=typeof selection?.location==='string';
+    if(!automatic&&chatController)throw Error('请等待当前回复结束');
+    const backdrop=automatic?catalog.forLocation(selection.location):selection===null?null:catalog.get(selection);
+    if(!automatic)sceneRestore.backdrop=backdrop;
+    if(!backdrop)return null;
+    sceneRestore.exposeScenery??=sceneMedia.attach(sceneWindow);
+    return {id:backdrop.id,name:backdrop.name,scenery:sceneRestore.exposeScenery(backdrop.scenery)};
+  });
+  handle('chat:send',(e,text)=>sendChat(text,e.sender===sceneWindow?.webContents?{scene:{...sceneContext,backdrop:sceneRestore?.backdrop||sceneCatalog().forLocation(sceneContext?.scene)},sceneWindow}:{}));
   listen('chat:cancel',()=>{if(replyInteraction.exclusive())return;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();broadcast();});
   handle('chat:clear',()=>{chatEpoch++;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();resetChatContext();chatClearRevision++;broadcast();return {ok:true};});
   handle('chat:delete-history',async e=>{
@@ -1743,6 +1750,7 @@ const startup=()=>app.whenReady().then(async()=>{
   companion.qq=new BotRuntime(companion,{diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},chat:sendChat,claimConnection:q=>roleRoutes?.connection(q.adapter==='qq-official'?'qq-official:'+q.appId:'qq:'+q.baseUrl+'|'+q.self+'|'+q.eventPort)||(()=>{}),canSend:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state),available:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,onStop:()=>{if(activeChatChannel==='qq')chatController?.abort();},onJournal:recordQQJournal,canGenerate:()=>!!state.ai.baseUrl&&!!state.ai.model,generate:signal=>backgroundReply('这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',signal,{proactive:true})});if(!smoke)await companion.qq.start();
   assertStarting();
   roleProtocol.handle('desket-asset',request=>{
+    if(request.url.startsWith('desket-asset://stage/'))return sceneMedia.respond(request);
     if(request.url.startsWith('desket-asset://content/')&&platformContent){try{const file=platformContent.file(characterPack.manifest.characterId,request.url),ext=path.extname(file).toLowerCase(),type={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'}[ext];return new Response(fs.readFileSync(file),{headers:{'Content-Type':type||'application/octet-stream','Access-Control-Allow-Origin':'*'}});}catch{return new Response('',{status:404});}}
     if(request.url.startsWith('desket-asset://character/'))return CharacterPacks.mediaResponse(request.url,characterPack);
     return new Response('',{status:404});

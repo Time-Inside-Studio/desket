@@ -5,7 +5,7 @@ const {rendererPage}=require('../renderer-page.cjs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {BrowserWindow, ipcMain, session: browserSessions} = require('desket-host');
-const {placementsWithLayout, stageAssets, stageDisplayActors, createStageMedia} = require('./assets.cjs');
+const {placementsWithLayout, stageAssets, stageDisplayActors, createSceneMedia} = require('./assets.cjs');
 
 const channel = 'stage-chat:command';
 function createStage({service, library, directory, onAck}) {
@@ -84,7 +84,8 @@ function createStage({service, library, directory, onAck}) {
     }),session.row.participants,library);
     if (!stageMedia) {
       mediaSession = browserSessions.fromPartition('scenario-stage');
-      stageMedia = createStageMedia(mediaSession.protocol);
+      stageMedia = createSceneMedia();
+      mediaSession.protocol.handle('desket-asset',stageMedia.respond);
     }
     const window = createWindow({title:scene.name, width:1260, height:850,
       minWidth:740, minHeight:540, show:false, backgroundColor:'#f4f4f6', autoHideMenuBar:true}, mediaSession);

@@ -100,8 +100,14 @@ class CharacterPack{
     const translations=this.manifest.presentation.localized||{},localized=Object.hasOwn(translations,language)?translations[language]:{};
     return {name:localized.name||this.manifest.name,description:localized.description||this.manifest.presentation.description||'',collectionName:localized.collectionName||this.manifest.presentation.collectionName||'',latinName:localized.latinName||this.manifest.presentation.latinName};
   }
+  scenes(){
+    return this.resolvedScenes??=require('./platform/collection-scenes.cjs').characterScenes(this);
+  }
+
   summary(){const {formatVersion,characterId,name,packageVersion,runtime,capabilities,presentation}=this.manifest;return {formatVersion,packageType:'character',characterId,name,packageVersion,runtime,capabilities,presentation,features:require('./character-archive.cjs').features(this)};}
-  validate({validateTheme=true}={}){
+  validate({validateTheme=true}={}){
+    this.scenes();
+
     if(validateTheme&&this.manifest.presentation.ui)require('./platform/ui-theme.cjs').load(this,{includeData:false});
     for(const name of Object.keys(this.manifest.entrypoints))this.read(name);
     const appearance=this.read('appearance'),profile=this.read('profile'),persona=this.read('persona'),relationship=this.read('relationship'),rules=this.read('canonRules');

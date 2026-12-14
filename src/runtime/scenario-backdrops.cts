@@ -8,11 +8,15 @@ const publicEntry=({id,group,name,opening,collectionId,layout,script})=>({id,gro
  ...(collectionId?{collectionId,seats:layout?.seats?.map(seat=>seat.characterId)}:{}),
  ...(script?{scriptCast:[...new Set(script.map(step=>step.speaker))]}:{})});
 
-function createCatalog(scenes=[]){
- const catalog=scenes.map(scene=>({...scene,id:scene.collectionId+':'+scene.id}));
+function createCatalog(scenes=[], character){
+ const shared=(character?scenes.filter(scene=>!scene.script):scenes)
+  .map(scene=>({...scene,location:scene.id,id:scene.collectionId+':'+scene.id}));
+ const own=character?.scenes().map(scene=>({...scene,id:'character:'+character.manifest.characterId+':'+scene.id}))||[];
+ const catalog=[...shared,...own];
  const index=new Map(catalog.map(entry=>[entry.id,entry]));
  return {
   list(){return catalog.map(publicEntry);},
+  forLocation(location){return location&&(own.find(scene=>scene.location===location)||shared.find(scene=>scene.location===location))||null;},
   get(id){
    const entry=index.get(id);
    if(!entry)throw Error('请选择已启用集合包中的场景');

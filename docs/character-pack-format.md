@@ -72,6 +72,29 @@
 
 单独安装角色即可运行。集合主题安装后，角色库按集合布局合成已安装角色的图层。集合主题的制包字段见[资源说明](package-management.md#集合主题)。桌宠右键菜单使用系统原生样式。
 
+### 角色专属情景
+
+可用 `entrypoints.scenes` 指向角色包内的场景目录。单人情景窗口只列出当前角色的专属场景和已启用集合包的自由聊天场景。
+
+```json
+{
+  "format": "desket-character-scenes",
+  "version": 1,
+  "characterId": "example.tojiro",
+  "scenes": [
+    {
+      "id": "room",
+      "location": "home",
+      "name": "斗次郎的房间",
+      "opening": "斗次郎邀请你进屋坐坐",
+      "scenery": { "background": "scenes/room.jpg" }
+    }
+  ]
+}
+```
+
+`characterId` 与角色清单一致。`location` 可选，填写后该场景会跟随单人情景地点自动切换。同一角色的每个地点只绑定一项，角色专属场景优先于同地点的集合场景。专属场景的图片和音频路径相对于 `character-pack.json`，`scenery` 与集合场景使用相同的素材字段。多人站位和固定剧本由[集合包](package-collection-format.md)提供。
+
 ## 必需入口与素材绑定
 
 在「资源 → 制作包 → 角色编辑器」中，选择一张站姿 PNG 可新建静态角色。编辑器也可打开角色目录、角色 `.petpkg`、制包工程或已安装的标准角色包。打开已有版本时会创建独立草稿，并建议下一补丁版本。

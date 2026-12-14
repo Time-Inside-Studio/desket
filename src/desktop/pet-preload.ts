@@ -113,7 +113,10 @@ contextBridge.exposeInMainWorld('desket', {
   hide: () => ipcRenderer.send('pet:hide'),
   normalAppearance: () => ipcRenderer.invoke('appearance:normal'),
   closeScene: () => ipcRenderer.send('scene:close'),
-  sceneBackdrop: (selection) => ipcRenderer.invoke('scene:backdrop', selection),
+  sceneBackdrop: (selection) =>
+    selection === undefined
+      ? ipcRenderer.invoke('scene:backdrop')
+      : ipcRenderer.invoke('scene:backdrop', selection),
   settings: (patch) => ipcRenderer.invoke('settings:save', patch),
   appearanceManual: (patch) => ipcRenderer.invoke('appearance:manual', patch),
   appearanceStatus: (event) => ipcRenderer.invoke('appearance:status', event),

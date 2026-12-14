@@ -1,7 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL, fileURLToPath} = require('node:url');
 const {randomUUID} = require('node:crypto');
@@ -9,11 +8,11 @@ const PackageFiles = require('../platform/package-files.cjs');
 const {profiles} = require('../expression.js');
 const {faceMappings} = require('../composition.js');
 
-function createStageMedia(protocol) {
+function createSceneMedia() {
   const files = new Map();
   const mime = {'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif',
     '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'};
-  protocol.handle('desket-asset', request => {
+  function respond(request) {
     const url = new URL(request.url);
     const file = url.hostname === 'stage' && files.get(url.pathname);
     if (file && request.method === 'GET') {
@@ -23,8 +22,9 @@ function createStageMedia(protocol) {
       } catch {}
     }
     return new Response('', {status:404});
-  });
+  }
   return {
+    respond,
     attach(window) {
       const registered = new Map();
       window.once('closed', () => {
@@ -115,4 +115,4 @@ function stageAssets(pack) {
     voice:pack.manifest.presentation.voice ? file(pack.manifest.presentation.voice) : null};
 }
 
-module.exports = {placementsWithLayout, stageAssets, stageDisplayActors, createStageMedia};
+module.exports = {placementsWithLayout, stageAssets, stageDisplayActors, createSceneMedia};

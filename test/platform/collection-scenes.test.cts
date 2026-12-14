@@ -8,7 +8,9 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const Scenes=require('../../dist/runtime/platform/collection-scenes.cjs');
 const Backdrops=require('../../dist/runtime/scenario-backdrops.cjs');
-const {createStageMedia}=require('../../dist/runtime/scenario-stage/assets.cjs');
+const {createSceneMedia}=require('../../dist/runtime/scenario-stage/assets.cjs');
+const {CharacterPack}=require('../../dist/runtime/character-pack.cjs');
+const {createStaticPack}=require('../../dist/runtime/character-pack-template.cjs');
 
 test('collection scenes materialize shared scenery resources from the package',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-scenes-'));
@@ -56,15 +58,43 @@ test('collection scripts validate stage cues and publish the required cast', () 
  assert.throws(()=>Scenes.validate({...manifest,scenes:[{...scene,script:[{...script[0],voice:'../greeting.ogg'}]}]},manifest.collectionId),/pkg-collection-scenes/);
 });
 
+test('single chat opens only the current character’s private scenery and keeps scripted scenes on the group stage', t => {
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-character-scenes-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const characterId='example.role', owner=path.join(root,'owner'), other=path.join(root,'other');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64');
+ createStaticPack({root:owner,data:png,characterId,name:'Owner'});
+ createStaticPack({root:other,data:png,characterId:'example.other',name:'Other'});
+ const manifestFile=path.join(owner,'character-pack.json');
+ const manifest=JSON.parse(fs.readFileSync(manifestFile,'utf8'));
+ manifest.entrypoints.scenes='scenes.json';
+ fs.writeFileSync(manifestFile,JSON.stringify(manifest));
+ const file=path.join(owner,'scenes.json');
+ const room={id:'room',location:'home',name:'角色房间',scenery:{background:manifest.presentation.avatar}};
+ const document={format:'desket-character-scenes',version:1,characterId,scenes:[room]};
+ fs.writeFileSync(file,JSON.stringify(document));
+ const pack=new CharacterPack(owner);
+ pack.validate();
+ const collectionId='example.collection';
+ const shared=[{collectionId,id:'home',name:'集合客厅'},{collectionId,id:'rehearsal',script:[{speaker:characterId}]}];
+ const single=Backdrops.createCatalog(shared,pack);
+ assert.deepEqual(single.list().map(scene=>scene.id),['example.collection:home','character:example.role:room']);
+ assert.match(single.forLocation('home').scenery.background,/^file:/);
+ assert.equal(Backdrops.createCatalog(shared,new CharacterPack(other)).forLocation('home').id,'example.collection:home');
+ assert.throws(()=>Backdrops.createCatalog(shared).get('character:example.role:room'));
+ assert.equal(Backdrops.createCatalog(shared).list().length,2);
+ fs.writeFileSync(file,JSON.stringify({...document,scenes:[{...room,scenery:{background:'../other/body.png'}}]}));
+ assert.throws(()=>new CharacterPack(owner).validate(),/pkg-collection-scenes/);
+});
+
 test('the stage protocol serves registered media only until its window closes', async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-stage-media-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const file=path.join(root,'room.png');
  fs.writeFileSync(file,'scene fixture','utf8');
- let handle;
- const protocol={handle(_scheme,handler){handle=handler;}};
+ const {attach,respond:handle}=createSceneMedia();
  const window=new EventEmitter();
- const expose=createStageMedia(protocol).attach(window);
+ const expose=attach(window);
  const url=expose(pathToFileURL(file).href);
  assert.match(url,/^desket-asset:\/\/stage\/[^/]+$/);
  const response=await handle(new Request(url));

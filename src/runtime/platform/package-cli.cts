@@ -67,7 +67,7 @@ function inspectContent(source: string, manifest, index) {
       states.push({ pose, outfit, optionalMissing });
     }
   }
-  return { collectionId: pack.manifest.presentation.collectionId, states };
+  return { collectionId: pack.manifest.presentation.collectionId, scenes: pack.scenes().map(scene => scene.id), states };
 }
 
 async function check(project) {
