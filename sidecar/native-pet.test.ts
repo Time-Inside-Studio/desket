@@ -25,7 +25,6 @@ test('native wardrobe preloads and commits through the existing appearance playb
   const imagesDecoded = Promise.withResolvers<void>();
   const adapter = createNativePetFrames({
     pack, appearance: pack.read('appearance'), composition,
-    workshopFile() { throw Error('Unexpected workshop asset'); },
     preloadImages(files: string[]) {
       preloadStarted.resolve(files);
       return imagesDecoded.promise;
@@ -59,7 +58,7 @@ test('native wardrobe preloads and commits through the existing appearance playb
     expect(await loading).toBe(true);
     expect(await task('commit', { mode: 'advance', line: { appearanceEvents: [event] }, offset: 0 })).toBe(true);
     expect(calls).toEqual([{ channel: 'appearance:commit', data: { sessionId: 'desktop', id: 'wardrobe', revision: 5 } }]);
-    expect(frames.every(frame => !frame.cover && (frame.sprite || frame.layers.length > 0))).toBe(true);
+    expect(frames.every(frame => !frame.cover && frame.layers.length > 0)).toBe(true);
     expect(await task('stale', { mode: 'preload', events: [{ ...event, id: 'old', epoch: 0 }] })).toBe(false);
   } finally {
     adapter.dispose();
@@ -75,7 +74,6 @@ test('the native frame adapter delegates only drag lifecycle and advanced drag h
   const calls: unknown[] = [];
   const adapter = createNativePetFrames({
     pack, appearance: pack.read('appearance'), composition,
-    workshopFile() { throw Error('Unexpected workshop asset'); },
     async invoke(channel: string, data: unknown) {
       calls.push({ channel, data });
     },
@@ -110,7 +108,6 @@ test('native frames consume dialogue motion and acknowledge silent reactions onc
   const receipts: unknown[] = [];
   const adapter = createNativePetFrames({
     pack, appearance: pack.read('appearance'), composition,
-    workshopFile() { throw Error('Unexpected workshop asset'); },
     async invoke() { return { ok: true }; },
     receipt(channel: string, data: unknown) { receipts.push({ channel, data }); },
   });

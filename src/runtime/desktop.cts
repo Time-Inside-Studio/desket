@@ -20,7 +20,7 @@ const persistentSmoke=smoke&&(restartProbe||startupProbe||connectionsProbe||reso
 const qaOverride=smoke&&process.argv.find(a=>a.startsWith('--qa-dir='))?.slice(9);
 const QA=qaOverride?path.resolve(qaOverride):app.isPackaged?path.join(app.getPath('temp'),'ExampleCharacterPet-qa'):path.join(ROOT,'qa');
 app.setPath('userData',smoke?path.join(QA,'smoke-data'):path.join(app.getPath('appData'),DevelopmentPaths.APP_NAME));
-const globalDir=app.getPath('userData');
+const globalDir=app.getPath('userData');const systemLog=Reflect.get(globalThis,Symbol.for('desket.diagnostics'));
 // Route ordinary duplicate entries before trying to acquire the profile writer.
 // A launcher activation probe must never start an unsupervised replacement host.
 if(!smoke&&!app.requestSingleInstanceLock()){app.quit();return;}
@@ -45,7 +45,7 @@ const profiles=platformHosted?new (require('./platform/profile-repository.cjs').
 const platformWorldId=platformHosted?crypto.randomUUID():null;
 const profileLeases=platformHosted?new (require('./platform/ownership.cjs').ProfileLeases)():null;
 const requestBudget=require('./platform/request-budget.cjs').createRequestBudget({onChange:()=>platformHost?.changed()});
-const runtimeServices=require('./platform/runtime-services.cjs').createRuntimeServices({app,ipcMain,globalShortcut,onFocus:id=>{const live=platformSettings?.liveRoles.get(id);if(live)platformSettings.live=live;platformHost?.focus(id);},onChange:()=>platformHost?.changed()});
+const runtimeServices=require('./platform/runtime-services.cjs').createRuntimeServices({app,ipcMain,globalShortcut,onFocus:id=>{const live=platformSettings?.liveRoles.get(id);if(live)platformSettings.live=live;platformHost?.focus(id);},onChange:()=>platformHost?.changed(),diagnostics:systemLog});
 let platformHost;
 const worldCoordinator=platformHosted?require('./platform/world-coordinator.cjs').createWorldCoordinator({onChange:()=>platformHost?.changed(),audio:id=>runtimeServices.reserveAudio(id)}):null;
 const speechLayerRefreshers=new Set();
@@ -58,7 +58,7 @@ if(worldCoordinator)app.whenReady().then(()=>{
   app.once('will-quit',()=>{clearTimeout(resumeTimer);worldCoordinator.close();powerMonitor.removeListener('suspend',pause);powerMonitor.removeListener('lock-screen',pause);powerMonitor.removeListener('resume',resume);powerMonitor.removeListener('unlock-screen',resume);});
 });
 const platformSettings=platformHosted?new (require('./platform/settings-repository.cjs').SettingsRepository)(globalDir,{library:characterLibrary,safeStorage,profiles}):null;
-const packageService=platformHosted?new (require('./platform/package-service.cjs').PackageService)({root:globalDir,hostVersion:app.getVersion(),settings:platformSettings,worldId:platformWorldId,empty:!smoke||process.argv.includes('--platform-empty')}):null;
+const packageService=platformHosted?new (require('./platform/package-service.cjs').PackageService)({root:globalDir,hostVersion:app.getVersion(),settings:platformSettings,worldId:platformWorldId,empty:!smoke||process.argv.includes('--platform-empty'),diagnostics:systemLog}):null;
 if(platformHosted)platformPlugins=new (require('./platform/plugin-host.cjs').PluginHost)({repository:platformSettings,plugins:[
   require('./plugins/worldbook.cjs'),
   require('./plugins/resource-library.cjs')({root:globalDir,empty:smoke&&process.argv.includes('--platform-empty'),settings:platformSettings,packageService}),
@@ -86,7 +86,7 @@ if(worldCoordinator&&platformSettings&&(!smoke||process.argv.includes('--generic
  const installed=require('./platform/generic-interaction/production-install.cjs').installProductionInteractions({world:worldCoordinator,settings:platformSettings,library:characterLibrary,budget:requestBudget,config:()=>route('presentation'),chatConfig:()=>route('chat'),resolveProfiles,getPackageGeneration});
  genericProbeHost=installed.host;app.once('will-quit',()=>installed.close());
 }
-if(platformHosted)platformHost=require('./platform-shell.cjs')({app,characterLibrary,settings:platformSettings,plugins:platformPlugins,content:platformContent,packageService,launch:selection=>platformPlugins.launch(selection),singleInstanceOwned:true,smoke,restartProbe,startupProbe,connectionsProbe,resourcesProbe,QA,ROOT,runtimeServices,requestBudget,worldCoordinator});
+if(platformHosted)platformHost=require('./platform-shell.cjs')({app,characterLibrary,settings:platformSettings,plugins:platformPlugins,content:platformContent,packageService,launch:selection=>platformPlugins.launch(selection),singleInstanceOwned:true,smoke,restartProbe,startupProbe,connectionsProbe,resourcesProbe,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,diagnostics:systemLog});
 
 const multiChat=platformHost?.controller?require('./shared-chat/host.cjs').attach({app,host:platformHost,library:characterLibrary,content:platformContent,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,profiles,leases:profileLeases,worldId:platformWorldId,budget:requestBudget,root:globalDir,ROOT,runtimeServices}):null;
 if(smoke&&multiChat&&process.argv.includes('--multi-chat-probe'))void require('./shared-chat/probe.cjs').run({app,host:platformHost,multiChat,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,genericProbeHost,profiles,root:globalDir,ROOT,QA});
@@ -101,16 +101,16 @@ const initialPack=selection?characterLibrary.resolve(selection.characterId,selec
 const profileBinding=profiles&&initialPack?profiles.bindPrimary({schemaVersion:1,characterId:initialPack.manifest.characterId,packageVersion:initialPack.manifest.packageVersion},{worldId:platformWorldId,...(selection?.instanceId?{instanceId:selection.instanceId}:{})}):null;
 
 const {createLegacyHost,createRuntimeResources}=require('./platform/legacy-host.cjs');
-return createLegacyHost({binding:profileBinding.binding,leases:profileLeases,multi:true,onChange:()=>platformHost?.changed(),
+return createLegacyHost({binding:profileBinding.binding,leases:profileLeases,multi:true,onChange:()=>platformHost?.changed(),diagnostics:systemLog?.child({instanceId:selection?.instanceId,characterId:selection?.characterId,packageVersion:selection?.version}),
   create:scope=>{const owned=createRuntimeResources(scope),run=owned.run;owned.run=fn=>run(()=>requestBudget.scope(scope.context.instance.instanceId,scope.signal,fn));return createLegacyCharacter(initialPack,profileBinding,scope,owned,selection);},
   restart:()=>{if(!smoke||restartProbe||startupProbe)return (app.relaunch(),app.quit());}
 });
 }
 function createLegacyCharacter(initialPack,profileBinding,lifecycle,owned,selection){
-const characterPack=platformHosted?initialPack:initialPack?CharacterPacks.activate(initialPack):null;
+const characterPack=platformHosted?initialPack:initialPack?CharacterPacks.activate(initialPack):null;const roleLog=systemLog?.child({instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version});let firstFrameLogged=false;
 const roleSession=platformHosted?require('desket-host').session.fromPartition('role-'+lifecycle.context.instance.instanceId):null;
 const roleProtocol=roleSession?.protocol||protocol;
-const roleRoutes=platformHosted?runtimeServices.register(lifecycle.context.instance.instanceId,{run:fn=>owned.run(fn)}):null;
+const roleRoutes=platformHosted?runtimeServices.register(lifecycle.context.instance.instanceId,{run:fn=>owned.run(fn),scope:{characterId:selection?.characterId,packageVersion:selection?.version,profileId:lifecycle.context.profile.profileId}}):null;
 const roleIPC=roleRoutes?.ipc||ipcMain;
 owned?.own(()=>require('./platform/runtime-services.cjs').releaseRoleResources(roleRoutes,requestBudget,lifecycle.context.instance.instanceId));
 
@@ -132,7 +132,7 @@ const G=require('./geometry.cjs');
 const AIProbe=require('./ai-diagnostics.cjs');
 const ModelLog=require('./model-log.cjs');
 const dataDir=profileBinding?.dataRoot||CharacterPacks.storageRoot(app.getPath('userData'),characterPack.manifest.characterId);
-const modelLogs=new ModelLog.Store(path.join(dataDir,'model-logs.json'),{version:app.getVersion(),onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('model-log:update',revision);}});
+const modelLogs=new ModelLog.Store(path.join(dataDir,'model-logs.json'),{version:app.getVersion(),diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('model-log:update',revision);}});
 const logger=ModelLog.createLogger({store:modelLogs});
 owned?.own(()=>modelLogs.dispose());
 const ModelPrompts=require('./model-prompts.js');
@@ -141,7 +141,6 @@ const ChatInput=require('./chat-input.js');
 const QQMedia=require('./qq-media.cjs'),VisionConfig=require('./vision-config.cjs');
 const Canon=require('./canon-factory.cjs').createCanon({pack:characterPack});
 const ArchiveBridge=require('./character-archive-bridge.cjs');
-const {AppearancePresets}=require('./appearance-presets.cjs');
 const aiProbes=new Map();
 let visionProof=null;
 const dialogueInteraction=require('./interaction.js').createInteraction({rules:characterPack.read('interactionRules')});
@@ -247,7 +246,7 @@ const {scrubBackups}=require('./chat-cleanup.cjs');
 const confirmDialog=require('./confirmation.cjs').createConfirmation(dialog,nativeUi);
 
 const locked=platformHosted||smoke||app.requestSingleInstanceLock();if(!locked)app.quit();
-let pet,panel,tray,state,hit=null,drag=null,ignored=false,customPack=null,key='',keyPersisted=false,chatController=null,chatEpoch=0,saveError='',quitting=false,characterProfile=null;
+let pet,panel,tray,state,hit=null,drag=null,ignored=false,key='',keyPersisted=false,chatController=null,chatEpoch=0,saveError='',quitting=false,characterProfile=null;
 // Renderer receipts may outlive a cancelled drag. Never reuse a shape revision.
 let dragPoseRevision=0;
 let direction=1,lastTick=Date.now(),lastMotion='',sceneWindow=null,sceneContext=null;
@@ -284,7 +283,7 @@ const fileSearch=require('./file-search-window.cjs').createFileSearchWindow({tex
 owned?.own(fileSearch.close);
 let touchLibrary=null,touchGenerator=null,stoppingTouchTask=null;
 const fallbackInteraction=platformPlugins?null:require('./plugins/interaction-runtime.cjs').createInteractionRuntime({BrowserWindow,sourceDir:path.join(ROOT,'src')});
-const roleInteraction=require('./platform/interaction-service.cjs').createInteractionHandle(()=>platformPlugins?platformPlugins.get('character.interaction','interaction'):fallbackInteraction,{
+const roleInteraction=require('./platform/interaction-service.cjs').createInteractionHandle(()=>platformPlugins?platformPlugins.get('character.interaction','interaction'):fallbackInteraction,{  diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},
   get careOwner(){return roleCare.owner;},
   get dialogueEnabled(){return roleDialogue.enabled;},
   get Canon(){return Canon;},
@@ -340,7 +339,6 @@ fs.mkdirSync(dataDir,{recursive:true});
 const worldbook=new (require('./worldbook.cjs').WorldbookStore)(dataDir,characterPack.manifest.characterId,{database:smoke&&!persistentSmoke?null:packageService?.database,profileId:profileBinding?.binding.profile.profileId});
 
 const {ExpressionLabelStore,EDITOR_ENABLED}=require('./expression-label-store.cjs');
-let workshop,workshopComposition;
 let expressionLabelStore;
 function expressionNames(){return expressionLabelStore||=new ExpressionLabelStore(dataDir,characterAppearance);}
 let companion;let switchingCharacter=false;
@@ -370,14 +368,8 @@ async function sendChat(text,options={}){
   try{return await roleDialogue.sendChat(text,options);}catch(error){return {error:error.message||'角色对话不可用'};}
 }
 
-function workshopStore(){
-  // A failed constructor may be retried by motion/snapshot reads. Keep one
-  // role-owned context across attempts instead of retaining a new one per tick.
-  if(!workshop){const composition=workshopComposition||(workshopComposition=rolePresentation.createComposition());workshop=new AppearancePresets(dataDir,characterAppearance,rolePresentation.presets,{composition,file:relative=>characterPack.file(relative)});}
-  return workshop;
-}
-function appearanceSnapshot(){try{const store=workshopStore();return {appearanceEdits:store.appearanceEdits,appearanceEditError:store.presetError};}catch{return {appearanceEdits:{revision:0,entries:{}},appearanceEditError:'服饰修改目录无法读取，已保留原版显示。'};}}
-function packRestricted(){if(!customPack)return false;if(customPack.restricted)return true;if(customPack.assetIds?.some(id=>workshopStore().assetRestricted(id)))return true;if(customPack.workshopId){try{return workshopStore().load(customPack.workshopId).restricted;}catch{return true;}}return false;}
+const packageAppearance = { revision: 0, ...rolePresentation.presets };
+function appearanceSnapshot(){return {appearanceEdits:packageAppearance};}
 function interfaceLocale(){try{return require('./platform/language.cjs').createLanguageStore(platformSettings?.root||app.getPath('userData')).get();}catch{return 'zh-CN';}}
 function nativeTextFor(locale=interfaceLocale()){return (source,values)=>require('./platform/native-dialog-i18n.cjs').text(locale,source,values);}
 function nativeUi(source,values){return nativeTextFor()(source,values);}
@@ -395,7 +387,7 @@ function refreshRoleLanguage(){
   for(const [window,source] of titles)try{if(window&&!window.isDestroyed())window.setTitle(roleTitle(source));}catch{/* Closing windows will use the current language when reopened. */}
   try{fileSearch.setLanguage();updateTray();if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
 }
-function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>openPanel('workshop'),()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
+function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
 const allowed=new Set(webPages.map(f=>pathToFileURL(rendererPage(f)).href));
 function characterWindowTheme(){
@@ -446,7 +438,6 @@ function windows(){return [pet,panel,sceneWindow,mini,speechWindow,longChat,role
 function compatiblePose(pose){
   const session=desktopSession&&!sceneSession?desktopSession:sceneSession,settings=session?.settings||state.settings;
   if(session?.locks.pose)return settings.pose;
-  if(settings.mode==='custom')return pose;
   return art.poses[pose]?.bodies[settings.outfit]&&dialogueComposition.poseSettings(appearanceSnapshot().appearanceEdits,settings,pose)?pose:settings.pose;
 }
 function currentPose(){return compatiblePose(requestedPose());}
@@ -461,7 +452,7 @@ function requestedPose(){
   if(desktopSession&&(desktopSession.poseOwned||desktopSession.body.arousal!=='normal'||desktopSession.body.surface!=='dry'))return desktopSession.settings.pose;
   return state.settings.behaviorMode==='free'?portraitPose||state.settings.pose:state.settings.pose;
 }
-function snapshot(){return {...state,worldSilent,worldInteraction:worldRole?.view()||null,careEnabled:roleCare.enabled,careOwner:roleCare.owner,characterPack:characterPack.summary(),settings:desktopSession&&!sceneSession?desktopSession.effective(state).settings:state.settings,desktopAppearance:desktopSession?.view()||null,appearanceDiagnostic:activeAppearance()?.lastPreparation||null,appearanceNotice:require('./appearance-outcome.cjs').notice(activeAppearance()?.lastPreparation),aiVisionStatus:QQMedia.capabilityText(state.ai),expressionLabels:expressionNames().data,expressionLabelError:expressionNames().error,expressionEditorEnabled:EDITOR_ENABLED,...appearanceSnapshot(),visualEffects:visualEffects.snapshot(Date.now(),{sleeping:S.sleeping(state),bathing:!!roleInteraction.bathSession}),renderPose:currentPose(),homeCard,bathSession:roleInteraction.bathSession,chatRevision,chatClearRevision,chatPending,sceneContext,sceneState:sceneSession?.view()||null,lastSpeech,composerOpen:composerWanted,composerDraft,composerActionDraft,journalRevision:journal?.revision||0,journalError:journal?.error||'',version:app.getVersion(),build:require('../../assets/release.json').build,systemNotice,recoveryNotice:state.recoveryNotice||'',shortcutErrors,displays:screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`,primary:d.id===screen.getPrimaryDisplay().id})),greeting:homeCard?.text||'哦，来了。',sleeping:S.sleeping(state),customPack,dialogueEnabled:roleDialogue.enabled,dialogueOwner:roleDialogue.owner,busy:!!chatController,desktopInteraction:desktopInteraction.active,hugUnavailable:localizedReason(hugUnavailable()),interactionOwner:roleInteraction.owner,interactionEnabled:roleInteraction.enabled,bodyInteractionBlocked:!roleInteraction.enabled||replyInteraction.blocked(chatController)||!!roleInteraction.touchWaiter.pending,interactionLocked:replyInteraction.exclusive(),touchReplyPending:!!roleInteraction.touchWaiter.pending,touchReplyError:'',touchLibrary:touchLibraryStatus(),companion:companion?.summary(),hasKey:!!key,keyPersisted,saveError};}
+function snapshot(){return {...state,worldSilent,worldInteraction:worldRole?.view()||null,careEnabled:roleCare.enabled,careOwner:roleCare.owner,characterPack:characterPack.summary(),settings:desktopSession&&!sceneSession?desktopSession.effective(state).settings:state.settings,desktopAppearance:desktopSession?.view()||null,appearanceDiagnostic:activeAppearance()?.lastPreparation||null,appearanceNotice:require('./appearance-outcome.cjs').notice(activeAppearance()?.lastPreparation),aiVisionStatus:QQMedia.capabilityText(state.ai),expressionLabels:expressionNames().data,expressionLabelError:expressionNames().error,expressionEditorEnabled:EDITOR_ENABLED,...appearanceSnapshot(),visualEffects:visualEffects.snapshot(Date.now(),{sleeping:S.sleeping(state),bathing:!!roleInteraction.bathSession}),renderPose:currentPose(),homeCard,bathSession:roleInteraction.bathSession,chatRevision,chatClearRevision,chatPending,sceneContext,sceneState:sceneSession?.view()||null,lastSpeech,composerOpen:composerWanted,composerDraft,composerActionDraft,journalRevision:journal?.revision||0,journalError:journal?.error||'',version:app.getVersion(),build:require('../../assets/release.json').build,systemNotice,recoveryNotice:state.recoveryNotice||'',shortcutErrors,displays:screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`,primary:d.id===screen.getPrimaryDisplay().id})),greeting:homeCard?.text||'哦，来了。',sleeping:S.sleeping(state),dialogueEnabled:roleDialogue.enabled,dialogueOwner:roleDialogue.owner,busy:!!chatController,desktopInteraction:desktopInteraction.active,hugUnavailable:localizedReason(hugUnavailable()),interactionOwner:roleInteraction.owner,interactionEnabled:roleInteraction.enabled,bodyInteractionBlocked:!roleInteraction.enabled||replyInteraction.blocked(chatController)||!!roleInteraction.touchWaiter.pending,interactionLocked:replyInteraction.exclusive(),touchReplyPending:!!roleInteraction.touchWaiter.pending,touchReplyError:'',touchLibrary:touchLibraryStatus(),companion:companion?.summary(),hasKey:!!key,keyPersisted,saveError};}
 function refreshHome(){homeCard=Daily.chooseHome({...sceneStats(),careEnabled:roleCare.enabled},homeCard?.id);}
 const stateTransport=new (require('./state-transport.cjs').StateTransport)();
 function sendState(w,full){
@@ -1010,8 +1001,6 @@ function setSettings(patch){
   if(old.adultMode!==state.settings.adultMode){appearance?.invalidate();cancelTouchLibrary();}scheduleTouchLibrary();
   if(sceneRestore&&(patch?.pose!==undefined||state.settings.behaviorMode!==old.behaviorMode))sceneRestore.pose=state.settings.pose;
   if(patch?.pose!==undefined||patch?.behaviorMode!==undefined){poseHold.clear();if(drag)endDrag(true);}
-  if(state.settings.mode==='custom'&&!customPack)state.settings.mode='original';
-  if(!state.settings.adultMode&&packRestricted())state.settings.mode='original';
   if((old.lockSize||state.settings.lockSize)&&patch?.height!==undefined)state.settings.height=old.height;
   if(state.settings.height!==old.height||state.settings.displayId!==old.displayId||state.settings.activityArea!==old.activityArea)fitPet(state.settings.height!==old.height&&state.settings.displayId===old.displayId&&state.settings.activityArea===old.activityArea);
   if((state.settings.lockPosition||state.settings.focusMode||state.settings.clickThrough)&&drag)endDrag(true);
@@ -1030,11 +1019,10 @@ function manualAppearanceReply(before,after,patch){
 }
 function canEdgePose(pose){
   if(activeAppearance()?.locks.pose&&pose!==activeAppearance().settings.pose)return false;
-  if(state.settings.mode==='custom')return !pose.startsWith('back-')&&!!customPack?.states?.[dialogueComposition.seated(pose)?'sit':'idle']?.length;
   const info=art.poses[pose],edits=appearanceSnapshot().appearanceEdits;
   const s=dialogueComposition.poseSettings(edits,desktopSession?.settings||state.settings,pose);if(!s||!info?.bodies[s.outfit])return false;
   const selected=dialogueComposition.resolve({composition:art},s,pose),body=selected.body;
-  if(!s.adultMode&&(art.assets[body]?.restricted||workshop?.assetPrivacy?.[body]))return false;
+  if(!s.adultMode&&(art.assets[body]?.restricted||edits.assetPrivacy?.[body]))return false;
   const project=dialogueComposition.resolveEdit(edits,s,s.outfit,pose);
   return !project||s.adultMode||!dialogueComposition.projectRestricted(edits,project);
 }
@@ -1100,7 +1088,7 @@ function registerWorldRole(){
     knows(ids){const own=platformSettings?.series?.snapshot().find(r=>r.characterId===characterPack.manifest.characterId);return ids.every(other=>own?.relations.some(r=>r.characterId===other&&!r.warning));},
     notice:notify,
     silent({emotion,holdMs,signal}){
-      if(signal.aborted||worldSilentWaiter||state.settings.mode==='custom'||!require('./platform/generic-interaction/capabilities.cjs').expressions(characterAppearance,currentPose()).includes(emotion))return Promise.resolve({status:'unavailable'});
+      if(signal.aborted||worldSilentWaiter||!require('./platform/generic-interaction/capabilities.cjs').expressions(characterAppearance,currentPose()).includes(emotion))return Promise.resolve({status:'unavailable'});
       return new Promise(resolve=>{
         const token=crypto.randomUUID();let done=false,timer;
         const abort=()=>finish('cancelled');
@@ -1236,32 +1224,6 @@ function endDrag(cancelSystem=false){
   }
 
   return {distance:d?.distance||0,moved:!!d?.active};
-}
-function readPack(){try{const v=JSON.parse(fs.readFileSync(path.join(dataDir,'pack.json'),'utf8'));if(/^[a-f0-9]+$/.test(v.id)&&v.states?.idle?.length)customPack=v;}catch{}}
-async function importPack(){
-  const selected=await dialog.showOpenDialog(panel||pet,{title:nativeUi(($) => $['native-choose-chibi-asset-folder-containing-manifest-json']),properties:['openDirectory']});
-  if(selected.canceled)return {cancelled:true};
-  try{
-    const root=fs.realpathSync(selected.filePaths[0]);const mp=path.join(root,'manifest.json');
-    if(fs.statSync(mp).size>50000)throw new Error('素材清单过大。');
-    const raw=JSON.parse(fs.readFileSync(mp,'utf8'));if(!Array.isArray(raw.states?.idle)||!raw.states.idle.length)throw new Error('素材包需要 states.idle 图片列表。');
-    const id=crypto.randomBytes(8).toString('hex');const dest=path.join(dataDir,'packs',id);const pack={id,name:String(raw.name||'Q 版'+characterPack.manifest.name).slice(0,60),fps:S.clamp(raw.fps||8,1,24),states:{}};
-    const files=[];let bytes=0;
-    for(const tag of ['idle','walk','sit','sleep','drag']){
-      if(raw.states[tag]===undefined)continue;
-      if(!Array.isArray(raw.states[tag])||!raw.states[tag].length)throw new Error('动作必须是非空图片列表。');
-      pack.states[tag]=[];
-      for(const name of raw.states[tag]){
-        if(typeof name!=='string'||!/^[-\w\u4e00-\u9fff .]+\.png$/i.test(name)||name!==path.basename(name))throw new Error('图片必须是素材文件夹内的 PNG 文件名。');
-        const src=fs.realpathSync(path.join(root,name));if(path.dirname(src).toLowerCase()!==root.toLowerCase())throw new Error('图片必须位于素材文件夹内。');
-        bytes+=fs.statSync(src).size;if(bytes>32*1024*1024||files.length>=64)throw new Error('素材包最多 64 帧、32 MB。');
-        const img=nativeImage.createFromPath(src);const size=img.getSize();if(img.isEmpty()||size.width>2048||size.height>2048)throw new Error('图片无效或大于 2048 × 2048。');
-        const filename=`frame-${files.length}.png`;files.push({src,filename});pack.states[tag].push(`desket-asset://pack/${id}/${filename}`);
-      }
-    }
-    fs.mkdirSync(dest,{recursive:true});for(const f of files)fs.copyFileSync(f.src,path.join(dest,f.filename));
-    S.save(path.join(dataDir,'pack.json'),pack);customPack=pack;setSettings({mode:'custom'});return {ok:true,name:pack.name};
-  }catch(e){return {error:e.message||'素材包导入失败。'};}
 }
 function tick(){
   const cursor=screen.getCursorScreenPoint();  toolbarUI.tick(cursor);
@@ -1409,9 +1371,9 @@ function wire(){
   const archive=ArchiveBridge.createArchive({pack:characterPack,canon:Canon,shell,projection:platformContent?()=>require('./character-archive.cjs').createProjection({library:characterLibrary,content:platformContent,characterId:characterPack.manifest.characterId,version:settingsVersion}):undefined});
   handle('character:archive-read',ArchiveBridge.panelOnly(()=>panel,archive.read));
   handle('character:archive-open',ArchiveBridge.panelOnly(()=>panel,archive.open));
-  handle('state:get',()=>snapshot());handle('pet:action',(_e,action)=>doAction(action));
+  handle('state:get',()=>snapshot());handle('pet:action',(_e,action)=>doAction(action));  listen('diagnostics:renderer-error',(e,detail)=>{if(!['script','resource','unhandled-rejection'].includes(detail?.kind))return;systemLog?.event('renderer.error',{module:'renderer',process:'renderer',category:'error',level:'error',status:'failed',scope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},details:{reason:detail.kind,count:detail.count,windowId:e.sender.id}});});
   listen('pet:silent-reaction-receipt',(e,token)=>{if(fromPet(e)&&worldSilentWaiter?.token===token)worldSilentWaiter.finish('presented');});
-  listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(platformHosted&&!lifecycle?.signal.aborted&&e.sender===pet?.webContents){if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}clearTimeout(readyTimeout);readyResolve();}});
+  listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(platformHosted&&!lifecycle?.signal.aborted&&e.sender===pet?.webContents){if(!firstFrameLogged){firstFrameLogged=true;roleLog?.event('instance.first-frame.rendered',{module:'render',category:'state',details:{windowId:pet.id}});}if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}clearTimeout(readyTimeout);readyResolve();}});
   handle('character:pack',()=>characterPack.summary());
   const themedWindows=()=>[panel,longChat,mini,speechWindow,sceneWindow];
   handle('panel:appearance',event=>themedWindows().some(window=>window?.webContents===event.sender)?(platformHost?.appearance?.()||'light'):null);
@@ -1419,7 +1381,7 @@ function wire(){
   handle('character:resource',(_e,name)=>{
     if(name==='appearanceCapabilities')return {pack:characterPack.summary(),data:characterState.capabilities?.view((activeAppearance()||ensureDesktopAppearance()).settings,appearanceSnapshot().appearanceEdits)||null};
     if(!['appearance','layerCatalog'].includes(name))throw Error('Unknown renderer character resource');
-    const data=name==='appearance'?{...characterPack.read(name),authoredActions:characterPack.authoredActions(),bathPresentation:characterState.capabilities?.bath(),characterRules:{appearance:characterPack.read('appearanceRules'),interactions:characterPack.read('interactionRules')}}:characterPack.catalog();
+    const data=name==='appearance'?{...characterPack.read(name),bathPresentation:characterState.capabilities?.bath(),characterRules:{appearance:characterPack.read('appearanceRules'),interactions:characterPack.read('interactionRules')}}:characterPack.catalog();
     if(name==='appearance'&&platformContent){
       data.scenes=structuredClone(data.scenes);
       for(const [scene,reference] of Object.entries(managedConfig.view.meta.content?.scenes||{})){try{const asset=platformContent.choice(characterPack.manifest.characterId,reference);if(asset?.kind==='image'&&data.scenes[scene])data.scenes[scene]={...data.scenes[scene],file:asset.url};}catch{}}
@@ -1686,8 +1648,8 @@ function wire(){
   });
   handle('platform:open-management',(e,target={})=>{
     if(!platformHosted||!windows().some(w=>w&&!w.isDestroyed()&&w.webContents===e.sender))return {error:'请从角色窗口打开管理页面'};
-    const page=['home','library','settings','role','graph','archive'].includes(target.page)?target.page:'role';
-    platformHost.navigate({page,characterId:characterPack.manifest.characterId,version:settingsVersion,section:target.section||'character'});return {ok:true};
+    const page=['home','library','settings','role','graph','archive','diagnostics'].includes(target.page)?target.page:'role';
+    platformHost.navigate({page,characterId:characterPack.manifest.characterId,version:settingsVersion,section:target.section||'character',...(page==='diagnostics'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(target.traceId||'')?{traceId:target.traceId}:{})});return {ok:true};
   });
   handle('ai:save',(e,input)=>{
     if(platformHosted)return {error:'请在“设置 → 链接”保存全局聊天 API，旧角色 API 入口已撤销。'};
@@ -1740,12 +1702,11 @@ function wire(){
     }catch(error){return {error:'清理未全部完成，请检查文件权限和磁盘空间后重试。'+String(error.message).slice(0,180)};}
     finally{clearingChat=false;if(companion.qq){companion.qq.paused=qqPaused;companion.qq.wake();}broadcast();}
   });
-  handle('pack:import',()=>importPack());
 }
 let readyResolve,readyReject;
 const runtimeReady=platformHosted?new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;}):null;
 runtimeReady?.catch(()=>{});
-function failStartup(error){
+function failStartup(error){  roleLog?.event('instance.surface.failed',{module:'render',category:'error',level:'error',status:'failed',error});
   if(!platformHosted){dialog.showErrorBox(Product.DISPLAY_NAME+'未能启动',error.message);app.quit();return;}
   clearTimeout(readyTimeout);
   readyReject(error);
@@ -1760,7 +1721,7 @@ const startup=()=>app.whenReady().then(async()=>{
   // Resolve again after applying profile preferences. The constructor's earlier
   // snapshot still describes the pre-restore installation settings.
   if(restored&&platformSettings)managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);
-  state=S.startSession(smoke&&!persistentSmoke?S.defaults():S.normalize(sharedSettings?sharedSettings.state(S.load(stateFile)):S.load(stateFile)));if(restored)state.recoveryNotice=restored;if(smoke)state.settings.autoSleep=false;try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);readPack();if(!customPack)state.settings.mode='original';
+  state=S.startSession(smoke&&!persistentSmoke?S.defaults():S.normalize(sharedSettings?sharedSettings.state(S.load(stateFile)):S.load(stateFile)));if(restored)state.recoveryNotice=restored;if(smoke)state.settings.autoSleep=false;try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);
   if(!state.settings.adultMode&&packRestricted())state.settings.mode='original';
   state.history=ensureSessionStore().historyForContext();
   refreshHome();journal=new Journal(path.join(dataDir,smoke&&!persistentSmoke?'journal-test-'+Date.now():'journal'),{onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision});},onError:()=>{if(pet&&!pet.isDestroyed())broadcast();}});
@@ -1781,28 +1742,24 @@ const startup=()=>app.whenReady().then(async()=>{
       qq:async(command,input)=>{if(command==='bot:media')return sendBotMedia();const result=await companion.qq.command(command,input);if(command==='qq:bind'){platformSettings.runtimeQQ(characterPack.manifest.characterId,settingsVersion,companion.store.data.qq);managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);}return result;}};
     live.sharedChat={read:()=>({busy:!!(chatController||composerWanted||roleInteraction.bathSession||replyInteraction.exclusive()||appearanceTasks.size),snapshot:{settings:{spoilers:!!state.settings.spoilers},story:structuredClone(state.story)}}),memory:fn=>owned.run(()=>{if(quitting)throw Error('角色正在停止');return companion.change(fn);}),memoryView:()=>companion.store.data,windows:()=>({pet,speechWindow}),presentation:update=>publishPresentation(update)};live.instanceId=lifecycle.context.instance.instanceId;live.invalidate=()=>roleDialogue.invalidate();const unregister=platformSettings.registerLive(live.instanceId,live);owned?.own(unregister);
   }
-  companion.qq=new BotRuntime(companion,{chat:sendChat,claimConnection:q=>roleRoutes?.connection(q.adapter==='qq-official'?'qq-official:'+q.appId:'qq:'+q.baseUrl+'|'+q.self+'|'+q.eventPort)||(()=>{}),canSend:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state),available:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,onStop:()=>{if(activeChatChannel==='qq')chatController?.abort();},onJournal:recordQQJournal,canGenerate:()=>!!state.ai.baseUrl&&!!state.ai.model,generate:signal=>backgroundReply('这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',signal,{proactive:true})});if(!smoke)await companion.qq.start();
+  companion.qq=new BotRuntime(companion,{diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},chat:sendChat,claimConnection:q=>roleRoutes?.connection(q.adapter==='qq-official'?'qq-official:'+q.appId:'qq:'+q.baseUrl+'|'+q.self+'|'+q.eventPort)||(()=>{}),canSend:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state),available:()=>!quitting&&!suspended&&!state.settings.focusMode&&!S.sleeping(state)&&!chatController,onStop:()=>{if(activeChatChannel==='qq')chatController?.abort();},onJournal:recordQQJournal,canGenerate:()=>!!state.ai.baseUrl&&!!state.ai.model,generate:signal=>backgroundReply('这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',signal,{proactive:true})});if(!smoke)await companion.qq.start();
   assertStarting();
   roleProtocol.handle('desket-asset',request=>{
     if(request.url.startsWith('desket-asset://content/')&&platformContent){try{const file=platformContent.file(characterPack.manifest.characterId,request.url),ext=path.extname(file).toLowerCase(),type={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'}[ext];return new Response(fs.readFileSync(file),{headers:{'Content-Type':type||'application/octet-stream','Access-Control-Allow-Origin':'*'}});}catch{return new Response('',{status:404});}}
     if(request.url.startsWith('desket-asset://character/'))return CharacterPacks.mediaResponse(request.url,characterPack);
-    const image=/^desket-asset:\/\/workshop\/(user-[a-f0-9]{32})\.png$/.exec(request.url);
-    if(image){try{return new Response(fs.readFileSync(workshopStore().file(image[1])),{headers:{'Content-Type':'image/png','Access-Control-Allow-Origin':'*'}});}catch{return new Response('',{status:404});}}
-    const match=/^desket-asset:\/\/pack\/([a-f0-9]+)\/(frame-\d+\.png)$/.exec(request.url);
-    if(!match||match[1]!==customPack?.id)return new Response('',{status:404});
-    try{return new Response(fs.readFileSync(path.join(dataDir,'packs',match[1],match[2])),{headers:{'Content-Type':'image/png','Access-Control-Allow-Origin':'*'}});}catch{return new Response('',{status:404});}
+    return new Response('',{status:404});
   });
   owned?.own(async()=>{roleProtocol.unhandle('desket-asset');if(roleSession){await roleSession.closeAllConnections();await roleSession.clearCache();await roleSession.clearStorageData();}});
   const a=screen.getPrimaryDisplay().workArea;const size=G.sizeFor(state.settings.height,a);
   const b=place({...size,x:state.bounds?.x??(platformHosted?a.x+a.width*((selection?.slot||0)+.5)/(selection?.capacity||4)-size.width/2:a.x+a.width-size.width-24),y:state.bounds?.y??a.y+a.height-size.height});
   mover.reset(b.x);roamAnchor=b.x;behavior.reset(Date.now());
-  const nativeFrames=require('./native-pet-frames.cjs').createNativePetFrames({    pack:characterPack,appearance:characterAppearance,composition:dialogueComposition,    workshopFile:(id,packId,frame)=>id?workshopStore().file(id):path.join(dataDir,'packs',packId,frame),    preloadImages:files=>pet.preloadNativeImages(files),    invoke:(channel,data)=>ipcMain.invokeNative(pet.webContents,channel,data),    receipt:(channel,data)=>ipcMain.sendNative(pet.webContents,channel,data),  });  pet=new BrowserWindow({...b,title:roleTitle(($) => $['native-window-character-companion']),transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,alwaysOnTop:state.settings.alwaysOnTop,webPreferences:prefs(),...(nativeFrames?{desketNativePack:characterPack.root,desketInteractionRules:characterPack.read('interactionRules'),desketNativeFrames:nativeFrames}:{})});  secureWindow(pet);
+  const nativeFrames=require('./native-pet-frames.cjs').createNativePetFrames({    pack:characterPack,appearance:characterAppearance,composition:dialogueComposition,    preloadImages:files=>pet.preloadNativeImages(files),    invoke:(channel,data)=>ipcMain.invokeNative(pet.webContents,channel,data),    receipt:(channel,data)=>ipcMain.sendNative(pet.webContents,channel,data),  });  pet=new BrowserWindow({...b,title:roleTitle(($) => $['native-window-character-companion']),transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,alwaysOnTop:state.settings.alwaysOnTop,webPreferences:prefs(),...(nativeFrames?{desketNativePack:characterPack.root,desketTraceId:roleLog?.context().traceId,desketInstanceId:lifecycle?.context.instance.instanceId,desketInteractionRules:characterPack.read('interactionRules'),desketNativeFrames:nativeFrames}:{})});  secureWindow(pet);
 
   registerWorldRole();
   wire();
   if(owned)owned.listen(app,'desket:language-changed',refreshRoleLanguage);else app.on('desket:language-changed',refreshRoleLanguage);
 
-  pet.readyNativeSurface().catch(failStartup);  if(nativeFrames)sendState(pet,snapshot());
+  pet.readyNativeSurface().then(()=>roleLog?.event('instance.surface.ready',{module:'render',category:'state',details:{windowId:pet.id}})).catch(failStartup);  if(nativeFrames)sendState(pet,snapshot());
   if(lifecycle)pet.on('close',event=>{if(!quitting){event.preventDefault();void platformHost?.stopInstance(lifecycle.context.instance.instanceId);}});
   pet.on('blur',()=>{if(drag)endDrag(true);});
   pet.on('closed',()=>{pet=null;if(!quitting){if(platformHosted)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);else app.quit();}});

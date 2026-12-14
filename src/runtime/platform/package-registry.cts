@@ -45,13 +45,16 @@ function checkPluginDataOwner(state,manifest){
   C.need((owner||installed[0].manifest.publisherId)===manifest.publisherId,'pkg-publisher-conflict');
 }
 class PackageRegistry {
-  constructor(root, {database, hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}} = {}) {
+  constructor(root, {database, hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], trustedKeys = new Map(), revokedKeyIds = new Set(), hooks = {}, inUse = () => [], available = () => [], validateContent = async () => {}, diagnostics} = {}) {
     this.root = path.resolve(root, 'package-manager');
     this.databaseFile = path.resolve(root, 'desket.db');
     this.database = database;
     this.options = {hostVersion, sdkVersion, trustedKeys, revokedKeyIds};
-    this.hooks = hooks; this.inUse = inUse; this.available = available; this.validateContent = validateContent; this.previews = new Map(); this.error = null;
-    try { P.directory(this.root); this.withLock(() => this.recover()); this.load(); } catch (e) { this.error = e.code || 'pkg-registry-io'; this.state = empty(); }
+    this.hooks = hooks; this.inUse = inUse; this.available = available; this.validateContent = validateContent; this.previews = new Map(); this.error = null; this.diagnostics=diagnostics;
+    try { P.directory(this.root); this.withLock(() => this.recover()); this.load(); } catch (e) { this.record('package.registry.failed',{stage:'open'},e);this.error = e.code || 'pkg-registry-io'; this.state = empty(); }
+  }
+  record(code,details={},error,manifest){
+    this.diagnostics?.event(code,{module:'package',category:error?'error':code.endsWith('.recovered')?'recovery':'business',level:error?'error':'info',status:error?'failed':code.endsWith('.started')?'started':'succeeded',details:{...details,...(error?.details?.check?{check:error.details.check}:{}),...(error?.details?.cause?{systemCode:error.details.cause}:{})},...(manifest?{scope:{packageId:manifest.packageId,packageVersion:manifest.version}}:{}),error});
   }
   withLock(action) {
     const file = path.join(this.root, 'write.lock'); let fd;
@@ -115,6 +118,7 @@ class PackageRegistry {
       C.need(committed || unchanged, 'pkg-transaction-ambiguous');
       const stage = path.join(root, 'staging'); if (P.fs.existsSync(stage)) P.removeOwned(root, stage);
       P.writeNew(done, C.bytes({format: 'pet-package-manager-receipt', id: row.name, phase: committed ? 'committed' : 'aborted', recovered: true}));
+      this.record('package.transaction.recovered',{transactionId:row.name,generation:intent.generation,result:committed?'committed':'aborted',recovered:true});
     }
   }
   ready() { C.need(!this.error&&!this.readOnly, this.error || 'pkg-registry-read-only'); }
@@ -130,9 +134,13 @@ class PackageRegistry {
   }
   async preview(files) {
     this.ready(); C.need(Array.isArray(files) && files.length > 0 && files.length <= 64, 'pkg-input'); this.load();
+    this.record('package.preview.started',{count:files.length,generation:this.state.generation});
     const incoming = [];
     for (const file of files) {
-      const result = typeof file==='object'&&file?.folder ? await require('./package-legacy.cjs').inspectFolder(file.folder,file) : await A.verify(path.resolve(file), this.options); C.compatible(result.manifest, this.options);
+      let result,detectedManifest;
+      try{result = typeof file==='object'&&file?.folder ? await require('./package-legacy.cjs').inspectFolder(file.folder,file) : await A.verify(path.resolve(file), {...this.options,validated:verified=>{detectedManifest=verified.manifest;this.record('package.metadata.verified',{bytes:verified.bytes},undefined,detectedManifest);},onDiagnostic:(details,error)=>this.record('package.resource.failed',details,error,detectedManifest)});C.compatible(result.manifest, this.options);}
+      catch(error){this.record('package.inspect.failed',{stage:'verify'},error,detectedManifest||result?.manifest);throw error;}
+      this.record('package.inspect.completed',{bytes:result.bytes,count:result.files},undefined,result.manifest);
       const existing = this.state.records.filter(r => C.key(r.manifest) === C.key(result.manifest));
       C.need(existing.every(r => r.manifest.publisherId === result.manifest.publisherId), 'pkg-publisher-conflict');
       checkPluginDataOwner(this.state,result.manifest);
@@ -144,7 +152,9 @@ class PackageRegistry {
     const migrations=[];
     for(const r of incoming)for(const old of external.filter(old=>C.versionKey(old.manifest)===C.versionKey(r.manifest))){C.need(!old.builtin,'pkg-builtin-read-only');C.need(old.manifest.publisherId===r.manifest.publisherId,'pkg-publisher-conflict');C.need(old.identityIndex&&C.canonical(old.identityIndex)===C.canonical(r.index),'pkg-legacy-version-conflict');migrations.push({old:old.contentHash,next:r.contentHash});}
     const candidates=[...this.state.records,...incoming,...external.filter(r=>!migrations.some(m=>m.old===r.contentHash))];
-    const solved = D.solve({roots, candidates, ...this.options});
+    this.diagnostics?.event('package.dependencies.candidates',{module:'package',level:'debug',category:'business',details:{count:candidates.length,generation:this.state.generation}});
+    let solved;try{solved=D.solve({roots,candidates,...this.options});}catch(error){this.record('package.dependencies.failed',{stage:'dependencies'},error);throw error;}
+    this.record('package.dependencies.resolved',{count:solved.locks.length});
     const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks, expires:Date.now()+10*60000};
     this.previews.clear(); this.previews.set(token, plan);
     return {token, generation:plan.generation, disk:disk(this.root,incoming.filter(r=>!this.state.records.some(s=>s.contentHash===r.contentHash))),packages:incoming.map(r=>({manifest:r.manifest,trust:r.trust,contentHash:r.contentHash,archiveHash:r.archiveHash,files:r.files,bytes:r.bytes,
@@ -152,13 +162,15 @@ class PackageRegistry {
   }
   async install(token) {
     this.ready(); const plan = this.previews.get(token); this.previews.delete(token); C.need(plan && plan.expires >= Date.now(), 'pkg-preview-expired');
+    this.record('package.install.started',{count:plan.incoming.length,generation:plan.generation});
     return this.withAsyncLock(async()=>{
       this.recover(); this.load(); C.need(this.state.generation === plan.generation, 'pkg-revision-conflict');
       for(const item of plan.incoming)checkPluginDataOwner(this.state,item.manifest);
-      disk(this.root,plan.incoming.filter(r=>!this.state.records.some(s=>s.contentHash===r.contentHash)));
+      const space=disk(this.root,plan.incoming.filter(r=>!this.state.records.some(s=>s.contentHash===r.contentHash)));this.record('package.disk.checked',{neededBytes:space.needed,freeBytes:space.free});
       const external=await this.available();for(const lock of plan.locks)if(plan.candidates.some(r=>r.external&&r.contentHash===lock.sha256))C.need(external.some(r=>C.key(r.manifest)===C.key(lock)&&r.contentHash===lock.sha256),'pkg-dependency-changed');
       for(const migration of plan.migrations)C.need(external.some(r=>r.contentHash===migration.old),'pkg-dependency-changed');
       for(const r of plan.incoming) C.need(r.sourceKind==='folder'?C.digest(C.bytes(await P.inventory(r.source,{type:r.manifest.packageType})))===r.sourceHash:await P.hash(r.source)===r.archiveHash,'pkg-source-changed');
+      this.record('package.preflight.completed',{count:plan.incoming.length,generation:plan.generation});
       // A repeated import is only successful if the already installed object
       // still matches its immutable index. Check duplicates before committing
       // any new packages from the same batch.
@@ -183,11 +195,15 @@ class PackageRegistry {
       return this.commit(next, async tx=>{
         for(const r of added){
           const stage=path.join(tx,'staging',r.contentHash);P.directory(path.dirname(stage));
+          const onDiagnostic=(details,error)=>this.record('package.resource.failed',details,error,r.manifest);
+          try{
           if(r.sourceKind==='folder'){
-            P.directory(stage);await P.copyIndexed(r.source,path.join(stage,'payload'),r.index);for(const [name,raw] of Object.entries(r.raw))P.writeNew(path.join(stage,name),raw);
-          }else{const verified=await A.extract(r.source,stage,this.options);C.need(verified.contentHash===r.contentHash && verified.archiveHash===r.archiveHash,'pkg-source-changed');}
+            P.directory(stage);await P.copyIndexed(r.source,path.join(stage,'payload'),r.index,{onDiagnostic});for(const [name,raw] of Object.entries(r.raw))P.writeNew(path.join(stage,name),raw);
+          }else{const verified=await A.extract(r.source,stage,{...this.options,onDiagnostic});C.need(verified.contentHash===r.contentHash && verified.archiveHash===r.archiveHash,'pkg-source-changed');}
+          this.record('package.staging.completed',{stage:'extract'},undefined,r.manifest);
+          }catch(error){this.record('package.staging.failed',{stage:'extract'},error,r.manifest);throw error;}
         }
-        for(const r of added)await this.validateContent(r,path.join(tx,'staging',r.contentHash),plan);
+        for(const r of added)try{await this.validateContent(r,path.join(tx,'staging',r.contentHash),plan);this.record('package.content.validated',{stage:'content'},undefined,r.manifest);}catch(error){this.record('package.content.failed',{stage:'content'},error,r.manifest);throw error;}
         for(const r of added){
           const stage=path.join(tx,'staging',r.contentHash),dest=this.objectRoot(r.contentHash);
           if(P.fs.existsSync(dest)){await this.verifyObject(r);P.removeOwned(path.dirname(stage),stage);}else{P.directory(path.dirname(dest));P.fs.renameSync(stage,dest);}
@@ -204,32 +220,42 @@ class PackageRegistry {
     for(const name of ['manifest.json','files.json','signature.json','engine-update.json'])if(P.fs.existsSync(path.join(root,name)))raw[name]=P.read(path.join(root,name));
     const checked=A.decode(raw,this.options);
     C.need(checked.contentHash===record.contentHash&&C.canonical(checked.manifest)===C.canonical(record.manifest)&&C.canonical(checked.index)===C.canonical(record.index)&&C.canonical(checked.trust)===C.canonical(record.trust),'pkg-object-changed',{check:'installed-metadata'});
-    const actual=await P.inventory(path.join(root,'payload'),{type:record.manifest.packageType});
+    const actual=await P.inventory(path.join(root,'payload'),{type:record.manifest.packageType,onDiagnostic:(details,error)=>this.record('package.resource.failed',details,error,record.manifest)});
     // A directory traversal and a flat path sort can order the same files differently.
     const expected=new Map(record.index.map(row=>[row.path,row]));
-    C.need(actual.length===expected.size&&actual.every(row=>{
+    const actualByPath=new Map(actual.map(row=>[row.path,row]));
+    const mismatch=actual.find(row=>{
       const entry=expected.get(row.path);
-      return entry?.bytes===row.bytes&&entry.sha256===row.sha256;
-    }),'pkg-object-changed',{check:'installed-payload'});
+      return entry?.bytes!==row.bytes||entry.sha256!==row.sha256;
+    })||[...expected.values()].find(entry=>!actualByPath.has(entry.path));
+    if(actual.length!==expected.size||mismatch){const failure=C.fault('pkg-object-changed',{check:'installed-payload'});this.record('package.resource.failed',{stage:'installed-payload',resource:mismatch?.path,...(mismatch?{expectedBytes:expected.get(mismatch.path)?.bytes,actualBytes:actualByPath.get(mismatch.path)?.bytes}:{})},failure,record.manifest);throw failure;}
     return root;
   }
   async commit(next, prepare = async()=>{}, beforePublish = ()=>{}) {
     validate(next); next.generation=this.state.generation+1;
     const id=crypto.randomUUID(),root=path.join(this.root,'sqlite-transactions',id);
     C.need(C.bytes(next).length<=C.LIMITS.metadata,'pkg-registry-capacity');
+    let phase='intent';
+    try{
     P.directory(root);
     P.writeNew(path.join(root,'intent.json'),C.bytes({format:'pet-package-manager-sqlite-transaction',id,base:this.transactionId,generation:next.generation}));
-    await this.hooks.phase?.('intent',id);await prepare(root);await this.hooks.phase?.('prepared',id);
+    this.record('package.transaction.started',{transactionId:id,generation:next.generation,stage:phase});
+    await this.hooks.phase?.('intent',id);phase='prepare';await prepare(root);await this.hooks.phase?.('prepared',id);
     await this.hooks.phase?.('generation',id);
+    phase='publish';
     const release=beforePublish();
     try{
       this.withDatabase(database=>database.writePackageRegistry(next,id),{readonly:false});
       this.state=next;this.transactionId=id;
+      phase='post-commit';this.record('package.transaction.committed',{transactionId:id,generation:next.generation});
     }finally{if(typeof release==='function')release();}
     await this.hooks.phase?.('committed',id);
+    phase='cleanup';
     const stage=path.join(root,'staging');if(P.fs.existsSync(stage))P.removeOwned(root,stage);
     P.writeNew(path.join(root,'result.json'),C.bytes({format:'pet-package-manager-receipt',id,phase:'committed'}));
+    this.record('package.transaction.completed',{transactionId:id,generation:next.generation});
     return {ok:true,generation:next.generation,transactionId:id};
+    }catch(error){this.record('package.transaction.failed',{transactionId:id,generation:next.generation,stage:phase},error);throw error;}
   }
   async mutate(expectedGeneration, operation, beforePublish = ()=>{}) {
     this.ready();return this.withAsyncLock(async()=>{this.recover();this.load();C.need(this.state.generation===expectedGeneration,'pkg-revision-conflict');const next=structuredClone(this.state);await operation(next);return this.commit(next,undefined,beforePublish);});

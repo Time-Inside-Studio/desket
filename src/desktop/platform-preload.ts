@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'desket-host';
 import type { IpcRendererEvent } from 'desket-host';
 import { exposeLanguage } from './language-preload';
+import { observeRendererErrors } from './renderer-diagnostics';
 
 exposeLanguage(true);
+observeRendererErrors('platform:renderer-error');
 
 type Command = (command: string, input?: unknown) => Promise<unknown>;
 type Listener = () => void;
@@ -26,6 +28,7 @@ contextBridge.exposeInMainWorld('platform', {
   archive: command('platform:archive'),
   graph: command('platform:graph'),
   chat: command('platform:chat'),
+  diagnostics: command('platform:diagnostics'),
   ...(process.argv.includes('--desket-devtools')
     ? { devMemory: (detail = false) => ipcRenderer.invoke('platform:dev-memory', detail) }
     : {}),

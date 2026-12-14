@@ -1,6 +1,6 @@
 # 角色外观与动画设计
 
-状态为评审稿。功能清单见[角色编辑器与统一渲染路线图](character-editor-roadmap.md)。
+v3 校验器、帧求值器和 CLI 取样已落地。桌宠、单人情景、多人舞台和编辑器接入后开放 v3 安装。功能清单见[角色编辑器与统一渲染路线图](character-editor-roadmap.md)。
 
 ## 格式与边界
 
@@ -54,9 +54,42 @@
 
 每个角色实例拥有独立播放器，管理开始时间、暂停和动作状态。共享求值函数接收显式时间，可用同一输入计算任意一帧。编辑器拖动和时间轴预览将草稿变更及预览时刻交给相同求值器。各端提供语音进度、站位等上下文并负责实际绘制。相同输入的验收以帧输出为准，包括素材 ID、次序、仿射变换、透明度、锚点和触摸区。
 
+## 校验与取样
+
+以下示例是一个静态角色的 `appearance.json`，配套图片为一张 500 × 700 的 `body.png`。角色清单使用 `formatVersion: 3` 和 `packageType: "character"`。照常填写角色身份、展示信息、`packageVersion`，并声明 `appearance`、`profile`、`persona` 和 `behavior` 入口。姿态和外观能力由 `appearance` 直接声明。
+
+```json
+{
+  "version": 1,
+  "defaultPose": "standing",
+  "assets": { "body": { "file": "body.png", "width": 500, "height": 700 } },
+  "slots": { "body": { "name": "身体", "defaultAttachment": "base", "attachments": ["base"] } },
+  "poses": {
+    "standing": {
+      "name": "站姿", "width": 500, "height": 700, "defaultOutfit": "base", "order": ["body"],
+      "slots": { "body": { "attachments": { "base": { "asset": "body", "x": 0, "y": 0 } } } },
+      "anchors": { "feet": [250, 700], "speech": [300, 100] }
+    }
+  },
+  "outfits": { "base": { "name": "默认外观", "poses": { "standing": {} } } }
+}
+```
+
+素材尺寸与静态 PNG 一致。`order` 数组按从后到前排列。贴图默认按原尺寸显示，轴心默认为图片中心。图层的 `x`、`y` 是在贴图绑定位置上的偏移，缩放默认 `1`，旋转默认 `0`，透明度默认 `1`。帧中的矩阵采用 `[a, b, c, d, tx, ty]` 顺序，把源图像素 `(x, y)` 变换为 `(a*x+c*y+tx, b*x+d*y+ty)`。
+
+基础动作默认为 `idle`。默认呼吸围绕脚底进行，作者可以用绑定的基础动作接管。自动眨眼使用 `eyes` 槽位的 `blink` 贴图，睡眠基础信号使用 `sleep`，默认睡眠闭眼使用 `eyes.asleep`。说话和咀嚼使用 `mouth` 上的 `talk-0` 到 `talk-2`、`eat-0` 到 `eat-2`，也可以绑定自定义片段。
+
+在源码工作区构建运行时后，`--directory` 指向包含 `character-pack.json` 的角色目录。`sample-appearance` 可选 `--pose`、`--outfit`、`--preset`、`--action` 和 `--time`，输出普通模式的帧 JSON。
+
+```powershell
+bun tools/build-host.cts
+bun tools/manage-packages.cts check-appearance --directory=path/to/character
+bun tools/manage-packages.cts sample-appearance --directory=path/to/character --pose=standing --time=150
+```
+
 ## 一次性切换
 
 1. 建立 v3 角色合同、共享校验器和最小样例，用整张立绘、分层服装及逐帧动作覆盖三类交稿。
 2. 接入共享帧求值器，让桌宠、单人情景、多人舞台和编辑器消费同一结果，再按路线图完成编辑功能。
 3. 在带资源的工作区用原始素材重新制作和安装 v3 角色包。运行时接受新包，旧合同的导入直接提示重新制包。账户设置、聊天和记忆属于独立数据域。
-4. 随 v3 切换移除旧工坊 `appearance-edits`、旧 `authoring` 动作帧及角色特例的外观读取路径。需要独立发布的服装扩展通过同一素材、槽位和动画模型验证，随目标角色一起按新合同制包。
+4. 本体已移除旧工坊 `appearance-edits` 和旧 `authoring` 动作帧的运行时入口。v3 切换时由部件组和动作轨道接替角色包内旧搭配。需要独立发布的服装扩展通过同一素材、槽位和动画模型验证，随目标角色一起按新合同制包。

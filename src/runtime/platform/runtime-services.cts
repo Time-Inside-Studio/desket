@@ -1,16 +1,26 @@
 // Application-owned routing. A renderer never selects its own runtime.
-function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string)=>{},onChange=()=>{}}){
-  const routes=new Map(),events=new Map(),owners=new Map(),roles=new Map(),shortcuts=new Map(),connections=new Map(),subscriptions=new Map();let focused=null,audio=null,audioLease=null;
+function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string)=>{},onChange=()=>{},diagnostics}){
+  const routes=new Map(),events=new Map(),owners=new Map(),roles=new Map(),shortcuts=new Map(),connections=new Map(),subscriptions=new Map(),listenerFailures=new Map();let focused=null,audio=null,audioLease=null;
+  const tracedCalls=new Set(['chat:send','appearance:manual','pet:action','pet:touch','pet:part','panel:open','mini:open']);
+  const tracedEvents=new Set(['pet:touch','pet:part','pet:menu','drag:start','drag:end','mini:open','panel:open']);
+  function reportFailure(owner,entry,name,error){
+    if(!diagnostics||['scope-stopped','cancelled'].includes(error?.code))return;
+    const key=owner+'|'+name,now=Date.now(),previous=listenerFailures.get(key)||{time:0,count:0};previous.count++;
+    if(now-previous.time>=10000){diagnostics.event('interaction.handler.failed',{module:'interaction',category:'error',level:'error',status:'failed',scope:{...entry.scope,instanceId:owner},details:{channel:name,count:previous.count},error});previous.time=now;previous.count=0;}
+    listenerFailures.set(key,previous);
+  }
   app?.on('desket:shortcut-rejected', key => shortcuts.delete(key));
   function focus(id){if(!roles.has(id)||roles.get(id).paused||focused===id)return;focused=id;onFocus(id);onChange();}
-  function register(id,{run=fn=>fn()}={}){
-    if(roles.has(id))throw Error('instance-active');const role={run,handles:new Set(),listeners:new Set(),windows:new Set(),actions:null,subscriptions:[],paused:false};roles.set(id,role);
+  function register(id,{run=fn=>fn(),scope={}}={}){
+    if(roles.has(id))throw Error('instance-active');const role={run,scope,handles:new Set(),listeners:new Set(),windows:new Set(),actions:null,subscriptions:[],paused:false};roles.set(id,role);
     const ipc={
       handle(name,fn){
         if(!routes.has(name)){routes.set(name,new Map());ipcMain.handle(name,(event,...args)=>{
           const owner=owners.get(event.sender?.id),target=routes.get(name)?.get(owner),entry=roles.get(owner);
           if(!entry||entry.paused||!target||event.sender.isDestroyed()||event.senderFrame!==event.sender.mainFrame)throw Error('角色窗口已停止或无权执行此操作');
-          if(['chat:send','appearance:manual','pet:action','panel:open','mini:open'].includes(name))focus(owner);return entry.run(()=>target(event,...args));
+          if(['chat:send','appearance:manual','pet:action','panel:open','mini:open'].includes(name))focus(owner);
+          const invoke=()=>entry.run(()=>target(event,...args));
+          return diagnostics&&tracedCalls.has(name)?diagnostics.operation('interaction',name,invoke,{...entry.scope,instanceId:owner,traceId:require('node:crypto').randomUUID()}):invoke();
         });}
         if(routes.get(name).has(id))throw Error('duplicate-role-handler');routes.get(name).set(id,fn);role.handles.add(name);
       },
@@ -20,7 +30,10 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
           const owner=owners.get(event.sender?.id),entry=roles.get(owner);if(!entry||entry.paused||event.sender.isDestroyed()||event.senderFrame!==event.sender.mainFrame)return;
           const handlers=subscribers.get(owner);if(!handlers)return;
           if(['drag:start','pet:menu','panel:open','mini:open'].includes(name))focus(owner);
-          for(const handler of handlers)Promise.resolve().then(()=>entry.run(()=>handler(event,...args))).catch(()=>{});
+          for(const handler of handlers)Promise.resolve().then(()=>{
+            const invoke=()=>entry.run(()=>handler(event,...args));
+            return diagnostics&&tracedEvents.has(name)?diagnostics.operation('interaction',name,invoke,{...entry.scope,instanceId:owner,traceId:require('node:crypto').randomUUID()}):invoke();
+          }).catch(error=>{if(!tracedEvents.has(name))reportFailure(owner,entry,name,error);});
         };events.set(name,{subscribers,listener});ipcMain.on(name,listener);}
         const subscribers=events.get(name).subscribers;if(!subscribers.has(id))subscribers.set(id,new Set());subscribers.get(id).add(fn);role.listeners.add(name);return ipc;
       },
@@ -32,6 +45,7 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
       for(const name of [...role.listeners])for(const fn of [...(events.get(name)?.subscribers.get(id)||[])])ipc.removeListener(name,fn);
       for(const wc of role.windows)if(owners.get(wc)===id)owners.delete(wc);
       for(const [key,owner] of connections)if(owner===id)connections.delete(key);
+      for(const key of listenerFailures.keys())if(key.startsWith(id+'|'))listenerFailures.delete(key);
       if(audio?.owner===id)audio=null;let audioError;if(audioLease?.id===id)try{audioLease.release();}catch(error){audioError=error;}roles.delete(id);if(focused===id)focused=[...roles.keys()].at(-1)||null;
       if(!roles.size){for(const key of shortcuts.keys())globalShortcut.unregister(key);shortcuts.clear();}onChange();if(audioError)throw audioError;
     }

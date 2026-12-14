@@ -339,36 +339,6 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                   {__companionText(($) => $['companion-resume-routine'])}
                 </Button>
               </div>
-              <div
-                className={'settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary'}
-                id={'pack-options'}
-                hidden
-                inert
-              >
-                <div className={'row flex items-center justify-between gap-[16px]'}>
-                  <div>
-                    <h2>{__companionText(($) => $['companion-action-asset-pack'])}</h2>
-                    <p
-                      id={'pack-status'}
-                      className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-                    >
-                      {__companionText(($) => $['companion-not-imported-yet'])}
-                    </p>
-                  </div>
-                  <Button variant="ghost" id={'import-pack'} className={'secondary'}>
-                    {__companionText(($) => $['companion-import'])}
-                  </Button>
-                </div>
-                <Label>
-                  {__companionText(($) => $['companion-display-mode'])}
-                  <NativeSelect id={'mode'}>
-                    <option value={'original'}>{__companionText(($) => $['companion-original-artwork'])}</option>
-                    <option value={'custom'} disabled>
-                      {__companionText(($) => $['companion-custom-chibi'])}
-                    </option>
-                  </NativeSelect>
-                </Label>
-              </div>
             </div>
           </details>
           <div

@@ -20,10 +20,27 @@ test('presentation contexts isolate package rules, effects, menus and sessions w
     assert.equal(sessionA.view().settings.outfit,'a-coat');assert.equal(sessionB.view().settings.outfit,'b-coat');assert.notEqual(ca.composition,cb.composition);
     assert.equal(ca.attach(sa),apiA);assert.throws(()=>ca.attach(sb),/其他状态/);
     ca.effects.speak({effects:{activitySweat:true}},1000);assert.equal(ca.effects.snapshot(1001).activityUntil,13000);assert.equal(cb.effects.snapshot(1001).activityUntil,0);
-    const names=c=>c.clothingMenu(c===apiA?sa.defaults().settings:sb.defaults().settings,{entries:{},substates:{}},()=>{},()=>{}).map(row=>row.label).join(' ');
+    const names=c=>c.clothingMenu(c===apiA?sa.defaults().settings:sb.defaults().settings,{entries:{},substates:{}},()=>{}).map(row=>row.label).join(' ');
     assert.match(names(apiA),/a coat/);assert.doesNotMatch(names(apiA),/b coat/);assert.match(names(apiB),/b coat/);
     ca.dispose();assert.equal(runtime.view().contexts,1);assert.equal(new apiB.characterState.CharacterSession(sb.defaults().settings,'home').view().settings.outfit,'b-coat');
   }finally{sa.dispose();sb.dispose();ca.dispose();cb.dispose();runtime.close();}
+});
+test('presentation resolves bundled recipes from package assets and drops local workbench references', t=>{
+  const role=pack('a'), read=role.read;
+  const appearance=read('appearance'), layout=appearance.composition.poses['a-pose'];
+  layout.width=64;layout.height=64;
+  const model=require('../../dist/runtime/workshop-model.js');
+  const recipe=model.outfit('已随包发布的造型');
+  recipe.width=64;recipe.height=64;
+  recipe.states[0].layers.push(model.layer('body'));
+  const missing=model.duplicate(recipe);
+  missing.states[0].layers[0].frames=['user-'+'a'.repeat(32)];
+  role.read=key=>key==='appearance'?appearance:key==='presets'
+    ?{entries:{'a-pose:a-coat':recipe,'a-pose:a-coat:local':missing},substates:{}}:read(key);
+  const runtime=createPresentationRuntime(),context=runtime.create({pack:role});
+  t.after(()=>{context.dispose();runtime.close();});
+  assert.deepEqual(Object.keys(context.presets.entries),['a-pose:a-coat']);
+  assert.equal(context.presets.entries['a-pose:a-coat'].states[0].layers[0].frames[0],'body');
 });
 test('presentation refuses unload while borrowed and releases workshop and role compositions exactly once',()=>{
   const runtime=createPresentationRuntime(),c=runtime.create({pack:pack('a')}),workshop=c.createComposition(),counts={role:0,workshop:0};

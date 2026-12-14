@@ -30,7 +30,6 @@ type Frame struct {
 	Anchors         map[string]Point
 	Motion          SpriteMotion
 	Peek            *Peek
-	Sprite          string
 	Layers          []Layer
 }
 
@@ -45,7 +44,7 @@ type SpriteMotion struct {
 }
 
 func (f Frame) sameImage(other Frame) bool {
-	return f.Width == other.Width && f.Height == other.Height && f.Sprite == other.Sprite &&
+	return f.Width == other.Width && f.Height == other.Height &&
 		slices.EqualFunc(f.Layers, other.Layers, func(a, b Layer) bool {
 			opacity := func(layer Layer) float64 {
 				if layer.Opacity == nil {
@@ -147,9 +146,6 @@ func validFrameSize(width, height int) bool {
 }
 
 func (r *frameRenderer) render(frame Frame) (image.Image, error) {
-	if frame.Sprite != "" {
-		return r.load(frame.Sprite)
-	}
 	if !validFrameSize(frame.Width, frame.Height) {
 		return nil, fmt.Errorf("invalid pet frame size %dx%d", frame.Width, frame.Height)
 	}
@@ -157,7 +153,7 @@ func (r *frameRenderer) render(frame Frame) (image.Image, error) {
 	for _, layer := range frame.Layers {
 		source, err := r.load(layer.Path)
 		if err != nil {
-			return nil, fmt.Errorf("load pet layer: %w", err)
+			return nil, &os.PathError{Op: "load pet layer", Path: layer.Path, Err: err}
 		}
 		bounds := source.Bounds()
 		var options *draw.Options

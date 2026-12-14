@@ -1,0 +1,186 @@
+// @ts-nocheck — Runtime tests exercise the built CommonJS module.
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs');
+
+function fixture(t,options={}){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-system-log-'));
+  const log=createSystemLogger({root,...options});
+  t.after(async()=>{await log.close();fs.rmSync(root,{recursive:true,force:true});});
+  return {root,log};
+}
+test('concurrent operations retain their trace and never persist private input',async t=>{
+  const {root,log}=fixture(t),first=randomUUID(),second=randomUUID();
+  await Promise.all([first,second].map(instanceId=>log.operation('instance','start',async()=>{
+    await Promise.resolve();
+    log.event('instance.phase',{module:'instance',category:'state',details:{phase:'starting',password:'private-secret',resource:'payload/images/body.png'}});
+  },{instanceId})));
+  const result=await log.query({limit:20});
+  for(const instanceId of [first,second]){
+    const events=result.events.filter(row=>row.instanceId===instanceId);
+    assert.equal(events.length,3);assert.equal(new Set(events.map(row=>row.traceId)).size,1);
+    assert.equal(events.find(row=>row.code==='instance.phase').details.resource,'payload/images/body.png');
+  }
+  assert.equal(JSON.stringify(result).includes('private-secret'),false);
+  const files=fs.readdirSync(root,{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile());
+  assert.equal(files.some(entry=>fs.readFileSync(path.join(entry.parentPath,entry.name),'utf8').includes('private-secret')),false);
+});
+test('a new trace never inherits a parent span from another operation',async t=>{
+  const {log}=fixture(t),independent=randomUUID();
+  await log.operation('instance','outer',()=>log.operation('interaction','click',async()=>{}, {traceId:independent}));
+  const events=(await log.query({traceId:independent})).events;
+  assert.equal(events.length,2);assert.equal(events.some(row=>row.parentSpanId),false);
+});
+test('callbacks and scoped loggers stop inheriting an operation after it completes',async t=>{
+  const {log}=fixture(t),instanceId=randomUUID();let child,startTrace,resolveLate;
+  const late=new Promise(resolve=>{resolveLate=resolve;});
+  await log.operation('instance','start',async()=>{
+    startTrace=log.context().traceId;child=log.child({instanceId});
+    setTimeout(()=>{log.event('task.late',{module:'task'});resolveLate();},1);
+  },{instanceId});
+  await late;
+  let stopTrace;await log.operation('instance','stop',async()=>{stopTrace=log.context().traceId;child.event('instance.stop.checked',{module:'instance'});},{instanceId});
+  const delayed=(await log.query({code:'task.late'})).events[0],stopped=(await log.query({code:'instance.stop.checked'})).events[0];
+  assert.equal(delayed.traceId,undefined);assert.notEqual(stopTrace,startTrace);assert.equal(stopped.traceId,stopTrace);
+});
+test('debug events are opt-in and can be returned to the normal level',async t=>{
+  const {log}=fixture(t);
+  assert.equal(log.event('package.dependencies.candidates',{module:'package',level:'debug'}).status,'disabled');
+  assert.ok(log.setLevel('debug').debugUntil);
+  assert.equal(await log.event('package.dependencies.candidates',{module:'package',level:'debug'}).persisted,true);
+  log.setLevel('info');assert.equal(log.event('package.dependencies.candidates',{module:'package',level:'debug'}).status,'disabled');
+});
+test('history is readable after restart and failed operations carry an incident',async t=>{
+  const {root,log}=fixture(t),runId=log.runId;
+  const failed=await log.operation('package','preview',async()=>({error:'private error text'}));
+  assert.match(failed.incidentId,/^DSK-[A-Z0-9]{8}$/);await log.close();
+  const next=createSystemLogger({root});t.after(()=>next.close());
+  const result=await next.query({runId,incidentId:failed.incidentId});
+  assert.equal(result.events.length,1);assert.equal(result.events[0].status,'failed');
+  assert.equal(JSON.stringify(result).includes('private error text'),false);
+  assert.equal((await next.runs()).some(row=>row.runId===runId&&row.stopped),true);
+});
+test('session summaries distinguish failed exits from completed sessions',async t=>{
+  const {root,log}=fixture(t),runId=log.runId;await log.close({exitCode:1});
+  const next=createSystemLogger({root});t.after(()=>next.close());
+  const run=(await next.runs()).find(row=>row.runId===runId);assert.equal(run.outcome,'failed');assert.equal(run.stopped,true);
+});
+test('pagination returns a stable history and reports corrupt records',async t=>{
+  const {root,log}=fixture(t);
+  for(let count=0;count<5;count++)await log.event('task.completed',{module:'task',details:{count}}).persisted;
+  const first=await log.query({limit:2}),second=await log.query({limit:2,before:first.next});
+  assert.equal(first.events.length,2);assert.equal(second.events.length,2);
+  assert.equal(new Set([...first.events,...second.events].map(row=>row.eventId)).size,4);
+  const dir=path.join(root,'platform-diagnostics',log.runId+'-'+log.processBootId);
+  fs.appendFileSync(path.join(dir,'0.jsonl'),'{broken\n');
+  assert.ok((await log.query()).gaps.includes('corrupt'));
+});
+test('bounded pagination retains every event in timestamp and identifier order',async t=>{
+  const {log}=fixture(t);for(let count=0;count<40;count++)await log.event('task.progress',{module:'task',details:{count}}).persisted;
+  const seen=[];let before;
+  do{const page=await log.query({limit:7,...(before?{before}:{})},{overview:true});seen.push(...page.events);before=page.next;assert.equal(page.overview.runs.length,1);}while(before);
+  assert.equal(seen.length,40);assert.equal(new Set(seen.map(row=>row.eventId)).size,40);
+  for(let index=1;index<seen.length;index++)assert.ok(seen[index-1].utcTime>seen[index].utcTime||seen[index-1].utcTime===seen[index].utcTime&&seen[index-1].eventId>=seen[index].eventId);
+});
+test('write failure preserves bounded in-memory evidence and exposes its health',async t=>{
+  const io={...fs.promises,open:async()=>{throw Object.assign(Error('private disk path'),{code:'EACCES'});}};
+  const {log}=fixture(t,{writerOptions:{io}});
+  assert.equal(await log.event('storage.failed',{module:'storage',level:'error',status:'failed'}).persisted,false);
+  const result=await log.query();
+  assert.equal(result.events.length,1);assert.ok(result.gaps.includes('writeFailures'));
+  assert.equal(JSON.stringify(result).includes('private disk path'),false);
+});
+test('a later session reports losses recorded by an earlier writer',async t=>{
+  let fail=true;const io={...fs.promises,open:async(...args)=>{if(fail){fail=false;throw Object.assign(Error('private disk path'),{code:'EIO'});}return fs.promises.open(...args);}};
+  const {root,log}=fixture(t,{writerOptions:{io}}),runId=log.runId;
+  assert.equal(await log.event('task.started',{module:'task'}).persisted,false);await log.close();
+  const next=createSystemLogger({root});t.after(()=>next.close());
+  const result=await next.query({runId});assert.ok(result.gaps.includes('previous-write-failures'));
+});
+test('a queued error takes priority over ordinary events when the writer is saturated',async t=>{
+  let release,opened;const held=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{opened=resolve;});
+  const io={...fs.promises,open:async(...args)=>{opened();await held;return fs.promises.open(...args);}};
+  const {log}=fixture(t,{writerOptions:{io,maxQueue:2}});
+  const first=log.event('task.started',{module:'task'});await started;
+  const ordinary=log.event('task.progress',{module:'task'}),failure=log.event('task.failed',{module:'task',level:'error',status:'failed'});
+  assert.equal(await ordinary.persisted,false);release();assert.equal(await first.persisted,true);assert.equal(await failure.persisted,true);
+  assert.equal(log.health().dropped,1);
+});
+test('host history is associated with the matching profile without exposing other profiles',async t=>{
+  const {createHash}=require('node:crypto'),root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-host-log-'));
+  const profileRoot=path.join(root,'profile'),hostRoot=path.join(root,'host'),data=path.join(root,'data');
+  const reference=createHash('sha256').update(process.platform==='win32'?path.normalize(profileRoot).replace(/[A-Z]/g,char=>char.toLowerCase()):path.normalize(profileRoot)).digest('hex');
+  function hostEvent(profileRef){
+    const runId=randomUUID(),processBootId=randomUUID(),dir=path.join(hostRoot,runId+'-'+processBootId);
+    fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'0.jsonl'),JSON.stringify({format:'desket-diagnostics',schemaVersion:2,eventId:randomUUID(),utcTime:new Date().toISOString(),runId,processBootId,process:'host',sequence:1,module:'host',code:'host.profile.resolved',level:'info',status:'succeeded',category:'system',details:{},profileRef})+'\n');
+    return runId;
+  }
+  const owned=hostEvent(reference),foreign=hostEvent('another-profile');
+  const log=createSystemLogger({root:data,profileRoot,hostRoot});
+  t.after(async()=>{await log.close();fs.rmSync(root,{recursive:true,force:true});});
+  const events=(await log.query()).events;
+  assert.equal(events.some(row=>row.runId===owned),true);assert.equal(events.some(row=>row.runId===foreign),false);
+});
+test('incident export includes the causal trace, anonymizes identities and never overwrites a file',async t=>{
+  const {prepareExport,writeExport}=require('../../dist/runtime/platform/diagnostic-export.cjs');
+  const {root,log}=fixture(t),instanceId=randomUUID(),profileId=randomUUID();
+  const failure=await log.operation('instance','start',async()=>{
+    log.event('instance.start.failed',{module:'instance',category:'error',level:'error',status:'failed',details:{resource:'payload/body.png',password:'private-secret'}});
+    return {error:'private message'};
+  },{instanceId,profileId});
+  const report=await prepareExport(log,{incidentId:failure.incidentId});
+  assert.equal(report.events.some(row=>row.code==='instance.start.failed'),true);
+  assert.equal(report.events.some(row=>row.instanceId==='instance-1'&&row.profileId==='profile-1'),true);
+  assert.equal(JSON.stringify(report).includes(instanceId),false);
+  assert.equal(JSON.stringify(report).includes('private'),false);
+  const file=path.join(root,'diagnostics.zip');
+  assert.equal((await writeExport(file,report,{version:'test'})).ok,true);
+  await assert.rejects(writeExport(file,report,{version:'test'}),error=>error.code==='EEXIST');
+  const yauzl=require('yauzl');
+  const names=await new Promise((resolve,reject)=>yauzl.open(file,{lazyEntries:true},(error,zip)=>{
+    if(error)return reject(error);const result=[];
+    zip.on('entry',entry=>{result.push(entry.fileName);zip.readEntry();});zip.on('end',()=>resolve(result));zip.on('error',reject);zip.readEntry();
+  }));
+  assert.deepEqual(names.sort(),['environment.json','events.jsonl','health.json','manifest.json','summary.txt']);
+});
+test('export strips unrecognized fields even from altered local events',()=>{
+  const {exportedEvents}=require('../../dist/runtime/platform/diagnostic-export.cjs');
+  const row={format:'desket-diagnostics',schemaVersion:2,eventId:randomUUID(),runId:randomUUID(),processBootId:randomUUID(),utcTime:new Date().toISOString(),module:'instance',code:'instance.start.failed',level:'error',status:'failed',category:'error',process:'runtime',sequence:1,monotonicMs:{secret:'private-value'},reasonCode:'private-value',details:{password:'private-value'},error:{message:'private-value'}};
+  assert.equal(JSON.stringify(exportedEvents([row])).includes('private-value'),false);
+});
+test('model log rows and system events share the operation trace without sharing conversation text',async t=>{
+  const {root,log}=fixture(t),ModelLog=require('../../dist/runtime/model-log.cjs'),instanceId=randomUUID();
+  const store=new ModelLog.Store(path.join(root,'model-logs.json'),{diagnostics:log,diagnosticScope:{instanceId}});
+  t.after(()=>store.dispose());
+  const model=ModelLog.createLogger({store});
+  await log.operation('chat','send',()=>model.scope(()=>model.track('dialogue',{},[],async trace=>{trace.request('private conversation');return 'ok';})),{instanceId});
+  const row=store.view().rows[0],events=(await log.query({traceId:row.traceId})).events;
+  assert.equal(events.some(event=>event.code==='model.request.started'&&event.details.requestId===row.id),true);
+  assert.equal(events.some(event=>event.code==='model.request.finished'),true);
+  assert.equal(JSON.stringify(events).includes('private conversation'),false);
+});
+test('failed instance startup preserves the underlying error and lifecycle transitions',async t=>{
+  const {log}=fixture(t),{ProfileLeases}=require('../../dist/runtime/platform/ownership.cjs'),{createInstanceRuntime}=require('../../dist/runtime/platform/instance-runtime.cjs');
+  const characterId='test.character',profileId=randomUUID(),instanceId=randomUUID(),worldId=randomUUID();
+  const pack={schemaVersion:1,characterId,packageVersion:'1.0.0'},profile={schemaVersion:1,characterId,profileId};
+  const instance={schemaVersion:1,characterId,packageVersion:'1.0.0',profileId,instanceId,worldId};
+  await log.operation('instance','start',async()=>{
+    const runtime=createInstanceRuntime({binding:{pack,profile,instance},leases:new ProfileLeases(),diagnostics:log,create:()=>({start:async()=>{throw Object.assign(Error('private path'),{code:'ENOENT'});}})});
+    const status=await runtime.ready;assert.equal(status.phase,'failed');
+  },{instanceId,profileId,characterId});
+  const result=await log.query({instanceId}),failure=result.events.find(row=>row.code==='instance.start.failed');
+  assert.equal(failure.error.code,'ENOENT');assert.ok(result.events.some(row=>row.code==='instance.phase.changed'&&row.details.toPhase==='failed'));
+  assert.equal(JSON.stringify(result).includes('private path'),false);
+});
+test('native touch requests carry one trace through role routing and interaction decisions',async t=>{
+  const {EventEmitter}=require('node:events'),{createRuntimeServices}=require('../../dist/runtime/platform/runtime-services.cjs');
+  const {log}=fixture(t),instanceId=randomUUID(),handlers=new Map();
+  const ipcMain=Object.assign(new EventEmitter(),{handle:(name,handler)=>handlers.set(name,handler),removeHandler:name=>handlers.delete(name)});
+  const services=createRuntimeServices({ipcMain,globalShortcut:{unregister(){}},diagnostics:log}),role=services.register(instanceId,{scope:{characterId:'test.character'}});
+  t.after(()=>role.release());
+  const contents=Object.assign(new EventEmitter(),{id:1,mainFrame:{},isDestroyed:()=>false}),window=Object.assign(new EventEmitter(),{webContents:contents});
+  role.window(window);role.ipc.handle('pet:touch',()=>{log.event('interaction.touch.selected',{module:'interaction',details:{part:'head'}});return {ok:true};});
+  await handlers.get('pet:touch')({sender:contents,senderFrame:contents.mainFrame},'head');
+  const events=(await log.query({instanceId})).events,decision=events.find(row=>row.code==='interaction.touch.selected');
+  assert.ok(decision.traceId);assert.ok(events.some(row=>row.code==='operation.started'&&row.traceId===decision.traceId));
+});

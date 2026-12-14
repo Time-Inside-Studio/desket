@@ -16,7 +16,7 @@ function bounded(promise,ms,signal){
 // A06 lifecycle core. The caller supplies a durable profile identity and an
 // adapter; this module never infers the active character or chooses save paths.
 // Share one ProfileLeases registry among all runtimes in the same process.
-function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()=>{}}){
+function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()=>{},diagnostics}){
   if(!(leases instanceof ProfileLeases)||typeof create!=='function'||binding?.writable===false||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw fault('invalid-runtime-options');
   const lease=leases.acquire(binding);
   if(lease.status!=='accepted')throw fault(lease.reasonCode);
@@ -24,7 +24,9 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
   let phase='starting',reasonCode='none',adapter,epoch=0,saveEpoch=0;
   let initialized=false,needsSave=false,quiesced=false,releasing=false,stopTask=null,closeTask=null,terminal='stopped',terminalReason='none',stopHookError=false;
   const view=()=>Object.freeze({context,phase,reasonCode,writable:lease.canWrite(),accepting:phase==='ready'&&!abort.signal.aborted});
-  const change=(next,reason='none')=>{phase=next;reasonCode=reason;try{onChange(view());}catch{}};
+  const log=diagnostics?.child({instanceId:context.instance.instanceId,profileId:context.profile.profileId,characterId:context.pack.characterId,packageVersion:context.pack.packageVersion});
+  log?.event('instance.starting',{module:'instance',category:'state',status:'started',details:{phase:'starting'}});
+  const change=(next,reason='none')=>{const previous=phase;phase=next;reasonCode=reason;log?.event('instance.phase.changed',{module:'instance',category:'state',details:{fromPhase:previous,toPhase:next,reason,writable:lease.canWrite()}});try{onChange(view());}catch{}};
   const canCommit=generation=>lease.canWrite()&&!abort.signal.aborted&&generation===epoch&&['starting','ready','confirming'].includes(phase);
   function commit(generation,fn){if(!canCommit(generation))throw fault('scope-stopped');if(typeof fn!=='function')throw fault('invalid-commit');return fn();}
   function track(promise){
@@ -62,7 +64,7 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
   }
   function runStopHook(hook){
     stopHookError=false;
-    track(Promise.resolve().then(()=>hook.call(adapter)).catch(()=>{stopHookError=true;}));
+    track(Promise.resolve().then(()=>hook.call(adapter)).catch(error=>{log?.event('instance.stop-hook.failed',{module:'instance',category:'error',level:'error',status:'failed',error});stopHookError=true;}));
   }
   async function shutdown(){
     // Only adapters with an explicit resumable cleanup contract may retry a
@@ -85,7 +87,7 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
           if(typeof fn!=='function')throw fault('invalid-commit');return fn();
         }})));
         await bounded(save,timeoutMs);needsSave=false;
-      }catch(error){saveEpoch++;change('save-failed',error.code==='timeout'?'save-timeout':'save-failed');return view();}
+      }catch(error){log?.event('instance.save.failed',{module:'storage',category:'error',level:'error',status:'failed',error});saveEpoch++;change('save-failed',error.code==='timeout'?'save-timeout':'save-failed');return view();}
     }
     releasing=true;change('disposing');
     let failed=false;const releaseDeadline=Date.now()+timeoutMs;
@@ -94,7 +96,7 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
       if(!resource.task){
         resource.task=Promise.resolve().then(resource.dispose).then(()=>{resource.done=true;},error=>{resource.task=null;throw error;});
       }
-      try{await bounded(resource.task,Math.max(1,releaseDeadline-Date.now()));}catch{failed=true;}
+      try{await bounded(resource.task,Math.max(1,releaseDeadline-Date.now()));}catch(error){log?.event('instance.release.failed',{module:'instance',category:'error',level:'error',status:'failed',error});failed=true;}
     }
     if(failed){change('dispose-failed','resource-release-failed');return view();}
     lease.release();change(terminal,terminalReason);return view();
@@ -121,6 +123,7 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
       if(abort.signal.aborted)throw fault('cancelled');
       initialized=true;change('ready');return view();
     }catch(error){
+      log?.event('instance.start.failed',{module:'instance',category:'error',level:'error',status:'failed',details:{phase},error});
       terminal=error.code==='cancelled'?'cancelled':'failed';
       terminalReason=terminal==='cancelled'?'user-request':error.code==='timeout'?'startup-timeout':error.code==='restore-failed'?'restore-failed':'startup-failed';
       await stop();

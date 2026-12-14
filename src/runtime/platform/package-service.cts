@@ -5,10 +5,10 @@ const {PackageRegistry}=require('./package-registry.cjs');
 const {PackagePluginHost}=require('./package-plugin-host.cjs');
 const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
- constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null}){
+ constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,diagnostics}){
   this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=new (require('./profile-database.cjs').ProfileDatabase)(path.join(this.root,'desket.db'));
   if(this.settings)this.settings.database=this.database;
-  this.registry=new PackageRegistry(root,{database:this.database,hostVersion,inUse:r=>this.usage(r)});
+  this.registry=new PackageRegistry(root,{database:this.database,hostVersion,inUse:r=>this.usage(r),diagnostics});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
   this.lifecycle=createLifecycle(this.registry,{validate:r=>this.validateContent(r,this.registry.objectRoot(r.contentHash)),beforeChange:(action,r)=>this.checkContentReferences(action,r)});

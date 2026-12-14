@@ -56,7 +56,7 @@ test('new bundled clothing states never invalidate an old wardrobe already holdi
 test('clothing menu ends at normal or shirtless; body states stay in a separate menu',()=>{
   const {clothingMenu}=require('../dist/runtime/appearance-menu.cjs'),s=make();
   step(s,{signal:'explicit',basis:'present'});assert.equal(s.body.arousal,'aroused');
-  let patch;const menu=()=>clothingMenu(s.settings,builtins,p=>{patch=p;assert.notEqual(s.manual(p,builtins),false);},()=>{});
+  let patch;const menu=()=>clothingMenu(s.settings,builtins,p=>{patch=p;assert.notEqual(s.manual(p,builtins),false);});
   for(const outfit of ['工作服','私服'])for(const pose of menu().find(m=>m.label===outfit).submenu)assert.deepEqual(pose.submenu.map(v=>v.label),['正常','脱上衣']);
   menu().find(m=>m.label==='工作服').submenu.find(m=>m.label==='正面站立').submenu.find(m=>m.label==='脱上衣').click();
   assert.equal(patch.wear,'shirtless');assert.equal(patch.outfitSubstates,undefined);assert.equal(C.wearing(builtins,s.settings),'shirtless');assert.equal(s.body.arousal,'aroused');assert.equal(s.locks.body,false);

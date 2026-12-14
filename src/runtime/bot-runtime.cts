@@ -19,9 +19,14 @@ class BotRuntime {
       random = Math.random,
       clock = Date.now,
       timers = { setTimeout, clearTimeout },
+      diagnostics,
+      diagnosticScope = {},
     } = {},
   ) {
     this.c = companion;
+    this.diagnostics = diagnostics;
+    this.diagnosticScope = diagnosticScope;
+    this.diagnosticFailures = new Map();
     this.adapter = adapter || Adapters.create(companion.store.data.qq.adapter);
     this.claimConnection = claimConnection;
     this.chat = chat;
@@ -51,6 +56,17 @@ class BotRuntime {
   }
   get paused() {
     return !!this._paused;
+  }
+  record(code, { level = 'info', status = 'succeeded', details = {}, error, detached = true } = {}) {
+    if (!this.diagnostics) return;
+    if (level === 'error' || level === 'warn') {
+      const now = Date.now(), previous = this.diagnosticFailures.get(code) || { time: 0, count: 0 };
+      previous.count++;
+      if (now - previous.time < 10000) { this.diagnosticFailures.set(code, previous); return; }
+      details = { ...details, count: previous.count }; previous.count = 0; previous.time = now;
+      this.diagnosticFailures.set(code, previous);
+    }
+    this.diagnostics.event(code, { module: 'bot', category: level === 'error' ? 'error' : 'state', level, status, scope: this.diagnosticScope, details, error, detached });
   }
   set paused(value) {
     this._paused = !!value;
@@ -112,6 +128,9 @@ class BotRuntime {
               : await this.adapter.request(this.data.qq, this.c.secrets, name, body, signal);
           if (controller.signal.aborted || version !== this.version || this.c.stopped) throw Error('角色连接已停止');
           return result;
+        } catch (error) {
+          if (!controller.signal.aborted && version === this.version && !this.c.stopped) this.record('bot.request.failed', { level: 'error', status: 'failed', details: { method: typeof name === 'string' ? name : 'adapter-request' }, error, detached: false });
+          throw error;
         } finally {
           this.controllers.delete(controller);
         }
@@ -132,6 +151,7 @@ class BotRuntime {
     return task;
   }
   stop() {
+    const wasConnected = this.connected;
     this.cancelSendTimer();
     this.onStop();
     this.version++;
@@ -139,13 +159,15 @@ class BotRuntime {
       releaseConnection = this.releaseConnection;
     this.releaseConnection = null;
     this.connected = false;
+    if (wasConnected) this.record('bot.receiver.stopped', { status: 'stopped' });
     this.nextCheck = 0;
     this.c.cancel('proactive');
     for (const controller of this.controllers) controller.abort();
     const closing = Promise.resolve()
       .then(() => adapter.stop())
       .then(() => releaseConnection?.())
-      .catch(() => {
+      .catch((error) => {
+        this.record('bot.stop.failed', { level: 'error', status: 'failed', error });
         this.stopError = true;
       });
     this.receiverClosing = Promise.allSettled([this.receiverClosing, closing]).then(() => {});
@@ -164,13 +186,15 @@ class BotRuntime {
       this.wakePending = false;
       if (this.c.stopped || this.c.store.fatal || this.paused || !this.data.qq.enabled || !this.bound()) return;
       // Generate and deliver independently: a later model request must not hold a finished reply.
-      void this.pump().catch(() => {
+      void this.pump().catch((error) => {
         if (this.c.stopped || version !== this.version) return;
+        this.record('bot.receive.failed', { level: 'error', status: 'failed', error });
         this.error = '接收队列保存失败，已保留现有记录';
         this.c.onChange();
       });
-      void this.flush().catch(() => {
+      void this.flush().catch((error) => {
         if (this.c.stopped || version !== this.version) return;
+        this.record('bot.queue.failed', { level: 'error', status: 'failed', error });
         this.error = '发送队列保存失败，请检查磁盘空间';
         this.c.onChange();
       });
@@ -186,7 +210,8 @@ class BotRuntime {
     if (this.c.stopped || version !== this.version || this.c.store.fatal) return;
     const id = this.data.qq.adapter || 'onebot-v11';
     if (this.adapter.id !== id) this.adapter = Adapters.create(id);
-    if (!this.data.qq.enabled || !this.bound()) return;
+    if (!this.data.qq.enabled || !this.bound()) { this.record('bot.receiver.skipped', { details: { reason: !this.data.qq.enabled ? 'disabled' : 'unbound', kind: id } }); return; }
+    this.record('bot.receiver.starting', { status: 'started', details: { kind: id } });
     try {
       this.error = '';
       this.releaseConnection = this.claimConnection(this.data.qq);
@@ -194,6 +219,7 @@ class BotRuntime {
         onMessage: (row) => version === this.version && this.receive(row),
         onError: (error) => {
           if (version !== this.version) return;
+          if (error) this.record('bot.connection.failed', { level: 'warn', status: 'failed', details: { kind: id, reason: 'adapter-error' }, error });
           this.error = String(error);
           this.connected = false;
           this.nextCheck = 0;
@@ -202,6 +228,7 @@ class BotRuntime {
         },
         onConnection: (connected) => {
           if (version !== this.version) return;
+          if (this.connected !== connected) this.record('bot.connection.changed', { details: { kind: id, result: connected ? 'connected' : 'disconnected' } });
           this.connected = connected;
           this.nextCheck = 0;
           if (connected) {
@@ -212,10 +239,12 @@ class BotRuntime {
         },
       });
       if (version !== this.version) return;
+      this.record('bot.receiver.started', { details: { kind: id } });
       this.nextCheck = 0;
       this.wake();
     } catch (error) {
       if (version !== this.version) return;
+      this.record('bot.receiver.failed', { level: 'error', status: 'failed', details: { kind: id }, error });
       await this.adapter.stop();
       this.releaseConnection?.();
       this.releaseConnection = null;
@@ -632,8 +661,9 @@ class BotRuntime {
         if (version !== this.version) return;
         this.connected = result.connected;
         this.error = result.error || '';
-      } catch {
+      } catch (error) {
         if (version !== this.version) return;
+        this.record('bot.health.failed', { level: 'warn', status: 'failed', error });
         this.connected = false;
         this.error = '桥接连接失败，已暂停发送';
       } finally {

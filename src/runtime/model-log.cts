@@ -29,8 +29,10 @@ function clean(value,secrets=[]){
   };return walk(value);
 }
 class Store{
-  constructor(file,{onChange=()=>{},version='0.3.0-preview.4'}={}){
-    this.file=file;this.onChange=onChange;this.version=version;this.level='basic';this.rows=[];this.totals=[];this.prices=[];this.revision=0;this.epoch=0;this.error='';
+  constructor(file,{onChange=()=>{},version='0.3.0-preview.4',diagnostics,diagnosticScope={}}={}){
+
+    this.file=file;this.onChange=onChange;this.version=version;this.diagnostics=diagnostics;this.diagnosticScope=diagnosticScope;this.level='basic';this.rows=[];this.totals=[];this.prices=[];this.revision=0;this.epoch=0;this.error='';
+
     try{if(fs.statSync(file).size<=MAX_BYTES){const data=JSON.parse(fs.readFileSync(file,'utf8'));if(LEVELS.includes(data.level))this.level=data.level;if(Array.isArray(data.rows))this.rows=data.rows.filter(r=>r&&typeof r.id==='string'&&Number.isFinite(r.time)).map(r=>({...clean(r),status:r.status==='running'?'interrupted':r.status}));}}catch{}
     try{if(fs.statSync(file).size>MAX_BYTES)throw Error('oversize');const data=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(data.totals))this.totals=data.totals.filter(require('./model-usage.cjs').valid).filter(x=>x.day>=require('./model-usage.cjs').day(Date.now()-30*86400000)).slice(-3000);if(Array.isArray(data.prices))this.prices=data.prices.map(require('./model-usage.cjs').price).slice(-200);}catch{}
     this.prune();
@@ -52,17 +54,25 @@ class Store{
   setLevel(level){if(!LEVELS.includes(level))throw Error('日志等级无效');this.level=level;if(level==='off')for(const row of this.rows)if(row.status==='running'){row.status='interrupted';row.durationMs=Date.now()-row.time;}this.changed();return this.view();}
   clear(){this.rows=[];this.totals=[];this.epoch++;this.changed();return this.view();}
   start(role,meta={},secrets=[]){
-    const epoch=this.epoch,level=this.level;
-    if(this.closed||level==='off')return {request(){},response(){},note(){},end(){}};
-    const scoped=context.getStore();
-    const row={id:crypto.randomUUID(),turn:scoped?.store===this?scoped.turn:'',time:Date.now(),role,status:'running',level,...clean(meta,secrets)};
+    const epoch=this.epoch,level=this.level;if(this.closed)return {request(){},response(){},note(){},end(){}};
+
+    const scoped=context.getStore(),id=crypto.randomUUID(),started=Date.now(),traceId=this.diagnostics?(this.diagnostics.context().traceId||scoped?.turn||crypto.randomUUID()):null;
+    const logScope={...this.diagnosticScope,traceId};let ended=false;
+    if(!this.closed)this.diagnostics?.event('model.request.started',{module:'model',category:'business',status:'started',scope:logScope,details:{operation:role,requestId:id}});
+    const finish=(status,value)=>{if(ended)return;ended=true;this.diagnostics?.event('model.request.finished',{module:'model',category:status==='error'?'error':'business',level:status==='error'?'error':'info',status:status==='error'?'failed':status==='cancelled'?'cancelled':'succeeded',scope:logScope,details:{operation:role,requestId:id,durationMs:Date.now()-started},...(status==='error'?{error:value}:{})});};
+    if(this.closed||level==='off')return {request(){},response(){},note(){},end:finish};
+
+
+    const row={id,turn:scoped?.store===this?scoped.turn:'',time:started,role,status:'running',level,...clean(meta,secrets),...(traceId?{traceId}:{})};
+
     this.rows.push(row);this.changed(true);
     const update=fn=>{if(epoch!==this.epoch||this.level==='off'||!this.rows.includes(row))return;fn();this.changed();};
     const detail=(name,value)=>update(()=>{if(level==='detailed'&&this.level==='detailed')(row.details||={})[name]=clean(value,secrets);});
     return {
       request:value=>detail('request',value),response:value=>detail('response',value),
       note:value=>update(()=>{row.diagnostic={...row.diagnostic,...clean(value,secrets)};}),
-      end:(status,value)=>{update(()=>{row.status=status;row.durationMs=Date.now()-row.time;if(value!==undefined){if(status==='success'){if(level==='detailed'&&this.level==='detailed')(row.details||={}).result=clean(value,secrets);}else row.error=clean(String(value?.message||value),secrets);}require('./model-usage.cjs').record(this.totals,row);});this.flush();}
+      end:(status,value)=>{finish(status,value);update(()=>{row.status=status;row.durationMs=Date.now()-row.time;if(value!==undefined){if(status==='success'){if(level==='detailed'&&this.level==='detailed')(row.details||={}).result=clean(value,secrets);}else row.error=clean(String(value?.message||value),secrets);}require('./model-usage.cjs').record(this.totals,row);});this.flush();}
+
     };
   }
   export(ids){
@@ -86,7 +96,8 @@ function createLogger({store}){
   return Object.freeze({
     track:(role,meta,secrets,run)=>trackStore(store,role,meta,secrets,run),
     note:(role,value)=>noteStore(store,role,value),
-    scope:run=>context.run({store,turn:crypto.randomUUID()},run)
+    scope:run=>{const turn=crypto.randomUUID(),execute=()=>context.run({store,turn},run);return store?.diagnostics?store.diagnostics.withScope({...store.diagnosticScope,traceId:store.diagnostics.context().traceId||turn},execute):execute();}
+
   });
 }
 function track(...args){return trackStore(active,...args);}

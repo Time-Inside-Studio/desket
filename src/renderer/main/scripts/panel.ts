@@ -184,7 +184,6 @@
     $('#touch-library-status').textContent=library?(library.error||tr((($) => $['panel-today-s-candidates-retained-available-daily-lines-including-shared-edge-interactions-untriggered-special-lines-today-s-candidates-and-retained-local-lines-rotate-together-interaction-does-not-wait-for-generation']),{status:tr(library.pending?(($) => $['panel-generating-today-s-candidates']):(($) => $['panel-local-dialogue-library'])),drafts:library.drafts,retained:library.retained,normal:library.normal,special:library.special})):tr((($) => $['panel-no-model-candidates-or-retained-lines-are-available-interactions-use-built-in-local-responses']));
     $('#touch-library-status').setAttribute('aria-busy',String(!!library?.pending));
     const feedback=$('#interaction-feedback');if(interactionDisabled){feedback.dataset.systemDisabled='true';feedback.textContent=disabledText;}else if(feedback.dataset.systemDisabled==='true'){delete feedback.dataset.systemDisabled;feedback.textContent='';}
-    $('#pack-status').textContent=state.customPack?tr((($) => $['panel-imported']),{name:state.customPack.name}):tr((($) => $['panel-no-custom-package-imported-the-original-artwork-is-active']));
     $('#key-status').textContent=tr(state.hasKey?(state.keyPersisted?(($) => $['panel-the-key-is-encrypted-for-the-current-windows-user-leave-the-field-empty-to-keep-it']):(($) => $['panel-the-key-is-stored-for-this-run-only-and-must-be-entered-again-after-exit'])):(($) => $['panel-no-key-is-saved-a-local-service-may-not-require-one']));
     $('#vision-status').textContent=tr((($) => $['panel-current-saved-configuration']),{status:state.aiVisionStatus?(window.panelVisionStatus?.(state.aiVisionStatus)||state.aiVisionStatus):tr((($) => $['panel-image-understanding-has-not-been-verified-a-successful-text-connection-test-does-not-establish-image-support']))});
   }
@@ -200,7 +199,7 @@
     $('#greeting').textContent=state.homeCard?.text||state.greeting;
     $('#hero-note').textContent=state.homeCard?.note||'';
     if(draft){draft={...state.settings,...Object.fromEntries(['pose','outfit','headwear','waist','shoes','outfitSubstates','mode','expression','expressionEyes','expressionMouth','expressionBlush'].map(k=>[k,draft[k]])),adultMode:state.settings.adultMode};if(!state.settings.adultMode&&C.restricted(draft)){draft=null;previewFace=null;}}
-    for(const k of ['height','cursorScale','mode','sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
+    for(const k of ['height','cursorScale','sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
     for(const k of ['sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive'])$('#'+k).checked=state.settings[k];
     $('#careMode').disabled=api.platformManaged||state.careEnabled===false;
     $('#height').disabled=state.settings.lockSize;
@@ -215,13 +214,12 @@
     window.renderInteractionParts({labels:interaction.labels,available:interaction.availableParts(pose),hidden:part=>interaction.hiddenPart(part,pose.startsWith('back-')),enabled:state.interactionEnabled!==false,interact});
     $('#height-label').textContent=state.settings.height+' px';
     $('#cursor-scale-label').textContent=state.settings.cursorScale+'%';
-    $('#mode option[value=custom]').disabled=!state.customPack;
     $('#chat-status').textContent=state.journalError||'';$('#chat-status').hidden=!state.journalError;
     portrait();
     for(const notice of [state.saveError,state.recoveryNotice,state.journalError])if(notice&&!notices.has(notice)){notices.add(notice);toast(notice,true);}
   }
 
-  for(const k of ['edgePeekMode','mode','sleepStart','sleepEnd','height','cursorScale','sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','behaviorMode','careMode','displayId','activityArea','voiceSound','voiceVolume'])$('#'+k).addEventListener('change',async e=>{
+  for(const k of ['edgePeekMode','sleepStart','sleepEnd','height','cursorScale','sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','behaviorMode','careMode','displayId','activityArea','voiceSound','voiceVolume'])$('#'+k).addEventListener('change',async e=>{
     const value=e.target.type==='checkbox'?e.target.checked:['height','cursorScale','sleepStart','sleepEnd','voiceVolume'].includes(k)?Number(e.target.value):e.target.value;
     try{render(await api.settings({[k]:value}));}catch{toast(tr((($) => $['panel-settings-were-not-saved-try-again'])),true);}
   });
@@ -300,7 +298,6 @@
     catch{toast(tr((($) => $['panel-companionship-preferences-were-not-saved-the-draft-was-kept-try-again'])),true);}finally{button.disabled=false;}
   };
   $('#clear-key').onclick=async()=>{const result=await api.saveAI({clearKey:true});if(result.error){toast(result.error,true);return;}resetProbe(true,true);$('#apiKey').value='';render(await api.get());toast(tr((($) => $['panel-key-removed'])));};
-  $('#import-pack').onclick=async()=>{const result=await api.importPack();if(result.error)toast(result.error,true);else if(result.ok){render(await api.get());toast(tr((($) => $['panel-imported']),{name:result.name}));}};
   if(api.platformManaged){
     for(const id of ['settings','ba-settings']){const legacy=document.getElementById(id);legacy.hidden=true;legacy.inert=true;}
     for(const button of document.querySelectorAll('#companion [data-action="feed"], #companion [data-action="rest"]'))button.hidden=true;

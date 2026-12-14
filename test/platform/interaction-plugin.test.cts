@@ -26,6 +26,15 @@ function fixture(name='A'){
   const runtime=createInteractionRuntime({BrowserWindow:Window,sourceDir:__dirname}),context=runtime.create(c);
   return {c,runtime,context,writes,lines,windows,cancelled};
 }
+test('interaction diagnostics explain a blocked touch and retain only structured state facts',async()=>{
+  const f=fixture(),events=[];f.c.diagnostics={event:(code,options)=>events.push({code,...options})};
+  f.context.beginTouch('crown');f.context.beginTouch('ears');
+  const selected=events.find(row=>row.code==='interaction.touch.selected'),blocked=events.find(row=>row.code==='interaction.touch.rejected');
+  assert.equal(selected.details.part,'crown');assert.equal(blocked.details.reason,'reply-pending');
+  f.c.replyInteraction.clear();f.context.doAction('drink');
+  const action=events.find(row=>row.code==='interaction.action.selected');assert.equal(action.details.cleanlinessBefore,0);assert.equal(action.details.cleanlinessAfter,0);
+  assert.equal(JSON.stringify(events).includes('A generated'),false);await f.runtime.close();
+});
 test('a bath cannot settle care after disable and reenable even while the independent bath window remains open',async()=>{
   const f=fixture();f.c.careOwner='care-before';f.context.startBath();const id=f.context.bathSession.id;
   f.c.careOwner=null;f.c.careOwner='care-after';for(let i=0;i<3;i++)f.context.advanceBath(id);

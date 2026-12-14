@@ -13,6 +13,8 @@ function createInteractionRuntime({BrowserWindow}){
     let stopped=false,disposed=false,started=false,pendingAuto=null,touchPrepareTimer=null,touchMidnightTimer=null,pollTimer=null;
     let bathWindow=null,bathSession=null,autoJob=null;
     const alive=()=>!stopped&&!closed&&!c.quitting&&!c.signal?.aborted&&admitted();
+    const evidence=(code,details,status='succeeded')=>c.diagnostics?.event(code,{module:'interaction',category:'business',status,level:status==='rejected'?'warn':'info',scope:c.diagnosticScope,details});
+    const unavailableReason=message=>({'请先显示桌宠':'pet-hidden','请先回到桌面':'scene-active','专注模式中':'focus-mode','点击穿透已开启':'click-through','正在拖动':'dragging','正在切换外观':'appearance-changing','正在互动':'interaction-busy','本地互动插件已停用':'plugin-disabled','请先开启角色短语音并调高音量':'voice-disabled','等角色回应完再试':'voice-cooldown'}[message]||(message?.endsWith('正在休息')?'sleeping':'conditions-unavailable'));
     function speak(result,delivery){
       if(!alive())return {status:'deferred'};
       const line={...result,id:result.id||crypto.randomUUID(),interactionOwner:owner};
@@ -44,10 +46,11 @@ function createInteractionRuntime({BrowserWindow}){
       },1500);touchPrepareTimer.unref();
     }
 function beginTouch(part,{open=false,generated=null}={}){
-  if(!alive())return {error:'本地互动插件已停用',bodyInteractionBlocked:true};
+  if(!alive()){evidence('interaction.touch.rejected',{part,reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用',bodyInteractionBlocked:true};}
   // Download completion does not mean the full reply has finished playing.
-  if(c.replyInteraction.blocked(c.chatController)||touchWaiter.pending&&!generated)return {touchReplyPending:!!c.chatController||!!touchWaiter.pending,bodyInteractionBlocked:true};
+  if(c.replyInteraction.blocked(c.chatController)||touchWaiter.pending&&!generated){evidence('interaction.touch.rejected',{part,reason:'reply-pending'},'rejected');return {touchReplyPending:!!c.chatController||!!touchWaiter.pending,bodyInteractionBlocked:true};}
   if(!generated&&c.touchGenerator?.current){
+    evidence('interaction.touch.waiting',{part,reason:'generation-pending'},'started');
     const {context}=c.touchSetup(),scene=c.sceneWindow,library=c.touchLibrary;
     part=c.dialogueInteraction.partForPose(part,c.currentPose());
     const excludeIds=library.playable(context).map(row=>row.id);
@@ -76,6 +79,7 @@ function beginTouch(part,{open=false,generated=null}={}){
     }
   }
   result={...result,id:crypto.randomUUID(),playbackVersion:1,bodyInteraction:true};
+  evidence('interaction.touch.selected',{part:local.part,pose,result:result.kind==='generated'?'generated':result.kind==='local'?'local':'rule'});
   if(open||c.sceneWindow)c.sceneContext=result;
   c.persist();speak(result,c.chatDelivery('desktop',c.sceneWindow));c.broadcast();return result;
 }
@@ -98,7 +102,7 @@ function advanceBath(id){
   if(bathSession.step===3){bathSession.completed=true;const applied=(!('careOwner' in c)||bathSession.careOwner&&bathSession.careOwner===c.careOwner)?c.S.interact(c.state,'bath'):{applied:false,carePaused:true,text:result.text};result={...result,applied:applied.applied};if(!applied.applied)result.text=applied.text;c.refreshHome();c.persist();}
   bathSession.dialogue=c.Canon.annotateLocal(result,{settings:c.state.settings,story:c.state.story,scene:'bath'});c.broadcast();speak(bathSession.dialogue);return {ok:true};
 }
-function doAction(action){if(!alive())return {error:'本地互动插件已停用'};if(action==='hug')return hug();if(action==='voice')return shortVoice();if(c.replyInteraction.exclusive())return c.snapshot();if(action==='bath')return startBath();if(['rest','sitChat','schedule'].includes(action))c.poseHold.clear();if(action==='rest')c.visualEffects.clear();c.lastInteraction=Date.now();const before={...c.state.settings},result=c.S.interact(c.state,action);
+function doAction(action){if(!alive()){evidence('interaction.action.rejected',{operation:action,reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用'};}if(action==='hug')return hug();if(action==='voice')return shortVoice();if(c.replyInteraction.exclusive()){evidence('interaction.action.rejected',{operation:action,reason:'reply-exclusive'},'rejected');return c.snapshot();}if(action==='bath')return startBath();if(['rest','sitChat','schedule'].includes(action))c.poseHold.clear();if(action==='rest')c.visualEffects.clear();c.lastInteraction=Date.now();const before={...c.state.settings},stats={hungerBefore:c.state.hunger,energyBefore:c.state.energy,cleanlinessBefore:c.state.cleanliness},result=c.S.interact(c.state,action);evidence('interaction.action.selected',{operation:action,applied:result.applied,carePaused:result.carePaused,pose:before.pose,...stats,hungerAfter:c.state.hunger,energyAfter:c.state.energy,cleanlinessAfter:c.state.cleanliness,...(result.carePaused?{reason:'care-disabled'}:result.applied===false?{reason:'not-applied'}:{})});
   if(['rest','schedule'].includes(action))c.activeAppearance?.()?.invalidate();
   if(action==='sitChat'){
     const edits=c.appearanceSnapshot().appearanceEdits;
@@ -112,18 +116,20 @@ function doAction(action){if(!alive())return {error:'本地互动插件已停用
   }if(c.sceneContext)c.sceneContext={...c.sceneContext,...result,interactionOwner:owner,scene:c.Dialogue.sceneFor(c.state),outfit:c.state.settings.outfit,helmet:c.state.settings.outfit==='work'&&c.state.settings.helmet};c.persist();c.broadcast();speak(result);return {...result,state:c.snapshot()};}
 function hugUnavailable(){return !alive()?'本地互动插件已停用':c.hugUnavailable();}
 function hug(){
-  if(!alive())return {error:'本地互动插件已停用'};
-  const error=hugUnavailable();if(error)return {error};
+  if(!alive()){evidence('interaction.action.rejected',{operation:'hug',reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用'};}
+  const error=hugUnavailable();if(error){evidence('interaction.action.rejected',{operation:'hug',reason:unavailableReason(error)},'rejected');return {error};}
+  evidence('interaction.action.selected',{operation:'hug'});
   c.lastInteraction=Date.now();
   speak({text:'过来，抱一会儿。',emotion:'amused',source:'desktop-hug'});
   return {ok:true};
 }
 let shortVoiceAt=-Infinity;
 function shortVoice(){
-  if(!alive())return {error:'本地互动插件已停用'};
-  if(!c.characterPack.manifest.presentation.voice)return {error:'当前角色包没有短语音。'};
+  if(!alive()){evidence('interaction.action.rejected',{operation:'voice',reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用'};}
+  if(!c.characterPack.manifest.presentation.voice){evidence('interaction.action.rejected',{operation:'voice',reason:'voice-missing'},'rejected');return {error:'当前角色包没有短语音。'};}
   const error=hugUnavailable()||(!c.state.settings.voiceSound||c.state.settings.voiceVolume===0?'请先开启角色短语音并调高音量':'')||(Date.now()-shortVoiceAt<1200?'等角色回应完再试':'');
-  if(error)return {error};
+  if(error){evidence('interaction.action.rejected',{operation:'voice',reason:unavailableReason(error)},'rejected');return {error};}
+  evidence('interaction.action.selected',{operation:'voice'});
   shortVoiceAt=c.lastInteraction=Date.now();
   speak({text:'嗯，怎么了？',emotion:'amused',face:{reaction:'amused',settle:'neutral'},source:'desktop-voice'});
   return {ok:true};

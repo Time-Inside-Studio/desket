@@ -29,29 +29,124 @@ const version: string = legacyRequire(join(root, 'package.json')).version;
 const restartExitCode = 75;
 let relaunchRequested = false;
 let started = false;
-const rpc = createRPC(async (method, payload) => {
-  if (method === 'app.start') {
-    if (started) throw new Error('Desket runtime is already started');
-    prepareProfileRoot(profileRoot);
-    started = true;
-    await desktopHost.dispatch('display.update', payload);
-    await legacyRequire(join(root, 'dist/runtime/main.cjs')).startApplication();
-    return;
-  }
-  return desktopHost.dispatch(method, payload);
-}, () => {
-  if (started) desktopHost.app.quit();
-  const timer = setTimeout(() => process.exit(0), 1200);
-  timer.unref();
+let exiting = false;
+let systemLog: any;
+let rejectionEscalating = false;
+const runId = process.argv.find((value) => value.startsWith('--desket-run-id='))?.slice('--desket-run-id='.length);
+const hostRoot = process.argv
+  .find((value) => value.startsWith('--desket-diagnostics-root='))
+  ?.slice('--desket-diagnostics-root='.length);
+process.on('uncaughtExceptionMonitor', (error) => {
+  if (rejectionEscalating) return;
+  systemLog?.emergency('runtime.uncaught-exception', {
+    module: 'runtime',
+    category: 'error',
+    level: 'fatal',
+    status: 'failed',
+    error,
+  });
 });
+process.on('unhandledRejection', (error) => {
+  systemLog?.emergency('runtime.unhandled-rejection', {
+    module: 'runtime',
+    category: 'error',
+    level: 'fatal',
+    status: 'failed',
+    error,
+  });
+  rejectionEscalating = true;
+  queueMicrotask(() => {
+    throw error;
+  });
+});
+const rpc = createRPC(
+  async (method, payload) => {
+    if (method === 'pet.render-error' || method === 'pet.render-recovered' || method === 'pet.render-panic') {
+      const failed = method !== 'pet.render-recovered';
+      systemLog?.event(
+        method === 'pet.render-panic'
+          ? 'native.render.panicked'
+          : failed
+            ? 'native.render.failed'
+            : 'native.render.recovered',
+        {
+          module: 'render',
+          category: failed ? 'error' : 'recovery',
+          level: method === 'pet.render-panic' ? 'fatal' : failed ? 'error' : 'info',
+          status: failed ? 'failed' : 'succeeded',
+          scope: { traceId: payload?.traceId, instanceId: payload?.instanceId },
+          details: {
+            windowId: payload?.id,
+            count: payload?.count,
+            reason: payload?.reason,
+            systemCode: payload?.systemCode,
+            resource: payload?.resource,
+          },
+        },
+      );
+      return;
+    }
+    if (method === 'app.start') {
+      if (started) throw new Error('Desket runtime is already started');
+      prepareProfileRoot(profileRoot);
+      started = true;
+      systemLog = legacyRequire(join(root, 'dist/runtime/platform/system-logger.cjs')).createSystemLogger({
+        root: join(profileRoot, 'appdata', 'Desket'),
+        profileRoot,
+        hostRoot,
+        ...(runId ? { runId } : {}),
+      });
+      Reflect.set(globalThis, Symbol.for('desket.diagnostics'), systemLog);
+      systemLog.event('runtime.started', { module: 'runtime', status: 'started', details: { version } });
+      try {
+        await desktopHost.dispatch('display.update', payload);
+        await legacyRequire(join(root, 'dist/runtime/main.cjs')).startApplication();
+        systemLog.event('runtime.initialized', { module: 'runtime' });
+      } catch (error) {
+        systemLog.event('runtime.start-failed', {
+          module: 'runtime',
+          category: 'error',
+          level: 'error',
+          status: 'failed',
+          error,
+        });
+        await systemLog.flush();
+        throw error;
+      }
+      return;
+    }
+    return desktopHost.dispatch(method, payload);
+  },
+  () => {
+    if (started) desktopHost.app.quit();
+    const timer = setTimeout(() => process.exit(0), 1200);
+    timer.unref();
+  },
+  (kind, method, error) => {
+    if (kind === 'disconnected' && exiting) return;
+    systemLog?.event('rpc.failed', {
+      module: 'rpc',
+      category: 'system',
+      level: 'warn',
+      status: 'failed',
+      details: { reason: kind, ...(method ? { method } : {}) },
+      error,
+    });
+  },
+  () => systemLog?.context(),
+);
 
 const host = {
   call: rpc.call,
   send(method: string, params: any) {
     if (method === 'app.quit' || method === 'app.exit') {
+      if (exiting) return;
+      exiting = true;
       process.exitCode = typeof params?.code === 'number' ? params.code : 0;
       desktopHost.app.emit('quit', {}, process.exitCode);
-      setImmediate(() => process.exit(method === 'app.quit' && relaunchRequested ? restartExitCode : process.exitCode));
+      const code = method === 'app.quit' && relaunchRequested ? restartExitCode : process.exitCode;
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1000));
+      void Promise.race([systemLog?.close({ exitCode: code, restarting: method === 'app.quit' && relaunchRequested }) || Promise.resolve(), timeout]).finally(() => process.exit(code));
       return;
     }
     if (method === 'app.relaunch') {

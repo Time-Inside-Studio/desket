@@ -52,6 +52,7 @@ type Log = {
   durationMs?: number;
   status: string;
   turn?: string;
+  traceId?: string;
   service?: string;
   error?: string;
   diagnostic?: {
@@ -323,6 +324,24 @@ export function ModelLogList() {
             <Button variant="ghost" type="button" onClick={() => data.copy([row.id])}>
               {__companionText(($) => $['companion-copy-this-log'])}
             </Button>
+            {row.traceId && (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  const host = (
+                    window as Window & { desket?: { openManagement: (target: object) => Promise<unknown> } }
+                  ).desket;
+                  void host?.openManagement({ page: 'diagnostics', traceId: row.traceId });
+                }}
+              >
+                {i18n.language.startsWith('zh')
+                  ? /^zh-(HK|TW)/i.test(i18n.language)
+                    ? '查看完整鏈路'
+                    : '查看完整链路'
+                  : 'View trace'}
+              </Button>
+            )}
           </details>
         );
       })}

@@ -6,9 +6,8 @@ const Playback = require('./appearance-playback.js');
 const Anchors = require('./anchors.js');
 const DesktopInteraction = require('./desktop-interaction.js');
 
-function createNativePetFrames({ pack, appearance, composition, workshopFile, preloadImages, invoke, receipt }) {
+function createNativePetFrames({ pack, appearance, composition, preloadImages, invoke, receipt }) {
   const player = new Expression.Player({ policy: pack.read('appearanceRules').expressionPolicy });
-  const authored = pack.authoredActions();
   const packFiles = new Map();
   function packFile(file) {
     if (!packFiles.has(file)) packFiles.set(file, pack.file(file));
@@ -17,8 +16,6 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
   let state;
   let motion = {};
   let active = true;
-  let playing;
-  let started = 0;
   let lastFrame;
   let timer;
   let warned;
@@ -79,8 +76,7 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
       // Native manual swaps blend directly into the validated target frame.
       const target = event.manual ? { ...event, transition: null } : event;
       const ready = await Playback.prepare(target, state, appearance, async file => {
-        const match = /^desket-asset:\/\/workshop\/(user-[a-f0-9]{32})\.png$/.exec(file);
-        const filename = match ? workshopFile(match[1]) : packFile(file);
+        const filename = packFile(file);
         if (preloadImages) files.add(filename);
         else await fs.access(filename);
         return filename;
@@ -118,8 +114,7 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
       const file = id => {
         const asset = appearance.composition.assets[id];
         if (!allowed(id)) return null;
-        if (asset) return packFile(asset.file);
-        return /^user-[a-f0-9]{32}$/.test(id) ? workshopFile(id) : null;
+        return asset ? packFile(asset.file) : null;
       };
       let face = player.sample(now, sleeping, state.careEnabled === false ? 100 : state.energy);
       const reaction = Expression.profiles[worldSilent?.emotion];
@@ -127,24 +122,6 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
       face = Expression.selected(face, bundle.settings);
       const edit = composition.resolveEdit(edits, selected, bundle.settings.outfit, bundle.pose);
       const effects = { ...state.visualEffects, faceUntil: Math.max(state.visualEffects?.faceUntil || 0, face.faceUntil || 0) };
-      const tag = motion.dragging && !motion.edgePose ? 'drag' : sleeping ? 'sleep' : motion.walking ? 'walk' : composition.seated(bundle.pose) ? 'sit' : 'idle';
-      const custom = settings.mode === 'custom' && state.customPack;
-      const customTag = custom && (custom.states[tag] ? tag : 'idle');
-      const customFiles = custom && custom.states[customTag];
-      const emotion = tag === 'sleep' && face.emotion === 'sleep' ? 'neutral' : face.emotion;
-      let action;
-      if (settings.mode === 'original' && !edit && !worldSilent && !face.dialogueActive && !settings.expressionEyes && !settings.expressionMouth && !settings.expressionBlush &&
-        (!settings.headwear || settings.headwear === 'none') && (!settings.waist || settings.waist === 'none') &&
-        (effects.activityUntil || 0) <= time && effects.faceUntil <= time) {
-        const matching = authored.filter(row => row.pose === bundle.pose && row.outfit === bundle.settings.outfit && row.expression === emotion);
-        action = matching.find(row => row.action === tag);
-        if (!action && tag !== 'sleep') action = matching.find(row => row.action === 'idle');
-      }
-      const source = customFiles || action;
-      if (source !== playing) {
-        playing = source;
-        started = now;
-      }
       const frame = {
         width: bundle.info.width, height: bundle.info.height,
         pose: bundle.pose, outfit: bundle.settings.outfit, poseRevision: motion.poseRevision || 0,
@@ -162,7 +139,7 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
       ]);
       frame.assetRevision = edits?.revision || 0;
       frame.allowRestricted = !!settings.adultMode;
-      frame.contentTop = custom ? 0 : bundle.info.contentTop || 0;
+      frame.contentTop = bundle.info.contentTop || 0;
       frame.anchors = Anchors.resolve(appearance, frame);
       if (!frame.peek && !frame.hidden) {
         const transform = DesktopInteraction.sample(desktopEvent, time);
@@ -179,36 +156,26 @@ function createNativePetFrames({ pack, appearance, composition, workshopFile, pr
           right: edgeTarget.horizontal === 'right', bottom: edgeTarget.vertical === 'bottom',
         };
       }
-      if (customFiles?.length && (settings.adultMode || !custom.restricted)) {
-        const index = Math.floor((now - started) * (custom.stateFps?.[customTag] || custom.fps || 8) / 1000) % customFiles.length;
-        const match = /^desket-asset:\/\/pack\/([a-f0-9]+)\/(frame-\d+\.png)$/.exec(customFiles[index]);
-        if (match?.[1] === custom.id && (settings.adultMode || !custom.restricted)) frame.sprite = workshopFile(null, match[1], match[2]);
-      } else if (action?.files.length) {
-        const index = Math.floor((now - started) * action.fps / 1000);
-        frame.sprite = packFile(action.files[action.loop ? index % action.files.length : Math.min(index, action.files.length - 1)]);
-      }
-      if (!frame.sprite) {
-        if (edit) {
-          frame.width = edit.width;
-          frame.height = edit.height;
-          const step = Math.floor(time / 1000 * edit.states[0].fps);
-          for (const layer of composition.editLayers(edit, bundle, face)) {
-            if (!layer.visible || !layer.frames.length) continue;
-            const path = file(layer.frames[step % layer.frames.length]);
-            if (path) frame.layers.push({ path, centered: true, x: edit.width / 2 + layer.x, y: edit.height / 2 + layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity });
-          }
-        }
-        const items = sleeping || state.bathSession || settings.mode === 'custom' ? [] : composition.effectLayers(appearance, { ...bundle, edit }, effects, time);
-        if (!edit) for (const id of [...bundle.ids, ...composition.faceIds(bundle, face)]) items.push({ id, opacity: 1 });
-        items.sort((a, b) => appearance.composition.assets[a.id].order - appearance.composition.assets[b.id].order);
-        for (const { id, opacity } of items) {
-          const path = file(id);
-          if (!path) continue;
-          const { x, y, width, height } = appearance.composition.assets[id];
-          frame.layers.push({ path, x: x * frame.width / bundle.info.width, y: y * frame.height / bundle.info.height, width: width * frame.width / bundle.info.width, height: height * frame.height / bundle.info.height, opacity });
+      if (edit) {
+        frame.width = edit.width;
+        frame.height = edit.height;
+        const step = Math.floor(time / 1000 * edit.states[0].fps);
+        for (const layer of composition.editLayers(edit, bundle, face)) {
+          if (!layer.visible || !layer.frames.length) continue;
+          const path = file(layer.frames[step % layer.frames.length]);
+          if (path) frame.layers.push({ path, centered: true, x: edit.width / 2 + layer.x, y: edit.height / 2 + layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity });
         }
       }
-      if (!frame.hidden && !frame.sprite && !frame.layers.length) return;
+      const items = sleeping || state.bathSession ? [] : composition.effectLayers(appearance, { ...bundle, edit }, effects, time);
+      if (!edit) for (const id of [...bundle.ids, ...composition.faceIds(bundle, face)]) items.push({ id, opacity: 1 });
+      items.sort((a, b) => appearance.composition.assets[a.id].order - appearance.composition.assets[b.id].order);
+      for (const { id, opacity } of items) {
+        const path = file(id);
+        if (!path) continue;
+        const { x, y, width, height } = appearance.composition.assets[id];
+        frame.layers.push({ path, x: x * frame.width / bundle.info.width, y: y * frame.height / bundle.info.height, width: width * frame.width / bundle.info.width, height: height * frame.height / bundle.info.height, opacity });
+      }
+      if (!frame.hidden && !frame.layers.length) return;
       const key = JSON.stringify(frame);
       if (key !== lastFrame) {
         send(frame);

@@ -49,6 +49,7 @@ registerPlatformExtraResources();
 const Packages = React.lazy(() => import('./packages'));
 const RelationshipGraph = React.lazy(() => import('../relationship-graph'));
 const DevTools = React.lazy(() => import('./dev-tools'));
+const Diagnostics = React.lazy(() => import('./diagnostics'));
 function localizeLibrary(view: any, language: string, ungrouped: string) {
   if (!view) return view;
   const items = view.items?.map((item: any) => ({
@@ -564,6 +565,11 @@ export function App() {
       settings: t(($) => $['core-nav-settings']),
       plugins: t(($) => $['core-nav-plugins']),
       packages: t(($) => $['core-nav-packages']),
+      diagnostics: i18n.language.startsWith('zh')
+        ? /^zh-(HK|TW)/i.test(i18n.language)
+          ? '日誌與診斷'
+          : '日志与诊断'
+        : 'Logs & Diagnostics',
       archive: t(($) => $['core-nav-archive']),
       ...(window.platform.devMemory ? { devtools: 'DevTools' } : {}),
     }),
@@ -588,6 +594,8 @@ export function App() {
     [dragging, setDragging] = useState(false),
     [archiveTarget, setArchiveTarget] = useState<any>(null),
     [roleTarget, setRoleTarget] = useState<any>(null),
+    [diagnosticTrace, setDiagnosticTrace] = useState(''),
+    [diagnosticIncident, setDiagnosticIncident] = useState(''),
     [plugins, setPlugins] = useState<any>(null),
     [collectionName, setCollectionName] = useState(''),
     [revision, setRevision] = useState(0),
@@ -693,6 +701,13 @@ export function App() {
   }
   async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
     const v = current.current;
+    if (!v && name === 'diagnostics') {
+      setDiagnosticTrace(target?.traceId || '');
+      setDiagnosticIncident(target?.incidentId || '');
+      setBreadcrumbs([{ page: 'home' }, { page: name }]);
+      setPage(name);
+      return true;
+    }
     if (!v || graphNavigationPending.current) return false;
     if (name === 'assets') {
       const id = target?.characterId || v.launchHistory?.[0]?.characterId || v.activeId,
@@ -751,6 +766,10 @@ export function App() {
     if (page === 'graph' && name !== 'graph') setGraphRoute(null);
     if (name === 'archive') {
       setArchiveTarget({ ...target });
+    }
+    if (name === 'diagnostics') {
+      setDiagnosticTrace(target?.traceId || '');
+      setDiagnosticIncident(target?.incidentId || '');
     }
     setBreadcrumbs((trail) => {
       const destination = { page: name, target };
@@ -889,6 +908,13 @@ export function App() {
   callbacks.current = { navigate, launch, identify, notify, refresh };
   useEffect(() => {
     const c = () => callbacks.current;
+    const openIncident = (event: Event) => {
+      const incidentId = (event as CustomEvent<string>).detail;
+      void c()
+        .navigate('diagnostics', { incidentId })
+        .catch((error: Error) => c().notify(error.message, true));
+    };
+    window.addEventListener('desket:diagnostic-incident', openIncident);
     window.PlatformSettings.connect({
       navigate: (...args: any[]) =>
         c()
@@ -924,6 +950,7 @@ export function App() {
       .catch((e) => notify(e.message, true));
     return () => {
       clearTimeout(changeTimer);
+      window.removeEventListener('desket:diagnostic-incident', openIncident);
       offNavigate();
       offChange();
     };
@@ -1089,6 +1116,7 @@ export function App() {
   ];
   const manageNav = [
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
+    { page: 'diagnostics', label: pageNames.diagnostics },
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
   ];
@@ -1153,7 +1181,7 @@ export function App() {
             {t(($) => $['platform-extra-retry-quit'])}
           </Button>
         )}
-        {!view && <p className="loading-text">{t(($) => $['core-home-loading'])}</p>}
+        {!view && page !== 'diagnostics' && <p className="loading-text">{t(($) => $['core-home-loading'])}</p>}
         {page === 'graph' && graphRoute && (
           <React.Suspense fallback={<p role="status">{t(($) => $['platform-extra-opening-graph'])}</p>}>
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
@@ -1164,6 +1192,9 @@ export function App() {
             <React.Suspense fallback={<p role="status">{t(($) => $['platform-extra-opening-packages'])}</p>}>
               <Packages
                 notify={notify}
+                openAllDiagnostics={() => {
+                  void navigate('diagnostics');
+                }}
                 recordView={packageView}
                 onRecordViewChange={setPackageView}
                 characterName={(manifest: any) =>
@@ -1174,6 +1205,17 @@ export function App() {
               />
             </React.Suspense>
           </section>
+        )}
+        {page === 'diagnostics' && (
+          <React.Suspense
+            fallback={<p role="status">{i18n.language.startsWith('zh') ? '正在读取日志…' : 'Loading diagnostics…'}</p>}
+          >
+            <Diagnostics
+              key={diagnosticIncident || diagnosticTrace || 'all'}
+              initialTrace={diagnosticTrace}
+              initialIncident={diagnosticIncident}
+            />
+          </React.Suspense>
         )}
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"

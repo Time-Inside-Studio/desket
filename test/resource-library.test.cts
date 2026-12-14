@@ -55,7 +55,7 @@ test('wardrobe exposes compatible materials and fixed special drawings without b
     const [pose,outfit]=key.split(':');assert.ok(manifest.composition.poses[pose].bodies[outfit]);
     if(project.fixedArtwork){assert.equal(project.states[0].layers.length,1);assert.equal(project.states[0].layers[0].slot,'body');assert.equal(project.states[0].layers[0].follow,false);}
   }
-  const settings=S.validateSettings({outfit:'shirt',pose:'standing'});const menu=clothingMenu(settings,builtins,()=>{},()=>{});assert.ok(menu.find(m=>m.label==='衬衫').submenu[0].submenu.some(m=>m.label==='脱上衣'));assert.ok(menu.find(m=>m.label==='身体状态与个人搭配').submenu.some(m=>m.label.includes('汗水')));
+  const settings=S.validateSettings({outfit:'shirt',pose:'standing'});const menu=clothingMenu(settings,builtins,()=>{});assert.ok(menu.find(m=>m.label==='衬衫').submenu[0].submenu.some(m=>m.label==='脱上衣'));assert.ok(menu.find(m=>m.label==='身体状态与个人搭配').submenu.some(m=>m.label.includes('汗水')));
   const safe=C.appearanceOptions(builtins,'shirt','standing').filter(i=>!i.restricted);assert.ok(safe.length>1);
 });
 test('chat presentation requests only a preset ID and locally derives immutable spans and effects',async t=>{

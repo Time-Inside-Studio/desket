@@ -28,6 +28,7 @@ type Client struct {
 	input   io.WriteCloser
 	output  *json.Encoder
 	receive Handler
+	onPanic func(string)
 
 	writeMu sync.Mutex
 	stateMu sync.Mutex
@@ -37,7 +38,7 @@ type Client struct {
 	err     error
 }
 
-func Start(root, program string, args []string, receive Handler) (*Client, error) {
+func Start(root, program string, args []string, receive Handler, panicHandlers ...func(string)) (*Client, error) {
 	cmd := exec.Command(program, args...)
 	configureChildProcess(cmd)
 	cmd.Dir = root
@@ -64,8 +65,25 @@ func Start(root, program string, args []string, receive Handler) (*Client, error
 		pending: make(map[uint64]chan message),
 		done:    make(chan struct{}),
 	}
-	go client.read(output)
+	if len(panicHandlers) != 0 {
+		client.onPanic = panicHandlers[0]
+	}
+	client.goRun("rpc-read", func() { client.read(output) })
 	return client, nil
+}
+
+func (c *Client) goRun(stage string, run func()) {
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				if c.onPanic != nil {
+					c.onPanic(stage)
+				}
+				panic(recovered)
+			}
+		}()
+		run()
+	}()
 }
 
 func (c *Client) Done() <-chan struct{} { return c.done }
@@ -125,7 +143,7 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 func (c *Client) read(output io.Reader) {
 	decoder := json.NewDecoder(bufio.NewReader(output))
 	incoming := make(chan message, 128)
-	go func() {
+	c.goRun("rpc-dispatch", func() {
 		for item := range incoming {
 			if item.ID == 0 {
 				if _, err := c.receive(item.Method, item.Params); err != nil {
@@ -133,9 +151,9 @@ func (c *Client) read(output io.Reader) {
 				}
 				continue
 			}
-			go c.respond(item)
+			c.goRun("rpc-response", func() { c.respond(item) })
 		}
-	}()
+	})
 	var readErr error
 	for {
 		var packet message

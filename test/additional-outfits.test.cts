@@ -34,7 +34,7 @@ test('additional outfits are peer menu entries and retain workshop privacy',t=>{
   const store=new Workshop(dir,manifest);
   for(const [outfit,label] of Object.entries(outfits)){
     let settings=S.validateSettings({adultMode:true,outfit:'work'});
-    const menu=()=>clothingMenu(settings,{entries:{},substates:{}},p=>{settings=S.validateSettings(p,settings);},()=>{});
+    const menu=()=>clothingMenu(settings,{entries:{},substates:{}},p=>{settings=S.validateSettings(p,settings);});
     assert.equal(menu().find(i=>i.label===label).enabled,true);
     assert.equal(menu().find(i=>i.label===label).submenu.length,4);
     for(const pose of Object.keys(C.poseNames)){

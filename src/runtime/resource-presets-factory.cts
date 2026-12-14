@@ -42,6 +42,6 @@ if(sittingWork){
 
 }
 
-Object.assign(presets.entries,structuredClone(base.authoringOverrides||{}));return presets;
+return presets;
 }
 module.exports={createPresets};

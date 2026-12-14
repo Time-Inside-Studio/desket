@@ -75,7 +75,7 @@ function normalize(value, now = Date.now()) {
   return d;
 }
 function validateSettings(patch, current = defaults().settings) {
-  const s = structuredClone(current); if (!patch || typeof patch !== 'object') return s;
+  const s = structuredClone(current); s.mode = 'original'; if (!patch || typeof patch !== 'object') return s;
   const validSubstate=id=>id==='default'||id==='original'||typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
   s.outfitSubstates={};
   for(const outfit of Object.keys(Appearance.outfitNames)){
@@ -100,7 +100,7 @@ function validateSettings(patch, current = defaults().settings) {
   if(typeof patch.walking==='boolean')s.behaviorMode=patch.walking?'free':'fixed';
   if(patch.behaviorMode)s.walking=s.behaviorMode==='free';
   for (const k of ['sleepStart','sleepEnd']) if (Number.isFinite(patch[k])) s[k] = Math.floor(clamp(patch[k], 0, 23));
-  for (const [k, values] of Object.entries({outfit:Object.keys(Appearance.outfitNames),pose:Object.keys(Appearance.poseNames),mode:['original','custom'],headwear:Object.keys(Appearance.headNames),waist:Object.keys(Appearance.waistNames)})) if (values.includes(patch[k])) s[k] = patch[k];
+  for (const [k, values] of Object.entries({outfit:Object.keys(Appearance.outfitNames),pose:Object.keys(Appearance.poseNames),headwear:Object.keys(Appearance.headNames),waist:Object.keys(Appearance.waistNames)})) if (values.includes(patch[k])) s[k] = patch[k];
   if(typeof patch.shoes==='boolean')s.shoes=patch.shoes;
   if(['auto','custom',...Object.keys(Expression.names)].includes(patch.expression))s.expression=patch.expression;
   for(const [key,map] of [['expressionEyes','expressionEyes'],['expressionMouth','expressionMouths']])if(typeof patch[key]==='string'&&(patch[key]===''||Object.values(art.poses).some(p=>Object.hasOwn(p[map]||{},patch[key]))))s[key]=patch[key];

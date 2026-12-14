@@ -175,7 +175,7 @@ class PackagePluginHost{
   this.authority(record);C.compatible(record.manifest,this.registry.options);C.need(trial||reference,'pkg-plugin-data-reference');await this.lockedDependencies(record,this.registry.state);const root=await this.registry.verifyObject(record),modules={};
   for(const row of record.index)if(row.path.endsWith('.js'))modules[row.path]=P.read(path.join(root,row.path),1024*1024).toString('utf8');
   const context={record,reference,trial,data:this.loadData(record,reference),abort:new AbortController(),stopAbort:new AbortController(),stopped:false,taskTimers:new Map(),taskBusy:false,settingsEpoch:crypto.randomUUID(),settingsRevision:0,scopeHandles:new(require('./package-plugin-scopes.cjs').ScopeHandles)(this.scopeCatalogue),worldData:new Map()};
-  context.process=new PluginProcess({entrypoint:record.manifest.entrypoint,modules,rpc:(method,args,meta)=>this.rpc(context,method,args,meta)});
+  context.process=new PluginProcess({entrypoint:record.manifest.entrypoint,modules,rpc:(method,args,meta)=>this.rpc(context,method,args,meta),diagnostics:this.registry.diagnostics,scope:{packageId:record.manifest.packageId,packageVersion:record.manifest.version}});
   try{await context.process.ready;return context;}catch(error){await this.closeContext(context);throw error;}
  }
  async closeContext(context,{graceful=false}={}){
@@ -329,13 +329,15 @@ class PackagePluginHost{
   timer?.unref?.();context.taskTimers.set(task.id,timer);
  }
  scheduleTaskRetry(context,task){const timer=this.setTimer(()=>{context.taskTimers.delete(task.id);try{this.scheduleTask(context,task);}catch(error){if(!context.closing)this.errors.set(C.key(context.record.manifest),error.code||'pkg-task-schedule-failed');}},1000);timer?.unref?.();context.taskTimers.set(task.id,timer);}
- async runTask(context,id,invocation){
+ async runTask(context,id,invocation,diagnosticWrapped=false){
+  if(this.registry.diagnostics&&!diagnosticWrapped)return this.registry.diagnostics.operation('task','plugin-task',()=>this.runTask(context,id,invocation,true),{traceId:crypto.randomUUID(),packageId:context.record.manifest.packageId,packageVersion:context.record.manifest.version});
   const key=C.key(context.record.manifest);this.checkContext(context,'task.run');
   C.need(!context.trial&&!context.closing&&this.live.get(key)===context&&context.record.manifest.contributions?.some(c=>c.kind==='task'&&c.id===id),'pkg-task-unavailable');
-  if(context.taskBusy||context.providerBusy||context.interactionBusy||context.process.pending.size)return {status:'busy'};
+  if(context.taskBusy||context.providerBusy||context.interactionBusy||context.process.pending.size){this.registry.diagnostics?.event('task.skipped',{module:'task',category:'business',status:'cancelled',details:{reason:'busy',kind:id}});return {status:'busy'};}
   context.taskBusy=true;
   const semver=require('semver'),supported=this.registry.options.sdkVersion,input=(Array.isArray(supported)?supported:[supported]).some(v=>semver.gte(v,'0.8.0')&&semver.satisfies(v,context.record.manifest.sdk,{includePrerelease:true}))?(invocation||{runId:crypto.randomUUID(),attempt:1}):undefined;
-  try{await context.process.task(id,input);this.checkContext(context,'task.run');C.need(!context.closing&&this.live.get(key)===context,'pkg-task-unavailable');return {status:'completed'};}
+  try{await context.process.task(id,input);this.checkContext(context,'task.run');C.need(!context.closing&&this.live.get(key)===context,'pkg-task-unavailable');this.registry.diagnostics?.event('task.completed',{module:'task',category:'business',details:{kind:id}});return {status:'completed'};}
+  catch(error){this.registry.diagnostics?.event('task.failed',{module:'task',category:'error',level:'error',status:'failed',details:{kind:id},error});throw error;}
   finally{context.taskBusy=false;}
  }
  async restore(){

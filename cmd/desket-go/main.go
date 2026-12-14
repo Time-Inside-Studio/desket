@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"desket-go/internal/desktop"
+	"desket-go/internal/diagnostics"
 	"desket-go/internal/sidecar"
 	"github.com/egoist/mygo"
 )
@@ -48,12 +49,39 @@ func main() {
 
 var packaged bool
 
-func run() error {
+func run() (resultErr error) {
 	startedAt := time.Now()
+	runID, idErr := diagnostics.UUID()
+	var diagnostic *diagnostics.Logger
+	diagnosticRoot := ""
+	if config, err := os.UserConfigDir(); err == nil && idErr == nil {
+		diagnosticRoot = filepath.Join(config, "Desket", "diagnostics-startup")
+		diagnostic, _ = diagnostics.New(diagnosticRoot, runID)
+	}
+	diagnostic.Event("host.started", "host", "info", "started", "system", map[string]any{"kind": runtime.GOOS, "source": runtime.GOARCH}, nil, nil)
+	stage := "arguments"
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			diagnostic.Event("host.panicked", "host", "fatal", "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
+			_ = diagnostic.Close()
+			panic(recovered)
+		}
+		var runtimeExit *exec.ExitError
+		if errors.As(resultErr, &runtimeExit) && runtimeExit.ExitCode() == 75 {
+			diagnostic.Event("host.restarting", "host", "info", "stopped", "system", nil, nil, nil)
+		} else if resultErr != nil {
+			diagnostic.Event("host.failed", "host", "error", "failed", "error", map[string]any{"stage": stage}, nil, resultErr)
+		} else {
+			diagnostic.Event("host.stopped", "host", "info", "stopped", "system", nil, nil, nil)
+		}
+		_ = diagnostic.Close()
+	}()
 	rootFlag := flag.String("root", "", "Desket application directory")
 	profile := flag.String("profile-root", "", "isolated Desket profile directory")
 	frontendDev := flag.Bool("frontend-dev", false, "enable Rsbuild frontend hot reload")
 	verifyStartup := flag.Bool("verify-startup", false, "verify the management page using an empty test profile")
+	exportDiagnostics := flag.String("export-diagnostics", "", "export local diagnostics to an absolute ZIP path")
+	diagnosticRun := flag.String("diagnostic-run", "", "limit a diagnostic export to one run ID")
 	flag.Parse()
 	executable, err := os.Executable()
 	if err != nil {
@@ -93,9 +121,20 @@ func run() error {
 			profileRoot = filepath.Join(config, "Desket", "profile-v4")
 		}
 	}
+	if diagnostic != nil {
+		diagnostic.SetProfile(profileRoot)
+	}
+	if *exportDiagnostics != "" {
+		stage = "diagnostic-export"
+		return diagnostics.Export(profileRoot, diagnosticRoot, *exportDiagnostics, *diagnosticRun, runID)
+	}
+	stage = "profile-validation"
+	diagnostic.Event("host.profile.resolved", "host", "info", "started", "system", map[string]any{"stage": stage}, nil, nil)
 	if err := checkProfileRoot(profileRoot); err != nil {
 		return err
 	}
+	diagnostic.Event("host.profile.validated", "host", "info", "succeeded", "system", map[string]any{"stage": stage}, nil, nil)
+	stage = "runtime-discovery"
 	suffix := ""
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
@@ -106,6 +145,9 @@ func run() error {
 	}
 	args := flag.Args()
 	args = append([]string{"--profile-root=" + profileRoot}, args...)
+	if diagnostic != nil {
+		args = append(args, "--desket-run-id="+runID, "--desket-diagnostics-root="+diagnosticRoot)
+	}
 	if *frontendDev {
 		args = append([]string{"--frontend-dev"}, args...)
 	}
@@ -117,6 +159,27 @@ func run() error {
 	var managementWindow atomic.Int64
 	finished := make(chan error, 1)
 	notify := func(method string, args any) {
+		if payload, ok := args.(map[string]any); ok && (method == "pet.render-error" || method == "pet.render-recovered" || method == "pet.render-panic") {
+			details := map[string]any{"windowId": payload["id"], "count": payload["count"]}
+			for _, key := range []string{"reason", "systemCode", "resource"} {
+				if value, found := payload[key]; found {
+					details[key] = value
+				}
+			}
+			scope := map[string]string{}
+			for _, key := range []string{"traceId", "instanceId"} {
+				if value, ok := payload[key].(string); ok {
+					scope[key] = value
+				}
+			}
+			if method == "pet.render-panic" {
+				diagnostic.Event("native.render.panicked", "render", "fatal", "failed", "error", details, scope, nil)
+			} else if method == "pet.render-error" {
+				diagnostic.Event("native.render.failed", "render", "error", "failed", "error", details, scope, nil)
+			} else {
+				diagnostic.Event("native.render.recovered", "render", "info", "succeeded", "recovery", details, scope, nil)
+			}
+		}
 		if client == nil {
 			return
 		}
@@ -189,6 +252,7 @@ func run() error {
 			notify("app.shutdown", nil)
 		}
 	})
+	stage = "runtime-launch"
 	mygo.App.WhenReady(func() {
 		client, runErr = sidecar.Start(root, program, args, func(method string, params json.RawMessage) (any, error) {
 			if *verifyStartup && method == "window.command" {
@@ -196,12 +260,50 @@ func run() error {
 					managementWindow.Store(int64(id))
 				}
 			}
-			return hostRequest(host, method, params)
+			result, err := hostRequest(host, method, params)
+			if err != nil {
+				var request struct {
+					ID          int
+					Method      string
+					TraceID     string `json:"traceId"`
+					InstanceID  string `json:"instanceId"`
+					Diagnostics struct {
+						TraceID    string `json:"traceId"`
+						SpanID     string `json:"spanId"`
+						InstanceID string `json:"instanceId"`
+					} `json:"_diagnostics"`
+					Options struct {
+						TraceID    string `json:"desketTraceId"`
+						InstanceID string `json:"desketInstanceId"`
+					}
+				}
+				_ = json.Unmarshal(params, &request)
+				if request.TraceID == "" {
+					request.TraceID = request.Diagnostics.TraceID
+					if request.TraceID == "" {
+						request.TraceID = request.Options.TraceID
+					}
+				}
+				if request.InstanceID == "" {
+					request.InstanceID = request.Diagnostics.InstanceID
+					if request.InstanceID == "" {
+						request.InstanceID = request.Options.InstanceID
+					}
+				}
+				if request.Diagnostics.TraceID != request.TraceID {
+					request.Diagnostics.SpanID = ""
+				}
+				diagnostic.Event("host.request.failed", "rpc", "error", "failed", "error", map[string]any{"method": method, "stage": request.Method, "windowId": request.ID}, map[string]string{"traceId": request.TraceID, "spanId": request.Diagnostics.SpanID, "instanceId": request.InstanceID}, err)
+			}
+			return result, err
+		}, func(stage string) {
+			diagnostic.Event("host.worker.panicked", "host", "fatal", "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
 		})
 		if runErr != nil {
 			mygo.App.Quit()
 			return
 		}
+		diagnostic.Event("host.runtime.started", "host", "info", "succeeded", "system", nil, nil, nil)
 		mygo.App.OnWindowAllClosed(func() { notify("app.window-all-closed", nil) })
 		mygo.Screen.OnDisplaysChanged(func() { notify("display.update", screenSnapshot(true)) })
 		mygo.Power.OnSuspend(func() { notify("power.event", map[string]string{"event": "suspend"}) })
@@ -209,7 +311,7 @@ func run() error {
 		mygo.Power.OnLockScreen(func() { notify("power.event", map[string]string{"event": "lock-screen"}) })
 		mygo.Power.OnUnlockScreen(func() { notify("power.event", map[string]string{"event": "unlock-screen"}) })
 		initial := screenSnapshot(true)
-		go func() {
+		observedGo(diagnostic, "runtime-lifecycle", func() {
 			select {
 			case <-client.Done():
 				if *verifyStartup {
@@ -217,14 +319,16 @@ func run() error {
 					mygo.App.Quit()
 					return
 				}
-			case err := <-startRuntime(client, initial):
+			case err := <-startRuntime(client, initial, diagnostic):
 				if err != nil {
+					diagnostic.Event("host.runtime.start-failed", "host", "error", "failed", "error", nil, nil, err)
 					fmt.Fprintln(os.Stderr, "Desket runtime startup:", err)
 					_ = client.Close()
 					finished <- err
 					mygo.App.Quit()
 					return
 				}
+				diagnostic.Event("host.runtime.initialized", "host", "info", "succeeded", "system", nil, nil, nil)
 				if *verifyStartup {
 					err := verifyManagementPage(host, &managementWindow, startedAt)
 					if err != nil {
@@ -235,13 +339,18 @@ func run() error {
 					}
 					notify("app.shutdown", nil)
 				} else {
-					go sendSystemState(client, host.PetPointerState)
+					observedGo(diagnostic, "system-state", func() { sendSystemState(client, host.PetPointerState) })
 				}
 				<-client.Done()
 			}
+			if err := client.Err(); err != nil {
+				diagnostic.Event("host.runtime.exited", "host", "error", "failed", "system", nil, nil, err)
+			} else {
+				diagnostic.Event("host.runtime.exited", "host", "info", "stopped", "system", nil, nil, nil)
+			}
 			finished <- client.Err()
 			mygo.App.Quit()
-		}()
+		})
 	})
 
 	if err := mygo.App.Run(); err != nil {
@@ -316,14 +425,26 @@ func applicationRoot(override, executable string) (root string, packaged bool, e
 	return root, false, err
 }
 
-func startRuntime(client *sidecar.Client, initial any) <-chan error {
-	result := make(chan error, 1)
+func observedGo(logger *diagnostics.Logger, stage string, run func()) {
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				logger.Event("host.worker.panicked", "host", "fatal", "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
+				panic(recovered)
+			}
+		}()
+		run()
+	}()
+}
+
+func startRuntime(client *sidecar.Client, initial any, logger *diagnostics.Logger) <-chan error {
+	result := make(chan error, 1)
+	observedGo(logger, "runtime-start", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		_, err := client.Call(ctx, "app.start", initial)
 		result <- err
-	}()
+	})
 	return result
 }
 

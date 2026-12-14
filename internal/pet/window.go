@@ -17,61 +17,67 @@ import (
 
 // Options configures the initial native pet window. New must run on the UI thread.
 type Options struct {
-	Image         image.Image
-	Width, Height int
-	X, Y          int
-	Title         string
-	Hidden        bool
-	AlwaysOnTop   bool
-	Interaction   InteractionRules
-	Peers         func() []*Window
-	OnPointer     func(string, Pointer)
-	OnTouch       func(string, bool)
-	OnRightClick  func()
-	OnRendered    func(string)
-	OnHit         func(Hit)
-	OnAnchors     func(Anchors)
-	OnScroll      func(int, mygo.Rectangle)
+	Image             image.Image
+	Width, Height     int
+	X, Y              int
+	Title             string
+	Hidden            bool
+	AlwaysOnTop       bool
+	Interaction       InteractionRules
+	Peers             func() []*Window
+	OnPointer         func(string, Pointer)
+	OnTouch           func(string, bool)
+	OnRightClick      func()
+	OnRendered        func(string)
+	OnRenderError     func(error, int)
+	OnRenderRecovered func(int)
+	OnRenderPanic     func()
+	OnHit             func(Hit)
+	OnAnchors         func(Anchors)
+	OnScroll          func(int, mygo.Rectangle)
 }
 
 type Window struct {
-	native         *mygo.Window
-	bitmap         *ui.Bitmap
-	bitmapImage    image.Image
-	image          image.Image
-	fade           *spriteFade
-	renderer       frameRenderer
-	pendingFrames  chan Frame
-	closed         chan struct{}
-	lastImage      image.Image
-	lastImageFrame Frame
-	mirror, hidden bool
-	cover          bool
-	width, height  int
-	input          InputPolicy
-	interaction    InteractionRules
-	peers          func() []*Window
-	onPointer      func(string, Pointer)
-	onTouch        func(string, bool)
-	gesture        *dragGesture
-	clickTimer     *time.Timer
-	clickPart      string
-	onRightClick   func()
-	onRendered     func(string)
-	rendered       bool
-	lastHideToken  string
-	onHit          func(Hit)
-	onAnchors      func(Anchors)
-	onScroll       func(int, mygo.Rectangle)
-	lastHit        Hit
-	lastAnchors    Anchors
-	lastRegion     []mygo.Rectangle
-	frame          Frame
-	edgeMotion     SpriteMotion
-	localPeek      *edgePeek
-	peekTimer      *time.Timer
-	resize         *wheelResize
-	lastWheel      time.Time
+	native            *mygo.Window
+	bitmap            *ui.Bitmap
+	bitmapImage       image.Image
+	image             image.Image
+	fade              *spriteFade
+	renderer          frameRenderer
+	pendingFrames     chan Frame
+	closed            chan struct{}
+	lastImage         image.Image
+	lastImageFrame    Frame
+	mirror, hidden    bool
+	cover             bool
+	width, height     int
+	input             InputPolicy
+	interaction       InteractionRules
+	peers             func() []*Window
+	onPointer         func(string, Pointer)
+	onTouch           func(string, bool)
+	gesture           *dragGesture
+	clickTimer        *time.Timer
+	clickPart         string
+	onRightClick      func()
+	onRendered        func(string)
+	onRenderError     func(error, int)
+	onRenderRecovered func(int)
+	onRenderPanic     func()
+	rendered          bool
+	lastHideToken     string
+	onHit             func(Hit)
+	onAnchors         func(Anchors)
+	onScroll          func(int, mygo.Rectangle)
+	lastHit           Hit
+	lastAnchors       Anchors
+	lastRegion        []mygo.Rectangle
+	frame             Frame
+	edgeMotion        SpriteMotion
+	localPeek         *edgePeek
+	peekTimer         *time.Timer
+	resize            *wheelResize
+	lastWheel         time.Time
 }
 
 type spriteFade struct {
@@ -104,7 +110,7 @@ func New(opts Options) (*Window, error) {
 	p := &Window{
 		image: opts.Image, width: opts.Width, height: opts.Height,
 		interaction: opts.Interaction, peers: opts.Peers, onPointer: opts.OnPointer, onTouch: opts.OnTouch,
-		onRightClick: opts.OnRightClick, onRendered: opts.OnRendered, onHit: opts.OnHit, onAnchors: opts.OnAnchors, onScroll: opts.OnScroll,
+		onRightClick: opts.OnRightClick, onRendered: opts.OnRendered, onRenderError: opts.OnRenderError, onRenderRecovered: opts.OnRenderRecovered, onRenderPanic: opts.OnRenderPanic, onHit: opts.OnHit, onAnchors: opts.OnAnchors, onScroll: opts.OnScroll,
 		pendingFrames: make(chan Frame, 1), closed: make(chan struct{}),
 	}
 	if opts.Image != nil {
@@ -178,11 +184,33 @@ func (p *Window) PreloadImages(paths []string) error {
 }
 
 func (p *Window) renderFrames() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if p.onRenderPanic != nil {
+				p.onRenderPanic()
+			}
+			panic(recovered)
+		}
+	}()
+	var previousError string
+	var lastReport time.Time
+	var repeated int
 	for {
 		select {
 		case frame := <-p.pendingFrames:
 			if err := p.renderFrame(frame); err != nil {
-				fmt.Fprintf(os.Stderr, "Desket native frame: %v\n", err)
+				repeated++
+				if p.onRenderError == nil {
+					fmt.Fprintf(os.Stderr, "Desket native frame: %v\n", err)
+				} else if err.Error() != previousError || time.Since(lastReport) >= 10*time.Second {
+					p.onRenderError(err, repeated)
+					previousError, lastReport, repeated = err.Error(), time.Now(), 0
+				}
+			} else if previousError != "" {
+				if p.onRenderRecovered != nil {
+					p.onRenderRecovered(repeated)
+				}
+				previousError, repeated = "", 0
 			}
 		case <-p.closed:
 			return
@@ -223,7 +251,7 @@ func (p *Window) renderFrame(frame Frame) error {
 		}
 		p.refreshInputRegion()
 		p.native.Invalidate()
-		if !p.rendered && !frame.Hidden && (frame.Sprite != "" || len(frame.Layers) > 0) {
+		if !p.rendered && !frame.Hidden && len(frame.Layers) > 0 {
 			p.rendered = true
 			if p.onRendered != nil {
 				p.onRendered("")

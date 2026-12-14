@@ -31,12 +31,11 @@ function extensionManifest(root){
   if(!m.entrypoints||Object.keys(m.entrypoints).some(k=>!['appearance','appearanceRules'].includes(k))||!m.entrypoints.appearance||!m.entrypoints.appearanceRules)throw Error('扩展素材包需要 appearance 和 appearanceRules 入口。');
   for(const file of Object.values(m.entrypoints)){Packs.relativeFile(file);if(!file.endsWith('.json')||!Packs.contained(fs.realpathSync(root),fs.realpathSync(path.join(root,file))))throw Error('扩展素材入口无效。');}
   const appearance=JSON.parse(fs.readFileSync(path.join(root,m.entrypoints.appearance),'utf8'));require('./anchors.js').validateExtension(appearance);
-  if(Object.hasOwn(appearance.composition||{},'authoredActions')&&!require('./authored-action-metadata.cjs').validate(appearance.composition.authoredActions,appearance))throw Error('Invalid authored extension action metadata');
   return m;
 }
 function compose(base,extensions){
   if(!extensions.length)return base;
-  const appearance=structuredClone(base.read('appearance')),rules=structuredClone(base.read('appearanceRules')),mounts=new Map(),extensionActions=[];
+  const appearance=structuredClone(base.read('appearance')),rules=structuredClone(base.read('appearanceRules')),mounts=new Map();
   // Preserve the behavior of unmapped legacy outfits even when a later authored
   // extension introduces per-outfit tables, including through composed wrappers.
   const faceFallback=base.extensionFaceFallback||Object.fromEntries(Object.entries(appearance.composition.poses).map(([pose,info])=>[pose,{eyes:info.runtimeEyesByOutfit?(info.runtimeEyes?.neutral?{neutral:info.runtimeEyes.neutral}:{}):{...(info.runtimeEyes||{})},mouths:info.runtimeMouthsByOutfit?{neutral:info.runtimeMouths?.neutral||[]}:structuredClone(info.runtimeMouths||{})}]));
@@ -51,21 +50,13 @@ function compose(base,extensions){
       Packs.relativeFile(asset.file);const full=fs.realpathSync(path.join(root,asset.file));if(!Packs.contained(root,full))throw Error('扩展图层越界。');
       appearance.composition.assets[mapping.get(id)]={...asset,file:prefix+asset.file};
     }
-    let metadata=null;if(Object.hasOwn(patch.composition||{},'authoredActions')){
-      metadata=patch.composition.authoredActions;if(!require('./authored-action-metadata.cjs').validate(metadata,patch))throw Error('Invalid authored extension action metadata');
-      for(const s of metadata.states)extensionActions.push({pose:s.pose,outfit:s.outfit,expression:s.expression,action:s.action||'idle',fps:s.fps,loop:s.loop,files:s.frames.map(id=>prefix+added[id].file)});
-    }
     for(const [pose,info]of Object.entries(patch.composition?.poses||{})){
       if(!appearance.composition.poses[pose])throw Error('扩展素材使用了角色不支持的姿态：'+pose);
       const targetInfo=appearance.composition.poses[pose],fallback=faceFallback[pose];
-      if(metadata){
-        for(const [key,kind]of [['runtimeEyesByOutfit','eyes'],['runtimeMouthsByOutfit','mouths']])if(!targetInfo[key])targetInfo[key]=Object.fromEntries(Object.keys(targetInfo.bodies||{}).map(outfit=>[outfit,structuredClone(fallback[kind])]));
-      }
       for(const slot of ['bodies','headwear','waist'])for(const [id,value]of Object.entries(info[slot]||{})){
         const target=appearance.composition.poses[pose][slot]||={};if(Object.hasOwn(target,id))throw Error('扩展素材不能覆盖现有绑定：'+pose+':'+slot+':'+id);target[id]=rewrite(value);
-        if(slot==='bodies')for(const [key,kind]of [['runtimeEyesByOutfit','eyes'],['runtimeMouthsByOutfit','mouths']])if(targetInfo[key])Object.defineProperty(targetInfo[key],id,{value:metadata?{}:structuredClone(fallback[kind]),enumerable:true,writable:true,configurable:true});
+        if(slot==='bodies')for(const [key,kind]of [['runtimeEyesByOutfit','eyes'],['runtimeMouthsByOutfit','mouths']])if(targetInfo[key])Object.defineProperty(targetInfo[key],id,{value:structuredClone(fallback[kind]),enumerable:true,writable:true,configurable:true});
       }
-      if(metadata)for(const state of metadata.states)if(state.pose===pose&&state.expression!=='neutral'&&(state.action||'idle')==='idle')targetInfo.runtimeEyesByOutfit[state.outfit][require('./expression.js').profiles[state.expression].eyes]=mapping.get(state.frames[0]);
     }
     for(const key of ['outfitNames','headNames','waistNames'])for(const [id,label]of Object.entries(r[key]||{})){
       if(Object.hasOwn(rules[key],id)||typeof label!=='string'||!label)throw Error('扩展素材选项重复或无效：'+id);rules[key][id]=label;
@@ -80,7 +71,7 @@ function compose(base,extensions){
     return base.file(relative);
   };
   combined.extensions=extensions.map(e=>({packageId:e.manifest.packageId,name:e.manifest.name,packageVersion:e.manifest.packageVersion}));combined.extensionFaceFallback=faceFallback;combined.validate({validateTheme:false});
-  combined.authoredActions=()=>{const rows=base.authoredActions();for(const row of extensionActions)for(const file of row.files)combined.file(file);return [...rows,...extensionActions];};return combined;
+  return combined;
 }
 class CharacterLibrary{
   constructor(userData,{builtinRoot=path.join(__dirname,'../../assets')}={}){

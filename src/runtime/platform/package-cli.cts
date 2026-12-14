@@ -14,6 +14,8 @@ const commands = {
   'init-collection': '--directory=DIR --id=ID --name=NAME --members=ID,ID [--publisher-id=ID]',
   unpack: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON]',
   check: '--project=FILE',
+  'check-appearance': '--directory=DIR',
+  'sample-appearance': '--directory=DIR [--pose=ID] [--outfit=ID] [--preset=ID] [--time=MS] [--action=ID]',
   plan: '--project=FILE',
   pack: '--project=FILE --output=FILE.petpkg [--key=PRIVATE_FILE --key-id=ID]',
   verify: '--archive=FILE [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
@@ -137,6 +139,20 @@ async function run(args: string[]) {
   if (!command || command === 'help' || command === '--help') return { usage: 'desket-runtime package <command> [--option=value]', commands };
   const options = parseOptions(command, rest);
   if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
+  if (command === 'check-appearance' || command === 'sample-appearance') {
+    const { manifest, model } = require('../character-appearance.cjs').readAppearanceSource(options.directory);
+    if (command === 'check-appearance') return { characterId: manifest.characterId, formatVersion: manifest.formatVersion,
+      poses: Object.keys(model.poses), outfits: Object.keys(model.outfits), clips: Object.keys(model.clips ?? {}) };
+    const time = options.time ?? '0';
+    const elapsed = Number(time);
+    Contract.need(/^\d+$/.test(time) && Number.isSafeInteger(elapsed), 'pkg-cli-arguments', { option: 'time' });
+    for (const [key, map] of [['pose', model.poses], ['outfit', model.outfits], ['preset', model.presets], ['action', model.clips]] as const) {
+      if (options[key]) Contract.need(map && Object.hasOwn(map, options[key]), 'pkg-cli-arguments', { option: key });
+    }
+    const { resolveAppearance, evaluateFrame } = require('../appearance-frame.cjs');
+    const selected = resolveAppearance(model, { pose: options.pose, outfit: options.outfit, preset: options.preset });
+    return evaluateFrame(selected, { elapsed, action: options.action ? { clip: options.action, elapsed } : undefined });
+  }
   if (command === 'check' || command === 'plan') return check(Project.project(options.project));
   if (command === 'pack') {
     const project = Project.project(options.project);

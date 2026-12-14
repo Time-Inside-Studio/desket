@@ -3,6 +3,7 @@ import { NativeSelect } from '../../shared/ui/native-select';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
+import { withIncident } from './api';
 import {
   packageTypes,
   packageStates,
@@ -62,7 +63,8 @@ const states = defaults(packageStates, packageUIResources['zh-CN']);
 const reasons = defaults(errorSelectors, packageErrorsResources['zh-CN']);
 export async function call(command: string, input: any = {}) {
   const r = await window.platform.packages(command, input);
-  if (r?.error) throw Error(r.code ? translateKnown(i18n.t, errorSelectors, r.code, r.error) : r.error);
+  if (r?.error)
+    throw Error(withIncident(r.code ? translateKnown(i18n.t, errorSelectors, r.code, r.error) : r.error, r.incidentId));
   return r;
 }
 const diagnosticCommands = defaults(packageCommands, packageDiagnosticsResources['zh-CN']);
@@ -610,11 +612,13 @@ export default function Packages({
   recordView,
   onRecordViewChange,
   characterName,
+  openAllDiagnostics,
 }: {
   notify: (text: string, error?: boolean) => void;
   recordView: RecordView;
   onRecordViewChange: (view: RecordView) => void;
   characterName: (manifest: any) => string;
+  openAllDiagnostics?: () => void;
 }) {
   const { t, i18n: locale } = useTranslation();
   const editor = editorText[locale.resolvedLanguage] ?? editorText['zh-CN'];
@@ -1320,6 +1324,21 @@ export default function Packages({
             <p className="text-sm leading-[1.75] text-muted-foreground">{t(($) => $['package-diagnostics-empty'])}</p>
           )}
           <DialogFooter>
+            {openAllDiagnostics && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDiagnostics(null);
+                  openAllDiagnostics();
+                }}
+              >
+                {locale.language.startsWith('zh')
+                  ? /^zh-(HK|TW)/i.test(locale.language)
+                    ? '查看所有日誌'
+                    : '查看全部日志'
+                  : 'View all logs'}
+              </Button>
+            )}
             <Button variant="outline" onClick={openDiagnostics}>
               {t(($) => $['package-diagnostics-refresh'])}
             </Button>
@@ -1585,17 +1604,14 @@ export default function Packages({
           <DialogHeader>
             <DialogTitle>
               {t(($) => $['package-security-remove-title'], {
-                action:
-                  t(($) => $['package-ui-uninstall']),
+                action: t(($) => $['package-ui-uninstall']),
                 name:
                   confirm?.manifest.packageType === 'character'
                     ? characterName(confirm.manifest)
                     : confirm?.manifest.name,
               })}
             </DialogTitle>
-            <DialogDescription>
-              {t(($) => $['package-security-remove-package'])}
-            </DialogDescription>
+            <DialogDescription>{t(($) => $['package-security-remove-package'])}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>

@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"desket-go/internal/diagnostics"
 	"desket-go/internal/pet"
 	"github.com/egoist/mygo"
 )
@@ -195,32 +196,34 @@ func (h *Host) ShortcutCommand(method, accelerator string) error {
 }
 
 type options struct {
-	Title           string               `json:"title"`
-	Width           int                  `json:"width"`
-	Height          int                  `json:"height"`
-	X               int                  `json:"x"`
-	Y               int                  `json:"y"`
-	MinWidth        int                  `json:"minWidth"`
-	MinHeight       int                  `json:"minHeight"`
-	MaxWidth        int                  `json:"maxWidth"`
-	MaxHeight       int                  `json:"maxHeight"`
-	Show            *bool                `json:"show"`
-	Frame           *bool                `json:"frame"`
-	Resizable       *bool                `json:"resizable"`
-	HasShadow       *bool                `json:"hasShadow"`
-	Transparent     bool                 `json:"transparent"`
-	AlwaysOnTop     bool                 `json:"alwaysOnTop"`
-	SkipTaskbar     bool                 `json:"skipTaskbar"`
-	BackgroundColor string               `json:"backgroundColor"`
-	AutoHideMenuBar bool                 `json:"autoHideMenuBar"`
-	UseContentSize  bool                 `json:"useContentSize"`
-	TitleBarStyle   string               `json:"titleBarStyle"`
-	TitleBarOverlay struct{ Height int } `json:"titleBarOverlay"`
-	NativePack      string               `json:"desketNativePack"`
-	NativeToolbar   bool                 `json:"desketNativeToolbar"`
-	ToolbarArtwork  toolbarArtwork       `json:"desketToolbarArtwork"`
-	Interaction     pet.InteractionRules `json:"desketInteractionRules"`
-	WebPreferences  struct {
+	Title            string               `json:"title"`
+	Width            int                  `json:"width"`
+	Height           int                  `json:"height"`
+	X                int                  `json:"x"`
+	Y                int                  `json:"y"`
+	MinWidth         int                  `json:"minWidth"`
+	MinHeight        int                  `json:"minHeight"`
+	MaxWidth         int                  `json:"maxWidth"`
+	MaxHeight        int                  `json:"maxHeight"`
+	Show             *bool                `json:"show"`
+	Frame            *bool                `json:"frame"`
+	Resizable        *bool                `json:"resizable"`
+	HasShadow        *bool                `json:"hasShadow"`
+	Transparent      bool                 `json:"transparent"`
+	AlwaysOnTop      bool                 `json:"alwaysOnTop"`
+	SkipTaskbar      bool                 `json:"skipTaskbar"`
+	BackgroundColor  string               `json:"backgroundColor"`
+	AutoHideMenuBar  bool                 `json:"autoHideMenuBar"`
+	UseContentSize   bool                 `json:"useContentSize"`
+	TitleBarStyle    string               `json:"titleBarStyle"`
+	TitleBarOverlay  struct{ Height int } `json:"titleBarOverlay"`
+	NativePack       string               `json:"desketNativePack"`
+	NativeTraceID    string               `json:"desketTraceId"`
+	NativeInstanceID string               `json:"desketInstanceId"`
+	NativeToolbar    bool                 `json:"desketNativeToolbar"`
+	ToolbarArtwork   toolbarArtwork       `json:"desketToolbarArtwork"`
+	Interaction      pet.InteractionRules `json:"desketInteractionRules"`
+	WebPreferences   struct {
 		Preload             string   `json:"preload"`
 		AdditionalArguments []string `json:"additionalArguments"`
 		Partition           string   `json:"partition"`
@@ -254,6 +257,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		h.toolbars[id] = toolbar
 		h.mu.Unlock()
 	} else if o.NativePack != "" {
+		var firstFrame atomic.Bool
 		p, err := pet.New(pet.Options{
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, AlwaysOnTop: o.AlwaysOnTop,
@@ -291,8 +295,47 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 				h.notify("pet.resize", map[string]any{"id": id, "height": height, "bounds": bounds})
 			},
 			OnRendered: func(token string) {
+				if token == "" {
+					firstFrame.Store(true)
+				}
 				payload, _ := json.Marshal(map[string]string{"edgeEmerge": token})
 				go h.invoke(id, "send", "pet:rendered", []json.RawMessage{payload})
+			},
+			OnRenderError: func(err error, count int) {
+				code := diagnostics.ErrorCode(err)
+				reason := "native-render"
+				var pathError *os.PathError
+				traceID := ""
+				if !firstFrame.Load() {
+					traceID = o.NativeTraceID
+				}
+				payload := map[string]any{"id": id, "traceId": traceID, "instanceId": o.NativeInstanceID, "systemCode": code, "count": count}
+				if errors.As(err, &pathError) {
+					if code == "exception" {
+						reason = "image-decode"
+					} else {
+						reason = "image-load"
+					}
+					if relative, relErr := filepath.Rel(o.NativePack, pathError.Path); relErr == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative) {
+						payload["resource"] = "payload/" + filepath.ToSlash(relative)
+					}
+				}
+				payload["reason"] = reason
+				h.notify("pet.render-error", payload)
+			},
+			OnRenderRecovered: func(count int) {
+				traceID := ""
+				if !firstFrame.Load() {
+					traceID = o.NativeTraceID
+				}
+				h.notify("pet.render-recovered", map[string]any{"id": id, "traceId": traceID, "instanceId": o.NativeInstanceID, "count": count})
+			},
+			OnRenderPanic: func() {
+				traceID := ""
+				if !firstFrame.Load() {
+					traceID = o.NativeTraceID
+				}
+				h.notify("pet.render-panic", map[string]any{"id": id, "traceId": traceID, "instanceId": o.NativeInstanceID, "reason": "native-render"})
 			},
 		})
 		if err != nil {

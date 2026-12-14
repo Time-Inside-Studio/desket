@@ -1,5 +1,37 @@
 // One service per enabled plugin; one explicit context per borrowed character.
 // Importing this file does not initialize a character or resolve an active pack.
+function packagePresets(pack, appearance, composition) {
+  const presets = require('../resource-presets-factory.cjs').createPresets(pack);
+  const { assets, poses } = appearance.composition;
+  const { validate } = require('../workshop-model.js');
+  const restrictedBodies = new Set(Object.values(poses).flatMap((pose: any) =>
+    Object.entries(pose.bodies).filter(([outfit]) => composition.restricted({ outfit }))
+      .flatMap(([, body]: [string, any]) => [body.default, body.shoes].filter(Boolean)),
+  ));
+  const entries = {};
+  for (const [id, recipe] of Object.entries(presets.entries)) {
+    const [pose, outfit] = id.split(':');
+    const layout = poses[pose];
+    if (!Object.hasOwn(composition.outfitNames, outfit) || !Object.hasOwn(composition.poseNames, pose) ||
+      !layout?.bodies[outfit]) continue;
+    try {
+      const project = validate(recipe, asset => Object.hasOwn(assets, asset));
+      if (project.states.length !== 1 || project.width !== layout.width || project.height !== layout.height) continue;
+      const { layers } = project.states[0];
+      const slots = layers.filter(layer => layer.slot).map(layer => layer.slot);
+      if (new Set(slots).size !== slots.length || layout.back && slots.some(slot => ['eyes', 'mouth', 'blush'].includes(slot)) ||
+        layers.reduce((count, layer) => count + layer.frames.length, 0) > 64 || !layers.some(layer => layer.visible)) continue;
+      project.restricted ||= composition.restricted({ outfit }) || layers.some(layer => layer.frames.some(asset =>
+        restrictedBodies.has(asset) || assets[asset].restricted || presets.assetPrivacy[asset],
+      ));
+      entries[id] = project;
+    } catch {
+      // A broken recipe leaves the normal package layers available.
+    }
+  }
+  return { ...presets, entries };
+}
+
 function createPresentationRuntime(){
   const contexts=new Set();let closed=false;
   function create({pack}){
@@ -20,7 +52,7 @@ function createPresentationRuntime(){
       function createComposition(){assertOpen();return own(require('../composition.js').createComposition({expression,rules}));}
       const composition=createComposition();
       const substates=require('../substate-catalog-factory.cjs').createSubstateCatalog({pack,composition});
-      const presets=require('../resource-presets-factory.cjs').createPresets(pack);
+      const presets=packagePresets(pack,appearance,composition);
       effects=new expression.Effects();
       function attach(state){
         assertOpen();if(attached){if(attached.state!==state)throw Error('角色表现已绑定其他状态');return attached.services;}

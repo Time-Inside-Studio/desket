@@ -10,6 +10,7 @@ declare global {
       archive(name: string, input?: unknown): Promise<any>;
       graph(name: string, input?: unknown): Promise<any>;
       chat(name: string, input?: unknown): Promise<any>;
+      diagnostics(name: string, input?: unknown): Promise<any>;
       devMemory?(detail?: boolean): Promise<import('../renderer/main/platform/dev-memory-types').MemorySnapshot>;
       setAppearance(appearance: 'light' | 'dark'): Promise<void>;
       droppedPath(file: File): string;

@@ -1,15 +1,16 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* oxlint-disable typescript/no-this-alias */
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),os=require('node:os');
 const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService}={}){
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage}={}){
   const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
+  const ipcMain=Object.assign(new EventEmitter(),{handle:(name,handler)=>handlers.set(name,handler),removeHandler:name=>handlers.delete(name)});
   const exited=new Promise(resolve=>{finish=resolve;});
   const app=new EventEmitter();
   Object.assign(app,{isPackaged,requestSingleInstanceLock:()=>true,disableHardwareAcceleration(){},whenReady:()=>Promise.resolve(),exit:finish,quit(){},getVersion:()=> 'test',getFileIcon:async()=>({})});
@@ -32,7 +33,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
     showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
   const mockRequire=id=>{
-    if(id==='desket-host')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};}}};
+    if(id==='desket-host')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
@@ -44,9 +45,9 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   mockRequire.cache={};
   const argv=smoke?['--platform-startup-probe']:[];
   if(frontendDev)argv.push('--frontend-dev');
-  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,Buffer};
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,clearTimeout,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs};
@@ -55,6 +56,41 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('diagnostic queries require the management window and return the selected incident trace',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-diagnostic-shell-'));
+  const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs'),diagnostics=createSystemLogger({root});
+  const failure=await diagnostics.operation('package','preview',async()=>({error:'private content'}));
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService,diagnostics});
+  t.after(async()=>{app.emit('will-quit');await diagnostics.close();fs.rmSync(root,{recursive:true,force:true});});
+  const invoke=handlers.get('platform:diagnostics'),main=windows[0];
+  assert.ok((await invoke({sender:{}},'query',{})).error);
+  const result=await invoke({sender:main.webContents,senderFrame:main.webContents.mainFrame},'incident',{incidentId:failure.incidentId});
+  assert.equal(result.incident.incidentId,failure.incidentId);assert.ok(result.events.some(row=>row.code==='operation.started'));
+  assert.equal(JSON.stringify(result).includes('private content'),false);
+});
+test('diagnostic export uses the exact preview even when new events arrive before saving',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-diagnostic-preview-')),file=path.join(root,'report.zip');
+  const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs'),diagnostics=createSystemLogger({root});
+  const failure=await diagnostics.operation('package','preview',async()=>({error:'private content'}));
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService,diagnostics,savePath:file,previewLanguage:{get:()=> 'en'}});
+  t.after(async()=>{app.emit('will-quit');await diagnostics.close();fs.rmSync(root,{recursive:true,force:true});});
+  const invoke=handlers.get('platform:diagnostics'),main=windows[0],event={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  const preview=await invoke(event,'export-preview',{incidentId:failure.incidentId});assert.ok(preview.token);
+  preview.events[0].details.password='private-injected';
+  await diagnostics.event('task.after-preview',{module:'task'}).persisted;
+  assert.equal((await invoke(event,'export',{token:preview.token})).ok,true);
+  const yauzl=require('yauzl');
+  const content=await new Promise((resolve,reject)=>yauzl.open(file,{lazyEntries:true},(error,zip)=>{
+    if(error)return reject(error);let result='';zip.on('error',reject);zip.on('close',()=>resolve(result));zip.on('entry',entry=>{
+      if(entry.fileName!=='events.jsonl'){zip.readEntry();return;}
+      zip.openReadStream(entry,(streamError,stream)=>{if(streamError)return reject(streamError);const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('error',reject);stream.on('end',()=>{result=Buffer.concat(chunks).toString('utf8');zip.readEntry();});});
+    });zip.readEntry();
+  }));
+  assert.equal(content.includes('task.after-preview'),false);assert.equal(content.includes('private-injected'),false);
+  assert.equal((await invoke(event,'export',{token:preview.token})).error!==undefined,true);
+});
 test('the character editor reuses its window, isolates commands and allows cancellation on quit',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
   const {app,windows,handlers,shell,dialogs}=await runShell({smoke:false,packageService});

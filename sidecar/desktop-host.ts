@@ -159,6 +159,8 @@ export function createDesktopHost(host: Host, config: Config) {
     id: number; webContents: WebContents; bounds: any; title: string; visible: boolean; alwaysOnTop: boolean; destroyed = false; minimized = false;
     boundsSeq = 0;
     private readonly useContentSize: boolean;
+    private readonly diagnosticTraceId?: string;
+    private readonly diagnosticInstanceId?: string;
     nativeFrames?: {
       update(channel: string, value: unknown, send: (frame: unknown) => void): void;
       pointer(phase: string, point: unknown): Promise<void>;
@@ -170,6 +172,8 @@ export function createDesktopHost(host: Host, config: Config) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
       this.alwaysOnTop = options.alwaysOnTop === true;
       this.useContentSize = options.useContentSize === true;
+      this.diagnosticTraceId = options.desketTraceId;
+      this.diagnosticInstanceId = options.desketInstanceId;
       const { desketNativeFrames, ...windowOptions } = options;
       this.nativeFrames = desketNativeFrames;
       this.nativeToolbar = options.desketNativeToolbar === true;
@@ -188,7 +192,7 @@ export function createDesktopHost(host: Host, config: Config) {
       try {
         if (this.nativeToolbarCreation) await this.nativeToolbarCreation;
         if (this.destroyed) return;
-        await host.call('window.command', { id: this.id, method: 'ready-native', args: [] });
+        await host.call('window.command', { id: this.id, method: 'ready-native', args: [], traceId: this.diagnosticTraceId, instanceId: this.diagnosticInstanceId });
       } finally {
         this.webContents.loading = false;
       }

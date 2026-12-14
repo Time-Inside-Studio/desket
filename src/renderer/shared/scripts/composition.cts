@@ -191,7 +191,7 @@
       return asset?[{...layer,frames:[asset]}]:[];
     });
   }
-  function assetFile(manifest,id){const asset=manifest.composition.assets[id];if(asset)return asset.file;if(/^user-[a-f0-9]{32}$/.test(id))return 'desket-asset://workshop/'+id+'.png';throw new Error('素材索引不存在：'+id);}
+  function assetFile(manifest,id){const asset=manifest.composition.assets[id];if(asset)return asset.file;throw new Error('素材索引不存在：'+id);}
   class ImageStore{
     constructor(load,limit=64){this.load=load;this.limit=limit;this.cache=new Map();}
     get(file){

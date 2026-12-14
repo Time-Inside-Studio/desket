@@ -33,7 +33,7 @@ async function verify(file, options = {}) {
     C.need(stat.size > 0 && stat.size <= 2 * 1024 ** 3, 'pkg-archive-size'); zip = await open(fd);
     C.need(zip.entryCount <= C.LIMITS.files * 9 + 4, 'pkg-archive-count');
     const seen = new Set(), raw = {}, entries = []; let declaredBytes = 0;
-    await walk(zip, async entry => {
+    await walk(zip, async entry => { try {
       P.cancelled(options.signal); const name = entry.fileName, dir = name.endsWith('/'), lower = name.toLowerCase();
       C.relative(name, {payload: !META.has(name), directory: dir});
       C.need(!seen.has(lower), 'pkg-duplicate'); seen.add(lower);
@@ -49,22 +49,22 @@ async function verify(file, options = {}) {
         entries.push({name, dir, bytes: entry.uncompressedSize}); declaredBytes += entry.uncompressedSize;
         C.need(declaredBytes <= 4 * 1024 ** 3, 'pkg-payload-size');
       }
-    });
+    } catch(error) { options.onDiagnostic?.({stage:'archive-index',resource:entry.fileName},error); throw error; } });
     C.need(raw['manifest.json'] && raw['files.json'], 'pkg-metadata-missing'); const result = decode(raw, options);
     const limit = C.LIMITS[result.manifest.packageType];
     C.need(stat.size <= limit.archive && result.bytes === declaredBytes && entries.filter(e => !e.dir).length === result.index.length, 'pkg-payload-size');
     const indexed = new Map(result.index.map(row => [row.path, row])), directories = new Set();
     for (const row of result.index) { const parts = row.path.split('/'); while (parts.length > 1) { parts.pop(); directories.add(parts.join('/') + '/'); } }
-    for (const e of entries) C.need(e.dir ? directories.has(e.name) : indexed.has(e.name) && indexed.get(e.name).bytes === e.bytes, 'pkg-archive-extra');
+    for (const e of entries) try { C.need(e.dir ? directories.has(e.name) : indexed.has(e.name) && indexed.get(e.name).bytes === e.bytes, 'pkg-archive-extra'); } catch(error) { options.onDiagnostic?.({stage:'archive-index',resource:e.name},error); throw error; }
     await options.validated?.(result); close(zip); zip = await open(fd); let actual = 0;
-    await walk(zip, async entry => {
+    await walk(zip, async entry => { try {
       P.cancelled(options.signal); if (META.has(entry.fileName) || entry.fileName.endsWith('/')) return;
       const row = indexed.get(entry.fileName); C.need(row, 'pkg-archive-extra');
       const input = await stream(zip, entry), h = crypto.createHash('sha256'); let n = 0;
       async function* chunks() { for await (const b of input) { P.cancelled(options.signal); n += b.length; actual += b.length; C.need(n <= row.bytes && actual <= result.bytes, 'pkg-payload-size'); h.update(b); yield b; } }
       try { if (options.onFile) await options.onFile(row, chunks()); else for await (const part of chunks()) void part; } finally { input.destroy(); }
       C.need(n === row.bytes && h.digest('hex') === row.sha256, 'pkg-payload-hash');
-    });
+    } catch(error) { options.onDiagnostic?.({stage:'payload-verify',resource:entry.fileName},error); throw error; } });
     const archiveDigest = crypto.createHash('sha256'); for await (const part of F.readChunks(fd)) archiveDigest.update(part);
     C.need(actual === result.bytes && F.identity(stat) === F.identity(P.fs.fstatSync(fd)) && F.identity(stat) === F.identity(P.fs.lstatSync(file)), 'pkg-source-changed');
     return {...result, raw, archiveBytes:stat.size,archiveHash: archiveDigest.digest('hex')};

@@ -15,7 +15,7 @@ function expressionMenu(settings,pose,apply,labels,text=defaultText){
     {label:text(($) => $['native-show-blush-custom-expression']),enabled:!info.back,type:'checkbox',checked:settings.expression==='custom'&&settings.expressionBlush===true,click:()=>choose({expression:'custom',expressionBlush:!settings.expressionBlush})}];
 }
 
-function clothingMenu(settings,edits,apply,openWorkshop,wake=()=>{},shownPose=settings.pose,localized={},text=defaultText,{validateChoices=true}={}){
+function clothingMenu(settings,edits,apply,wake=()=>{},shownPose=settings.pose,localized={},text=defaultText,{validateChoices=true}={}){
   const available=patch=>!validateChoices||!canExecute||canExecute({...settings,pose:shownPose},edits,patch);
   const display=(kind,id,fallback)=>Object.hasOwn(localized[kind]||{},id)?localized[kind][id]:fallback;
   const wearLabels={full:($)=>$['native-wear-normal'],shirtless:($)=>$['native-remove-top']};
@@ -47,7 +47,7 @@ function clothingMenu(settings,edits,apply,openWorkshop,wake=()=>{},shownPose=se
     label:display('headwear',headwear,rules?label:headwear==='towel'?'头巾（毛巾）':label),type:'radio',checked:selected.headwear===headwear,
     enabled:(headwear==='none'||!!info.headwear[headwear]&&(!rules?.headwearOutfits?.[headwear]||rules.headwearOutfits[headwear].includes(settings.outfit))&&(rules||headwear!=='helmet'||settings.outfit==='work'))&&available({headwear}),
     click:()=>apply({headwear})
-  }))},{label:text(($) => $['native-manage-outfit-states']),click:openWorkshop},{label:text(($) => $['native-wear-helmet-work-outfit']),type:'checkbox',checked:settings.helmet,enabled:settings.outfit==='work',click:()=>apply({helmet:!settings.helmet})});
+  }))},{label:text(($) => $['native-wear-helmet-work-outfit']),type:'checkbox',checked:settings.helmet,enabled:settings.outfit==='work',click:()=>apply({helmet:!settings.helmet})});
   return items;
 }
 

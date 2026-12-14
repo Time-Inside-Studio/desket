@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer } from 'desket-host';
 import { exposeLanguage } from './language-preload';
+import { observeRendererErrors } from './renderer-diagnostics';
 
 exposeLanguage();
+observeRendererErrors('diagnostics:renderer-error');
 let appearanceCache: unknown;
 let characterInfo: { characterId: string } | undefined;
 function hydrate(value: any) {
@@ -163,7 +165,6 @@ contextBridge.exposeInMainWorld('desket', {
     ipcRenderer.on('pet:presentation', fn);
     return () => ipcRenderer.removeListener('pet:presentation', fn);
   },
-  importPack: () => ipcRenderer.invoke('pack:import'),
   onUpdate: (callback) => {
     const fn = (_, data) => callback(hydrate(data));
     ipcRenderer.on('state:update', fn);

@@ -37,6 +37,18 @@ test('installed payload checks by path when a file and folder share a name prefi
  fs.writeFileSync(path.join(reopened.objectRoot(record.contentHash),'payload','portrait.png'),'other');
  await assert.rejects(reopened.verifyObject(record),{code:'pkg-object-changed',details:{check:'installed-payload'}});
 });
+test('package diagnostics identify the damaged installed resource within its operation trace',async t=>{
+ const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs');
+ const root=fixture(t),archive=await pack(root,{sharedPrefix:true}),diagnostics=createSystemLogger({root});
+ t.after(()=>diagnostics.close());
+ const registry=new PackageRegistry(root,{...options,diagnostics});
+ await diagnostics.operation('package','install',async()=>registry.install((await registry.preview([archive])).token));
+ const record=registry.state.records[0];fs.writeFileSync(path.join(registry.objectRoot(record.contentHash),'payload','portrait.png'),'other');
+ await assert.rejects(diagnostics.operation('package','verify',()=>registry.verifyObject(record)),{code:'pkg-object-changed'});
+ const result=await diagnostics.query({code:'package.resource.failed'}),failure=result.events[0];
+ assert.equal(failure.details.resource,'payload/portrait.png');assert.equal(failure.packageId,'test.role');assert.equal(failure.error.code,'pkg-object-changed');
+ const trace=await diagnostics.query({traceId:failure.traceId});assert.ok(trace.events.some(row=>row.code==='operation.finished'&&row.status==='failed'));
+});
 test('package import diagnostics track outcomes and copy only bounded structured records',async t=>{
  const root=fixture(t),archive=await pack(root,{sharedPrefix:true}),registry=new PackageRegistry(root,options);
  const {createPackageController}=require('../../dist/runtime/platform/package-controller.cjs');

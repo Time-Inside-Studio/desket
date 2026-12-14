@@ -6,7 +6,7 @@ const Product=require('./product.cjs');
 const {createMultiRoleController}=require('./platform/multi-role-controller.cjs');
 const UI=require('./platform/ui-contributions.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
-module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage}){
+module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics}){
   let window,controller,tray,exiting=false,startupStage='window',identified=null;
   let currentAppearance='light';
   const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};  let editorWindow, editorLoading;
@@ -55,14 +55,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const leaveGraph=()=>!window||window.isDestroyed()?true:window.webContents.executeJavaScript('window.RelationGraph?.leave() ?? true');
   if(!smoke&&!singleInstanceOwned&&!app.requestSingleInstanceLock()){app.quit();return {show};}
   if(smoke&&!app.isReady?.())app.disableHardwareAcceleration();
-  controller=createMultiRoleController({library:characterLibrary,launch,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged});
+  controller=createMultiRoleController({library:characterLibrary,launch,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
   const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;  const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');  if(devTools){    const sampleMemory=require('./platform/memory-diagnostics.cjs').createMemoryDiagnostics({app,BrowserWindow,runtimeServices,packageService,characterLibrary});    ipcMain.handle('platform:dev-memory',(event,detail)=>{      if(!trusted(event))throw Error('DevTools is available from the platform window.');      return sampleMemory(detail===true);    });    app.once('will-quit',()=>ipcMain.removeHandler('platform:dev-memory'));  }
   const Language=require('./platform/language.cjs');let languageStore;
   const language=()=>languageStore||=Language.createLanguageStore(settings.root);
   const currentLanguage=()=>previewLanguage?.get()||language().get();
   const native=key=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return Language.nativeText(locale,key);};
-  const nativeUi=(source,values)=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return require('./platform/native-dialog-i18n.cjs').text(locale,source,values);};
+  const nativeUi=(source,values)=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return require('./platform/native-dialog-i18n.cjs').text(locale,source,values);};  if(diagnostics){    const pendingExports=new Map();    const forgetExport=token=>{const item=pendingExports.get(token);if(item?.timer)clearTimeout(item.timer);pendingExports.delete(token);};    const rendererError=(event,detail)=>{      if(!trusted(event)||!['script','resource','unhandled-rejection'].includes(detail?.kind))return;      diagnostics.event('renderer.error',{module:'renderer',process:'renderer',category:'error',level:'error',status:'failed',details:{reason:detail.kind,count:detail.count,windowId:event.sender.id}});    };    ipcMain.on('platform:renderer-error',rendererError);    ipcMain.handle('platform:diagnostics',async(event,command,input={})=>{      if(!trusted(event))return {error:'Diagnostic access denied'};      try{        if(command==='overview'){          const snapshot=await diagnostics.query({limit:1},{overview:true});return snapshot.overview;        }        if(command==='runs')return {runs:await diagnostics.runs()};        if(command==='snapshot')return diagnostics.query(input,{overview:true});        if(command==='query')return diagnostics.query(input);        if(command==='trace')return diagnostics.query({traceId:input.traceId,limit:1000});        if(command==='incident'){          const match=await diagnostics.query({incidentId:input.incidentId,limit:1}),incident=match.events[0];          return incident?.traceId?{incident,...await diagnostics.query({traceId:incident.traceId,limit:1000})}:{incident:incident||null,...match};        }        if(command==='copy-incident'){          const report=await require('./platform/diagnostic-export.cjs').prepareExport(diagnostics,{incidentId:input.incidentId});          require('desket-host').clipboard.writeText(JSON.stringify({incidentId:report.incidentId,gaps:report.gaps,events:report.events},null,2));return {ok:true};        }        if(command==='settings')return input.level?diagnostics.setLevel(input.level):{health:diagnostics.health()};        if(command==='clear'){          const zh=currentLanguage().startsWith('zh');          const choice=await dialog.showMessageBox(window,{type:'question',message:zh?'清理已结束的历史日志？':'Clear logs from completed sessions?',buttons:zh?['清理','取消']:['Clear','Cancel'],defaultId:1,cancelId:1});          return choice.response===0?diagnostics.clearHistory({runId:input.runId}):{cancelled:true};        }        if(command==='export-preview'){          const report=await require('./platform/diagnostic-export.cjs').prepareExport(diagnostics,input),token=require('node:crypto').randomUUID();          for(const [key,value] of pendingExports)if(value.expires<Date.now())forgetExport(key);          if(pendingExports.size>=2)forgetExport(pendingExports.keys().next().value);          const timer=setTimeout(()=>forgetExport(token),300000);timer.unref?.();          pendingExports.set(token,{report:JSON.parse(JSON.stringify(report)),expires:Date.now()+300000,busy:false,timer});return {...report,token};        }        if(command==='export'){          if(!input||Object.keys(input).some(key=>key!=='token'))throw Error('Invalid diagnostic export');          const prepared=pendingExports.get(input.token);if(!prepared||prepared.expires<Date.now()||prepared.busy)throw Error('Diagnostic preview expired');          prepared.busy=true;          try{          const zh=currentLanguage().startsWith('zh'),selected=await dialog.showSaveDialog(window,{title:zh?'导出诊断包':'Export diagnostics',defaultPath:'desket-diagnostics-'+new Date().toISOString().slice(0,10)+'.zip',filters:[{name:zh?'诊断包':'Diagnostics',extensions:['zip']}]});          if(selected.canceled||!selected.filePath)return {cancelled:true};          const result=await require('./platform/diagnostic-export.cjs').writeExport(selected.filePath,prepared.report,{version:app.getVersion()});          forgetExport(input.token);          diagnostics.event('diagnostics.exported',{module:'log',category:'action',details:{count:result.count}});          return result;          }finally{prepared.busy=false;}        }        throw Error('Invalid diagnostic command');      }catch(error){        diagnostics.event('diagnostics.command.failed',{module:'log',category:'error',level:'error',status:'failed',details:{command},error});        return {error:currentLanguage().startsWith('zh')?'诊断操作未完成。':'The diagnostic operation could not be completed.'};      }    });    app.once('will-quit',()=>{for(const token of pendingExports.keys())forgetExport(token);ipcMain.removeListener('platform:renderer-error',rendererError);ipcMain.removeHandler('platform:diagnostics');});  }
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
   ipcMain.handle('platform:appearance',(event,appearance)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
@@ -77,14 +77,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const reads=new Set(['ui','plugins','view','portrait','theme','collection-theme','scenario-backdrop','inspect-settings-probe','quit','status']);
   const graphReads=new Set(['initialize','group','view','canon-page','evidence']);
   const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-stage-focus','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
-  const bind=(channel,handler)=>ipcMain.handle(channel,async(event,command,input={})=>{
+  const packageTraces=new Map();  const passiveCommands=new Set(['view','ui','status','portrait','theme','collection-theme','scenario-backdrop','inspect-settings-probe','ack','visibility','initialize','group','canon-page','evidence','diagnostic-log']);  const diagnosticModules={'platform:library':'instance','platform:packages':'package','platform:settings':'settings','platform:chat':'chat','platform:archive':'storage','platform:graph':'graph'};  const bind=(channel,handler)=>ipcMain.handle(channel,async(event,command,input={})=>{
     const editing=channel==='platform:packages'&&typeof command==='string'&&command.startsWith('character-editor:');
     if(editing?!fromEditor(event):!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};
     if(channel==='platform:chat'&&command==='visibility'&&input?.visible===false){multiChat?.stopText();return {ok:true};}
-    let ticket;
-    try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}
-    catch(error){return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-platform-operation-failed']),...(error.code?{code:error.code,details:error.details}:{})};}
-    finally{ticket?.close();}
+    const execute=async()=>{      let ticket;      try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}      catch(error){diagnostics?.event('operation.exception',{module:diagnosticModules[channel]||'platform',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-platform-operation-failed']),...(error.code?{code:error.code,details:error.details}:{})};}      finally{ticket?.close();}    };    if(!diagnostics||typeof command!=='string'||passiveCommands.has(command))return execute();    const remembered=channel==='platform:packages'&&command==='install'?packageTraces.get(input?.token):null;    if(remembered&&remembered.expires<Date.now())packageTraces.delete(input.token);    const scope={characterId:input?.characterId,instanceId:input?.instanceId,packageVersion:input?.version,...(remembered&&remembered.expires>=Date.now()?{traceId:remembered.traceId}:{})};    return diagnostics.operation(diagnosticModules[channel]||'platform',command,async()=>{      const result=await execute();      if(channel==='platform:packages'&&command==='preview'&&typeof result?.token==='string'){        if(packageTraces.size>=64)packageTraces.delete(packageTraces.keys().next().value);        packageTraces.set(result.token,{traceId:diagnostics.context().traceId,expires:Date.now()+600000});      }      if(channel==='platform:packages'&&command==='install')packageTraces.delete(input?.token);      return result;    },scope);
   });
   bind('platform:chat',async(_event,name,input,ticket)=>{
     if(!multiChat||!chatCommands.has(name)||!input||typeof input!=='object'||Array.isArray(input))throw Error('共同聊天操作不可用');
@@ -195,7 +192,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='stop'){if(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return {cancelled:true};return await controller.stop(input);}
       if(command==='restart'){ticket.close();const prepared=await shutdown.prepare('quit');if(!prepared.ready)return prepared;if(smoke)return {ok:true,restarting:true};app.relaunch();app.quit();return {ok:true,restarting:true};}
       return {error:'未知的平台操作。'};
-    }catch(error){return {error:error.message};}
+    }catch(error){diagnostics?.event('library.operation.failed',{module:'instance',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message};}
   });
   if(packageService){
     // The same trusted main-frame/activity boundary as settings and role control.
@@ -249,7 +246,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         for(const live of settings.liveRoles.values())live.pluginsChanged?.(input.id);
         if(window&&!window.isDestroyed())window.webContents.send('platform:changed');
         return {...result,restarting:stopped};
-      }catch(error){return {error:error.message||'插件变更未完成，资料已保留',restarting:stopped};}
+      }catch(error){diagnostics?.event('plugin.change.failed',{module:'plugin',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message||'插件变更未完成，资料已保留',restarting:stopped};}
       finally{settings.busy=false;}
     }
     const live=settings.getLive(input.characterId,input.version);
@@ -336,7 +333,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       const affected=globalChange?[...settings.liveRoles.values()]:['role-save','worldbook-save'].includes(command)&&live?[live]:[];
       for(const role of affected)role.validate?.();
       const previous=new Map(affected.map(role=>[role.instanceId,settings.resolve(role.characterId,role.version)]));
-      const applyLives=async()=>{const failures=[];for(const role of affected){try{await role.run(()=>role.apply(settings.resolve(role.characterId,role.version),previous.get(role.instanceId)));requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');}catch(error){requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);failures.push(role.characterId);}}if(failures.length)throw Error(nativeUi(($) => $['native-notice-settings-resync'],{names:failures.join('、')}));};
+      const applyLives=async()=>{const failures=[];for(const role of affected){try{await role.run(()=>role.apply(settings.resolve(role.characterId,role.version),previous.get(role.instanceId)));requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');}catch(error){diagnostics?.event('settings.apply.failed',{module:'settings',category:'error',level:'error',status:'failed',scope:{instanceId:role.instanceId,characterId:role.characterId,packageVersion:role.version},details:{command,reason:'live-sync-failed'},error});requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);failures.push(role.characterId);}}if(failures.length)throw Error(nativeUi(($) => $['native-notice-settings-resync'],{names:failures.join('、')}));};
       let result;
       if(globalChange)await settings._memoryEngine?.quiesce();
       try{
@@ -374,16 +371,16 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
-      await applyLives();
+      try{diagnostics?.event('settings.persisted',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,revision:settings.core().revision,activeCount:affected.length}});}catch{}      await applyLives();      diagnostics?.event('settings.applied',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,count:affected.length}});
       return result;
       }finally{if(globalChange)settings._memoryEngine?.resume();}
     };
-    try{return requestBudget?await requestBudget.scope('platform',ticket.signal,execute,2):await execute();}catch(error){return {error:error.message||'设置操作未完成，资料已保留'};}finally{settings.busy=false;}
+    try{return requestBudget?await requestBudget.scope('platform',ticket.signal,execute,2):await execute();}catch(error){diagnostics?.event('settings.operation.failed',{module:'settings',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message||'设置操作未完成，资料已保留'};}finally{settings.busy=false;}
   });
 
   let loaded=false;
   app.on('second-instance',()=>{if(loaded)show();});
-  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,
+  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error}),
     prepareForms:async()=>{
       if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
       if(!await leaveGraph())return false;
@@ -448,7 +445,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       })().catch(()=>{}).finally(()=>{closing=false;});
     });
     await window.loadFile(platformPage);
-    startupStage='loaded';
+    startupStage='loaded';    diagnostics?.event('platform.window.loaded',{module:'platform',category:'state'});
     loaded=true;
     if(smoke)window.showInactive();else show();
 
@@ -501,14 +498,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       fs.writeFileSync(path.join(QA,'platform-startup.json'),JSON.stringify(report,null,2));
       app.exit(report.ok?0:1);
     }
-  }).catch(async error=>{
+  }).catch(async error=>{    diagnostics?.event('platform.start.failed',{module:'platform',category:'error',level:'error',status:'failed',details:{stage:startupStage},error});
 
 
     // An automated diagnostic failure must never block on a native modal or
     // report a successful startup before all of its checks have completed.
     if(smoke){
       try{fs.mkdirSync(QA,{recursive:true});fs.writeFileSync(path.join(QA,'platform-startup.json'),JSON.stringify({ok:false,stage:startupStage,error:String(error.stack||error),rendererErrors:errors},null,2));}catch{}
-    }else if(!client?.context.recovering)dialog.showErrorBox(nativeUi(($) => $['native-could-not-open-platform']),nativeUi(($) => $['native-platform-start-failure-detail']));
+    }else dialog.showErrorBox(nativeUi(($) => $['native-could-not-open-platform']),nativeUi(($) => $['native-platform-start-failure-detail']));
     app.exit(1);
   });
   function trayTemplate(){

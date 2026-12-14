@@ -3,11 +3,16 @@ const fs=require('node:fs'),path=require('node:path');
 const C=require('./contracts.cjs'),{DIAGNOSTIC_DIRECTORY}=require('./data-policy.cjs');
 const limits={maxQueue:[1,4096,256],maxLineBytes:[512,65536,4096],maxFileBytes:[1024,16*1024*1024,1024*1024],maxFiles:[1,16,3]};
 class JsonlWriter{
-  #io;#directory;#queue=[];#draining=null;#handle=null;#files=[];#ordinal=0;#initialized=false;#closePromise=null;
-  constructor({root,runId,processBootId,io=fs.promises,...options}){
+  #io;#directory;#validate;#queue=[];#draining=null;#handle=null;#files=[];#ordinal=0;#initialized=false;#closePromise=null;
+  constructor({root,runId,processBootId,io=fs.promises,validateRecord,...options}){
     if(typeof root!=='string'||!path.isAbsolute(root))throw Error('Explicit absolute log root required');
     C.assert('uuid',runId);C.assert('uuid',processBootId);
     this.#io=io;this.#directory=path.join(root,DIAGNOSTIC_DIRECTORY,runId+'-'+processBootId);
+    this.#validate=validateRecord||((row)=>{
+      if(!C.is('logEvent',row))return false;
+      const [module,level,status]=C.logCatalog[row.code];
+      return row.module===module&&row.level===level&&row.status===status&&Number.isFinite(Date.parse(row.utcTime));
+    });
     for(const [key,[min,max,fallback]] of Object.entries(limits)){
       const value=options[key]??fallback;if(!Number.isInteger(value)||value<min||value>max)throw Error('Invalid writer limit');this[key]=value;
     }
@@ -16,11 +21,16 @@ class JsonlWriter{
   }
   health(){return {...this.stats,pending:this.#queue.length};}
   #error(kind,error){this.stats[kind]++;this.stats.lastErrorCode=['EACCES','EPERM','ENOSPC','EIO','ENOENT','EEXIST'].includes(error?.code)?error.code:'IO_ERROR';}
-  enqueue(event){
+  enqueue(event,{priority=false}={}){
     if(this.stats.state!=='open'){this.stats.rejected++;return {status:'closed',persisted:Promise.resolve(false)};}
     const line=JSON.stringify(event)+'\n',bytes=Buffer.byteLength(line);
-    if(bytes>this.maxLineBytes||this.#queue.length>=this.maxQueue){this.stats.dropped++;return {status:'dropped',persisted:Promise.resolve(false)};}
-    let resolve;const persisted=new Promise(done=>{resolve=done;});this.#queue.push({line,bytes,resolve});this.stats.accepted++;this.#start();
+    if(bytes>this.maxLineBytes){this.stats.dropped++;return {status:'dropped',persisted:Promise.resolve(false)};}
+    if(this.#queue.length>=this.maxQueue){
+      let index=-1;if(priority)for(let cursor=this.#queue.length-1;cursor>0;cursor--)if(!this.#queue[cursor].priority){index=cursor;break;}
+      if(index<0){this.stats.dropped++;return {status:'dropped',persisted:Promise.resolve(false)};}
+      const [evicted]=this.#queue.splice(index,1);this.stats.dropped++;evicted.resolve(false);
+    }
+    let resolve;const persisted=new Promise(done=>{resolve=done;});this.#queue.push({line,bytes,resolve,priority});this.stats.accepted++;this.#start();
     return {status:'queued',eventId:event.eventId,persisted};
   }
   #start(){if(!this.#draining)this.#draining=Promise.resolve().then(()=>this.#drain()).finally(()=>{this.#draining=null;if(this.#queue.length)this.#start();});}
@@ -81,9 +91,7 @@ class JsonlWriter{
       const stat=await this.#io.lstat(file.path);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>this.maxFileBytes)throw Error('Invalid log file');
       for(const line of (await this.#io.readFile(file.path,'utf8')).split('\n').filter(Boolean)){
         try{
-          const row=JSON.parse(line);if(!C.is('logEvent',row))throw Error('Invalid record');
-          const [module,level,status]=C.logCatalog[row.code];
-          if(row.module!==module||row.level!==level||row.status!==status||!Number.isFinite(Date.parse(row.utcTime)))throw Error('Invalid record facts');
+          const row=JSON.parse(line);if(!this.#validate(row))throw Error('Invalid record facts');
           events.push(row);
         }catch{corrupt++;}
       }

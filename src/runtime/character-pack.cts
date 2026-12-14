@@ -17,13 +17,17 @@ function readJSON(file,maxBytes=16*1024*1024){
 }
 function validateManifest(raw){
   require('./validation.cjs').assert('characterManifest',raw,'角色包清单格式无效');
-  if(!raw.name.trim())throw Error('Invalid character name');
-  const required=raw.runtime?.adapter==='layered-v1'?GENERIC_REQUIRED:REQUIRED;
+  const required=raw.runtime?.adapter==='layered-v1'?GENERIC_REQUIRED:REQUIRED;
+  if(raw.runtime.adapter==='bunji-v1'&&raw.characterId!==DEFAULT_ID)throw Error('Unsupported character runtime adapter or identity');
+  if(raw.capabilities.poses.some(p=>!p))throw Error('Invalid character capabilities');
+  return validateCharacterInfo(raw,required);
+}
+function validateCharacterInfo(raw,required){
+  if(!raw.name.trim())throw Error('Invalid character name');
   if(required.some(key=>!Object.hasOwn(raw.entrypoints,key)))throw Error('Missing character entrypoints');
   for(const [key,file] of Object.entries(raw.entrypoints)){
     if(!/^[a-zA-Z][a-zA-Z0-9]*$/.test(key)||!relativeFile(file).endsWith('.json'))throw Error('Invalid character entrypoint: '+key);
   }
-  if(raw.runtime.adapter==='bunji-v1'&&raw.characterId!==DEFAULT_ID)throw Error('Unsupported character runtime adapter or identity');
   if(!raw.identity.actor)throw Error('Missing character actor');
   relativeFile(raw.presentation.avatar);
   if(raw.presentation.voice!==undefined)relativeFile(raw.presentation.voice);
@@ -45,7 +49,6 @@ function validateManifest(raw){
   if(collectionName!==undefined&&(!collectionId||typeof collectionName!=='string'||!collectionName.trim()||collectionName.length>60||/[\x00-\x1f]/.test(collectionName)))throw Error('作品名称无效');
   if(raw.presentation.description!==undefined&&(typeof raw.presentation.description!=='string'||raw.presentation.description.length>240||/[\x00-\x1f]/.test(raw.presentation.description)))throw Error('角色展示说明无效');
   require('./character-presentation.cjs').validateLocalized(raw.presentation.localized,collectionId);
-  if(raw.capabilities.poses.some(p=>!p))throw Error('Invalid character capabilities');
   return raw;
 }
 class CharacterPack{
@@ -89,18 +92,11 @@ class CharacterPack{
     return {name:localized.name||this.manifest.name,description:localized.description||this.manifest.presentation.description||'',collectionName:localized.collectionName||this.manifest.presentation.collectionName||'',latinName:localized.latinName||this.manifest.presentation.latinName};
   }
   summary(){const {formatVersion,characterId,name,packageVersion,runtime,capabilities,presentation}=this.manifest;return {formatVersion,packageType:'character',characterId,name,packageVersion,runtime,capabilities,presentation,features:require('./character-archive.cjs').features(this)};}
-  authoredActions(){
-    if(!Object.hasOwn(this.manifest.entrypoints,'authoring'))return [];
-    const metadata=this.read('authoring'),appearance=this.read('appearance');
-    if(!require('./authored-action-metadata.cjs').validate(metadata,appearance))return [];
-    return metadata.states.map(s=>({pose:s.pose,outfit:s.outfit,expression:s.expression,action:s.action||'idle',fps:s.fps,loop:s.loop,files:s.frames.map(id=>{const file=appearance.composition.assets[id].file;this.file(file);return file;})}));
-  }
   validate({validateTheme=true}={}){
     if(validateTheme&&this.manifest.presentation.ui)require('./platform/ui-theme.cjs').load(this,{includeData:false});
     for(const name of Object.keys(this.manifest.entrypoints))this.read(name);
     const appearance=this.read('appearance'),profile=this.read('profile'),persona=this.read('persona'),relationship=this.read('relationship'),rules=this.read('canonRules');
     if(!jsonObject(appearance.composition)||!jsonObject(appearance.composition.poses)||!jsonObject(appearance.composition.assets))throw Error('Invalid character appearance');
-    if(Object.hasOwn(this.manifest.entrypoints,'authoring'))require('./authored-action-metadata.cjs').validate(this.read('authoring'),appearance);
     require('./anchors.js').validate(appearance.composition.anchorProfiles);
     for(const pose of this.manifest.capabilities.poses)if(!appearance.composition.poses[pose])throw Error('Missing declared pose: '+pose);
     if(profile.name!==this.manifest.name||!jsonObject(profile.identity))throw Error('Character profile does not match manifest');
@@ -110,16 +106,6 @@ class CharacterPack{
     if(!jsonObject(context.records)||!Array.isArray(context.quarantinedIds))throw Error('Invalid character canon context');
     if(!Array.isArray(facts.facts)||!jsonObject(facts.evidence)||!Array.isArray(catalog.assets))throw Error('Invalid character facts or layer catalog');
     for(const key of ['presets','wardrobe','clothing']){const value=this.read(key);if(!jsonObject(value.entries)||!jsonObject(value.substates))throw Error('Invalid character appearance presets: '+key);}
-    const overrides=this.read('presets').authoringOverrides;
-    if(overrides!==undefined){
-      if(!jsonObject(overrides)||Object.keys(overrides).length>10000)throw Error('Invalid authored preset overrides');
-      const effective=require('./resource-presets-factory.cjs').createPresets(this);
-      for(const [scope,entry]of Object.entries(overrides)){
-        const parts=scope.split(':'),items=effective.substates[parts.slice(0,2).join(':')];
-        if(parts.length!==3||!items?.some(item=>item.id===parts[2]))throw Error('Authored preset override has no state binding: '+scope);
-        require('./workshop-model.js').validate(entry,id=>Object.hasOwn(appearance.composition.assets,id)||Object.hasOwn(effective.images||{},id));
-      }
-    }
     if(!jsonObject(this.read('interactionDialogue').outfits)||!jsonObject(this.read('layeredDialogue').outfits))throw Error('Invalid character local dialogue');
     for(const key of ['defaultPersona','legacyPersona','roleInstruction','evidenceInstruction','responseInstruction'])if(typeof persona[key]!=='string'||!persona[key])throw Error('Invalid character persona: '+key);
     if(persona.previousDefaultPersonas!==undefined&&(!Array.isArray(persona.previousDefaultPersonas)||persona.previousDefaultPersonas.length>50||persona.previousDefaultPersonas.some(text=>typeof text!=='string'||text.length>3000)))throw Error('Invalid previous persona defaults');
@@ -221,4 +207,4 @@ function mediaResponse(url,pack=active()){
     return new Response(fs.readFileSync(file),{headers:{'Content-Type':types[path.extname(file).toLowerCase()],'Access-Control-Allow-Origin':'*'}});
   }catch{return new Response('',{status:404});}
 }
-module.exports={FORMAT_VERSION,DEFAULT_ID,CharacterPack,validateManifest,discover,storageRoot,active,activate,protocolFile,mediaResponse,relativeFile,contained};
+module.exports={FORMAT_VERSION,DEFAULT_ID,CharacterPack,validateManifest,validateCharacterInfo,discover,storageRoot,active,activate,protocolFile,mediaResponse,relativeFile,contained};
