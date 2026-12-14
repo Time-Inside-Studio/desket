@@ -133,6 +133,33 @@ func TestToolbarImageBadgeActivatesAndOpensContextMenu(t *testing.T) {
 	expectAction("menu")
 }
 
+func TestToolbarImageBadgeHoverPreservesTransparentCorners(t *testing.T) {
+	artwork := image.NewRGBA(image.Rect(0, 0, 52, 52))
+	for y := range 52 {
+		for x := range 52 {
+			dx, dy := x-26, y-26
+			if dx*dx+dy*dy <= 20*20 {
+				artwork.SetRGBA(x, y, color.RGBA{A: 255})
+			}
+		}
+	}
+	toolbar := &Toolbar{
+		badge:   ui.NewBitmap(artwork),
+		visible: true,
+		layout:  toolbarLayout{Badge: toolbarRect{Width: 52, Height: 52}},
+	}
+	view := ui.NewTester(toolbar.view, 60, 60)
+	view.Move(26, 26)
+	view.Advance(120 * time.Millisecond)
+	rendered := view.Image()
+	if got := rendered.RGBAAt(6, 6).A; got != 0 {
+		t.Fatalf("expected a transparent corner on hover, got alpha %d", got)
+	}
+	if got := rendered.RGBAAt(26, 26).A; got == 0 || got == 255 {
+		t.Fatalf("expected visible artwork with hover opacity, got alpha %d", got)
+	}
+}
+
 func TestToolbarBadgeAndActionsAnimateOpacity(t *testing.T) {
 	artwork := image.NewRGBA(image.Rect(0, 0, 32, 32))
 	draw.Draw(artwork, artwork.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)

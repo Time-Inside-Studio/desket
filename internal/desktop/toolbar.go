@@ -246,23 +246,18 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 			badge = layout.Badge.place(ui.PrimaryButton(c, layout.Labels["badge"]))
 		} else {
 			badge = layout.Badge.place(ui.Box(c)).Role(ui.RoleButton).Focusable().FocusRing(true)
-			accent := theme.Accent
-			var scale float32 = 1
+			var scale, emphasis float32 = 1, 1
 			switch {
 			case badge.Pressed():
-				accent.A = 110
-				scale = .93
+				scale, emphasis = .93, .72
 			case badge.Hovered():
-				accent.A = 76
-				scale = 1.05
-			default:
-				accent.A = 0
+				scale, emphasis = 1.05, .88
 			}
-			badge.Radius(9).Background(accent)
 			scale = badge.Animate("hover-scale", scale, 100*time.Millisecond)
+			emphasis = badge.Animate("hover-opacity", emphasis, 100*time.Millisecond)
 			badge.Children(func() {
 				ui.Image(c, toolbar.badge).Fill().Fit(ui.Contain).PassThrough().
-					TransformOrigin(.5, .5).Scale(scale, scale)
+					TransformOrigin(.5, .5).Scale(scale, scale).Opacity(emphasis)
 			})
 		}
 		badge.Label(label).Opacity(opacity)
