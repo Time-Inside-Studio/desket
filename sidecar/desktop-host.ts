@@ -419,8 +419,9 @@ export function createDesktopHost(host: Host, config: Config) {
         focusedWindow = undefined;
       }
       if (event === 'closed') { window.destroyed = true; window.visible = false; window.nativeFrames?.dispose(); windows.delete(window.id); window.webContents.emit('destroyed'); }
-      if (event === 'show') window.visible = true;
-      if (event === 'hide') window.visible = false;
+      // The toolbar stays on screen during its fade after the requested hide.
+      if (event === 'show' && !window.nativeToolbar) window.visible = true;
+      if (event === 'hide' && !window.nativeToolbar) window.visible = false;
       if (event === 'minimize') window.minimized = true;
       if (event === 'restore') window.minimized = false;
       const target = /^(did-|media-)/.test(event) ? window.webContents : window;

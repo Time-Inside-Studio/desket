@@ -311,7 +311,6 @@ module.exports = {
   'native-toolbar-rest': 'Rest',
   'native-toolbar-wake': 'Wake',
   'native-toolbar-quick': 'Quick chat',
-  'native-toolbar-find': 'Find files',
   'native-toolbar-hide': 'Hide',
   "native-notice-toolbar-failed": "Could not open the toolbar. Use the companion context menu.",
   "native-notice-quick-chat-failed": "Could not open the input box. Select Quick chat again.",

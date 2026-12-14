@@ -275,12 +275,9 @@ const toolbarUI=new ToolbarLayout.Runtime({screen,refresh:()=>syncFloats(),label
     rest:text(($) => $['native-toolbar-rest']),
     wake:text(($) => $['native-toolbar-wake']),
     chat:text(($) => $['native-toolbar-quick']),
-    search:text(($) => $['native-toolbar-find']),
     hide:text(($) => $['native-toolbar-hide']),
   };
 }});
-const fileSearch=require('./file-search-window.cjs').createFileSearchWindow({text:nativeUi});
-owned?.own(fileSearch.close);
 let touchLibrary=null,touchGenerator=null,stoppingTouchTask=null;
 const fallbackInteraction=platformPlugins?null:require('./plugins/interaction-runtime.cjs').createInteractionRuntime({BrowserWindow,sourceDir:path.join(ROOT,'src')});
 const roleInteraction=require('./platform/interaction-service.cjs').createInteractionHandle(()=>platformPlugins?platformPlugins.get('character.interaction','interaction'):fallbackInteraction,{  diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},
@@ -385,7 +382,7 @@ function localizedReason(reason,text=nativeTextFor()){
 function refreshRoleLanguage(){
   const titles=[[pet,($) => $['native-window-character-companion']],[toolbarWindow,($) => $['native-window-character-controls']],[speechWindow,($) => $['native-window-character-speech']],[mini,($) => $['native-window-character-quick-chat']],[longChat,($) => $['native-window-character-chat']],[panel,($) => $['native-window-character-journal']],[sceneWindow,($) => $['native-window-character-scene']],[roleInteraction.bathWindow,($) => $['native-window-character-bath']]];
   for(const [window,source] of titles)try{if(window&&!window.isDestroyed())window.setTitle(roleTitle(source));}catch{/* Closing windows will use the current language when reopened. */}
-  try{fileSearch.setLanguage();updateTray();if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
+  try{updateTray();if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
 }
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
@@ -640,7 +637,7 @@ function raiseFloats(){for(const w of [speechWindow,mini,toolbarWindow])if(w&&!w
 function recoverPetVisibility(){if(quitting||suspended||sceneWindow&&!sceneWindow.isDestroyed())return false;const recovered=DesktopVisibility.recoverWindow(pet,state.settings.alwaysOnTop&&!state.settings.focusMode);if(recovered)refreshSpeechLayers();return recovered;}
 function showPet(){recoverEdgePeek();if(quitting||!pet||pet.isDestroyed())return;if(worldRole&&!worldRole.reconcile())return;if(sceneWindow&&!sceneWindow.isDestroyed()){revealPanel(sceneWindow);return;}pet.showInactive();recoverPetVisibility();syncFloats();raiseFloats();setRenderActivity();}
 function setRenderActivity(){if(state&&desktopUnavailable()&&cancelDesktopInteraction())broadcast();for(const w of windows())if(w&&!w.isDestroyed()&&!w.webContents.isDestroyed()){const value={active:w.isVisible()&&!w.isMinimized()&&!suspended,quiet:state.settings.focusMode},key=JSON.stringify(value);if(w.__activityKey!==key){w.__activityKey=key;w.webContents.send('pet:activity',value);}}}
-function hidePet(){recoverEdgePeek();worldRole?.interrupt('角色已隐藏');if(!pet||pet.isDestroyed())return;fileSearch.close();for(const session of [desktopSession,sceneSession])if(session?.pending.size)session.invalidate();if(sceneRestore)sceneRestore.wanted=false;broadcast();if(drag)endDrag(true);for(const w of windows())if(w&&!w.isDestroyed())w.hide();setRenderActivity();}
+function hidePet(){recoverEdgePeek();worldRole?.interrupt('角色已隐藏');if(!pet||pet.isDestroyed())return;for(const session of [desktopSession,sceneSession])if(session?.pending.size)session.invalidate();if(sceneRestore)sceneRestore.wanted=false;broadcast();if(drag)endDrag(true);for(const w of windows())if(w&&!w.isDestroyed())w.hide();setRenderActivity();}
 function togglePet(){if(sceneWindow&&!sceneWindow.isDestroyed()){if(sceneWindow.isVisible()&&!sceneWindow.isMinimized())hidePet();else showPet();return;}if(pet?.isVisible())hidePet();else showPet();}
 function normalAppearance(){const normal=S.startSession(S.defaults()).settings;return setSettings({mode:'original',adultMode:false,adultAuto:false,outfit:normal.outfit,pose:normal.pose,outfitSubstates:normal.outfitSubstates,headwear:normal.headwear,waist:normal.waist,shoes:false,expression:'auto'});}
 function touchSetup(){
@@ -1297,7 +1294,7 @@ async function openPetMenu(event){
   }
 }
 function wire(){
-  handle('toolbar:command',async (event,command)=>{
+  handle('toolbar:command',(event,command)=>{
     if(event.sender!==toolbarWindow?.webContents||!toolbarWindow.isVisible()||quitting||suspended||state.settings.focusMode||state.settings.clickThrough)return;
     if(command==='menu')return openPetMenu(event);
     if(command==='toggle'||command==='collapse')return toolbarUI.command(command);
@@ -1311,12 +1308,6 @@ function wire(){
       case 'chat':
         openMini();
         return toolbarUI.collapse();
-      case 'search': {
-        const anchor=toolbarWindow.getBounds();
-        toolbarUI.collapse();
-        await fileSearch.open(anchor);
-        return;
-      }
       case 'hide':
         toolbarUI.collapse();
         return hidePet();
@@ -1722,7 +1713,7 @@ const startup=()=>app.whenReady().then(async()=>{
   // snapshot still describes the pre-restore installation settings.
   if(restored&&platformSettings)managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);
   state=S.startSession(smoke&&!persistentSmoke?S.defaults():S.normalize(sharedSettings?sharedSettings.state(S.load(stateFile)):S.load(stateFile)));if(restored)state.recoveryNotice=restored;if(smoke)state.settings.autoSleep=false;try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);
-  if(!state.settings.adultMode&&packRestricted())state.settings.mode='original';
+
   state.history=ensureSessionStore().historyForContext();
   refreshHome();journal=new Journal(path.join(dataDir,smoke&&!persistentSmoke?'journal-test-'+Date.now():'journal'),{onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision});},onError:()=>{if(pet&&!pet.isDestroyed())broadcast();}});
   try{await journal.migrate({events:state.events,history:[]});}catch{journal.error='旧记录导入暂未完成，原存档仍保留。';}
@@ -1791,7 +1782,7 @@ if(!lifecycle)app.on('window-all-closed',()=>{});
 if(!lifecycle)app.on('before-quit',quitHandler({
   app,confirm:async()=>{const approved=switchingCharacter||true;if(!approved&&platformHosted)platformHost.cancelQuit();return approved;},
   prepare:()=>{
-    quitting=true;fileSearch.close();void roleInteraction.quiesce();companion?.stop();clearTimeout(toolbarTimer);cancelTouchLibrary();clearTimeout(loopTimer);
+    quitting=true;void roleInteraction.quiesce();companion?.stop();clearTimeout(toolbarTimer);cancelTouchLibrary();clearTimeout(loopTimer);
     if(!platformHosted)globalShortcut.unregisterAll();chatController?.abort();
     modelLogs.flush();
     if(state){S.advance(state);remember();persist();}

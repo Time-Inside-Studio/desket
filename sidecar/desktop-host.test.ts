@@ -197,7 +197,7 @@ test('toolbar uses the native content bounds and keeps all actions inside a shor
     expect(messages.at(-3)?.args.method).toBe('setContentBounds');
     const region = messages.at(-2)?.args.args[0];
     expect(messages.at(-2)?.args.method).toBe('setInputRegion');
-    expect(region).toHaveLength(6);
+    expect(region).toHaveLength(5);
     for (const rect of region) {
       expect(rect.width).toBeGreaterThan(0);
       expect(rect.height).toBeGreaterThan(0);
@@ -237,7 +237,7 @@ test('toolbar predicts the mouse path across transparent gaps without capturing 
     expect(toolbar.trackPointer(betweenBadgeAndButton, false)).toBe(true);
     expect(toolbar.trackPointer({ x: 1600, y: 800 }, false)).toBe(false);
     const nativeRegion = messages.find(message => message.args.method === 'setInputRegion');
-    expect(nativeRegion?.args.args[0]).toHaveLength(6);
+    expect(nativeRegion?.args.args[0]).toHaveLength(5);
   } finally {
     window.destroy();
   }

@@ -2,7 +2,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const REGIONS=['inside','left','right','bottom'];
 
-const BUTTON_DEPTHS=[78,102,112,102,78];
+const BUTTON_WIDTH=80, BUTTON_GAP=6;
+const BUTTON_DEPTHS=[78,102,102,78];
 const overlap=(a,b,gap=7)=>a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function validate(value,id){
@@ -19,15 +20,15 @@ function layout(body,area,{expanded=false,preference,obstacles=[]}={}){
  const safe={x:area.x+12,y:area.y+12,width:Math.max(1,area.width-24),height:Math.max(1,area.height-24)},center={x:body.x+body.width/2,y:body.y+body.height/2};
  const preferred=preference?.side||(body.x-area.x>=area.x+area.width-body.x-body.width?'left':'right');
  function make(side,compact=false){
-  const sign=side==='left'?-1:1,depth=compact?BUTTON_DEPTHS.map(()=>68):BUTTON_DEPTHS,step=compact?44:52;
-  const midpoint=(depth.length-1)/2,reach=Math.max(...depth)+32,half=midpoint*step+18;
+  const sign=side==='left'?-1:1,depth=compact?BUTTON_DEPTHS.map(()=>74):BUTTON_DEPTHS,step=compact?44:52;
+  const midpoint=(depth.length-1)/2,reach=Math.max(...depth)+BUTTON_WIDTH/2,half=midpoint*step+18;
   const lo=side==='left'?safe.x+reach:body.x+body.width+30,hi=side==='left'?body.x-30:safe.x+safe.width-reach;
   if(lo>hi||safe.height<half*2)return null;
   const wantedX=side===preference?.side?center.x+preference.offsetX:side==='left'?body.x-30:body.x+body.width+30;
   const wantedY=preference?center.y+preference.offsetY:body.y+body.height*.64,x=clamp(wantedX,lo,hi);
   const cy=clamp(wantedY,safe.y+half,safe.y+safe.height-half);
   const choices=[cy,...obstacles.flatMap(o=>[o.y-half-8,o.y+o.height+half+8])].filter(y=>y>=safe.y+half&&y<=safe.y+safe.height-half).sort((a,b)=>Math.abs(a-cy)-Math.abs(b-cy));
-  for(const y of choices){const badge={x:Math.round(x-26),y:Math.round(y-26),width:52,height:52},buttons=depth.map((d,i)=>({x:Math.round(x+sign*d-32),y:Math.round(y+(i-midpoint)*step-18),width:64,height:36})),shown=expanded?[badge,...buttons]:[badge];
+  for(const y of choices){const badge={x:Math.round(x-26),y:Math.round(y-26),width:52,height:52},buttons=depth.map((d,i)=>({x:Math.round(x+sign*d-BUTTON_WIDTH/2),y:Math.round(y+(i-midpoint)*step-18),width:BUTTON_WIDTH,height:36})),shown=expanded?[badge,...buttons]:[badge];
    if(shown.some(r=>obstacles.some(o=>overlap(r,o))))continue;
    const left=Math.min(...shown.map(r=>r.x))-3,top=Math.min(...shown.map(r=>r.y))-3,right=Math.max(...shown.map(r=>r.x+r.width))+3,bottom=Math.max(...shown.map(r=>r.y+r.height))+3;
    return {bounds:{x:left,y:top,width:right-left,height:bottom-top},badge,buttons,side,compact,center:{x:badge.x+26,y:badge.y+26},body,area,crowded:false};
@@ -36,7 +37,8 @@ function layout(body,area,{expanded=false,preference,obstacles=[]}={}){
  for(const side of [preferred,preferred==='left'?'right':'left'])for(const compact of [false,true]){const result=make(side,compact);if(result)return result;}
  // Pathologically narrow work areas: keep every control reachable as a compact
  // grid. Never displace a pet or overwrite the saved preference for a fallback.
- const width=Math.min(216,safe.width),columns=clamp(Math.floor(width/70),1,3);
+ const width=Math.min(3*(BUTTON_WIDTH+BUTTON_GAP)+BUTTON_GAP,safe.width);
+ const columns=clamp(Math.floor(width/(BUTTON_WIDTH+BUTTON_GAP)),1,3);
  const rows=Math.ceil(BUTTON_DEPTHS.length/columns);
  const height=Math.min(expanded?64+rows*40:58,safe.height);
  const bounds={x:Math.round(clamp(center.x-width/2,safe.x,safe.x+safe.width-width)),y:Math.round(clamp(center.y-height/2,safe.y,safe.y+safe.height-height)),width:Math.round(width),height:Math.round(height)};
@@ -44,15 +46,14 @@ function layout(body,area,{expanded=false,preference,obstacles=[]}={}){
  const availableHeight=bounds.height-2*insetY;
  const badgeSize=Math.min(52,bounds.width-2*insetX,expanded?Math.max(1,availableHeight-rows*20,Math.floor(availableHeight/(rows+1))):availableHeight);
  const badge={x:bounds.x+insetX,y:bounds.y+insetY,width:badgeSize,height:badgeSize};
- const stepX=Math.min(70,Math.floor((bounds.width-2*insetX)/columns));
+ const stepX=Math.min(BUTTON_WIDTH+BUTTON_GAP,Math.floor((bounds.width-2*insetX)/columns));
  const gap=Math.min(7,Math.max(0,Math.floor((bounds.height-2*insetY-badgeSize-rows)/(rows+1))));
  const stepY=Math.min(40,Math.max(0,Math.floor((bounds.height-2*insetY-badgeSize-gap)/rows)));
- const buttons=BUTTON_DEPTHS.map((_,i)=>({x:bounds.x+insetX+(i%columns)*stepX,y:badge.y+badgeSize+gap+Math.floor(i/columns)*stepY,width:Math.min(64,stepX),height:Math.min(36,stepY)}));
+ const buttons=BUTTON_DEPTHS.map((_,i)=>({x:bounds.x+insetX+(i%columns)*stepX,y:badge.y+badgeSize+gap+Math.floor(i/columns)*stepY,width:Math.min(BUTTON_WIDTH,stepX),height:Math.min(36,stepY)}));
  return {bounds,badge,buttons,side:preferred,compact:true,crowded:true,center:{x:badge.x+badge.width/2,y:badge.y+badge.height/2},body,area};
 }
 // Store/validate above remain solely for legacy backup compatibility. Runtime
 // deliberately never opens or writes the former custom-position file.
-const CLOSE_ENVELOPE_MS=220;
 const contains=(r,p)=>r&&p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
 
 function toward(point,origin,target){
@@ -66,9 +67,10 @@ function toward(point,origin,target){
 }
 
 class Runtime{
- constructor({screen,refresh,labels}){this.screen=screen;this.refresh=refresh;this.labels=labels;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;this.closeTimer=null;this.closingUntil=0;}
+ constructor({screen,refresh,labels}){this.screen=screen;this.refresh=refresh;this.labels=labels;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;}
  attach(w){this.window=w;this.key=this.packet=this.ignored=undefined;w.on('blur',()=>{setTimeout(()=>{if(!w.isDestroyed()&&!w.isFocused()&&!this.menuOpen)this.collapse();},100);});w.on('closed',()=>{this.window=null;this.cancel(false);});}
- compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:this.expanded||Date.now()<this.closingUntil,obstacles,preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
+ // The transparent window keeps the same bounds and badge position while the buttons animate.
+ compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:true,obstacles,preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
  publish(){
   const w=this.window,g=this.geometry;if(!w||w.isDestroyed()||!g||!w.__ready)return;
   const actual=w.getBounds(),offsetX=w.setInputRegion?0:(g.bounds.width-actual.width)/2;
@@ -81,11 +83,10 @@ class Runtime{
    w.webContents.send('toolbar:layout',packet);
   }
  }
- stopClosing(){clearTimeout(this.closeTimer);this.closeTimer=null;this.closingUntil=0;}
- collapse(){if(!this.expanded)return;this.stopClosing();this.expanded=false;this.closingUntil=Date.now()+CLOSE_ENVELOPE_MS;this.closeTimer=setTimeout(()=>{this.stopClosing();if(this.window&&!this.window.isDestroyed())this.refresh();},CLOSE_ENVELOPE_MS);this.refresh();}
- cancel(refresh=true){this.stopClosing();this.expanded=false;this.clearPointer();if(refresh)this.refresh();}
+ collapse(){if(!this.expanded)return;this.expanded=false;this.refresh();}
+ cancel(refresh=true){this.expanded=false;this.clearPointer();if(refresh)this.refresh();}
  clearPointer(){this.origin=null;this.tracking=false;}
- command(command){if(command==='toggle'){if(this.expanded)this.collapse();else{this.stopClosing();this.expanded=true;this.refresh();}}else if(command==='collapse')this.collapse();else return {error:'徽章菜单操作无效'};return {ok:true};}
+ command(command){if(command==='toggle'){if(this.expanded)this.collapse();else{this.expanded=true;this.refresh();}}else if(command==='collapse')this.collapse();else return {error:'徽章菜单操作无效'};return {ok:true};}
  tick(cursor=this.screen.getCursorScreenPoint()){
   const w=this.window,p=this.packet;
   this.hovered=false;

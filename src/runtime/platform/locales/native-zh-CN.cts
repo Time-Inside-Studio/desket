@@ -311,7 +311,6 @@ module.exports = {
   'native-toolbar-rest': '休息',
   'native-toolbar-wake': '叫醒',
   'native-toolbar-quick': '快速聊天',
-  'native-toolbar-find': '查找文件',
   'native-toolbar-hide': '隐藏',
   "native-notice-toolbar-failed": "操作栏打开失败，可使用桌宠右键菜单。",
   "native-notice-quick-chat-failed": "输入框打开失败，请重新点击“快速聊天”。",

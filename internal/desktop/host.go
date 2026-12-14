@@ -247,7 +247,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		toolbar := NewToolbar(mygo.WindowOptions{
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
-			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true,
+			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true, DisableShadow: true,
 		}, o.ToolbarArtwork, func(action string) {
 			raw, _ := json.Marshal(action)
 			_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{raw})
@@ -663,10 +663,23 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		case <-timer.C:
 			return nil, errors.New("window navigation timed out")
 		}
-	case "show":
-		w.Show()
-	case "showInactive":
-		w.ShowInactive()
+	case "show", "showInactive", "hide":
+		h.mu.RLock()
+		toolbar := h.toolbars[id]
+		h.mu.RUnlock()
+		if toolbar != nil {
+			toolbar.setVisible(method != "hide", method == "show")
+			break
+		}
+		switch method {
+		case "show":
+			w.Show()
+		case "showInactive":
+			w.ShowInactive()
+		case "hide":
+			h.clearPressedPet(id)
+			w.Hide()
+		}
 	case "setAudioMuted", "setVisibleOnAllWorkspaces":
 		var enabled bool
 		if err := arg(0, &enabled); err != nil {
@@ -681,9 +694,6 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		w.Page().OpenDevTools()
 	case "moveTop":
 		return nil, moveTop(w)
-	case "hide":
-		h.clearPressedPet(id)
-		w.Hide()
 	case "invalidate":
 		w.Invalidate()
 	case "focus":

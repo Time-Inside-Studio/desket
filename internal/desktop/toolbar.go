@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -80,7 +81,15 @@ type Toolbar struct {
 	layout   toolbarLayout
 	status   toolbarStatus
 	onAction func(string)
+	// Visibility and drawing advance on the UI thread.
+	visible      bool
+	badgeFrom    float32
+	badgeChanged time.Time
+	reduceMotion bool
 }
+
+const toolbarBadgeDuration = 160 * time.Millisecond
+const toolbarMenuDuration = 190 * time.Millisecond
 
 func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction func(string)) *Toolbar {
 	toolbar := &Toolbar{badge: artwork.bitmap(), onAction: onAction}
@@ -91,6 +100,54 @@ func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction fun
 
 func (toolbar *Toolbar) Native() *mygo.Window {
 	return toolbar.window
+}
+
+func (toolbar *Toolbar) badgeOpacity(now time.Time) float32 {
+	var target float32
+	if toolbar.visible {
+		target = 1
+	}
+	if toolbar.reduceMotion {
+		return target
+	}
+	progress := min(1, max(0, float32(now.Sub(toolbar.badgeChanged))/float32(toolbarBadgeDuration)))
+	remaining := 1 - progress
+	return target + (toolbar.badgeFrom-target)*remaining*remaining*remaining
+}
+
+func (toolbar *Toolbar) setVisible(visible, activate bool) {
+	mygo.RunOnMain(func() {
+		window := toolbar.window
+		if window.IsDestroyed() || toolbar.visible == visible {
+			return
+		}
+		now := time.Now()
+		toolbar.badgeFrom = toolbar.badgeOpacity(now)
+		toolbar.badgeChanged = now
+		toolbar.visible = visible
+		window.SetIgnoreMouseEvents(!visible)
+		if visible {
+			if activate {
+				window.Show()
+			} else {
+				window.ShowInactive()
+			}
+			window.Invalidate()
+			return
+		}
+		if toolbar.reduceMotion {
+			window.Hide()
+			return
+		}
+		window.Invalidate()
+		time.AfterFunc(toolbarBadgeDuration, func() {
+			mygo.RunOnMain(func() {
+				if toolbar.badgeChanged == now && !window.IsDestroyed() {
+					window.Hide()
+				}
+			})
+		})
+	})
 }
 
 func (toolbar *Toolbar) Update(channel string, raw json.RawMessage) error {
@@ -140,12 +197,23 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 	theme := *c.Theme()
 	theme.Background = ui.Color{}
 	c.SetTheme(&theme)
+	toolbar.reduceMotion = c.Preferences().ReduceMotion
+	now := c.Now()
+	opacity := toolbar.badgeOpacity(now)
+	if !toolbar.reduceMotion && now.Sub(toolbar.badgeChanged) < toolbarBadgeDuration {
+		c.AnimationFrame()
+	}
 	root := ui.Box(c).Fill().Background(ui.Color{})
 	root.ObserveInput(func(event ui.InputEvent) {
-		if event.Kind == ui.InputPointerUp && event.Button == 1 && !event.Canceled {
+		if toolbar.visible && event.Kind == ui.InputPointerUp && event.Button == 1 && !event.Canceled {
 			toolbar.action("menu")
 		}
 	})
+	var menuTarget float32
+	if toolbar.visible && layout.Expanded {
+		menuTarget = 1
+	}
+	menuProgress := root.Animate("menu", menuTarget, toolbarMenuDuration)
 	root.Children(func() {
 		if layout.Badge.Width <= 0 || layout.Badge.Height <= 0 {
 			return
@@ -158,16 +226,40 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 		if toolbar.badge == nil {
 			badge = layout.Badge.place(ui.PrimaryButton(c, layout.Labels["badge"]))
 		} else {
-			badge = layout.Badge.place(ui.Image(c, toolbar.badge).Fit(ui.Contain)).
-				Role(ui.RoleButton).Focusable().FocusRing(true)
+			badge = layout.Badge.place(ui.Box(c)).Role(ui.RoleButton).Focusable().FocusRing(true)
+			accent := theme.Accent
+			var scale float32 = 1
+			switch {
+			case badge.Pressed():
+				accent.A = 110
+				scale = .93
+			case badge.Hovered():
+				accent.A = 76
+				scale = 1.05
+			default:
+				accent.A = 0
+			}
+			badge.Radius(9).Background(accent)
+			scale = badge.Animate("hover-scale", scale, 100*time.Millisecond)
+			badge.Children(func() {
+				ui.Image(c, toolbar.badge).Fill().Fit(ui.Contain).PassThrough().
+					TransformOrigin(.5, .5).Scale(scale, scale)
+			})
 		}
-		badge.Label(label).Tooltip(label).OnClick(func() { toolbar.action("toggle") })
+		badge.Label(label).Opacity(opacity)
+		if toolbar.visible {
+			badge.Cursor(ui.CursorPointer).OnClick(func() { toolbar.action("toggle") })
+		} else {
+			badge.PassThrough()
+		}
 
-		if !layout.Expanded {
+		if menuTarget == 0 && menuProgress == 0 {
 			return
 		}
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { toolbar.action("collapse") })
-		for index, action := range []string{"feed", "rest", "chat", "search", "hide"} {
+		if menuTarget == 1 {
+			c.OnWindowShortcut(0, ui.KeyEscape, func() { toolbar.action("collapse") })
+		}
+		for index, action := range []string{"feed", "rest", "chat", "hide"} {
 			if index >= len(layout.Buttons) {
 				break
 			}
@@ -176,8 +268,29 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 				label = layout.Labels["wake"]
 			}
 			disabled := (action == "feed" || action == "rest") && !status.InteractionEnabled
-			button := ui.Button(c, label).Disabled(disabled)
-			layout.Buttons[index].place(button).OnClick(func() { toolbar.action(action) })
+			button := ui.Button(c, label).FontSize(13).Padding(0, 4).Disabled(disabled)
+			rect := layout.Buttons[index]
+			rect.place(button)
+			scale := .9 + .1*menuProgress
+			offset := .18 * (1 - menuProgress)
+			dx := (layout.Badge.X + layout.Badge.Width/2 - rect.X - rect.Width/2) * offset
+			dy := (layout.Badge.Y + layout.Badge.Height/2 - rect.Y - rect.Height/2) * offset
+			button.TransformOrigin(.5, .5).Scale(scale, scale).Translate(dx, dy).
+				Opacity(opacity * menuProgress)
+			if menuTarget == 0 {
+				button.PassThrough()
+				continue
+			}
+			if !disabled {
+				button.Cursor(ui.CursorPointer)
+				switch {
+				case button.Pressed():
+					button.Background(theme.AccentPressed).TextColor(theme.AccentText)
+				case button.Hovered():
+					button.Background(theme.Accent).TextColor(theme.AccentText)
+				}
+			}
+			button.OnClick(func() { toolbar.action(action) })
 		}
 	})
 }

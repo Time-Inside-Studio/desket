@@ -480,6 +480,8 @@ func (p *Window) cancelClick() {
 	p.clickPart = ""
 }
 
+const doubleClickInterval = 160 * time.Millisecond
+
 func (p *Window) click(part string) {
 	if p.onTouch == nil {
 		return
@@ -497,7 +499,7 @@ func (p *Window) click(part string) {
 	}
 	p.clickPart = part
 	var timer *time.Timer
-	timer = time.AfterFunc(210*time.Millisecond, func() {
+	timer = time.AfterFunc(doubleClickInterval, func() {
 		mygo.RunOnMain(func() {
 			if p.clickTimer == timer {
 				p.clickTimer = nil
