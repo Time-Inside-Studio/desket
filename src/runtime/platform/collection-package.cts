@@ -9,6 +9,7 @@ const Scenes = require('./collection-scenes.cjs');
 const FORMAT = 'desket-collection-package';
 const VERSION = 1;
 const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
+const COLLECTION_ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const MAX_MEMBERS = 512;
 const MAX_ENTRYPOINTS = 16;
 
@@ -57,7 +58,7 @@ function validate(value) {
   if (value.format !== FORMAT || value.version !== VERSION) fail('collection-manifest-version');
   const allowed = ['format', 'version', 'collectionId', 'name', 'description', 'members', 'entrypoints'];
   if (!Object.keys(value).every((key) => allowed.includes(key))) fail('collection-manifest-fields');
-  identifier(value.collectionId, 'collection-id');
+  if (typeof value.collectionId !== 'string' || !COLLECTION_ID.test(value.collectionId)) fail('collection-id');
   text(value.name, 120, 'collection-name');
   if (value.description !== undefined) text(value.description, 2000, 'collection-description');
   if (!Array.isArray(value.members) || value.members.length === 0 || value.members.length > MAX_MEMBERS) fail('collection-members');

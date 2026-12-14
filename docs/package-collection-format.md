@@ -23,6 +23,7 @@
 ```
 
 集合包的 `packageId` 与 `collectionId` 可以相同，也可以使用不同的发布身份。运行时以内容清单中的 `collectionId` 作为作品稳定身份。
+`collectionId` 可以是 `jurodo` 这样的单段 ID，也可以是 `example.collection` 这样的多段 ID。
 
 ## 内容清单
 

@@ -80,14 +80,15 @@ test('rejects a scoped theme belonging to another collection', (t) => {
   assert.throws(() => Collection.load(root), /pkg-collection-contract/);
 });
 
-test('installs a v4 collection package through the package manager', async (t) => {
+test('installs and activates a v4 collection package with a single-segment collection ID', async (t) => {
+  const collectionId = 'example';
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-collection-install-'));
   const source = path.join(root, 'source');
   const fixtureRoot = path.join(root, 'fixture');
   fs.mkdirSync(fixtureRoot, { recursive: true });
-  writeCollection(fixtureRoot);
+  writeCollection(fixtureRoot, { collectionId });
   const scenes = {
-    format: 'desket-collection-scenes', version: 1, collectionId: 'example.collection',
+    format: 'desket-collection-scenes', version: 1, collectionId,
     scenes: [{id: 'break', group: '共享场景', name: '休息室', opening: '在休息室坐下。', scenery: {background: 'payload/room.jpg'}}],
   };
   fs.writeFileSync(path.join(fixtureRoot, 'payload', 'scenes.json'), JSON.stringify(scenes), 'utf8');
@@ -133,12 +134,12 @@ test('installs a v4 collection package through the package manager', async (t) =
   const record = service.registry.state.records.find((row) => row.manifest.packageId === 'example.collection');
   assert.equal(record.manifest.packageFormatVersion, 4);
   assert.equal(record.manifest.packageType, 'collection');
-  assert.equal(service.library.collections()[0].collectionId, 'example.collection');
-  assert.ok(service.content.groups().groups.some((group) => group.id === 'example.collection'));
+  assert.equal(service.library.collections()[0].collectionId, collectionId);
+  assert.ok(service.content.groups().groups.some((group) => group.id === collectionId));
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 1);
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 0);
   await service.activate(record.contentHash, service.registry.state.generation);
-  const [scene] = service.library.collectionScenes('example.collection');
+  const [scene] = service.library.collectionScenes(collectionId);
   assert.equal(scene.id, 'break');
   assert.match(scene.scenery.background, /^file:/);
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 1);
