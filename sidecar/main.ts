@@ -1,12 +1,18 @@
 import { Console } from 'node:console';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createDesktopHost } from './desktop-host';
 import { prepareProfileRoot } from './profile-root';
 import { createRPC } from './rpc';
 
 globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
+if (process.argv[2] === 'package') {
+  const appRoot = dirname(process.execPath);
+  const load = createRequire(join(appRoot, 'package.json'));
+  const cli = load(join(appRoot, 'dist/runtime/platform/package-cli.cjs'));
+  process.exit(await cli.main(process.argv.slice(3)));
+}
 const root = resolve(process.cwd());
 const profileArg = process.argv.find((value) => value.startsWith('--profile-root='));
 const profileRoot = profileArg?.slice('--profile-root='.length) ?? join(root, 'output', 'platform-dev-data-v4');

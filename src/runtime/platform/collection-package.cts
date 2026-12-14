@@ -101,14 +101,19 @@ function validateScopedDocument(value, collectionId, label) {
 }
 
 function load(root, manifestPath = 'payload/collection.json', index) {
-  const manifest = validate(readJSON(root, manifestPath));
+  return loadPayload(path.join(root, 'payload'), manifestPath, index);
+}
+
+function loadPayload(source, manifestPath, index) {
+  const read = relative => readJSON(source, C.relative(relative).slice('payload/'.length));
+  const manifest = validate(read(manifestPath));
   const documents = {};
   let scenes;
   for (const [kind, relative] of Object.entries(manifest.entrypoints)) {
-    const value = readJSON(root, relative);
+    const value = read(relative);
     if (kind === 'scenes') {
       documents.scenes = Scenes.validate(value, manifest.collectionId);
-      scenes = Scenes.resolve(root, documents.scenes, index);
+      scenes = Scenes.resolvePayload(source, documents.scenes, index);
     } else if (['relations', 'worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
       documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind);
     } else {
@@ -124,4 +129,4 @@ function load(root, manifestPath = 'payload/collection.json', index) {
   return { manifest, documents, ...(scenes ? {scenes} : {}) };
 }
 
-module.exports = { FORMAT, VERSION, validate, load };
+module.exports = { FORMAT, VERSION, validate, load, loadPayload };

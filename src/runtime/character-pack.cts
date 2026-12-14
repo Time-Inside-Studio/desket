@@ -131,7 +131,11 @@ class CharacterPack{
     function collect(value){
       if(typeof value==='string'&&/\.(?:png|jpg|jpeg|webp|gif|ogg|wav|mp3)$/i.test(value))files.add(value);
       else if(Array.isArray(value))value.forEach(collect);
-      else if(jsonObject(value))Object.values(value).forEach(collect);
+      else if(jsonObject(value))for(const [key,item] of Object.entries(value)){
+        if(key==='motionLabelsByOutfit'||((key==='label'||key==='description')&&typeof value.file==='string'))continue;
+        collect(item);
+      }
+
     }
     collect(appearance);for(const file of files)this.file(file);
     const archive=this.read('archive');if(archive.version!==1||!Array.isArray(archive.files))throw Error('Invalid character archive');
@@ -148,7 +152,12 @@ class CharacterPack{
     for(const [id,a]of Object.entries(appearance.composition.assets))if(!a||typeof a.file!=='string'||!Number.isFinite(a.x)||!Number.isFinite(a.y)||!(a.width>0&&a.height>0)||!Number.isFinite(a.order))throw Error('Invalid layered asset: '+id);
     for(const [pose,info]of Object.entries(appearance.composition.poses)){
       if(!['standing','sitting','back-standing','back-sitting'].includes(pose)||!r.poseNames[pose]||!info.bodies?.[r.defaults.outfit]||!(info.width>0&&info.height>0))throw Error('Invalid layered pose: '+pose);
-      for(const [outfit,body]of Object.entries(info.bodies)){if((!r.outfitNames[outfit]&&!r.internalOutfits?.includes(outfit))||!appearance.composition.assets[body.default])throw Error('Invalid body mapping: '+pose+':'+outfit);}
+      for(const [outfit,body]of Object.entries(info.bodies)){
+        if((!r.outfitNames[outfit]&&!r.internalOutfits?.includes(outfit))||!appearance.composition.assets[body.default])throw Error('Invalid body mapping: '+pose+':'+outfit);
+        if(body.parts!==undefined&&(!Array.isArray(body.parts)||new Set(body.parts).size!==body.parts.length||
+          body.parts.some(id=>typeof id!=='string'||!Object.hasOwn(appearance.composition.assets,id))))throw Error('Invalid outfit parts: '+pose+':'+outfit);
+      }
+
       for(const key of ['headwear','waist',...(!info.back?['eyes','mouths','runtimeEyes','runtimeMouths']:[])])if(!jsonObject(info[key]))throw Error('Missing layered pose field: '+pose+':'+key);
       if(!info.back&&!Array.isArray(info.runtimeMouths.neutral))throw Error('Missing neutral mouth frames: '+pose);
       if(info.runtimeEyesByOutfit!==undefined){if(!jsonObject(info.runtimeEyesByOutfit))throw Error('Invalid outfit expression mappings: '+pose);for(const [outfit,eyes]of Object.entries(info.runtimeEyesByOutfit)){if(!Object.hasOwn(info.bodies,outfit)||!jsonObject(eyes)||Object.values(eyes).some(id=>typeof id!=='string'))throw Error('Invalid outfit expression mapping: '+pose+':'+outfit);}}

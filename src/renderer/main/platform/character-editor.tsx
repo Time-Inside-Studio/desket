@@ -1,0 +1,866 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DragEvent } from 'react';
+import {
+  CopyPlus,
+  Download,
+  Eye,
+  EyeOff,
+  FilePlus2,
+  FolderOpen,
+  ImagePlus,
+  Layers,
+  Lock,
+  PackageOpen,
+  Plus,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../shared/ui/button';
+import { Input } from '../../shared/ui/input';
+import { NativeSelect } from '../../shared/ui/native-select';
+import { SegmentedControl } from '../../shared/ui/segmented-control';
+import { Textarea } from '../../shared/ui/textarea';
+import { editorText } from './character-editor-text';
+import { PlatformTitleBar } from './window-navigation';
+import { EditorProperties, type Choice, type PropertyTarget } from './character-editor-properties';
+import {
+  decodeArtwork,
+  EditorCanvas,
+  type Anchor,
+  type Artwork,
+  type Motion,
+  type Move,
+  type Palette,
+} from './character-editor-canvas';
+
+type Details = { name: string; version: string; description: string; persona: string };
+type Draft = Details & {
+  token: string;
+  characterId: string;
+  sourceName: string;
+  dirty: boolean;
+  canAddSitting: boolean;
+  defaultPose: string;
+  defaultOutfit: string;
+  poses: (Choice & { outfits: Choice[] })[];
+};
+type Call = (command: string, input?: Record<string, unknown>) => Promise<any>;
+type Installed = { contentHash: string; name: string; version: string };
+type History = { past: Move[]; future: Move[] };
+const emptyHistory: History = { past: [], future: [] };
+const groupOrder = ['body', 'part', 'headwear', 'waist', 'eyes', 'neutral', 'eat'];
+function groupRank(group: string) {
+  const index = groupOrder.indexOf(group);
+  return index < 0 ? groupOrder.length : index;
+}
+
+function details(draft: Draft): Details {
+  return { name: draft.name, version: draft.version, description: draft.description, persona: draft.persona };
+}
+
+function readDrop(file: File, label: string) {
+  if (file.size > 16 * 1024 * 1024) return Promise.reject(Error(label));
+  return new Promise<{ png: string; fileName: string }>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve({ png: String(reader.result).split(',', 2)[1], fileName: file.name });
+    reader.readAsDataURL(file);
+  });
+}
+
+export function CharacterEditor({ call }: { call: Call }) {
+  const { i18n } = useTranslation();
+  const labels = editorText[i18n.resolvedLanguage] ?? editorText['zh-CN'];
+  const request = (command: string, input?: Record<string, unknown>) => call('character-editor:' + command, input);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [form, setForm] = useState<Details | null>(null);
+  const [newForm, showNew] = useState(true);
+  const [newName, setNewName] = useState('');
+  const [newId, setNewId] = useState('');
+  const [installed, setInstalled] = useState<Installed[]>([]);
+  const [installedHash, setInstalledHash] = useState('');
+  const [selected, setSelected] = useState({ pose: '', outfit: '' });
+  const [palette, setPalette] = useState<Palette | null>(null);
+  const [images, setImages] = useState(new Map<string, Artwork>());
+  const [motion, setMotion] = useState<Motion>('idle');
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [slot, setSlot] = useState('');
+  const [reveal, setReveal] = useState(false);
+  const [wear, setWear] = useState<Record<string, string>>({});
+  const [properties, setProperties] = useState<PropertyTarget | null>(null);
+  const [history, setHistory] = useState<History>(emptyHistory);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [signing, setSigning] = useState<{ token: string; name: string } | null>(null);
+  const [keyId, setKeyId] = useState('');
+  const lock = useRef(false);
+  const cache = useRef(new Map<string, Artwork>());
+  const token = draft?.token;
+  const selection = { token, ...selected, reveal };
+  const activePose = draft?.poses.find((item) => item.id === selected.pose);
+  const activeOutfit = activePose?.outfits.find((item) => item.id === selected.outfit);
+  const worn = Object.keys(palette?.extras || {}).filter((key) => {
+    const extra = palette.extras[key];
+    if (extra.kind === 'part') return true;
+    if (extra.outfits && !extra.outfits.includes(selected.outfit)) return false;
+    return wear[extra.kind] === undefined ? extra.default : wear[extra.kind] === key;
+  });
+  const dirty = draft && (draft.dirty || Object.entries(details(draft)).some(([key, value]) => form[key] !== value));
+
+  function selectSlot(key: string) {
+    setSlot(key);
+    setAnchor(null);
+    const extra = palette?.extras[key];
+    if (extra && extra.kind !== 'part') setWear((current) => ({ ...current, [extra.kind]: key }));
+  }
+
+  function changePose(pose: Draft['poses'][number], outfit: string) {
+    selectSlot('');
+    setWear({});
+    setHistory(emptyHistory);
+    setPalette(null);
+    cache.current.clear();
+    setImages(new Map());
+    setSelected({ pose: pose.id, outfit: pose.outfits.find((item) => item.id === outfit)?.id || pose.outfits[0].id });
+  }
+
+  function openDraft(next: Draft) {
+    setReveal(false);
+    changePose(next.poses.find((item) => item.id === next.defaultPose) || next.poses[0], next.defaultOutfit);
+    setDraft(next);
+    setForm(details(next));
+    showNew(false);
+    setNewName('');
+    setNewId('');
+    setMotion('idle');
+    setSigning(null);
+    setKeyId('');
+  }
+
+  useEffect(() => {
+    document.title = [dirty ? '*' : '', form?.name, labels.title].filter(Boolean).join(' ');
+  }, [form?.name, dirty, labels]);
+
+  useEffect(() => {
+    let active = true;
+    function refresh() {
+      document.documentElement.dataset.platformAppearance =
+        localStorage.getItem('desket.platform.appearance') === 'dark' ? 'dark' : 'light';
+      void request('roles')
+        .then((rows) => {
+          if (active) setInstalled(rows);
+        })
+        .catch((problem) => setError(problem.message));
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refresh);
+    void request('view')
+      .then((value) => {
+        if (active && value && !lock.current) openDraft(value);
+      })
+      .catch((problem) => setError(problem.message));
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    void request('palette', selection)
+      .then((value) => {
+        if (active) setPalette(value);
+      })
+      .catch((problem) => {
+        if (active) setError(problem.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, selected, reveal]);
+
+  useEffect(() => {
+    if (!palette) return;
+    let active = true;
+    const source = Object.keys(palette.layers).filter((id) => palette.layers[id].image);
+    const available = new Map<string, Artwork>();
+    for (const id of source) if (cache.current.has(id)) available.set(id, cache.current.get(id));
+    cache.current = available;
+    setImages(new Map(available));
+    async function load() {
+      for (const id of source) {
+        if (!active) return;
+        if (available.has(id)) continue;
+        try {
+          const { url } = await request('image', { ...selection, id });
+          if (!active) return;
+          const artwork = await decodeArtwork(url);
+          if (!active) return;
+          available.set(id, artwork);
+          setImages(new Map(available));
+        } catch (problem) {
+          if (active) setError(`${palette.layers[id].file} · ${problem.message}`);
+        }
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [palette]);
+
+  async function run(task: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      await task();
+    } catch (problem) {
+      setError(String(problem?.message || problem));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function open(command: string, input = {}) {
+    if (dirty && !(await request('confirm', { message: labels.discard })).approved) return;
+    const next = await request(command, input);
+    if (!next.cancelled) openDraft(next);
+  }
+
+  function newCharacter(file?: File) {
+    return run(async () => {
+      const characterId = newId.trim();
+      if (!newName.trim() || (characterId && !/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/.test(characterId)))
+        throw Error(labels.badName);
+      await open('new', {
+        name: newName.trim(),
+        characterId,
+        ...(file ? await readDrop(file, labels.pngTooLarge) : {}),
+      });
+    });
+  }
+  function drop(event: DragEvent, useFile: (file: File) => void) {
+    event.preventDefault();
+    const file = event.dataTransfer.files[0];
+    if (file && !busy) useFile(file);
+  }
+  function replace(key: string, file?: File) {
+    return run(async () => {
+      const art = file ? await readDrop(file, labels.pngTooLarge) : {};
+      const next = await request('replace', { ...selection, slot: key, ...art });
+      if (next.cancelled) return;
+      setPalette(next);
+      selectSlot(key);
+      setHistory(emptyHistory);
+      setDraft((previous) => ({ ...previous, dirty: true }));
+    });
+  }
+  function move(action: Move, direction: 'undo' | 'redo' | 'new' = 'new') {
+    const { slot: key, before, after } = action;
+    if (before.x === after.x && before.y === after.y) return;
+    return run(async () => {
+      const point = direction === 'undo' ? before : after;
+      const isAnchor = key === 'feet' || key === 'speech';
+      const id = palette.slots[key];
+      const next = isAnchor
+        ? await request('anchor', { ...selection, key, point })
+        : await request('move', { ...selection, slot: key, id, point });
+      if (isAnchor) {
+        setSlot('');
+        setAnchor(key);
+      } else {
+        const artwork = cache.current.get(id);
+        if (artwork) {
+          cache.current.set(next.slots[key], artwork);
+          setImages(new Map(cache.current));
+        }
+        selectSlot(key);
+      }
+      setPalette(next);
+      setDraft((previous) => ({ ...previous, dirty: true }));
+      const { past, future } = history;
+      setHistory(
+        direction === 'undo'
+          ? { past: past.slice(0, -1), future: [...future, action] }
+          : { past: [...past.slice(-99), action], future: direction === 'redo' ? future.slice(0, -1) : [] },
+      );
+    });
+  }
+  function travel(undo: boolean) {
+    const action = (undo ? history.past : history.future).at(-1);
+    if (action) void move(action, undo ? 'undo' : 'redo');
+  }
+  function finish(command: 'save' | 'export') {
+    return run(async () => {
+      if (!form.version.trim()) throw Error(labels.badVersion);
+      const values = { ...form, name: form.name.trim(), version: form.version.trim() };
+      const next = await request(command, { token, ...values, keyToken: signing?.token, keyId });
+      if (!next.cancelled) {
+        setForm(values);
+        setDraft((previous) => ({ ...previous, ...values, dirty: false }));
+        setMessage(labels.saved + ' · ' + next.fileName);
+      }
+    });
+  }
+
+  function showProperties(target: PropertyTarget) {
+    setError('');
+    setProperties(target);
+  }
+  function updateWardrobe(options: Record<string, unknown>) {
+    return run(async () => {
+      if (options.operation === 'detach' && !(await request('confirm', { message: labels.confirmDetach })).approved)
+        return;
+      const next = await request('wardrobe', { ...selection, ...options });
+      if (next.cancelled) return;
+      setDraft(next.draft);
+      setHistory(emptyHistory);
+      setProperties(null);
+      if (next.outfit !== selected.outfit) {
+        changePose(
+          next.draft.poses.find((item) => item.id === selected.pose),
+          next.outfit,
+        );
+        return;
+      }
+      setPalette(next.palette);
+      setSlot(next.slot);
+      setAnchor(null);
+      const extra = next.palette.extras[next.slot];
+      if (extra && extra.kind !== 'part') setWear((current) => ({ ...current, [extra.kind]: next.slot }));
+    });
+  }
+  function propertyButton(target: PropertyTarget) {
+    const title = labels[target] + ' · ' + labels.properties;
+    return (
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        disabled={busy || !palette}
+        title={title}
+        aria-label={title}
+        onClick={() => showProperties(target)}
+      >
+        <SlidersHorizontal />
+      </Button>
+    );
+  }
+
+  const names = {
+    body: labels.body,
+    shoes: labels.shoes,
+    'eyes-neutral': labels.openEyes,
+    'eyes-blink': labels.blink,
+    'eyes-sleep': labels.sleep,
+    'neutral-0': labels.closed,
+    'neutral-1': labels.half,
+    'neutral-2': labels.wide,
+    'eat-0': labels.closed,
+    'eat-1': labels.chew1,
+    'eat-2': labels.chew2,
+  };
+  const groups = new Map<string, string[]>();
+  for (const key of Object.keys(palette?.slots || {})) {
+    const group =
+      palette.extras[key]?.kind ||
+      (key === 'body' || key === 'shoes'
+        ? 'body'
+        : key.startsWith('eyes-')
+          ? 'eyes'
+          : key.slice(0, key.lastIndexOf('-')));
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(key);
+  }
+  function slotName(key: string) {
+    const asset = palette.layers[palette.slots[key]];
+    return (
+      palette.extras[key]?.name || (asset?.label !== key && asset?.label) || names[key] || key.replace(/^eyes-/, '')
+    );
+  }
+  function tile(key: string) {
+    const id = palette.slots[key];
+    const title = slotName(key);
+    const role = names[key] && names[key] !== title ? names[key] : '';
+    const asset = palette.layers[id];
+    const extra = palette.extras[key];
+    const compatible = !extra?.outfits || extra.outfits.includes(selected.outfit);
+    const thumbnail = images.get(id)?.thumbnail;
+    const previous = key.replace(/-(\d+)$/, (_, index) => '-' + (Number(index) - 1));
+    const blocked = !id && !key.startsWith('eyes-') && /-[12]$/.test(key) && !palette.slots[previous];
+    return (
+      <li
+        key={key}
+        className="character-editor-slot"
+        data-selected={slot === key}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) =>
+          drop(event, (file) => {
+            if (!blocked) void replace(key, file);
+          })
+        }
+      >
+        <button
+          className="character-editor-tile"
+          disabled={busy || blocked}
+          aria-pressed={slot === key}
+          title={
+            blocked
+              ? labels.previous
+              : [role, title, asset?.description, asset?.file || labels.choose].filter(Boolean).join('\n')
+          }
+          onClick={() => (id ? selectSlot(slot === key ? '' : key) : void replace(key))}
+        >
+          <span className="character-editor-thumbnail">
+            {asset?.hidden ? (
+              <Lock size={16} />
+            ) : thumbnail ? (
+              <img src={thumbnail} alt="" draggable={false} />
+            ) : id ? (
+              '…'
+            ) : (
+              <Plus size={18} />
+            )}
+          </span>
+          <span>{title}</span>
+          {role && <span className="text-muted-foreground">{role}</span>}
+        </button>
+        {extra && extra.kind !== 'part' && (
+          <Button
+            size="icon-xs"
+            variant="outline"
+            className="character-editor-wear"
+            disabled={busy || !compatible || asset?.hidden}
+            aria-pressed={worn.includes(key)}
+            aria-label={title}
+            title={compatible ? title : labels.compatible + ' · ' + extra.outfits.join(', ')}
+            onClick={() => {
+              const enabled = worn.includes(key);
+              setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
+              if (enabled && slot === key) selectSlot('');
+            }}
+          >
+            {worn.includes(key) ? <Eye /> : <EyeOff />}
+          </Button>
+        )}
+        {id && (
+          <Button
+            className="character-editor-replace"
+            size="icon-xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void replace(key)}
+            title={labels.replace}
+            aria-label={`${labels.replace} · ${title}`}
+          >
+            <RefreshCw />
+          </Button>
+        )}
+      </li>
+    );
+  }
+  return (
+    <main
+      className="app-shell character-editor"
+      data-editor-unsaved={dirty ? labels.quit : undefined}
+      onKeyDown={(event) => {
+        if (!(event.ctrlKey || event.metaKey) || !draft || busy || properties) return;
+        const key = event.key.toLowerCase();
+        if (key === 's') {
+          event.preventDefault();
+          void finish('save');
+        }
+        if ((key === 'z' || key === 'y') && !(event.target as HTMLElement).closest('input, textarea')) {
+          event.preventDefault();
+          travel(key === 'z' && !event.shiftKey);
+        }
+      }}
+    >
+      <PlatformTitleBar>
+        <div className="character-editor-title">
+          <span className="space-brand text-[14px] font-[650]">Desket</span>
+          <h2>{labels.title}</h2>
+          {draft && (
+            <span title={draft.characterId}>
+              {dirty ? '● ' : ''}
+              {form.name} · {draft.sourceName}
+            </span>
+          )}
+        </div>
+        {draft && (
+          <div className="character-editor-actions flex gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void finish('save')}>
+              <Save />
+              {labels.save}
+            </Button>
+            <Button size="sm" disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
+              <Download />
+              {labels.export}
+            </Button>
+          </div>
+        )}
+      </PlatformTitleBar>
+      <div className="character-editor-files">
+        <Button
+          size="sm"
+          variant={newForm ? 'secondary' : 'ghost'}
+          disabled={busy}
+          onClick={() => showNew(!newForm)}
+          aria-expanded={newForm}
+        >
+          <FilePlus2 />
+          {labels.new}
+        </Button>
+        {(['archive', 'folder', 'project'] as const).map((command) => (
+          <Button key={command} size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => open(command))}>
+            {command === 'archive' ? <PackageOpen /> : <FolderOpen />}
+            {labels[command]}
+          </Button>
+        ))}
+        {installed.length > 0 && (
+          <div className="character-editor-installed">
+            <NativeSelect
+              aria-label={labels.installed}
+              value={installedHash}
+              disabled={busy}
+              onChange={(event) => setInstalledHash(event.target.value)}
+            >
+              <option value="">{labels.installed}</option>
+              {installed.map((role) => (
+                <option key={role.contentHash} value={role.contentHash}>
+                  {role.name} · {role.version}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              size="sm"
+              disabled={busy || !installed.some((role) => role.contentHash === installedHash)}
+              variant="outline"
+              onClick={() => void run(() => open('installed', { hash: installedHash }))}
+            >
+              {labels.open}
+            </Button>
+          </div>
+        )}
+      </div>
+      {newForm && (
+        <form
+          className="character-editor-new"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void newCharacter();
+          }}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => drop(event, (file) => void newCharacter(file))}
+        >
+          <label>
+            {labels.name}
+            <Input
+              value={newName}
+              disabled={busy}
+              onChange={(event) => setNewName(event.target.value)}
+              maxLength={60}
+              required
+            />
+          </label>
+          <label>
+            {labels.id}
+            <Input
+              value={newId}
+              disabled={busy}
+              onChange={(event) => setNewId(event.target.value)}
+              placeholder={labels.autoId}
+              maxLength={100}
+            />
+          </label>
+          <Button disabled={busy} type="submit">
+            <ImagePlus />
+            {labels.start}
+          </Button>
+        </form>
+      )}
+      {(error || message) && (
+        <p className={error ? 'character-editor-error' : 'character-editor-result'} role={error ? 'alert' : 'status'}>
+          {error || message}
+        </p>
+      )}
+      {draft && form && (
+        <div className="character-editor-workspace">
+          <section className="character-editor-preview">
+            <div className="character-editor-filters">
+              <label title={activePose.description}>
+                {labels.pose}
+                <NativeSelect
+                  value={selected.pose}
+                  disabled={busy}
+                  onChange={(event) =>
+                    changePose(
+                      draft.poses.find((pose) => pose.id === event.target.value),
+                      selected.outfit,
+                    )
+                  }
+                >
+                  {draft.poses.map((pose) => (
+                    <option key={pose.id} value={pose.id}>
+                      {pose.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              {propertyButton('pose')}
+              <label title={activeOutfit.description}>
+                {labels.outfit}
+                <NativeSelect
+                  value={selected.outfit}
+                  disabled={busy}
+                  onChange={(event) => changePose(activePose, event.target.value)}
+                >
+                  {activePose?.outfits.map((outfit) => (
+                    <option key={outfit.id} value={outfit.id}>
+                      {outfit.name}
+                      {outfit.restricted ? ' · ' + labels.restricted : ''}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              {propertyButton('outfit')}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !palette}
+                onClick={() => showProperties('duplicate')}
+              >
+                <CopyPlus />
+                {labels.duplicate}
+              </Button>
+              {draft.canAddSitting && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const next = await request('sitting', { token });
+                      if (!next.cancelled) {
+                        setDraft(next);
+                        changePose(
+                          next.poses.find((pose) => pose.id === 'sitting'),
+                          selected.outfit,
+                        );
+                      }
+                    })
+                  }
+                >
+                  <Plus />
+                  {labels.sitting}
+                </Button>
+              )}
+            </div>
+            {activeOutfit.restricted && !reveal ? (
+              <div className="flex items-center justify-center gap-2">
+                <Lock size={16} />
+                {labels.restricted}
+              </div>
+            ) : palette ? (
+              <EditorCanvas
+                palette={palette}
+                images={images}
+                motion={motion}
+                selected={slot}
+                worn={worn}
+                anchor={anchor}
+                labels={labels}
+                busy={busy}
+                onSelect={selectSlot}
+                onMove={move}
+                history={history}
+                onHistory={travel}
+              />
+            ) : (
+              <span role="status">{labels.loading}</span>
+            )}
+            <div className="character-editor-modes">
+              <SegmentedControl value={slot || anchor || motion} aria-label={labels.preview}>
+                {(['idle', 'talk', 'eat', 'sleep'] as const).map((mode) => (
+                  <Button
+                    key={mode}
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={!anchor && !slot && motion === mode}
+                    title={palette?.motions[mode]?.description || undefined}
+                    onClick={() => {
+                      selectSlot('');
+                      setMotion(mode);
+                    }}
+                  >
+                    {palette?.motions[mode]?.name || (mode === 'sleep' ? labels.rest : labels[mode])}
+                  </Button>
+                ))}
+              </SegmentedControl>
+              {propertyButton('motion')}
+              <div className="flex gap-1">
+                {(['feet', 'speech'] as const).map((key) => (
+                  <Button
+                    key={key}
+                    size="sm"
+                    variant={anchor === key ? 'secondary' : 'ghost'}
+                    aria-pressed={anchor === key}
+                    onClick={() => {
+                      setSlot('');
+                      setAnchor(anchor === key ? null : key);
+                    }}
+                  >
+                    {labels[key]}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </section>
+          <aside className="character-editor-inspector">
+            <div className="character-editor-selection">
+              <h3 title={slot ? palette.layers[palette.slots[slot]]?.description : undefined}>
+                {slot ? slotName(slot) : anchor ? labels[anchor] : labels.files}
+              </h3>
+              {slot && propertyButton('layer')}
+              <Button size="sm" variant="outline" disabled={busy || !palette} onClick={() => showProperties('addPart')}>
+                <Layers />
+                {labels.addPart}
+              </Button>
+              {(slot || anchor) && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={labels.preview}
+                  aria-label={labels.preview}
+                  onClick={() => selectSlot('')}
+                >
+                  <X />
+                </Button>
+              )}
+            </div>
+            <label className="character-editor-reveal">
+              <input
+                type="checkbox"
+                checked={reveal}
+                disabled={busy}
+                onChange={(event) => {
+                  setReveal(event.target.checked);
+                  changePose(activePose, selected.outfit);
+                }}
+              />
+              {labels.reveal}
+            </label>
+            {Array.from(groups)
+              .sort(([first], [second]) => groupRank(first) - groupRank(second))
+              .map(([group, keys]) => (
+                <section key={group}>
+                  {group !== 'body' && (
+                    <h4>
+                      {group === 'eat'
+                        ? labels.chewing
+                        : group === 'neutral'
+                          ? labels.neutral
+                          : group === 'eyes'
+                            ? labels.eyes
+                            : groupOrder.includes(group)
+                              ? labels[group]
+                              : group}
+                    </h4>
+                  )}
+                  <ul className="character-editor-grid">{keys.map(tile)}</ul>
+                </section>
+              ))}
+            {properties && palette && (
+              <EditorProperties
+                target={properties}
+                labels={labels}
+                palette={palette}
+                slot={slot}
+                title={
+                  properties === 'motion'
+                    ? motion === 'sleep'
+                      ? labels.rest
+                      : labels[motion]
+                    : slot
+                      ? slotName(slot)
+                      : ''
+                }
+                pose={activePose}
+                outfit={{ ...activeOutfit, isDefault: activeOutfit.id === draft.defaultOutfit }}
+                outfits={Array.from(
+                  new Map<string, Choice>(
+                    draft.poses.flatMap((item) => item.outfits).map((item) => [item.id, item] as const),
+                  ).values(),
+                )}
+                motion={motion}
+                busy={busy}
+                error={error}
+                onClose={() => {
+                  setProperties(null);
+                  setError('');
+                }}
+                onSubmit={updateWardrobe}
+              />
+            )}
+            <div className="character-editor-fields">
+              {(['name', 'version', 'description'] as const).map((key) => (
+                <label key={key}>
+                  {labels[key]}
+                  <Input
+                    value={form[key]}
+                    disabled={busy}
+                    onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+                  />
+                </label>
+              ))}
+              <label>
+                {labels.persona}
+                <Textarea
+                  rows={3}
+                  value={form.persona}
+                  disabled={busy}
+                  onChange={(event) => setForm({ ...form, persona: event.target.value })}
+                />
+              </label>
+            </div>
+            <details>
+              <summary>
+                {labels.sign} · {labels.optional}
+              </summary>
+              <div className="flex flex-wrap items-end gap-2 pt-2">
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const key = await request('key');
+                      if (!key.cancelled) setSigning(key);
+                    })
+                  }
+                >
+                  {signing?.name || labels.key}
+                </Button>
+                {signing && (
+                  <label>
+                    {labels.keyId}
+                    <Input value={keyId} onChange={(event) => setKeyId(event.target.value)} />
+                  </label>
+                )}
+              </div>
+            </details>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}

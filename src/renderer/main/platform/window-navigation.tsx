@@ -25,6 +25,17 @@ import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
 
 type Layout = 'side' | 'top';
+export function PlatformTitleBar({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <header
+      className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-[8px] bg-background ps-[max(14px,var(--caption-inset-left))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
+      aria-label={t(($) => $['core-platform-title-bar'])}
+    >
+      {children}
+    </header>
+  );
+}
 type Preferences = { layout?: Layout; width?: number };
 type NavigationGroup = { id: string; label: string; items: { id?: string; page: string; label: string }[] };
 
@@ -253,10 +264,7 @@ export function PlatformWindow({
       className="app-shell grid h-dvh grid-cols-[var(--sidebar-size)_minmax(0,1fr)] grid-rows-[var(--caption-height)_minmax(0,1fr)] overflow-hidden"
       data-navigation={side ? 'side' : 'top'}
     >
-      <header
-        className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-[8px] bg-background ps-[max(14px,var(--caption-inset-left))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
-        aria-label={t(($) => $['core-platform-title-bar'])}
-      >
+      <PlatformTitleBar>
         <Button
           ref={toggle}
           type="button"
@@ -318,7 +326,7 @@ export function PlatformWindow({
             {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </Button>
         </div>
-      </header>
+      </PlatformTitleBar>
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
       <div className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
         <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} viewport={{ tabIndex: undefined }}>

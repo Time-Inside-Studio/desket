@@ -23,11 +23,12 @@ async function plan({source, manifest, signal}) {
   }
   return {manifest: m, index: rows, raw: {'manifest.json': C.bytes(m), 'files.json': rawIndex}, ...C.index(rows, m.packageType)};
 }
-async function pack({source, manifest, output, signing, signal}) {
+async function pack({source, manifest, output, signing, signal, validateContent}) {
   source = path.resolve(source); output = path.resolve(output);
   C.need(!P.contained(source, output) && source !== output && output.toLowerCase().endsWith('.petpkg'), 'pkg-output');
   P.safe(output, {missing: true}); C.need(!P.fs.existsSync(output), 'pkg-output-exists');
   const prepared = await plan({source, manifest, signal}), raw = prepared.raw;
+  validateContent?.(source, prepared.manifest, prepared.index);
   const trustedKeys = new Map();
   if (signing) {
     C.need(typeof signing.keyId === 'string' && signing.privateKey, 'pkg-signing');

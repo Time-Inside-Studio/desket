@@ -3,16 +3,91 @@ const path=require('node:path'),crypto=require('node:crypto');
 const C=require('./package-contract.cjs'),P=require('./package-files.cjs'),Project=require('./package-project.cjs'),Delivery=require('./package-delivery.cjs');
 const loggedCommands=new Set(['select-import-files','preview','delivery-preview','install','verify']);
 const integrityChecks=new Set(['installed-metadata','installed-payload','installed-archive']);
-function createPackageController({service,dialog,window:parent,check=()=>{},copyText,translate=(selector,values)=>require('./native-dialog-i18n.cjs').text('zh-CN',selector,values)}){
+function createPackageController({service,dialog,window:parent,check=()=>{},copyText,translate=(selector,values)=>require('./native-dialog-i18n.cjs').text('zh-CN',selector,values),onClose}){
  const selected=new Map();
+ let editor, editorBusy=false;
+ onClose?.(()=>editor?.close());
  const diagnostics=[];
  const remember=(kind,value)=>{const token=crypto.randomUUID();selected.set(token,{kind,value,expires:Date.now()+600000});return token;};
  function selection(token,kind){const found=selected.get(token);C.need(found?.kind===kind&&found.expires>=Date.now(),'pkg-selection-expired');return found.value;}
  async function pick(title,properties,filters,guard){const result=await dialog.showOpenDialog(parent(),{title:translate(title),properties,...(filters?{filters:filters.map(filter=>({...filter,name:translate(filter.name)}))}:{})});guard();return result.canceled?null:result.filePaths;}
  const archives=[{name:($) => $['native-companion-packages-application-updates'],extensions:['petpkg','zip']}];
+ async function editCharacter(command,input,guard) {
+  if(command==='view')return editor?.view() ?? null;
+  if(command==='roles')return service.registry.state.records.filter(row=>row.manifest.packageType==='character')
+    .map(({contentHash,manifest:{name,version}})=>({contentHash,name,version}));
+  editor ??= require('./character-editor.cjs').makeCharacterEditor();
+  if(command==='palette')return editor.palette(input);
+  if(command==='image')return editor.image(input);
+  C.need(!editorBusy,'pkg-input');
+  if(command==='move')return editor.move(input);
+  if(command==='wardrobe' && input.operation!=='add')return editor.wardrobe(input);
+  const choosePNG=()=>pick(($)=>$['native-add-png-layers-title'],['openFile'],
+   [{name:($)=>$['native-png-images'],extensions:['png']}],guard);
+  editorBusy=true;
+  try {
+   if(command==='replace'||command==='sitting'||command==='new'||command==='wardrobe'){
+    let file, sourceName;
+    if(input.png!==undefined){
+     C.need((command==='replace'||command==='new'||command==='wardrobe')&&typeof input.png==='string'&&input.png.length<=22369624&&
+      /^[A-Za-z0-9+/]+={0,2}$/.test(input.png),'pkg-input');
+     file=Buffer.from(input.png,'base64');
+     C.need(file.length<=16*1024*1024,'pkg-input');
+     sourceName=typeof input.fileName==='string'&&input.fileName.length<=255?path.basename(input.fileName):'PNG';
+     sourceName ||= 'PNG';
+    }else file=(await choosePNG())?.[0];
+    if(!file)return {cancelled:true};
+    if(command==='wardrobe')return editor.wardrobe(input,file);
+    if(command==='replace')return editor.replace(input,file);
+    if(command==='sitting')return editor.addSitting(input,file);
+    return await editor.open('new',{file,sourceName,name:input.name,characterId:input.characterId},{guard});
+   }
+   if(command==='archive'||command==='folder'||command==='project'){
+    const files=command==='archive'
+      ? await pick(($)=>$['native-choose-completed-package'],['openFile'],archives,guard)
+      : command==='project'
+        ? await pick(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}],guard)
+        : await pick(($)=>$['native-choose-complete-character-asset-extension-folder'],['openDirectory'],undefined,guard);
+    if(!files)return {cancelled:true};
+    return await editor.open(command,command==='folder'?{source:files[0]}:{file:files[0]},
+      {guard,archiveOptions:service.registry.options});
+   }
+   if(command==='installed')return await service.operation(async()=>{
+    service.library.refresh();
+    const record=service.registry.state.records.find(row=>row.manifest.packageType==='character'&&row.contentHash===input.hash);
+    C.need(record,'pkg-not-installed');
+    service.library.check(record);
+    return editor.open('installed',{source:path.join(service.registry.objectRoot(record.contentHash),'payload'),
+      index:record.index,manifest:record.manifest,sourceName:record.manifest.name},{guard});
+   });
+   if(command==='anchor')return editor.anchor(input);
+   if(command==='details')return editor.saveDetails(input);
+   if(command==='key'){
+    const files=await pick(($)=>$['native-package-signing-key-file'],['openFile'],undefined,guard);
+    return files?{token:remember('key',files[0]),name:path.basename(files[0])}:{cancelled:true};
+   }
+   if(command==='save'||command==='export'){
+    const draft=editor.saveDetails(input);
+    const saving=command==='save', ext=saving?'json':'petpkg';
+    const chosen=await dialog.showSaveDialog(parent(),{
+     title:translate(saving?($)=>$['native-save-self-contained-character-asset-project']:($)=>$['native-create-standard-resource-package']),
+     defaultPath:draft.characterId+'-'+draft.version+'.'+ext,
+     filters:[{name:translate(saving?($)=>$['native-package-project-json']:($)=>$['native-companion-package']),extensions:[ext]}],
+    });
+    guard();
+    if(chosen.canceled)return {cancelled:true};
+    const target=path.resolve(chosen.filePath);
+    C.need(path.extname(target).toLowerCase()==='.'+ext&&!P.contained(service.root,target),'pkg-output');
+    return saving ? await editor.saveProject(input.token,target,guard)
+      : await editor.exportPack(input.token,target,{keyFile:input.keyToken?selection(input.keyToken,'key'):undefined,keyId:input.keyId,guard});
+   }
+   throw C.fault('pkg-command');
+  } finally {editorBusy=false;}
+ }
  async function execute(command,input,guard){
   const choose=(title,properties,filters)=>pick(title,properties,filters,guard);
   C.need(input&&typeof input==='object'&&!Array.isArray(input),'pkg-input');
+  if(command.startsWith('character-editor:'))return editCharacter(command.slice('character-editor:'.length),input,guard);
   if(command==='diagnostic-log')return {entries:diagnostics.slice()};
   if(command==='copy-diagnostic-log'){
    guard();

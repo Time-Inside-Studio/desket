@@ -72,28 +72,46 @@ function stageAssets(pack) {
   const {poses, assets} = pack.read('appearance').composition || {};
   const rules = pack.read('appearanceRules');
   const file = relative => pathToFileURL(pack.file(relative)).href;
-  const layer = id => id && assets?.[id] && !assets[id].restricted ? file(assets[id].file) : null;
+  function stageLayer(pose, id) {
+    const asset = id && assets?.[id];
+    if (!asset || asset.restricted) return null;
+    const src = file(asset.file);
+    if (!asset.width || !asset.height) return src;
+    return {src, left:asset.x / pose.width, top:asset.y / pose.height,
+      width:asset.width / pose.width, height:asset.height / pose.height, order:asset.order};
+  }
   const posesOnStage = {};
+  const outfits = ['work', 'normal', 'casual', rules?.defaults?.outfit].filter(id=>id && !rules?.restrictedOutfits?.includes(id));
   for (const key of ['sitting', 'standing']) {
     const pose = poses?.[key];
     if (!pose) continue;
-    const outfits = ['work', 'normal', 'casual', rules?.defaults?.outfit];
-    const outfit = outfits.find(id => id && !rules?.restrictedOutfits?.includes(id) && layer(pose.bodies?.[id]?.default));
+    const layer = id => stageLayer(pose,id);
+    const outfit = outfits.find(id => layer(pose.bodies?.[id]?.default));
     if (!outfit) continue;
     const body = layer(pose.bodies[outfit].default);
     const face = faceMappings(pose, outfit);
-    const headwear = pack.manifest.characterId === 'example-work.tojiro' ? layer(pose.headwear?.towel) : null;
+    const accessory = (slot, selected) => {
+      const allowed = rules?.[slot+'Outfits']?.[selected];
+      return selected && selected !== 'none' && (!allowed || allowed.includes(outfit)) ? layer(pose[slot]?.[selected]) : null;
+    };
+    const headwear = accessory('headwear', rules?.defaults?.headwear) ||
+      (pack.manifest.characterId === 'example-work.tojiro' ? accessory('headwear','towel') : null);
+    const parts = (pose.bodies[outfit].parts || []).map(layer).filter(Boolean);
+    const waist = accessory('waist', rules?.defaults?.waist);
+    if (waist) parts.push(waist);
     const expressions = Object.fromEntries(Object.entries(profiles).flatMap(([emotion, profile]) => {
       const eyes = emotion !== 'sleep' && layer(face.eyes[profile.eyes]);
       return eyes ? [[emotion, eyes]] : [];
     }));
-    posesOnStage[key] = {width:pose.width, height:pose.height, body, headwear,
+    posesOnStage[key] = {width:pose.width, height:pose.height, body, headwear, parts,
       eyes:layer(face.eyes.neutral), blink:layer(face.eyes.blink), closed:layer(face.eyes.sleep), expressions,
       mouths:(face.mouths.neutral || []).map(layer), eat:(face.mouths.eat || []).map(layer)};
   }
   const placeholder = !Object.keys(posesOnStage).length;
   if (placeholder) posesOnStage.standing = {width:1, height:1, body:file(pack.manifest.presentation.avatar), mouths:[], eat:[]};
-  return {poses:posesOnStage, placeholder, rear:layer(poses?.['back-sitting']?.bodies?.work?.default),
+  const rear = poses?.['back-sitting'];
+  const rearOutfit = outfits.find(id => stageLayer(rear,rear?.bodies?.[id]?.default));
+  return {poses:posesOnStage, placeholder, rear:stageLayer(rear,rear?.bodies?.[rearOutfit]?.default),
     voice:pack.manifest.presentation.voice ? file(pack.manifest.presentation.voice) : null};
 }
 

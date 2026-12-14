@@ -1,0 +1,241 @@
+// @ts-nocheck — Exercise the editor through real package readers and writers.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {makeCharacterEditor} = require('../../dist/runtime/platform/character-editor.cjs');
+const {createStaticPack} = require('../../dist/runtime/character-pack-template.cjs');
+const {CharacterPack} = require('../../dist/runtime/character-pack.cjs');
+const Project = require('../../dist/runtime/platform/package-project.cjs');
+const Archive = require('../../dist/runtime/platform/package-archive.cjs');
+const Files = require('../../dist/runtime/platform/package-files.cjs');
+const {createPackageController} = require('../../dist/runtime/platform/package-controller.cjs');
+const {stageAssets} = require('../../dist/runtime/scenario-stage/assets.cjs');
+
+const image = path.resolve(__dirname, '../../docs/package-examples/character/payload/body.png');
+const temp = t => {
+  const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'desket-editor-test-'));
+  t.after(()=>Files.removeOwned(path.dirname(directory), directory));
+  return directory;
+};
+
+test('creates a character from a PNG and exports a reopenable author project', async t => {
+  const root = temp(t), editor = makeCharacterEditor();
+  t.after(()=>editor.close());
+  const draft = await editor.open('new', {file:fs.readFileSync(image), sourceName:'drawing.png',
+    name:'测试伙伴',characterId:'test.editor'});
+  const target = {token:draft.token, pose:'standing', outfit:'base'};
+  assert.equal(draft.poses.length, 1);
+  assert.equal(editor.palette(target).slots['eyes-blink'], null);
+  assert.throws(()=>editor.replace({...target,slot:'neutral-2'},image), /前一张嘴型/);
+  for (const slot of ['eyes-blink','neutral-0','neutral-1','neutral-2','eat-0']) {
+    editor.replace({...target,slot},image);
+  }
+  const eye = editor.palette(target).slots['eyes-blink'];
+  assert.match(editor.image({...target,id:eye}).url, /^data:image\/png;base64,/);
+  assert.throws(()=>editor.image({...target,id:'../../private-file'}), /pkg-input/);
+  editor.anchor({...target,key:'speech',point:{x:.6,y:.22}});
+  editor.addSitting(target,image);
+  const projectFile = path.join(root,'character.json');
+  await editor.saveProject(draft.token,projectFile,()=>{});
+  const project = Project.project(projectFile);
+  const pack = new CharacterPack(project.source);
+  pack.validate();
+  assert.deepEqual(pack.read('appearance').composition.anchorProfiles.poses.standing.outfits.base.defaults.speech,{x:.6,y:.22});
+  assert.deepEqual(pack.manifest.capabilities.poses,['standing','sitting']);
+  const reopened = await editor.open('project',{file:projectFile});
+  assert.equal(reopened.version,'1.0.0');
+  assert.equal(editor.palette({...target,token:reopened.token}).slots['eyes-blink'],eye);
+});
+
+test('edits an existing package as a new release without changing its old files or other outfits', async t => {
+  const root = temp(t), editor = makeCharacterEditor();
+  t.after(()=>editor.close());
+  const source = path.join(root,'source');
+  createStaticPack({root:source,image,name:'旧版伙伴',characterId:'test.editor'});
+  const pack = new CharacterPack(source);
+  const appearance = pack.read('appearance');
+  const rules = pack.read('appearanceRules');
+  appearance.composition.poses.standing.bodies.alternate = {default:'body'};
+  appearance.composition.poses.standing.runtimeEyes.neutral = 'body';
+  rules.outfitNames.alternate = '备用服装';
+  const appearanceFile = path.join(source,'appearance.json');
+  fs.writeFileSync(appearanceFile,JSON.stringify(appearance),'utf8');
+  fs.writeFileSync(path.join(source,'appearance-rules.json'),JSON.stringify(rules),'utf8');
+  fs.writeFileSync(path.join(source,'notes.txt'),'retained bytes','utf8');
+  const manifest = {packageType:'character',contentKind:'character',contentManifest:'payload/character-pack.json',
+    packageId:'test.editor',publisherId:'test.publisher',name:'旧版伙伴',version:'1.0.0',license:'CC0-1.0',host:'*',dependencies:[]};
+  const original = path.join(root,'original.petpkg');
+  await Project.pack({source,manifest},{output:original});
+  const originalBytes = fs.readFileSync(original);
+  const draft = await editor.open('archive',{file:original});
+  const target = {token:draft.token,pose:'standing',outfit:'base'};
+  assert.equal(draft.version,'1.0.1');
+  assert.throws(()=>editor.saveDetails({...draft,version:'1.0.0'}), /pkg-input/);
+  editor.replace({...target,slot:'eyes-neutral'},image);
+  assert.notEqual(editor.palette(target).slots['eyes-neutral'],'body');
+  assert.equal(editor.palette({...target,outfit:'alternate'}).slots['eyes-neutral'],'body');
+  await assert.rejects(editor.exportPack(draft.token,original,{}),/pkg-output-exists/);
+  const upgraded = path.join(root,'upgraded.petpkg');
+  await editor.exportPack(draft.token,upgraded,{});
+  const output = path.join(root,'unpacked');
+  const result = await Archive.extract(upgraded,output);
+  assert.equal(result.manifest.publisherId,manifest.publisherId);
+  assert.equal(result.manifest.packageId,manifest.packageId);
+  assert.equal(result.manifest.version,'1.0.1');
+  const payload = path.join(output,'payload');
+  const revised = new CharacterPack(payload);
+  revised.validate();
+  assert.equal(revised.manifest.packageVersion, '1.0.1');
+  assert.equal(fs.readFileSync(path.join(payload,'notes.txt'),'utf8'),'retained bytes');
+  assert.deepEqual(fs.readFileSync(original), originalBytes);
+});
+
+test('cropped layers retain independent frame positions across project and stage export', async t => {
+  const root = temp(t), editor = makeCharacterEditor();
+  t.after(()=>editor.close());
+  const source = path.join(root,'source');
+  createStaticPack({root:source,image,name:'伙伴',characterId:'test.editor'});
+  const pack = new CharacterPack(source);
+  const appearance = pack.read('appearance');
+  const rules = pack.read('appearanceRules');
+  const pose = appearance.composition.poses.standing;
+  pose.width = 100;
+  pose.height = 200;
+  pose.bodies.alternate = {default:'body'};
+  rules.outfitNames.alternate = '备用服装';
+  pose.runtimeMouths.neutral = ['body','body'];
+  pose.runtimeEyes['look-left'] = 'body';
+  fs.writeFileSync(path.join(source,'appearance.json'),JSON.stringify(appearance),'utf8');
+  fs.writeFileSync(path.join(source,'appearance-rules.json'),JSON.stringify(rules),'utf8');
+  const draft = await editor.open('folder',{source});
+  const target = {token:draft.token,pose:'standing',outfit:'base'};
+  const frame = {...target,slot:'neutral-1',id:'body'};
+  assert.throws(()=>editor.move({...frame,point:{x:NaN,y:50}}),/pkg-input/);
+  assert.throws(()=>editor.move({...frame,point:{x:100,y:80}}),/pkg-input/);
+  const moved = editor.move({...frame,point:{x:24,y:38}});
+  const id = moved.slots['neutral-1'];
+  assert.notEqual(id,'body');
+  assert.throws(()=>editor.move({...frame,point:{x:24,y:50}}),/pkg-input/);
+  assert.equal(editor.move({...frame,id,point:{x:28,y:60}}).slots['neutral-1'],id);
+  assert.equal(moved.slots['eyes-look-left'],'body');
+  assert.equal(moved.slots['neutral-0'],'body');
+  assert.equal(editor.palette({...target,outfit:'alternate'}).slots['neutral-1'],'body');
+  const eyes = editor.replace({...target,slot:'eyes-neutral'},image);
+  editor.move({...target,slot:'eyes-neutral',id:eyes.slots['eyes-neutral'],point:{x:44,y:40}});
+  const blink = editor.replace({...target,slot:'eyes-blink'},image);
+  assert.equal(blink.layers[blink.slots['eyes-blink']].x,44);
+  const file = path.join(root,'edited.json');
+  await editor.saveProject(draft.token,file,()=>{});
+  const reopened = await editor.open('project',{file});
+  const saved = editor.palette({...target,token:reopened.token});
+  assert.equal(saved.layers[id].x,28);
+  assert.equal(saved.layers.body.x,0);
+  const output = path.join(root,'edited.petpkg');
+  await editor.exportPack(reopened.token,output,{});
+  const destination = path.join(root,'unpacked');
+  await Archive.extract(output,destination);
+  const actor = stageAssets(new CharacterPack(path.join(destination,'payload'))).poses.standing;
+  assert.equal(actor.mouths[0].src,actor.mouths[1].src);
+  assert.equal(actor.mouths[0].left,0);
+  assert.equal(actor.mouths[1].left,0.28);
+  assert.equal(actor.mouths[1].top,0.3);
+  assert.equal(actor.blink.width,0.01);
+  assert.equal(actor.blink.top,0.2);
+});
+
+test('outfit and accessory edits preserve independent layers, visibility and labels after export', async t => {
+  const root = temp(t), editor = makeCharacterEditor();
+  t.after(()=>editor.close());
+  const draft = await editor.open('new',{file:fs.readFileSync(image),sourceName:'drawing.png',name:'伙伴',characterId:'test.editor'});
+  const base = {token:draft.token,pose:'standing',outfit:'base'};
+  const coat = {...base,outfit:'coat'};
+  const properties = {operation:'properties',description:'日常外观'};
+  assert.throws(()=>editor.wardrobe({...base,...properties,kind:'outfit',name:'默认',restricted:true}),/pkg-input/);
+  editor.wardrobe({...base,...properties,kind:'pose',name:'站姿'});
+  editor.wardrobe({...base,operation:'add',kind:'part',name:'衣领'},image);
+  const original = editor.palette(base).slots['part:0'];
+  editor.replace({...base,slot:'eyes-blink'},image);
+  const duplicate = editor.wardrobe({...base,operation:'duplicate',key:'coat',name:'外套',description:'冬装'});
+  assert.equal(duplicate.outfit,'coat');
+  const shoes = editor.replace({...coat,slot:'shoes'},image).slots.shoes;
+  assert.equal(editor.palette(base).slots.shoes,null);
+  const moved = editor.move({...coat,slot:'part:0',id:original,point:{x:.2,y:.3}});
+  const collar = moved.slots['part:0'];
+  assert.notEqual(collar,original);
+  assert.equal(editor.palette(base).layers[original].x,0);
+  editor.wardrobe({...coat,...properties,kind:'layer',slot:'part:0',id:collar,name:'高领',order:21});
+  editor.wardrobe({...coat,...properties,kind:'motion',motion:'talk',name:'说话',description:'第一帧参考 talk.png'});
+  assert.deepEqual(editor.palette(base).motions,{});
+  const blink = editor.palette(coat).slots['eyes-blink'];
+  editor.wardrobe({...coat,...properties,kind:'layer',slot:'eyes-blink',id:blink,name:'闭眼',order:24});
+  assert.equal(editor.palette(base).slots['eyes-blink'],blink);
+  const hidden = editor.wardrobe({...base,operation:'add',kind:'part',name:'隐藏层',restricted:true},image);
+  const privateId = hidden.palette.slots[hidden.slot];
+  assert.equal(hidden.palette.layers[privateId].image,false);
+  assert.throws(()=>editor.image({...base,id:privateId}),/pkg-input/);
+  assert.match(editor.image({...base,id:privateId,reveal:true}).url,/^data:image\/png/);
+  const hat = editor.wardrobe({...coat,operation:'add',kind:'headwear',key:'helmet',name:'安全帽'},image);
+  const helmet = hat.palette.slots[hat.slot];
+  editor.wardrobe({...coat,...properties,kind:'layer',slot:hat.slot,id:helmet,name:'安全帽',order:42,outfits:['coat'],default:true});
+  const belt = editor.wardrobe({...base,operation:'add',kind:'waist',key:'belt',name:'腰带'},image);
+  const waist = belt.palette.slots[belt.slot];
+  editor.wardrobe({...base,...properties,kind:'layer',slot:belt.slot,id:waist,name:'腰带',order:32,outfits:null,default:true});
+  const file = path.join(root,'project.json');
+  await editor.saveProject(draft.token,file,()=>{});
+  const reopened = await editor.open('project',{file});
+  assert.equal(reopened.poses[0].name,'站姿');
+  assert.equal(reopened.poses[0].description,properties.description);
+  assert.equal(reopened.poses[0].outfits.find(item=>item.id==='coat').description,'冬装');
+  const selection = {...coat,token:reopened.token};
+  const saved = editor.palette(selection);
+  assert.equal(saved.layers[collar].order,21);
+  assert.equal(saved.layers[collar].label,'高领');
+  assert.equal(saved.layers[collar].x,.2);
+  assert.equal(saved.layers[saved.slots['eyes-blink']].label,'闭眼');
+  assert.equal(saved.motions.talk.name,'说话');
+  assert.equal(saved.extras[hat.slot].default,true);
+  const output = path.join(root,'release.petpkg');
+  await editor.exportPack(reopened.token,output,{});
+  const unpacked = path.join(root,'unpacked');
+  await Archive.extract(output,unpacked);
+  const pack = new CharacterPack(path.join(unpacked,'payload'));
+  pack.validate();
+  const rules = pack.read('appearanceRules');
+  const composition = require('../../dist/runtime/composition.js').createComposition({rules,expression:require('../../dist/runtime/expression.js')});
+  t.after(()=>composition.dispose());
+  const resolve = settings => composition.resolve(pack.read('appearance'),{...rules.defaults,...settings}).ids;
+  assert.deepEqual(resolve({}),['body',original,waist]);
+  assert.deepEqual(resolve({adultMode:true}),['body',original,privateId,waist]);
+  assert.deepEqual(resolve({outfit:'coat'}),['body',collar,waist,helmet]);
+  assert.deepEqual(resolve({outfit:'coat',shoes:true}),[shoes,collar,waist,helmet]);
+  const actor = stageAssets(pack).poses.standing;
+  assert.deepEqual(actor.parts.map(layer=>layer.order),[15,32]);
+  assert.equal(actor.headwear,null);
+  editor.wardrobe({...selection,operation:'detach',slot:belt.slot,id:waist});
+  assert.equal(editor.palette(selection).extras[belt.slot],undefined);
+  editor.wardrobe({...selection,...properties,kind:'outfit',name:'外套',restricted:true});
+  assert.equal(editor.palette(selection).layers.body.hidden,true);
+  assert.equal(editor.palette({...selection,outfit:'base'}).layers.body.hidden,false);
+});
+
+test('the package controller can create from a dropped PNG and export through a save dialog', async t => {
+  const root = temp(t), output = path.join(root,'new.petpkg');
+  const commands = createPackageController({
+    service:{root:path.join(root,'profile')}, window:()=>null,
+    translate:selector=>selector(new Proxy({}, {get:(_, key)=>key})),
+    dialog:{showSaveDialog:async()=>({filePath:output,canceled:false})},
+    onClose:close=>t.after(close),
+  });
+  assert.equal(await commands('character-editor:view'),null);
+  const draft = await commands('character-editor:new',{png:fs.readFileSync(image).toString('base64'),
+    fileName:'portrait.png',name:'测试伙伴'});
+  assert.match(draft.characterId,/^local\.character-/);
+  const selection = {token:draft.token,pose:'standing',outfit:'base'};
+  const moved = await commands('character-editor:move',{...selection,slot:'body',id:'body',point:{x:0.2,y:0}});
+  assert.equal(moved.layers[moved.slots.body].x,0.2);
+  const exported = await commands('character-editor:export',draft);
+  assert.equal(exported.fileName,'new.petpkg');
+  assert.equal((await Archive.verify(output)).manifest.packageId,draft.characterId);
+});

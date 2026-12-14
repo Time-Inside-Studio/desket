@@ -1,0 +1,174 @@
+const path = require('node:path');
+const Project = require('./package-project.cjs');
+const Archive = require('./package-archive.cjs');
+const Files = require('./package-files.cjs');
+const Contract = require('./package-contract.cjs');
+const Collection = require('./collection-package.cjs');
+const { CharacterPack } = require('../character-pack.cjs');
+const { createStaticPack } = require('../character-pack-template.cjs');
+const { faceMappings } = require('../composition.js');
+
+type Options = Record<string, string>;
+const commands = {
+  'init-character': '--directory=DIR --id=ID --name=NAME --image=PNG [--collection=ID] [--publisher-id=ID]',
+  'init-collection': '--directory=DIR --id=ID --name=NAME --members=ID,ID [--publisher-id=ID]',
+  unpack: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON]',
+  check: '--project=FILE',
+  plan: '--project=FILE',
+  pack: '--project=FILE --output=FILE.petpkg [--key=PRIVATE_FILE --key-id=ID]',
+  verify: '--archive=FILE [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
+  deliver: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
+  scan: '--directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
+  test: '--project=FILE [--permissions=LIST --targets=LIST --storage-targets=LIST --dependencies=JSON --command=ID --task=ID --interaction=ID --participants=JSON --args=JSON]',
+};
+
+function parseOptions(command: string, args: string[]): Options {
+  Contract.need(Object.hasOwn(commands, command), 'pkg-cli-arguments');
+  const usage = commands[command] as string;
+  const options: Options = Object.create(null);
+  for (const arg of args) {
+    const match = /^--([a-z-]+)=(.+)$/s.exec(arg);
+    Contract.need(match && !options[match[1]] && usage.includes(`--${match[1]}=`), 'pkg-cli-arguments');
+    options[match[1]] = match[2];
+  }
+  for (const match of usage.split('[')[0].matchAll(/--([a-z-]+)=/g)) {
+    Contract.need(options[match[1]], 'pkg-cli-arguments', { option: match[1] });
+  }
+  Contract.need(Boolean(options.key) === Boolean(options['key-id']), 'pkg-cli-arguments');
+  return options;
+}
+
+function inspectContent(source: string, manifest, index) {
+  if (manifest.packageType === 'collection') {
+    const loaded = Collection.loadPayload(source, manifest.contentManifest, index);
+    return { collectionId: loaded.manifest.collectionId, members: loaded.manifest.members.map(member => member.characterId),
+      entries: Object.keys(loaded.manifest.entrypoints), scenes: loaded.scenes?.map(scene => scene.id) || [] };
+  }
+  if (manifest.packageType !== 'character') return;
+  Contract.need(manifest.contentManifest === 'payload/character-pack.json', 'pkg-character-entrypoint');
+  const pack = new CharacterPack(source);
+  pack.validate();
+  Contract.need(pack.manifest.characterId === manifest.packageId && pack.manifest.packageVersion === manifest.version,
+    'pkg-content-identity');
+  const states = [];
+  const { poses } = pack.read('appearance').composition;
+  for (const [pose, info] of Object.entries<any>(poses)) {
+    for (const outfit of Object.keys(info.bodies)) {
+      const optionalMissing = [];
+      if (!info.back && !pose.startsWith('back-')) {
+        const { eyes, mouths } = faceMappings(info, outfit);
+        for (const key of ['neutral', 'blink', 'sleep']) if (!eyes[key]) optionalMissing.push('eyes-' + key);
+        for (const family of ['neutral', 'eat']) {
+          for (let frame = 0; frame < 3; frame++) if (!mouths[family]?.[frame]) optionalMissing.push(`${family}-${frame}`);
+        }
+      }
+      states.push({ pose, outfit, optionalMissing });
+    }
+  }
+  return { collectionId: pack.manifest.presentation.collectionId, states };
+}
+
+async function check(project) {
+  Contract.need(Contract.LIMITS[project.manifest?.packageType]?.file, 'pkg-manifest');
+  const result = await Project.check(project);
+  for (const key of ['entrypoint', 'contentManifest']) {
+    const entry = result.manifest[key];
+    if (entry) Contract.need(result.index.some(row => row.path === entry), 'pkg-entrypoint-missing');
+  }
+  return { ...result, content: inspectContent(project.source, result.manifest, result.index) };
+}
+
+function verification(options: Options) {
+  const trustedKeys = new Map();
+  if (options.publisher) {
+    const key = Project.publicKey(options.publisher);
+    trustedKeys.set(key.keyId, key);
+  }
+  return { trustedKeys, ...(options.source ? { source: Contract.parse(Files.read(options.source)) } : {}) };
+}
+
+async function initialize(command: string, options: Options) {
+  const root = path.resolve(options.directory);
+  const source = path.join(root, 'payload');
+  const project = path.join(root, 'project.json');
+  Files.directory(path.dirname(root));
+  Contract.need(!Files.fs.existsSync(root), 'pkg-output-exists');
+  Files.fs.mkdirSync(root);
+  try {
+    let manifest;
+    if (command === 'unpack') {
+      const stage = path.join(root, 'verified');
+      const result = await Archive.extract(path.resolve(options.archive), stage, verification(options));
+      Contract.need(result.manifest.packageType !== 'engine-update', 'pkg-project');
+      const { fileIndex: _index, ...author } = result.manifest;
+      manifest = author;
+      Files.fs.renameSync(path.join(stage, 'payload'), source);
+      Files.removeOwned(root, stage);
+    } else {
+      const { id, name } = options;
+      const character = command === 'init-character';
+      const packageType = character ? 'character' : 'collection';
+      manifest = { packageType, contentKind: packageType, packageId: id, publisherId: options['publisher-id'] || 'local.content',
+        name, version: '1.0.0', license: 'All rights reserved', host: '*', dependencies: [],
+        contentManifest: character ? 'payload/character-pack.json' : 'payload/collection.json' };
+      if (character) {
+        const data = Files.read(path.resolve(options.image), Contract.LIMITS.character.file);
+        createStaticPack({ root: source, data, name, characterId: id, collectionId: options.collection });
+      } else {
+        const members = options.members.split(',').map(characterId => ({ characterId: characterId.trim() }));
+        const collection = Collection.validate({ format: Collection.FORMAT, version: Collection.VERSION, collectionId: id,
+          name, members, entrypoints: { relations: 'payload/relations.json' } });
+        Files.directory(source);
+        Files.writeNew(path.join(source, 'collection.json'), Contract.bytes(collection));
+        Files.writeNew(path.join(source, 'relations.json'), Contract.bytes({ collectionId: id, nodes: [], edges: [] }));
+      }
+    }
+    const result = await check({ source, manifest });
+    Files.writeNew(project, Buffer.from(JSON.stringify({ format: 'pet-package-manager-project', version: 1, source: 'payload', manifest }, null, 2) + '\n'));
+    return { project, packageId: manifest.packageId, version: manifest.version, content: result.content };
+  } catch (error) {
+    Files.removeOwned(path.dirname(root), root);
+    throw error;
+  }
+}
+
+async function run(args: string[]) {
+  const [command, ...rest] = args;
+  if (!command || command === 'help' || command === '--help') return { usage: 'desket-runtime package <command> [--option=value]', commands };
+  const options = parseOptions(command, rest);
+  if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
+  if (command === 'check' || command === 'plan') return check(Project.project(options.project));
+  if (command === 'pack') {
+    const project = Project.project(options.project);
+    Contract.need(Contract.LIMITS[project.manifest?.packageType]?.file, 'pkg-manifest');
+    return Project.pack(project, { output: options.output, keyFile: options.key, keyId: options['key-id'], validateContent: inspectContent });
+  }
+  if (command === 'test') {
+    const parse = (key: string, fallback: unknown) => options[key] ? Contract.parse(Buffer.from(options[key])) : fallback;
+    return require('./package-sdk-test.cjs').run({ projectFile: options.project, permissions: options.permissions?.split(',') || [],
+      targets: options.targets?.split(',') || [], storageTargets: options['storage-targets']?.split(',') || [],
+      dependencies: parse('dependencies', []), command: options.command, task: options.task, interaction: options.interaction,
+      participants: parse('participants', undefined), args: parse('args', {}) });
+  }
+  const verify = verification(options);
+  if (command === 'scan') return require('./package-delivery.cjs').scan(options.directory, verify);
+  if (command === 'deliver') return require('./package-delivery.cjs').deliver({ archive: options.archive, directory: options.directory, ...verify });
+  const { manifest, contentHash, archiveHash, trust, files, bytes } = await Archive.verify(path.resolve(options.archive), verify);
+  return { manifest, contentHash, archiveHash, trust, files, bytes };
+}
+
+async function main(args: string[]) {
+  try {
+    const result = await run(args);
+    await new Promise<void>(resolve => process.stdout.write(JSON.stringify(result, null, 2) + '\n', () => resolve()));
+    return 0;
+  } catch (error) {
+    const code = /^pkg-[a-z0-9-]+$/.test(error.code || '') ? error.code : 'pkg-command-failed';
+    const detail = error.details?.option || error.details?.message;
+    const message = code === 'pkg-command-failed' && !error.code ? error.message : detail;
+    await new Promise<void>(resolve => process.stderr.write(JSON.stringify({ code, message }) + '\n', () => resolve()));
+    return 1;
+  }
+}
+
+module.exports = { run, main };

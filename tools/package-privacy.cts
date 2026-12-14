@@ -80,6 +80,8 @@ const PUBLIC_DOCS = new Set([
   'mygo-release.md',
   'shared-chat.md',
   'package-management.md',
+  'package-skills/desket-pack/SKILL.md',
+  'package-skills/desket-pack/references/authoring.md',
   'package-collection-format.md',
   'package-plugin-sdk.md',
   'package-schemas-v4.json',

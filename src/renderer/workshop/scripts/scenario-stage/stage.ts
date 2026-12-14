@@ -13,7 +13,16 @@ const sceneHeight = 1080;
 
 function layer(img, source) {
   if (img.hidden !== !source) img.hidden = !source;
-  if (source && img.getAttribute('src') !== source) img.src = source;
+  if (!source || img.stageSource === source) return;
+  img.stageSource = source;
+  if (typeof source === 'object') {
+    Object.assign(img.style, {left:`${source.left * 100}%`, top:`${source.top * 100}%`,
+      width:`${source.width * 100}%`, height:`${source.height * 100}%`, zIndex:String(source.order), objectFit:'fill'});
+    source = source.src;
+  } else if (img.dataset.layer) {
+    for (const key of ['left','top','width','height','zIndex','objectFit']) img.style[key] = '';
+  }
+  if (img.getAttribute('src') !== source) img.src = source;
 }
 
 async function loadDialogueArt(art) {
@@ -60,6 +69,20 @@ function faceActor(actor, front) {
   actor.front = !rear;
   actor.node.dataset.facing = rear ? 'rear' : 'front';
   layer(actor.body, rear || actor.pose.body);
+  const parts = rear ? [] : actor.pose.parts || [];
+  actor.parts ??= [];
+  while (actor.parts.length > parts.length) actor.parts.pop().remove();
+  parts.forEach((source, index) => {
+    if (!actor.parts[index]) {
+      const image = new Image();
+      image.draggable = false;
+      image.alt = '';
+      image.dataset.layer = 'part';
+      actor.layers.insertBefore(image, actor.eyes);
+      actor.parts.push(image);
+    }
+    layer(actor.parts[index], source);
+  });
   drawExpression(actor);
   layer(actor.mouth, rear ? null : actor.pose.mouths[0]);
   layer(actor.headwear, rear ? null : actor.pose.headwear);

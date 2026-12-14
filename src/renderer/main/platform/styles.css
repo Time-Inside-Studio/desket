@@ -4,6 +4,7 @@
 @import "./workspace-pages.css";
 @import "./role-pages.css";
 @import "./relationship-graph.css";
+@import "./character-editor.css";
 :root {
   background: var(--background);
   user-select: none;

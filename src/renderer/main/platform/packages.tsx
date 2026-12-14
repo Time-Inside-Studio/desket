@@ -44,6 +44,8 @@ import {
 import { RecordViewToggle, type RecordView } from './record-view';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { ImportDialogContent, useImportLoading } from './import-dialog-content';
+import { ExternalLink } from 'lucide-react';
+import { editorText } from './character-editor-text';
 registerPackageUIResources();
 registerPackageErrorsResources();
 registerPackageDiagnosticsResources();
@@ -58,7 +60,7 @@ const defaults = (
 const { 'engine-update': _retired, ...types } = defaults(packageTypes, packageUIResources['zh-CN']);
 const states = defaults(packageStates, packageUIResources['zh-CN']);
 const reasons = defaults(errorSelectors, packageErrorsResources['zh-CN']);
-async function call(command: string, input: any = {}) {
+export async function call(command: string, input: any = {}) {
   const r = await window.platform.packages(command, input);
   if (r?.error) throw Error(r.code ? translateKnown(i18n.t, errorSelectors, r.code, r.error) : r.error);
   return r;
@@ -615,6 +617,7 @@ export default function Packages({
   characterName: (manifest: any) => string;
 }) {
   const { t, i18n: locale } = useTranslation();
+  const editor = editorText[locale.resolvedLanguage] ?? editorText['zh-CN'];
   const { importStatus, withImportLoading } = useImportLoading();
   const [view, setView] = useState<any>(null),
     [busy, setBusy] = useState(false),
@@ -813,7 +816,12 @@ export default function Packages({
             </CardContent>
           </Card>
         )}
-        {tab === 'author' && <Author act={act} busy={busy} notify={notify} />}
+        {tab === 'author' && <>
+          <Button className="mb-4" disabled={busy} onClick={() => void act(() => call('open-character-editor', { title: editor.title }))}>
+            <ExternalLink />{editor.title}
+          </Button>
+          <Author act={act} busy={busy} notify={notify} />
+        </>}
         {tab === 'maintenance' && (
           <>
             <Card>

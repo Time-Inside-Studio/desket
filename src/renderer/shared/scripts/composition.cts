@@ -67,13 +67,17 @@
     const library=manifest.composition;if(!library)throw new Error('缺少分层素材清单');
     const selected=appearance(settings);if(restricted(selected)&&!selected.adultMode)selected.outfit=defaults.outfit;
     pose=library.poses[pose]?pose:defaults.pose;
-    if(!library.poses[pose].bodies[selected.outfit])pose=front(pose);
-    const info=library.poses[pose];if(!info.bodies[selected.outfit])selected.outfit='work';
+    if(!library.poses[pose].bodies[selected.outfit]&&library.poses[front(pose)])pose=front(pose);
+    const info=library.poses[pose];if(!info.bodies[selected.outfit])selected.outfit=defaults.outfit;
     const body=info.bodies[selected.outfit];
-    const head=rules.headwearOutfits?.[selected.headwear]&&!rules.headwearOutfits[selected.headwear].includes(selected.outfit)?null:info.headwear?.[selected.headwear];
-    // Waist drawings were authored for work clothes, not arbitrary silhouettes.
-    const waist=rules.waistOutfits?.[selected.waist]&&!rules.waistOutfits[selected.waist].includes(selected.outfit)?null:info.waist?.[selected.waist];
-    const ids=[selected.shoes&&body.shoes||body.default,waist,head].filter(Boolean);
+    const accessory=slot=>{
+      const key=selected[slot],outfits=rules[slot+'Outfits']?.[key];
+      return key!=='none'&&(!outfits||outfits.includes(selected.outfit))?info[slot]?.[key]:null;
+    };
+    const extras=[...(body.parts||[]),accessory('waist'),accessory('headwear')];
+    const visible=id=>id&&(selected.adultMode||!library.assets[id]?.restricted);
+    const base=selected.shoes&&visible(body.shoes)?body.shoes:body.default;
+    const ids=[base,...extras.filter(visible)];
     return {pose,info,settings:selected,ids,body:ids[0]};
   }
   function faceIds(bundle,face={},preview){
@@ -177,8 +181,8 @@
   function slotIds(bundle,face={},preview,loadedFace){
     const {info,settings}=bundle,ids=loadedFace||faceIds(bundle,face,preview);
     return {body:bundle.body,eyes:ids[0],mouth:ids[1],blush:ids[2],
-      headwear:settings.headwear==='helmet'&&settings.outfit!=='work'?null:info.headwear[settings.headwear],
-      waist:settings.outfit==='work'?info.waist[settings.waist]:null};
+      headwear:bundle.ids.includes(info.headwear[settings.headwear])?info.headwear[settings.headwear]:null,
+      waist:bundle.ids.includes(info.waist[settings.waist])?info.waist[settings.waist]:null};
   }
   function editLayers(project,bundle,face={},preview,loadedFace){
     const slots=slotIds(bundle,face,preview,loadedFace);
@@ -227,14 +231,14 @@
           const images=await this.loadIds([candidate.body,...faceFamily(candidate).filter(allowed)]),failed=[];
           await Promise.all(candidate.ids.filter(id=>id!==candidate.body&&allowed(id)).map(async id=>{try{Object.assign(images,await this.loadIds([id]));}catch{failed.push(id);}}));
           let edit=editFor(candidate),editAssets=[];
-          if(edit){try{editAssets=[...new Set(edit.states[0].layers.filter(l=>l.visible).flatMap(l=>l.frames))];Object.assign(images,await this.loadIds(editAssets));}catch{edit=null;editAssets=[];if(serial===this.serial&&!this.disposed){this.key='';this.onWarning('修改版图层加载失败，已保留此服饰的原作外观；请在工坊检查图片。');}}}
+          if(edit){try{editAssets=[...new Set(edit.states[0].layers.filter(l=>l.visible).flatMap(l=>l.frames).filter(allowed))];Object.assign(images,await this.loadIds(editAssets));}catch{edit=null;editAssets=[];if(serial===this.serial&&!this.disposed){this.key='';this.onWarning('修改版图层加载失败，已保留此服饰的原作外观；请在工坊检查图片。');}}}
           return {...candidate,images,blocked,face:faceIds(candidate).map(id=>allowed(id)?id:null),faceKey:'',failed,edit,editAssets,suppressEffects,effectImages:{},effectPending:new Map(),effectRetry:new Map()};
         };
         try{
           let bundle;
           try{bundle=await load(selected);}catch(e){
             if(serial!==this.serial||this.disposed)return;this.onWarning('身体或表情素材加载失败，已尝试普通工作服。');
-            bundle=await load(resolve(this.manifest,{...selected.settings,outfit:'work',headwear:'none',waist:'none',shoes:false,adultMode:false},'standing'));bundle.fallback=true;
+            bundle=await load(resolve(this.manifest,{...selected.settings,outfit:defaults.outfit,headwear:'none',waist:'none',shoes:false,adultMode:false},'standing'));bundle.fallback=true;
           }
           if(serial!==this.serial||this.disposed)return;this.bundle=bundle;
           if(bundle.failed.length){this.key='';this.onWarning('部分配件未能加载，已暂时省略，可重新应用以重试。');}
@@ -243,7 +247,7 @@
       })();return this.pending;
     }
     ensureFace(bundle,face,preview){
-      const allowed=id=>!bundle.blocked?.[id],ids=faceIds(bundle,face,preview).filter(allowed),key=ids.join(':');
+      const allowed=id=>!bundle.blocked?.[id]&&(bundle.settings.adultMode||!this.manifest.composition.assets[id]?.restricted),ids=faceIds(bundle,face,preview).filter(allowed),key=ids.join(':');
       if(ids.every(id=>bundle.images[id])){
         bundle.face=faceIds(bundle,face,preview).map(id=>allowed(id)?id:null);
         const keep=new Set([...bundle.ids,...(bundle.editAssets||[]),...faceFamily(bundle,face,preview),...faceFamily(bundle)]);

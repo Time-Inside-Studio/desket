@@ -8,7 +8,43 @@ const UI=require('./platform/ui-contributions.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
 module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage}){
   let window,controller,tray,exiting=false,startupStage='window',identified=null;
-  let currentAppearance='light';
+  let currentAppearance='light';
+  const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};  let editorWindow, editorLoading;
+  const fromEditor=event=>editorWindow&&!editorWindow.isDestroyed()&&event.sender===editorWindow.webContents&&event.senderFrame===editorWindow.webContents.mainFrame;
+  async function showEditor(title){
+    if(!editorWindow || editorWindow.isDestroyed()){
+      const editor=new BrowserWindow({
+        title:typeof title==='string'?title.slice(0,80):Product.DISPLAY_NAME,
+        width:1200,height:850,minWidth:820,minHeight:600,show:false,autoHideMenuBar:true,
+        backgroundColor:windowColors[currentAppearance].color,
+        ...caption(currentAppearance),        webPreferences:{preload:path.join(ROOT,'dist/host/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false},
+      });
+      editorWindow=editor;
+      if(process.platform==='win32')editor.setWindowButtonsTheme?.(currentAppearance);      editor.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      editor.webContents.on('will-navigate',event=>event.preventDefault());
+      editor.on('close',event=>{
+        if(shutdown.view().phase==='ready')return;
+        event.preventDefault();
+        editor.hide();
+      });
+      editor.once('closed',()=>{if(editorWindow===editor)editorWindow=null;});
+      editorLoading=editor.loadFile(rendererPage('platform.html'),{hash:'character-editor'}).catch(error=>{
+        editor.destroy();
+        throw error;
+      });
+    }
+    await editorLoading;
+    if(editorWindow.isMinimized())editorWindow.restore();
+    editorWindow.show();
+    editorWindow.focus();
+    return {ok:true};
+  }
+  async function confirmEditor(message){
+    if(typeof message!=='string'||!message||message.length>1000)return {approved:false};
+    const result=await dialog.showMessageBox(editorWindow,{type:'question',message,
+      buttons:[native(($)=>$['native-unsaved-settings-discard']),native(($)=>$['native-confirm-cancel'])],defaultId:1,cancelId:1});
+    return {approved:result.response===0};
+  }
   const errors=[];let changeTimer,collectionImport=null,multiChat=null;
   const openMultiChat=async()=>{if(!multiChat)throw Error('共同聊天服务尚未就绪');if(!controller.view().canManage)throw Error('平台正在停止');navigate({page:'runtime',section:'chat'});return {ok:true};};
   function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
@@ -31,7 +67,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   ipcMain.handle('platform:appearance',(event,appearance)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     currentAppearance=appearance;
-    app.emit('desket:appearance-changed',appearance);
+    if(editorWindow&&!editorWindow.isDestroyed()){      editorWindow.setBackgroundColor(windowColors[appearance].color);      if(process.platform==='win32')editorWindow.setWindowButtonsTheme?.(appearance);    }    app.emit('desket:appearance-changed',appearance);
     const colors=windowColors[appearance];
     window.setBackgroundColor(colors.color);
     if (process.platform === 'win32') {      if (window.setWindowButtonsTheme) window.setWindowButtonsTheme(appearance);      else window.setTitleBarOverlay({ ...colors, height: 46 });    }
@@ -42,7 +78,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const graphReads=new Set(['initialize','group','view','canon-page','evidence']);
   const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-stage-focus','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
   const bind=(channel,handler)=>ipcMain.handle(channel,async(event,command,input={})=>{
-    if(!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};
+    const editing=channel==='platform:packages'&&typeof command==='string'&&command.startsWith('character-editor:');
+    if(editing?!fromEditor(event):!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};
     if(channel==='platform:chat'&&command==='visibility'&&input?.visible===false){multiChat?.stopText();return {ok:true};}
     let ticket;
     try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}
@@ -163,11 +200,22 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   if(packageService){
     // The same trusted main-frame/activity boundary as settings and role control.
     bind('platform:packages',async(event,command,input,ticket)=>{
-      await plugins?.ready;ticket.check();return packageCommands(command,input,ticket);
+      await plugins?.ready;ticket.check();
+      if(command==='open-character-editor')return showEditor(input.title);
+      if(command.startsWith('character-editor:')){
+        if(command==='character-editor:confirm')return confirmEditor(input.message);
+        const result=await runEditor(command,input,()=>ticket.check());
+        ticket.check();
+        return result;
+      }
+      return packageCommands(command,input,ticket);
     });
     const runPackages=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi
-    });
+      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,
+    });
+    const runEditor=require('./platform/package-controller.cjs').createPackageController({
+      service:packageService,dialog,window:()=>editorWindow,translate:nativeUi,onClose:close=>app.once('will-quit',close)
+    });
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
   let readArchive;
@@ -338,7 +386,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,
     prepareForms:async()=>{
       if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
-      if(!await leaveGraph())return false;
+      if(!await leaveGraph())return false;
+      if(editorWindow&&!editorWindow.isDestroyed()){
+        const message=await editorWindow.webContents.executeJavaScript('document.querySelector("[data-editor-unsaved]")?.dataset.editorUnsaved || ""');
+        if(message){
+          await showEditor();
+          if(!(await confirmEditor(message)).approved)return false;
+        }
+      }
       return true;
     },
     stopRole:()=>{multiChat?.pause();return controller.stopAll({preserveRoster:true});},
@@ -365,7 +420,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       tray=new Tray(icon);tray.setToolTip(Product.DISPLAY_NAME);tray.on('double-click',show);updateTray();
     }
     window=new BrowserWindow({title:Product.DISPLAY_NAME,width:1160,height:820,minWidth:760,minHeight:580,show:false,backgroundColor:windowColors.light.color,autoHideMenuBar:true,
-      ...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors.light,height:46}}:{}),
+      ...caption('light'),
       webPreferences:{preload:path.join(ROOT,'dist/host/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke,        ...(devTools?{additionalArguments:['--desket-devtools']}:{}),}});
     if (process.platform === 'win32') window.setWindowButtonsTheme?.('light');    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     const platformPage=rendererPage('platform.html');

@@ -141,10 +141,10 @@ function validate(value, collectionId) {
   return {format: FORMAT, version: VERSION, collectionId, scenes};
 }
 
-function materialize(root, scene, indexed) {
+function materialize(source, scene, indexed) {
   const url = relative => {
     if (indexed && !indexed.has(relative)) fail('collection-scene-resource-index');
-    const file = path.join(root, relative);
+    const file = path.join(source, C.relative(relative).slice('payload/'.length));
     try {
       P.safe(file);
       const stat = fs.statSync(file);
@@ -158,8 +158,12 @@ function materialize(root, scene, indexed) {
 }
 
 function resolve(root, document, index) {
-  const indexed = index && new Set(index.map(entry => entry.path));
-  return document.scenes.map(scene => materialize(root, scene, indexed));
+  return resolvePayload(path.join(root, 'payload'), document, index);
 }
 
-module.exports = {FORMAT, VERSION, validate, resolve};
+function resolvePayload(source, document, index) {
+  const indexed = index && new Set(index.map(entry => entry.path));
+  return document.scenes.map(scene => materialize(source, scene, indexed));
+}
+
+module.exports = {FORMAT, VERSION, validate, resolve, resolvePayload};

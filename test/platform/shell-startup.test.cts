@@ -6,18 +6,20 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false}={}){
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService}={}){
+  const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
   const exited=new Promise(resolve=>{finish=resolve;});
   const app=new EventEmitter();
   Object.assign(app,{isPackaged,requestSingleInstanceLock:()=>true,disableHardwareAcceleration(){},whenReady:()=>Promise.resolve(),exit:finish,quit(){},getVersion:()=> 'test',getFileIcon:async()=>({})});
   class Window extends EventEmitter{
-    constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{
+    constructor(options){super();this.options=options;windows.push(this);this.webContents=new EventEmitter();Object.assign(this.webContents,{
       setWindowOpenHandler(){},executeJavaScript:async()=>true,
       capturePage:async()=>{captures++;if(captureError)throw Error('UnknownVizError');return {isEmpty:()=>false,toPNG:()=>Buffer.from('PNG')};}
     });}
-    async loadFile(file){
+    async loadFile(file,options){
+      this.hash=options?.hash;
       if(loadError)throw Error('Window load failed');
       const currentUrl=pathToFileURL(file).href;
       this.webContents.getURL=()=>currentUrl;
@@ -27,10 +29,10 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
         navigation[name]=prevented;
       }
     }
-    showInactive(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
+    showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
   const mockRequire=id=>{
-    if(id==='desket-host')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle(){}},dialog:{showErrorBox:(...args)=>dialogs.push(args)}};
+    if(id==='desket-host')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};}}};
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
@@ -42,13 +44,47 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   mockRequire.cache={};
   const argv=smoke?['--platform-startup-probe']:[];
   if(frontendDev)argv.push('--frontend-dev');
-  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv},setTimeout,Buffer};
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,Buffer};
   vm.runInNewContext(source,context);
-  context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  if(packageService){
+    await new Promise(resolve=>setImmediate(resolve));
+    return {app,windows,handlers,shell,dialogs};
+  }
   const code=await exited;
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('the character editor reuses its window, isolates commands and allows cancellation on quit',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,handlers,shell,dialogs}=await runShell({smoke:false,packageService});
+  t.after(()=>app.emit('will-quit'));
+  const send=(window,command,input)=>handlers.get('platform:packages')({sender:window.webContents,senderFrame:window.webContents.mainFrame},command,input);
+  const main=windows[0];
+  assert.equal((await send(main,'open-character-editor')).ok,true);
+  const editor=windows[1];
+  assert.equal(editor.hash,'character-editor');
+  assert.equal(editor.options.titleBarStyle,'hidden');
+  assert.equal(editor.options.titleBarOverlay.height,46);
+  assert.deepEqual(editor.options.titleBarOverlay,main.options.titleBarOverlay);
+  assert.ok((await send(editor,'view')).error);
+  assert.ok((await send(main,'character-editor:view')).error);
+  const png=fs.readFileSync(path.resolve(__dirname,'../../docs/package-examples/character/payload/body.png')).toString('base64');
+  const draft=await send(editor,'character-editor:new',{png,name:'伙伴'});
+  assert.ok(draft.token);
+  editor.emit('close',{preventDefault(){}});
+  assert.equal(editor.visible,false);
+  await send(main,'open-character-editor');
+  assert.equal(windows.length,2);
+  assert.equal(editor.visible,true);
+  assert.equal((await send(editor,'character-editor:view')).token,draft.token);
+  editor.webContents.executeJavaScript=async()=> 'Discard changes?';
+  editor.hide();
+  assert.equal((await shell.closeForQuit()).cancelled,true);
+  assert.equal(editor.visible,true);
+  assert.equal(dialogs.at(-1)[0],editor);
+  assert.equal(dialogs.at(-1)[1].message,'Discard changes?');
+});
 test('only frontend development allows the platform renderer to reload its own page',async()=>{
   const dev=await runShell({frontendDev:true});
   assert.deepEqual(dev.navigation,{reload:false,otherFile:true,external:true});

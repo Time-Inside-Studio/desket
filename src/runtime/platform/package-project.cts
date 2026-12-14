@@ -15,7 +15,7 @@ function signing(file,keyId,source){
  return {keyId,privateKey:key.export({format:'pem',type:'pkcs8'})};
 }
 async function check(value){const result=await Author.plan(value);return {manifest:result.manifest,index:result.index,files:result.files,bytes:result.bytes};}
-async function pack(value,{output,keyFile,keyId}={}){return Author.pack({...value,output,signing:signing(keyFile,keyId,value.source)});}
+async function pack(value,{output,keyFile,keyId,validateContent}={}){return Author.pack({...value,output,validateContent,signing:signing(keyFile,keyId,value.source)});}
 function publicKey(file){
  const key=C.parse(P.read(file,16384));C.need(key&&typeof key.publicKey==='string'&&!key.publicKey.includes('PRIVATE KEY'),'pkg-public-key');
  const parsed=crypto.createPublicKey(key.publicKey);C.need(parsed.asymmetricKeyType==='ed25519','pkg-public-key');

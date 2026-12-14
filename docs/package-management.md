@@ -39,7 +39,20 @@
 
 启用含场景的集合包后，所属集合的角色可以进入对应场景。多人舞台使用同一集合的角色。
 
-源码工作区的 CLI 与桌面向导共用作者和接收校验后端。CLI 需要工作区的 Node 与依赖；安装版直接使用桌面向导。
+### 本体制包命令
+
+发行版中的 `desket-runtime` 提供离线制包命令，直接使用随本体分发的运行时。源码工作区运行 `bun tools/build-host.cts` 后可用 `bun tools/manage-packages.cts` 调用相同命令。桌面编辑器、命令行和 AI 使用同一种作者工程。
+
+查阅[制包规范与完整示例](package-skills/desket-pack/references/authoring.md)，或将发行目录中的 `docs/package-skills/desket-pack` 整个目录复制到 `~/.codex/skills/`，在新会话使用 `$desket-pack`。技能入口见 [SKILL.md](package-skills/desket-pack/SKILL.md)。
+
+```powershell
+.\desket-runtime.exe package help
+.\desket-runtime.exe package init-character --directory=角色工程 --id=example.mira --name=米拉 --image=standing.png --collection=example.harbor
+.\desket-runtime.exe package init-collection --directory=集合工程 --id=example.harbor --name=海港 --members=example.mira
+.\desket-runtime.exe package unpack --archive=已有角色.petpkg --directory=编辑副本
+```
+
+源码工作区的检查与导出示例：
 
 ```powershell
 bun tools/manage-packages.cts check --project=作者工程/project.json
