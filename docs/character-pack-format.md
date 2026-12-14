@@ -58,7 +58,7 @@
 
 ## 集合与角色素材
 
-`presentation.collectionId` 指定默认集合，`presentation.collectionName` 指定默认显示名。用户可以在角色库重新分组。`presentation.badge` 可指向角色包内的 PNG 或 WebP 徽章。省略徽章时使用通用样式。
+`presentation.collectionId` 指定默认集合，`presentation.collectionName` 指定默认显示名。用户可以在角色库重新分组。`presentation.badge` 可指向角色包内的 PNG 或 WebP 静态图片，由桌宠的原生快捷菜单用作展开徽章。徽章依次尝试当前集合主题的 `desktop.badge`、角色包的 `presentation.badge` 和平台通用徽章。展开后的操作按钮使用应用统一样式。
 
 `presentation.localized` 用于角色库、角色设置和作品分类中展示的角色元数据。键支持 `zh-CN`、`zh-HK`、`zh-TW` 与 `en`；每种语言可以提供 `name`、`description`、`collectionName` 和 `latinName`。缺少当前语言时回退到清单中的原始展示值。台词、剧情、档案正文、角色人设与素材内容继续由角色包原文决定。
 
@@ -68,7 +68,7 @@
 
 角色包的 `presentation.ui` 可以引用 `pet-ui-theme`。在主题中填写 `scope.characterId`、`scope.collectionId` 和 `collectionLayer: { "asset": "portrait", "mask": "…" }`。人物 PNG 使用与集合场景一致的 1920 × 1080 画布。点击遮罩采用 240 × 135 像素，逐行存为 4,050 字节的位图，再编码为 Base64。人物图片和 SHA-256 登记在角色主题的 `assets` 中。
 
-单独安装角色即可运行。集合主题安装后，角色库按集合布局合成已安装角色的图层。集合主题的制包字段见[资源说明](package-management.md#集合主题)。
+单独安装角色即可运行。集合主题安装后，角色库按集合布局合成已安装角色的图层。集合主题的制包字段见[资源说明](package-management.md#集合主题)。桌宠右键菜单使用系统原生样式。
 
 ## 必需入口与素材绑定
 

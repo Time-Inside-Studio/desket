@@ -137,7 +137,7 @@ export function createDesktopHost(host: Host, config: Config) {
         return;
       }
       if (this.owner.nativeToolbar) {
-        host.send('window.send', { id: this.id, channel, args });
+        if (channel === 'toolbar:layout' || channel === 'state:update') host.send('window.send', { id: this.id, channel, args });
         return;
       }
       host.send('window.send', { id: this.id, channel, args });
@@ -165,6 +165,7 @@ export function createDesktopHost(host: Host, config: Config) {
       dispose(): void;
     };
     nativeToolbar = false;
+    private nativeToolbarCreation?: Promise<unknown>;
     constructor(options: any = {}) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
       this.alwaysOnTop = options.alwaysOnTop === true;
@@ -175,7 +176,9 @@ export function createDesktopHost(host: Host, config: Config) {
       this.bounds = { x: options.x ?? 0, y: options.y ?? 0, width: options.width ?? 800, height: options.height ?? 600 };
       this.webContents = new WebContents(this, options.webPreferences); windows.set(this.id, this);
       const serializable = { ...windowOptions, webPreferences: { ...options.webPreferences, session: undefined, partition: this.webContents.session.partition } };
-      host.send('window.create', { id: this.id, options: serializable });
+      const creation = { id: this.id, options: serializable };
+      if (this.nativeToolbar) this.nativeToolbarCreation = host.call('window.create', creation);
+      else host.send('window.create', creation);
     }
     static getAllWindows() { return [...windows.values()]; }
     static fromWebContents(contents: WebContents) { return windows.get(contents.id) || null; }
@@ -183,6 +186,8 @@ export function createDesktopHost(host: Host, config: Config) {
     async readyNativeSurface() {
       this.webContents.loading = true;
       try {
+        if (this.nativeToolbarCreation) await this.nativeToolbarCreation;
+        if (this.destroyed) return;
         await host.call('window.command', { id: this.id, method: 'ready-native', args: [] });
       } finally {
         this.webContents.loading = false;
@@ -215,7 +220,9 @@ export function createDesktopHost(host: Host, config: Config) {
       if (focusedWindow === this) focusedWindow = undefined;
       this.nativeFrames?.dispose();
       windows.delete(this.id);
-      this.command('destroy');
+      if (this.nativeToolbarCreation) {
+        void this.nativeToolbarCreation.then(() => this.command('destroy'), () => {});
+      } else this.command('destroy');
       this.emit('closed');
       this.webContents.emit('destroyed');
     }

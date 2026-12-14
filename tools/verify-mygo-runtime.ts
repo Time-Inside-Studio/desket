@@ -62,7 +62,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       if (method === 'window.command' && params.method === 'loadURL') {
         const page = fileURLToPath(params.args[0]);
         assert.ok(existsSync(page), 'The runtime requested a missing renderer page');
-        assert.doesNotMatch(page, /[\\/](?:empty-library|pet|toolbar)\.html$/, 'A native window requested a renderer page');
+        assert.doesNotMatch(page, /[\\/](?:empty-library|pet|toolbar|pet-menu)\.html$/, 'A native window requested a renderer page');
         if (/[\\/]platform\.html$/.test(page)) platformWindowId = params.id;
         if (/[\\/]panel\.html$/.test(page)) panelWindowId = params.id;
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });

@@ -123,20 +123,6 @@ module.exports = {
         "speech.js",
       ],
     },
-    "toolbar.html": {
-      title: "桌宠操作",
-      policy: controlsPolicy + "; img-src 'self' desket-asset: data:; font-src 'self' data:",
-      bodyClass: "window-surface window-floating",
-      styles: [sharedUI, "toolbar.css"],
-      scripts: ["../dist/renderer/platform/toolbar.js", "toolbar.js", "toolbar-animation.js"],
-    },
-    "pet-menu.html": {
-      title: "桌宠操作",
-      policy: controlsPolicy + "; font-src 'self' data:",
-      bodyClass: "window-surface",
-      styles: [sharedUI],
-      scripts: ["../dist/renderer/platform/pet-menu.js"],
-    },
   },
   workshop: {
     "bath.html": {

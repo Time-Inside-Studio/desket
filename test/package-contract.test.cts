@@ -78,8 +78,10 @@ test('both renderer groups ship their registered windows and verify their bytes'
  const verify=(load,has)=>verifyRendererWindows(load,has,distribution);
 
  const pages=require('../tools/renderer-window-pages.cts');
- assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','mygo').includes(file)),['empty-library.html','pet.html']);
- assert.deepEqual(registeredFiles('main').filter(file=>!registeredFiles('main','desktop host-release').includes(file)),['empty-library.html']);
+ for(const page of ['toolbar.html','pet-menu.html']){
+  assert.equal(registeredFiles('main',distribution).includes(page),false,page);
+  assert.equal(exists('dist/renderer/windows/main/'+page),false,page);
+ }
  for(const group of Object.keys(manifests))for(const file of registeredFiles(group,distribution).filter(file=>file.endsWith('.html'))){
 
   const windowFile=path.join(root,'dist/renderer/windows',group,file);
@@ -95,8 +97,8 @@ test('both renderer groups ship their registered windows and verify their bytes'
    assert.ok(fs.existsSync(path.resolve(path.dirname(windowFile),url)),`${file}: ${url}`);
   }
  }
- assert.throws(()=>rendererPage('../pet.html'),/Unknown 桌面宿主 renderer page/);
- assert.throws(()=>rendererPage('relationship-graph.html'),/Unknown 桌面宿主 renderer page/);
+ assert.throws(()=>rendererPage('../pet.html'),/Unknown renderer page/);
+ assert.throws(()=>rendererPage('relationship-graph.html'),/Unknown renderer page/);
  assert.equal(require('../tools/package-privacy.cts').included('dist/host/relationship-graph-preload.cjs'),false);
  assert.equal(require('../tools/package-privacy.cts').included('dist/renderer/platform/relationship-graph.js'),false);
  assert.doesNotThrow(()=>verify(read,exists));

@@ -27,7 +27,7 @@
 
 ### 集合主题
 
-使用 `packageType: "asset-extension"`、`contentKind: "theme"`、`target: { "groupId": "example.collection" }` 和 `contentManifest: "payload/theme.json"`。集合主题使用 `pet-ui-theme` 格式，`scope` 只声明同一个 `collectionId`。`scene` 声明 1920 × 1080 画布、背景和可选标识、署名及 `layerOrder`。图层顺序从后到前，未列入顺序的角色按传入顺序叠放。
+使用 `packageType: "asset-extension"`、`contentKind: "theme"`、`target: { "groupId": "example.collection" }` 和 `contentManifest: "payload/theme.json"`。集合主题使用 `pet-ui-theme` 格式，`scope` 只声明同一个 `collectionId`。`scene` 声明 1920 × 1080 画布、背景和可选标识、署名及 `layerOrder`。图层顺序从后到前，其余角色按传入顺序叠放。集合主题可选的原生快捷菜单徽章见[集合包格式](package-collection-format.md#桌宠和角色窗口主题)。
 
 集合主题和角色可分开安装。启用集合主题后，平台在角色库合成已安装的人物图层。同一集合在资源中可有多个已安装主题，同一时间启用一个。停用集合主题后，角色库使用角色卡片；旧角色主题附带的场景仍可供已安装旧包使用。
 

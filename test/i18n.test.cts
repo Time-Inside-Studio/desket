@@ -190,17 +190,11 @@ test('renderer selectors resolve to unique flat keys with valid interpolation',a
   assert.ok(i18next.t(($)=>$['creative-name-version'],{name:'Ada',version:'1.2'}).includes('1.2'));
 });
 
-test('toolbar language changes retain sleeping and disabled interaction state', async () => {
-  const {resources}=await import('../src/renderer/shared/i18n.ts');
-  const i18next=require('i18next').createInstance();await i18next.init({resources,lng:'en',fallbackLng:'zh-CN',interpolation:{escapeValue:false}});
-  const elements=Object.fromEntries(['badge','actions','feed','rest','chat','file-search','hide','badge-image','generic-badge'].map(id=>[id,{id,style:{},attributes:{},setAttribute(key,value){this.attributes[key]=value;}}]));
-  const document={title:'',body:{},querySelector:selector=>elements[selector.slice(1)],querySelectorAll:()=>['feed','rest','chat','file-search','hide'].map(id=>elements[id]),addEventListener(){}};
-  let update,layout;const api={characterPack:async()=>({name:'原名',presentation:{localized:{en:{name:'Display name'}}}}),get:async()=>({sleeping:true,interactionEnabled:false}),onToolbarLayout:fn=>layout=fn,onUpdate:fn=>update=fn,characterAsset:value=>value};
-  const window={desket:api,desketI18n:i18next};require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/runtime/toolbar.js'),'utf8'),{window,document});
-  await new Promise(resolve=>setImmediate(resolve));const rect={x:0,y:0,width:20,height:20};layout({expanded:true,badge:rect,buttons:Array(5).fill(rect)});
-  assert.equal(elements.rest.textContent,'Wake');assert.equal(elements.rest.disabled,true);assert.match(elements.feed.title,/disabled/);assert.equal(elements.badge.attributes['aria-expanded'],'true');assert.match(document.title,/Display name/);
-  await i18next.changeLanguage('zh-TW');assert.equal(elements.rest.textContent,'叫醒');assert.equal(elements.rest.disabled,true);assert.match(elements.feed.title,/停用/);assert.equal(elements.badge.attributes['aria-expanded'],'true');assert.match(document.title,/原名/);
-  update({sleeping:false,interactionEnabled:true});assert.equal(elements.rest.textContent,'休息');assert.equal(elements.feed.disabled,false);assert.equal(elements.feed.title,'餵食');
+test('native toolbar labels follow the interface language', () => {
+  const {text}=require('../dist/runtime/platform/native-dialog-i18n.cjs');
+  assert.equal(text('en',($)=>$['native-toolbar-wake']),'Wake');
+  assert.equal(text('zh-TW',($)=>$['native-toolbar-wake']),'叫醒');
+  assert.equal(text('en',($)=>$['native-toolbar-expand']),'Expand companion controls');
 });
 
 test('story and model log presentation switches language while retaining source content', async () => {

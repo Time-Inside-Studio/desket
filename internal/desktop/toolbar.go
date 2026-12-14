@@ -1,46 +1,89 @@
 package desktop
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"os"
 	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	_ "golang.org/x/image/webp"
 )
 
-type toolbarState struct {
+type toolbarArtwork struct {
+	CollectionBadge []byte `json:"collectionBadge"`
+	RoleBadge       string `json:"roleBadge"`
+}
+
+func (artwork toolbarArtwork) bitmap() *ui.Bitmap {
+	if len(artwork.CollectionBadge) > 0 {
+		if bitmap := decodeToolbarBadge(bytes.NewReader(artwork.CollectionBadge)); bitmap != nil {
+			return bitmap
+		}
+	}
+	if artwork.RoleBadge == "" {
+		return nil
+	}
+	file, err := os.Open(artwork.RoleBadge)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	return decodeToolbarBadge(file)
+}
+
+func decodeToolbarBadge(source io.ReadSeeker) *ui.Bitmap {
+	config, _, err := image.DecodeConfig(source)
+	const maxPixels = 4096 * 4096
+	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > maxPixels/config.Height {
+		return nil
+	}
+	if _, err := source.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	picture, _, err := image.Decode(source)
+	if err != nil {
+		return nil
+	}
+	return ui.NewBitmap(picture)
+}
+
+type toolbarLayout struct {
 	Expanded bool
-	Sleeping bool
 	Labels   map[string]string
 	Badge    toolbarRect
 	Buttons  []toolbarRect
+}
+
+type toolbarStatus struct {
+	Sleeping           bool
+	InteractionEnabled bool
 }
 
 type toolbarRect struct {
 	X, Y, Width, Height float32
 }
 
+func (rect toolbarRect) place(element ui.Element) ui.Element {
+	return element.Absolute().Left(rect.X).Top(rect.Y).Size(rect.Width, rect.Height)
+}
+
 type Toolbar struct {
 	window   *mygo.Window
+	badge    *ui.Bitmap
 	mu       sync.RWMutex
-	state    toolbarState
+	layout   toolbarLayout
+	status   toolbarStatus
 	onAction func(string)
 }
 
-func NewToolbar(options mygo.WindowOptions, onAction func(string)) *Toolbar {
-	toolbar := &Toolbar{
-		onAction: onAction,
-		state: toolbarState{
-			Labels: map[string]string{
-				"badge":  "操作",
-				"feed":   "喂食",
-				"rest":   "休息",
-				"chat":   "聊天",
-				"search": "搜索",
-				"hide":   "隐藏",
-			},
-		},
-	}
+func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction func(string)) *Toolbar {
+	toolbar := &Toolbar{badge: artwork.bitmap(), onAction: onAction}
 	options.Content = ui.View(toolbar.view)
 	toolbar.window = mygo.NewWindow(options)
 	return toolbar
@@ -51,83 +94,36 @@ func (toolbar *Toolbar) Native() *mygo.Window {
 }
 
 func (toolbar *Toolbar) Update(channel string, raw json.RawMessage) error {
-	var value map[string]any
-	if len(raw) != 0 {
-		if err := json.Unmarshal(raw, &value); err != nil {
+	switch channel {
+	case "toolbar:layout":
+		var layout toolbarLayout
+		if err := json.Unmarshal(raw, &layout); err != nil {
 			return err
 		}
+		toolbar.mu.Lock()
+		toolbar.layout = layout
+		toolbar.mu.Unlock()
+	case "state:update":
+		var status toolbarStatus
+		if err := json.Unmarshal(raw, &status); err != nil {
+			return err
+		}
+		toolbar.mu.Lock()
+		changed := toolbar.status != status
+		toolbar.status = status
+		toolbar.mu.Unlock()
+		if !changed {
+			return nil
+		}
+	default:
+		return nil
 	}
-
-	toolbar.mu.Lock()
-	if channel == "toolbar:layout" {
-		if expanded, ok := value["expanded"].(bool); ok {
-			toolbar.state.Expanded = expanded
-		}
-		if labels, ok := value["labels"].(map[string]any); ok {
-			for key, item := range labels {
-				if label, ok := item.(string); ok && label != "" {
-					toolbar.state.Labels[key] = label
-				}
-			}
-		}
-		toolbar.state.Badge = readToolbarRect(value["badge"])
-		if buttons, ok := value["buttons"].([]any); ok {
-			toolbar.state.Buttons = make([]toolbarRect, 0, len(buttons))
-			for _, button := range buttons {
-				toolbar.state.Buttons = append(toolbar.state.Buttons, readToolbarRect(button))
-			}
-		}
-	}
-	if channel == "state:update" {
-		if sleeping, ok := value["sleeping"].(bool); ok {
-			toolbar.state.Sleeping = sleeping
-		}
-	}
-	toolbar.mu.Unlock()
-
 	mygo.RunOnMain(func() {
 		if !toolbar.window.IsDestroyed() {
 			toolbar.window.Invalidate()
 		}
 	})
 	return nil
-}
-
-func readToolbarRect(raw any) toolbarRect {
-	value, _ := raw.(map[string]any)
-	number := func(key string) float32 {
-		value, _ := value[key].(float64)
-		return float32(value)
-	}
-	return toolbarRect{X: number("x"), Y: number("y"), Width: number("width"), Height: number("height")}
-}
-
-func (toolbar *Toolbar) label(key string) string {
-	toolbar.mu.RLock()
-	defer toolbar.mu.RUnlock()
-	if label := toolbar.state.Labels[key]; label != "" {
-		return label
-	}
-	return key
-}
-
-func (toolbar *Toolbar) expanded() bool {
-	toolbar.mu.RLock()
-	defer toolbar.mu.RUnlock()
-	return toolbar.state.Expanded
-}
-
-func (toolbar *Toolbar) sleeping() bool {
-	toolbar.mu.RLock()
-	defer toolbar.mu.RUnlock()
-	return toolbar.state.Sleeping
-}
-
-func (toolbar *Toolbar) geometry() (toolbarRect, []toolbarRect) {
-	toolbar.mu.RLock()
-	defer toolbar.mu.RUnlock()
-	buttons := append([]toolbarRect(nil), toolbar.state.Buttons...)
-	return toolbar.state.Badge, buttons
 }
 
 func (toolbar *Toolbar) action(action string) {
@@ -137,32 +133,51 @@ func (toolbar *Toolbar) action(action string) {
 }
 
 func (toolbar *Toolbar) view(c *ui.Context) {
-	ui.Column(c).Fill().Radius(12).Background(ui.RGBA(25, 25, 32, 0.92)).Children(func() {
-		badge, buttons := toolbar.geometry()
-		if badge.Width == 0 {
-			badge = toolbarRect{Width: 64, Height: 40}
-		}
-		if ui.PrimaryButton(c, toolbar.label("badge")).Absolute().Left(badge.X).Top(badge.Y).Width(badge.Width).Height(badge.Height).Clicked() {
-			toolbar.action("toggle")
-		}
-		if !toolbar.expanded() {
-			return
-		}
-		keys := []struct{ key, action string }{{"feed", "feed"}, {"rest", "rest"}, {"chat", "chat"}, {"search", "search"}, {"hide", "hide"}}
-		for index, item := range keys {
-			if index < len(buttons) {
-				toolbar.button(c, item.key, item.action, buttons[index])
-			}
+	toolbar.mu.RLock()
+	layout, status := toolbar.layout, toolbar.status
+	toolbar.mu.RUnlock()
+
+	theme := *c.Theme()
+	theme.Background = ui.Color{}
+	c.SetTheme(&theme)
+	root := ui.Box(c).Fill().Background(ui.Color{})
+	root.ObserveInput(func(event ui.InputEvent) {
+		if event.Kind == ui.InputPointerUp && event.Button == 1 && !event.Canceled {
+			toolbar.action("menu")
 		}
 	})
-}
+	root.Children(func() {
+		if layout.Badge.Width <= 0 || layout.Badge.Height <= 0 {
+			return
+		}
+		label := layout.Labels["expand"]
+		if layout.Expanded {
+			label = layout.Labels["collapse"]
+		}
+		var badge ui.Element
+		if toolbar.badge == nil {
+			badge = layout.Badge.place(ui.PrimaryButton(c, layout.Labels["badge"]))
+		} else {
+			badge = layout.Badge.place(ui.Image(c, toolbar.badge).Fit(ui.Contain)).
+				Role(ui.RoleButton).Focusable().FocusRing(true)
+		}
+		badge.Label(label).Tooltip(label).OnClick(func() { toolbar.action("toggle") })
 
-func (toolbar *Toolbar) button(c *ui.Context, key, action string, rect toolbarRect) {
-	label := toolbar.label(key)
-	if key == "rest" && toolbar.sleeping() {
-		label = "叫醒"
-	}
-	if ui.Button(c, label).Absolute().Left(rect.X).Top(rect.Y).Width(rect.Width).Height(rect.Height).Clicked() {
-		toolbar.action(action)
-	}
+		if !layout.Expanded {
+			return
+		}
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { toolbar.action("collapse") })
+		for index, action := range []string{"feed", "rest", "chat", "search", "hide"} {
+			if index >= len(layout.Buttons) {
+				break
+			}
+			label := layout.Labels[action]
+			if action == "rest" && status.Sleeping {
+				label = layout.Labels["wake"]
+			}
+			disabled := (action == "feed" || action == "rest") && !status.InteractionEnabled
+			button := ui.Button(c, label).Disabled(disabled)
+			layout.Buttons[index].place(button).OnClick(func() { toolbar.action(action) })
+		}
+	})
 }

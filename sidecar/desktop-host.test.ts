@@ -70,12 +70,22 @@ test('native pet only repeats its window input policy when settings change', () 
     .toEqual([false, true, false]);
 });
 
-test('native toolbar window forwards desketNativeToolbar to the Go desktop host', () => {
-  const { desktopHost, messages } = fixture();
-  const toolbar = new desktopHost.BrowserWindow({ desketNativeToolbar: true, show: false });
+test('native toolbar forwards artwork and waits for Go window creation', async () => {
+  const creation = Promise.withResolvers<void>();
+  const { desktopHost, messages } = fixture(async method => {
+    if (method === 'window.create') return creation.promise;
+  });
+  const artwork = { collectionBadge: 'YQ==', roleBadge: 'fixture.png' };
+  const toolbar = new desktopHost.BrowserWindow({
+    desketNativeToolbar: true, desketToolbarArtwork: artwork, show: false,
+  });
+  const pending = toolbar.readyNativeSurface();
   expect(toolbar.nativeToolbar).toBe(true);
-  const created = messages.find(({ method, args }) => method === 'window.create' && args.id === toolbar.id);
-  expect(created?.args.options.desketNativeToolbar).toBe(true);
+  expect(messages).toHaveLength(1);
+  expect(messages[0]?.args.options.desketToolbarArtwork).toEqual(artwork);
+  creation.resolve();
+  await pending;
+  expect(messages.at(-1)?.args.method).toBe('ready-native');
 });
 
 test('local pet drags report final bounds to the runtime along with release', async () => {

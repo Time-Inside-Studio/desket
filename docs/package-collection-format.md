@@ -120,9 +120,9 @@
 
 ### 桌宠和角色窗口主题
 
-`entrypoints.theme` 指向完整的 `pet-ui-theme` 文档，填写同一 `collectionId` 和 `scope.collectionId`。集合主题的字体、配色和组件样式用于桌宠右键菜单、徽章快捷操作、桌面气泡及独立情景互动窗口。角色主题可覆盖配色、字体和组件样式。
+`entrypoints.theme` 指向完整的 `pet-ui-theme` 文档，填写同一 `collectionId` 和 `scope.collectionId`。集合主题的字体、配色和组件样式用于桌面气泡及独立情景互动窗口。角色主题可覆盖这些窗口的配色、字体和组件样式。桌宠右键菜单使用系统原生样式，徽章快捷菜单由原生界面绘制，展开后的操作按钮使用应用统一样式。
 
-可通过 `desktop.badge` 引用主题 `assets` 中的图片 ID。徽章文件与其他主题素材一起打包，`assets.*.file` 相对于包内的 `payload/` 目录。使用原有角色徽章或平台通用徽章的集合可以省略 `desktop`。
+可通过 `desktop.badge` 引用主题 `assets` 中的 PNG、JPEG 或 WebP 静态图片 ID，作为集合角色共享的快捷菜单徽章。徽章文件与其他主题素材一起打包，`assets.*.file` 相对于包内的 `payload/` 目录。徽章依次尝试集合主题图片、角色包的 `presentation.badge` 和平台通用徽章。
 
 ## 与角色包的关系
 

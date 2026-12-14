@@ -66,14 +66,14 @@ function toward(point,origin,target){
 }
 
 class Runtime{
- constructor({badge,screen,refresh,labels}){this.badge=badge;this.screen=screen;this.refresh=refresh;this.labels=labels;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;this.closeTimer=null;this.closingUntil=0;}
+ constructor({screen,refresh,labels}){this.screen=screen;this.refresh=refresh;this.labels=labels;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;this.closeTimer=null;this.closingUntil=0;}
  attach(w){this.window=w;this.key=this.packet=this.ignored=undefined;w.on('blur',()=>{setTimeout(()=>{if(!w.isDestroyed()&&!w.isFocused()&&!this.menuOpen)this.collapse();},100);});w.on('closed',()=>{this.window=null;this.cancel(false);});}
  compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:this.expanded||Date.now()<this.closingUntil,obstacles,preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
  publish(){
   const w=this.window,g=this.geometry;if(!w||w.isDestroyed()||!g||!w.__ready)return;
   const actual=w.getBounds(),offsetX=w.setInputRegion?0:(g.bounds.width-actual.width)/2;
   const local=r=>({...r,x:r.x-g.bounds.x+offsetX,y:r.y-g.bounds.y});
-   const packet={expanded:this.expanded,editing:false,region:this.region,side:g.side,compact:g.compact,crowded:g.crowded,badge:local(g.badge),buttons:g.buttons.map(local),asset:this.badge||null,labels:this.labels?.()||{}};
+   const packet={expanded:this.expanded,editing:false,region:this.region,side:g.side,compact:g.compact,crowded:g.crowded,badge:local(g.badge),buttons:g.buttons.map(local),labels:this.labels?.()||{}};
   const key=JSON.stringify(packet);this.packet=packet;
   if(key!==this.key){
    this.key=key;

@@ -65,7 +65,7 @@ work/
 
 ## 集合与扩展
 
-集合使用 `packageType` 和 `contentKind` 均为 `collection`，`contentManifest` 为 `payload/collection.json`。`members` 包含 1–512 个唯一的 `characterId`。`entrypoints` 至少绑定一份文档，初始化默认提供空关系图。集合负责共享关系、世界书、时间线、界面主题、菜单气泡、场景、前景、道具、对白框、姓名牌、音乐与环境音。集合文档中的资源路径从包根起算，带 `payload/` 前缀。
+集合使用 `packageType` 和 `contentKind` 均为 `collection`，`contentManifest` 为 `payload/collection.json`。`members` 包含 1–512 个唯一的 `characterId`。`entrypoints` 至少绑定一份文档，初始化默认提供空关系图。集合负责共享关系、世界书、时间线、界面主题、快捷菜单徽章、桌面气泡、场景、前景、道具、对白框、姓名牌、音乐与环境音。集合文档中的资源路径从包根起算，带 `payload/` 前缀。
 
 添加场景时在 `collection.json` 的 `entrypoints` 中加入 `"scenes": "payload/scenes.json"`，在工程素材目录放置 `scenes.json` 和对应背景图。最小场景目录如下。
 

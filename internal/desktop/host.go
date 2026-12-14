@@ -218,6 +218,7 @@ type options struct {
 	TitleBarOverlay struct{ Height int } `json:"titleBarOverlay"`
 	NativePack      string               `json:"desketNativePack"`
 	NativeToolbar   bool                 `json:"desketNativeToolbar"`
+	ToolbarArtwork  toolbarArtwork       `json:"desketToolbarArtwork"`
 	Interaction     pet.InteractionRules `json:"desketInteractionRules"`
 	WebPreferences  struct {
 		Preload             string   `json:"preload"`
@@ -244,24 +245,9 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
 			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true,
-		}, func(action string) {
+		}, o.ToolbarArtwork, func(action string) {
 			raw, _ := json.Marshal(action)
-			if action == "toggle" {
-				_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{raw})
-				return
-			}
-			collapse, _ := json.Marshal("collapse")
-			_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{collapse})
-			switch action {
-			case "feed", "rest":
-				_, _ = h.invoke(id, "invoke", "pet:action", []json.RawMessage{raw})
-			case "chat":
-				_, _ = h.invoke(id, "send", "mini:open", nil)
-			case "search":
-				_, _ = h.invoke(id, "invoke", "toolbar:file-search", nil)
-			case "hide":
-				_, _ = h.invoke(id, "send", "pet:hide", nil)
-			}
+			_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{raw})
 		})
 		w = toolbar.Native()
 		h.mu.Lock()
