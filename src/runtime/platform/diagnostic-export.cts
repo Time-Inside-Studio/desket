@@ -1,7 +1,7 @@
 // @ts-nocheck — Runtime modules use CommonJS contracts.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {pipeline}=require('node:stream/promises');
-const {safeScope,safeDetails}=require('./system-logger.cjs');
+const {safeScope,safeDetails,compareEvents}=require('./system-logger.cjs');
 
 function exportedEvents(events){
   const identities={instanceId:new Map(),profileId:new Map()};
@@ -21,6 +21,8 @@ function exportedEvents(events){
       if(typeof row.error.code==='string'&&/^(?:[A-Z][A-Z0-9_]{1,39}|[a-z][a-z0-9-]{1,79})$/.test(row.error.code))error.code=row.error.code;
       if(typeof row.error.type==='string'&&/^(?:Error|[A-Za-z][A-Za-z0-9]{0,39}(?:Error|Exception))$/.test(row.error.type))error.type=row.error.type;
       if(Array.isArray(row.error.stack))error.stack=row.error.stack.filter(frame=>typeof frame==='string'&&/^<APP>\/(?:dist|src)\/(?:runtime|host|desktop|renderer)\/[A-Za-z0-9_./-]+\.(?:cjs|js|cts|ts|tsx):\d+:\d+$/.test(frame)).slice(0,20);
+      if(typeof row.error.fileHash==='string'&&/^[a-f0-9]{64}$/.test(row.error.fileHash))error.fileHash=row.error.fileHash;
+      if(error.type==='ReferenceError'&&typeof row.error.reference==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(row.error.reference))error.reference=row.error.reference;
       if(Object.keys(error).length)event.error=error;
     }
     return event;
@@ -43,7 +45,7 @@ async function prepareExport(logger,filter={}){
     context=await logger.query({runId:incident.runId,from:new Date(time-120000).toISOString(),to:new Date(time+120000).toISOString(),limit:500});
   }
   const unique=new Map([...primary.events,...context.events].map(event=>[event.eventId,event]));
-  const raw=[...unique.values()].sort((left,right)=>left.utcTime.localeCompare(right.utcTime)||left.eventId.localeCompare(right.eventId));
+  const raw=[...unique.values()].sort(compareEvents);
   const gaps=[...new Set([...primary.gaps,...context.gaps,...(primary.next||context.next?['truncated']:[])])];
   return {createdAt:new Date().toISOString(),incidentId:incidentId||null,traceId:selectedTrace||null,events:exportedEvents(raw),gaps,health:primary.health};
 }

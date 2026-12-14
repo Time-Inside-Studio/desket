@@ -79,7 +79,8 @@ test('standalone workbench profiles and staged copies stay out of builds and pet
  }
 });
 test('public package guides and SDK examples are admitted individually without author projects or keys',()=>{
- const privacy=require('../tools/package-privacy.cts');for(const name of ['package-management.md','package-plugin-sdk.md','package-examples/counter/manifest.json','package-examples/counter/payload/main.js','package-examples/summary/manifest.json','package-examples/summary/payload/main.js','package-examples/LICENSE'])assert.equal(privacy.included('docs/'+name),true,name);
+ const privacy=require('../tools/package-privacy.cts');for(const name of ['logging.md','package-management.md','package-plugin-sdk.md','package-examples/counter/manifest.json','package-examples/counter/payload/main.js','package-examples/summary/manifest.json','package-examples/summary/payload/main.js','package-examples/LICENSE'])assert.equal(privacy.included('docs/'+name),true,name);
+ assert.deepEqual(privacy.findings('docs/logging.md',fs.readFileSync(path.join(__dirname,'../docs/logging.md'))),[]);
  for(const name of ['docs/package-examples/counter/project.json','docs/package-examples/counter/signing.pem','docs/package-examples/summary/payload/private.json','docs/new-session-handoff-unified-packages-20261113.md'])assert.equal(privacy.included(name),false,name);
 });
 test('scoped storage example is individually public without widening its folder',()=>{

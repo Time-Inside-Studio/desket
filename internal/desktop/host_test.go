@@ -74,3 +74,24 @@ func TestServeFrontendLimitsDevelopmentPagesToDevelopmentMode(t *testing.T) {
 		}
 	}
 }
+
+func TestServeFrontendExposesOnlyThePlatformIconOutsideUIAssets(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "assets", "private.png"), []byte("private artwork"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	host := &Host{root: root, brandIcon: []byte("platform icon")}
+	icon := httptest.NewRecorder()
+	host.serveFrontend(icon, httptest.NewRequest(http.MethodGet, "/assets/icon.png", nil))
+	if icon.Code != http.StatusOK || icon.Header().Get("Content-Type") != "image/png" || icon.Body.String() != "platform icon" {
+		t.Fatalf("unexpected icon response: %d %v %q", icon.Code, icon.Header(), icon.Body)
+	}
+	private := httptest.NewRecorder()
+	host.serveFrontend(private, httptest.NewRequest(http.MethodGet, "/assets/private.png", nil))
+	if private.Code != http.StatusNotFound {
+		t.Fatalf("unexpected status for another asset: %d", private.Code)
+	}
+}

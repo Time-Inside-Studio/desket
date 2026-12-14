@@ -24,7 +24,7 @@ import { NativeSelect } from '../../shared/ui/native-select';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { Textarea } from '../../shared/ui/textarea';
 import { editorText } from './character-editor-text';
-import { PlatformTitleBar } from './window-navigation';
+import { PlatformBrand, PlatformTitleBar } from './window-navigation';
 import { EditorProperties, type Choice, type PropertyTarget } from './character-editor-properties';
 import {
   decodeArtwork,
@@ -488,7 +488,7 @@ export function CharacterEditor({ call }: { call: Call }) {
     >
       <PlatformTitleBar>
         <div className="character-editor-title">
-          <span className="space-brand text-[14px] font-[650]">Desket</span>
+          <PlatformBrand />
           <h2>{labels.title}</h2>
           {draft && (
             <span title={draft.characterId}>

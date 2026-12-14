@@ -42,6 +42,9 @@ func (h *Host) TrayCommand(method string, raw json.RawMessage) error {
 			}
 		}
 		if len(icon) == 0 {
+			icon = h.brandIcon
+		}
+		if len(icon) == 0 {
 			icon = fallbackTrayIcon()
 		}
 	}

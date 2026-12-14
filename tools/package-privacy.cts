@@ -77,6 +77,7 @@ const SMOKE_CREDENTIALS = new Set([
 
 const PUBLIC_DOCS = new Set([
   'source-sharing.md',
+  'logging.md',
   'mygo-release.md',
   'shared-chat.md',
   'package-management.md',

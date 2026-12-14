@@ -17,11 +17,14 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf16"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 var labelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$`)
 var versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,99}$`)
+var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var referencePattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,63}$`)
 
 type Logger struct {
 	mu        sync.Mutex
@@ -158,8 +161,26 @@ func safeDetails(details map[string]any) map[string]any {
 			if text, ok := value.(string); ok && versionPattern.MatchString(text) {
 				clean[key] = text
 			}
+		case "runtimeHash":
+			if text, ok := value.(string); ok && hashPattern.MatchString(text) {
+				clean[key] = text
+			}
+		case "resourceType":
+			if text, ok := value.(string); ok {
+				switch text {
+				case "image", "script", "link", "audio", "video", "source", "other":
+					clean[key] = text
+				}
+			}
+		case "resourceScheme":
+			if text, ok := value.(string); ok {
+				switch text {
+				case "character", "content", "file", "http", "https", "data", "blob", "other":
+					clean[key] = text
+				}
+			}
 		case "resource":
-			if text, ok := value.(string); ok && len(text) <= 240 && strings.HasPrefix(text, "payload/") && !strings.ContainsAny(text, "\\:") && !strings.ContainsFunc(text, unicode.IsControl) {
+			if text, ok := value.(string); ok && len(utf16.Encode([]rune(text))) <= 240 && (strings.HasPrefix(text, "payload/") || strings.HasPrefix(text, "dist/renderer/")) && !strings.ContainsAny(text, "\\:?#") && !strings.ContainsFunc(text, unicode.IsControl) {
 				valid := true
 				for _, part := range strings.Split(text, "/") {
 					if part == "" || part == "." || part == ".." {

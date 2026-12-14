@@ -1,5 +1,9 @@
 # Desket 桌面发布
 
+## 平台图标
+
+`assets/icon.png` 用于管理界面、托盘和默认桌宠徽章。`assets/icon.ico` 用于 Windows 安装器和应用程序，更新后运行 `go generate ./cmd/desket-go` 同步可执行文件的图标资源。`assets/icon.icns` 用于 macOS 应用包。
+
 ## Windows 安装包
 
 ```powershell

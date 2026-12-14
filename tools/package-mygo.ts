@@ -83,10 +83,15 @@ try {
   }
   writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version }) + '\n', 'utf8');
   if (mac) {
-    writeFileSync(join(dirname(stage), 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+    const contents = dirname(stage);
+    const resources = join(contents, 'Resources');
+    mkdirSync(resources);
+    cpSync(join(root, 'assets/icon.icns'), join(resources, 'Desket.icns'));
+    writeFileSync(join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.desket.desktop</string>
 <key>CFBundleName</key><string>Desket</string>
+<key>CFBundleIconFile</key><string>Desket.icns</string>
 <key>CFBundleExecutable</key><string>desket-go</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>

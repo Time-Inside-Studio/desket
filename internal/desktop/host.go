@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ type Resource func(*http.Request) (*http.Response, error)
 
 type Host struct {
 	root        string
+	brandIcon   []byte
 	frontendDev bool
 	invoke      Invoke
 	notify      func(string, any)
@@ -74,8 +76,9 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	if invoke == nil {
 		return nil, errors.New("missing IPC handler")
 	}
+	brandIcon, _ := os.ReadFile(filepath.Join(abs, "assets", "icon.png"))
 	h := &Host{
-		root: abs, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
+		root: abs, brandIcon: brandIcon, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
 		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), toolbars: make(map[int]*Toolbar), trays: make(map[int]*mygo.Tray),
 		sessions: make(map[string]*mygo.Session), partitions: make(map[int]string), boundsSeq: make(map[int]uint64),
 	}
@@ -83,11 +86,22 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	mygo.Protocol.HandleFunc("desket", h.serveFrontend)
 	mygo.Protocol.HandleFunc("desket-asset", h.serveAsset)
 	mygo.Protocol.HandleFunc("petstory", h.serveAsset)
+	if len(brandIcon) != 0 {
+		mygo.App.WhenReady(func() { _ = mygo.App.Dock.SetIcon(brandIcon) })
+	}
 	return h, nil
 }
 
 func (h *Host) serveFrontend(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if path == "assets/icon.png" && len(h.brandIcon) != 0 {
+		if h.frontendDev {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		w.Header().Set("Content-Type", "image/png")
+		http.ServeContent(w, r, "icon.png", time.Time{}, bytes.NewReader(h.brandIcon))
+		return
+	}
 	allowed := []string{"dist/renderer/", "assets/ui/", "mvp/"}
 	if h.frontendDev {
 		allowed = append(allowed, "output/renderer-dev/dev-windows-")
@@ -244,6 +258,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	var w *mygo.Window
 	var nativePet *pet.Window
 	if o.NativeToolbar {
+		o.ToolbarArtwork.PlatformBadge = h.brandIcon
 		toolbar := NewToolbar(mygo.WindowOptions{
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,

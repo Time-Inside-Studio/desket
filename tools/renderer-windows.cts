@@ -33,7 +33,7 @@ function outputReference(source, output, reference, files) {
 
 function renderPage(page, resolve) {
   const {
-    title, policy, viewport = 'width=device-width,initial-scale=1',
+    title, policy, icon, viewport = 'width=device-width,initial-scale=1',
     mount = 'window-view', bodyClass, styles = [], inlineStyles = [],
     headScripts = [], scripts = [], moduleScript,
   } = page;
@@ -45,6 +45,7 @@ function renderPage(page, resolve) {
     ...(viewport ? [`<meta name="viewport" content="${viewport}">`] : []),
     `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
     `<title>${title}</title>`,
+    ...(icon ? [`<link rel="icon" type="image/png" href="${resolve(icon)}">`] : []),
     ...styles.map((src) => `<link rel="stylesheet" href="${resolve(src)}">`),
     ...headScripts.map((src) => `<script defer src="${resolve(src)}"></script>`),
     ...inlineStyles.map((css) => `<style>${css}</style>`),

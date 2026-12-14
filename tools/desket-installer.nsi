@@ -9,6 +9,8 @@ OutFile "${SETUP_OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\${INSTALL_ID}"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${INSTALL_ID}"
 !define MUI_ABORTWARNING
+!define MUI_ICON "${PAYLOAD}\assets\icon.ico"
+!define MUI_UNICON "${PAYLOAD}\assets\icon.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\desket-go.exe"
@@ -48,6 +50,7 @@ Section "Desket"
     CreateShortcut "$SMPROGRAMS\${INSTALL_ID}.lnk" "$INSTDIR\desket-go.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${INSTALL_ID}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\desket-go.exe,0"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
     WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'

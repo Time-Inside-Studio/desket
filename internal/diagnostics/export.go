@@ -130,7 +130,7 @@ func safeExportRow(row map[string]any, runID, bootID string, identities map[stri
 			clean["reasonCode"] = reason
 		}
 	}
-	for _, key := range []string{"traceId", "spanId", "parentSpanId", "worldId"} {
+	for _, key := range []string{"traceId", "spanId", "parentSpanId", "worldId", "buildId"} {
 		if value := stringField(row, key); uuidPattern.MatchString(value) {
 			clean[key] = value
 		}
@@ -166,6 +166,12 @@ func safeExportRow(row map[string]any, runID, bootID string, identities map[stri
 			if value := stringField(source, key); labelPattern.MatchString(value) {
 				failure[key] = value
 			}
+		}
+		if value := stringField(source, "fileHash"); hashPattern.MatchString(value) {
+			failure["fileHash"] = value
+		}
+		if value := stringField(source, "reference"); stringField(source, "type") == "ReferenceError" && referencePattern.MatchString(value) {
+			failure["reference"] = value
 		}
 		if stack, ok := source["stack"].([]any); ok {
 			var frames []string

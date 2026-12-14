@@ -7,6 +7,45 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+for (const [preload, channel] of [['platform-preload', 'platform:renderer-error'], ['pet-preload', 'diagnostics:renderer-error']]) {
+  test(`${preload} reports bounded resource identities without private URLs`, () => {
+    const handlers = new Map(), sent = [];
+    const window = {
+      location: { href: 'file:///C:/Users/private-user/Desket/dist/renderer/platform/index.html' },
+      addEventListener: (name, callback) => handlers.set(name, callback),
+    };
+    class ScriptError { constructor(filename) { this.filename = filename; this.target = window; } }
+    const ipcRenderer = { send: (...args) => sent.push(args), on() {}, invoke: async () => ({}) };
+    const source = fs.readFileSync(path.join(__dirname, `../dist/host/${preload}.cjs`), 'utf8');
+    vm.runInNewContext(source, {
+      require: () => ({ contextBridge: { exposeInMainWorld() {} }, ipcRenderer }),
+      process: { argv: [] }, window, ErrorEvent: ScriptError, URL,
+    });
+    const emit = (target) => handlers.get('error')({ target });
+    const character = { tagName: 'IMG', src: 'desket-asset://character/test.role/folder%20name/body.png?token=s3cr3t' };
+    emit(character);emit(character);
+    emit({ tagName: 'LINK', href: 'file:///C:/Users/private-user/Desket/dist/renderer/platform/missing.css?key=s3cr3t' });
+    emit({ tagName: 'IMG', src: 'file:///C:/Users/private-user/Documents/private-image.png' });
+    emit({ tagName: 'IMG', src: 'https://private-user:s3cr3t@example.org/private-image.png?key=s3cr3t' });
+    handlers.get('error')(new ScriptError('file:///C:/Users/private-user/Desket/dist/renderer/platform/app.js?key=s3cr3t'));
+    assert.equal(sent.length, 5);
+    assert.ok(sent.every(([name]) => name === channel));
+    assert.equal(sent[0][1].resource, 'payload/folder name/body.png');
+    assert.equal(sent[0][1].resourceType, 'image');
+    assert.equal(sent[1][1].resource, 'dist/renderer/platform/missing.css');
+    assert.equal(sent[2][1].resource, undefined);
+    assert.equal(sent[3][1].resourceScheme, 'https');
+    assert.equal(sent[3][1].resource, undefined);
+    assert.equal(sent[4][1].kind, 'script');
+    assert.equal(sent[4][1].resource, 'dist/renderer/platform/app.js');
+    for (let index = 0; index < 60; index++) emit({ tagName: 'IMG', src: `desket-asset://character/test.role/item-${index}.png` });
+    assert.equal(sent.length, 30);
+    assert.equal(JSON.stringify(sent).includes('private-user'), false);
+    assert.equal(JSON.stringify(sent).includes('s3cr3t'), false);
+    assert.equal(JSON.stringify(sent).includes('private-image'), false);
+  });
+}
+
 test('platform preload omits optional IPC inputs across the JSON bridge', async () => {
   const calls = [];
   const apis = {};

@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -26,4 +27,8 @@ function buildVersion(root: string, base: string): string {
   return base;
 }
 
-module.exports = { buildVersion, matchesBuildVersion };
+function buildMetadata(root: string, metadata: Record<string, unknown>): Record<string, unknown> {
+  return { ...metadata, version: buildVersion(root, metadata.version as string), desketBuildId: randomUUID() };
+}
+
+module.exports = { buildVersion, matchesBuildVersion, buildMetadata };

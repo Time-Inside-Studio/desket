@@ -11,15 +11,25 @@ const EVENT=/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 const LEVELS=new Set(['trace','debug','info','warn','error','fatal']);
 const STATUSES=new Set(['started','succeeded','rejected','failed','cancelled','stopped','partial']);
 const CATEGORIES=new Set(['action','business','state','system','error','performance','recovery']);
-const SCOPES=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId','characterId','packageId','packageVersion','incidentId']);
-const IDS=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId']);
+const SCOPES=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId','characterId','packageId','packageVersion','incidentId','buildId']);
+const IDS=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId','buildId']);
 const LABELS=new Set(['operation','stage','phase','fromPhase','toPhase','reason','check','packageId','packageVersion','characterId','version','kind','systemCode','errorCode','source','trigger','command','channel','method','event','result','transactionId','requestId','part','pose']);
 const COUNTS=new Set(['durationMs','count','bytes','windowId','revision','generation','attempt','timeoutMs','queueDepth','expectedBytes','actualBytes','neededBytes','freeBytes','capacity','activeCount','droppedCount','writeFailureCount','evictedCount','exitCode','hungerBefore','hungerAfter','energyBefore','energyAfter','cleanlinessBefore','cleanlinessAfter']);
 const FLAGS=new Set(['duplicate','existing','writable','released','saved','recovered','complete','cancelled','applied','carePaused']);
 const INCIDENT=/^DSK-[A-Z0-9]{8}$/;
+const APP_FILE=/^(?:dist|src)\/(?:runtime|host|desktop|renderer)\/[A-Za-z0-9_./-]+\.(?:cjs|js|cts|ts|tsx)$/;
+const HASH=/^[a-f0-9]{64}$/;
+const REFERENCE=/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 const MAX_HISTORY_BYTES=130*1024*1024,MAX_AGE_MS=14*24*60*60*1000,MAX_LINE_BYTES=16*1024;
 const newIncident=()=>`DSK-${parseInt(randomUUID().replaceAll('-','').slice(0,10),16).toString(36).toUpperCase().padStart(8,'0')}`;
 
+function eventSequence(row){return [row.sequence,row.receiverSequence,row.producerSequence].find(value=>Number.isSafeInteger(value)&&value>=0)??0;}
+function compareEvents(left,right){
+  if(left.utcTime!==right.utcTime)return left.utcTime<right.utcTime?-1:1;
+  if(left.processBootId!==right.processBootId)return left.processBootId<right.processBootId?-1:1;
+  const sequence=eventSequence(left)-eventSequence(right);if(sequence)return sequence;
+  return left.eventId===right.eventId?0:left.eventId<right.eventId?-1:1;
+}
 function safeScope(value={}){
   const result={};
   if(!value||typeof value!=='object')return result;
@@ -30,9 +40,9 @@ function safeScope(value={}){
   return result;
 }
 function safeResource(value){
-  if(typeof value!=='string'||value.length>240||!value.startsWith('payload/'))return undefined;
+  if(typeof value!=='string'||value.length>240||!['payload/','dist/renderer/'].some(prefix=>value.startsWith(prefix)))return undefined;
   const normalized=value.replaceAll('\\','/');
-  if(/[\u0000-\u001f\u007f]/.test(normalized)||normalized.split('/').some(part=>!part||part==='.'||part==='..'||part.includes(':')))return undefined;
+  if(/[\u0000-\u001f\u007f-\u009f?#]/.test(normalized)||normalized.split('/').some(part=>!part||part==='.'||part==='..'||part.includes(':')))return undefined;
   return normalized;
 }
 function safeDetails(value={}){
@@ -45,23 +55,56 @@ function safeDetails(value={}){
     else if(COUNTS.has(key)&&typeof item==='number'&&Number.isFinite(item)&&item>=0&&item<=Number.MAX_SAFE_INTEGER)result[key]=item;
     else if(FLAGS.has(key)&&typeof item==='boolean')result[key]=item;
     else if(key==='resource'&&safeResource(item))result[key]=safeResource(item);
+    else if(key==='runtimeHash'&&typeof item==='string'&&HASH.test(item))result[key]=item;
+    else if(key==='resourceType'&&['image','script','link','audio','video','source','other'].includes(item))result[key]=item;
+    else if(key==='resourceScheme'&&['character','content','file','http','https','data','blob','other'].includes(item))result[key]=item;
     else redactedFields++;
   }
   return {details:result,redactedFields};
 }
-function safeError(error){
+function appFile(appRoot,relative){
+  if(typeof appRoot!=='string'||!path.isAbsolute(appRoot)||typeof relative!=='string'||!APP_FILE.test(relative)||relative.split('/').some(part=>part==='.'||part==='..'))return undefined;
+  try{
+    const root=fs.realpathSync(appRoot),file=fs.realpathSync(path.join(root,...relative.split('/'))),inside=path.relative(root,file);
+    if(!inside||inside==='..'||inside.startsWith('..'+path.sep)||path.isAbsolute(inside))return undefined;
+    const stat=fs.statSync(file);if(!stat.isFile()||stat.size>8*1024*1024)return undefined;
+    const bytes=fs.readFileSync(file);return {hash:createHash('sha256').update(bytes).digest('hex'),text:bytes.toString('utf8')};
+  }catch{return undefined;}
+}
+function fileHash(appRoot,relative){return appFile(appRoot,relative)?.hash;}
+function appFrame(line,appRoot,frame){
+  try{
+    const roots=new Set([path.resolve(appRoot),fs.realpathSync(appRoot)]);
+    return [...roots].some(root=>{
+      const location=root.replaceAll('\\','/').replace(/\/$/,'')+'/'+frame[1]+':'+frame[2]+':'+frame[3];
+      const text=process.platform==='win32'?line.toLowerCase():line,needle=process.platform==='win32'?location.toLowerCase():location;
+      const offset=text.indexOf(needle),before=text[offset-1],after=text[offset+needle.length];
+      return offset>=0&&(!before||/[\s(]/.test(before))&&(!after||/[\s)]/.test(after));
+    });
+  }catch{return false;}
+}
+function safeError(error,appRoot=path.resolve(__dirname,'../../..')){
   if(!error||typeof error!=='object')return undefined;
   const result={};
   if(typeof error.code==='string'&&/^(?:[A-Z][A-Z0-9_]{1,39}|[a-z][a-z0-9-]{1,79})$/.test(error.code))result.code=error.code;
   if(typeof error.name==='string'&&/^(?:Error|[A-Za-z][A-Za-z0-9]{0,39}(?:Error|Exception))$/.test(error.name))result.type=error.name;
   if(typeof error.stack==='string'){
-    const frames=[];
+    const frames=[],locations=[];
     for(const line of error.stack.split('\n').slice(1,41)){
-      const match=line.replaceAll('\\','/').match(/(?:^|\/)((?:dist|src)\/(?:runtime|host|desktop|renderer)\/[A-Za-z0-9_./-]+\.(?:cjs|js|cts|ts|tsx):\d+:\d+)/);
-      if(match&&match[1].length<=400)frames.push('<APP>/'+match[1]);
+      const location=line.replaceAll('\\','/'),match=location.match(/(?:^|\/)((?:dist|src)\/(?:runtime|host|desktop|renderer)\/[A-Za-z0-9_./-]+\.(?:cjs|js|cts|ts|tsx):\d+:\d+)/);
+      if(match&&match[1].length<=400){frames.push('<APP>/'+match[1]);locations.push(location);}
       if(frames.length===20)break;
     }
-    if(frames.length)result.stack=frames;
+    if(frames.length){
+      result.stack=frames;
+      const frame=/^<APP>\/(.+):(\d+):(\d+)$/.exec(frames[0]),file=frame&&appFrame(locations[0],appRoot,frame)&&appFile(appRoot,frame[1]);
+      if(file){
+        result.fileHash=file.hash;
+        const message=typeof error.message==='string'&&result.type==='ReferenceError'?/^(?:([A-Za-z_$][A-Za-z0-9_$]{0,63}) is not defined|Can't find variable: ([A-Za-z_$][A-Za-z0-9_$]{0,63}))$/.exec(error.message):null;
+        const reference=message&&(message[1]||message[2]),line=Number(frame[2]),column=Number(frame[3]);
+        if(reference&&REFERENCE.test(reference)&&line>0&&column>0&&file.text.split('\n')[line-1]?.slice(column-1,column-1+reference.length)===reference)result.reference=reference;
+      }
+    }
   }
   if(error.cause&&error.cause!==error&&typeof error.cause==='object'){
     const cause={};
@@ -78,7 +121,7 @@ function validRecord(row){
     ['host','runtime','worker','renderer'].includes(row.process)&&Number.isSafeInteger(row.sequence)&&row.sequence>0&&
     row.details&&typeof row.details==='object'&&!Array.isArray(row.details);
 }
-function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),processName='runtime',writerOptions={},hostRoot,profileRoot}){
+function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),processName='runtime',writerOptions={},hostRoot,profileRoot,appRoot=path.resolve(__dirname,'../../..'),buildId}){
   if(!path.isAbsolute(root)||!UUID.test(runId)||!UUID.test(processBootId)||!['host','runtime','worker','renderer'].includes(processName))throw Error('Invalid diagnostics configuration');
   const writer=new JsonlWriter({root,runId,processBootId,maxQueue:2048,maxLineBytes:MAX_LINE_BYTES,maxFileBytes:5*1024*1024,maxFiles:8,...writerOptions,validateRecord:validRecord});
   const als=new AsyncLocalStorage(),fallback=[],lifetime=Symbol('diagnostic-lifetime');
@@ -102,9 +145,11 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
       const level=options.level||'info',status=options.status||'succeeded',category=options.category||'system';
       if(!LEVELS.has(level)||!STATUSES.has(status)||!CATEGORIES.has(category))return rejected();
       if((level==='debug'||level==='trace')&&Date.now()>=debugUntil)return {status:'disabled',persisted:Promise.resolve(false)};
-      const clean=safeDetails(options.details),error=safeError(options.error);
+      const clean=safeDetails(options.details),error=safeError(options.error,appRoot);
+      if(typeof options.error?.message==='string'&&options.error.message)clean.redactedFields++;
       redactedFields+=clean.redactedFields;
-      const row={format:'desket-diagnostics',schemaVersion:2,eventId:randomUUID(),utcTime:new Date().toISOString(),runId,processBootId,process:options.process==='renderer'?'renderer':processName,processId:process.pid,sequence:++sequence,monotonicMs:performance.now(),module:options.module||'system',code,level,status,category,...(options.detached?{}:safeScope(context())),...safeScope(options.scope),...clean,...(error?{error}:{})};
+      const row={format:'desket-diagnostics',schemaVersion:2,eventId:randomUUID(),utcTime:new Date().toISOString(),runId,processBootId,process:options.process==='renderer'?'renderer':processName,processId:process.pid,sequence:++sequence,monotonicMs:performance.now(),module:options.module||'system',code,level,status,category,...(options.detached?{}:safeScope(context())),...safeScope(options.scope),...safeScope({buildId}),...clean,...(error?{error}:{})};
+      if(!UUID.test(buildId||''))delete row.buildId;
       if(options.emergency){
         const boot=randomUUID(),directory=path.join(root,'platform-diagnostics',runId+'-'+boot);
         for(let cursor=directory;;cursor=path.dirname(cursor)){
@@ -211,9 +256,9 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
     const {limit=200,before,runId:run,traceId,incidentId,instanceId,characterId,packageId,level,module,code,from,to}=filter;
     if(!Number.isInteger(limit)||limit<1||limit>1000||run&&!UUID.test(run)||traceId&&!UUID.test(traceId)||incidentId&&!INCIDENT.test(incidentId)||instanceId&&!UUID.test(instanceId)||characterId&&!IDENTIFIER.test(characterId)||packageId&&!IDENTIFIER.test(packageId)||level&&!LEVELS.has(level)||module&&!IDENTIFIER.test(module)||code&&!EVENT.test(code)||[from,to].some(value=>value!==undefined&&!Number.isFinite(Date.parse(value))))throw Error('Invalid diagnostic query');
     let cursor;
-    if(before){try{if(typeof before!=='string'||before.length>512)throw Error();cursor=JSON.parse(Buffer.from(before,'base64url').toString('utf8'));if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||!UUID.test(cursor[1]))throw Error();}catch{throw Error('Invalid diagnostic cursor');}}
+    if(before){try{if(typeof before!=='string'||before.length>512)throw Error();cursor=JSON.parse(Buffer.from(before,'base64url').toString('utf8'));if(!Array.isArray(cursor)||cursor.length!==4||!Number.isFinite(Date.parse(cursor[0]))||!UUID.test(cursor[1])||!Number.isSafeInteger(cursor[2])||cursor[2]<0||!UUID.test(cursor[3]))throw Error();}catch{throw Error('Invalid diagnostic cursor');}}
     const rows=[],summaries=new Map(),incidents=[],historicalGaps=new Map();let matches=0;
-    const compare=(a,b)=>a.utcTime===b.utcTime?(a.eventId===b.eventId?0:a.eventId<b.eventId?-1:1):a.utcTime<b.utcTime?-1:1;
+    const compare=compareEvents,cursorEvent=cursor&&{utcTime:cursor[0],processBootId:cursor[1],sequence:cursor[2],eventId:cursor[3]};
     const fromTime=from?new Date(from).toISOString():null,toTime=to?new Date(to).toISOString():null;
     function retain(row){
       if(rows.length<limit){
@@ -236,10 +281,10 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
         summarize(summaries,row);
         if(row.incidentId){const previous=incidents.findIndex(item=>item.incidentId===row.incidentId);if(previous<0||compare(row,incidents[previous])>0){if(previous>=0)incidents.splice(previous,1);incidents.push(row);incidents.sort((a,b)=>compare(b,a));if(incidents.length>30)incidents.pop();}}
       }
-      if(run&&row.runId!==run||traceId&&row.traceId!==traceId||incidentId&&row.incidentId!==incidentId||instanceId&&row.instanceId!==instanceId||characterId&&row.characterId!==characterId||packageId&&row.packageId!==packageId||level&&row.level!==level||module&&row.module!==module||code&&row.code!==code||fromTime&&row.utcTime<fromTime||toTime&&row.utcTime>toTime||cursor&&(row.utcTime>cursor[0]||row.utcTime===cursor[0]&&row.eventId>=cursor[1]))return;
+      if(run&&row.runId!==run||traceId&&row.traceId!==traceId||incidentId&&row.incidentId!==incidentId||instanceId&&row.instanceId!==instanceId||characterId&&row.characterId!==characterId||packageId&&row.packageId!==packageId||level&&row.level!==level||module&&row.module!==module||code&&row.code!==code||fromTime&&row.utcTime<fromTime||toTime&&row.utcTime>toTime||cursorEvent&&compare(row,cursorEvent)>=0)return;
       matches++;retain(row);
     });
-    rows.sort((a,b)=>compare(b,a));const last=rows.at(-1),next=matches>limit&&last?Buffer.from(JSON.stringify([last.utcTime,last.eventId])).toString('base64url'):null;
+    rows.sort((a,b)=>compare(b,a));const last=rows.at(-1),next=matches>limit&&last?Buffer.from(JSON.stringify([last.utcTime,last.processBootId,eventSequence(last),last.eventId])).toString('base64url'):null;
     const state=health(),gaps=[];
     for(const key of ['dropped','writeFailures','historyFailures','retentionFailures','invalidEvents','emergencyFailures'])if(state[key])gaps.push(key);
     if(corrupt)gaps.push('corrupt');
@@ -299,4 +344,4 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
   void prune().catch(()=>{retentionFailures++;});
   return Object.freeze({event,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
 }
-module.exports={createSystemLogger,validRecord,safeScope,safeDetails,safeError,safeResource};
+module.exports={createSystemLogger,validRecord,safeScope,safeDetails,safeError,safeResource,fileHash,compareEvents};

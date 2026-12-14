@@ -50,7 +50,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
-    return {app,windows,handlers,shell,dialogs};
+    return {app,windows,handlers,shell,dialogs,ipcMain};
   }
   const code=await exited;
   const report=writes.find(entry=>entry.file.endsWith('.json'));
@@ -68,6 +68,19 @@ test('diagnostic queries require the management window and return the selected i
   const result=await invoke({sender:main.webContents,senderFrame:main.webContents.mainFrame},'incident',{incidentId:failure.incidentId});
   assert.equal(result.incident.incidentId,failure.incidentId);assert.ok(result.events.some(row=>row.code==='operation.started'));
   assert.equal(JSON.stringify(result).includes('private content'),false);
+});
+test('renderer resource diagnostics accept only the management window and preserve safe metadata',async context=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-renderer-diagnostics-'));
+  const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs'),diagnostics=createSystemLogger({root});
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,ipcMain}=await runShell({smoke:false,packageService,diagnostics});
+  context.after(async()=>{app.emit('will-quit');await diagnostics.close();fs.rmSync(root,{recursive:true,force:true});});
+  const main=windows[0],detail={kind:'resource',count:1,resourceType:'image',resourceScheme:'character',resource:'payload/body.png'};
+  ipcMain.emit('platform:renderer-error',{sender:{},senderFrame:{}},detail);
+  ipcMain.emit('platform:renderer-error',{sender:main.webContents,senderFrame:main.webContents.mainFrame},detail);
+  const events=(await diagnostics.query({code:'renderer.error'})).events;
+  assert.equal(events.length,1);assert.equal(events[0].details.resource,'payload/body.png');
+  assert.equal(events[0].details.resourceType,'image');assert.equal(events[0].details.resourceScheme,'character');
 });
 test('diagnostic export uses the exact preview even when new events arrive before saving',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-diagnostic-preview-')),file=path.join(root,'report.zip');

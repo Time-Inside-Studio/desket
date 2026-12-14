@@ -22,6 +22,7 @@ type LogEvent = {
   level: string;
   status: string;
   process?: string;
+  buildId?: string;
   traceId?: string;
   incidentId?: string;
   instanceId?: string;
@@ -29,7 +30,7 @@ type LogEvent = {
   packageId?: string;
   packageVersion?: string;
   details?: Record<string, unknown>;
-  error?: { code?: string; type?: string; stack?: string[] };
+  error?: { code?: string; type?: string; stack?: string[]; fileHash?: string; reference?: string };
 };
 type LogResult = { events: LogEvent[]; next?: string | null; gaps?: string[]; health?: Record<string, any> };
 type Run = { runId: string; startedAt: string; lastAt: string; errors: number; stopped: boolean; outcome: string };
@@ -627,7 +628,13 @@ export default function Diagnostics({
                     </div>
                     <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-foreground">
                       {JSON.stringify(
-                        { details: row.details, error: row.error, instanceId: row.instanceId, traceId: row.traceId },
+                        {
+                          details: row.details,
+                          error: row.error,
+                          instanceId: row.instanceId,
+                          traceId: row.traceId,
+                          buildId: row.buildId,
+                        },
                         null,
                         2,
                       )}

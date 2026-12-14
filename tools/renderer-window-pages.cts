@@ -96,6 +96,7 @@ module.exports = {
     },
     "platform.html": {
       title: "Desket",
+      icon: "../assets/icon.png",
       // Sonner and the three graph rendering packages inject fixed stylesheets.
       policy: "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-cGxhdGZvcm0tdWktY29tcG9uZW50cw==' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-0/4q5IwejFb2zgHlQwwtwmGHS8ZbXE1kmz/TkRFlZ7M=' 'sha256-yfc2FhpkFR0EAy3T+zDsaAFGXSP9B3ELNvaJKDzNhkk=' 'sha256-9xjtvxMT1ApHlgn9ohbh2FNfvK5Tqtzy94BjfXBeMSY='; img-src 'self' data:; font-src 'self' data:; connect-src 'none'",
       mount: "root",

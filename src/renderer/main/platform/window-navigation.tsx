@@ -25,6 +25,15 @@ import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
 
 type Layout = 'side' | 'top';
+export function PlatformBrand() {
+  return (
+    <span className="space-brand inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[14px] font-[650]">
+      <img src="/assets/icon.png" className="size-6 object-contain" width={24} height={24} alt="" />
+      Desket
+    </span>
+  );
+}
+
 export function PlatformTitleBar({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
@@ -280,7 +289,7 @@ export function PlatformWindow({
         >
           <PanelLeft aria-hidden="true" />
         </Button>
-        <span className="space-brand text-[14px] font-[650] whitespace-nowrap">Desket</span>
+        <PlatformBrand />
         <div className="platform-caption-actions ms-auto flex w-(--caption-actions-width) shrink-0 items-center justify-between">
           <Select
             value={i18n.language}

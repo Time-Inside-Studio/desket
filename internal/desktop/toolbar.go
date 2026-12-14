@@ -21,9 +21,17 @@ type toolbarArtwork struct {
 	RoleBadge         string            `json:"roleBadge"`
 	CollectionActions map[string][]byte `json:"collectionActions"`
 	RoleActions       map[string]string `json:"roleActions"`
+	PlatformBadge     []byte            `json:"-"`
 }
 
 var toolbarActions = [...]string{"feed", "rest", "chat", "hide"}
+
+func (artwork toolbarArtwork) badgeBitmap() *ui.Bitmap {
+	if bitmap := toolbarBitmap(artwork.RoleBadge, artwork.CollectionBadge); bitmap != nil {
+		return bitmap
+	}
+	return decodeToolbarImage(bytes.NewReader(artwork.PlatformBadge))
+}
 
 func toolbarBitmap(role string, collection []byte) *ui.Bitmap {
 	if role != "" {
@@ -97,7 +105,7 @@ const toolbarMenuDuration = 190 * time.Millisecond
 
 func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction func(string)) *Toolbar {
 	toolbar := &Toolbar{
-		badge: toolbarBitmap(artwork.RoleBadge, artwork.CollectionBadge),
+		badge: artwork.badgeBitmap(),
 		icons: make(map[string]*ui.Bitmap), onAction: onAction,
 	}
 	for _, action := range toolbarActions {

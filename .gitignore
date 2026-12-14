@@ -47,6 +47,7 @@
 !/docs/bot-connections.md
 !/docs/character-archive.md
 !/docs/model-logs.md
+!/docs/logging.md
 !/docs/package-management.md
 !/docs/package-skills/
 !/docs/package-plugin-sdk.md
@@ -224,7 +225,10 @@ Cookies*
 *.woff
 *.woff2
 
-# Platform fonts and the exact synthetic assets used by the package SDK examples.
+# Platform branding, fonts and the exact synthetic assets used by the package SDK examples.
+!/assets/icon.png
+!/assets/icon.ico
+!/assets/icon.icns
 !/assets/ui/ui-frame.svg
 !/assets/ui/fonts/geist-400.woff2
 !/assets/ui/fonts/geist-500.woff2

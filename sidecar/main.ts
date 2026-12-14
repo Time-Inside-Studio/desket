@@ -25,7 +25,8 @@ if (process.argv.includes('--desket-plugin-worker')) {
   await new Promise<void>((resolve) => process.once('disconnect', resolve));
   process.exit(0);
 }
-const version: string = legacyRequire(join(root, 'package.json')).version;
+const metadata = legacyRequire(join(root, 'package.json'));
+const version: string = metadata.version;
 const restartExitCode = 75;
 let relaunchRequested = false;
 let started = false;
@@ -90,14 +91,18 @@ const rpc = createRPC(
       if (started) throw new Error('Desket runtime is already started');
       prepareProfileRoot(profileRoot);
       started = true;
-      systemLog = legacyRequire(join(root, 'dist/runtime/platform/system-logger.cjs')).createSystemLogger({
+      const diagnostics = legacyRequire(join(root, 'dist/runtime/platform/system-logger.cjs'));
+      systemLog = diagnostics.createSystemLogger({
         root: join(profileRoot, 'appdata', 'Desket'),
+        appRoot: root,
+        buildId: metadata.desketBuildId,
         profileRoot,
         hostRoot,
         ...(runId ? { runId } : {}),
       });
       Reflect.set(globalThis, Symbol.for('desket.diagnostics'), systemLog);
-      systemLog.event('runtime.started', { module: 'runtime', status: 'started', details: { version } });
+      const runtimeHash = diagnostics.fileHash(root, 'dist/runtime/main.cjs');
+      systemLog.event('runtime.started', { module: 'runtime', status: 'started', details: { version, runtimeHash } });
       try {
         await desktopHost.dispatch('display.update', payload);
         await legacyRequire(join(root, 'dist/runtime/main.cjs')).startApplication();

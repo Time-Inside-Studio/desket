@@ -19,11 +19,13 @@ func TestExportReadsMatchingProfileAndSanitizesRecords(t *testing.T) {
 	bootID, _ := UUID()
 	eventID, _ := UUID()
 	instanceID, _ := UUID()
+	buildID, _ := UUID()
 	dir := filepath.Join(profile, "appdata", "Desket", "platform-diagnostics", runID+"-"+bootID)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	row := map[string]any{"format": "desket-diagnostics", "schemaVersion": 2, "eventId": eventID, "utcTime": time.Now().UTC().Format(time.RFC3339Nano), "runId": runID, "processBootId": bootID, "code": "instance.start.failed", "module": "instance", "level": "error", "status": "failed", "category": "error", "instanceId": instanceID, "sequence": map[string]string{"password": "private-sequence"}, "details": map[string]any{"resource": "payload/body.png", "password": "private-content"}}
+	fingerprint := strings.Repeat("a", 64)
+	row := map[string]any{"format": "desket-diagnostics", "schemaVersion": 2, "eventId": eventID, "utcTime": time.Now().UTC().Format(time.RFC3339Nano), "runId": runID, "processBootId": bootID, "buildId": buildID, "code": "instance.start.failed", "module": "instance", "level": "error", "status": "failed", "category": "error", "instanceId": instanceID, "sequence": map[string]string{"password": "private-sequence"}, "details": map[string]any{"resource": "payload/body.png", "resourceType": "image", "resourceScheme": "character", "runtimeHash": fingerprint, "password": "private-content"}, "error": map[string]any{"type": "ReferenceError", "reference": "missingFunction", "fileHash": fingerprint, "message": "private-message"}}
 	raw, _ := json.Marshal(row)
 	if err := os.WriteFile(filepath.Join(dir, "0.jsonl"), append(raw, '\n'), 0600); err != nil {
 		t.Fatal(err)
@@ -72,7 +74,28 @@ func TestExportReadsMatchingProfileAndSanitizesRecords(t *testing.T) {
 	if !strings.Contains(content, `"instanceId":"instance-1"`) || !strings.Contains(content, `"resource":"payload/body.png"`) {
 		t.Fatalf("expected sanitized event: %s", content)
 	}
+	for _, expected := range []string{`"resourceType":"image"`, `"resourceScheme":"character"`, `"runtimeHash":"` + fingerprint + `"`, `"reference":"missingFunction"`, `"fileHash":"` + fingerprint + `"`, `"buildId":"` + buildID + `"`} {
+		if !strings.Contains(content, expected) {
+			t.Fatalf("expected %s in export: %s", expected, content)
+		}
+	}
 	if strings.Count(content, `"code":"host.started"`) != 1 {
 		t.Fatalf("expected one matching host session: %s", content)
+	}
+}
+
+func TestDiagnosticResourceDetailsRejectUnsafeValues(t *testing.T) {
+	for _, resource := range []string{"payload/../private.png", "dist/renderer/../../private.png", "dist/renderer/a.png?token=private", "C:/private.png"} {
+		if _, ok := safeDetails(map[string]any{"resource": resource})["resource"]; ok {
+			t.Fatalf("unsafe resource was retained: %q", resource)
+		}
+	}
+	clean := safeDetails(map[string]any{"resource": "dist/renderer/platform/app.js", "resourceType": "script", "resourceScheme": "file", "runtimeHash": "private-value"})
+	if clean["resource"] != "dist/renderer/platform/app.js" || clean["resourceType"] != "script" || clean["resourceScheme"] != "file" || clean["runtimeHash"] != nil {
+		t.Fatalf("unexpected diagnostic details: %#v", clean)
+	}
+	resource := "payload/" + strings.Repeat("角色", 50) + ".png"
+	if safeDetails(map[string]any{"resource": resource})["resource"] != resource {
+		t.Fatal("expected the same Unicode resource length limit as the runtime")
 	}
 }

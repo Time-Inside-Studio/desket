@@ -31,6 +31,11 @@ test('a new trace never inherits a parent span from another operation',async t=>
   const events=(await log.query({traceId:independent})).events;
   assert.equal(events.length,2);assert.equal(events.some(row=>row.parentSpanId),false);
 });
+test('events use only the build identity configured by the runtime',async context=>{
+  const {log}=fixture(context),spoofed=randomUUID();
+  await log.event('task.started',{module:'task',scope:{buildId:spoofed}}).persisted;
+  assert.equal((await log.query({code:'task.started'})).events[0].buildId,undefined);
+});
 test('callbacks and scoped loggers stop inheriting an operation after it completes',async t=>{
   const {log}=fixture(t),instanceId=randomUUID();let child,startTrace,resolveLate;
   const late=new Promise(resolve=>{resolveLate=resolve;});
@@ -75,12 +80,23 @@ test('pagination returns a stable history and reports corrupt records',async t=>
   fs.appendFileSync(path.join(dir,'0.jsonl'),'{broken\n');
   assert.ok((await log.query()).gaps.includes('corrupt'));
 });
-test('bounded pagination retains every event in timestamp and identifier order',async t=>{
+test('bounded pagination retains every event in timestamp and producer sequence order',async t=>{
   const {log}=fixture(t);for(let count=0;count<40;count++)await log.event('task.progress',{module:'task',details:{count}}).persisted;
   const seen=[];let before;
   do{const page=await log.query({limit:7,...(before?{before}:{})},{overview:true});seen.push(...page.events);before=page.next;assert.equal(page.overview.runs.length,1);}while(before);
   assert.equal(seen.length,40);assert.equal(new Set(seen.map(row=>row.eventId)).size,40);
-  for(let index=1;index<seen.length;index++)assert.ok(seen[index-1].utcTime>seen[index].utcTime||seen[index-1].utcTime===seen[index].utcTime&&seen[index-1].eventId>=seen[index].eventId);
+  for(let index=1;index<seen.length;index++)assert.ok(require('../../dist/runtime/platform/system-logger.cjs').compareEvents(seen[index-1],seen[index])>=0);
+});
+test('same-millisecond events retain producer order across pagination and exports',async context=>{
+  const {root,log}=fixture(context),runId=randomUUID(),processBootId=randomUUID();
+  const ids=Array.from({length:4},()=>randomUUID()).sort().reverse();
+  const rows=ids.map((eventId,index)=>({format:'desket-diagnostics',schemaVersion:2,eventId,utcTime:'2026-12-14T12:29:44.726Z',runId,processBootId,process:'runtime',sequence:index+1,module:'instance',code:'instance.phase.changed',level:'info',status:'succeeded',category:'state',details:{count:index+1}}));
+  const directory=path.join(root,'platform-diagnostics',runId+'-'+processBootId);
+  fs.mkdirSync(directory,{recursive:true});fs.writeFileSync(path.join(directory,'0.jsonl'),rows.map(row=>JSON.stringify(row)).join('\n')+'\n','utf8');
+  const first=await log.query({runId,limit:2}),second=await log.query({runId,limit:2,before:first.next});
+  assert.deepEqual(first.events.map(row=>row.sequence),[4,3]);assert.deepEqual(second.events.map(row=>row.sequence),[2,1]);
+  const report=await require('../../dist/runtime/platform/diagnostic-export.cjs').prepareExport(log,{runId});
+  assert.deepEqual(report.events.map(row=>row.sequence),[1,2,3,4]);
 });
 test('write failure preserves bounded in-memory evidence and exposes its health',async t=>{
   const io={...fs.promises,open:async()=>{throw Object.assign(Error('private disk path'),{code:'EACCES'});}};
@@ -171,6 +187,44 @@ test('failed instance startup preserves the underlying error and lifecycle trans
   const result=await log.query({instanceId}),failure=result.events.find(row=>row.code==='instance.start.failed');
   assert.equal(failure.error.code,'ENOENT');assert.ok(result.events.some(row=>row.code==='instance.phase.changed'&&row.details.toPhase==='failed'));
   assert.equal(JSON.stringify(result).includes('private path'),false);
+});
+test('reference errors retain a verified code symbol and file fingerprint in incident exports',async context=>{
+  const appRoot=fs.mkdtempSync(path.join(os.tmpdir(),'desket-log-app-'));
+  context.after(()=>fs.rmSync(appRoot,{recursive:true,force:true}));
+  const buildId=randomUUID(),{log}=fixture(context,{appRoot,buildId}),file=path.join(appRoot,'dist','runtime','main.cjs');
+  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'missingDiagnosticReference();\n','utf8');
+  let cause;try{require(file);}catch(error){cause=error;}
+  assert.equal(cause.name,'ReferenceError');
+  const expected=require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  await log.event('runtime.started',{module:'runtime',details:{version:'0.1.0-dev',runtimeHash:expected}}).persisted;
+  const result=await log.operation('instance','start',async()=>{
+    log.event('instance.start.failed',{module:'instance',category:'error',level:'error',status:'failed',scope:{buildId:randomUUID()},error:cause});
+    return {error:'private failure'};
+  });
+  const failure=(await log.query({code:'instance.start.failed'})).events[0];
+  assert.equal(failure.error.reference,'missingDiagnosticReference');assert.equal(failure.error.fileHash,expected);assert.equal(failure.buildId,buildId);
+  assert.equal(failure.redactedFields,1);assert.ok(log.health().redactedFields>=1);
+  const {prepareExport,writeExport}=require('../../dist/runtime/platform/diagnostic-export.cjs');
+  const report=await prepareExport(log,{incidentId:result.incidentId}),exported=report.events.find(row=>row.code==='instance.start.failed');
+  assert.equal(exported.error.reference,'missingDiagnosticReference');assert.equal(exported.error.fileHash,expected);assert.equal(exported.buildId,buildId);
+  assert.equal(report.events.find(row=>row.code==='runtime.started').details.runtimeHash,expected);
+  assert.equal(JSON.stringify(report).includes(appRoot),false);assert.equal(JSON.stringify(report).includes('private failure'),false);
+  const archiveFile=path.join(appRoot,'diagnostics.zip');await writeExport(archiveFile,report,{version:'test'});
+  const archiveEvents=await new Promise((resolve,reject)=>require('yauzl').open(archiveFile,{lazyEntries:true},(error,archive)=>{
+    if(error)return reject(error);archive.on('error',reject);archive.on('entry',entry=>{
+      if(entry.fileName!=='events.jsonl'){archive.readEntry();return;}
+      archive.openReadStream(entry,(streamError,stream)=>{if(streamError)return reject(streamError);const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('error',reject);stream.on('end',()=>{resolve(Buffer.concat(chunks).toString('utf8'));archive.close();});});
+    });archive.readEntry();
+  }));
+  assert.ok(archiveEvents.includes('"reference":"missingDiagnosticReference"'));assert.ok(archiveEvents.includes('"fileHash":"'+expected+'"'));
+  assert.equal(archiveEvents.includes(appRoot),false);
+  const logger=require('../../dist/runtime/platform/system-logger.cjs');
+  assert.equal(logger.fileHash(appRoot,'dist/runtime/main.cjs'),expected);
+  assert.equal(logger.fileHash(appRoot,'dist/runtime/../../private.cjs'),undefined);
+  const forged=new ReferenceError('privateSecret is not defined');forged.stack=cause.stack;
+  assert.equal(logger.safeError(forged,appRoot).reference,undefined);
+  const foreign=new ReferenceError('missingDiagnosticReference is not defined');foreign.stack=cause.stack.replace(appRoot,appRoot+'-foreign');
+  assert.notEqual(foreign.stack,cause.stack);assert.equal(logger.safeError(foreign,appRoot).fileHash,undefined);
 });
 test('native touch requests carry one trace through role routing and interaction decisions',async t=>{
   const {EventEmitter}=require('node:events'),{createRuntimeServices}=require('../../dist/runtime/platform/runtime-services.cjs');

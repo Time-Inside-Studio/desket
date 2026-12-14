@@ -15,11 +15,11 @@ import (
 )
 
 func TestToolbarBadgeArtworkFallback(t *testing.T) {
-	var collection, role bytes.Buffer
+	var collection, role, platform bytes.Buffer
 	for _, artwork := range []struct {
 		buffer *bytes.Buffer
 		width  int
-	}{{&collection, 32}, {&role, 48}} {
+	}{{&collection, 32}, {&role, 48}, {&platform, 64}} {
 		if err := png.Encode(artwork.buffer, image.NewNRGBA(image.Rect(0, 0, artwork.width, 32))); err != nil {
 			t.Fatal(err)
 		}
@@ -28,17 +28,27 @@ func TestToolbarBadgeArtworkFallback(t *testing.T) {
 	if err := os.WriteFile(file, role.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if width, _ := ui.ImageSize(toolbarBitmap(file, collection.Bytes())); width != 48 {
+	artwork := toolbarArtwork{CollectionBadge: collection.Bytes(), RoleBadge: file, PlatformBadge: platform.Bytes()}
+	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 48 {
 		t.Fatalf("expected role artwork, got width %v", width)
 	}
 	if err := os.WriteFile(file, []byte("invalid image"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if width, _ := ui.ImageSize(toolbarBitmap(file, collection.Bytes())); width != 32 {
+	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 32 {
 		t.Fatalf("expected collection artwork, got width %v", width)
 	}
-	if toolbarBitmap(file, []byte("invalid image")) != nil {
-		t.Fatal("expected platform fallback")
+	artwork.CollectionBadge = []byte("invalid image")
+	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 64 {
+		t.Fatalf("expected platform artwork, got width %v", width)
+	}
+	artwork.RoleBadge = file + ".missing"
+	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 64 {
+		t.Fatalf("expected platform artwork for missing role, got width %v", width)
+	}
+	artwork.PlatformBadge = nil
+	if artwork.badgeBitmap() != nil {
+		t.Fatal("expected text fallback")
 	}
 }
 
