@@ -66,8 +66,10 @@ test('appearance gate holds text and face packets until commit, and later action
   f.handlers.speech({id:'gate',text:'先开。再合。',source:'chat',appearanceEvents:[{id:'open',offset:0},{id:'close',offset:3}]});
   f.tick(10);f.tick(110);await flush();assert.equal(waits.length,1);assert.equal(f.nodes.get('#text').textContent,'');
   assert.equal(f.pages.filter(p=>p.id==='gate'&&p.phase==='play').length,0);
+  assert.equal(f.pages.at(-1).phase,'pause');assert.equal(f.pages.at(-1).offset,0);assert.equal(f.pages.at(-1).speaking,false);
   waits[0].resolve(true);await flush();assert.equal(f.nodes.get('#text').textContent,'先开。');
   f.nodes.get('#line').onclick({});await flush();assert.equal(waits.length,2);assert.equal(f.nodes.get('#text').textContent,'先开。');
+  assert.equal(f.pages.at(-1).phase,'pause');assert.equal(f.pages.at(-1).offset,3);
   waits[1].resolve(true);await flush();assert.equal(f.nodes.get('#text').textContent,'再');
   f.tick(210);f.tick(310);assert.equal(f.nodes.get('#text').textContent,'再合。');
 });

@@ -24,6 +24,24 @@ test('platform defaults are lazy, new roles inherit and individual overrides sur
   const reopened=new SettingsRepository(root,{library,safeStorage});assert.equal(reopened.role('test.alpha','bundled').effective.height,480);
   a=role('alpha');save(a,'desktop',{});assert.equal(role('alpha').effective.height,300);assert.equal(fs.existsSync(path.join(root,'characters','test.alpha','state.json')),false);
 });
+test('performance modes inherit, persist per role, and can return to the global value',t=>{
+  const {root,repo,role,save,library,safeStorage}=fixture(t);
+  assert.equal(repo.platform().defaults.performanceMode,'balanced');
+  assert.equal(role('alpha').effective.performanceMode,'balanced');
+  assert.equal(role('beta').sources.performanceMode,'platform');
+  save(role('alpha'),'desktop',{performanceMode:'smooth'});
+  repo.defaults({performanceMode:'economy'},repo.platform().revision);
+  assert.equal(role('alpha').effective.performanceMode,'smooth');
+  assert.equal(role('beta').effective.performanceMode,'economy');
+  const reopened=new SettingsRepository(root,{library,safeStorage});
+  assert.equal(reopened.role('test.alpha','bundled').effective.performanceMode,'smooth');
+  assert.equal(reopened.role('test.beta','bundled').effective.performanceMode,'economy');
+  save(role('alpha'),'desktop',{});
+  assert.equal(role('alpha').sources.performanceMode,'platform');
+  assert.equal(role('alpha').effective.performanceMode,'economy');
+  assert.throws(()=>repo.defaults({performanceMode:'invalid'},repo.platform().revision));
+});
+
 test('role behavior, persona, appearance and worldbook are editable without runtime or cross-role writes',t=>{
   const {repo,role,save}=fixture(t);let a=role('alpha');save(a,'behavior',{sleepStart:22,careMode:'standard',proactive:false});
   a=role('alpha');save(a,'character',{character:{address:'小叶'},persona:{notes:'晚安约定'},appearance:{sceneAutoBody:false}});

@@ -180,6 +180,13 @@ func peekBlocked(visible hitCanvas, peers []body) bool {
 
 func (p *Window) spriteMotion() SpriteMotion {
 	motion := p.frame.Motion
+	if p.frame.NativeAnimation != nil && p.effectivePeek() == nil {
+		motion = p.sampledMotion
+	}
+	return p.localSpriteMotion(motion)
+}
+
+func (p *Window) localSpriteMotion(motion SpriteMotion) SpriteMotion {
 	if p.gesture != nil && p.gesture.direct {
 		motion.SquashX, motion.SquashY = p.edgeMotion.SquashX, p.edgeMotion.SquashY
 		motion.Right, motion.Bottom = p.edgeMotion.Right, p.edgeMotion.Bottom
@@ -189,6 +196,9 @@ func (p *Window) spriteMotion() SpriteMotion {
 
 func (p *Window) effectivePeek() *Peek {
 	if p.localPeek == nil {
+		if p.menuPeek != nil && p.frame.Peek != nil && p.frame.Peek.NativeEmerge != nil {
+			return p.menuPeek
+		}
 		return p.frame.Peek
 	}
 	t := p.localPeek.transform()

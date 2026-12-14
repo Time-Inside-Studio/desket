@@ -314,6 +314,7 @@ export const platformExtra: Record<string, AppSelector> = {
 export const settingsFields: Record<string, AppSelector> = {
   height: ($) => $['core-settings-field-height'],
   cursorScale: ($) => $['core-settings-field-cursor-scale'],
+  performanceMode: ($) => $['core-settings-field-performance-mode'],
   edgePeekMode: ($) => $['core-settings-field-edge-peek-mode'],
   alwaysOnTop: ($) => $['core-settings-field-always-on-top'],
   lockPosition: ($) => $['core-settings-field-lock-position'],
@@ -344,6 +345,9 @@ export const settingsFields: Record<string, AppSelector> = {
 };
 
 export const settingsOptions: Record<string, AppSelector> = {
+  'performanceMode.economy': ($) => $['core-settings-option-performance-mode-economy'],
+  'performanceMode.balanced': ($) => $['core-settings-option-performance-mode-balanced'],
+  'performanceMode.smooth': ($) => $['core-settings-option-performance-mode-smooth'],
   'edgePeekMode.horizontal': ($) => $['core-settings-option-edge-peek-mode-horizontal'],
   'edgePeekMode.upward': ($) => $['core-settings-option-edge-peek-mode-upward'],
   'activityArea.screen': ($) => $['core-settings-option-activity-area-screen'],

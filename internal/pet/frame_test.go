@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -112,6 +113,95 @@ func TestFrameCompositingPreservesTransparency(t *testing.T) {
 	red, green, blue, alpha := frame.At(1, 1).RGBA()
 	if red != alpha || green != 0 || blue != 0 || alpha < 32000 || alpha > 33000 {
 		t.Fatalf("blended red = (%d, %d, %d, %d)", red, green, blue, alpha)
+	}
+}
+
+func TestSpritePaddingPreservesLogicalPixelsAndHitRegion(t *testing.T) {
+	canvas, sprite := newSpriteCanvas(40, 50)
+	plain := image.NewRGBA(image.Rect(0, 0, 40, 50))
+	for y := 0; y < 50; y++ {
+		for x := y / 4; x < 40-y/4; x++ {
+			pixel := color.RGBA{R: 100, G: 50, A: 255}
+			canvas.SetRGBA(x, y, pixel)
+			plain.SetRGBA(x, y, pixel)
+		}
+	}
+	if sprite.Bounds() != plain.Bounds() || spritePadding(sprite) != 16 {
+		t.Fatalf("logical canvas changed: bounds=%v padding=%d", sprite.Bounds(), spritePadding(sprite))
+	}
+	pixels := bitmapSource(sprite)
+	if _, _, _, alpha := pixels.At(0, 0).RGBA(); alpha != 0 {
+		t.Fatal("transparent sampling border contains painted pixels")
+	}
+	for _, mirror := range []bool{false, true} {
+		got := inputRegion(sprite, 300, 400, mirror)
+		want := inputRegion(plain, 300, 400, mirror)
+		if !slices.Equal(got, want) {
+			t.Fatalf("padding changed the hit region, mirror=%v", mirror)
+		}
+	}
+}
+
+func TestStaticSegmentsReuseLayersAndPreserveStacking(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, c color.RGBA) string {
+		t.Helper()
+		img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+		for y := 0; y < 2; y++ {
+			for x := 0; x < 2; x++ {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		path := filepath.Join(dir, name)
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(file, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	body := write("body.png", color.RGBA{R: 255, A: 255})
+	eyes := write("eyes.png", color.RGBA{B: 255, A: 255})
+	otherEyes := write("eyes2.png", color.RGBA{G: 255, A: 255})
+	fringe := write("fringe.png", color.RGBA{R: 128, G: 128, A: 255})
+	frame := Frame{Width: 4, Height: 4, Layers: []Layer{
+		{Path: body, X: 0, Y: 0, Width: 4, Height: 4},
+		{Path: eyes, X: 1, Y: 1, Width: 2, Height: 2, Dynamic: true},
+		{Path: fringe, X: 1, Y: 1, Width: 1, Height: 1},
+	}}
+	renderer := &frameRenderer{}
+	first, err := renderer.render(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := color.RGBAModel.Convert(first.At(1, 1)); got != (color.RGBA{R: 128, G: 128, A: 255}) {
+		t.Fatalf("foreground should cover the eyes, got %v", got)
+	}
+	if renderer.segmentOrder.Len() != 2 {
+		t.Fatalf("expected two static segments, got %d", renderer.segmentOrder.Len())
+	}
+	frame.Layers[1].Path = otherEyes
+	second, err := renderer.render(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renderer.segmentOrder.Len() != 2 {
+		t.Fatalf("changing eyes rebuilt static segments: %d", renderer.segmentOrder.Len())
+	}
+	if got := color.RGBAModel.Convert(second.At(2, 2)); got != (color.RGBA{G: 255, A: 255}) {
+		t.Fatalf("updated eye not visible: %v", got)
+	}
+	if got := color.RGBAModel.Convert(second.At(1, 1)); got != (color.RGBA{R: 128, G: 128, A: 255}) {
+		t.Fatalf("foreground order changed: %v", got)
+	}
+	renderer.invalidate()
+	if renderer.segmentOrder.Len() != 0 || renderer.order.Len() != 0 || renderer.segmentBytes != 0 || renderer.bytes != 0 {
+		t.Fatal("resource invalidation did not release cached entries")
 	}
 }
 

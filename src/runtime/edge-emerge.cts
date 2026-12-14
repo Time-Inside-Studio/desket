@@ -21,7 +21,9 @@ class Emerge extends P.Peek{
   }
   visible(){return this.hidden?{x:this.area.x,y:this.area.y,width:0,height:0}:super.visible();}
   window(){if(this.pending)return {...this.origin};if(!this.hidden)return super.window();const a=this.area,b=P.intersect(P.box({...this.targetPoint,px:this.px,py:this.py},this.source),a),clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));return {...this.size,x:Math.round(clamp(b.x-8,a.x,a.x+a.width-this.size.width)),y:Math.round(clamp(b.y-64,a.y,a.y+a.height-this.size.height))};}
-  view(bounds){return {...super.view(bounds),hidden:!!this.hidden,emerging:this.emerging,emergePhase:this.sample.phase,hideToken:this.pending?this.hideToken:null};}
+  view(bounds){const b=bounds||this.window(),view={...super.view(b),hidden:!!this.hidden,emerging:this.emerging,emergePhase:this.sample.phase,hideToken:this.pending?this.hideToken:null};
+    if(this.emerging&&!this.pending&&this.started)view.nativeEmerge={character:short(this.id),side:this.side,startAt:this.started,targetX:this.targetPoint.tx-b.x,targetY:this.targetPoint.ty-b.y,distance:this.distance};
+    return view;}
   grab(point,now){this.tick(now);if(this.hidden)return false;this.emerging=false;this.pending=false;return super.grab(point,now);}
   restored(){return this.pending||this.emerging?{...this.origin}:super.restored();}
 }

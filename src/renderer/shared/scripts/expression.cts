@@ -76,7 +76,7 @@
     }
     progress(page){
       const e=this.external;
-      if(!e||e.ended||page.id!==this.lineId||page.version!==e.version||!Number.isInteger(page.seq)||page.seq<=e.seq||!['prepare','play','pause','resume','complete','end','close'].includes(page.phase)||!Number.isFinite(page.elapsed)||page.elapsed<e.elapsed||!Number.isInteger(page.offset)||page.offset<e.offset||page.offset>this.fullText.length||!this.progressBoundaries.has(page.offset))return false;
+      if(!e||e.ended||page.id!==this.lineId||page.version!==e.version||!Number.isInteger(page.seq)||page.seq<=e.seq||!['prepare','play','pause','resume','complete','end','close'].includes(page.phase)||!Number.isFinite(page.elapsed)||page.elapsed<0||!Number.isInteger(page.offset)||page.offset<0||page.offset>this.fullText.length||!this.progressBoundaries.has(page.offset)||page.phase!=='close'&&(page.elapsed<e.elapsed||page.offset<e.offset))return false;
       Object.assign(e,{seq:page.seq,elapsed:page.elapsed,offset:page.offset,speaking:page.speaking===true&&page.phase!=='pause'});
       if(page.phase==='end'&&this.policy&&page.offset<this.fullText.length){this.held=true;return true;}
       if(['end','close'].includes(page.phase)){this.stop();return true;}

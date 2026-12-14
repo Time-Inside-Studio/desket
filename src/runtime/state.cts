@@ -35,7 +35,7 @@ function defaults(now = Date.now()) {
     settings: { height: 390, cursorScale:100, outfit: Appearance.defaults.outfit, pose: Appearance.defaults.pose, mode: 'original', outfitSubstates:{},expression:'auto',expressionEyes:'',expressionMouth:'',expressionBlush:false,
       helmet: Appearance.defaults.headwear==='helmet', headwear:Appearance.defaults.headwear||'none', waist:Appearance.defaults.waist||'none', shoes:false, adultMode: false, adultAuto: false, alwaysOnTop: true, walking: false, autoSleep: true, sleepStart: 0, sleepEnd: 7,
       lockPosition:false,lockSize:false,focusMode:false,clickThrough:false,toolbarAutoHide:true,startPanel:false,sceneSound:false,voiceSound:true,voiceVolume:45,
-      behaviorMode:'fixed',careMode:'light',displayId:'auto',activityArea:'screen',edgePeekMode:'upward',proactive:true,sceneAutoBody:true },
+      behaviorMode:'fixed',careMode:'light',displayId:'auto',activityArea:'screen',edgePeekMode:'upward',performanceMode:'balanced',proactive:true,sceneAutoBody:true },
     dialogueRecent:[],recentTouch:null,events:[],
     character: { address: '', relationship: '', catchphrase: '', notes: '' },
     story: service('canon').companionStory(),
@@ -93,6 +93,7 @@ function validateSettings(patch, current = defaults().settings) {
   if (Number.isFinite(patch.height)) s.height = Math.round(clamp(patch.height, 220, 600));
   if (Number.isFinite(patch.cursorScale)) s.cursorScale = Math.round(clamp(patch.cursorScale, 50, 200));
   if(['horizontal','upward'].includes(patch.edgePeekMode))s.edgePeekMode=patch.edgePeekMode;
+  if(['economy','balanced','smooth'].includes(patch.performanceMode))s.performanceMode=patch.performanceMode;
   for (const k of ['helmet','adultMode','adultAuto','alwaysOnTop','walking','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','sceneSound','sceneAutoBody','voiceSound']) if (typeof patch[k] === 'boolean') s[k] = patch[k];
   if(Number.isFinite(patch.voiceVolume))s.voiceVolume=Math.round(clamp(patch.voiceVolume,0,100));
   for(const [k,values] of Object.entries({behaviorMode:['fixed','free'],careMode:['light','standard'],activityArea:['screen','bottom','nearby']}))if(values.includes(patch[k]))s[k]=patch[k];

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -17,73 +18,143 @@ import (
 
 // Options configures the initial native pet window. New must run on the UI thread.
 type Options struct {
-	Image             image.Image
-	Width, Height     int
-	X, Y              int
-	Title             string
-	Hidden            bool
-	AlwaysOnTop       bool
-	Interaction       InteractionRules
-	Peers             func() []*Window
-	OnPointer         func(string, Pointer)
-	OnTouch           func(string, bool)
-	OnRightClick      func()
-	OnRendered        func(string)
-	OnRenderError     func(error, int)
-	OnRenderRecovered func(int)
-	OnRenderPanic     func()
-	OnHit             func(Hit)
-	OnAnchors         func(Anchors)
-	OnScroll          func(int, mygo.Rectangle)
+	Image                  image.Image
+	Width, Height          int
+	X, Y                   int
+	Title                  string
+	Hidden                 bool
+	AlwaysOnTop            bool
+	Interaction            InteractionRules
+	Peers                  func() []*Window
+	OnPointer              func(string, Pointer)
+	OnTouch                func(string, bool)
+	OnRightClick           func()
+	OnRendered             func(string)
+	OnDialogueDrawn        func(string, int, string)
+	OnSilentReaction       func(string)
+	OnPlaybackResync       func()
+	OnStageFinished        func(string)
+	OnPreparationFinished  func(string, bool, string)
+	OnPresentationFinished func(string, bool, string)
+	OnRenderError          func(error, int)
+	OnRenderRecovered      func(int)
+	OnRenderPanic          func()
+	OnHit                  func(Hit)
+	OnAnchors              func(Anchors)
+	OnScroll               func(int, mygo.Rectangle)
 }
 
 type Window struct {
-	native            *mygo.Window
-	bitmap            *ui.Bitmap
-	bitmapImage       image.Image
-	image             image.Image
-	fade              *spriteFade
-	renderer          frameRenderer
-	pendingFrames     chan Frame
-	closed            chan struct{}
-	lastImage         image.Image
-	lastImageFrame    Frame
-	mirror, hidden    bool
-	cover             bool
-	width, height     int
-	input             InputPolicy
-	interaction       InteractionRules
-	peers             func() []*Window
-	onPointer         func(string, Pointer)
-	onTouch           func(string, bool)
-	gesture           *dragGesture
-	clickTimer        *time.Timer
-	clickPart         string
-	onRightClick      func()
-	onRendered        func(string)
-	onRenderError     func(error, int)
-	onRenderRecovered func(int)
-	onRenderPanic     func()
-	rendered          bool
-	lastHideToken     string
-	onHit             func(Hit)
-	onAnchors         func(Anchors)
-	onScroll          func(int, mygo.Rectangle)
-	lastHit           Hit
-	lastAnchors       Anchors
-	lastRegion        []mygo.Rectangle
-	frame             Frame
-	edgeMotion        SpriteMotion
-	localPeek         *edgePeek
-	peekTimer         *time.Timer
-	resize            *wheelResize
-	lastWheel         time.Time
+	native                 *mygo.Window
+	bitmap                 *ui.Bitmap
+	bitmapImage            image.Image
+	image                  image.Image
+	faceImages             [8]image.Image
+	faceBitmaps            [8]*ui.Bitmap
+	faceParts              [8][]spritePart
+	partBitmaps            map[image.Image]*ui.Bitmap
+	faceIndex              int
+	fade                   *spriteFade
+	renderer               frameRenderer
+	pendingMu              sync.Mutex
+	playbackMu             sync.Mutex
+	playbackGeneration     string
+	playbackSeq            uint64
+	playbackRevision       uint64
+	playbackExpressions    map[string]ExpressionVariant
+	playbackHasFrame       bool
+	playbackResyncing      bool
+	onPlaybackResync       func()
+	onStageFinished        func(string)
+	onPreparationFinished  func(string, bool, string)
+	onPresentationFinished func(string, bool, string)
+	pendingPresentation    string
+	pendingFrames          []playbackUpdate
+	frameReady             chan struct{}
+	frameSpace             chan struct{}
+	drawReady              chan struct{}
+	closed                 chan struct{}
+	drawGeneration         uint64
+	pendingDraw            drawnSprite
+	lastImage              image.Image
+	lastImageFrame         Frame
+	lastFaceImages         [8]image.Image
+	lastFaceFrames         [8]Frame
+	lastParts              [8][]image.Image
+	mirror, hidden         bool
+	cover                  bool
+	width, height          int
+	input                  InputPolicy
+	interaction            InteractionRules
+	peers                  func() []*Window
+	onPointer              func(string, Pointer)
+	onTouch                func(string, bool)
+	gesture                *dragGesture
+	clickTimer             *time.Timer
+	clickPart              string
+	onRightClick           func()
+	onRendered             func(string)
+	onDialogueDrawn        func(string, int, string)
+	onSilentReaction       func(string)
+	lastDialogue           dialogueReceipt
+	silentReaction         visibleReaction
+	stage                  nativeStage
+	onRenderError          func(error, int)
+	onRenderRecovered      func(int)
+	onRenderPanic          func()
+	rendered               bool
+	lastHideToken          string
+	onHit                  func(Hit)
+	onAnchors              func(Anchors)
+	onScroll               func(int, mygo.Rectangle)
+	lastHit                Hit
+	lastAnchors            Anchors
+	lastRegion             []mygo.Rectangle
+	frame                  Frame
+	playbackActive         bool
+	player                 motionPlayer
+	sampledMotion          SpriteMotion
+	regionImage            image.Image
+	contours               map[image.Image]*alphaContour
+	regionGeometry         [5]uint64
+	regionValid            bool
+	edgeMotion             SpriteMotion
+	localPeek              *edgePeek
+	menuEmerge             *emergePlayer
+	menuPeek               *Peek
+	menuEmergeDone         bool
+	peekTimer              *time.Timer
+	resize                 *wheelResize
+	lastWheel              time.Time
+}
+
+// Draw callbacks can run repeatedly in one paint. The latest sample is
+// committed on the UI event loop after the callback has returned.
+type drawnSprite struct {
+	generation uint64
+	motion     SpriteMotion
+	faceIndex  int
 }
 
 type spriteFade struct {
 	image  image.Image
 	bitmap *ui.Bitmap
 	start  time.Time
+}
+
+type spritePart struct {
+	image  image.Image
+	bitmap *ui.Bitmap
+}
+
+type playbackUpdate struct {
+	frame    Frame
+	activity *bool
+	action   *stageAction
+	prepare  *appearancePreparation
+	discard  *appearanceTransaction
+	preview  *appearancePreparation
+	activate *appearancePreparation
 }
 
 type Pointer struct {
@@ -109,12 +180,18 @@ func New(opts Options) (*Window, error) {
 	}
 	p := &Window{
 		image: opts.Image, width: opts.Width, height: opts.Height,
-		interaction: opts.Interaction, peers: opts.Peers, onPointer: opts.OnPointer, onTouch: opts.OnTouch,
+		playbackActive: true,
+		interaction:    opts.Interaction, peers: opts.Peers, onPointer: opts.OnPointer, onTouch: opts.OnTouch,
 		onRightClick: opts.OnRightClick, onRendered: opts.OnRendered, onRenderError: opts.OnRenderError, onRenderRecovered: opts.OnRenderRecovered, onRenderPanic: opts.OnRenderPanic, onHit: opts.OnHit, onAnchors: opts.OnAnchors, onScroll: opts.OnScroll,
-		pendingFrames: make(chan Frame, 1), closed: make(chan struct{}),
+		onDialogueDrawn: opts.OnDialogueDrawn, onSilentReaction: opts.OnSilentReaction,
+		onPlaybackResync:       opts.OnPlaybackResync,
+		onStageFinished:        opts.OnStageFinished,
+		onPreparationFinished:  opts.OnPreparationFinished,
+		onPresentationFinished: opts.OnPresentationFinished,
+		frameReady:             make(chan struct{}, 1), frameSpace: make(chan struct{}, 1), drawReady: make(chan struct{}, 1), closed: make(chan struct{}),
 	}
 	if opts.Image != nil {
-		p.bitmap = ui.NewBitmap(opts.Image)
+		p.bitmap = ui.NewBitmap(bitmapSource(opts.Image))
 		p.bitmapImage = opts.Image
 	}
 	p.native = mygo.NewWindow(mygo.WindowOptions{
@@ -127,7 +204,12 @@ func New(opts Options) (*Window, error) {
 		p.width, p.height = p.native.Size()
 		p.refreshInputRegion()
 	})
-	p.native.OnHide(p.cancelInput)
+	p.native.OnHide(func() {
+		p.drawGeneration++
+		p.silentReaction.pause(time.Now())
+		p.stage.pause(time.Now())
+		p.cancelInput()
+	})
 	p.native.OnBlur(p.cancelInput)
 	p.native.OnClosed(func() {
 		p.cancelClick()
@@ -136,37 +218,208 @@ func New(opts Options) (*Window, error) {
 		close(p.closed)
 	})
 	go p.renderFrames()
+	go p.commitDraws()
 	return p, nil
+}
+
+func (p *Window) commitDraws() {
+	for {
+		select {
+		case <-p.drawReady:
+			mygo.RunOnMain(func() {
+				drawn := p.pendingDraw
+				if p.native.IsDestroyed() || drawn.generation != p.drawGeneration || !p.playbackActive || p.hidden {
+					return
+				}
+				p.sampledMotion, p.faceIndex = drawn.motion, drawn.faceIndex
+				if p.localPeek == nil && p.menuEmerge != nil && p.frame.Peek != nil {
+					peek, done := p.menuEmerge.sample(*p.frame.Peek, time.Now())
+					p.menuPeek, p.menuEmergeDone = &peek, done
+					p.refreshInputRegion()
+				}
+				p.refreshAnimatedInputRegion()
+				p.commitReceipts(time.Now())
+				if p.pendingPresentation != "" && p.native.IsVisible() && !p.native.IsMinimized() {
+					token := p.pendingPresentation
+					p.pendingPresentation = ""
+					if p.onPresentationFinished != nil {
+						p.onPresentationFinished(token, true, "")
+					}
+				}
+			})
+		case <-p.closed:
+			return
+		}
+	}
+}
+
+func (p *Window) commitReceipts(now time.Time) {
+	animation := p.frame.NativeAnimation
+	if animation == nil {
+		p.silentReaction.draw("", 0, false, now)
+		return
+	}
+	visible := p.playbackActive && !p.hidden && !p.cover && p.effectivePeek() == nil && !animation.Dragging && p.native.IsVisible() && !p.native.IsMinimized()
+	stageVisible := visible && (p.gesture == nil || !p.gesture.active)
+	if token := p.stage.draw(stageVisible, now); token != "" && p.onStageFinished != nil {
+		p.onStageFinished(token)
+	}
+	visible = visible && p.gesture == nil
+	if visible && animation.DialogueID != "" {
+		receipt := dialogueReceipt{ID: animation.DialogueID, Version: animation.DialogueVersion, Emotion: animation.DialogueEmotion}
+		if receipt != p.lastDialogue {
+			p.lastDialogue = receipt
+			if p.onDialogueDrawn != nil {
+				p.onDialogueDrawn(receipt.ID, receipt.Version, receipt.Emotion)
+			}
+		}
+	}
+	hold := time.Duration(max(0, animation.SilentHoldMS) * float64(time.Millisecond))
+	if token := p.silentReaction.draw(animation.SilentToken, hold, visible && animation.SilentVisible, now); token != "" && p.onSilentReaction != nil {
+		p.onSilentReaction(token)
+	}
 }
 
 func (p *Window) Native() *mygo.Window { return p.native }
 
 type ImageMemory struct {
-	CacheBytes  int `json:"cacheBytes"`
-	CacheLimit  int `json:"cacheLimit"`
-	CacheImages int `json:"cacheImages"`
-	FrameBytes  int `json:"frameBytes"`
+	CacheBytes        int    `json:"cacheBytes"`
+	CacheLimit        int    `json:"cacheLimit"`
+	CacheImages       int    `json:"cacheImages"`
+	FrameBytes        int    `json:"frameBytes"`
+	VariantBytes      int    `json:"variantBytes"`
+	SegmentBytes      int    `json:"segmentBytes"`
+	SegmentLimit      int    `json:"segmentLimit"`
+	SegmentImages     int    `json:"segmentImages"`
+	TransitionBytes   int    `json:"transitionBytes"`
+	ContourBytes      int    `json:"contourBytes"`
+	FullComposites    uint64 `json:"fullComposites"`
+	PartialComposites uint64 `json:"partialComposites"`
+	PartialPixels     uint64 `json:"partialPixels"`
+	ActiveLayerBytes  int    `json:"activeLayerBytes"`
+	ActiveLayerImages int    `json:"activeLayerImages"`
 }
 
 // ImageMemory is called on the UI thread. Byte counts are RGBA pixel estimates.
 func (p *Window) ImageMemory() ImageMemory {
 	p.renderer.mu.Lock()
-	stats := ImageMemory{CacheBytes: p.renderer.bytes, CacheImages: p.renderer.order.Len(), CacheLimit: imageCacheLimit}
+	stats := ImageMemory{CacheBytes: p.renderer.bytes, CacheImages: p.renderer.order.Len(), CacheLimit: imageCacheLimit,
+		SegmentBytes: p.renderer.segmentBytes, SegmentImages: p.renderer.segmentOrder.Len(), SegmentLimit: segmentCacheLimit,
+		FullComposites: p.renderer.fullComposites, PartialComposites: p.renderer.partialComposites, PartialPixels: p.renderer.partialPixels}
 	p.renderer.mu.Unlock()
 	if p.image != nil {
-		bounds := p.image.Bounds()
-		stats.FrameBytes = bounds.Dx() * bounds.Dy() * 4
+		stats.FrameBytes = spriteImageBytes(p.image)
+	}
+	seen := map[image.Image]bool{p.image: true}
+	for _, img := range p.faceImages {
+		if img == nil || seen[img] {
+			continue
+		}
+		seen[img] = true
+		stats.VariantBytes += spriteImageBytes(img)
+	}
+	if p.fade != nil && !seen[p.fade.image] {
+		stats.TransitionBytes = spriteImageBytes(p.fade.image)
+	}
+	for _, contour := range p.contours {
+		if contour == nil {
+			continue
+		}
+		stats.ContourBytes += cap(contour.rows) * 24
+		for _, row := range contour.rows {
+			stats.ContourBytes += cap(row) * 16
+		}
+	}
+	for img := range p.partBitmaps {
+		stats.ActiveLayerImages++
+		stats.ActiveLayerBytes += spriteImageBytes(img)
 	}
 	return stats
 }
 
-// SubmitFrame is called by the ordered sidecar dispatcher.
+const maxPendingFrames = 256
+
+// SubmitFrame preserves transitions while coalescing adjacent snapshots with
+// the same playback boundaries. Backpressure preserves control transitions.
 func (p *Window) SubmitFrame(frame Frame) {
-	select {
-	case <-p.pendingFrames:
-	default:
+	p.enqueuePlayback(playbackUpdate{frame: frame})
+}
+
+func (p *Window) submitActivity(active bool) {
+	p.enqueuePlayback(playbackUpdate{activity: &active})
+}
+
+func (p *Window) submitAction(action stageAction) {
+	p.enqueuePlayback(playbackUpdate{action: &action})
+}
+
+func (p *Window) submitPreparation(preparation appearancePreparation) {
+	p.enqueuePlayback(playbackUpdate{prepare: &preparation})
+}
+
+func (p *Window) discardPreparation(transaction appearanceTransaction) {
+	p.enqueuePlayback(playbackUpdate{discard: &transaction})
+}
+
+func (p *Window) submitPresentation(presentation appearancePreparation, activate bool) {
+	if activate {
+		p.enqueuePlayback(playbackUpdate{activate: &presentation})
+	} else {
+		p.enqueuePlayback(playbackUpdate{preview: &presentation})
 	}
-	p.pendingFrames <- frame
+}
+
+func (p *Window) enqueuePlayback(update playbackUpdate) {
+	for {
+		select {
+		case <-p.closed:
+			return
+		default:
+		}
+		p.pendingMu.Lock()
+		n := len(p.pendingFrames)
+		if n > 0 && p.pendingFrames[n-1].activity == nil && update.activity == nil && p.pendingFrames[n-1].action == nil && update.action == nil &&
+			p.pendingFrames[n-1].prepare == nil && update.prepare == nil && p.pendingFrames[n-1].discard == nil && update.discard == nil &&
+			p.pendingFrames[n-1].preview == nil && update.preview == nil && p.pendingFrames[n-1].activate == nil && update.activate == nil &&
+			samePlaybackBoundary(p.pendingFrames[n-1].frame, update.frame) {
+			p.pendingFrames[n-1] = update
+		} else if n < maxPendingFrames {
+			p.pendingFrames = append(p.pendingFrames, update)
+		} else {
+			p.pendingMu.Unlock()
+			select {
+			case <-p.closed:
+				return
+			case <-p.frameSpace:
+				continue
+			}
+		}
+		p.pendingMu.Unlock()
+		select {
+		case p.frameReady <- struct{}{}:
+		default:
+		}
+		return
+	}
+}
+
+func samePlaybackBoundary(a, b Frame) bool {
+	if a.Hidden != b.Hidden || a.Cover != b.Cover || a.HideToken != b.HideToken ||
+		a.PoseRevision != b.PoseRevision || a.TransitionKey != b.TransitionKey ||
+		a.AssetRevision != b.AssetRevision || a.AllowRestricted != b.AllowRestricted ||
+		!sameTracks(a.Tracks, b.Tracks) ||
+		(a.Peek == nil) != (b.Peek == nil) || (a.NativeAnimation == nil) != (b.NativeAnimation == nil) {
+		return false
+	}
+	if a.NativeAnimation == nil {
+		return true
+	}
+	x, y := *a.NativeAnimation, *b.NativeAnimation
+	if (x.Interaction == nil) != (y.Interaction == nil) || x.Interaction != nil && *x.Interaction != *y.Interaction {
+		return false
+	}
+	x.Interaction, y.Interaction = nil, nil
+	return x == y
 }
 
 func (p *Window) PreloadImages(paths []string) error {
@@ -195,23 +448,169 @@ func (p *Window) renderFrames() {
 	var previousError string
 	var lastReport time.Time
 	var repeated int
+	var current Frame
+	var hasCurrent bool
+	active := true
+	var clock layerClock
+	var expression expressionPlayer
+	prepared := make(map[string]appearanceTransaction)
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	draw := func(now time.Time) error {
+		frame := resolveNativeExpression(current, &expression)
+		frame, _ = clock.sample(frame, now)
+		err := p.renderFrame(frame)
+		if err != nil {
+			repeated++
+			if p.onRenderError == nil {
+				fmt.Fprintf(os.Stderr, "Desket native frame: %v\n", err)
+			} else if err.Error() != previousError || time.Since(lastReport) >= 10*time.Second {
+				p.onRenderError(err, repeated)
+				previousError, lastReport, repeated = err.Error(), time.Now(), 0
+			}
+		} else if previousError != "" {
+			if p.onRenderRecovered != nil {
+				p.onRenderRecovered(repeated)
+			}
+			previousError, repeated = "", 0
+		}
+		return err
+	}
+	schedule := func(now time.Time) {
+		if timer != nil {
+			timer.Stop()
+		}
+		timerC = nil
+		if !active || !hasCurrent || current.Hidden {
+			return
+		}
+		frame := resolveNativeExpression(current, &expression)
+		_, next := clock.sample(frame, now)
+		if next > 0 {
+			if timer == nil {
+				timer = time.NewTimer(next)
+			} else {
+				timer.Reset(next)
+			}
+			timerC = timer.C
+		}
+	}
 	for {
 		select {
-		case frame := <-p.pendingFrames:
-			if err := p.renderFrame(frame); err != nil {
-				repeated++
-				if p.onRenderError == nil {
-					fmt.Fprintf(os.Stderr, "Desket native frame: %v\n", err)
-				} else if err.Error() != previousError || time.Since(lastReport) >= 10*time.Second {
-					p.onRenderError(err, repeated)
-					previousError, lastReport, repeated = err.Error(), time.Now(), 0
+		case <-p.frameReady:
+			for {
+				select {
+				case <-p.closed:
+					return
+				default:
 				}
-			} else if previousError != "" {
-				if p.onRenderRecovered != nil {
-					p.onRenderRecovered(repeated)
+				p.pendingMu.Lock()
+				if len(p.pendingFrames) == 0 {
+					p.pendingMu.Unlock()
+					break
 				}
-				previousError, repeated = "", 0
+				update := p.pendingFrames[0]
+				p.pendingFrames[0] = playbackUpdate{}
+				p.pendingFrames = p.pendingFrames[1:]
+				p.pendingMu.Unlock()
+				select {
+				case p.frameSpace <- struct{}{}:
+				default:
+				}
+				if update.activity != nil {
+					active = *update.activity
+					nextActive := active
+					mygo.RunOnMain(func() {
+						if !p.native.IsDestroyed() {
+							p.silentReaction.pause(time.Now())
+							p.stage.pause(time.Now())
+							p.drawGeneration++
+							p.playbackActive = nextActive
+							p.native.Invalidate()
+						}
+					})
+					if active && hasCurrent {
+						draw(time.Now())
+					}
+				} else if update.prepare != nil {
+					request := *update.prepare
+					tx := request.Transaction
+					err := p.prepareAppearance(prepared, request, current, hasCurrent)
+					if p.onPreparationFinished != nil {
+						message := ""
+						if err != nil {
+							message = err.Error()
+						}
+						p.onPreparationFinished(tx.Token, err == nil, message)
+					}
+				} else if update.discard != nil {
+					if tx := *update.discard; prepared[tx.Token] == tx {
+						delete(prepared, tx.Token)
+					}
+					token := update.discard.Token
+					mygo.RunOnMain(func() {
+						if p.pendingPresentation == token {
+							p.pendingPresentation = ""
+						}
+					})
+				} else if update.preview != nil || update.activate != nil {
+					request := update.preview
+					if update.activate != nil {
+						request = update.activate
+					}
+					tx := request.Transaction
+					err := presentAppearance(prepared, *request, current, hasCurrent, update.activate != nil)
+					if err == nil {
+						previous, hadPrevious := current, hasCurrent
+						current, hasCurrent = request.Frame, true
+						if err = draw(time.Now()); err != nil {
+							current, hasCurrent = previous, hadPrevious
+						} else if update.activate != nil {
+							delete(prepared, tx.Token)
+							mygo.RunOnMain(func() {
+								if !p.native.IsDestroyed() {
+									p.pendingPresentation = tx.Token
+									p.native.Invalidate()
+								}
+							})
+						}
+					}
+					if err != nil {
+						if update.activate != nil && p.onPresentationFinished != nil {
+							p.onPresentationFinished(tx.Token, false, err.Error())
+						} else if p.onPreparationFinished != nil {
+							p.onPreparationFinished(tx.Token, false, err.Error())
+						}
+					}
+				} else if update.action != nil {
+					action := *update.action
+					mygo.RunOnMain(func() {
+						if !p.native.IsDestroyed() {
+							p.stage.pause(time.Now())
+							p.stage.apply(action)
+							p.drawGeneration++
+							p.native.Invalidate()
+						}
+					})
+				} else {
+					if hasCurrent && (update.frame.AssetRevision != current.AssetRevision || !update.frame.AllowRestricted && current.AllowRestricted) {
+						clear(prepared)
+					}
+					current, hasCurrent = update.frame, true
+					draw(time.Now())
+				}
 			}
+			schedule(time.Now())
+		case <-timerC:
+			if active && hasCurrent {
+				draw(time.Now())
+			}
+			schedule(time.Now())
 		case <-p.closed:
 			return
 		}
@@ -219,19 +618,111 @@ func (p *Window) renderFrames() {
 }
 
 func (p *Window) renderFrame(frame Frame) error {
+	if p.lastImage != nil && (frame.AssetRevision != p.lastImageFrame.AssetRevision ||
+		!frame.AllowRestricted && p.lastImageFrame.AllowRestricted) {
+		p.renderer.invalidate()
+		p.lastImage = nil
+		p.lastFaceImages = [8]image.Image{}
+		p.lastFaceFrames = [8]Frame{}
+		p.lastParts = [8][]image.Image{}
+	}
 	img := p.lastImage
 	if img == nil || !frame.sameImage(p.lastImageFrame) {
 		var err error
-		img, err = p.renderer.render(frame)
+		var reused bool
+		if img != nil {
+			img, reused, err = p.renderer.renderChanged(frame, p.lastImageFrame, img)
+		}
+		if !reused && err == nil {
+			img, err = p.renderer.render(frame)
+		}
 		if err != nil {
 			return err
 		}
-		p.lastImage, p.lastImageFrame = img, frame
+		p.lastImage = img
 	}
+	p.lastImageFrame = frame
+	variants := [8]image.Image{img}
+	variantFrames := [8]Frame{frame}
+	variantLayers := [8][]Layer{nil, nil, nil, frame.BlinkLayers}
+	for i := 0; i < min(2, len(frame.MouthLayers)); i++ {
+		variantLayers[i+1] = frame.MouthLayers[i]
+	}
+	for i := 0; i < min(2, len(frame.BlinkMouthLayers)); i++ {
+		variantLayers[i+4] = frame.BlinkMouthLayers[i]
+	}
+	for i := 0; i < min(2, len(frame.GazeLayers)); i++ {
+		variantLayers[i+6] = frame.GazeLayers[i]
+	}
+	for i := 1; i < len(variants); i++ {
+		if len(variantLayers[i]) == 0 {
+			continue
+		}
+		variantFrames[i] = frame
+		variantFrames[i].Layers = variantLayers[i]
+		for j := 0; j < i; j++ {
+			if variants[j] != nil && variantFrames[i].sameImage(variantFrames[j]) {
+				variants[i] = variants[j]
+				break
+			}
+		}
+		if variants[i] == nil && p.lastFaceImages[i] != nil && variantFrames[i].sameImage(p.lastFaceFrames[i]) {
+			variants[i] = p.lastFaceImages[i]
+		}
+		if variants[i] == nil && p.lastFaceImages[i] != nil {
+			var reused bool
+			var err error
+			variants[i], reused, err = p.renderer.renderChanged(variantFrames[i], p.lastFaceFrames[i], p.lastFaceImages[i])
+			if err != nil {
+				return err
+			}
+			if !reused {
+				variants[i] = nil
+			}
+		}
+		if variants[i] == nil {
+			var err error
+			variants[i], err = p.renderer.render(variantFrames[i])
+			if err != nil {
+				return err
+			}
+		}
+	}
+	var parts [8][]image.Image
+	for i, variant := range variants {
+		if variant == nil {
+			continue
+		}
+		for j := 0; j < i; j++ {
+			if variants[j] == variant && parts[j] != nil {
+				parts[i] = parts[j]
+				break
+			}
+		}
+		if parts[i] == nil && p.lastFaceImages[i] == variant && p.lastParts[i] != nil {
+			parts[i] = p.lastParts[i]
+		}
+		if parts[i] == nil {
+			var ok bool
+			var err error
+			parts[i], ok, err = p.renderer.imageParts(variantFrames[i])
+			if err != nil {
+				return err
+			}
+			if !ok || len(parts[i]) == 0 {
+				parts[i] = nil
+			}
+		}
+	}
+	p.lastFaceImages, p.lastFaceFrames = variants, variantFrames
+	p.lastParts = parts
 	mygo.RunOnMain(func() {
 		if p.native.IsDestroyed() {
 			return
 		}
+		p.drawGeneration++
+		p.silentReaction.pause(time.Now())
+		p.stage.pause(time.Now())
 		previous := p.frame
 		canFade := !frame.Hidden && !frame.Cover && frame.Peek == nil && p.localPeek == nil &&
 			frame.AssetRevision == previous.AssetRevision && (frame.AllowRestricted || !previous.AllowRestricted)
@@ -240,13 +731,71 @@ func (p *Window) renderFrame(frame Frame) error {
 		} else if p.rendered && p.bitmap != nil && p.image != img && frame.TransitionKey != previous.TransitionKey &&
 			!p.hidden && !p.cover && previous.Peek == nil {
 			p.fade = &spriteFade{image: p.image, bitmap: p.bitmap, start: time.Now()}
-			p.bitmap = ui.NewBitmap(img)
+			p.bitmap = ui.NewBitmap(bitmapSource(img))
 			p.bitmapImage = img
 		}
 		p.image, p.mirror, p.hidden, p.cover = img, frame.Mirror, frame.Hidden, frame.Cover
+		oldImages, oldBitmaps := p.faceImages, p.faceBitmaps
+		p.faceImages, p.faceBitmaps = variants, [8]*ui.Bitmap{}
+		previousParts := p.partBitmaps
+		p.partBitmaps = make(map[image.Image]*ui.Bitmap)
+		p.faceParts = [8][]spritePart{}
+		for i, images := range parts {
+			for _, part := range images {
+				bitmap := p.partBitmaps[part]
+				if bitmap == nil {
+					bitmap = previousParts[part]
+					if bitmap == nil {
+						bitmap = ui.NewBitmap(bitmapSource(part))
+					}
+					p.partBitmaps[part] = bitmap
+				}
+				p.faceParts[i] = append(p.faceParts[i], spritePart{image: part, bitmap: bitmap})
+			}
+		}
+		contours := make(map[image.Image]*alphaContour, len(variants))
+		for _, variant := range variants {
+			if variant != nil {
+				if contour, ok := p.contours[variant]; ok {
+					contours[variant] = contour
+				}
+			}
+		}
+		p.contours = contours
+		for i := 1; i < len(variants); i++ {
+			if variants[i] == nil || variants[i] == img {
+				continue
+			}
+			for j := 1; j < len(variants); j++ {
+				if oldImages[j] == variants[i] && oldBitmaps[j] != nil {
+					p.faceBitmaps[i] = oldBitmaps[j]
+					break
+				}
+			}
+			for j := 1; j < i && p.faceBitmaps[i] == nil; j++ {
+				if variants[j] == variants[i] {
+					p.faceBitmaps[i] = p.faceBitmaps[j]
+				}
+			}
+			if p.faceBitmaps[i] == nil {
+				p.faceBitmaps[i] = ui.NewBitmap(bitmapSource(variants[i]))
+			}
+		}
 		p.frame = frame
+		p.updateMenuEmerge(frame.Peek, time.Now())
+		if frame.NativeAnimation != nil {
+			now := time.Now()
+			p.player.set(*frame.NativeAnimation, now)
+			p.player.setTracks(frame.Tracks, now)
+			p.sampledMotion, _ = p.player.sample(now)
+		} else {
+			p.sampledMotion = SpriteMotion{}
+		}
 		if p.bitmap == nil {
-			p.bitmap = ui.NewBitmap(img)
+			p.bitmap = ui.NewBitmap(bitmapSource(img))
+			p.bitmapImage = img
+		} else if p.bitmapImage != img && p.effectivePeek() == nil {
+			p.bitmap.Update(bitmapSource(img))
 			p.bitmapImage = img
 		}
 		p.refreshInputRegion()
@@ -291,15 +840,19 @@ func (p *Window) DraggingLocally() bool {
 
 func (p *Window) refreshInputRegion() {
 	if p.image == nil || p.hidden {
+		p.regionValid = false
 		p.setInputRegion([]mygo.Rectangle{})
 		return
 	}
 	picture, x, y, width, height, mirror := p.placement()
-	if p.bitmapImage != picture {
-		p.bitmap.Update(picture)
+	if p.bitmapImage != picture && (p.effectivePeek() != nil || picture == p.image) {
+		p.bitmap.Update(bitmapSource(picture))
 		p.bitmapImage = picture
 	}
-	p.setInputRegion(inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror))
+	p.setInputRegion(p.projectInputRegion(picture, x, y, width, height, mirror))
+	p.regionImage = picture
+	p.regionGeometry = inputRegionGeometry(x, y, width, height, mirror)
+	p.regionValid = true
 	if p.onHit != nil {
 		hit := sampleHit(p.image, p.width, p.height, p.frame)
 		if hit != p.lastHit {
@@ -313,6 +866,47 @@ func (p *Window) refreshInputRegion() {
 			p.lastAnchors = anchors
 			p.onAnchors(anchors)
 		}
+	}
+}
+
+func inputRegionGeometry(x, y, width, height float64, mirror bool) [5]uint64 {
+	key := [5]uint64{math.Float64bits(x), math.Float64bits(y), math.Float64bits(width), math.Float64bits(height), 0}
+	if mirror {
+		key[4] = 1
+	}
+	return key
+}
+
+func (p *Window) projectInputRegion(picture image.Image, x, y, width, height float64, mirror bool) []mygo.Rectangle {
+	if p.effectivePeek() != nil {
+		return inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
+	}
+	if p.contours == nil {
+		p.contours = make(map[image.Image]*alphaContour)
+	}
+	contour, ok := p.contours[picture]
+	if !ok {
+		contour = traceAlphaContour(picture)
+		p.contours[picture] = contour
+	}
+	if contour == nil {
+		return inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
+	}
+	return contour.project(p.width, p.height, x, y, width, height, mirror)
+}
+
+// The operating-system region uses integer coordinates. The exact sampled
+// transform remains available to pointer hit testing even between updates.
+func (p *Window) refreshAnimatedInputRegion() {
+	if p.image == nil || p.hidden || p.effectivePeek() != nil {
+		return
+	}
+	picture := p.currentImage()
+	x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
+	key := inputRegionGeometry(x, y, width, height, p.mirror)
+	if !p.regionValid || p.regionImage != picture || p.regionGeometry != key {
+		p.setInputRegion(p.projectInputRegion(picture, x, y, width, height, p.mirror))
+		p.regionImage, p.regionGeometry, p.regionValid = picture, key, true
 	}
 }
 
@@ -369,33 +963,146 @@ func (p *Window) view(c *ui.Context) {
 				p.fade = nil
 			} else {
 				opacity = progress
-				p.drawSprite(c, fade.image, fade.bitmap, false, 1-progress*progress*progress)
-				c.AnimationFrame()
+				p.drawSprite(c, fade.image, fade.bitmap, false, 1-progress*progress*progress, false)
+				animation := NativeAnimation{Animating: true}
+				if p.frame.NativeAnimation != nil {
+					animation = *p.frame.NativeAnimation
+					animation.Animating = true
+				}
+				if interval := frameInterval(animation); interval == 0 {
+					c.AnimationFrame()
+				} else {
+					c.After(nextContinuousSample(p.player.started, c.Now(), interval))
+				}
 			}
 		}
-		p.drawSprite(c, p.image, p.bitmap, peek, opacity)
+		p.drawSprite(c, p.image, p.bitmap, peek, opacity, !c.WindowHidden() && p.playbackActive)
 	})
 	if element.RightClicked() && p.onRightClick != nil {
 		p.onRightClick()
 	}
 }
 
-func (p *Window) drawSprite(c *ui.Context, picture image.Image, bitmap *ui.Bitmap, peek bool, opacity float32) {
-	x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
-	if peek {
-		x, y, width, height = 0, 0, float64(p.width), float64(p.height)
+func (p *Window) drawSprite(c *ui.Context, picture image.Image, bitmap *ui.Bitmap, peek bool, opacity float32, animate bool) {
+	ui.Box(c).Absolute().Left(0).Top(0).Size(float32(p.width), float32(p.height)).Opacity(opacity).PassThrough().Draw(func(painter *ui.Painter, _ ui.Rect) {
+		motion := p.spriteMotion()
+		paintIndex := p.faceIndex
+		if !peek && p.frame.NativeAnimation != nil {
+			var active bool
+			motion, active = p.player.sample(painter.Now())
+			motion = p.localSpriteMotion(motion)
+			if animate {
+				faceIndex := p.player.mouthFrame(painter.Now())
+				if p.player.blinking(painter.Now()) {
+					faceIndex += 3
+				} else if faceIndex == 0 {
+					faceIndex = p.player.gazeFrame(painter.Now())
+				}
+				paintIndex = faceIndex
+				picture, bitmap = p.imageAt(faceIndex), p.bitmapAt(faceIndex)
+				p.pendingDraw = drawnSprite{generation: p.drawGeneration, motion: motion, faceIndex: faceIndex}
+				select {
+				case p.drawReady <- struct{}{}:
+				default:
+				}
+				animation := *p.frame.NativeAnimation
+				animation.Animating = active
+				if interval := frameInterval(animation); interval == 0 {
+					painter.AnimationFrame()
+				} else {
+					interval = nextContinuousSample(p.player.started, painter.Now(), interval)
+					if due := p.player.nextFaceChange(painter.Now(), len(p.frame.BlinkLayers) > 0, len(p.frame.MouthLayers) > 0, len(p.frame.GazeLayers) > 0); due > 0 && due < interval {
+						interval = due
+					}
+					if due := p.player.nextTrackChange(painter.Now()); due > 0 && due < interval {
+						interval = due
+					}
+					painter.After(interval)
+				}
+			}
+		}
+		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, motion)
+		if peek {
+			x, y, width, height = 0, 0, float64(p.width), float64(p.height)
+		}
+		if peek {
+			paintSprite(painter, bitmap, x, y, width, height, false)
+			if animate {
+				if p.localPeek == nil && p.menuEmerge != nil && !p.menuEmergeDone {
+					animation := NativeAnimation{PerformanceMode: p.frame.PerformanceMode, Animating: true}
+					if interval := frameInterval(animation); interval == 0 {
+						painter.AnimationFrame()
+					} else {
+						painter.After(nextContinuousSample(p.menuEmerge.started, painter.Now(), interval))
+					}
+				}
+				p.pendingDraw = drawnSprite{generation: p.drawGeneration, motion: motion, faceIndex: p.faceIndex}
+				select {
+				case p.drawReady <- struct{}{}:
+				default:
+				}
+			}
+		} else {
+			parts := p.partsAt(paintIndex)
+			if animate && p.fade == nil && len(parts) > 0 {
+				paintSpriteParts(painter, parts, picture.Bounds(), x, y, width, height, p.mirror)
+			} else {
+				paintSpriteImage(painter, bitmap, picture, x, y, width, height, p.mirror)
+			}
+		}
+	})
+}
+
+func (p *Window) partsAt(index int) []spritePart {
+	if index > 0 && index < len(p.faceParts) && p.faceImages[index] != nil {
+		return p.faceParts[index]
 	}
-	sprite := ui.Image(c, bitmap).Absolute().Left(float32(x)).Top(float32(y)).
-		Size(float32(width), float32(height)).Fit(ui.FillBox).Opacity(opacity).PassThrough()
-	if p.mirror && !peek {
-		sprite.TransformOrigin(.5, .5).Scale(-1, 1)
+	return p.faceParts[0]
+}
+
+func paintSpriteParts(painter *ui.Painter, parts []spritePart, canvas image.Rectangle, x, y, width, height float64, mirror bool) {
+	canvasW, canvasH := float64(canvas.Dx()), float64(canvas.Dy())
+	if canvasW <= 0 || canvasH <= 0 {
+		return
 	}
+	for _, part := range parts {
+		bounds := part.image.Bounds()
+		left := float64(bounds.Min.X - canvas.Min.X)
+		if mirror {
+			left = float64(canvas.Max.X - bounds.Max.X)
+		}
+		partX := x + width*left/canvasW
+		partY := y + height*float64(bounds.Min.Y-canvas.Min.Y)/canvasH
+		partW := width * float64(bounds.Dx()) / canvasW
+		partH := height * float64(bounds.Dy()) / canvasH
+		paintSpriteImage(painter, part.bitmap, part.image, partX, partY, partW, partH, mirror)
+	}
+}
+
+func paintSpriteImage(painter *ui.Painter, bitmap *ui.Bitmap, picture image.Image, x, y, width, height float64, mirror bool) {
+	if padding := spritePadding(picture); padding > 0 {
+		bounds := picture.Bounds()
+		padX, padY := width*float64(padding)/float64(bounds.Dx()), height*float64(padding)/float64(bounds.Dy())
+		x, y, width, height = x-padX, y-padY, width+2*padX, height+2*padY
+	}
+	paintSprite(painter, bitmap, x, y, width, height, mirror)
+}
+
+func paintSprite(painter *ui.Painter, bitmap *ui.Bitmap, x, y, width, height float64, mirror bool) {
+	// Keep ImageRegion in a non-identity transform even at a breath's
+	// midpoint so the painter preserves fractional destination coordinates.
+	const offset = float32(.001)
+	painter.Transform(ui.Translation(offset, 0), 0, 0, func() {
+		painter.ImageRegion(bitmap, ui.Rect{}, ui.Rect{X: float32(x) - offset, Y: float32(y), W: float32(width), H: float32(height)}, ui.ImageOptions{FlipX: mirror})
+	})
 }
 
 func (p *Window) press(point Pointer) {
 	if p.input.Ignore || p.input.InteractionLocked || p.gesture != nil {
 		return
 	}
+	p.drawGeneration++
+	p.silentReaction.pause(time.Now())
 	p.finishResize()
 	d := &dragGesture{start: point, bodyPress: point.OnSprite && !p.input.BodyBlocked, edge: edgeDrag{pose: point.Pose, lift: point.ScreenY}}
 	d.direct = (p.input.DirectDrag || p.localPeek != nil) && p.frame.Peek == nil && p.lastHit.Pose != ""
@@ -424,6 +1131,9 @@ func (p *Window) movePointer(point Pointer) {
 	}
 	if !d.active {
 		d.active = true
+		p.stage.pause(time.Now())
+		p.drawGeneration++
+		p.native.Invalidate()
 		p.cancelClick()
 		p.onPointer("drag", point)
 	}
@@ -515,7 +1225,7 @@ func (p *Window) pointer(event ui.InputEvent) Pointer {
 	point := mygo.Screen.CursorScreenPoint()
 	result := Pointer{X: float64(event.X), Y: float64(event.Y), ScreenX: point.X, ScreenY: point.Y, Pose: p.frame.Pose, Canceled: event.Canceled}
 	if p.image != nil && !p.hidden && !p.cover && p.effectivePeek() == nil {
-		result.U, result.V, result.OnSprite = spritePoint(p.image, p.width, p.height, result.X, result.Y, p.mirror, p.spriteMotion())
+		result.U, result.V, result.OnSprite = spritePoint(p.currentImage(), p.width, p.height, result.X, result.Y, p.mirror, p.spriteMotion())
 	}
 	return result
 }
@@ -536,6 +1246,8 @@ func spritePoint(img image.Image, width, height int, x, y float64, mirror bool, 
 
 func alphaAt(img image.Image, x, y int) uint32 {
 	switch img := img.(type) {
+	case *spriteImage:
+		return uint32(img.content.Pix[img.content.PixOffset(x, y)+3]) * 257
 	case *image.RGBA:
 		return uint32(img.Pix[img.PixOffset(x, y)+3]) * 257
 	case *image.NRGBA:
@@ -548,10 +1260,29 @@ func alphaAt(img image.Image, x, y int) uint32 {
 
 func (p *Window) placement() (image.Image, float64, float64, float64, float64, bool) {
 	if p.effectivePeek() == nil {
-		x, y, width, height := displaySpriteRect(p.image.Bounds(), p.width, p.height, p.spriteMotion())
-		return p.image, x, y, width, height, p.mirror
+		picture := p.currentImage()
+		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
+		return picture, x, y, width, height, p.mirror
 	}
 	return drawPeek(p.image, p.width, p.height, *p.effectivePeek(), p.mirror), 0, 0, float64(p.width), float64(p.height), false
+}
+
+func (p *Window) currentImage() image.Image {
+	return p.imageAt(p.faceIndex)
+}
+
+func (p *Window) imageAt(index int) image.Image {
+	if index > 0 && index < len(p.faceImages) && p.faceImages[index] != nil && p.effectivePeek() == nil {
+		return p.faceImages[index]
+	}
+	return p.image
+}
+
+func (p *Window) bitmapAt(index int) *ui.Bitmap {
+	if index > 0 && index < len(p.faceBitmaps) && p.faceBitmaps[index] != nil && p.effectivePeek() == nil {
+		return p.faceBitmaps[index]
+	}
+	return p.bitmap
 }
 
 func displaySpriteRect(bounds image.Rectangle, width, height int, motion SpriteMotion) (x, y, w, h float64) {

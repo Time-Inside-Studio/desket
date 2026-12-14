@@ -24,9 +24,9 @@
     note(event,phase,reason=''){this.trace.push({time:Date.now(),id:event.id,sessionId:event.sessionId,epoch:event.epoch,revision:event.revision,phase,reason});if(this.trace.length>256)this.trace.shift();}
     bounded(promise,label){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(label+' timeout')),this.timeoutMs);Promise.resolve(promise).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});}
     release(ready){for(const p of ready?.previews||[])p?.rig?.dispose();ready?.rig?.dispose();}
-    cancel(reason='cancelled'){if(this.run){this.run.cancelled=true;this.run.reason=reason;this.run.abort?.();}this.preview?.(null);}
-    finish(){if(this.run)this.run.skip=true;}
-    async dwell(run,ms){let remaining=ms,last=Date.now();while(remaining>0&&!run.skip){if(run.cancelled||!this.relevant(run.event))throw Error('appearance cancelled');const now=Date.now();if(this.isActive(false))remaining-=Math.min(60,now-last);last=now;await new Promise(r=>setTimeout(r,20));}}
+    cancel(reason='cancelled'){if(this.run){this.run.cancelled=true;this.run.reason=reason;this.run.abort?.();this.cancelStage?.(this.run);}this.preview?.(null);}
+    finish(){if(this.run){this.run.skip=true;this.finishStage?.(this.run);}}
+    async dwell(run,ms){if(run.skip)return;if(this.waitStage)return this.waitStage(run,ms);let remaining=ms,last=Date.now();while(remaining>0&&!run.skip){if(run.cancelled||!this.relevant(run.event))throw Error('appearance cancelled');const now=Date.now();if(this.isActive(false))remaining-=Math.min(60,now-last);last=now;await new Promise(r=>setTimeout(r,20));}}
     session(state=this.getState()){return this.surface==='scene'?state.sceneState:state.desktopAppearance;}
     relevant(event){const s=this.session();return !!event&&s?.id===event.sessionId&&s.epoch===event.epoch&&s.revision===event.revision&&!this.done.has(event.id);}
     receive(line){

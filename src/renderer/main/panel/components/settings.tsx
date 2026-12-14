@@ -103,6 +103,14 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
             </summary>
             <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
               <Label>
+                {__companionText(($) => $['companion-animation-performance'])}
+                <NativeSelect id={'performanceMode'}>
+                  <option value={'economy'}>{__companionText(($) => $['companion-animation-economy'])}</option>
+                  <option value={'balanced'}>{__companionText(($) => $['companion-animation-balanced'])}</option>
+                  <option value={'smooth'}>{__companionText(($) => $['companion-animation-smooth'])}</option>
+                </NativeSelect>
+              </Label>
+              <Label>
                 {__companionText(($) => $['companion-edge-peek-angle'])}
                 <NativeSelect id={'edgePeekMode'}>
                   <option value={'horizontal'}>{__companionText(($) => $['companion-horizontal-0'])}</option>

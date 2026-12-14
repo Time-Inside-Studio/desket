@@ -578,8 +578,9 @@ function hydrateManagedConfig(next){
   }
   managedConfig=next;
 }
-async function applyManagedConfig(next,previous){
+async function applyManagedConfig(next,previous,options={}){
   if(quitting||lifecycle?.signal.aborted)throw Error('角色已停止接收设置');
+  if(options.performanceOnly){state.settings=S.validateSettings({performanceMode:next.settings.performanceMode},state.settings);managedConfig=next;lastAppliedConfig=next;persist();if(saveError)throw Error(saveError);broadcast();return;}
   if(JSON.stringify(previous?.connections.chat)!==JSON.stringify(next.connections.chat)||JSON.stringify(previous?.connections.presentation)!==JSON.stringify(next.connections.presentation)||JSON.stringify(previous?.persona)!==JSON.stringify(next.persona)||JSON.stringify(previous?.character)!==JSON.stringify(next.character)||JSON.stringify(previous?.story)!==JSON.stringify(next.story)||JSON.stringify(previous?.settings)!==JSON.stringify(next.settings)||JSON.stringify(previous?.view.worldbook)!==JSON.stringify(next.view.worldbook))roleDialogue.invalidate();
   const oldQQ=companion?.store.data.qq,changedQQ=JSON.stringify(previous?.connections.qq)!==JSON.stringify(next.connections.qq)||JSON.stringify(previous?.qq)!==JSON.stringify(next.qq);
   if(JSON.stringify(previous?.proactive)!==JSON.stringify(next.proactive)||JSON.stringify(previous?.connections.chat)!==JSON.stringify(next.connections.chat)||JSON.stringify(previous?.connections.qq)!==JSON.stringify(next.connections.qq)||JSON.stringify(previous?.qq)!==JSON.stringify(next.qq))companion?.proactiveService()?.cancel(companion,'设置已改变，旧候选已取消');
@@ -979,6 +980,7 @@ async function applyLiveSettings(patch){
   return setSettings(patch);
 }
 function setSettings(patch){
+  if(Object.keys(patch||{}).length===1&&Object.hasOwn(patch,'performanceMode')&&!quitting&&pet&&!pet.isDestroyed()){state.settings=S.validateSettings(patch,state.settings);if(platformSettings&&!applyingManagedSettings)platformSettings.runtimePatch(characterPack.manifest.characterId,settingsVersion,patch);persist();broadcast();return snapshot();}
   if(edgePeek?.emerging||Object.keys(patch||{}).some(k=>k!=='edgePeekMode')){recoverEdgePeek();worldRole?.interrupt('角色设置已改变');}
   if(platformSettings&&!applyingManagedSettings&&Object.hasOwn(patch||{},'careMode'))return {error:'请从平台角色设置修改养成强度。'};
   if(!applyingManagedSettings&&Object.hasOwn(patch||{},'careMode'))S.advance(state);

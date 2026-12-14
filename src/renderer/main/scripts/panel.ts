@@ -199,7 +199,7 @@
     $('#greeting').textContent=state.homeCard?.text||state.greeting;
     $('#hero-note').textContent=state.homeCard?.note||'';
     if(draft){draft={...state.settings,...Object.fromEntries(['pose','outfit','headwear','waist','shoes','outfitSubstates','mode','expression','expressionEyes','expressionMouth','expressionBlush'].map(k=>[k,draft[k]])),adultMode:state.settings.adultMode};if(!state.settings.adultMode&&C.restricted(draft)){draft=null;previewFace=null;}}
-    for(const k of ['height','cursorScale','sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
+    for(const k of ['height','cursorScale','sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea','performanceMode'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
     for(const k of ['sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive'])$('#'+k).checked=state.settings[k];
     $('#careMode').disabled=api.platformManaged||state.careEnabled===false;
     $('#height').disabled=state.settings.lockSize;
@@ -219,7 +219,7 @@
     for(const notice of [state.saveError,state.recoveryNotice,state.journalError])if(notice&&!notices.has(notice)){notices.add(notice);toast(notice,true);}
   }
 
-  for(const k of ['edgePeekMode','sleepStart','sleepEnd','height','cursorScale','sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','behaviorMode','careMode','displayId','activityArea','voiceSound','voiceVolume'])$('#'+k).addEventListener('change',async e=>{
+  for(const k of ['edgePeekMode','performanceMode','sleepStart','sleepEnd','height','cursorScale','sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','behaviorMode','careMode','displayId','activityArea','voiceSound','voiceVolume'])$('#'+k).addEventListener('change',async e=>{
     const value=e.target.type==='checkbox'?e.target.checked:['height','cursorScale','sleepStart','sleepEnd','voiceVolume'].includes(k)?Number(e.target.value):e.target.value;
     try{render(await api.settings({[k]:value}));}catch{toast(tr((($) => $['panel-settings-were-not-saved-try-again'])),true);}
   });

@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const {atomic}=require('./character-library.cjs');
-const SETTINGS=['height','cursorScale','alwaysOnTop','walking','autoSleep','sleepStart','sleepEnd','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','sceneSound','voiceSound','voiceVolume','behaviorMode','careMode','displayId','activityArea'];
+const SETTINGS=['height','cursorScale','performanceMode','alwaysOnTop','walking','autoSleep','sleepStart','sleepEnd','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive','sceneSound','voiceSound','voiceVolume','behaviorMode','careMode','displayId','activityArea'];
 const AI=['baseUrl','model','maxOutputTokens','vision','visionVerified','visionTarget'];
 const ROUTE=['baseUrl','model','provider','enabled','maxOutputTokens','timeoutMs'];
 const pick=(value,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(value||{},k)).map(k=>[k,value[k]]));

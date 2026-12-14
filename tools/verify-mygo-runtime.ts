@@ -67,9 +67,9 @@ export async function verifyRuntime(root: string, samplePack?: string) {
         if (/[\\/]panel\.html$/.test(page)) panelWindowId = params.id;
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
       }
-      if (method === 'window.send' && params.id === petWindowId && params.channel === 'native-pet:frame' && !rendered) {
-        const [frame] = params.args;
-        if (!frame.hidden && (frame.sprite || frame.layers.length)) {
+      if (method === 'window.send' && params.id === petWindowId && params.channel === 'native-pet:playback' && !rendered) {
+        const [{ kind, payload: frame }] = params.args;
+        if (kind === 'describe' && !frame.hidden && (frame.sprite || frame.layers.length)) {
           const paths = frame.sprite ? [frame.sprite] : frame.layers.map((layer: { path: string }) => layer.path);
           assert.ok(paths.every(existsSync), 'The native renderer requested missing role assets');
           rendered = true;

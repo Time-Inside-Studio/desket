@@ -316,6 +316,26 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 				payload, _ := json.Marshal(map[string]string{"edgeEmerge": token})
 				go h.invoke(id, "send", "pet:rendered", []json.RawMessage{payload})
 			},
+			OnDialogueDrawn: func(lineID string, version int, emotion string) {
+				payload, _ := json.Marshal(map[string]any{"id": lineID, "version": version, "emotion": emotion})
+				go h.invoke(id, "send", "desktop:frame", []json.RawMessage{payload})
+			},
+			OnSilentReaction: func(token string) {
+				payload, _ := json.Marshal(token)
+				go h.invoke(id, "send", "pet:silent-reaction-receipt", []json.RawMessage{payload})
+			},
+			OnPlaybackResync: func() {
+				h.notify("pet.playback-resync", map[string]any{"id": id})
+			},
+			OnStageFinished: func(token string) {
+				h.notify("pet.action-receipt", map[string]any{"id": id, "token": token})
+			},
+			OnPreparationFinished: func(token string, ok bool, message string) {
+				h.notify("pet.preparation-receipt", map[string]any{"id": id, "token": token, "ok": ok, "message": message})
+			},
+			OnPresentationFinished: func(token string, ok bool, message string) {
+				h.notify("pet.presentation-receipt", map[string]any{"id": id, "token": token, "ok": ok, "message": message})
+			},
 			OnRenderError: func(err error, count int) {
 				code := diagnostics.ErrorCode(err)
 				reason := "native-render"
@@ -540,13 +560,12 @@ func (h *Host) Send(id int, channel string, args []json.RawMessage) error {
 			return fmt.Errorf("missing native pet data for %s", channel)
 		}
 		switch channel {
-		case "native-pet:frame":
-			var frame pet.Frame
-			if err := json.Unmarshal(args[0], &frame); err != nil {
+		case "native-pet:playback":
+			var message pet.PlaybackMessage
+			if err := json.Unmarshal(args[0], &message); err != nil {
 				return err
 			}
-			p.SubmitFrame(frame)
-			return nil
+			return p.SubmitPlayback(message)
 		case "native-pet:input":
 			var policy pet.InputPolicy
 			if err := json.Unmarshal(args[0], &policy); err != nil {

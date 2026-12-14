@@ -70,6 +70,33 @@ test('native pet only repeats its window input policy when settings change', () 
     .toEqual([false, true, false]);
 });
 
+test('native playback descriptions have an instance generation and ordered sequence', () => {
+  const { desktopHost, messages } = fixture();
+  const adapter = { update(_channel: string, value: unknown, send: (frame: unknown) => void) { send(value); } };
+  const first = new desktopHost.BrowserWindow({ desketNativeFrames: adapter });
+  const second = new desktopHost.BrowserWindow({ desketNativeFrames: adapter });
+  first.webContents.send('pet:motion', { pose: 'standing' });
+  first.webContents.send('pet:motion', { pose: 'sitting' });
+  second.webContents.send('pet:motion', { pose: 'standing' });
+  const packets = messages.filter(({ args }) => args.channel === 'native-pet:playback').map(({ args }) => args.args[0]);
+  expect(packets.map(packet => packet.seq)).toEqual([1, 2, 1]);
+  expect(packets.every(packet => packet.protocolVersion === 1 && packet.kind === 'describe')).toBe(true);
+  expect(packets[0].generation).toBe(packets[1].generation);
+  expect(packets[0].generation).not.toBe(packets[2].generation);
+});
+
+test('playback resynchronization is delivered to the matching native instance', async () => {
+  const { desktopHost } = fixture();
+  let first = 0;
+  let second = 0;
+  const a = new desktopHost.BrowserWindow({ desketNativeFrames: { update() {}, resync() { first++; } } });
+  const b = new desktopHost.BrowserWindow({ desketNativeFrames: { update() {}, resync() { second++; } } });
+  await desktopHost.dispatch('pet.playback-resync', { id: b.id });
+  expect([first, second]).toEqual([0, 1]);
+  await desktopHost.dispatch('pet.playback-resync', { id: a.id });
+  expect([first, second]).toEqual([1, 1]);
+});
+
 test('native toolbar forwards artwork and waits for Go window creation', async () => {
   const creation = Promise.withResolvers<void>();
   const { desktopHost, messages } = fixture(async method => {

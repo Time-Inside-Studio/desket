@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createSafeStorage } from './safe-storage';
 
@@ -100,6 +101,8 @@ export function createDesktopHost(host: Host, config: Config) {
     id: number; mainFrame: { readonly url: string }; session: any; url = ''; loading = false;
     private muted = false;
     private nativeInputKey = '';
+    private readonly nativeGeneration = randomUUID();
+    private nativeSequence = 0;
     constructor(readonly owner: BrowserWindow, preferences: any) {
       super();
       this.id = owner.id;
@@ -109,8 +112,10 @@ export function createDesktopHost(host: Host, config: Config) {
     }
     send(channel: string, ...args: unknown[]) {
       if (this.owner.nativeFrames) {
-        this.owner.nativeFrames.update(channel, args[0], (frame: unknown) => {
-          host.send('window.send', { id: this.id, channel: 'native-pet:frame', args: [frame] });
+        this.owner.nativeFrames.update(channel, args[0], (frame: unknown, kind = 'describe') => {
+          host.send('window.send', { id: this.id, channel: 'native-pet:playback', args: [{
+            protocolVersion: 1, generation: this.nativeGeneration, seq: ++this.nativeSequence, kind, payload: frame,
+          }] });
         });
         if (channel === 'state:update') {
           const state = args[0] as {
@@ -162,8 +167,12 @@ export function createDesktopHost(host: Host, config: Config) {
     private readonly diagnosticTraceId?: string;
     private readonly diagnosticInstanceId?: string;
     nativeFrames?: {
-      update(channel: string, value: unknown, send: (frame: unknown) => void): void;
+      update(channel: string, value: unknown, send: (frame: unknown, kind?: string) => void): void;
       pointer(phase: string, point: unknown): Promise<void>;
+      resync?(): void;
+      stageFinished?(token: string): void;
+      preparationFinished?(token: string, ok: boolean, message?: string): void;
+      presentationFinished?(token: string, ok: boolean, message?: string): void;
       dispose(): void;
     };
     nativeToolbar = false;
@@ -382,6 +391,22 @@ export function createDesktopHost(host: Host, config: Config) {
   const clipboard = { writeText: (text: string) => host.send('clipboard.writeText', { text }) };
   const shell = { openExternal: (url: string) => host.call('shell.openExternal', { url }), openPath: (target: string) => host.call('shell.openPath', { path: target }), showItemInFolder: (target: string) => host.send('shell.showItemInFolder', { path: target }) };
   async function dispatch(method: string, payload: any) {
+    if (method === 'pet.playback-resync') {
+      windows.get(payload.id)?.nativeFrames?.resync?.();
+      return;
+    }
+    if (method === 'pet.action-receipt') {
+      windows.get(payload.id)?.nativeFrames?.stageFinished?.(payload.token);
+      return;
+    }
+    if (method === 'pet.preparation-receipt') {
+      windows.get(payload.id)?.nativeFrames?.preparationFinished?.(payload.token, payload.ok === true, payload.message);
+      return;
+    }
+    if (method === 'pet.presentation-receipt') {
+      windows.get(payload.id)?.nativeFrames?.presentationFinished?.(payload.token, payload.ok === true, payload.message);
+      return;
+    }
     if (method === 'pet.pointer') {
       const window = windows.get(payload.id);
       const frames = window?.nativeFrames;

@@ -18,18 +18,18 @@
   }
   api.onDesktopInteraction?.(event=>{desktopEvent=event;desktopEffect();if(active&&!document.hidden&&!hover)voice.hug(event);});
   const locked=()=>message?.source==='pose-repeat-easter-egg'&&!ended;
-  function phase(value){if(message&&clock){
+  function phase(value,holdVisible=false){if(message&&clock){
     // Keep animation time moving during holds without sending duplicate IPC every frame.
     if(value==='play'&&sentProgress?.id===message.id&&sentProgress.offset===clock.offset&&sentProgress.speaking===clock.speaking&&clock.elapsed-sentProgress.elapsed<80)return;
     if(value==='play'&&clock.seq===0)starts++;
-    const packet=clock.packet(value);sentProgress=packet;api.speechPage(packet);voice.progress(packet);
+    const packet=clock.packet(value);if(holdVisible){packet.offset=sentProgress?.id===message.id?sentProgress.offset:0;packet.elapsed=sentProgress?.id===message.id?sentProgress.elapsed:0;packet.speaking=false;}sentProgress=packet;api.speechPage(packet);voice.progress(packet);
   }}
   function render(){const text=clock?.displayText||'';if($('#text').textContent!==text){$('#text').textContent=text;if(follow)line.scrollTop=line.scrollHeight;}}
   function present(value){
     const events=message?.appearanceEvents||message?.appearanceEvent?.events||(message?.appearanceEvent?[message.appearanceEvent]:[]);
     const due=events.filter(e=>(e.offset<clock.offset||e.offset===clock.offset&&(!clock.hasNext||!clock.textComplete||clock.current.baseOffset===e.offset))&&!gated.has(e.id));
     if(api.speechGate&&due.length){
-      if(gating)return;voice.stop();const owner=clock,id=message.id,version=++gateVersion;gating=true;
+      if(gating)return;voice.stop();phase('pause',true);const owner=clock,id=message.id,version=++gateVersion;gating=true;
       Promise.resolve().then(()=>api.speechGate({id,offset:owner.offset})).catch(()=>false).then(ok=>{
         if(clock!==owner||message?.id!==id||closing||version!==gateVersion)return;
         if(!ok){closing=true;gateFailed=true;clock.ended=true;phase('close');$('#text').textContent=window.desketI18n?.t(($) => $['core-speech-preparation-failed'])||'这次没能完成，先保持原样。';return;}
