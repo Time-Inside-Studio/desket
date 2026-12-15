@@ -6,9 +6,52 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 )
+
+func TestStartupDisplayWaitsForFirstSuccessfulNavigation(t *testing.T) {
+	var display startupDisplay
+	var sent []string
+	send := func(method string) error {
+		sent = append(sent, method)
+		return nil
+	}
+	for _, method := range []string{"showInactive", "show", "focus"} {
+		if !display.deferCommand(method) {
+			t.Fatalf("%s passed through before navigation completed", method)
+		}
+	}
+	if display.deferCommand("loadURL") || display.deferCommand("setBackgroundColor") {
+		t.Fatal("window preparation must run while hidden")
+	}
+	for range 2 {
+		if err := display.pageLoaded(send); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(sent, []string{"show", "focus"}) || display.deferCommand("show") {
+		t.Fatalf("unexpected display commands: %v", sent)
+	}
+}
+
+func TestStartupDisplayCancelsPendingShow(t *testing.T) {
+	for _, method := range []string{"hide", "destroy"} {
+		var display startupDisplay
+		display.deferCommand("show")
+		display.deferCommand("focus")
+		if display.deferCommand(method) {
+			t.Fatalf("%s must run immediately", method)
+		}
+		if err := display.pageLoaded(func(command string) error {
+			t.Fatalf("unexpected %s after %s", command, method)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestStartupHandoffRequestsPreloadOnce(t *testing.T) {
 	handoff := newStartupHandoff(true)

@@ -12,6 +12,53 @@ import (
 	"sync/atomic"
 )
 
+type startupDisplay struct {
+	mu     sync.Mutex
+	loaded bool
+	show   string
+	focus  bool
+}
+
+func (display *startupDisplay) deferCommand(method string) bool {
+	display.mu.Lock()
+	defer display.mu.Unlock()
+	if display.loaded {
+		return false
+	}
+	switch method {
+	case "show", "showInactive":
+		display.show = method
+	case "focus":
+		display.focus = true
+	case "hide", "destroy":
+		display.show = ""
+		display.focus = false
+		return false
+	default:
+		return false
+	}
+	return true
+}
+
+func (display *startupDisplay) pageLoaded(send func(string) error) error {
+	display.mu.Lock()
+	defer display.mu.Unlock()
+	if display.loaded {
+		return nil
+	}
+	display.loaded = true
+	if display.show == "" {
+		return nil
+	}
+	if err := send(display.show); err != nil {
+		return err
+	}
+	if display.focus {
+		return send("focus")
+	}
+	return nil
+}
+
 type startupHandoff struct {
 	ready             chan struct{}
 	admitted          chan struct{}

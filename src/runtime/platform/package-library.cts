@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
 const {CharacterLibrary,extensionManifest,compose}=require('../character-library.cjs');
+const {CharacterPack,validateManifest}=require('../character-pack.cjs');
 const {ContentLibrary}=require('./content-library.cjs');
 const Collection=require('./collection-package.cjs');
 const C=require('./package-contract.cjs');
@@ -21,11 +22,52 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  }
  managed(id,version){return this.manager.state.records.find(r=>r.manifest.packageId===id&&r.manifest.version===version&&(r.manifest.packageType==='character'||r.manifest.packageType==='asset-extension'&&['appearance','animation'].includes(r.manifest.contentKind)));}
  versionRoot(id,version){const record=this.manager&&this.managed(id,version);return record?path.join(this.manager.objectRoot(record.contentHash),'payload'):super.versionRoot(id,version);}
- check(record){
+ checkMetadata(record){
   const root=this.manager.objectRoot(record.contentHash),raw={};for(const name of ['manifest.json','files.json','signature.json'])if(P.fs.existsSync(path.join(root,name)))raw[name]=P.read(path.join(root,name));
   const checked=C.metadata(raw,this.manager.options);C.need(checked.contentHash===record.contentHash&&C.canonical(checked.manifest)===C.canonical(record.manifest)&&C.canonical(checked.index)===C.canonical(record.index),'pkg-object-changed');
+  return root;
+ }
+ check(record){
+  const root=this.checkMetadata(record);
   for(const row of record.index){const file=path.join(root,row.path);P.safe(file);const stat=P.fs.statSync(file),signature=[stat.size,stat.mtimeMs,stat.ctimeMs,stat.ino].join(':');
    const cacheKey=record.contentHash+':'+row.path;if(this.objectCache.get(cacheKey)!==signature){const data=P.read(file,C.LIMITS[record.manifest.packageType].file);C.need(data.length===row.bytes&&C.digest(data)===row.sha256,'pkg-object-changed');this.objectCache.set(cacheKey,signature);}}
+ }
+ readIndexed(record,relative,maxBytes){
+  const name=C.relative('payload/'+relative),row=record.index.find(entry=>entry.path===name);
+  C.need(row,'pkg-resource-missing');
+  if(row.bytes>maxBytes)return null;
+  const file=path.join(this.manager.objectRoot(record.contentHash),name),data=P.read(file,maxBytes);
+  C.need(data.length===row.bytes&&C.digest(data)===row.sha256,'pkg-object-changed');
+  return {file,data};
+ }
+ summaryManifest(record){
+  this.checkMetadata(record);
+  const entry=this.readIndexed(record,'character-pack.json',64*1024);
+  C.need(entry,'pkg-metadata-size');
+  const manifest=validateManifest(JSON.parse(entry.data.toString('utf8')));
+  C.need(manifest.characterId===record.manifest.packageId&&manifest.packageVersion===record.manifest.version,'pkg-content-identity');
+  return manifest;
+ }
+ readSummary(id,version){
+  const record=this.managed(id,version);
+  if(!record)return super.readSummary(id,version);
+  const manifest=this.summaryManifest(record),files=['character-pack.json'],entries={};
+  for(const name of ['profile','archive']){
+   const relative=manifest.entrypoints[name];
+   if(!relative)continue;
+   const entry=this.readIndexed(record,relative,16*1024*1024);
+   C.need(entry,'pkg-metadata-size');
+   entries[name]=JSON.parse(entry.data.toString('utf8'));
+   files.push(relative);
+  }
+  return {files,value:CharacterPack.summarize(manifest,name=>entries[name])};
+ }
+ portrait(id,version,maxBytes){
+  this.refresh();
+  const record=this.managed(id,version);
+  if(!record)return super.portrait(id,version,maxBytes);
+  const {presentation}=this.summaryManifest(record);
+  return this.readIndexed(record,presentation.avatar,maxBytes);
  }
  base(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.base(id,version);}
  readProfile(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.readProfile(id,version);}

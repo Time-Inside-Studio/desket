@@ -115,12 +115,20 @@ class CharacterLibrary{
     }
     return compose(base,extensions);
   }
+  readSummary(id,version){
+    const pack=this.base(id,version);
+    return {files:['character-pack.json',...Object.values(pack.manifest.entrypoints)],value:pack.summary()};
+  }
   summary(id,version){
     const key=id+'@'+version,cached=this.summaryCache.get(key),root=this.versionRoot(id,version);
     const fingerprint=files=>files.map(file=>{const full=fs.realpathSync(path.join(root,file)),stat=fs.statSync(full);if(!Packs.contained(fs.realpathSync(root),full))throw Error('角色摘要路径越界');return [file,stat.size,stat.mtimeMs,stat.ctimeMs];});
-    if(cached&&JSON.stringify(fingerprint(cached.files))===cached.signature)return structuredClone(cached.value);
-    const pack=this.base(id,version),files=['character-pack.json',...Object.values(pack.manifest.entrypoints)],value=pack.summary();
-    this.summaryCache.set(key,{files,signature:JSON.stringify(fingerprint(files)),value:structuredClone(value)});return value;
+    if(cached&&cached.root===root&&JSON.stringify(fingerprint(cached.files))===cached.signature)return structuredClone(cached.value);
+    const {files,value}=this.readSummary(id,version);
+    this.summaryCache.set(key,{root,files,signature:JSON.stringify(fingerprint(files)),value:structuredClone(value)});return value;
+  }
+  portrait(id,version,maxBytes){
+    const pack=this.resolve(id,version),file=pack.file(pack.manifest.presentation.avatar);
+    return fs.statSync(file).size<=maxBytes?{file,data:fs.readFileSync(file)}:null;
   }
   selected(){if(this.registry.activeId===null)return this.builtin;try{return this.resolve();}catch(error){this.error='当前角色或扩展素材无法加载，原资料已保留：'+error.message;return null;}}
   view(){

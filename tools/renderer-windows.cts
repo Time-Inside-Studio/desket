@@ -34,7 +34,7 @@ function outputReference(source, output, reference, files) {
 function renderPage(page, resolve) {
   const {
     title, policy, icon, viewport = 'width=device-width,initial-scale=1',
-    mount = 'window-view', bodyClass, styles = [], inlineStyles = [],
+    mount = 'window-view', initialMarkup = '', bodyClass, styles = [], inlineStyles = [],
     headScripts = [], scripts = [], moduleScript,
   } = page;
   return [
@@ -51,7 +51,7 @@ function renderPage(page, resolve) {
     ...inlineStyles.map((css) => `<style>${css}</style>`),
     '</head>',
     bodyClass ? `<body class="${bodyClass}">` : '<body>',
-    `<div id="${mount}"></div>`,
+    `<div id="${mount}">${initialMarkup}</div>`,
     ...scripts.map((src) => `<script src="${resolve(src)}"></script>`),
     ...(moduleScript ? [`<script type="module" src="${resolve(moduleScript)}"></script>`] : []),
     '</body>',

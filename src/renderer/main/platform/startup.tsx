@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import lottie, { type AnimationItem } from 'lottie-web/build/player/lottie_light';
-import { loopEnd, outroEnd, startupAnimation } from './startup-animation';
+import { startupAnimation } from './startup-animation';
+
+const maxFinishSeconds = 0.15;
 
 export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () => void }) {
   const { t } = useTranslation();
@@ -28,7 +30,6 @@ export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () 
         container: container.current!,
         renderer: 'svg',
         animationData: startupAnimation(),
-        initialSegment: [0, loopEnd],
         autoplay: true,
         loop: true,
       });
@@ -53,7 +54,8 @@ export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () 
       return;
     }
     animation.setLoop(false);
-    animation.playSegments([loopEnd, outroEnd], false);
+    const remainingSeconds = (animation.totalFrames - animation.currentFrame) / animation.frameRate;
+    animation.setSpeed(Math.max(1, remainingSeconds / maxFinishSeconds));
   }, [settled, staticFrame, onFinish]);
 
   return (

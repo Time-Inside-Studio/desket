@@ -89,7 +89,9 @@ test('both renderer groups ship their registered windows and verify their bytes'
   const generated=fs.readFileSync(windowFile,'utf8');
   const policy=generated.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/)?.[1];
   assert.equal(policy,pages[group][file].policy,file);
-  assert.ok(generated.includes(`<div id="${pages[group][file].mount ?? 'window-view'}"></div>`),file);
+  assert.ok(generated.includes(`<div id="${pages[group][file].mount ?? 'window-view'}">${pages[group][file].initialMarkup ?? ''}</div>`),file);
+  if(group==='main'&&file==='platform.html')assert.ok(generated.includes('class="console-static"'),file);
+
   const usesSharedTheme = group === 'main' || ['bath.html','scene.html','scenario-stage/index.html'].includes(file);
   assert.equal(/\/platform\/(?:window|platform)-ui\.css"/.test(generated),usesSharedTheme,file);
   assert.equal(/\/.*game-ui\.css"/.test(generated),false,file);

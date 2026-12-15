@@ -124,9 +124,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='view')return {collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion()};
       if(command==='portrait'){
-        const pack=characterLibrary.resolve(input.characterId,input.version),relative=pack.manifest.presentation?.avatar;
-        if(!relative)return {url:null};const file=pack.file(relative),type={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp'}[path.extname(file).toLowerCase()];
-        if(!type||fs.statSync(file).size>2*1024*1024)return {url:null};return {url:'data:'+type+';base64,'+fs.readFileSync(file).toString('base64')};
+        const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
+        if(!portrait)return {url:null};
+        const type={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp'}[path.extname(portrait.file).toLowerCase()];
+        return {url:type?'data:'+type+';base64,'+portrait.data.toString('base64'):null};
       }
       if(command==='theme')return require('./platform/ui-theme.cjs').resolve(characterLibrary,input);
       if(command==='identify'||command==='select-import-folder'){

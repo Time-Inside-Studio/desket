@@ -36,6 +36,33 @@ test('active usage and reverse dependencies block unsafe package removal',async 
  await content.install((await content.preview(media,{scope:'role',characterId:'test.companion',version:'1.0.0',name:'背景'})).token);
  await assert.rejects(life.uninstall(role.contentHash,f.manager.state.generation),/pkg-required-by-installed/);
 });
+test('listing and portrait reads verify only displayed resources and preserve the full summary',async t=>{
+ const f=fixture(t);await f.library.install((await f.library.preview(f.role)).token);
+ const id='test.companion',version='1.0.0',root=f.library.versionRoot(id,version);
+ const expected=new (require('../../dist/runtime/character-pack.cjs').CharacterPack)(root).summary();
+ const cold=new ManagedCharacterLibrary(f.data,{builtinRoot:null},f.manager);
+ fs.writeFileSync(path.join(root,'appearance.json'),'changed');
+ assert.deepEqual(cold.view().items,[{...expected,version,builtin:false,current:true}]);
+ assert.deepEqual(cold.portrait(id,version,2048).data,fs.readFileSync(f.image));
+ assert.equal(cold.portrait(id,version,1),null);
+ assert.throws(()=>cold.resolve(id,version),/pkg-object-changed/);
+ fs.writeFileSync(path.join(root,'body.png'),'changed');
+ assert.throws(()=>cold.portrait(id,version,2048),/pkg-object-changed/);
+});
+test('managed summary refuses altered metadata and invalidates cached profile features',async t=>{
+ const f=fixture(t);await f.library.install((await f.library.preview(f.role)).token);
+ const root=f.library.versionRoot('test.companion','1.0.0');
+ assert.equal(f.library.view().items.length,1);
+ for(const name of ['profile.json','character-pack.json']){
+  const file=path.join(root,name),original=fs.readFileSync(file);
+  fs.writeFileSync(file,'{}');
+  const view=f.library.view();
+  assert.equal(view.items.length,0);
+  assert.match(view.errors[0].error,/pkg-object-changed/);
+  fs.writeFileSync(file,original);
+  assert.equal(f.library.view().items.length,1);
+ }
+});
 test('installed role payload tampering fails before role startup',async t=>{
  const f=fixture(t);await f.library.install((await f.library.preview(f.role)).token);const record=f.manager.state.records[0];f.library.resolve('test.companion','1.0.0');fs.writeFileSync(path.join(f.manager.objectRoot(record.contentHash),'payload/body.png'),'changed');assert.throws(()=>f.library.resolve('test.companion','1.0.0'),/pkg-object-changed/);
 });

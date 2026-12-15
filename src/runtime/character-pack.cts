@@ -104,7 +104,10 @@ class CharacterPack{
     return this.resolvedScenes??=require('./platform/collection-scenes.cjs').characterScenes(this);
   }
 
-  summary(){const {formatVersion,characterId,name,packageVersion,runtime,capabilities,presentation}=this.manifest;return {formatVersion,packageType:'character',characterId,name,packageVersion,runtime,capabilities,presentation,features:require('./character-archive.cjs').features(this)};}
+  static summarize({formatVersion,characterId,name,packageVersion,runtime,capabilities,presentation},read){
+    return {formatVersion,packageType:'character',characterId,name,packageVersion,runtime,capabilities,presentation,features:require('./character-archive.cjs').features({read})};
+  }
+  summary(){return CharacterPack.summarize(this.manifest,name=>this.read(name));}
   validate({validateTheme=true}={}){
     this.scenes();
 

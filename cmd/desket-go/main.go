@@ -160,6 +160,7 @@ func run() (resultErr error) {
 		}
 	}
 	handoff := newStartupHandoff(preloadWindow)
+	var display startupDisplay
 
 	mygo.App.SetName("Desket")
 	mygo.App.SetPath(mygo.PathUserData, filepath.Join(profileRoot, "mygo-webview"))
@@ -169,6 +170,9 @@ func run() (resultErr error) {
 	finished := make(chan error, 1)
 	notify := func(method string, args any) {
 		if method == "window.event" {
+			if event, ok := args.(map[string]any); ok && event["event"] == "show" && event["id"] == int(managementWindow.Load()) {
+				diagnostic.Event("host.window.visible", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			}
 			if event, ok := args.(map[string]any); ok && event["id"] == 1 && handoff.active.Load() {
 				if event["event"] == "close" {
 					if handoff.queueClose() {
@@ -303,12 +307,6 @@ func run() (resultErr error) {
 				}
 				handoff.finishNavigation(loadErr)
 			})
-			_, prepareErr = host.Command(1, "show", nil)
-			if prepareErr == nil {
-				diagnostic.Event("host.window.visible", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
-			} else if window, windowErr := host.Window(1); windowErr == nil {
-				window.Destroy()
-			}
 		}
 		handoff.complete(prepareErr == nil)
 		if prepareErr != nil {
@@ -335,6 +333,9 @@ func run() (resultErr error) {
 		}
 		if method == "window.command" {
 			_ = json.Unmarshal(params, &command)
+			if command.ID != 0 && int64(command.ID) == managementWindow.Load() && display.deferCommand(command.Method) {
+				return nil, nil
+			}
 		}
 		var result any
 		var err error
@@ -364,8 +365,10 @@ func run() (resultErr error) {
 				diagnostic.Event("host.window.created", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
 			} else if navigation {
 				diagnostic.Event("host.window.loaded", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
-			} else if command.Method == "show" && int64(command.ID) == managementWindow.Load() && command.ID != 0 {
-				diagnostic.Event("host.window.visible", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
+				err = display.pageLoaded(func(method string) error {
+					_, err := host.Command(command.ID, method, nil)
+					return err
+				})
 			}
 		}
 		if err != nil {

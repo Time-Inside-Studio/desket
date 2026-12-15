@@ -1,42 +1,40 @@
-export const loopEnd = 36;
-export const outroEnd = 51;
+const loopEnd = 36;
+const canvasWidth = 240;
+const canvasHeight = 160;
+const segmentLength = 70;
+const halfLength = segmentLength / 2;
+const speed = (canvasWidth / 2 + canvasHeight + segmentLength) / (loopEnd - 1);
+const verticalStart = canvasWidth / 2 / speed;
 
-const lines = [
-  [120, 28, 176, 2, 0],
-  [32, 80, 2, 104, 2],
-  [208, 80, 2, 104, 4],
-  [120, 132, 176, 2, 6],
-  [120, 49, 176, 2, 3],
-  [78, 90, 2, 82, 5],
-  [55, 65, 23, 4, 6],
-  [53, 78, 19, 4, 7],
-  [55, 91, 23, 4, 8],
-  [123, 70, 56, 6, 4],
-  [143, 89, 96, 4, 6],
-  [133, 103, 76, 4, 8],
-];
-
-function frame(time: number, ...values: number[]) {
-  return { t: time, s: values, i: { x: [0.32], y: [1] }, o: { x: [0.45], y: [0] } };
+function frame(time: number, left: number, top: number) {
+  return { t: time, s: [left, top, 0], i: { x: [1, 1, 1], y: [1, 1, 1] }, o: { x: [0, 0, 0], y: [0, 0, 0] } };
 }
 
 export function startupAnimation() {
+  const lines = [
+    {
+      size: [segmentLength, 2],
+      position: [frame(0, -halfLength, 52), frame((canvasWidth + segmentLength) / speed, canvasWidth + halfLength, 52)],
+    },
+    {
+      size: [2, segmentLength],
+      position: [frame(verticalStart, 78, -halfLength), frame(loopEnd - 1, 78, canvasHeight + halfLength)],
+    },
+  ];
   return {
-    v: '5.13.0', fr: 60, ip: 0, op: outroEnd, w: 240, h: 160, assets: [],
-    layers: lines.map(([left, top, width, height, delay], index) => {
-      const vertical = height > width;
-      const scale = (time: number, length: number) => frame(time, vertical ? 100 : length, vertical ? length : 100, 100);
-      const opacity = index < 6 ? 42 : 86;
+    v: '5.13.0', fr: 60, ip: 0, op: loopEnd, w: canvasWidth, h: canvasHeight, assets: [],
+    layers: lines.map(({ size, position }, index) => {
       return {
-        ty: 4, ind: index + 1, ip: 0, op: outroEnd, st: 0, sr: 1,
+        ty: 4, ind: index + 1, ip: 0, op: loopEnd, st: 0, sr: 1,
         ks: {
-          a: { a: 0, k: [0, 0, 0] }, r: { a: 0, k: 0 },
-          p: { a: 1, k: [frame(loopEnd, left, top, 0), frame(49, 120, 80, 0)] },
-          s: { a: 1, k: [scale(delay, 55), scale(delay + 12, 100), scale(delay + 27, 55), scale(loopEnd, 55), scale(49, 0)] },
-          o: { a: 1, k: [frame(0, opacity * 0.65), frame(delay + 12, opacity), frame(loopEnd, opacity * 0.65), frame(49, 0)] },
+          a: { a: 0, k: [0, 0, 0] },
+          r: { a: 0, k: 0 },
+          p: { a: 1, k: position },
+          s: { a: 0, k: [100, 100, 100] },
+          o: { a: 0, k: 86 },
         },
         shapes: [
-          { ty: 'rc', d: 1, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [width, height] }, r: { a: 0, k: 3 } },
+          { ty: 'rc', d: 1, p: { a: 0, k: [0, 0] }, s: { a: 0, k: size }, r: { a: 0, k: 1 } },
           { ty: 'fl', c: { a: 0, k: [0, 0, 0, 1] }, o: { a: 0, k: 100 }, r: 1 },
         ],
       };

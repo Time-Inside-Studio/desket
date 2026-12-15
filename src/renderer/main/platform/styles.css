@@ -17,11 +17,9 @@
 .console-drawing, .console-static { grid-area: 1 / 1; width: clamp(164px, 22vw, 248px); aspect-ratio: 3 / 2; }
 .console-drawing svg path { fill: currentColor; }
 .console-static {
-  border: 2px solid currentColor;
-  border-radius: 8px;
-  background: linear-gradient(currentColor 0 0) 0 20% / 100% 2px no-repeat,
-              linear-gradient(currentColor 0 0) 26% 100% / 2px 80% no-repeat;
-  opacity: .6;
+  background: linear-gradient(currentColor 0 0) 0 32.5% / 100% 1.25% no-repeat,
+              linear-gradient(currentColor 0 0) 32.5% 0 / .8333% 100% no-repeat;
+  opacity: .86;
 }
 .console-content[inert] { visibility: hidden; }
 .workspace-content > .route-placeholder ~ * { display: none; }

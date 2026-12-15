@@ -25,6 +25,23 @@ test('profile ownership is reported to the native host', () => {
   expect(messages).toEqual([{ method: 'app.profile-ready', args: {} }]);
 });
 
+test('management window sends display requests while the host is still loading the page', async () => {
+  const page = Promise.withResolvers<void>();
+  const { desktopHost, messages } = fixture(async (method, args) => {
+    if (method === 'window.command' && args.method === 'loadURL') return page.promise;
+  });
+  const options = require('../src/desktop/platform-window.json');
+  const window = new desktopHost.BrowserWindow(options);
+  const loading = window.loadURL('file:///platform.html');
+  window.show();
+  window.focus();
+  expect(messages.filter(({ method }) => method === 'window.command').map(({ args }) => args.method))
+    .toEqual(['loadURL', 'show', 'focus']);
+  page.resolve();
+  await loading;
+  expect(messages.filter(({ args }) => args.method === 'show')).toHaveLength(1);
+});
+
 test('a late native move cannot roll back a newer requested position', async () => {
   const { desktopHost, messages } = fixture();
   const window = new desktopHost.BrowserWindow();
