@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { Badge } from '../../shared/ui/badge';
@@ -86,7 +87,7 @@ export default function Diagnostics({
   const [search, setSearch] = useState('');
   const [identityType, setIdentityType] = useState<'characterId' | 'packageId' | 'instanceId'>('characterId');
   const [identity, setIdentity] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<ExportReport | null>(null);
   const request = useRef(0);
@@ -652,11 +653,11 @@ export default function Diagnostics({
               </li>
             ))}
           </ol>
+        ) : busy ? (
+          <PageSkeleton layout="logs" label={text('正在读取…', 'Loading…', '正在讀取…')} />
         ) : (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {busy
-              ? text('正在读取…', 'Loading…', '正在讀取…')
-              : text('当前范围没有事件。', 'No events in this selection.', '目前範圍沒有事件。')}
+            {text('当前范围没有事件。', 'No events in this selection.', '目前範圍沒有事件。')}
           </p>
         )}
         {result.next && !selection.incidentId && !selection.traceId && (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
 import type { MemorySnapshot } from './dev-memory-types';
@@ -132,7 +133,7 @@ export default function DevTools({
         <div>
           <h2 className="text-base font-semibold">{label('内存监控', 'Memory monitor')}</h2>
           <p className="text-xs text-muted-foreground">
-            {current ? `${time(current.sampledAt)} · ${current.elapsedMs} ms` : label('等待采样', 'Waiting for sample')}
+            {current && `${time(current.sampledAt)} · ${current.elapsedMs} ms`}
             {reference && ` · ${label('基线', 'Baseline')} ${time(reference.sampledAt)}`}
           </p>
         </div>
@@ -156,6 +157,7 @@ export default function DevTools({
           {error}
         </p>
       )}
+      {!current && !error && <PageSkeleton layout="logs" label={label('等待采样', 'Waiting for sample')} />}
       {current && (
         <>
           <Surface title={label('应用侧进程内存', 'Application process memory')}>

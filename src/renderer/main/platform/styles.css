@@ -5,6 +5,35 @@
 @import "./role-pages.css";
 @import "./relationship-graph.css";
 @import "./character-editor.css";
+.console-startup {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--background);
+  color: var(--primary);
+}
+.console-drawing, .console-static { grid-area: 1 / 1; width: clamp(164px, 22vw, 248px); aspect-ratio: 3 / 2; }
+.console-drawing svg path { fill: currentColor; }
+.console-static {
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  background: linear-gradient(currentColor 0 0) 0 20% / 100% 2px no-repeat,
+              linear-gradient(currentColor 0 0) 26% 100% / 2px 80% no-repeat;
+  opacity: .6;
+}
+.console-content[inert] { visibility: hidden; }
+.workspace-content > .route-placeholder ~ * { display: none; }
+#page-graph:not([aria-busy='true']) > .page-skeleton { display: none; }
+#page-graph[aria-busy='true'] { position: relative; min-height: 42vh; }
+#page-graph[aria-busy='true'] > :not(.page-skeleton) { visibility: hidden; }
+#page-graph[aria-busy='true'] > .page-skeleton { position: absolute; inset: 0; }
+.console-content:not([inert]) { animation: console-reveal 150ms ease-out; }
+@keyframes console-reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .console-content:not([inert]) { animation: none; }
+}
 :root {
   background: var(--background);
   user-select: none;

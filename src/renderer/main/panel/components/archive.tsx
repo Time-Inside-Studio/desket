@@ -4,15 +4,18 @@ import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
 import { CharacterPreferences } from './character-preferences';
+import { PageSkeleton } from '../../../shared/ui/skeleton';
 
 export function Archive({ generic }: { generic: boolean }) {
   const __companionText = useCompanionText();
   return (
     <section
       id={'bunji'}
+      aria-busy="true"
       className="page platform-enter m-auto scroll-mt-[calc(var(--panel-header-height,88px)_+_16px)]"
       hidden
     >
+      <PageSkeleton layout="article" label={__companionText(($) => $['companion-read-local-data-when-entering-for-the-first-time'])} />
       <header className={'ba-header flex justify-between gap-[18px] mb-[18px] items-center'}>
         <div>
           <h1>{'示例角色'}</h1>

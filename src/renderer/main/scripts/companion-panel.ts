@@ -19,7 +19,7 @@
   previewForm.oninput=()=>clearPreview();previewForm.onreset=()=>clearPreview();
   previewForm.onsubmit=async e=>{
     e.preventDefault();clearPreview();const version=previewSerial,requestIdentity=identity(view),query=previewForm.elements.query.value;
-    previewIdentity=requestIdentity;previewStatus.textContent=tr((($) => $['companion-loading-local-memory-results']));previewForm.setAttribute('aria-busy','true');previewForm.querySelector('[type=submit]').disabled=true;
+    previewIdentity=requestIdentity;previewForm.setAttribute('aria-busy','true');previewForm.querySelector('[type=submit]').disabled=true;
     try{
       const result=await run('memory:preview',{query,memoryOwner:view?.memoryOwner,memoryContext:view?.memoryContext,revision:view?.revision});
       const fresh=await run('view');
@@ -158,6 +158,6 @@
   $('#event-add').onsubmit=async e=>{e.preventDefault();const f=e.target,input={channel:'desktop',reminderOwner:f.dataset.reminderOwner||''};for(const key of ['id','title','when','advanceHours','remindMinutes','channel'])input[key]=f.elements[key].value;for(const key of ['annual','generate','enabled'])input[key]=f.elements[key].checked;try{await run('event:save',input);f.reset();f.elements.id.value='';await refresh();notice(tr((($) => $['companion-event-confirmed-and-saved'])));}catch(e){notice(e.message);}};
   $('#event-add').onreset=()=>queueMicrotask(()=>{const f=$('#event-add');f.elements.id.value='';f.dataset.reminderOwner=view?.reminderOwner||'';});
   for(const section of sections)section.ontoggle=()=>{if(section.open)refresh().catch(e=>notice(e.message));};api.onUpdate(s=>{if(previewIdentity&&(s.companion?.memoryOwner!==view?.memoryOwner||s.companion?.memoryContext!==view?.memoryContext||s.companion?.revision!==revision))clearPreview(tr((($) => $['companion-the-memory-or-character-changed-please-preview-again'])));const check=routes.querySelector('[name=appearanceEnabled]');if(check)check.checked=s.settings.sceneAutoBody!==false;if(sections.some(el=>el.open)&&(s.companion?.memoryOwner!==view?.memoryOwner||s.companion?.reminderOwner!==view?.reminderOwner||s.companion?.revision!==revision&&!sections.some(el=>el.contains(document.activeElement))))refresh().catch(e=>notice(e.message));});
-  window.desketI18n?.on('languageChanged',()=>{if(view)paint(view);if(renderedPreview)paintPreview(renderedPreview);else if(previewForm.getAttribute('aria-busy')==='true')previewStatus.textContent=tr((($) => $['companion-loading-local-memory-results']));});
+  window.desketI18n?.on('languageChanged',()=>{if(view)paint(view);if(renderedPreview)paintPreview(renderedPreview);});
   window.__companionReady=true;
 })();

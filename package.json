@@ -41,6 +41,7 @@
     "clsx": "2.1.1",
     "esbuild": "0.28.2",
     "get-nonce": "1.0.1",
+    "lottie-web": "5.13.0",
     "lucide-react": "1.72.0",
     "oxlint": "^1.95.0",
     "prettier": "^3.10.1",

@@ -1,4 +1,5 @@
 import { translateArchiveError, useArchiveTranslation, type ArchiveSelector } from '../shared/archive-text';
+import { PageSkeleton, Skeleton } from '../shared/ui/skeleton';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, UserRound } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
@@ -290,7 +291,7 @@ function ArchiveEvidence({ id, read }: { id: string; read: Detail['evidence']['r
             )}
           </>
         ) : status?.type === 'loading' ? (
-          t(($) => $['archive-evidence-loading'])
+          <Skeleton label={t(($) => $['archive-evidence-loading'])} />
         ) : status?.message ? (
           translateArchiveError(status.message)
         ) : status?.type === 'error' ? (
@@ -341,7 +342,7 @@ function ArchiveDocument({ text, error, errorSelector }: NonNullable<Detail['doc
     <div className="ba-document select-text mt-[17px] border-t border-border">
       {(errorSelector ? t(errorSelector) : error ? translateArchiveError(error) : '') ||
         (text === undefined
-          ? t(($) => $['archive-loading-document'])
+          ? <PageSkeleton layout="article" label={t(($) => $['archive-loading-document'])} />
           : text.split(/\r?\n/).map((line, index) => {
               if (!line.trim()) return null;
               const heading = /^(#{1,6})\s+(.+)$/.exec(line);

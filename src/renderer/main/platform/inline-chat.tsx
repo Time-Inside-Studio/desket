@@ -1,4 +1,5 @@
 import { Textarea } from '../../shared/ui/textarea';
+import { Skeleton } from '../../shared/ui/skeleton';
 import { NativeSelect } from '../../shared/ui/native-select';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -468,7 +469,7 @@ export function InlineChat({
                 })}
                 {!sceneRoles.length && (
                   <p className="small muted text-[12px]">
-                    {snapshot ? t(($) => $['group-chat-no-roles']) : t(($) => $['group-chat-loading-roles'])}
+                    {snapshot ? t(($) => $['group-chat-no-roles']) : <Skeleton label={t(($) => $['group-chat-loading-roles'])} />}
                   </p>
                 )}
               </fieldset>
@@ -522,7 +523,7 @@ export function InlineChat({
                     className="inline-chat-backdrop muted block w-full min-h-[64px] max-h-[220px] object-cover rounded-[8px] bg-muted mt-[8px] mx-0 mb-0"
                     role="status"
                   >
-                    {visibleImage ? t(($) => $['group-chat-no-backdrop']) : t(($) => $['group-chat-loading-backdrop'])}
+                    {visibleImage ? t(($) => $['group-chat-no-backdrop']) : <Skeleton label={t(($) => $['group-chat-loading-backdrop'])} />}
                   </p>
                 )}
               </div>

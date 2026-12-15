@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { PageSkeleton } from '../shared/ui/skeleton';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -108,16 +109,16 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
   return (
     <section
       id="page-graph"
+      aria-busy="true"
       className="relationship-graph flex flex-col gap-3 [container-type:inline-size]"
       ref={root}
     >
+      <PageSkeleton layout="graph" label={__graphText(($) => $['graph-loading'])} />
       {/* Top command bar: concise curation & data actions */}
       <div className="graph-actions flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-block size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-          <span id="status" role="status" aria-live="polite" className="truncate">
-            {__graphText(($) => $['graph-loading'])}
-          </span>
+          <span id="status" role="status" aria-live="polite" className="truncate" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -208,9 +209,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                 >
                   CLASSIFICATION OVERVIEW
                 </span>
-                <h2 id="view-title" className="truncate text-[15px] leading-snug font-semibold text-foreground">
-                  {__graphText(($) => $['graph-loading-categories'])}
-                </h2>
+                <h2 id="view-title" className="truncate text-[15px] leading-snug font-semibold text-foreground" />
               </div>
             </div>
             <div className="map-actions flex flex-wrap items-center gap-1.5">

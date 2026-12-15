@@ -24,6 +24,7 @@ import { command, settings } from './api';
 import { Button } from '../../shared/ui/button';
 import { Collapsible } from '../../shared/ui/collapsible';
 import { ScrollArea } from '../../shared/ui/scroll-area';
+import { PageSkeleton, Skeleton } from '../../shared/ui/skeleton';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
 import { Input } from '../../shared/ui/input';
 import { Badge } from '../../shared/ui/badge';
@@ -222,7 +223,7 @@ function SeriesBindings({ target, busy, act, revision }: any) {
         {error ? (
           <p role="alert">{error}</p>
         ) : !data ? (
-          <p role="status">{t(($) => $['core-series-loading'])}</p>
+          <PageSkeleton label={t(($) => $['core-series-loading'])} />
         ) : data.relations.length === 0 ? (
           <p>{t(($) => $['core-series-empty'])}</p>
         ) : (
@@ -553,7 +554,7 @@ function Workspace({ children, viewportRef }: { children: React.ReactNode; viewp
   );
 }
 
-export function App() {
+export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => void }) {
   const { t, i18n } = useTranslation();
   const pageNames = useMemo(
     () => ({
@@ -576,6 +577,9 @@ export function App() {
     [i18n.language, t],
   );
   const [chatOpen, setChatOpen] = useState(false);
+  const [startupError, setStartupError] = useState('');
+  const [opening, setOpening] = useState('');
+  const [pluginError, setPluginError] = useState('');
   const [devToolsOpened, setDevToolsOpened] = useState(false);
   const [pluginView, setPluginView] = useState<RecordView>('list');
   const [packageView, setPackageView] = useState<RecordView>('list');
@@ -630,8 +634,24 @@ export function App() {
 
   const lastRefreshError = useRef('');
   async function refresh() {
-    const serial = ++refreshSerial.current,
-      result = await command('view');
+    const serial = ++refreshSerial.current;
+    try {
+      await refreshView(serial);
+      if (serial === refreshSerial.current) {
+        setStartupError('');
+        onStartup('ready');
+      }
+    } catch (error) {
+      if (serial !== refreshSerial.current) return;
+      if (!window.__platformReady) {
+        setStartupError(error instanceof Error ? error.message : String(error));
+        onStartup('failed');
+      }
+      throw error;
+    }
+  }
+  async function refreshView(serial: number) {
+    const result = await command('view');
     if (serial !== refreshSerial.current) return;
     const localized = localizeLibrary(
       result,
@@ -700,6 +720,16 @@ export function App() {
         : (rows.find((r: any) => r.current) || rows[0]).version;
   }
   async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
+    if (opening || graphNavigationPending.current) return false;
+    const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
+    if (showPlaceholder) setOpening(name);
+    try {
+      return await openPage(name, target, breadcrumbIndex);
+    } finally {
+      if (showPlaceholder) setOpening('');
+    }
+  }
+  async function openPage(name: string, target?: any, breadcrumbIndex?: number) {
     const v = current.current;
     if (!v && name === 'diagnostics') {
       setDiagnosticTrace(target?.traceId || '');
@@ -784,7 +814,15 @@ export function App() {
     setPage(name);
     if (name === 'devtools') setDevToolsOpened(true);
     if (name === 'runtime' && target?.section === 'chat') setChatOpen(true);
-    if (name === 'plugins') setPlugins(await settings('plugins'));
+    if (name === 'plugins') {
+      setPluginError('');
+      try {
+        setPlugins(await settings('plugins'));
+      } catch (error) {
+        setPluginError(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    }
     return true;
   }
   async function launch(characterId: string, version?: string) {
@@ -943,11 +981,7 @@ export function App() {
           40,
         );
       });
-    refresh()
-      .then(() => {
-        window.__platformReady = true;
-      })
-      .catch((e) => notify(e.message, true));
+    refresh().catch((e) => notify(e.message, true));
     return () => {
       clearTimeout(changeTimer);
       window.removeEventListener('desket:diagnostic-incident', openIncident);
@@ -1149,7 +1183,7 @@ export function App() {
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-(--control-gap) gap-y-1">
             <h1 id="page-title" key={page}>
-              {pageNames[page]}
+              {pageNames[opening || page]}
             </h1>
             <Breadcrumbs
               entries={breadcrumbLabels}
@@ -1181,15 +1215,27 @@ export function App() {
             {t(($) => $['platform-extra-retry-quit'])}
           </Button>
         )}
-        {!view && page !== 'diagnostics' && <p className="loading-text">{t(($) => $['core-home-loading'])}</p>}
+        {startupError && page !== 'diagnostics' && (
+          <div role="alert" className="flex items-center gap-3">
+            {startupError}
+            <Button onClick={() => refresh().catch((error) => notify(error.message, true))}>
+              {t(($) => $['core-common-retry'])}
+            </Button>
+          </div>
+        )}
+        {opening && (
+          <div className="route-placeholder">
+            <PageSkeleton layout={opening === 'graph' ? 'graph' : 'settings'} label={pageNames[opening]} />
+          </div>
+        )}
         {page === 'graph' && graphRoute && (
-          <React.Suspense fallback={<p role="status">{t(($) => $['platform-extra-opening-graph'])}</p>}>
+          <React.Suspense fallback={<PageSkeleton layout="graph" label={t(($) => $['platform-extra-opening-graph'])} />}>
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
           </React.Suspense>
         )}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
-            <React.Suspense fallback={<p role="status">{t(($) => $['platform-extra-opening-packages'])}</p>}>
+            <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
               <Packages
                 notify={notify}
                 openAllDiagnostics={() => {
@@ -1207,9 +1253,7 @@ export function App() {
           </section>
         )}
         {page === 'diagnostics' && (
-          <React.Suspense
-            fallback={<p role="status">{i18n.language.startsWith('zh') ? '正在读取日志…' : 'Loading diagnostics…'}</p>}
-          >
+          <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
             <Diagnostics
               key={diagnosticIncident || diagnosticTrace || 'all'}
               initialTrace={diagnosticTrace}
@@ -1392,7 +1436,7 @@ export function App() {
                     role="status"
                   >
                     {resource.loading
-                      ? t(($) => $['platform-extra-identifying'])
+                      ? <Skeleton label={t(($) => $['platform-extra-identifying'])} />
                       : resource.textKey
                         ? translateKnown(
                             t,
@@ -1841,11 +1885,14 @@ export function App() {
             <span className="page-toolbar-summary flex-auto text-[13px] text-muted-foreground tabular-nums">
               {plugins
                 ? t(($) => $['core-plugin-ui-count'], { enabled: enabledPluginCount, total: installedPluginCount })
-                : t(($) => $['core-plugin-ui-loading'])}
+                : pluginError || <Skeleton label={t(($) => $['core-plugin-ui-loading'])} />}
             </span>
             <RecordViewToggle value={pluginView} onChange={setPluginView} controls="plugin-items" />
           </div>
           <div id="plugin-items" className="record-collection plugin-list" data-view={pluginView}>
+            {page === 'plugins' && !plugins && !pluginError && (
+              <PageSkeleton layout={pluginView === 'list' ? 'records' : 'cards'} label={pageNames.plugins} />
+            )}
             {plugins?.items.map((p: any) => (
               <article
                 key={p.id}
@@ -1941,7 +1988,7 @@ export function App() {
             className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
             hidden={page !== 'devtools'}
           >
-            <React.Suspense fallback={null}>
+            <React.Suspense fallback={<PageSkeleton layout="logs" label="DevTools" />}>
               <DevTools active={page === 'devtools'} sample={window.platform.devMemory} />
             </React.Suspense>
           </section>

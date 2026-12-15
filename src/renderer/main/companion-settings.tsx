@@ -1,6 +1,7 @@
 import { useCompanionText } from '../shared/companion-text';
 import { WindowOptions } from '../shared/window-options';
 import { Button } from '../shared/ui/button';
+import { PageSkeleton } from '../shared/ui/skeleton';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
@@ -298,6 +299,7 @@ export function CompanionMemory() {
                 role="status"
                 aria-live="polite"
               ></p>
+              <PageSkeleton layout="article" label={__companionText(($) => $['companion-loading-local-memory-results'])} />
               <MemoryPreviewResults />
             </section>
             <Input

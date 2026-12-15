@@ -1,4 +1,5 @@
 import { useCompanionText } from '../shared/companion-text';
+import { Skeleton } from '../shared/ui/skeleton';
 import { usePanelText } from '../shared/panel-text';
 import { useState } from 'react';
 import { createWindowView } from '../shared/window-view';
@@ -117,7 +118,7 @@ export function PromptEditor({ role }: { role: Role }) {
         <summary>{__companionText(($) => $['companion-view-current-fixed-rules-read-only'])}</summary>
         <pre className="max-h-[320px] overflow-auto whitespace-pre-wrap [font:inherit] [overflow-wrap:anywhere]">
           {rules.state === 'loading'
-            ? text(($) => $['panel-loading-current-rules'])
+            ? <Skeleton label={text(($) => $['panel-loading-current-rules'])} />
             : rules.state === 'failed'
               ? text(($) => $['panel-could-not-load-rules-collapse-and-reopen-to-retry'])
               : rules.text}

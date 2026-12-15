@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Skeleton } from '../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { packageLibraryMessages, translateKnown } from '../shared/dynamic-selectors';
 import { localizedRoleName } from '../shared/i18n';
@@ -155,7 +156,7 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
                 version: view.loadedVersion,
               })
             : t(($) => $['core-package-library-none'])
-          : t(($) => $['core-package-library-loading'])}
+          : <Skeleton label={t(($) => $['core-package-library-loading'])} />}
       </p>
       <Label htmlFor="character-package-select" className={compact ? undefined : 'mt-[18px] mb-[7px] block'}>
         {t(($) => $['core-package-library-installed'])}

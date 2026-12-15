@@ -45,6 +45,7 @@ import {
 import { RecordViewToggle, type RecordView } from './record-view';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { ImportDialogContent, useImportLoading } from './import-dialog-content';
+import { PageSkeleton, Skeleton } from '../../shared/ui/skeleton';
 import { ExternalLink } from 'lucide-react';
 import { editorText } from './character-editor-text';
 registerPackageUIResources();
@@ -637,6 +638,7 @@ export default function Packages({
     [delivery, setDelivery] = useState<any>(null),
     [confirm, setConfirm] = useState<any>(null);
   const [diagnostics, setDiagnostics] = useState<ImportDiagnostic[] | null>(null);
+  const [loadError, setLoadError] = useState('');
   const serial = useRef(0),
     locked = useRef(false),
     live = useRef(true);
@@ -646,9 +648,16 @@ export default function Packages({
     [ownerPlan, setOwnerPlan] = useState<any>(null),
     [ownerAck, setOwnerAck] = useState(false);
   async function refresh() {
-    const n = ++serial.current,
-      r = await call('view');
-    if (live.current && n === serial.current) setView(r);
+    const generation = ++serial.current;
+    setLoadError('');
+    try {
+      const result = await call('view');
+      if (live.current && generation === serial.current) setView(result);
+    } catch (error) {
+      if (!live.current || generation !== serial.current) return;
+      setLoadError(error instanceof Error ? error.message : String(error));
+      throw error;
+    }
   }
   async function act(fn: any) {
     if (locked.current) return;
@@ -916,7 +925,7 @@ export default function Packages({
               <span className="page-toolbar-summary flex-auto text-[13px] text-muted-foreground tabular-nums">
                 {view
                   ? t(($) => $['package-ui-count'], { count: rows.length, total: view.records.length })
-                  : t(($) => $['package-ui-loading'])}
+                  : loadError || <Skeleton label={t(($) => $['package-ui-loading'])} />}
               </span>
               <NativeSelect
                 aria-label={t(($) => $['package-ui-filter'])}
@@ -942,7 +951,9 @@ export default function Packages({
               <RecordViewToggle value={recordView} onChange={onRecordViewChange} controls="installed-package-items" />
             </div>
             <div id="installed-package-items" className="record-collection package-records" data-view={recordView}>
-              {!view ? null : !rows.length ? (
+              {!view ? (
+                !loadError && <PageSkeleton layout={recordView === 'cards' ? 'cards' : 'records'} label={t(($) => $['package-ui-loading'])} />
+              ) : !rows.length ? (
                 <div className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]">
                   <h3>{view.records.length ? t(($) => $['package-ui-no-match']) : t(($) => $['package-ui-empty'])}</h3>
                   {view.records.length > 0 && (

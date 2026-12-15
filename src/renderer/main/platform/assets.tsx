@@ -6,6 +6,8 @@ import { CardContent, CardHeader, CardTitle, CardDescription } from '../../share
 import { Tabs, TabsList, TabsTrigger } from '../../shared/ui/tabs';
 import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
+import { Button } from '../../shared/ui/button';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Badge } from '../../shared/ui/badge';
 import { Collapsible } from '../../shared/ui/collapsible';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
@@ -26,13 +28,19 @@ export function RoleAssets({ owner, notify, identify }: any) {
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
   const { theme, warning } = useRoleTheme(owner, revision);
+  const [loadError, setLoadError] = useState('');
   useEffect(() => {
     let active = true;
+    setLoadError('');
     Promise.all([settings('assets'), command('view')])
       .then(([view, library]) => {
         if (active) setState({ view, library });
       })
-      .catch((e) => notify(e.message, true));
+      .catch((error) => {
+        if (!active) return;
+        setLoadError(error.message);
+        notify(error.message, true);
+      });
     return () => {
       active = false;
     };
@@ -48,7 +56,13 @@ export function RoleAssets({ owner, notify, identify }: any) {
       setBusy(false);
     }
   };
-  if (!state) return <p className="loading-text">{t(($) => $['role-assets-loading'])}</p>;
+  if (!state && loadError) return (
+    <div role="alert">
+      {loadError}
+      <Button onClick={() => setRevision((value) => value + 1)}>{t(($) => $['core-common-retry'])}</Button>
+    </div>
+  );
+  if (!state) return <PageSkeleton layout="cards" label={t(($) => $['role-assets-loading'])} />;
   const { view, library } = state;
   if (view.disabled) return <p className="muted">{t(($) => $['role-assets-disabled'])}</p>;
   const ownerItem = library.items.find(

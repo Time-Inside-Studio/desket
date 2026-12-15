@@ -1,4 +1,5 @@
 import { Input } from '../../shared/ui/input';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Button } from '../../shared/ui/button';
 import { Search } from 'lucide-react';
 import React, { useEffect, useRef } from 'react';
@@ -35,9 +36,11 @@ export function ArchiveSurface({ target, active, navigate, notify }: any) {
   return (
     <div
       ref={host}
+      aria-busy="true"
       className="character-archive-surface grid gap-(--panel-gap) leading-[1.7] text-foreground"
       key={target?.characterId + '|' + target?.version + '|' + active}
     >
+      <PageSkeleton layout="article" label={t(($) => $['archive-loading-local-archive'])} />
       <header className="ba-header platform-surface archive-heading [column-gap:var(--panel-gap)] [row-gap:var(--control-gap)] [margin:0] p-(--panel-padding) min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex justify-between gap-[18px] mb-[18px] items-center">
         <div>
           <h2 data-archive-title />

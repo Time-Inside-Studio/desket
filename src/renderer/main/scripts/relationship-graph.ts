@@ -50,6 +50,7 @@ export function createGraphController(root, {session,target}, vendor={}){
  }
  function cancelLayout(){layoutToken++;if(layoutWorker){layoutWorker.terminate();layoutWorker=null;}layoutResolve?.();layoutResolve=null;$('cancel-layout').hidden=true;}
  function arrange(reset=false){
+  root.setAttribute('aria-busy','false');
   cancelLayout();const token=layoutToken;const locked=reset?[]:Object.keys(positions);if(reset)for(const n of graph?.nodes||[])if(!positions[n.id]?.fixed)delete positions[n.id];
   if(!graph?.nodes.length)return Promise.resolve();
   const missing=graph.nodes.some(n=>!positions[n.id]);if(!missing&&!reset)return Promise.resolve();
@@ -354,7 +355,7 @@ export function createGraphController(root, {session,target}, vendor={}){
   const priorGraph=graph,requestedGroup=$('group').value,requestedSpoilers=$('spoilers').checked;
   if(!checkOnly)state.ready=false;cancelLayout();if(graph)try{await flushView();}catch(error){if(graph===priorGraph){if($('group').value===requestedGroup)$('group').value=graph.groupId;if($('spoilers').checked===requestedSpoilers&&typeof graph.canon?.spoilers==='boolean')$('spoilers').checked=graph.canon.spoilers;}state.ready=true;status(graphText(($) => $['graph-could-not-save-view'])+' '+error.message);return;}
   const generation=++epoch,previous=preserve&&graph?.groupId===groupId?{selected,flat,unavailable3d,camera:g3&&three()?g3.cameraPosition():null}:null;
-  if(!checkOnly){detailEpoch++;state.ready=false;state.error=null;$('evidence').hidden=true;status(graphText(($) => $['graph-loading-category-information']));}
+  if(!checkOnly){detailEpoch++;state.ready=false;state.error=null;$('evidence').hidden=true;root.setAttribute('aria-busy','true');status('');}
   if(previous&&!selected&&g2)viewports.set(groupId,{zoom:g2.getZoom(),position:g2.getViewportByCanvas([0,0]).slice(0,2)});
   try{const result=await read('group',{groupId,spoilers:$('spoilers').checked});if(closed||generation!==epoch)return;if(checkOnly&&graph?.revision===result.revision)return;++renderEpoch;detailEpoch++;await queue.catch(()=>{});if(closed||generation!==epoch)return;releaseGraphics();graph=result;
    savedView=await read('view',{groupId});if(closed||generation!==epoch)return;
@@ -362,13 +363,14 @@ export function createGraphController(root, {session,target}, vendor={}){
    if(savedView?.viewport)viewports.set(groupId,savedView.viewport);spatialView=savedView?.spatial||null;selected=previous&&nodeById(previous.selected)?previous.selected:nodeById(savedView?.selected)?savedView.selected:null;hiddenSelection=!selected&&savedView?.selected&&!$('spoilers').checked?savedView.selected:null;flat=previous?.flat??savedView?.flat??false;unavailable3d=previous?.unavailable3d||false;restoreCamera=selected?(previous?.camera|| (spatialView?{x:spatialView.camera[0],y:spatialView.camera[1],z:spatialView.camera[2]}:null)):null;
    $('coverage').textContent=graphNotice(graph.coverage)+' '+graphText(($) => $['graph-person-edits-and-views-are-stored-in-platform-data-and-are-excluded-from-single-character-backups']);const reviews=graph.profileReview.length+(graph.relationReview?.length||0);$('review-profiles').hidden=!reviews;refreshGraphCaptions();$('edit-relation').disabled=!graph.relationEditable;list();details();await arrange();if(generation!==epoch||closed)return;restoringView=true;try{await render(!previous&&!savedView?.viewport);}finally{restoringView=false;}viewChanged();}
   catch(error){if(generation===epoch&&!closed){++renderEpoch;await queue.catch(()=>{});if(closed||generation!==epoch)return;releaseGraphics();graph=null;graphDirectoryView.directory({people:[]});$('list-count').textContent='0';graphDetailsView.detail({type:'error',message:error.message});state.error=error.message;status(error.message);}}
+  finally{if(generation===epoch&&!closed&&!checkOnly)root.setAttribute('aria-busy','false');}
  }
  let refreshing=false;
  async function initialize(checkOnly=false,destination){
   if(refreshing||draft&&checkOnly)return;if(!checkOnly&&!await mayLeave())return;refreshing=true;
   try{const result=await read('initialize');if(closed)return;const choice=$('group').value;publishOptions('group',result.groups.map(g=>({value:g.id,label:g.name})));if(result.groups.some(g=>g.id===choice))$('group').value=choice;if(destination?.groupId&&result.groups.some(g=>g.id===destination.groupId))$('group').value=destination.groupId;if(result.groups.length)await load($('group').value,true,checkOnly);else status(graphText(($) => $['graph-no-work-categories-yet']));if(destination?.nodeId&&graph?.nodes.some(n=>n.id===destination.nodeId)&&selected!==destination.nodeId)await select(destination.nodeId);}
   catch(error){if(!closed){state.error=error.message;status(error.message);}}
-  finally{refreshing=false;}
+  finally{refreshing=false;if(!closed&&!checkOnly)root.setAttribute('aria-busy','false');}
  }
  $('group').addEventListener('change',async()=>{const next=$('group').value;if(await mayLeave())void load(next);else if(graph)$('group').value=graph.groupId;});$('search').addEventListener('input',list);$('reload').addEventListener('click',()=>initialize(false));
  const refocus=()=>{if(session&&graph&&state.ready&&!closed&&!saving)void initialize(true);};window.addEventListener('focus',refocus);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import type { DragEvent } from 'react';
 import {
   CopyPlus,
@@ -687,7 +688,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                 onHistory={travel}
               />
             ) : (
-              <span role="status">{labels.loading}</span>
+              <PageSkeleton layout="article" label={labels.loading} />
             )}
             <div className="character-editor-modes">
               <SegmentedControl value={slot || anchor || motion} aria-label={labels.preview}>

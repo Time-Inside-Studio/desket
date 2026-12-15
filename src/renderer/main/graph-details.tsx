@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { Skeleton } from '../shared/ui/skeleton';
 import {
   AlertCircle,
   ArrowRight,
@@ -376,7 +377,7 @@ export const GraphDetailContent = memo(function GraphDetailContent() {
           </p>
           <div className="flex items-start gap-2 rounded-lg border border-border bg-(--surface-subtle) p-3 text-xs leading-relaxed text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <p className="m-0">{current.coverage || __graphText(($) => $['graph-loading-archived-information'])}</p>
+            <p className="m-0">{current.coverage || <Skeleton label={__graphText(($) => $['graph-loading-archived-information'])} />}</p>
           </div>
           <p className="m-0 text-[11px] leading-relaxed text-muted-foreground">
             {__graphText(
@@ -600,7 +601,7 @@ export const GraphEvidenceContent = memo(function GraphEvidenceContent() {
           ) : null}
         </>
       ) : (
-        <p className="m-0 text-muted-foreground">{__graphText(($) => $['graph-loading-local-source'])}</p>
+        <Skeleton label={__graphText(($) => $['graph-loading-local-source'])} />
       )}
     </div>
   );

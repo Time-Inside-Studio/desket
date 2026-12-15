@@ -5,6 +5,7 @@
 @import "../shared/window-controls.css";
 @import "./workspace-shell.css";
 @import "./platform/appearance.css";
+@import "../shared/ui/skeleton.css";
 
 [data-role-button="sign"] :is(button,[data-slot="button"]) { --radius: 3px; }
 [data-role-button="stamp"] :is(button,[data-slot="button"]) { --radius: 3px; font-weight: 700; }
