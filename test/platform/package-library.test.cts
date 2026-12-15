@@ -73,3 +73,26 @@ test('invalid content identity never commits a usable role',async t=>{
 test('profile-only read verifies managed payload integrity',async t=>{
  const f=fixture(t);await f.library.install((await f.library.preview(f.role)).token);const record=f.manager.state.records[0],original=f.library.readProfile('test.companion','1.0.0');original.name='mutated';assert.notEqual(f.library.readProfile('test.companion','1.0.0').name,'mutated');fs.writeFileSync(path.join(f.manager.objectRoot(record.contentHash),'payload/body.png'),'changed');assert.throws(()=>f.library.readProfile('test.companion','1.0.0'),/pkg-object-changed/);
 });
+
+test('scoped role reads and batch saves reuse indexed package data and commit once',async t=>{
+ const f=fixture(t);await f.library.install((await f.library.preview(f.role)).token);
+ const repo=new SettingsRepository(f.data,{library:f.library}),id='test.companion',version='1.0.0';
+ const first=repo.role(id,version,'desktop'),file=path.join(f.data,'characters',id,'profile-settings.json');
+ const initial=fs.readFileSync(file);
+ f.library.check=()=>assert.fail('scoped settings must not traverse the package');
+ f.library.view=()=>assert.fail('scoped settings must not scan the role library');
+ repo.roleWorldbook=()=>assert.fail('desktop and persona do not need a worldbook');
+ assert.equal(repo.role(id,version,'desktop').effective.height,390);
+ assert.equal(repo.role(id,version,'persona').meta.character.address,'');
+ const input={characterId:id,version,profileId:first.profileId,revision:first.revision,platformRevision:first.platformRevision};
+ const changes={character:{character:{address:'朋友'}},behavior:{autoSleep:false}};
+ assert.throws(()=>repo.saveRole({...input,changes:{...changes,behavior:{autoSleep:55}}}),/无效/);
+ assert.deepEqual(fs.readFileSync(file),initial);
+ assert.equal(fs.existsSync(file+'.bak'),false);
+ const saved=repo.saveRole({...input,changes});
+ assert.equal(saved.meta.character.address,'朋友');assert.equal(saved.meta.behavior.autoSleep,false);
+ assert.deepEqual(fs.readFileSync(file+'.bak'),initial);
+ assert.throws(()=>repo.saveRole({...input,changes}),/重新载入/);
+ const unchanged=repo.saveRole({...input,revision:saved.revision,changes}, {},()=>assert.fail('unchanged settings must not be written'));
+ assert.equal(unchanged.revision,saved.revision);
+});

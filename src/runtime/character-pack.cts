@@ -76,6 +76,7 @@ class CharacterPack{
     if(!contained(this.root,real)||!fs.statSync(real).isFile())throw Error('Character resource escapes pack or is not a file');
     return real;
   }
+  readEntry(relative){return readJSON(this.file(relative));}
   read(name){
     if(name==='archive'&&!Object.hasOwn(this.manifest.entrypoints,name))return {version:1,files:[]};
     if(this.manifest.runtime.adapter==='bunji-v1'&&['appearanceRules','interactionRules','behavior'].includes(name)&&!Object.hasOwn(this.manifest.entrypoints,name)){
@@ -84,7 +85,7 @@ class CharacterPack{
     }
     if(this.manifest.runtime.adapter==='layered-v1'&&Object.hasOwn(EMPTY,name)&&!Object.hasOwn(this.manifest.entrypoints,name)){if(!this.cache.has(name))this.cache.set(name,structuredClone(EMPTY[name]));return this.cache.get(name);}
     if(typeof name!=='string'||!Object.hasOwn(this.manifest.entrypoints,name))throw Error('Unknown character entrypoint: '+name);
-    if(!this.cache.has(name))this.cache.set(name,readJSON(this.file(this.manifest.entrypoints[name])));
+    if(!this.cache.has(name))this.cache.set(name,this.readEntry(this.manifest.entrypoints[name]));
     return this.cache.get(name);
   }
   catalog(){

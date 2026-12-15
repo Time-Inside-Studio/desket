@@ -100,10 +100,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(command==='open'){
       const service=graphService(input);
       if(!input.characterId)return service.open();
-      const pack=characterLibrary.resolve(input.characterId,input.version);
+      const pack=characterLibrary.sourcePack?.(input.characterId,input.version)??characterLibrary.resolve(input.characterId,input.version);
       const self=settings.series.self(input.characterId,input.version,pack.read('profile'));
       const groupId=content.groupFor(input.characterId);
-      return service.open({groupId,nodeId:'entity:'+groupId+':'+self.entityId});
+      return service.open({groupId,nodeId:'entity:'+groupId+':'+self.entityId,selection:{characterId:input.characterId,version:input.version??characterLibrary.registry.activeVersion}});
     }
     if(command==='write'){
       const service=plugins?.get('graph.profiles','profiles');
@@ -191,7 +191,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     await plugins?.ready;
     ticket.check();
     if(command==='ui')return plugins.ui();
-    if(command==='plugins')return plugins.view();
+    if(command==='plugins')return plugins.view();
+    if(command==='role-groups')return content.groups();
     if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
     if(command==='plugin-toggle'){
       if(!input.enabled&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return {error:'已取消插件变更'};
@@ -216,8 +217,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }catch(error){diagnostics?.event('plugin.change.failed',{module:'plugin',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message||'插件变更未完成，资料已保留',restarting:stopped};}
       finally{settings.busy=false;}
     }
+    const displays=()=>require('desket-host').screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`}));
     const live=settings.getLive(input.characterId,input.version);
-    const phase=controller.view().instances.find(r=>r.instanceId===live?.instanceId)?.phase||'idle';
+    const phase=controller.phase(live?.instanceId);
     if(!['idle','running'].includes(phase)&&!['platform','role','assets','appearance-mode'].includes(command))return {error:'所选角色正在启动或停止，请完成该角色操作后重试。'};
     settings.busy=true;
     const execute=async()=>{
@@ -228,7 +230,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(live?.characterId!==input.characterId||live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料');
         live.open(item.command);return {ok:true};
       }
-      if(command==='assets')return content.view();
+      if(command==='assets')return content.view(input.characterId);
       if(command==='extension-toggle'){
         if(!controller.view().canManage)throw Error('请先保存并返回平台，再调整扩展素材。');
         const entry=characterLibrary.view().extensions.find(e=>e.packageId===input.packageId&&e.targetCharacterId===input.characterId);
@@ -239,7 +241,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(controller.view().instances.some(r=>r.characterId===input.characterId&&r.leaseHeld))throw Error('请先停止此角色，再改变其作品归属。');
         const result=content.assign(input);if(window&&!window.isDestroyed())window.webContents.send('platform:changed');return result;
       }
-      if(command==='platform')return {...settings.platform(),displays:require('desket-host').screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`}))};      if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
+      if(command==='platform')return {...settings.platform(),displays:displays()};      if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
       if(command==='shared-scope'){settings.memoryEngine().authorize(input.key,input.scope,input.seq);return settings.platform();}
       if(command==='shared-export'){
         const chosen=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-shared-memories-deletion-ledger']),defaultPath:'shared.pet-memory-backup'});ticket.check();if(chosen.canceled)return {cancelled:true};
@@ -248,7 +250,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='shared-import'){
         if(controller.view().instances.some(r=>r.leaseHeld))throw Error('请先停止全部角色，再恢复平台共享记忆');const chosen=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-restore-shared-memory-title']),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-shared-memory-backup']),extensions:['pet-memory-backup']}]});ticket.check();if(chosen.canceled)return {cancelled:true};const file=chosen.filePaths[0];if(fs.statSync(file).size>8*1024*1024)throw Error('共享记忆备份过大');const data=JSON.parse(fs.readFileSync(file,'utf8'));const ext=settings.extensions();ext.data.backend.enabled=false;settings.saveExtensions({revision:ext.revision,data:ext.data});await settings.memoryEngine().quiesce();settings.memoryEngine().restore(data);return settings.platform();
       }
-      if(command==='role')return settings.role(input.characterId,input.version);
+      if(command==='role'){
+        const role=settings.role(input.characterId,input.version,input.section);
+        return input.section==='desktop'?{...role,displays:displays()}:role;
+      }
       if(command==='collection-book-sources'){if(content.groupFor(input.characterId)!=='example-work')throw Error('角色已移出示例作品集合');return settings.collectionBook().sources(input.id,{spoilers:input.spoilers===true});}
       if(command==='collection-book-get')return settings.collectionView(input);
       if(command==='collection-book-preview')return settings.collectionPreview(input);
@@ -294,11 +299,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       const globalChange=['defaults','connection-save','connection-delete','api-save','extensions-save','vision-test'].includes(command);
       const affected=globalChange?[...settings.liveRoles.values()]:['role-save','worldbook-save'].includes(command)&&live?[live]:[];
       const stripPerformance=value=>Object.fromEntries(Object.entries(value||{}).filter(([key])=>key!=='performanceMode').sort(([a],[b])=>a.localeCompare(b)));
-      const defaultPerformanceOnly=command==='defaults'&&Object.hasOwn(input.patch||{},'performanceMode')&&Object.entries(input.patch).every(([key,value])=>key==='performanceMode'||JSON.stringify(value)===JSON.stringify(settings.platform().defaults[key]));
-      let rolePerformanceOnly=false;if(command==='role-save'&&input.section==='desktop'){const before=settings.role(input.characterId,input.version).meta.overrides;const after=policy.desktopFields?{...Object.fromEntries(Object.entries(before).filter(([key])=>!policy.desktopFields.includes(key))),...input.patch}:input.patch;rolePerformanceOnly=JSON.stringify(stripPerformance(before))===JSON.stringify(stripPerformance(after));}
-      const performanceOnly=defaultPerformanceOnly||rolePerformanceOnly;
-      if(!performanceOnly)for(const role of affected)role.validate?.();
-      const previous=new Map(affected.map(role=>[role.instanceId,settings.resolve(role.characterId,role.version)]));
+      const roleSave=command==='role-save';
+      const defaultSettings=command==='defaults'?settings.core().data.defaults:{};
+      let performanceOnly=command==='defaults'&&Object.hasOwn(input.patch||{},'performanceMode')&&Object.entries(input.patch).every(([key,value])=>key==='performanceMode'||JSON.stringify(value)===JSON.stringify(defaultSettings[key]));
+      if(!roleSave&&!performanceOnly)for(const role of affected)role.validate?.();
+      const previous=new Map(affected.map(role=>[role.instanceId,role.config?.()??settings.resolve(role.characterId,role.version)]));
       const applyLives=async()=>{const failures=[];for(const role of affected){try{const before=previous.get(role.instanceId),next=settings.resolve(role.characterId,role.version);if(performanceOnly&&(before?.settings.performanceMode||'balanced')===(next.settings.performanceMode||'balanced'))continue;await role.run(()=>role.apply(next,before,performanceOnly?{performanceOnly:true}:undefined));requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');}catch(error){diagnostics?.event('settings.apply.failed',{module:'settings',category:'error',level:'error',status:'failed',scope:{instanceId:role.instanceId,characterId:role.characterId,packageVersion:role.version},details:{command,reason:'live-sync-failed'},error});requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);failures.push(role.characterId);}}if(failures.length)throw Error(nativeUi(($) => $['native-notice-settings-resync'],{names:failures.join('、')}));};
       let result;
       if(globalChange)await settings._memoryEngine?.quiesce();
@@ -308,7 +313,16 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       else if(command==='connection-delete')result=settings.deleteConnection(input.id,input.revision);
       else if(command==='api-save'){settings.saveApi(input);result=settings.platform();}
       else if(command==='extensions-save'){result=settings.saveExtensions(input);}
-      else if(command==='role-save')result=settings.saveRole(input,policy);
+      else if(roleSave){
+        let wrote=false;
+        result=settings.saveRole(input,policy,(before,after)=>{
+          const sections=Object.keys(input.changes??{[input.section]:true});
+          performanceOnly=sections.length===1&&sections[0]==='desktop'&&JSON.stringify(stripPerformance(before.overrides))===JSON.stringify(stripPerformance(after.overrides));
+          if(!performanceOnly)for(const role of affected)role.validate?.();
+          wrote=true;
+        });
+        if(!wrote)return result;
+      }
       else if(command==='worldbook-save')result=settings.worldbook(input);
       else if(command==='models-list'||command==='model-test'||command==='vision-test'){
         const revision=settings.core().revision,row=command==='models-list'&&Object.hasOwn(input,'connectionId')?settings.resolveApiService(input.purpose,input.connectionId):settings.resolveApi(input.purpose);if(!row.baseUrl)throw Error('请先在“设置 → 链接”保存用途连接与模型');
@@ -337,7 +351,12 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
-      try{diagnostics?.event('settings.persisted',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,revision:settings.core().revision,activeCount:affected.length}});}catch{}      await applyLives();      diagnostics?.event('settings.applied',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,count:affected.length}});
+      try{diagnostics?.event('settings.persisted',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,revision:settings.core().revision,activeCount:affected.length}});}catch{}
+      try{await applyLives();}catch(error){
+        if(roleSave&&input.changes)return {...result,syncError:error.message};
+        throw error;
+      }
+      diagnostics?.event('settings.applied',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,count:affected.length}});
       return result;
       }finally{if(globalChange)settings._memoryEngine?.resume();}
     };

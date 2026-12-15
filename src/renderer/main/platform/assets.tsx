@@ -27,7 +27,7 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
   useEffect(() => {
     let active = true;
     setLoadError('');
-    Promise.all([settings('assets'), command('view')])
+    Promise.all([settings('assets', { characterId: owner.characterId }), command('view')])
       .then(([view, library]) => {
         if (active) setState({ view, library });
       })

@@ -23,7 +23,7 @@
   const empty = () => ({epoch:0, formEpoch:0, header:[], layout:'default', content:[], tabs:[], busy:false});
   const pages = {platform:empty(), role:empty()};
   let navigate, status, runtime, launch;
-  let platform, role, mode = '', section = 'desktop', linksPane = 'services';
+  let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
   let current = null, baseline = '', busy = false;
@@ -59,8 +59,8 @@
   async function save() {
     if (!current) return true;
     try {
-      await current.save(current.read());
-      status(tr((($) => $['settings-settings-saved-locally'])));
+      const warning=await current.save(current.read());
+      status(warning||tr((($) => $['settings-settings-saved-locally'])),!!warning);
       return true;
     } catch (error) {
       status(error.message, true);
@@ -76,7 +76,7 @@
   function field(id, spec, initial, extra = {}) {
     const input = spec.type === 'display' ? 'select' : spec.type || 'text';
     const choices = spec.type === 'display'
-      ? {auto:'跟随当前位置', ...Object.fromEntries((platform?.displays || []).map(display=>[display.id,display.label]))}
+      ? {auto:'跟随当前位置', ...Object.fromEntries(((mode==='role'?role:platform)?.displays||[]).map(display=>[display.id,display.label]))}
       : spec.options || {};
     const parse = value => input === 'number' ? Number(value) : value;
     let draft = input === 'boolean' ? initial === true : parse(initial ?? '');
@@ -114,22 +114,30 @@
     Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(save)});
   }
   function common(scope) {
-    return Object.keys(platform.schema).filter(key => has(platform.schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
+    const schema=scope==='role'?role.schema.common:platform.schema;
+    return Object.keys(schema).filter(key => has(schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
   }
   function platformTabs() {
     return [['desktop',(($) => $['settings-desktop-defaults'])],['sound',(($) => $['settings-sound-defaults'])],['links',(($) => $['settings-connections'])],['connections',(($) => $['settings-bot-connections'])]]
       .filter(([id]) => ['links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
   }
-  function roleTabs() {
+  const roleDesktop=contributions=>contributions.items.some(item=>item.kind==='settings'&&item.scope==='role'&&['desktop','voice','sound'].includes(item.block));
+  function roleTabs(contributions=ui) {
     return [['desktop',(($) => $['settings-desktop-and-sound'])],['persona',(($) => $['settings-companionship-and-routine'])],['worldbook',(($) => $['settings-worldbook'])],['assets',(($) => $['settings-personal-assets'])],['models',(($) => $['settings-qq-companion'])]]
-      .filter(([id]) => id !== 'desktop' || common('role').length > 0);
+      .filter(([id]) => id !== 'desktop' || roleDesktop(contributions));
   }
   function tabs(entries) {
     return entries.map(([id, title]) => ({id, title, selected:id === section, activate:() => run(async () => {
       if (!await leave()) return;
-      reset();
-      ui = await call('ui');
-      section = id;
+      const contributions=await call('ui');
+      let selected=id;
+      if(mode==='role'){
+        const choices=roleTabs(contributions);
+        if(!choices.some(([key])=>key===selected))selected=choices[0][0];
+        role=await call('role',{...roleIdentity(),section:selected});
+      }
+      ui=contributions;
+      section=selected;
       render();
     })}));
   }
@@ -634,14 +642,7 @@
     if(panelButton){
       panelButton.onclick=()=>run(async()=>{if(await leave())await call('open-content',{...roleIdentity(),tab:'companion'});});
     }
-    if(role.groups.length){
-      const grouping=field('role-group',{label:(($) => $['settings-character-s-work-group']),type:'select',options:options(role.groups)},role.groupId);
-      pages.role.grouping=[grouping,button((($) => $['settings-save-group']),()=>run(async()=>{
-        if(!await leave())return;
-        await call('role-group',{characterId:role.characterId,version:role.version,groupId:grouping.value,revision:role.platformRevision});
-        await reloadRole();render();status(tr((($) => $['settings-character-assigned-to-the-selected-work-group'])));
-      }),{compact:true})];
-    }
+    renderRoleGrouping();
     if(section==='assets'){
       pages.role.assets={characterId:role.characterId,version:role.version,name:role.name};
     }
@@ -659,35 +660,52 @@
       pages.role.content=notes;
       return;
     }
-    const saveRoleSection=async(targetSection,targetPatch)=>{
-      role=await call('role-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,section:targetSection,patch:targetPatch});
-    };
     editor(notes,model.controls,model.read,async patch=>{
-      if(section==='persona'){
-        if(patch.characterPatch)await saveRoleSection('character',patch.characterPatch);
-        if(patch.behaviorPatch&&Object.keys(patch.behaviorPatch).length)await saveRoleSection('behavior',patch.behaviorPatch);
-        if(patch.proactivePatch)await saveRoleSection('proactive',patch.proactivePatch);
-      }else if(section==='worldbook'){
+      if(section==='worldbook'){
         if(patch.collectionPatch){
-          const collection=await call('collection-book-save',{characterId:role.characterId,version:role.version,uiRevision:formRevision,...patch.collectionPatch});
+          const collection=await call('collection-book-save',{...roleIdentity(),uiRevision:formRevision,...patch.collectionPatch});
           role.collectionWorldbook=collection;
           model.committed?.(collection);
         }
         if(patch.book&&JSON.stringify(patch.book)!==JSON.stringify(role.worldbook.book)){
-          role.worldbook=await call('worldbook-save',{characterId:role.characterId,version:role.version,profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+          role.worldbook=await call('worldbook-save',{...roleIdentity(),profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
         }
-      }else if(section==='assets'){
-        if(patch.appearancePatch)await saveRoleSection('character',patch.appearancePatch);
-        if(patch.contentPatch)await saveRoleSection('content',patch.contentPatch);
-      }else{
-        await saveRoleSection(section,patch);
+        render();
+        return;
       }
+      const before=JSON.parse(baseline),changes={};
+      const add=(key,previous,value)=>{if(JSON.stringify(previous)!==JSON.stringify(value))changes[key]=value;};
+      if(section==='persona'){
+        const character=changedFields(before.characterPatch,patch.characterPatch);
+        const behavior=changedFields(before.behaviorPatch,patch.behaviorPatch);
+        if(Object.keys(character).length)changes.character=character;
+        if(Object.keys(behavior).length)changes.behavior=behavior;
+        add('proactive',before.proactivePatch,patch.proactivePatch);
+      }else if(section==='assets'){
+        const appearance=changedFields(before.appearancePatch?.appearance,patch.appearancePatch?.appearance);
+        if(Object.keys(appearance).length)changes.character={appearance};
+        add('content',before.contentPatch,patch.contentPatch);
+      }else add(section,before,patch);
+      if(!Object.keys(changes).length)return;
+      const {meta,revision,effective,syncError}=await call('role-save',{...roleIdentity(),profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,changes});
+      role={...role,meta,revision,effective:{...role.effective,...effective},sources:Object.fromEntries(Object.keys(role.sources).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform']))};
       render();
+      return syncError;
     });
   }
   const roleIdentity=()=>({characterId:role.characterId,version:role.version});
-  async function reloadRole(){role=await call('role',roleIdentity());}
-
+  const changedFields=(before,after)=>Object.fromEntries(Object.entries(after||{}).filter(([key,value])=>JSON.stringify(before?.[key])!==JSON.stringify(value)));
+  async function reloadRole(){role=await call('role',{...roleIdentity(),section});}
+  function renderRoleGrouping(){
+    if(!roleGroups.length)return;
+    const grouping=field('role-group',{label:(($) => $['settings-character-s-work-group']),type:'select',options:options(roleGroups)},role.groupId);
+    pages.role.grouping=[grouping,button((($) => $['settings-save-group']),()=>run(async()=>{
+      if(!await leave())return;
+      const result=await call('role-group',{...roleIdentity(),groupId:grouping.value,revision:role.platformRevision});
+      roleGroups=result.groups;
+      await reloadRole();render();status(tr((($) => $['settings-character-assigned-to-the-selected-work-group'])));
+    }),{compact:true})];
+  }
   function desktopSettings(){
     const fields=[], controls=[];
     for(const [key,spec] of Object.entries(role.schema.common)){
@@ -698,7 +716,7 @@
         onChange(value){input.disabled=!value||unsupported;publish();},
       });
       input.disabled=!override.value||unsupported;
-      const value=platform.defaults[key],label=typeof value==='boolean'?(value?'开启':'关闭'):spec.options?.[value]||value;
+      const value=role.defaults[key],label=typeof value==='boolean'?(value?'开启':'关闭'):spec.options?.[value]||value;
       controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
       fields.push([key,override,input]);
     }
@@ -919,11 +937,17 @@
   async function openRole(characterId,version,requested){
     const contributions=await call('ui');
     if(!await leave())return false;
+    const sections=roleTabs(contributions).map(([id])=>id);
+    const target=legacyRoleSections[requested]||requested;
+    const selected=sections.includes(target)?target:sections[0];
+    role=await call('role',{characterId,version,section:selected});
     ui=contributions;
-    platform=await call('platform');
-    role=await call('role',{characterId,version});
+    roleGroups=[];
     proof=null;
-    start('role',requested);
+    start('role',selected);
+    void call('role-groups',{characterId,version}).then(({groups})=>{
+      if(mode==='role'&&role.characterId===characterId&&role.version===version){roleGroups=groups;renderRoleGrouping();publish();}
+    }).catch(error=>status(error.message,true));
     return true;
   }
   async function reconcile(next,phase='idle'){
@@ -948,7 +972,9 @@
       platform=await call('platform');render();
     }
     if(mode==='role'&&!element('page-role').hidden){
-      role=await call('role',roleIdentity()).catch(()=>null);
+      const choices=roleTabs();
+      if(!choices.some(([id])=>id===section))section=choices[0][0];
+      role=await call('role',{...roleIdentity(),section}).catch(()=>null);
       if(role)render();
       else {reset();return navigate('library');}
     }

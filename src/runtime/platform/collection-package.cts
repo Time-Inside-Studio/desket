@@ -101,6 +101,44 @@ function validateScopedDocument(value, collectionId, label) {
   return structuredClone(value);
 }
 
+function validateRelations(value, collectionId) {
+  const { nodes = [], edges = [], sources = {} } = validateScopedDocument(value, collectionId, 'collection-relations');
+  if (!Array.isArray(nodes) || nodes.length > 300 || !Array.isArray(edges) || edges.length > 2000) fail('collection-relations-size');
+  const ids = new Set(), entities = new Set(), edgeIds = new Set();
+  for (const node of nodes) {
+    object(node, 'collection-relation-node');
+    text(node.id, 160, 'collection-relation-node-id');
+    text(node.name, 120, 'collection-relation-node-name');
+    if (ids.has(node.id)) fail('collection-relation-node-duplicate');
+    ids.add(node.id);
+    if (node.entityId !== undefined) {
+      const entity = require('./series-identities.cjs').canonical(identifier(node.entityId, 'collection-relation-entity'));
+      if (entities.has(entity)) fail('collection-relation-entity-duplicate');
+      entities.add(entity);
+    }
+    if (node.characterId !== undefined) identifier(node.characterId, 'collection-relation-character');
+    if (node.role !== undefined) text(node.role, 200, 'collection-relation-role');
+  }
+  const evidence = Object.entries(object(sources, 'collection-relation-sources'));
+  if (evidence.length > 3000) fail('collection-relation-sources-size');
+  for (const [id, source] of evidence) {
+    text(id, 160, 'collection-relation-source-id');
+    text(object(source, 'collection-relation-source').title, 160, 'collection-relation-source-title');
+    if (typeof source.text !== 'string' || !source.text.trim() || source.text.length > 6000) fail('collection-relation-source-text');
+  }
+  for (const edge of edges) {
+    object(edge, 'collection-relation-edge');
+    text(edge.id, 160, 'collection-relation-edge-id');
+    text(edge.label, 120, 'collection-relation-edge-label');
+    if (edgeIds.has(edge.id) || !ids.has(edge.source) || !ids.has(edge.target) || edge.source === edge.target) fail('collection-relation-edge-endpoints');
+    edgeIds.add(edge.id);
+    if (edge.text !== undefined && (typeof edge.text !== 'string' || edge.text.length > 6000)) fail('collection-relation-edge-text');
+    if (edge.spoiler !== undefined && typeof edge.spoiler !== 'boolean') fail('collection-relation-edge-spoiler');
+    if (edge.sourceIds !== undefined && (!Array.isArray(edge.sourceIds) || edge.sourceIds.length > 100 || edge.sourceIds.some(id => typeof id !== 'string' || !Object.hasOwn(sources, id)))) fail('collection-relation-edge-sources');
+  }
+  return { nodes, edges, sources };
+}
+
 function load(root, manifestPath = 'payload/collection.json', index) {
   return loadPayload(path.join(root, 'payload'), manifestPath, index);
 }
@@ -115,7 +153,10 @@ function loadPayload(source, manifestPath, index) {
     if (kind === 'scenes') {
       documents.scenes = Scenes.validate(value, manifest.collectionId);
       scenes = Scenes.resolvePayload(source, documents.scenes, index);
-    } else if (['relations', 'worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
+    } else if (kind === 'relations') {
+      validateRelations(value, manifest.collectionId);
+      documents.relations = value;
+    } else if (['worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
       documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind);
     } else {
       documents[kind] = structuredClone(value);
@@ -130,4 +171,4 @@ function loadPayload(source, manifestPath, index) {
   return { manifest, documents, ...(scenes ? {scenes} : {}) };
 }
 
-module.exports = { FORMAT, VERSION, validate, load, loadPayload };
+module.exports = { FORMAT, VERSION, validate, validateRelations, load, loadPayload };

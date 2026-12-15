@@ -38,6 +38,10 @@ function guard(ui,command,input){
   const requireBlock=(block,scope='role')=>{if(!has(ui,block,scope))throw Error('对应插件已停用，设置或操作入口已撤销；请在插件重新启用');};
   if(command==='defaults')for(const key of Object.keys(input.patch||{})){if(!fields(ui,'platform').includes(key))throw Error('对应插件已停用，设置入口已撤销');}
   if(command==='role-save'){
+    if(input.changes!==undefined){
+      if(!input.changes||typeof input.changes!=='object'||Array.isArray(input.changes))throw Error('设置格式无效');
+      return Object.fromEntries(Object.entries(input.changes).map(([section,patch])=>[section,guard(ui,command,{section,patch})]));
+    }
     const patch=input.patch||{};
     if(input.section==='proactive')requireBlock('proactive');
     if(input.section==='desktop'){const allowed=fields(ui);if(!allowed.length)throw Error('桌面设置入口已撤销');for(const key of Object.keys(patch))if(!allowed.includes(key))throw Error('对应插件已停用，设置入口已撤销');return {desktopFields:allowed};}

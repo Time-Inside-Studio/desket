@@ -33,21 +33,21 @@ function extensionManifest(root){
   const appearance=JSON.parse(fs.readFileSync(path.join(root,m.entrypoints.appearance),'utf8'));require('./anchors.js').validateExtension(appearance);
   return m;
 }
-function compose(base,extensions){
+function compose(base,extensions,{validate=true}={}){
   if(!extensions.length)return base;
   const appearance=structuredClone(base.read('appearance')),rules=structuredClone(base.read('appearanceRules')),mounts=new Map();
   // Preserve the behavior of unmapped legacy outfits even when a later authored
   // extension introduces per-outfit tables, including through composed wrappers.
   const faceFallback=base.extensionFaceFallback||Object.fromEntries(Object.entries(appearance.composition.poses).map(([pose,info])=>[pose,{eyes:info.runtimeEyesByOutfit?(info.runtimeEyes?.neutral?{neutral:info.runtimeEyes.neutral}:{}):{...(info.runtimeEyes||{})},mouths:info.runtimeMouthsByOutfit?{neutral:info.runtimeMouths?.neutral||[]}:structuredClone(info.runtimeMouths||{})}]));
-  for(const {root,manifest:m}of extensions){
+  for(const {root,manifest:m,read=(relative)=>JSON.parse(fs.readFileSync(path.join(root,relative),'utf8'))}of extensions){
     if(m.targetCharacterId!==base.manifest.characterId||m.compatibleMajor!==Number(base.manifest.packageVersion.split('.')[0]))throw Error('扩展素材与角色版本不兼容：'+m.name);
-    const prefix='extensions/'+m.packageId+'/'+m.packageVersion+'/',patch=JSON.parse(fs.readFileSync(path.join(root,m.entrypoints.appearance),'utf8')),r=JSON.parse(fs.readFileSync(path.join(root,m.entrypoints.appearanceRules),'utf8'));
+    const prefix='extensions/'+m.packageId+'/'+m.packageVersion+'/',patch=read(m.entrypoints.appearance),r=read(m.entrypoints.appearanceRules);
     const anchored=require('./anchors.js').mergeExtension(appearance,patch);if(anchored.composition.anchorProfiles)appearance.composition.anchorProfiles=anchored.composition.anchorProfiles;const added=patch.composition?.assets||{},mapping=new Map(Object.keys(added).map(id=>[id,m.packageId+'.'+id]));
     function rewrite(value){if(typeof value==='string')return mapping.get(value)||value;if(Array.isArray(value))return value.map(rewrite);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,rewrite(v)]));return value;}
     for(const [id,asset]of Object.entries(added)){
       if(!asset||typeof asset.file!=='string'||!Number.isFinite(asset.x)||!Number.isFinite(asset.y)||!(asset.width>0&&asset.height>0)||!Number.isFinite(asset.order))throw Error('扩展图层参数无效：'+id);
       if(Object.hasOwn(appearance.composition.assets,mapping.get(id)))throw Error('扩展素材标识与已有资源冲突：'+id);
-      Packs.relativeFile(asset.file);const full=fs.realpathSync(path.join(root,asset.file));if(!Packs.contained(root,full))throw Error('扩展图层越界。');
+      Packs.relativeFile(asset.file);if(validate){const full=fs.realpathSync(path.join(root,asset.file));if(!Packs.contained(root,full))throw Error('扩展图层越界。');}
       appearance.composition.assets[mapping.get(id)]={...asset,file:prefix+asset.file};
     }
     for(const [pose,info]of Object.entries(patch.composition?.poses||{})){
@@ -70,7 +70,7 @@ function compose(base,extensions){
     for(const [prefix,root]of mounts)if(relative.startsWith(prefix)){const real=fs.realpathSync(path.join(root,relative.slice(prefix.length)));if(!Packs.contained(root,real)||!fs.statSync(real).isFile())throw Error('扩展素材路径无效。');return real;}
     return base.file(relative);
   };
-  combined.extensions=extensions.map(e=>({packageId:e.manifest.packageId,name:e.manifest.name,packageVersion:e.manifest.packageVersion}));combined.extensionFaceFallback=faceFallback;combined.validate({validateTheme:false});
+  combined.extensions=extensions.map(e=>({packageId:e.manifest.packageId,name:e.manifest.name,packageVersion:e.manifest.packageVersion}));combined.extensionFaceFallback=faceFallback;if(validate)combined.validate({validateTheme:false});
   return combined;
 }
 class CharacterLibrary{

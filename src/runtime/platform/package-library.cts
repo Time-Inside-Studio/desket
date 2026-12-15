@@ -48,6 +48,35 @@ class ManagedCharacterLibrary extends CharacterLibrary{
   C.need(manifest.characterId===record.manifest.packageId&&manifest.packageVersion===record.manifest.version,'pkg-content-identity');
   return manifest;
  }
+ sourcePack(id,version,{refresh=true}={}){
+  if(refresh)this.refresh();
+  id??=this.registry.activeId;version??=this.registry.activeVersion;
+  const record=this.managed(id,version);
+  if(!record)return super.base(id,version);
+  const pack=Object.create(CharacterPack.prototype);
+  return Object.assign(pack,{root:this.versionRoot(id,version),manifest:this.summaryManifest(record),cache:new Map(),
+   digest:relative=>record.index.find(row=>row.path==='payload/'+relative)?.sha256,
+   readAsset:(relative,maxBytes)=>this.readIndexed(record,relative,maxBytes),
+   readEntry:relative=>JSON.parse(this.readIndexed(record,relative,16*1024*1024).data.toString('utf8'))});
+ }
+ settingsAppearance(pack){
+  const extensions=[];
+  for(const [id,row] of Object.entries(this.registry.packages)){
+   if(row.type!=='extension'||row.enabled===false)continue;
+   const record=this.managed(id,row.current),root=this.versionRoot(id,row.current);
+   if(record&&record.manifest.target.characterId!==pack.manifest.characterId)continue;
+   if(record){
+    this.checkMetadata(record);
+    const read=relative=>JSON.parse(this.readIndexed(record,relative,16*1024*1024).data.toString('utf8'));
+    const manifest=read('character-pack.json');
+    extensions.push({root,manifest,read});
+   }else{
+    const manifest=extensionManifest(root);
+    if(manifest.targetCharacterId===pack.manifest.characterId)extensions.push({root,manifest});
+   }
+  }
+  return compose(pack,extensions,{validate:false});
+ }
  readSummary(id,version){
   const record=this.managed(id,version);
   if(!record)return super.readSummary(id,version);
@@ -72,15 +101,15 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  base(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.base(id,version);}
  readProfile(id,version){if(this.manager){this.refresh();const r=this.managed(id,version);if(r)this.check(r);}return super.readProfile(id,version);}
  theme(id,version){return this.manager.state.records.find(r=>r.manifest.contentKind==='theme'&&r.manifest.target.characterId===id&&this.manager.state.active[C.key(r.manifest)]===r.contentHash&&(r.manifest.target.compatibleMajor===undefined||Number(version.split('.')[0])===r.manifest.target.compatibleMajor));}
- collections(){
-  this.refresh();
+ collections({refresh=true}={}){
+  if(refresh)this.refresh();
   const rows=[];
   for(const record of this.manager.state.records){
    if(record.manifest.packageType!=='collection')continue;
    try{
-    this.check(record);
-    const loaded=Collection.load(this.manager.objectRoot(record.contentHash),record.manifest.contentManifest);
-    rows.push({collectionId:loaded.manifest.collectionId,packageId:record.manifest.packageId,version:record.manifest.version,name:loaded.manifest.name,description:loaded.manifest.description||'',contentHash:record.contentHash,active:this.manager.state.active[C.key(record.manifest)]===record.contentHash});
+    this.checkMetadata(record);
+    const manifest=Collection.validate(JSON.parse(this.readIndexed(record,record.manifest.contentManifest.slice(8),16*1024*1024).data.toString('utf8')));
+    rows.push({collectionId:manifest.collectionId,packageId:record.manifest.packageId,version:record.manifest.version,name:manifest.name,description:manifest.description||'',contentHash:record.contentHash,active:this.manager.state.active[C.key(record.manifest)]===record.contentHash});
    }catch(error){this.error='集合资源无法加载，原资料已保留：'+error.message;}
   }
   return rows;
@@ -95,6 +124,7 @@ class ManagedCharacterLibrary extends CharacterLibrary{
   }};
  }
  collectionRole(id,version){
+  this.refresh();
   const character=this.managed(id,version);
   if(!character||character.manifest.packageType!=='character')return this.resolve(id,version);
   const manifest=this.summaryManifest(character),theme=this.theme(id,version);
@@ -104,6 +134,20 @@ class ManagedCharacterLibrary extends CharacterLibrary{
    manifest:theme?{...manifest,presentation:{...manifest.presentation,ui:theme.manifest.contentManifest.slice(8)}}:manifest,
    themeSource:{readAsset:(name,maxBytes)=>this.readIndexed(source,name,maxBytes)}
   };
+ }
+ collectionRelations(groupId){
+  for(const record of this.manager.state.records){
+   const manifest=record.manifest;
+   if(manifest.packageType!=='collection'||this.manager.state.active[C.key(manifest)]!==record.contentHash)continue;
+   this.checkMetadata(record);
+   const read=relative=>JSON.parse(this.readIndexed(record,relative.slice(8),16*1024*1024).data.toString('utf8'));
+   const collection=Collection.validate(read(manifest.contentManifest));
+   if(collection.collectionId===groupId&&collection.entrypoints.relations)return {
+    hash:record.contentHash,version:manifest.version,name:collection.name,members:collection.members,
+    ...Collection.validateRelations(read(collection.entrypoints.relations),groupId),
+   };
+  }
+  return null;
  }
  collectionTheme(groupId){
   this.refresh();
@@ -199,19 +243,21 @@ class ManagedCharacterLibrary extends CharacterLibrary{
 }
 class ManagedContentLibrary extends ContentLibrary{
  constructor(options,manager){super(options);this.manager=manager;}
- view(){const view=super.view();for(const r of this.manager.state.records){const m=r.manifest;if(m.packageType!=='asset-extension'||m.contentKind!=='media'||this.manager.state.active[C.key(m)]!==r.contentHash)continue;
-  if(r.legacyMediaId)view.items=view.items.filter(item=>item.id!==r.legacyMediaId);
-  view.items.push({id:r.legacyMediaId||'managed.'+r.contentHash,contentHash:r.contentHash,name:m.name,scope:m.target.characterId?'role':'group',characterId:m.target.characterId,groupId:m.target.groupId,kind:'mixed',builtin:false,managed:true,
-   files:r.index.map(row=>({...row,path:row.path.slice(8),kind:/\.(?:ogg|wav|mp3)$/i.test(row.path)?'music':'image'})),count:r.index.length,version:m.version});}return view;}
- available(characterId){const rows=super.available(characterId),group=this.groupFor(characterId);
-  // The picker lists the active version. Exact references to older installed
-  // versions remain resolvable while this package family is enabled.
-  for(const r of this.manager.state.records){const m=r.manifest,id='managed.'+r.contentHash;
-   if(m.packageType!=='asset-extension'||m.contentKind!=='media'||!this.manager.state.active[C.key(m)]||rows.some(a=>a.id===id)||
-    (m.target.characterId?m.target.characterId!==characterId:m.target.groupId!==group))continue;
-   rows.push({id,contentHash:r.contentHash,name:m.name,managed:true,scope:m.target.characterId?'role':'group',characterId:m.target.characterId,groupId:m.target.groupId,version:m.version,
-    files:r.index.map(row=>({...row,path:row.path.slice(8),kind:/\.(?:ogg|wav|mp3)$/i.test(row.path)?'music':'image'}))});
-  }return rows;
+ assetItems(view,data,characterId){
+  let items=super.assetItems(view,data,characterId);
+  const group=characterId?this.groupFor(characterId,view.items.find(row=>row.characterId===characterId)?.presentation??{},data):null;
+  for(const record of this.manager.state.records){
+   const m=record.manifest,active=this.manager.state.active[C.key(m)],current=active===record.contentHash;
+   if(m.packageType!=='asset-extension'||m.contentKind!=='media'||!active||(!characterId&&!current))continue;
+   if(characterId&&(m.target.characterId?m.target.characterId!==characterId:m.target.groupId!==group))continue;
+   const id=current&&record.legacyMediaId||'managed.'+record.contentHash;
+   if(current&&record.legacyMediaId)items=items.filter(item=>item.id!==id);
+   const item={id,contentHash:record.contentHash,name:m.name,scope:m.target.characterId?'role':'group',characterId:m.target.characterId,groupId:m.target.groupId,kind:'mixed',builtin:false,managed:true,
+    files:record.index.map(row=>({...row,path:row.path.slice(8),kind:/\.(?:ogg|wav|mp3)$/i.test(row.path)?'music':'image'})),count:record.index.length,version:m.version};
+   items.push(item);
+   if(characterId&&current&&record.legacyMediaId)items.push({...item,id:'managed.'+record.contentHash});
+  }
+  return items;
  }
  async preview(folder,input){
   C.need(['role','group'].includes(input.scope),'pkg-media-binding-required');if(input.scope==='role')this.library.resolve(input.characterId,input.version);else C.need(this.groups().groups.some(g=>g.id===input.groupId),'pkg-asset-target');
@@ -221,10 +267,10 @@ class ManagedContentLibrary extends ContentLibrary{
  }
  async install(token){C.need(this.previews.has(token),'pkg-preview-expired');this.previews.delete(token);const p=this.manager.previews.get(token);C.need(p,'pkg-preview-expired');const hash=p.incoming[0].contentHash;
   await this.manager.install(token);await require('./package-lifecycle.cjs').createLifecycle(this.manager).activate(hash,this.manager.state.generation);return this.view();}
- file(characterId,requestURL){
+ file(characterId,requestURL,assets=this.available(characterId)){
   const url=new URL(requestURL),parts=url.pathname.slice(1).split('/').map(decodeURIComponent),id=parts.shift(),record=this.manager.state.records.find(r=>r.legacyMediaId===id&&this.manager.state.active[C.key(r.manifest)]===r.contentHash);
-  if(!url.pathname.startsWith('/managed.')&&!record)return super.file(characterId,requestURL);
-  const asset=this.available(characterId).find(a=>a.id===id&&a.managed);C.need(url.hostname==='content'&&asset,'pkg-asset-target');
+  if(!url.pathname.startsWith('/managed.')&&!record)return super.file(characterId,requestURL,assets);
+  const asset=assets.find(a=>a.id===id&&a.managed);C.need(url.hostname==='content'&&asset,'pkg-asset-target');
   const name=parts.join('/'),row=asset.files.find(f=>f.path===name);C.need(row,'pkg-resource-missing');C.relative('payload/'+name);
   const file=path.join(this.manager.objectRoot(asset.contentHash),'payload',name),data=P.read(file,C.LIMITS['asset-extension'].file);C.need(C.digest(data)===row.sha256,'pkg-object-changed');return file;
  }

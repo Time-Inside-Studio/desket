@@ -28,14 +28,15 @@ function createStateContext({characterId,adapter,appearance,persona,appearanceRu
   const Appearance=Composition.createComposition({rules:appearanceRules,expression:Expression});
   let disposed=false;
   const assertOpen=()=>{if(disposed)throw new Error('状态上下文已释放');};
+function defaultSettings(){return { height: 390, cursorScale:100, outfit: Appearance.defaults.outfit, pose: Appearance.defaults.pose, mode: 'original', outfitSubstates:{},expression:'auto',expressionEyes:'',expressionMouth:'',expressionBlush:false,
+      helmet: Appearance.defaults.headwear==='helmet', headwear:Appearance.defaults.headwear||'none', waist:Appearance.defaults.waist||'none', shoes:false, adultMode: false, adultAuto: false, alwaysOnTop: true, walking: false, autoSleep: true, sleepStart: 0, sleepEnd: 7,
+      lockPosition:false,lockSize:false,focusMode:false,clickThrough:false,toolbarAutoHide:true,startPanel:false,sceneSound:false,voiceSound:true,voiceVolume:45,
+      behaviorMode:'fixed',careMode:'light',displayId:'auto',activityArea:'screen',edgePeekMode:'upward',performanceMode:'balanced',proactive:true,sceneAutoBody:true };}
 function defaults(now = Date.now()) {
   return {
     version: 4, onboarded:false, lastUpdated: now, hunger: 76, energy: 84, cleanliness:85,
     interactions: {}, dialogueCursor: {}, sleepOverride: null, bounds: null,
-    settings: { height: 390, cursorScale:100, outfit: Appearance.defaults.outfit, pose: Appearance.defaults.pose, mode: 'original', outfitSubstates:{},expression:'auto',expressionEyes:'',expressionMouth:'',expressionBlush:false,
-      helmet: Appearance.defaults.headwear==='helmet', headwear:Appearance.defaults.headwear||'none', waist:Appearance.defaults.waist||'none', shoes:false, adultMode: false, adultAuto: false, alwaysOnTop: true, walking: false, autoSleep: true, sleepStart: 0, sleepEnd: 7,
-      lockPosition:false,lockSize:false,focusMode:false,clickThrough:false,toolbarAutoHide:true,startPanel:false,sceneSound:false,voiceSound:true,voiceVolume:45,
-      behaviorMode:'fixed',careMode:'light',displayId:'auto',activityArea:'screen',edgePeekMode:'upward',performanceMode:'balanced',proactive:true,sceneAutoBody:true },
+    settings: defaultSettings(),
     dialogueRecent:[],recentTouch:null,events:[],
     character: { address: '', relationship: '', catchphrase: '', notes: '' },
     story: service('canon').companionStory(),
@@ -197,7 +198,7 @@ function load(file, now=Date.now()) {
   }
 }
 const checked=fn=>(s,...args)=>service('canon').annotateLocal(fn(s,...args),{settings:s.settings,story:s.story});
-const methods={defaults,normalize,validateSettings,startSession,sleeping,advance,interact:checked(interact),partInteract:checked(partInteract),load};
+const methods={defaults,defaultSettings,normalize,validateSettings,startSession,sleeping,advance,interact:checked(interact),partInteract:checked(partInteract),load};
   return {...Object.fromEntries(Object.entries(methods).map(([key,fn])=>[key,(...args)=>{assertOpen();return fn(...args);}])),
     // Share the existing atomic writer with compatibility callers.
     save:(...args)=>{assertOpen();return module.exports.save(...args);},clamp,

@@ -2,7 +2,7 @@
 const {randomUUID}=require('node:crypto');
 const {RelationshipGraph}=require('../platform/relationship-graph.cjs');
 function createGraphService({library,content,signal,repository=new RelationshipGraph({library,content})}){
- let closed=false,generation=0,session=null,current=null,selection=0,selectionPending=false,options={canon:true,spoilers:false};
+ let closed=false,generation=0,session=null,current=null,target=null,selection=0,selectionPending=false,options={canon:true,spoilers:false};
  const alive=()=>{if(closed||signal?.aborted)throw Error('人物关系网插件已停用，请重新打开入口');};
  async function read(command,input={}){
   alive();const epoch=generation;
@@ -15,7 +15,7 @@ function createGraphService({library,content,signal,repository=new RelationshipG
   let result;
   if(command==='group'){
    if(typeof input.groupId!=='string'||input.groupId.length>160)throw Error('分类标识无效');
-   const nextOptions={canon:true,spoilers:input.spoilers===true},request=++selection;selectionPending=true;
+   const nextOptions={canon:true,spoilers:input.spoilers===true,...(target?.groupId===input.groupId&&target.selection?{selection:target.selection}:{})},request=++selection;selectionPending=true;
    try{const loaded=await repository.snapshot(input.groupId,nextOptions);alive();if(epoch!==generation||request!==selection)throw Error('图谱会话或分类选择已改变');options=nextOptions;current=loaded;result=loaded.graph;}finally{if(epoch===generation&&request===selection)selectionPending=false;}
   }else if(command==='view'){
    if(!current||input.groupId!==current.graph.groupId)throw Error('视图分类已改变');result=repository.view?.(input.groupId)||null;
@@ -40,9 +40,9 @@ function createGraphService({library,content,signal,repository=new RelationshipG
   return repository.save(input,options);
  }
  function write(input){alive();return commit(input);}
- function open(target){
+ function open(destination){
   alive();
-  session=randomUUID();current=null;selectionPending=false;generation++;
+  session=randomUUID();target=destination;current=null;selectionPending=false;generation++;
   return {ok:true,session,target};
  }
 

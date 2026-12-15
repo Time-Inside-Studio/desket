@@ -14,6 +14,19 @@ test('classification contains uninstalled people, preserves conditions and isola
  const f=fixture(),a=f.repo.snapshot('g1').graph,b=f.repo.snapshot('g2').graph;
  assert.equal(a.nodes.length,2);assert.equal(a.nodes[1].installed,false);assert.deepEqual(a.edges[0].conditions,['route-a']);assert.equal(b.nodes.length,1);assert.notEqual(a.nodes[0].id,b.nodes[0].id);assert.equal(b.edges.length,0);assert.equal(f.repo.snapshot('empty').graph.nodes.length,0);
 });
+test('collection and character claims merge by entity while preserving each authored direction',()=>{
+ const f=fixture();
+ f.profiles['test.one'].relationships[0].entityId='test.friend';
+ f.library.collectionRelations=()=>({hash:'collection-v1',name:'第一作品',version:'1',members:[],
+  nodes:[{id:'role',entityId:'test.one',name:'集合中的角色'},{id:'friend',entityId:'test.friend',name:'未安装人物'}],
+  edges:[{id:'intro',source:'friend',target:'role',label:'同行',text:'一起出发'}],sources:{}});
+ const graph=f.repo.snapshot('g1').graph;
+ assert.equal(graph.nodes.length,2);
+ assert.equal(graph.edges.length,1);
+ assert.equal(graph.edges[0].claims.length,2);
+ assert.equal(graph.edges[0].attitudes['entity:g1:test.one'],'仅此条声明');
+ assert.equal(graph.edges[0].attitudes['entity:g1:test.friend'],'一起出发');
+});
 test('installed character display names are projected separately from graph identity and original text',()=>{
  const f=fixture(),resolve=f.library.resolve;f.library.resolve=id=>{const pack=resolve(id);if(id==='test.one')pack.manifest.presentation.localized={en:{name:'Companion'},'zh-TW':{name:'夥伴'}};return pack;};
  const graph=f.repo.snapshot('g1').graph,node=graph.nodes.find(item=>item.characterId==='test.one');

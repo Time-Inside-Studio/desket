@@ -113,7 +113,7 @@ function load(pack,{includeData=true,layerOnly=false}={}){
 function loadCollection(source,relative,groupId,{includeData=true}={}){
   return loadTheme(source,relative,undefined,groupId,includeData);
 }
-function resolve(library,input){try{return load(library.resolve(input.characterId,input.version));}catch(error){return {theme:null,warning:'此角色主题未能加载，已使用默认界面。'+(String(error.message).startsWith('UI主题：')?error.message:'请检查主题资源。')};}}
+function resolve(library,input){try{return load(library.collectionRole?.(input.characterId,input.version)??library.resolve(input.characterId,input.version));}catch(error){return {theme:null,warning:'此角色主题未能加载，已使用默认界面。'+(String(error.message).startsWith('UI主题：')?error.message:'请检查主题资源。')};}}
 function resolvePanelTheme(pack, collectionTheme, loadRoleTheme = () => load(pack).theme) {
   let collection, role;
   try { collection = collectionTheme?.(); } catch {}

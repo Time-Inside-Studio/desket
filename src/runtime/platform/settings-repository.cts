@@ -3,7 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const Schema=require('./settings-schema.cjs');
 const Proactive=require('../proactive-config.cjs');
 const {ProfileRepository}=require('./profile-repository.cjs');
-const Worldbook=require('../worldbook.cjs');
+const Worldbook=require('../worldbook.cjs');
+const {isDeepStrictEqual}=require('node:util');
 const FILE='platform-settings.json',ROLE_FILE='profile-settings.json',FORMAT='pet-platform-settings',ROLE_FORMAT='pet-profile-settings';
 const clone=value=>structuredClone(value),hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -12,7 +13,8 @@ function safe(root,file){
   let at=root;for(const part of ['',...rel.split(path.sep).filter(Boolean)]){if(part)at=path.join(at,part);try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.nlink>1&&stat.isFile())throw Error('设置路径包含链接');}catch(e){if(e.code!=='ENOENT')throw e;}}
 }
 function read(root,file){safe(root,file);try{if(fs.statSync(file).size>8*1024*1024)throw Error('设置文件过大');return fs.readFileSync(file,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}}
-function json(root,file){const text=read(root,file);if(text===null)return null;try{return JSON.parse(text);}catch{throw Error('配置无法读取，原文件已保留：'+path.basename(file));}}
+function parseConfig(text,file){try{return JSON.parse(text);}catch{throw Error('配置无法读取，原文件已保留：'+path.basename(file));}}
+function json(root,file){const text=read(root,file);return text===null?null:parseConfig(text,file);}
 function atomic(root,file,value,expected){
   safe(root,file);safe(root,file+'.lock');fs.mkdirSync(path.dirname(file),{recursive:true});
   let fd,temp,backupTemp;try{
@@ -148,15 +150,25 @@ class SettingsRepository{
   }
   deleteConnection(id,revision){const {data,revision:current}=this.core();if(current!==revision)throw Error('连接已改变，请重新载入');const refs=this.references(id);if(refs.length)throw Error('连接仍被以下角色使用：'+refs.map(r=>r.name).join('、'));data.connections=data.connections.filter(c=>c.id!==id);this.writeCore(data,current);return this.platform();}
   context(characterId,version){
-    const pack=this.library.resolve(characterId,version),location=this.profiles.ensurePrimary(characterId);
-    // Selected-package state validation has no compatibility/global active slot.
-    const canon=require('../canon-factory.cjs').createCanon({pack});
+    const pack=this.library.sourcePack?.(characterId,version)??this.library.resolve(characterId,version);
+    const location=this.profiles.ensurePrimary(characterId);
+    let state,appearancePack,canon;
+    const appearance=()=>appearancePack??=this.library.settingsAppearance?.(pack)??pack;
+    const story=value=>(canon??=require('../canon-factory.cjs').createCanon({pack})).companionStory(value);
     const noop=()=>({});
-    const state=require('../state.cjs').createStateContext({characterId,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),services:{canon,dialogue:{action:noop,context:noop,part:noop},daily:{cooldowns:{},reaction:noop}}});
-    return {pack,...location,state,dispose:()=>state.dispose()};
+    return {pack,...location,appearance,story,get state(){
+      return state??=require('../state.cjs').createStateContext({characterId,adapter:pack.manifest.runtime.adapter,
+        appearance:appearance().read('appearance'),persona:pack.read('persona'),appearanceRules:appearance().read('appearanceRules'),
+        services:{canon:{companionStory:story,annotateLocal:noop},dialogue:{action:noop,context:noop,part:noop},daily:{cooldowns:{},reaction:noop}}});
+    },dispose:()=>state?.dispose()};
   }
-  ensureRoleSettings(ctx){
-    const file=path.join(ctx.dataRoot,ROLE_FILE),existing=json(this.root,file);if(existing){this.validateMeta(existing,ctx);existing.qq=require('../bot-adapters.cjs').validateConfig(existing.qq);existing.proactive=Proactive.config(existing.proactive||Proactive.legacy(existing.qq));return existing;}
+  readRole(ctx){
+    const file=path.join(ctx.dataRoot,ROLE_FILE),bytes=read(this.root,file);
+    const meta=this.ensureRoleSettings(ctx,bytes===null?null:parseConfig(bytes,file));
+    return {meta,file,revision:hash(bytes??JSON.stringify(meta,null,2)+'\n')};
+  }
+  ensureRoleSettings(ctx,existing=json(this.root,path.join(ctx.dataRoot,ROLE_FILE))){
+    const file=path.join(ctx.dataRoot,ROLE_FILE);if(existing){this.validateMeta(existing,ctx);existing.qq=require('../bot-adapters.cjs').validateConfig(existing.qq);existing.proactive=Proactive.config(existing.proactive||Proactive.legacy(existing.qq));return existing;}
     const state=ctx.state.defaults(),c=require('../companion-store.cjs').defaults();
     const meta={format:ROLE_FORMAT,version:1,characterId:ctx.profile.characterId,profileId:ctx.profile.profileId,overrides:{},behavior:Schema.pick(state.settings,Object.keys(Schema.behavior)),appearance:Schema.pick(state.settings,[...Object.keys(Schema.appearance),'outfit','pose','headwear','waist','shoes','expression']),character:state.character,story:state.story,persona:{persona:state.ai.persona,notes:state.ai.notes},models:{},qq:c.qq,automaticMemory:c.automaticMemory,proactive:c.proactiveConfig};
     for(const purpose of ['chat','presentation','memory','image','qq']){
@@ -172,60 +184,104 @@ class SettingsRepository{
     for(const key of Object.keys(Schema.appearance))if(Object.hasOwn(meta.appearance,key))Schema.validate({[key]:meta.appearance[key]},Schema.appearance);
     if(meta.proactive!==undefined)Proactive.config(meta.proactive);return meta;
   }
-  role(characterId,version){
+  appearanceSchema(rules){
+    return {...clone(Schema.appearance),outfit:{label:'启动衣装',type:'select',options:rules.outfitNames},
+      pose:{label:'启动姿态',type:'select',options:rules.poseNames},headwear:{label:'启动头饰',type:'select',options:rules.headNames},
+      waist:{label:'启动腰饰',type:'select',options:rules.waistNames},shoes:{label:'启动时穿鞋',type:'boolean'},
+      expression:{label:'启动表情',type:'select',options:{auto:'自动表情',...require('../expression.js').names}}};
+  }
+  effective(ctx,meta,core,appearance){
+    const settings={...Schema.values(Schema.common),...core.data.defaults,...meta.overrides};
+    return appearance?ctx.state.validateSettings({...settings,...meta.behavior,...meta.appearance},ctx.state.defaultSettings()):settings;
+  }
+  roleView(ctx,{meta,revision},core,version,section){
+    const {pack,profile}=ctx,{characterId,profileId}=profile,{name,presentation,runtime}=pack.manifest;
+    const full=section===undefined,assets=full||section==='assets',books=full||section==='worldbook',persona=full||section==='persona';
+    const groupId=this.content?.groupFor(characterId,presentation,core.data)||'ungrouped';
+    const view={characterId,profileId,version,name,presentation:clone(presentation),revision,platformRevision:core.revision,meta,
+      effective:this.effective(ctx,meta,core,assets),groupId,defaults:{...Schema.values(Schema.common),...core.data.defaults},
+      sources:Object.fromEntries(Object.keys(Schema.common).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform'])),
+      schema:{common:clone(Schema.common)},capabilities:{voice:!!presentation.voice,bunji:runtime.adapter==='bunji-v1'}};
+    if(persona){view.schema.behavior=clone(Schema.behavior);view.proactiveSchema=clone(Proactive.schema);view.relationshipDefault=pack.read('relationship').instruction||'';}
+    if(assets){const rules=ctx.appearance().read('appearanceRules');view.schema.appearance=this.appearanceSchema(rules);view.capabilities.adult=!!rules.restrictedOutfits?.length;view.assets=this.content?.available(characterId)||[];}
+    if(books){view.worldbook=this.roleWorldbook(ctx).read();view.collectionWorldbook=this.collectionView({characterId},groupId);}
+    if(full||section==='models')view.connections=core.data.connections.map(c=>this.connectionView(c));
+    if(full){view.groups=this.content?.groups().groups||[];view.capabilities.archive=pack.summary().features.archive;}
+    return view;
+  }
+  role(characterId,version,section){
     const ctx=this.context(characterId,version);try{
-      const meta=this.ensureRoleSettings(ctx),core=this.core(),revision=hash(read(this.root,path.join(ctx.dataRoot,ROLE_FILE))||'');
-      if(!core.data.api&&meta.models.chat.visionVerified){try{const row=meta.models.chat,c=core.data.connections.find(c=>c.id===row.connectionId);if(!c||require('../vision-config.cjs').identity({...row,baseUrl:c.baseUrl},this.secret(c))!==row.visionTarget)Object.assign(row,{vision:'unknown',visionVerified:false,visionTarget:''});}catch{Object.assign(meta.models.chat,{vision:'unknown',visionVerified:false,visionTarget:''});}}
-      const rules=ctx.pack.read('appearanceRules'),base=ctx.state.defaults();
-      const settings=ctx.state.validateSettings({...core.data.defaults,...meta.overrides,...meta.behavior,...meta.appearance},base.settings);
-      return {relationshipDefault:ctx.pack.read('relationship').instruction||'',characterId,profileId:ctx.profile.profileId,version,name:ctx.pack.manifest.name,presentation:clone(ctx.pack.manifest.presentation),revision,platformRevision:core.revision,meta:clone(meta),effective:settings,groupId:this.content?.groupFor(characterId)||'ungrouped',groups:this.content?.groups().groups||[],assets:this.content?.available(characterId)||[],sources:Object.fromEntries(Object.keys(Schema.common).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform'])),schema:{common:clone(Schema.common),behavior:clone(Schema.behavior),appearance:{...clone(Schema.appearance),outfit:{label:'启动衣装',type:'select',options:rules.outfitNames},pose:{label:'启动姿态',type:'select',options:rules.poseNames},headwear:{label:'启动头饰',type:'select',options:rules.headNames},waist:{label:'启动腰饰',type:'select',options:rules.waistNames},shoes:{label:'启动时穿鞋',type:'boolean'},expression:{label:'启动表情',type:'select',options:{auto:'自动表情',...require('../expression.js').names}}}},proactiveSchema:clone(Proactive.schema),capabilities:{voice:!!ctx.pack.manifest.presentation?.voice,adult:!!rules.restrictedOutfits?.length,bunji:ctx.pack.manifest.runtime.adapter==='bunji-v1',archive:ctx.pack.summary().features.archive},connections:core.data.connections.map(c=>this.connectionView(c)),collectionWorldbook:this.collectionView({characterId}),worldbook:new Worldbook.WorldbookStore(ctx.dataRoot,characterId,{database:this.database,profileId:ctx.profile.profileId}).read()};
+      const record=this.readRole(ctx),core=this.core();
+      if(section===undefined)this.checkRoleVision(record.meta,core);
+      return this.roleView(ctx,record,core,version,section);
     }finally{ctx.dispose();}
   }
-  saveRole(input,{desktopFields,modelPurposes=['chat','presentation','memory','image','qq'],contentMemoryEnabled=true}={}){
+  checkRoleVision(meta,core){
+    if(core.data.api||!meta.models.chat.visionVerified)return;
+    const row=meta.models.chat,c=core.data.connections.find(c=>c.id===row.connectionId);
+    try{if(c&&require('../vision-config.cjs').identity({...row,baseUrl:c.baseUrl},this.secret(c))===row.visionTarget)return;}catch{}
+    Object.assign(row,{vision:'unknown',visionVerified:false,visionTarget:''});
+  }
+  roleWorldbook(ctx){return new Worldbook.WorldbookStore(ctx.dataRoot,ctx.profile.characterId,{database:this.database,profileId:ctx.profile.profileId});}
+  saveRole(input,policy={},beforeWrite=()=>{}){
     const ctx=this.context(input.characterId,input.version);try{
-      const meta=clone(this.ensureRoleSettings(ctx)),priorConnectionId=meta.models.qq.connectionId,file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
-      if(input.profileId!==meta.profileId||input.revision!==revision||input.platformRevision!==this.core().revision)throw Error('角色或平台设置已改变，请重新载入');
-      const patch=input.patch||{};
-      if(input.section==='desktop'){const validated=Schema.validate(patch,Schema.common);if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}else meta.overrides=validated;}
-      else if(input.section==='proactive'){meta.proactive=Proactive.config(patch.proactive);meta.qq.proactive=meta.proactive.enabled&&meta.proactive.channel==='qq';}
-      else if(input.section==='behavior')meta.behavior={...meta.behavior,...Schema.validate(patch,Schema.behavior)};
-      else if(input.section==='character'){
-        for(const key of ['address','relationship','catchphrase','notes'])meta.character[key]=text(patch.character?.[key]??meta.character[key],600,key);
-        for(const key of ['persona','notes'])meta.persona[key]=text(patch.persona?.[key]??meta.persona[key],key==='persona'?3000:1200,key);
-        const fields=this.role(input.characterId,input.version).schema.appearance;meta.appearance={...meta.appearance,...Schema.validate(patch.appearance||{},fields)};
-        const validated=ctx.state.validateSettings(meta.appearance,ctx.state.defaults().settings);meta.appearance=Schema.pick(validated,Object.keys(meta.appearance));
-        if(patch.story)meta.story=ctx.state.normalize({story:patch.story}).story;
-      }else if(input.section==='models'){
-        if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → 链接”保存全局 API，角色 API 设置入口已撤销');
-        const core=this.core();for(const purpose of ['qq']){
-          const row=patch.models?.[purpose];if(!row)throw Error('缺少用途配置');const c=core.data.connections.find(c=>c.id===row.connectionId);
-          if(row.connectionId&&!c)throw Error('所选连接不存在');
-          if(c&&!(purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:purpose==='qq'?['qq']:['chat','responses']).includes(c.type))throw Error('连接协议与用途不兼容');
-          if(typeof row.enabled!=='boolean'||!Number.isSafeInteger(row.maxOutputTokens)||row.maxOutputTokens<1||!Number.isInteger(row.timeoutMs)||row.timeoutMs<1000||row.timeoutMs>600000)throw Error('模型开关、额度或超时无效');
-          const next={connectionId:row.connectionId||null,model:text(row.model||'',500,'模型名称').trim(),enabled:row.enabled,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,prompt:require('../model-prompts.js').validate(row.prompt||''),vision:['unknown','unsupported'].includes(row.vision)?row.vision:meta.models[purpose].vision,visionVerified:meta.models[purpose].visionVerified,visionTarget:meta.models[purpose].visionTarget};
-          if(next.enabled&&(!c||purpose!=='qq'&&!next.model))throw Error('启用前请选择连接并填写模型');
-          if(next.connectionId!==meta.models[purpose].connectionId||next.model!==meta.models[purpose].model){next.vision='unknown';next.visionVerified=false;next.visionTarget='';}
-          meta.models[purpose]=next;
-        }
-        const connection=core.data.connections.find(row=>row.id===meta.models.qq.connectionId&&row.type==='qq');
-        const adapter=connection?.adapter||'onebot-v11';
-        const prior=meta.qq;
-        const q=require('../bot-adapters.cjs').validateConfig({...prior,...patch.qq,adapter,appId:connection?.appId||'',enabled:false},prior);
-        if(adapter!==(prior.adapter||'onebot-v11')||q.player!==prior.player||q.appId!==prior.appId||q.targetId!==prior.targetId||q.targetKind!==prior.targetKind||meta.models.qq.connectionId!==priorConnectionId){q.binding='';q.self='';}
-        q.enabled=meta.models.qq.enabled&&!!q.binding;q.proactive=adapter==='onebot-v11'&&meta.proactive.enabled&&meta.proactive.channel==='qq';meta.qq=q;
-      }else if(input.section==='content'){
-        if(contentMemoryEnabled){if(typeof patch.automaticMemory!=='boolean')throw Error('记忆开关无效');meta.automaticMemory=patch.automaticMemory;}
-        if(patch.content){const scenes={};for(const [scene,reference] of Object.entries(patch.content.scenes||{})){if(!['work','break','home','festival','bath'].includes(scene))throw Error('场景位置无效');if(reference&&this.content?.choice(input.characterId,reference)?.kind!=='image')throw Error('请选择此角色可用的场景图片');if(reference)scenes[scene]=reference;}
-          if(patch.content.music&&this.content?.choice(input.characterId,patch.content.music)?.kind!=='music')throw Error('请选择此角色可用的音乐');meta.content={scenes,music:patch.content.music||null};}
-      }
-      else throw Error('设置分区无效');
-      this.validateMeta(meta,ctx);atomic(this.root,file,meta,revision);return this.role(input.characterId,input.version);
+      const {meta:previous,file,revision}=this.readRole(ctx),core=this.core(),meta=clone(previous);
+      if(input.profileId!==meta.profileId||input.revision!==revision||input.platformRevision!==core.revision)throw Error('角色或平台设置已改变，请重新载入');
+      if(input.changes!==undefined&&!object(input.changes))throw Error('设置格式无效');
+      const batch=input.changes!==undefined,changes=input.changes??{[input.section]:input.patch||{}};
+      for(const [section,patch] of Object.entries(changes))this.applyRolePatch(ctx,meta,core,section,patch,batch?policy[section]:policy);
+      this.validateMeta(meta,ctx);
+      const changed=!isDeepStrictEqual(previous,meta);
+      const record={meta,revision};
+      if(changed){beforeWrite(previous,meta);record.revision=atomic(this.root,file,meta,revision);}
+      if(batch)return {...record,changed,effective:this.effective(ctx,meta,core,!!changes.character?.appearance)};
+      this.checkRoleVision(meta,core);
+      return this.roleView(ctx,record,core,input.version);
     }finally{ctx.dispose();}
   }
+  applyRolePatch(ctx,meta,core,section,patch,{desktopFields,contentMemoryEnabled=true}={}){
+    if(!object(patch))throw Error('设置格式无效');
+    if(section==='desktop'){const validated=Schema.validate(patch,Schema.common);if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}else meta.overrides=validated;}
+    else if(section==='proactive'){meta.proactive=Proactive.config(patch.proactive);meta.qq.proactive=meta.proactive.enabled&&meta.proactive.channel==='qq';}
+    else if(section==='behavior')meta.behavior={...meta.behavior,...Schema.validate(patch,Schema.behavior)};
+    else if(section==='character'){
+      for(const key of ['address','relationship','catchphrase','notes'])meta.character[key]=text(patch.character?.[key]??meta.character[key],600,key);
+      for(const key of ['persona','notes'])meta.persona[key]=text(patch.persona?.[key]??meta.persona[key],key==='persona'?3000:1200,key);
+      if(patch.appearance){
+        const rules=ctx.appearance().read('appearanceRules');
+        meta.appearance={...meta.appearance,...Schema.validate(patch.appearance,this.appearanceSchema(rules))};
+        meta.appearance=Schema.pick(ctx.state.validateSettings(meta.appearance,ctx.state.defaultSettings()),Object.keys(meta.appearance));
+      }
+      if(patch.story)meta.story=ctx.story(patch.story);
+    }else if(section==='models'){
+      if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → 链接”保存全局 API，角色 API 设置入口已撤销');
+      const priorConnectionId=meta.models.qq.connectionId;for(const purpose of ['qq']){
+        const row=patch.models?.[purpose];if(!row)throw Error('缺少用途配置');const c=core.data.connections.find(c=>c.id===row.connectionId);
+        if(row.connectionId&&!c)throw Error('所选连接不存在');
+        if(c&&!(purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:purpose==='qq'?['qq']:['chat','responses']).includes(c.type))throw Error('连接协议与用途不兼容');
+        if(typeof row.enabled!=='boolean'||!Number.isSafeInteger(row.maxOutputTokens)||row.maxOutputTokens<1||!Number.isInteger(row.timeoutMs)||row.timeoutMs<1000||row.timeoutMs>600000)throw Error('模型开关、额度或超时无效');
+        const next={connectionId:row.connectionId||null,model:text(row.model||'',500,'模型名称').trim(),enabled:row.enabled,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,prompt:require('../model-prompts.js').validate(row.prompt||''),vision:['unknown','unsupported'].includes(row.vision)?row.vision:meta.models[purpose].vision,visionVerified:meta.models[purpose].visionVerified,visionTarget:meta.models[purpose].visionTarget};
+        if(next.enabled&&(!c||purpose!=='qq'&&!next.model))throw Error('启用前请选择连接并填写模型');
+        if(next.connectionId!==meta.models[purpose].connectionId||next.model!==meta.models[purpose].model){next.vision='unknown';next.visionVerified=false;next.visionTarget='';}
+        meta.models[purpose]=next;
+      }
+      const connection=core.data.connections.find(row=>row.id===meta.models.qq.connectionId&&row.type==='qq');
+      const adapter=connection?.adapter||'onebot-v11';
+      const prior=meta.qq;
+      const q=require('../bot-adapters.cjs').validateConfig({...prior,...patch.qq,adapter,appId:connection?.appId||'',enabled:false},prior);
+      if(adapter!==(prior.adapter||'onebot-v11')||q.player!==prior.player||q.appId!==prior.appId||q.targetId!==prior.targetId||q.targetKind!==prior.targetKind||meta.models.qq.connectionId!==priorConnectionId){q.binding='';q.self='';}
+      q.enabled=meta.models.qq.enabled&&!!q.binding;q.proactive=adapter==='onebot-v11'&&meta.proactive.enabled&&meta.proactive.channel==='qq';meta.qq=q;
+    }else if(section==='content'){
+      if(contentMemoryEnabled){if(typeof patch.automaticMemory!=='boolean')throw Error('记忆开关无效');meta.automaticMemory=patch.automaticMemory;}
+      if(patch.content){const assets=this.content?.available(ctx.profile.characterId),scenes={};for(const [scene,reference] of Object.entries(patch.content.scenes||{})){if(!['work','break','home','festival','bath'].includes(scene))throw Error('场景位置无效');if(reference&&this.content?.choice(ctx.profile.characterId,reference,assets)?.kind!=='image')throw Error('请选择此角色可用的场景图片');if(reference)scenes[scene]=reference;}
+        if(patch.content.music&&this.content?.choice(ctx.profile.characterId,patch.content.music,assets)?.kind!=='music')throw Error('请选择此角色可用的音乐');meta.content={scenes,music:patch.content.music||null};}
+    }
+    else throw Error('设置分区无效');
+  }
   worldbook(input){const ctx=this.context(input.characterId,input.version);try{if(ctx.profile.profileId!==input.profileId)throw Error('档案身份不匹配');return new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).save(input.book,input.revision);}finally{ctx.dispose();}}
   collectionBook(){return new (require('../collection-worldbook.cjs').Store)(this.root,{database:this.database,collectionId:'example-work'});}
 
-  collectionView(input){const group=this.content?.groupFor(input.characterId),book=require('../collection-worldbook.cjs');if(group!=='example-work'||!book.available)return {available:false,groupId:group||'ungrouped'};return {available:true,...this.collectionBook().view({spoilers:input.spoilers===true,query:input.query||''})};}
+  collectionView(input,group=this.content?.groupFor(input.characterId)){const book=require('../collection-worldbook.cjs');if(group!=='example-work'||!book.available)return {available:false,groupId:group||'ungrouped'};return {available:true,...this.collectionBook().view({spoilers:input.spoilers===true,query:input.query||''})};}
   collectionSave(input){if(!require('../collection-worldbook.cjs').available)throw Error('集合共享世界书资料尚未安装');if(this.content?.groupFor(input.characterId)!=='example-work')throw Error('角色当前不属于示例作品集合');const s=this.collectionBook(),M=require('../collection-worldbook-model.cjs');let value=s.read().workspace;
     if(!Array.isArray(input.actions)||input.actions.length>400)throw Error('集合保存操作无效');for(const a of input.actions)value=M.mutate(s.base,value,a.action,a.value);
     s.save(value,input.revision,input.baseVersion);return this.collectionView(input);}
@@ -241,7 +297,7 @@ class SettingsRepository{
   }  runtimeAppearance(characterId,version,settings,patch){
     const ctx=this.context(characterId,version);try{
       const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');
-      const value=ctx.state.validateSettings(settings,ctx.state.defaults().settings),keys=new Set();
+      const value=ctx.state.validateSettings(settings,ctx.state.defaultSettings()),keys=new Set();
       for(const key of ['outfit','pose','headwear','helmet','waist','shoes','expression','expressionEyes','expressionMouth','expressionBlush','outfitSubstates','adultMode'])if(Object.hasOwn(patch,key))keys.add(key);
       if(keys.has('helmet'))keys.add('headwear');
       if(Object.hasOwn(patch,'outfit')||Object.hasOwn(patch,'wear'))for(const key of ['outfit','headwear','waist','shoes','outfitSubstates'])keys.add(key);
@@ -254,13 +310,18 @@ class SettingsRepository{
   runtimeQQ(characterId,version,qq){const ctx=this.context(characterId,version);try{const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');meta.qq=clone(qq);meta.models.qq.enabled=qq.enabled;atomic(this.root,file,meta,revision);}finally{ctx.dispose();}}
   verifyVision(characterId,version,target){const ctx=this.context(characterId,version);try{const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');Object.assign(meta.models.chat,{vision:'supported',visionVerified:true,visionTarget:target});atomic(this.root,file,meta,revision);}finally{ctx.dispose();}return this.role(characterId,version);}
   resolve(characterId,version){
-    const view=this.role(characterId,version),core=this.core(),meta=view.meta,connections={};
-    for(const [purpose,row] of Object.entries(meta.models)){
-      if(purpose!=='qq'&&core.data.api){connections[purpose]=this.resolveApi(purpose);continue;}
-      const c=core.data.connections.find(c=>c.id===row.connectionId);connections[purpose]={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key:c?this.secret(c):'',eventSecret:c?this.secret(c,'eventSecret'):'',adapter:c?.adapter,appId:c?.appId,self:c?.self||'',eventPort:c?.eventPort||3001};
-    }
-    const extensions=this.resolvedExtensions();connections.chat.frontendRouting=extensions.chat;connections.chat.extensionRevision=extensions.revision;
-    return {view,settings:view.effective,character:meta.character,story:meta.story,persona:meta.persona,connections,qq:meta.qq,automaticMemory:meta.automaticMemory,proactive:meta.proactive};
+    const ctx=this.context(characterId,version);try{
+      const {meta}=this.readRole(ctx),core=this.core(),connections={};
+      this.checkRoleVision(meta,core);
+      const view={profileId:ctx.profile.profileId,meta,worldbook:this.roleWorldbook(ctx).read(),connections:core.data.connections.map(c=>this.connectionView(c))};
+      for(const [purpose,row] of Object.entries(meta.models)){
+        if(purpose!=='qq'&&core.data.api){connections[purpose]=this.resolveApi(purpose,core);continue;}
+        const c=core.data.connections.find(c=>c.id===row.connectionId);
+        connections[purpose]={...row,baseUrl:c?.baseUrl||'',provider:c?.type==='jev'?'jev':c?.type==='responses'?'responses':'chat',key:c?this.secret(c):'',eventSecret:c?this.secret(c,'eventSecret'):'',adapter:c?.adapter,appId:c?.appId,self:c?.self||'',eventPort:c?.eventPort||3001};
+      }
+      const extensions=this.resolvedExtensions();connections.chat.frontendRouting=extensions.chat;connections.chat.extensionRevision=extensions.revision;
+      return {view,settings:this.effective(ctx,meta,core,true),character:meta.character,story:meta.story,persona:meta.persona,connections,qq:meta.qq,automaticMemory:meta.automaticMemory,proactive:meta.proactive};
+    }finally{ctx.dispose();}
   }
 }
 Object.assign(SettingsRepository.prototype,require('./global-api-settings.cjs').methods({json,read}));

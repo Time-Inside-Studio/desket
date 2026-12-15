@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const Collection = require('../../dist/runtime/platform/collection-package.cjs');
+const { RelationshipGraph } = require('../../dist/runtime/platform/relationship-graph.cjs');
 const { PackageService } = require('../../dist/runtime/platform/package-service.cjs');
 const { pack } = require('../../dist/runtime/platform/package-author.cjs');
 
@@ -87,6 +88,15 @@ test('installs and activates a v4 collection package with a single-segment colle
   const fixtureRoot = path.join(root, 'fixture');
   fs.mkdirSync(fixtureRoot, { recursive: true });
   writeCollection(fixtureRoot, { collectionId });
+  const relation = {
+    collectionId,
+    nodes: [{ id: 'host', name: '主人', entityId: 'example.entity' }, { id: 'guest', name: '来客' }],
+    edges: [{ id: 'friends', source: 'host', target: 'guest', label: '朋友', sourceIds: ['intro'] },
+      { id: 'twist', source: 'guest', target: 'host', label: '过往', spoiler: true }],
+    sources: { intro: { title: '介绍', text: '两人在码头相识。' } },
+  };
+  fs.writeFileSync(path.join(fixtureRoot, 'payload', 'relations.json'), JSON.stringify(relation), 'utf8');
+  assert.throws(() => Collection.validateRelations({ ...relation, edges: [{ ...relation.edges[0], target: 'foreign' }] }, collectionId), /pkg-collection-contract/);
   const scenes = {
     format: 'desket-collection-scenes', version: 1, collectionId,
     scenes: [{id: 'break', group: '共享场景', name: '休息室', opening: '在休息室坐下。', scenery: {background: 'payload/room.jpg'}}],
@@ -138,6 +148,18 @@ test('installs and activates a v4 collection package with a single-segment colle
   assert.ok(service.content.groups().groups.some((group) => group.id === collectionId));
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 1);
   assert.equal(service.database.db.query('SELECT COUNT(*) AS count FROM package_activation').get().count, 0);
+  const graph = new RelationshipGraph({ library: service.library, content: service.content });
+  assert.equal(graph.snapshot(collectionId).graph.edges.length, 0);
+  await service.activate(record.contentHash, service.registry.state.generation);
+  const snapshot = graph.snapshot(collectionId);
+  assert.equal(snapshot.graph.nodes.length, 2);
+  assert.equal(snapshot.graph.edges[0].label, '朋友');
+  assert.equal(snapshot.evidence(snapshot.graph.edges[0].sources[0]).text, '两人在码头相识。');
+  assert.equal(graph.snapshot(collectionId, { spoilers: true }).graph.edges[0].claims.length, 2);
+  const cached = graph.snapshot(collectionId);
+  assert.equal(cached.graph.edges, snapshot.graph.edges);
+  await service.deactivate(record.contentHash, service.registry.state.generation);
+  assert.equal(graph.snapshot(collectionId).graph.edges.length, 0);
   await service.activate(record.contentHash, service.registry.state.generation);
   const [scene] = service.library.collectionScenes(collectionId);
   assert.equal(scene.id, 'break');

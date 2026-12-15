@@ -26,6 +26,8 @@ test('UI settings authorization preserves host sections and rejects revoked bloc
   for(const [command,input] of [['defaults',{patch:{voiceVolume:10}}],['role-save',{section:'desktop',patch:{}}],['role-save',{section:'character',patch:{appearance:{}}}],['role-save',{section:'content',patch:{content:{}}}],['role-save',{section:'content',patch:{automaticMemory:false}}],['worldbook-preview',{}],['open-content',{tab:'library'}]])assert.throws(()=>UI.guard(empty,command,input),/撤销|停用/);
   for(const input of [{section:'behavior',patch:{careMode:'light'}},{section:'character',patch:{character:{address:'a'}}}])assert.throws(()=>UI.guard(empty,'role-save',input),/停用/);
   const voice={revision:4,items:[setting('voice','voice','desktop')]};assert.deepEqual(UI.guard(voice,'role-save',{section:'desktop',patch:{voiceVolume:10}}),{desktopFields:['voiceSound','voiceVolume']});
+  assert.deepEqual(UI.guard(voice,'role-save',{changes:{desktop:{voiceVolume:10}}}),{desktop:{desktopFields:['voiceSound','voiceVolume']}});
+  assert.throws(()=>UI.guard(voice,'role-save',{changes:{desktop:{voiceVolume:10},behavior:{autoSleep:false}}}),/停用/);
 });
 test('unauthorized dynamic registration, invalid scopes and callback injection are rejected',async()=>{
   const bad={...plugin('test.bad',[]),capabilities:[],create:s=>({start(){s.registerUI(setting('routine','routine','behavior'));},stop(){},dispose(){}})};

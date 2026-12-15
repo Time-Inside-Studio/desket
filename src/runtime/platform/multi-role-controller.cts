@@ -62,7 +62,7 @@ function createMultiRoleController({library,launch,config,saveConfig,onChange=()
       if(!preserveRoster){restoreErrors=[];remember();}return {closed:true};
     }finally{frozen=false;changed();}
   }
-  return Object.freeze({view,start,stop,stopAll,focus,
+  return Object.freeze({view,phase:id=>rows.has(id)?state(rows.get(id)).phase:'idle',start,stop,stopAll,focus,
     show(input){const row=rowFor(input);focus(row.id);return Promise.resolve(row.runtime.show()).then(()=>({ok:true}));},
     hide(input){const row=rowFor(input);return Promise.resolve(row.runtime.hide()).then(()=>({ok:true}));},
     chat(input){const row=rowFor(input);focus(row.id);return Promise.resolve(row.runtime.chat()).then(()=>({ok:true}));},

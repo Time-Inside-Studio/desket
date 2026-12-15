@@ -56,6 +56,28 @@
 
 集合文档使用相同的 `collectionId`。`theme` 和 `ui` 可以额外声明 `scope.collectionId`。
 
+### 人物关系
+
+启用集合包后，人物关系网读取同一集合的 `entrypoints.relations`。文档包含 `collectionId`、`nodes` 和 `edges`，可选的 `sources` 用于存放引文。
+
+```json
+{
+  "collectionId": "example.collection",
+  "nodes": [
+    { "id": "host", "name": "主人", "entityId": "example.protagonist" },
+    { "id": "guest", "name": "来客" }
+  ],
+  "edges": [
+    { "id": "friends", "source": "host", "target": "guest", "label": "朋友", "text": "相识于码头", "sourceIds": ["intro"] }
+  ],
+  "sources": { "intro": { "title": "介绍", "text": "两人在码头相识。" } }
+}
+```
+
+节点的 `id` 用于文档内引用。可选的 `entityId` 或 `characterId` 用于合并同一集合里的角色身份，`role` 用于显示身份说明。关系的 `source` 和 `target` 填节点 ID，`sourceIds` 填 `sources` 中的条目 ID。`spoiler: true` 的关系随剧透资料显示。来自集合包和角色包的关系声明可并列查看，本地修订在载入时应用。
+
+### 共享场景
+
 `scenes` 是可选入口，采用 `desket-collection-scenes` 格式。它提供作品共享的场景目录、背景、前景、道具、对白框、姓名牌和音频。角色包提供人物立绘、表情、动作帧、语音和角色卡。
 
 ```json
