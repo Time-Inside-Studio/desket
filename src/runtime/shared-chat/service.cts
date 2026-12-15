@@ -14,6 +14,7 @@ class Service{
  status(){
   this.observeEligibility();
   const cfg=this.store.data.settings,now=this.now();if(!cfg.autonomous)return {code:'off',message:'自动闲聊已关闭'};
+  if(this.runtimeServices?.quiet())return {code:'quiet',message:'桌面免打扰已开启'};
   if(this.suspended||this.world.suspended)return {code:'suspended',message:'锁屏或挂起期间等待，不补发'};
   if(this.active||this.summaryTask||this.confirming)return {code:'occupied',message:'等待当前聊天或记忆操作结束'};
   if(this.store.fatal||this.unsaved.size||this.store.data.sessions.length>=100)return {code:'storage',message:'请先处理共同记录保存或清理已满记录'};
@@ -245,7 +246,7 @@ class Service{
  pulse(){
   if(this.closed)return;
   if(this.summaryTask){try{if(this.plugins.get('character.memory','memory')!==this.summaryTask.provider)throw Error('记忆插件已停用');Context.route(this.settings,'memory');}catch{this.summaryTask.controller.abort();}}
-  if(this.active){try{if(this.active.stage!=='waiting'||this.active.row.surface!=='desktop')this.check(this.active);else if(this.now()>=this.active.deadline)throw Error('共同聊天达到时限');if(this.active.row.autonomous&&this.idle()<60)this.noteInput();}catch(e){this.stop(e.message);}}
+  if(this.active){try{if(this.active.stage!=='waiting'||this.active.row.surface!=='desktop')this.check(this.active);else if(this.now()>=this.active.deadline)throw Error('共同聊天达到时限');if(this.active.row.autonomous&&this.runtimeServices?.quiet())this.stop('桌面免打扰已开启');else if(this.active.row.autonomous&&this.idle()<60)this.noteInput();}catch(e){this.stop(e.message);}}
   const state=this.status();if(state.code==='ready'){
    const ids=this.pair(3).map(p=>p.characterId),now=this.now();
    try{this.store.change(v=>{v.settings.lastAttempt=now;v.settings.attempts=v.settings.attempts.filter(t=>now-t<3600000).concat(now);});this.start({surface:'desktop',ids,topic:'空闲时互相问候，自然聊聊今天的日常。',autonomous:true}).catch(e=>{this.error=e.message;this.notify();});}catch(e){this.error=e.message;}

@@ -23,7 +23,7 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
   const context=lease.context,abort=new AbortController(),tasks=new Set(),resources=[];
   let phase='starting',reasonCode='none',adapter,epoch=0,saveEpoch=0;
   let initialized=false,needsSave=false,quiesced=false,releasing=false,stopTask=null,closeTask=null,terminal='stopped',terminalReason='none',stopHookError=false;
-  const view=()=>Object.freeze({context,phase,reasonCode,writable:lease.canWrite(),accepting:phase==='ready'&&!abort.signal.aborted});
+  const view=()=>Object.freeze({context,phase,reasonCode,writable:lease.canWrite(),accepting:phase==='ready'&&!abort.signal.aborted,runtime:initialized&&!releasing?adapter?.view?.()||null:null});
   const log=diagnostics?.child({instanceId:context.instance.instanceId,profileId:context.profile.profileId,characterId:context.pack.characterId,packageVersion:context.pack.packageVersion});
   log?.event('instance.starting',{module:'instance',category:'state',status:'started',details:{phase:'starting'}});
   const change=(next,reason='none')=>{const previous=phase;phase=next;reasonCode=reason;log?.event('instance.phase.changed',{module:'instance',category:'state',details:{fromPhase:previous,toPhase:next,reason,writable:lease.canWrite()}});try{onChange(view());}catch{}};
@@ -155,7 +155,8 @@ function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()
     cancel(){if(initialized)throw fault('use-close-to-save');return close();},
     show(){if(phase!=='ready')throw fault('instance-not-ready');return adapter.show?.();},
     hide(){if(phase!=='ready')throw fault('instance-not-ready');return adapter.hide?.();},
-    chat(){if(phase!=='ready')throw fault('instance-not-ready');return adapter.chat?.();}
+    chat(){if(phase!=='ready')throw fault('instance-not-ready');return adapter.chat?.();},
+    command(name,input){if(phase!=='ready')throw fault('instance-not-ready');if(typeof adapter.command!=='function')throw fault('command-unavailable');return adapter.command(name,input);}
   });
 }
 module.exports={createInstanceRuntime};

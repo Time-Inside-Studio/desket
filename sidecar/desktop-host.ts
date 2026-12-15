@@ -145,6 +145,10 @@ export function createDesktopHost(host: Host, config: Config) {
         if (channel === 'toolbar:layout' || channel === 'state:update') host.send('window.send', { id: this.id, channel, args });
         return;
       }
+      if (this.owner.nativeWardrobe) {
+        if (channel === 'wardrobe:update' || channel === 'wardrobe:invalidate') host.send('window.send', { id: this.id, channel, args });
+        return;
+      }
       host.send('window.send', { id: this.id, channel, args });
     }
     getURL() { return this.url; }
@@ -153,7 +157,7 @@ export function createDesktopHost(host: Host, config: Config) {
     isAudioMuted() { return this.muted; }
     setAudioMuted(muted: boolean) {
       this.muted = muted;
-      if (!this.owner.nativeFrames && !this.owner.nativeToolbar) this.owner.command('setAudioMuted', muted);
+      if (!this.owner.nativeFrames && !this.owner.nativeToolbar && !this.owner.nativeWardrobe) this.owner.command('setAudioMuted', muted);
     }
     invalidate() { this.owner.command('invalidate'); }
     setWindowOpenHandler(_handler: Function) {}
@@ -168,6 +172,7 @@ export function createDesktopHost(host: Host, config: Config) {
     private readonly diagnosticInstanceId?: string;
     nativeFrames?: {
       update(channel: string, value: unknown, send: (frame: unknown, kind?: string) => void): void;
+      candidate?(settings: unknown, pose: string): unknown;
       pointer(phase: string, point: unknown): Promise<void>;
       resync?(): void;
       stageFinished?(token: string): void;
@@ -176,6 +181,7 @@ export function createDesktopHost(host: Host, config: Config) {
       dispose(): void;
     };
     nativeToolbar = false;
+    nativeWardrobe = false;
     private nativeToolbarCreation?: Promise<unknown>;
     constructor(options: any = {}) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
@@ -186,11 +192,12 @@ export function createDesktopHost(host: Host, config: Config) {
       const { desketNativeFrames, ...windowOptions } = options;
       this.nativeFrames = desketNativeFrames;
       this.nativeToolbar = options.desketNativeToolbar === true;
+      this.nativeWardrobe = options.desketNativeWardrobe === true;
       this.bounds = { x: options.x ?? 0, y: options.y ?? 0, width: options.width ?? 800, height: options.height ?? 600 };
       this.webContents = new WebContents(this, options.webPreferences); windows.set(this.id, this);
       const serializable = { ...windowOptions, webPreferences: { ...options.webPreferences, session: undefined, partition: this.webContents.session.partition } };
       const creation = { id: this.id, options: serializable };
-      if (this.nativeToolbar) this.nativeToolbarCreation = host.call('window.create', creation);
+      if (this.nativeToolbar || this.nativeWardrobe) this.nativeToolbarCreation = host.call('window.create', creation);
       else host.send('window.create', creation);
     }
     static getAllWindows() { return [...windows.values()]; }
@@ -224,6 +231,7 @@ export function createDesktopHost(host: Host, config: Config) {
       this.command('hide');
     }
     focus() { this.command('focus'); }
+    minimize() { this.minimized = true; this.command('minimize'); }
     restore() { this.minimized = false; this.command('restore'); }
     close() { const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; this.emit('close', event); if (!event.defaultPrevented) this.destroy(); }
     destroy() {
@@ -285,6 +293,7 @@ export function createDesktopHost(host: Host, config: Config) {
     showErrorBox: (title: string, content: string) => host.send('dialog.showErrorBox', { title, content }),
   };
   type MenuEntry = {
+    id?: string;
     label?: string;
     type?: string;
     checked?: boolean;
@@ -294,17 +303,23 @@ export function createDesktopHost(host: Host, config: Config) {
     click?: () => void;
   };
   let nextMenuAction = 0;
-  function encodeMenu(items: MenuEntry[], actions: Map<number, () => void>): unknown[] {
-    return items.map(({ click, submenu, ...item }) => {
-      const action = click ? ++nextMenuAction : 0;
-      if (click) actions.set(action, click);
-      return { ...item, action, submenu: submenu && encodeMenu(submenu, actions) };
+  function encodeMenu(items: MenuEntry[], actions: Map<number, () => void>, keys?: Map<string, number>, activeKeys?: Set<string>, parentEnabled = true): unknown[] {
+    return items.map(({ id, click, submenu, ...item }) => {
+      let action = 0;
+      const enabled = parentEnabled && item.enabled !== false && item.visible !== false;
+      if (click && enabled) {
+        action = id && keys ? keys.get(id) || ++nextMenuAction : ++nextMenuAction;
+        if (id && keys) { keys.set(id, action); activeKeys?.add(id); }
+        actions.set(action, click);
+      }
+      return { ...item, action, submenu: submenu && encodeMenu(submenu, actions, keys, activeKeys, enabled) };
     });
   }
   class Tray extends EventEmitter {
     readonly id = nextTrayId++;
     private destroyed = false;
     private actions = new Map<number, () => void>();
+    private actionKeys = new Map<string, number>();
 
     constructor(icon: { value?: unknown }) {
       super();
@@ -322,7 +337,9 @@ export function createDesktopHost(host: Host, config: Config) {
     setContextMenu(menu: { items: MenuEntry[] } | null) {
       if (this.destroyed) return;
       const actions = new Map<number, () => void>();
-      const items = encodeMenu(menu?.items ?? [], actions);
+      const activeKeys = new Set<string>();
+      const items = encodeMenu(menu?.items ?? [], actions, this.actionKeys, activeKeys);
+      for (const key of this.actionKeys.keys()) if (!activeKeys.has(key)) this.actionKeys.delete(key);
       this.actions = actions;
       host.send('tray.setContextMenu', { id: this.id, items });
     }
@@ -336,6 +353,7 @@ export function createDesktopHost(host: Host, config: Config) {
       if (this.destroyed) return;
       this.destroyed = true;
       this.actions.clear();
+      this.actionKeys.clear();
       trays.delete(this.id);
       host.send('tray.destroy', { id: this.id });
     }

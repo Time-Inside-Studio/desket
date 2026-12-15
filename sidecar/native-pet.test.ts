@@ -115,6 +115,27 @@ test('hidden native pets receive visibility-scope changes immediately', () => {
   }
 });
 
+test('wardrobe candidates are isolated from playback and respect current privacy', () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const composition = createComposition({ expression, rules });
+  const packets: any[] = [];
+  const adapter = createNativePetFrames({ pack, appearance: pack.read('appearance'), composition, async invoke() {}, receipt() {} });
+  try {
+    const settings = { ...rules.defaults, mode: 'original', adultMode: false };
+    adapter.update('state:update', { settings, energy: 100 }, (frame: unknown) => packets.push(frame));
+    const count = packets.length;
+    const candidate = adapter.candidate({ ...settings, adultMode: true, expression: 'smile' }, settings.pose);
+    expect(candidate.layers.length).toBeGreaterThan(0);
+    expect(candidate.allowRestricted).toBe(false);
+    expect(candidate.nativeAnimation).toBeUndefined();
+    expect(packets.length).toBe(count);
+  } finally {
+    adapter.dispose();
+    composition.dispose();
+  }
+});
+
 test('native wardrobe preloads and commits through the existing appearance playback contract', async () => {
   const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
   const rules = pack.read('appearanceRules');
@@ -390,6 +411,44 @@ test('a late activation receipt cannot revive a cancelled wardrobe run', async (
     const count = packets.length;
     adapter.presentationFinished(activating.transaction.token, true);
     expect(packets.length).toBe(count);
+  } finally {
+    adapter.dispose();
+    composition.dispose();
+  }
+});
+
+test('native presentation failure is distinguished from an uncertain receipt', async () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const composition = createComposition({ expression, rules });
+  const settings = { ...rules.defaults, mode: 'original' };
+  const current = { settings, energy: 100, desktopAppearance: { id: 'desktop', epoch: 1, revision: 5, settings } };
+  const pending = new Map<string, (value: any) => void>();
+  const activation = Promise.withResolvers<any>();
+  const adapter = createNativePetFrames({
+    pack, appearance: pack.read('appearance'), composition,
+    async invoke(channel: string) {
+      if (channel === 'appearance:commit') adapter.update('state:update', { ...current, desktopAppearance: { ...current.desktopAppearance, revision: 6 } }, send);
+      return { ok: true };
+    },
+    receipt(channel: string, data: { token: string }) { if (channel === 'appearance:task-result') pending.get(data.token)?.(data); },
+  });
+  const send = (frame: any, kind = 'describe') => {
+    if (kind === 'prepare') queueMicrotask(() => adapter.preparationFinished(frame.transaction.token, true));
+    if (kind === 'activate') activation.resolve(frame);
+  };
+  const task = (token: string, value: unknown) => new Promise<any>(resolve => {
+    pending.set(token, resolve);
+    adapter.update('appearance:task', { token, ...value as object }, send);
+  });
+  const event = { id: 'failed-activation', sessionId: 'desktop', epoch: 1, revision: 5, offset: 0, changed: true, settings };
+  try {
+    adapter.update('state:update', current, send);
+    expect((await task('load', { mode: 'preload', events: [event] })).ok).toBe(true);
+    const advancing = task('advance', { mode: 'advance', line: { appearanceEvents: [event] }, offset: 0 });
+    const target = await activation.promise;
+    adapter.presentationFinished(target.transaction.token, false, 'injected render failure');
+    expect(await advancing).toMatchObject({ ok: false, failure: 'render-failed' });
   } finally {
     adapter.dispose();
     composition.dispose();

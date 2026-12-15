@@ -16,6 +16,7 @@
     "dev": "bun tools/build-mygo.ts --frontend-dev && bun tools/start-mygo.ts --frontend-dev",
     "start": "bun tools/start-mygo.ts",
     "test:mygo": "bun tools/build-runtime.cts --app-root=dist/mygo-test && bun test sidecar && go test ./...",
+    "test:wardrobe": "bun tools/verify-wardrobe.ts",
     "verify:substates": "bun tools/substate-coverage.cts",
     "verify:character-pack": "bun tools/verify-character-pack.cts",
     "build:frontend": "bun tools/build-frontend.cts",

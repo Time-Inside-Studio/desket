@@ -176,6 +176,7 @@ type frameRenderer struct {
 	segments                                         map[string]*list.Element
 	segmentOrder                                     list.List
 	segmentBytes                                     int
+	fileLimit, segmentLimit                          int
 	generation                                       uint64
 	fullComposites, partialComposites, partialPixels uint64
 }
@@ -233,9 +234,16 @@ func (r *frameRenderer) load(path string) (image.Image, error) {
 		r.files = make(map[string]*list.Element)
 	}
 	bytes := config.Width * config.Height * 4
+	limit := r.fileLimit
+	if limit == 0 {
+		limit = imageCacheLimit
+	}
+	if bytes > limit {
+		return img, nil
+	}
 	r.files[path] = r.order.PushFront(cachedImage{path, img, bytes})
 	r.bytes += bytes
-	for r.bytes > imageCacheLimit && r.order.Len() > 1 {
+	for r.bytes > limit && r.order.Len() > 1 {
 		tail := r.order.Back()
 		old := tail.Value.(cachedImage)
 		delete(r.files, old.path)
@@ -353,7 +361,11 @@ func (r *frameRenderer) staticSegment(frame Frame, layers []Layer) (image.Image,
 		return image.NewRGBA(image.Rectangle{}), nil
 	}
 	bytes := spriteStorageBytes(bounds)
-	if bytes > segmentCacheLimit {
+	limit := r.segmentLimit
+	if limit == 0 {
+		limit = segmentCacheLimit
+	}
+	if bytes > limit {
 		return nil, nil
 	}
 	canvas, img := newSpriteCanvasForBounds(bounds)
@@ -369,7 +381,7 @@ func (r *frameRenderer) staticSegment(frame Frame, layers []Layer) (image.Image,
 	}
 	r.segments[key] = r.segmentOrder.PushFront(cachedSegment{key: key, image: img, bytes: bytes})
 	r.segmentBytes += bytes
-	for r.segmentBytes > segmentCacheLimit {
+	for r.segmentBytes > limit {
 		tail := r.segmentOrder.Back()
 		old := tail.Value.(cachedSegment)
 		delete(r.segments, old.key)

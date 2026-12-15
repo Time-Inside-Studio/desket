@@ -36,6 +36,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   const preparations = new Map();
   const nativeReady = new Map();
   const activations = new Map();
+  const presentationFailures = new Map();
   let pendingActivation;
   let lastStableDescription;
   let activePresentation;
@@ -155,14 +156,16 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   const release = playerAPI.release.bind(playerAPI);
   playerAPI.release = ready => { releaseNative(ready); release(ready); };
 
-  function draw(send, preparedPreview) {
+  function draw(send, preparedPreview, staticCandidate = false) {
     const capturing = arguments.length > 1;
     const visiblePreview = capturing ? preparedPreview : preview;
     if (!state) return;
     if (!capturing && inFlightActivation) { refreshAfterActivation = true; return; }
     try {
       const time = Date.now();
-      const { appearanceEdits: edits, sleeping, worldSilent } = state;
+      const { appearanceEdits: edits } = state;
+      const sleeping = staticCandidate ? false : state.sleeping;
+      const worldSilent = staticCandidate ? null : state.worldSilent;
       const previewSettings = visiblePreview?.rig?.bundle?.settings;
       const settings = previewSettings ? { ...previewSettings, adultMode: !!previewSettings.adultMode && !!state.settings.adultMode } : state.settings;
       const pose = visiblePreview?.rig?.bundle?.pose || (sleeping ? (appearance.composition.poses.sitting ? 'sitting' : composition.defaults.pose) : motion.pose || state.renderPose || settings.pose);
@@ -175,7 +178,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         return asset ? packFile(asset.file) : null;
       };
       const energy = state.careEnabled === false || !Number.isFinite(state.energy) ? 100 : state.energy;
-      const external = player.external;
+      const external = staticCandidate ? null : player.external;
       const idleEmotion = sleeping ? 'sleep' : energy < 18 ? 'tired' : 'neutral';
       const idleProfile = Expression.profiles[idleEmotion];
       let face = { emotion: idleEmotion, eyes: 'eyes-' + idleProfile.eyes, mouth: 'mouth-' + idleProfile.mouth,
@@ -186,7 +189,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       const edit = composition.resolveEdit(edits, selected, bundle.settings.outfit, bundle.pose);
       const effects = { ...state.visualEffects, faceUntil: Math.max(state.visualEffects?.faceUntil || 0, face.faceUntil || 0) };
       const effectItems = [];
-      if (!sleeping && !state.bathSession) {
+      if (!staticCandidate && !sleeping && !state.bathSession) {
         const candidates = new Map();
         const addEffects = (kind, until, expressionFace = false) => {
           if (!(until > time) && !expressionFace) return;
@@ -207,8 +210,8 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       const frame = {
         width: bundle.info.width, height: bundle.info.height,
         pose: bundle.pose, outfit: bundle.settings.outfit, poseRevision: motion.poseRevision || 0,
-        mirror: motion.direction < 0, hidden: !!motion.peek?.hidden,
-        peek: motion.peek || null, hideToken: motion.peek?.hideToken || '',
+        mirror: motion.direction < 0, hidden: !staticCandidate && !!motion.peek?.hidden,
+        peek: staticCandidate ? null : motion.peek || null, hideToken: staticCandidate ? '' : motion.peek?.hideToken || '',
         performanceMode: state.settings.performanceMode || 'balanced',
         layers: [],
       };
@@ -224,7 +227,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       frame.allowRestricted = !!settings.adultMode;
       frame.contentTop = bundle.info.contentTop || 0;
       frame.anchors = Anchors.resolve(appearance, frame);
-      if (!frame.peek && !frame.hidden) {
+      if (!staticCandidate && !frame.peek && !frame.hidden) {
         frame.nativeAnimation = {
           sleeping: !!sleeping, walking: !!motion.walking, dragging: !!motion.dragging,
           edgePose: !!motion.edgePose, speed: motion.speed || 0,
@@ -276,6 +279,21 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         return layers;
       }
       frame.layers = layersFor(face);
+      if (staticCandidate) {
+        if (!edit && !bundle.info.back) {
+          const faceAssets = composition.faceIds(bundle, face).filter(id => allowed(id)).map(id => appearance.composition.assets[id]).filter(asset => asset && asset.width > 0 && asset.height > 0);
+          if (faceAssets.length) {
+            const left = Math.min(...faceAssets.map(asset => asset.x)), top = Math.min(...faceAssets.map(asset => asset.y));
+            const right = Math.max(...faceAssets.map(asset => asset.x + asset.width)), bottom = Math.max(...faceAssets.map(asset => asset.y + asset.height));
+            const margin = Math.max(right - left, bottom - top) * 0.4;
+            frame.previewCrop = { Min: { X: Math.max(0, Math.floor(left - margin)), Y: Math.max(0, Math.floor(top - margin)) }, Max: { X: Math.min(frame.width, Math.ceil(right + margin)), Y: Math.min(frame.height, Math.ceil(bottom + margin)) } };
+          } else {
+            frame.previewCrop = { Min: { X: 0, Y: 0 }, Max: { X: frame.width, Y: Math.max(1, Math.ceil(frame.height * 0.58)) } };
+          }
+        }
+        if (!frame.previewCrop && !bundle.info.back) frame.previewCrop = { Min: { X: 0, Y: 0 }, Max: { X: frame.width, Y: Math.max(1, Math.ceil(frame.height * 0.58)) } };
+        return frame.layers.length ? frame : undefined;
+      }
       if (external && !external.ended && !sleeping && !reaction && !frame.hidden && !frame.peek) {
         for (const emotion of [player.enter, player.settle, ...(player.presentation || []).map(segment => segment.emotion)]) {
           if (Expression.profiles[emotion]) emotionCandidates.add(emotion);
@@ -348,6 +366,11 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
 
   return {
     pointer,
+    candidate(settings, pose) {
+      if (!state || !settings || typeof pose !== 'string') return;
+      const safe = { ...state.settings, ...settings, pose, adultMode: !!state.settings.adultMode };
+      return draw(null, { rig: { bundle: { settings: safe, pose } } }, true);
+    },
     resync() {
       if (sendFrame) sendFrame({ frame: (activePresentation || inFlightActivation ? lastStableDescription : lastDescription) || null, active,
         action: stageWait ? { token: stageWait.token, operation: 'start', durationMs: stageWait.durationMs } : null }, 'resync');
@@ -464,6 +487,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       preparations.clear();
       for (const activation of activations.values()) { clearTimeout(activation.timer); if (!activation.settled) activation.reject(Error('桌宠已关闭')); }
       activations.clear();
+      presentationFailures.clear();
       for (const task of playerAPI.tasks.values()) task.then(ready => playerAPI.release(ready), () => {});
       playerAPI.tasks.clear();
     },
@@ -509,7 +533,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       inFlightActivation = undefined;
     }
     if (ok) { nativeReady.delete(token); activation.resolve(); }
-    else activation.reject(Error(message || '原生造型切换失败'));
+    else { presentationFailures.set(activation.transaction.eventId, 'render-failed'); activation.reject(Error(message || '原生造型切换失败')); }
     if (ok && refreshAfterActivation && sendFrame) { refreshAfterActivation = false; draw(sendFrame); }
     else refreshAfterActivation = false;
   }
@@ -528,6 +552,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
           refreshAfterActivation = false;
           lastDescription = lastStableDescription;
         }
+        presentationFailures.set(transaction.eventId, 'timeout');
         activation.reject(Error('原生造型切换超时'));
       }
     }, 8000);
@@ -561,7 +586,10 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         ok = Playback.events(task.line).filter(event => event.offset <= task.offset).every(event => playerAPI.done.has(event.id));
       }
     } finally {
-      receipt('appearance:task-result', { token: task.token, ok });
+      const events = task.mode === 'advance' ? Playback.events(task.line) : task.events || [];
+      const failure = events.map(event => presentationFailures.get(event.id)).find(Boolean);
+      for (const event of events) presentationFailures.delete(event.id);
+      receipt('appearance:task-result', { token: task.token, ok, ...(failure ? { failure } : {}) });
     }
   }
 }

@@ -26,6 +26,7 @@ type memoryWindow struct {
 	BrowserPID int              `json:"browserPid,omitempty"`
 	Kind       string           `json:"kind"`
 	Pet        *pet.ImageMemory `json:"pet,omitempty"`
+	Wardrobe   *wardrobeMemory  `json:"wardrobe,omitempty"`
 }
 
 type memoryAllocation struct {
@@ -50,6 +51,10 @@ func (h *Host) MemoryDiagnostics(detail bool) (any, error) {
 	for id, window := range h.toolbars {
 		toolbars[id] = window
 	}
+	wardrobes := make(map[int]*Wardrobe, len(h.wardrobes))
+	for id, window := range h.wardrobes {
+		wardrobes[id] = window
+	}
 	h.mu.RUnlock()
 
 	rows := make([]memoryWindow, 0, len(windows))
@@ -62,6 +67,10 @@ func (h *Host) MemoryDiagnostics(detail bool) (any, error) {
 			row := memoryWindow{ID: id, Visible: window.IsVisible(), Kind: "native-window"}
 			if toolbars[id] != nil {
 				row.Kind = "native-toolbar"
+			} else if wardrobe := wardrobes[id]; wardrobe != nil {
+				row.Kind = "native-wardrobe"
+				stats := wardrobe.Memory()
+				row.Wardrobe = &stats
 			} else if native := pets[id]; native != nil {
 				row.Kind = "native-pet"
 				stats := native.ImageMemory()

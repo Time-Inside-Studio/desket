@@ -8,10 +8,12 @@ const abortError=()=>Object.assign(Error('共同互动已取消'),{code:'world-c
 const phases={positioning:'正在靠近',ready:'已就位',acting:'共同动作','ai-owned':'正在准备互动',speaking:'轮流说话',paused:'暂停，等待恢复',completed:'已完成',cancelled:'已中断',failed:'未完成'};
 
 class WorldCoordinator{
-  constructor({onChange=()=>{},audio=null,now=Date.now,autoTick=true,contactHandler=null,releaseHandler=null}={}){
+  constructor({onChange=()=>{},audio=null,now=Date.now,autoTick=true,contactHandler=null,releaseHandler=null,quiet=()=>false}={}){
+
     this.roles=new Map();this.sessions=new Map();this.locks=new Map();this.contacts=new Map();this.cooldowns=new Map();this.history=[];
     this.seats=new (require('./head-seat.cjs').HeadSeats)(this);
-    this.onChange=onChange;this.audio=audio;this.now=now;this.autoTick=autoTick;this.contactHandler=contactHandler;this.releaseHandler=releaseHandler;this.releases=new Map();this.timer=null;this.speaker=null;this.suspended=false;this.closed=false;this.serial=0;
+    this.onChange=onChange;this.audio=audio;this.now=now;this.autoTick=autoTick;this.contactHandler=contactHandler;this.releaseHandler=releaseHandler;this.quiet=quiet;this.releases=new Map();this.timer=null;this.speaker=null;this.suspended=false;this.closed=false;this.serial=0;
+
   }
   changed(){this.serial++;this.onChange();}
   read(id){const row=this.roles.get(id);if(!row)return null;try{const value=row.adapter.read();return value&&G.valid(value.bounds)&&G.valid(value.shape)&&G.valid(value.area)?{...value,id,generation:row.generation,revision:row.revision}:null;}catch{return null;}}
@@ -278,7 +280,9 @@ class WorldCoordinator{
     // Catch stopped/hidden/busy roles even when the initiating operation came
     // from another host window or an automatic sleep/plugin transition.
     for(const s of [...this.sessions.values()]){
-      if(s.phase==='paused')continue;
+      if(s.phase==='paused')continue;
+      if(this.quiet()&&s.kind==='contact'){this.finish(s,'cancelled','桌面免打扰已开启');continue;}
+
       if(s.fallbackValid&&!s.fallbackValid()){this.finish(s,'cancelled','接触已解除');continue;}
       const invalid=s.ids.some(id=>{const r=this.read(id),live=this.roles.get(id),e=s.expected.get(id);return !r||!live||!r.visible||!r.enabled||r.busy||r.sleeping||r.locked||s.kind!=='contact'&&r.dragging||live.generation!==e.generation||live.revision!==e.revision;});
       if(invalid){this.finish(s,'cancelled','参与角色状态已改变');continue;}
@@ -297,7 +301,8 @@ class WorldCoordinator{
       // vertical reaction; a continued drag can otherwise retain both.
       if(!this.touching(c)){this.clearContact(key,c);continue;}
       if(now-c.lastPush>220)for(const id of [c.a,c.b])this.roles.get(id)?.adapter.pressure?.({key,amount:0});
-      if(c.stationaryExpired)continue;
+      if(c.stationaryExpired||this.quiet())continue;
+
       if(c.event==='edge-squeeze'&&Number.isFinite(c.requested)&&(c.blockedAt===null||now-c.blockedAt>220))continue;
       const dragging=[c.a,c.b].map(id=>this.read(id)).filter(r=>r?.dragging),draggedSitter=c.event==='above-pressure'&&dragging.some(r=>r.canSit);
       const pressureEnabled=this.contactHandler?.sustainedPressure===true;

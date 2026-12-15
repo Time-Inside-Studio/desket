@@ -18,7 +18,7 @@ function createLegacyHost({binding,leases,create,restart,timeoutMs=20000,multi=f
     if(relaunch)try{await restartOnce();}catch{return {...result,phase:'restart-failed',reasonCode:'restart-failed',ok:false,closed:true};}
     return {...result,ok:true,restarting:relaunch,closed:true};
   }
-  return Object.freeze({context:runtime.context,ready:runtime.ready,view:runtime.view,show:runtime.show,hide:runtime.hide,chat:runtime.chat,prepareClose:runtime.prepareClose,stop});
+  return Object.freeze({context:runtime.context,ready:runtime.ready,view:runtime.view,show:runtime.show,hide:runtime.hide,chat:runtime.chat,command:runtime.command,prepareClose:runtime.prepareClose,stop});
 }
 
 // Group registrations to avoid consuming one lifecycle slot for every IPC.

@@ -191,6 +191,14 @@ func (c *Client) read(output io.Reader) {
 }
 
 func (c *Client) respond(packet message) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if c.onPanic != nil {
+				c.onPanic("rpc-response-recovered")
+			}
+			_ = c.send(message{ID: packet.ID, Error: "native host request failed"})
+		}
+	}()
 	result, err := c.receive(packet.Method, packet.Params)
 	reply := message{ID: packet.ID}
 	if err == nil {

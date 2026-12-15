@@ -3,7 +3,7 @@ const {randomUUID}=require('node:crypto');
 function createMultiRoleController({library,launch,config,saveConfig,onChange=()=>{},onStarted=()=>{},onFocus=()=>{},diagnostics}){
   const rows=new Map();let selected=null,historyError='',frozen=false,quitCaptured=false,restoreErrors=[],closeTask=null,restoreTask=null,restoreEpoch=0;
   const changed=()=>onChange();
-  function state(row){const v=row.runtime?.view();return {...row.selection,instanceId:row.id,profileId:row.runtime?.context.profile.profileId||null,phase:row.starting?'starting':v?.phase==='ready'?'running':v?.phase||'failed',leaseHeld:v?.writable??row.starting,reasonCode:v?.reasonCode||'none',error:row.error||'',syncError:row.syncError||''};}
+  function state(row){const v=row.runtime?.view();return {...row.selection,instanceId:row.id,profileId:row.runtime?.context.profile.profileId||null,phase:row.starting?'starting':v?.phase==='ready'?'running':v?.phase||'failed',leaseHeld:v?.writable??row.starting,reasonCode:v?.reasonCode||'none',error:row.error||'',syncError:row.syncError||'',...(v?.runtime||{})};}
   const occupied=()=>[...rows.values()].filter(r=>state(r).leaseHeld||r.starting);
   function focus(id){if(!rows.has(id))return;selected=id;onFocus(id);changed();}
   function rowFor(input={}){let row=input.instanceId?rows.get(input.instanceId):null;if(!input.instanceId){const live=occupied();if(live.length>1)throw Error('请明确选择要操作的角色');row=live[0];}if(!row)throw Error('运行角色不存在，请刷新阵容');return row;}
@@ -19,7 +19,7 @@ function createMultiRoleController({library,launch,config,saveConfig,onChange=()
     const selection={characterId:pack.manifest.characterId,version:input.version};
     diagnostics?.event('instance.package.resolved',{module:'instance',category:'business',scope:{characterId:selection.characterId,packageVersion:selection.version}});
     const existing=occupied().find(r=>r.selection.characterId===selection.characterId);
-    if(existing){if(existing.selection.version!==selection.version){reject('version-in-use');return {error:'此角色已有其他固定版本运行，请先停止后再切换',instanceId:existing.id};}focus(existing.id);if(existing.starting){diagnostics?.event('instance.start.reused',{module:'instance',category:'business',scope:{instanceId:existing.id},details:{phase:'starting',existing:true}});return existing.promise;}if(state(existing).phase==='running'){existing.runtime.show();diagnostics?.event('instance.start.reused',{module:'instance',category:'business',scope:{instanceId:existing.id},details:{phase:'running',existing:true}});return {ok:true,existing:true,instanceId:existing.id};}reject('profile-held');return {error:'此角色仍持有档案，请先重试保存停止',instanceId:existing.id};}
+    if(existing){if(existing.selection.version!==selection.version){reject('version-in-use');return {error:'此角色已有其他固定版本运行，请先停止后再切换',instanceId:existing.id};}focus(existing.id);if(existing.starting){diagnostics?.event('instance.start.reused',{module:'instance',category:'business',scope:{instanceId:existing.id},details:{phase:'starting',existing:true}});return existing.promise;}if(state(existing).phase==='running'){await existing.runtime.show();diagnostics?.event('instance.start.reused',{module:'instance',category:'business',scope:{instanceId:existing.id},details:{phase:'running',existing:true}});return {ok:true,existing:true,instanceId:existing.id};}reject('profile-held');return {error:'此角色仍持有档案，请先重试保存停止',instanceId:existing.id};}
     if(occupied().length>=config().maxInstances){reject('instance-capacity-reached');throw Error('已达到运行角色数量上限');}
     // Summary/metadata caches serve the management UI; startup must still
     // validate the pinned package's complete resource set before taking a lease.
@@ -63,9 +63,10 @@ function createMultiRoleController({library,launch,config,saveConfig,onChange=()
     }finally{frozen=false;changed();}
   }
   return Object.freeze({view,start,stop,stopAll,focus,
-    show(input){const row=rowFor(input);focus(row.id);row.runtime.show();return {ok:true};},
-    hide(input){const row=rowFor(input);row.runtime.hide();return {ok:true};},
-    chat(input){const row=rowFor(input);focus(row.id);row.runtime.chat();return {ok:true};},
+    show(input){const row=rowFor(input);focus(row.id);return Promise.resolve(row.runtime.show()).then(()=>({ok:true}));},
+    hide(input){const row=rowFor(input);return Promise.resolve(row.runtime.hide()).then(()=>({ok:true}));},
+    chat(input){const row=rowFor(input);focus(row.id);return Promise.resolve(row.runtime.chat()).then(()=>({ok:true}));},
+    command(input){const row=rowFor(input);focus(row.id);return row.runtime.command(input.command,input.value);},
     restore(){if(frozen)throw Error('平台正在退出');if(restoreTask)return restoreTask;const generation=++restoreEpoch;
       restoreTask=(async()=>{const roster=config().roster;restoreErrors=[];const results=[];for(const row of roster){if(generation!==restoreEpoch)return {cancelled:true,results};let result;try{result=await start(row,{preserveRoster:true});}catch(error){result={error:error.message};}results.push({...row,...result});if(result.error)restoreErrors.push({...row,error:result.error});}changed();return {ok:!restoreErrors.length,results};})().finally(()=>{restoreTask=null;});return restoreTask;},
     preview(folder){if(frozen)throw Error('平台正在退出');return library.preview(folder);},

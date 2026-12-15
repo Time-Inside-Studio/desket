@@ -2,6 +2,23 @@
 /* oxlint-disable eslint/no-unused-vars */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository,FILE,ROLE_FILE}=require('../../dist/runtime/platform/settings-repository.cjs');
+test('appearance mode defaults to wardrobe and saves atomically with desktop defaults',t=>{
+  const {repo}=fixture(t),initial=repo.platform();
+  assert.equal(initial.appearanceMode,'wardrobe');
+  const saved=repo.defaults({height:320},initial.revision,'classic');
+  assert.equal(saved.appearanceMode,'classic');assert.equal(saved.defaults.height,320);
+  assert.throws(()=>repo.defaults({height:340},initial.revision,'wardrobe'),/改变/);
+  assert.throws(()=>repo.defaults({height:340},saved.revision,'unknown'),/无效/);
+  assert.equal(repo.platform().defaults.height,320);assert.equal(repo.appearanceMode(),'classic');
+});
+
+test('confirmed runtime appearance survives reopen while behavior remains unchanged',t=>{
+  const {root,library,repo}=fixture(t),before=repo.role('test.alpha','bundled');
+  repo.runtimeAppearance('test.alpha','bundled',{...before.effective,expression:'neutral'},{expression:'neutral'});
+  const after=new SettingsRepository(root,{library,safeStorage:{}}).role('test.alpha','bundled');
+  assert.equal(after.effective.expression,'neutral');assert.equal(after.effective.behaviorMode,before.effective.behaviorMode);
+});
+
 const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
 function saveAPI(repo,models){return repo.saveApi({revision:repo.core().revision,candidateId:'new',models:Object.fromEntries(['chat','presentation','memory','image'].map(p=>[p,models[p]]))});}
 function fixture(t){

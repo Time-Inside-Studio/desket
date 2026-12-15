@@ -1,0 +1,218 @@
+package desktop
+
+import (
+	"encoding/json"
+	"fmt"
+	"image"
+	"testing"
+
+	"desket-go/internal/pet"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestWardrobeKeyboardNavigationAndEscape(t *testing.T) {
+	wardrobe := &Wardrobe{
+		state:   wardrobeState{Title: "Appearance", Tab: "outfit", Tabs: []wardrobeTab{{ID: "outfit", Label: "Wardrobe"}, {ID: "expression", Label: "Expression"}}, Labels: map[string]string{"close": "Close wardrobe", "tryOn": "Hold to try on", "cancel": "Cancel", "apply": "Apply"}},
+		actions: make(chan wardrobeAction, 4), done: make(chan struct{}),
+	}
+	view := ui.NewTester(wardrobe.view, 360, 460)
+	view.Frame()
+	view.Key(0, ui.KeyTab)
+	view.Key(0, ui.KeyEnter)
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "close" {
+			t.Fatalf("unexpected close action: %+v", action)
+		}
+	default:
+		t.Fatal("expected keyboard activation of the close control")
+	}
+	view.Key(0, ui.KeyTab)
+	view.Key(0, ui.KeyEnter)
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "tab" || action.Value != "outfit" {
+			t.Fatalf("unexpected tab action: %+v", action)
+		}
+	default:
+		t.Fatal("expected keyboard tab activation")
+	}
+	view.Key(0, ui.KeyRight)
+	view.Key(0, ui.KeyEnter)
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "tab" || action.Value != "expression" {
+			t.Fatalf("unexpected arrow navigation action: %+v", action)
+		}
+	default:
+		t.Fatal("expected right arrow to select the next tab")
+	}
+	wardrobe.holding = true
+	view.Key(0, ui.KeyEscape)
+	if wardrobe.holding || len(wardrobe.actions) != 0 {
+		t.Fatal("first escape should only end the held preview")
+	}
+	view.Key(0, ui.KeyEscape)
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "close" {
+			t.Fatalf("unexpected escape action: %+v", action)
+		}
+	default:
+		t.Fatal("expected escape to request closing the wardrobe")
+	}
+}
+
+func TestWardrobeRetriesFailedPreview(t *testing.T) {
+	card := wardrobeCard{ID: "outfit", Frame: &pet.Frame{}}
+	wardrobe := &Wardrobe{
+		generation: 1, failed: map[string]bool{"outfit": true}, keys: map[string]string{"outfit": "frame"}, requested: make(map[string]wardrobeRequest), bitmaps: make(map[string]*ui.Bitmap),
+		jobs: make(chan struct{}, 1), actions: make(chan wardrobeAction, 2), done: make(chan struct{}),
+	}
+	wardrobe.retryPreview(card, 0)
+	if !wardrobe.failed[card.ID] || len(wardrobe.jobs) != 0 {
+		t.Fatal("a stale generation should not retry")
+	}
+	wardrobe.retryPreview(card, 1)
+	if wardrobe.failed[card.ID] || wardrobe.requested[card.ID].key != "frame" || len(wardrobe.jobs) != 1 {
+		t.Fatal("a failed card should be queued for another render")
+	}
+	wardrobe.failed["missing"] = true
+	wardrobe.retryPreview(wardrobeCard{ID: "missing"}, 1)
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "retry-preview" {
+			t.Fatalf("unexpected action: %+v", action)
+		}
+	default:
+		t.Fatal("a missing frame should request a fresh candidate")
+	}
+}
+
+func TestWardrobeCloseControlsAtSmallWindowSizes(t *testing.T) {
+	for _, size := range []int{240, 360} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			wardrobe := &Wardrobe{
+				state:   wardrobeState{Title: "Appearance", Tab: "outfit", Tabs: []wardrobeTab{{ID: "outfit", Label: "Outfit"}, {ID: "headwear", Label: "Hats"}, {ID: "pose", Label: "Pose"}, {ID: "expression", Label: "Face"}}, Labels: map[string]string{"close": "Close wardrobe", "tryOn": "Try on", "cancel": "Cancel", "apply": "Apply"}},
+				actions: make(chan wardrobeAction, 2), done: make(chan struct{}),
+			}
+			view := ui.NewTester(wardrobe.view, size, size)
+			view.Frame()
+			if err := view.Click("Close wardrobe"); err != nil {
+				t.Fatalf("close control is inaccessible: %v", err)
+			}
+			select {
+			case action := <-wardrobe.actions:
+				if action.Command != "close" {
+					t.Fatalf("unexpected close action: %+v", action)
+				}
+			default:
+				t.Fatal("expected the close control to request closing")
+			}
+		})
+	}
+}
+
+func TestWardrobeBitmapCacheKeepsVisibleCardsWithinBudget(t *testing.T) {
+	wardrobe := &Wardrobe{generation: 1, bitmaps: make(map[string]*ui.Bitmap), bitmapUsed: make(map[string]uint64), requested: make(map[string]wardrobeRequest), jobs: make(chan struct{}, 1)}
+	picture := image.NewRGBA(image.Rect(0, 0, 96, 112))
+	capacity := wardrobeBitmapLimit / wardrobeThumbnailBytes
+	for index := 0; index < capacity; index++ {
+		wardrobe.rememberBitmap(fmt.Sprint(index), "frame", ui.NewBitmap(picture))
+	}
+	wardrobe.request([]wardrobeCard{{ID: "0"}}, 1)
+	wardrobe.rememberBitmap("new", "frame", ui.NewBitmap(picture))
+	if len(wardrobe.bitmaps) != capacity || wardrobe.bitmaps["0"] == nil || wardrobe.bitmaps["1"] != nil {
+		t.Fatal("the least recently visible thumbnail should be evicted")
+	}
+	usage := wardrobe.Memory()
+	if usage.ThumbnailBytes != capacity*wardrobeThumbnailBytes || usage.ThumbnailLimit != wardrobeBitmapLimit || usage.CompositeLimit == 0 {
+		t.Fatalf("unexpected wardrobe memory usage: %+v", usage)
+	}
+}
+
+func newWardrobeCacheTest() *Wardrobe {
+	return &Wardrobe{jobs: make(chan struct{}, 1), actions: make(chan wardrobeAction, 2), done: make(chan struct{})}
+}
+
+func updateWardrobeCacheTest(t *testing.T, wardrobe *Wardrobe, state wardrobeState) {
+	t.Helper()
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wardrobe.Update(raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func finishWardrobeCacheTest(t *testing.T, wardrobe *Wardrobe) (wardrobeJob, *ui.Bitmap) {
+	t.Helper()
+	job, ok := wardrobe.nextJob()
+	if !ok {
+		t.Fatal("expected a queued preview")
+	}
+	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 96, 112)))
+	if !wardrobe.finishJob(job, bitmap, nil) {
+		t.Fatal("expected the current preview to be accepted")
+	}
+	return job, bitmap
+}
+
+func TestWardrobeReusesUnchangedPreviewsAndDropsLateResults(t *testing.T) {
+	wardrobe := newWardrobeCacheTest()
+	frame := &pet.Frame{Width: 16, Height: 16, Layers: []pet.Layer{{Path: "body-a.png", Width: 16, Height: 16}}}
+	state := wardrobeState{Session: "session", Cards: []wardrobeCard{
+		{ID: "first", Enabled: true, Frame: frame},
+		{ID: "second", Enabled: true, Frame: frame},
+	}}
+	updateWardrobeCacheTest(t, wardrobe, state)
+	_, first := finishWardrobeCacheTest(t, wardrobe)
+	_, second := finishWardrobeCacheTest(t, wardrobe)
+	state.Cards[0].Selected = true
+	state.Cards[0].Frame = &pet.Frame{Width: 16, Height: 16, PoseRevision: 8, Layers: frame.Layers}
+	updateWardrobeCacheTest(t, wardrobe, state)
+	if wardrobe.bitmaps["first"] != first || wardrobe.bitmaps["second"] != second || len(wardrobe.requested) != 0 {
+		t.Fatal("selection and unrelated frame metadata should reuse both previews")
+	}
+	state.Cards[0].Frame = &pet.Frame{Width: 16, Height: 16, Layers: []pet.Layer{{Path: "body-b.png", Width: 16, Height: 16}}}
+	updateWardrobeCacheTest(t, wardrobe, state)
+	if wardrobe.bitmaps["first"] != first || wardrobe.bitmaps["second"] != second || len(wardrobe.requested) != 1 {
+		t.Fatal("only the changed preview should be queued while the previous image stays visible")
+	}
+	late, ok := wardrobe.nextJob()
+	if !ok || late.card.ID != "first" {
+		t.Fatal("expected the changed preview to be rendered")
+	}
+	state.Cards[0].Frame = &pet.Frame{Width: 16, Height: 16, Layers: []pet.Layer{{Path: "body-c.png", Width: 16, Height: 16}}}
+	updateWardrobeCacheTest(t, wardrobe, state)
+	if wardrobe.finishJob(late, ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 96, 112))), nil) || wardrobe.bitmaps["first"] != first {
+		t.Fatal("a superseded render must not replace the current preview")
+	}
+	_, latest := finishWardrobeCacheTest(t, wardrobe)
+	if wardrobe.bitmaps["first"] != latest || wardrobe.bitmaps["second"] != second {
+		t.Fatal("the latest render should replace only its own card")
+	}
+}
+
+func TestWardrobeClearsPreviewsWhenAccessChanges(t *testing.T) {
+	wardrobe := newWardrobeCacheTest()
+	frame := &pet.Frame{Width: 16, Height: 16, Layers: []pet.Layer{{Path: "body.png", Width: 16, Height: 16}}}
+	state := wardrobeState{Session: "session", AllowRestricted: true, Cards: []wardrobeCard{{ID: "first", Enabled: true, Frame: frame}, {ID: "second", Enabled: true, Frame: frame}}}
+	updateWardrobeCacheTest(t, wardrobe, state)
+	finishWardrobeCacheTest(t, wardrobe)
+	late, ok := wardrobe.nextJob()
+	if !ok {
+		t.Fatal("expected an in-flight preview")
+	}
+	state.AllowRestricted = false
+	updateWardrobeCacheTest(t, wardrobe, state)
+	if len(wardrobe.bitmaps) != 0 || wardrobe.finishJob(late, ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 96, 112))), nil) {
+		t.Fatal("revoking access should clear images and reject in-flight work immediately")
+	}
+	finishWardrobeCacheTest(t, wardrobe)
+	wardrobe.Invalidate()
+	if len(wardrobe.bitmaps) != 0 || len(wardrobe.requested) != 0 {
+		t.Fatal("invalidating the session should clear previews and requests")
+	}
+}

@@ -48,6 +48,27 @@ test('popup waits for its own selection while incoming renderer events continue'
   expect(events).toEqual(['select', 'close']);
 });
 
+test('tray actions stay stable for the same target and expire when the target changes', async () => {
+  const { desktopHost, messages } = fixture();
+  const tray = new desktopHost.Tray({});
+  const calls: string[] = [];
+  const set = (id: string, value: string) => {
+    tray.setContextMenu(desktopHost.Menu.buildFromTemplate([{ id, label: value, click: () => calls.push(value) }]));
+    return messages.filter(message => message.method === 'tray.setContextMenu').at(-1)?.args.items[0].action;
+  };
+  const first = set('role:a:hide', 'first');
+  expect(set('role:a:hide', 'updated')).toBe(first);
+  await desktopHost.dispatch('tray.event', { id: tray.id, event: 'select', action: first });
+  const replacement = set('role:a:show', 'show');
+  expect(replacement).not.toBe(first);
+  await desktopHost.dispatch('tray.event', { id: tray.id, event: 'select', action: first });
+  await desktopHost.dispatch('tray.event', { id: tray.id, event: 'select', action: replacement });
+  expect(calls).toEqual(['updated', 'show']);
+  tray.setContextMenu(desktopHost.Menu.buildFromTemplate([{ label: 'Controls', enabled: false, submenu: [{ id: 'role:a:show', label: 'show', click: () => calls.push('disabled') }] }]));
+  await desktopHost.dispatch('tray.event', { id: tray.id, event: 'select', action: replacement });
+  expect(calls).toEqual(['updated', 'show']);
+});
+
 test('native dialog requests keep the optional owner window', async () => {
   const { desktopHost, messages } = fixture();
   const owner = new desktopHost.BrowserWindow();
@@ -114,6 +135,16 @@ test('native toolbar forwards artwork and waits for Go window creation', async (
   creation.resolve();
   await pending;
   expect(messages.at(-1)?.args.method).toBe('ready-native');
+});
+
+test('native wardrobe binds its owner and forwards only native state', async () => {
+  const { desktopHost, messages } = fixture();
+  const window = new desktopHost.BrowserWindow({ desketNativeWardrobe: true, desketWardrobeOwner: 12, desketInstanceId: 'role-a', show: false });
+  await window.readyNativeSurface();
+  window.webContents.send('wardrobe:update', { session: 'session-a', cards: [] });
+  window.webContents.send('unrelated', { secret: true });
+  expect(messages.find(message => message.method === 'window.create')?.args.options.desketWardrobeOwner).toBe(12);
+  expect(messages.filter(message => message.method === 'window.send').map(message => message.args.channel)).toEqual(['wardrobe:update']);
 });
 
 test('local pet drags report final bounds to the runtime along with release', async () => {

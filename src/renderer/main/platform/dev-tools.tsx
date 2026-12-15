@@ -110,6 +110,7 @@ export default function DevTools({
     platform: label('平台', 'Platform'),
     pet: label('桌宠', 'Pet'),
     toolbar: label('悬浮菜单', 'Floating menu'),
+    'native-wardrobe': label('角色衣柜', 'Wardrobe'),
     panel: label('角色面板', 'Role panel'),
     mini: label('快捷聊天', 'Quick chat'),
     'long-chat': label('聊天窗口', 'Chat'),
@@ -302,6 +303,19 @@ export default function DevTools({
                         ],
                         [label('缓存图片', 'Cached images'), row.pet.cacheImages],
                         [label('当前帧', 'Current frame'), format(row.pet.frameBytes)],
+                      ]}
+                    />
+                  ) : row.wardrobe ? (
+                    <Facts
+                      rows={[
+                        [
+                          label('缩略图位图 / 上限', 'Thumbnail bitmaps / limit'),
+                          `${format(row.wardrobe.thumbnailBytes)} / ${format(row.wardrobe.thumbnailLimit)}`,
+                        ],
+                        [
+                          label('合成图缓存 / 上限', 'Composite cache / limit'),
+                          `${format(row.wardrobe.compositeBytes)} / ${format(row.wardrobe.compositeLimit)}`,
+                        ],
                       ]}
                     />
                   ) : (

@@ -15,6 +15,7 @@ export type MemorySnapshot = {
     visible: boolean;
     browserPid?: number;
     pet?: { cacheBytes: number; cacheLimit: number; cacheImages: number; frameBytes: number };
+    wardrobe?: { thumbnailBytes: number; thumbnailLimit: number; compositeBytes: number; compositeLimit: number };
     renderer: {
       heapBytes: number | null;
       domNodes: number;

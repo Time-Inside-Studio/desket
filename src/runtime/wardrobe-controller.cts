@@ -1,0 +1,116 @@
+// @ts-nocheck — The role runtime provides the native host and appearance services.
+const {randomUUID}=require('node:crypto');
+const {createWardrobeDraft}=require('./wardrobe-draft.cjs');
+const {createWardrobeCatalog}=require('./wardrobe-catalog.cjs');
+
+function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=()=>{},onChange=()=>{},fallback,diagnostics}){
+  const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
+  function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
+  const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
+  const model=createWardrobeDraft({current,blocked,apply:timedApply,onChange:()=>{refresh();onChange();}});
+  function assets(settings,changes){
+    return [...new Set(Object.entries(appearance.composition.assets).flatMap(([id,asset])=>{
+      if(!settings.adultMode&&(asset.restricted||changes?.assetPrivacy?.[id]))return [];
+      try{return [pack.file(asset.file)];}catch{return [];}
+    }))].sort();
+  }
+  function refresh(){
+    if(disposed||!window||window.isDestroyed())return;
+    const view=model.view(),draft=view.draft;if(!draft||suppressed||!window.isVisible()&&!hiddenWanted)return;
+    const original=current(),changes=edits(),names=labels(),selected=validate(draft.patch,original);
+    const roleLabels=pack.manifest.presentation.localized?.[locale()]?.labels||{};
+    const catalog=createWardrobeCatalog({composition,appearance,rules,expression,labels:{...roleLabels,...names.expressionNames},text:key=>names[key]});
+    const rows=catalog.build(draft.tab,selected,original,draft.previewPose,changes);
+    const status=blocked(),key=JSON.stringify([draft,view.pending,view.applying,view.outcome,selected,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
+    if(key===signature)return;signature=key;options=new Map(rows.map(row=>[row.id,row]));
+    window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
+    const native=pet()?.nativeFrames;
+    const frame=(settings,pose)=>native?.candidate?.(settings,pose);
+    const cards=rows.map(row=>{
+      const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||draft.previewPose):null;
+      return {id:row.id,label:row.label,enabled:row.enabled,selected:row.selected,applied:row.applied,frame:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
+    });
+    const preview=frame(selected,draft.previewPose)||null;
+    const outfit=composition.outfitNames[selected.outfit]||selected.outfit,face=selected.expression==='auto'?names.auto:expression.names[selected.expression]||selected.expression;
+    const needsPose=!draft.fixPose&&!!selected.outfit&&!appearance.composition.poses[original.pose]?.bodies?.[selected.outfit];
+    const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:'');
+    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face,draft.fixPose?names.fixedPose:names.keepBehavior].filter(Boolean).join(' · '),message:pendingMessage,
+      tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
+      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable:names.unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,fixPose:names.fixPose,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
+      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:draft.fixPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:draft.dirty||view.pending?.status==='needs-review',saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
+  }
+  function invalidateAccess(force=false){
+    if(!window||window.isDestroyed())return;
+    const settings=current(),changes=edits(),next=JSON.stringify([!!settings.adultMode,changes?.revision,changes?.assetPrivacy]);
+    if(force||accessSignature&&next!==accessSignature){signature='';window.webContents.send('wardrobe:invalidate');}
+    accessSignature=next;
+  }
+  function bounds(){
+    const companion=pet(),body=companion.getBounds(),display=screen.getDisplayMatching(body),area=display.workArea;
+    lastDisplay=JSON.stringify([display.id,area]);
+    const width=Math.max(1,Math.min(360,area.width)),height=Math.max(1,Math.min(460,area.height));
+    const right=area.x+area.width-(body.x+body.width),left=body.x-area.x;
+    const preferred=right>=width||right>=left?body.x+body.width+8:body.x-width-8;
+    return {x:Math.round(Math.max(area.x,Math.min(preferred,area.x+area.width-width))),y:Math.round(Math.max(area.y,Math.min(body.y,area.y+area.height-height))),width,height};
+  }
+  async function open(tab='outfit'){
+    if(disposed)return;
+    const started=Date.now(),companion=pet();if(!companion||companion.isDestroyed()||!companion.nativeFrames?.candidate){measure('open','failed',started,'native-unavailable');return fallback(tab);}
+    model.open(tab);
+    if(opening)return opening;
+    if(window&&!window.isDestroyed()){signature='';if(hidden()){hiddenWanted=true;deferWindow(window);refresh();}else{hiddenWanted=false;suppressed=false;window.show();refresh();window.focus();}return;}
+    let candidate;
+    try{
+      const placement=bounds();candidate=new BrowserWindow({...placement,title:labels().title,minWidth:Math.min(240,placement.width),minHeight:Math.min(240,placement.height),show:false,alwaysOnTop:!!current().alwaysOnTop,skipTaskbar:true,desketNativeWardrobe:true,desketWardrobeOwner:companion.id,desketInstanceId:instanceId});
+      window=candidate;accessSignature='';invalidateAccess();secure(candidate);
+    }catch(error){
+      if(window===candidate)window=null;if(candidate&&!candidate.isDestroyed())candidate.destroy();
+      measure('open','failed',started,'creation-failed');
+      if(!disposed)await fallback(model.view().draft?.tab||tab,error);return;
+    }
+    candidate.on('show',()=>{if(hidden()){candidate.hide();return;}hiddenWanted=false;suppressed=false;signature='';refresh();});
+    candidate.on('close',event=>{if(!disposed){event.preventDefault();void close();}});
+    candidate.on('closed',()=>{if(window===candidate){window=null;signature='';}});
+    opening=(async()=>{try{await candidate.readyNativeSurface();if(disposed||candidate.isDestroyed())return;signature='';if(hidden()){hiddenWanted=true;deferWindow(candidate);refresh();}else{hiddenWanted=false;suppressed=false;candidate.show();refresh();candidate.focus();}return null;}
+    catch(error){if(window===candidate)window=null;if(!candidate.isDestroyed())candidate.destroy();return error;}})();
+    const failure=await opening;opening=null;measure('open',failure?'failed':'succeeded',started,failure?'creation-failed':undefined);if(failure&&!disposed)await fallback(model.view().draft?.tab||tab,failure);
+  }
+  async function close(){
+    if(!window||window.isDestroyed())return;
+    const draft=model.view().draft;
+    if(draft?.dirty&&!await labels().confirmDiscard())return false;
+    model.close();signature='';hiddenWanted=false;invalidateAccess(true);
+    window.hide();
+    return true;
+  }
+  function command(sender,action){
+    if(!window||window.isDestroyed()||!window.isVisible()||sender!==window.webContents||!action||typeof action.command!=='string')return;
+    const view=model.view();if(!view.draft)return;
+    if(action.command==='tab'&&['outfit','headwear','pose','expression'].includes(action.value))model.open(action.value);
+    else if(action.command==='select'){
+      const row=options.get(action.value);if(!row?.enabled)return;
+      if(Object.keys(row.patch).length)model.edit(row.patch);
+      if(row.previewPose&&row.previewPose!==model.view().draft.previewPose)model.pose(row.previewPose);
+    }else if(action.command==='fix')model.pose(view.draft.previewPose,action.value==='true');
+    else if(action.command==='apply')model.confirm({replace:!!view.pending});
+    else if(action.command==='cancel-pending')model.cancelPending();
+    else if(action.command==='retry-preview'){signature='';refresh();}
+    else if(action.command==='retry-save')model.reportOutcome(retrySave());
+    else if(action.command==='refresh')refreshFrame();
+    else if(action.command==='manage')manage();
+    else if(action.command==='close')void close();
+  }
+  function check(){
+    if(window&&!window.isDestroyed()&&window.isVisible()&&Date.now()-lastDisplayCheck>=1000){
+      lastDisplayCheck=Date.now();const display=screen.getDisplayMatching(pet().getBounds()),key=JSON.stringify([display.id,display.workArea]);
+      if(lastDisplay&&key!==lastDisplay)window.setBounds(bounds());
+    }
+    return model.check();
+  }
+  function hide(){if(window&&!window.isDestroyed()){hiddenWanted=window.isVisible();suppressed=true;window.hide();signature='';invalidateAccess(true);}}
+  function show(){if(hiddenWanted&&window&&!window.isDestroyed()&&!hidden()){hiddenWanted=false;suppressed=false;window.showInactive();signature='';refresh();}}
+  function didHide(){if(window&&!window.isDestroyed()&&!window.isVisible()){signature='';invalidateAccess(true);}}
+  function dispose(){disposed=true;model.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();}
+  return {open,close,hide,show,didHide,prepareClose:async()=>{const draft=model.view().draft;return !draft?.dirty||await labels().confirmDiscard();},command,refresh,invalidateAccess,check,cancelPending:model.cancelPending,view:model.view,window:()=>window,dispose};
+}
+module.exports={createWardrobeController};

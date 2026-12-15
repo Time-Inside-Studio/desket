@@ -49,6 +49,10 @@ type Window struct {
 	bitmap                 *ui.Bitmap
 	bitmapImage            image.Image
 	image                  image.Image
+	wardrobeImage          image.Image
+	wardrobeBitmap         *ui.Bitmap
+	wardrobeGeneration     uint64
+	wardrobeHolding        bool
 	faceImages             [8]image.Image
 	faceBitmaps            [8]*ui.Bitmap
 	faceParts              [8][]spritePart
@@ -205,6 +209,7 @@ func New(opts Options) (*Window, error) {
 		p.refreshInputRegion()
 	})
 	p.native.OnHide(func() {
+		p.endWardrobePreview()
 		p.drawGeneration++
 		p.silentReaction.pause(time.Now())
 		p.stage.pause(time.Now())
@@ -724,6 +729,9 @@ func (p *Window) renderFrame(frame Frame) error {
 		p.silentReaction.pause(time.Now())
 		p.stage.pause(time.Now())
 		previous := p.frame
+		if p.wardrobeHolding && (frame.Hidden || frame.Cover || frame.Peek != nil || frame.AssetRevision != previous.AssetRevision || !frame.AllowRestricted && previous.AllowRestricted || frame.TransitionKey != previous.TransitionKey || frame.NativeAnimation != nil && (frame.NativeAnimation.Dragging || frame.NativeAnimation.DialogueID != "" || frame.NativeAnimation.Expression != nil && !frame.NativeAnimation.Expression.Ended && frame.NativeAnimation.Expression.Active)) {
+			p.endWardrobePreview()
+		}
 		canFade := !frame.Hidden && !frame.Cover && frame.Peek == nil && p.localPeek == nil &&
 			frame.AssetRevision == previous.AssetRevision && (frame.AllowRestricted || !previous.AllowRestricted)
 		if !canFade {
@@ -818,6 +826,9 @@ func (p *Window) SetInputPolicy(policy InputPolicy) {
 	mygo.RunOnMain(func() {
 		previous := p.input
 		p.input = policy
+		if policy.Ignore || policy.InteractionLocked || policy.Sleeping || policy.WorldHeld {
+			p.endWardrobePreview()
+		}
 		if policy.Ignore || policy.InteractionLocked || policy.LockPosition && !previous.LockPosition {
 			p.cancelInput()
 		}
@@ -952,6 +963,33 @@ func (p *Window) view(c *ui.Context) {
 	}
 	element.Children(func() {
 		if p.image == nil || p.hidden || p.cover {
+			return
+		}
+		if p.wardrobeHolding && p.wardrobeImage != nil {
+			hidden := c.WindowHidden()
+			ui.Box(c).Absolute().Left(0).Top(0).Size(float32(p.width), float32(p.height)).PassThrough().Draw(func(painter *ui.Painter, _ ui.Rect) {
+				x, y, width, height := displaySpriteRect(p.wardrobeImage.Bounds(), p.width, p.height, SpriteMotion{})
+				paintSpriteImage(painter, p.wardrobeBitmap, p.wardrobeImage, x, y, width, height, p.mirror)
+				if !hidden && p.playbackActive {
+					motion, faceIndex := p.spriteMotion(), p.faceIndex
+					if p.frame.NativeAnimation != nil {
+						motion, _ = p.player.sample(painter.Now())
+						motion = p.localSpriteMotion(motion)
+						faceIndex = p.player.mouthFrame(painter.Now())
+						if p.player.blinking(painter.Now()) {
+							faceIndex += 3
+						} else if faceIndex == 0 {
+							faceIndex = p.player.gazeFrame(painter.Now())
+						}
+					}
+					p.pendingDraw = drawnSprite{generation: p.drawGeneration, motion: motion, faceIndex: faceIndex}
+					select {
+					case p.drawReady <- struct{}{}:
+					default:
+					}
+					painter.After(33 * time.Millisecond)
+				}
+			})
 			return
 		}
 		peek := p.effectivePeek() != nil
@@ -1101,6 +1139,7 @@ func (p *Window) press(point Pointer) {
 	if p.input.Ignore || p.input.InteractionLocked || p.gesture != nil {
 		return
 	}
+	p.endWardrobePreview()
 	p.drawGeneration++
 	p.silentReaction.pause(time.Now())
 	p.finishResize()

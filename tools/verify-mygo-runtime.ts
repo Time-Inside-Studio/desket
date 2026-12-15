@@ -3,14 +3,22 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-export async function verifyRuntime(root: string, samplePack?: string) {
+export async function verifyRuntime(root: string, samplePack?: string, options: { wardrobe?: boolean } = {}) {
+  assert.ok(!options.wardrobe || samplePack, 'Wardrobe verification requires a sample role');
   const sample = samplePack ? JSON.parse(await readFile(join(samplePack, 'character-pack.json'), 'utf8')) : undefined;
-  const made = await mkdtemp(join(await realpath(tmpdir()), 'desket-package-'));
+  const temporaryRoot = await realpath(tmpdir());
+  const made = await mkdtemp(join(temporaryRoot, 'desket-package-'));
+  const removeFixture = async () => {
+    const target = await realpath(made);
+    assert.equal(dirname(target), temporaryRoot, 'The fixture must remain in the temporary directory');
+    assert.ok(basename(target).startsWith('desket-package-'), 'The fixture must have the expected name');
+    await rm(target, { recursive: true, force: true });
+  };
   const archive = join(made, 'fixture.petpkg');
   if (samplePack) {
     try {
@@ -18,7 +26,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       const require = createRequire(import.meta.url);
       await require(join(root, 'dist/runtime/platform/package-author.cjs')).pack({ source: samplePack, output: archive, manifest });
     } catch (error) {
-      await rm(made, { recursive: true, force: true });
+      await removeFixture();
       throw error;
     }
   }
@@ -43,6 +51,11 @@ export async function verifyRuntime(root: string, samplePack?: string) {
   let platformReadyMs = 0;
   let roleStartTime = 0;
   let firstRoleReadyMs: number | undefined;
+  let wardrobeWindowId = 0;
+  let wardrobeSession = '';
+  let wardrobeExpression = '';
+  let wardrobeStage = options.wardrobe ? 'menu' : 'disabled';
+  let wardrobeInvalidated = false;
   const requests: string[] = [];
   const invoke = (id: number, channel: string, command: string, input: object) => send({
     id, method: 'renderer.invoke',
@@ -55,6 +68,13 @@ export async function verifyRuntime(root: string, samplePack?: string) {
       if (method) requests.push(method + (params?.method ? ':' + params.method : ''));
       if (method === 'dialog.showErrorBox') throw Error(params.content || params.title);
       if (method === 'window.create' && params.options.desketNativePack) petWindowId = params.id;
+      if (method === 'window.create' && params.options.desketNativeWardrobe) {
+        assert.equal(wardrobeStage, 'creating', 'Unexpected native wardrobe creation');
+        assert.equal(params.options.desketWardrobeOwner, petWindowId, 'The wardrobe must belong to the selected role');
+        assert.ok(params.options.desketInstanceId, 'The wardrobe must have a role instance');
+        wardrobeWindowId = params.id;
+        wardrobeStage = 'outfit';
+      }
       if (method === 'window.command' && params.method === 'ready-native') {
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
         send({ method: 'window.event', params: { id: params.id, event: 'ready-to-show' } });
@@ -76,7 +96,17 @@ export async function verifyRuntime(root: string, samplePack?: string) {
           send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'pet:rendered', kind: 'send', args: [{}] } });
         }
       }
-      if (method && id) send({ id, result: params?.method === 'executeJavaScript' ? true : null });
+      if (method === 'menu.popup' && options.wardrobe && wardrobeStage === 'menu') {
+        const native = createRequire(import.meta.url)(join(root, 'dist/runtime/platform/native-dialog-i18n.cjs'));
+        const labels = Object.keys(native.catalogs).map(locale => native.text(locale, ($: Record<string, string>) => $['native-change-outfit']));
+        const item = params.items.find((entry: { label: string }) => labels.includes(entry.label));
+        assert.ok(item?.action && item.enabled !== false, 'The pet menu must offer the wardrobe action');
+        wardrobeStage = 'creating';
+        send({ id, result: item.action });
+      } else if (method && id) {
+        const dialogResult = method === 'dialog.showMessageBox' && wardrobeStage === 'closing' ? { response: 1 } : null;
+        send({ id, result: params?.method === 'executeJavaScript' ? true : dialogResult });
+      }
       if (!method && id === 1) {
         assert.equal(error, undefined, error);
         started = true;
@@ -103,6 +133,40 @@ export async function verifyRuntime(root: string, samplePack?: string) {
         assert.ok(result?.ok, error || result?.error || 'Role startup failed');
         assert.ok(rendered, 'Role startup completed without a native pet frame');
         firstRoleReadyMs = performance.now() - roleStartTime;
+        if (options.wardrobe) send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'pet:menu', kind: 'send', args: [] } });
+        else send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
+      }
+      if (!method && options.wardrobe && [6, 7, 8, 9].includes(id)) assert.equal(error, undefined, error);
+      if (method === 'window.send' && params.id === wardrobeWindowId && params.channel === 'wardrobe:update') {
+        const [state] = params.args;
+        if (wardrobeStage === 'outfit' && state.tab === 'outfit') {
+          const card = state.cards.find((entry: { enabled: boolean; frame?: { layers: { path: string }[] } }) => entry.enabled && entry.frame?.layers.length);
+          assert.ok(card, 'The wardrobe must provide a previewable outfit');
+          assert.ok(card.frame.layers.every((layer: { path: string }) => existsSync(layer.path)), 'The wardrobe preview must use existing assets');
+          wardrobeSession = state.session;
+          wardrobeStage = 'selected-outfit';
+          send({ id: 6, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'select', value: card.id }] } });
+        } else if (wardrobeStage === 'selected-outfit' && state.tab === 'outfit' && state.dirty) {
+          wardrobeStage = 'expression';
+          send({ id: 7, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'tab', value: 'expression' }] } });
+        } else if (wardrobeStage === 'expression' && state.tab === 'expression') {
+          assert.equal(state.session, wardrobeSession, 'Outfits and expressions must share the same session');
+          assert.equal(state.dirty, true, 'The outfit draft must survive the tab change');
+          const card = state.cards.find((entry: { id: string; enabled: boolean; frame?: { layers: unknown[] } }) => entry.id.startsWith('expression:') && entry.id !== 'expression:auto' && entry.enabled && entry.frame?.layers.length);
+          assert.ok(card, 'The expression tab must offer a previewable expression');
+          wardrobeExpression = card.id;
+          wardrobeStage = 'selected-expression';
+          send({ id: 8, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'select', value: card.id }] } });
+        } else if (wardrobeStage === 'selected-expression' && state.tab === 'expression' && state.dirty && state.cards.some((entry: { id: string; selected: boolean }) => entry.id === wardrobeExpression && entry.selected)) {
+          assert.equal(state.session, wardrobeSession, 'The expression must update the existing draft');
+          wardrobeStage = 'closing';
+          send({ id: 9, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'close' }] } });
+        }
+      }
+      if (method === 'window.send' && params.id === wardrobeWindowId && params.channel === 'wardrobe:invalidate' && wardrobeStage === 'closing') wardrobeInvalidated = true;
+      if (method === 'window.command' && params.id === wardrobeWindowId && params.method === 'hide' && wardrobeStage === 'closing') {
+        assert.ok(wardrobeInvalidated, 'Closing the wardrobe must clear its preview');
+        wardrobeStage = 'complete';
         send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
       }
       if (panelWindowId && !panelRequested) {
@@ -121,11 +185,12 @@ export async function verifyRuntime(root: string, samplePack?: string) {
     }
     assert.equal(await exit, 0, 'Runtime requests: ' + requests.join(', '));
     assert.ok(shutdownRequested, 'The packaged runtime exited before startup verification completed');
+    assert.ok(!options.wardrobe || wardrobeStage === 'complete', 'The wardrobe journey did not complete: ' + wardrobeStage);
   } finally {
     clearTimeout(timer);
     child.kill();
     await exit.catch(() => {});
-    await rm(made, { recursive: true, force: true });
+    await removeFixture();
   }
 
   const plugin = spawn(executable, ['--desket-plugin-worker'], {
@@ -154,7 +219,7 @@ export async function verifyRuntime(root: string, samplePack?: string) {
     clearTimeout(pluginTimer);
     plugin.kill();
   }
-  return { platformReadyMs, firstRoleReadyMs };
+  return { platformReadyMs, firstRoleReadyMs, ...(options.wardrobe ? { wardrobe: 'passed' } : {}) };
 }
 
 if (import.meta.main) {
@@ -163,6 +228,6 @@ if (import.meta.main) {
   const runs = Number(process.argv.find(arg => arg.startsWith('--runs='))?.slice(7) || 1);
   assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 30, 'Use 1–30 runs');
   const timings = [];
-  for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample));
+  for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample, { wardrobe: process.argv.includes('--wardrobe') }));
   console.log(JSON.stringify({ timings }, null, 2));
 }

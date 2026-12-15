@@ -1,0 +1,71 @@
+// @ts-nocheck — These tests exercise the runtime broker contract.
+const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const {createRuntimeServices}=require('../../dist/runtime/platform/runtime-services.cjs');
+
+test('visibility commands serialize when another role starts during a hide',async()=>{
+  const ipc=new EventEmitter();ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister(){}}});
+  const events=[],a=services.register('a');let finish;
+  a.actions({hideAll:async()=>{events.push('a-hide');await new Promise(resolve=>{finish=resolve;});},showAll:()=>events.push('a-show')});
+  const hide=services.toggleWindows();await new Promise(resolve=>setImmediate(resolve));
+  const b=services.register('b');b.actions({hideAll:()=>events.push('b-hide'),showAll:()=>events.push('b-show')});
+  const restore=services.toggleWindows();finish();await Promise.all([hide,restore]);
+  assert.equal(services.windowsHidden(),false);assert.ok(events.indexOf('b-hide')<events.indexOf('b-show'));assert.ok(events.indexOf('a-hide')<events.indexOf('a-show'));
+  assert.deepEqual(events.filter(event=>event==='b-hide'),['b-hide']);
+  a.release();b.release();
+});
+
+test('an asynchronous shortcut registration rejection reaches running roles',()=>{
+  const ipc=new EventEmitter(),app=new EventEmitter(),rejected=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,app,globalShortcut:{register:()=>true,unregister(){}}});
+  const role=services.register('a');role.actions({'Control+Alt+H':()=>{},shortcutRejected:key=>rejected.push(key)});
+  app.emit('desket:shortcut-rejected','Control+Alt+H');assert.deepEqual(rejected,['Control+Alt+H']);role.release();
+});
+
+test('shortcut registration errors are reported without interrupting role startup',()=>{
+  const ipc=new EventEmitter(),rejected=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register(){throw Error('shortcut unavailable');},unregister(){}}});
+  const role=services.register('a');assert.doesNotThrow(()=>role.actions({'Control+Alt+H':()=>{},shortcutRejected:key=>rejected.push(key)}));
+  assert.deepEqual(rejected,['Control+Alt+H']);role.release();
+});
+
+test('repeated menu requests keep their requested target while shortcuts toggle in order',async()=>{
+  const ipc=new EventEmitter();ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister(){}}});
+  let hidden=0,restored=0;const role=services.register('a');
+  role.actions({hideAll:()=>hidden++,showAll:()=>restored++});
+  await Promise.all([services.setWindowsHidden(true),services.setWindowsHidden(true)]);
+  assert.equal(hidden,1);assert.equal(services.windowsHidden(),true);
+  await Promise.all([services.toggleWindows(),services.toggleWindows()]);
+  assert.equal(hidden,2);assert.equal(restored,1);assert.equal(services.windowsHidden(),true);
+  role.release();
+});
+
+test('shortcut and tray visibility failures identify affected roles without interrupting other roles',async()=>{
+  const ipc=new EventEmitter(),callbacks=new Map(),reported=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:(key,callback)=>(callbacks.set(key,callback),true),unregister(){}},onVisibilityFailure:result=>reported.push(result)});
+  let hidden=0,restored=0;const first=services.register('first'),second=services.register('second');
+  first.actions({'Control+Alt+H':()=>{},hideAll:()=>[Error('window closed')],showAll:()=>{throw Error('unavailable');}});
+  second.actions({hideAll:()=>{hidden++;},showAll:()=>{restored++;}});
+  callbacks.get('Control+Alt+H')();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(hidden,1);assert.deepEqual(reported[0],{hidden:true,failures:[{instanceId:'first',count:1}]});
+  const result=await services.setWindowsHidden(false);assert.equal(restored,1);
+  assert.deepEqual(result.failures,[{instanceId:'first',count:1}]);assert.deepEqual(reported[1],{hidden:false,failures:result.failures});
+  first.release();second.release();
+});
+
+test('a role started while windows are hidden reports its hide failure',async()=>{
+  const ipc=new EventEmitter(),reported=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
+  const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister(){}},onVisibilityFailure:result=>reported.push(result)});
+  await services.setWindowsHidden(true);const role=services.register('new');role.actions({hideAll:()=>[Error('unavailable')]});
+  await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(reported,[{hidden:true,failures:[{instanceId:'new',count:1}]}]);role.release();
+});
+
+test('visibility feedback names the affected character in the current language',()=>{
+  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),Native=require('../../dist/runtime/platform/native-dialog-i18n.cjs');
+  const source=fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8'),start=source.indexOf('  function visibilityFailure('),end=source.indexOf('  function stopInstance(',start);
+  assert.ok(start>=0&&end>start);let dialogOptions;
+  const context={controller:{view:()=>({instances:[{instanceId:'role-a',characterId:'character',version:'1'}],items:[{characterId:'character',version:'1',presentation:{localized:{en:{name:'Alice'}}}}]})},currentLanguage:()=> 'en',nativeUi:(selector,values)=>Native.text('en',selector,values),dialog:{showMessageBox:options=>(dialogOptions=options,Promise.resolve())}};
+  vm.runInNewContext(source.slice(start,end),context);context.visibilityFailure({failures:[{instanceId:'role-a',count:1}]});
+  assert.match(dialogOptions.message,/could not be updated/);assert.match(dialogOptions.detail,/Alice/);
+});

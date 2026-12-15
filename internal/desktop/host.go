@@ -28,22 +28,25 @@ type Invoke func(webContentsID int, kind string, channel string, args []json.Raw
 type Resource func(*http.Request) (*http.Response, error)
 
 type Host struct {
-	root        string
-	brandIcon   []byte
-	frontendDev bool
-	invoke      Invoke
-	notify      func(string, any)
-	resource    Resource
-	mu          sync.RWMutex
-	windows     map[int]*mygo.Window
-	native      map[int]*pet.Window
-	toolbars    map[int]*Toolbar
-	trays       map[int]*mygo.Tray
-	sessions    map[string]*mygo.Session
-	partitions  map[int]string
-	boundsSeq   map[int]uint64
-	pressedPet  atomic.Int64
-	popupOpen   atomic.Bool
+	root           string
+	brandIcon      []byte
+	frontendDev    bool
+	invoke         Invoke
+	notify         func(string, any)
+	resource       Resource
+	mu             sync.RWMutex
+	windows        map[int]*mygo.Window
+	native         map[int]*pet.Window
+	nativeOwner    map[int]string
+	toolbars       map[int]*Toolbar
+	wardrobes      map[int]*Wardrobe
+	wardrobeOwners map[int]int
+	trays          map[int]*mygo.Tray
+	sessions       map[string]*mygo.Session
+	partitions     map[int]string
+	boundsSeq      map[int]uint64
+	pressedPet     atomic.Int64
+	popupOpen      atomic.Bool
 }
 
 type bridge struct{ host *Host }
@@ -79,7 +82,7 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	brandIcon, _ := os.ReadFile(filepath.Join(abs, "assets", "icon.png"))
 	h := &Host{
 		root: abs, brandIcon: brandIcon, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
-		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), toolbars: make(map[int]*Toolbar), trays: make(map[int]*mygo.Tray),
+		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), nativeOwner: make(map[int]string), toolbars: make(map[int]*Toolbar), wardrobes: make(map[int]*Wardrobe), wardrobeOwners: make(map[int]int), trays: make(map[int]*mygo.Tray),
 		sessions: make(map[string]*mygo.Session), partitions: make(map[int]string), boundsSeq: make(map[int]uint64),
 	}
 	mygo.BindAs("DesketBridge", &bridge{host: h})
@@ -235,6 +238,8 @@ type options struct {
 	NativeTraceID    string               `json:"desketTraceId"`
 	NativeInstanceID string               `json:"desketInstanceId"`
 	NativeToolbar    bool                 `json:"desketNativeToolbar"`
+	NativeWardrobe   bool                 `json:"desketNativeWardrobe"`
+	WardrobeOwner    int                  `json:"desketWardrobeOwner"`
 	ToolbarArtwork   toolbarArtwork       `json:"desketToolbarArtwork"`
 	Interaction      pet.InteractionRules `json:"desketInteractionRules"`
 	WebPreferences   struct {
@@ -257,7 +262,36 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	}
 	var w *mygo.Window
 	var nativePet *pet.Window
-	if o.NativeToolbar {
+	if o.NativeWardrobe {
+		h.mu.Lock()
+		companion, owner := h.native[o.WardrobeOwner], h.nativeOwner[o.WardrobeOwner]
+		_, duplicate := h.wardrobeOwners[o.WardrobeOwner]
+		if companion == nil || owner == "" || owner != o.NativeInstanceID || duplicate {
+			h.mu.Unlock()
+			return errors.New("wardrobe companion does not belong to this instance")
+		}
+		h.wardrobeOwners[o.WardrobeOwner] = id
+		h.mu.Unlock()
+		wardrobe := NewWardrobe(mygo.WindowOptions{
+			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
+			MinWidth: o.MinWidth, MinHeight: o.MinHeight, Hidden: o.Show != nil && !*o.Show,
+			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: o.SkipTaskbar, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
+		}, companion, func(action wardrobeAction) {
+			raw, _ := json.Marshal(action)
+			_, _ = h.invoke(id, "invoke", "wardrobe:command", []json.RawMessage{raw})
+		})
+		w = wardrobe.Native()
+		h.mu.Lock()
+		if h.native[o.WardrobeOwner] != companion {
+			delete(h.wardrobeOwners, o.WardrobeOwner)
+			h.mu.Unlock()
+			wardrobe.Close()
+			w.Destroy()
+			return errors.New("wardrobe companion has stopped")
+		}
+		h.wardrobes[id] = wardrobe
+		h.mu.Unlock()
+	} else if o.NativeToolbar {
 		o.ToolbarArtwork.PlatformBadge = h.brandIcon
 		toolbar := NewToolbar(mygo.WindowOptions{
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
@@ -380,6 +414,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		nativePet = p
 		h.mu.Lock()
 		h.native[id] = p
+		h.nativeOwner[id] = o.NativeInstanceID
 		h.mu.Unlock()
 	} else {
 		preload, err := h.preload(o.WebPreferences.Preload, o.WebPreferences.AdditionalArguments)
@@ -411,9 +446,24 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	w.OnClosed(func() {
 		h.clearPressedPet(id)
 		h.mu.Lock()
+		wardrobe := h.wardrobes[id]
+		companion := h.native[id]
+		related := make([]*Wardrobe, 0)
+		if companion != nil {
+			for _, existing := range h.wardrobes {
+				if existing.pet == companion {
+					related = append(related, existing)
+				}
+			}
+		}
 		delete(h.windows, id)
 		delete(h.native, id)
+		delete(h.nativeOwner, id)
 		delete(h.toolbars, id)
+		delete(h.wardrobes, id)
+		if wardrobe != nil && h.wardrobeOwners[o.WardrobeOwner] == id {
+			delete(h.wardrobeOwners, o.WardrobeOwner)
+		}
 		delete(h.boundsSeq, id)
 		partition := h.partitions[id]
 		delete(h.partitions, id)
@@ -430,6 +480,15 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			}
 		}
 		h.mu.Unlock()
+		if wardrobe != nil {
+			wardrobe.Close()
+		}
+		for _, existing := range related {
+			existing.Close()
+			if !existing.Native().IsDestroyed() {
+				existing.Native().Destroy()
+			}
+		}
 		h.event(id, "closed")
 	})
 	w.OnClose(func(event *mygo.CloseEvent) {
@@ -466,8 +525,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	w.OnMinimize(event("minimize"))
 	w.OnRestore(event("restore"))
 	w.OnReadyToShow(event("ready-to-show"))
-	if o.NativePack == "" && !o.NativeToolbar {
-		page := w.Page()
+	if page := w.Page(); page != nil {
 		page.OnDidFinishLoad(event("did-finish-load"))
 		page.OnAudibleChanged(func(audible bool) {
 			if audible {
@@ -548,7 +606,17 @@ func (h *Host) Send(id int, channel string, args []json.RawMessage) error {
 	h.mu.RLock()
 	p := h.native[id]
 	toolbar := h.toolbars[id]
+	wardrobe := h.wardrobes[id]
 	h.mu.RUnlock()
+	if wardrobe != nil {
+		if channel == "wardrobe:update" && len(args) > 0 {
+			return wardrobe.Update(args[0])
+		}
+		if channel == "wardrobe:invalidate" {
+			wardrobe.Invalidate()
+		}
+		return nil
+	}
 	if toolbar != nil {
 		if len(args) == 0 {
 			return nil
@@ -610,7 +678,7 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		return nil, p.PreloadImages(paths)
 	case "ready-native":
 		h.mu.RLock()
-		native := h.native[id] != nil || h.toolbars[id] != nil
+		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil
 		h.mu.RUnlock()
 		if !native {
 			return nil, fmt.Errorf("window %d is not a native surface", id)
@@ -620,7 +688,7 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		return nil, nil
 	case "loadFile", "loadURL":
 		h.mu.RLock()
-		native := h.native[id] != nil || h.toolbars[id] != nil
+		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil
 		h.mu.RUnlock()
 		if native {
 			return nil, fmt.Errorf("window %d has no renderer page", id)
@@ -712,6 +780,12 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			w.ShowInactive()
 		case "hide":
 			h.clearPressedPet(id)
+			h.mu.RLock()
+			petWindow := h.native[id]
+			h.mu.RUnlock()
+			if petWindow != nil {
+				petWindow.EndWardrobePreview()
+			}
 			w.Hide()
 		}
 	case "setAudioMuted", "setVisibleOnAllWorkspaces":
@@ -720,12 +794,20 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			return nil, err
 		}
 		if method == "setAudioMuted" {
-			w.Page().SetAudioMuted(enabled)
+			page := w.Page()
+			if page == nil {
+				return nil, errors.New("native window has no web page")
+			}
+			page.SetAudioMuted(enabled)
 		} else {
 			w.SetVisibleOnAllWorkspaces(enabled)
 		}
 	case "openDevTools":
-		w.Page().OpenDevTools()
+		page := w.Page()
+		if page == nil {
+			return nil, errors.New("native window has no web page")
+		}
+		page.OpenDevTools()
 	case "moveTop":
 		return nil, moveTop(w)
 	case "invalidate":
@@ -875,7 +957,11 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		if err = arg(0, &v); err != nil {
 			return nil, err
 		}
-		return w.Page().Eval(v)
+		page := w.Page()
+		if page == nil {
+			return nil, errors.New("native window has no web page")
+		}
+		return page.Eval(v)
 	default:
 		return nil, fmt.Errorf("unsupported window method %q", method)
 	}

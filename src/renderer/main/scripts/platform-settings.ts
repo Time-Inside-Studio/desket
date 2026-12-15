@@ -167,11 +167,19 @@
     }
     const fields = mapped(Object.fromEntries(Object.entries(platform.schema)
       .filter(([key, spec]) => common('platform').includes(key) && (section === 'sound') === (spec.group === 'sound'))), platform.defaults);
+    const appearanceMode = section === 'desktop' ? field('appearance-mode',{
+      label:(($) => $['settings-appearance-mode']),type:'select',
+      options:{classic:(($) => $['settings-appearance-mode-classic']),wardrobe:(($) => $['settings-appearance-mode-wardrobe'])},
+    },platform.appearanceMode,{help:(($) => $['settings-appearance-mode-help'])}) : null;
     editor([], [
       heading(section === 'sound' ? (($) => $['settings-sound-defaults']) : (($) => $['settings-desktop-defaults']),(($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'])),
       group('grid', Object.values(fields)),
-    ], () => values(fields), async patch => {
-      platform = await call('defaults', {revision:platform.revision, uiRevision:formRevision, patch});
+      ...(appearanceMode ? [heading((($) => $['settings-appearance-mode'])),appearanceMode] : []),
+    ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
+      const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
+      const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
+      if(changedDefaults)platform={...platform,...await call('defaults',{revision:platform.revision,uiRevision:formRevision,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})})};
+      else if(changedMode)platform={...platform,...await call('appearance-mode',{revision:platform.revision,uiRevision:formRevision,mode:value.appearanceMode})};
       render();
     });
   }

@@ -105,7 +105,8 @@ test('application event broker and shortcuts retain B after A releases, with uni
   const services=createRuntimeServices({ipcMain:ipc,globalShortcut:shortcuts}),a=services.register('a'),b=services.register('b'),events=new EventEmitter();let countA=0,countB=0,visibleA=true,visibleB=false;
   a.subscribe(events,'resume',()=>countA++);b.subscribe(events,'resume',()=>countB++);assert.equal(events.listenerCount('resume'),1);
   a.actions({'Control+Alt+H':()=>{},visible:()=>visibleA,show:()=>visibleA=true,hide:()=>visibleA=false});b.actions({'Control+Alt+H':()=>{},visible:()=>visibleB,show:()=>visibleB=true,hide:()=>visibleB=false});
-  keys.get('Control+Alt+H')();await turn();assert.equal(visibleA,false);assert.equal(visibleB,false);keys.get('Control+Alt+H')();await turn();assert.equal(visibleA,true);assert.equal(visibleB,true);
+  keys.get('Control+Alt+H')();await turn();assert.equal(visibleA,false);assert.equal(visibleB,false);keys.get('Control+Alt+H')();await turn();assert.equal(visibleA,true);assert.equal(visibleB,false);
+
   a.release();events.emit('resume');await turn();assert.equal(countA,0);assert.equal(countB,1);assert.equal(keys.size,1);b.release();assert.equal(keys.size,0);assert.equal(events.listenerCount('resume'),0);
 });
 test('named appearance targets are interpreted against the current role rather than ExampleCharacter alone',()=>{

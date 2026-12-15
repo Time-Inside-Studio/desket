@@ -144,7 +144,7 @@ class PluginHost{
     const record=this.instances.get(owner),use={};record.uses.add(use);let runtime;
     try{runtime=create(selection);use.runtime=runtime;if(!runtime?.ready||typeof runtime.stop!=='function')throw Error('桌面陪伴返回了无效运行实例');}catch(error){record.uses.delete(use);throw error;}
     const release=result=>{if(result?.closed===true||result?.writable===false&&['failed','stopped','cancelled'].includes(result.phase))record.uses.delete(use);return result;};
-    return Object.freeze({context:runtime.context,ready:Promise.resolve(runtime.ready).then(release),view:()=>runtime.view?.(),show:()=>runtime.show?.(),hide:()=>runtime.hide?.(),chat:()=>runtime.chat?.(),prepareClose:()=>runtime.prepareClose?.()??true,stop:async options=>release(await runtime.stop(options))});
+    return Object.freeze({context:runtime.context,ready:Promise.resolve(runtime.ready).then(release),view:()=>runtime.view?.(),show:()=>runtime.show?.(),hide:()=>runtime.hide?.(),chat:()=>runtime.chat?.(),command:(name,input)=>runtime.command?.(name,input),prepareClose:()=>runtime.prepareClose?.()??true,stop:async options=>release(await runtime.stop(options))});
   }
   dispose(){return this.enqueue(async()=>{for(const id of [...this.instances.keys()].reverse())await this._stop(id);this.closed=true;});}
 }

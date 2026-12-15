@@ -299,7 +299,11 @@ func run() (resultErr error) {
 			}
 			return result, err
 		}, func(stage string) {
-			diagnostic.Event("host.worker.panicked", "host", "fatal", "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
+			level := "fatal"
+			if stage == "rpc-response-recovered" {
+				level = "error"
+			}
+			diagnostic.Event("host.worker.panicked", "host", level, "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
 		})
 		if runErr != nil {
 			mygo.App.Quit()

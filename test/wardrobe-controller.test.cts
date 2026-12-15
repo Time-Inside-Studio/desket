@@ -1,0 +1,72 @@
+// @ts-nocheck — A native-window double exercises the role-owned bridge.
+const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const {createWardrobeController}=require('../dist/runtime/wardrobe-controller.cjs');
+
+test('native wardrobe shares a draft across tabs and keeps confirmed work after closing',async()=>{
+  class Window extends EventEmitter{
+    constructor(options){super();this.options=options;this.visible=false;this.destroyed=false;this.sent=[];this.webContents={send:(channel,value)=>this.sent.push({channel,value})};}
+    isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}show(){this.visible=true;}showInactive(){this.visible=true;}focus(){}hide(){this.visible=false;}destroy(){this.destroyed=true;this.emit('closed');}async readyNativeSurface(){}
+  }
+  let busy=true,applied=[];const logs=[];
+  const settings={outfit:'work',pose:'standing',expression:'auto',headwear:'none',adultMode:true};
+  const companion={id:4,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:30,y:30,width:200,height:300}),nativeFrames:{candidate:(value,pose)=>({outfit:value.outfit,pose,layers:[{path:'C:/assets/body.png'}]})}};
+  const appearance={composition:{assets:{body:{file:'body.png'},private:{file:'private.png',restricted:true}},poses:{standing:{bodies:{work:{},casual:{}},headwear:{}}}}};
+  const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
+  const names={title:'Appearance',close:'Close wardrobe',outfit:'Outfit',headwear:'Hat',pose:'Pose',expression:'Expression',auto:'Auto',front:'Front',eyes:'Eyes',mouth:'Mouth',blush:'Blush',keepBehavior:'Free',fixedPose:'Fixed',confirmDiscard:async()=>true};
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1200,height:800}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>'C:/assets/'+file},instanceId:'role-a',appearance,composition,rules:{},expression:{names:{smile:'Smile'}},edits:()=>({revision:1}),current:()=>settings,validate:(patch,base)=>({...base,...patch}),blocked:()=>busy,apply:async patch=>(applied.push(patch),{ok:true}),secure(){},labels:()=>names,locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback'),diagnostics:{event:(_code,detail)=>logs.push(detail)}});
+  await controller.open('outfit');const window=controller.window();assert.equal(window.options.desketWardrobeOwner,4);assert.equal(window.options.desketInstanceId,'role-a');
+  assert.equal(window.sent.at(-1).value.labels.close,'Close wardrobe');
+  assert.deepEqual(window.sent.at(-1).value.files,['C:/assets/body.png','C:/assets/private.png']);
+  controller.command(window.webContents,{command:'select',value:'outfit:casual'});
+  controller.hide();assert.equal(window.visible,false);controller.show();assert.equal(window.visible,true);assert.equal(controller.view().draft.patch.outfit,'casual');
+  controller.command(window.webContents,{command:'tab',value:'expression'});
+  controller.command(window.webContents,{command:'select',value:'expression:smile'});
+  controller.command(window.webContents,{command:'apply'});
+  assert.deepEqual(controller.view().pending.patch,{outfit:'casual',mode:'original',expression:'smile'});
+  await controller.close();assert.equal(window.visible,false);assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');settings.adultMode=false;controller.invalidateAccess();assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');busy=false;await controller.check();
+  assert.deepEqual(applied,[{outfit:'casual',mode:'original',expression:'smile'}]);assert.deepEqual(logs.map(row=>row.details.stage),['open','apply']);assert.doesNotMatch(JSON.stringify(logs),/casual|smile|assets/);controller.dispose();
+});
+
+test('native window creation failure retains the selected tab for the classic fallback',async()=>{
+  class Window extends EventEmitter{
+    constructor(){super();this.destroyed=false;this.webContents={send(){}};}
+    isDestroyed(){return this.destroyed;}destroy(){this.destroyed=true;this.emit('closed');}async readyNativeSurface(){throw Error('native surface unavailable');}
+  }
+  const fallback=[],companion={id:1,isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate(){}}};
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}}},instanceId:'role',appearance:{composition:{assets:{},poses:{}}},composition:{},rules:{},expression:{},edits:()=>({}),current:()=>({pose:'standing'}),validate:value=>value,blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance'}),locale:()=> 'en',fallback:async(tab,error)=>fallback.push([tab,error.message])});
+  await controller.open('expression');assert.deepEqual(fallback,[['expression','native surface unavailable']]);assert.equal(controller.window(),null);assert.equal(controller.view().draft.tab,'expression');controller.dispose();
+});
+
+test('synchronous native window creation failures also offer the classic fallback',async()=>{
+  const fallback=[],companion={id:1,isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate(){}}};
+  class Window{constructor(){throw Error('native window unavailable');}}
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}}},instanceId:'role',appearance:{composition:{assets:{},poses:{}}},composition:{},rules:{},expression:{},edits:()=>({}),current:()=>({pose:'standing'}),validate:value=>value,blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance'}),locale:()=> 'en',fallback:async(tab,error)=>fallback.push([tab,error.message])});
+  await controller.open('pose');assert.deepEqual(fallback,[['pose','native window unavailable']]);assert.equal(controller.window(),null);controller.dispose();
+});
+
+test('an outfit that needs another pose shows the fixation guidance before applying',async()=>{
+  class Window extends EventEmitter{
+    constructor(){super();this.visible=false;this.webContents={send:(_channel,value)=>{if(value)this.last=value;}};}
+    isDestroyed(){return false;}isVisible(){return this.visible;}show(){this.visible=true;}focus(){}hide(){this.visible=false;}destroy(){}async readyNativeSurface(){}
+  }
+  const companion={id:1,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate:()=>({})}};
+  const appearance={composition:{assets:{},poses:{standing:{bodies:{work:{}}},sitting:{bodies:{casual:{}}}}}};
+  const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing',sitting:'Sitting'}};
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}}},instanceId:'role',appearance,composition,rules:{},expression:{names:{}},edits:()=>({}),current:()=>({outfit:'work',pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto',poseNeeded:'Choose a fixed pose'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
+  await controller.open();const window=controller.window();controller.command(window.webContents,{command:'select',value:'outfit:casual'});
+  assert.equal(window.last.message,'Choose a fixed pose');assert.equal(controller.view().draft.previewPose,'sitting');
+  controller.command(window.webContents,{command:'tab',value:'pose'});controller.command(window.webContents,{command:'fix',value:'true'});
+  assert.equal(window.last.message,'');controller.dispose();
+});
+
+test('repeated open requests reuse a pending native window and preserve the latest tab',async()=>{
+  let ready,created=0;const gate=new Promise(resolve=>{ready=resolve;});
+  class Window extends EventEmitter{
+    constructor(){super();created++;this.visible=false;this.destroyed=false;this.webContents={send(){}};}
+    isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}show(){this.visible=true;}focus(){}destroy(){this.destroyed=true;this.emit('closed');}readyNativeSurface(){return gate;}
+  }
+  const companion={id:1,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate(){}}};
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:()=>''},instanceId:'role',appearance:{composition:{assets:{},poses:{standing:{bodies:{},headwear:{}}}}},composition:{defaults:{pose:'standing'},outfitNames:{},headNames:{},waistNames:{}},rules:{},expression:{names:{}},edits:()=>({}),current:()=>({pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
+  const first=controller.open('outfit'),second=controller.open('headwear');assert.equal(created,1);ready();await Promise.all([first,second]);
+  assert.equal(controller.view().draft.tab,'headwear');assert.equal(controller.window().visible,true);controller.dispose();
+});

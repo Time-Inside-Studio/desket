@@ -40,7 +40,7 @@ test('platform IPC translates known errors in the current language and preserves
   const excerpt=source.slice(source.indexOf('  const bind=(channel,handler)=>'),source.indexOf("  bind('platform:chat'"));
   const handlers=new Map(),details={author:'作者原文'},unknown={error:'第三方原始错误',details};let locale='en',closed=0;
   const context={module:{exports:{}},ipcMain:{handle:(channel,handler)=>handlers.set(channel,handler)},trusted:event=>event.trusted,
-    reads:new Set(),graphReads:new Set(),formCommands:new Set(),multiChat:null,activity:{enter:()=>({close(){closed++;}})},
+    reads:new Set(),graphReads:new Set(),formCommands:new Set(),multiChat:null,diagnostics:null,activity:{enter:()=>({close(){closed++;}})},
     nativeUi:source=>Native.text(locale,source),require:id=>{assert.equal(id,'./platform/native-dialog-i18n.cjs');return Native;}};
   vm.runInNewContext(excerpt+'\nmodule.exports=bind;',context);
   context.module.exports('example',async(_event,command)=>{
@@ -128,14 +128,17 @@ test('desktop menus use the active language and preserve role and action identit
     dialogueComposition:{poseNames},art:{poses:{standing:{bodies:{work:{}}}}},app:{getVersion:()=> '1.0'},
     expressionNames:()=>({data:{}}),expressionMenu:()=>[{label:'作者表情'}],clothesMenu:()=>[{label:'作者衣装'}],currentPose:()=> 'standing',
     hugUnavailable:()=>'',setSettings:value=>actions.push(value),doAction:value=>actions.push(value),notify:value=>actions.push(value),
-    openLongChat(){},openPanel(){},showPet(){},openMini(){},normalAppearance(){},togglePet(){},startEdgeEmerge(){},
+    openLongChat(){},openPanel(){},showPet(){},hidePet(){},openMini(){},normalAppearance(){},togglePet(){},startEdgeEmerge(){},
   };
   vm.runInNewContext(excerpt+'\nmodule.exports={menuTemplate,desktopMenu};',context);
   const menu=context.module.exports.desktopMenu(),find=label=>menu.find(item=>item.label===label);
   assert.ok(find('Open chat window'));assert.equal(find('Change expression').submenu[0].label,'作者表情');
   const pose=find('Pose').submenu[0];assert.equal(pose.label,'Standing');pose.click();assert.equal(actions[0].pose,'standing');
-  const ride=find('Interact with other characters').submenu[0].submenu[0].submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
+  const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
   const tray=context.module.exports.menuTemplate();assert.ok(tray.some(item=>item.label==='Display name · Desktop companion v1.0'));assert.ok(tray.some(item=>item.label==='Show Display name'));
+  let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
+  const wardrobe=context.module.exports.desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
+  context.platformSettings.appearanceMode=()=> 'classic';assert.ok(context.module.exports.desktopMenu().find(item=>item.label==='Change outfit').submenu);
   locale='zh-TW';assert.ok(context.module.exports.desktopMenu().some(item=>item.label==='切換衣服'));
   assert.equal(context.characterPack.manifest.name,'原角色');assert.equal(poseNames.standing,'作者姿态');
 });

@@ -9,6 +9,21 @@ function binding(characterId='test.companion',profileId=randomUUID()){
 const rebound=b=>({...b,instance:{...b.instance,instanceId:randomUUID()}});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
+test('runtime summary becomes readable only after the role has initialized',async()=>{
+  const gate=deferred(),started=deferred(),leases=new ProfileLeases();let reads=0;
+  const runtime=createInstanceRuntime({binding:binding(),leases,create:()=>({start:async()=>{started.resolve();await gate.promise;},view:()=>{reads++;return {visible:true};},save(){}})});
+  await started.promise;assert.equal(runtime.view().runtime,null);assert.equal(reads,0);
+  gate.resolve();await runtime.ready;assert.equal(runtime.view().runtime.visible,true);assert.ok(reads>0);await runtime.close();
+});
+test('runtime summary is retired before owned resources are disposed',async()=>{
+  let disposed=false,reads=0;const leases=new ProfileLeases();
+  const runtime=createInstanceRuntime({binding:binding(),leases,create:scope=>{
+    scope.own(()=>{disposed=true;assert.equal(runtime.view().runtime,null);});
+    return {start(){},save(){},view(){if(disposed)throw Error('disposed state');reads++;return {visible:true};}};
+  }});
+  await runtime.ready;assert.equal(runtime.view().runtime.visible,true);
+  assert.equal((await runtime.close()).phase,'stopped');assert.equal(runtime.view().runtime,null);assert.ok(reads>0);
+});
 function fixture(options={}){
   const leases=options.leases||new ProfileLeases(),b=options.binding||binding(),calls=[];let scope;
   const runtime=createInstanceRuntime({binding:b,leases,timeoutMs:options.timeoutMs||1000,onChange:options.onChange,
