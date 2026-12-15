@@ -51,6 +51,7 @@ const catalog = {
   'platform-extra-group-placeholder': 'Enter a collection or series name',
   'platform-extra-group-added': 'Collection added. Assign it in character details.',
   'platform-extra-add-group': 'Add collection',
+  'platform-extra-drop-import-overlay': 'Drop to import .petpkg packages',
 } as const;
 
 export default catalog;

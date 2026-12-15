@@ -51,6 +51,7 @@ const catalog = {
   'platform-extra-group-placeholder': '輸入作品或系列名稱',
   'platform-extra-group-added': '作品分類已新增，可在角色詳情中歸類。',
   'platform-extra-add-group': '新增分類',
+  'platform-extra-drop-import-overlay': '放開以匯入 .petpkg 資源包',
 } as const;
 
 export default catalog;

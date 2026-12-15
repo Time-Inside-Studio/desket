@@ -20,6 +20,12 @@ import {
   Play,
   Settings,
   History,
+  Check,
+  EyeOff,
+  Loader2,
+  LocateFixed,
+  Power,
+  RefreshCw,
 } from 'lucide-react';
 import { command, settings } from './api';
 import { Button } from '../../shared/ui/button';
@@ -283,9 +289,10 @@ function SeriesBindings({ target, busy, act, revision }: any) {
   );
 }
 
-function Roster({ view, busy, act, navigate }: any) {
+function Roster({ view, busy, pendingAction, act, navigate }: any) {
   const { t } = useTranslation();
   const rows = view.instances || [];
+  const usedCount = rows.filter((r: any) => r.leaseHeld).length;
   return (
     <ThemeCard className="roster-card m-[18px_0]">
       <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-[12px]">
@@ -294,7 +301,7 @@ function Roster({ view, busy, act, navigate }: any) {
         </CardTitle>
         <CardDescription>
           {t(($) => $['core-roster-capacity-used'], {
-            count: rows.filter((r: any) => r.leaseHeld).length,
+            count: usedCount,
             capacity: view.capacity,
           })}
         </CardDescription>
@@ -303,22 +310,26 @@ function Roster({ view, busy, act, navigate }: any) {
             size="sm"
             variant="outline"
             disabled={busy || !view.canManage || !view.lastRoster?.length}
-            onClick={() => act(() => command('restore', { uiRevision: view.ui.revision }))}
+            onClick={() => act(() => command('restore', { uiRevision: view.ui.revision }), false, 'roster:restore')}
           >
-            <History />
+            {pendingAction === 'roster:restore' ? <Loader2 className="animate-spin" /> : <History />}
             {t(($) => $['core-roster-restore'])}
           </Button>
-          <label>
-            {t(($) => $['core-roster-capacity'])}{' '}
+          <label className="roster-capacity-pill">
+            <span>{t(($) => $['core-roster-capacity'])}</span>
             <NativeSelect
               aria-label={t(($) => $['core-roster-capacity-label'])}
               value={view.capacity}
               disabled={busy || !view.canManage}
               onChange={(e) =>
-                act(async () => {
-                  const p = await settings('platform');
-                  await command('capacity', { maxInstances: Number(e.target.value), revision: p.revision });
-                })
+                act(
+                  async () => {
+                    const p = await settings('platform');
+                    await command('capacity', { maxInstances: Number(e.target.value), revision: p.revision });
+                  },
+                  false,
+                  'roster:capacity',
+                )
               }
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -333,59 +344,132 @@ function Roster({ view, busy, act, navigate }: any) {
       </CardHeader>
       <CardContent>
         {!rows.length && (
-          <p className="roster-empty py-[15px] text-[13px] text-muted-foreground">{t(($) => $['core-roster-empty'])}</p>
+          <div className="roster-empty flex flex-wrap items-center justify-between gap-3 py-[15px] text-[13px] text-muted-foreground">
+            <span>{t(($) => $['core-roster-empty'])}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => navigate('library').catch((error: any) => notify(error.message, true))}
+            >
+              <Library size={14} />
+              {t(($) => $['core-home-browse'])}
+            </Button>
+          </div>
         )}
         {rows.map((r: any) => {
           const item = view.items.find((i: any) => i.characterId === r.characterId && i.version === r.version);
           const queued = view.budget?.queued?.some((q: any) => q.owner === r.instanceId);
+          const isCurrent = view.selectedInstanceId === r.instanceId;
+          const isRunning = r.phase === 'running';
+          const selectKey = `roster:select:${r.instanceId}`;
+          const chatKey = `roster:chat:${r.instanceId}`;
+          const showKey = `roster:show:${r.instanceId}`;
+          const hideKey = `roster:hide:${r.instanceId}`;
+          const syncKey = `roster:resync:${r.instanceId}`;
+          const stopKey = `roster:stop:${r.instanceId}`;
+          const stopLabel =
+            r.phase === 'starting'
+              ? t(($) => $['core-roster-cancel-start'])
+              : isRunning
+                ? t(($) => $['core-roster-save-stop'])
+                : t(($) => $['core-roster-retry-stop']);
+          const canSelectRow = isRunning && !isCurrent && !busy;
           return (
             <div
               key={r.instanceId}
               className="roster-row p-[16px_0] border-b border-border"
               data-instance-id={r.instanceId}
+              data-selected={isCurrent ? 'true' : undefined}
+              onClick={(event) => {
+                if (!canSelectRow) return;
+                if ((event.target as HTMLElement).closest('button, a, select, input')) return;
+                void act(() => command('select', { instanceId: r.instanceId }), false, selectKey);
+              }}
             >
-              <div className="character-heading roster-identity flex items-center gap-[13px]">
+              <div className="character-heading roster-identity flex items-center gap-[12px]">
                 {item && <Portrait item={item} />}
-                <strong>{item?.name || r.characterId}</strong>
-                <Badge variant={!queued && r.phase === 'running' ? 'success' : 'secondary'}>
-                  {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, r.phase, r.phase)}
-                </Badge>
-                {view.selectedInstanceId === r.instanceId && <Badge>{t(($) => $['core-roster-current'])}</Badge>}
+                <div className="min-w-0 flex flex-wrap items-center gap-2">
+                  <strong className="truncate">{item?.name || r.characterId}</strong>
+                  <Badge variant={!queued && isRunning ? 'success' : 'secondary'}>
+                    {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, r.phase, r.phase)}
+                  </Badge>
+                  {isCurrent && <Badge>{t(($) => $['core-roster-current'])}</Badge>}
+                </div>
               </div>
               {(r.error || r.syncError) && <p role="status">{r.error || r.syncError}</p>}
-              <div className="action-row roster-row-actions items-center m-[20px_0_10px] flex flex-wrap gap-[10px]">
-                {['select', 'show', 'chat', 'hide'].map((a, i) => (
+              <div className="action-row roster-row-actions items-center m-[20px_0_10px] flex flex-wrap gap-[6px]">
+                {!isCurrent && (
                   <Button
-                    key={a}
-                    variant="outline"
-                    disabled={busy || r.phase !== 'running'}
-                    onClick={() => act(() => command(a, { instanceId: r.instanceId }))}
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !isRunning}
+                    onClick={() => act(() => command('select', { instanceId: r.instanceId }), false, selectKey)}
                   >
-                    {translateKnown(t, rosterSelectors, ['select', 'locate', 'chat', 'hide'][i], a)}
-                  </Button>
-                ))}
-                <Button
-                  variant="outline"
-                  disabled={busy || !item}
-                  onClick={() => navigate('role', { characterId: r.characterId, version: r.version })}
-                >
-                  {t(($) => $['core-common-settings'])}
-                </Button>
-                {r.syncError && (
-                  <Button disabled={busy} onClick={() => act(() => command('resync', { instanceId: r.instanceId }))}>
-                    {t(($) => $['core-roster-retry-sync'])}
+                    {pendingAction === selectKey ? <Loader2 className="animate-spin" /> : <Check />}
+                    {translateKnown(t, rosterSelectors, 'select', 'select')}
                   </Button>
                 )}
                 <Button
-                  variant="outline"
-                  disabled={busy && r.phase !== 'starting'}
-                  onClick={() => act(() => command('stop', { instanceId: r.instanceId }), r.phase === 'starting')}
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || !isRunning}
+                  onClick={() => act(() => command('chat', { instanceId: r.instanceId }), false, chatKey)}
                 >
-                  {r.phase === 'starting'
-                    ? t(($) => $['core-roster-cancel-start'])
-                    : r.phase === 'running'
-                      ? t(($) => $['core-roster-save-stop'])
-                      : t(($) => $['core-roster-retry-stop'])}
+                  {pendingAction === chatKey ? <Loader2 className="animate-spin" /> : <MessageCircle />}
+                  {translateKnown(t, rosterSelectors, 'chat', 'chat')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !isRunning}
+                  onClick={() => act(() => command('show', { instanceId: r.instanceId }), false, showKey)}
+                >
+                  {pendingAction === showKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
+                  {translateKnown(t, rosterSelectors, 'locate', 'show')}
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={translateKnown(t, rosterSelectors, 'hide', 'hide')}
+                  aria-label={translateKnown(t, rosterSelectors, 'hide', 'hide')}
+                  disabled={busy || !isRunning}
+                  onClick={() => act(() => command('hide', { instanceId: r.instanceId }), false, hideKey)}
+                >
+                  {pendingAction === hideKey ? <Loader2 className="animate-spin" /> : <EyeOff />}
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={t(($) => $['core-common-settings'])}
+                  aria-label={t(($) => $['core-common-settings'])}
+                  disabled={busy || !item}
+                  onClick={() => navigate('role', { characterId: r.characterId, version: r.version })}
+                >
+                  <Settings />
+                </Button>
+                {r.syncError && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => act(() => command('resync', { instanceId: r.instanceId }), false, syncKey)}
+                  >
+                    {pendingAction === syncKey ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                    {t(($) => $['core-roster-retry-sync'])}
+                  </Button>
+                )}
+                <span className="roster-action-divider" aria-hidden="true" />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="roster-stop-btn"
+                  disabled={busy && r.phase !== 'starting'}
+                  onClick={() =>
+                    act(() => command('stop', { instanceId: r.instanceId }), r.phase === 'starting', stopKey)
+                  }
+                >
+                  {pendingAction === stopKey ? <Loader2 className="animate-spin" /> : <Power />}
+                  {stopLabel}
                 </Button>
               </div>
             </div>
@@ -602,10 +686,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [view, setView] = useState<any>(null),
     [page, setPage] = useState('home'),
     [busy, setBusy] = useState(false),
+    [pendingAction, setPendingAction] = useState(''),
     [versions, setVersions] = useState<any>({}),
     [query, setQuery] = useState(''),
     [group, setGroup] = useState(''),
     [dragging, setDragging] = useState(false),
+    [windowDragging, setWindowDragging] = useState(false),
     [archiveTarget, setArchiveTarget] = useState<any>(null),
     [roleTarget, setRoleTarget] = useState<any>(null),
     [diagnosticTrace, setDiagnosticTrace] = useState(''),
@@ -728,10 +814,11 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       return localized;
     });
   }, [i18n.language]);
-  async function act(fn: any, interrupt = false) {
+  async function act(fn: any, interrupt = false, actionKey = '') {
     if (operation.current && !interrupt) return;
     operation.current++;
     setBusy(true);
+    if (actionKey) setPendingAction(actionKey);
     try {
       await fn();
     } catch (e: any) {
@@ -739,6 +826,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     } finally {
       operation.current--;
       setBusy(operation.current > 0);
+      if (actionKey) setPendingAction((currentAction) => (currentAction === actionKey ? '' : currentAction));
       try {
         await refresh();
       } catch (e: any) {
@@ -862,7 +950,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
     return true;
   }
-  async function launch(characterId: string, version?: string) {
+  async function launch(characterId: string, version?: string, actionKey?: string) {
     const v = current.current,
       rows = v.items.filter((r: any) => r.characterId === characterId);
     if (!rows.length) {
@@ -903,22 +991,28 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       );
       return;
     }
-    await act(async () => {
-      if (page === 'graph' && !(await navigate('runtime'))) return;
-      if (!(await window.PlatformSettings.leave())) return;
-      window.PlatformSettings.clear();
-      setPage('runtime');
-      if (active) await command('show', { instanceId: active.instanceId });
-      else {
-        notify(t(($) => $['platform-extra-starting'], { name: item.name }));
-        const r = await command('start', { characterId, version, actionId: 'launch', uiRevision: v.ui.revision });
-        notify(
-          r.cancelled
-            ? t(($) => $['platform-extra-cancelled'])
-            : t(($) => $['platform-extra-started'], { name: item.name }),
-        );
-      }
-    });
+    await act(
+      async () => {
+        if (page !== 'home' && page !== 'library') {
+          if (page === 'graph' && !(await navigate('runtime'))) return;
+          if (!(await window.PlatformSettings.leave())) return;
+          window.PlatformSettings.clear();
+          setPage('runtime');
+        }
+        if (active) await command('show', { instanceId: active.instanceId });
+        else {
+          notify(t(($) => $['platform-extra-starting'], { name: item.name }));
+          const r = await command('start', { characterId, version, actionId: 'launch', uiRevision: v.ui.revision });
+          notify(
+            r.cancelled
+              ? t(($) => $['platform-extra-cancelled'])
+              : t(($) => $['platform-extra-started'], { name: item.name }),
+          );
+        }
+      },
+      false,
+      actionKey || `launch:${characterId}`,
+    );
   }
   async function requestImport(paths?: string[]) {
     if (!canImport || busy || document.querySelector('[role="dialog"]')) return;
@@ -934,26 +1028,48 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }
   callbacks.current = { navigate, launch, requestImport, notify, refresh };
   useEffect(() => {
-    const drop = (paths: string[]) => {
+    let dragDepth = 0;
+    const clearDrag = () => {
+      dragDepth = 0;
       setDragging(false);
+      setWindowDragging(false);
+    };
+    const drop = (paths: string[]) => {
+      clearDrag();
       void callbacks.current.requestImport(paths);
     };
     const off = window.platform.onNativeFileDrop?.(({ paths }) => drop(paths));
+    const dragEnter = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      dragDepth++;
+      setWindowDragging(true);
+    };
     const dragOver = (event: DragEvent) => {
       if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+    };
+    const dragLeave = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) clearDrag();
     };
     const fileDrop = (event: DragEvent) => {
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
-      setDragging(false);
+      clearDrag();
       if (!off) drop(Array.from(event.dataTransfer.files, (file) => window.platform.droppedPath(file)));
     };
+    window.addEventListener('dragenter', dragEnter);
     window.addEventListener('dragover', dragOver);
+    window.addEventListener('dragleave', dragLeave);
     window.addEventListener('drop', fileDrop);
+    window.addEventListener('blur', clearDrag);
     return () => {
       off?.();
+      window.removeEventListener('dragenter', dragEnter);
       window.removeEventListener('dragover', dragOver);
+      window.removeEventListener('dragleave', dragLeave);
       window.removeEventListener('drop', fileDrop);
+      window.removeEventListener('blur', clearDrag);
     };
   }, []);
   useEffect(() => {
@@ -1013,6 +1129,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       const launchLabel = active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-card-launch']);
       const settingsLabel = t(($) => $['core-platform-personal-assets']);
       const archiveLabel = t(($) => $['core-nav-archive']);
+      const launchKey = `launch:${item.characterId}`;
+      const openSettings = () =>
+        navigate('role', {
+          characterId: item.characterId,
+          version: available ? version : selection(rows),
+          section: 'assets',
+        }).catch((error) => notify(error.message, true));
       return (
         <ThemeCard
           key={item.characterId}
@@ -1020,62 +1143,104 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           data-character-id={item.characterId}
         >
           <CardHeader className="gap-3">
-            <div className="character-heading flex items-center gap-[13px]">
-              <Portrait key={version} item={item} />
-              <div className="min-w-0 [overflow-wrap:anywhere]">
-                <CardTitle>{item.name}</CardTitle>
-                <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">
-                  {item.characterId}
-                </CardDescription>
-                {localizedRoleDescription(item, i18n.language) && (
-                  <CardDescription>{localizedRoleDescription(item, i18n.language)}</CardDescription>
+            <div className="character-heading flex items-center gap-[12px]">
+              <button
+                type="button"
+                className="character-heading-trigger flex min-w-0 flex-1 items-center gap-[12px] rounded-md text-start"
+                disabled={busy}
+                title={settingsLabel}
+                onClick={openSettings}
+              >
+                <Portrait key={version} item={item} />
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <CardTitle className="truncate">{item.name}</CardTitle>
+                  <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">
+                    {item.characterId}
+                  </CardDescription>
+                  {localizedRoleDescription(item, i18n.language) && (
+                    <CardDescription className="line-clamp-1">{localizedRoleDescription(item, i18n.language)}</CardDescription>
+                  )}
+                </div>
+              </button>
+              <NativeSelect
+                className="character-version ms-auto shrink-0"
+                aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
+                value={version}
+                disabled={busy || !!active || !!history}
+                onChange={(event) => setVersions({ ...versions, [item.characterId]: event.target.value })}
+              >
+                {!available && (
+                  <option value={version}>
+                    {version} · {t(($) => $['core-platform-unavailable'])}
+                  </option>
                 )}
-              </div>
-              <NativeSelect className="character-version ms-auto shrink-0" aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
-                value={version} disabled={busy || !!active || !!history}
-                onChange={(event) => setVersions({ ...versions, [item.characterId]: event.target.value })}>
-                {!available && <option value={version}>{version} · {t(($) => $['core-platform-unavailable'])}</option>}
                 {rows.map((row: any) => (
                   <option key={row.version} value={row.version}>
-                    {row.packageVersion}{row.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
+                    {row.packageVersion}
+                    {row.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
                   </option>
                 ))}
               </NativeSelect>
             </div>
           </CardHeader>
           <CardContent className="mt-auto grid gap-2">
-            {(active || history) && <div className="min-w-0 text-xs">
-            {active && <span className="running-indicator text-[color:var(--success)]">{t(($) => $['core-status-running'])}</span>}
-            {history && (
-              <small className="history-time block truncate text-muted-foreground text-[10px]">
-                {t(($) => $['core-platform-last-launched'])} ·{' '}
-                {new Date(history.startedAt).toLocaleString(i18n.language, {
-                  month: 'numeric',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </small>
+            {(active || history) && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                {active && (
+                  <Badge variant="success" className="running-indicator">
+                    {t(($) => $['core-status-running'])}
+                  </Badge>
+                )}
+                {history && (
+                  <small className="history-time block truncate text-muted-foreground text-[10px] tabular-nums">
+                    {t(($) => $['core-platform-last-launched'])} ·{' '}
+                    {new Date(history.startedAt).toLocaleString(i18n.language, {
+                      month: 'numeric',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </small>
+                )}
+              </div>
             )}
-            </div>}
             <div className="flex min-w-0 items-center gap-1">
-              <Button size="icon-sm" variant="ghost" title={settingsLabel} aria-label={settingsLabel}
-                disabled={busy} onClick={() => navigate('role', {
-                  characterId: item.characterId, version: available ? version : selection(rows), section: 'assets',
-                }).catch((error) => notify(error.message, true))}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title={settingsLabel}
+                aria-label={settingsLabel}
+                disabled={busy}
+                onClick={openSettings}
+              >
                 <Settings />
               </Button>
               {chosen?.features?.archive && (
-                <Button size="icon-sm" variant="ghost" title={archiveLabel} aria-label={archiveLabel}
-                  disabled={busy} data-open-archive={item.characterId}
-                  onClick={() => navigate('archive', { characterId: item.characterId, version }).catch((error) => notify(error.message, true))}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={archiveLabel}
+                  aria-label={archiveLabel}
+                  disabled={busy}
+                  data-open-archive={item.characterId}
+                  onClick={() =>
+                    navigate('archive', { characterId: item.characterId, version }).catch((error) =>
+                      notify(error.message, true),
+                    )
+                  }
+                >
                   <File />
                 </Button>
               )}
-              <ActionButton className="character-launch ms-auto" variant={active ? 'secondary' : 'default'}
-                aria-label={launchLabel} disabled={busy || !available || (!active && (!view.canStart || view.canLaunch === false))}
-                onClick={() => launch(item.characterId, version)}>
-                <Play fill="currentColor" /><span>{launchLabel}</span>
+              <ActionButton
+                className="character-launch ms-auto"
+                variant={active ? 'secondary' : 'default'}
+                aria-label={launchLabel}
+                disabled={busy || !available || (!active && (!view.canStart || view.canLaunch === false))}
+                onClick={() => launch(item.characterId, version, launchKey)}
+              >
+                {pendingAction === launchKey ? <Loader2 className="animate-spin" /> : <Play fill="currentColor" />}
+                <span>{launchLabel}</span>
               </ActionButton>
             </div>
           </CardContent>
@@ -1088,9 +1253,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     recent =
       (runtime.phase === 'running' ? runningRole : null) ||
       view?.items.find((r: any) => r.characterId === history[0]?.characterId && r.version === history[0]?.version),
-    recentRunning = !!view?.instances.some(
+    recentInstance = view?.instances.find(
       (r: any) => r.phase === 'running' && r.characterId === recent?.characterId && r.version === recent?.version,
     ),
+    recentRunning = !!recentInstance,
     canImport = !!view?.canManage && view.libraryAvailable !== false,
     firstRole = !groups.length && !history.length,
     canOpenRuntime =
@@ -1167,7 +1333,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     >
       <Workspace viewportRef={pageViewport}>
         <header
-          className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3 border-b border-border bg-background"
+          className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3 border-b border-border bg-background/85 backdrop-blur-md"
           ref={workspaceHeader}
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-(--control-gap) gap-y-1">
@@ -1244,71 +1410,172 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             </React.Suspense>
           </section>
         )}
+        {windowDragging && canImport && !busy && (
+          <div className="platform-drop-overlay" aria-hidden="true">
+            <div className="platform-drop-card">
+              <Upload size={26} />
+              <strong>{t(($) => $['platform-extra-drop-import-overlay'])}</strong>
+              <span>{t(($) => $['core-home-resource-hint'])}</span>
+            </div>
+          </div>
+        )}
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"
           id="page-home"
           hidden={page !== 'home' || !view}
         >
-          {view && page === 'home' && (
-            <>
-              <ThemeCard className="continue-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[clamp(14px,2.5vw,26px)] p-[clamp(20px,3vw,32px)] bg-[linear-gradient(105deg,var(--selection),var(--card)_78%)] shadow-none">
-                <div id="continue-avatar" aria-hidden="true">
-                  {recent ? (
-                    <Portrait item={recent} />
-                  ) : (
+          {view &&
+            page === 'home' &&
+            (firstRole ? (
+              <ThemeCard className="continue-card home-onboarding shadow-none">
+                <div className="home-onboarding-copy">
+                  <div id="continue-avatar" aria-hidden="true">
                     <span className="continue-symbol">
                       <Library />
                     </span>
-                  )}
+                  </div>
+                  <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
+                    <h2 id="continue-name">{t(($) => $['core-home-add-first'])}</h2>
+                    <p id="continue-note">{t(($) => $['core-home-import-first'])}</p>
+                  </div>
+                  <div className="continue-actions flex flex-wrap items-center gap-2">
+                    <Button
+                      id="browse"
+                      disabled={busy}
+                      onClick={() => (canImport ? navigate('packages') : navigate('library'))}
+                    >
+                      {canImport ? t(($) => $['core-platform-import-role']) : t(($) => $['core-home-browse'])}
+                      <ArrowRight size={16} />
+                    </Button>
+                  </div>
                 </div>
-                <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
-                  {recent && !recentRunning && (
-                    <span className="continue-label text-[12px] font-semibold text-primary">
-                      {t(($) => $['core-home-last-companion'])}
-                    </span>
-                  )}
-                  <h2 id="continue-name">
-                    {recent?.name ||
-                      (history.length
-                        ? t(($) => $['core-home-last-unavailable'])
-                        : groups.length
-                          ? t(($) => $['core-home-start'])
-                          : t(($) => $['core-home-add-first']))}
-                  </h2>
-                  <p id="continue-note">
-                    {recentRunning
-                      ? t(($) => $['core-home-locate'])
-                      : firstRole
-                        ? t(($) => $['core-home-import-first'])
-                        : t(($) => $['core-home-choose-role'])}
-                  </p>
-                </div>
-                <Button
-                  id="browse"
-                  disabled={busy || (!!recent && !recentRunning && (!view.canStart || view.canLaunch === false))}
-                  onClick={() => {
-                    if (recent) return launch(recent.characterId, recent.version);
-                    if (firstRole && canImport) return navigate('packages');
-                    return navigate('library');
+                <section
+                  className={
+                    'resource-zone rounded-(--radius) border border-dashed bg-(--surface-subtle) ' +
+                    (dragging ? 'dragging' : '')
+                  }
+                  id="resource-zone"
+                  aria-labelledby="resource-title"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button')) return;
+                    if (!busy && canImport) void requestImport();
+                  }}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('Files')) {
+                      e.preventDefault();
+                      if (!busy && canImport) setDragging(true);
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
                   }}
                 >
-                  {recentRunning
-                    ? t(($) => $['core-platform-show-role'])
-                    : recent
-                      ? t(($) => $['core-home-continue'])
-                      : firstRole && canImport
-                        ? t(($) => $['core-platform-import-role'])
-                        : t(($) => $['core-home-browse'])}
-                  <ArrowRight size={16} />
-                </Button>
+                  <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) p-(--panel-padding)">
+                    <span className="resource-symbol grid size-9 shrink-0 place-items-center rounded-[8px] bg-secondary text-secondary-foreground">
+                      <Upload size={19} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id="resource-title">{t(($) => $['core-home-resource-title'])}</h2>
+                      <p>
+                        {canImport
+                          ? t(($) => $['core-home-resource-hint'])
+                          : t(($) => $['core-home-resource-disabled'])}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      id="import-resource"
+                      disabled={busy || !canImport}
+                      onClick={() => requestImport()}
+                    >
+                      <Package />
+                      {t(($) => $['core-home-choose-package'])}
+                    </Button>
+                  </div>
+                </section>
               </ThemeCard>
-              <div className="home-overview grid items-start gap-(--panel-gap) min-[851px]:grid-cols-[minmax(0,1fr)_minmax(210px,30%)]">
-                <Roster view={view} busy={busy} act={act} navigate={navigate} />
-                <section
-                  className="stats min-w-0 overflow-hidden rounded-[12px] border border-border bg-card"
-                  aria-labelledby="home-overview-title"
+            ) : (
+              <>
+                <ThemeCard
+                  className="continue-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[clamp(14px,2.5vw,24px)] shadow-none"
+                  data-running={recentRunning ? 'true' : undefined}
                 >
-                  <h2 id="home-overview-title">{t(($) => $['core-home-overview'])}</h2>
+                  <div id="continue-avatar" aria-hidden="true">
+                    {recent ? (
+                      <Portrait item={recent} />
+                    ) : (
+                      <span className="continue-symbol">
+                        <Library />
+                      </span>
+                    )}
+                  </div>
+                  <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
+                    {recentRunning ? (
+                      <Badge variant="success" className="mb-1">
+                        {t(($) => $['core-home-accompanying'])}
+                      </Badge>
+                    ) : recent ? (
+                      <span className="continue-label text-[12px] font-semibold text-primary">
+                        {t(($) => $['core-home-last-companion'])}
+                      </span>
+                    ) : null}
+                    <h2 id="continue-name">
+                      {recent?.name ||
+                        (history.length
+                          ? t(($) => $['core-home-last-unavailable'])
+                          : t(($) => $['core-home-start']))}
+                    </h2>
+                    <p id="continue-note">
+                      {recentRunning
+                        ? t(($) => $['core-home-locate'])
+                        : t(($) => $['core-home-choose-role'])}
+                    </p>
+                  </div>
+                  <div className="continue-actions flex flex-wrap items-center justify-end gap-2">
+                    {recentRunning && recentInstance ? (
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')
+                        }
+                      >
+                        {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
+                        {translateKnown(t, rosterSelectors, 'chat', 'chat')}
+                      </Button>
+                    ) : recent ? (
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => navigate('library').catch((error) => notify(error.message, true))}
+                      >
+                        <Library size={15} />
+                        {t(($) => $['core-home-browse'])}
+                      </Button>
+                    ) : null}
+                    <Button
+                      id="browse"
+                      disabled={busy || (!!recent && !recentRunning && (!view.canStart || view.canLaunch === false))}
+                      onClick={() => {
+                        if (recent) return launch(recent.characterId, recent.version, 'hero:launch');
+                        return navigate('library');
+                      }}
+                    >
+                      {pendingAction === 'hero:launch' && <Loader2 className="animate-spin" />}
+                      {recentRunning
+                        ? t(($) => $['core-platform-show-role'])
+                        : recent
+                          ? t(($) => $['core-home-continue'])
+                          : t(($) => $['core-home-browse'])}
+                      {pendingAction !== 'hero:launch' && <ArrowRight size={16} />}
+                    </Button>
+                  </div>
+                </ThemeCard>
+                <section
+                  className="stats grid gap-(--control-gap) @min-[560px]:grid-cols-3"
+                  aria-label={t(($) => $['core-home-overview'])}
+                >
                   {[
                     [
                       Library,
@@ -1342,96 +1609,116 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                       variant="ghost"
                       key={id}
                       type="button"
-                      className="stat grid items-center gap-[10px] w-full px-[14px] py-[9px] border-t border-border grid-cols-[minmax(0,_1fr)_auto_auto] text-start"
+                      className="stat grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-(--radius) border border-border bg-card px-4 py-3 text-start"
                       id={id}
                       disabled={disabled}
                       onClick={() => click().catch((e: any) => notify(e.message, true))}
                     >
-                      <span className="stat-label flex items-center gap-[8px] text-[12px]">
-                        <Icon size={16} aria-hidden="true" />
-                        {title}
+                      <span className="stat-label flex items-center gap-[7px] text-[12px] text-muted-foreground">
+                        <Icon size={15} aria-hidden="true" />
+                        <span className="truncate">{title}</span>
                       </span>
-                      <strong id={statId}>{count}</strong>
                       <ArrowRight size={14} aria-hidden="true" className="stat-arrow text-muted-foreground" />
+                      <strong id={statId} className="col-span-2 text-[20px] leading-tight">
+                        {count}
+                      </strong>
                     </Button>
                   ))}
                 </section>
-              </div>
-              <section
-                className={
-                  'resource-zone rounded-[12px] border border-dashed bg-(--surface-subtle) ' +
-                  (dragging ? 'dragging' : '')
-                }
-                id="resource-zone"
-                aria-labelledby="resource-title"
-                onDragOver={(e) => {
-                  if (e.dataTransfer.types.includes('Files')) {
-                    e.preventDefault();
-                    if (!busy && canImport) setDragging(true);
-                  }
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-                }}
-              >
-                <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) p-(--panel-padding)">
-                  <span className="resource-symbol grid size-9 shrink-0 place-items-center rounded-[8px] bg-secondary text-secondary-foreground">
-                    <Upload size={19} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h2 id="resource-title">{t(($) => $['core-home-resource-title'])}</h2>
-                    <p>
-                      {canImport ? t(($) => $['core-home-resource-hint']) : t(($) => $['core-home-resource-disabled'])}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    id="import-resource"
-                    disabled={busy || !canImport}
-                    onClick={() => requestImport()}
-                  >
-                    <Package />
-                    {t(($) => $['core-home-choose-package'])}
-                  </Button>
+                <div className="home-overview min-w-0">
+                  <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />
                 </div>
-              </section>
-              {!!history.length && (
+                {!!history.length && (
+                  <section
+                    className="platform-surface home-history min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground p-(--panel-padding)"
+                    aria-labelledby="home-history-title"
+                  >
+                    <div className="section-heading flex items-center justify-between gap-[16px]">
+                      <h2 id="home-history-title">{t(($) => $['core-home-recent'])}</h2>
+                      <Button size="sm" variant="ghost" id="all-characters" onClick={() => navigate('library')}>
+                        {t(($) => $['core-home-all-characters'])}
+                        <ArrowRight size={14} />
+                      </Button>
+                    </div>
+                    <div
+                      id="home-characters"
+                      className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-(--panel-gap)"
+                    >
+                      {history.slice(0, 6).map((h: any) => {
+                        const rows = view.items.filter((r: any) => r.characterId === h.characterId);
+                        return rows.length ? (
+                          cards([rows], h)
+                        ) : (
+                          <ThemeCard
+                            key={h.characterId}
+                            className="character-card character-card-unavailable shadow-none"
+                          >
+                            <CardHeader className="gap-2">
+                              <CardTitle className="truncate text-[14px] text-muted-foreground">
+                                {h.characterId}
+                              </CardTitle>
+                              <CardDescription className="text-[12px]">
+                                {t(($) => $['platform-extra-history-unavailable'], { id: h.characterId })}
+                              </CardDescription>
+                            </CardHeader>
+                            <CardContent className="mt-auto">
+                              <Button size="sm" variant="outline" onClick={() => navigate('library')}>
+                                {t(($) => $['platform-extra-choose-version'])}
+                              </Button>
+                            </CardContent>
+                          </ThemeCard>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
                 <section
-                  className="platform-surface home-history min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground p-(--panel-padding)"
-                  aria-labelledby="home-history-title"
+                  className={
+                    'resource-zone rounded-(--radius) border border-dashed bg-(--surface-subtle) ' +
+                    (dragging ? 'dragging' : '')
+                  }
+                  id="resource-zone"
+                  aria-labelledby="resource-title"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button')) return;
+                    if (!busy && canImport) void requestImport();
+                  }}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('Files')) {
+                      e.preventDefault();
+                      if (!busy && canImport) setDragging(true);
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+                  }}
                 >
-                  <div className="section-heading mt-[30px] mb-[18px] flex items-center justify-between gap-[20px]">
-                    <h2 id="home-history-title">{t(($) => $['core-home-recent'])}</h2>
-                    <Button variant="ghost" id="all-characters" onClick={() => navigate('library')}>
-                      {t(($) => $['core-home-all-characters'])}
-                      <ArrowRight size={14} />
+                  <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) px-(--panel-padding) py-3">
+                    <span className="resource-symbol grid size-8 shrink-0 place-items-center rounded-[7px] bg-secondary text-secondary-foreground">
+                      <Upload size={16} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id="resource-title">{t(($) => $['core-home-resource-title'])}</h2>
+                      <p>
+                        {canImport
+                          ? t(($) => $['core-home-resource-hint'])
+                          : t(($) => $['core-home-resource-disabled'])}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      id="import-resource"
+                      disabled={busy || !canImport}
+                      onClick={() => requestImport()}
+                    >
+                      <Package />
+                      {t(($) => $['core-home-choose-package'])}
                     </Button>
                   </div>
-                  <div
-                    id="home-characters"
-                    className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-(--panel-gap)"
-                  >
-                    {history.slice(0, 6).map((h: any) => {
-                      const rows = view.items.filter((r: any) => r.characterId === h.characterId);
-                      return rows.length ? (
-                        cards([rows], h)
-                      ) : (
-                        <ThemeCard
-                          key={h.characterId}
-                          className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]"
-                        >
-                          {t(($) => $['platform-extra-history-unavailable'], { id: h.characterId })}
-                          <Button variant="outline" onClick={() => navigate('library')}>
-                            {t(($) => $['platform-extra-choose-version'])}
-                          </Button>
-                        </ThemeCard>
-                      );
-                    })}
-                  </div>
                 </section>
-              )}
-            </>
-          )}
+              </>
+            ))}
         </section>
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
@@ -1659,7 +1946,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               </ThemeCard>
             )}
           </ThemeScope>
-          {view && <Roster view={view} busy={busy} act={act} navigate={navigate} />}
+          {view && <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />}
           {view && (
             <WorldInteractions
               view={view}

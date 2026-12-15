@@ -1,84 +1,208 @@
 #continue-avatar :is(.avatar, .continue-symbol) {
   display: grid;
   place-items: center;
-  width: clamp(56px, 7vw, 80px);
-  height: clamp(56px, 7vw, 80px);
+  width: clamp(56px, 7vw, 72px);
+  height: clamp(56px, 7vw, 72px);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--primary);
 }
 
-.continue-symbol svg { width: 27px; height: 27px; }
+.continue-symbol svg { width: 26px; height: 26px; }
 
-.continue-copy h2 { margin: 2px 0 5px; font-size: clamp(18px, 2.25vw, 27px); line-height: 1.35; }
+.continue-card {
+  background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 56%),
+    var(--card);
+}
+
+.continue-card[data-running='true'] {
+  background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--success) 11%, transparent), transparent 56%),
+    var(--card);
+}
+
+.continue-copy h2 { margin: 2px 0 4px; font-size: clamp(19px, 2.25vw, 24px); line-height: 1.3; }
 .continue-copy p { color: var(--muted-foreground); font-size: 13px; }
 
-.home-overview .roster-card {
+.home-onboarding {
+  display: grid;
+  gap: var(--panel-gap);
+}
+
+.home-onboarding-copy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(14px, 2.5vw, 24px);
+}
+
+:is(#page-home, #page-runtime) .roster-card {
   margin: 0;
   min-width: 0;
   gap: 0;
   padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
   box-shadow: none;
 }
 
-.roster-heading [data-slot='card-description'] { grid-column: 1; font-size: 12px; }
-.roster-heading .roster-controls { grid-area: 1 / 2 / 3; flex-wrap: wrap; gap: 8px 12px; margin: 0; }
-.roster-controls label { color: var(--muted-foreground); font-size: 12px; }
-.roster-controls select { font-size: 12px; }
-.home-overview .roster-heading { padding: 14px 16px; }
-.home-overview .roster-card > [data-slot='card-content'] { padding: 0 16px; border-top: 1px solid var(--border); }
-
-.stats h2 { padding: 12px 14px 9px; font-size: 14px; font-weight: 600; }
-.stat {
-  transition: background-color var(--motion-control) var(--motion-ease);
+.roster-card h2 {
+  font-size: 15px;
+  font-weight: 600;
 }
 
-.stat:enabled:hover { background: var(--secondary); }
+.roster-heading [data-slot='card-description'] { grid-column: 1; font-size: 12px; }
+.roster-heading .roster-controls { grid-area: 1 / 2 / 3; flex-wrap: wrap; gap: 8px 10px; margin: 0; }
+.roster-controls label { color: var(--muted-foreground); font-size: 12px; }
+.roster-controls select { font-size: 12px; }
+
+.roster-capacity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 10px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-subtle);
+  height: 32px;
+}
+
+.roster-capacity-pill select[data-slot='native-select'] {
+  height: 30px;
+  min-height: 30px;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0 calc(var(--radius) - 3px) calc(var(--radius) - 3px) 0;
+  background: var(--card);
+  padding-inline: 8px;
+}
+
+:is(#page-home, #page-runtime) .roster-heading { padding: 14px 16px; }
+:is(#page-home, #page-runtime) .roster-card > [data-slot='card-content'] { padding: 0; border-top: 1px solid var(--border); }
+:is(#page-home, #page-runtime) .roster-empty { padding-inline: 16px; }
+:is(#page-home, #page-runtime) .roster-card > [data-slot='card-content'] > [role='status'] { padding: 10px 16px; margin: 0; }
+
+.roster-action-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--border);
+  flex: none;
+}
+
+.roster-stop-btn {
+  color: var(--muted-foreground);
+}
+
+.roster-stop-btn:enabled:hover,
+.roster-stop-btn:enabled:focus-visible {
+  color: var(--destructive);
+  background: var(--destructive-soft);
+}
+
+.stat {
+  transition: background-color var(--motion-control) var(--motion-ease),
+    border-color var(--motion-control) var(--motion-ease);
+}
+
+.stat:enabled:hover {
+  background: var(--surface-subtle);
+  border-color: var(--input);
+}
+
 .stat:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .stat:disabled .stat-arrow { visibility: hidden; }
 
-.stat-label svg { flex: none; color: var(--secondary-foreground); }
-.stat strong { font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat-arrow { transition: translate var(--motion-control) var(--motion-settle); }
-.stat:enabled:hover .stat-arrow { translate: 2px; }
+.stat-label svg { flex: none; color: var(--muted-foreground); }
+.stat strong { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.stat-arrow { transition: translate var(--motion-control) var(--motion-settle), color var(--motion-control) var(--motion-ease); }
+.stat:enabled:hover .stat-arrow { translate: 2px; color: var(--foreground); }
 
 .resource-zone {
   border-color: var(--input);
+  cursor: pointer;
   transition: background-color var(--motion-control) var(--motion-ease),
     border-color var(--motion-control) var(--motion-ease);
+}
+
+.resource-zone:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--selection) 45%, var(--surface-subtle));
 }
 
 .resource-zone.dragging { background: var(--selection); border-color: var(--primary); }
 .resource-intro > div { flex: 1 1 195px; }
 .resource-intro h2 { font-size: 14px; font-weight: 600; }
-.resource-intro p { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; }
+.resource-intro p { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
 
-#page-home .section-heading { margin: 3px 0 8px; }
+.platform-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: desket-section-in var(--motion-control) var(--motion-ease);
+}
+
+.platform-drop-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: min(360px, 100%);
+  padding: 28px 36px;
+  border: 2px dashed var(--primary);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-popover);
+  text-align: center;
+}
+
+.platform-drop-card svg { color: var(--primary); }
+.platform-drop-card strong { font-size: 15px; font-weight: 600; }
+.platform-drop-card span { font-size: 12px; color: var(--muted-foreground); }
+
+#page-home .section-heading { margin: 0 0 12px; }
+#page-home .roster-card h2,
+#page-home #home-history-title,
+#page-home #resource-title {
+  font-size: 15px;
+  font-weight: 600;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .stat:enabled:hover .stat-arrow { translate: none; }
   .nav-highlight { transition: none; }
+  .platform-drop-overlay { animation: none; }
+}
+
+@container (max-width: 640px) {
+  .continue-card:not(.home-onboarding),
+  .home-onboarding-copy {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .continue-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .roster-heading {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    gap: 8px;
+  }
+  .roster-heading .roster-controls {
+    grid-area: auto;
+  }
 }
 
 @media (max-width: 859px) {
   .app-shell { --sidebar-default-width: 184px; }
 }
 
-@media (max-width: 1000px) {
-  .roster-heading { grid-template-columns: 1fr; grid-template-rows: auto; }
-  .roster-heading .roster-controls { grid-area: auto; }
-}
-
-@media (max-width: 850px) {
-  .roster-heading { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; }
-  .roster-heading .roster-controls { grid-area: 1 / 2 / 3; }
-}
-
 @media (max-width: 680px) {
   .app-shell { --workspace-gutter: 14px; }
-  .continue-card { grid-template-columns: auto minmax(0, 1fr); }
-  #browse { grid-column: 2; justify-self: start; }
-  .roster-heading { grid-template-columns: 1fr; grid-template-rows: auto; }
-  .roster-heading .roster-controls { grid-area: auto; }
 }

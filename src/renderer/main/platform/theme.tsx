@@ -9,35 +9,53 @@ import { windowThemeStyle } from './window-theme';
 
 export const ThemeContext = createContext<any>(null);
 
+const roleThemeCache = new Map<string, any>();
+
 export function useRoleTheme(identity: any, revision = 0) {
   const { t } = useTranslation();
-  const [result, setResult] = useState<any>({ theme: null, warning: null, key: '' });
   const key = identity ? identity.characterId + '|' + identity.version : '';
+  const cacheKey = key ? `${key}|${revision}` : '';
+  const [result, setResult] = useState<any>(() =>
+    cacheKey && roleThemeCache.has(cacheKey)
+      ? roleThemeCache.get(cacheKey)
+      : { theme: null, warning: null, key: '', cacheKey: '' },
+  );
   useEffect(() => {
     let alive = true;
     if (!identity) {
-      setResult({ theme: null, warning: null, key });
+      setResult({ theme: null, warning: null, key: '', cacheKey: '' });
+      return;
+    }
+    const cached = roleThemeCache.get(cacheKey);
+    if (cached) {
+      setResult(cached);
       return;
     }
     window.platform
       .command('theme', identity)
       .then((r) => {
-        if (alive) setResult({ ...r, key });
+        if (!alive) return;
+        const loaded = { ...r, key, cacheKey };
+        if (!r.warning && !r.warningKey) {
+          if (roleThemeCache.size >= 16) roleThemeCache.delete(roleThemeCache.keys().next().value!);
+          roleThemeCache.set(cacheKey, loaded);
+        }
+        setResult(loaded);
       })
       .catch(() => {
-        if (alive) setResult({ theme: null, key, warningKey: 'themeLoadFallback' });
+        if (alive) setResult({ theme: null, key, cacheKey, warningKey: 'themeLoadFallback' });
       });
     return () => {
       alive = false;
     };
-  }, [key, revision]);
-  const warning = result.warningKey
-    ? translateKnown(t, platformExtra, result.warningKey, result.warningKey)
-    : result.warning;
-  return useMemo(
-    () => (result.key === key ? { ...result, warning } : { theme: null, warning: null, key }),
-    [result, key, warning],
-  );
+  }, [key, cacheKey, revision]);
+  const activeResult = !key
+    ? { theme: null, warning: null, key: '' }
+    : roleThemeCache.get(cacheKey) ?? (result.cacheKey === cacheKey ? result : result.key ? result : { theme: null, warning: null, key });
+  const warning = activeResult.warningKey
+    ? translateKnown(t, platformExtra, activeResult.warningKey, activeResult.warningKey)
+    : activeResult.warning;
+  return useMemo(() => ({ ...activeResult, warning }), [activeResult, warning]);
 }
 export function ThemeScope({ theme: requested, children, className = '', onResourceError, ...props }: any) {
   const { t } = useTranslation();
@@ -198,13 +216,6 @@ export function RuntimeComposition({ theme, role, runtime, actions }: any) {
           >
             {text || node.action}
           </ActionButton>
-        );
-      case 'Status':
-        return runtime.phase === 'running' ? null : (
-          <div key={key} className="runtime-signal flex items-center gap-[8px] tracking-[2px] text-[12px]">
-            <i />
-            {t(($) => $['platform-extra-waiting-for-role'])}
-          </div>
         );
       case 'Separator':
         return <Separator key={key} />;

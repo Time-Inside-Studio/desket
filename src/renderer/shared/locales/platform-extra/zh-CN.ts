@@ -51,6 +51,7 @@ const catalog = {
   'platform-extra-group-placeholder': '输入作品或系列名称',
   'platform-extra-group-added': '作品分类已添加，可在角色详情中归类。',
   'platform-extra-add-group': '添加分类',
+  'platform-extra-drop-import-overlay': '松手以导入 .petpkg 资源包',
 } as const;
 
 export default catalog;

@@ -135,15 +135,11 @@ function CollectionSceneImages({ scene, theme, busy, onLaunch, onResourceError }
             onError={() => imageFailed(scene.creditUrl)}
           />
         )}
-        {hovered ? (
+        {hovered && (
           <span className="scene-tooltip pointer-events-none absolute right-4 bottom-4 rounded-[5px] border border-[#ffffff36] bg-[#111d] px-[12px] py-[8px] text-[11px] text-white">
-            {t(($) => $['platform-extra-scene-start'], { name: hovered.name })}
+            {hovered.name}
           </span>
-        ) : backgroundReady && interactiveLayers.length > 0 ? (
-          <span className="scene-hint pointer-events-none absolute right-4 bottom-4 rounded-[5px] border border-[#ffffff36] bg-[#111d] px-[12px] py-[8px] text-[11px] text-white">
-            {t(($) => $['platform-extra-scene-hint'])}
-          </span>
-        ) : null}
+        )}
       </div>
       {backgroundReady && interactiveLayers.length > 0 && (
         <div className="scene-accessibility-note leading-[1.8] text-[10px] text-muted-foreground m-[10px_0_18px]">

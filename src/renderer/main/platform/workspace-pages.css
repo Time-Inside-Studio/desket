@@ -4,10 +4,10 @@
 .platform-record-title > :is(h2, [data-slot='card-title']) { min-width: 0; overflow-wrap: anywhere; }
 
 #page-home .continue-card { padding: var(--panel-padding); border-radius: var(--radius); }
-#page-home #continue-avatar :is(.avatar, .continue-symbol) { width: 56px; height: 56px; border-radius: 10px; }
-#page-home .continue-copy h2 { font-size: clamp(17px, 2.2vw, 23px); }
+#page-home #continue-avatar :is(.avatar, .continue-symbol) { width: 58px; height: 58px; border-radius: 12px; }
+#page-home .continue-copy h2 { font-size: clamp(18px, 2.2vw, 23px); }
 
-#page-home .home-history .section-heading { margin: 0 0 10px; }
+#page-home .home-history .section-heading { margin: 0 0 12px; }
 
 .library-toolbar .library-search {
   display: flex;
@@ -50,6 +50,20 @@
   padding-inline: 13px;
 }
 .character-card [data-slot='card-header'] { grid-template-columns: minmax(0, 1fr); }
+.character-heading-trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+.character-heading-trigger:enabled:hover [data-slot='card-title'] {
+  color: var(--primary);
+}
+.character-card-unavailable {
+  border-style: dashed;
+  background: var(--surface-subtle);
+}
 .character-card .character-version[data-slot='native-select'] {
   height: 32px;
   min-height: 32px;
@@ -88,29 +102,36 @@
 }
 #page-runtime .runtime-summary .action-row { margin: 0; }
 #page-runtime .runtime-summary p { margin-top: 4px; }
-#page-runtime .roster-card, #page-runtime #world-interactions {
+#page-runtime #world-interactions {
   margin: 0;
   padding-block: 12px;
   gap: 12px;
   border-radius: var(--radius);
   box-shadow: none;
 }
-#page-runtime :is(.roster-card, #world-interactions) > :is([data-slot='card-header'], [data-slot='card-content']) {
+#page-runtime #world-interactions > :is([data-slot='card-header'], [data-slot='card-content']) {
   padding-inline: var(--panel-padding);
 }
 :is(#page-home, #page-runtime) .roster-card .roster-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
-  gap: 6px 12px;
-  padding-block: 10px;
+  gap: 8px 14px;
+  padding: 11px 16px;
+  transition: background-color var(--motion-control) var(--motion-ease);
 }
-.roster-card .roster-row .roster-identity { margin: 0; }
-.roster-card .roster-row .roster-row-actions { margin: 0; gap: 5px; justify-content: flex-end; }
-.roster-row-actions button { min-height: 29px; height: auto; padding-inline: 8px; font-size: 12px; }
+:is(#page-home, #page-runtime) .roster-card .roster-row[data-selected='true'] {
+  background: color-mix(in srgb, var(--selection) 65%, transparent);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+:is(#page-home, #page-runtime) .roster-card .roster-row:not([data-selected='true']):hover {
+  background: color-mix(in srgb, var(--secondary) 55%, transparent);
+}
+.roster-card .roster-row .roster-identity { margin: 0; min-width: 0; }
+.roster-card .roster-row .roster-row-actions { margin: 0; gap: 6px; justify-content: flex-end; }
+.roster-row-actions button { min-height: 30px; height: 30px; padding-inline: 9px; font-size: 12px; }
+.roster-row-actions button[data-size='icon-sm'] { width: 30px; padding-inline: 0; }
 .roster-card .roster-row > [role='status'] { grid-column: 1 / -1; grid-row: 2; margin: 0; }
-#page-home .home-overview .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }
-#page-home .home-overview .roster-card .roster-row-actions { justify-content: flex-start; }
 
 .package-filters [data-slot='input'] { width: auto; flex: 1 1 170px; }
 .record-collection[data-view='cards'] {
@@ -165,10 +186,14 @@
 
 .update-next .platform-record-actions { gap: 8px; }
 
+@container (max-width: 720px) {
+  :is(#page-home, #page-runtime) .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }
+  .roster-card .roster-row .roster-row-actions { justify-content: flex-start; }
+}
+
 @container (max-width: 620px) {
-  .platform-record, #page-runtime .runtime-summary,
-  #page-runtime .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }
-  .platform-record-actions, .roster-card .roster-row .roster-row-actions { justify-content: flex-start; }
+  .platform-record, #page-runtime .runtime-summary { grid-template-columns: minmax(0, 1fr); }
+  .platform-record-actions { justify-content: flex-start; }
   .library-toolbar .library-search { width: 100%; }
   #page-packages .package-records[data-view='list'] > .package-record {
     grid-template-columns: minmax(0, 1fr);
