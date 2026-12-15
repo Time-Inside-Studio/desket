@@ -2,7 +2,7 @@
 // A staged app.asar is an opaque file. 桌面宿主's patched fs interprets it as a
 // virtual directory, so updater I/O must use the unpatched native filesystem.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {need,fault}=require('./update-contract.cjs');
+const {need,fault}=require('./update-errors.cjs');
 function absolute(file){
   need(typeof file==='string'&&path.isAbsolute(file)&&!/[\x00-\x1f"<>|?*]/.test(file)&&!file.startsWith('\\\\')&&path.resolve(file)!==path.parse(path.resolve(file)).root,'update-path');
   if(process.platform==='win32')need(/^[A-Za-z]:[\\/]/.test(file)&&!file.slice(2).includes(':')&&file.slice(3).split(/[\\/]/).every(p=>p&&p!=='.'&&p!=='..'&&!/[ .]$/.test(p)&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)),'update-path');

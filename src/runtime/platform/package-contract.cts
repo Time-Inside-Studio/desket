@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Public v4 content package contract.
 const crypto = require('node:crypto');
-const Ajv = require('ajv');
+const {createLazyValidators} = require('./lazy-validators.cjs');
 const semver = require('semver');
 const {strictJSON} = require('./update-contract.cjs');
 
@@ -39,8 +39,10 @@ const schemas = {
     items: object({path: text(LIMITS.path), bytes: {type: 'integer', minimum: 0, maximum: 1024 ** 3}, sha256: hash})},
   signature: object({schemaVersion: {const: 1}, algorithm: {const: 'ed25519'}, keyId: id, signature: {type: 'string', pattern: '^[A-Za-z0-9+/]{86}==$'}})
 };
-const ajv = new Ajv({strict: true, ownProperties: true});
-const validate = Object.fromEntries(Object.entries(schemas).map(([k, s]) => [k, ajv.compile(s)]));
+const validate = createLazyValidators(schemas, () => {
+  const Ajv = require('ajv');
+  return new Ajv({strict: true, ownProperties: true});
+});
 function fault(code, details) { return Object.assign(new Error(code), {code, ...(details ? {details} : {})}); }
 function need(value, code, details) { if (!value) throw fault(code, details); }
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');

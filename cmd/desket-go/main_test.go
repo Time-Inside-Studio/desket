@@ -1,10 +1,28 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestManagementCreationIdentifiesOnlyPlatformPreloads(t *testing.T) {
+	for _, sample := range []struct {
+		payload string
+		want    int
+	}{
+		{`{"id":4,"options":{"webPreferences":{"preload":"C:\\Desket\\dist\\host\\platform-preload.cjs"}}}`, 4},
+		{`{"id":5,"options":{"webPreferences":{"preload":"/app/dist/host/platform-preload.cjs"}}}`, 5},
+		{`{"id":6,"options":{"webPreferences":{"preload":"/app/dist/host/pet-preload.cjs"}}}`, 0},
+		{`{"id":0,"options":{"webPreferences":{"preload":"platform-preload.cjs"}}}`, 0},
+		{`{invalid`, 0},
+	} {
+		if got := managementCreation(json.RawMessage(sample.payload)); got != sample.want {
+			t.Fatalf("managementCreation(%s) = %d, want %d", sample.payload, got, sample.want)
+		}
+	}
+}
 
 func TestProfileRootRequiresV4MarkerInExistingData(t *testing.T) {
 	root := t.TempDir()

@@ -72,12 +72,13 @@ try {
   const rendererPages = 'src/desktop/renderer-pages.json';
   mkdirSync(join(stage, 'src/desktop'), { recursive: true });
   cpSync(join(root, rendererPages), join(stage, rendererPages));
+  cpSync(join(root, 'src/desktop/platform-window.json'), join(stage, 'src/desktop/platform-window.json'));
   mkdirSync(dependencies);
   cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
   cpSync(join(root, 'bun.lock'), join(dependencies, 'bun.lock'));
   await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
   privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
-  await bundleDependencies(root, stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
+  await bundleDependencies(stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
   for (const name of ['desket-go', 'desket-runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
   }

@@ -62,6 +62,7 @@ export function createDesktopHost(host: Host, config: Config) {
       },
     } : {}),
     isReady: () => true, whenReady: () => Promise.resolve(), requestSingleInstanceLock: () => true,
+    desketProfileReady() { host.send('app.profile-ready', {}); },
     disableHardwareAcceleration() {}, setName(_name: string) {}, getName: () => 'Desket', setAppLogsPath(value: string) { app.setPath('logs', value); },
     getFileIcon: async (file: string) => nativeImage.createFromPath(file),
     quit() { const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; app.emit('before-quit', event); if (!event.defaultPrevented) { app.emit('will-quit', event); host.send('app.quit', {}); } },

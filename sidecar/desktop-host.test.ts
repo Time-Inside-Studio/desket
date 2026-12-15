@@ -19,6 +19,12 @@ function fixture(respond?: (method: string, args: any) => Promise<unknown>) {
   return { desktopHost, messages };
 }
 
+test('profile ownership is reported to the native host', () => {
+  const { desktopHost, messages } = fixture();
+  desktopHost.app.desketProfileReady();
+  expect(messages).toEqual([{ method: 'app.profile-ready', args: {} }]);
+});
+
 test('a late native move cannot roll back a newer requested position', async () => {
   const { desktopHost, messages } = fixture();
   const window = new desktopHost.BrowserWindow();

@@ -12,7 +12,8 @@ const suffix = process.platform === 'win32' ? '.exe' : '';
 
 if (target === root) throw new Error('Use a dedicated Go build directory.');
 
-async function run(command: string[], extraEnv: Record<string, string> = {}) {
+async function run(command: string[], extraEnv: Record<string, string> = {}, label?: string) {
+  const started = performance.now();
   const child = spawn(command[0], command.slice(1), {
     cwd: root,
     env: { ...process.env, ...extraEnv },
@@ -23,8 +24,10 @@ async function run(command: string[], extraEnv: Record<string, string> = {}) {
     child.once('error', reject);
   });
   if (status !== 0) throw new Error(`${command[0]} exited with status ${status}`);
+  if (frontendDev && label) console.log(`[dev] ${label}: ${Math.round(performance.now() - started)} ms`);
 }
 
+const buildStarted = performance.now();
 await mkdir(target, { recursive: true });
 const metadata = buildMetadata(root, JSON.parse(await readFile(join(root, 'package.json'), 'utf8')));
 await writeFile(join(target, 'package.json'), JSON.stringify(metadata, null, 2) + '\n', 'utf8');
@@ -38,13 +41,14 @@ await writeFile(
     'module.exports = shim;\n',
 );
 
-await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target]);
+await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target], {}, 'runtime sources');
 if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
 await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
   '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',
-]);
+], {}, 'Bun runtime');
 const goBuildArgs = process.platform === 'win32'
   ? ['go', 'build', '-ldflags=-H=windowsgui', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go']
   : ['go', 'build', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go'];
-await run(goBuildArgs);
+await run(goBuildArgs, {}, 'Go host');
+if (frontendDev) console.log(`[dev] build total: ${Math.round(performance.now() - buildStarted)} ms`);

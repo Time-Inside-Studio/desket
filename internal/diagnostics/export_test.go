@@ -90,8 +90,8 @@ func TestDiagnosticResourceDetailsRejectUnsafeValues(t *testing.T) {
 			t.Fatalf("unsafe resource was retained: %q", resource)
 		}
 	}
-	clean := safeDetails(map[string]any{"resource": "dist/renderer/platform/app.js", "resourceType": "script", "resourceScheme": "file", "runtimeHash": "private-value"})
-	if clean["resource"] != "dist/renderer/platform/app.js" || clean["resourceType"] != "script" || clean["resourceScheme"] != "file" || clean["runtimeHash"] != nil {
+	clean := safeDetails(map[string]any{"resource": "dist/renderer/platform/app.js", "resourceType": "script", "resourceScheme": "file", "runtimeHash": "private-value", "sourceEpochMs": int64(1700000000000)})
+	if clean["resource"] != "dist/renderer/platform/app.js" || clean["resourceType"] != "script" || clean["resourceScheme"] != "file" || clean["runtimeHash"] != nil || clean["sourceEpochMs"] != int64(1700000000000) {
 		t.Fatalf("unexpected diagnostic details: %#v", clean)
 	}
 	resource := "payload/" + strings.Repeat("角色", 50) + ".png"

@@ -153,6 +153,13 @@ func run() (resultErr error) {
 	if *frontendDev {
 		args = append([]string{"--frontend-dev"}, args...)
 	}
+	preloadWindow := !*frontendDev
+	for _, arg := range args {
+		if arg == "--activate-existing" {
+			preloadWindow = false
+		}
+	}
+	handoff := newStartupHandoff(preloadWindow)
 
 	mygo.App.SetName("Desket")
 	mygo.App.SetPath(mygo.PathUserData, filepath.Join(profileRoot, "mygo-webview"))
@@ -161,6 +168,21 @@ func run() (resultErr error) {
 	var managementWindow atomic.Int64
 	finished := make(chan error, 1)
 	notify := func(method string, args any) {
+		if method == "window.event" {
+			if event, ok := args.(map[string]any); ok && event["id"] == 1 && handoff.active.Load() {
+				if event["event"] == "close" {
+					if handoff.queueClose() {
+						return
+					}
+				} else {
+					select {
+					case <-handoff.admitted:
+					default:
+						return
+					}
+				}
+			}
+		}
 		if payload, ok := args.(map[string]any); ok && (method == "pet.render-error" || method == "pet.render-recovered" || method == "pet.render-panic") {
 			details := map[string]any{"windowId": payload["id"], "count": payload["count"]}
 			for _, key := range []string{"reason", "systemCode", "resource"} {
@@ -198,6 +220,15 @@ func run() (resultErr error) {
 	host, err = desktop.New(root, *frontendDev, func(id int, kind, channel string, args []json.RawMessage) (json.RawMessage, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
+		if id == 1 && handoff.active.Load() {
+			select {
+			case <-handoff.admitted:
+			case <-client.Done():
+				return nil, errors.New("Desket runtime exited before the window was ready")
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 		request := map[string]any{"id": id, "channel": channel, "args": args, "kind": kind}
 		if kind == "send" {
 			notify("renderer.invoke", request)
@@ -254,62 +285,138 @@ func run() (resultErr error) {
 			notify("app.shutdown", nil)
 		}
 	})
-	stage = "runtime-launch"
-	mygo.App.WhenReady(func() {
-		client, runErr = sidecar.Start(root, program, args, func(method string, params json.RawMessage) (any, error) {
-			if *verifyStartup && method == "window.command" {
-				if id := managementNavigation(params); id != 0 {
-					managementWindow.Store(int64(id))
-				}
-			}
-			result, err := hostRequest(host, method, params)
-			if err != nil {
-				var request struct {
-					ID          int
-					Method      string
-					TraceID     string `json:"traceId"`
-					InstanceID  string `json:"instanceId"`
-					Diagnostics struct {
-						TraceID    string `json:"traceId"`
-						SpanID     string `json:"spanId"`
-						InstanceID string `json:"instanceId"`
-					} `json:"_diagnostics"`
-					Options struct {
-						TraceID    string `json:"desketTraceId"`
-						InstanceID string `json:"desketInstanceId"`
-					}
-				}
-				_ = json.Unmarshal(params, &request)
-				if request.TraceID == "" {
-					request.TraceID = request.Diagnostics.TraceID
-					if request.TraceID == "" {
-						request.TraceID = request.Options.TraceID
-					}
-				}
-				if request.InstanceID == "" {
-					request.InstanceID = request.Diagnostics.InstanceID
-					if request.InstanceID == "" {
-						request.InstanceID = request.Options.InstanceID
-					}
-				}
-				if request.Diagnostics.TraceID != request.TraceID {
-					request.Diagnostics.SpanID = ""
-				}
-				diagnostic.Event("host.request.failed", "rpc", "error", "failed", "error", map[string]any{"method": method, "stage": request.Method, "windowId": request.ID}, map[string]string{"traceId": request.TraceID, "spanId": request.Diagnostics.SpanID, "instanceId": request.InstanceID}, err)
-			}
-			return result, err
-		}, func(stage string) {
-			level := "fatal"
-			if stage == "rpc-response-recovered" {
-				level = "error"
-			}
-			diagnostic.Event("host.worker.panicked", "host", level, "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
-		})
-		if runErr != nil {
-			mygo.App.Quit()
-			return
+	prepareWindow := func() {
+		options, prepareErr := startupWindowOptions(root)
+		if prepareErr == nil {
+			prepareErr = host.Create(1, options)
 		}
-		diagnostic.Event("host.runtime.started", "host", "info", "succeeded", "system", nil, nil, nil)
+		if prepareErr == nil {
+			handoff.active.Store(true)
+			managementWindow.CompareAndSwap(0, 1)
+			diagnostic.Event("host.window.created", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			diagnostic.Event("host.window.preload-started", "host", "info", "started", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			observedGo(diagnostic, "startup-navigation", func() {
+				address, _ := json.Marshal(startupPageURL(root))
+				_, loadErr := host.Command(1, "loadURL", []json.RawMessage{address})
+				if loadErr == nil {
+					diagnostic.Event("host.window.preload-finished", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+				}
+				handoff.finishNavigation(loadErr)
+			})
+			_, prepareErr = host.Command(1, "show", nil)
+			if prepareErr == nil {
+				diagnostic.Event("host.window.visible", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			} else if window, windowErr := host.Window(1); windowErr == nil {
+				window.Destroy()
+			}
+		}
+		handoff.complete(prepareErr == nil)
+		if prepareErr != nil {
+			diagnostic.Event("host.window.preload-failed", "host", "warn", "failed", "performance", nil, nil, prepareErr)
+		}
+	}
+	scheduleWindow := func() {
+		if preloadWindow && handoff.requestPreload() {
+			mygo.App.WhenReady(prepareWindow)
+		}
+	}
+	stage = "runtime-launch"
+	client, runErr = sidecar.Start(root, program, args, func(method string, params json.RawMessage) (any, error) {
+		if method == "app.profile-ready" {
+			diagnostic.Event("host.profile.owned", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			scheduleWindow()
+			return nil, nil
+		}
+		created := method == "window.create" && managementWindow.CompareAndSwap(0, int64(managementCreation(params))) && managementWindow.Load() != 0
+		navigation := method == "window.command" && int64(managementNavigation(params)) == managementWindow.Load() && managementWindow.Load() != 0
+		var command struct {
+			ID     int
+			Method string
+		}
+		if method == "window.command" {
+			_ = json.Unmarshal(params, &command)
+		}
+		var result any
+		var err error
+		if method == "window.create" && managementCreation(params) == 1 {
+			scheduleWindow()
+			<-handoff.ready
+		}
+		if method == "window.create" && managementCreation(params) == 1 && handoff.active.Load() {
+			created = false
+			result = nil
+		} else if navigation && handoff.claimNavigation() {
+			if handoff.admit() {
+				notify("window.event", map[string]any{"id": 1, "event": "close", "args": []any{}})
+			}
+			select {
+			case <-handoff.navigated:
+				err = handoff.navigationErr
+			case <-client.Done():
+				err = errors.New("Desket runtime exited before the window loaded")
+			}
+		} else {
+			result, err = hostRequest(host, method, params)
+		}
+		if err == nil {
+			duration := time.Since(startedAt).Milliseconds()
+			if created {
+				diagnostic.Event("host.window.created", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
+			} else if navigation {
+				diagnostic.Event("host.window.loaded", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
+			} else if command.Method == "show" && int64(command.ID) == managementWindow.Load() && command.ID != 0 {
+				diagnostic.Event("host.window.visible", "host", "info", "succeeded", "performance", map[string]any{"durationMs": duration}, nil, nil)
+			}
+		}
+		if err != nil {
+			var request struct {
+				ID          int
+				Method      string
+				TraceID     string `json:"traceId"`
+				InstanceID  string `json:"instanceId"`
+				Diagnostics struct {
+					TraceID    string `json:"traceId"`
+					SpanID     string `json:"spanId"`
+					InstanceID string `json:"instanceId"`
+				} `json:"_diagnostics"`
+				Options struct {
+					TraceID    string `json:"desketTraceId"`
+					InstanceID string `json:"desketInstanceId"`
+				}
+			}
+			_ = json.Unmarshal(params, &request)
+			if request.TraceID == "" {
+				request.TraceID = request.Diagnostics.TraceID
+				if request.TraceID == "" {
+					request.TraceID = request.Options.TraceID
+				}
+			}
+			if request.InstanceID == "" {
+				request.InstanceID = request.Diagnostics.InstanceID
+				if request.InstanceID == "" {
+					request.InstanceID = request.Options.InstanceID
+				}
+			}
+			if request.Diagnostics.TraceID != request.TraceID {
+				request.Diagnostics.SpanID = ""
+			}
+			diagnostic.Event("host.request.failed", "rpc", "error", "failed", "error", map[string]any{"method": method, "stage": request.Method, "windowId": request.ID}, map[string]string{"traceId": request.TraceID, "spanId": request.Diagnostics.SpanID, "instanceId": request.InstanceID}, err)
+		}
+		return result, err
+	}, func(stage string) {
+		level := "fatal"
+		if stage == "rpc-response-recovered" {
+			level = "error"
+		}
+		diagnostic.Event("host.worker.panicked", "host", level, "failed", "error", map[string]any{"stage": stage}, nil, errors.New("panic"))
+	})
+	if runErr != nil {
+		return runErr
+	}
+	diagnostic.Event("host.runtime.started", "host", "info", "succeeded", "system", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+	var readyStarted atomic.Bool
+	mygo.App.WhenReady(func() {
+		readyStarted.Store(true)
 		mygo.App.OnWindowAllClosed(func() { notify("app.window-all-closed", nil) })
 		mygo.Screen.OnDisplaysChanged(func() { notify("display.update", screenSnapshot(true)) })
 		mygo.Power.OnSuspend(func() { notify("power.event", map[string]string{"event": "suspend"}) })
@@ -317,6 +424,7 @@ func run() (resultErr error) {
 		mygo.Power.OnLockScreen(func() { notify("power.event", map[string]string{"event": "lock-screen"}) })
 		mygo.Power.OnUnlockScreen(func() { notify("power.event", map[string]string{"event": "unlock-screen"}) })
 		initial := screenSnapshot(true)
+		starting := startRuntime(client, initial, diagnostic)
 		observedGo(diagnostic, "runtime-lifecycle", func() {
 			select {
 			case <-client.Done():
@@ -325,7 +433,7 @@ func run() (resultErr error) {
 					mygo.App.Quit()
 					return
 				}
-			case err := <-startRuntime(client, initial, diagnostic):
+			case err := <-starting:
 				if err != nil {
 					diagnostic.Event("host.runtime.start-failed", "host", "error", "failed", "error", nil, nil, err)
 					fmt.Fprintln(os.Stderr, "Desket runtime startup:", err)
@@ -369,6 +477,9 @@ func run() (resultErr error) {
 		return runErr
 	}
 	_ = client.Close()
+	if !readyStarted.Load() {
+		return errors.New("Desket host exited before it was ready")
+	}
 	return <-finished
 }
 

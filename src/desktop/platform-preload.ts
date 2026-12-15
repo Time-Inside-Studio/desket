@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('platform', {
   graph: command('platform:graph'),
   chat: command('platform:chat'),
   diagnostics: command('platform:diagnostics'),
+  startup: (stage: 'paint' | 'data-ready' | 'interactive' | 'page-ready', durationMs: number, page?: string) =>
+    ipcRenderer.send('platform:startup', stage, durationMs, page, Date.now()),
   ...(process.argv.includes('--desket-devtools')
     ? { devMemory: (detail = false) => ipcRenderer.invoke('platform:dev-memory', detail) }
     : {}),

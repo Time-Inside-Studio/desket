@@ -8,11 +8,28 @@ import (
 	"net/url"
 	"path"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"desket-go/internal/desktop"
 )
+
+func managementCreation(params json.RawMessage) int {
+	var command struct {
+		ID      int
+		Options struct {
+			WebPreferences struct{ Preload string }
+		}
+	}
+	if json.Unmarshal(params, &command) != nil || command.ID <= 0 {
+		return 0
+	}
+	if path.Base(strings.ReplaceAll(command.Options.WebPreferences.Preload, `\`, "/")) != "platform-preload.cjs" {
+		return 0
+	}
+	return command.ID
+}
 
 func managementNavigation(params json.RawMessage) int {
 	var command struct {

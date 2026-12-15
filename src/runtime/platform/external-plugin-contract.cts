@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 // P0 candidate contract. Not connected to installation or the trusted PluginHost.
-const Ajv=require('ajv'),crypto=require('node:crypto'),C=require('./contracts.cjs');
+const crypto=require('node:crypto'),C=require('./contracts.cjs');
+const {createLazyValidators}=require('./lazy-validators.cjs');
 const {strictJSON}=require('./update-contract.cjs');
 const SDK_VERSION='0.1.0',PROTOCOL=1;
 const LIMITS=C.freeze({wireBytes:16384,metadataBytes:65536,archiveBytes:64*1024**2,payloadBytes:128*1024**2,fileBytes:16*1024**2,files:512,inflight:4,requestsPerSecond:32,requestHistory:128,timeoutMs:1500,dependencies:32,candidates:128,solverSteps:10000});
@@ -24,9 +25,11 @@ const schemas={
     data:obj({readMin:{type:'integer',minimum:1},readMax:{type:'integer',minimum:1},write:{type:'integer',minimum:1},migration:{const:'none'}})}),
   request:{oneOf:[request('capabilities.get',obj({})),request('state.read',obj({target:string(100)}))]}
 };
-const ajv=new Ajv({strict:true,allErrors:false,ownProperties:true});
-ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(n,s)=>s.length<=n});
-const validators=Object.fromEntries(Object.entries(schemas).map(([key,schema])=>[key,ajv.compile(schema)]));
+const validators=createLazyValidators(schemas,()=>{
+  const Ajv=require('ajv'),ajv=new Ajv({strict:true,allErrors:false,ownProperties:true});
+  ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(n,s)=>s.length<=n});
+  return ajv;
+});
 function fault(code){return Object.assign(Error(code),{code});}
 function need(value,code){if(!value)throw fault(code);}
 function parse(bytes,maxBytes=LIMITS.metadataBytes){

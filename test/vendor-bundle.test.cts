@@ -1,0 +1,72 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createRequire}=require('node:module');
+
+test('release bundles preserve shared chat and the model transport without node_modules',async context=>{
+  const root=path.resolve(__dirname,'..'),temporaryRoot=fs.realpathSync(os.tmpdir());
+  const stage=fs.mkdtempSync(path.join(temporaryRoot,'desket-bundle-test-'));
+  const previous=Reflect.get(globalThis,Symbol.for('desket.host'));
+  context.after(()=>{
+    if(previous===undefined)Reflect.deleteProperty(globalThis,Symbol.for('desket.host'));
+    else Reflect.set(globalThis,Symbol.for('desket.host'),previous);
+    const resolved=fs.realpathSync(stage);
+    assert.equal(path.dirname(resolved),temporaryRoot);
+    assert.ok(path.basename(resolved).startsWith('desket-bundle-test-'));
+    fs.rmSync(resolved,{recursive:true,force:true});
+  });
+  require('../tools/build-host.cts').build(stage);
+  fs.mkdirSync(path.join(stage,'tools'));
+  const privacy=require('../tools/package-privacy.cts');
+  privacy.sanitizeStage(stage,root,{engineOnly:true,currentRuntime:true,roleFree:true});
+  fs.mkdirSync(path.join(stage,'src/desktop'),{recursive:true});
+  fs.copyFileSync(path.join(root,'src/desktop/renderer-pages.json'),path.join(stage,'src/desktop/renderer-pages.json'));
+  fs.copyFileSync(path.join(root,'src/desktop/platform-window.json'),path.join(stage,'src/desktop/platform-window.json'));
+  fs.copyFileSync(path.join(root,'package.json'),path.join(stage,'package.json'));
+  const shim=path.join(stage,'shim.cjs');
+  fs.writeFileSync(shim,"module.exports=globalThis[Symbol.for('desket.host')];\n",'utf8');
+  const {bundleDependencies}=await import('../tools/bundle-mygo-dependencies.ts');
+  await bundleDependencies(stage,root,shim);
+  privacy.scanDirectory(stage);
+  assert.equal(fs.existsSync(path.join(stage,'node_modules')),false);
+  for(const file of ['context','desktop','directory','memory','service','stage-faces','store']){
+    assert.equal(fs.existsSync(path.join(stage,'dist/runtime/shared-chat',file+'.cjs')),false);
+  }
+  Reflect.set(globalThis,Symbol.for('desket.host'),{dialog:{},powerMonitor:{}});
+  const load=createRequire(path.join(stage,'package.json'));
+  assert.equal(typeof load('./dist/runtime/shared-chat/host.cjs').attach,'function');
+  let calls=0;
+  const originalFetch=globalThis.fetch;
+  let diagnostic;
+  try{
+    globalThis.fetch=async()=>{
+      calls++;
+      return new Response(JSON.stringify({id:'test',model:'test',choices:[{index:0,message:{role:'assistant',content:'ok'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}}),{headers:{'content-type':'application/json'}});
+    };
+    const transport=load('./dist/runtime/model-transport.cjs');
+    const result=await transport.chatRequest('https://example.invalid/v1',{body:{model:'test',messages:[{role:'user',content:'hi'}]},onDiagnostic:value=>{diagnostic=value;}});
+    assert.equal(result.choices[0].message.content,'ok');
+    assert.deepEqual(diagnostic,{backend:'sdk',compatibility:false,attempts:1});
+  }finally{globalThis.fetch=originalFetch;}
+  assert.equal(calls,1);
+});
+
+test('shared chat files stay independent when another runtime module imports one',async context=>{
+  const temporaryRoot=fs.realpathSync(os.tmpdir()),stage=fs.mkdtempSync(path.join(temporaryRoot,'desket-bundle-boundary-'));
+  context.after(()=>{
+    const resolved=fs.realpathSync(stage);
+    assert.equal(path.dirname(resolved),temporaryRoot);
+    assert.ok(path.basename(resolved).startsWith('desket-bundle-boundary-'));
+    fs.rmSync(resolved,{recursive:true,force:true});
+  });
+  const directory=path.join(stage,'dist/runtime/shared-chat');
+  fs.mkdirSync(directory,{recursive:true});
+  fs.writeFileSync(path.join(directory,'host.cjs'),"module.exports=require('./store.cjs');",'utf8');
+  for(const name of ['context','desktop','directory','memory','service','stage-faces','store'])fs.writeFileSync(path.join(directory,name+'.cjs'),'module.exports={};','utf8');
+  fs.writeFileSync(path.join(stage,'dist/runtime/consumer.cjs'),"module.exports=require('./shared-chat/store.cjs');",'utf8');
+  const {bundleSharedChat}=await import('../tools/bundle-mygo-dependencies.ts');
+  await bundleSharedChat(stage);
+  assert.equal(fs.existsSync(path.join(directory,'store.cjs')),true);
+  fs.writeFileSync(path.join(stage,'dist/runtime/consumer.cjs'),"const path=require('node:path');module.exports=require(path.join(__dirname,'shared-chat','store.cjs'));",'utf8');
+  await bundleSharedChat(stage);
+  assert.equal(fs.existsSync(path.join(directory,'store.cjs')),true);
+});

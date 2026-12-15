@@ -53,6 +53,7 @@ try {
         bytes = [long]$inventory.Sum
         freshProfilePageReadyMs = $samples.ToArray()
         medianMs = [Math]::Round($median, 1)
+        p95Ms = $ordered[[int][Math]::Ceiling($Runs * 0.95) - 1]
     } | ConvertTo-Json
 } finally {
     $resolved = (Resolve-Path -LiteralPath $runRoot).Path

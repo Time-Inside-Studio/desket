@@ -1,10 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Main-process schemas. Validation never coerces, removes or defaults user data.
-const Ajv=require('ajv');
-const ajv=new Ajv({strict:true,allErrors:true,coerceTypes:false,useDefaults:false,removeAdditional:false,verbose:false,ownProperties:true});
-// Existing limits count UTF-16 code units, whereas JSON Schema maxLength counts
-// code points. Preserve the storage and protocol limits, including emoji.
-ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(limit,value)=>value.length<=limit});
+const {createLazyValidators}=require('./platform/lazy-validators.cjs');
 const str=max=>({type:'string',...(max===undefined?{}:{maxCodeUnits:max})});
 const num={type:'number'},bool={type:'boolean'};
 const obj=(properties={},required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:true});
@@ -35,7 +31,11 @@ const schemas={
   memoryEnvelope:obj({memories:arr(undefined,12)}),
   memoryCandidate:obj({text:str(600),quote:str()})
 };
-const validators=Object.fromEntries(Object.entries(schemas).map(([name,schema])=>[name,ajv.compile(schema)]));
+const validators=createLazyValidators(schemas,()=>{
+  const Ajv=require('ajv'),ajv=new Ajv({strict:true,allErrors:true,coerceTypes:false,useDefaults:false,removeAdditional:false,verbose:false,ownProperties:true});
+  ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(limit,value)=>value.length<=limit});
+  return ajv;
+});
 function is(name,value){const validate=validators[name];if(!validate)throw Error('Unknown validation schema');return validate(value);}
 function assert(name,value,message){
   if(!is(name,value)){

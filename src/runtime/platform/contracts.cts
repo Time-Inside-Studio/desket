@@ -1,8 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 // M0 wire contracts. These schemas are independent of legacy save schemas.
-const Ajv=require('ajv');
-const ajv=new Ajv({strict:true,allErrors:true,ownProperties:true});
-ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(n,s)=>s.length<=n});
+const {createLazyValidators}=require('./lazy-validators.cjs');
 const text=n=>({type:'string',minLength:1,maxCodeUnits:n});
 const uuid={...text(36),pattern:'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'};
 const name={...text(100),pattern:'^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$'};
@@ -45,7 +43,11 @@ schemas.logEvent=obj({format:{const:'pet-platform-diagnostics'},schemaVersion:{c
   producerSequence:integer,receiverSequence:integer,monotonicMs:{type:'number',minimum:0},epoch:integer,
   module:choice(['platform','instance','package','storage','task','plugin','log']),level:choice(['info','warn','error']),status:choice(['started','succeeded','rejected','failed','cancelled','stopped']),reasonCode:choice(['none','user-request','scope-stopped','validation','io','timeout','exception']),
   ...scope,details:obj(details,[]),redactedFields:integer},['format','schemaVersion','eventId','code','utcTime','runId','processBootId','producerSequence','receiverSequence','monotonicMs','epoch','module','level','status','reasonCode','details','redactedFields']);
-const validators=Object.fromEntries(Object.entries(schemas).map(([key,schema])=>[key,ajv.compile(schema)]));
+const validators=createLazyValidators(schemas,()=>{
+  const Ajv=require('ajv'),ajv=new Ajv({strict:true,allErrors:true,ownProperties:true});
+  ajv.addKeyword({keyword:'maxCodeUnits',type:'string',schemaType:'number',validate:(n,s)=>s.length<=n});
+  return ajv;
+});
 function is(kind,value){if(!Object.hasOwn(validators,kind))throw Error('Unknown platform schema');return validators[kind](value);}
 function assert(kind,value){if(!is(kind,value)){const e=Error('Invalid platform contract');e.code='INVALID_CONTRACT';e.schema=kind;throw e;}return value;}
 function compare(a,b){

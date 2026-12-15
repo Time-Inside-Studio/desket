@@ -11,14 +11,20 @@ const runtimeSources: Record<string, string> = require('./runtime-sources.json')
 type DevAssets = { bytes: number; files: number; largest: { name: string; bytes: number }[] };
 
 async function startFrontendDev(app: DesktopApp, root: string) {
+  const started = performance.now();
   const sourceRoot = path.resolve(__dirname, '..');
   const { createFrontendDevConfig } = await import(pathToFileURL(path.join(sourceRoot, 'rsbuild.config.ts')).href);
   const { createRsbuild } = await import('@rsbuild/core');
   const rsbuild = await createRsbuild({ cwd: sourceRoot, config: createFrontendDevConfig(path.join(root, 'output/renderer-dev/rsbuild')) });
   const devApp = app as DesktopApp & { getDesketDevAssets?: () => DevAssets | undefined };
   let assets: DevAssets | undefined;
+  let firstCompile = true;
   rsbuild.onAfterDevCompile(({ stats }) => {
     if (stats.hasErrors()) return;
+    if (firstCompile) {
+      firstCompile = false;
+      console.log(`[dev] frontend first compile: ${Math.round(performance.now() - started)} ms`);
+    }
     const compilations = 'stats' in stats ? stats.stats : [stats];
     const files = compilations.flatMap(compilation => {
       const { assets = [] } = compilation.toJson({ all: false, assets: true, relatedAssets: true, assetsSpace: Infinity });
@@ -32,6 +38,7 @@ async function startFrontendDev(app: DesktopApp, root: string) {
     };
   });
   const { server, port } = await rsbuild.startDevServer();
+  console.log(`[dev] frontend server ready: ${Math.round(performance.now() - started)} ms`);
   devApp.getDesketDevAssets = () => assets;
   const rendererRoot = path.join(root, 'output/renderer-dev');
   fs.mkdirSync(rendererRoot, { recursive: true });

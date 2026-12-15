@@ -1,9 +1,60 @@
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 
-export async function bundleDependencies(root: string, stage: string, installed: string, shim: string) {
+export async function bundleSharedChat(stage: string) {
+  const directory = join(stage, 'dist/runtime/shared-chat');
+  const entry = join(directory, 'host.cjs');
+  const included = ['context', 'desktop', 'directory', 'memory', 'service', 'stage-faces', 'store']
+    .map(name => join(directory, name + '.cjs'));
+  if (![entry, ...included].every(existsSync)) return;
+  const members = new Set([entry, ...included].map(file => resolve(file)));
+  for (const folder of ['dist/runtime', 'dist/host', 'tools']) {
+    const base = join(stage, folder);
+    if (!existsSync(base)) continue;
+    for (const item of readdirSync(base, { recursive: true, withFileTypes: true })) {
+      if (!item.isFile() || !/\.(?:cjs|js)$/.test(item.name)) continue;
+      const file = resolve(item.parentPath, item.name), source = readFileSync(file, 'utf8');
+      if (members.has(file)) {
+        if (/\b(?:__dirname|__filename)\b/.test(source)) return;
+        continue;
+      }
+      for (const match of source.matchAll(/(?:require|import)\s*\(([^)]*shared-chat[^)]*)\)/g)) {
+        if (!/^\s*(['"])[^'"]+\1\s*$/.test(match[1])) return;
+      }
+      for (const match of source.matchAll(/(['"])(\.{1,2}\/[^'"\r\n]+)\1/g)) {
+        if (members.has(resolve(dirname(file), match[2])) && resolve(dirname(file), match[2]) !== resolve(entry)) return;
+      }
+    }
+  }
+  const result = await build({
+    absWorkingDir: stage,
+    entryPoints: [entry],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node24',
+    write: false,
+    metafile: true,
+    plugins: [{
+      name: 'shared-chat-boundary',
+      setup(builder) {
+        builder.onResolve({ filter: /.*/ }, args => {
+          if (args.kind === 'entry-point') return;
+          const file = resolve(args.resolveDir, args.path);
+          return members.has(file) ? { path: file } : { path: args.path, external: true };
+        });
+      },
+    }],
+  });
+  const bundled = new Set(Object.keys(result.metafile.inputs).map(file => resolve(stage, file)));
+  if (!included.every(file => bundled.has(resolve(file)))) return;
+  writeFileSync(entry, result.outputFiles[0].text, 'utf8');
+  for (const file of included) unlinkSync(file);
+}
+
+export async function bundleDependencies(stage: string, installed: string, shim: string) {
   const requireDependency = createRequire(join(installed, 'package.json'));
   const { dependencies } = requireDependency('./package.json');
   const vendor = join(stage, 'dist/vendor');
@@ -34,12 +85,15 @@ export async function bundleDependencies(root: string, stage: string, installed:
   packages.add(native);
 
   for (const name of [...Object.keys(dependencies), wasmPackage + '/emscripten-module']) {
-    if (name === 'koffi') continue;
+    if (name === 'koffi' || name === '@ai-sdk/openai-compatible') continue;
     const format = esm.has(name) ? 'esm' : 'cjs';
-    const file = name.replace(/^@/, '').replaceAll('/', '-') + (format === 'esm' ? '.mjs' : '.cjs');
+    const file = name === 'ai' ? 'ai-runtime.mjs' : name.replace(/^@/, '').replaceAll('/', '-') + (format === 'esm' ? '.mjs' : '.cjs');
+    const contents = name === 'ai'
+      ? 'export { generateText, isStepCount } from "ai"; export { createOpenAICompatible } from "@ai-sdk/openai-compatible";'
+      : format === 'esm' ? `export * from ${JSON.stringify(name)};` : `module.exports = require(${JSON.stringify(name)});`;
     const result = await build({
       stdin: {
-        contents: format === 'esm' ? `export * from ${JSON.stringify(name)};` : `module.exports = require(${JSON.stringify(name)});`,
+        contents,
         resolveDir: installed,
       },
       absWorkingDir: installed,
@@ -55,6 +109,7 @@ export async function bundleDependencies(root: string, stage: string, installed:
       metafile: true,
     });
     paths.set(name, file);
+    if (name === 'ai') paths.set('@ai-sdk/openai-compatible', file);
     for (const input of Object.keys(result.metafile.inputs)) {
       const match = input.match(/(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//);
       if (match) packages.add(match[1]);
@@ -70,6 +125,7 @@ export async function bundleDependencies(root: string, stage: string, installed:
   }));
   writeFileSync(join(vendor, 'notices.json'), JSON.stringify(notices, null, 2) + '\n', 'utf8');
 
+  await bundleSharedChat(stage);
   for (const directory of ['dist/runtime', 'dist/host', 'tools']) {
     const base = join(stage, directory);
     for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
@@ -80,7 +136,7 @@ export async function bundleDependencies(root: string, stage: string, installed:
       const source = readFileSync(input, 'utf8');
       if (![...paths.keys()].some(name => source.includes("'" + name + "'") || source.includes('"' + name + '"'))) continue;
       const result = await build({
-        absWorkingDir: root,
+        absWorkingDir: stage,
         entryPoints: [input],
         bundle: true,
         write: false,

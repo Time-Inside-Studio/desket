@@ -31,6 +31,10 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
     }
   }
   const executable = join(root, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
+  if (!existsSync(executable)) {
+    await removeFixture();
+    throw Error('The staged application is missing its runtime executable');
+  }
   const startTime = performance.now();
   const child = spawn(executable, ['--profile-root=' + join(made, 'profile')], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const exit = new Promise<number | null>((resolve, reject) => {
@@ -49,6 +53,11 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   let platformReady = false;
   let shutdownRequested = false;
   let platformReadyMs = 0;
+  let profileReadyMs: number | undefined;
+  let platformWindowMs: number | undefined;
+  let navigationMs: number | undefined;
+  let runtimeInitializedMs: number | undefined;
+  let chatReadyMs: number | undefined;
   let roleStartTime = 0;
   let firstRoleReadyMs: number | undefined;
   let wardrobeWindowId = 0;
@@ -67,6 +76,10 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       const { method, params, id, error, result } = JSON.parse(line);
       if (method) requests.push(method + (params?.method ? ':' + params.method : ''));
       if (method === 'dialog.showErrorBox') throw Error(params.content || params.title);
+      if (method === 'app.profile-ready') profileReadyMs ??= performance.now() - startTime;
+      if (method === 'window.create' && /(?:^|[\\/])platform-preload\.cjs$/.test(params.options?.webPreferences?.preload || '') && platformWindowMs === undefined) {
+        platformWindowMs = performance.now() - startTime;
+      }
       if (method === 'window.create' && params.options.desketNativePack) petWindowId = params.id;
       if (method === 'window.create' && params.options.desketNativeWardrobe) {
         assert.equal(wardrobeStage, 'creating', 'Unexpected native wardrobe creation');
@@ -83,7 +96,10 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
         const page = fileURLToPath(params.args[0]);
         assert.ok(existsSync(page), 'The runtime requested a missing renderer page');
         assert.doesNotMatch(page, /[\\/](?:empty-library|pet|toolbar|pet-menu)\.html$/, 'A native window requested a renderer page');
-        if (/[\\/]platform\.html$/.test(page)) platformWindowId = params.id;
+        if (/[\\/]platform\.html$/.test(page)) {
+          platformWindowId = params.id;
+          navigationMs ??= performance.now() - startTime;
+        }
         if (/[\\/]panel\.html$/.test(page)) panelWindowId = params.id;
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
       }
@@ -109,11 +125,17 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       }
       if (!method && id === 1) {
         assert.equal(error, undefined, error);
+        runtimeInitializedMs = performance.now() - startTime;
         started = true;
       }
       if (started && platformWindowId && !platformReady) {
         platformReady = true;
         platformReadyMs = performance.now() - startTime;
+        invoke(11, 'platform:chat', 'view', {});
+      }
+      if (!method && id === 11) {
+        assert.ok(result?.settings && !result.error, error || result?.error || 'Shared chat did not initialize');
+        chatReadyMs = performance.now() - startTime;
         if (samplePack) invoke(2, 'platform:packages', 'preview', { paths: [archive] });
         else {
           shutdownRequested = true;
@@ -219,7 +241,26 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
     clearTimeout(pluginTimer);
     plugin.kill();
   }
-  return { platformReadyMs, firstRoleReadyMs, ...(options.wardrobe ? { wardrobe: 'passed' } : {}) };
+  return { profileReadyMs, platformWindowMs, navigationMs, runtimeInitializedMs, chatReadyMs, platformReadyMs, firstRoleReadyMs, ...(options.wardrobe ? { wardrobe: 'passed' } : {}) };
+}
+
+export function summarizeTimings(timings: Array<Record<string, number | string | undefined>>) {
+  const names = ['profileReadyMs', 'platformWindowMs', 'navigationMs', 'runtimeInitializedMs', 'chatReadyMs', 'platformReadyMs', 'firstRoleReadyMs'];
+  return Object.fromEntries(names.flatMap(name => {
+    const values = timings.map(sample => sample[name]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    if (!values.length) return [];
+    const median = (samples: number[]) => {
+      const ordered = [...samples].sort((left, right) => left - right), middle = Math.floor(ordered.length / 2);
+      return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+    };
+    const ordered = [...values].sort((left, right) => left - right);
+    return [[name, {
+      firstMs: values[0],
+      medianMs: median(values),
+      remainingMedianMs: values.length > 1 ? median(values.slice(1)) : null,
+      p95Ms: ordered[Math.ceil(ordered.length * 0.95) - 1],
+    }]];
+  }));
 }
 
 if (import.meta.main) {
@@ -229,5 +270,5 @@ if (import.meta.main) {
   assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 30, 'Use 1–30 runs');
   const timings = [];
   for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample, { wardrobe: process.argv.includes('--wardrobe') }));
-  console.log(JSON.stringify({ timings }, null, 2));
+  console.log(JSON.stringify({ timings, summary: summarizeTimings(timings) }, null, 2));
 }

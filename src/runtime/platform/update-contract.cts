@@ -2,12 +2,11 @@
 // Offline engine update format v1. This contract never activates a version.
 const crypto=require('node:crypto');
 const C=require('./contracts.cjs');
+const {fault,need}=require('./update-errors.cjs');
 const LIMITS=Object.freeze({archive:2*1024**3,payload:4*1024**3,file:1024**3,files:10000,metadata:4*1024**2,path:240});
 const PRODUCT='pet-platform.engine',CHANNEL='dev-offline';
 const METADATA=Object.freeze(['manifest.json','files.json','engine-update.json','signature.json']);
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
-function fault(code,cause){return Object.assign(new Error(code,cause?{cause}:undefined),{code});}
-function need(ok,code='update-contract'){if(!ok)throw fault(code);}
 function exact(value,keys){need(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===[...keys].sort().join(','));}
 function hex(value){return typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);}
 function strictJSON(bytes){

@@ -580,6 +580,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [startupError, setStartupError] = useState('');
   const [opening, setOpening] = useState('');
   const [pluginError, setPluginError] = useState('');
+  const [navigationMetric, setNavigationMetric] = useState<{ page: string; started: number } | null>(null);
   const [devToolsOpened, setDevToolsOpened] = useState(false);
   const [pluginView, setPluginView] = useState<RecordView>('list');
   const [packageView, setPackageView] = useState<RecordView>('list');
@@ -611,6 +612,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const pageViewport = useRef<HTMLDivElement>(null);
   const workspaceHeader = useRef<HTMLElement>(null);
   const graphNavigationPending = useRef(false);
+  const navigationSequence = useRef(0);
   current.current = view;
   const runtime = view?.runtime || { phase: 'idle' },
     runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
@@ -620,6 +622,31 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   useLayoutEffect(() => {
     if (pageViewport.current) pageViewport.current.scrollTop = 0;
   }, [page]);
+
+  useEffect(() => {
+    const viewport = pageViewport.current;
+    if (!navigationMetric || navigationMetric.page !== page || opening || !viewport) return;
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(check);
+    });
+    function check() {
+      frame = 0;
+      const pending = viewport!.querySelectorAll('.page-skeleton, [aria-busy="true"]') as NodeListOf<HTMLElement>;
+      if (Array.from(pending).some((element) => element.getClientRects().length > 0)) return;
+      observer.disconnect();
+      window.platform.startup?.('page-ready', performance.now() - navigationMetric!.started, page);
+      setNavigationMetric(null);
+    }
+    observer.observe(viewport, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'aria-busy', 'class', 'style'] });
+    frame = requestAnimationFrame(check);
+    const timer = setTimeout(() => observer.disconnect(), 30000);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [navigationMetric, opening, page]);
 
   useLayoutEffect(() => {
     const header = workspaceHeader.current;
@@ -721,10 +748,14 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }
   async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
     if (opening || graphNavigationPending.current) return false;
+    const sequence = ++navigationSequence.current;
+    const started = performance.now();
     const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
     if (showPlaceholder) setOpening(name);
     try {
-      return await openPage(name, target, breadcrumbIndex);
+      const result = await openPage(name, target, breadcrumbIndex);
+      if (result && sequence === navigationSequence.current && name !== 'assets') setNavigationMetric({ page: name, started });
+      return result;
     } finally {
       if (showPlaceholder) setOpening('');
     }

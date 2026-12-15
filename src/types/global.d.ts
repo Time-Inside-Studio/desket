@@ -11,6 +11,7 @@ declare global {
       graph(name: string, input?: unknown): Promise<any>;
       chat(name: string, input?: unknown): Promise<any>;
       diagnostics(name: string, input?: unknown): Promise<any>;
+      startup?(stage: 'paint' | 'data-ready' | 'interactive' | 'page-ready', durationMs: number, page?: string): void;
       devMemory?(detail?: boolean): Promise<import('../renderer/main/platform/dev-memory-types').MemorySnapshot>;
       setAppearance(appearance: 'light' | 'dark'): Promise<void>;
       droppedPath(file: File): string;

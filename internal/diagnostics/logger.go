@@ -191,7 +191,7 @@ func safeDetails(details map[string]any) map[string]any {
 					clean[key] = text
 				}
 			}
-		case "windowId", "count", "durationMs", "bytes", "revision", "generation", "attempt", "timeoutMs", "queueDepth", "expectedBytes", "actualBytes", "neededBytes", "freeBytes", "capacity", "activeCount", "droppedCount", "writeFailureCount", "evictedCount", "exitCode", "hungerBefore", "hungerAfter", "energyBefore", "energyAfter", "cleanlinessBefore", "cleanlinessAfter":
+		case "windowId", "count", "durationMs", "sourceEpochMs", "bytes", "revision", "generation", "attempt", "timeoutMs", "queueDepth", "expectedBytes", "actualBytes", "neededBytes", "freeBytes", "capacity", "activeCount", "droppedCount", "writeFailureCount", "evictedCount", "exitCode", "hungerBefore", "hungerAfter", "energyBefore", "energyAfter", "cleanlinessBefore", "cleanlinessAfter":
 			switch number := value.(type) {
 			case int:
 				if number >= 0 {

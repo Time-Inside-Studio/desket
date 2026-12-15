@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage}={}){
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage,startupTasks}={}){
   const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
@@ -15,8 +15,8 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const app=new EventEmitter();
   Object.assign(app,{isPackaged,requestSingleInstanceLock:()=>true,disableHardwareAcceleration(){},whenReady:()=>Promise.resolve(),exit:finish,quit(){},getVersion:()=> 'test',getFileIcon:async()=>({})});
   class Window extends EventEmitter{
-    constructor(options){super();this.options=options;windows.push(this);this.webContents=new EventEmitter();Object.assign(this.webContents,{
-      setWindowOpenHandler(){},executeJavaScript:async()=>true,
+    constructor(options){super();this.options=options;this.messages=[];windows.push(this);this.webContents=new EventEmitter();Object.assign(this.webContents,{
+      setWindowOpenHandler(){},send:(...args)=>this.messages.push(args),executeJavaScript:async()=>true,
       capturePage:async()=>{captures++;if(captureError)throw Error('UnknownVizError');return {isEmpty:()=>false,toPNG:()=>Buffer.from('PNG')};}
     });}
     async loadFile(file,options){
@@ -37,6 +37,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
+    if(id==='../../src/desktop/platform-window.json')return require('../../src/desktop/platform-window.json');
     if(id==='./platform/ui-contributions.cjs')return require('../../dist/runtime/platform/ui-contributions.cjs');
     if(id==='./platform/probe-capture.cjs')return {captureProbe};
     if(id.startsWith('./platform/'))return require('../../dist/runtime/'+id.slice(2));
@@ -47,7 +48,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   if(frontendDev)argv.push('--frontend-dev');
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,clearTimeout,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,startupTasks,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>[],saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs,ipcMain};
@@ -81,6 +82,86 @@ test('renderer resource diagnostics accept only the management window and preser
   const events=(await diagnostics.query({code:'renderer.error'})).events;
   assert.equal(events.length,1);assert.equal(events[0].details.resource,'payload/body.png');
   assert.equal(events[0].details.resourceType,'image');assert.equal(events[0].details.resourceScheme,'character');
+});
+test('startup timing reports accept only bounded first reports from the management window',async context=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-startup-diagnostics-'));
+  const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs'),diagnostics=createSystemLogger({root});
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,ipcMain}=await runShell({smoke:false,packageService,diagnostics});
+  context.after(async()=>{app.emit('will-quit');await diagnostics.close();fs.rmSync(root,{recursive:true,force:true});});
+  const main=windows[0],trusted={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  ipcMain.emit('platform:startup',{sender:{},senderFrame:{}},'paint',10);
+  ipcMain.emit('platform:startup',trusted,'paint',-1);
+  ipcMain.emit('platform:startup',trusted,'unrecognized',10);
+  const sourceTime=Date.now()-50;
+  ipcMain.emit('platform:startup',trusted,'paint',123.7,undefined,sourceTime);
+  ipcMain.emit('platform:startup',trusted,'paint',124);
+  ipcMain.emit('platform:startup',trusted,'page-ready',42,'invalid');
+  ipcMain.emit('platform:startup',trusted,'page-ready',45,'graph');
+  ipcMain.emit('platform:startup',trusted,'page-ready',50,'graph');
+  const events=(await diagnostics.query({code:'platform.startup.paint'})).events;
+  assert.equal(events.length,1);
+  assert.equal(events[0].details.durationMs,124);
+  assert.equal(events[0].process,'renderer');
+  assert.equal(events[0].details.sourceEpochMs,sourceTime);
+  const pages=(await diagnostics.query({code:'platform.startup.page-ready'})).events;
+  assert.equal(pages.length,1);
+  assert.equal(pages[0].details.stage,'graph');
+  assert.equal(pages[0].details.durationMs,45);
+});
+test('management window loads while plugin restoration is pending and commands wait for it',async t=>{
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const packageService={onChange(){},restore:()=>pending,registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService});
+  t.after(()=>app.emit('will-quit'));
+  assert.equal(windows.length,1);
+  assert.equal(windows[0].visible,true);
+  const main=windows[0],event={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  const view=await handlers.get('platform:library')(event,'view',{});
+  assert.equal(view.error,undefined);
+  assert.deepEqual(view.items,[]);
+  let finished=false;
+  const opening=handlers.get('platform:packages')(event,'open-character-editor').then(result=>{finished=true;return result;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(finished,false);
+  assert.equal(windows.length,1);
+  release();
+  assert.equal((await opening).ok,true);
+  assert.equal(windows.length,2);
+  await new Promise(resolve=>setTimeout(resolve,60));
+  assert.ok(main.messages.some(([channel])=>channel==='platform:changed'));
+});
+
+test('shutdown waits for an in-flight plugin restoration before closing the package service',async t=>{
+  let release,closed=false;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const packageService={onChange(){},restore:()=>pending,close:async()=>{closed=true;},registry:{state:{records:[]}}};
+  const {app,shell}=await runShell({smoke:false,packageService});
+  t.after(()=>app.emit('will-quit'));
+  const stopping=shell.closeForQuit();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(closed,false);
+  release();
+  assert.equal((await stopping).closed,true);
+  assert.equal(closed,true);
+});
+test('home data stays available while background chat initialization is pending',async t=>{
+  let release,restored=false;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const packageService={onChange(){},restore(){restored=true;},registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService,startupTasks:[pending]});
+  t.after(()=>app.emit('will-quit'));
+  const main=windows[0],event={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  assert.equal((await handlers.get('platform:library')(event,'view',{})).error,undefined);
+  assert.equal(restored,false);
+  let opened=false;
+  const opening=handlers.get('platform:packages')(event,'open-character-editor').then(result=>{opened=true;return result;});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(opened,false);
+  release();
+  assert.equal((await opening).ok,true);
+  assert.equal(restored,true);
 });
 test('diagnostic export uses the exact preview even when new events arrive before saving',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-diagnostic-preview-')),file=path.join(root,'report.zip');
@@ -178,7 +259,7 @@ test('platform quit barrier survives partial role disposal and coalesces duplica
     constructor(){super();window=this;this.webContents={setWindowOpenHandler(){},on(){},send(){},executeJavaScript:async()=>true};}
     async loadFile(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
-  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id.startsWith('./platform/')?require('../../dist/runtime/'+id.slice(2)):require(id);
+  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')?require('../../dist/runtime/'+id.slice(2)):require(id);
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv:[]},setTimeout,Buffer};vm.runInNewContext(source,context);
   const pack={schemaVersion:1,characterId:'test.b03',packageVersion:'1.0.0'},profile={schemaVersion:1,characterId:pack.characterId,profileId:randomUUID()};
   context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[]}),resolve:()=>({manifest:pack}),select(){}},plugins:{ready:Promise.resolve(),ui:()=>({revision:0,items:[{kind:'action',command:'launch'}]}),get:()=>true,dispose:async()=>{pluginDisposals++;}},launch:()=>host=createLegacyHost({binding:{pack,profile,instance:{...pack,profileId:profile.profileId,instanceId:randomUUID(),worldId:randomUUID()}},leases:new ProfileLeases(),create:scope=>{

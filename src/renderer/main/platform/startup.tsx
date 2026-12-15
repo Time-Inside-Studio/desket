@@ -10,6 +10,17 @@ export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () 
   const [staticFrame, setStaticFrame] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => window.platform.startup?.('paint', performance.now()));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, []);
+
+  useEffect(() => {
     if (staticFrame) return;
     const fallback = () => setStaticFrame(true);
     try {
