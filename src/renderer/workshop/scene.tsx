@@ -1,4 +1,5 @@
 import { useSceneText } from '../shared/scene-text';
+import { ChevronDown, CornerUpLeft, LockKeyhole, Send, Settings, Square } from 'lucide-react';
 import {
   appearanceOverview,
   AppearanceOverview,
@@ -14,54 +15,34 @@ import { NativeSelect as Select } from '../shared/ui/native-select';
 import { Textarea } from '../shared/ui/textarea';
 import { sceneBackdrops, SceneBackdrops } from './scene-backdrops';
 import { applyWindowTheme } from '../main/platform/window-theme';
+import { ChatActionPanel, ChatActionToggle, useActionDrawer } from '../main/chat-action-field';
 
 function Scene() {
   const __sceneText = useSceneText();
+  const actionDrawer = useActionDrawer();
   return (
     <>
-      <header>
-        <div>
-          <strong id={'scene-title'}>{__sceneText(($) => $['scene-scene-interaction'])}</strong>
-          <small id={'mode-label'} />
+      <header className="scene-toolbar">
+        <div className="scene-identity">
+          <img id="scene-badge" alt="" hidden />
+          <div className="min-w-0">
+            <h1 id="scene-title">{__sceneText(($) => $['scene-scene-interaction'])}</h1>
+            <small id="mode-label" />
+          </div>
         </div>
-        <label id={'helmet-label'}>
-          <Input id={'helmet'} type={'checkbox'} />
-          {__sceneText(($) => $['scene-wear-safety-helmet'])}
-        </label>
-        <AppearanceOverview Button={Button} />
-        <details id={'appearance'} className="relative flex-none text-[12px]">
-          <summary>
-            <svg
-              className={
-                'appearance-entry-icon w-[22px] h-[22px] flex-none fill-none stroke-current stroke-[1.8] [stroke-linecap:round]'
-              }
-              viewBox={'0 0 24 24'}
-              aria-hidden={'true'}
-              focusable={'false'}
-            >
-              <rect x={'5'} y={'10'} width={14} height={11} rx={'2'} />
-              <path d={'M8 10V7a4 4 0 0 1 8 0v3M12 14v3'} />
-            </svg>
-            <span className={'appearance-entry-title flex-1 whitespace-nowrap'}>
-              {__sceneText(($) => $['scene-appearance-and-locks'])}
-            </span>
-            <span
-              id={'appearance-lock-status'}
-              className={
-                'appearance-lock-status whitespace-nowrap rounded-[4px] border border-border bg-card px-[7px] py-[2px] text-[10px]'
-              }
-            >
-              {__sceneText(($) => $['scene-unlocked'])}
-            </span>
-            <span
-              className={
-                'appearance-entry-arrow w-[8px] h-[8px] flex-none m-[0_3px_4px] border-r-[2px] border-b-[2px] border-current [transform:rotate(45deg)]'
-              }
-              aria-hidden={'true'}
-            />
-          </summary>
+        <details id="appearance" className="relative shrink-0">
+          <Button asChild variant="outline" size="sm">
+            <summary>
+              <LockKeyhole aria-hidden="true" />
+              <span>{__sceneText(($) => $['scene-appearance-and-locks'])}</span>
+              <span id="appearance-lock-status" className="appearance-lock-status text-[11px] text-muted-foreground">
+                {__sceneText(($) => $['scene-unlocked'])}
+              </span>
+              <ChevronDown className="scene-appearance-chevron size-3" aria-hidden="true" />
+            </summary>
+          </Button>
           <ScrollArea
-            className="appearance-popover absolute right-0 top-[calc(100%+10px)] z-10 box-border w-[min(290px,calc(100vw-28px))] rounded-[10px] border border-border bg-card p-[16px] shadow-[0_12px_32px_rgb(20_22_30_/_12%)] grid gap-[12px] max-h-[calc(100dvh-120px)]"
+            className="appearance-popover absolute right-0 top-[calc(100%+8px)] z-10 w-[min(320px,calc(100vw-28px))] rounded-lg border border-border bg-card p-3 shadow-(--shadow-popover) max-h-[calc(100dvh-80px)]"
             viewport={{
               role: 'region',
               'aria-label': __sceneText(($) => $['scene-appearance-and-locks']),
@@ -69,6 +50,7 @@ function Scene() {
             }}
           >
             <div className="grid gap-3">
+              <AppearanceOverview Button={Button} summaryOnly />
               <label>
                 {__sceneText(($) => $['scene-outfit'])}
                 <Select id={'scene-outfit'}>
@@ -103,6 +85,10 @@ function Scene() {
                 <Input id={'scene-auto'} type={'checkbox'} />
                 {__sceneText(($) => $['scene-change-body-with-the-scene'])}
               </label>
+              <label id="helmet-label" className="automatic" hidden>
+                <Input id="helmet" type="checkbox" />
+                {__sceneText(($) => $['scene-wear-safety-helmet'])}
+              </label>
               <p id={'appearance-hint'} />
               <fieldset
                 className={
@@ -128,10 +114,10 @@ function Scene() {
                 </label>
               </fieldset>
               <div className={'appearance-actions flex flex-wrap gap-[8px]'}>
-                <Button id={'pause-body'} type={'button'}>
+                <Button id={'pause-body'} type={'button'} variant="outline" size="sm">
                   {__sceneText(($) => $['scene-restore-normal-body'])}
                 </Button>
-                <Button id={'resume-auto'} type={'button'}>
+                <Button id={'resume-auto'} type={'button'} variant="outline" size="sm">
                   {__sceneText(($) => $['scene-unlock-all'])}
                 </Button>
               </div>
@@ -139,7 +125,10 @@ function Scene() {
             </div>
           </ScrollArea>
         </details>
-        <Button id={'close'}>{__sceneText(($) => $['scene-return-to-desktop'])}</Button>
+        <Button id="close" variant="ghost" size="sm">
+          <CornerUpLeft aria-hidden="true" />
+          {__sceneText(($) => $['scene-return-to-desktop'])}
+        </Button>
       </header>
       <main id={'stage'} className="relative isolate min-h-0 flex-1 overflow-hidden bg-cover bg-center">
         <div className="scene-art" aria-hidden="true">
@@ -147,10 +136,10 @@ function Scene() {
         </div>
         <label
           id={'scene-backdrop-field'}
-          className="absolute top-3 left-3 z-[3] max-w-[calc(100%_-_24px)] rounded-[6px] bg-card px-2 py-[6px] text-[12px] text-foreground"
+          className="scene-backdrop-field absolute top-3 left-3 z-[3] max-w-[calc(100%_-_24px)] rounded-lg border border-border bg-card p-1.5 text-[12px] text-foreground shadow-(--shadow-control)"
           hidden
         >
-          {__sceneText(($) => $['scene-chat-background'])}
+          <span>{__sceneText(($) => $['scene-chat-background'])}</span>
           <SceneBackdrops />
         </label>
         <canvas id={'figure'} aria-label={__sceneText(($) => $['scene-interact-with-bunji'])} tabIndex={0} />
@@ -179,11 +168,11 @@ function Scene() {
           >
             <defs>
               <linearGradient id={'bubble-fill'} x1={'0'} y1={'0'} x2={'1'} y2={'1'}>
-                <stop offset={'0'} stopColor={'#302e27'} />
-                <stop offset={'1'} stopColor={'#121512'} />
+                <stop offset="0" stopColor="var(--card)" />
+                <stop offset="1" stopColor="var(--background)" />
               </linearGradient>
               <pattern id={'bubble-hatching'} width={8} height={8} patternUnits={'userSpaceOnUse'}>
-                <path d={'M -2 8 L 6 0 M 6 8 L 14 0'} fill={'none'} stroke={'#ffb83f'} strokeWidth={'2'} />
+                <path d={'M -2 8 L 6 0 M 6 8 L 14 0'} fill={'none'} stroke="var(--primary)" strokeWidth={'2'} />
               </pattern>
             </defs>
             <path id={'bubble-shadow'} />
@@ -202,7 +191,7 @@ function Scene() {
           >
             <p
               id="line"
-              className="relative m-0 whitespace-pre-wrap text-[20px] leading-[1.8] font-medium tracking-[.6px] [font-family:Geist,'Microsoft_YaHei_UI','Segoe_UI',sans-serif] [overflow-wrap:anywhere] [text-shadow:1px_2px_0_#000]"
+              className="relative m-0 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]"
               aria-live="polite"
               aria-atomic="true"
             />
@@ -214,55 +203,38 @@ function Scene() {
           role={'status'}
         />
       </main>
-      <footer
-        id={'composer'}
-        className="flex-none border-t border-border bg-card p-[12px_22px_9px] shadow-[0_-8px_25px_rgb(20_22_30_/_12%)]"
-      >
-        <form
-          id={'form'}
-          className="flex items-center gap-[12px] rounded-[14px] border border-border bg-card p-[6px_7px_6px_2px]"
-        >
-          <div className={'chat-fields grid grid-cols-[minmax(0,1fr)] gap-[8px] flex-1 min-w-0'}>
-            <label className={'chat-field flex-col min-w-0 m-0 flex gap-[3px]'}>
-              <span>{__sceneText(($) => $['scene-dialogue'])}</span>
+      <footer id="composer" className="scene-composer">
+        <form id="form" data-slot="card">
+          <div className="chat-field">
               <Textarea
-                id={'message'}
-                className="h-[57px] min-w-0 max-h-[100px] flex-1 resize-none rounded-[10px]! border-0 bg-transparent px-[13px] py-[5px] text-[16px] leading-[1.7] font-medium [font-family:Geist,'Microsoft_YaHei_UI','Segoe_UI',sans-serif]"
+                id="message"
                 rows={2}
                 maxLength={2000}
+                aria-label={__sceneText(($) => $['scene-dialogue'])}
                 placeholder={__sceneText(($) => $['scene-take-your-time-and-say-what-is-on-your-mind'])}
               />
-            </label>
-            <label className={'chat-field flex-col min-w-0 m-0 flex gap-[3px]'}>
-              <span>{__sceneText(($) => $['scene-action'])}</span>
-              <Textarea
-                id={'action'}
-                rows={2}
-                maxLength={2000}
-                aria-label={__sceneText(($) => $['scene-current-action'])}
-                placeholder={__sceneText(($) => $['scene-describe-the-current-action'])}
-              />
-            </label>
           </div>
-          <div className={'composer-actions flex items-center gap-[6px]'}>
-            <Button id={'settings'} type={'button'} hidden>
-              {__sceneText(($) => $['scene-configure-api'])}
-            </Button>
-            <Button id={'cancel'} type={'button'} hidden>
-              {__sceneText(($) => $['scene-cancel-waiting'])}
-            </Button>
-            <Button id={'send'} className="min-w-[78px]" type={'submit'}>
-              {__sceneText(($) => $['scene-send'])}
-              <span aria-hidden={'true'}>{'↗'}</span>
-            </Button>
+          <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} compact />
+          <div className="scene-composer-toolbar">
+            <ChatActionToggle open={actionDrawer.open} hasDraft={actionDrawer.hasDraft} onToggle={actionDrawer.toggle} compact />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button id="settings" type="button" variant="outline" size="sm" hidden>
+                <Settings className="size-3.5" aria-hidden="true" />
+                {__sceneText(($) => $['scene-configure-api'])}
+              </Button>
+              <Button id="cancel" type="button" variant="outline" size="sm" hidden>
+                <Square className="size-3.5" aria-hidden="true" />
+                {__sceneText(($) => $['scene-cancel-waiting'])}
+              </Button>
+              <Button id="send" type="submit" size="sm">
+                <Send className="size-3.5" aria-hidden="true" />
+                {__sceneText(($) => $['scene-send'])}
+              </Button>
+            </div>
           </div>
         </form>
-        <div
-          className={
-            "composer-meta flex justify-between items-center min-h-[23px] p-[5px_3px_0] text-muted-foreground gap-[12px] text-[11px] leading-[1.6] font-medium [font-family:Geist,'Microsoft_YaHei_UI','Segoe_UI',sans-serif]"
-          }
-        >
-          <ScrollArea className="max-h-[8em]" viewport={{ role: 'region', 'aria-label': '聊天状态' }}>
+        <div className="scene-composer-meta">
+          <ScrollArea className="max-h-[5em]">
             <span
               id="chat-status"
               className="[overflow-wrap:anywhere]"

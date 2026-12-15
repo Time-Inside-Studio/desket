@@ -122,10 +122,13 @@ function resolvePanelTheme(pack, collectionTheme, loadRoleTheme = () => load(pac
   const fontSource = role?.tokens?.font ? role : collection;
   const font = fontSource?.tokens?.font;
   const badge = collection?.desktop?.badge;
+  const roleComponents = role?.collectionLayer
+    ? Object.fromEntries(Object.entries(role.components).filter(([, variant]) => variant !== 'default'))
+    : role?.components;
   return {
     id: role?.id ?? collection.id,
     tokens: { ...collection?.tokens, ...role?.tokens },
-    components: { ...collection?.components, ...role?.components },
+    components: { ...collection?.components, ...roleComponents },
     resources: font ? { [font]: fontSource.resources[font] } : {},
     ...(badge && collection.resources?.[badge] ? { badge:collection.resources[badge] } : {}),
   };

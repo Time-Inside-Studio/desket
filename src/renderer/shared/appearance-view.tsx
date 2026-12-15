@@ -5,10 +5,11 @@ import { createWindowView } from './window-view';
 type ButtonProps = ComponentProps<'button'> & { variant?: 'ghost' };
 export const appearanceOverview = createWindowView<string | null>(null);
 
-export function AppearanceOverview({ Button, variant }: { Button: ComponentType<ButtonProps>; variant?: 'ghost' }) {
+export function AppearanceOverview({ Button, variant, summaryOnly }: { Button: ComponentType<ButtonProps>; variant?: 'ghost'; summaryOnly?: boolean }) {
   const { t } = useTranslation();
   const text = appearanceOverview.useSnapshot();
   if (text === null) return null;
+  if (summaryOnly) return <p className="scene-appearance-summary" role="status">{text}</p>;
   return (
     <div
       className="appearance-overview my-[10px] border-l-[3px] border-border bg-card px-[12px] py-[10px] text-[13px]"

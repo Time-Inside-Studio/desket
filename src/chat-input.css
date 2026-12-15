@@ -4,10 +4,7 @@
 .chat-field+.chat-field{border-top:1px solid var(--border);padding-top:8px}
 .ui-shell .chat-field textarea{box-sizing:border-box;display:block;width:100%;min-width:0;resize:none;margin:0;border:0;background:transparent;color:inherit;border-radius:2px;font:inherit;outline:none}
 .ui-shell .chat-field textarea:focus-visible{outline:1px solid var(--ring);outline-offset:1px}
-.ui-scene #form{align-items:flex-end}
-.ui-scene .chat-fields{padding:2px 4px}
-.ui-scene :is(#message,#action){height:57px;padding:4px 7px;font:500 15px/1.7 Geist,"Microsoft YaHei UI","Segoe UI",sans-serif}
 .ui-long-chat .input-row .chat-fields{align-self:stretch}
 .chat-wardrobe button{min-height:24px;padding:2px 7px;border:1px solid var(--border);border-radius:4px;background:var(--card);color:inherit;font:inherit;font-size:12px;white-space:nowrap}
 .chat-wardrobe button:disabled{opacity:.45;cursor:not-allowed}
-@media(max-width:660px){.chat-fields{gap:6px}.chat-field+.chat-field{padding-top:6px}.ui-scene :is(#message,#action){font-size:13px;padding:4px;height:45px}.ui-scene #form{flex-wrap:wrap}.ui-scene .chat-fields{flex-basis:100%}.ui-scene .composer-actions{margin-left:auto}}
+@media(max-width:660px){.chat-fields{gap:6px}.chat-field+.chat-field{padding-top:6px}}

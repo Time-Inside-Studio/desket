@@ -27,6 +27,9 @@
   }
   let chosenBackdrop=null,shownBackdrop=null,selectingBackdrop=false;
   let serial=0,speechKey='',latest=await api.get(),error='',errorKey='',statusKey='',appearanceErrorKey='',appearanceNotice='',pending=false,composing=false,settling=false,active=true,hover=false,lastFrame=0,current=null,clock=null,speechVersion=0;
+  const badge=$('#scene-badge'),presentation=latest.characterPack.presentation;
+  badge.onload=()=>{badge.hidden=false;};
+  badge.src=api.characterAsset(presentation.badge||presentation.avatar);
   function identity(){const i=window.desketI18n,pack=latest.characterPack,name=pack.presentation?.localized?.[i?.language]?.name||pack.name;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-scene'])||'情景互动');canvas.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-scene-interaction'],{name})||'点击'+name+'的不同部位互动');bubble.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-reply'],{name})||name+'的回应');}
   window.desketI18n?.on('languageChanged',()=>{identity();caption(latest);composer();if(statusKey)$('#status').textContent=tr(statusKey);if(appearanceErrorKey)$('#appearance-error').textContent=tr(appearanceErrorKey);});identity();
   if(latest.characterPack.characterId==='example-work.bunji'){sceneNames.home=(($) => $['scene-s-home']);sceneNames.bath=(($) => $['scene-s-home-bathroom']);sceneNames.festival=(($) => $['scene-festival-drum-float']);}
@@ -207,7 +210,7 @@
     try{DesketChatInput.normalize(draft.payload);}catch(e){error=e.message;errorKey='';composer();return;}
     if(!latest.ai.baseUrl||!latest.ai.model){error='';errorKey=(($) => $['scene-configure-a-service-and-model-in-settings-first']);composer();return;}
     error='';errorKey='';appearanceNotice='';appearanceErrorKey='';pending=true;composer();
-    try{await readThrough();const result=await api.chat(draft.payload);if(result.error)error=result.error;else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;DesketChatInput.clear($('#form'),draft);}}
+    try{await readThrough();const result=await api.chat(draft.payload);if(result.error)error=result.error;else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;DesketChatInput.clear($('#form'),draft);window.syncChatActionDraft?.($('#action').value);}}
     catch{errorKey=(($) => $['scene-connection-interrupted-try-again-later-your-input-was-kept']);}
     finally{pending=false;latest=await api.get();composer();}
   };
@@ -222,7 +225,12 @@
     advanceSentence();
   };
   canvas.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!bodyBlocked())api.part('crown');}};
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&!composing){api.closeScene();}});
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.isComposing||composing)return;
+    const appearance=$('#appearance');
+    if(appearance.open){appearance.open=false;appearance.querySelector('summary').focus();}
+    else api.closeScene();
+  });
   function revokeInteraction(next){
     const stale=line=>line?.interactionOwner&&line.interactionOwner!==next.interactionOwner;
     for(let i=queue.length-1;i>=0;i--)if(stale(queue[i]))queue.splice(i,1);

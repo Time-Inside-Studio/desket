@@ -395,7 +395,7 @@ function characterWindowTheme(){
   const {resolvePanelTheme,load}=require('./platform/ui-theme.cjs');
   const {characterId}=characterPack.manifest;
   return resolvePanelTheme(characterPack,activeCollectionTheme,()=>{
-    const pack=settingsVersion ? characterLibrary.resolve(characterId,settingsVersion) : characterPack;
+    const pack=settingsVersion ? (characterLibrary.collectionRole?.(characterId,settingsVersion)??characterLibrary.resolve(characterId,settingsVersion)) : characterPack;
     return load(pack).theme;
   });
 }

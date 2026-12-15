@@ -161,7 +161,7 @@
 .ui-panel .library-entry small{font-size:11px}
 
 /* Separate windows share the same shell, without inheriting panel layout. */
-.ui-shell:is(.ui-bath,.ui-scene)>header{
+.ui-shell.ui-bath>header{
   padding:11px 20px;border-bottom:1px solid var(--border);
   background:var(--card);
 }
@@ -176,10 +176,6 @@
 .ui-bath #line{font:500 17px/1.9 var(--ui-font);color:var(--foreground);margin-bottom:9px}
 .ui-bath #note{font-size:11px;color:var(--foreground)}
 .ui-bath #next{background:var(--secondary);border-color:var(--border);color:var(--primary-foreground);font-size:13px;min-height:35px}
-.ui-scene #form{border-radius:var(--radius);border-color:var(--border);background:var(--card)}
-.ui-scene #composer{background:var(--card);border-color:var(--border)}
-.ui-scene #send{border-radius:var(--radius);background:var(--primary);color:var(--primary-foreground);border-color:var(--border)}
-.ui-scene #message{background:transparent;border:0}
 
 /* Desktop windows must remain genuinely transparent around their content. */
 .ui-shell:is(.ui-pet,.ui-mini,.ui-speech){background:transparent}
@@ -228,7 +224,7 @@
   .ui-panel .journal-tools nav{flex-wrap:wrap}
   .ui-panel #chat{height:calc(100vh - 160px)}
   .ui-panel .journal-footer{flex-wrap:wrap}
-  .ui-shell:is(.ui-bath,.ui-scene)>header{padding:9px 12px;gap:8px}
+  .ui-shell.ui-bath>header{padding:9px 12px;gap:8px}
   .ui-bath #steps{font-size:12px}
   .ui-bath #dialogue{padding:12px}
 }

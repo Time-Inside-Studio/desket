@@ -45,18 +45,18 @@ export function applyWindowTheme() {
     if (!theme) return;
     const properties = windowThemeStyle(theme);
     const font = theme.tokens?.font;
+    for (const [key, value] of Object.entries(properties)) root.style.setProperty(key, value);
+    if (theme.tokens?.background) root.style.setProperty('--role-theme-background', 'var(--background)');
+    root.dataset.roleButton = theme.components?.button ?? 'default';
+    root.dataset.roleCard = theme.components?.card ?? 'default';
+    root.dataset.roleSurface = theme.components?.surface ?? 'default';
     if (font) {
       try {
         const face = new FontFace(`pet-theme-${theme.id}`, `url("${theme.resources[font]}")`);
         document.fonts.add(await face.load());
       } catch {
-        delete properties['--role-theme-font'];
+        root.style.removeProperty('--role-theme-font');
       }
     }
-    for (const [key, value] of Object.entries(properties)) root.style.setProperty(key, value);
-    if (theme.tokens?.background) root.style.setProperty('--role-theme-background', 'var(--background)');
-    if (properties['--role-theme-font']) root.style.setProperty('--ui-font', 'var(--role-theme-font), Geist, sans-serif');
-    root.dataset.roleButton = theme.components?.button ?? 'default';
-    root.dataset.roleCard = theme.components?.card ?? 'default';
   }).catch(() => {});
 }

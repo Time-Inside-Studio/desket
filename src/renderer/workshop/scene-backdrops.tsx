@@ -10,7 +10,7 @@ export function SceneBackdrops() {
   const backdrops = sceneBackdrops.useSnapshot();
   const groups = Map.groupBy(backdrops ?? [], (backdrop) => backdrop.group);
   return (
-    <Select id="scene-backdrop" className="ml-1 max-w-[min(55vw,230px)] bg-card text-foreground [font:inherit]">
+    <Select id="scene-backdrop" className="h-8 max-w-[min(55vw,230px)] bg-card text-foreground [font:inherit]">
       {backdrops && <option value="">{text(($) => $['scene-follow-character-location'])}</option>}
       {[...groups].map(([group, rows]) => (
         <optgroup key={group} label={group}>

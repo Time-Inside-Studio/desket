@@ -42,6 +42,13 @@ test('current role panel inherits collection tokens and keeps their font when th
   assert.equal(resolve(() => { throw Error('invalid role theme'); }).id, collection.id);
   assert.equal(Theme.resolvePanelTheme(null, () => null, () => null), null);
 });
+test('a role portrait layer inherits collection window variants and can override individual slots', () => {
+  const collection = { id: 'test.collection', components: { surface: 'worksite', button: 'sign', card: 'ticket' } };
+  const role = { id: 'test.role', collectionLayer: { asset: 'portrait' }, components: { surface: 'default', button: 'default', card: 'notice' } };
+  assert.deepEqual(Theme.resolvePanelTheme(null, () => collection, () => role).components, {
+    surface: 'worksite', button: 'sign', card: 'notice',
+  });
+});
 test('enabled collection themes load indexed artwork from payload and expose the shared desktop badge', t => {
   const {ManagedCharacterLibrary}=require('../../dist/runtime/platform/package-library.cjs');
   const {key}=require('../../dist/runtime/platform/package-contract.cjs');
