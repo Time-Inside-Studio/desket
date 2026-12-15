@@ -27,7 +27,15 @@ class HeadSeats{
   preview(id){
     const w=this.world,a=w.read(id),old=this.candidates.get(id);let lower=null;
     if(a?.canSit&&!a.peek&&!a.sleeping&&!a.locked&&!this.held(id)&&!w.locks.has(id)){
-      const b=G.bodyAt(a);lower=w.rows().find(r=>{if(r.id===id||r.peek||r.sleeping||r.locked||r.busy||r.dragging||!r.enabled||this.held(r.id)||w.locks.has(r.id)||r.displayId!==a.displayId)return false;const p=G.bodyAt(r),foot=a.anchors?.feet||{x:b.x+b.width/2,y:b.y+b.height},head=r.anchors?.head||{x:p.x+p.width/2,y:p.y};return Math.abs(foot.x-head.x)<p.width*.42&&Math.abs(foot.y-head.y)<38&&b.y<p.y;});
+      const upper=G.bodyAt(a);
+      const foot=a.anchors?.feet||{x:upper.x+upper.width/2,y:upper.y+upper.height};
+      lower=w.rows().find(row=>{
+        if(row.id===id||row.peek||row.sleeping||row.locked||row.busy||row.dragging||!row.enabled||this.held(row.id)||w.locks.has(row.id)||row.displayId!==a.displayId)return false;
+        const body=G.bodyAt(row),head=row.anchors?.head||{x:body.x+body.width/2,y:body.y};
+        const gap=body.y-upper.y-upper.height;
+        return upper.y<body.y&&Math.abs(foot.x-head.x)<body.width*.42&&
+          (Math.abs(foot.y-head.y)<38||gap>=-1&&gap<=2);
+      });
     }
     if(lower)this.candidates.set(id,{lower:lower.id,since:old?.lower===lower.id?old.since:w.now()});else this.candidates.delete(id);
     if(old?.lower!==lower?.id)w.changed();return this.view(id).seatPreview;

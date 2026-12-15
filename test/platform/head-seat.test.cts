@@ -5,7 +5,19 @@ function fixture(){let time=1000;const world=createWorldCoordinator({autoTick:fa
   return {world,rows,adapters,handles,advance:n=>time+=n,async seat(){this.handles[0].seatPreview();this.advance(180);const result=await this.handles[0].seatCommit();this.advance(241);this.world.tick();return result;}};
 }
 test('sitting commits only after pose receipt, holds both roles, and selects attributed dialogue once',async()=>{const f=fixture();assert.equal(await f.seat(),true);assert.equal(f.world.seats.seats.size,1);assert.equal(f.handles[0].busy(),true);assert.equal(f.handles[1].busy(),true);assert.equal(f.rows[0].bounds.y+20+110,f.rows[1].bounds.y+20);const s=[...f.world.sessions.values()][0];assert.equal(s.contentId,'example-work.tojiro-over-bunji');assert.equal(s.turns.length,2);assert.equal(await f.handles[0].seatCommit(),false);assert.throws(()=>f.world.start({instanceIds:['r0','r1']}));f.world.close();});
-test('fast pass and unavailable sitting capability never acquire support',async()=>{const f=fixture();f.handles[0].seatPreview();assert.equal(await f.handles[0].seatCommit(),false);f.rows[0].canSit=false;assert.equal(await f.seat(),false);assert.equal(f.world.seats.seats.size,0);f.world.close();});
+test('head support remains reachable when the silhouette stops above an inset head anchor',async()=>{
+  const setup=fixture();
+  try{
+    setup.rows[1].anchors={head:{x:280,y:368}};
+    assert.equal(setup.handles[0].seatPreview(),null);
+    setup.handles[0].move({x:200,y:165},{source:'drag'});
+    assert.equal(setup.rows[0].bounds.y,120);
+    assert.equal(await setup.seat(),true);
+    assert.equal(setup.rows[0].bounds.y+130,368);
+  }finally{setup.world.close();}
+});
+test('fast pass and unavailable sitting capability never acquire support',async()=>{const f=fixture();f.handles[0].seatPreview();assert.equal(await f.handles[0].seatCommit(),false);f.rows[0].canSit=false;assert.equal(await f.seat(),false);assert.equal(f.world.seats.seats.size,0);f.world.close();});
+
 test('alignment interpolates only after the pose receipt and dialogue waits for sitting completion',async()=>{const f=fixture();f.handles[0].seatPreview();f.advance(180);assert.equal(await f.handles[0].seatCommit(),true);const start=f.rows[0].bounds.y;assert.equal(f.world.seats.view('r0').seat.phase,'aligning');assert.equal(f.world.sessions.size,0);f.advance(120);f.world.tick();assert.ok(f.rows[0].bounds.y>start&&f.rows[0].bounds.y<190);assert.equal(f.world.sessions.size,0);f.advance(121);f.world.tick();assert.equal(f.rows[0].bounds.y,190);assert.equal(f.world.seats.view('r0').seat.phase,'seated');assert.equal(f.world.sessions.size,1);f.world.close();});
 test('third party occupying the target and insufficient upper space reject the seat',async()=>{for(const occupied of [true,false]){const f=fixture();if(occupied)f.rows[2].bounds={...f.rows[2].bounds,x:200,y:150};else {f.rows[1].bounds.y=40;f.rows[0].bounds.y=-160;}assert.equal(await f.seat(),false);assert.equal(f.world.seats.seats.size,0);f.world.close();}});
 test('dragging either role, hiding, sleep and global pause release support and speech',async()=>{for(const action of ['upper','lower','hide','sleep','pause']){const f=fixture();assert.equal(await f.seat(),true);if(action==='upper'||action==='lower')f.handles[action==='upper'?0:1].interrupt('用户拖动角色');else if(action==='pause')f.world.pause();else {f.rows[1][action==='hide'?'visible':'sleeping']=action!=='hide';f.world.tick();}assert.equal(f.world.seats.seats.size,0,action);assert.equal(f.world.sessions.size,0);f.world.close();}});

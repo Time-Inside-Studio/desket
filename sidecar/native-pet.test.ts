@@ -455,6 +455,32 @@ test('native presentation failure is distinguished from an uncertain receipt', a
   }
 });
 
+test('rest keeps the pose that the native edge transform was measured against until release', async () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const appearance = structuredClone(pack.read('appearance'));
+  appearance.composition.poses.sitting = appearance.composition.poses.standing;
+  rules.poseNames.sitting = 'Sitting';
+  const composition = createComposition({ expression, rules });
+  const settings = { ...rules.defaults, mode: 'original' };
+  const adapter = createNativePetFrames({ pack, appearance, composition, receipt() {}, async invoke() {} });
+  const frames: any[] = [];
+  const send = (frame: unknown) => frames.push(frame);
+  try {
+    adapter.update('state:update', { settings, energy: 100, renderPose: 'standing' }, send);
+    await adapter.pointer('peek', { Side: 'left' });
+    adapter.update('state:update', { settings, energy: 100, sleeping: true }, send);
+    expect(frames.at(-1).nativeAnimation.sleeping).toBe(true);
+    expect(frames.at(-1).pose).toBe('standing');
+    await adapter.pointer('unpeek', {});
+    adapter.update('pet:motion', { pose: 'standing' }, send);
+    expect(frames.at(-1).pose).toBe('sitting');
+  } finally {
+    adapter.dispose();
+    composition.dispose();
+  }
+});
+
 test('the native frame adapter delegates only drag lifecycle and advanced drag handoff', async () => {
   const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
   const rules = pack.read('appearanceRules');

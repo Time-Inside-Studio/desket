@@ -30,7 +30,8 @@ class JsonlWriter{
       if(index<0){this.stats.dropped++;return {status:'dropped',persisted:Promise.resolve(false)};}
       const [evicted]=this.#queue.splice(index,1);this.stats.dropped++;evicted.resolve(false);
     }
-    let resolve;const persisted=new Promise(done=>{resolve=done;});this.#queue.push({line,bytes,resolve,priority});this.stats.accepted++;this.#start();
+    const day=event.utcTime.slice(0,10);
+    let resolve;const persisted=new Promise(done=>{resolve=done;});this.#queue.push({line,bytes,resolve,priority,day});this.stats.accepted++;this.#start();
     return {status:'queued',eventId:event.eventId,persisted};
   }
   #start(){if(!this.#draining)this.#draining=Promise.resolve().then(()=>this.#drain()).finally(()=>{this.#draining=null;if(this.#queue.length)this.#start();});}
@@ -46,17 +47,18 @@ class JsonlWriter{
     await verify();await this.#io.mkdir(parent,{recursive:true});await verify();
     await this.#io.mkdir(this.#directory);this.#initialized=true;
   }
-  async #rotate(){
+  async #rotate(day){
     await this.#initialize();if(this.#handle){await this.#handle.close();this.#handle=null;}
     // Failure to reclaim an owned file stops this write, never widens the quota.
     while(this.#files.length>=this.maxFiles){const old=this.#files[0];await this.#io.unlink(old.path);this.#files.shift();this.stats.evicted+=old.records;}
-    const file={path:path.join(this.#directory,String(this.#ordinal++)+'.jsonl'),bytes:0,records:0};
+    const file={path:path.join(this.#directory,String(this.#ordinal++)+'.jsonl'),bytes:0,records:0,day};
     this.#handle=await this.#io.open(file.path,'wx');this.#files.push(file);
   }
   async #drain(){
     while(this.#queue.length){const item=this.#queue[0];
       try{
-        if(!this.#handle||this.#files.at(-1).bytes+item.bytes>this.maxFileBytes)await this.#rotate();
+        const current=this.#files.at(-1);
+        if(!this.#handle||current.day!==item.day||current.bytes+item.bytes>this.maxFileBytes)await this.#rotate(item.day);
         await this.#handle.writeFile(item.line);this.#files.at(-1).bytes+=item.bytes;this.#files.at(-1).records++;this.stats.persisted++;item.resolve(true);
       }catch(error){
         this.#error('writeFailures',error);item.resolve(false);

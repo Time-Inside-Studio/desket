@@ -3,11 +3,21 @@ import { Button } from '../../shared/ui/button';
 import { RoleGrouping, SettingsBody, SettingsTabs, settingsView } from './settings-form';
 
 window.renderPlatformSettings = settingsView.publish;
-export const GlobalSettingsSurface = memo(function GlobalSettingsSurface() {
+export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ diagnosticsLabel, onDiagnostics, diagnosticsSelected, onSelectTab, diagnostics }: {
+  diagnosticsLabel: string;
+  onDiagnostics: () => void;
+  diagnosticsSelected: boolean;
+  onSelectTab: (id: string) => void;
+  diagnostics: React.ReactNode;
+}) {
   return (
     <div className="legacy-settings grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
-      <SettingsTabs mode="platform" />
-      <SettingsBody mode="platform" />
+      <SettingsTabs mode="platform" alternateSelected={diagnosticsSelected} onSelectTab={onSelectTab}>
+        <Button variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start" aria-current={diagnosticsSelected ? 'page' : undefined} onClick={onDiagnostics}>
+          {diagnosticsLabel}
+        </Button>
+      </SettingsTabs>
+      {diagnosticsSelected ? diagnostics : <SettingsBody mode="platform" />}
     </div>
   );
 });

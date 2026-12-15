@@ -9,6 +9,7 @@ export type PageLocation = {
 
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
+  if (destination.page === 'diagnostics') return [{ page: 'home' }, { page: 'settings' }, destination];
   if (destination.page === 'graph' && trail.at(-1)?.page === 'archive') return [...trail, destination];
   if (destination.page !== 'role' && destination.page !== 'archive') return [{ page: 'home' }, destination];
 

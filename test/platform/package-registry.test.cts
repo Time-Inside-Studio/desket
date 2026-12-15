@@ -49,6 +49,25 @@ test('package diagnostics identify the damaged installed resource within its ope
  assert.equal(failure.details.resource,'payload/portrait.png');assert.equal(failure.packageId,'test.role');assert.equal(failure.error.code,'pkg-object-changed');
  const trace=await diagnostics.query({traceId:failure.traceId});assert.ok(trace.events.some(row=>row.code==='operation.finished'&&row.status==='failed'));
 });
+test('package import accepts only petpkg file lists and copy uses the verified details',async()=>{
+ const {createPackageController}=require('../../dist/runtime/platform/package-controller.cjs');
+ const record={contentHash:'sample',locks:[],manifest:{packageId:'sample.role'},diagnostic:{code:'pkg-object-changed'}};
+ let copied;
+ const controller=createPackageController({
+  service:{preview:files=>files,view:()=>({records:[record]})},copyText:text=>{copied=text;}
+ });
+ for(const paths of [[],['folder'],['file.zip'],['role.petpkg','extras.zip'],[{folder:'legacy'}]]){
+  await assert.rejects(controller('preview',{paths}),{code:'pkg-input'});
+ }
+ const paths=['sample.PETPKG','extras.petpkg'];
+ assert.deepEqual(await controller('preview',{paths}),paths);
+ const details=await controller('package-details',{hash:record.contentHash});
+ assert.deepEqual(JSON.parse(details.text).diagnostic,record.diagnostic);
+ await assert.rejects(controller('copy-package-details',{...details,text:'unrelated'}),{code:'pkg-revision-conflict'});
+ assert.equal(copied,undefined);
+ await controller('copy-package-details',details);
+ assert.equal(copied,details.text);
+});
 test('package import diagnostics track outcomes and copy only bounded structured records',async t=>{
  const root=fixture(t),archive=await pack(root,{sharedPrefix:true}),registry=new PackageRegistry(root,options);
  const {createPackageController}=require('../../dist/runtime/platform/package-controller.cjs');
@@ -95,6 +114,22 @@ test('same version changed bytes, publisher takeover and source changes are reje
  const changed=await pack(root,{body:'changed'});await assert.rejects(registry.preview([changed]),/pkg-version-conflict/);
  const publisher=await pack(root,{version:'2.0.0',publisher:'other.author'});await assert.rejects(registry.preview([publisher]),/pkg-publisher-conflict/);
  const newer=await pack(root,{version:'1.1.0'}),p=await registry.preview([newer]);fs.appendFileSync(newer,'changed');await assert.rejects(registry.install(p.token),/pkg-source-changed/);assert.equal(registry.view().records.length,1);
+});
+test('one import can pin different dependencies for two versions of a character',async t=>{
+ const root=fixture(t),registry=new PackageRegistry(root,options),files=[];
+ for(const version of ['1.0.0','2.0.0']){
+  files.push(await pack(root,{id:'test.actor',version,dependencies:[{packageType:'character',packageId:'test.other',range:version,optional:false}]}));
+  files.push(await pack(root,{id:'test.other',version}));
+ }
+ const plan=await registry.preview(files);
+ assert.equal(plan.locks.length,4);
+ await registry.install(plan.token);
+ const records=registry.view().records;
+ assert.equal(records.length,4);
+ for(const record of records.filter(item=>item.manifest.packageId==='test.actor')){
+  assert.equal(record.locks.length,1);
+  assert.equal(record.locks[0].version,record.manifest.version);
+ }
 });
 test('multi-package dependency plan commits together and stale plans cannot commit',async t=>{
  const root=fixture(t),a=await pack(root,{id:'test.a',dependencies:[{packageType:'character',packageId:'test.b',range:'^1.0.0',optional:false}]}),b=await pack(root,{id:'test.b'}),registry=new PackageRegistry(root,options);

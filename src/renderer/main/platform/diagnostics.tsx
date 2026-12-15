@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw, Search } from 'lucide-react';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import {
@@ -64,6 +64,36 @@ async function diagnostics(command: string, input: unknown = {}) {
   return result;
 }
 
+function EventList({ events, children }: { events: LogEvent[]; children: (event: LogEvent) => ReactNode }) {
+  const rowHeight = 48;
+  const viewport = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(480);
+  const [first, setFirst] = useState(0);
+  useLayoutEffect(() => {
+    viewport.current!.scrollTop = 0;
+    setFirst(0);
+  }, [events[0]?.eventId]);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
+    observer.observe(viewport.current!);
+    return () => observer.disconnect();
+  }, []);
+  const start = Math.max(0, first - 6);
+  const end = Math.min(events.length, first + Math.ceil(height / rowHeight) + 6);
+  return (
+    <div ref={viewport} className="max-h-[55vh] overflow-auto" onScroll={(event) => setFirst(Math.floor(event.currentTarget.scrollTop / rowHeight))}>
+      <ol style={{ paddingTop: start * rowHeight, paddingBottom: (events.length - end) * rowHeight }}>
+        {events.slice(start, end).map((row, index) => (
+          <li key={row.eventId} aria-posinset={start + index + 1} aria-setsize={events.length}
+            style={{ height: rowHeight }} className="border-b border-border last:border-b-0">
+            {children(row)}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function Diagnostics({
   initialTrace = '',
   initialIncident = '',
@@ -90,6 +120,7 @@ export default function Diagnostics({
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<ExportReport | null>(null);
+  const [detail, setDetail] = useState<LogEvent | null>(null);
   const request = useRef(0);
 
   const load = useCallback(async () => {
@@ -221,14 +252,16 @@ export default function Diagnostics({
   };
   const loadMore = async () => {
     if (!result.next || selection.incidentId || selection.traceId) return;
+    const generation = ++request.current;
     setBusy(true);
     try {
       const next: LogResult = await diagnostics('query', { ...selection, before: result.next, limit: 200 });
+      if (generation !== request.current) return;
       setResult((previous) => ({ ...next, events: [...previous.events, ...next.events] }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Logs unavailable');
+      if (generation === request.current) setMessage(error instanceof Error ? error.message : 'Logs unavailable');
     } finally {
-      setBusy(false);
+      if (generation === request.current) setBusy(false);
     }
   };
   const clearHistory = async () => {
@@ -302,47 +335,15 @@ export default function Diagnostics({
   const previousRun = overview?.runs.find((run) => run.runId !== overview.runId);
 
   return (
-    <section className="page platform-enter mx-auto grid min-w-0 max-w-[1180px] gap-5 pb-8" id="page-diagnostics">
-      <div className="grid gap-3 rounded-xl border border-border bg-card p-5 sm:grid-cols-[1fr_auto] sm:items-end">
-        <div className="min-w-0">
-          <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <ShieldCheck className="size-4" /> {text('本机诊断', 'Local diagnostics', '本機診斷')}
-          </div>
-          <h2 className="text-xl font-semibold tracking-tight">
-            {text('找到问题发生的过程', 'Follow what happened', '找出問題發生的過程')}
-          </h2>
-          <p className="mt-1 max-w-[64ch] text-sm leading-6 text-muted-foreground">
-            {text(
-              '查看操作、状态变化与错误的关联记录。导出前可以检查分享内容。',
-              'Review related actions, state changes and errors. Inspect the report before sharing.',
-              '查看操作、狀態變化與錯誤的關聯記錄。匯出前可以檢查分享內容。',
-            )}
-          </p>
-        </div>
-        <Button onClick={() => void createPreview()} disabled={busy}>
+    <section className="page platform-enter mx-auto grid min-w-0 max-w-[1180px] grid-cols-1 gap-(--panel-gap) pb-8" id="page-diagnostics">
+      <div className="platform-surface page-toolbar flex flex-wrap items-center gap-(--control-gap) rounded-(--radius) border border-border bg-card px-(--panel-padding) py-2.5 text-xs text-muted-foreground">
+        <span className={`size-2 rounded-full ${gaps.length ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+        <span>{text('历史会话', 'Sessions', '歷史工作階段')} · {overview?.runs.length ?? '–'}</span>
+        <span className="mr-auto">{text('近期问题', 'Recent incidents', '近期問題')} · {overview?.incidents.length ?? '–'}</span>
+        <Button size="sm" onClick={() => void createPreview()} disabled={busy}>
           <Download />
           {text('导出诊断包', 'Export diagnostics', '匯出診斷包')}
         </Button>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-xs text-muted-foreground">{text('历史会话', 'Sessions', '歷史工作階段')}</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{overview?.runs.length ?? '–'}</div>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-xs text-muted-foreground">{text('近期问题', 'Recent incidents', '近期問題')}</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{overview?.incidents.length ?? '–'}</div>
-        </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <div className="text-xs text-muted-foreground">{text('记录状态', 'Recording', '記錄狀態')}</div>
-          <div className="mt-1 flex items-center gap-2 text-sm font-medium">
-            <span className={`size-2 rounded-full ${gaps.length ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-            {gaps.length
-              ? text('部分记录受影响', 'Some evidence is missing', '部分記錄受影響')
-              : text('正常', 'Healthy', '正常')}
-          </div>
-        </div>
       </div>
 
       {!!overview?.incidents.length && !selection.incidentId && !selection.traceId && (
@@ -396,18 +397,11 @@ export default function Diagnostics({
         </p>
       )}
 
-      <div className="rounded-lg border border-border bg-card">
-        <div className="grid gap-3 border-b border-border p-4">
+      <div className="platform-surface min-w-0 rounded-(--radius) border border-border bg-card">
+        <div className="grid gap-(--control-gap) border-b border-border p-(--panel-padding)">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-semibold">{text('事件时间线', 'Event timeline', '事件時間線')}</h3>
-              <p className="text-xs text-muted-foreground">
-                {text(
-                  '按时间倒序显示，展开事件查看详情。',
-                  'Newest first. Expand an event to inspect it.',
-                  '按時間倒序顯示，展開事件查看詳情。',
-                )}
-              </p>
             </div>
             <div className="flex flex-wrap gap-1">
               <Button size="sm" variant="ghost" onClick={() => void load()} disabled={busy}>
@@ -599,60 +593,22 @@ export default function Diagnostics({
           )}
         </div>
         {result.events.length ? (
-          <ol className="divide-y divide-border">
-            {result.events.map((row) => (
-              <li key={row.eventId} className="px-4 py-3">
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <EventList events={result.events}>
+            {(row) => (
+                  <button className="flex h-full w-full min-w-0 items-center gap-3 px-(--panel-padding) text-left text-sm hover:bg-accent" onClick={() => setDetail(row)}>
                     <span
                       className={`size-2 shrink-0 rounded-full ${row.level === 'error' || row.level === 'fatal' ? 'bg-red-500' : row.level === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'}`}
                     />
-                    <span className="font-medium [overflow-wrap:anywhere]">{eventTitle(row)}</span>
+                    <span className="truncate font-medium">{eventTitle(row)}</span>
                     <Badge variant="outline">{row.module}</Badge>
                     {typeof row.details?.operation === 'string' && (
-                      <span className="font-mono text-xs text-muted-foreground">{row.details.operation}</span>
+                      <span className="truncate font-mono text-xs text-muted-foreground">{row.details.operation}</span>
                     )}
-                    {row.incidentId && <span className="font-mono text-xs text-destructive">{row.incidentId}</span>}
-                    <time className="ms-auto text-xs tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
-                  </summary>
-                  <div className="ms-5 mt-3 grid gap-2 text-xs text-muted-foreground">
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      <span>{row.code}</span>
-                      <span>{row.status}</span>
-                      {row.process && <span>{row.process}</span>}
-                      {row.characterId && <span>{row.characterId}</span>}
-                      {row.packageId && (
-                        <span>
-                          {row.packageId} {row.packageVersion}
-                        </span>
-                      )}
-                    </div>
-                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-foreground">
-                      {JSON.stringify(
-                        {
-                          details: row.details,
-                          error: row.error,
-                          instanceId: row.instanceId,
-                          traceId: row.traceId,
-                          buildId: row.buildId,
-                        },
-                        null,
-                        2,
-                      )}
-                    </pre>
-                    {row.traceId && !selection.traceId && !selection.incidentId && (
-                      <div>
-                        <Button size="sm" variant="outline" onClick={() => setSelection({ traceId: row.traceId })}>
-                          <FileSearch />
-                          {text('查看完整链路', 'View trace', '查看完整鏈路')}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </details>
-              </li>
-            ))}
-          </ol>
+                    {row.incidentId && <span className="truncate font-mono text-xs text-destructive">{row.incidentId}</span>}
+                    <time className="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
+                  </button>
+            )}
+          </EventList>
         ) : busy ? (
           <PageSkeleton layout="logs" label={text('正在读取…', 'Loading…', '正在讀取…')} />
         ) : (
@@ -674,6 +630,24 @@ export default function Diagnostics({
         </Button>
       </div>
 
+      <Dialog open={!!detail} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{detail && eventTitle(detail)}</DialogTitle>
+            <DialogDescription>{detail?.module} · {detail && date(detail.utcTime)}</DialogDescription>
+          </DialogHeader>
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs select-text">
+            {JSON.stringify(detail, null, 2)}
+          </pre>
+          {detail?.traceId && !selection.traceId && !selection.incidentId && (
+            <DialogFooter>
+              <Button size="sm" variant="outline" onClick={() => { setSelection({ traceId: detail.traceId }); setDetail(null); }}>
+                <FileSearch />{text('查看完整链路', 'View trace', '查看完整鏈路')}
+              </Button>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={preview !== null}
         onOpenChange={(open) => {

@@ -582,11 +582,16 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
   });
 }
 
-export function SettingsTabs({ mode }: { mode: 'platform' | 'role' }) {
+export function SettingsTabs({ mode, children, alternateSelected = false, onSelectTab }: {
+  mode: 'platform' | 'role';
+  children?: ReactNode;
+  alternateSelected?: boolean;
+  onSelectTab?: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const settingsText = useSettingsText();
   const { tabs, busy } = (mode === 'platform' ? platform : role).useSnapshot();
-  const active = tabs.find((tab) => tab.selected)?.id;
+  const active = alternateSelected ? 'diagnostics' : tabs.find((tab) => tab.selected)?.id;
 
   return (
     <SegmentedControl
@@ -607,9 +612,9 @@ export function SettingsTabs({ mode }: { mode: 'platform' | 'role' }) {
           size="sm"
           variant="ghost"
           className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start"
-          aria-current={tab.selected ? 'page' : undefined}
+          aria-current={!alternateSelected && tab.selected ? 'page' : undefined}
           disabled={busy}
-          onClick={tab.selected ? undefined : tab.activate}
+          onClick={alternateSelected ? () => onSelectTab?.(tab.id) : tab.selected ? undefined : tab.activate}
         >
           {translateKnown(
             t,
@@ -619,6 +624,7 @@ export function SettingsTabs({ mode }: { mode: 'platform' | 'role' }) {
           )}
         </Button>
       ))}
+      {children}
     </SegmentedControl>
   );
 }

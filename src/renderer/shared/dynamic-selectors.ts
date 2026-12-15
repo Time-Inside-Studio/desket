@@ -269,7 +269,6 @@ export const platformExtra: Record<string, AppSelector> = {
   starting: ($) => $['platform-extra-starting'],
   cancelled: ($) => $['platform-extra-cancelled'],
   started: ($) => $['platform-extra-started'],
-  folderCancelled: ($) => $['platform-extra-folder-cancelled'],
   checking: ($) => $['platform-extra-checking'],
   identified: ($) => $['platform-extra-identified'],
   extension: ($) => $['platform-extra-extension'],
@@ -288,7 +287,6 @@ export const platformExtra: Record<string, AppSelector> = {
   retryQuit: ($) => $['platform-extra-retry-quit'],
   openingGraph: ($) => $['platform-extra-opening-graph'],
   openingPackages: ($) => $['platform-extra-opening-packages'],
-  oneFolder: ($) => $['platform-extra-one-folder'],
   identifying: ($) => $['platform-extra-identifying'],
   identifiedMedia: ($) => $['platform-extra-identified-media'],
   mediaSummary: ($) => $['platform-extra-media-summary'],
@@ -479,10 +477,8 @@ export const packagePluginErrors: Record<string, AppSelector> = {
 
 export const packageCommands: Record<string, AppSelector> = {
   'select-import-files': ($) => $['package-diagnostics-command-select-import-files'],
-  'select-import-folder': ($) => $['package-diagnostics-command-select-import-folder'],
   preview: ($) => $['package-diagnostics-command-preview'],
   folder: ($) => $['package-diagnostics-command-folder'],
-  'delivery-preview': ($) => $['package-diagnostics-command-delivery-preview'],
   install: ($) => $['package-diagnostics-command-install'],
   verify: ($) => $['package-diagnostics-command-verify'],
 };

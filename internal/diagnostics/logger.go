@@ -36,6 +36,7 @@ type Logger struct {
 	started   time.Time
 	file      *os.File
 	fileBytes int64
+	fileDay   string
 	ordinal   int
 	failures  uint64
 }
@@ -222,8 +223,10 @@ func (l *Logger) Event(code, module, level, status, category string, details map
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sequence++
+	now := time.Now().UTC()
+	day := now.Format(time.DateOnly)
 	row := map[string]any{
-		"format": "desket-diagnostics", "schemaVersion": 2, "eventId": "", "utcTime": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		"format": "desket-diagnostics", "schemaVersion": 2, "eventId": "", "utcTime": now.Format("2006-01-02T15:04:05.000Z"),
 		"runId": l.runID, "processBootId": l.bootID, "process": "host", "processId": os.Getpid(), "sequence": l.sequence,
 		"monotonicMs": float64(time.Since(l.started).Microseconds()) / 1000, "module": module, "code": code, "level": level,
 		"status": status, "category": category, "details": safeDetails(details), "redactedFields": 0,
@@ -251,7 +254,7 @@ func (l *Logger) Event(code, module, level, status, category string, details map
 		return
 	}
 	line = append(line, '\n')
-	if l.file != nil && l.fileBytes+int64(len(line)) > 5*1024*1024 {
+	if l.file != nil && (l.fileDay != day || l.fileBytes+int64(len(line)) > 5*1024*1024) {
 		_ = l.file.Close()
 		l.file = nil
 	}
@@ -260,6 +263,7 @@ func (l *Logger) Event(code, module, level, status, category string, details map
 			l.failures++
 			return
 		}
+		l.fileDay = day
 	}
 	count, writeErr := l.file.Write(line)
 	l.fileBytes += int64(count)

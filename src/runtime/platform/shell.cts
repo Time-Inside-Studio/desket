@@ -7,8 +7,7 @@ const {createMultiRoleController}=require('./platform/multi-role-controller.cjs'
 const UI=require('./platform/ui-contributions.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
 module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
-  let window,controller,tray,exiting=false,startupStage='window',identified=null;
-  let currentAppearance='light';
+  let window,controller,tray,exiting=false,startupStage='window';  let currentAppearance='light';
   const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};  let editorWindow, editorLoading;
   const fromEditor=event=>editorWindow&&!editorWindow.isDestroyed()&&event.sender===editorWindow.webContents&&event.senderFrame===editorWindow.webContents.mainFrame;
   async function showEditor(title){
@@ -130,25 +129,6 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         return {url:type?'data:'+type+';base64,'+portrait.data.toString('base64'):null};
       }
       if(command==='theme')return require('./platform/ui-theme.cjs').resolve(characterLibrary,input);
-      if(command==='identify'||command==='select-import-folder'){
-        identified=null;controller.cancelPreview();
-        if(!controller.view().canManage)throw Error('请先保存并返回平台，再导入资源。');
-        if(plugins&&!plugins.get('library.service','library'))throw Error('请先启用角色与素材库。');
-        let folder=command==='identify'?input.path:undefined;
-        if(folder!==undefined&&(typeof folder!=='string'||folder.length>4096))throw Error('资源路径无效。');
-        if(smoke&&folder){const rel=path.relative(path.resolve(QA),path.resolve(folder));if(rel.startsWith('..')||path.isAbsolute(rel))throw Error('隔离资源必须位于本次验证目录。');}
-        if(!folder){const selected=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-import-character-or-media-folder']),properties:['openDirectory']});ticket.check();if(selected.canceled)return {cancelled:true};folder=selected.filePaths[0];}
-        if(command==='select-import-folder')return {path:folder};
-        folder=path.resolve(folder);if(!fs.statSync(folder).isDirectory())throw Error('请拖入或选择资源文件夹。');
-        if(fs.existsSync(path.join(folder,'character-pack.json')))throw Error('角色资源请在资源包页面导入 v4 .petpkg。');
-        const inventory=require('./platform/content-library.cjs').inspect(folder),token=require('node:crypto').randomUUID();
-        identified={folder,token,time:Date.now()};return {kind:'media',token,name:path.basename(folder),files:inventory.files.length,bytes:inventory.bytes};
-      }
-      if(command==='identify-bind'){
-        if(!controller.view().canManage)throw Error('请先保存并返回平台，再导入资源。');
-        if(!identified||identified.token!==input.token||Date.now()-identified.time>600000)throw Error('识别结果已过期，请重新选择文件夹。');
-        return content.preview(identified.folder,input);
-      }
       if(command==='quit'){setImmediate(()=>app.quit());return {ok:true};}
       if(command==='graph'){
         graphService(input);
@@ -160,19 +140,6 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='exit-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){if(controller.view().runtime.leaseHeld)throw Error('角色仍持有写入租约');setImmediate(()=>app.quit());return {ok:true};}
       if(command==='hide-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){setTimeout(()=>window.close(),10);return {ok:true};}
-      if(command==='preview'&&smoke){
-        if(!controller.view().canManage)throw Error('请先保存并返回平台，再导入资源。');
-        controller.cancelPreview();
-        const fixture=smoke&&process.argv.find(arg=>arg.startsWith('--character-import-root='))?.slice(24);
-        if(fixture)return controller.preview(fixture);
-        if(smoke)throw Error('隔离验证未指定测试资源包。');
-        const chosen=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-character-extension-assets-folder']),properties:['openDirectory']});
-        ticket.check();
-        if(window.isDestroyed())return {cancelled:true};
-        return chosen.canceled?controller.cancelPreview():controller.preview(chosen.filePaths[0]);
-      }
-      if(command==='cancel'){identified=null;return controller.cancelPreview();}
-      if(command==='install'&&smoke)return controller.install(input.token);
       if(command==='start'||command==='restore'){if(settings?.busy)throw Error('正在保存设置，请稍后再启动角色');if(plugins){UI.assertRevision(plugins.ui(),input.uiRevision);if(!plugins.get('character.runtime','desktop')||!plugins.ui().items.some(i=>i.kind==='action'&&i.command==='launch'&&(!input.actionId||i.id===input.actionId)))throw Error('请先在插件启用“桌面陪伴”及其依赖');}return command==='restore'?await controller.restore():await controller.start(input);}
       if(['show','hide','chat'].includes(command))return await controller[command](input);
       if(command==='select'){controller.focus(input.instanceId);return {ok:true};}
@@ -272,11 +239,6 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(controller.view().instances.some(r=>r.characterId===input.characterId&&r.leaseHeld))throw Error('请先停止此角色，再改变其作品归属。');
         const result=content.assign(input);if(window&&!window.isDestroyed())window.webContents.send('platform:changed');return result;
       }
-      if(command==='asset-preview'){
-        if(smoke&&process.argv.includes('--platform-settings-probe')&&input.fixture){const fixture=path.resolve(input.fixture),relative=path.relative(path.resolve(QA),fixture);if(relative.startsWith('..')||path.isAbsolute(relative))throw Error('隔离素材必须位于本次验证目录');return content.preview(fixture,input);}
-        const selected=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-asset-folder-images-music']),properties:['openDirectory']});ticket.check();if(selected.canceled)return {cancelled:true};return content.preview(selected.filePaths[0],input);
-      }
-      if(command==='asset-install')return content.install(input.token);
       if(command==='platform')return {...settings.platform(),displays:require('desket-host').screen.getAllDisplays().map(d=>({id:String(d.id),label:d.label||`${d.size.width} × ${d.size.height}`}))};      if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
       if(command==='shared-scope'){settings.memoryEngine().authorize(input.key,input.scope,input.seq);return settings.platform();}
       if(command==='shared-export'){

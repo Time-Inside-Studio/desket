@@ -10,6 +10,25 @@ import (
 	"testing"
 )
 
+func TestLoggerRotatesAcrossDays(t *testing.T) {
+	runID, err := UUID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger, err := New(t.TempDir(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	write := func() { logger.Event("host.started", "host", "info", "started", "state", nil, nil, nil) }
+	write()
+	logger.fileDay = "2000-01-01"
+	write()
+	if logger.ordinal != 2 || logger.failures != 0 {
+		t.Fatalf("rotation: files=%d failures=%d", logger.ordinal, logger.failures)
+	}
+}
+
 func TestLoggerWritesStructuredAndFilteredEvidence(t *testing.T) {
 	runID, err := UUID()
 	if err != nil {

@@ -78,13 +78,21 @@ function validate(raw,characterId,groupId){
   }
   return structuredClone(raw);
 }
+function readThemeAsset(source,name,limit){
+  if(source.readAsset){
+    const asset=source.readAsset(name,limit);check(asset,'素材超过容量限制');return asset;
+  }
+  const file=source.file(name),stat=fs.statSync(file);
+  check(stat.isFile()&&stat.size<=limit,'素材超过容量限制');
+  return {file,data:fs.readFileSync(file)};
+}
 function loadTheme(source,relative,characterId,groupId,includeData,layerOnly=false){
-  const file=source.file(relative);check(fs.statSync(file).size<=128*1024,'清单超过128KB');
-  const theme=validate(JSON.parse(fs.readFileSync(file,'utf8')),characterId,groupId);let total=0;
+  const {data}=readThemeAsset(source,relative,128*1024);
+  const theme=validate(JSON.parse(data.toString('utf8')),characterId,groupId);let total=0;
   if(layerOnly&&!theme.collectionLayer)return {theme:null,warning:null};
   const resources={};for(const [id,asset]of Object.entries(theme.assets)){
     if(layerOnly&&id!==theme.collectionLayer.asset)continue;
-    const file=source.file(asset.file),stat=fs.statSync(file);total+=stat.size;check(stat.isFile()&&stat.size<=2*1024*1024&&total<=12*1024*1024,'素材超过容量限制');const bytes=fs.readFileSync(file);
+    const {file,data:bytes}=readThemeAsset(source,asset.file,2*1024*1024);total+=bytes.length;check(total<=12*1024*1024,'素材超过容量限制');
     check(crypto.createHash('sha256').update(bytes).digest('hex')===asset.sha256,'素材内容与清单不一致');
     const ext=path.extname(file).toLowerCase();
     if(ext==='.png')check(bytes.length>=24&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&bytes.readUInt32BE(16)>0&&bytes.readUInt32BE(16)<=4096&&bytes.readUInt32BE(20)>0&&bytes.readUInt32BE(20)<=4096,'PNG素材格式或尺寸无效');
@@ -132,7 +140,7 @@ function resolveCollection(library,content,{groupId,roles}){
     if(typeof role?.characterId!=='string'||typeof role.version!=='string'||seen.has(role.characterId))continue;
     seen.add(role.characterId);
     try{
-      const pack=library.resolve(role.characterId,role.version);
+      const pack=library.collectionRole?.(role.characterId,role.version)??library.resolve(role.characterId,role.version);
       if(content.groupFor(role.characterId,pack.manifest.presentation)!==groupId)continue;
       members.add(role.characterId);
       const {theme}=load(pack,{layerOnly:!!shared});

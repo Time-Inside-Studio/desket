@@ -27,16 +27,7 @@ type LibraryView = {
   error?: string;
   errors?: { error: string }[];
 };
-type Preview = {
-  token: string;
-  info: PackageInfo;
-  files: number;
-  bytes: number;
-  downgrade?: boolean;
-  update?: boolean;
-  cancelled?: boolean;
-};
-type ActionReply = { cancelled?: boolean; restartRequired?: boolean; info: PackageInfo };
+type ActionReply = { cancelled?: boolean };
 type LibraryApi = {
   platformManaged: boolean;
   characterLibrary(command: string, input?: unknown): Promise<unknown>;
@@ -48,7 +39,6 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
   const api = (window as unknown as { desket: LibraryApi }).desket;
   const [view, setView] = useState<LibraryView>();
   const [selection, setSelection] = useState('');
-  const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const selectedElement = useRef<HTMLSelectElement>(null);
@@ -62,11 +52,11 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
     return result as T;
   }
 
-  async function refresh(selected?: Selection) {
+  async function refresh() {
     const next = (await api.characterLibrary('view')) as LibraryView;
     if (!next?.items) throw Error(next?.error || t(($) => $['core-package-library-read-error']));
     setView(next);
-    setSelection(JSON.stringify(selected ?? { characterId: next.activeId, version: next.activeVersion }));
+    setSelection(JSON.stringify({ characterId: next.activeId, version: next.activeVersion }));
     const messages = [next.error, ...(next.errors ?? []).map((error) => error.error)].filter(Boolean);
     if (messages.length) showStatus(messages.join('；'), true);
   }
@@ -100,29 +90,10 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
   const selectedRole = view?.items.find(
     (item) => item.characterId === view.loadedId && item.packageVersion === view.loadedVersion,
   );
-  const info = preview?.info;
   const buttonRow = compact
     ? 'switch-row flex flex-wrap gap-[12px_28px]'
     : 'buttons my-[18px] flex flex-wrap gap-[12px]';
 
-  const importButton = (
-    <Button
-      id="character-package-import"
-      type="button"
-      variant="outline"
-      disabled={busy}
-      onClick={() =>
-        void run(async () => {
-          const result = await call<Preview>('preview');
-          if (result.cancelled) return;
-          setPreview(result);
-          showStatusKey('checked');
-        })
-      }
-    >
-      {t(($) => $['core-package-library-import'])}
-    </Button>
-  );
   const switchButton = (
     <Button
       id="character-package-switch"
@@ -180,17 +151,7 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
         })}
       </NativeSelect>
       <div className={buttonRow}>
-        {compact ? (
-          <>
-            {switchButton}
-            {importButton}
-          </>
-        ) : (
-          <>
-            {importButton}
-            {switchButton}
-          </>
-        )}
+        {switchButton}
         <Button
           id="character-package-restart"
           type="button"
@@ -207,57 +168,6 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
         >
           {t(($) => $['core-package-library-reload'])}
         </Button>
-      </div>
-      <div
-        id="character-package-preview"
-        className={compact ? 'settings-subcard' : 'preview border border-dashed border-border bg-card p-[15px]'}
-        hidden={!preview}
-      >
-        <p id="character-package-preview-text">
-          {preview &&
-            info &&
-            `${localizedRoleName(info, i18n.language)} · ${info.packageVersion} / ${t(info.packageType === 'extension' ? ($) => $['core-package-library-extension'] : ($) => $['core-package-library-character'])} / ${t(($) => $['core-package-library-files'], { count: preview.files })} / ${(preview.bytes / 1024 / 1024).toFixed(1)} MB${preview.downgrade ? ' · ' + t(($) => $['core-package-library-older']) : preview.update ? ' · ' + t(($) => $['core-package-library-update']) : ''}`}
-        </p>
-        <div className={buttonRow}>
-          <Button
-            id="character-package-install"
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                if (!preview) return;
-                const result = await call<ActionReply>('install', { token: preview.token });
-                setPreview(undefined);
-                await refresh(
-                  result.info.packageType === 'character'
-                    ? { characterId: result.info.characterId, version: result.info.packageVersion }
-                    : undefined,
-                );
-                showStatusKey(
-                  result.info.packageType === 'character'
-                    ? 'characterInstalled'
-                    : result.restartRequired
-                      ? 'extensionInstalled'
-                      : 'extensionDeferred',
-                );
-              })
-            }
-          >
-            {t(($) => $['core-package-library-install'])}
-          </Button>
-          <Button
-            id="character-package-cancel"
-            type="button"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              setPreview(undefined);
-              showStatusKey('cancelled');
-            }}
-          >
-            {t(($) => $['core-common-cancel'])}
-          </Button>
-        </div>
       </div>
       <div id="character-package-extensions">
         {view?.extensions

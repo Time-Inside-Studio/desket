@@ -49,9 +49,37 @@
 :is(#page-library, #page-home) .character-card > :is([data-slot='card-header'], [data-slot='card-content']) {
   padding-inline: 13px;
 }
-:is(#page-library, #page-home) .character-card .card-meta { margin-bottom: 10px; }
-:is(#page-library, #page-home) .character-card .character-actions { gap: 5px; }
-:is(#page-library, #page-home) .character-card .character-actions button { min-height: 30px; height: auto; font-size: 12px; }
+.character-card [data-slot='card-header'] { grid-template-columns: minmax(0, 1fr); }
+.character-card .character-version[data-slot='native-select'] {
+  height: 32px;
+  min-height: 32px;
+  max-width: 60%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.character-card .character-launch {
+  min-width: 36px;
+  padding-inline: 10px;
+  gap: 0;
+  overflow: hidden;
+}
+.character-launch span {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  translate: 8px;
+  transition: max-width 220ms var(--motion-ease), margin 180ms var(--motion-ease),
+    opacity 140ms var(--motion-ease), translate 180ms var(--motion-ease);
+}
+.character-launch:is(:hover, :focus-visible) span {
+  max-width: 10em;
+  margin-inline-start: 7px;
+  opacity: 1;
+  translate: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-launch span { transition: none; }
+}
 
 #page-runtime .runtime-summary {
   display: grid;

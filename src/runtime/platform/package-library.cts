@@ -94,6 +94,17 @@ class ManagedCharacterLibrary extends CharacterLibrary{
    return file;
   }};
  }
+ collectionRole(id,version){
+  const character=this.managed(id,version);
+  if(!character||character.manifest.packageType!=='character')return this.resolve(id,version);
+  const manifest=this.summaryManifest(character),theme=this.theme(id,version);
+  if(theme)this.checkMetadata(theme);
+  const source=theme||character;
+  return {
+   manifest:theme?{...manifest,presentation:{...manifest.presentation,ui:theme.manifest.contentManifest.slice(8)}}:manifest,
+   themeSource:{readAsset:(name,maxBytes)=>this.readIndexed(source,name,maxBytes)}
+  };
+ }
  collectionTheme(groupId){
   this.refresh();
   for(const collection of this.manager.state.records){

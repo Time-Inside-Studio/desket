@@ -835,7 +835,7 @@ func (p *Window) SetInputPolicy(policy InputPolicy) {
 		if policy.BodyBlocked {
 			p.cancelClick()
 		}
-		if p.localPeek != nil && (policy.Ignore || policy.Sleeping || !policy.AllowPeek) {
+		if p.localPeek != nil && (policy.Ignore || !policy.AllowPeek) {
 			p.restoreLocalPeek()
 		}
 		if policy.Ignore != previous.Ignore {
@@ -1144,7 +1144,7 @@ func (p *Window) press(point Pointer) {
 	p.silentReaction.pause(time.Now())
 	p.finishResize()
 	d := &dragGesture{start: point, bodyPress: point.OnSprite && !p.input.BodyBlocked, edge: edgeDrag{pose: point.Pose, lift: point.ScreenY}}
-	d.direct = (p.input.DirectDrag || p.localPeek != nil) && p.frame.Peek == nil && p.lastHit.Pose != ""
+	d.direct = (p.localPeek != nil || p.input.DirectDrag && !p.hasVisiblePeer()) && p.frame.Peek == nil && p.lastHit.Pose != ""
 	if d.direct {
 		d.initial = p.native.Bounds()
 		if p.localPeek != nil {

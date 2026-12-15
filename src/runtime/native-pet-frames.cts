@@ -15,6 +15,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   }
   let state;
   let motion = {};
+  let localPeekPose;
   let active = true;
   let lastFrame;
   let warned;
@@ -44,6 +45,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   let refreshAfterActivation = false;
   async function pointer(phase, point) {
     if (phase === 'peek' || phase === 'unpeek') {
+      localPeekPose = phase === 'peek' ? localPeekPose || motion.pose || state?.renderPose || state?.settings.pose : undefined;
       receipt('drag:native-peek', phase === 'peek' ? { restore: point.Restore || null, visible: point.Visible || null, side: point.Side || '' } : null);
       return;
     }
@@ -168,7 +170,8 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       const worldSilent = staticCandidate ? null : state.worldSilent;
       const previewSettings = visiblePreview?.rig?.bundle?.settings;
       const settings = previewSettings ? { ...previewSettings, adultMode: !!previewSettings.adultMode && !!state.settings.adultMode } : state.settings;
-      const pose = visiblePreview?.rig?.bundle?.pose || (sleeping ? (appearance.composition.poses.sitting ? 'sitting' : composition.defaults.pose) : motion.pose || state.renderPose || settings.pose);
+      const peekPose = !staticCandidate && (localPeekPose || (motion.peek && motion.pose));
+      const pose = visiblePreview?.rig?.bundle?.pose || peekPose || (sleeping ? (appearance.composition.poses.sitting ? 'sitting' : composition.defaults.pose) : motion.pose || state.renderPose || settings.pose);
       const selected = composition.poseSettings(edits, settings, pose);
       const bundle = composition.resolve(appearance, selected, pose);
       const allowed = id => settings.adultMode || (!edits?.assetPrivacy?.[id] && !appearance.composition.assets[id]?.restricted);

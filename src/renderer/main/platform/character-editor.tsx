@@ -522,7 +522,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           <FilePlus2 />
           {labels.new}
         </Button>
-        {(['archive', 'folder', 'project'] as const).map((command) => (
+        {(['archive', 'project'] as const).map((command) => (
           <Button key={command} size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => open(command))}>
             {command === 'archive' ? <PackageOpen /> : <FolderOpen />}
             {labels[command]}

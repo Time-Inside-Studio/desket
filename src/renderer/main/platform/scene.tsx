@@ -94,6 +94,7 @@ function CollectionSceneImages({ scene, theme, busy, onLaunch, onResourceError }
         <img
           className="scene-background pointer-events-none absolute inset-0 h-full w-full select-none"
           src={scene.backgroundUrl}
+          fetchPriority="high"
           alt=""
           draggable={false}
           onLoad={() => setBackgroundReady(true)}

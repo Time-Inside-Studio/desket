@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   status as statusSelectors,
   roster as rosterSelectors,
-  platformExtra as platformExtraSelectors,
   translateKnown,
 } from '../../shared/dynamic-selectors';
 import { setNonce } from 'get-nonce';
@@ -17,7 +16,9 @@ import {
   Upload,
   Search,
   MessageCircle,
-  FolderOpen,
+  File,
+  Play,
+  Settings,
   History,
 } from 'lucide-react';
 import { command, settings } from './api';
@@ -29,7 +30,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Input } from '../../shared/ui/input';
 import { Badge } from '../../shared/ui/badge';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '../../shared/ui/card';
-import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../shared/ui/dialog';
 import { ThemeScope, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
 import { CollectionScene } from './scene';
 import { RoleAssets } from './assets';
@@ -41,7 +41,6 @@ import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from './breadcrumbs';
 import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
-import { ImportDialogContent, useImportLoading } from './import-dialog-content';
 import { localizedRoleName, localizedRoleDescription, localizedCollectionName } from '../../shared/i18n';
 import { registerPlatformExtraResources } from '../../shared/locales/platform-extra';
 
@@ -103,6 +102,7 @@ function Portrait({ item }: any) {
   );
 }
 
+const collectionThemes = new Map<string, any>();
 function Collection({ group, rows, selection, renderCards, launch, notify, busy, revision }: any) {
   const { t } = useTranslation();
   const roleSelection = JSON.stringify(
@@ -112,23 +112,35 @@ function Collection({ group, rows, selection, renderCards, launch, notify, busy,
     })),
   );
   const requestKey = JSON.stringify([group.id, revision, roleSelection]);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<any>(() => collectionThemes.get(requestKey));
   const [brokenScene, setBrokenScene] = useState<any>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const cached = collectionThemes.get(requestKey);
+    if (cached) {
+      setResult(cached);
+      return;
+    }
     let live = true;
     command('collection-theme', { groupId: group.id, roles: JSON.parse(roleSelection) })
       .then((data) => {
-        if (live) setResult({ ...data, requestKey });
+        if (!live) return;
+        const loaded = { ...data, requestKey };
+        if (!data.warning) {
+          if (collectionThemes.size >= 4) collectionThemes.delete(collectionThemes.keys().next().value!);
+          collectionThemes.set(requestKey, loaded);
+        }
+        setResult(loaded);
       })
       .catch(() => {
-        if (live) setResult(null);
+        if (live) setResult({ requestKey, theme: null });
       });
     return () => {
       live = false;
     };
   }, [group.id, roleSelection, requestKey]);
-  const current = result?.requestKey === requestKey ? result : null;
-  const theme = current === brokenScene ? null : current?.theme;
+  const current = result;
+  if (!current) return <PageSkeleton layout="cards" label={group.name} />;
+  const theme = current === brokenScene ? null : current.theme;
   return (
     <ThemeScope theme={theme} className="collection-panel mb-[30px]" data-collection-id={group.id}>
       {current?.warning && (
@@ -145,10 +157,10 @@ function Collection({ group, rows, selection, renderCards, launch, notify, busy,
       </div>
       {theme?.scene && (
         <CollectionScene
-          key={requestKey}
+          key={current.requestKey}
           layers={current.layers}
           onLaunch={launch}
-          busy={busy}
+          busy={busy || current.requestKey !== requestKey}
           onResourceError={() => {
             setBrokenScene(current);
             notify(
@@ -586,16 +598,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [packageView, setPackageView] = useState<RecordView>('list');
   const [breadcrumbs, setBreadcrumbs] = useState<PageLocation[]>([{ page: 'home' }]);
   const [graphRoute, setGraphRoute] = useState<GraphRoute | null>(null);
-  const { importStatus, withImportLoading } = useImportLoading();
+  const [importRequest, setImportRequest] = useState<{ paths?: string[] } | null>(null);
   const [view, setView] = useState<any>(null),
     [page, setPage] = useState('home'),
     [busy, setBusy] = useState(false),
     [versions, setVersions] = useState<any>({}),
     [query, setQuery] = useState(''),
     [group, setGroup] = useState(''),
-    [preview, setPreview] = useState<any>(null),
-    [previewOpen, setPreviewOpen] = useState(false),
-    [resource, setResource] = useState<any>(null),
     [dragging, setDragging] = useState(false),
     [archiveTarget, setArchiveTarget] = useState<any>(null),
     [roleTarget, setRoleTarget] = useState<any>(null),
@@ -603,7 +612,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     [diagnosticIncident, setDiagnosticIncident] = useState(''),
     [plugins, setPlugins] = useState<any>(null),
     [collectionName, setCollectionName] = useState(''),
-    [revision, setRevision] = useState(0),
     [brokenTheme, setBrokenTheme] = useState('');
   const current = useRef<any>(null),
     operation = useRef(0),
@@ -616,6 +624,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   current.current = view;
   const runtime = view?.runtime || { phase: 'idle' },
     runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
+  const revision = view?.collectionRevision ?? 0;
   const roleTheme = useRoleTheme(roleTarget, revision),
     runtimeTheme = useRoleTheme(runningRole, revision);
 
@@ -738,13 +747,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
   }
   function selection(rows: any) {
-    const v = versions[rows[0].characterId],
-      v0 = current.current;
-    return rows.some((r: any) => r.version === v)
-      ? v
-      : rows.some((r: any) => r.characterId === v0.activeId && r.version === v0.activeVersion)
-        ? v0.activeVersion
-        : (rows.find((r: any) => r.current) || rows[0]).version;
+    const id = rows[0].characterId;
+    const running = current.current.instances?.find((instance: any) => instance.leaseHeld && instance.characterId === id);
+    const requested = running?.version || versions[id];
+    return (rows.find((row: any) => row.version === requested) || rows.find((row: any) => row.current) || rows[0]).version;
   }
   async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
     if (opening || graphNavigationPending.current) return false;
@@ -765,7 +771,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     if (!v && name === 'diagnostics') {
       setDiagnosticTrace(target?.traceId || '');
       setDiagnosticIncident(target?.incidentId || '');
-      setBreadcrumbs([{ page: 'home' }, { page: name }]);
+      setBreadcrumbs(nextBreadcrumbs([], { page: 'settings' }));
       setPage(name);
       return true;
     }
@@ -814,8 +820,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         graphNavigationPending.current = false;
       }
     }
-    if (name === 'settings') {
-      if (!(await window.PlatformSettings.openPlatform(target?.section))) return false;
+    if (name === 'settings' || name === 'diagnostics') {
+      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined))) return false;
     } else if (name === 'role') {
       if (!target || !(await window.PlatformSettings.openRole(target.characterId, target.version, target.section)))
         return false;
@@ -833,7 +839,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       setDiagnosticIncident(target?.incidentId || '');
     }
     setBreadcrumbs((trail) => {
-      const destination = { page: name, target };
+      const destination = { page: name === 'diagnostics' ? 'settings' : name, target };
       if (breadcrumbIndex !== undefined) return [...trail.slice(0, breadcrumbIndex), destination];
       const last = trail.at(-1);
       const currentTrail =
@@ -914,67 +920,42 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       }
     });
   }
-  async function identify(path?: string) {
-    if (!(await navigate('home'))) return;
-    await act(async () => {
-      try {
-        if (!path) {
-          const selected = await command('select-import-folder');
-          if (selected.cancelled) {
-            setResource({ textKey: 'folderCancelled' });
-            return;
-          }
-          path = selected.path;
-        }
-        setResource({ loading: true });
-        const r = await withImportLoading(
-          t(($) => $['platform-extra-checking']),
-          () => command('identify', { path }),
-        );
-        if (r.kind === 'package') {
-          setResource({
-            textKey: 'identified',
-            info: r.info,
-          });
-          setPreview(r);
-          setPreviewOpen(true);
-        } else
-          setResource({
-            ...r,
-            scope: current.current.items.length ? 'role' : 'group',
-            owner: current.current.items[0]?.characterId || '',
-            group: current.current.groups[0]?.id || '',
-            pending: null,
-          });
-      } catch (e: any) {
-        setResource({ text: e.message, error: true });
-        throw e;
-      }
-    });
+  async function requestImport(paths?: string[]) {
+    if (!canImport || busy || document.querySelector('[role="dialog"]')) return;
+    if (paths && (!paths.length || paths.some((path) => !/\.petpkg$/i.test(path)))) {
+      notify(t(($) => $['core-home-resource-hint']), true);
+      return;
+    }
+    try {
+      if (page === 'packages' || await navigate('packages')) setImportRequest({ paths });
+    } catch (error) {
+      notify((error as Error).message, true);
+    }
   }
-
-  useEffect(() =>
-    window.platform.onNativeFileDrop?.(({ paths, x, y }) => {
-      if (!document.elementFromPoint(x, y)?.closest('#resource-zone')) return;
+  callbacks.current = { navigate, launch, requestImport, notify, refresh };
+  useEffect(() => {
+    const drop = (paths: string[]) => {
       setDragging(false);
-      if (busy || !canImport) return;
-      if (paths.length !== 1) {
-        notify(
-          t(($) => $['platform-extra-one-folder']),
-          true,
-        );
-        return;
-      }
-      void identify(paths[0]);
-    }),
-  );
-  const resourceChange = (patch: any) => setResource((r: any) => ({ ...r, ...patch, pending: null }));
-  async function cancelPreview() {
-    if (operation.current) return;
-    setPreviewOpen(false);
-    await act(() => command('cancel'));
-  }
-  callbacks.current = { navigate, launch, identify, notify, refresh };
+      void callbacks.current.requestImport(paths);
+    };
+    const off = window.platform.onNativeFileDrop?.(({ paths }) => drop(paths));
+    const dragOver = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+    };
+    const fileDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      setDragging(false);
+      if (!off) drop(Array.from(event.dataTransfer.files, (file) => window.platform.droppedPath(file)));
+    };
+    window.addEventListener('dragover', dragOver);
+    window.addEventListener('drop', fileDrop);
+    return () => {
+      off?.();
+      window.removeEventListener('dragover', dragOver);
+      window.removeEventListener('drop', fileDrop);
+    };
+  }, []);
   useEffect(() => {
     const c = () => callbacks.current;
     const openIncident = (event: Event) => {
@@ -1022,22 +1003,26 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }, []);
   function cards(groups: any[], history?: any) {
     return groups.map((rows) => {
-      const item = rows[0],
-        version = history?.version || selection(rows),
-        available = rows.some((r: any) => r.version === version),
+      const version = history?.version || selection(rows),
+        chosen = rows.find((row: any) => row.version === version),
+        item = chosen || rows[0],
+        available = !!chosen,
         active = view.instances?.find(
           (r: any) => r.leaseHeld && r.characterId === item.characterId && r.version === version,
         );
+      const launchLabel = active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-card-launch']);
+      const settingsLabel = t(($) => $['core-platform-personal-assets']);
+      const archiveLabel = t(($) => $['core-nav-archive']);
       return (
         <ThemeCard
           key={item.characterId}
           className="character-card shadow-none gap-[18px]"
           data-character-id={item.characterId}
         >
-          <CardHeader>
+          <CardHeader className="gap-3">
             <div className="character-heading flex items-center gap-[13px]">
-              <Portrait item={item} />
-              <div>
+              <Portrait key={version} item={item} />
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <CardTitle>{item.name}</CardTitle>
                 <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">
                   {item.characterId}
@@ -1046,70 +1031,23 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                   <CardDescription>{localizedRoleDescription(item, i18n.language)}</CardDescription>
                 )}
               </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="card-meta flex items-center justify-between gap-[7px] text-[11px] text-muted-foreground mb-[14px]">
-              <span className={active ? 'running-indicator text-[color:var(--success)]' : ''}>
-                {active ? t(($) => $['core-status-running']) : t(($) => $['core-common-installed'])}
-              </span>
-              <NativeSelect
-                aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
-                value={version}
-                disabled={busy || !!active || !!history}
-                onChange={(e) => setVersions({ ...versions, [item.characterId]: e.target.value })}
-              >
-                {!available && (
-                  <option value={version}>
-                    {version} · {t(($) => $['core-platform-unavailable'])}
-                  </option>
-                )}
-                {rows.map((r: any) => (
-                  <option key={r.version} value={r.version}>
-                    {r.packageVersion}
-                    {r.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
+              <NativeSelect className="character-version ms-auto shrink-0" aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
+                value={version} disabled={busy || !!active || !!history}
+                onChange={(event) => setVersions({ ...versions, [item.characterId]: event.target.value })}>
+                {!available && <option value={version}>{version} · {t(($) => $['core-platform-unavailable'])}</option>}
+                {rows.map((row: any) => (
+                  <option key={row.version} value={row.version}>
+                    {row.packageVersion}{row.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
                   </option>
                 ))}
               </NativeSelect>
             </div>
-            <div className="character-actions grid gap-[8px]">
-              <ActionButton
-                className={'button ' + (active ? 'secondary' : 'primary')}
-                disabled={busy || !available || (!active && (!view.canStart || view.canLaunch === false))}
-                onClick={() => launch(item.characterId, version)}
-              >
-                {active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-common-launch'])}
-              </ActionButton>
-              <ActionButton
-                className="button secondary"
-                variant="outline"
-                onClick={() =>
-                  navigate('role', {
-                    characterId: item.characterId,
-                    version: available ? version : selection(rows),
-                    section: 'assets',
-                  }).catch((e) => notify(e.message, true))
-                }
-              >
-                {t(($) => $['core-platform-personal-assets'])}
-              </ActionButton>
-              {rows.find((r: any) => r.version === version)?.features?.archive && (
-                <Button
-                  variant="outline"
-                  disabled={busy || !available}
-                  data-open-archive={item.characterId}
-                  onClick={() =>
-                    navigate('archive', { characterId: item.characterId, version }).catch((e: any) =>
-                      notify(e.message, true),
-                    )
-                  }
-                >
-                  {t(($) => $['core-nav-archive'])}
-                </Button>
-              )}
-            </div>
+          </CardHeader>
+          <CardContent className="mt-auto grid gap-2">
+            {(active || history) && <div className="min-w-0 text-xs">
+            {active && <span className="running-indicator text-[color:var(--success)]">{t(($) => $['core-status-running'])}</span>}
             {history && (
-              <small className="history-time block text-muted-foreground mt-[16px] text-[10px]">
+              <small className="history-time block truncate text-muted-foreground text-[10px]">
                 {t(($) => $['core-platform-last-launched'])} ·{' '}
                 {new Date(history.startedAt).toLocaleString(i18n.language, {
                   month: 'numeric',
@@ -1119,6 +1057,27 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 })}
               </small>
             )}
+            </div>}
+            <div className="flex min-w-0 items-center gap-1">
+              <Button size="icon-sm" variant="ghost" title={settingsLabel} aria-label={settingsLabel}
+                disabled={busy} onClick={() => navigate('role', {
+                  characterId: item.characterId, version: available ? version : selection(rows), section: 'assets',
+                }).catch((error) => notify(error.message, true))}>
+                <Settings />
+              </Button>
+              {chosen?.features?.archive && (
+                <Button size="icon-sm" variant="ghost" title={archiveLabel} aria-label={archiveLabel}
+                  disabled={busy} data-open-archive={item.characterId}
+                  onClick={() => navigate('archive', { characterId: item.characterId, version }).catch((error) => notify(error.message, true))}>
+                  <File />
+                </Button>
+              )}
+              <ActionButton className="character-launch ms-auto" variant={active ? 'secondary' : 'default'}
+                aria-label={launchLabel} disabled={busy || !available || (!active && (!view.canStart || view.canLaunch === false))}
+                onClick={() => launch(item.characterId, version)}>
+                <Play fill="currentColor" /><span>{launchLabel}</span>
+              </ActionButton>
+            </div>
           </CardContent>
         </ThemeCard>
       );
@@ -1181,7 +1140,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   ];
   const manageNav = [
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
-    { page: 'diagnostics', label: pageNames.diagnostics },
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
   ];
@@ -1200,7 +1158,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             ]
           : []),
       ]}
-      page={page}
+      page={page === 'diagnostics' ? 'settings' : page}
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
       version={view?.version}
@@ -1214,7 +1172,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-(--control-gap) gap-y-1">
             <h1 id="page-title" key={page}>
-              {pageNames[opening || page]}
+              {pageNames[opening || (page === 'diagnostics' ? 'settings' : page)]}
             </h1>
             <Breadcrumbs
               entries={breadcrumbLabels}
@@ -1235,7 +1193,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               <MessageCircle />
               {t(($) => $['core-platform-multi-chat'])}
             </Button>
-            <Button size="sm" id="import" disabled={busy || !canImport} onClick={() => identify()}>
+            <Button size="sm" id="import" disabled={busy || !canImport} onClick={() => requestImport()}>
               <Plus />
               {t(($) => $['core-platform-import-resources'])}
             </Button>
@@ -1269,6 +1227,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
               <Packages
                 notify={notify}
+                onDefaultVersion={(id, version) => setVersions((previous: any) => ({ ...previous, [id]: version }))}
+                importRequest={importRequest}
+                onImportConsumed={() => setImportRequest(null)}
                 openAllDiagnostics={() => {
                   void navigate('diagnostics');
                 }}
@@ -1282,15 +1243,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               />
             </React.Suspense>
           </section>
-        )}
-        {page === 'diagnostics' && (
-          <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
-            <Diagnostics
-              key={diagnosticIncident || diagnosticTrace || 'all'}
-              initialTrace={diagnosticTrace}
-              initialIncident={diagnosticIncident}
-            />
-          </React.Suspense>
         )}
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"
@@ -1421,21 +1373,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 onDragLeave={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
                 }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  if (window.platform.onNativeFileDrop) return;
-                  if (busy || !canImport) return;
-                  if (e.dataTransfer.files.length !== 1) {
-                    notify(
-                      t(($) => $['platform-extra-one-folder']),
-                      true,
-                    );
-                    return;
-                  }
-                  const path = window.platform.droppedPath(e.dataTransfer.files[0]);
-                  if (path) identify(path);
-                }}
               >
                 <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) p-(--panel-padding)">
                   <span className="resource-symbol grid size-9 shrink-0 place-items-center rounded-[8px] bg-secondary text-secondary-foreground">
@@ -1449,153 +1386,14 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                   </div>
                   <Button
                     variant="outline"
-                    id="identify-resource"
+                    id="import-resource"
                     disabled={busy || !canImport}
-                    onClick={() => identify()}
+                    onClick={() => requestImport()}
                   >
-                    <FolderOpen />
-                    {t(($) => $['core-home-choose-folder'])}
+                    <Package />
+                    {t(($) => $['core-home-choose-package'])}
                   </Button>
                 </div>
-                {resource && (
-                  <div
-                    id="resource-result"
-                    className={
-                      'resource-result p-[20px] text-[12px] border-t border-dashed border-border ' +
-                      (resource.error ? 'error' : '')
-                    }
-                    role="status"
-                  >
-                    {resource.loading
-                      ? <Skeleton label={t(($) => $['platform-extra-identifying'])} />
-                      : resource.textKey
-                        ? translateKnown(
-                            t,
-                            platformExtraSelectors,
-                            resource.textKey,
-                            resource.textKey,
-                            resource.info
-                              ? {
-                                  type: t(
-                                    resource.info.packageType === 'extension'
-                                      ? ($) => $['platform-extra-extension']
-                                      : ($) => $['platform-extra-character'],
-                                  ),
-                                  name: localizedRoleName(resource.info, i18n.language),
-                                }
-                              : undefined,
-                          )
-                        : resource.text || (
-                            <>
-                              <h3>{t(($) => $['platform-extra-identified-media'])}</h3>
-                              <p>
-                                {t(($) => $['platform-extra-media-summary'], {
-                                  count: resource.files,
-                                  size: (resource.bytes / 1024 / 1024).toFixed(1),
-                                })}
-                              </p>
-                              <div className="form-grid grid gap-[16px] m-[18px_0] grid-cols-[repeat(2,minmax(0,1fr))]">
-                                <label>
-                                  {t(($) => $['platform-extra-media-name'])}
-                                  <Input
-                                    name="identify-name"
-                                    value={resource.name}
-                                    maxLength={80}
-                                    onChange={(e) => resourceChange({ name: e.target.value })}
-                                  />
-                                </label>
-                                <label>
-                                  {t(($) => $['platform-extra-media-scope'])}
-                                  <NativeSelect
-                                    name="identify-scope"
-                                    value={resource.scope}
-                                    onChange={(e) => resourceChange({ scope: e.target.value })}
-                                  >
-                                    <option value="role">{t(($) => $['platform-extra-role-only'])}</option>
-                                    <option value="group">{t(($) => $['platform-extra-shared'])}</option>
-                                  </NativeSelect>
-                                </label>
-                                <label>
-                                  {t(($) => $['platform-extra-bind-role'])}
-                                  <NativeSelect
-                                    name="identify-role"
-                                    value={resource.owner}
-                                    disabled={resource.scope !== 'role'}
-                                    onChange={(e) => resourceChange({ owner: e.target.value })}
-                                  >
-                                    {groups.map((r: any) => (
-                                      <option key={r[0].characterId} value={r[0].characterId}>
-                                        {r[0].name}
-                                      </option>
-                                    ))}
-                                  </NativeSelect>
-                                </label>
-                                <label>
-                                  {t(($) => $['platform-extra-collection'])}
-                                  <NativeSelect
-                                    name="identify-group"
-                                    value={resource.group}
-                                    disabled={resource.scope !== 'group'}
-                                    onChange={(e) => resourceChange({ group: e.target.value })}
-                                  >
-                                    {view.groups.map((g: any) => (
-                                      <option key={g.id} value={g.id}>
-                                        {g.name}
-                                      </option>
-                                    ))}
-                                  </NativeSelect>
-                                </label>
-                              </div>
-                              <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                                <Button
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    act(async () => {
-                                      const rows = view.items.filter((r: any) => r.characterId === resource.owner),
-                                        r = await command('identify-bind', {
-                                          token: resource.token,
-                                          name: resource.name,
-                                          scope: resource.scope,
-                                          characterId: resource.owner,
-                                          version: rows.length ? selection(rows) : undefined,
-                                          groupId: resource.group,
-                                        });
-                                      setResource((old: any) => ({ ...old, pending: r }));
-                                    })
-                                  }
-                                >
-                                  {t(($) => $['platform-extra-preview-binding'])}
-                                </Button>
-                                <Button
-                                  disabled={busy || !resource.pending}
-                                  onClick={() =>
-                                    act(async () => {
-                                      await settings('asset-install', { token: resource.pending.token });
-                                      setResource({ textKey: 'mediaInstalled' });
-                                      notify(t(($) => $['platform-extra-media-saved']));
-                                    })
-                                  }
-                                >
-                                  {t(($) => $['platform-extra-install-media'])}
-                                </Button>
-                              </div>
-                              {resource.pending && (
-                                <p>
-                                  {t(($) => $['platform-extra-pending-media'], {
-                                    name: resource.pending.name,
-                                    count: resource.pending.files,
-                                    scope:
-                                      resource.scope === 'role'
-                                        ? t(($) => $['platform-extra-role-only'])
-                                        : t(($) => $['platform-extra-shared']),
-                                  })}
-                                </p>
-                              )}
-                            </>
-                          )}
-                  </div>
-                )}
               </section>
               {!!history.length && (
                 <section
@@ -1876,9 +1674,19 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"
           id="page-settings"
-          hidden={page !== 'settings'}
+          hidden={page !== 'settings' && page !== 'diagnostics'}
         >
-          <GlobalSettingsSurface />
+          <GlobalSettingsSurface
+            diagnosticsLabel={pageNames.diagnostics}
+            diagnosticsSelected={page === 'diagnostics'}
+            onDiagnostics={() => { if (page !== 'diagnostics') void navigate('diagnostics'); }}
+            onSelectTab={(section) => { void navigate('settings', { section }); }}
+            diagnostics={page === 'diagnostics' && (
+              <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
+                <Diagnostics key={diagnosticIncident || diagnosticTrace || 'all'} initialTrace={diagnosticTrace} initialIncident={diagnosticIncident} />
+              </React.Suspense>
+            )}
+          />
         </section>
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"
@@ -1895,7 +1703,11 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               </p>
             )}
             <RoleSettingsSurface
-              renderAssets={(owner) => <RoleAssets owner={owner} notify={notify} identify={identify} />}
+              renderAssets={(owner) => (
+                <RoleAssets owner={owner} notify={notify} onImport={() => requestImport()}
+                  onVersion={(version: string) => navigate('role', { characterId: owner.characterId, version, section: 'assets' })
+                    .catch((error) => notify(error.message, true))} />
+              )}
               identityControls={<SeriesBindings target={roleTarget} busy={busy} act={act} revision={revision} />}
             />
           </ThemeScope>
@@ -2025,73 +1837,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           </section>
         )}
       </Workspace>
-      <Dialog
-        open={previewOpen || !!importStatus}
-        onOpenChange={(open) => {
-          if (!open) cancelPreview();
-        }}
-      >
-        <ImportDialogContent
-          id="preview-dialog"
-          loading={importStatus}
-          onInteractOutside={(e) => {
-            if (busy) e.preventDefault();
-          }}
-          onEscapeKeyDown={(e) => {
-            if (busy) e.preventDefault();
-          }}
-        >
-          <DialogHeader>
-            <Badge variant="secondary">{t(($) => $['core-import-dialog-preview'])}</Badge>
-            <DialogTitle id="preview-title">
-              {preview?.info
-                ? localizedRoleName(preview.info, i18n.language)
-                : t(($) => $['core-import-dialog-inspect'])}
-            </DialogTitle>
-            <DialogDescription id="preview-details">
-              {preview &&
-                (preview.info.packageType === 'extension'
-                  ? t(($) => $['core-import-dialog-extension'], { id: preview.info.targetCharacterId })
-                  : t(($) => $['core-import-dialog-character'])) +
-                  ' · ' +
-                  preview?.info.packageVersion}
-              <br />
-              {t(($) => $['core-import-dialog-files'], { count: preview?.files || 0 })} ·{' '}
-              {((preview?.bytes || 0) / 1024 / 1024).toFixed(1)} MB
-            </DialogDescription>
-          </DialogHeader>
-          <div className="dialog-note leading-[1.8] p-[14px] text-[12px] bg-(--surface-subtle) rounded-[6px] text-muted-foreground">
-            {t(($) => $['core-import-dialog-note'])}
-          </div>
-          <DialogFooter>
-            <Button id="cancel-import" variant="outline" disabled={busy} onClick={cancelPreview}>
-              {t(($) => $['core-common-cancel'])}
-            </Button>
-            <Button
-              id="install"
-              disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  if (!preview) return;
-                  await withImportLoading(
-                    t(($) => $['core-import-dialog-installing']),
-                    async () => {
-                      await command('install', { token: preview.token });
-                      setPreviewOpen(false);
-                      setRevision((r) => r + 1);
-                      await refresh();
-                      await navigate('library');
-                      notify(t(($) => $['core-import-dialog-installed']));
-                    },
-                  );
-                })
-              }
-            >
-              {t(($) => $['core-import-dialog-install'])}
-            </Button>
-          </DialogFooter>
-        </ImportDialogContent>
-      </Dialog>
     </PlatformWindow>
   );
 }

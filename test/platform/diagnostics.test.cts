@@ -7,6 +7,16 @@ function fixture(t,writerOptions={}){
 }
 function rawFiles(root){return fs.readdirSync(root,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()).map(e=>path.join(e.parentPath,e.name));}
 function gate(){let resolve;return {promise:new Promise(done=>{resolve=done;}),open:()=>resolve()};}
+test('JSONL files rotate on UTC day boundaries even below the size limit',async t=>{
+  const {root}=fixture(t);
+  const {JsonlWriter}=require('../../dist/runtime/platform/jsonl-writer.cjs');
+  const writer=new JsonlWriter({root,runId:randomUUID(),processBootId:randomUUID()});
+  for(const utcTime of ['2026-01-01T23:59:58Z','2026-01-01T23:59:59Z','2026-01-02T00:00:00Z']){
+    assert.equal(await writer.enqueue({utcTime,eventId:randomUUID()}).persisted,true);
+  }
+  await writer.close();
+  assert.deepEqual(rawFiles(root).map(file=>fs.readFileSync(file,'utf8').trim().split('\n').length).sort(),[1,2]);
+});
 test('A/B explicit scopes and asynchronous traces interleave without mixing persisted identities',async t=>{
   const {root,logger}=fixture(t),a={instanceId:randomUUID(),profileId:randomUUID()},b={instanceId:randomUUID(),profileId:randomUUID()},ta=randomUUID(),tb=randomUUID(),hold=gate();
   const one=logger.child(a).withScope({traceId:ta},async()=>{await hold.promise;return logger.emit('task.completed',{details:{count:1}}).persisted;});

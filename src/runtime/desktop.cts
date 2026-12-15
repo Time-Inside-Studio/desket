@@ -690,7 +690,7 @@ function positionFloat(window,b){
 }
 function positionFloats(){
   if(!pet||pet.isDestroyed()||drag?.active||!composerWanted&&!speechWanted&&!toolbarWanted)return;let b=floatBounds();
-  if(!edgePeek&&!worldRole?.view().seat&&(b.petShift.x||b.petShift.y)){const p=pet.getBounds(),x=Math.round(p.x+b.petShift.x),y=Math.round(p.y+b.petShift.y);if(worldRole)worldRole.move({x,y},{source:'layout',push:false});else pet.setPosition(x,y);mover.reset(pet.getBounds().x);remember();b=floatBounds();}
+  if(!edgePeek&&!nativePeekBounds&&!worldRole?.view().seat&&(b.petShift.x||b.petShift.y)){const p=pet.getBounds(),x=Math.round(p.x+b.petShift.x),y=Math.round(p.y+b.petShift.y);if(worldRole)worldRole.move({x,y},{source:'layout',push:false});else pet.setPosition(x,y);mover.reset(pet.getBounds().x);remember();b=floatBounds();}
   if(composerWanted)positionFloat(mini,b.composer);if(speechWanted)positionFloat(speechWindow,b.speech);if(toolbarWanted&&!composerWanted){if(toolbarWindow?.__ready)positionFloat(toolbarWindow,b.toolbar);toolbarUI.publish();}
 }
 function syncFloats(){
@@ -908,7 +908,7 @@ function worldActionMenu(text=nativeTextFor()){
   ]}];
 }
 function updateTray(){if(tray)tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));}
-function doAction(...args){recoverEdgePeek();worldRole?.interrupt('角色执行其他动作');return roleInteraction.doAction(...args);}
+function doAction(...args){worldRole?.interrupt('角色执行其他动作');return roleInteraction.doAction(...args);}
 function desktopUnavailable(){
   if(!pet||pet.isDestroyed()||!pet.isVisible()||pet.isMinimized()||suspended||quitting)return '请先显示桌宠';
   if(sceneWindow||roleInteraction.bathSession)return '请先回到桌面';
@@ -1070,7 +1070,7 @@ function registerWorldRole(){
     read(){
       if(quitting||!pet||pet.isDestroyed())return null;
       const bounds=pet.getBounds(),v=G.silhouette(hit,bounds),area=areaFor(bounds);
-      const shown=edgePeek?.visible(),shape=shown?{x:shown.x-bounds.x,y:shown.y-bounds.y,width:Math.max(1,shown.width),height:Math.max(1,shown.height)}:{x:Math.floor(v.x),y:Math.floor(v.y),width:Math.ceil(v.x+v.width)-Math.floor(v.x),height:Math.ceil(v.y+v.height)-Math.floor(v.y)};
+      const shown=edgePeek?.visible()||nativePeek?.visible,shape=shown?{x:shown.x-bounds.x,y:shown.y-bounds.y,width:Math.max(1,shown.width),height:Math.max(1,shown.height)}:{x:Math.floor(v.x),y:Math.floor(v.y),width:Math.ceil(v.x+v.width)-Math.floor(v.x),height:Math.ceil(v.y+v.height)-Math.floor(v.y)};
       return {name:characterPack.manifest.name,characterId:characterPack.manifest.characterId,version:settingsVersion,capabilities:{expressions:require('./platform/generic-interaction/capabilities.cjs').expressions(characterAppearance,currentPose())},bounds,shape,area,anchors:authorPoints(bounds),displayId:String(displayForPet(bounds).id),
         visible:!edgePeek?.hidden&&pet.isVisible()&&!pet.isMinimized()&&!sceneWindow,enabled:roleInteraction.enabled&&!suspended&&!state.settings.focusMode&&!state.settings.clickThrough,
         sleeping:S.sleeping(state),dragging:!!drag?.active,locked:!!state.settings.lockPosition||!!edgePeek||!!nativePeekBounds,bottomOnly:state.settings.activityArea==='bottom'&&!edgePeek&&!nativePeekBounds&&!headSeatVisual,peek:!!edgePeek||!!nativePeekBounds,canSit:canEdgePose('sitting'),pose:currentPose(),poseReady:seatPoseReady(currentPose()),seatReady:headSeatVisual?.ready===true,
@@ -1078,7 +1078,7 @@ function registerWorldRole(){
     },
     apply(bounds,{source}={}){if(quitting||!pet||pet.isDestroyed())return;movePetRaw(Math.round(bounds.x),Math.round(bounds.y),false);mover.reset(pet.getBounds().x);roamAnchor=pet.getBounds().x;if(source==='push')remember();queueMicrotask(()=>{if(!quitting&&pet&&!pet.isDestroyed())positionFloats();});},
     areaAt(target){return areaFor({...pet.getBounds(),...target});},
-    interrupted(reason){if(reason!=='用户拖动角色')recoverEdgePeek();},
+    interrupted(reason){if(!['用户拖动角色','用户操作','角色执行其他动作'].includes(reason))recoverEdgePeek();},
     seatHold(token,pose){headSeatVisual={token,pose,ready:false};peekMotion();broadcast();},
     seatPrepare(token){
       if(!canEdgePose('sitting'))return Promise.reject(Error('没有可用坐姿'));
@@ -1253,13 +1253,12 @@ function tick(){
     if(ignored){pet.setIgnoreMouseEvents(false);ignored=false;}return;
   }
   if(edgePeek){
-    if(S.sleeping(state)||!roleInteraction.enabled){recoverEdgePeek();return;}
+    if(!roleInteraction.enabled){recoverEdgePeek();return;}
     advancePeek(now);if(!edgePeek)return;const b=pet.getBounds(),hover=!toolbarUI.hovered&&G.hitTest(cursor,b,hit,edgePeek.view(b));
     const pass=state.settings.clickThrough||state.settings.focusMode||!hover;if(ignored!==pass){pet.setIgnoreMouseEvents(pass,{forward:true});ignored=pass;}trackToolbar(cursor,hover);return;
   }
   if(nativePeekBounds){
-    if(S.sleeping(state)||!roleInteraction.enabled){recoverEdgePeek();return;}
-    const b=nativePeek?.visible||pet.getBounds(),hover=!toolbarUI.hovered&&cursor.x>=b.x&&cursor.x<b.x+b.width&&cursor.y>=b.y&&cursor.y<b.y+b.height;
+    if(!roleInteraction.enabled){recoverEdgePeek();return;}    const b=nativePeek?.visible||pet.getBounds(),hover=!toolbarUI.hovered&&cursor.x>=b.x&&cursor.x<b.x+b.width&&cursor.y>=b.y&&cursor.y<b.y+b.height;
     trackToolbar(cursor,hover);return;
   }
   let b=pet.getBounds();
@@ -1336,8 +1335,7 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
         if(chosen.canceled)return {cancelled:true};if(path.resolve(chosen.filePath).startsWith(path.resolve(dataDir)+path.sep))throw Error('请选择桌宠资料目录以外的位置保存备份');
         fs.writeFileSync(chosen.filePath,Backup.create(dataDir,groups,{characterId:characterPack.manifest.characterId}));return {ok:true};
       }
-      if(command==='preview'){
-        restorePreview=null;const chosen=await dialog.showOpenDialog(panel,{title:nativeUi(($) => $['native-choose-backup-name'],{name:roleName()}),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-companion-data-backup']),extensions:['bunji-backup']}]});
+      if(command==='preview'){        restorePreview=null;const chosen=await dialog.showOpenDialog(panel,{title:nativeUi(($) => $['native-choose-backup-name'],{name:roleName()}),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-companion-data-backup']),extensions:['bunji-backup']}]});
         if(chosen.canceled)return {cancelled:true};if(fs.statSync(chosen.filePaths[0]).size>128*1024*1024)throw Error('备份文件过大');
         const archive=Backup.inspect(fs.readFileSync(chosen.filePaths[0]));Backup.assertCharacter(archive,characterPack.manifest.characterId);restorePreview={token:crypto.randomUUID(),archive};return {...Backup.preview(dataDir,archive),token:restorePreview.token};
       }
@@ -1391,12 +1389,6 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     if(e.sender!==panel?.webContents)return {error:'请从偏好设置管理角色资源。'};
     try{
       if(command==='view')return {...characterLibrary.view(),loadedId:characterPack.manifest.characterId,loadedVersion:characterPack.manifest.packageVersion};
-      if(command==='preview'){
-        if(persistentSmoke){const root=input.folder||process.argv.find(a=>a.startsWith('--character-import-root='))?.slice(24);if(root)return characterLibrary.preview(root);}
-        const picked=await dialog.showOpenDialog(panel,{title:nativeUi(($) => $['native-choose-complete-character-asset-extension-folder']),properties:['openDirectory']});
-        return picked.canceled?{cancelled:true}:characterLibrary.preview(picked.filePaths[0]);
-      }
-      if(command==='install')return characterLibrary.install(input.token);
       if(command==='select'||command==='restart'||command==='extension'){
         if(!true)return {cancelled:true};
         if(command==='select')characterLibrary.resolve(input.characterId,input.version);
@@ -1468,7 +1460,7 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     const key=a.selection&&JSON.stringify([a.selection.pose,a.selection.outfit,a.selection.substate]);
     if(a.settled&&key){
       const foot=authorPoints().feet;
-      if(foot&&previous&&previous.key!==key&&!drag&&!edgePeek&&!worldVisual&&!headSeatVisual&&!resizeAnimation){const b=pet.getBounds(),next=place({...b,x:b.x+previous.point.x-foot.x,y:b.y+previous.point.y-foot.y});movePet(next.x,next.y);}
+      if(foot&&previous&&previous.key!==key&&!drag&&!edgePeek&&!nativePeekBounds&&!worldVisual&&!headSeatVisual&&!resizeAnimation){const b=pet.getBounds(),next=place({...b,x:b.x+previous.point.x-foot.x,y:b.y+previous.point.y-foot.y});movePet(next.x,next.y);}
       settledAuthorFoot=foot?{key,point:authorPoints().feet}:null;
     }
     settleSeatPose();positionFloats();});
@@ -1606,7 +1598,7 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     if((drag?.awaitingShape||h.poseRevision>0)&&h.poseRevision!==drag?.revision)return;
     hit={...h,mask:Uint8Array.from(h.mask)};
     settleSeatPose();
-    if(worldRole&&!edgePeek&&!headSeatVisual&&!drag?.awaitingShape&&!worldRole.reconcile()){notify(nativeUi(($) => $['native-notice-body-space']));pet.hide();}
+    if(worldRole&&!edgePeek&&!nativePeekBounds&&!headSeatVisual&&!drag?.awaitingShape&&!worldRole.reconcile()){notify(nativeUi(($) => $['native-notice-body-space']));pet.hide();}
     if(drag?.awaitingShape&&h.poseRevision===drag.revision){
       const d=drag;
       if(h.pose!==d.pose||h.outfit!==state.settings.outfit){d.pose=d.previousPose;d.edge.pose=d.pose;d.edge.event=d.previousEvent;d.edge.changed=d.previousChanged;d.awaitingShape=false;d.bounds=pet.getBounds();d.cursor=screen.getCursorScreenPoint();d.edge.liftY=d.cursor.y;publishMotion(dragMotion(d,d.bounds));if(d.finishAfterShape)endDrag();return;}

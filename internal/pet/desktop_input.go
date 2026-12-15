@@ -15,6 +15,15 @@ func (p *Window) nearbyPets() []*Window {
 	return p.peers()
 }
 
+func (p *Window) hasVisiblePeer() bool {
+	for _, peer := range p.nearbyPets() {
+		if !peer.hidden && peer.native.IsVisible() && !peer.native.IsMinimized() {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Window, []body) {
 	var windows []*Window
 	var bodies []body

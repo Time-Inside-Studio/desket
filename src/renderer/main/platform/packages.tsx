@@ -19,7 +19,7 @@ import {
   translateKnown,
 } from '../../shared/dynamic-selectors';
 import { registerPackageUIResources, packageUIResources } from '../../shared/locales/package-ui';
-import { registerPackageErrorsResources, packageErrorsResources } from '../../shared/locales/package-errors';
+import { registerPackageErrorsResources } from '../../shared/locales/package-errors';
 import {
   registerPackageDiagnosticsResources,
   packageDiagnosticsResources,
@@ -61,7 +61,6 @@ const defaults = (
 ) => Object.fromEntries(Object.entries(selectors).map(([id, selector]) => [id, selector(catalog)]));
 const { 'engine-update': _retired, ...types } = defaults(packageTypes, packageUIResources['zh-CN']);
 const states = defaults(packageStates, packageUIResources['zh-CN']);
-const reasons = defaults(errorSelectors, packageErrorsResources['zh-CN']);
 export async function call(command: string, input: any = {}) {
   const r = await window.platform.packages(command, input);
   if (r?.error)
@@ -392,9 +391,9 @@ function Author({ act, busy, notify }: any) {
     setBuilt(null);
   };
   const value = () => (raw ? JSON.parse(raw) : manifest);
-  const select = (project = false) =>
+  const select = () =>
     act(async () => {
-      const r = await call(project ? 'author-project' : 'author-folder');
+      const r = await call('author-project');
       if (r.cancelled) return;
       setSource(r);
       setChecked(null);
@@ -434,10 +433,7 @@ function Author({ act, busy, notify }: any) {
           </label>
         </div>
         <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-          <Button variant="outline" disabled={busy} onClick={() => select()}>
-            {t(($) => $['package-author-content-folder'])}
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={() => select(true)}>
+          <Button variant="outline" disabled={busy} onClick={select}>
             {t(($) => $['package-author-open-project'])}
           </Button>
           <span>{source?.sourceName || t(($) => $['package-author-no-project'])}</span>
@@ -608,14 +604,37 @@ function Author({ act, busy, notify }: any) {
     </Card>
   );
 }
+const isActive = (record: any) => ['active', 'running', 'stopped'].includes(record.activation);
+const packageKey = ({ manifest }: any) => `${manifest.packageType}:${manifest.packageId}`;
+
+function dependencyOrder(records: any[]) {
+  const remaining = new Map(records.map((record) => [record.contentHash, record]));
+  const ordered: any[] = [];
+  function visit(hash: string) {
+    const record = remaining.get(hash);
+    if (!record) return;
+    remaining.delete(hash);
+    for (const lock of record.locks) visit(lock.sha256);
+    ordered.push(record);
+  }
+  for (const hash of remaining.keys()) visit(hash);
+  return ordered;
+}
+
 export default function Packages({
   notify,
+  importRequest,
+  onImportConsumed,
+  onDefaultVersion,
   recordView,
   onRecordViewChange,
   characterName,
   openAllDiagnostics,
 }: {
   notify: (text: string, error?: boolean) => void;
+  importRequest?: { paths?: string[] } | null;
+  onImportConsumed?: () => void;
+  onDefaultVersion?: (id: string, version: string) => void;
   recordView: RecordView;
   onRecordViewChange: (view: RecordView) => void;
   characterName: (manifest: any) => string;
@@ -635,8 +654,10 @@ export default function Packages({
     [targets, setTargets] = useState<string[]>([]),
     [storageTargets, setStorageTargets] = useState<string[]>([]),
     [publisher, setPublisher] = useState<any>(null),
-    [delivery, setDelivery] = useState<any>(null),
-    [confirm, setConfirm] = useState<any>(null);
+    [versions, setVersions] = useState<Record<string, string>>({}),
+    [selected, setSelected] = useState<string[]>([]),
+    [details, setDetails] = useState<{ hash: string; text: string } | null>(null),
+    [confirm, setConfirm] = useState<any[] | null>(null);
   const [diagnostics, setDiagnostics] = useState<ImportDiagnostic[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const serial = useRef(0),
@@ -678,27 +699,39 @@ export default function Packages({
   useEffect(() => {
     live.current = true;
     refresh().catch((e) => notify(e.message, true));
-    const off = window.platform.onChange(() => refresh().catch((e) => notify(e.message, true)));
+    const off = window.platform.onChange(() => {
+      if (!locked.current) void refresh().catch((e) => notify(e.message, true));
+    });
     return () => {
       live.current = false;
       serial.current++;
       off();
     };
   }, []);
-  const preview = (command = 'preview', input = {}) =>
+  const preview = (paths?: string[]) =>
     act(async () => {
-      const picker = command === 'preview' ? 'select-import-files' : '';
-      const source = picker ? await call(picker) : input;
+      const source = paths ? { paths } : await call('select-import-files');
       if (source.cancelled) return;
       const r = await withImportLoading(
         t(($) => $['package-ui-checking']),
-        () => call(command, source),
+        () => call('preview', source),
       );
-      if (!r.cancelled) setPlan(r);
+      if (!r.cancelled) {
+        setTab('installed');
+        setPlan(r);
+      }
     });
+  useEffect(() => {
+    if (!importRequest || busy || locked.current || plan) return;
+    onImportConsumed?.();
+    void preview(importRequest.paths);
+  }, [importRequest, busy, plan]);
   const change = (command: string, r: any) =>
     act(async () => {
       await call(command, { hash: r.contentHash, generation: view.generation });
+      if (command === 'activate' && r.manifest.packageType === 'character') {
+        onDefaultVersion?.(r.manifest.packageId, r.manifest.version);
+      }
       notify(
         command === 'verify'
             ? t(($) => $['package-ui-checked'])
@@ -721,7 +754,11 @@ export default function Packages({
       notify(error instanceof Error ? error.message : t(($) => $['package-ui-log-copy-error']), true);
     }
   }
-  const rows = (view?.records || []).filter(
+  const grouped = Map.groupBy<string, any>(view?.records || [], packageKey);
+  const rows = [...grouped.values()].map((records) =>
+    records.find((record) => record.contentHash === versions[packageKey(record)]) ||
+    records.find(isActive) || records.at(-1),
+  ).filter(
     (r: any) =>
       (!filter || r.manifest.packageType === filter) &&
       (!query ||
@@ -733,6 +770,32 @@ export default function Packages({
           .toLowerCase()
           .includes(query.trim().toLowerCase())),
   );
+  const checked = rows.filter((record) => selected.includes(record.contentHash));
+  const enabled = checked.filter(isActive);
+  const disabled = checked.filter((record) => !isActive(record));
+  const batch = (command: 'activate' | 'deactivate' | 'uninstall', records: any[]) =>
+    act(async () => {
+      setConfirm(null);
+      const ordered = dependencyOrder(records);
+      if (command !== 'activate') ordered.reverse();
+      let generation = view.generation;
+      const failed: string[] = [];
+      for (const record of ordered) {
+        const hash = record.contentHash;
+        try {
+          const result = await call(command, { hash, generation });
+          generation = result.generation;
+          if (command === 'activate' && record.manifest.packageType === 'character') {
+            onDefaultVersion?.(record.manifest.packageId, record.manifest.version);
+          }
+          if (command === 'uninstall') setSelected((previous) => previous.filter((item) => item !== hash));
+        } catch (error) {
+          failed.push(`${record.manifest.name} ${record.manifest.version}: ${(error as Error).message}`);
+        }
+      }
+      if (failed.length) notify(failed.join('\n'), true);
+      else notify(t(($) => $['package-ui-updated']));
+    });
   return (
     <div className="package-manager grid gap-(--panel-gap)" id="package-manager">
       <div className="platform-surface page-toolbar package-toolbar min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5 justify-start">
@@ -741,21 +804,6 @@ export default function Packages({
         </Button>
         <Button variant="outline" onClick={openDiagnostics}>
           {t(($) => $['package-ui-log'])}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            act(async () => {
-              const r = await call('delivery-scan');
-              if (!r.cancelled) {
-                setDelivery(r);
-                setTab('delivery');
-              }
-            })
-          }
-        >
-          {t(($) => $['package-ui-receive'])}
         </Button>
         <Button
           variant="outline"
@@ -775,7 +823,6 @@ export default function Packages({
           ['installed', t(($) => $['package-ui-installed'])],
           ['author', t(($) => $['package-ui-author'])],
           ['trust', t(($) => $['package-ui-trust'])],
-          ['delivery', t(($) => $['package-ui-delivery'])],
           ['maintenance', t(($) => $['package-ui-maintenance'])],
         ].map(([id, title]) => (
           <Button key={id} size="sm" variant="ghost" aria-pressed={tab === id} onClick={() => setTab(id)}>
@@ -924,13 +971,13 @@ export default function Packages({
             <div className="platform-surface page-toolbar package-filters min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5">
               <span className="page-toolbar-summary flex-auto text-[13px] text-muted-foreground tabular-nums">
                 {view
-                  ? t(($) => $['package-ui-count'], { count: rows.length, total: view.records.length })
+                  ? t(($) => $['package-ui-count'], { count: rows.length, total: grouped.size })
                   : loadError || <Skeleton label={t(($) => $['package-ui-loading'])} />}
               </span>
               <NativeSelect
                 aria-label={t(($) => $['package-ui-filter'])}
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => { setFilter(e.target.value); setSelected([]); }}
               >
                 <option value="">{t(($) => $['package-ui-all-types'])}</option>
                 {Object.entries(types).map(([id, title]: any) => (
@@ -943,13 +990,29 @@ export default function Packages({
                 aria-label={t(($) => $['package-ui-search-label'])}
                 placeholder={t(($) => $['package-ui-search'])}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setSelected([]); }}
               />
               <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => {})}>
                 {t(($) => $['package-ui-refresh'])}
               </Button>
               <RecordViewToggle value={recordView} onChange={onRecordViewChange} controls="installed-package-items" />
             </div>
+            {!!rows.length && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <label className="mr-auto flex items-center gap-2">
+                  <input type="checkbox" disabled={busy} checked={checked.length === rows.length}
+                    ref={(element) => { if (element) element.indeterminate = !!checked.length && checked.length < rows.length; }}
+                    onChange={(event) => setSelected(event.target.checked ? rows.map((record) => record.contentHash) : [])} />
+                  {t(($) => $['package-ui-select-all'])} · {checked.length}
+                </label>
+                <Button size="sm" variant="outline" disabled={busy || !disabled.length || disabled.some((record) => record.inUse.length)}
+                  onClick={() => batch('activate', disabled)}>{t(($) => $['package-ui-enable-selected'])}</Button>
+                <Button size="sm" variant="outline" disabled={busy || !enabled.length || enabled.some((record) => record.inUse.length)}
+                  onClick={() => batch('deactivate', enabled)}>{t(($) => $['package-ui-disable'])}</Button>
+                <Button size="sm" variant="outline" disabled={busy || !checked.length || !!enabled.length || checked.some((record) => record.inUse.length)}
+                  onClick={() => setConfirm(checked)}>{t(($) => $['package-ui-uninstall'])}</Button>
+              </div>
+            )}
             <div id="installed-package-items" className="record-collection package-records" data-view={recordView}>
               {!view ? (
                 !loadError && <PageSkeleton layout={recordView === 'cards' ? 'cards' : 'records'} label={t(($) => $['package-ui-loading'])} />
@@ -972,18 +1035,38 @@ export default function Packages({
               ) : (
                 rows.map((r: any) => {
                   const m = r.manifest,
-                    active = ['active', 'running', 'stopped'].includes(r.activation),
+                    active = isActive(r),
+                    key = packageKey(r),
+                    available = grouped.get(key)!,
                     runtime = view.plugin.runtime.find((v: any) => v.contentHash === r.contentHash);
                   return (
                     <Card
-                      key={r.contentHash}
+                      key={key}
                       className="package-record"
                       data-package-id={m.packageId}
                       data-package-version={m.version}
                     >
                       <CardHeader>
                         <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-(--control-gap)">
+                          <input type="checkbox" aria-label={`${m.name} ${m.version}`} disabled={busy}
+                            checked={selected.includes(r.contentHash)}
+                            onChange={(event) => setSelected(event.target.checked
+                              ? [...selected, r.contentHash] : selected.filter((hash) => hash !== r.contentHash))} />
                           <CardTitle>{m.packageType === 'character' ? characterName(m) : m.name}</CardTitle>
+                          {available.length > 1 && (
+                            <NativeSelect className="h-8 text-xs" disabled={busy} value={r.contentHash}
+                              aria-label={t(($) => $['core-platform-resource-version'], { name: m.name })}
+                              onChange={(event) => {
+                                setVersions({ ...versions, [key]: event.target.value });
+                                setSelected(selected.filter((hash) => hash !== r.contentHash));
+                              }}>
+                              {available.map((record) => (
+                                <option key={record.contentHash} value={record.contentHash}>
+                                  {record.manifest.version}{isActive(record) ? ` · ${t(($) => $['package-ui-state-active'])}` : ''}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          )}
                           <Badge variant="outline">
                             {translateKnown(t, packageTypes, m.packageType, types[m.packageType] || m.packageType)}
                           </Badge>
@@ -992,7 +1075,7 @@ export default function Packages({
                           </Badge>
                         </div>
                         <CardDescription>
-                          {m.packageId} · {m.version} · {m.publisherId}
+                          {m.packageId} · {available.length === 1 && `${m.version} · `}{m.publisherId}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="package-record-body">
@@ -1027,7 +1110,7 @@ export default function Packages({
                           <Button
                             variant="outline"
                             disabled={busy || active || r.inUse.length > 0}
-                            onClick={() => setConfirm(r)}
+                            onClick={() => setConfirm([r])}
                           >
                             {t(($) => $['package-ui-uninstall'])}
                           </Button>
@@ -1094,25 +1177,9 @@ export default function Packages({
                         {r.diagnostic && (
                           <p role="alert">{t(($) => $['package-ui-diagnostic'], { code: r.diagnostic.code })}</p>
                         )}
-                        <Collapsible label={t(($) => $['package-ui-dependencies'])}>
-                          <p>
-                            {r.locks.length
-                              ? r.locks.map((l: any) => l.packageId + ' ' + l.version).join('；')
-                              : t(($) => $['package-ui-no-dependencies'])}
-                          </p>
-                          <ScrollArea
-                            className="max-h-[340px]"
-                            viewport={{
-                              role: 'region',
-                              'aria-label': t(($) => $['package-ui-dependencies']),
-                              className: 'overscroll-contain',
-                            }}
-                          >
-                            <pre className="select-text">
-                              {JSON.stringify({ manifest: m, contentHash: r.contentHash, locks: r.locks }, null, 2)}
-                            </pre>
-                          </ScrollArea>
-                        </Collapsible>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => act(async () => {
+                          setDetails(await call('package-details', { hash: r.contentHash }));
+                        })}>{t(($) => $['package-ui-dependencies'])}</Button>
                       </CardContent>
                     </Card>
                   );
@@ -1161,37 +1228,6 @@ export default function Packages({
                   </Button>
                 </div>
               ))}
-            </CardContent>
-          </Card>
-        )}
-        {tab === 'delivery' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{t(($) => $['package-security-delivery-title'])}</CardTitle>
-              <CardDescription>{t(($) => $['package-security-delivery-help'])}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {delivery?.items.map((r: any) => (
-                <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]" key={r.id}>
-                  <span>
-                    {r.manifest.name} · {r.manifest.version}
-                  </span>
-                  <Button
-                    disabled={busy}
-                    onClick={() => preview('delivery-preview', { token: delivery.token, id: r.id })}
-                  >
-                    {t(($) => $['package-security-preview-install'])}
-                  </Button>
-                </div>
-              ))}
-              {delivery?.rejected.map((r: any) => (
-                <p key={r.file} role="status">
-                  {t(($) => $['package-security-delivery-rejected'], {
-                    reason: translateKnown(t, errorSelectors, r.reason, reasons[r.reason] || r.reason),
-                  })}
-                </p>
-              ))}
-              {!delivery && <p>{t(($) => $['package-security-delivery-empty'])}</p>}
             </CardContent>
           </Card>
         )}
@@ -1605,6 +1641,21 @@ export default function Packages({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!details} onOpenChange={(open) => { if (!open) setDetails(null); }}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t(($) => $['package-ui-dependencies'])}</DialogTitle>
+            <DialogDescription className="break-all font-mono text-xs">{details?.hash}</DialogDescription>
+          </DialogHeader>
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs select-text">{details?.text}</pre>
+          <DialogFooter>
+            <Button disabled={busy} onClick={() => act(async () => {
+              await call('copy-package-details', details);
+              notify(t(($) => $['package-ui-copied']));
+            })}>{t(($) => $['package-ui-copy'])}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!confirm}
         onOpenChange={(v) => {
@@ -1616,27 +1667,26 @@ export default function Packages({
             <DialogTitle>
               {t(($) => $['package-security-remove-title'], {
                 action: t(($) => $['package-ui-uninstall']),
-                name:
-                  confirm?.manifest.packageType === 'character'
-                    ? characterName(confirm.manifest)
-                    : confirm?.manifest.name,
+                name: confirm?.length === 1 ? confirm[0].manifest.name : `${confirm?.length ?? 0}`,
               })}
             </DialogTitle>
             <DialogDescription>{t(($) => $['package-security-remove-package'])}</DialogDescription>
           </DialogHeader>
+          <ul className="max-h-[40vh] divide-y divide-border overflow-auto text-sm">
+            {confirm?.map(({ manifest, contentHash }) => (
+              <li key={contentHash} className="flex justify-between gap-4 py-2">
+                <span className="break-all">{manifest.packageType === 'character' ? characterName(manifest) : manifest.name}</span>
+                <span className="text-muted-foreground">{manifest.version}</span>
+              </li>
+            ))}
+          </ul>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>
               {t(($) => $['core-common-cancel'])}
             </Button>
             <Button
               disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  await call('uninstall', { hash: confirm.contentHash, generation: view.generation });
-                  setConfirm(null);
-                  notify(t(($) => $['package-security-removed']));
-                })
-              }
+              onClick={() => confirm && batch('uninstall', confirm)}
             >
               {t(($) => $['package-security-confirm-remove'])}
             </Button>

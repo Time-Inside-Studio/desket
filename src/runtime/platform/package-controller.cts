@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path'),crypto=require('node:crypto');
 const C=require('./package-contract.cjs'),P=require('./package-files.cjs'),Project=require('./package-project.cjs'),Delivery=require('./package-delivery.cjs');
-const loggedCommands=new Set(['select-import-files','preview','delivery-preview','install','verify']);
+const loggedCommands=new Set(['select-import-files','preview','install','verify']);
 const integrityChecks=new Set(['installed-metadata','installed-payload','installed-archive']);
 function createPackageController({service,dialog,window:parent,check=()=>{},copyText,translate=(selector,values)=>require('./native-dialog-i18n.cjs').text('zh-CN',selector,values),onClose}){
  const selected=new Map();
@@ -11,7 +11,8 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
  const remember=(kind,value)=>{const token=crypto.randomUUID();selected.set(token,{kind,value,expires:Date.now()+600000});return token;};
  function selection(token,kind){const found=selected.get(token);C.need(found?.kind===kind&&found.expires>=Date.now(),'pkg-selection-expired');return found.value;}
  async function pick(title,properties,filters,guard){const result=await dialog.showOpenDialog(parent(),{title:translate(title),properties,...(filters?{filters:filters.map(filter=>({...filter,name:translate(filter.name)}))}:{})});guard();return result.canceled?null:result.filePaths;}
- const archives=[{name:($) => $['native-companion-packages-application-updates'],extensions:['petpkg','zip']}];
+ const archives=[{name:($) => $['native-companion-package'],extensions:['petpkg']}];
+ const packageFile=file=>typeof file==='string'&&file.length<4096&&path.extname(file).toLowerCase()==='.petpkg';
  async function editCharacter(command,input,guard) {
   if(command==='view')return editor?.view() ?? null;
   if(command==='roles')return service.registry.state.records.filter(row=>row.manifest.packageType==='character')
@@ -42,14 +43,13 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
     if(command==='sitting')return editor.addSitting(input,file);
     return await editor.open('new',{file,sourceName,name:input.name,characterId:input.characterId},{guard});
    }
-   if(command==='archive'||command==='folder'||command==='project'){
+   if(command==='archive'||command==='project'){
     const files=command==='archive'
       ? await pick(($)=>$['native-choose-completed-package'],['openFile'],archives,guard)
-      : command==='project'
-        ? await pick(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}],guard)
-        : await pick(($)=>$['native-choose-complete-character-asset-extension-folder'],['openDirectory'],undefined,guard);
+      : await pick(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}],guard);
     if(!files)return {cancelled:true};
-    return await editor.open(command,command==='folder'?{source:files[0]}:{file:files[0]},
+    if(command==='archive')C.need(packageFile(files[0]),'pkg-input');
+    return await editor.open(command,{file:files[0]},
       {guard,archiveOptions:service.registry.options});
    }
    if(command==='installed')return await service.operation(async()=>{
@@ -95,6 +95,14 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    return {ok:true};
   }
   if(command==='view')return service.view();
+  if(command==='package-details'||command==='copy-package-details'){
+   const record=service.view().records.find(item=>item.contentHash===input.hash);
+   C.need(record,'pkg-not-installed');
+   const {manifest,contentHash,locks,diagnostic,availability,activation,trust}=record;
+   const text=JSON.stringify({contentHash,activation,availability,diagnostic:diagnostic??null,locks,trust,manifest},null,2);
+   if(command==='package-details')return {hash:contentHash,text};
+   C.need(text===input.text,'pkg-revision-conflict');guard();copyText(text);return {ok:true};
+  }
   if(command==='gc-preview')return service.operation(async()=>{const result=await service.registry.garbageCollect(input.generation);return {...result,token:remember('gc',result)};});
   if(command==='gc')return service.operation(()=>{const plan=selection(input.token,'gc');return service.registry.garbageCollect(plan.generation,{preview:false,expected:plan.items});});
   if(command==='snapshot-export'){
@@ -121,8 +129,9 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   if(command==='plugin-owner-confirm')return service.operation(async()=>{C.need(input.ack===true,'pkg-input');const plan=selection(input.token,'plugin-owner');selected.delete(input.token);C.need(service.plugins,'pkg-plugin-unavailable');guard();return require('./package-plugin-owner-recovery.cjs').confirm(service.registry,service.plugins,plan,guard);});
   if(command==='preview'||command==='select-import-files'){
    const files=(command==='preview'?input.paths:undefined)||await choose(($) => $['native-choose-package-files-dependencies-may-selected-together'],['openFile','multiSelections'],archives);if(!files)return {cancelled:true};
+   C.need(Array.isArray(files)&&files.length&&files.every(packageFile),'pkg-input');
    if(command==='select-import-files')return {paths:files};
-   C.need(Array.isArray(files)&&files.every(f=>typeof f==='string'&&f.length<4096),'pkg-input');return service.preview(files);
+   return service.preview(files);
   }
   if(command==='install')return service.install(input.token);
   if(command==='verify')return service.verify(input.hash);
@@ -142,10 +151,6 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    const files=await choose(($) => $['native-open-package-project'],['openFile'],[{name:($) => $['native-package-project-json'],extensions:['json']}]);if(!files)return {cancelled:true};
    const value=Project.project(files[0]);return {token:remember('author',value),sourceName:path.basename(value.source),manifest:value.manifest};
   }
-  if(command==='author-folder'){
-   const files=await choose(($) => $['native-package-project-content-folder'],['openDirectory']);if(!files)return {cancelled:true};
-   return {token:remember('author',{source:files[0]}),sourceName:path.basename(files[0])};
-  }
   if(command==='author-key'){
    const files=await choose(($) => $['native-package-signing-key-file'],['openFile']);return files?{token:remember('key',files[0]),name:path.basename(files[0])}:{cancelled:true};
   }
@@ -163,11 +168,6 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    const dirs=await choose(($) => $['native-choose-local-delivery-folder'],['openDirectory','createDirectory']);if(!dirs)return {cancelled:true};
    return service.operation(async()=>Delivery.deliver({archive,directory:dirs[0],...service.registry.options}));
   }
-  if(command==='delivery-scan'){
-   const dirs=await choose(($) => $['native-choose-local-receiving-folder'],['openDirectory']);if(!dirs)return {cancelled:true};
-   return service.operation(async()=>({...await Delivery.scan(dirs[0],service.registry.options),token:remember('delivery',dirs[0])}));
-  }
-  if(command==='delivery-preview')return service.operation(()=>Delivery.preview(service.registry,selection(input.token,'delivery'),input.id));
   throw C.fault('pkg-command');
  }
  return async function(command,input={},guard=check){

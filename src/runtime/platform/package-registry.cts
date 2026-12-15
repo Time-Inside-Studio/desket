@@ -12,6 +12,26 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{1
 const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 function empty() { return {format: 'pet-package-manager-registry', version: 1, generation: 0, records: [], active: {}, deliveries: []}; }
 function disk(root,incoming){const needed=incoming.reduce((n,r)=>n+r.bytes+3*C.LIMITS.metadata,0),stat=P.fs.statfsSync(root),free=Number(stat.bavail)*Number(stat.bsize);C.need(free>=needed+64*1024*1024,'pkg-disk-space',{needed,free});return {needed,free};}
+function solveImport(roots,candidates,options) {
+  const groups=Map.groupBy(roots,C.key);
+  const shared=[],individual=[];
+  for(const group of groups.values()){
+    if(group.length>1&&group[0].packageType==='character'){
+      C.need(group.every(root=>root.publisherId===group[0].publisherId),'pkg-publisher-conflict');
+      individual.push(...group);
+    }else shared.push(...group);
+  }
+  const locks=new Map(),byRoot=new Map(),omitted=new Set();
+  const solve=batch=>{
+    const result=D.solve({roots:batch,candidates,...options});
+    for(const root of batch)byRoot.set(root.sha256,result.locks);
+    for(const lock of result.locks)locks.set(lock.sha256,lock);
+    for(const key of result.omitted)omitted.add(key);
+  };
+  if(shared.length)solve(shared);
+  for(const root of individual)solve([root]);
+  return {locks:[...locks.values()],byRoot,omitted:[...omitted].sort()};
+}
 function validate(state) {
   C.need(state?.format === 'pet-package-manager-registry' && state.version === 1 && Number.isSafeInteger(state.generation) && state.generation >= 0 && Array.isArray(state.records) && state.records.length <= 2048 &&
     state.active && typeof state.active === 'object' && !Array.isArray(state.active) && Array.isArray(state.deliveries), 'pkg-registry-damaged');
@@ -153,9 +173,9 @@ class PackageRegistry {
     for(const r of incoming)for(const old of external.filter(old=>C.versionKey(old.manifest)===C.versionKey(r.manifest))){C.need(!old.builtin,'pkg-builtin-read-only');C.need(old.manifest.publisherId===r.manifest.publisherId,'pkg-publisher-conflict');C.need(old.identityIndex&&C.canonical(old.identityIndex)===C.canonical(r.index),'pkg-legacy-version-conflict');migrations.push({old:old.contentHash,next:r.contentHash});}
     const candidates=[...this.state.records,...incoming,...external.filter(r=>!migrations.some(m=>m.old===r.contentHash))];
     this.diagnostics?.event('package.dependencies.candidates',{module:'package',level:'debug',category:'business',details:{count:candidates.length,generation:this.state.generation}});
-    let solved;try{solved=D.solve({roots,candidates,...this.options});}catch(error){this.record('package.dependencies.failed',{stage:'dependencies'},error);throw error;}
+    let solved;try{solved=solveImport(roots,candidates,this.options);}catch(error){this.record('package.dependencies.failed',{stage:'dependencies'},error);throw error;}
     this.record('package.dependencies.resolved',{count:solved.locks.length});
-    const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks, expires:Date.now()+10*60000};
+    const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks,byRoot:solved.byRoot, expires:Date.now()+10*60000};
     this.previews.clear(); this.previews.set(token, plan);
     return {token, generation:plan.generation, disk:disk(this.root,incoming.filter(r=>!this.state.records.some(s=>s.contentHash===r.contentHash))),packages:incoming.map(r=>({manifest:r.manifest,trust:r.trust,contentHash:r.contentHash,archiveHash:r.archiveHash,files:r.files,bytes:r.bytes,
       duplicate:this.state.records.some(s=>s.contentHash===r.contentHash),inUse:this.inUse(r)})), locks:solved.locks, omitted:solved.omitted};
@@ -179,17 +199,18 @@ class PackageRegistry {
       for(const record of next.records)for(const lock of record.locks){const migration=plan.migrations.find(m=>m.old===lock.sha256);if(migration)lock.sha256=migration.next;}
       for (const r of plan.incoming) if (!next.records.some(s=>s.contentHash===r.contentHash)) {
         const record={manifest:r.manifest,index:r.index,contentHash:r.contentHash,archiveHash:r.archiveHash,trust:r.trust,legacy:r.legacy||null,
-          installedAt:new Date().toISOString(),locks:plan.locks.filter(l=>C.key(l)!==C.key(r.manifest)),activation:'inactive'};
+          installedAt:new Date().toISOString(),locks:[],activation:'inactive'};
         next.records.push(record);added.push(r);
       }
       if(plan.delivery){const previous=next.deliveries.find(d=>d.id===plan.delivery.id);C.need(!previous||previous.archiveHash===plan.delivery.archiveHash&&previous.contentHash===plan.delivery.contentHash,'pkg-delivery-id-conflict');if(!previous)next.deliveries.push({...plan.delivery,receivedAt:new Date().toISOString()});}
       if (!added.length && (!plan.delivery||this.state.deliveries.some(d=>d.id===plan.delivery.id))) return {ok:true,duplicate:true,generation:next.generation};
       // Each package owns only its actual transitive dependency closure. Other
       // roots in the same batch are not invented reverse dependencies.
-      const selected = new Map(plan.locks.map(l=>[C.key(l),plan.candidates.find(r=>r.contentHash===l.sha256)]));
+      const candidatesByHash=new Map(plan.candidates.map(record=>[record.contentHash,record]));
       for(const r of next.records.filter(r=>added.some(a=>a.contentHash===r.contentHash))){
+        const selected=new Map(plan.byRoot.get(r.contentHash).map(lock=>[C.key(lock),lock]));
         const closure=new Map();
-        const visit=record=>{for(const dep of record.manifest.dependencies||[]){const locked=selected.get(C.key(dep));if(locked&&!closure.has(C.key(dep))){closure.set(C.key(dep),plan.locks.find(l=>C.key(l)===C.key(dep)));visit(locked);}}};
+        const visit=record=>{for(const dep of record.manifest.dependencies||[]){const locked=selected.get(C.key(dep));if(locked&&!closure.has(C.key(dep))){closure.set(C.key(dep),locked);visit(candidatesByHash.get(locked.sha256));}}};
         visit(r);r.locks=[...closure.values()].sort((a,b)=>C.key(a).localeCompare(C.key(b)));
       }
       return this.commit(next, async tx=>{
@@ -203,7 +224,7 @@ class PackageRegistry {
           this.record('package.staging.completed',{stage:'extract'},undefined,r.manifest);
           }catch(error){this.record('package.staging.failed',{stage:'extract'},error,r.manifest);throw error;}
         }
-        for(const r of added)try{await this.validateContent(r,path.join(tx,'staging',r.contentHash),plan);this.record('package.content.validated',{stage:'content'},undefined,r.manifest);}catch(error){this.record('package.content.failed',{stage:'content'},error,r.manifest);throw error;}
+        for(const r of added)try{await this.validateContent(r,path.join(tx,'staging',r.contentHash),{...plan,locks:plan.byRoot.get(r.contentHash)});this.record('package.content.validated',{stage:'content'},undefined,r.manifest);}catch(error){this.record('package.content.failed',{stage:'content'},error,r.manifest);throw error;}
         for(const r of added){
           const stage=path.join(tx,'staging',r.contentHash),dest=this.objectRoot(r.contentHash);
           if(P.fs.existsSync(dest)){await this.verifyObject(r);P.removeOwned(path.dirname(stage),stage);}else{P.directory(path.dirname(dest));P.fs.renameSync(stage,dest);}
