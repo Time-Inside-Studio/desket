@@ -3,15 +3,16 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {fileURLToPath}=require('node:url');
+const {withDefaults}=require('./platform/collection-scenes.cjs');
 
 const publicEntry=({id,group,name,opening,collectionId,layout,script})=>({id,group,name,opening,
  ...(collectionId?{collectionId,seats:layout?.seats?.map(seat=>seat.characterId)}:{}),
  ...(script?{scriptCast:[...new Set(script.map(step=>step.speaker))]}:{})});
 
-function createCatalog(scenes=[], character){
+function createCatalog(scenes=[], character, defaults){
  const shared=(character?scenes.filter(scene=>!scene.script):scenes)
   .map(scene=>({...scene,location:scene.id,id:scene.collectionId+':'+scene.id}));
- const own=character?.scenes().map(scene=>({...scene,id:'character:'+character.manifest.characterId+':'+scene.id}))||[];
+ const own=character?.scenes().map(scene=>({...withDefaults(scene,defaults,character.manifest.characterId),id:'character:'+character.manifest.characterId+':'+scene.id}))||[];
  const catalog=[...shared,...own];
  const index=new Map(catalog.map(entry=>[entry.id,entry]));
  return {

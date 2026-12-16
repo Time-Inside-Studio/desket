@@ -147,12 +147,12 @@ function loadPayload(source, manifestPath, index) {
   const read = relative => readJSON(source, C.relative(relative).slice('payload/'.length));
   const manifest = validate(read(manifestPath));
   const documents = {};
-  let scenes;
+  let sceneCatalog;
   for (const [kind, relative] of Object.entries(manifest.entrypoints)) {
     const value = read(relative);
     if (kind === 'scenes') {
       documents.scenes = Scenes.validate(value, manifest.collectionId);
-      scenes = Scenes.resolvePayload(source, documents.scenes, index);
+      sceneCatalog = Scenes.resolveCatalogPayload(source, documents.scenes, index);
     } else if (kind === 'relations') {
       validateRelations(value, manifest.collectionId);
       documents.relations = value;
@@ -168,7 +168,7 @@ function loadPayload(source, manifestPath, index) {
   if (documents.ui?.scope?.collectionId !== undefined && documents.ui.scope.collectionId !== manifest.collectionId) {
     fail('collection-ui-scope');
   }
-  return { manifest, documents, ...(scenes ? {scenes} : {}) };
+  return { manifest, documents, ...(sceneCatalog ? {scenes:sceneCatalog.scenes, sceneDefaults:sceneCatalog.defaults} : {}) };
 }
 
 module.exports = { FORMAT, VERSION, validate, validateRelations, load, loadPayload };

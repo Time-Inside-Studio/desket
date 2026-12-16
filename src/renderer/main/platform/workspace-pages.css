@@ -50,16 +50,6 @@
   padding-inline: 13px;
 }
 .character-card [data-slot='card-header'] { grid-template-columns: minmax(0, 1fr); }
-.character-heading-trigger {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: start;
-}
-.character-heading-trigger:enabled:hover [data-slot='card-title'] {
-  color: var(--primary);
-}
 .character-card-unavailable {
   border-style: dashed;
   background: var(--surface-subtle);

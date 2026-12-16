@@ -1,4 +1,8 @@
 import i18n from 'i18next';
+import { packageErrors, translateKnown } from '../../shared/dynamic-selectors';
+import { registerPackageErrorsResources } from '../../shared/locales/package-errors';
+
+registerPackageErrorsResources();
 
 export function withIncident(message: string, incidentId?: string) {
   if (!incidentId) return message;
@@ -19,6 +23,15 @@ export async function command(name: string, input: any = {}) {
 export async function settings(name: string, input: any = {}) {
   const result = await window.platform.settings(name, input);
   if (result?.error) throw Error(withIncident(result.error, result.incidentId));
+  return result;
+}
+
+export async function packageCommand(name: string, input: any = {}) {
+  const result = await window.platform.packages(name, input);
+  if (result?.error) {
+    const message = result.code ? translateKnown(i18n.t, packageErrors, result.code, result.error) : result.error;
+    throw Error(withIncident(message, result.incidentId));
+  }
   return result;
 }
 export const labels: any = {

@@ -169,19 +169,22 @@ class ManagedCharacterLibrary extends CharacterLibrary{
   return {...theme,contentHash:record.contentHash};
  }
  collectionScenes(groupId){
-  if(!groupId)return [];
+  return this.collectionSceneCatalog(groupId)?.scenes||[];
+ }
+ collectionSceneCatalog(groupId){
+  if(!groupId)return null;
   this.refresh();
   for(const collection of this.manager.state.records){
    if(collection.manifest.packageType!=='collection'||this.manager.state.active[C.key(collection.manifest)]!==collection.contentHash)continue;
    try{
     this.check(collection);
     const root=this.manager.objectRoot(collection.contentHash);
-    const {manifest,scenes}=Collection.load(root,collection.manifest.contentManifest,collection.index);
+    const {manifest,scenes,sceneDefaults}=Collection.load(root,collection.manifest.contentManifest,collection.index);
     if(manifest.collectionId===groupId&&scenes)
-     return scenes.map(scene=>({...scene,collectionId:groupId}));
+     return {scenes:scenes.map(scene=>({...scene,collectionId:groupId})),defaults:sceneDefaults};
    }catch(error){this.error='集合场景资源无法加载：'+error.message;}
   }
-  return [];
+  return null;
  }
  resolve(...args){this.refresh();for(const r of this.manager.state.records)if(['appearance','animation'].includes(r.manifest.contentKind)&&this.manager.state.active[C.key(r.manifest)]===r.contentHash)this.check(r);
   const pack=super.resolve(...args),theme=this.theme(pack.manifest.characterId,pack.manifest.packageVersion);if(!theme)return pack;this.check(theme);

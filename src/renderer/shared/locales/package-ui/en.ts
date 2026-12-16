@@ -66,6 +66,8 @@ const catalog = {
   'package-ui-dependency-plan': 'Dependency plan: {{plan}}',
   'package-ui-none': 'None',
   'package-ui-installed-message': 'Installation complete. Choose and enable a version.',
+  'package-ui-view-installed': 'View installed packages',
+  'package-ui-recheck': 'Check again',
   'package-ui-confirm-install': 'Install',
   'package-ui-checking': 'Checking package…',
   'package-ui-staged': 'Update staged. Confirm save and restart on the Updates page.',

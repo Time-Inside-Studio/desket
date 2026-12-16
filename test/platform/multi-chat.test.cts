@@ -83,6 +83,8 @@ test('whole rounds require an exact roster and accept action-only or single-role
  assert.deepEqual(readRound(batch(turns),order)[1],{text:'',action:'倒茶',motion:'nod'});
  assert.deepEqual(readRound(payload('好。'),['first']),[{text:'好。',action:'',motion:'none'}]);
  assert.deepEqual(readRound(payload('{"text":"好。","action":"nod"}'),['first']),[{text:'好。',action:'',motion:'nod'}]);
+ assert.equal(readRound(payload('{"text":"好。","stageMark":"窗边"}'),['first'],{first:['窗边']})[0].stageMark,'窗边');
+ assert.equal(readRound(payload('{"text":"好。","stageMark":"窗边"}'),['first'],{second:['窗边']})[0].stageMark,undefined);
  assert.throws(()=>readRound(batch([turns[1],turns[0],turns[2]]),order),/顺序/);
  assert.throws(()=>readRound(batch([turns[0],turns[0],turns[2]]),order),/顺序/);
  assert.throws(()=>readRound(batch([{...turns[0],speaker:'outsider'},...turns.slice(1)]),order),/顺序/);

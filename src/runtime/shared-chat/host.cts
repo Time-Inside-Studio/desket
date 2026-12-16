@@ -26,7 +26,7 @@ function attach(deps){
   })});
  const acknowledge=id=>{if(id&&pending?.id===id)pending.done();return {ok:true};};
  const nativeText=(selector,values)=>host.nativeUi?host.nativeUi(selector,values):require('../platform/native-dialog-i18n.cjs').text('zh-CN',selector,values);
- const stage=createStage({service,library:deps.library,directory,onAck:acknowledge});
+ const stage=createStage({service,library:deps.library,directory,onAck:acknowledge,root,appearance:host.appearance});
  const status=()=>({autonomous:store.data.settings.autonomous,active:!!service.active,sessionId:service.active?.id||null,message:service.status().message});
  const stopText=()=>{surfaceVisible=false;if(service.active?.row.surface==='window'&&!stage.owns(service.active.id))service.stop('已离开文字聊天');};
  const view=({records=false,recordId=null,roster=false}={})=>{

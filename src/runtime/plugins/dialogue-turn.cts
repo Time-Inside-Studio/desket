@@ -74,7 +74,10 @@ async function generateScopedTurn(options,generate){
         }
         if(appearanceEvent.events)appearanceEvent.offset=appearanceEvent.events[0].offset;
       }
-      return {text,...complete,appearanceEvent:complete.text===text?appearanceEvent:null,appearanceOutcome,appearanceNotice:AppearanceOutcome.notice(appearanceOutcome),textNotice:!fallback&&generated?.diagnostic?.truncated?require('../reply-text.cjs').warning:''};
+      const sceneMark=generated?.head?.sceneMark??generated?.sceneMark;
+      return {text,...complete,appearanceEvent:complete.text===text?appearanceEvent:null,
+        ...(!fallback&&complete.text===text&&options.config?.sceneMarks?.includes(sceneMark)?{sceneMark}:{}),
+        appearanceOutcome,appearanceNotice:AppearanceOutcome.notice(appearanceOutcome),textNotice:!fallback&&generated?.diagnostic?.truncated?require('../reply-text.cjs').warning:''};
     });
     if(!result)throw new Error('聊天正在进行，请稍候');
     return result;

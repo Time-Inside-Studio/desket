@@ -9,10 +9,7 @@ import {
 import { setNonce } from 'get-nonce';
 import {
   Library,
-  Activity,
-  Plus,
   ArrowRight,
-  Package,
   Upload,
   Search,
   MessageCircle,
@@ -47,6 +44,7 @@ import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from './breadcrumbs';
 import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
+import { PackageImport, type ImportRequest } from './package-import';
 import { localizedRoleName, localizedRoleDescription, localizedCollectionName } from '../../shared/i18n';
 import { registerPlatformExtraResources } from '../../shared/locales/platform-extra';
 
@@ -289,10 +287,38 @@ function SeriesBindings({ target, busy, act, revision }: any) {
   );
 }
 
-function Roster({ view, busy, pendingAction, act, navigate }: any) {
+function Roster({ view, busy, pendingAction, act, navigate, summary = false }: any) {
   const { t } = useTranslation();
   const rows = view.instances || [];
   const usedCount = rows.filter((r: any) => r.leaseHeld).length;
+  if (summary) {
+    return (
+      <ThemeCard className="roster-card">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <CardTitle><h2>{t(($) => $['core-home-running'])}</h2></CardTitle>
+          <Button size="sm" variant="ghost" onClick={() => navigate('runtime').catch((error: Error) => notify(error.message, true))}>
+            {t(($) => $['core-nav-runtime'])}<ArrowRight aria-hidden="true" />
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <ul className="divide-y divide-border">
+            {rows.map((row: any) => {
+              const role = view.items.find((item: any) => item.characterId === row.characterId && item.version === row.version);
+              const queued = view.budget?.queued?.some((item: any) => item.owner === row.instanceId);
+              return (
+                <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5" key={row.instanceId}>
+                  <span className="min-w-0 break-words text-sm font-medium">{role?.name || row.characterId}</span>
+                  <Badge variant={queued || row.phase !== 'running' ? 'secondary' : 'success'}>
+                    {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, row.phase, row.phase)}
+                  </Badge>
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+      </ThemeCard>
+    );
+  }
   return (
     <ThemeCard className="roster-card m-[18px_0]">
       <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-[12px]">
@@ -682,7 +708,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [packageView, setPackageView] = useState<RecordView>('list');
   const [breadcrumbs, setBreadcrumbs] = useState<PageLocation[]>([{ page: 'home' }]);
   const [graphRoute, setGraphRoute] = useState<GraphRoute | null>(null);
-  const [importRequest, setImportRequest] = useState<{ paths?: string[] } | null>(null);
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
+  const importInProgress = useRef(false);
   const [view, setView] = useState<any>(null),
     [page, setPage] = useState('home'),
     [busy, setBusy] = useState(false),
@@ -690,7 +717,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     [versions, setVersions] = useState<any>({}),
     [query, setQuery] = useState(''),
     [group, setGroup] = useState(''),
-    [dragging, setDragging] = useState(false),
     [windowDragging, setWindowDragging] = useState(false),
     [archiveTarget, setArchiveTarget] = useState<any>(null),
     [roleTarget, setRoleTarget] = useState<any>(null),
@@ -705,8 +731,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     callbacks = useRef<any>({});
   const pageViewport = useRef<HTMLDivElement>(null);
   const workspaceHeader = useRef<HTMLElement>(null);
-  const graphNavigationPending = useRef(false);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  const leaveRequest = useRef<Promise<boolean> | null>(null);
+  const graphOpening = useRef<Promise<GraphRoute & { error?: string }> | null>(null);
   const navigationSequence = useRef(0);
+  const pagePositions = useRef(new Map<string, { top: number; focus: HTMLElement | null; key?: string }>());
+  const destination = useRef<{ restore: boolean; chat: boolean } | null>(null);
   current.current = view;
   const runtime = view?.runtime || { phase: 'idle' },
     runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
@@ -715,8 +745,23 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     runtimeTheme = useRoleTheme(runningRole, revision);
 
   useLayoutEffect(() => {
-    if (pageViewport.current) pageViewport.current.scrollTop = 0;
-  }, [page]);
+    const viewport = pageViewport.current;
+    if (!viewport || !destination.current || opening) return;
+    const { restore, chat } = destination.current;
+    destination.current = null;
+    const chatPanel = chat ? viewport.querySelector<HTMLElement>('#inline-chat') : null;
+    if (chatPanel) {
+      chatPanel.scrollIntoView({ block: 'nearest' });
+      chatPanel.focus({ preventScroll: true });
+      return;
+    }
+    const stored = restore ? pagePositions.current.get(page) : undefined;
+    viewport.scrollTop = stored?.top ?? 0;
+    const trigger = stored?.key
+      ? viewport.querySelector<HTMLElement>(`[data-return-focus="${CSS.escape(stored.key)}"]`)
+      : stored?.focus;
+    (trigger?.getClientRects().length && !trigger.closest(':disabled') ? trigger : pageTitle.current)?.focus({ preventScroll: true });
+  }, [page, opening, breadcrumbs]);
 
   useEffect(() => {
     const viewport = pageViewport.current;
@@ -742,6 +787,17 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       clearTimeout(timer);
     };
   }, [navigationMetric, opening, page]);
+
+  useEffect(() => {
+    if (page !== 'plugins') return;
+    let visible = true;
+    setPluginError('');
+    settings('plugins').then(
+      (result) => { if (visible) setPlugins(result); },
+      (error: Error) => { if (visible) setPluginError(error.message); },
+    );
+    return () => { visible = false; };
+  }, [page]);
 
   useLayoutEffect(() => {
     const header = workspaceHeader.current;
@@ -841,81 +897,82 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     return (rows.find((row: any) => row.version === requested) || rows.find((row: any) => row.current) || rows[0]).version;
   }
   async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
-    if (opening || graphNavigationPending.current) return false;
-    const sequence = ++navigationSequence.current;
-    const started = performance.now();
-    const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
-    if (showPlaceholder) setOpening(name);
-    try {
-      const result = await openPage(name, target, breadcrumbIndex);
-      if (result && sequence === navigationSequence.current && name !== 'assets') setNavigationMetric({ page: name, started });
-      return result;
-    } finally {
-      if (showPlaceholder) setOpening('');
-    }
-  }
-  async function openPage(name: string, target?: any, breadcrumbIndex?: number) {
+    if (importInProgress.current) return false;
     const v = current.current;
-    if (!v && name === 'diagnostics') {
-      setDiagnosticTrace(target?.traceId || '');
-      setDiagnosticIncident(target?.incidentId || '');
-      setBreadcrumbs(nextBreadcrumbs([], { page: 'settings' }));
-      setPage(name);
-      return true;
-    }
-    if (!v || graphNavigationPending.current) return false;
     if (name === 'assets') {
-      const id = target?.characterId || v.launchHistory?.[0]?.characterId || v.activeId,
-        rows = v.items.filter((r: any) => r.characterId === id);
+      const id = target?.characterId || v?.launchHistory?.[0]?.characterId || v?.activeId;
+      const rows = v?.items.filter((row: any) => row.characterId === id) || [];
       if (rows.length) return navigate('role', { characterId: id, version: selection(rows), section: 'assets' });
       notify(t(($) => $['platform-extra-choose-asset-role']));
       name = 'library';
     }
-    if (!pageNames[name]) throw Error(t(($) => $['platform-extra-invalid-entry']));
-    if ((name === 'archive' || name === 'role') && (!target?.characterId || !target?.version)) {
-      throw Error(t(($) => $['platform-extra-choose-role']));
+
+    const sequence = ++navigationSequence.current;
+    const isCurrent = () => sequence === navigationSequence.current;
+    const started = performance.now();
+    const viewport = pageViewport.current;
+    const trigger = document.activeElement;
+    if (!opening && viewport && page !== name) {
+      const focus = trigger instanceof HTMLElement && viewport.contains(trigger) ? trigger : null;
+      pagePositions.current.set(page, { top: viewport.scrollTop, focus, key: focus?.dataset.returnFocus });
     }
-    const previousRoleSection = page === 'role' ? window.PlatformSettings.roleSection() : undefined;
-    if (
-      name === 'runtime' &&
-      target?.section !== 'chat' &&
-      !v.ui.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime') &&
-      !v.runtime.leaseHeld
-    ) {
-      notify(
-        t(($) => $['platform-extra-enable-desktop']),
-        true,
-      );
+    try {
+      if (name === page && !target && !(name === 'graph' && graphOpening.current)) return true;
+      if (!v && name !== 'diagnostics') return false;
+      if (!pageNames[name]) throw Error(t(($) => $['platform-extra-invalid-entry']));
+      if ((name === 'archive' || name === 'role') && (!target?.characterId || !target?.version)) {
+        throw Error(t(($) => $['platform-extra-choose-role']));
+      }
+      if (name === 'runtime' && !['launch', 'chat'].includes(target?.section) && !canOpenRuntime) {
+        notify(t(($) => $['platform-extra-enable-desktop']), true);
+        return false;
+      }
+      leaveRequest.current ??= (async () => {
+        if (page === 'graph' && window.RelationGraph && !(await window.RelationGraph.leave())) return false;
+        return window.PlatformSettings.leave();
+      })();
+      if (!(await leaveRequest.current) || !isCurrent()) return false;
+
+      setOpening(['settings', 'role', 'graph'].includes(name) ? name : '');
+      const result = await openPage(name, target, breadcrumbIndex, isCurrent);
+      if (result && isCurrent()) setNavigationMetric({ page: name, started });
+      return result;
+    } catch (error) {
+      if (isCurrent()) throw error;
       return false;
-    }
-    if (page === 'graph' || name === 'graph') {
-      if (page === 'graph' && name === 'graph' && !target?.characterId) return true;
-      graphNavigationPending.current = true;
-      try {
-        if (window.RelationGraph && !(await window.RelationGraph.leave())) return false;
-        if (name === 'graph') {
-          if (!(await window.PlatformSettings.leave())) return false;
-          const route = await window.platform.graph('open', {
-            uiRevision: v.ui?.revision,
-            characterId: target?.characterId,
-            version: target?.version,
-          });
-          if (route.error) throw Error(route.error);
-          window.PlatformSettings.clear();
-          setGraphRoute(route);
-        }
-      } finally {
-        graphNavigationPending.current = false;
+    } finally {
+      if (isCurrent()) {
+        leaveRequest.current = null;
+        setOpening('');
       }
     }
-    if (name === 'settings' || name === 'diagnostics') {
-      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined))) return false;
+  }
+  async function openPage(name: string, target: any, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
+    const v = current.current;
+    const previousRoleSection = page === 'role' ? window.PlatformSettings.roleSection() : undefined;
+    if (name === 'graph') {
+      // The graph service keeps one session, so the latest destination must open last.
+      await graphOpening.current?.catch(() => {});
+      if (!isCurrent()) return false;
+      const request = window.platform.graph('open', {
+        uiRevision: v.ui?.revision,
+        characterId: target?.characterId,
+        version: target?.version,
+      });
+      graphOpening.current = request;
+      const route = await request.finally(() => {
+        if (graphOpening.current === request) graphOpening.current = null;
+      });
+      if (!isCurrent()) return false;
+      if (route.error) throw Error(route.error);
+      window.PlatformSettings.clear();
+      setGraphRoute(route);
+    } else if (name === 'settings' || (name === 'diagnostics' && v)) {
+      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
     } else if (name === 'role') {
-      if (!target || !(await window.PlatformSettings.openRole(target.characterId, target.version, target.section)))
-        return false;
+      if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
       setRoleTarget({ ...target });
-    } else if (name !== 'graph') {
-      if (!(await window.PlatformSettings.leave())) return false;
+    } else {
       window.PlatformSettings.clear();
     }
     if (page === 'graph' && name !== 'graph') setGraphRoute(null);
@@ -927,7 +984,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       setDiagnosticIncident(target?.incidentId || '');
     }
     setBreadcrumbs((trail) => {
-      const destination = { page: name === 'diagnostics' ? 'settings' : name, target };
+      const destination = { page: name, target };
       if (breadcrumbIndex !== undefined) return [...trail.slice(0, breadcrumbIndex), destination];
       const last = trail.at(-1);
       const currentTrail =
@@ -936,18 +993,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           : trail;
       return nextBreadcrumbs(currentTrail, destination);
     });
+    destination.current = { restore: breadcrumbIndex !== undefined, chat: name === 'runtime' && target?.section === 'chat' };
     setPage(name);
     if (name === 'devtools') setDevToolsOpened(true);
     if (name === 'runtime' && target?.section === 'chat') setChatOpen(true);
-    if (name === 'plugins') {
-      setPluginError('');
-      try {
-        setPlugins(await settings('plugins'));
-      } catch (error) {
-        setPluginError(error instanceof Error ? error.message : String(error));
-        throw error;
-      }
-    }
     return true;
   }
   async function launch(characterId: string, version?: string, actionKey?: string) {
@@ -993,12 +1042,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
     await act(
       async () => {
-        if (page !== 'home' && page !== 'library') {
-          if (page === 'graph' && !(await navigate('runtime'))) return;
-          if (!(await window.PlatformSettings.leave())) return;
-          window.PlatformSettings.clear();
-          setPage('runtime');
-        }
+        if (page !== 'home' && page !== 'library' && page !== 'runtime' && !(await navigate('runtime', { section: 'launch' }))) return;
         if (active) await command('show', { instanceId: active.instanceId });
         else {
           notify(t(($) => $['platform-extra-starting'], { name: item.name }));
@@ -1014,24 +1058,25 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       actionKey || `launch:${characterId}`,
     );
   }
-  async function requestImport(paths?: string[]) {
-    if (!canImport || busy || document.querySelector('[role="dialog"]')) return;
+  function requestImport(paths?: string[], origin?: HTMLElement) {
+    if (!canImport || busy || opening || leaveRequest.current || importInProgress.current || document.querySelector('[role="dialog"]')) return;
     if (paths && (!paths.length || paths.some((path) => !/\.petpkg$/i.test(path)))) {
       notify(t(($) => $['core-home-resource-hint']), true);
       return;
     }
-    try {
-      if (page === 'packages' || await navigate('packages')) setImportRequest({ paths });
-    } catch (error) {
-      notify((error as Error).message, true);
-    }
+    importInProgress.current = true;
+    const active = document.activeElement;
+    setImportRequest({ paths, origin: origin ?? (active instanceof HTMLElement && active !== document.body ? active : pageTitle.current) });
+  }
+  function closeImport() {
+    importInProgress.current = false;
+    setImportRequest(null);
   }
   callbacks.current = { navigate, launch, requestImport, notify, refresh };
   useEffect(() => {
     let dragDepth = 0;
     const clearDrag = () => {
       dragDepth = 0;
-      setDragging(false);
       setWindowDragging(false);
     };
     const drop = (paths: string[]) => {
@@ -1144,16 +1189,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           <CardHeader className="gap-3">
             <div className="character-heading flex items-center gap-[12px]">
-              <button
-                type="button"
-                className="character-heading-trigger flex min-w-0 flex-1 items-center gap-[12px] rounded-md text-start"
-                disabled={busy}
-                title={settingsLabel}
-                onClick={openSettings}
-              >
+              <div className="flex min-w-0 flex-1 items-center gap-[12px]">
                 <Portrait key={version} item={item} />
                 <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <CardTitle className="truncate">{item.name}</CardTitle>
+                  <CardTitle className="truncate" title={item.name}>{item.name}</CardTitle>
                   <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">
                     {item.characterId}
                   </CardDescription>
@@ -1161,7 +1200,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                     <CardDescription className="line-clamp-1">{localizedRoleDescription(item, i18n.language)}</CardDescription>
                   )}
                 </div>
-              </button>
+              </div>
               <NativeSelect
                 className="character-version ms-auto shrink-0"
                 aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
@@ -1210,6 +1249,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 variant="ghost"
                 title={settingsLabel}
                 aria-label={settingsLabel}
+                data-return-focus={`${item.characterId}:settings`}
                 disabled={busy}
                 onClick={openSettings}
               >
@@ -1223,6 +1263,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                   aria-label={archiveLabel}
                   disabled={busy}
                   data-open-archive={item.characterId}
+                  data-return-focus={`${item.characterId}:archive`}
                   onClick={() =>
                     navigate('archive', { characterId: item.characterId, version }).catch((error) =>
                       notify(error.message, true),
@@ -1257,10 +1298,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       (r: any) => r.phase === 'running' && r.characterId === recent?.characterId && r.version === recent?.version,
     ),
     recentRunning = !!recentInstance,
-    canImport = !!view?.canManage && view.libraryAvailable !== false,
+    canImport = !!view?.canManage,
     firstRole = !groups.length && !history.length,
     canOpenRuntime =
-      runtime.leaseHeld || view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime');
+      runtime.leaseHeld || view?.canLaunch || !!view?.multiChat || view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime');
+  const presentedPage = opening || page;
+  const showBreadcrumbs = !opening && (['role', 'archive', 'diagnostics'].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
   const effectiveTheme = (r: any) => (r.theme?.id === brokenTheme ? null : r.theme);
   const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {
     if (entry === 'graph') return pageNames.graph;
@@ -1300,7 +1343,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     ...(view?.ui?.items || [])
       .filter((i: any) => i.kind === 'navigation')
       .map((item: any) => ({ ...item, label: pageNames[item.page] || item.label })),
-    ...(runtime.leaseHeld && !view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime')
+    ...(canOpenRuntime && !view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime')
       ? [{ page: 'runtime', label: t(($) => $['core-nav-runtime']) }]
       : []),
   ];
@@ -1309,6 +1352,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
   ];
+  const navigationPage = presentedPage === 'diagnostics' ? 'settings' : ['role', 'archive'].includes(presentedPage)
+    ? (opening ? page : breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page))?.page) || 'library'
+    : presentedPage;
   return (
     <PlatformWindow
       groups={[
@@ -1324,7 +1370,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             ]
           : []),
       ]}
-      page={page === 'diagnostics' ? 'settings' : page}
+      page={navigationPage}
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
       version={view?.version}
@@ -1333,37 +1379,26 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     >
       <Workspace viewportRef={pageViewport}>
         <header
-          className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3 border-b border-border bg-background/85 backdrop-blur-md"
+          className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3"
           ref={workspaceHeader}
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-(--control-gap) gap-y-1">
-            <h1 id="page-title" key={page}>
-              {pageNames[opening || (page === 'diagnostics' ? 'settings' : page)]}
+            <h1 id="page-title" ref={pageTitle} tabIndex={-1}>
+              {pageNames[presentedPage]}
             </h1>
-            <Breadcrumbs
+            {showBreadcrumbs && <Breadcrumbs
               entries={breadcrumbLabels}
               onNavigate={(index) => {
                 const entry = breadcrumbs[index];
                 navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
               }}
-            />
+            />}
           </div>
-          <div className="topbar-actions flex flex-wrap items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              id="multi-chat"
-              disabled={busy || !view?.canManage}
-              onClick={() => act(() => command('multi-chat'))}
-            >
-              <MessageCircle />
-              {t(($) => $['core-platform-multi-chat'])}
+          {presentedPage === 'runtime' && !!view?.multiChat && (
+            <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
+              <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
             </Button>
-            <Button size="sm" id="import" disabled={busy || !canImport} onClick={() => requestImport()}>
-              <Plus />
-              {t(($) => $['core-platform-import-resources'])}
-            </Button>
-          </div>
+          )}
         </header>
         {view?.shutdown?.phase === 'blocked' && (
           <Button id="retry-quit" onClick={() => act(() => command('quit'))}>
@@ -1394,8 +1429,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               <Packages
                 notify={notify}
                 onDefaultVersion={(id, version) => setVersions((previous: any) => ({ ...previous, [id]: version }))}
-                importRequest={importRequest}
-                onImportConsumed={() => setImportRequest(null)}
+                onImport={(origin) => requestImport(undefined, origin)}
                 openAllDiagnostics={() => {
                   void navigate('diagnostics');
                 }}
@@ -1436,64 +1470,21 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                   </div>
                   <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
                     <h2 id="continue-name">{t(($) => $['core-home-add-first'])}</h2>
-                    <p id="continue-note">{t(($) => $['core-home-import-first'])}</p>
                   </div>
                   <div className="continue-actions flex flex-wrap items-center gap-2">
                     <Button
                       id="browse"
                       disabled={busy}
-                      onClick={() => (canImport ? navigate('packages') : navigate('library'))}
+                        onClick={(event) => {
+                          if (canImport) requestImport(undefined, event.currentTarget);
+                          else void navigate('library').catch((error) => notify(error.message, true));
+                        }}
                     >
-                      {canImport ? t(($) => $['core-platform-import-role']) : t(($) => $['core-home-browse'])}
-                      <ArrowRight size={16} />
+                        {canImport ? t(($) => $['core-home-choose-package']) : t(($) => $['core-home-browse'])}
+                        {canImport ? <Upload aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
                     </Button>
                   </div>
                 </div>
-                <section
-                  className={
-                    'resource-zone rounded-(--radius) border border-dashed bg-(--surface-subtle) ' +
-                    (dragging ? 'dragging' : '')
-                  }
-                  id="resource-zone"
-                  aria-labelledby="resource-title"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('button')) return;
-                    if (!busy && canImport) void requestImport();
-                  }}
-                  onDragOver={(e) => {
-                    if (e.dataTransfer.types.includes('Files')) {
-                      e.preventDefault();
-                      if (!busy && canImport) setDragging(true);
-                    }
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-                  }}
-                >
-                  <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) p-(--panel-padding)">
-                    <span className="resource-symbol grid size-9 shrink-0 place-items-center rounded-[8px] bg-secondary text-secondary-foreground">
-                      <Upload size={19} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h2 id="resource-title">{t(($) => $['core-home-resource-title'])}</h2>
-                      <p>
-                        {canImport
-                          ? t(($) => $['core-home-resource-hint'])
-                          : t(($) => $['core-home-resource-disabled'])}
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      id="import-resource"
-                      disabled={busy || !canImport}
-                      onClick={() => requestImport()}
-                    >
-                      <Package />
-                      {t(($) => $['core-home-choose-package'])}
-                    </Button>
-                  </div>
-                </section>
               </ThemeCard>
             ) : (
               <>
@@ -1511,26 +1502,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                     )}
                   </div>
                   <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
-                    {recentRunning ? (
-                      <Badge variant="success" className="mb-1">
-                        {t(($) => $['core-home-accompanying'])}
-                      </Badge>
-                    ) : recent ? (
-                      <span className="continue-label text-[12px] font-semibold text-primary">
-                        {t(($) => $['core-home-last-companion'])}
-                      </span>
-                    ) : null}
                     <h2 id="continue-name">
                       {recent?.name ||
                         (history.length
                           ? t(($) => $['core-home-last-unavailable'])
                           : t(($) => $['core-home-start']))}
                     </h2>
-                    <p id="continue-note">
-                      {recentRunning
-                        ? t(($) => $['core-home-locate'])
-                        : t(($) => $['core-home-choose-role'])}
-                    </p>
                   </div>
                   <div className="continue-actions flex flex-wrap items-center justify-end gap-2">
                     {recentRunning && recentInstance ? (
@@ -1572,62 +1549,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                     </Button>
                   </div>
                 </ThemeCard>
-                <section
-                  className="stats grid gap-(--control-gap) @min-[560px]:grid-cols-3"
-                  aria-label={t(($) => $['core-home-overview'])}
-                >
-                  {[
-                    [
-                      Library,
-                      t(($) => $['core-home-installed']),
-                      groups.length,
-                      'overview-characters',
-                      'stat-characters',
-                      () => navigate('library'),
-                      false,
-                    ],
-                    [
-                      Activity,
-                      t(($) => $['core-home-running']),
-                      view.instances.filter((r: any) => r.phase === 'running').length,
-                      'overview-running',
-                      'stat-running',
-                      () => navigate('runtime'),
-                      !canOpenRuntime,
-                    ],
-                    [
-                      Package,
-                      t(($) => $['core-home-extensions']),
-                      view.extensions.filter((e: any) => e.current).length,
-                      'overview-assets',
-                      'stat-extensions',
-                      () => navigate('assets'),
-                      !groups.length,
-                    ],
-                  ].map(([Icon, title, count, id, statId, click, disabled]: any) => (
-                    <Button
-                      variant="ghost"
-                      key={id}
-                      type="button"
-                      className="stat grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-(--radius) border border-border bg-card px-4 py-3 text-start"
-                      id={id}
-                      disabled={disabled}
-                      onClick={() => click().catch((e: any) => notify(e.message, true))}
-                    >
-                      <span className="stat-label flex items-center gap-[7px] text-[12px] text-muted-foreground">
-                        <Icon size={15} aria-hidden="true" />
-                        <span className="truncate">{title}</span>
-                      </span>
-                      <ArrowRight size={14} aria-hidden="true" className="stat-arrow text-muted-foreground" />
-                      <strong id={statId} className="col-span-2 text-[20px] leading-tight">
-                        {count}
-                      </strong>
-                    </Button>
-                  ))}
-                </section>
-                <div className="home-overview min-w-0">
-                  <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />
-                </div>
+                {!!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
                 {!!history.length && (
                   <section
                     className="platform-surface home-history min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground p-(--panel-padding)"
@@ -1672,51 +1594,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                     </div>
                   </section>
                 )}
-                <section
-                  className={
-                    'resource-zone rounded-(--radius) border border-dashed bg-(--surface-subtle) ' +
-                    (dragging ? 'dragging' : '')
-                  }
-                  id="resource-zone"
-                  aria-labelledby="resource-title"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('button')) return;
-                    if (!busy && canImport) void requestImport();
-                  }}
-                  onDragOver={(e) => {
-                    if (e.dataTransfer.types.includes('Files')) {
-                      e.preventDefault();
-                      if (!busy && canImport) setDragging(true);
-                    }
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-                  }}
-                >
-                  <div className="resource-intro flex flex-wrap items-center gap-(--control-gap) px-(--panel-padding) py-3">
-                    <span className="resource-symbol grid size-8 shrink-0 place-items-center rounded-[7px] bg-secondary text-secondary-foreground">
-                      <Upload size={16} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h2 id="resource-title">{t(($) => $['core-home-resource-title'])}</h2>
-                      <p>
-                        {canImport
-                          ? t(($) => $['core-home-resource-hint'])
-                          : t(($) => $['core-home-resource-disabled'])}
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      id="import-resource"
-                      disabled={busy || !canImport}
-                      onClick={() => requestImport()}
-                    >
-                      <Package />
-                      {t(($) => $['core-home-choose-package'])}
-                    </Button>
-                  </div>
-                </section>
               </>
             ))}
         </section>
@@ -1806,8 +1683,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                         {t(($) => $['core-common-clear-filter'])}
                       </Button>
                     ) : (
-                      <Button size="sm" disabled={busy || !canImport} onClick={() => navigate('packages')}>
-                        {t(($) => $['core-platform-import-role'])}
+                      <Button size="sm" disabled={busy || !canImport} onClick={(event) => requestImport(undefined, event.currentTarget)}>
+                        {t(($) => $['core-home-choose-package'])}
                       </Button>
                     )}
                   </div>
@@ -2124,6 +2001,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           </section>
         )}
       </Workspace>
+      {importRequest && (
+        <PackageImport
+          request={importRequest}
+          close={closeImport}
+          viewPackages={page === 'packages' ? undefined : () => {
+            closeImport();
+            void navigate('packages').catch((error) => notify(error.message, true));
+          }}
+        />
+      )}
     </PlatformWindow>
   );
 }

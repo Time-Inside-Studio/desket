@@ -19,5 +19,9 @@
 @source "../workshop/bath.tsx";
 @source "../workshop/scene.tsx";
 @source "../workshop/scene-backdrops.tsx";
+@source "../workshop/scene-dialogue.tsx";
+@source "../workshop/scene-controls.tsx";
+@source "../workshop/scene-layers.tsx";
+@source "../workshop/scene-wardrobe.tsx";
 @source "../workshop/scenario-stage.tsx";
 @source "../workshop/scenario-stage-view.tsx";

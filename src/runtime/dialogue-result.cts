@@ -34,6 +34,8 @@ function decode(content,{onFullText=()=>{},mood=Mood}={}){
     if(!Number.isInteger(i)||i<0||i>=value.segments.length)return null;
     const offset=value.segments.slice(0,i).reduce((n,s)=>n+s.text.length,0);return offset<end&&E.boundaries(full).has(offset)?offset:null;
   }):null;
-  return {text,presentation:valid?presentation:null,appearanceOffset,appearanceOffsets,diagnostic:{reason:valid?'structured':'invalid-expression',...Text.diagnostic(full,text)}};
+  return {text,presentation:valid?presentation:null,appearanceOffset,appearanceOffsets,
+    ...(typeof value.sceneMark==='string'?{sceneMark:value.sceneMark}:{}),
+    diagnostic:{reason:valid?'structured':'invalid-expression',...Text.diagnostic(full,text)}};
 }
 module.exports={decode};

@@ -22,21 +22,9 @@ function layer(img, source) {
   } else if (img.dataset.layer) {
     for (const key of ['left','top','width','height','zIndex','objectFit']) img.style[key] = '';
   }
-  if (img.getAttribute('src') !== source) img.src = source;
-}
-
-async function loadDialogueArt(art) {
-  if (!art) return;
-  const images = [[el('dialogue-frame'), art.frame], [el('dialogue-nameplate'), art.nameplate]];
-  try {
-    await Promise.all(images.map(([img, source]) => {
-      img.src = source;
-      return img.decode();
-    }));
-    for (const [img] of images) img.hidden = false;
-    el('dialogue').classList.add('original-frame');
-  } catch {
-    for (const [img] of images) img.removeAttribute('src');
+  if (img.getAttribute('src') !== source) {
+    img.crossOrigin = 'anonymous';
+    img.src = source;
   }
 }
 
@@ -57,11 +45,19 @@ function setPose(actor, stance) {
   const seat = actor.role.seat;
   const placement = seat.posePlacements?.[actor.stance];
   const height = placement?.height ?? seat.poseHeights?.[actor.stance] ?? (seat.scale ? pose.height * seat.scale : seat.height);
-  actor.node.style.left = `${(placement?.center ?? seat.center) / sceneWidth * 100}%`;
-  actor.node.style.bottom = `${(sceneHeight - (placement?.floor ?? seat.floor)) / sceneHeight * 100}%`;
+  actor.center = (placement?.center ?? seat.center) / sceneWidth;
+  actor.floor = (placement?.floor ?? seat.floor) / sceneHeight;
+  positionActor(actor);
   actor.node.style.setProperty('--height', `${height / sceneHeight * 100}%`);
   actor.node.style.setProperty('--ratio', pose.width / pose.height);
   faceActor(actor, actor.front);
+}
+
+function positionActor(actor) {
+  const [x, y] = actor.position ?? [0, 0];
+  actor.node.classList.add('scene-stage-actor-position');
+  actor.node.style.left = `${(actor.center + x) * 100}%`;
+  actor.node.style.bottom = `${(1 - actor.floor - y) * 100}%`;
 }
 
 function faceActor(actor, front) {
@@ -118,8 +114,11 @@ function upperBodyCamera(actor, width, height) {
 
 async function stage() {
   el('stage').hidden = false;
-  const {state:initial, actors:roles, scenery, title, adjustableVoice, completeVoice, environmentOptions, manualActors, alternateSharedSlots, travelOptions, onlineScenario} = await command('boot');
-  el('stage-title').textContent = title;
+  const {state:initial, actors:roles, scenery, presentation, layout, appearance:theme, title, adjustableVoice, completeVoice, environmentOptions, manualActors, alternateSharedSlots, travelOptions, onlineScenario} = await command('boot');
+  if(theme) document.documentElement.dataset.platformAppearance = theme;
+  el('stage-caption').textContent = title;
+  const dialogue = el('dialogue');
+  window.setScenePresentation(el('view'), dialogue, el('group-composer'), presentation, roles.some(role => role.characterId === 'example-work.bunji'));
   window.createStageEnvironment?.({options:environmentOptions,scenery,command});
   const travel = window.createStageTravel?.({options:travelOptions, roles, command,
     prefersRain:() => scenery.environment?.weather === 'rain'});
@@ -139,6 +138,50 @@ async function stage() {
   const foregroundActor = [...actors.values()].find(actor => actor.role.seat.near);
   let state = initial, display = null, frame = 0, idleFrame = 0, lastIdleFrame = -Infinity;
   let muted = false, wide = false, audio, activeSound, acting = false;
+  const resetPosition = el('scene-position-reset');
+  let layoutEditor;
+  if (layout) {
+    el('camera').toggleAttribute('data-editable-layers',true);
+    const sceneryLayers = [
+      ['background', [el('room')], ($)=>$['scene-layer-background'], scenery.background],
+      ['foreground', [el('tables')], ($)=>$['scene-layer-foreground'], scenery.tables],
+      ['tea', tea, ($)=>$['scene-layer-props'], scenery.tea],
+      ['food', [food], ($)=>$['scene-layer-food'], scenery.food],
+    ].filter(([, , , source])=>source).map(([id, nodes, label])=>({
+      id:'scenery:'+id,label:tr(label),nodes,apply:value=>nodes.forEach(node=>window.moveSceneElement(node,value)),
+    }));
+    const actorLayers = [...actors.values()].map(actor=>({
+      id:actor.role.characterId, label:displayName(actor.role), nodes:[actor.node], thumbnail:actor.body.getAttribute('src'), apply:value=>{
+        actor.position=value.position;
+        actor.scale=value.scale;
+        positionActor(actor);
+        actor.node.style.scale=String(value.scale);
+        updateResetPosition();
+      },
+    }));
+    function updateResetPosition(){
+      resetPosition.hidden=![...actors.values()].some(actor=>actor.position?.some(value=>value!==0)||actor.scale!==1&&actor.scale!==undefined);
+    }
+    const stageOrder = [
+      ...actorLayers.filter(layer=>actors.get(layer.id).role.seat.near).reverse(),
+      ...sceneryLayers.filter(layer=>layer.id!=='scenery:background').reverse(),
+      ...actorLayers.filter(layer=>!actors.get(layer.id).role.seat.near).reverse(),
+      ...sceneryLayers.filter(layer=>layer.id==='scenery:background'),
+    ];
+    layoutEditor=window.installSceneLayers(stageOrder,layout,value=>command('layout',{layout:value}));
+    for (const actor of actors.values()) {
+      const id=actor.role.characterId;
+      const apply=actorLayers.find(layer=>layer.id===id).apply;
+      actor.node.addEventListener('click',()=>window.selectSceneLayer(id));
+      window.bindSceneDrag({figure:actor.node,coordinates:el('camera'),position:()=>actor.position,
+        canStart:event=>!!event.target.closest('.layers,.actor.placeholder')&&!acting&&!display&&!layoutEditor.locked(id,'position'),
+        bounds:()=>[.12-actor.center,.88-actor.center,.33-actor.floor,1-actor.floor],
+        move:position=>apply({position:position||[0,0],scale:actor.scale}),
+        save:position=>{layoutEditor.transform(id,{position,scale:actor.scale});focus();},
+      });
+    }
+    resetPosition.onclick=()=>{for (const actor of actors.values()) layoutEditor.reset(actor.role.characterId);focus();};
+  }
   function animateIdle(now) {
     if (now - lastIdleFrame >= 30) {
       for (const actor of actors.values()) drawIdleMotion(actor, now);
@@ -346,6 +389,7 @@ async function stage() {
     stopDisplay(completeVoice && !display);
     const actor = actors.get(line.speaker);
     const cue = line.cue;
+    if (line.stageMark) layoutEditor?.go(line.speaker,line.stageMark,false);
     if (cue?.stance) setPose(actor, cue.stance);
     if (alternateSharedSlots) actor.slotTurn = ++slotSequence;
     const spoken = line.speech || '';
@@ -374,6 +418,7 @@ async function stage() {
     if (actor.voice && !adjustableVoice) actor.voice.volume = actor.volume * .3;
     if (foregroundActor) faceActor(foregroundActor, actor === foregroundActor && (line.toPlayer || cue?.camera === 'speaker'));
     el('speaker').textContent = displayName(actor.role) || line.name;
+    dialogue.hidden = false;
     renderAddress(line);
     el('subtitle').textContent = prefix;
     el('subtitle-viewport').scrollTop = 0;
@@ -416,10 +461,8 @@ async function stage() {
         const subtitle = el('subtitle');
         if (subtitle.textContent !== text) {
           subtitle.textContent = text;
-          if (scenery.dialogue) {
-            const viewport = el('subtitle-viewport');
-            viewport.scrollTop = viewport.scrollHeight;
-          }
+          const viewport = el('subtitle-viewport');
+          viewport.scrollTop = viewport.scrollHeight;
         }
         if (!showExpressions(line, spoken ? Math.max(0, text.length - prefix.length - 1) : 0) && actor.front) {
           drawExpression(actor);
@@ -456,6 +499,7 @@ async function stage() {
     const waiting = state?.phase === 'waiting';
     const scripted = !!state?.scripted;
     el('talk').hidden = scripted;
+    el('group-composer').hidden = scripted;
     if (scripted) el('nudge').textContent = state.scriptComplete
       ? tr(($) => $['scene-finish-and-return-to-stories'])
       : tr(($) => $['scene-continue']);
@@ -463,6 +507,7 @@ async function stage() {
     travel?.setWaiting(waiting && !acting);
     el('nudge').disabled = el('send').disabled = acting || !waiting;
     el('pause').disabled = acting || waiting || !state;
+    el('pause').hidden = scripted || waiting || !state;
     el('voice-preview').disabled = !waiting || muted || !stageVolume;
     el('retry').hidden = !state?.failure;
     el('retry').disabled = acting || !waiting;
@@ -590,13 +635,15 @@ async function stage() {
   render(initial);
   showSharedSlots();
   const visibleArt = [el('room'), el('tables'), ...tea, food, ...[...actors.values()].map(actor => actor.body)].filter(asset => asset.hasAttribute('src'));
-  await Promise.all([...visibleArt.map(asset => asset.decode()), loadDialogueArt(scenery.dialogue)]);
+  await Promise.all([...visibleArt.map(asset => asset.decode()), window.setSceneDialogueArt(dialogue, scenery.dialogue)]);
+  window.setSceneLoading(false);
   await command('ready');
   syncIdleMotion();
   syncBackgroundAudio();
 }
 
 void stage().catch(error => {
+  window.setSceneLoading(false);
   el('status').textContent = message(error);
   el('exit').onclick = () => void command('exit');
   for (const id of ['next', 'nudge', 'pause', 'send']) el(id).disabled = true;

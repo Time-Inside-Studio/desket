@@ -113,6 +113,37 @@
 
 可选的 `layout.seats` 为 2–5 名角色指定站位。每项填写 `characterId`、`center`（水平中心）、`floor`（脚底纵坐标）、`height`（显示高度）和 `stance`（`standing` 或 `sitting`）。坐标按 1920 × 1080 画布填写。省略站位时，舞台为 2–3 名角色自动排位。`layout.beatsPerRound` 可设置每轮 1–3 段发言。
 
+自动排位可通过 `layout.formation` 指定。`start` 和 `end` 为水平排位区间，`floor`、`height` 和 `stance` 与固定站位使用相同的坐标和取值。舞台在该区间内为参演角色均匀分配位置，显式 `seats` 优先。自由聊天时，拖动的偏移按场景和角色记忆，可恢复到包内站位。
+
+#### 场景界面布局
+
+在场景目录根级声明 `presentation` 可为该包的场景指定默认界面。场景对象内的 `presentation` 按字段覆盖默认值，`dialogue` 和 `composer` 的子字段也分别继承。单人和多人窗口使用相同的布局配置，角色专属场景目录也支持这些字段。
+
+场景目录根级的 `dialogue` 可以声明共享对白框与姓名牌路径，格式同 `scenery.dialogue`。集合成员的角色专属场景也继承这套素材及 `presentation`，角色包与场景各自声明的字段优先。
+
+```json
+{
+  "presentation": {
+    "canvas": [1920, 1080],
+    "portrait": [27, 5, 46, 95],
+    "dialogue": {
+      "style": "panel",
+      "bounds": [4, 74, 92, 22],
+      "nameplate": [2, -24, 28, 30],
+      "text": [5, 10, 82, 78]
+    },
+    "composer": { "edge": "bottom", "width": 68 }
+  }
+}
+```
+
+- `canvas` 为参考宽高，默认为 `[1920, 1080]`。宽高各为 320–4096 的整数，宽高比为 9:16 至 32:10。窗口缩放时，舞台按此比例整体缩放。多人站位仍按 1920 × 1080 坐标填写，运行时映射到舞台。
+- `portrait` 和 `dialogue.bounds` 按 `[横坐标, 纵坐标, 宽度, 高度]` 填写百分比，原点在画布左上角。`portrait` 控制单人立绘区域，`dialogue.bounds` 控制对白框区域。
+- `dialogue.nameplate` 和 `dialogue.text` 使用相同的百分比格式，原点在对白框左上角。姓名牌的横纵坐标支持 −100 至 100，可以放在对白框上方。`dialogue.style` 提供 `panel` 和 `fence` 两种内置样式。场景提供 `scenery.dialogue.frame` 和 `scenery.dialogue.nameplate` 时，窗口使用包内图片。
+- 输入框停靠在画布右侧。`composer.edge` 取 `top` 或 `bottom`，`composer.width` 为 35–100 的画布宽度百分比，实际宽度受控件最大宽度限制。默认停在对白区上方。既有包的 `composer.align` 字段仍可读取。
+
+集合场景目录根级的 `rolePortraits` 可为角色专属场景设置独立立绘区域，格式为 `{ "角色 ID": { "场景 ID": [横坐标, 纵坐标, 宽度, 高度] } }`。取值为画布百分比，与 `presentation.portrait` 一致。角色场景自身声明的 `portrait` 优先。
+
 ### 固定剧本
 
 在场景对象中加入 `script` 数组即可进入剧本演出模式。数组顺序决定播放顺序，每项填写 `speaker` 和至少一项 `text`（台词）或 `action`（动作描述）。角色选择包含全部发言角色。剧本可包含 1–80 段，台词和动作描述各限 500 字。

@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import lottie, { type AnimationItem } from 'lottie-web/build/player/lottie_light';
+import lottie from 'lottie-web/build/player/lottie_light';
 import { startupAnimation } from './startup-animation';
-
-const maxFinishSeconds = 0.15;
 
 export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () => void }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
-  const player = useRef<AnimationItem | null>(null);
   const [staticFrame, setStaticFrame] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
@@ -33,30 +30,19 @@ export function Startup({ settled, onFinish }: { settled: boolean; onFinish: () 
         autoplay: true,
         loop: true,
       });
-      player.current = animation;
       animation.addEventListener('error', fallback);
       animation.addEventListener('data_failed', fallback);
-      animation.addEventListener('complete', onFinish);
       return () => {
-        player.current = null;
         animation.destroy();
       };
     } catch {
       fallback();
     }
-  }, [staticFrame, onFinish]);
+  }, [staticFrame]);
 
   useEffect(() => {
-    if (!settled) return;
-    const animation = player.current;
-    if (staticFrame || !animation) {
-      onFinish();
-      return;
-    }
-    animation.setLoop(false);
-    const remainingSeconds = (animation.totalFrames - animation.currentFrame) / animation.frameRate;
-    animation.setSpeed(Math.max(1, remainingSeconds / maxFinishSeconds));
-  }, [settled, staticFrame, onFinish]);
+    if (settled) onFinish();
+  }, [settled, onFinish]);
 
   return (
     <div className="console-startup" role="status" aria-label={t(($) => $['core-home-loading'])}>

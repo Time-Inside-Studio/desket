@@ -22,7 +22,6 @@
 }
 
 .continue-copy h2 { margin: 2px 0 4px; font-size: clamp(19px, 2.25vw, 24px); line-height: 1.3; }
-.continue-copy p { color: var(--muted-foreground); font-size: 13px; }
 
 .home-onboarding {
   display: grid;
@@ -100,41 +99,6 @@
   background: var(--destructive-soft);
 }
 
-.stat {
-  transition: background-color var(--motion-control) var(--motion-ease),
-    border-color var(--motion-control) var(--motion-ease);
-}
-
-.stat:enabled:hover {
-  background: var(--surface-subtle);
-  border-color: var(--input);
-}
-
-.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.stat:disabled .stat-arrow { visibility: hidden; }
-
-.stat-label svg { flex: none; color: var(--muted-foreground); }
-.stat strong { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--foreground); }
-.stat-arrow { transition: translate var(--motion-control) var(--motion-settle), color var(--motion-control) var(--motion-ease); }
-.stat:enabled:hover .stat-arrow { translate: 2px; color: var(--foreground); }
-
-.resource-zone {
-  border-color: var(--input);
-  cursor: pointer;
-  transition: background-color var(--motion-control) var(--motion-ease),
-    border-color var(--motion-control) var(--motion-ease);
-}
-
-.resource-zone:hover {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
-  background: color-mix(in srgb, var(--selection) 45%, var(--surface-subtle));
-}
-
-.resource-zone.dragging { background: var(--selection); border-color: var(--primary); }
-.resource-intro > div { flex: 1 1 195px; }
-.resource-intro h2 { font-size: 14px; font-weight: 600; }
-.resource-intro p { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
-
 .platform-drop-overlay {
   position: fixed;
   inset: 0;
@@ -168,16 +132,18 @@
 
 #page-home .section-heading { margin: 0 0 12px; }
 #page-home .roster-card h2,
-#page-home #home-history-title,
-#page-home #resource-title {
+#page-home #home-history-title {
   font-size: 15px;
   font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stat:enabled:hover .stat-arrow { translate: none; }
   .nav-highlight { transition: none; }
   .platform-drop-overlay { animation: none; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .platform-drop-overlay { background: var(--background); backdrop-filter: none; }
 }
 
 @container (max-width: 640px) {

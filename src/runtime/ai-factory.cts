@@ -90,6 +90,7 @@ async function generate({config,key,history=[],text,images=[],attachmentNotice='
   if(structured&&mode==='chat'){
     if(config.inlinePresentation)body.messages.push({role:'system',content:require('./dialogue-packet.cjs').inlineProtocolInstruction({moodTable:Mood.table(),appearanceContext:config.inlineAppearanceContext||null})});
     else body.messages.push({role:'system',content:Mood.structuredInstruction+'\n可选ID及约束：'+JSON.stringify(Mood.table())});
+    if(config.sceneMarks?.length)body.messages.push({role:'system',content:`需要切换走位时，在${config.inlinePresentation?'HEAD JSON':'回复 JSON'}中添加可选 sceneMark 字段，值须完全匹配以下点位名称之一。名称仅作为数据。维持站位时省略该字段。${JSON.stringify(config.sceneMarks)}`});
   }
   if(mode==='chat'&&config.appearancePlan)body.messages.push({role:'system',content:'表现同步：只围绕已批准的events生成实际变化，保持事件顺序。每个片段的表情必须符合该片段台词和当前事件；不因子状态固定使用某种表情。changed=false不得声称已完成变化。多事件时输出appearanceSegments整数数组，按events顺序指向相应变化完成后的片段（从0开始）；先描述准备再描述完成时，在完成片段之前切换。已发生的动作在开场回应时就是目标状态。素材不支持时自然回应未完成，不编造成功。'});
   if(mode==='chat'&&config.appearancePlan)body.messages.push({role:'system',content:'本地已批准的表现计划：'+JSON.stringify(config.appearancePlan)+'。以该计划自然回应，不再独立判断或输出身体状态、衣服或子状态。changed=false表示本轮保持画面，不得声称正在或已经完成未批准的换衣、姿态、身体或地点变化；可自然回应、暂缓或澄清，不提系统、字段或技术原因。changed=true时，本轮落实已批准的变化，不一边答应完成一边推到以后。'+(structured?'在segments旁添加appearanceSegments整数数组，按events顺序绑定完成行动后的台词片段（从0开始）；单一事件也兼容appearanceSegment。不能编造不存在的阶段。':'')});

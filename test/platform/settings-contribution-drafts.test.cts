@@ -46,6 +46,16 @@ test('changing interface language keeps an unsaved settings draft and its contro
   const f=fixture();await f.settings.openPlatform();const input=f.input('height');input.change(425);
   f.changeLanguage('en');assert.equal(f.input('height'),input);assert.equal(input.value,425);assert.equal(f.settings.hasUnsavedChanges(),true);assert.equal(f.saves(),0);
 });
+test('a superseded settings navigation keeps the current form', async () => {
+  const f = fixture();
+  await f.settings.openPlatform('desktop');
+  const form = f.input('height');
+  let current = true;
+  const opening = f.settings.openPlatform('sound', () => current);
+  current = false;
+  assert.equal(await opening, false);
+  assert.equal(f.input('height'), form);
+});
 test('connection status renders in each language while preserving user names and an unsaved form',async()=>{
   const name='角色 {{name}} $&',f=fixture([{id:'c1',type:'chat',name:'自定义服务',baseUrl:'https://example.test',hasKey:true,sessionOnly:true,references:[{name}]}]);await f.settings.openPlatform('links');
   const form=f.input('name');form.change('未保存服务');const card=f.model().content.find(block=>block.kind==='connections').blocks[0],status=card.blocks.find(block=>typeof block.format==='function');

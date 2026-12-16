@@ -105,7 +105,7 @@ class Service{
  }
  async round(s,order,signal,{follow=false}={}){
   s.stage='generating';s.batchStep=0;s.turn=s.row.lines.filter(line=>line.kind==='assistant').length;this.notify();
-  const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop});
+  const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:this.cast(s),session:s.row,backdrop:s.backdrop,stageMarks:s.stageMarks});
   let turns;
   try{turns=await this.request(s,order[0],requestSignal=>this.generate(prepared,requestSignal),signal);}
   catch(error){
@@ -143,7 +143,8 @@ class Service{
    const segments=expressionStatus?Expression.local({name:role.name,capabilities},text):[];
    const line={id,kind:'assistant',speaker:role.characterId,name:role.name,text,time:this.now()};
    const outfit=s.batchStep===0&&s.sceneAction?.actor===role.characterId?s.sceneAction.outfit:null;
-   s.stage='presenting';s.live={...line,expressionStatus,...(faces?{motion:result.motion,faces}:null),...(outfit?{actorEvents:[{start:0,actor:role.characterId,outfit}]}:null),...(s.backdrop&&result.text?{speech:result.text,toPlayer:!!s.toPlayer&&s.batchStep===0}:null),...(s.backdrop?.script?{cue:{motion:result.motion,emotion:result.emotion,camera:result.camera,stance:result.stance,voice:result.voice}}:null)};this.notify();
+   const stageMark=s.stageMarks?.(role.characterId).includes(result.stageMark)?result.stageMark:undefined;
+   s.stage='presenting';s.live={...line,expressionStatus,...(faces?{motion:result.motion,faces}:null),...(outfit?{actorEvents:[{start:0,actor:role.characterId,outfit}]}:null),...(s.backdrop&&result.text?{speech:result.text,toPlayer:!!s.toPlayer&&s.batchStep===0}:null),...(s.backdrop?.script?{cue:{motion:result.motion,emotion:result.emotion,camera:result.camera,stance:result.stance,voice:result.voice}}:null),...(stageMark?{stageMark}:null)};this.notify();
    if(s.worldSession)await bounded(()=>this.desktop.present(s.worldSession,line,{signal,segments,action:capabilities.actions.includes(result.motion)?result.motion:'none'}),signal,require('../platform/world-speech-timing.cjs').receiptTimeout(line.text)+2000,'桌宠气泡展示超时');
    else await bounded(()=>this.presentWindow(line,signal),signal,result.voice?120000:20000,'聊天窗口展示超时');
    if(!this.isLive(s)||signal.aborted)return;this.check(s);this.remember(s,line);s.live=null;this.save(s.row);

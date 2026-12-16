@@ -386,6 +386,11 @@ function refreshRoleLanguage(){
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
 const allowed=new Set(webPages.map(f=>pathToFileURL(rendererPage(f)).href));
+function sceneCatalog(){
+    const groupId=platformContent?.groupFor(characterPack.manifest.characterId,characterPack.manifest.presentation)||characterPack.manifest.presentation.collectionId;
+    const collection=characterLibrary.collectionSceneCatalog?.(groupId);
+    return require('./scenario-backdrops.cjs').createCatalog(collection?.scenes||[],characterPack,collection?.defaults);
+}
 function activeCollectionTheme(){
   const {characterId,presentation}=characterPack.manifest;
   const groupId=platformContent?.groupFor(characterId,presentation)||presentation.collectionId;
@@ -516,7 +521,7 @@ function speak(result,delivery={surface:'desktop'}){
   if(result.system||result.kind==='system'){notify(result.text);return;}
   const originalText=result.text;
   const localStats=sceneStats();result=Canon.annotateLocal(result,{settings:localStats.settings,story:state.story,scene:result.scene||Dialogue.sceneFor(localStats)});
-  if(result.text!==originalText){discardLineAppearance(result,activeAppearance());result={...result,appearanceEvent:null,appearanceEvents:[],spokenText:result.text,presentation:Presentation.segments(result.text),face:undefined,...(result.moodDiagnostic?{moodDiagnostic:{...result.moodDiagnostic,finalPlan:null,fallback:true,reason:'canonical-replacement'}}:{})};}
+  if(result.text!==originalText){discardLineAppearance(result,activeAppearance());result={...result,appearanceEvent:null,appearanceEvents:[],sceneMark:undefined,spokenText:result.text,presentation:Presentation.segments(result.text),face:undefined,...(result.moodDiagnostic?{moodDiagnostic:{...result.moodDiagnostic,finalPlan:null,fallback:true,reason:'canonical-replacement'}}:{})};}
   if(result.source==='chat'){result.presentation||=Presentation.segments(result.text);if(!result.face&&result.presentation[0])result.face={reaction:result.presentation[0].emotion,settle:result.presentation[0].emotion};}
   const expressionPolicy=characterPack.read('appearanceRules')?.expressionPolicy;
   const expressionPriority=result.moodDiagnostic?.event==='user-harmed'?'harm':result.moodDiagnostic?.finalPlan?.intent==='decline'?'boundary':null;
@@ -795,9 +800,8 @@ function applyWindowAppearance(window,appearance){
 function applyPanelAppearance(appearance){
   applyWindowAppearance(panel,appearance);
   applyWindowAppearance(longChat,appearance);
-  if(mini&&!mini.isDestroyed())mini.webContents.send('panel:appearance',appearance);
-  for(const window of [speechWindow,sceneWindow]){
-    if(window&&!window.isDestroyed())window.webContents.send('panel:appearance',appearance);
+  applyWindowAppearance(sceneWindow,appearance);  if(mini&&!mini.isDestroyed())mini.webContents.send('panel:appearance',appearance);
+  for(const window of [speechWindow]){    if(window&&!window.isDestroyed())window.webContents.send('panel:appearance',appearance);
   }
 }
 owned?.listen(app,'desket:appearance-changed',applyPanelAppearance);
@@ -847,7 +851,11 @@ function openScene(part){recoverEdgePeek();worldRole?.interrupt('进入独立场
     get revealPanel(){return revealPanel;},
     get sceneContext(){return sceneContext;} ,set sceneContext(value){sceneContext=value;},
     get sceneRestore(){return sceneRestore;} ,set sceneRestore(value){sceneRestore=value;},
-    get sceneSession(){return sceneSession;} ,set sceneSession(value){sceneSession=value;},
+    get panelAppearance(){return ()=>platformHost?.appearance?.()||'light';},
+    get sceneCanvas(){return location=>sceneCatalog().forLocation(location||'home')?.presentation?.canvas;},
+
+    get sceneSession(){return sceneSession;} ,set sceneSession(value){sceneSession=value;},
+
     get sceneStats(){return sceneStats;},
     get sceneWindow(){return sceneWindow;} ,set sceneWindow(value){sceneWindow=value;},
     get secureWindow(){return secureWindow;},
@@ -1661,10 +1669,11 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     if(activeChatChannel==='qq'&&(next.visionTarget!==state.ai.visionTarget||next.vision!==state.ai.vision))chatController?.abort();
     roleDialogue.invalidate();cancelTouchLibrary();state.ai=next;visionProof=null;scheduleTouchLibrary();persist();broadcast();return {ok:true,sessionOnly:!!key&&!keyPersisted};
   });
-  const sceneCatalog=()=>{
-    const groupId=platformContent?.groupFor(characterPack.manifest.characterId,characterPack.manifest.presentation)||characterPack.manifest.presentation.collectionId;
-    return require('./scenario-backdrops.cjs').createCatalog(characterLibrary.collectionScenes?.(groupId)||[],characterPack);
-  };
+  handle('scene:layout',(event,key,layout)=>{
+    if(event.sender!==sceneWindow?.webContents||typeof key!=='string'||!/^[a-z0-9.:-]{1,320}$/u.test(key))throw Error('无效场景布局');
+    const {sceneLayout,sceneryLayerIds}=require('./scene-positions.cjs');
+    return sceneLayout(dataDir,key,[characterPack.manifest.characterId,...sceneryLayerIds],layout);
+  });
   handle('scene:backdrop',(event,selection)=>{
     if(event.sender!==sceneWindow?.webContents||!sceneRestore)throw Error('请在自由情景窗口选择背景');
     const catalog=sceneCatalog();
@@ -1675,9 +1684,17 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     if(!automatic)sceneRestore.backdrop=backdrop;
     if(!backdrop)return null;
     sceneRestore.exposeScenery??=sceneMedia.attach(sceneWindow);
-    return {id:backdrop.id,name:backdrop.name,scenery:sceneRestore.exposeScenery(backdrop.scenery)};
+    return {id:backdrop.id,name:backdrop.name,scenery:sceneRestore.exposeScenery(backdrop.scenery),presentation:backdrop.presentation};
   });
-  handle('chat:send',(e,text)=>sendChat(text,e.sender===sceneWindow?.webContents?{scene:{...sceneContext,backdrop:sceneRestore?.backdrop||sceneCatalog().forLocation(sceneContext?.scene)},sceneWindow}:{}));
+  handle('chat:send',(event,text)=>{
+    if(event.sender!==sceneWindow?.webContents)return sendChat(text);
+    const backdrop=sceneRestore?.backdrop||sceneCatalog().forLocation(sceneContext?.scene);
+    const key=backdrop?.id||'location:'+sceneContext?.scene;
+    const actor=characterPack.manifest.characterId;
+    const {sceneLayout,availableSceneMarks,sceneryLayerIds}=require('./scene-positions.cjs');
+    const marks=availableSceneMarks(sceneLayout(dataDir,key,[actor,...sceneryLayerIds]),actor);
+    return sendChat(text,{scene:{...sceneContext,backdrop,key,marks},sceneWindow});
+  });
   listen('chat:cancel',()=>{if(replyInteraction.exclusive())return;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();broadcast();});
   handle('chat:clear',()=>{chatEpoch++;chatController?.abort();replyInteraction.clear();sceneSession?.invalidate();desktopSession?.invalidate();resetChatContext();chatClearRevision++;broadcast();return {ok:true};});
   handle('chat:delete-history',async e=>{

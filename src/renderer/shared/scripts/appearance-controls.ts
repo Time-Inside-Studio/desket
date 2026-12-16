@@ -12,7 +12,7 @@
       for(const option of $('scene-outfit').options){const pair=view.pairs.find(p=>p.outfit===option.value);option.disabled=pair?.status!=='executable';if(option.disabled)option.textContent+=tr((($) => $['scene-unavailable-for-this-pose']));}
       const pair=view.pairs.find(p=>p.outfit===s.outfit);
       for(const option of $('scene-substate').options){const row=pair?.substates.find(r=>r.id===option.value);option.disabled=row?.status!=='executable';}
-    }catch{}
+    }catch{}finally{window.refreshSceneWardrobe?.();}
   }
   const scene=()=>!!state.sceneState;
   const session=()=>scene()?state.sceneState:state.desktopAppearance;
@@ -40,9 +40,9 @@
     for(const key of Object.keys(names))$('lock-'+key).checked=!!session()?.locks?.[key];
     $('lock-location').parentElement.hidden=!scene();
     $('appearance-hint').textContent=locked.length?tr((($) => $['scene-locked-clear-the-corresponding-checks-to-allow-changes-during-chat']),{items:locked.join('、')}):tr((($) => $['scene-changing-appearance-does-not-lock-it-automatically-select-the-controls-below-to-lock-it']));
-    $('resume-auto').disabled=!locked.length;capKey='';void capabilities(s);
+    $('resume-auto').disabled=!locked.length;capKey='';window.refreshSceneWardrobe?.();void capabilities(s);
   }
-  function busy(value){saving=value;host.setAttribute('aria-busy',String(value));if(!value)paint();}
+  function busy(value){saving=value;host.setAttribute('aria-busy',String(value));if(!value)paint();else window.refreshSceneWardrobe?.();}
   async function save(patch){
     const version=++saveVersion;busy(true);$('appearance-error').textContent='';
     try{const result=await api.appearanceManual(patch);if(version!==saveVersion)return;if(result.error)throw Error(result.error);const next=await api.get();if(version!==saveVersion)return;state=next;paint();}
@@ -56,5 +56,5 @@
   for(const key of ['outfit','pose','body','location'])$('lock-'+key).onchange=e=>save(e.target.checked?{lock:key}:{unlock:key});
   $('pause-body').onclick=()=>save({resetBody:true});$('resume-auto').onclick=()=>save({unlock:'all'});
   api.onUpdate(next=>{state=next;paint();});window.desketI18n?.on('languageChanged',paint);paint();window.__appearanceControlsReady=true;
-  document.addEventListener('pointerdown',e=>{if(!host.contains(e.target))host.open=false;});
+  if(host instanceof HTMLDetailsElement)document.addEventListener('pointerdown',e=>{if(!host.contains(e.target))host.open=false;});
 })().catch(()=>{const status=document.getElementById('appearance-error');if(status)status.textContent=window.sceneTranslate?.(($) => $['scene-appearance-controls-could-not-load-reopen-the-page-to-try-again'])||'外观控制暂未能加载，请重新打开页面。';});

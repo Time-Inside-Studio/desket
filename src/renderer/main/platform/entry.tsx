@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import { App } from './main';
 import { Startup } from './startup';
 import { CharacterEditor } from './character-editor';
-import { call } from './packages';
+import { packageCommand } from './api';
 import { initAppI18n } from '../../shared/i18n';
 
 function ConsoleWindow() {
@@ -37,6 +37,6 @@ function ConsoleWindow() {
 void initAppI18n();
 createRoot(document.getElementById('root')!).render(
   <I18nextProvider i18n={i18n}>
-    {location.hash === '#character-editor' ? <CharacterEditor call={call} /> : <ConsoleWindow />}
+    {location.hash === '#character-editor' ? <CharacterEditor call={packageCommand} /> : <ConsoleWindow />}
   </I18nextProvider>,
 );

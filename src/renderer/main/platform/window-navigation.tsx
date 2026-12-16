@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Activity,
   Blocks,
   Bug,
+  Ellipsis,
   Globe,
   House,
   Library,
+  Monitor,
   Moon,
   Network,
   Package,
@@ -20,11 +22,12 @@ import { Select as SelectPrimitive } from 'radix-ui';
 import { changeAppLanguage, languageLabel, SUPPORTED_LANGUAGES, type AppLanguage } from '../../shared/i18n';
 import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
-import { Select, SelectContent, SelectGroup, SelectItem } from '../../shared/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
 
 type Layout = 'side' | 'top';
+type Appearance = 'system' | 'light' | 'dark';
 export function PlatformBrand() {
   return (
     <span className="space-brand inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[14px] font-[650]">
@@ -51,6 +54,7 @@ type NavigationGroup = { id: string; label: string; items: { id?: string; page: 
 const storageKey = 'desket.platform.navigation';
 const storageFormat = 'desket-platform-navigation';
 const appearanceKey = 'desket.platform.appearance';
+const darkMode = '(prefers-color-scheme: dark)';
 const wideWindow = '(min-width: 1024px)';
 const minWidth = 168;
 const maxWidth = 320;
@@ -82,11 +86,12 @@ function fitWidth(width: number) {
   return Math.round(Math.max(minWidth, Math.min(width, maxWidth, innerWidth * 0.36)));
 }
 
-function readAppearance(): 'light' | 'dark' {
+function readAppearance(): Appearance {
   try {
-    return localStorage.getItem(appearanceKey) === 'dark' ? 'dark' : 'light';
+    const value = localStorage.getItem(appearanceKey);
+    return value === 'dark' || value === 'light' ? value : 'system';
   } catch {
-    return 'light';
+    return 'system';
   }
 }
 
@@ -111,17 +116,19 @@ export function PlatformWindow({
 }) {
   const { t, i18n } = useTranslation();
   const [preferences, setPreferences] = useState(readPreferences);
-  const [appearance, setAppearance] = useState(readAppearance);
+  const [appearancePreference, setAppearancePreference] = useState(readAppearance);
+  const [systemDark, setSystemDark] = useState(() => matchMedia(darkMode).matches);
+  const appearance = appearancePreference === 'system' ? (systemDark ? 'dark' : 'light') : appearancePreference;
   const dark = appearance === 'dark';
   const [wide, setWide] = useState(() => matchMedia(wideWindow).matches);
   const side = preferences.layout ? preferences.layout === 'side' : wide;
   const shell = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
+  const navContainer = useRef<HTMLDivElement>(null);
+  const [navOverflow, setNavOverflow] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
-  const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null } | null>(null);
-  const transition = useRef<ViewTransition | null>(null);
-  const transitionUpdating = useRef(false);
+  const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
   const itemKeys = groups.flatMap(({ items }) => items.map((item) => item.id ?? item.page)).join('|');
 
   useLayoutEffect(() => {
@@ -129,52 +136,21 @@ export function PlatformWindow({
     void window.platform.setAppearance(appearance).catch(() => {});
   }, [appearance]);
 
-  const runTransition = useCallback((type: string, update: () => void) => {
-    if (transitionUpdating.current) return;
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      update();
-      return;
-    }
-    transition.current?.skipTransition();
-    transitionUpdating.current = true;
-    const change = document.startViewTransition({
-      update: () => {
-        transitionUpdating.current = false;
-        flushSync(update);
-      },
-      types: [type],
-    });
-    transition.current = change;
-    const timer = setTimeout(() => change.skipTransition(), 1500);
-    const finish = () => {
-      clearTimeout(timer);
-      if (transition.current === change) {
-        transitionUpdating.current = false;
-        transition.current = null;
-      }
-    };
-    void change.finished.then(finish, finish);
+  useEffect(() => {
+    const query = matchMedia(darkMode);
+    const sync = () => setSystemDark(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
   }, []);
 
-  function toggleAppearance(event: MouseEvent<HTMLButtonElement>) {
-    if (transitionUpdating.current) return;
-    const root = document.documentElement;
-    const button = event.currentTarget.getBoundingClientRect();
-    const x = button.left + button.width / 2;
-    const y = button.top + button.height / 2;
-    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    root.style.setProperty('--appearance-origin', `${x}px ${y}px`);
-    root.style.setProperty('--appearance-radius', `${Math.ceil(radius)}px`);
-
-    runTransition('platform-appearance', () => {
-      const next = dark ? 'light' : 'dark';
-      setAppearance(next);
-      try {
-        localStorage.setItem(appearanceKey, next);
-      } catch {
-        // The live appearance also works without browser storage.
-      }
-    });
+  function chooseAppearance(next: Appearance) {
+    setAppearancePreference(next);
+    try {
+      localStorage.setItem(appearanceKey, next);
+    } catch {
+      // The live appearance also works without browser storage.
+    }
   }
 
   const save = useCallback((next: Preferences) => {
@@ -187,8 +163,8 @@ export function PlatformWindow({
   }, []);
 
   const toggleNavigation = useCallback(() => {
-    runTransition('platform-navigation', () => save({ ...preferences, layout: side ? 'top' : 'side' }));
-  }, [preferences, runTransition, save, side]);
+    save({ ...preferences, layout: side ? 'top' : 'side' });
+  }, [preferences, save, side]);
 
   useEffect(() => {
     const query = matchMedia(wideWindow);
@@ -202,7 +178,7 @@ export function PlatformWindow({
       if (event.code !== 'KeyS' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat)
         return;
       event.preventDefault();
-      if (document.querySelector('.platform-import-loading[data-state="open"]')) return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
       toggleNavigation();
     };
     window.addEventListener('keydown', keydown, true);
@@ -214,6 +190,13 @@ export function PlatformWindow({
     if (preferences.width) element?.style.setProperty('--sidebar-preferred-width', preferences.width + 'px');
     else element?.style.removeProperty('--sidebar-preferred-width');
   }, [preferences.width]);
+
+  useLayoutEffect(() => {
+    if (side || !drag.current) return;
+    drag.current = null;
+    shell.current?.removeAttribute('data-sidebar-fold');
+    shell.current?.style.removeProperty('--sidebar-drag-width');
+  }, [side]);
 
   useLayoutEffect(() => {
     const list = nav.current;
@@ -243,13 +226,25 @@ export function PlatformWindow({
       indicator.style.height = height;
       indicator.hidden = false;
     };
-    update(!transition.current);
+    update(true);
     if (!side) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const observer = new ResizeObserver(() => update(false));
     observer.observe(list);
     for (const button of list.querySelectorAll('button')) observer.observe(button);
     return () => observer.disconnect();
-  }, [page, side, revision, itemKeys, i18n.language]);
+  }, [page, side, navOverflow, revision, itemKeys, i18n.language]);
+
+  useLayoutEffect(() => {
+    const list = nav.current;
+    const container = navContainer.current;
+    if (side || !list || !container) return;
+    const update = () => setNavOverflow(list.scrollWidth > container.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [side, itemKeys, i18n.language]);
 
   function endResize(event: PointerEvent, commit: boolean) {
     const session = drag.current;
@@ -259,8 +254,17 @@ export function PlatformWindow({
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     const width = session.width;
-    if (commit && width !== null) flushSync(() => save({ ...preferences, width }));
+    if (commit && session.fold) {
+      toggle.current?.focus();
+      flushSync(toggleNavigation);
+    } else if (commit && width !== null) {
+      flushSync(() => save({ ...preferences, width }));
+    }
     shell.current?.style.removeProperty('--sidebar-drag-width');
+    shell.current?.removeAttribute('data-sidebar-fold');
+    const defaultWidth = Number.parseFloat(getComputedStyle(shell.current!).getPropertyValue('--sidebar-default-width'));
+    const restored = preferences.width ?? defaultWidth;
+    event.currentTarget.setAttribute('aria-valuenow', String(fitWidth(commit && !session.fold && width !== null ? width : restored)));
   }
 
   const toggleLabel = side
@@ -321,23 +325,24 @@ export function PlatformWindow({
               </SelectGroup>
             </SelectContent>
           </Select>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t(($) => $['core-platform-dark-mode'])}
-            aria-pressed={dark}
-            title={
-              dark ? t(($) => $['core-platform-light-mode-action']) : t(($) => $['core-platform-dark-mode-action'])
-            }
-            onClick={toggleAppearance}
-          >
-            {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-          </Button>
+          <Select value={appearancePreference} onValueChange={chooseAppearance}>
+            <SelectPrimitive.Trigger asChild>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
+                {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+              </Button>
+            </SelectPrimitive.Trigger>
+            <SelectContent className="platform-language-options" align="end">
+              <SelectGroup>
+                <SelectItem value="system">{t(($) => $['core-platform-appearance-system'])}</SelectItem>
+                <SelectItem value="light">{t(($) => $['core-platform-appearance-light'])}</SelectItem>
+                <SelectItem value="dark">{t(($) => $['core-platform-appearance-dark'])}</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
       </PlatformTitleBar>
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
-      <div className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
+      <div ref={navContainer} className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
         <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} viewport={{ tabIndex: undefined }}>
           <nav
             id="platform-navigation"
@@ -383,6 +388,23 @@ export function PlatformWindow({
             ))}
           </nav>
         </ScrollArea>
+        {!side && navOverflow && (
+          <Select value={page} onValueChange={(name) => { void onNavigate(name).catch((error) => onError(error.message, true)); }}>
+            <SelectPrimitive.Trigger asChild>
+              <Button type="button" variant="ghost" size="icon-sm" className="platform-nav-more" aria-label={t(($) => $['core-platform-more-navigation'])} title={t(($) => $['core-platform-more-navigation'])}>
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            </SelectPrimitive.Trigger>
+            <SelectContent className="platform-language-options" align="end">
+              {groups.map(({ id, label, items }) => (
+                <SelectGroup key={id}>
+                  <SelectLabel>{label}</SelectLabel>
+                  {items.map((item) => <SelectItem key={item.id || item.page} value={item.page}>{item.label}</SelectItem>)}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {side && (
           <footer className="platform-sidebar-footer flex flex-wrap justify-between gap-[4px] border-t border-border px-[18px] pt-[8px] pb-[10px] text-[11px] text-muted-foreground">
             <span>{t(($) => $['core-platform-developer-build'])}</span>
@@ -399,7 +421,7 @@ export function PlatformWindow({
           aria-controls="platform-navigation"
           aria-valuemin={minWidth}
           aria-valuemax={fitWidth(maxWidth)}
-          aria-valuenow={fitWidth(preferences.width ?? (wide ? 192 : 168))}
+          aria-valuenow={fitWidth(preferences.width ?? (innerWidth <= 859 ? 184 : 212))}
           tabIndex={0}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current) return;
@@ -411,20 +433,18 @@ export function PlatformWindow({
               start: event.clientX,
               edge: edge.x + edge.width / 2,
               width: null,
+              fold: false,
             };
           }}
           onPointerMove={(event) => {
             const session = drag.current;
             if (session?.pointer !== event.pointerId) return;
             const desired = session.edge + event.clientX - session.start;
-            if (desired < minWidth - 64) {
-              endResize(event, false);
-              toggle.current?.focus();
-              toggleNavigation();
-              return;
-            }
+            session.fold = desired < minWidth - 40;
             session.width = fitWidth(desired);
+            shell.current?.toggleAttribute('data-sidebar-fold', session.fold);
             shell.current?.style.setProperty('--sidebar-drag-width', session.width + 'px');
+            event.currentTarget.setAttribute('aria-valuenow', String(session.width));
           }}
           onPointerUp={(event) => endResize(event, true)}
           onPointerCancel={(event) => endResize(event, false)}

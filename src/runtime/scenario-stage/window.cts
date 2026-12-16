@@ -4,11 +4,12 @@
 const {rendererPage}=require('../renderer-page.cjs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {BrowserWindow, ipcMain, session: browserSessions} = require('desket-host');
+const {BrowserWindow, ipcMain, screen, session: browserSessions} = require('desket-host');
 const {placementsWithLayout, stageAssets, stageDisplayActors, createSceneMedia} = require('./assets.cjs');
+const {sceneLayout, sceneWindowSize, availableSceneMarks, sceneryLayerIds} = require('../scene-positions.cjs');
 
 const channel = 'stage-chat:command';
-function createStage({service, library, directory, onAck}) {
+function createStage({service, library, directory, onAck, root, appearance = () => 'light'}) {
   let mediaSession, stageMedia, current;
 
   function owns(sessionId) {
@@ -43,17 +44,23 @@ function createStage({service, library, directory, onAck}) {
     if (name === 'failed' && !entry.ready) return entry.fail(Error('舞台无法读取角色或场景素材'));
     const state = snapshot(entry);
     if (!state) throw Error('情景聊天已经结束');
-    if (name === 'boot') return {state, actors:entry.actors, scenery:entry.scenery,
-      title:entry.title, adjustableVoice:true, completeVoice:true};
+    if (name === 'boot') return {state, actors:entry.actors, scenery:entry.scenery, presentation:entry.presentation,
+      title:entry.title, appearance:appearance(), adjustableVoice:true, completeVoice:true,
+      layout:entry.readLayout?.()};
     if (name === 'ready' && !entry.ready) {
       entry.ready = true;
       service.active.stageActors = entry.actors;
+      service.active.stageMarks = actor => entry.readLayout ? availableSceneMarks(entry.readLayout(), actor) : [];
       entry.window.show();
       const result = service.active.backdrop.script ? service.playScript(service.active) : service.scenarioTurn({}, true);
       entry.resolve();
       return result;
     }
     if (!entry.ready || !entry.window.isVisible() || entry.window.isMinimized()) throw Error('请先打开演出舞台');
+    if (name === 'layout' && entry.readLayout) {
+      if (!input.layout) throw Error('无效场景布局');
+      return entry.readLayout(input.layout);
+    }
     if (name === 'ack') return onAck(input.id);
     if (name === 'pause') return service.stopScenarioTurn();
     if (name === 'finish-script') return service.finishScript();
@@ -87,13 +94,20 @@ function createStage({service, library, directory, onAck}) {
       stageMedia = createSceneMedia();
       mediaSession.protocol.handle('desket-asset',stageMedia.respond);
     }
-    const window = createWindow({title:scene.name, width:1260, height:850,
-      minWidth:740, minHeight:540, show:false, backgroundColor:'#f4f4f6', autoHideMenuBar:true}, mediaSession);
+    const dark = appearance() === 'dark';
+    const color = dark ? '#18181c' : '#f4f4f6';
+    const size = sceneWindowSize(screen.getPrimaryDisplay().workArea, 1200, scene.presentation?.canvas);
+    const window = createWindow({title:scene.name, ...size,
+      minWidth:Math.min(640,size.width), minHeight:Math.min(370,size.height), show:false, backgroundColor:color, autoHideMenuBar:true,
+      titleBarStyle:'hidden',titleBarOverlay:{color,symbolColor:dark?'#f0f0f4':'#18181b',height:46}}, mediaSession);
+    window.setWindowButtonsTheme?.(dark?'dark':'light');
     const expose = stageMedia.attach(window);
     for(const clips of voices.values())for(const [id,url] of clips)clips.set(id,expose(url));
     const stageActors = actors.map(actor => ({...actor,poses:expose(actor.poses),rear:expose(actor.rear),voice:expose(actor.voice)}));
     const loaded = Promise.withResolvers();
-    const entry = {id:session.id, window, actors:stageActors, scenery:expose(scene.scenery), title:scene.name, voices,
+    const layerIds = [...actors.map(actor=>actor.characterId), ...sceneryLayerIds];
+    const readLayout = root && !scene.script ? update => sceneLayout(root, scene.id, layerIds, update) : null;
+    const entry = {id:session.id, window, actors:stageActors, scenery:expose(scene.scenery), presentation:scene.presentation, title:scene.name, voices, readLayout,
       ready:false, resolve:loaded.resolve, fail:loaded.reject};
     current = entry;
     window.on('minimize', () => { if (service.active === session && session.batch) service.stopScenarioTurn(); });
@@ -112,7 +126,9 @@ function createStage({service, library, directory, onAck}) {
     ticket?.signal.addEventListener('abort', abort, {once:true});
     try {
       ticket?.check();
-      await Promise.all([loaded.promise, window.loadFile(rendererPage('scenario-stage/index.html'))]);
+      await Promise.all([loaded.promise, window.loadFile(rendererPage('scenario-stage/index.html')).then(()=>{
+        if(!window.isDestroyed()&&!entry.ready)window.show();
+      })]);
       return entry;
     } catch (error) {
       if (service.active === session) service.stop(error.message);

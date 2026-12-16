@@ -284,6 +284,7 @@
   "dist/runtime/role-context.cjs": "src/runtime/role-context.cts",
   "dist/runtime/role-window-visibility.cjs": "src/runtime/role-window-visibility.cts",
   "dist/runtime/scenario-backdrops.cjs": "src/runtime/scenario-backdrops.cts",
+  "dist/runtime/scene-positions.cjs": "src/runtime/scene-positions.cts",
   "dist/runtime/scenario-stage/assets.cjs": "src/runtime/scenario-stage/assets.cts",
   "dist/runtime/scenario-stage/camera.js": "src/renderer/workshop/scripts/scenario-stage/camera.ts",
   "dist/runtime/scenario-stage/entry-preview.cjs": "src/runtime/scenario-stage/entry-preview.cts",

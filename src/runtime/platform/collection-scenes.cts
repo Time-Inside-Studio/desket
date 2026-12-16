@@ -42,6 +42,13 @@ function asset(value, type, label, payload) {
   }
 }
 
+function validateDialogue(value, payload, label) {
+  object(value, label);
+  if (!Object.keys(value).every(key => ['frame', 'nameplate'].includes(key))) fail(label + '-fields');
+  if (typeof value.frame !== 'string' || typeof value.nameplate !== 'string') fail(label + '-pair');
+  return {frame:asset(value.frame, IMAGE, label + '-frame', payload), nameplate:asset(value.nameplate, IMAGE, label + '-nameplate', payload)};
+}
+
 function validateScenery(value, payload, label = 'scene-scenery') {
   if (value === undefined) return undefined;
   object(value, label);
@@ -51,19 +58,60 @@ function validateScenery(value, payload, label = 'scene-scenery') {
   for (const key of ['background', 'tables', 'tea', 'food', 'music', 'ambient']) {
     if (value[key] !== undefined) result[key] = asset(value[key], ['music', 'ambient'].includes(key) ? AUDIO : IMAGE, label + '-' + key, payload);
   }
-  if (value.dialogue !== undefined) {
-    object(value.dialogue, label + '-dialogue');
-    if (!Object.keys(value.dialogue).every(key => ['frame', 'nameplate'].includes(key))) fail(label + '-dialogue-fields');
-    if (typeof value.dialogue.frame !== 'string' || typeof value.dialogue.nameplate !== 'string') fail(label + '-dialogue-pair');
-    result.dialogue = {};
-    for (const key of ['frame', 'nameplate']) result.dialogue[key] = asset(value.dialogue[key], IMAGE, label + '-dialogue-' + key, payload);
+  if (value.dialogue !== undefined) result.dialogue = validateDialogue(value.dialogue, payload, label + '-dialogue');
+  return result;
+}
+
+function validateBounds(entry, label, allowOverflow = false) {
+  if (!Array.isArray(entry) || entry.length !== 4 || !entry.every(Number.isFinite)) fail(label);
+  const [x, y, width, height] = entry;
+  if (width <= 0 || height <= 0 || width > 100 || height > 100 ||
+      (allowOverflow ? Math.abs(x) > 100 || Math.abs(y) > 100 : x < 0 || y < 0 || x + width > 100 || y + height > 100)) fail(label);
+}
+
+function validatePresentation(value) {
+  const label = 'collection-scene-presentation';
+  function fields(entry, keys, suffix) {
+    object(entry, label + suffix);
+    if (!Object.keys(entry).every(key => keys.includes(key))) fail(label + suffix);
   }
+  fields(value, ['canvas', 'portrait', 'dialogue', 'composer'], '');
+  if (value.canvas !== undefined) {
+    const canvas = value.canvas;
+    if (!Array.isArray(canvas) || canvas.length !== 2 || !canvas.every(size => Number.isInteger(size) && size >= 320 && size <= 4096)) fail(label + '-canvas');
+    const ratio = canvas[0] / canvas[1];
+    if (ratio < 9 / 16 || ratio > 32 / 10) fail(label + '-canvas');
+  }
+  if (value.portrait !== undefined) validateBounds(value.portrait, label + '-portrait');
+  if (value.dialogue !== undefined) {
+    const {dialogue} = value;
+    fields(dialogue, ['style', 'bounds', 'nameplate', 'text'], '-dialogue');
+    if (dialogue.style !== undefined && !['panel', 'fence'].includes(dialogue.style)) fail(label + '-dialogue-style');
+    if (dialogue.bounds !== undefined) validateBounds(dialogue.bounds, label + '-dialogue-bounds');
+    if (dialogue.nameplate !== undefined) validateBounds(dialogue.nameplate, label + '-dialogue-nameplate', true);
+    if (dialogue.text !== undefined) validateBounds(dialogue.text, label + '-dialogue-text');
+  }
+  if (value.composer !== undefined) {
+    const {composer} = value;
+    fields(composer, ['edge', 'align', 'width'], '-composer');
+    if (composer.edge !== undefined && !['top', 'bottom'].includes(composer.edge)) fail(label + '-composer-edge');
+    if (composer.align !== undefined && !['start', 'center', 'end'].includes(composer.align)) fail(label + '-composer-align');
+    if (composer.width !== undefined && (!Number.isFinite(composer.width) || composer.width < 35 || composer.width > 100)) fail(label + '-composer-width');
+  }
+  return structuredClone(value);
+}
+
+function mergePresentation(defaults, override) {
+  if (!defaults || !override) return override || defaults;
+  const result = {...defaults, ...override};
+  if (override.dialogue) result.dialogue = {...defaults.dialogue, ...override.dialogue};
+  if (override.composer) result.composer = {...defaults.composer, ...override.composer};
   return result;
 }
 
 function validateScene(value, shared) {
   object(value, 'collection-scene');
-  const allowed = ['id', 'group', 'name', 'opening', 'scenery', ...(shared ? ['layout', 'script'] : ['location'])];
+  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'presentation', ...(shared ? ['layout', 'script'] : ['location'])];
   if (!Object.keys(value).every(key => allowed.includes(key))) fail('collection-scene-fields');
   const result = {
     id: id(value.id, 'collection-scene-id'),
@@ -74,10 +122,19 @@ function validateScene(value, shared) {
   const scenery = validateScenery(value.scenery, shared);
   if (!scenery?.background) fail('collection-scene-background');
   result.scenery = scenery;
+  if (value.presentation !== undefined) result.presentation = validatePresentation(value.presentation);
   if (value.location !== undefined) result.location = id(value.location, 'character-scene-location');
   if (value.layout !== undefined) {
     object(value.layout, 'collection-scene-layout');
-    if (!Object.keys(value.layout).every(key => ['seats', 'beatsPerRound'].includes(key))) fail('collection-scene-layout-fields');
+    if (!Object.keys(value.layout).every(key => ['seats', 'formation', 'beatsPerRound'].includes(key))) fail('collection-scene-layout-fields');
+    if (value.layout.formation !== undefined) {
+      const formation = object(value.layout.formation, 'collection-scene-formation');
+      if (!Object.keys(formation).every(key => ['start', 'end', 'floor', 'height', 'stance'].includes(key)) ||
+          ![formation.start, formation.end, formation.floor, formation.height].every(Number.isFinite) ||
+          formation.start < 0 || formation.end > 1920 || formation.start >= formation.end ||
+          formation.floor < 0 || formation.floor > 1080 || formation.height <= 0 || formation.height > 1080 ||
+          !['standing', 'sitting'].includes(formation.stance)) fail('collection-scene-formation');
+    }
     if (value.layout.beatsPerRound !== undefined && (!Number.isInteger(value.layout.beatsPerRound) || value.layout.beatsPerRound < 1 || value.layout.beatsPerRound > 3)) fail('collection-scene-layout-beats');
     if (value.layout.seats !== undefined) {
       if (!Array.isArray(value.layout.seats) || value.layout.seats.length < 2 || value.layout.seats.length > 5) fail('collection-scene-layout-seats');
@@ -130,7 +187,9 @@ function validateScript(value, seats) {
 
 function validateCatalog(value, format, ownerKey, ownerId) {
   object(value, 'collection-scenes');
-  if (!Object.keys(value).every(key => ['format','version',ownerKey,'scenes'].includes(key))) fail('collection-scenes-fields');
+  const fields = ['format','version',ownerKey,'presentation','dialogue','scenes'];
+  if (format === FORMAT) fields.push('rolePortraits');
+  if (!Object.keys(value).every(key => fields.includes(key))) fail('collection-scenes-fields');
   if (value.format !== format || value.version !== VERSION) fail('collection-scenes-version');
   if (value[ownerKey] !== ownerId) fail('collection-scenes-identity');
   if (!Array.isArray(value.scenes) || value.scenes.length === 0 || value.scenes.length > 128) fail('collection-scenes-list');
@@ -143,7 +202,21 @@ function validateCatalog(value, format, ownerKey, ownerId) {
       locations.add(scene.location);
     }
   }
-  return {format, version: VERSION, [ownerKey]:ownerId, scenes};
+  const presentation = value.presentation === undefined ? undefined : validatePresentation(value.presentation);
+  const dialogue = value.dialogue === undefined ? undefined : validateDialogue(value.dialogue, format === FORMAT, 'collection-scenes-dialogue');
+  const rolePortraits = value.rolePortraits;
+  if (rolePortraits !== undefined) {
+    const label = 'collection-scenes-role-portraits';
+    for (const [role, portraits] of Object.entries(object(rolePortraits, label))) {
+      id(role, label);
+      for (const [scene, bounds] of Object.entries(object(portraits, label))) {
+        id(scene, label);
+        validateBounds(bounds, label);
+      }
+    }
+  }
+  return {format, version: VERSION, [ownerKey]:ownerId, ...(presentation ? {presentation} : {}),
+    ...(dialogue ? {dialogue} : {}), ...(rolePortraits ? {rolePortraits:structuredClone(rolePortraits)} : {}), scenes};
 }
 
 function validate(value, collectionId) {
@@ -154,10 +227,19 @@ function characterScenes(pack) {
   const {characterId, entrypoints} = pack.manifest;
   if (!Object.hasOwn(entrypoints, 'scenes')) return [];
   const document = validateCatalog(pack.read('scenes'), CHARACTER_FORMAT, 'characterId', characterId);
-  return document.scenes.map(scene => materialize(scene, relative => pack.file(relative), C.LIMITS.character.file));
+  return materializeCatalog(document, relative => pack.file(relative), C.LIMITS.character.file).scenes;
 }
 
-function materialize(scene, resolveFile, limit) {
+function withDefaults(scene, defaults, characterId) {
+  if (!defaults) return scene;
+  const portraits = characterId && Object.hasOwn(defaults.rolePortraits || {},characterId) && defaults.rolePortraits[characterId];
+  const portrait = portraits && Object.hasOwn(portraits,scene.id) && portraits[scene.id];
+  const presentation = mergePresentation(portrait ? {...defaults.presentation,portrait} : defaults.presentation, scene.presentation);
+  const dialogue = scene.scenery.dialogue ?? defaults.dialogue;
+  return {...scene, scenery:{...scene.scenery, ...(dialogue ? {dialogue} : {})}, ...(presentation ? {presentation} : {})};
+}
+
+function materializeCatalog(document, resolveFile, limit) {
   const url = relative => {
     const file = resolveFile(relative);
     try {
@@ -167,21 +249,26 @@ function materialize(scene, resolveFile, limit) {
     } catch {}
     fail('collection-scene-resource-file');
   };
-  const scenery = Object.fromEntries(Object.entries(scene.scenery).map(([key,value]) =>
-    [key, key === 'dialogue' ? {frame:url(value.frame), nameplate:url(value.nameplate)} : url(value)]));
-  return {...scene, scenery};
+  const dialogue = value => ({frame:url(value.frame), nameplate:url(value.nameplate)});
+  const defaults = {presentation:document.presentation, dialogue:document.dialogue && dialogue(document.dialogue), rolePortraits:document.rolePortraits};
+  const scenes = document.scenes.map(scene => {
+    const scenery = Object.fromEntries(Object.entries(scene.scenery).map(([key,value]) =>
+      [key, key === 'dialogue' ? dialogue(value) : url(value)]));
+    return withDefaults({...scene, scenery}, defaults);
+  });
+  return {scenes, defaults};
 }
 
 function resolve(root, document, index) {
-  return resolvePayload(path.join(root, 'payload'), document, index);
+  return resolveCatalogPayload(path.join(root, 'payload'), document, index).scenes;
 }
 
-function resolvePayload(source, document, index) {
+function resolveCatalogPayload(source, document, index) {
   const indexed = index && new Set(index.map(entry => entry.path));
-  return document.scenes.map(scene => materialize(scene, relative => {
+  return materializeCatalog(document, relative => {
     if (indexed && !indexed.has(relative)) fail('collection-scene-resource-index');
     return path.join(source, C.relative(relative).slice('payload/'.length));
-  }, C.LIMITS.collection.file));
+  }, C.LIMITS.collection.file);
 }
 
-module.exports = {FORMAT, VERSION, validate, resolve, resolvePayload, characterScenes};
+module.exports = {FORMAT, VERSION, validate, resolve, resolveCatalogPayload, characterScenes, withDefaults};

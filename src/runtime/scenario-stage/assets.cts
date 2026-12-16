@@ -18,7 +18,11 @@ function createSceneMedia() {
     if (file && request.method === 'GET') {
       try {
         const bytes = PackageFiles.read(file, 64 * 1024 * 1024);
-        return new Response(bytes, {headers:{'Content-Type':mime[path.extname(file).toLowerCase()]}});
+        const type = mime[path.extname(file).toLowerCase()];
+        const headers = {'Content-Type':type};
+        const origin = request.headers.get('Origin');
+        if (type.startsWith('image/') && (origin === 'null' || origin === 'file://')) headers['Access-Control-Allow-Origin'] = origin;
+        return new Response(bytes, {headers});
       } catch {}
     }
     return new Response('', {status:404});
@@ -53,9 +57,10 @@ function createSceneMedia() {
 }
 
 function placementsWithLayout(cast, layout) {
-  if (!layout?.seats) return cast.map((role,index)=>({...role,seat:{
-    center:1920*(index+1)/(cast.length+1),floor:900,height:480,stance:'standing',
-  }}));
+  if (!layout?.seats) {
+    const {start, end, floor, height, stance} = layout?.formation ?? {start:0, end:1920, floor:900, height:480, stance:'standing'};
+    return cast.map((role,index)=>({...role,seat:{center:start+(end-start)*(index+1)/(cast.length+1),floor,height,stance}}));
+  }
   const byCharacter = new Map(layout.seats.map(seat => [seat.characterId, seat]));
   return cast.map(role => ({...role, seat: byCharacter.get(role.characterId)}));
 }

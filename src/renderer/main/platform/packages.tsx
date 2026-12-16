@@ -3,11 +3,10 @@ import { NativeSelect } from '../../shared/ui/native-select';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from 'i18next';
-import { withIncident } from './api';
+import { packageCommand as call } from './api';
 import {
   packageTypes,
   packageStates,
-  packageErrors as errorSelectors,
   packageMaintenanceReasons,
   packageIntegrity,
   packageAuthorFields,
@@ -19,7 +18,6 @@ import {
   translateKnown,
 } from '../../shared/dynamic-selectors';
 import { registerPackageUIResources, packageUIResources } from '../../shared/locales/package-ui';
-import { registerPackageErrorsResources } from '../../shared/locales/package-errors';
 import {
   registerPackageDiagnosticsResources,
   packageDiagnosticsResources,
@@ -44,12 +42,10 @@ import {
 } from '../../shared/ui/dialog';
 import { RecordViewToggle, type RecordView } from './record-view';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
-import { ImportDialogContent, useImportLoading } from './import-dialog-content';
 import { PageSkeleton, Skeleton } from '../../shared/ui/skeleton';
 import { ExternalLink } from 'lucide-react';
 import { editorText } from './character-editor-text';
 registerPackageUIResources();
-registerPackageErrorsResources();
 registerPackageDiagnosticsResources();
 registerPackageMaintenanceResources();
 registerPackageAuthorResources();
@@ -61,12 +57,6 @@ const defaults = (
 ) => Object.fromEntries(Object.entries(selectors).map(([id, selector]) => [id, selector(catalog)]));
 const { 'engine-update': _retired, ...types } = defaults(packageTypes, packageUIResources['zh-CN']);
 const states = defaults(packageStates, packageUIResources['zh-CN']);
-export async function call(command: string, input: any = {}) {
-  const r = await window.platform.packages(command, input);
-  if (r?.error)
-    throw Error(withIncident(r.code ? translateKnown(i18n.t, errorSelectors, r.code, r.error) : r.error, r.incidentId));
-  return r;
-}
 const diagnosticCommands = defaults(packageCommands, packageDiagnosticsResources['zh-CN']);
 const diagnosticStatuses = defaults(packageStatuses, packageDiagnosticsResources['zh-CN']);
 const diagnosticChecks = defaults(packageChecks, packageDiagnosticsResources['zh-CN']);
@@ -623,8 +613,7 @@ function dependencyOrder(records: any[]) {
 
 export default function Packages({
   notify,
-  importRequest,
-  onImportConsumed,
+  onImport,
   onDefaultVersion,
   recordView,
   onRecordViewChange,
@@ -632,8 +621,7 @@ export default function Packages({
   openAllDiagnostics,
 }: {
   notify: (text: string, error?: boolean) => void;
-  importRequest?: { paths?: string[] } | null;
-  onImportConsumed?: () => void;
+  onImport: (origin: HTMLElement) => void;
   onDefaultVersion?: (id: string, version: string) => void;
   recordView: RecordView;
   onRecordViewChange: (view: RecordView) => void;
@@ -642,13 +630,11 @@ export default function Packages({
 }) {
   const { t, i18n: locale } = useTranslation();
   const editor = editorText[locale.resolvedLanguage] ?? editorText['zh-CN'];
-  const { importStatus, withImportLoading } = useImportLoading();
   const [view, setView] = useState<any>(null),
     [busy, setBusy] = useState(false),
     [filter, setFilter] = useState(''),
     [query, setQuery] = useState(''),
     [tab, setTab] = useState('installed'),
-    [plan, setPlan] = useState<any>(null),
     [grant, setGrant] = useState<any>(null),
     [permissions, setPermissions] = useState<string[]>([]),
     [targets, setTargets] = useState<string[]>([]),
@@ -708,24 +694,6 @@ export default function Packages({
       off();
     };
   }, []);
-  const preview = (paths?: string[]) =>
-    act(async () => {
-      const source = paths ? { paths } : await call('select-import-files');
-      if (source.cancelled) return;
-      const r = await withImportLoading(
-        t(($) => $['package-ui-checking']),
-        () => call('preview', source),
-      );
-      if (!r.cancelled) {
-        setTab('installed');
-        setPlan(r);
-      }
-    });
-  useEffect(() => {
-    if (!importRequest || busy || locked.current || plan) return;
-    onImportConsumed?.();
-    void preview(importRequest.paths);
-  }, [importRequest, busy, plan]);
   const change = (command: string, r: any) =>
     act(async () => {
       await call(command, { hash: r.contentHash, generation: view.generation });
@@ -799,7 +767,7 @@ export default function Packages({
   return (
     <div className="package-manager grid gap-(--panel-gap)" id="package-manager">
       <div className="platform-surface page-toolbar package-toolbar min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5 justify-start">
-        <Button id="packages-import" disabled={busy} onClick={() => preview()}>
+        <Button id="packages-import" disabled={busy || view?.readOnly} onClick={(event) => onImport(event.currentTarget)}>
           {t(($) => $['package-ui-import-file'])}
         </Button>
         <Button variant="outline" onClick={openDiagnostics}>
@@ -1232,78 +1200,6 @@ export default function Packages({
           </Card>
         )}
       </div>
-      <Dialog
-        open={!!plan || !!importStatus}
-        onOpenChange={(v) => {
-          if (!v && !busy) setPlan(null);
-        }}
-      >
-        <ImportDialogContent id="packages-preview" loading={importStatus}>
-          <DialogHeader>
-            <DialogTitle>{t(($) => $['package-ui-preview-title'])}</DialogTitle>
-            <DialogDescription>{t(($) => $['package-ui-preview-hint'])}</DialogDescription>
-          </DialogHeader>
-          <div className="min-w-0">
-            {plan?.packages.map((r: any) => (
-              <div key={r.contentHash}>
-                <strong>
-                  {r.manifest.name} · {r.manifest.version}
-                </strong>
-                <p>
-                  {translateKnown(
-                    t,
-                    packageTypes,
-                    r.manifest.packageType,
-                    types[r.manifest.packageType] || r.manifest.packageType,
-                  )}{' '}
-                  ·{' '}
-                  {r.trust.status === 'trusted' ? t(($) => $['package-ui-verified']) : t(($) => $['package-ui-local'])}{' '}
-                  · {r.duplicate ? t(($) => $['package-ui-reused']) : t(($) => $['package-ui-new'])}
-                </p>
-                <p>
-                  {t(($) => $['package-ui-files'], { count: r.files })} · {(r.bytes / 1048576).toFixed(1)} MB
-                </p>
-                {r.manifest.permissions?.map((p: any) => (
-                  <p key={p.id}>{t(($) => $['package-ui-declared-permission'], { id: p.id, purpose: p.purpose })}</p>
-                ))}
-              </div>
-            ))}
-            <p>
-              {t(($) => $['package-ui-dependency-plan'], {
-                plan:
-                  plan?.locks.map((l: any) => l.packageId + ' ' + l.version).join('；') ||
-                  t(($) => $['package-ui-none']),
-              })}
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
-              {t(($) => $['core-common-cancel'])}
-            </Button>
-            <Button
-              id="packages-install"
-              disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  await withImportLoading(
-                    t(($) => $['core-import-dialog-installing']),
-                    async () => {
-                      try {
-                        await call('install', { token: plan.token });
-                      } finally {
-                        setPlan(null);
-                      }
-                      notify(t(($) => $['package-ui-installed-message']));
-                    },
-                  );
-                })
-              }
-            >
-              {t(($) => $['package-ui-confirm-install'])}
-            </Button>
-          </DialogFooter>
-        </ImportDialogContent>
-      </Dialog>
       <Dialog open={diagnostics !== null} onOpenChange={(open) => !open && setDiagnostics(null)}>
         <DialogContent>
           <DialogHeader>

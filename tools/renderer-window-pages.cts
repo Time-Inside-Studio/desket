@@ -146,8 +146,8 @@ module.exports = {
       title: "多人情景聊天",
       policy: "default-src 'self'; img-src 'self' desket-asset:; media-src 'self' blob: desket-asset:; style-src 'self' 'unsafe-inline'; script-src 'self'",
       viewport: "width=device-width, initial-scale=1",
-      bodyClass: "window-surface",
-      styles: [nestedSharedUI, "stage.css"],
+      bodyClass: "window-surface ui-scenario-stage",
+      styles: [nestedSharedUI, "stage.css", "../scene-surface.css"],
       headScripts: ["../expression.js", "stage-audio.js", "camera.js", "stage.js"],
       scripts: ["../../dist/renderer/scene-ui/scenario-stage.js"],
     },
@@ -157,6 +157,7 @@ module.exports = {
       bodyClass: "window-surface ui-shell ui-scene",
       styles: [
         sharedUI,
+        "scene-surface.css",
         "scene-theme.css",
         "appearance-controls.css",
         "ui-theme.css",

@@ -24,6 +24,10 @@ const teaLocations = [
   [1262, 633],
   [1537, 625],
 ];
+const teaCenter = [0, 1].map((axis) => {
+  const values = teaLocations.map((point) => point[axis]);
+  return (Math.min(...values) + Math.max(...values)) / 2;
+});
 const stage = createWindowView<{ roles: Role[]; scenery: Scenery; fill: boolean }>({
   roles: [],
   scenery: {},
@@ -52,10 +56,11 @@ export function ScenarioCameraFill() {
 
 export function ScenarioProps() {
   const { scenery } = stage.useSnapshot();
-  const style = (center: number, floor: number, width: number) => ({
+  const style = (center: number, floor: number, width: number, pivot = [center, floor]) => ({
     left: `${(center / 1920) * 100}%`,
     top: `${(floor / 1080) * 100}%`,
     width: `${(width / 1920) * 100}%`,
+    transformOrigin: `${((pivot[0] - center) / 1920) * 100}cqw calc(${((pivot[1] - floor) / 1080) * 100}cqw / var(--scene-aspect))`,
   });
   return (
     <div id="props" className="pointer-events-none absolute inset-0 z-[3]">
@@ -65,15 +70,17 @@ export function ScenarioProps() {
             className="prop absolute"
             data-scenery="tea"
             key={x}
+            crossOrigin="anonymous"
             src={scenery.tea}
             alt=""
             draggable={false}
-            style={style(x, y, 68)}
+            style={style(x, y, 68, teaCenter)}
           />
         ))}
       <img
         className="prop absolute"
         data-scenery="food"
+        crossOrigin="anonymous"
         src={scenery.food}
         alt=""
         draggable={false}
@@ -121,7 +128,7 @@ export function ScenarioTarget() {
   const { roles } = stage.useSnapshot();
   const { i18n } = useTranslation();
   return (
-    <Select id="target" aria-label={__sceneText(($) => $['scene-address-a-character'])}>
+    <Select id="target" className="scene-select" aria-label={__sceneText(($) => $['scene-address-a-character'])}>
       <option value="">{__sceneText(($) => $['scene-talk-to-everyone'])}</option>
       {roles.map((role) => (
         <option key={role.characterId} value={role.characterId}>

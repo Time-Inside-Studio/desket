@@ -65,6 +65,8 @@ const catalog = {
   'package-ui-dependency-plan': '依賴計劃：{{plan}}',
   'package-ui-none': '無',
   'package-ui-installed-message': '安裝完成，請選擇版本並啟用。',
+  'package-ui-view-installed': '查看已安裝的資源包',
+  'package-ui-recheck': '重新檢查',
   'package-ui-confirm-install': '確認安裝',
   'package-ui-checking': '正在檢查資源包…',
   'package-ui-staged': '更新已暫存，請到更新頁確認儲存並重新啟動。',

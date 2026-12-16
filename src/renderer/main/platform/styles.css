@@ -37,33 +37,6 @@
   user-select: none;
 }
 
-.platform-import-loading[data-slot='dialog-content'] {
-  display: grid;
-  place-items: center;
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  max-height: none;
-  translate: none;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  -webkit-app-region: no-drag;
-}
-
-.platform-import-loading[data-slot='dialog-content'][data-state='open'] {
-  animation: none;
-}
-
-.platform-import-loading [data-slot='dialog-title'] {
-  padding: 14px 20px;
-  font-size: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--popover);
-  box-shadow: var(--shadow-popover);
-}
-
 /* Keep native text editing and selection available throughout the window. */
 :where(textarea, [contenteditable]:not([contenteditable='false'])),
 :where(input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password'], [type='number'])) {

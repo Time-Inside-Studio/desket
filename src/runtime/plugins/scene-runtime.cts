@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('../renderer-page.cjs');
 const path=require('node:path');
+const {sceneWindowSize}=require('../scene-positions.cjs');
 
 // Role state is supplied by the runtime adapter. This feature owns the scene
 // windows and their restoration, while the host owns lifecycle admission.
@@ -13,7 +14,11 @@ function createSceneRuntime({BrowserWindow,screen,root}){
     if(c.sceneWindow&&!c.sceneWindow.isDestroyed()){const result=c.beginTouch(part,{open:true});c.revealPanel(c.sceneWindow);return result;}
     c.cancelDesktopInteraction();
     const area=screen.getDisplayMatching(c.pet.getBounds()).workArea;
-    const window=new BrowserWindow({title:c.roleTitle?.(($) => $['native-window-character-scene'])||c.characterPack.manifest.name+' · 情景互动',width:Math.min(860,area.width),height:Math.min(720,area.height),minWidth:520,minHeight:480,show:false,autoHideMenuBar:true,backgroundColor:'#f4f4f6',icon:path.join(root,'assets/icon.png'),webPreferences:c.prefs()});
+    const dark=c.panelAppearance?.()==='dark';
+    const color=dark?'#18181c':'#f4f4f6';
+    const size=sceneWindowSize(area,960,c.sceneCanvas?.(c.sceneStats().sceneLocation));
+    const window=new BrowserWindow({title:c.roleTitle?.(($) => $['native-window-character-scene'])||c.characterPack.manifest.name+' · 情景互动',...size,minWidth:Math.min(520,size.width),minHeight:Math.min(340,size.height),show:false,autoHideMenuBar:true,backgroundColor:color,titleBarStyle:'hidden',titleBarOverlay:{color,symbolColor:dark?'#f0f0f4':'#18181b',height:46},icon:path.join(root,'assets/icon.png'),webPreferences:c.prefs()});
+    window.setWindowButtonsTheme?.(dark?'dark':'light');
     windows.add(window);window.once('closed',()=>windows.delete(window));
     c.sceneRestore={visible:c.pet.isVisible(),composerWanted:c.composerWanted,wanted:true,pose:c.currentPose()};
     c.desktopSession?.invalidate();const entry=c.sceneStats();c.sceneSession=new c.CharacterSession(entry.settings,entry.sceneLocation,c.sceneRestore.pose);

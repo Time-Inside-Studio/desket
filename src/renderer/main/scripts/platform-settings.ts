@@ -926,21 +926,25 @@
     };
   }
 
-  async function openPlatform(requested){
-    const contributions=await call('ui');
-    if(!await leave())return false;
+  async function openPlatform(requested, isCurrent){
+    if(!isCurrent&&!await leave())return false;
+    const [contributions, nextPlatform]=await Promise.all([call('ui'),call('platform')]);
+    if(isCurrent&&!isCurrent())return false;
     ui=contributions;
-    platform=await call('platform');
+    platform=nextPlatform;
     start('platform',requested);
     return true;
   }
-  async function openRole(characterId,version,requested){
+  async function openRole(characterId,version,requested,isCurrent){
+    if(!isCurrent&&!await leave())return false;
     const contributions=await call('ui');
-    if(!await leave())return false;
+    if(isCurrent&&!isCurrent())return false;
     const sections=roleTabs(contributions).map(([id])=>id);
     const target=legacyRoleSections[requested]||requested;
     const selected=sections.includes(target)?target:sections[0];
-    role=await call('role',{characterId,version,section:selected});
+    const nextRole=await call('role',{characterId,version,section:selected});
+    if(isCurrent&&!isCurrent())return false;
+    role=nextRole;
     ui=contributions;
     roleGroups=[];
     proof=null;

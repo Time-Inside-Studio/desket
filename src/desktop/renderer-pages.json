@@ -83,6 +83,7 @@
     "scenario-stage/stage.css",
     "scenario-stage/stage.js",
     "scene-bubble.js",
+    "scene-surface.css",
     "scene-theme.css",
     "scene.html",
     "scene.js",
