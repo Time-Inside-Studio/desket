@@ -262,6 +262,9 @@ export function createDesktopHost(host: Host, config: Config) {
     setBackgroundColor(color: string) { this.command('setBackgroundColor', color); }
     setTitleBarOverlay(options: any) { this.command('setTitleBarOverlay', options); }
     setWindowButtonsTheme(theme: 'light' | 'dark') { this.command('setWindowButtonsTheme', theme); }
+    setNativeTheme(appearance: 'light' | 'dark', palette: Record<string, string>) {
+      this.command('setNativeTheme', appearance, palette);
+    }
     setIgnoreMouseEvents(ignore: boolean, options?: any) { if (!this.nativeFrames) this.command('setIgnoreMouseEvents', ignore, options); }
     setInputRegion(region: { x: number; y: number; width: number; height: number }[]) { this.command('setInputRegion', region); }
     preloadNativeImages(paths: string[]) {

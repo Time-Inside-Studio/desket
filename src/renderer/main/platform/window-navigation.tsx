@@ -95,6 +95,40 @@ function readAppearance(): Appearance {
   }
 }
 
+function revealAppearance(button: HTMLButtonElement | null, update: () => void) {
+  if (!button || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update();
+    return;
+  }
+  const rect = button.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(centerX, innerWidth - centerX), Math.max(centerY, innerHeight - centerY));
+  const style = document.documentElement.style;
+  style.setProperty('--appearance-origin', `${centerX}px ${centerY}px`);
+  style.setProperty('--appearance-radius', `${Math.ceil(radius)}px`);
+  document.startViewTransition({ types: ['platform-appearance'], update: () => flushSync(update) });
+}
+
+function nativePalette() {
+  const style = getComputedStyle(document.documentElement);
+  const color = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    background: color('--background'),
+    surface: color('--card'),
+    surfaceHover: color('--secondary'),
+    surfacePressed: color('--accent'),
+    border: color('--border'),
+    text: color('--foreground'),
+    textMuted: color('--muted-foreground'),
+    accent: color('--primary-fill'),
+    accentText: color('--primary-fill-foreground'),
+    accentHover: color('--primary-fill-hover'),
+    focus: color('--ring'),
+    selection: color('--selection'),
+  };
+}
+
 export function PlatformWindow({
   groups,
   page,
@@ -127,6 +161,7 @@ export function PlatformWindow({
   const navContainer = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const appearanceButton = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
   const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
   const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
@@ -134,19 +169,26 @@ export function PlatformWindow({
 
   useLayoutEffect(() => {
     document.documentElement.dataset.platformAppearance = appearance;
-    void window.platform.setAppearance(appearance).catch(() => {});
+    void window.platform.setAppearance(appearance, nativePalette()).catch(() => {});
   }, [appearance]);
 
   useEffect(() => {
     const query = matchMedia(darkMode);
-    const sync = () => setSystemDark(query.matches);
-    sync();
+    const sync = () => {
+      const update = () => setSystemDark(query.matches);
+      if (appearancePreference === 'system') revealAppearance(appearanceButton.current, update);
+      else update();
+    };
+    setSystemDark(query.matches);
     query.addEventListener('change', sync);
     return () => query.removeEventListener('change', sync);
-  }, []);
+  }, [appearancePreference]);
 
   function chooseAppearance(next: Appearance) {
-    setAppearancePreference(next);
+    const nextDark = next === 'system' ? systemDark : next === 'dark';
+    const update = () => setAppearancePreference(next);
+    if (nextDark === dark) update();
+    else revealAppearance(appearanceButton.current, update);
     try {
       localStorage.setItem(appearanceKey, next);
     } catch {
@@ -333,7 +375,7 @@ export function PlatformWindow({
           </Select>
           <Select value={appearancePreference} onValueChange={chooseAppearance}>
             <SelectPrimitive.Trigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
+              <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
                 {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
               </Button>
             </SelectPrimitive.Trigger>

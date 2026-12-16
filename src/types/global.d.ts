@@ -13,7 +13,7 @@ declare global {
       diagnostics(name: string, input?: unknown): Promise<any>;
       startup?(stage: 'paint' | 'data-ready' | 'interactive' | 'page-ready', durationMs: number, page?: string): void;
       devMemory?(detail?: boolean): Promise<import('../renderer/main/platform/dev-memory-types').MemorySnapshot>;
-      setAppearance(appearance: 'light' | 'dark'): Promise<void>;
+      setAppearance(appearance: 'light' | 'dark', palette: Record<string, string>): Promise<void>;
       droppedPath(file: File): string;
       onNativeFileDrop?(callback: (event: { paths: string[]; x: number; y: number }) => void): () => void;
       onChange(callback: () => void): () => void;

@@ -1,0 +1,67 @@
+package desktop
+
+import (
+	"fmt"
+	"regexp"
+	"sync/atomic"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+type nativeTheme struct {
+	current atomic.Pointer[ui.Theme]
+}
+
+func (theme *nativeTheme) wrap(draw func(*ui.Context)) func(*ui.Context) {
+	return func(ctx *ui.Context) {
+		if base := theme.current.Load(); base != nil {
+			preferences := ctx.Preferences()
+			preferences.Accent = ui.Color{}
+			ctx.SetTheme(base.WithPreferences(preferences))
+		}
+		draw(ctx)
+	}
+}
+
+var paletteHex = regexp.MustCompile(`^#[[:xdigit:]]{3}([[:xdigit:]]{3})?$`)
+
+func (h *Host) setNativeTheme(appearance mygo.ThemeSource, palette map[string]string) error {
+	var theme *ui.Theme
+	switch appearance {
+	case mygo.ThemeLight:
+		theme = ui.LightTheme()
+	case mygo.ThemeDark:
+		theme = ui.DarkTheme()
+	default:
+		return fmt.Errorf("unsupported native appearance %q", appearance)
+	}
+	if accent := palette["accent"]; paletteHex.MatchString(accent) {
+		theme = theme.WithAccent(ui.Hex(accent))
+	}
+	for name, target := range map[string]*ui.Color{
+		"background": &theme.Background, "surface": &theme.Surface,
+		"surfaceHover": &theme.SurfaceHover, "surfacePressed": &theme.SurfacePressed,
+		"border": &theme.Border, "text": &theme.Text, "textMuted": &theme.TextMuted,
+		"accentText": &theme.AccentText, "accentHover": &theme.AccentHover,
+		"focus": &theme.Focus, "selection": &theme.Selection,
+	} {
+		if value := palette[name]; paletteHex.MatchString(value) {
+			*target = ui.Hex(value)
+		}
+	}
+	h.theme.current.Store(theme)
+	h.mu.RLock()
+	windows := make([]*mygo.Window, 0, len(h.toolbars)+len(h.wardrobes))
+	for _, toolbar := range h.toolbars {
+		windows = append(windows, toolbar.Native())
+	}
+	for _, wardrobe := range h.wardrobes {
+		windows = append(windows, wardrobe.Native())
+	}
+	h.mu.RUnlock()
+	for _, window := range windows {
+		window.Invalidate()
+	}
+	return nil
+}

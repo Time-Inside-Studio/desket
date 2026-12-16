@@ -38,6 +38,7 @@ type Host struct {
 	windows        map[int]*mygo.Window
 	native         map[int]*pet.Window
 	nativeOwner    map[int]string
+	theme          nativeTheme
 	toolbars       map[int]*Toolbar
 	wardrobes      map[int]*Wardrobe
 	wardrobeOwners map[int]int
@@ -276,7 +277,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			MinWidth: o.MinWidth, MinHeight: o.MinHeight, Hidden: o.Show != nil && !*o.Show,
 			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: o.SkipTaskbar, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		}, companion, func(action wardrobeAction) {
+		}, &h.theme, companion, func(action wardrobeAction) {
 			raw, _ := json.Marshal(action)
 			_, _ = h.invoke(id, "invoke", "wardrobe:command", []json.RawMessage{raw})
 		})
@@ -297,7 +298,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
 			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true, DisableShadow: true,
-		}, o.ToolbarArtwork, func(action string) {
+		}, &h.theme, o.ToolbarArtwork, func(action string) {
 			raw, _ := json.Marshal(action)
 			_, _ = h.invoke(id, "invoke", "toolbar:command", []json.RawMessage{raw})
 		})
@@ -943,6 +944,16 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		if p != nil {
 			p.RestorePeek()
 		}
+	case "setNativeTheme":
+		var appearance mygo.ThemeSource
+		var palette map[string]string
+		if err := arg(0, &appearance); err != nil {
+			return nil, err
+		}
+		if err := arg(1, &palette); err != nil {
+			return nil, err
+		}
+		return nil, h.setNativeTheme(appearance, palette)
 	case "setWindowButtonsTheme":
 		var theme mygo.ThemeSource
 		if err := arg(0, &theme); err != nil {

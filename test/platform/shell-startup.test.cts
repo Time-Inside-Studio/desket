@@ -57,6 +57,22 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('only the main window can synchronize the native palette and appearance',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService});
+  t.after(()=>app.emit('will-quit'));
+  const main=windows[0],invoke=handlers.get('platform:appearance'),changes=[];
+  main.setBackgroundColor=()=>{};
+  main.setWindowButtonsTheme=()=>{};
+  main.setNativeTheme=(...args)=>changes.push(args);
+  const trusted={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  const palette={accent:'#59aaff',background:'#18181c'};
+  invoke({sender:{}},'dark',palette);
+  invoke({...trusted,senderFrame:{}},'dark',palette);
+  invoke(trusted,'system',palette);
+  invoke(trusted,'dark',palette);
+  assert.deepEqual(changes,[['dark',palette]]);
+});
 test('silent startup waits for services and launches the last version without showing the main window',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
   const items=[{characterId:'test.role',version:'2',current:true},{characterId:'test.role',version:'1'}];

@@ -90,12 +90,12 @@ type Wardrobe struct {
 	onAction    func(wardrobeAction)
 }
 
-func NewWardrobe(options mygo.WindowOptions, companion *pet.Window, onAction func(wardrobeAction)) *Wardrobe {
+func NewWardrobe(options mygo.WindowOptions, theme *nativeTheme, companion *pet.Window, onAction func(wardrobeAction)) *Wardrobe {
 	wardrobe := &Wardrobe{
 		pet: companion, onAction: onAction, bitmaps: make(map[string]*ui.Bitmap), bitmapKeys: make(map[string]string), bitmapUsed: make(map[string]uint64), failed: make(map[string]bool), keys: make(map[string]string), requested: make(map[string]wardrobeRequest), order: make(map[string]int),
 		jobs: make(chan struct{}, 1), actions: make(chan wardrobeAction, 128), done: make(chan struct{}),
 	}
-	options.Content = ui.View(wardrobe.view)
+	options.Content = ui.View(theme.wrap(wardrobe.view))
 	wardrobe.window = mygo.NewWindow(options)
 	wardrobe.window.OnBlur(func() { wardrobe.endTryOn() })
 	wardrobe.window.OnHide(func() { wardrobe.endTryOn() })

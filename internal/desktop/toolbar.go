@@ -103,7 +103,7 @@ type Toolbar struct {
 const toolbarBadgeDuration = 160 * time.Millisecond
 const toolbarMenuDuration = 190 * time.Millisecond
 
-func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction func(string)) *Toolbar {
+func NewToolbar(options mygo.WindowOptions, theme *nativeTheme, artwork toolbarArtwork, onAction func(string)) *Toolbar {
 	toolbar := &Toolbar{
 		badge: artwork.badgeBitmap(),
 		icons: make(map[string]*ui.Bitmap), onAction: onAction,
@@ -112,7 +112,7 @@ func NewToolbar(options mygo.WindowOptions, artwork toolbarArtwork, onAction fun
 		toolbar.icons[action] = toolbarBitmap(artwork.RoleActions[action], artwork.CollectionActions[action])
 	}
 	toolbar.icons["wake"] = toolbarBitmap(artwork.RoleActions["wake"], artwork.CollectionActions["wake"])
-	options.Content = ui.View(toolbar.view)
+	options.Content = ui.View(theme.wrap(toolbar.view))
 	toolbar.window = mygo.NewWindow(options)
 	return toolbar
 }
