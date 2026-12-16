@@ -5,5 +5,6 @@
   "minHeight": 580,
   "show": false,
   "backgroundColor": "#f4f4f6",
-  "autoHideMenuBar": true
+  "autoHideMenuBar": true,
+  "desketVibrancyCapable": true
 }

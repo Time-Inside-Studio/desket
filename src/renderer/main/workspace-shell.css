@@ -8,13 +8,19 @@
   --sidebar-size: clamp(168px, var(--sidebar-drag-width, var(--sidebar-preferred-width, var(--sidebar-default-width))), min(320px, 36vw));
   --nav-selection-shadow: inset 0 0 0 1px var(--border);
   --workspace-gutter: clamp(18px, 3vw, 36px);
-  --workspace-sticky-top: calc(var(--workspace-header-height, 64px) + var(--control-gap));
+  --workspace-sticky-top: var(--panel-gap);
+  --breadcrumb-row-height: 36px;
+}
+
+.platform-sidebar-toggle,
+.platform-caption-actions,
+.platform-breadcrumbs {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
 }
 
 .platform-sidebar-toggle,
 .platform-caption-actions {
-  --app-region: no-drag;
-  -webkit-app-region: no-drag;
   color: var(--secondary-foreground);
 }
 
@@ -82,6 +88,24 @@
   --nav-selection-shadow: var(--shadow-control), 0 0 0 .5px var(--border);
 }
 
+[data-navigation='side'] .platform-window-bar {
+  display: grid;
+  grid-template-columns: subgrid;
+  padding-inline: 0;
+  gap: 0;
+}
+
+[data-navigation='side'] .platform-titlebar-brand {
+  grid-column: 1;
+  padding-inline: max(14px, var(--caption-inset-left)) 8px;
+  overflow: hidden;
+}
+
+[data-navigation='side'] .platform-titlebar-workspace {
+  grid-column: 2;
+  padding-inline: var(--workspace-gutter) calc(var(--caption-controls) + 8px);
+}
+
 [data-navigation='side'] .workspace-scroll { margin-inline-start: var(--sidebar-size); }
 
 [data-navigation='side'] .platform-navigation { position: relative; }
@@ -126,19 +150,46 @@
 
 @media (width > 1080px) {
   .app-shell[data-navigation='top'] {
-    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .app-shell[data-navigation='top'][data-breadcrumbs='true'] {
+    grid-template-rows: var(--caption-height) var(--breadcrumb-row-height) minmax(0, 1fr);
   }
 
   [data-navigation='top'] .platform-window-bar {
     display: grid;
     grid-template-columns: subgrid;
+    padding-inline: 0;
+    gap: 0;
   }
 
-  [data-navigation='top'] .platform-caption-actions { grid-column: 4; }
+  [data-navigation='top'] .platform-titlebar-brand {
+    grid-column: 1;
+    padding-inline-start: max(14px, var(--caption-inset-left));
+  }
+
+  [data-navigation='top'] .platform-titlebar-workspace {
+    grid-column: 3;
+    padding-inline-end: calc(var(--caption-controls) + 8px);
+  }
+
+  [data-navigation='top'] .platform-breadcrumb-bar {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  [data-navigation='top'][data-breadcrumbs='true'] .workspace-scroll {
+    margin-block-start: var(--breadcrumb-row-height);
+  }
+}
+
+.platform-breadcrumb-bar {
+  height: var(--breadcrumb-row-height);
+  padding-inline: max(14px, var(--caption-inset-left)) 16px;
 }
 
 [data-navigation='top'] .platform-navigation {
-  grid-area: 1 / 3 / 2 / 4;
+  grid-area: 1 / 2 / 2 / 3;
   margin-inline: 18px 8px;
   align-self: center;
   flex-direction: row;
@@ -171,12 +222,28 @@
     grid-template-rows: var(--caption-height) var(--navigation-row-height) minmax(0, 1fr);
   }
 
+  .app-shell[data-navigation='top'][data-breadcrumbs='true'] {
+    grid-template-rows: var(--caption-height) var(--navigation-row-height) var(--breadcrumb-row-height) minmax(0, 1fr);
+  }
+
+  [data-navigation='top'] .platform-titlebar-workspace {
+    margin-inline-start: auto;
+  }
+
   [data-navigation='top'] .platform-navigation {
     grid-area: 2 / 1 / 3 / -1;
     margin-inline: 11px;
   }
 
+  [data-navigation='top'] .platform-breadcrumb-bar {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
   [data-navigation='top'] .workspace-scroll { margin-block-start: var(--navigation-row-height); }
+
+  [data-navigation='top'][data-breadcrumbs='true'] .workspace-scroll {
+    margin-block-start: calc(var(--navigation-row-height) + var(--breadcrumb-row-height));
+  }
 }
 
 :root:active-view-transition-type(platform-navigation) {
@@ -214,24 +281,7 @@
 .workspace-scroll [data-slot='scroll-area-scrollbar'] { margin-block: 4px; }
 
 .topbar {
-  background: var(--background);
-  border-block-end: 1px solid var(--border);
-}
-
-@supports (backdrop-filter: blur(12px)) {
-  .topbar {
-    background: color-mix(in srgb, var(--background) 90%, transparent);
-    backdrop-filter: blur(12px);
-    border-block-end-color: transparent;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .topbar {
-    background: var(--background);
-    backdrop-filter: none;
-    border-block-end-color: var(--border);
-  }
+  background: transparent;
 }
 
 .topbar h1 { margin: 0; font-size: 1.375rem; font-weight: 650; line-height: 1.3; }

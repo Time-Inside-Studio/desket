@@ -194,7 +194,7 @@
     });
   }
   function generalSettings() {
-    const saved = platform.general;
+    const saved = {silentMode:'off', characterId:'', backgroundMode:'off', backgroundScope:'home', collectionId:'', imageId:'', windowBackdrop:'off', ...platform.general};
     const view = library() || {items:[]};
     const characters = new Map(), collections = new Map(platform.collections.map(item => [item.id, item.name]));
     for (const item of view.items) {
@@ -221,12 +221,22 @@
     const silent = select('silent-mode', $ => $['settings-silent-mode'],
       {...commonModes, character: $ => $['settings-select-character']}, saved.silentMode,
       {help: $ => $['settings-silent-help'], onChange:next => update(next, background.value)});
+    const backdropSupported = platform.vibrancySupported !== false;
+    const backdropOptions = platform.platform === 'darwin'
+      ? {off: $ => $['settings-off'], frosted: $ => $['settings-window-backdrop-frosted']}
+      : {off: $ => $['settings-off'], frosted: $ => $['settings-window-backdrop-acrylic'], mica: $ => $['settings-window-backdrop-mica']};
+    const backdrop = select('window-backdrop', $ => $['settings-window-backdrop'],
+      backdropOptions, backdropSupported ? saved.windowBackdrop : 'off',
+      {disabled: !backdropSupported, help: backdropSupported ? $ => $['settings-window-backdrop-help'] : $ => $['settings-window-backdrop-unsupported']});
     const background = select('immersive-background', $ => $['settings-immersive-background'],
       {...commonModes, collection: $ => $['settings-select-collection'], image: $ => $['settings-manual-image']}, saved.backgroundMode,
       {help: $ => $['settings-background-help'], onChange:next => update(silent.value, next)});
+    const scope = select('background-scope', $ => $['settings-background-scope'],
+      {home: $ => $['settings-background-scope-home'], all: $ => $['settings-background-scope-all']}, saved.backgroundScope);
     function controls(silentMode, backgroundMode) {
       return [heading($ => $['settings-general']), silent,
-        ...(silentMode === 'character' ? [character] : []), background,
+        ...(silentMode === 'character' ? [character] : []), backdrop, background,
+        ...(backgroundMode !== 'off' ? [scope] : []),
         ...(backgroundMode === 'collection' ? [collection] : []),
         ...(backgroundMode === 'image' ? [group('actions', [importImage, imageStatus])] : [])];
     }
@@ -235,7 +245,7 @@
       publish();
     }
     editor([], controls(saved.silentMode, saved.backgroundMode), () => ({
-      silentMode:silent.value, backgroundMode:background.value,
+      silentMode:silent.value, backgroundMode:background.value, backgroundScope:scope.value, windowBackdrop:backdrop.value,
       ...(silent.value === 'character' ? {characterId:character.value} : {}),
       ...(background.value === 'collection' ? {collectionId:collection.value} : {}),
       ...(background.value === 'image' ? {imageId} : {}),

@@ -135,6 +135,8 @@ export function PlatformWindow({
   revision,
   libraryCount,
   version,
+  windowBackdrop = 'off',
+  breadcrumbs,
   onNavigate,
   onError,
   children,
@@ -144,6 +146,8 @@ export function PlatformWindow({
   revision: string | number | undefined;
   libraryCount: number | undefined;
   version: string | undefined;
+  windowBackdrop?: 'off' | 'frosted' | 'mica';
+  breadcrumbs?: ReactNode;
   onNavigate: (page: string) => Promise<unknown>;
   onError: (message: string, error: boolean) => void;
   children: ReactNode;
@@ -169,8 +173,13 @@ export function PlatformWindow({
 
   useLayoutEffect(() => {
     document.documentElement.dataset.platformAppearance = appearance;
-    void window.platform.setAppearance(appearance, nativePalette()).catch(() => {});
-  }, [appearance]);
+    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference).catch(() => {});
+  }, [appearance, appearancePreference]);
+
+  useLayoutEffect(() => {
+    if (windowBackdrop === 'off') delete document.documentElement.dataset.windowBackdrop;
+    else document.documentElement.dataset.windowBackdrop = windowBackdrop;
+  }, [windowBackdrop]);
 
   useEffect(() => {
     const query = matchMedia(darkMode);
@@ -318,77 +327,89 @@ export function PlatformWindow({
   const toggleLabel = side
     ? t(($) => $['core-platform-collapse-sidebar'])
     : t(($) => $['core-platform-expand-sidebar']);
+  const hasBreadcrumbs = Boolean(breadcrumbs);
   return (
     <ThemeScope
       ref={shell}
       theme={null}
       className="app-shell grid h-dvh grid-cols-[var(--sidebar-size)_minmax(0,1fr)] grid-rows-[var(--caption-height)_minmax(0,1fr)] overflow-hidden"
       data-navigation={side ? 'side' : 'top'}
+      data-breadcrumbs={hasBreadcrumbs ? 'true' : undefined}
     >
       <PlatformTitleBar>
-        <Button
-          ref={toggle}
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="platform-sidebar-toggle"
-          aria-label={toggleLabel}
-          aria-controls="platform-navigation"
-          aria-expanded={side}
-          aria-keyshortcuts="Control+Shift+S"
-          title={toggleLabel + ' (Ctrl+Shift+S)'}
-          onClick={toggleNavigation}
-        >
-          <PanelLeft aria-hidden="true" />
-        </Button>
-        <PlatformBrand />
-        <div className="platform-caption-actions ms-auto flex w-(--caption-actions-width) shrink-0 items-center justify-between">
-          <Select
-            value={i18n.language}
-            onValueChange={(language: AppLanguage) => {
-              void changeAppLanguage(language)?.then((result) => {
-                if (result?.error) onError(result.error, true);
-              });
-            }}
+        <div className="platform-titlebar-brand flex min-w-0 shrink-0 items-center gap-[8px]">
+          <Button
+            ref={toggle}
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="platform-sidebar-toggle"
+            aria-label={toggleLabel}
+            aria-controls="platform-navigation"
+            aria-expanded={side}
+            aria-keyshortcuts="Control+Shift+S"
+            title={toggleLabel + ' (Ctrl+Shift+S)'}
+            onClick={toggleNavigation}
           >
-            <SelectPrimitive.Trigger asChild>
-              <Button
-                id="interface-language"
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t(($) => $['core-language-label'])}
-                title={t(($) => $['core-language-label'])}
-              >
-                <Globe aria-hidden="true" />
-              </Button>
-            </SelectPrimitive.Trigger>
-            <SelectContent className="platform-language-options" align="end">
-              <SelectGroup>
-                {SUPPORTED_LANGUAGES.map((language) => (
-                  <SelectItem key={language} value={language}>
-                    {languageLabel(language)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <Select value={appearancePreference} onValueChange={chooseAppearance}>
-            <SelectPrimitive.Trigger asChild>
-              <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
-                {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-              </Button>
-            </SelectPrimitive.Trigger>
-            <SelectContent className="platform-language-options" align="end">
-              <SelectGroup>
-                <SelectItem value="system">{t(($) => $['core-platform-appearance-system'])}</SelectItem>
-                <SelectItem value="light">{t(($) => $['core-platform-appearance-light'])}</SelectItem>
-                <SelectItem value="dark">{t(($) => $['core-platform-appearance-dark'])}</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            <PanelLeft aria-hidden="true" />
+          </Button>
+          <PlatformBrand />
+        </div>
+        <div className="platform-titlebar-workspace flex min-w-0 items-center gap-2">
+          {side && breadcrumbs && <div className="platform-titlebar-breadcrumbs min-w-0">{breadcrumbs}</div>}
+          <div className="platform-caption-actions ms-auto flex w-(--caption-actions-width) shrink-0 items-center justify-between">
+            <Select
+              value={i18n.language}
+              onValueChange={(language: AppLanguage) => {
+                void changeAppLanguage(language)?.then((result) => {
+                  if (result?.error) onError(result.error, true);
+                });
+              }}
+            >
+              <SelectPrimitive.Trigger asChild>
+                <Button
+                  id="interface-language"
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t(($) => $['core-language-label'])}
+                  title={t(($) => $['core-language-label'])}
+                >
+                  <Globe aria-hidden="true" />
+                </Button>
+              </SelectPrimitive.Trigger>
+              <SelectContent className="platform-language-options" align="end">
+                <SelectGroup>
+                  {SUPPORTED_LANGUAGES.map((language) => (
+                    <SelectItem key={language} value={language}>
+                      {languageLabel(language)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select value={appearancePreference} onValueChange={chooseAppearance}>
+              <SelectPrimitive.Trigger asChild>
+                <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
+                  {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+                </Button>
+              </SelectPrimitive.Trigger>
+              <SelectContent className="platform-language-options" align="end">
+                <SelectGroup>
+                  <SelectItem value="system">{t(($) => $['core-platform-appearance-system'])}</SelectItem>
+                  <SelectItem value="light">{t(($) => $['core-platform-appearance-light'])}</SelectItem>
+                  <SelectItem value="dark">{t(($) => $['core-platform-appearance-dark'])}</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </PlatformTitleBar>
+      {!side && breadcrumbs && (
+        <div className="platform-breadcrumb-bar flex min-w-0 items-center border-y border-border bg-background">
+          {breadcrumbs}
+        </div>
+      )}
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
       <div ref={navContainer} className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
         <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} vertical={side} viewport={{ tabIndex: undefined }}>

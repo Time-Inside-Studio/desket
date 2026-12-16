@@ -40,7 +40,7 @@ export function Breadcrumbs({ entries, onNavigate }: { entries: string[]; onNavi
   if (entries.length < 2) return null;
   return (
     <nav
-      className="platform-breadcrumbs ms-1 max-w-full min-w-0 ps-(--control-gap) border-s border-border text-muted-foreground"
+      className="platform-breadcrumbs max-w-full min-w-0 text-muted-foreground"
       aria-label={t(($) => $['core-view-breadcrumb'])}
     >
       <ol className="flex min-w-0 items-center gap-1">

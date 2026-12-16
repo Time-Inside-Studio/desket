@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { getNonce } from 'get-nonce';
 import { ScrollArea as ScrollAreaPrimitive } from 'radix-ui';
 import { cn } from './utils';
@@ -9,11 +9,17 @@ export function ScrollArea({
   children,
   className,
   viewport,
+  backdrop,
   horizontal = false,
   vertical = true,
   type = 'auto',
   ...props
-}: ComponentProps<typeof ScrollAreaPrimitive.Root> & { viewport?: ViewportProps; horizontal?: boolean; vertical?: boolean }) {
+}: ComponentProps<typeof ScrollAreaPrimitive.Root> & {
+  viewport?: ViewportProps;
+  backdrop?: ReactNode;
+  horizontal?: boolean;
+  vertical?: boolean;
+}) {
   const { className: viewportClassName, ...viewportProps } = viewport ?? {};
 
   return (
@@ -23,12 +29,14 @@ export function ScrollArea({
       type={type}
       {...props}
     >
+      {backdrop}
       <ScrollAreaPrimitive.Viewport
         nonce={getNonce()}
         disableImplicitContentElement
         data-slot="scroll-area-viewport"
         className={cn(
           'min-h-0 w-full flex-auto rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+          backdrop && 'relative z-[1]',
           viewportClassName,
         )}
         tabIndex={0}

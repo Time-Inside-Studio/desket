@@ -12,11 +12,11 @@ function fixture(connections=[]){
   let model;
   const ui={revision:1,items:[{id:'desktop',label:'桌面',kind:'settings',scope:'platform',section:'desktop',block:'desktop'},{id:'voice',label:'短语音',kind:'settings',scope:'platform',section:'sound',block:'voice'}]};
   let choice=2,fail=false,revision='first',defaults={height:390,voiceVolume:45},saves=0;
-  let general={silentMode:'off',backgroundMode:'off',characterId:'',collectionId:'',imageId:''};
+  let general={silentMode:'off',backgroundMode:'off',backgroundScope:'home',windowBackdrop:'off',characterId:'',collectionId:'',imageId:''};
   const messages=[],api={async settings(command,input){
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
-    if(command==='platform')return {revision,general,collections:[],defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
     if(command==='general-save'){general={...general,...input.general};saves++;return {revision,general};}
     if(command==='defaults'){try{UI.guard(ui,command,input);if(fail)throw Error('模拟保存失败');assert.equal(input.revision,revision);saves++;defaults={...defaults,...input.patch};revision='saved'+saves;return api.settings('platform');}catch(e){return {error:e.message};}}
     throw Error(command);
@@ -29,15 +29,16 @@ function fixture(connections=[]){
 }
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
-  assert.equal(f.input('silent-mode').value,'off');assert.equal(f.input('immersive-background').value,'off');
+  assert.equal(f.input('silent-mode').value,'off');assert.equal(f.input('immersive-background').value,'off');assert.equal(f.input('window-backdrop').value,'off');assert.equal(f.input('background-scope'),undefined);
   assert.equal(f.input('startup-character'),undefined);
-  f.input('silent-mode').change('character');f.input('immersive-background').change('collection');
+  f.input('silent-mode').change('character');f.input('immersive-background').change('collection');f.input('window-backdrop').change('frosted');
+  assert.equal(f.input('background-scope').value,'home');f.input('background-scope').change('all');
   await f.model().save();assert.equal(f.saves(),0);
   f.input('startup-character').change('test.role');f.input('background-collection').change('test.series');
   await f.model().save();assert.equal(f.saves(),1);assert.equal(f.settings.hasUnsavedChanges(),false);
-  assert.equal(f.input('startup-character').value,'test.role');assert.equal(f.input('background-collection').value,'test.series');
+  assert.equal(f.input('startup-character').value,'test.role');assert.equal(f.input('background-collection').value,'test.series');assert.equal(f.input('window-backdrop').value,'frosted');assert.equal(f.input('background-scope').value,'all');
   f.input('immersive-background').change('image');await f.model().save();assert.equal(f.saves(),1);
-  f.input('immersive-background').change('recent');await f.model().save();assert.equal(f.saves(),2);
+  f.input('immersive-background').change('recent');f.input('window-backdrop').change('mica');await f.model().save();assert.equal(f.saves(),2);assert.equal(f.input('window-backdrop').value,'mica');
 });
 test('dirty contribution forms preserve cancel/save failure, and save or discard only by the chosen leave action',async()=>{
   const f=fixture();await f.settings.openPlatform('desktop');const input=f.input('height');input.change(420);

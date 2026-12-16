@@ -95,7 +95,7 @@
 #page-archive .ba-detail {
   position: sticky;
   top: var(--workspace-sticky-top);
-  max-height: calc(100dvh - var(--workspace-header-height, 64px) - 22px);
+  max-height: calc(100dvh - var(--caption-height, 46px) - var(--panel-gap) * 2);
   scroll-margin-top: var(--workspace-sticky-top);
   overscroll-behavior: contain;
 }

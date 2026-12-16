@@ -34,8 +34,8 @@ contextBridge.exposeInMainWorld('platform', {
   ...(process.argv.includes('--desket-devtools')
     ? { devMemory: (detail = false) => ipcRenderer.invoke('platform:dev-memory', detail) }
     : {}),
-  setAppearance: (appearance: 'light' | 'dark', palette: Record<string, string>) =>
-    ipcRenderer.invoke('platform:appearance', appearance, palette),
+  setAppearance: (appearance: 'light' | 'dark', palette: Record<string, string>, preference?: 'system' | 'light' | 'dark') =>
+    ipcRenderer.invoke('platform:appearance', appearance, palette, preference),
   onChatChange: (callback: Listener) => subscribe('platform:chat-changed', callback),
   onNavigate: (callback: (target: unknown) => void) => {
     const handler = (_event: IpcRendererEvent, target: unknown) => callback(target);

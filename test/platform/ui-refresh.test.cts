@@ -9,18 +9,27 @@ test('general preferences persist independently and recent backgrounds follow su
   const items=['alpha','beta'].map(id=>({characterId:`test.${id}`,version:'1',presentation:{collectionId:id}}));
   const library={view:()=>({items}),resolve:()=>({}),collectionTheme:id=>['alpha','beta'].includes(id)?{scene:{background:'sky'},resources:{sky:id}}:null};
   const repo=new SettingsRepository(root,{library});
-  assert.equal(General.read(repo).silentMode,'off');assert.equal(General.background(repo,library),null);
+  assert.equal(General.read(repo).silentMode,'off');assert.equal(General.read(repo).windowBackdrop,'off');assert.equal(General.read(repo).backgroundScope,'home');assert.equal(General.background(repo,library),null);
   const revision=repo.core().revision;
-  const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',collectionId:'beta'};
+  const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',backgroundScope:'all',collectionId:'beta',windowBackdrop:'frosted'};
   assert.throws(()=>General.save(repo,library,{revision,general:{...general,characterId:''}}));
+  assert.throws(()=>General.save(repo,library,{revision,general:{...general,windowBackdrop:'invalid'}}));
+  assert.throws(()=>General.save(repo,library,{revision,general:{...general,backgroundScope:'invalid'}}));
   assert.ok(General.save(repo,library,{revision,general:{...general,collectionId:'unknown'}}).missingBackground);
   General.save(repo,library,{revision,general});
   assert.throws(()=>General.save(repo,library,{revision,general}),/改变/);
   const reopened=new SettingsRepository(root,{library});
-  assert.equal(General.read(reopened).characterId,'test.alpha');assert.equal(General.background(reopened,library),'beta');
-  General.save(repo,library,{revision:repo.core().revision,general:{...general,backgroundMode:'recent'}});
+  assert.equal(General.read(reopened).characterId,'test.alpha');assert.equal(General.read(reopened).windowBackdrop,'frosted');assert.equal(General.read(reopened).backgroundScope,'all');assert.equal(General.background(reopened,library),'beta');
+  General.save(repo,library,{revision:repo.core().revision,general:{...general,backgroundMode:'recent',backgroundScope:'home',windowBackdrop:'mica'}});
+  assert.equal(General.read(repo).windowBackdrop,'mica');assert.equal(General.read(repo).backgroundScope,'home');
   assert.equal(General.background(repo,library),null);
   for(const item of items){repo.recordLaunch(item);assert.equal(General.background(repo,library),item.presentation.collectionId);}
+  assert.equal(General.nativeVibrancy('off','win32'),'');
+  assert.equal(General.nativeVibrancy('frosted','win32'),'acrylic');
+  assert.equal(General.nativeVibrancy('mica','win32'),'mica');
+  assert.equal(General.nativeVibrancy('frosted','darwin'),'sidebar');
+  assert.equal(General.nativeVibrancy('mica','darwin'),'under-window');
+  assert.equal(General.nativeVibrancy('frosted','linux'),'');
 });
 test('imported backgrounds are stored outside settings and only committed on save',async context=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-image-'));

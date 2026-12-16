@@ -678,15 +678,27 @@ function ImmersiveBackground() {
     };
   }, []);
   return url ? (
-    <img className="immersive-background" alt="" src={url} draggable={false} onError={() => setUrl(undefined)} />
+    <div className="immersive-background" aria-hidden="true">
+      <img className="immersive-background-tint" alt="" src={url} draggable={false} onError={() => setUrl(undefined)} />
+      <img className="immersive-background-depth" alt="" src={url} draggable={false} />
+    </div>
   ) : null;
 }
 
-function Workspace({ children, viewportRef }: { children: React.ReactNode; viewportRef: React.Ref<HTMLDivElement> }) {
+function Workspace({
+  children,
+  viewportRef,
+  backdrop,
+}: {
+  children: React.ReactNode;
+  viewportRef: React.Ref<HTMLDivElement>;
+  backdrop?: React.ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <ScrollArea
       className="workspace-scroll [grid-area:2/1/-1/-1]"
+      backdrop={backdrop}
       viewport={{
         ref: viewportRef,
         role: 'region',
@@ -764,7 +776,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const runtime = view?.runtime || { phase: 'idle' },
     runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
   const revision = view?.collectionRevision ?? 0;
+  const windowBackdrop: 'off' | 'frosted' | 'mica' =
+    view?.vibrancySupported && (view?.general?.windowBackdrop === 'frosted' || view?.general?.windowBackdrop === 'mica')
+      ? view.general.windowBackdrop
+      : 'off';
   const backgroundMode = view?.general?.backgroundMode ?? 'off';
+  const backgroundScope = view?.general?.backgroundScope === 'all' ? 'all' : 'home';
   const backgroundKey =
     backgroundMode === 'image'
       ? view.general.imageId
@@ -1388,6 +1405,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const navigationPage = presentedPage === 'diagnostics' ? 'settings' : ['role', 'archive'].includes(presentedPage)
     ? (opening ? page : breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page))?.page) || 'library'
     : presentedPage;
+  const showImmersiveBackground = backgroundMode !== 'off' && (backgroundScope === 'all' || presentedPage === 'home');
+  const breadcrumbNode = showBreadcrumbs ? (
+    <Breadcrumbs
+      entries={breadcrumbLabels}
+      onNavigate={(index) => {
+        const entry = breadcrumbs[index];
+        navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
+      }}
+    />
+  ) : undefined;
   return (
     <PlatformWindow
       groups={[
@@ -1407,27 +1434,23 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
       version={view?.version}
+      windowBackdrop={windowBackdrop}
+      breadcrumbs={breadcrumbNode}
       onNavigate={navigate}
       onError={notify}
     >
-      {backgroundMode !== 'off' && <ImmersiveBackground key={backgroundKey} />}
-      <Workspace viewportRef={pageViewport}>
+      {showImmersiveBackground && windowBackdrop === 'off' && <ImmersiveBackground key={backgroundKey} />}
+      <Workspace
+        viewportRef={pageViewport}
+        backdrop={showImmersiveBackground && windowBackdrop !== 'off' ? <ImmersiveBackground key={backgroundKey} /> : undefined}
+      >
         <header
-          className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3"
+          className="topbar mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-2"
           ref={workspaceHeader}
         >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-(--control-gap) gap-y-1">
-            <h1 id="page-title" ref={pageTitle} tabIndex={-1}>
-              {pageNames[presentedPage]}
-            </h1>
-            {showBreadcrumbs && <Breadcrumbs
-              entries={breadcrumbLabels}
-              onNavigate={(index) => {
-                const entry = breadcrumbs[index];
-                navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
-              }}
-            />}
-          </div>
+          <h1 id="page-title" ref={pageTitle} tabIndex={-1}>
+            {pageNames[presentedPage]}
+          </h1>
           {presentedPage === 'runtime' && !!view?.multiChat && (
             <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
               <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}

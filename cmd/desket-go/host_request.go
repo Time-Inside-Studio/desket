@@ -11,6 +11,8 @@ import (
 
 func hostRequest(host *desktop.Host, method string, raw json.RawMessage) (any, error) {
 	switch method {
+	case "desktop.supportsVibrancy":
+		return desktop.SupportsVibrancy(), nil
 	case "diagnostics.memory":
 		var options struct{ Detail bool }
 		if err := json.Unmarshal(raw, &options); err != nil {

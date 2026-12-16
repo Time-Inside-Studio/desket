@@ -62,6 +62,7 @@ export function createDesktopHost(host: Host, config: Config) {
       },
     } : {}),
     isReady: () => true, whenReady: () => Promise.resolve(), requestSingleInstanceLock: () => true,
+    supportsVibrancy: () => host.call('desktop.supportsVibrancy', {}),
     desketProfileReady() { host.send('app.profile-ready', {}); },
     disableHardwareAcceleration() {}, setName(_name: string) {}, getName: () => 'Desket', setAppLogsPath(value: string) { app.setPath('logs', value); },
     getFileIcon: async (file: string) => nativeImage.createFromPath(file),
@@ -260,6 +261,8 @@ export function createDesktopHost(host: Host, config: Config) {
     setSize(width: number, height: number) { this.setBounds({ width, height }); }
     setTitle(title: string) { this.title = title; this.command('setTitle', title); }
     setBackgroundColor(color: string) { this.command('setBackgroundColor', color); }
+    setVibrancy(vibrancy: string) { this.command('setVibrancy', vibrancy); }
+    setThemeSource(source: 'system' | 'light' | 'dark') { this.command('setThemeSource', source); }
     setTitleBarOverlay(options: any) { this.command('setTitleBarOverlay', options); }
     setWindowButtonsTheme(theme: 'light' | 'dark') { this.command('setWindowButtonsTheme', theme); }
     setNativeTheme(appearance: 'light' | 'dark', palette: Record<string, string>) {

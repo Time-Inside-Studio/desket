@@ -5,6 +5,8 @@ const { safePath } = require('./settings-repository.cjs');
 
 const silentModes = ['off', 'recent', 'character'];
 const backgroundModes = ['off', 'recent', 'collection', 'image'];
+const backgroundScopes = ['home', 'all'];
+const backdropModes = ['off', 'frosted', 'mica'];
 const imageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 function read(settings, data = settings?.core?.().data) {
@@ -13,9 +15,23 @@ function read(settings, data = settings?.core?.().data) {
     silentMode: silentModes.includes(saved?.silentMode) ? saved.silentMode : 'off',
     characterId: typeof saved?.characterId === 'string' ? saved.characterId : '',
     backgroundMode: backgroundModes.includes(saved?.backgroundMode) ? saved.backgroundMode : 'off',
+    backgroundScope: backgroundScopes.includes(saved?.backgroundScope) ? saved.backgroundScope : 'home',
     collectionId: typeof saved?.collectionId === 'string' ? saved.collectionId : '',
     imageId: typeof saved?.imageId === 'string' && imageIdPattern.test(saved.imageId) ? saved.imageId : '',
+    windowBackdrop: backdropModes.includes(saved?.windowBackdrop) ? saved.windowBackdrop : 'off',
   };
+}
+
+function nativeVibrancy(mode, platform = process.platform) {
+  if (mode === 'frosted') {
+    if (platform === 'win32') return 'acrylic';
+    if (platform === 'darwin') return 'sidebar';
+  }
+  if (mode === 'mica') {
+    if (platform === 'win32') return 'mica';
+    if (platform === 'darwin') return 'under-window';
+  }
+  return '';
 }
 
 function roleFor(mode, characterId, settings, library) {
@@ -88,8 +104,20 @@ function save(settings, library, { revision, general }, pendingImage) {
   if (!silentModes.includes(general?.silentMode) || !backgroundModes.includes(general.backgroundMode)) {
     throw Error('通用设置无效');
   }
+  if (general.backgroundScope !== undefined && !backgroundScopes.includes(general.backgroundScope)) {
+    throw Error('通用设置无效');
+  }
+  if (general.windowBackdrop !== undefined && !backdropModes.includes(general.windowBackdrop)) {
+    throw Error('通用设置无效');
+  }
   const previous = read(settings, data);
-  const next = { ...previous, silentMode: general.silentMode, backgroundMode: general.backgroundMode };
+  const next = {
+    ...previous,
+    silentMode: general.silentMode,
+    backgroundMode: general.backgroundMode,
+    backgroundScope: general.backgroundScope ?? previous.backgroundScope,
+    windowBackdrop: general.windowBackdrop ?? previous.windowBackdrop,
+  };
   if (next.silentMode === 'character') {
     const item = roleFor('character', general.characterId, settings, library);
     if (!item) throw Error('请选择可用的角色');
@@ -127,4 +155,4 @@ function save(settings, library, { revision, general }, pendingImage) {
   }
 }
 
-module.exports = { read, roleFor, background, prepareImage, save };
+module.exports = { read, roleFor, background, prepareImage, save, nativeVibrancy, backdropModes, backgroundScopes };

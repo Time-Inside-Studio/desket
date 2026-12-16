@@ -95,3 +95,15 @@ func TestServeFrontendExposesOnlyThePlatformIconOutsideUIAssets(t *testing.T) {
 		t.Fatalf("unexpected status for another asset: %d", private.Code)
 	}
 }
+
+func TestValidVibrancyAcceptsSupportedMaterialsAndRejectsUnknown(t *testing.T) {
+	for _, value := range []string{"", "sidebar", "acrylic", "mica", "tabbed", "under-window", "glass"} {
+		got, err := validVibrancy(value)
+		if err != nil || string(got) != value {
+			t.Fatalf("validVibrancy(%q) = (%q, %v), want (%q, nil)", value, got, err, value)
+		}
+	}
+	if _, err := validVibrancy("invalid-material"); err == nil {
+		t.Fatal("expected unsupported vibrancy error")
+	}
+}

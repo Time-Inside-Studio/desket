@@ -231,6 +231,8 @@ type options struct {
 	AlwaysOnTop      bool                 `json:"alwaysOnTop"`
 	SkipTaskbar      bool                 `json:"skipTaskbar"`
 	BackgroundColor  string               `json:"backgroundColor"`
+	Vibrancy         string               `json:"vibrancy"`
+	VibrancyCapable  bool                 `json:"desketVibrancyCapable"`
 	AutoHideMenuBar  bool                 `json:"autoHideMenuBar"`
 	UseContentSize   bool                 `json:"useContentSize"`
 	TitleBarStyle    string               `json:"titleBarStyle"`
@@ -422,7 +424,16 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		if err != nil {
 			return err
 		}
-		opts := mygo.WindowOptions{Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y, MinWidth: o.MinWidth, MinHeight: o.MinHeight, MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight, Hidden: o.Show != nil && !*o.Show, Frameless: o.Frame != nil && !*o.Frame, DisableResize: o.Resizable != nil && !*o.Resizable, DisableShadow: o.HasShadow != nil && !*o.HasShadow, Transparent: o.Transparent, AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: o.SkipTaskbar, BackgroundColor: o.BackgroundColor, AutoHideMenuBar: o.AutoHideMenuBar, UseContentSize: o.UseContentSize, Page: mygo.PageOptions{PreloadScript: preload}}
+		initialVibrancy, err := validVibrancy(o.Vibrancy)
+		if err != nil {
+			return err
+		}
+		clearInitialVibrancy := false
+		if initialVibrancy == mygo.VibrancyNone && o.VibrancyCapable && runtime.GOOS == "windows" && SupportsVibrancy() {
+			initialVibrancy = mygo.VibrancySidebar
+			clearInitialVibrancy = true
+		}
+		opts := mygo.WindowOptions{Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y, MinWidth: o.MinWidth, MinHeight: o.MinHeight, MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight, Hidden: o.Show != nil && !*o.Show, Frameless: o.Frame != nil && !*o.Frame, DisableResize: o.Resizable != nil && !*o.Resizable, DisableShadow: o.HasShadow != nil && !*o.HasShadow, Transparent: o.Transparent, AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: o.SkipTaskbar, BackgroundColor: o.BackgroundColor, Vibrancy: initialVibrancy, AutoHideMenuBar: o.AutoHideMenuBar, UseContentSize: o.UseContentSize, Page: mygo.PageOptions{PreloadScript: preload}}
 		if o.TitleBarStyle == "hidden" {
 			opts.TitleBarStyle = mygo.TitleBarHidden
 			opts.TitleBarHeight = o.TitleBarOverlay.Height
@@ -439,6 +450,9 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			opts.Page.Session = session
 		}
 		w = mygo.NewWindow(opts)
+		if clearInitialVibrancy {
+			w.SetVibrancy(mygo.VibrancyNone)
+		}
 	}
 	h.mu.Lock()
 	h.windows[id] = w
@@ -963,6 +977,27 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			return nil, fmt.Errorf("unsupported window buttons theme %q", theme)
 		}
 		w.SetWindowButtonsTheme(theme)
+	case "setThemeSource":
+		var source mygo.ThemeSource
+		if err := arg(0, &source); err != nil {
+			return nil, err
+		}
+		if source != mygo.ThemeSystem && source != mygo.ThemeLight && source != mygo.ThemeDark {
+			return nil, fmt.Errorf("unsupported theme source %q", source)
+		}
+		mygo.Theme.SetSource(source)
+	case "setVibrancy":
+		var raw string
+		if err := arg(0, &raw); err != nil {
+			return nil, err
+		}
+		vibrancy, err := validVibrancy(raw)
+		if err != nil {
+			return nil, err
+		}
+		if SupportsVibrancy() {
+			w.SetVibrancy(vibrancy)
+		}
 	case "executeJavaScript":
 		var v string
 		if err = arg(0, &v); err != nil {
