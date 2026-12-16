@@ -664,12 +664,35 @@ function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setChatOpen
   );
 }
 
+function ImmersiveBackground() {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    command('immersive-background')
+      .then((result) => {
+        if (active && result.url) setUrl(result.url);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  return url ? (
+    <img className="immersive-background" alt="" src={url} draggable={false} onError={() => setUrl(undefined)} />
+  ) : null;
+}
+
 function Workspace({ children, viewportRef }: { children: React.ReactNode; viewportRef: React.Ref<HTMLDivElement> }) {
   const { t } = useTranslation();
   return (
     <ScrollArea
-      className="workspace-scroll [grid-area:2/2/3/-1]"
-      viewport={{ ref: viewportRef, role: 'region', 'aria-label': t(($) => $['core-platform-current-page']) }}
+      className="workspace-scroll [grid-area:2/1/-1/-1]"
+      viewport={{
+        ref: viewportRef,
+        role: 'region',
+        'aria-label': t(($) => $['core-platform-current-page']),
+        onScroll: ({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0),
+      }}
     >
       <main className="workspace-content mx-auto max-w-[1640px] px-(--workspace-gutter) pb-8">{children}</main>
     </ScrollArea>
@@ -741,6 +764,15 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const runtime = view?.runtime || { phase: 'idle' },
     runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
   const revision = view?.collectionRevision ?? 0;
+  const backgroundMode = view?.general?.backgroundMode ?? 'off';
+  const backgroundKey =
+    backgroundMode === 'image'
+      ? view.general.imageId
+      : JSON.stringify([
+          backgroundMode,
+          revision,
+          backgroundMode === 'recent' ? view?.launchHistory?.[0] : view?.general?.collectionId,
+        ]);
   const roleTheme = useRoleTheme(roleTarget, revision),
     runtimeTheme = useRoleTheme(runningRole, revision);
 
@@ -1127,6 +1159,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     };
     window.addEventListener('desket:diagnostic-incident', openIncident);
     window.PlatformSettings.connect({
+      library: () => current.current,
       navigate: (...args: any[]) =>
         c()
           .navigate(...args)
@@ -1377,6 +1410,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       onNavigate={navigate}
       onError={notify}
     >
+      {backgroundMode !== 'off' && <ImmersiveBackground key={backgroundKey} />}
       <Workspace viewportRef={pageViewport}>
         <header
           className="topbar sticky top-0 z-[2] mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-3"

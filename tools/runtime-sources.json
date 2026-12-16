@@ -149,6 +149,7 @@
   "dist/runtime/platform/generic-interaction/world-host.cjs": "src/runtime/platform/generic-interaction/world-host.cts",
   "dist/runtime/platform/generic-interaction/world-lease.cjs": "src/runtime/platform/generic-interaction/world-lease.cts",
   "dist/runtime/platform/generic-interaction/world-presentation.cjs": "src/runtime/platform/generic-interaction/world-presentation.cts",
+  "dist/runtime/platform/general-settings.cjs": "src/runtime/platform/general-settings.cts",
   "dist/runtime/platform/global-api-settings.cjs": "src/runtime/platform/global-api-settings.cts",
   "dist/runtime/platform/graph-profile-overrides.cjs": "src/runtime/platform/graph-profile-overrides.cts",
   "dist/runtime/platform/graph-relation-overrides.cjs": "src/runtime/platform/graph-relation-overrides.cts",

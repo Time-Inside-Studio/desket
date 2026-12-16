@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage,startupTasks}={}){
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
   const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
@@ -48,7 +48,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   if(frontendDev)argv.push('--frontend-dev');
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,clearTimeout,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,startupTasks,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>[],saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[],extensions:[]})},launch(){},smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,startupTasks,settings:{core:()=>({data:{ui:{general}}}),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs,ipcMain};
@@ -57,6 +57,33 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('silent startup waits for services and launches the last version without showing the main window',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const items=[{characterId:'test.role',version:'2',current:true},{characterId:'test.role',version:'1'}];
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const launches=[];
+  const {app,windows}=await runShell({smoke:false,packageService,items,general:{silentMode:'recent'},history:[items[1]],startupTasks:[pending],launch:selection=>{
+    launches.push(selection);
+    return {context:{profile:{profileId:'test'}},ready:Promise.resolve({phase:'ready'}),view:()=>({phase:'ready',writable:true})};
+  }});
+  t.after(()=>app.emit('will-quit'));
+  assert.equal(windows[0].options.show,false);assert.ok(!windows[0].visible);assert.equal(launches.length,0);
+  release();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(launches.length,1);assert.equal(launches[0].version,'1');assert.ok(!windows[0].visible);
+  app.emit('second-instance');assert.equal(windows[0].visible,true);
+});
+test('silent startup opens the main window for missing history, missing characters and launch failures',async t=>{
+  const items=[{characterId:'test.role',version:'1'},{characterId:'test.role',version:'2',current:true}];
+  const attempts=[];
+  for(const general of [{silentMode:'recent'},{silentMode:'character',characterId:'missing'},{silentMode:'character',characterId:'test.role'}]){
+    const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+    const {app,windows}=await runShell({smoke:false,packageService,general,items,launch:selection=>{attempts.push(selection.version);throw Error('failed');}});
+    t.after(()=>app.emit('will-quit'));
+    assert.equal(windows[0].visible,true);
+  }
+  assert.deepEqual(attempts,['2']);
+});
 test('diagnostic queries require the management window and return the selected incident trace',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-diagnostic-shell-'));
   const {createSystemLogger}=require('../../dist/runtime/platform/system-logger.cjs'),diagnostics=createSystemLogger({root});

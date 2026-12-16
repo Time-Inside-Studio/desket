@@ -82,11 +82,16 @@
   --nav-selection-shadow: var(--shadow-control), 0 0 0 .5px var(--border);
 }
 
-[data-navigation='side'] .platform-window-bar::after {
+[data-navigation='side'] .workspace-scroll { margin-inline-start: var(--sidebar-size); }
+
+[data-navigation='side'] .platform-navigation { position: relative; }
+
+[data-navigation='side'] .platform-navigation::before {
   content: '';
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(var(--sidebar-size) - 1px);
+  inset-block-end: 100%;
+  inset-inline-end: -1px;
+  height: var(--caption-height);
   border-inline-start: 1px solid var(--border);
   pointer-events: none;
 }
@@ -119,12 +124,22 @@
   color: var(--foreground);
 }
 
-.app-shell[data-navigation='top'] {
-  grid-template-columns: calc(max(14px, var(--caption-inset-left)) + 108px) minmax(0, 1fr) calc(var(--caption-controls) + var(--caption-actions-width) + 16px);
+@media (width > 1080px) {
+  .app-shell[data-navigation='top'] {
+    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+  }
+
+  [data-navigation='top'] .platform-window-bar {
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+
+  [data-navigation='top'] .platform-caption-actions { grid-column: 4; }
 }
 
 [data-navigation='top'] .platform-navigation {
-  grid-area: 1 / 2 / 2 / 3;
+  grid-area: 1 / 3 / 2 / 4;
+  margin-inline: 18px 8px;
   align-self: center;
   flex-direction: row;
   align-items: center;
@@ -148,21 +163,51 @@
 [data-navigation='top'] .nav-item { flex: none; height: 32px; font-size: 12px; }
 [data-navigation='top'] .nav-label,
 [data-navigation='top'] .nav-count { display: none; }
-[data-navigation='top'] .workspace-scroll { grid-area: 2 / 1 / 3 / -1; }
 
 @media (max-width: 1080px) {
   .app-shell[data-navigation='top'] {
+    --navigation-row-height: 42px;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--caption-height) 42px minmax(0, 1fr);
+    grid-template-rows: var(--caption-height) var(--navigation-row-height) minmax(0, 1fr);
   }
 
   [data-navigation='top'] .platform-navigation {
     grid-area: 2 / 1 / 3 / -1;
-    padding-inline: 11px;
+    margin-inline: 11px;
   }
 
-  [data-navigation='top'] .workspace-scroll { grid-area: 3 / 1 / 4 / -1; }
+  [data-navigation='top'] .workspace-scroll { margin-block-start: var(--navigation-row-height); }
 }
+
+:root:active-view-transition-type(platform-navigation) {
+  --navigation-duration: 320ms;
+  --navigation-ease: cubic-bezier(.77, 0, .175, 1);
+}
+
+:root:active-view-transition-type(platform-navigation) .platform-sidebar-toggle { view-transition-name: platform-sidebar-toggle; }
+:root:active-view-transition-type(platform-navigation) .space-brand { view-transition-name: platform-brand; }
+:root:active-view-transition-type(platform-navigation) [data-navigation='side'] .platform-navigation { view-transition-name: platform-sidebar; }
+:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-item { view-transition-name: match-element; }
+:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-highlight { view-transition-name: platform-highlight; }
+:root:active-view-transition-type(platform-navigation) .workspace-scroll {
+  transition: margin-inline-start var(--navigation-duration) var(--navigation-ease),
+    margin-block-start var(--navigation-duration) var(--navigation-ease);
+}
+:root:active-view-transition-type(platform-navigation)::view-transition-group(*) {
+  animation-duration: var(--navigation-duration);
+  animation-timing-function: var(--navigation-ease);
+}
+:root:active-view-transition-type(platform-navigation)::view-transition-old(platform-sidebar) {
+  animation: platform-sidebar-out var(--navigation-duration) var(--navigation-ease) both;
+}
+:root:active-view-transition-type(platform-navigation)::view-transition-new(platform-sidebar) {
+  animation: platform-sidebar-in var(--navigation-duration) var(--navigation-ease) both;
+}
+@keyframes platform-sidebar-out { to { translate: -100% 0; } }
+@keyframes platform-sidebar-in { from { translate: -100% 0; } }
+:root:active-view-transition-type(platform-navigation)::view-transition { pointer-events: none; }
+:root:active-view-transition-type(platform-navigation)::view-transition-old(root) { display: none; }
+:root:active-view-transition-type(platform-navigation)::view-transition-new(root) { animation: none; }
 
 .workspace-scroll [data-slot='scroll-area-viewport'] { overscroll-behavior: contain; }
 

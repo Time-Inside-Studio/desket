@@ -2,6 +2,46 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
 const {createMultiRoleController}=require('../../dist/runtime/platform/multi-role-controller.cjs');
+const General=require('../../dist/runtime/platform/general-settings.cjs');
+test('general preferences persist independently and recent backgrounds follow successful launches',context=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-general-'));
+  context.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const items=['alpha','beta'].map(id=>({characterId:`test.${id}`,version:'1',presentation:{collectionId:id}}));
+  const library={view:()=>({items}),resolve:()=>({}),collectionTheme:id=>['alpha','beta'].includes(id)?{scene:{background:'sky'},resources:{sky:id}}:null};
+  const repo=new SettingsRepository(root,{library});
+  assert.equal(General.read(repo).silentMode,'off');assert.equal(General.background(repo,library),null);
+  const revision=repo.core().revision;
+  const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',collectionId:'beta'};
+  assert.throws(()=>General.save(repo,library,{revision,general:{...general,characterId:''}}));
+  assert.ok(General.save(repo,library,{revision,general:{...general,collectionId:'unknown'}}).missingBackground);
+  General.save(repo,library,{revision,general});
+  assert.throws(()=>General.save(repo,library,{revision,general}),/改变/);
+  const reopened=new SettingsRepository(root,{library});
+  assert.equal(General.read(reopened).characterId,'test.alpha');assert.equal(General.background(reopened,library),'beta');
+  General.save(repo,library,{revision:repo.core().revision,general:{...general,backgroundMode:'recent'}});
+  assert.equal(General.background(repo,library),null);
+  for(const item of items){repo.recordLaunch(item);assert.equal(General.background(repo,library),item.presentation.collectionId);}
+});
+test('imported backgrounds are stored outside settings and only committed on save',async context=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-image-'));
+  context.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const repo=new SettingsRepository(root),source=path.join(root,'source.jpg');
+  fs.writeFileSync(source,'original');
+  const pending=await General.prepareImage(source,{normalizeForModel:async()=>Buffer.from('normalized')});
+  fs.unlinkSync(source);
+  const general={silentMode:'off',backgroundMode:'image',imageId:pending.id};
+  const revision=repo.core().revision;
+  assert.ok(General.save(repo,null,{revision,general}).missingBackground);
+  assert.equal(General.background(repo,null),null);
+  General.save(repo,null,{revision,general},pending);
+  const url=General.background(new SettingsRepository(root),null);
+  assert.equal(url,'data:image/jpeg;base64,'+pending.bytes.toString('base64'));
+  assert.ok(!JSON.stringify(repo.core().data).includes(pending.bytes.toString('base64')));
+  const next={...general,imageId:require('node:crypto').randomUUID()};
+  repo.writeCore=()=>{throw Error('write failed');};
+  assert.throws(()=>General.save(repo,null,{revision:repo.core().revision,general:next},{...pending,id:next.imageId}),/write failed/);
+  assert.equal(General.background(repo,null),url);assert.equal(fs.readdirSync(path.join(root,'platform-assets')).length,1);
+});
 test('successful launch history persists across repository instances and deduplicates by role',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'ui-history-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(root).startsWith('ui-history-'));fs.rmSync(root,{recursive:true,force:true});});

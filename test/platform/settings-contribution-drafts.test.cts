@@ -12,38 +12,52 @@ function fixture(connections=[]){
   let model;
   const ui={revision:1,items:[{id:'desktop',label:'桌面',kind:'settings',scope:'platform',section:'desktop',block:'desktop'},{id:'voice',label:'短语音',kind:'settings',scope:'platform',section:'sound',block:'voice'}]};
   let choice=2,fail=false,revision='first',defaults={height:390,voiceVolume:45},saves=0;
+  let general={silentMode:'off',backgroundMode:'off',characterId:'',collectionId:'',imageId:''};
   const messages=[],api={async settings(command,input){
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
-    if(command==='platform')return {revision,defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='platform')return {revision,general,collections:[],defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='general-save'){general={...general,...input.general};saves++;return {revision,general};}
     if(command==='defaults'){try{UI.guard(ui,command,input);if(fail)throw Error('模拟保存失败');assert.equal(input.revision,revision);saves++;defaults={...defaults,...input.patch};revision='saved'+saves;return api.settings('platform');}catch(e){return {error:e.message};}}
     throw Error(command);
   }};
   let languageChanged=()=>{};
   const window={platform:api,interfaceLanguage:{onChange(callback){languageChanged=callback;}},renderPlatformSettings(mode,next){assert.equal(mode,'platform');model=next;}},document={getElementById:id=>nodes.get(id)};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console});
-  window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{}});
+  window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{},library:()=>({items:[{characterId:'test.role',name:'Role',presentation:{collectionId:'test.series'}}]})});
   return {settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
 }
+test('general settings only save selected sources with their required targets',async()=>{
+  const f=fixture();await f.settings.openPlatform();
+  assert.equal(f.input('silent-mode').value,'off');assert.equal(f.input('immersive-background').value,'off');
+  assert.equal(f.input('startup-character'),undefined);
+  f.input('silent-mode').change('character');f.input('immersive-background').change('collection');
+  await f.model().save();assert.equal(f.saves(),0);
+  f.input('startup-character').change('test.role');f.input('background-collection').change('test.series');
+  await f.model().save();assert.equal(f.saves(),1);assert.equal(f.settings.hasUnsavedChanges(),false);
+  assert.equal(f.input('startup-character').value,'test.role');assert.equal(f.input('background-collection').value,'test.series');
+  f.input('immersive-background').change('image');await f.model().save();assert.equal(f.saves(),1);
+  f.input('immersive-background').change('recent');await f.model().save();assert.equal(f.saves(),2);
+});
 test('dirty contribution forms preserve cancel/save failure, and save or discard only by the chosen leave action',async()=>{
-  const f=fixture();await f.settings.openPlatform();const input=f.input('height');input.change(420);
+  const f=fixture();await f.settings.openPlatform('desktop');const input=f.input('height');input.change(420);
   assert.equal(f.settings.hasUnsavedChanges(),true);assert.equal(await f.settings.openPlatform('sound'),false);assert.equal(f.input('height'),input);assert.equal(input.value,420);
   f.setChoice(0);f.setFail(true);assert.equal(await f.settings.openPlatform('sound'),false);assert.equal(f.saves(),0);assert.equal(input.value,420);assert.match(f.messages.at(-1)[0],/保存失败/);
   f.setFail(false);assert.equal(await f.settings.openPlatform('sound'),true);assert.equal(f.defaults().height,420);assert.equal(f.settings.hasUnsavedChanges(),false);
   f.input('voiceVolume').change(9);f.setChoice(1);await f.settings.openPlatform('desktop');assert.equal(f.defaults().voiceVolume,45);assert.equal(f.saves(),1);
 });
 test('revoked contributions keep a dirty draft readable and reject its save after reenable until discarded',async()=>{
-  const f=fixture();await f.settings.openPlatform();const input=f.input('height');input.change(440);
+  const f=fixture();await f.settings.openPlatform('desktop');const input=f.input('height');input.change(440);
   f.ui.revision++;f.ui.items=f.ui.items.filter(i=>i.block!=='desktop');await f.settings.reconcile(structuredClone(f.ui));assert.equal(input.value,440);assert.equal(f.settings.hasUnsavedChanges(),true);
   f.setChoice(0);assert.equal(await f.settings.openPlatform('sound'),false);assert.equal(f.saves(),0);assert.match(f.messages.at(-1)[0],/入口已改变/);
   f.ui.revision++;f.ui.items.push({id:'desktop-new',label:'桌面',kind:'settings',scope:'platform',section:'desktop',block:'desktop'});assert.equal(await f.settings.openPlatform('desktop'),false);
   f.setChoice(1);assert.equal(await f.settings.openPlatform('desktop'),true);assert.equal(f.input('height').value,390);
 });
-test('clean settings automatically fall back to connections when all contributed sections are revoked',async()=>{
-  const f=fixture();await f.settings.openPlatform();f.ui.revision++;f.ui.items=[];await f.settings.reconcile(structuredClone(f.ui));assert.deepEqual(Array.from(f.tabs(),tab=>tab.id),['links','connections']);assert.equal(f.settings.hasUnsavedChanges(),false);
+test('clean settings fall back to general when all contributed sections are revoked',async()=>{
+  const f=fixture();await f.settings.openPlatform('desktop');f.ui.revision++;f.ui.items=[];await f.settings.reconcile(structuredClone(f.ui));assert.deepEqual(Array.from(f.tabs(),tab=>tab.id),['general','links','connections']);assert.equal(f.settings.hasUnsavedChanges(),false);
 });
 test('changing interface language keeps an unsaved settings draft and its controls',async()=>{
-  const f=fixture();await f.settings.openPlatform();const input=f.input('height');input.change(425);
+  const f=fixture();await f.settings.openPlatform('desktop');const input=f.input('height');input.change(425);
   f.changeLanguage('en');assert.equal(f.input('height'),input);assert.equal(input.value,425);assert.equal(f.settings.hasUnsavedChanges(),true);assert.equal(f.saves(),0);
 });
 test('a superseded settings navigation keeps the current form', async () => {

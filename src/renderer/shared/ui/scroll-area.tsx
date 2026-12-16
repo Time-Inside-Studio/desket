@@ -10,9 +10,10 @@ export function ScrollArea({
   className,
   viewport,
   horizontal = false,
+  vertical = true,
   type = 'auto',
   ...props
-}: ComponentProps<typeof ScrollAreaPrimitive.Root> & { viewport?: ViewportProps; horizontal?: boolean }) {
+}: ComponentProps<typeof ScrollAreaPrimitive.Root> & { viewport?: ViewportProps; horizontal?: boolean; vertical?: boolean }) {
   const { className: viewportClassName, ...viewportProps } = viewport ?? {};
 
   return (
@@ -37,9 +38,9 @@ export function ScrollArea({
           {children}
         </ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
+      {vertical && <ScrollBar />}
       {horizontal && <ScrollBar orientation="horizontal" />}
-      {horizontal && <ScrollAreaPrimitive.Corner />}
+      {horizontal && vertical && <ScrollAreaPrimitive.Corner />}
     </ScrollAreaPrimitive.Root>
   );
 }

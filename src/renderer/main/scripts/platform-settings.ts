@@ -22,7 +22,7 @@
   const options = rows => Object.fromEntries(rows.map(row => [row.id, row.name]));
   const empty = () => ({epoch:0, formEpoch:0, header:[], layout:'default', content:[], tabs:[], busy:false});
   const pages = {platform:empty(), role:empty()};
-  let navigate, status, runtime, launch;
+  let navigate, status, runtime, launch, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
@@ -118,8 +118,8 @@
     return Object.keys(schema).filter(key => has(schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
   }
   function platformTabs() {
-    return [['desktop',(($) => $['settings-desktop-defaults'])],['sound',(($) => $['settings-sound-defaults'])],['links',(($) => $['settings-connections'])],['connections',(($) => $['settings-bot-connections'])]]
-      .filter(([id]) => ['links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
+    return [['general',($) => $['settings-general']],['desktop',(($) => $['settings-desktop-defaults'])],['sound',(($) => $['settings-sound-defaults'])],['links',(($) => $['settings-connections'])],['connections',(($) => $['settings-bot-connections'])]]
+      .filter(([id]) => ['general','links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
   }
   const roleDesktop=contributions=>contributions.items.some(item=>item.kind==='settings'&&item.scope==='role'&&['desktop','voice','sound'].includes(item.block));
   function roleTabs(contributions=ui) {
@@ -131,6 +131,7 @@
       if (!await leave()) return;
       const contributions=await call('ui');
       let selected=id;
+      if(mode==='platform'&&selected==='general')platform=await call('platform');
       if(mode==='role'){
         const choices=roleTabs(contributions);
         if(!choices.some(([key])=>key===selected))selected=choices[0][0];
@@ -164,6 +165,7 @@
   }
 
   function renderPlatform() {
+    if (section === 'general') return generalSettings();
     if (section === 'connections' || section === 'links' && linksPane === 'services') {
       connections();
       return;
@@ -188,6 +190,62 @@
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
       if(changedDefaults)platform={...platform,...await call('defaults',{revision:platform.revision,uiRevision:formRevision,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})})};
       else if(changedMode)platform={...platform,...await call('appearance-mode',{revision:platform.revision,uiRevision:formRevision,mode:value.appearanceMode})};
+      render();
+    });
+  }
+  function generalSettings() {
+    const saved = platform.general;
+    const view = library() || {items:[]};
+    const characters = new Map(), collections = new Map(platform.collections.map(item => [item.id, item.name]));
+    for (const item of view.items) {
+      if (item.current || !characters.has(item.characterId)) characters.set(item.characterId, item.name);
+      const id = item.presentation?.collectionId;
+      if (id) collections.set(id, view.groups?.find(group => group.id === id)?.name || item.presentation.collectionName || id);
+    }
+    const commonModes = {off: $ => $['settings-off'], recent: $ => $['settings-recent-launch']};
+    const select = (id, label, options, initial, extra) => field(id, {type:'select', label, options}, initial, extra);
+    const character = select('startup-character', $ => $['settings-startup-character'],
+      {'': $ => $['settings-select-an-option'], ...Object.fromEntries(characters)}, saved.characterId);
+    const collection = select('background-collection', $ => $['settings-background-collection'],
+      {'': $ => $['settings-select-an-option'], ...Object.fromEntries(collections)}, saved.collectionId);
+    let imageId = saved.imageId;
+    const imageStatus = uiNote(imageId ? $ => $['settings-image-ready'] : $ => $['settings-image-formats'], {live:true});
+    const importImage = button($ => $['settings-choose-image'], () => run(async () => {
+      let result;
+      try { result = await call('background-import', {uiRevision:formRevision}); }
+      catch { throw Error(tr($ => $['settings-image-import-error'])); }
+      if (result.cancelled) return;
+      imageId = result.imageId;
+      imageStatus.text = result.name;
+    }));
+    const silent = select('silent-mode', $ => $['settings-silent-mode'],
+      {...commonModes, character: $ => $['settings-select-character']}, saved.silentMode,
+      {help: $ => $['settings-silent-help'], onChange:next => update(next, background.value)});
+    const background = select('immersive-background', $ => $['settings-immersive-background'],
+      {...commonModes, collection: $ => $['settings-select-collection'], image: $ => $['settings-manual-image']}, saved.backgroundMode,
+      {help: $ => $['settings-background-help'], onChange:next => update(silent.value, next)});
+    function controls(silentMode, backgroundMode) {
+      return [heading($ => $['settings-general']), silent,
+        ...(silentMode === 'character' ? [character] : []), background,
+        ...(backgroundMode === 'collection' ? [collection] : []),
+        ...(backgroundMode === 'image' ? [group('actions', [importImage, imageStatus])] : [])];
+    }
+    function update(silentMode, backgroundMode) {
+      pages.platform.controls = controls(silentMode, backgroundMode);
+      publish();
+    }
+    editor([], controls(saved.silentMode, saved.backgroundMode), () => ({
+      silentMode:silent.value, backgroundMode:background.value,
+      ...(silent.value === 'character' ? {characterId:character.value} : {}),
+      ...(background.value === 'collection' ? {collectionId:collection.value} : {}),
+      ...(background.value === 'image' ? {imageId} : {}),
+    }), async general => {
+      if (general.silentMode === 'character' && !characters.has(general.characterId)) throw Error(tr($ => $['settings-select-character']));
+      if (general.backgroundMode === 'collection' && !collections.has(general.collectionId)) throw Error(tr($ => $['settings-select-collection']));
+      if (general.backgroundMode === 'image' && !general.imageId) throw Error(tr($ => $['settings-choose-image']));
+      const result = await call('general-save', {revision:platform.revision, uiRevision:formRevision, general});
+      if (result.missingBackground) throw Error(tr($ => $['settings-background-unavailable']));
+      platform = {...platform, ...result};
       render();
     });
   }
@@ -986,7 +1044,7 @@
 
   window.PlatformSettings={
     connect(options){
-      ({navigate,status,runtime,launch}=options);
+      ({navigate,status,runtime,launch,library}=options);
     },
     roleSection(){return mode==='role'?section:undefined;},
     openPlatform,openRole,leave,reconcile,hasUnsavedChanges:dirty,

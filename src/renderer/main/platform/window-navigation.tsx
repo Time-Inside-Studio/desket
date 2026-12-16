@@ -128,6 +128,7 @@ export function PlatformWindow({
   const [navOverflow, setNavOverflow] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
+  const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
   const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
   const itemKeys = groups.flatMap(({ items }) => items.map((item) => item.id ?? item.page)).join('|');
 
@@ -163,7 +164,15 @@ export function PlatformWindow({
   }, []);
 
   const toggleNavigation = useCallback(() => {
-    save({ ...preferences, layout: side ? 'top' : 'side' });
+    const changeLayout = () => save({ ...preferences, layout: side ? 'top' : 'side' });
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      changeLayout();
+      return;
+    }
+    document.startViewTransition({
+      types: ['platform-navigation'],
+      update: () => flushSync(changeLayout),
+    });
   }, [preferences, save, side]);
 
   useEffect(() => {
@@ -192,7 +201,7 @@ export function PlatformWindow({
   }, [preferences.width]);
 
   useLayoutEffect(() => {
-    if (side || !drag.current) return;
+    if (side) return;
     drag.current = null;
     shell.current?.removeAttribute('data-sidebar-fold');
     shell.current?.style.removeProperty('--sidebar-drag-width');
@@ -204,31 +213,26 @@ export function PlatformWindow({
     if (!list || !indicator) return;
     const active = list.querySelector<HTMLButtonElement>('[aria-current="page"]');
     if (!active) {
+      highlightTarget.current = null;
       indicator.hidden = true;
       return;
     }
-    const update = (animate: boolean) => {
+    const update = () => {
       const rowRect = active.getBoundingClientRect();
       const listRect = list.getBoundingClientRect();
-      const offset = `translate(${rowRect.left - listRect.left}px, ${rowRect.top - listRect.top}px)`;
+      const transform = `translate(${rowRect.left - listRect.left}px, ${rowRect.top - listRect.top}px)`;
       const width = rowRect.width + 'px';
       const height = rowRect.height + 'px';
-      if (
-        !indicator.hidden &&
-        indicator.style.transform === offset &&
-        indicator.style.width === width &&
-        indicator.style.height === height
-      )
-        return;
-      indicator.style.transition = animate && !indicator.hidden ? '' : 'none';
-      indicator.style.transform = offset;
-      indicator.style.width = width;
-      indicator.style.height = height;
+      const previous = highlightTarget.current;
+      if (previous?.transform === transform && previous.width === width && previous.height === height) return;
+      highlightTarget.current = { page, side, transform, width, height };
+      indicator.style.transition = previous?.side === side && previous.page !== page ? '' : 'none';
+      Object.assign(indicator.style, { transform, width, height });
       indicator.hidden = false;
     };
-    update(true);
+    update();
     if (!side) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    const observer = new ResizeObserver(() => update(false));
+    const observer = new ResizeObserver(update);
     observer.observe(list);
     for (const button of list.querySelectorAll('button')) observer.observe(button);
     return () => observer.disconnect();
@@ -256,7 +260,9 @@ export function PlatformWindow({
     const width = session.width;
     if (commit && session.fold) {
       toggle.current?.focus();
-      flushSync(toggleNavigation);
+      shell.current?.removeAttribute('data-sidebar-fold');
+      toggleNavigation();
+      return;
     } else if (commit && width !== null) {
       flushSync(() => save({ ...preferences, width }));
     }
@@ -343,7 +349,7 @@ export function PlatformWindow({
       </PlatformTitleBar>
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
       <div ref={navContainer} className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
-        <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} viewport={{ tabIndex: undefined }}>
+        <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} vertical={side} viewport={{ tabIndex: undefined }}>
           <nav
             id="platform-navigation"
             ref={nav}
