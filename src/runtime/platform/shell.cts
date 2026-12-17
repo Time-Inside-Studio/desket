@@ -197,6 +197,42 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
   let readArchive;
+  let pocketSync,pocketResources,pocketTimer,closingPocket=false;
+  function pocket(){
+    return pocketSync??=require('./platform/pocket-sync.cjs').createPocketSync(settings,(scope,writing)=>{
+      if(writing&&(settings.liveRoles.size||controller.view().instances.some(row=>row.leaseHeld)))throw Error('请先保存并停止电脑上的角色，再确认接收');
+      if(plugins&&scope.kind==='worldbook')UI.guard(plugins.ui(),'worldbook-save',{});
+      if(plugins&&scope.kind==='preferences')UI.guard(plugins.ui(),'role-save',{section:'character',patch:{character:{address:''}}});
+    },undefined,{
+      resources:packageService?{
+        handle(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handle(...args);},
+        stop(){pocketResources?.stop();pocketResources=undefined;},
+      }:undefined,
+      async write(apply,scope){
+        if(settings.busy||closingPocket)throw Error('电脑正在处理设置');
+        settings.busy=true;
+        try{
+          await settings._memoryEngine?.quiesce();
+          const affected=[...settings.liveRoles.values()].filter(role=>!scope.characterId||role.characterId===scope.characterId);
+          const previous=affected.map(role=>{role.validate?.();return role.config?.()??settings.resolve(role.characterId,role.version);});
+          apply();notifyChanged();
+          for(const [index,role] of affected.entries()){
+            try{
+              const next=settings.resolve(role.characterId,role.version);
+              await role.run(()=>role.apply(next,previous[index]));
+              requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');
+            }catch(error){requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);}
+          }
+        }finally{settings.busy=false;settings._memoryEngine?.resume();}
+      },
+    });
+  }
+  if(settings&&!smoke)startupServices.then(()=>{
+    if(closingPocket)return;
+    const resume=async()=>{if(!settings.busy&&!closingPocket)try{await pocket().resume();}catch{}};
+    void resume();pocketTimer=setInterval(resume,30000);pocketTimer.unref?.();
+  }).catch(()=>{});
+  app.once('will-quit',()=>{closingPocket=true;clearInterval(pocketTimer);pocketSync?.stop();});
   bind('platform:archive',async(event,command,input={},ticket)=>{await plugins?.ready;ticket.check();readArchive??=require('./character-archive.cjs').createLibraryArchive({library:characterLibrary,content,shell});return readArchive(command,input);});
   bind('platform:settings',async(event,command,input={},ticket)=>{
     if(!trusted(event)||!settings)return {error:'请从平台管理窗口操作。'};
@@ -209,6 +245,17 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(command==='plugins')return plugins.view();
     if(command==='role-groups')return content.groups();
     if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
+    if(command.startsWith('pocket-')){
+      settings.busy=true;
+      const writing=command==='pocket-approve';
+      try{
+        if(writing)await settings._memoryEngine?.quiesce();
+        ticket.check();
+        const result=await pocket().command(command,input);
+        if(writing)notifyChanged();
+        return result;
+      }finally{settings.busy=false;if(writing)settings._memoryEngine?.resume();}
+    }
     if(command==='plugin-toggle'){
       if(!input.enabled&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return {error:'已取消插件变更'};
       if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};

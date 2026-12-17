@@ -1,0 +1,58 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
+const {readPocketData,preparePocketWrite}=require('../../dist/runtime/platform/pocket-data.cjs');
+const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
+function fixture(t){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pocket-data-'));
+  t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));fs.rmSync(root,{recursive:true,force:true});});
+  const pack=new CharacterLibrary(root,{builtinRoot:path.resolve(__dirname,'../../docs/package-examples/character/payload')}).builtin;
+  const library={view:()=>({items:['test.alpha','test.beta'].map(characterId=>({characterId,version:'bundled',name:characterId}))}),resolve(id){const selected=Object.create(pack);selected.manifest={...pack.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return selected;}};
+  const repo=new SettingsRepository(root,{library,safeStorage:{isEncryptionAvailable:()=>false}});
+  return {root,repo,library};
+}
+const model={baseUrl:'https://api.example/v1',model:'alpha-chat',memoryModel:'alpha-chat',enabled:true};
+test('empty model setup accepts phone push and writes a credential-free service',t=>{
+  const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'}),prepared=preparePocketWrite(repo,{kind:'model'},model,read.revision);
+  assert.match(prepared.summary,/未配置/);prepared.apply();
+  const config=repo.core().data;assert.equal(config.api.models.chat.model,'alpha-chat');assert.equal(config.api.models.memory.mode,'inherit');assert.equal(config.connections.length,1);assert.equal(config.connections[0].keyRef,null);
+});
+test('model sync preserves unrelated API uses and old connections',t=>{
+  const {repo}=fixture(t),initial=readPocketData(repo,{kind:'model'}),write=preparePocketWrite(repo,{kind:'model'},model,initial.revision);write.apply();
+  const next={...model,baseUrl:'https://other.example/v1',model:'beta-chat',memoryModel:'beta-memory'};
+  const data=repo.core().data,oldConnection=data.connections[0],models=structuredClone(data.api.models);models.presentation.prompt='retained prompt';repo.saveApi({revision:repo.core().revision,candidateId:'new',models});
+  const valid=readPocketData(repo,{kind:'model'}),apply=preparePocketWrite(repo,{kind:'model'},next,valid.revision);apply.apply();
+  assert.equal(repo.core().data.connections.some(row=>row.id===oldConnection.id),true);assert.equal(repo.core().data.api.models.presentation.prompt,'retained prompt');
+  assert.equal(repo.core().data.api.models.memory.mode,'custom');assert.equal(repo.core().data.api.models.memory.model,'beta-memory');
+});
+test('model sync supports disabled memory model',t=>{
+  const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'}),value={...model,memoryModel:''};
+  preparePocketWrite(repo,{kind:'model'},value,read.revision).apply();
+  assert.equal(repo.core().data.api.models.memory.mode,'disabled');assert.equal(repo.core().data.api.models.memory.enabled,false);
+});
+test('model export and changes keep secrets and prompts scoped to the original service',t=>{
+  const {repo}=fixture(t),scope={kind:'model'};
+  preparePocketWrite(repo,scope,model,readPocketData(repo,scope).revision).apply();
+  const {data,revision}=repo.core();
+  const ref=repo.storeSecret('local-secret');
+  data.connections[0].keyRef=ref;
+  data.api.models.chat.prompt='local prompt';
+  repo.writeCore(data,revision);
+  const exported=readPocketData(repo,scope);
+  assert.deepEqual(exported.value,model);
+  assert.ok(!JSON.stringify(exported).includes(ref));
+  preparePocketWrite(repo,scope,{...model,baseUrl:'https://changed.example/v1'},exported.revision).apply();
+  const saved=repo.core().data;
+  assert.equal(saved.connections[0].keyRef,ref);
+  assert.equal(saved.connections[1].keyRef,null);
+  assert.equal(saved.api.models.chat.prompt,'local prompt');
+});
+test('preferences and worldbook enforce exact shapes, identity, and revision',t=>{
+  const {repo}=fixture(t),scope={kind:'preferences',characterId:'test.alpha',version:'bundled'},read=readPocketData(repo,scope),next={address:'小澄',relationship:'朋友',catchphrase:'嗯',notes:'简短'};
+  const apply=preparePocketWrite(repo,scope,next,read.revision);assert.throws(()=>preparePocketWrite(repo,scope,{...next,key:'secret'},read.revision),/字段无效/);apply.apply();assert.equal(readPocketData(repo,scope).value.address,'小澄');
+  const worldScope={kind:'worldbook',characterId:'test.alpha',version:'bundled'},book=readPocketData(repo,worldScope);assert.throws(()=>readPocketData(repo,{...worldScope,version:'other'}),/完全匹配/);
+  const worldWrite=preparePocketWrite(repo,worldScope,book.value,book.revision);worldWrite.apply();
+});
+test('model mapping rejects unsupported values and sensitive URL components',t=>{
+  const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'});
+  for(const value of [{...model,key:'secret'},{...model,baseUrl:'http://api.example/v1'},{...model,baseUrl:'https://user:pass@api.example/v1'},{...model,baseUrl:'https://api.example/v1?token=x'},{...model,baseUrl:'https://api.example/v1#key'}])assert.throws(()=>preparePocketWrite(repo,{kind:'model'},value,read.revision));
+});

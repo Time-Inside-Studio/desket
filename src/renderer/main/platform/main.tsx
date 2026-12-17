@@ -342,7 +342,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       window.PlatformSettings.clear();
       setGraphRoute(route);
     } else if (name === 'settings' || (name === 'diagnostics' && v)) {
-      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
+      if (!(await window.PlatformSettings.openPlatform(name === 'settings' && target?.section !== 'pocket' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
     } else if (name === 'role') {
       if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
       setRoleTarget({ characterId: target.characterId, version: target.version });
@@ -788,6 +788,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             diagnosticsSelected={page === 'diagnostics'}
             onDiagnostics={() => { if (page !== 'diagnostics') void navigate('diagnostics'); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
+            syncSelected={page === 'settings' && breadcrumbs.at(-1)?.target?.section === 'pocket'}
             diagnostics={page === 'diagnostics' && (
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
                 <Diagnostics key={diagnosticIncident || diagnosticTrace || 'all'} initialTrace={diagnosticTrace} initialIncident={diagnosticIncident} />
