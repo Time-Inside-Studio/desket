@@ -162,7 +162,6 @@ function createRoleRuntime({
       longChat: null,
       homeCard: null,
       chatSession: null,
-      sessionStore: null,
       chatRevision: 0,
       chatPending: null,
       chatClearRevision: 0,
@@ -210,31 +209,31 @@ function createRoleRuntime({
     owned?.own(() => modelLogs.dispose());
 
     const PromptRules = require('./prompt-rules.cjs');
-    const ChatInput = require('./chat-input-core.js');
     const QQMedia = require('./qq-media.cjs'),
       VisionConfig = require('./vision-config.cjs');
-    const Canon = require('./canon-factory.cjs').createCanon({ pack: characterPack });
     const ArchiveBridge = require('./character-archive-bridge.cjs');
     const aiProbes = new Map();
 
-    const dialogueInteraction = require('./interaction.js').createInteraction({
-      rules: characterPack.read('interactionRules'),
+    const { canon: Canon, mood: Mood, dialogue: Dialogue, touchDialogue, interaction: dialogueInteraction } = require('./core-role-dialogue.cjs').createRoleDialogue({
+      manifest: characterPack.manifest,
+      platform: lifecycle.platform,
+      composition: dialogueComposition,
+      boundaries: require('./expression.js').boundaries,
+      hash: value => require('node:crypto').createHash('sha256').update(value).digest('hex'),
+      legacyStyle: () => process.argv.includes('--persona-style=legacy'),
     });
     owned?.own(() => dialogueInteraction.dispose());
-    const Mood = require('./mood-plan-factory.cjs').createMood({ pack: characterPack, canon: Canon });
     const fallbackDialogue = platformPlugins ? null : require('./plugins/dialogue-runtime.cjs').createDialogueRuntime();
     const roleDialogue = require('./platform/dialogue-service.cjs').createDialogueHandle(
       () => (platformPlugins ? platformPlugins.get('character.dialogue', 'dialogue') : fallbackDialogue),
       {
         aiOptions: {
+          now: lifecycle.platform.now,
           pack: characterPack,
           canon: Canon,
           mood: Mood,
           logger,
-          touchDialogue: require('./touch-dialogue-factory.cjs').createTouchDialogue({
-            pack: characterPack,
-            interaction: dialogueInteraction,
-          }),
+          touchDialogue,
         },
         identity: profileBinding?.binding.instance || { characterId: characterPack.manifest.characterId },
         signal: lifecycle?.signal,
@@ -253,7 +252,7 @@ function createRoleRuntime({
         set lastInteraction(value) {
           live.lastInteraction = value;
         },
-        ChatInput,
+        platform: lifecycle.platform,
         characterPack,
         get chatController() {
           return live.chatController;
@@ -354,7 +353,6 @@ function createRoleRuntime({
         },
         roleDialogue,
         AI,
-        aiConfig,
         onInvalidate() {
           live.chatEpoch++;
           live.chatController?.abort();
@@ -370,12 +368,6 @@ function createRoleRuntime({
     }
     const AI = roleDialogue.ai;
     owned?.own(() => roleDialogue.dispose());
-    const Dialogue = require('./dialogue-factory.cjs').createDialogue({
-      pack: characterPack,
-      canon: Canon,
-      composition: dialogueComposition,
-      interaction: dialogueInteraction,
-    });
     const touchSubstates = rolePresentation.substates;
     const TouchCache = require('./touch-library-factory.cjs').createTouchLibrary({
       pack: characterPack,
@@ -388,7 +380,7 @@ function createRoleRuntime({
     });
 
     const EdgeEvents = require('./edge-events-factory.cjs').createEdgeEvents({
-      behavior: characterPack.read('behavior'),
+      behavior: lifecycle.platform.readResource('behavior'),
     });
     const { EdgeInteraction, PoseHold } = require('./edge-interaction.cjs');
     const PeekGeometry = require('./edge-peek.js'),
@@ -398,7 +390,7 @@ function createRoleRuntime({
     const poseHold = new PoseHold();
     const poseRepeat = new (require('./pose-repeat.cjs').PoseRepeat)();
     const Daily = require('./daily-factory.cjs').createDaily({
-      behavior: characterPack.read('behavior'),
+      behavior: lifecycle.platform.readResource('behavior'),
       canon: Canon,
     });
     const fallbackCare = platformPlugins ? null : require('./plugins/care-runtime.cjs').createCareRuntime();
@@ -417,11 +409,12 @@ function createRoleRuntime({
     );
     owned?.own(() => roleCare.dispose());
     const S = require('./state.cjs').createStateContext({
+      now: lifecycle.platform.now,
       characterId: characterPack.manifest.characterId,
       adapter: characterPack.manifest.runtime.adapter,
       appearance: characterAppearance,
-      persona: characterPack.read('persona'),
-      appearanceRules: characterPack.read('appearanceRules'),
+      persona: lifecycle.platform.readResource('persona'),
+      appearanceRules: lifecycle.platform.readResource('appearanceRules'),
       services: { canon: Canon, dialogue: Dialogue, daily: Daily },
       sleepPolicy: roleRoutine.automaticSleep,
       care: roleCare,
@@ -644,9 +637,6 @@ function createRoleRuntime({
       return (live.expressionLabelStore ||= new ExpressionLabelStore(dataDir, characterAppearance));
     }
 
-    function aiConfig(...args) {
-      return require('./plugins/dialogue-transaction.cjs').aiConfig(dialoguePorts(), ...args);
-    }
     async function backgroundReply(...args) {
       return roleDialogue.backgroundReply(...args);
     }
@@ -807,7 +797,6 @@ function createRoleRuntime({
         roleLog,
         readyReject,
         showPet,
-        readyTimeout,
         readyResolve,
         authorPoints,
         place,
@@ -1337,9 +1326,7 @@ function createRoleRuntime({
     });
     const { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat } =
       require('./role-chat.cjs').createChat({
-        packageService,
-        profileBinding,
-        characterPack,
+        lifecycle,
         notify,
         broadcast,
         revealPanel,
@@ -1673,7 +1660,6 @@ function createRoleRuntime({
 
     const { promise: runtimeReady, resolve: readyResolve, reject: readyReject } = Promise.withResolvers<void>();
 
-    runtimeReady?.catch(() => {});
     function failStartup(error) {
       roleLog?.event('instance.surface.failed', {
         module: 'render',
@@ -1682,17 +1668,17 @@ function createRoleRuntime({
         status: 'failed',
         error,
       });
-      clearTimeout(readyTimeout);
       readyReject(error);
     }
-    const readyTimeout = setTimeout(
-      () => failStartup(Object.assign(Error('角色画面未能就绪'), { code: 'timeout' })),
+    const cancelReadyTimeout = lifecycle.platform.schedule(
       15000,
+      () => failStartup(Object.assign(Error('角色画面未能就绪'), { code: 'timeout' })),
     );
-    owned?.own(() => clearTimeout(readyTimeout));
+    runtimeReady.then(cancelReadyTimeout, cancelReadyTimeout);
     function assertStarting() {
       if (lifecycle?.signal.aborted) throw Error('角色启动已取消');
     }
+    let applyActivity;
     const startup = () =>
       app.whenReady().then(async () => {
         assertStarting();
@@ -1813,7 +1799,8 @@ function createRoleRuntime({
           live,
         });
 
-        require('./role-subscribe-events.cjs').subscribeEvents({
+        applyActivity = require('./role-subscribe-events.cjs').subscribeEvents({
+          lifecycle,
           owned,
           roleRoutes,
           DesktopVisibility,
@@ -1852,11 +1839,11 @@ function createRoleRuntime({
         });
       });
     return require('./role-commands.cjs').createCommands({
+      activity: (suspended, now) => applyActivity(suspended, now),
       owned,
       roleRoutes,
       requestBudget,
       lifecycle,
-      readyTimeout,
       readyReject,
       aiProbes,
       appearanceTasks,

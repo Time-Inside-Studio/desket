@@ -3,6 +3,7 @@ output
 dist
 qa
 src/vendor
+src/shared/core
 src/creative-workbench/bundle
 *.map
 # Modules moved without changing their legacy formatting.

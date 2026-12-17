@@ -8,7 +8,7 @@
   },
   "include": [
     "src/runtime/generic-facts.cts",
-    "src/runtime/memory-recall-facts.cts",
+    "src/shared/core/memory-recall.ts",
     "src/runtime/memory-search.cts",
     "src/runtime/pose-repeat.cts",
     "src/runtime/role/transaction.cts",
@@ -27,6 +27,7 @@
     "src/runtime/platform/settings-files.cts",
     "src/runtime/platform/application-data.cts",
     "src/runtime/platform/chat-repository.cts",
+    "src/runtime/platform/desktop-adapter.cts",
     "src/runtime/platform/chat-commands.cts",
     "src/runtime/platform/command-router.cts",
     "src/runtime/platform/package-registry-repository.cts",

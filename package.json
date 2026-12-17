@@ -8,6 +8,9 @@
   "description": "Desket - desktop companion",
   "packageManager": "bun@1.4.4",
   "scripts": {
+    "core:sync": "bun tools/core-snapshot.ts sync",
+    "core:check": "bun tools/core-snapshot.ts check",
+    "core:verify": "bun tools/core-snapshot.ts verify",
     "build:mygo": "bun tools/build-mygo.ts",
     "build:mygo:portable": "bun tools/package-mygo.ts",
     "build:mygo:installer": "bun tools/package-mygo-installer.ts",
@@ -27,7 +30,7 @@
     "lint": "oxlint --deny-warnings --ignore-pattern '**/*.js' --ignore-pattern '**/*.cjs' --ignore-pattern '**/*.mjs' src sidecar tools test rsbuild.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.sidecar.json && tsc --noEmit -p tsconfig.shared.json && tsc --noEmit -p tsconfig.runtime.json",
     "test": "bun tools/build-host.cts && bun tools/build-frontend.cts && bun tools/run-tests.cts",
-    "check": "bun run typecheck && bun run lint",
+    "check": "bun run core:verify && bun run typecheck && bun run lint",
     "verify:project": "bun tools/verify-project.ts",
     "build": "bun run build:mygo"
   },

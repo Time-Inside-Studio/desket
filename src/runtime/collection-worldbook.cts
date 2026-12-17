@@ -13,25 +13,7 @@ if(approved!==undefined&&(approved?.format!=='pet-series-worldbook-approved'||ap
 const entries=(approved?.entries??[]).map(e=>{const clean=M.entry(e);if(e.eligibility!=='reviewed'||!Array.isArray(e.sourceIds)||!e.sourceIds.length||e.sourceCount!==e.sourceIds.length||!e.sourceIds.every(id=>Object.hasOwn(approved.sources,id))||M.hash({...clean,eligibility:e.eligibility,sourceIds:e.sourceIds,sourceCount:e.sourceCount})!==e.baseHash)throw Error('集合世界书条目证据无效');return structuredClone(e);});
 const BASE={groupId:M.GROUP,version:M.hash(entries),entries};
 const available=approved!==undefined;
-function packageBase(groupId,name,document={}){
- if(typeof groupId!=='string'||!/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/.test(groupId)||groupId==='ungrouped')throw Error('集合身份无效');
- if(!document||typeof document!=='object'||Array.isArray(document)||document.collectionId!==undefined&&document.collectionId!==groupId)throw Error('集合世界书身份无效');
- const input=document.entries??[],sources=document.sources??{};
- if(!Array.isArray(input)||input.length>200||!sources||typeof sources!=='object'||Array.isArray(sources)||Object.keys(sources).length>2000)throw Error('集合世界书资料数量无效');
- for(const [id,source] of Object.entries(sources))if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!source||typeof source!=='object'||Array.isArray(source)||typeof source.title!=='string'||!source.title.trim()||source.title.length>160||typeof source.text!=='string'||!source.text.trim()||source.text.length>6000)throw Error('集合世界书来源无效');
- const ids=new Set(),displayName=String(name||groupId).trim().slice(0,60)||groupId;
- const entries=input.map(raw=>{
-  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('集合世界书条目无效');
-  const keywords=raw.keywords??[],clean=M.entry({id:raw.id,title:raw.title,content:raw.content,scope:raw.scope||displayName,tier:raw.tier||(keywords.length?'keyword':'core'),keywords,spoiler:raw.spoiler??false,priority:raw.priority??0});
-  if(clean.id.startsWith('local-')||ids.has(clean.id))throw Error('集合世界书条目标识重复或占用本地命名空间');ids.add(clean.id);
-  const sourceIds=raw.sourceIds??[];
-  if(!Array.isArray(sourceIds)||sourceIds.length>100||new Set(sourceIds).size!==sourceIds.length||sourceIds.some(id=>typeof id!=='string'||!Object.hasOwn(sources,id)))throw Error('集合世界书条目来源无效');
-  if(raw.eligibility!==undefined&&!['reviewed','pending-corroboration'].includes(raw.eligibility))throw Error('集合世界书条目状态无效');
-  const meta={...clean,eligibility:raw.eligibility||'reviewed',sourceIds,sourceCount:sourceIds.length,origin:'package'};
-  return {...meta,baseHash:M.hash(meta)};
- });
- return {base:{groupId,name:displayName,version:M.hash({entries,sources}),entries},sources:structuredClone(sources)};
-}
+const packageBase=M.packageBase;
 
 function safe(file){let p=path.resolve(file);while(true){try{const s=fs.lstatSync(p);if(s.isSymbolicLink()||s.isFile()&&s.nlink>1)throw Error('集合资料路径包含链接');}catch(e){if(e.code!=='ENOENT')throw e;}const parent=path.dirname(p);if(parent===p)break;p=parent;}}
 function backupOriginal(file,backup,revision){
@@ -86,11 +68,11 @@ class Store{
 
 }
 function select(snapshot,personalBook,text,spoilers){
- if(!snapshot)return require('./worldbook.cjs').select(personalBook,text);
- const personal=personalBook||require('./worldbook.cjs').empty('unknown');
- const result=M.preview(snapshot.base||BASE,snapshot.workspace,{characterId:personal.characterId,personalBook:personal,text,budget:personal.budget,member:snapshot.member,spoilers:spoilers??snapshot.workspace.spoilers},snapshot.revision);
+ return M.select(snapshot&&!snapshot.base?{...snapshot,base:BASE}:snapshot,personalBook,text,spoilers);
 
- return {...result,entries:result.rows,warnings:[...result.warnings,...(snapshot.warning?[snapshot.warning]:[])]};
+
+
+
 }
 module.exports={Store,FILE,BASE,available,packageBase,select,safe,Model:M};
 

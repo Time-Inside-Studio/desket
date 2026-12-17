@@ -1,4 +1,5 @@
 function subscribeEvents({
+  lifecycle,
   owned,
   roleRoutes,
   DesktopVisibility,
@@ -89,7 +90,7 @@ function subscribeEvents({
     broadcast();
     setRenderActivity();
   };
-  const resume = () => {
+  const resume = (now) => {
     live.suspended = false;
     if (live.companion?.qq) {
       live.companion.qq.paused = false;
@@ -98,8 +99,8 @@ function subscribeEvents({
     }
     scheduleTouchLibrary();
     armTouchMidnight();
-    live.lastTick = Date.now();
-    S.advance(live.state, Date.now(), true);
+    live.lastTick = now;
+    S.advance(live.state, now, true);
     live.mover.reset(live.pet.getBounds().x);
     fitPet();
     recoverPetVisibility();
@@ -108,10 +109,10 @@ function subscribeEvents({
     persist();
     broadcast();
   };
-  subscribe(powerMonitor, 'suspend', suspend);
-  subscribe(powerMonitor, 'lock-screen', suspend);
-  subscribe(powerMonitor, 'resume', resume);
-  subscribe(powerMonitor, 'unlock-screen', resume);
+  subscribe(powerMonitor, 'suspend', () => lifecycle.activity('sleep', true));
+  subscribe(powerMonitor, 'lock-screen', () => lifecycle.activity('lock', true));
+  subscribe(powerMonitor, 'resume', () => lifecycle.activity('sleep', false));
+  subscribe(powerMonitor, 'unlock-screen', () => lifecycle.activity('lock', false));
   const shortcutActions = {
     'Control+Alt+H': togglePet,
     'Control+Alt+C': openMini,
@@ -144,5 +145,6 @@ function subscribeEvents({
     },
   });
   if (!runtimeServices.windowsHidden() && roleWindowVisibility.active()) restoreRoleWindows();
+  return (suspended, now) => suspended ? suspend() : resume(now);
 }
 module.exports = { subscribeEvents };

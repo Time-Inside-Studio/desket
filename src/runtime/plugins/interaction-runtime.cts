@@ -1,6 +1,7 @@
 const {rendererPage}=require('../renderer-page.cjs');
 const crypto=require('node:crypto');
 const {TouchWaiter}=require('../touch-waiter.cjs');
+const InteractionRules=require('../core-interaction-runtime.cjs');
 // The provider owns per-role waits, schedules, bath windows and local playback.
 // Model generation and presentation are borrowed; only auto jobs started here
 // may be cancelled here. A manual job already running is never adopted.
@@ -13,7 +14,7 @@ function createInteractionRuntime({BrowserWindow}){
     let bathWindow=null,bathSession=null,autoJob=null;
     const alive=()=>!stopped&&!closed&&!c.quitting&&!c.signal?.aborted&&admitted();
     const evidence=(code,details,status='succeeded')=>c.diagnostics?.event(code,{module:'interaction',category:'business',status,level:status==='rejected'?'warn':'info',scope:c.diagnosticScope,details});
-    const unavailableReason=message=>({'请先显示桌宠':'pet-hidden','请先回到桌面':'scene-active','专注模式中':'focus-mode','点击穿透已开启':'click-through','正在拖动':'dragging','正在切换外观':'appearance-changing','正在互动':'interaction-busy','本地互动插件已停用':'plugin-disabled','请先开启角色短语音并调高音量':'voice-disabled','等角色回应完再试':'voice-cooldown'}[message]||(message?.endsWith('正在休息')?'sleeping':'conditions-unavailable'));
+    const unavailableReason=InteractionRules.unavailableReason;
     function speak(result,delivery={surface:'desktop'}){
       if(!alive())return {status:'deferred'};
       const line={...result,id:result.id||crypto.randomUUID(),interactionOwner:owner};
@@ -45,21 +46,22 @@ function createInteractionRuntime({BrowserWindow}){
       },1500);touchPrepareTimer.unref();
     }
 function beginTouch(part,{open=false,generated=null}={}){
-  if(!alive()){evidence('interaction.touch.rejected',{part,reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用',bodyInteractionBlocked:true};}
+  const gate=InteractionRules.touchGate({alive,replyBlocked:()=>c.replyInteraction.blocked(c.chatController),waiting:()=>!!touchWaiter.pending,generated:!!generated,generating:()=>!!c.touchGenerator?.current});
+  if(gate==='disabled'){evidence('interaction.touch.rejected',{part,reason:'plugin-disabled'},'rejected');return {error:'本地互动插件已停用',bodyInteractionBlocked:true};}
   // Download completion does not mean the full reply has finished playing.
-  if(c.replyInteraction.blocked(c.chatController)||touchWaiter.pending&&!generated){evidence('interaction.touch.rejected',{part,reason:'reply-pending'},'rejected');return {touchReplyPending:!!c.chatController||!!touchWaiter.pending,bodyInteractionBlocked:true};}
-  if(!generated&&c.touchGenerator?.current){
+  if(gate==='blocked'){evidence('interaction.touch.rejected',{part,reason:'reply-pending'},'rejected');return {touchReplyPending:!!c.chatController||!!touchWaiter.pending,bodyInteractionBlocked:true};}
+  if(gate==='wait'){
     evidence('interaction.touch.waiting',{part,reason:'generation-pending'},'started');
     const {context}=c.touchSetup(),scene=c.sceneWindow,library=c.touchLibrary;
     part=c.dialogueInteraction.partForPose(part,c.currentPose());
     const excludeIds=library.playable(context).map(row=>row.id);
     touchWaiter.wait(c.touchGenerator.current.promise,{part,open,context,scene,library,excludeIds},{
-      valid:r=>alive()&&!c.quitting&&!c.suspended&&!c.replyInteraction.blocked(c.chatController)&&!c.S.sleeping(c.state)&&!c.state.settings.focusMode&&!c.state.settings.clickThrough&&r.library===c.touchLibrary&&r.scene===c.sceneWindow&&r.context.key===c.touchSetup().context.key&&(c.sceneWindow?.isVisible()||c.pet?.isVisible()),
+      valid:r=>InteractionRules.waitingTouchValid({alive,quitting:()=>c.quitting,suspended:()=>c.suspended,replyBlocked:()=>c.replyInteraction.blocked(c.chatController),sleeping:()=>c.S.sleeping(c.state),focusMode:()=>c.state.settings.focusMode,clickThrough:()=>c.state.settings.clickThrough,sameLibrary:()=>r.library===c.touchLibrary,sameScene:()=>r.scene===c.sceneWindow,sameContext:()=>r.context.key===c.touchSetup().context.key,visible:()=>c.sceneWindow?.isVisible()||c.pet?.isVisible()}),
       settled:()=>c.broadcast(),
       failed:()=>c.notify('互动台词未能准备好，请稍后再试。'),
       ready:r=>{
         const current=c.S.partInteract(structuredClone(c.sceneStats()),r.part,Date.now(),c.currentPose());
-        if(current.touchOverride||bathSession){beginTouch(r.part,{open:r.open,generated:{skip:true}});return;}
+        if(InteractionRules.waitingTouchChoice(current.touchOverride,!!bathSession)==='override'){beginTouch(r.part,{open:r.open,generated:{skip:true}});return;}
         const line=r.library.pick(r.context,r.part,Math.random,{excludeIds:r.excludeIds});
         if(line)beginTouch(r.part,{open:r.open,generated:line});
         else c.notify(c.touchGenerator.error||'该部位暂无新生成的可用台词，本次不播放本地台词。');
@@ -68,15 +70,7 @@ function beginTouch(part,{open=false,generated=null}={}){
     c.broadcast();return {touchReplyPending:true};
   }
   const now=Date.now();c.lastInteraction=now;const pose=c.currentPose(),stats=c.sceneStats(),local={...c.S.partInteract(stats,part,now,pose),pose};c.state.recentTouch=stats.recentTouch;c.state.dialogueCursor=stats.dialogueCursor;c.state.dialogueRecent=stats.dialogueRecent;
-  let result=local;
-  if(!local.touchOverride&&!bathSession&&!generated?.skip&&(generated||c.touchLibrary)){
-    const {context}=c.touchSetup(),manual=generated?null:c.touchLibrary.pickLocal(context,local.part),line=generated||(manual?null:c.touchLibrary.pick(context,local.part));
-    if(manual){result={...local,text:manual.text,source:manual.source,kind:'local',sourceIds:[],provenance:'手动编辑的本地台词'};delete result.id;delete result.canon;}
-    else if(line){
-      result={...local,text:line.text,source:'touch-api',kind:'generated',sourceIds:line.canon?.sourceIds||[],canon:line.canon,provenance:(line.librarySource==='candidate'?'当日模型候选':'长期本地语库')+' · '+(line.category==='special'?'特别台词（仅一次）':'日常随机台词'),relationship:context.relationship,libraryCategory:line.category,libraryId:line.id};
-      delete result.id;delete result.face;delete result.emotion;delete result.expression;
-    }
-  }
+  let result=InteractionRules.selectTouch(local,generated,!!bathSession,{available:!!c.touchLibrary,context:()=>c.touchSetup().context,local:(context,bodyPart)=>c.touchLibrary.pickLocal(context,bodyPart),pick:(context,bodyPart)=>c.touchLibrary.pick(context,bodyPart)});
   result={...result,id:crypto.randomUUID(),playbackVersion:1,bodyInteraction:true};
   evidence('interaction.touch.selected',{part:local.part,pose,result:result.kind==='generated'?'generated':result.kind==='local'?'local':'rule'});
   if(open||c.sceneWindow)c.sceneContext=result;

@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {Worker}=require('node:worker_threads');
 const {MemorySearch}=require('./memory-search.cjs');
+const Recall=require('./memory-recall-facts.cjs');
 const {embed,Qdrant}=require('./memory-backends.cjs');
 const hash=value=>crypto.createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex');
 const clone=v=>structuredClone(v),FILE='memory-catalog-v1.json';
@@ -77,16 +78,26 @@ class MemoryEngine{
   score(query,rows,signal){if(!this.worker){this.worker=new Worker(path.join(__dirname,'memory-vector-worker.cjs'));this.worker.on('message',({id,scores})=>{const task=this.pending.get(id);if(task){this.pending.delete(id);task.resolve(scores);}});this.worker.on('error',()=>{for(const p of this.pending.values())p.reject(Error('向量检索线程失败'));this.pending.clear();this.worker=null;});this.worker.unref();}
     const id=++this.serial;return new Promise((resolve,reject)=>{const abort=()=>{this.pending.delete(id);signal?.removeEventListener('abort',abort);reject(Error('记忆请求已取消'));};const failed=error=>{signal?.removeEventListener('abort',abort);reject(error);};this.pending.set(id,{resolve:value=>{signal?.removeEventListener('abort',abort);resolve(value);},reject:failed});signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted){abort();return;}this.worker.postMessage({id,query,rows});});}
   async search(role,store,query,{signal,timelineOrder=null,memoryPolicy='timeline'}={}){
-    if(this.closed||signal?.aborted)throw Error('记忆请求已取消');signal=AbortSignal.any([this.controller.signal,...[signal].filter(Boolean)]);this.sync(role,store);const snapshot=this.read().data,rows=this.eligible(role,store,snapshot).filter(m=>memoryPolicy==='isolated'?m.kind==='profile'||m.pinned===true:memoryPolicy==='timeline'&&Number.isInteger(timelineOrder)&&Number.isInteger(m.timelineOrder)&&m.kind!=='profile'?m.timelineOrder<=timelineOrder:true),byKey=new Map(rows.map(r=>[r.key,r])),index=new MemorySearch(rows.map(r=>({...r,id:r.key}))),lexical=index.explain(query),ranks=new Map(),reasons=new Map();
-    const add=(keys,reason)=>keys.forEach((k,i)=>{if(!byKey.has(k))return;ranks.set(k,(ranks.get(k)||0)+1/(60+i+1));const r=reasons.get(k)||[];r.push(reason);reasons.set(k,r);});
-    add(lexical.items.map(m=>m.id),{kind:'keyword',label:'关键词／概念'});for(const item of lexical.items)reasons.set(item.id,item.reasons);const annotated=new Map(require('./memory-recall-facts.cjs').items(rows.map(r=>({...r,id:r.key}))).map(r=>[r.id,r]));
-    const graph=[],visited=new Set(),frontier=[query];for(let depth=0;depth<2&&visited.size<200;depth++){const next=[];for(const l of snapshot.links){if(visited.has(l.id)||!byKey.has(l.key)||l.revision!==hash(byKey.get(l.key).text))continue;if(!frontier.some(t=>t.includes(l.subject)||t.includes(l.object)))continue;visited.add(l.id);graph.push(l.key);next.push(l.subject,l.object);if(visited.size>=200)break;}frontier.splice(0,frontier.length,...next);}add([...new Set(graph)],{kind:'graph',label:'关系路径',paths:snapshot.links.filter(l=>visited.has(l.id)).map(l=>[l.subject,l.predicate,l.object])});
+    if(this.closed||signal?.aborted)throw Error('记忆请求已取消');
+    signal=AbortSignal.any([this.controller.signal,...[signal].filter(Boolean)]);
+    this.sync(role,store);
+    const snapshot=this.read().data;
+    const rows=Recall.timeline(this.eligible(role,store,snapshot),memoryPolicy,timelineOrder);
+    const index=new MemorySearch(rows.map(row=>({...row,id:row.key})));
+    const fusion=Recall.createRecallFusion(rows,query,snapshot.links,index.explain(query).items,hash);
     const options=this.options();let model,vectors,qvec;
-    if(options.embedding.enabled)try{const built=await this.vectors(rows,options.embedding,signal);model=built.model;vectors=built.result;const qkey=hash([model,role,rows.map(r=>[r.key,r.revision,r.readers]),query]);qvec=this.queryCache.get(qkey);if(!qvec){[qvec]=await embed(options.embedding,[query],signal);this.queryCache.set(qkey,qvec);if(this.queryCache.size>32)this.queryCache.delete(this.queryCache.keys().next().value);}const scores=await this.score(qvec,[...vectors].map(([key,vector])=>({key,vector})),signal);add(scores.filter(r=>r.score>0).slice(0,24).map(r=>r.key),{kind:'vector',label:'向量相似'});this.status.embedding='可用';}catch(error){if(signal?.aborted)throw error;this.status.embedding=error.message;}
-    if(options.backend.enabled&&qvec)try{const backend=this.remote(options,model);await backend.ensure(options.embedding.dimensions,signal);await this.flush({rows,vectors,model,signal});const hits=await backend.search(qvec,{profileId:snapshot.profileId,roleId:role,ids:rows.map(r=>pointId(r.key))},signal);add(hits.filter(h=>h.payload&&byKey.get(h.payload.key)?.revision===h.payload.revision).map(h=>h.payload.key),{kind:'external',label:'外部后端'});this.status.backend='已连接';}catch(error){if(signal?.aborted)throw error;this.status.backend=error.message;this.schedule();}
-    const current=new Map(this.eligible(role,store).map(r=>[r.key,r])),ordered=[...ranks].filter(([k])=>current.get(k)?.revision===byKey.get(k)?.revision).sort((a,b)=>Number(!!byKey.get(b[0]).pinned)-Number(!!byKey.get(a[0]).pinned)||b[1]-a[1]||a[0].localeCompare(b[0]));
-    const items=[];let characters=0;for(const [key]of ordered){const m=byKey.get(key);if(items.length>=6||characters+m.text.length>1200)continue;characters+=m.text.length;items.push({...m,...annotated.get(key),id:m.scope.kind==='private'?m.id:m.key,reasons:reasons.get(key)||[]});}
-    if(signal?.aborted||this.closed)throw Error('记忆请求已取消');return {items,snapshot:items.map(m=>({key:m.key,revision:m.revision})),limits:{items:6,characters:1200},characters,eligible:ordered.length,omitted:{count:Math.max(0,ordered.length-items.length),characters:0},fallback:options.embedding.enabled&&this.status.embedding!=='可用'?'embedding-unavailable':null,status:{...this.status}};
+    if(options.embedding.enabled)try{
+      const built=await this.vectors(rows,options.embedding,signal);model=built.model;vectors=built.result;
+      const qkey=hash([model,role,rows.map(row=>[row.key,row.revision,row.readers]),query]);qvec=this.queryCache.get(qkey);
+      if(!qvec){[qvec]=await embed(options.embedding,[query],signal);this.queryCache.set(qkey,qvec);if(this.queryCache.size>32)this.queryCache.delete(this.queryCache.keys().next().value);}
+      fusion.vectors(await this.score(qvec,[...vectors].map(([key,vector])=>({key,vector})),signal));this.status.embedding='可用';
+    }catch(error){if(signal?.aborted)throw error;this.status.embedding=error.message;}
+    if(options.backend.enabled&&qvec)try{
+      const backend=this.remote(options,model);await backend.ensure(options.embedding.dimensions,signal);await this.flush({rows,vectors,model,signal});
+      fusion.external(await backend.search(qvec,{profileId:snapshot.profileId,roleId:role,ids:rows.map(row=>pointId(row.key))},signal));this.status.backend='已连接';
+    }catch(error){if(signal?.aborted)throw error;this.status.backend=error.message;this.schedule();}
+    if(signal?.aborted||this.closed)throw Error('记忆请求已取消');
+    return {...fusion.finish(this.eligible(role,store)),fallback:options.embedding.enabled&&this.status.embedding!=='可用'?'embedding-unavailable':null,status:{...this.status}};
   }
   remote(options,model){const identity=hash([options.backend,model]);if(this.remoteId!==identity){this.backend=new Qdrant(options.backend,model);this.remoteId=identity;}return this.backend;}
   destination(options,model){const d={connectionId:options.backend.connectionId||null,baseUrl:options.backend.baseUrl,collection:options.backend.collection,model,dimensions:options.embedding.dimensions},id=hash(d);if(!this.read().data.destinations?.[id])this.change(data=>{data.destinations??={};data.destinations[id]=d;for(const key of new Set([...Object.keys(data.sources),...data.records.map(r=>r.key)]))if(!data.tombstones.includes(key))this.enqueue(data,key,'upsert');});return id;}

@@ -1,3 +1,5 @@
+import { isPresentationReceipt, type PresentationReceipts } from '../core/presentation';
+
 type Point = { x: number; y: number };
 type Bounds = { X: number; Y: number; Width: number; Height: number };
 type Rectangle = { x: number; y: number; width: number; height: number };
@@ -6,7 +8,7 @@ const windowEvents = ['close', 'closed', 'focus', 'blur', 'show', 'hide', 'move'
 const pointerPhases = ['press', 'drag', 'release', 'move', 'pose', 'peek', 'unpeek', 'handoff'] as const;
 const powerEvents = ['suspend', 'resume', 'lock-screen', 'unlock-screen'] as const;
 type WindowEvent = { id: number; event: typeof windowEvents[number]; args?: unknown[] | null; boundsSeq?: number; bounds?: Partial<Rectangle> };
-type Receipt = { id: number; token: string };
+type Receipt<Kind extends keyof PresentationReceipts> = { id: number } & PresentationReceipts[Kind];
 type Pointer = {
   ScreenX: number; ScreenY: number; X?: number; Y?: number; U?: number; V?: number; Distance?: number;
   Bounds?: Bounds | null; Restore?: Bounds | null; Visible?: Bounds | null;
@@ -15,9 +17,9 @@ type Pointer = {
 
 export type HostEventPayloads = {
   'pet.playback-resync': { id: number };
-  'pet.action-receipt': Receipt;
-  'pet.preparation-receipt': Receipt & { ok: boolean; message: string };
-  'pet.presentation-receipt': Receipt & { ok: boolean; message: string };
+  'pet.action-receipt': Receipt<'action'>;
+  'pet.preparation-receipt': Receipt<'preparation'>;
+  'pet.presentation-receipt': Receipt<'presentation'>;
   'pet.pointer': { id: number; phase: typeof pointerPhases[number]; pointer: Pointer };
   'pet.resize': { id: number; height: number; bounds: Bounds };
   'pet.render-error': { id: number; count?: number };
@@ -112,8 +114,8 @@ export function isHostEvent(method: string, value: unknown): boolean | undefined
     return record(value) && id(value.id) && (value.count === undefined || Number.isSafeInteger(value.count) && Number(value.count) >= 0);
   }
   if (method === 'pet.action-receipt' || method === 'pet.preparation-receipt' || method === 'pet.presentation-receipt') {
-    return record(value) && id(value.id) && text(value.token) && (method === 'pet.action-receipt' ||
-      typeof value.ok === 'boolean' && typeof value.message === 'string' && value.message.length <= 4096);
+    const kind = method === 'pet.action-receipt' ? 'action' : method === 'pet.preparation-receipt' ? 'preparation' : 'presentation';
+    return record(value) && id(value.id) && isPresentationReceipt(kind, value);
   }
   return undefined;
 }

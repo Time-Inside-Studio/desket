@@ -22,6 +22,7 @@ bun run dev
 | `cmd/`、`internal/` | Go 入口、原生窗口、桌宠渲染、系统交互和业务进程监督 |
 | `sidecar/` | Bun 进程入口、JSON RPC、宿主兼容层、资料目录校验 |
 | `src/shared/` | 进程间契约及运行时与界面共享的领域逻辑 |
+| `src/shared/core/` | `@desket/core` 的桌面源码快照、版本与模块摘要 |
 | `src/runtime/desktop.cts` | 组装应用服务，管理共享资源、角色实例的创建与整体退出 |
 | `src/runtime/platform/` | 管理窗口、托盘菜单、资源登记、设置、插件和数据库访问 |
 | `src/runtime/role/` | 单个角色的会话、窗口、动作、外观、对白与命令处理 |
@@ -30,6 +31,18 @@ bun run dev
 | `tools/` | 构建、资源包制作、源码分发和工程检查 |
 | `test/`、`sidecar/*.test.ts` | 业务、平台契约与进程桥接测试 |
 | `docs/package-examples/` | 公开角色、集合、素材和插件示例 |
+
+**Desket Core 接入进度。** 共享业务包含会话元数据规则、模型提示词、流式对话包与外观参考求值。Host Protocol v1 负责请求关联、派发和断连清理，`sidecar/rpc.ts` 提供标准输入输出与调度。Presentation IR v1 编译资源 ID、图层池与表情组合；`native-pet-frames.cts` 绑定本地资源。Presentation Plan v1 按场景序号更新轨道和对白状态，MyGo 自主推进动画并回传阶段、准备与上屏结果。`internal/pet/testdata/` 的 `presentation-v1.json`、`plan-v1.json`、`player-v1.json` 由 TypeScript 与 Go 共同验证。
+
+**Runtime 与 Platform Adapter。** 桌面在 `src/runtime/desktop.cts` 组装角色驱动和 `src/runtime/platform/desktop-adapter.cts`。Core 管理实例身份、档案写租约、任务队列、暂停原因、保存与释放。桌面适配器提供时钟、定时器、请求上下文、SQLite 会话和角色包读取；`instance-runtime.cts` 负责桌面命令与诊断。`test/platform/core-adapter.test.cts` 覆盖锁屏与休眠重叠、资源身份核对、模型请求取消、会话重开及旧句柄失效。
+
+**共享业务实现。** `state.cts` 将角色资料、时钟和存档接到 Core 的状态、养成、作息和互动规则。`plugins/dialogue-transaction.cts` 用 `runDialogue` 管理整轮对话；`ai-factory.cts` 用 `generateDialogue` 组装模型输入、消费流式回复并校验结果。`session-store.cts` 将桌面 `ChatRepository` 注入共享会话实现。记忆召回和个人世界书的规则从快照编译，桌面保留索引和本地存储。`test/platform/dialogue-core.test.cts` 验证桌面入口至会话提交、播报和取消的实际调用链。
+
+**单角色业务边界。** `role/runtime.cts` 用 `createRoleDialogue` 组装角色证据、心情、本地台词与触摸。`createDialogueTurn` 和 `createAppearanceTurn` 负责换装请求、预检结果与交付复核；`composition.cts`、`interaction.cts` 将 Core 的外观选择与部位规则接到桌面资源、绘制和按钮。`test/platform/role-core.test.cts` 使用公开包对照两种装配方式。模型切换、台词轮换、记忆提取与混合排序、集合世界书、提醒和主动关心从快照编译。桌面负责插件生命周期、系统凭据、网络、索引、存储与渠道投递。
+
+共享源码在 `desket-core/src/` 维护，阶段记录位于该项目的 `docs/progress.md`。桌面主仓直接编译随仓库分发的 `src/shared/core/` 快照，`bun run check` 通过 `core:verify` 离线校验模块摘要。新增模块在 `tools/core-snapshot.ts` 登记，桌面运行时输出由 `tools/runtime-sources.json` 管理。
+
+**升级 Core。** 默认上游为同级 `desket-core`，`--source=路径` 指向其他本地副本。以已有标签 `v0.2.0` 为例，执行 `bun run core:sync --ref=v0.2.0`，再运行 `bun run core:check`、`bun run check` 和 `bun run test:mygo`。审阅并一同提交源码快照与 `snapshot.json` 中的版本、提交号和 SHA-256。后续同步与对照默认读取锁定提交。联调时 `core:sync --worktree` 切换至开发快照，`core:check --worktree` 对照工作区；发布时通过 `--ref` 选定提交。
 
 **追踪一次角色启动。** `desktop.cts` 将实例身份、资料绑定和生命周期交给 `role/runtime.cts`。每个实例拥有自己的 `live` 状态和外观任务表。`restore-profile.cts` 恢复角色状态，`connect-services.cts` 连接陪伴服务，`create-window.cts` 建立窗口与事件处理器，`subscribe-events.cts` 管理显示器、电源和快捷键订阅。`render-commands.cts` 在首帧到达后确认就绪。`commands.cts` 负责实例命令与分步停止。
 

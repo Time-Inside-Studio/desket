@@ -14,16 +14,37 @@ const browserEntries = new Set([
   'src/renderer/main/scripts/platform-settings.ts',
   'src/renderer/workshop/scripts/scenario-stage/entry-preview.ts',
 ]);
+const coreEntries = new Set([
+  'src/runtime/appearance-dialogue.cts',
+  'src/shared/contracts/chat-session.ts',
+  'src/shared/domain/appearance-frame.cts',
+]);
+const dualEntries = new Map([
+  ['src/shared/domain/composition.cts', 'DesketComposition'],
+  ['src/shared/domain/interaction.cts', 'DesketInteraction'],
+  ['src/shared/domain/model-prompts.cts', 'DesketModelPrompts'],
+  ['src/shared/domain/chat-input.cts', 'DesketChatInputCore'],
+  ['src/shared/domain/chat-wardrobe.cts', 'DesketChatWardrobeCore'],
+  ['src/shared/domain/expression.cts', 'DesketExpression'],
+]);
 
 function compile(source: string, watchedFiles?: Set<string>) {
-  if (browserEntries.has(source)) {
+  const globalName = dualEntries.get(source);
+  const legacyPack = globalName === 'DesketComposition' || globalName === 'DesketInteraction';
+  if (browserEntries.has(source) || coreEntries.has(source) || globalName || source.startsWith('src/shared/core/')) {
+    const browser = browserEntries.has(source) || !!globalName;
     const result = require('esbuild').buildSync({
       absWorkingDir: root,
       entryPoints: [source],
       bundle: true,
-      platform: 'browser',
-      format: 'iife',
-      target: 'chrome120',
+      external: legacyPack ? ['./character-pack.cjs', './expression.js'] : source === 'src/runtime/appearance-dialogue.cts' ? ['./composition.js', './substate-catalog.cjs'] : [],
+      platform: browser ? 'browser' : 'neutral',
+      format: browser ? 'iife' : 'cjs',
+      target: browser ? 'chrome120' : 'es2022',
+      globalName,
+      banner: legacyPack ? { js: '(function(desketCommonJS) {' } : undefined,
+      footer: legacyPack ? { js: `if (desketCommonJS) module.exports = ${globalName}; else globalThis.${globalName} = ${globalName}; })(typeof module === 'object' && !!module.exports);` }
+        : globalName ? { js: `if (typeof module === 'object' && module.exports) module.exports = ${globalName};` } : undefined,
       metafile: !!watchedFiles,
       write: false,
       logLevel: 'silent',

@@ -1,9 +1,9 @@
 function createCommands({
+  activity,
   owned,
   roleRoutes,
   requestBudget,
   lifecycle,
-  readyTimeout,
   readyReject,
   aiProbes,
   appearanceTasks,
@@ -46,7 +46,6 @@ function createCommands({
       requestBudget.cancel(lifecycle.context.instance.instanceId);
       owned.pause();
       readyReject(Error('角色已停止'));
-      clearTimeout(readyTimeout);
       clearTimeout(live.loopTimer);
       clearTimeout(live.toolbarTimer);
       live.chatEpoch++;
@@ -79,6 +78,7 @@ function createCommands({
       await runtimeReady;
     },
     view: roleStatus,
+    activity,
     show: () => requestVisibleRole(showPet),
     hide: hidePet,
     chat: openMini,

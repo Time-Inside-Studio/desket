@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { createSafeStorage } from './safe-storage';
 import { isProtocolRequest, isRendererInvoke } from '../src/shared/contracts/desktop-requests';
 import { isHostEvent } from '../src/shared/contracts/host-events';
+import { createPresentationStream } from '../src/shared/core/presentation';
 
 export interface Host {
   send(method: string, args: unknown): void;
@@ -105,8 +106,9 @@ export function createDesktopHost(host: Host, config: Config) {
     id: number; mainFrame: { readonly url: string }; session: any; url = ''; loading = false;
     private muted = false;
     private nativeInputKey = '';
-    private readonly nativeGeneration = randomUUID();
-    private nativeSequence = 0;
+    private readonly publishPlayback = createPresentationStream(randomUUID(), (message) => {
+      host.send('window.send', { id: this.id, channel: 'native-pet:playback', args: [message] });
+    }, { plans: true });
     constructor(readonly owner: BrowserWindow, preferences: any) {
       super();
       this.id = owner.id;
@@ -116,10 +118,8 @@ export function createDesktopHost(host: Host, config: Config) {
     }
     send(channel: string, ...args: unknown[]) {
       if (this.owner.nativeFrames) {
-        this.owner.nativeFrames.update(channel, args[0], (frame: unknown, kind = 'describe') => {
-          host.send('window.send', { id: this.id, channel: 'native-pet:playback', args: [{
-            protocolVersion: 1, generation: this.nativeGeneration, seq: ++this.nativeSequence, kind, payload: frame,
-          }] });
+        this.owner.nativeFrames.update(channel, args[0], (payload: unknown, kind = 'describe') => {
+          this.publishPlayback({ kind, payload });
         });
         if (channel === 'state:update') {
           const state = args[0] as {

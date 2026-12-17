@@ -64,9 +64,8 @@ type Window struct {
 	playbackMu             sync.Mutex
 	playbackGeneration     string
 	playbackSeq            uint64
-	playbackRevision       uint64
-	playbackExpressions    map[string]ExpressionVariant
-	playbackHasFrame       bool
+	playbackBase           *Frame
+	playbackBaseSeq        uint64
 	playbackResyncing      bool
 	onPlaybackResync       func()
 	onStageFinished        func(string)

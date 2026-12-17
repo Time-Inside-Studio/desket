@@ -1,8 +1,6 @@
 const path = require('node:path');
 function createChat({
-  packageService,
-  profileBinding,
-  characterPack,
+  lifecycle,
   notify,
   broadcast,
   revealPanel,
@@ -17,14 +15,7 @@ function createChat({
   live,
 }) {
   function ensureSessionStore() {
-    if (!live.sessionStore) {
-      const { SessionStore } = require('./session-store.cjs');
-      live.sessionStore = new SessionStore(packageService.database, {
-        ...profileBinding.binding.profile,
-        name: characterPack.manifest.name,
-      });
-    }
-    return live.sessionStore;
+    return lifecycle.platform.openSessions();
   }
   function ensureChatSession() {
     if (live.chatSession === null) {

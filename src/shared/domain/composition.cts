@@ -1,7 +1,8 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
 /* oxlint-disable eslint/no-unused-vars */
+import { createAppearanceSelection } from '../core/appearance-selection';
 (function(root,factory){
-  const node=typeof module==='object'&&module.exports;
+  const node=desketCommonJS;
   const expression=node?require('./expression.js'):root.DesketExpression;
   function faceMappings(info, outfit) {
     function forOutfit(base, outfits) {
@@ -25,60 +26,18 @@
   const shape=createComposition({expression});
   for(const key of Object.keys(shape))Object.defineProperty(api,key,{enumerable:true,get:()=>current()[key]});
   shape.dispose();
-  if(node)module.exports=api;else root.DesketComposition=api;
+  module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function({expression:E,rules:initialRules},faceMappings){
-  const poseNames={},outfitNames={},headNames={},waistNames={},clothingNames={};
   const rigs=new Set();let disposed=false;
   // Transient previews may be dropped by old callers without dispose(). Keep
   // weak registrations so context-wide invalidation does not retain their art.
   function releaseRigs(){for(const ref of rigs){ref.deref()?.dispose();rigs.delete(ref);}}
-  const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
-  let defaults={outfit:'work',pose:'standing'},rules={restrictedOutfits:[]};
-  function configure(value){
-    if(disposed)throw new Error('外观上下文已释放');
-    if(!value)return;
-    const next=freeze(JSON.parse(JSON.stringify(value)));
-    if(JSON.stringify(next)===JSON.stringify(rules))return;
-    releaseRigs();
-    rules=next;defaults=next.defaults;
-    for(const [target,source]of [[poseNames,next.poseNames],[outfitNames,next.outfitNames],[headNames,next.headNames],[waistNames,next.waistNames]]){for(const key of Object.keys(target))delete target[key];Object.assign(target,source);}
-    for(const key of Object.keys(clothingNames))delete clothingNames[key];Object.assign(clothingNames,Object.fromEntries(Object.entries(outfitNames).filter(([id])=>id!=='hanra')));
-  }
-  configure(initialRules);
+  const selection=createAppearanceSelection(initialRules,releaseRigs);
+  const {configure,resolve,resolveEdit,poseSettings,restricted,projectRestricted,dispose:releaseSelection}=selection;
   function configureManifest(manifest){if(manifest.characterRules)configure(manifest.characterRules.appearance);return manifest;}
   function dispose(){
     if(disposed)return;disposed=true;
-    releaseRigs();
-    for(const table of [poseNames,outfitNames,headNames,waistNames,clothingNames])for(const key of Object.keys(table))delete table[key];
-    rules={restrictedOutfits:[]};defaults={};
-  }
-  const restricted=s=>(rules.restrictedOutfits||[]).includes(s?.outfit);
-  const separatesWear=outfit=>outfit!=='hanra'&&(!!rules.clothingFamilies?.[outfit]?.shirtlessBody||['work','casual'].includes(outfit));
-  const clothingOptions=settings=>Object.entries({...clothingNames,...(settings?.outfit==='hanra'?{hanra:'半裸（旧分类）'}:{})});
-  const front=pose=>pose==='back-standing'?'standing':pose==='back-sitting'?'sitting':pose;
-  const seated=pose=>front(pose)==='sitting';
-  function appearancePatch(current,selected){
-    // Unchanged fields must not acquire manual locks when applying a preview.
-    const keys=['pose','outfit','headwear','waist','shoes','outfitSubstates','mode','expression','expressionEyes','expressionMouth','expressionBlush'];
-    return Object.fromEntries(keys.filter(k=>JSON.stringify(selected[k])!==JSON.stringify(current[k])).map(k=>[k,selected[k]]));
-  }
-  function appearance(s){return {pose:s.pose||defaults.pose,outfit:s.outfit||defaults.outfit,headwear:s.headwear??(s.helmet?'helmet':'none'),waist:s.waist||'none',shoes:s.shoes===true,adultMode:s.adultMode===true,expression:s.expression||'auto',expressionEyes:s.expressionEyes||'',expressionMouth:s.expressionMouth||'',expressionBlush:s.expressionBlush===true};}
-  function resolve(manifest,settings,pose=settings.pose){
-    const library=manifest.composition;if(!library)throw new Error('缺少分层素材清单');
-    const selected=appearance(settings);if(restricted(selected)&&!selected.adultMode)selected.outfit=defaults.outfit;
-    pose=library.poses[pose]?pose:defaults.pose;
-    if(!library.poses[pose].bodies[selected.outfit]&&library.poses[front(pose)])pose=front(pose);
-    const info=library.poses[pose];if(!info.bodies[selected.outfit])selected.outfit=defaults.outfit;
-    const body=info.bodies[selected.outfit];
-    const accessory=slot=>{
-      const key=selected[slot],outfits=rules[slot+'Outfits']?.[key];
-      return key!=='none'&&(!outfits||outfits.includes(selected.outfit))?info[slot]?.[key]:null;
-    };
-    const extras=[...(body.parts||[]),accessory('waist'),accessory('headwear')];
-    const visible=id=>id&&(selected.adultMode||!library.assets[id]?.restricted);
-    const base=selected.shoes&&visible(body.shoes)?body.shoes:body.default;
-    const ids=[base,...extras.filter(visible)];
-    return {pose,info,settings:selected,ids,body:ids[0]};
+    releaseSelection();
   }
   function faceIds(bundle,face={},preview){
     const info=bundle.info;if(info.back)return [];
@@ -122,62 +81,6 @@
       !body.x&&!body.y&&(body.scale??1)===1&&!body.rotation&&(body.opacity??1)===1&&layers.every(l=>l.frames?.length<=1);
   }
   const editSlots={body:'身体／服饰',eyes:'眼睛',mouth:'嘴形',blush:'脸红',headwear:'头饰',waist:'腰部配件'};
-  // Keep v1 keys for defaults so migration never renames or duplicates existing overrides.
-  function editKey(outfit,pose,substateId='default'){return pose+':'+outfit+(substateId==='default'?'':':'+substateId);}
-  function projectRestricted(edits,project){return !!project&&(project.restricted||project.states.some(s=>s.layers.some(l=>l.frames.some(id=>edits?.assetPrivacy?.[id]))));}
-  function substateOptions(edits,outfit,pose='standing'){
-    const entries=edits?.entries||{},items=edits?.substates?.[editKey(outfit,pose)]||[];
-    return [{id:'default',name:'默认'},...items].map(item=>({...item,restricted:restricted({outfit})||projectRestricted(edits,entries[editKey(outfit,pose,item.id)]||entries[editKey(outfit,pose)])}));
-  }
-  function appearanceOptions(edits,outfit,pose='standing'){
-    return [{id:'original',name:separatesWear(outfit)?'全装（原版）':'平时（原版）',restricted:restricted({outfit})},...substateOptions(edits,outfit,pose).filter(s=>s.id!=='default')];
-  }
-  function wearing(edits,settings){
-    if(settings.outfit==='hanra')return 'shirtless';
-    const id=activeSubstate(edits,settings);
-    return substateOptions(edits,settings.outfit,settings.pose).find(s=>s.id===id)?.wear||'full';
-  }
-  function wearOptions(edits,settings){
-    const items=appearanceOptions(edits,settings.outfit,settings.pose);
-    return [{id:'full',name:'正常',restricted:restricted(settings)},...(items.some(s=>s.wear==='shirtless'&&s.bodyKind==='normal')?[{id:'shirtless',name:'脱上衣',restricted:items.filter(s=>s.wear==='shirtless'&&s.bodyKind==='normal').every(s=>s.restricted)}]:[])];
-  }
-  function bodyOptions(edits,settings){
-    const wear=wearing(edits,settings),active=activeSubstate(edits,settings);
-    return appearanceOptions(edits,settings.outfit,settings.pose).filter(s=>(s.wear||'full')===wear&&(!s.wear||s.shoes===settings.shoes||s.id===active)).map(s=>({...s,name:s.wear?(s.opening==='open'?'张开（'+(s.bodyKind==='aroused'?'勃起':'正常')+'）':{normal:'常态',aroused:'勃起',sweaty:'出汗',wet:'湿身'}[s.bodyKind]||s.name):s.id==='original'&&separatesWear(settings.outfit)?'常态':s.name}));
-  }
-  function activeSubstate(edits,settings,outfit=settings.outfit,pose=settings.pose||defaults.pose){
-    const saved=settings.outfitSubstates?.[outfit],id=(typeof saved==='string'?saved:saved?.[pose])||'default';
-    const options=appearanceOptions(edits,outfit,pose),allowed=s=>!s.restricted||settings.adultMode;
-    // Defaults remain usable by workshop try-on and existing saves, not clothing selectors.
-    if(edits?.entries?.[editKey(outfit,pose)])options.push(substateOptions(edits,outfit,pose)[0]);
-    return options.some(s=>s.id===id&&allowed(s))?id:options.some(s=>s.id==='default'&&allowed(s))?'default':'original';
-  }
-  function resolveEdit(edits,settings,outfit,pose){
-    const entries=edits?.entries||{},id=activeSubstate(edits,settings,outfit,pose);
-    if(id==='original')return null;
-    const project=entries[editKey(outfit,pose,id)]||entries[editKey(outfit,pose)];
-    return project&&(!projectRestricted(edits,project)||settings.adultMode)?project:null;
-  }
-  function poseSettings(edits,settings,pose){
-    if(pose===settings.pose)return settings;
-    const outfit=settings.outfit,id=activeSubstate(edits,settings);
-    const source=appearanceOptions(edits,outfit,settings.pose).find(s=>s.id===id);
-    let target;
-    if(id==='original')target='original';
-    else if(id==='default'){
-      const project=resolveEdit(edits,settings,outfit,settings.pose);
-      // Slot-following defaults can use the original body in any supported pose.
-      if(!project||project.states.every(s=>s.layers.every(l=>l.visible===false||l.follow)))target='original';
-    }else if(source){
-      const matches=appearanceOptions(edits,outfit,pose).filter(s=>s.name===source.name&&
-        ['wear','bodyKind','shoes'].every(k=>s[k]===source[k])&&(s.opening||'closed')===(source.opening||'closed')&&(!s.restricted||settings.adultMode));
-      if(matches.length===1)target=matches[0].id;
-    }
-    if(!target)return null;
-    const saved=settings.outfitSubstates?.[outfit];
-    return {...settings,pose,outfitSubstates:{...settings.outfitSubstates,[outfit]:{
-      ...(typeof saved==='object'?saved:{}),[pose]:target}}};
-  }
   function slotIds(bundle,face={},preview,loadedFace){
     const {info,settings}=bundle,ids=loadedFace||faceIds(bundle,face,preview);
     return {body:bundle.body,eyes:ids[0],mouth:ids[1],blush:ids[2],
@@ -238,7 +141,7 @@
           let bundle;
           try{bundle=await load(selected);}catch(e){
             if(serial!==this.serial||this.disposed)return;this.onWarning('身体或表情素材加载失败，已尝试普通工作服。');
-            bundle=await load(resolve(this.manifest,{...selected.settings,outfit:defaults.outfit,headwear:'none',waist:'none',shoes:false,adultMode:false},'standing'));bundle.fallback=true;
+            bundle=await load(resolve(this.manifest,{...selected.settings,outfit:selection.defaults.outfit,headwear:'none',waist:'none',shoes:false,adultMode:false},'standing'));bundle.fallback=true;
           }
           if(serial!==this.serial||this.disposed)return;this.bundle=bundle;
           if(bundle.failed.length){this.key='';this.onWarning('部分配件未能加载，已暂时省略，可重新应用以重试。');}
@@ -298,5 +201,5 @@
     }
     dispose(){if(this.disposed)return;this.disposed=true;this.serial++;this.bundle=null;this.key='';this.store.cache.clear();rigs.delete(this.contextRef);}
   }
-  return {configure,configureManifest,dispose,get defaults(){return defaults;},poseNames,outfitNames,clothingNames,clothingOptions,wearing,wearOptions,bodyOptions,headNames,waistNames,restricted,separatesWear,front,seated,appearancePatch,appearance,resolve,faceIds,faceFamily,effectLayers,effectsCompatible,editSlots,editKey,projectRestricted,substateOptions,appearanceOptions,activeSubstate,resolveEdit,poseSettings,editLayers,assetFile,ImageStore,Rig};
+  return Object.assign(selection,{configureManifest,dispose,faceIds,faceFamily,effectLayers,effectsCompatible,editSlots,editLayers,assetFile,ImageStore,Rig});
 });

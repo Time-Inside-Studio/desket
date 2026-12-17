@@ -1,3 +1,6 @@
+import type { SessionRecord } from '../../shared/core/chat-session';
+import type { SessionRepository, SessionRow } from '../../shared/core/session-store';
+
 type SqlValue = string | number | null;
 type SqlStatement<Row> = {
   get(...values: SqlValue[]): Row | null;
@@ -11,38 +14,11 @@ type ChatDatabase = {
   ensureChatProfile(profile: { profileId: string; characterId: string; name: string }): void;
 };
 
-type SessionRow = {
-  session_key: number;
-  session_id: string;
-  title: string;
-  summary: string;
-  created_at: number;
-  updated_at: number;
-  metadata_json: string;
-  message_count: number;
-  context_after: number;
-};
-
-type SessionRecord = {
-  id: string;
-  title: string;
-  summary: string;
-  createdAt: number;
-  updatedAt: number;
-  messageCount: number;
-  automaticTitle: string | number | null;
-  timelineId: string;
-  timelineOrder: number | null;
-  memoryPolicy: string;
-  pinned: boolean;
-  archived: boolean;
-};
-
 function metadata({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived }: SessionRecord) {
   return JSON.stringify({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived });
 }
 
-class ChatRepository {
+class ChatRepository implements SessionRepository {
   private database: ChatDatabase;
   private profileId: string;
 

@@ -1,17 +1,7 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./expression.js'),require('./playback.js'));else root.DesketPresentation=factory(root.DesketExpression,root.DesketPlayback);})(typeof globalThis!=='undefined'?globalThis:this,function(E,B){
-  const tails=['calm','happy','concern','low','still'],sweats=['none','face','activity'];
-  function segments(text){
-    let offset=0;return (String(text||'').match(/[^。！？!?\n]+[。！？!?\n]*|[。！？!?\n]+/g)||[]).map(value=>{
-      const start=offset;offset+=value.length;const emotion=E.infer(value);
-      return {start,end:offset,emotion,sweat:emotion==='awkward'?'face':'none',tail:emotion==='amused'?'happy':emotion==='concern'?'concern':['tired','displeased','comicCry'].includes(emotion)?'low':'calm'};
-    });
-  }
-  function validate(text,items){
-    if(!Array.isArray(items)||!items.length||items.length>100)throw new Error('Invalid presentation segments');
-    let cursor=0;const boundaries=E.boundaries(text);
-    return items.map(s=>{if(!s||s.start!==cursor||!Number.isInteger(s.end)||s.end<=cursor||s.end>text.length||!boundaries.has(s.start)||!boundaries.has(s.end)||!Object.hasOwn(E.profiles,s.emotion)||!sweats.includes(s.sweat)||!tails.includes(s.tail))throw new Error('Invalid presentation label or span');cursor=s.end;return {start:s.start,end:s.end,emotion:s.emotion,sweat:s.sweat,tail:s.tail};}).map((s,i,a)=>{if(i===a.length-1&&cursor!==text.length)throw new Error('Incomplete presentation');return s;});
-  }
+  const {tails,sweats,segments}=E;
+  const validate=(text,items)=>E.validate(text,items,E.boundaries);
   class Player{
     constructor({policy=null}={}){this.policy=policy;this.face=new E.Player({policy});this.line=null;this.index=-1;this.elapsed=0;this.last=null;this.revision=0;}
     start(line,now=0){this.face.stop();this.line={id:line.id,text:String(line.spokenText??line.text??''),expressionPolicy:line.expressionPolicy||this.policy,expressionPriority:line.expressionPriority};this.sentences=segments(this.line.text);this.items=this.sentences;if(line.presentation)try{this.items=validate(this.line.text,line.presentation);}catch{}this.index=-1;this.elapsed=0;this.last=now;this.revision=0;this.late=false;this.clock=null;this.completed=!this.sentences.length;}

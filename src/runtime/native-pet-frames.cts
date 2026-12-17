@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const Expression = require('./expression.js');
 const Playback = require('./appearance-playback.js');
 const Anchors = require('./anchors.js');
+const { bindPresentationIR, compilePresentationIR, createDescriptionPublisher, createExpressionPlanner, expressionTrack } = require('./presentation-descriptions.cjs');
 
 function createNativePetFrames({ pack, appearance, composition, preloadImages, invoke, receipt }) {
   const player = new Expression.Player({ policy: pack.read('appearanceRules').expressionPolicy });
@@ -17,7 +18,8 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   let motion = {};
   let localPeekPose;
   let active = true;
-  let lastFrame;
+  const descriptions = createDescriptionPublisher();
+  const expressionChanged = createExpressionPlanner();
   let warned;
   let speech;
   let speechAt = 0;
@@ -27,10 +29,9 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
   let desktopEvent;
   let emotionLine;
   const emotionCandidates = new Set();
-  let expressionCacheKey;
-  let expressionCache;
+  let sceneKey;
+  let sceneLayers;
   let expressionRevision = 0;
-  let sentExpressionRevision = -1;
   let lastDescription;
   let speechPhase = 'prepare';
   let stageWait;
@@ -139,7 +140,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         }
         activations.delete(token);
       }
-      if (restore && sendFrame) { lastFrame = undefined; draw(sendFrame); }
+      if (restore && sendFrame) { descriptions.invalidate(); draw(sendFrame); }
     },
     waitStage: (run, durationMs) => new Promise((resolve, reject) => {
       if (!sendFrame) return reject(Error('原生动画尚未就绪'));
@@ -176,11 +177,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       const selected = composition.poseSettings(edits, settings, pose);
       const bundle = composition.resolve(appearance, selected, pose);
       const allowed = id => settings.adultMode || (!edits?.assetPrivacy?.[id] && !appearance.composition.assets[id]?.restricted);
-      const file = id => {
-        const asset = appearance.composition.assets[id];
-        if (!allowed(id)) return null;
-        return asset ? packFile(asset.file) : null;
-      };
+      const file = id => id ? packFile(appearance.composition.assets[id].file) : '';
       const energy = state.careEnabled === false || !Number.isFinite(state.energy) ? 100 : state.energy;
       const external = staticCandidate ? null : player.external;
       const idleEmotion = sleeping ? 'sleep' : energy < 18 ? 'tired' : 'neutral';
@@ -248,14 +245,10 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
           silentToken: reaction ? worldSilent?.token || '' : '',
           silentHoldMs: reaction ? worldSilent?.holdMs || 0 : 0,
           silentVisible: !!reaction && !edit && !visiblePreview,
-          ...(external ? { expression: {
-            id: player.lineId || '', version: external.version, seq: external.seq, elapsed: external.elapsed, offset: external.offset,
-            active: !!player.held || external.elapsed < player.until, dialogue: !!player.dialogue, speaking: !!external.speaking,
-            silent: !!player.silent, ended: !!external.ended, policy: !!player.policy,
-            minimumMs: Number.isFinite(player.policy?.minimumMs) ? Math.max(0, player.policy.minimumMs) : 0,
-            priority: player.expressionPriority || '', phase: speechPhase, enter: player.enter, settle: player.settle, segments: player.presentation || [],
-          } } : {}),
+          ...(external ? { expression: expressionTrack(player, speechPhase) } : {}),
         };
+        if (!capturing && external) expressionChanged(frame.nativeAnimation.expression);
+        frame.tracks = motion.tracks || [];
       }
       if (edit) { frame.width = edit.width; frame.height = edit.height; }
       function layersFor(selectedFace) {
@@ -263,9 +256,8 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         if (edit) {
           for (const layer of composition.editLayers(edit, bundle, selectedFace)) {
             if (!layer.visible || !layer.frames.length) continue;
-            const paths = layer.frames.map(id => file(id) || '');
-            const path = paths.find(Boolean);
-            if (path) layers.push({ path, ...(paths.length > 1 ? { frames: paths, fps: edit.states[0].fps } : {}), centered: true, x: edit.width / 2 + layer.x, y: edit.height / 2 + layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity, dynamic: paths.length > 1 || layer.follow && ['eyes', 'mouth', 'blush'].includes(layer.slot) });
+            const frames = layer.frames;
+            layers.push({ assetId: frames[0], ...(frames.length > 1 ? { frames, fps: edit.states[0].fps } : {}), centered: true, x: edit.width / 2 + layer.x, y: edit.height / 2 + layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity, dynamic: frames.length > 1 || !!layer.follow && ['eyes', 'mouth', 'blush'].includes(layer.slot) });
           }
         }
         const items = [...effectItems];
@@ -275,14 +267,46 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         }
         items.sort((a, b) => appearance.composition.assets[a.id].order - appearance.composition.assets[b.id].order);
         for (const { id, opacity, dynamic, effect } of items) {
-          const path = file(id);
-          if (!path) continue;
           const { x, y, width, height } = appearance.composition.assets[id];
-          layers.push({ path, x: x * frame.width / bundle.info.width, y: y * frame.height / bundle.info.height, width: width * frame.width / bundle.info.width, height: height * frame.height / bundle.info.height, opacity, dynamic, ...(effect ? { effect } : {}) });
+          layers.push({ assetId: id, x: x * frame.width / bundle.info.width, y: y * frame.height / bundle.info.height, width: width * frame.width / bundle.info.width, height: height * frame.height / bundle.info.height, opacity, dynamic, ...(effect ? { effect } : {}) });
         }
         return layers;
       }
-      frame.layers = layersFor(face);
+      const blink = !staticCandidate && !sleeping && !frame.hidden && !frame.peek;
+      const gaze = blink && !face.active && !reaction && energy >= 18;
+      const emotions = [];
+      if (blink && external && !external.ended && !reaction) {
+        for (const emotion of [player.enter, player.settle, ...(player.presentation || []).map(segment => segment.emotion)]) {
+          if (Object.hasOwn(Expression.profiles, emotion)) emotionCandidates.add(emotion);
+        }
+        emotions.push(...emotionCandidates);
+      }
+      const key = JSON.stringify([frame.width, frame.height, frame.pose, frame.assetRevision, frame.allowRestricted, edits?.assetPrivacy,
+        bundle.ids, bundle.settings, edit, effectItems, face, blink, gaze, emotions, !!player.dialogue, player.animation]);
+      let groups = sceneLayers;
+      if (sceneKey !== key) {
+        const ir = compilePresentationIR(frame, {
+          idle: face, blink, gaze, emotions, layers: layersFor,
+          allowed: id => Object.hasOwn(appearance.composition.assets, id) && allowed(id),
+          select(emotion) {
+            const profile = Expression.profiles[emotion];
+            const resting = Expression.selected({ emotion, eyes: 'eyes-' + profile.eyes, mouth: 'mouth-' + profile.mouth,
+              blush: !!profile.blush, blushVariant: profile.blushVariant, dialogueActive: !!player.dialogue, active: true }, bundle.settings);
+            const speaking = player.animation === 'eat' ? Expression.selected({ ...resting, mouth: 'mouth-eat' }, bundle.settings) : resting;
+            return { resting, speaking };
+          },
+        });
+        groups = bindPresentationIR(ir, ({ assetId, frames, ...layer }) => ({
+          ...layer, path: file(assetId), ...(frames ? { frames: frames.map(file) } : {}),
+        }));
+        if (!staticCandidate) {
+          sceneLayers = groups;
+          sceneKey = key;
+          if (groups.expressions) expressionRevision++;
+        }
+      }
+      Object.assign(frame, groups);
+      frame.expressionRevision = frame.expressions ? expressionRevision : 0;
       if (staticCandidate) {
         if (!edit && !bundle.info.back) {
           const faceAssets = composition.faceIds(bundle, face).filter(id => allowed(id)).map(id => appearance.composition.assets[id]).filter(asset => asset && asset.width > 0 && asset.height > 0);
@@ -298,69 +322,23 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         if (!frame.previewCrop && !bundle.info.back) frame.previewCrop = { Min: { X: 0, Y: 0 }, Max: { X: frame.width, Y: Math.max(1, Math.ceil(frame.height * 0.58)) } };
         return frame.layers.length ? frame : undefined;
       }
-      if (external && !external.ended && !sleeping && !reaction && !frame.hidden && !frame.peek) {
-        for (const emotion of [player.enter, player.settle, ...(player.presentation || []).map(segment => segment.emotion)]) {
-          if (Expression.profiles[emotion]) emotionCandidates.add(emotion);
-        }
-        const names = [...emotionCandidates].sort();
-        const cacheKey = JSON.stringify([frame.width, frame.height, frame.pose, frame.assetRevision, frame.allowRestricted,
-          bundle.ids, bundle.settings, edit, effectItems, names, !!player.dialogue, player.animation]);
-        if (cacheKey !== expressionCacheKey) {
-          expressionCache = {};
-          for (const emotion of names) {
-            const profile = Expression.profiles[emotion];
-            const selectedFace = Expression.selected({ emotion, eyes: 'eyes-' + profile.eyes, mouth: 'mouth-' + profile.mouth,
-              blush: !!profile.blush, blushVariant: profile.blushVariant, dialogueActive: !!player.dialogue, active: true }, bundle.settings);
-            const speakingFace = player.animation === 'eat' ? Expression.selected({ ...selectedFace, mouth: 'mouth-eat' }, bundle.settings) : selectedFace;
-            expressionCache[emotion] = {
-              layers: layersFor(selectedFace), blinkLayers: layersFor({ ...selectedFace, eyes: 'eyes-blink' }),
-              speakingLayers: layersFor(speakingFace), speakingBlinkLayers: layersFor({ ...speakingFace, eyes: 'eyes-blink' }),
-              mouthLayers: [1, 2].map(index => layersFor({ ...speakingFace, mouth: speakingFace.mouth + '-' + index })),
-              blinkMouthLayers: [1, 2].map(index => layersFor({ ...speakingFace, eyes: 'eyes-blink', mouth: speakingFace.mouth + '-' + index })),
-            };
-          }
-          expressionCacheKey = cacheKey;
-          expressionRevision++;
-        }
-        frame.expressions = expressionCache;
-      }
-      frame.expressionRevision = frame.expressions ? expressionRevision : 0;
-      if (!sleeping && !frame.hidden && !frame.peek) {
-        const blinkLayers = layersFor({ ...face, eyes: 'eyes-blink' });
-        if (JSON.stringify(blinkLayers) !== JSON.stringify(frame.layers)) frame.blinkLayers = blinkLayers;
-        if (face.speaking) {
-          frame.mouthLayers = [1, 2].map(index => layersFor({ ...face, mouth: face.mouth + '-' + index }));
-          frame.blinkMouthLayers = [1, 2].map(index => layersFor({ ...face, eyes: 'eyes-blink', mouth: face.mouth + '-' + index }));
-        }
-        if (!face.active && !reaction && (state.careEnabled === false || !Number.isFinite(state.energy) || state.energy >= 18)) {
-          frame.gazeLayers = ['look-left', 'look-right'].map(eyes => layersFor({ ...face, eyes: 'eyes-' + eyes }));
-        }
-      }
       if (!frame.hidden && !frame.layers.length) return;
       if (capturing) return frame;
-      const delta = { ...frame };
-      delete delta.expressions;
       const transaction = visiblePreview && playerAPI.run?.ready?.nativeTransaction;
-      const key = JSON.stringify([delta, transaction?.token || '', pendingActivation?.token || '']);
-      if (key !== lastFrame) {
-        if (pendingActivation) {
-          inFlightActivation = { transaction: pendingActivation, frame };
-          send(inFlightActivation, 'activate');
+      descriptions.submit(frame, { preview: transaction, activate: pendingActivation }, ({ kind, payload }) => {
+        if (kind === 'activate') inFlightActivation = payload;
+        send(payload, kind);
+        if (kind === 'activate') {
           pendingActivation = undefined;
           activePresentation = undefined;
-        } else if (transaction) {
-          send({ transaction, frame }, 'preview');
-          activePresentation = { transaction, frame };
+        } else if (kind === 'preview') {
+          activePresentation = payload;
         } else {
-          send(sentExpressionRevision === frame.expressionRevision ? delta : frame,
-            sentExpressionRevision === frame.expressionRevision ? 'state' : 'describe');
           activePresentation = undefined;
           lastStableDescription = frame;
         }
-        sentExpressionRevision = frame.expressionRevision;
         lastDescription = frame;
-        lastFrame = key;
-      }
+      });
       warned = undefined;
     } catch (error) {
       if (warned !== error.message) console.error('Desket native pet frame:', error.message);
@@ -376,7 +354,13 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       return draw(null, { rig: { bundle: { settings: safe, pose } } }, true);
     },
     resync() {
-      if (sendFrame) sendFrame({ frame: (activePresentation || inFlightActivation ? lastStableDescription : lastDescription) || null, active,
+      let frame = activePresentation || inFlightActivation ? lastStableDescription : lastDescription;
+      const current = frame?.nativeAnimation?.expression;
+      if (current && current.id === player.lineId && current.version === player.external?.version && current.seq < player.external.seq) {
+        frame = { ...frame, nativeAnimation: { ...frame.nativeAnimation, expression: expressionTrack(player, speechPhase),
+          mouth: { ...frame.nativeAnimation.mouth, seq: player.external.seq } } };
+      }
+      if (sendFrame) sendFrame({ frame: frame || null, active,
         action: stageWait ? { token: stageWait.token, operation: 'start', durationMs: stageWait.durationMs } : null }, 'resync');
       for (const payload of nativeReady.values()) if (sendFrame) sendFrame(payload, 'prepare');
       for (const pending of preparations.values()) if (sendFrame) sendFrame(pending.payload, 'prepare');
@@ -447,12 +431,16 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
           if (speech && (speech.id !== value.id || (speech.playbackVersion || 1) !== (value.playbackVersion || 1))) cancelLinePreparations(speech);
           speech = value;
           speechAt = Date.now();
-          if (emotionLine !== value.id) { emotionLine = value.id; emotionCandidates.clear(); expressionCacheKey = undefined; }
+          if (emotionLine !== value.id) { emotionLine = value.id; emotionCandidates.clear(); }
           if (player.prepare(value)) speechPhase = 'prepare';
           if (state) playerAPI.receive(value);
           break;
         case 'speech:page':
-          if (value.version) { if (player.progress(value)) speechPhase = value.phase; }
+          if (value.version) {
+            if (!player.progress(value)) return;
+            speechPhase = value.phase;
+            if (!expressionChanged(expressionTrack(player, speechPhase))) return;
+          }
           else if (value.phase === 'complete' || value.phase === 'end' || value.phase === 'close') player.stop();
           break;
         case 'pet:presentation': player.patch(value.id, value.segments, value.revision + 1, performance.now()); break;

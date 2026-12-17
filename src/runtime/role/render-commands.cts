@@ -12,7 +12,6 @@ function registerRenderCommands({
   roleLog,
   readyReject,
   showPet,
-  readyTimeout,
   readyResolve,
   authorPoints,
   place,
@@ -72,7 +71,6 @@ function registerRenderCommands({
       }
       showPet();
     }
-    clearTimeout(readyTimeout);
     readyResolve();
   });
   listen('pet:anchors', (e, a) => {

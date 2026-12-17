@@ -1,0 +1,41 @@
+[
+  {
+    "protocolVersion": 1,
+    "generation": "plan-v1",
+    "seq": 1,
+    "kind": "describe",
+    "payload": {
+      "width": 100,
+      "height": 120,
+      "pose": "standing",
+      "layers": [{ "path": "body.png" }],
+      "nativeAnimation": { "sleeping": false, "energy": 100 },
+      "mirror": false,
+      "tracks": [],
+      "expressionRevision": 0
+    }
+  },
+  {
+    "protocolVersion": 1,
+    "generation": "plan-v1",
+    "seq": 2,
+    "kind": "plan",
+    "payload": {
+      "version": 1,
+      "baseSeq": 1,
+      "mirror": true,
+      "animation": { "sleeping": false, "energy": 100 },
+      "tracks": [{
+        "id": "nod",
+        "revision": 1,
+        "property": "y",
+        "priority": "action",
+        "mode": "hold",
+        "interpolation": "linear",
+        "durationMs": 200,
+        "elapsedMs": 0,
+        "keyframes": [{ "timeMs": 0, "value": 0 }, { "timeMs": 200, "value": 8 }]
+      }]
+    }
+  }
+]

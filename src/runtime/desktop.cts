@@ -195,6 +195,9 @@ function startApplication() {
       const { createLegacyHost, createRuntimeResources } = require('./platform/legacy-host.cjs');
       return createLegacyHost({
         binding: profileBinding.binding,
+        platform: require('./platform/desktop-adapter.cjs').createDesktopPlatform({
+          pack: initialPack, database: packageService.database, requestBudget,
+        }),
         leases: profileLeases,
         multi: true,
         onChange: () => platformHost?.changed(),
@@ -204,9 +207,7 @@ function startApplication() {
           packageVersion: selection?.version,
         }),
         create: (scope) => {
-          const owned = createRuntimeResources(scope),
-            run = owned.run;
-          owned.run = (fn) => run(() => requestBudget.scope(scope.context.instance.instanceId, scope.signal, fn));
+          const owned = createRuntimeResources(scope);
           return require('./role-runtime.cjs').createRoleRuntime({
             initialPack,
             profileBinding,

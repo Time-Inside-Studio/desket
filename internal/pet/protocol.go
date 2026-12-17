@@ -16,20 +16,51 @@ type PlaybackMessage struct {
 	Payload         json.RawMessage `json:"payload"`
 }
 
+type presentationPlan struct {
+	Version      int
+	BaseSeq      uint64
+	BaseSegments bool
+	Mirror       *bool
+	Animation    *NativeAnimation
+	Tracks       []NumericTrack
+}
+
+func (plan presentationPlan) matches(base *Frame, seq uint64) bool {
+	if base == nil || plan.BaseSeq != seq {
+		return false
+	}
+	if !plan.BaseSegments {
+		return true
+	}
+	if base.NativeAnimation == nil || base.NativeAnimation.Expression == nil || plan.Animation.Expression == nil {
+		return false
+	}
+	previous, next := base.NativeAnimation.Expression, plan.Animation.Expression
+	return previous.ID == next.ID && previous.Version == next.Version && len(previous.Segments) > 0 && len(next.Segments) == 0
+}
+
 // SubmitPlayback runs on the ordered host dispatcher. A gap pauses deltas
 // until the sender supplies an explicit full resynchronization snapshot.
 func (p *Window) SubmitPlayback(message PlaybackMessage) error {
-	if message.ProtocolVersion != 1 || message.Generation == "" || len(message.Generation) > 128 || message.Seq == 0 ||
-		message.Kind != "describe" && message.Kind != "state" && message.Kind != "activity" && message.Kind != "action" && message.Kind != "resync" && message.Kind != "prepare" && message.Kind != "discard" && message.Kind != "preview" && message.Kind != "activate" {
+	if message.ProtocolVersion != 1 || message.Generation == "" || len(message.Generation) > 128 || message.Seq == 0 {
 		return fmt.Errorf("invalid native pet playback envelope")
 	}
 	var frame *Frame
+	var plan *presentationPlan
 	var action *stageAction
 	var preparation *appearancePreparation
 	var presentation *appearancePreparation
 	var discard *appearanceTransaction
 	var activity struct{ Active *bool }
 	switch message.Kind {
+	case "plan":
+		plan = &presentationPlan{}
+		if err := json.Unmarshal(message.Payload, plan); err != nil || plan.Version != 1 || plan.BaseSeq == 0 || plan.Mirror == nil || plan.Animation == nil || plan.Tracks == nil {
+			return fmt.Errorf("invalid native pet presentation plan")
+		}
+		if err := validateAnimation(plan.Animation, plan.Tracks); err != nil {
+			return err
+		}
 	case "activity":
 		if err := json.Unmarshal(message.Payload, &activity); err != nil || activity.Active == nil {
 			return fmt.Errorf("invalid native pet activity")
@@ -86,11 +117,13 @@ func (p *Window) SubmitPlayback(message PlaybackMessage) error {
 			return err
 		}
 		frame = &presentation.Frame
-	default:
+	case "describe", "state":
 		frame = &Frame{}
 		if err := json.Unmarshal(message.Payload, frame); err != nil {
 			return fmt.Errorf("invalid native pet description: %w", err)
 		}
+	default:
+		return fmt.Errorf("invalid native pet playback envelope")
 	}
 	if frame != nil {
 		if err := validateDescription(*frame); err != nil {
@@ -111,7 +144,8 @@ func (p *Window) SubmitPlayback(message PlaybackMessage) error {
 	}
 	p.playbackGeneration = message.Generation
 	missing := message.Kind != "resync" && (p.playbackResyncing || message.Seq != p.playbackSeq+1 ||
-		message.Kind == "state" && (!p.playbackHasFrame || frame.ExpressionRevision != p.playbackRevision))
+		message.Kind == "state" && (p.playbackBase == nil || frame.ExpressionRevision != p.playbackBase.ExpressionRevision) ||
+		plan != nil && !plan.matches(p.playbackBase, p.playbackBaseSeq))
 	if missing {
 		notify := !p.playbackResyncing
 		p.playbackResyncing = true
@@ -122,18 +156,26 @@ func (p *Window) SubmitPlayback(message PlaybackMessage) error {
 		return nil
 	}
 	p.playbackGeneration, p.playbackSeq = message.Generation, message.Seq
-	if message.Kind == "resync" {
-		p.playbackResyncing = false
-		p.playbackHasFrame = frame != nil
-		p.playbackRevision, p.playbackExpressions = 0, nil
-	}
-	if frame != nil {
-		if message.Kind == "state" {
-			frame.Expressions = p.playbackExpressions
-		} else {
-			p.playbackHasFrame = true
-			p.playbackRevision, p.playbackExpressions = frame.ExpressionRevision, frame.Expressions
+	switch message.Kind {
+	case "plan":
+		resolved := *p.playbackBase
+		if plan.BaseSegments {
+			plan.Animation.Expression.Segments = resolved.NativeAnimation.Expression.Segments
 		}
+		resolved.Mirror, resolved.NativeAnimation, resolved.Tracks = *plan.Mirror, plan.Animation, plan.Tracks
+		frame = &resolved
+	case "resync":
+		p.playbackResyncing = false
+		p.playbackBase, p.playbackBaseSeq = frame, message.Seq
+	case "state", "describe":
+		if message.Kind == "state" {
+			frame.Expressions = p.playbackBase.Expressions
+		}
+		p.playbackBase, p.playbackBaseSeq = frame, message.Seq
+	case "preview", "activate":
+		p.playbackBase, p.playbackBaseSeq = frame, 0
+	case "discard":
+		p.playbackBaseSeq = 0
 	}
 	if activity.Active != nil {
 		p.submitActivity(*activity.Active)
@@ -187,17 +229,7 @@ func validateDescription(frame Frame) error {
 			return fmt.Errorf("invalid native pet edge animation")
 		}
 	}
-	if animation := frame.NativeAnimation; animation != nil {
-		if !boundedNumbers(1000000, animation.Speed, animation.Edge.X, animation.Edge.Y, animation.Energy) ||
-			!finiteNonnegative(animation.Mouth.Elapsed) || animation.Mouth.Elapsed > 86400000 ||
-			!finiteNonnegative(animation.SilentHoldMS) || animation.SilentHoldMS > 60000 {
-			return fmt.Errorf("invalid native pet animation state")
-		}
-	}
-	if frame.NativeAnimation != nil && frame.NativeAnimation.Expression != nil && len(frame.NativeAnimation.Expression.Segments) > 2048 {
-		return fmt.Errorf("too many native pet expression segments")
-	}
-	if err := validateTracks(frame.Tracks); err != nil {
+	if err := validateAnimation(frame.NativeAnimation, frame.Tracks); err != nil {
 		return err
 	}
 	groups := append([][]Layer{frame.Layers, frame.BlinkLayers}, frame.MouthLayers...)
@@ -235,6 +267,30 @@ func validateDescription(frame Frame) error {
 		}
 	}
 	return nil
+}
+
+func validateAnimation(animation *NativeAnimation, tracks []NumericTrack) error {
+	if animation != nil {
+		if !boundedNumbers(1000000, animation.Speed, animation.Edge.X, animation.Edge.Y, animation.Energy) ||
+			!finiteNonnegative(animation.Mouth.Elapsed) || animation.Mouth.Elapsed > 86400000 ||
+			!finiteNonnegative(animation.SilentHoldMS) || animation.SilentHoldMS > 60000 {
+			return fmt.Errorf("invalid native pet animation state")
+		}
+		if expression := animation.Expression; expression != nil {
+			if len(expression.Segments) > 2048 || expression.Offset < 0 || expression.Seq < -1 ||
+				!finiteNonnegative(expression.Elapsed) || expression.Elapsed > 86400000 || !finiteNonnegative(expression.MinimumMS) || expression.MinimumMS > 86400000 {
+				return fmt.Errorf("invalid native pet expression timing")
+			}
+			cursor := 0
+			for _, segment := range expression.Segments {
+				if segment.Start != cursor || segment.End <= cursor || segment.Emotion == "" || len(segment.Emotion) > 128 {
+					return fmt.Errorf("invalid native pet expression segment")
+				}
+				cursor = segment.End
+			}
+		}
+	}
+	return validateTracks(tracks)
 }
 
 func boundedNumbers(limit float64, values ...float64) bool {

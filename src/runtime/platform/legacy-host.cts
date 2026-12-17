@@ -2,8 +2,8 @@ const {createInstanceRuntime}=require('./instance-runtime.cjs');
 
 // Explicit runtime lifecycle; standalone diagnostics retain optional relaunch.
 // The platform uses multi mode and releases one character without restarting.
-function createLegacyHost({binding,leases,create,restart,timeoutMs=20000,multi=false,onChange,diagnostics}){
-  const runtime=createInstanceRuntime({binding,leases,create,timeoutMs,onChange,diagnostics});
+function createLegacyHost({binding,leases,create,restart,timeoutMs=20000,multi=false,onChange,diagnostics,platform}){
+  const runtime=createInstanceRuntime({binding,leases,create,timeoutMs,onChange,diagnostics,platform});
   let restarted=false,restartTask=null;
   function restartOnce(){
     if(restarted)return Promise.resolve();
