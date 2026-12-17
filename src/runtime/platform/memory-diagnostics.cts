@@ -1,4 +1,3 @@
-// @ts-nocheck — Runs with 桌面宿主 or its Bun compatibility layer.
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 
@@ -76,7 +75,7 @@ function createMemoryDiagnostics({ app, BrowserWindow, runtimeServices, packageS
     }
     processes.sort((a,b) => (b.workingBytes ?? 0) - (a.workingBytes ?? 0));
 
-    const nativeWindows = new Map((desktop?.windows ?? []).map(row => [row.id, row]));
+    const nativeWindows = new Map<number, object>((desktop?.windows ?? []).map(row => [row.id, row]));
     return {
       sampledAt, elapsedMs: Math.round(performance.now() - started),
       processes, processInfo: desktop?.processInfo ?? true,

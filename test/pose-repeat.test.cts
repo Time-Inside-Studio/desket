@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {PoseRepeat,WINDOW,COOLDOWN}=require('../dist/runtime/pose-repeat.cjs');
 

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const M=require('../dist/runtime/collection-worldbook-model.cjs');
 const DIGEST='3adc5a1511a8f204ab39bf5d5280e118c4524264376fcc8627ed8a58788cf397';

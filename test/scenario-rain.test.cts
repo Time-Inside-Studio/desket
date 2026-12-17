@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
 const test = require('node:test');

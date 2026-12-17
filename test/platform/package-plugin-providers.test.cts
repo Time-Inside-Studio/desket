@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {PackageRegistry}=require('../../dist/runtime/platform/package-registry.cjs'),{PackagePluginHost}=require('../../dist/runtime/platform/package-plugin-host.cjs'),Author=require('../../dist/runtime/platform/package-author.cjs'),C=require('../../dist/runtime/platform/package-contract.cjs');

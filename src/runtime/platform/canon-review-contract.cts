@@ -1,31 +1,51 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 // Versioned review contract. The v1 worldbook continues to use its existing
 // selection rules until records have been reviewed and migrated explicitly.
 const FORMAT='pet-canon-review-contract',VERSION=1;
-const STATES=Object.freeze({
+const STATES={
  source:['pending','matched','ambiguous','unlocated','changed'],
  identity:['pending','reviewed','conflict','not-applicable'],
  semantic:['pending','reviewed','needs-corroboration','conflict','withdrawn'],
  condition:['uninvestigated','partial','proven','unresolved','not-applicable'],
  publication:['unchecked','permitted','forbidden','uncertain']
-});
-function ensure(value,message){if(!value)throw Error(message);}
-function nonempty(value){return typeof value==='string'&&value.trim().length>0&&value.length<=512;}
-function validate(record){
- ensure(record&&typeof record==='object'&&!Array.isArray(record),'审定记录无效');
- ensure(record.format===FORMAT&&record.version===VERSION,'审定合同版本无效');
- ensure(nonempty(record.groupId)&&nonempty(record.id)&&nonempty(record.scope),'审定标识或范围无效');
- ensure(record.states&&typeof record.states==='object','审定状态缺失');
- for(const [key,values] of Object.entries(STATES))ensure(values.includes(record.states[key]),'审定状态无效: '+key);
- ensure(Array.isArray(record.sourceRefs)&&record.sourceRefs.length>0&&record.sourceRefs.every(nonempty)&&new Set(record.sourceRefs).size===record.sourceRefs.length,'来源引用无效');
- ensure(Array.isArray(record.conditionRefs)&&record.conditionRefs.every(nonempty)&&new Set(record.conditionRefs).size===record.conditionRefs.length,'条件引用无效');
- ensure(record.states.condition!=='proven'||record.conditionRefs.length>0,'已证明条件缺少依据');
- ensure(record.states.condition!=='not-applicable'||record.conditionRefs.length===0,'不适用条件不能包含调用引用');
- ensure(typeof record.enabled==='boolean'&&typeof record.conflict==='boolean','审定开关无效');
- return structuredClone(record);
+} as const;
+type ReviewStates = { [K in keyof typeof STATES]: (typeof STATES)[K][number] };
+interface CanonReview {
+ format: typeof FORMAT;
+ version: typeof VERSION;
+ groupId: string;
+ id: string;
+ scope: string;
+ states: ReviewStates;
+ sourceRefs: string[];
+ conditionRefs: string[];
+ enabled: boolean;
+ conflict: boolean;
 }
-function eligibility(value,{scopeMatches,conditionSatisfied}={}){
+function isRecord(value: unknown): value is Record<string, unknown> {
+ return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function nonempty(value: unknown): value is string { return typeof value === 'string' && value.trim().length > 0 && value.length <= 512; }
+function includes(values: readonly string[], value: unknown): value is string { return typeof value === 'string' && values.includes(value); }
+function isCanonReview(value: unknown): value is CanonReview {
+ if (!isRecord(value) || value.format !== FORMAT || value.version !== VERSION || !nonempty(value.groupId) || !nonempty(value.id) || !nonempty(value.scope) || !isRecord(value.states)) return false;
+ const states = value.states;
+ if (!includes(STATES.source, states.source) || !includes(STATES.identity, states.identity) ||
+     !includes(STATES.semantic, states.semantic) || !includes(STATES.condition, states.condition) ||
+     !includes(STATES.publication, states.publication)) return false;
+ return Array.isArray(value.sourceRefs) && value.sourceRefs.length > 0 && value.sourceRefs.every(nonempty) &&
+  new Set(value.sourceRefs).size === value.sourceRefs.length && Array.isArray(value.conditionRefs) &&
+  value.conditionRefs.every(nonempty) && new Set(value.conditionRefs).size === value.conditionRefs.length &&
+  (value.states.condition !== 'proven' || value.conditionRefs.length > 0) &&
+  (value.states.condition !== 'not-applicable' || value.conditionRefs.length === 0) &&
+  typeof value.enabled === 'boolean' && typeof value.conflict === 'boolean';
+}
+function validate(value: unknown): CanonReview {
+ if (!isCanonReview(value)) throw Error('审定记录无效');
+ return structuredClone(value);
+}
+interface EligibilityContext { scopeMatches?: boolean; conditionSatisfied?: boolean }
+function eligibility(value: unknown, {scopeMatches,conditionSatisfied}: EligibilityContext = {}){
  const r=validate(value),s=r.states;
  if(!r.enabled)return {eligible:false,reason:'disabled'};
  if(r.conflict||s.identity==='conflict'||s.semantic==='conflict')return {eligible:false,reason:'conflict'};

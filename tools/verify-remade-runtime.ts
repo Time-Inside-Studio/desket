@@ -19,8 +19,12 @@ async function main() {
   const executable = join(runtime, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
   const runtimeHash = createHash('sha256').update(await readFile(executable)).digest('hex');
   const report = JSON.parse(await readFile(join(delivery, 'report.json'), 'utf8'));
-  assert.equal(report.format, 'desket-resource-remake-report');
-  assert.ok(Array.isArray(report.collection?.members) && report.collection.members.length);
+  const characterOnly = report.format === 'desket-character-resource-supplement';
+  if (!characterOnly) assert.equal(report.format, 'desket-resource-remake-report');
+  const expected: string[] = characterOnly
+    ? report.packages.map((item: { packageId: string }) => item.packageId)
+    : report.collection?.members;
+  assert.ok(Array.isArray(expected) && expected.length);
 
   async function withinDelivery(file: string) {
     const target = await realpath(resolve(delivery, file));
@@ -30,7 +34,7 @@ async function main() {
   }
 
   const members: Array<{ characterId: string; version: string; archiveHash: string; firstRoleReadyMs: number | undefined }> = [];
-  for (const characterId of report.collection.members) {
+  for (const characterId of expected) {
     assert.match(characterId, /^jurodo\.[a-z]+$/);
     const matches = report.packages.filter((item: { packageId: string }) => item.packageId === characterId);
     assert.equal(matches.length, 1, `Expected one package for ${characterId}`);
@@ -46,7 +50,7 @@ async function main() {
     members.push({ characterId, version: item.version, archiveHash: hash, firstRoleReadyMs: result.firstRoleReadyMs });
     console.log(`Verified ${characterId}`);
   }
-  assert.equal(new Set(members.map((item) => item.characterId)).size, report.collection.members.length);
+  assert.equal(new Set(members.map((item) => item.characterId)).size, expected.length);
   const result = { format: 'desket-resource-remake-runtime-verification', version: 1, runtimeHash, members };
   await writeFile(output, JSON.stringify(result, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
   console.log(JSON.stringify({ verifiedMembers: members.length }));

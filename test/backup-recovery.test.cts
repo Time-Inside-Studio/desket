@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const B=require('../dist/runtime/data-backup.cjs'),{fixture,rollbackCase}=require('../tools/verify-backup-contract.cts');
 function root(t){const r=fs.mkdtempSync(path.join(os.tmpdir(),'b03-restore-'));t.after(()=>fs.rmSync(r,{recursive:true,force:true}));return r;}

@@ -1,10 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
 const C=require('./package-contract.cjs');
 const P=require('./package-files.cjs');
 // Old sources are read-only. The generated envelope lives only in managed
 // storage; no manifest, asset or original role index is rewritten here.
-async function inspectFolder(folder,{publisherId='local.content',binding,signal,manifest}={}){
+async function inspectFolder(folder,{publisherId='local.content',binding,signal,manifest}:{publisherId?:string;binding?:{name:string;packageId:string;version:string;license?:string;characterId?:string;groupId?:string};signal?:AbortSignal;manifest?:Record<string,unknown>}={}){
  folder=path.resolve(folder);P.safe(folder,{directory:true});
  const roleFile=path.join(folder,'character-pack.json');let m,type,info;
  if(manifest){m=manifest;type=m.packageType;C.need(type!=='function-plugin','pkg-plugin-signature-required');info={packageId:m.packageId,packageVersion:m.version,name:m.name};}

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const FX=require('../dist/runtime/desktop-interaction.js'),Mood=require('./fixtures/companion.cts').createFixtureMood(),Models=require('../dist/runtime/model-routes.cjs').createMoodRoutes({mood:Mood}),G=require('../dist/runtime/geometry.cjs');
 
@@ -44,14 +43,14 @@ test('replacement, cancellation and desktop exclusion discard cues without later
   p.prepare(line());assert.ok(p.frame(frame(),5000));assert.equal(p.cancel(),true);assert.equal(p.active,null);
 });
 test('production IPC rejects stale cancellation and hidden or unrelated frames, and stops walking on start',()=>{
-  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),source=fs.readFileSync(path.resolve(__dirname,'../src/runtime/desktop.cts'),'utf8');
 
   const handlers=new Map(),sent=[],resets=[],p=new FX.Player(),reply=line('new');p.prepare(reply);
   const owner={},box={listen:(id,fn)=>handlers.set(id,fn),fromPet:e=>e.sender===owner,desktopUnavailable:()=>'',
     speechWindow:{isVisible:()=>true,__progress:{id:'new',offset:1}},speechWanted:true,lastSpeech:reply,Mood,
     pet:{getBounds:()=>({x:123})},desktopInteraction:p,mover:{reset:x=>resets.push(x)},publishDesktopInteraction:e=>sent.push(e),broadcast(){},
     cancelDesktopInteraction:()=>p.cancel(),Date:{now:()=>10000}};
-  vm.runInNewContext(source.slice(source.indexOf("  listen('desktop:frame'"),source.indexOf("  listen('speech:page'")),box);
+  require('../dist/runtime/role-speech-commands.cjs').registerSpeechCommands({...box,live:box});
+
   handlers.get('desktop:cancel')({sender:owner},{id:'old',version:1});assert.equal(p.pending.id,'new');
   handlers.get('desktop:cancel')({sender:owner},{id:'new',version:2});assert.equal(p.pending.id,'new');
   const run=()=>handlers.get('desktop:frame')({sender:owner},frame('new'));

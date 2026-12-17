@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createLibraryHandles}=require('../../dist/runtime/platform/library-service.cjs');
 test('host library handles remain usable without a resource provider and resolve fresh instances',()=>{

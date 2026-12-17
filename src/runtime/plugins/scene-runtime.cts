@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('../renderer-page.cjs');
 const path=require('node:path');
 const {sceneWindowSize}=require('../scene-positions.cjs');
@@ -6,7 +5,7 @@ const {sceneWindowSize}=require('../scene-positions.cjs');
 // Role state is supplied by the runtime adapter. This feature owns the scene
 // windows and their restoration, while the host owns lifecycle admission.
 function createSceneRuntime({BrowserWindow,screen,root}){
-  const windows=new Set();let accepting=true;
+  const windows=new Set<any>();let accepting=true;
   function open(c,part){
     if(!accepting)return {error:'场景插件正在停止'};
     if(c.quitting)return;

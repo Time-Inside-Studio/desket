@@ -94,6 +94,30 @@ bun tools/manage-packages.cts verify --archive=作者输出/example.petpkg
 
 对八角色与单集合的重制工程，`bun tools/audit-remade-dialogue.ts 输出目录 新审核清单.json` 汇总每条候选对白的包身份、消息编号、四语文本、地图事件与分支定位。审核人逐项核实说话人、语义、剧情条件和出处，记录处理决定。候选资料与生效对白分开管理，确认内容经角色工程编辑、制包和回读后进入行为配置。清单含本地来源信息，随作品资料单独保存。
 
+### 角色素材与对白复核
+
+以八角色工程为例，重制目录包含 `projects/`、`archives/`、`report.json` 和 `dialogue-review-checklist.json`。`原作工程` 指包含 `img/pictures/` 的工程根目录，例如游戏目录中的 `workbench/recovered-project/`；`原作数据` 指游戏目录中的 `data/`。在仓库根目录执行以下命令，分别指定全新的角色输出目录和复核目录：
+
+```powershell
+bun tools/build-host.cts
+bun tools/supplement-character-resources.ts --source-project-root=output/remake/projects --original-directory=原作工程 --target=output/characters
+bun tools/review-dialogue.ts output/remake 原作数据/Message.csv output/dialogue-review
+```
+
+角色补齐工具保留包身份、发布者和五个动作图标，递增补丁版本。快捷菜单入口采用原作午休按钮 `Breaktime_button_*.png`，绑定到 `presentation.badge`。站姿与坐姿依照参考角色的眼部标签分别绑定眨眼和睡眠，输出 `report.json`、素材摘要和独立角色归档。已有开发构建时，`bun tools/verify-remade-runtime.ts dist/mygo output/characters` 可逐包校验摘要、安装和启动。
+
+同一条对白可由首行和连续的下划线续行组成，例如 `Message_001`、`Message_001_`。核对时按 `sourceIds` 顺序取唯一来源，首行确定说话人，续行的说话人栏为空，各语种按换行符拼接后逐字比对。原文核验与角色行为审核分别记录。
+
+复核人可从目标角色的 CSV 筛选拟启用的台词。`ordinary` 表示单处地图定位，`branch` 带分支指令，`multiple-locations` 包含多个候选场景，`missing-location` 需要结合原作上下文定位。分类优先标出分支。保留 `packageId`、`sourceId` 和 `sourceIds`，按以下栏目填写：
+
+| 栏目 | 复核内容 |
+| --- | --- |
+| `speakerReview` | 说话人、对话对象以及代词指向 |
+| `semanticReview` | 前后句、语义、语气与角色关系 |
+| `branchReview` | 事件页、选项、剧情前置、剧透范围及适用动作 |
+| `sourceReview` | 消息编号、续行顺序、地图事件或补充出处 |
+| `decision`、`notes` | 选择「确认」「排除」「待补上下文」，补记依据或适用条件 |
+
 配置可通过 `subjects` 为经过核实的角色指定事实主体，例如 `"subjects": { "example.worker": ["worker"] }`。工具确认主体存在于该角色的事实资料中，将其写入输出工程的 `profile.identity.subjectIds`，并在报告中记录；原始工程和归档保持原状。已有主体声明与配置一致时沿用原值，身份冲突会进入人工核对。
 
 配置可通过 `relations` 为已核实的关系条目声明作品内人物身份，例如 `"relations": { "example.worker": { "supervisor": "example.foreman" } }`。每个键对应原资料中的关系条目 ID，值对应人物的稳定 `entityId`。工具核对条目唯一性和现有声明，在报告中记录映射；角色安装后关系网按身份关联同一集合中的人物。

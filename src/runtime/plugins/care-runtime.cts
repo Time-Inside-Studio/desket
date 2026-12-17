@@ -1,8 +1,7 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const crypto=require('node:crypto'),Policy=require('./care-policy.cjs');
 function createCareRuntime(){
-  const sessions=new Set();let closed=false,closing=false;
-  return Object.freeze({create(ports={}){
+  const sessions=new Set<any>();let closed=false,closing=false;
+  return Object.freeze({create(ports: {state?:()=>any;clock?:()=>number;sleeping?:boolean;save?:()=>void}={}){
     if(closed||closing)throw Error('养成与关系服务已停止');
     const owner=crypto.randomUUID();let stopped=false,settled=false;
     const assertOpen=()=>{if(closed||closing||stopped)throw Error('养成与关系服务已停止');};

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
 module.exports=async({panel,js,wait,delay,check,shot,layout,selectTab,aboutRequests,root})=>{
   const expected=require(path.join(root,'dist/runtime/about.cjs')).info();

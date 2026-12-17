@@ -1,11 +1,10 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const disabled=()=>({error:'本地互动插件已停用，请在插件启用。',bodyInteractionBlocked:true});
 // A new provider creates a fresh per-role context. Stopped roles cannot create
 // one even when the provider is subsequently re-enabled.
 function createInteractionHandle(getService,services){
   const fixed={touchWaiter:{pending:null},bathWindow:null,bathSession:null,cancelWait(){},scheduleTouchLibrary(){},armTouchMidnight(){},quiesce(){},dispose(){}};
   for(const key of ['speakLocal','beginTouch','doAction','hug','shortVoice','startBath','advanceBath'])fixed[key]=disabled;
-  const contexts=new Set();let source=null,current=null,disposed=false,stopped=false;
+  const contexts=new Set<{view():{disposed:boolean};quiesce():Promise<void>;dispose():Promise<void>}>();let source=null,current=null,disposed=false,stopped=false;
   function resolve(){
     if(disposed||stopped||services.quitting||services.signal?.aborted)return fixed;
     for(const context of contexts)if(context.view().disposed)contexts.delete(context);

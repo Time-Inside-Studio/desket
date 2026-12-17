@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path'),crypto=require('node:crypto');
 const FILE='model-routing-v1.json';
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
@@ -6,7 +5,8 @@ function defaults(){return {version:1,chat:{streaming:true,failover:false,allowU
 function validate(input,connections){
   const d=defaults();if(!input||input.version!==1)throw Error('模型扩展配置版本无效');
   for(const section of ['chat','embedding','backend']){if(!input[section]||typeof input[section]!=='object'||Array.isArray(input[section]))throw Error('模型扩展配置无效');for(const key of Object.keys(d[section]))if(Object.hasOwn(input[section],key))d[section][key]=input[section][key];}
-  for(const [section,keys] of [['chat',['streaming','failover','allowUncertain','fallbackVision','fallbackStreaming']],['embedding',['enabled']],['backend',['enabled']]])for(const k of keys)if(typeof d[section][k]!=='boolean')throw Error('模型扩展开关无效');
+  for(const k of ['streaming','failover','allowUncertain','fallbackVision','fallbackStreaming'])if(typeof d.chat[k]!=='boolean')throw Error('模型扩展开关无效');
+  if(typeof d.embedding.enabled!=='boolean'||typeof d.backend.enabled!=='boolean')throw Error('模型扩展开关无效');
   for(const [s,k]of [['chat','fallbackConnectionId'],['embedding','connectionId'],['backend','connectionId']])if(d[s][k]!==null&&!connections.some(c=>c.id===d[s][k]&&(c.type==='chat'||s==='chat'&&c.type==='responses')))throw Error('模型扩展需要已保存的兼容API连接');
   for(const [s,k]of [['chat','fallbackModel'],['embedding','model'],['embedding','revision']])if(typeof d[s][k]!=='string'||d[s][k].length>500||/[\r\n\0]/.test(d[s][k]))throw Error('模型标识无效');
   if(!Number.isSafeInteger(d.chat.fallbackMaxOutputTokens)||d.chat.fallbackMaxOutputTokens<1)throw Error('备用输出额度无效');

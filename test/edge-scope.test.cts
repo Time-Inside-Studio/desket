@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {temporary}=require('./fixtures/temporary.cts');
 const {library:T,state:S}=require('./fixtures/touch-library.cts'),E=require('../dist/runtime/edge-events.cjs');

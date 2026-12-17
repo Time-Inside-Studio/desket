@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Compile portable MDX and generate an offline reader from the same source.
 // Authoring dependencies may live in an isolated --runtime directory.
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');

@@ -1,11 +1,10 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { stripTypeScriptTypes } = require('node:module');
-const runtimeSources = require('./runtime-sources.json');
+const runtimeSources: Record<string, string> = require('./runtime-sources.json');
 
 const root = path.resolve(__dirname, '..');
 const destinationPattern = /^dist\/runtime\/(?:[\w-]+\/)*[\w-]+\.(?:cjs|js)$/;

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createRoutineRuntime}=require('../../dist/runtime/plugins/routine-runtime.cjs'),{createRoutineHandle}=require('../../dist/runtime/platform/routine-service.cjs');
 const {createStateContext}=require('../../dist/runtime/state.cjs'),{PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');

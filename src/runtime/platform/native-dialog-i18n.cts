@@ -1,4 +1,3 @@
-// @ts-nocheck — Native windows share the same selector contract as the renderer.
 'use strict';
 const i18next = require('i18next').createInstance();
 const catalogs = {

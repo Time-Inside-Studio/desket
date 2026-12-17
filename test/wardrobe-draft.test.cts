@@ -1,4 +1,3 @@
-// @ts-nocheck — The tests use controlled role state and application receipts.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createWardrobeDraft}=require('../dist/runtime/wardrobe-draft.cjs');
 const turn=()=>new Promise(resolve=>setImmediate(resolve));

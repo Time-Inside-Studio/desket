@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 module.exports=async({panel,modelLogs,js,wait,delay,check,shot,layout,selectTab,clipboard,confirm})=>{
   check('logs navigation immediately follows ExampleCharacter',await js(panel,"document.querySelector('#panel-nav [data-tab=bunji]').nextElementSibling.dataset.tab==='logs'"));
   await selectTab(panel,'logs');await wait(panel,'window.__modelLogsReady');

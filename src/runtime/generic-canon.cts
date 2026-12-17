@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const crypto=require('node:crypto');
 function create(pack){
   const manifest=structuredClone(pack.manifest),cache=new Map();
@@ -20,7 +19,9 @@ function create(pack){
   const quotes=new Map();
   for(const row of rows)for(const value of [row.zhHans,row.ja,row.text])if(typeof value==='string'&&clean(value)){const text=clean(value),items=quotes.get(text)||[];if(!items.includes(row))items.push(row);quotes.set(text,items);}
   const normalizeStory=input=>({unlockedGroups:[...new Set([...(relationship.groups||[]),...(Array.isArray(input?.unlockedGroups)?input.unlockedGroups.filter(g=>typeof g==='string'):[])])].slice(0,80),relationshipBranch:relationship.branch,drunk:input?.drunk===true});
-  function normalizeContext(input={}){const settings=input.settings||{};return {...input,story:normalizeStory(input.story),scene:input.scene||rules.outfitScene[settings.outfit]||'home',outfit:input.outfit||settings.outfit||defaultOutfit,pose:input.pose||settings.pose||'standing',adultMode:input.adultMode===true||settings.adultMode===true};}
+  type Appearance = {outfit?:string;pose?:string;adultMode?:boolean};
+  type CanonInput = Appearance & {settings?:Appearance;scene?:string;story?:unknown;text?:string};
+  function normalizeContext(input:CanonInput={}){const settings=input.settings||{};return {...input,story:normalizeStory(input.story),scene:input.scene||rules.outfitScene[settings.outfit]||'home',outfit:input.outfit||settings.outfit||defaultOutfit,pose:input.pose||settings.pose||'standing',adultMode:input.adultMode===true||settings.adultMode===true};}
   function gateAllowed(gate,c){return !gate||(!gate.adultMode||c.adultMode)&&(!gate.drunk||c.story.drunk)&&(!gate.relationshipBranch||gate.relationshipBranch===c.story.relationshipBranch)&&(!gate.groups||Array.isArray(gate.groups)&&gate.groups.every(group=>c.story.unlockedGroups.includes(group)));}
   function sourceAllowed(id,c){const group=typeof id==='string'?id.replace(/_\d+$/,''):'';return typeof id==='string'&&!quarantined.has(id)&&gateAllowed(rules.gates?.[id],c)&&gateAllowed(rules.groupGates?.[group],c);}
   function factAllowed(fact,c){return (!fact.requiresBranch||fact.requiresBranch===c.story.relationshipBranch)&&(!fact.requiresGroups||Array.isArray(fact.requiresGroups)&&fact.requiresGroups.every(group=>c.story.unlockedGroups.includes(group)))&&(fact.sourceIds===undefined||Array.isArray(fact.sourceIds)&&fact.sourceIds.every(id=>sourceAllowed(id,c)));}
@@ -28,7 +29,7 @@ function create(pack){
   function retrieve(input={},limit=8){const c=normalizeContext(input),query=tokens(c.text),scored=rows.filter(r=>allowed(r,c)).map(row=>({row,score:tokens(row.zhHans||row.text).filter(t=>query.includes(t)).length}));return scored.sort((a,b)=>b.score-a.score).slice(0,Math.min(10,Math.max(0,limit))).map(v=>v.row);}
   function profileSummary(input={}){const context=normalizeContext(input),profileRules=[...profile.styleRules,...profile.worldview].filter(rule=>factAllowed(rule,context)).map(rule=>rule.text||rule.fact||rule.instruction),lines=[];let used=0;for(const line of [persona.roleInstruction,profile.identity?.summary,relationship.instruction,...profileRules,...(facts.facts||[]).filter(fact=>factAllowed(fact,context)).map(fact=>fact.text)])if(typeof line==='string'&&line&&used+line.length+1<=7000){lines.push(line);used+=line.length+1;}return lines.join('\n');}
   function evidence(input={},limit=8,maxChars=2800){const samples=retrieve(input,limit);return {samples,text:samples.map(row=>'['+row.id+'] '+clean(row.zhHans||row.text)).join('\n').slice(0,maxChars)};}
-  function buildContext(input={},limit=8){const found=evidence(input,limit);return {summary:profileSummary(input),evidence:found.text,samples:found.samples,factSamples:[],sourceIds:found.samples.map(r=>r.id),story:normalizeStory(input.story),error:''};}
+  function buildContext(input:CanonInput={},limit=8){const found=evidence(input,limit);return {summary:profileSummary(input),evidence:found.text,samples:found.samples,factSamples:[],sourceIds:found.samples.map(r=>r.id),story:normalizeStory(input.story),error:''};}
   const Facts=require('./generic-facts.cjs').createFacts({data:facts,profile,manifest,allowed:(fact,input)=>factAllowed(fact,normalizeContext(input))});
   function validateResponse(text,input={}){
     if(typeof text!=='string'||!text.trim())return {ok:false,reason:'empty'};

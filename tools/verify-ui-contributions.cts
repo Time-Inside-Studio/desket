@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Called by both the source and packaged UI verifier; isolated public IPC only.
 module.exports=async function({page,wait,check,toggle,identity,screenshot,phase}){
   const get=()=>page.js("window.platform.settings('ui')"),role=()=>page.js(`window.platform.settings('role',${JSON.stringify(identity)})`);

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),S=require('../../dist/runtime/platform/package-task-schedule.cjs');
 test('durable deadline survives a restart and coalesces missed intervals',()=>{

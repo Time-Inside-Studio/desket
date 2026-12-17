@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const Image=require('./image-api.cjs');
 function png(bytes){
@@ -11,7 +10,7 @@ async function generate({config,key,prompt,file,receipt,signal,timeoutMs=180000}
   if(typeof prompt!=='string'||!prompt.trim()||prompt.length>12000)throw new Error('生图提示词无效');
   if(fs.existsSync(file))throw new Error('输出图片已存在，拒绝覆盖或再次生成');
   fs.mkdirSync(path.dirname(receipt),{recursive:true});fs.mkdirSync(path.dirname(file),{recursive:true});
-  const record={version:1,state:'submitting',started:new Date().toISOString(),model:prepared.config.model,baseUrl:prepared.config.baseUrl,n:1,size:'1024x1024',quality:'medium'};
+  const record:{version:number;state:string;started:string;model:string;baseUrl:string;n:number;size:string;quality:string;status?:number;finished?:string;bytes?:number}={version:1,state:'submitting',started:new Date().toISOString(),model:prepared.config.model,baseUrl:prepared.config.baseUrl,n:1,size:'1024x1024',quality:'medium'};
   // The exclusive receipt prevents a restart, timeout or ambiguous response from billing twice.
   try{fs.writeFileSync(receipt,JSON.stringify(record,null,2),{flag:'wx'});}catch(e){if(e.code==='EEXIST')throw new Error('此任务已有请求记录，禁止自动重发；请先核对服务侧记录');throw e;}
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;let response;

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('../renderer-page.cjs');
 const crypto=require('node:crypto');
 const {TouchWaiter}=require('../touch-waiter.cjs');
@@ -6,7 +5,7 @@ const {TouchWaiter}=require('../touch-waiter.cjs');
 // Model generation and presentation are borrowed; only auto jobs started here
 // may be cancelled here. A manual job already running is never adopted.
 function createInteractionRuntime({BrowserWindow}){
-  const contexts=new Set();let closed=false;
+  const contexts=new Set<any>();let closed=false;
   function create(c,{admitted=()=>true}={}){
     if(closed)throw Error('本地互动服务已停止');
     const touchWaiter=new TouchWaiter(),owner=crypto.randomUUID();
@@ -15,7 +14,7 @@ function createInteractionRuntime({BrowserWindow}){
     const alive=()=>!stopped&&!closed&&!c.quitting&&!c.signal?.aborted&&admitted();
     const evidence=(code,details,status='succeeded')=>c.diagnostics?.event(code,{module:'interaction',category:'business',status,level:status==='rejected'?'warn':'info',scope:c.diagnosticScope,details});
     const unavailableReason=message=>({'请先显示桌宠':'pet-hidden','请先回到桌面':'scene-active','专注模式中':'focus-mode','点击穿透已开启':'click-through','正在拖动':'dragging','正在切换外观':'appearance-changing','正在互动':'interaction-busy','本地互动插件已停用':'plugin-disabled','请先开启角色短语音并调高音量':'voice-disabled','等角色回应完再试':'voice-cooldown'}[message]||(message?.endsWith('正在休息')?'sleeping':'conditions-unavailable'));
-    function speak(result,delivery){
+    function speak(result,delivery={surface:'desktop'}){
       if(!alive())return {status:'deferred'};
       const line={...result,id:result.id||crypto.randomUUID(),interactionOwner:owner};
       if(c.sceneContext===result)c.sceneContext=line;

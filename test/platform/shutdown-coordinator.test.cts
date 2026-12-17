@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createActivityGate}=require('../../dist/runtime/platform/activity-gate.cjs'),{createShutdownCoordinator}=require('../../dist/runtime/platform/shutdown-coordinator.cjs');
 const turn=()=>new Promise(r=>setImmediate(r));

@@ -1,9 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createComposition}=require('../../dist/runtime/composition.js'),{EdgeInteraction,PoseHold}=require('../../dist/runtime/edge-interaction.cjs');
 const {Motion,Behavior,Orientation}=require('../../dist/runtime/motion.cjs'),G=require('../../dist/runtime/geometry.cjs');
-const source=fs.readFileSync(path.resolve(__dirname,'../../src/runtime/desktop.cts'),'utf8');
 function fixture(t,id='a'){
   const pose=id+'-pose',outfit=id+'-coat',C=createComposition({rules:{defaults:{pose,outfit},poseNames:{[pose]:pose,standing:'stand',sitting:'sit'},outfitNames:{[outfit]:outfit},headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]}});t.after(()=>C.dispose());
   let now=10000,bounds={x:100,y:100,width:300,height:400};const events=[],handlers=new Map(),cursor={x:900,y:700};
@@ -22,8 +20,9 @@ function fixture(t,id='a'){
     currentPose:()=>box.sleepPose||pose,compatiblePose:p=>{events.push(['compatible',p]);return box.lockedPose||p;},
     setTimeout:()=>0,clearTimeout(){},mainLoop(){},loopTimer:null};
   box.roleInteraction={bathWindow:null};
-  vm.runInNewContext(source.slice(source.indexOf('function tick(){'),source.indexOf('function mainLoop(')),box);
-  vm.runInNewContext(source.slice(source.indexOf("  listen('drag:start'"),source.indexOf("  handle('drag:end'")),box);
+  box.live=box;
+  box.tick=require('../../dist/runtime/role-motion.cjs').createMotion({...box,clock:box.Date.now}).tick;
+  require('../../dist/runtime/role-drag-commands.cjs').registerDragCommands({...box,clock:box.Date.now,handle:box.listen});
   return {box,C,pose,outfit,events,start:(input={},sender='pet')=>handlers.get('drag:start')({sender},input),advance:ms=>now+=ms,last:()=>events.filter(e=>e&&typeof e==='object'&&!Array.isArray(e)).at(-1)};
 }
 test('A/B drag entry accepts only selected own pose names and uses explicit compatibility without active',t=>{

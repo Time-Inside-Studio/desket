@@ -1,8 +1,7 @@
-// @ts-nocheck — The owning role supplies validation and the application transaction.
 const FIELDS=new Set(['outfit','wear','outfitSubstates','headwear','helmet','waist','shoes','expression','expressionEyes','expressionMouth','expressionBlush','mode']);
 const clone=value=>structuredClone(value);
 
-function createWardrobeDraft({current,blocked,apply,onChange=()=>{}}){
+function createWardrobeDraft({current,blocked,apply,onChange=(_draft:unknown)=>{}}){
   let draft=null,pending=null,applying=null,outcome=null,disposed=false,serial=0;
   const changed=()=>onChange(view());
   function view(){return {draft:draft?clone(draft):null,pending:pending?clone(pending):null,applying:applying?{id:applying.id}:null,outcome:outcome?clone(outcome):null};}

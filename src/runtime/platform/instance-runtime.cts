@@ -1,8 +1,7 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {ProfileLeases}=require('./ownership.cjs');
 
-function fault(code){const error=Error(code);error.code=code;return error;}
-function bounded(promise,ms,signal){
+function fault(code){return Object.assign(Error(code),{code});}
+function bounded(promise,ms,signal?:AbortSignal){
   return new Promise((resolve,reject)=>{
     let timer;
     const abort=()=>finish(reject,fault('cancelled'));
@@ -16,7 +15,7 @@ function bounded(promise,ms,signal){
 // A06 lifecycle core. The caller supplies a durable profile identity and an
 // adapter; this module never infers the active character or chooses save paths.
 // Share one ProfileLeases registry among all runtimes in the same process.
-function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=()=>{},diagnostics}){
+function createInstanceRuntime({binding,leases,create,timeoutMs=5000,onChange=(_view:unknown)=>{},diagnostics}){
   if(!(leases instanceof ProfileLeases)||typeof create!=='function'||binding?.writable===false||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw fault('invalid-runtime-options');
   const lease=leases.acquire(binding);
   if(lease.status!=='accepted')throw fault(lease.reasonCode);

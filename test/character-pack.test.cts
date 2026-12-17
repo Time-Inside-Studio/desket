@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{temporary}=require('./fixtures/temporary.cts');
 const Packs=require('../dist/runtime/character-pack.cjs');

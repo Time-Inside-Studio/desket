@@ -1,9 +1,14 @@
-// @ts-nocheck — Legacy browser script or shared CommonJS module.
 // Deterministic bounded layout; saved/fixed nodes never move during incremental loads.
-self.onmessage=({data})=>{
+type LayoutNodeInput = { id: string; name?: string };
+type LayoutEdgeInput = { source: string; target: string };
+type SavedPosition = { point: [number, number]; fixed?: boolean };
+type LayoutRequest = { nodes: LayoutNodeInput[]; edges: LayoutEdgeInput[]; positions?: Record<string, SavedPosition>; locked?: string[]; token?: number };
+type LayoutNode = { id: string; x: number; y: number; fixed: boolean; locked: boolean; width: number };
+
+self.onmessage = ({ data }: MessageEvent<LayoutRequest>) => {
  const {nodes,edges,positions={},locked=[],token}=data;if(!Array.isArray(nodes)||nodes.length>300||!Array.isArray(edges)||edges.length>2000)return;
  const count=nodes.length,index=new Map(nodes.map((n,i)=>[n.id,i])),locks=new Set(locked);
- const ns=nodes.map((n,i)=>{const p=positions[n.id];return {id:n.id,x:p?.point[0]??Math.cos(i*2.399963)*Math.sqrt((i+1)/Math.max(count,1))*Math.max(240,Math.sqrt(count)*100),y:p?.point[1]??Math.sin(i*2.399963)*Math.sqrt((i+1)/Math.max(count,1))*Math.max(240,Math.sqrt(count)*100),fixed:!!p?.fixed,locked:!!p?.fixed||locks.has(n.id),width:Math.max(110,Math.min(210,(n.name?.length||4)*15))};});
+ const ns: LayoutNode[] = nodes.map((n,i)=>{const p=positions[n.id];return {id:n.id,x:p?.point[0]??Math.cos(i*2.399963)*Math.sqrt((i+1)/Math.max(count,1))*Math.max(240,Math.sqrt(count)*100),y:p?.point[1]??Math.sin(i*2.399963)*Math.sqrt((i+1)/Math.max(count,1))*Math.max(240,Math.sqrt(count)*100),fixed:!!p?.fixed,locked:!!p?.fixed||locks.has(n.id),width:Math.max(110,Math.min(210,(n.name?.length||4)*15))};});
  const links=edges.map(e=>[index.get(e.source),index.get(e.target)]).filter(e=>e.every(i=>i!==undefined)),degree=new Uint16Array(count);for(const [a,b]of links){degree[a]++;degree[b]++;}
  const steps=count<=40?340:220;
  for(let step=0;step<steps;step++){

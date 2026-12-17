@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // One-time, reviewable fixture migration. Assertions and HTTP handlers remain
 // byte-for-byte intact; prior versions are kept in the requested evidence root.
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');

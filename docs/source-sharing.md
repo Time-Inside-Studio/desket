@@ -22,12 +22,18 @@ bun run dev
 | `cmd/`、`internal/` | Go 入口、原生窗口、桌宠渲染、系统交互和业务进程监督 |
 | `sidecar/` | Bun 进程入口、JSON RPC、宿主兼容层、资料目录校验 |
 | `src/shared/` | 进程间契约及运行时与界面共享的领域逻辑 |
-| `src/runtime/` | 应用服务、角色实例、资源包、聊天、设置、插件和数据库访问 |
+| `src/runtime/desktop.cts` | 组装应用服务，管理共享资源、角色实例的创建与整体退出 |
+| `src/runtime/platform/` | 管理窗口、托盘菜单、资源登记、设置、插件和数据库访问 |
+| `src/runtime/role/` | 单个角色的会话、窗口、动作、外观、对白与命令处理 |
 | `src/desktop/` | 窗口预加载桥与桌面共享定义 |
 | `src/renderer/` | React 窗口、业务视图、公共组件、翻译资源和窗口样式 |
 | `tools/` | 构建、资源包制作、源码分发和工程检查 |
 | `test/`、`sidecar/*.test.ts` | 业务、平台契约与进程桥接测试 |
 | `docs/package-examples/` | 公开角色、集合、素材和插件示例 |
+
+**追踪一次角色启动。** `desktop.cts` 将实例身份、资料绑定和生命周期交给 `role/runtime.cts`。每个实例拥有自己的 `live` 状态和外观任务表。`restore-profile.cts` 恢复角色状态，`connect-services.cts` 连接陪伴服务，`create-window.cts` 建立窗口与事件处理器，`subscribe-events.cts` 管理显示器、电源和快捷键订阅。`render-commands.cts` 在首帧到达后确认就绪。`commands.cts` 负责实例命令与分步停止。
+
+**修改角色功能。** `role/ipc.cts` 统一核对窗口来源，按功能在 `*-commands.cts` 注册事件。动作逻辑由 `drag-update.cts`、`drag-end.cts`、`edge.cts` 和 `motion.cts` 协作；`transaction.cts` 处理换装提交和恢复，`appearance-tasks.cts` 按令牌管理窗口回执。角色菜单由 `role/menus.cts` 构建，系统托盘由 `platform/tray-menu.cts` 构建。新增模块时在 `tools/runtime-sources.json` 登记编译路径，执行 `bun tools/build-host.cts` 后可在测试中直接调用对应的模块工厂。
 
 Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应和消息标识；窗口调用及资源协议请求在 Sidecar 边界校验载荷，并由相应业务处理器核对调用窗口。窗口、电源和桌宠指针事件使用明确的事件类型，显示器和窗口几何数据经过范围与结构校验后更新运行状态。管理窗口经预加载桥调用业务通道，`src/runtime/platform/command-router.cts` 统一管理来源校验、请求格式、启动等待、操作票据和诊断追踪，退出时释放处理器；创作窗口的加载、来源确认和退出草稿检查由独立协调器管理。角色面板的版本信息与模型日志由 `src/runtime/platform/role-diagnostics.cts` 校验窗口来源和请求类型；资料备份控制器管理操作租约、恢复预览和角色身份校验，并在对话框返回后重新核对运行状态。桌面边缘姿态模块根据当前姿态锁、服装映射和素材隐私判断可用姿态。角色实例持有独立会话和资源，资源对象、身份、依赖与授权由资源服务管理。应用数据组合器创建并持有资料数据库，资源登记和设置使用同一连接；角色停止后依次释放资源服务、内置插件、记忆引擎和数据库，未完成的释放可重试。资源预览、界面语言和通信消息使用 `src/shared/contracts/` 中的共享契约；设置文件的安全读取、版本检查和原子写入位于 `src/runtime/platform/settings-files.cts`。
 

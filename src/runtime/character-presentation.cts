@@ -1,4 +1,3 @@
-// @ts-nocheck — Shared by the runtime and the browser-based authoring model.
 'use strict';
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const toolbarActions=Object.freeze(['feed','rest','wake','chat','hide']);

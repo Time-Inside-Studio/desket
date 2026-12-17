@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{EventEmitter}=require('node:events');
 const {createLegacyHost,createRuntimeResources}=require('../../dist/runtime/platform/legacy-host.cjs');
 const {ProfileLeases}=require('../../dist/runtime/platform/ownership.cjs');

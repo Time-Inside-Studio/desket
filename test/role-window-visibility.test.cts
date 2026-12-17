@@ -1,4 +1,3 @@
-// @ts-nocheck — Test doubles implement the native window contract.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createRoleWindowVisibility}=require('../dist/runtime/role-window-visibility.cjs');
 

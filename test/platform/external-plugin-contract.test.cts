@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const C=require('../../dist/runtime/platform/external-plugin-contract.cjs'),legacy=require('../../dist/runtime/platform/contracts.cjs');
 function manifest(){return {packageFormatVersion:2,packageType:'function-plugin',packageId:'example.clock',publisherId:'example.author',version:'1.0.0',

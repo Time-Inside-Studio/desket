@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // M0 wire contracts. These schemas are independent of legacy save schemas.
 const {createLazyValidators}=require('./lazy-validators.cjs');
 const text=n=>({type:'string',minLength:1,maxCodeUnits:n});
@@ -22,7 +21,7 @@ const target={oneOf:['instanceId','worldId'].map(key=>obj({[key]:uuid}))};
 const scope={characterId:name,profileId:uuid,instanceId:uuid,worldId:uuid,pluginId:name,traceId:uuid,spanId:uuid};
 const counters=Object.fromEntries(['count','bytes','durationMs','revision','attempt','timeoutMs','queueDepth','droppedCount','writeFailureCount','persistedCount','rejectedCount','evictedCount','clearCount'].map(key=>[key,{type:'number',minimum:0,maximum:Number.MAX_SAFE_INTEGER}]));
 const details={...counters,saved:{type:'boolean'},released:{type:'boolean'},complete:{type:'boolean'}};
-const schemas={
+const schemas: Record<string,object>={
   uuid,name,version,
   pack:obj({schemaVersion:{const:1},characterId:name,packageVersion:version}),
   profile:obj({schemaVersion:{const:1},profileId:uuid,characterId:name}),
@@ -49,7 +48,7 @@ const validators=createLazyValidators(schemas,()=>{
   return ajv;
 });
 function is(kind,value){if(!Object.hasOwn(validators,kind))throw Error('Unknown platform schema');return validators[kind](value);}
-function assert(kind,value){if(!is(kind,value)){const e=Error('Invalid platform contract');e.code='INVALID_CONTRACT';e.schema=kind;throw e;}return value;}
+function assert(kind,value){if(!is(kind,value)){throw Object.assign(Error('Invalid platform contract'),{code:'INVALID_CONTRACT',schema:kind});}return value;}
 function compare(a,b){
   assert('version',a);assert('version',b);
   const parse=s=>{const raw=s.split('+')[0],dash=raw.indexOf('-'),main=dash<0?raw:raw.slice(0,dash);return {main:main.split('.').map(BigInt),pre:dash<0?null:raw.slice(dash+1).split('.')};};
@@ -63,7 +62,7 @@ function compare(a,b){
     if(pn!==qn)return pn?-1:1;return p<q?-1:1;
   }return 0;
 }
-function compatibility(manifest,{engineVersion,pluginApiVersion=1,platform=process.platform,arch=process.arch}={}){
+function compatibility(manifest,{engineVersion,pluginApiVersion=1,platform=process.platform,arch=process.arch}:{engineVersion?:string;pluginApiVersion?:number;platform?:string;arch?:string}={}){
   assert('manifest',manifest);assert('version',engineVersion);
   const range=manifest.compatibility.engine;
   const reasonCode=compare(range.minVersion,range.maxExclusiveVersion)>=0?'invalid-version-range':

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const https=require('node:https'),dns=require('node:dns').promises,net=require('node:net');
 const MAX_IMAGES=3,MAX_BYTES=4*1024*1024;
 const faces={0:'惊讶',1:'撇嘴',2:'色',3:'发呆',4:'得意',5:'流泪',6:'害羞',7:'闭嘴',8:'睡',9:'大哭',10:'尴尬',11:'发怒',12:'调皮',13:'呲牙',14:'微笑',15:'难过',16:'酷',21:'可爱',24:'饥饿',25:'困',26:'惊恐',27:'流汗',28:'憨笑',29:'悠闲',30:'奋斗',31:'咒骂',32:'疑问',33:'嘘',34:'晕',36:'衰',37:'骷髅',38:'敲打',39:'再见',49:'拥抱',53:'蛋糕',59:'便便',63:'玫瑰',64:'凋谢',66:'爱心',67:'心碎',76:'赞',77:'踩',78:'握手',79:'胜利',85:'飞吻',96:'冷汗',97:'擦汗',98:'抠鼻',99:'鼓掌',100:'糗大了',101:'坏笑',102:'左哼哼',103:'右哼哼',104:'哈欠',105:'鄙视',106:'委屈',107:'快哭了',108:'阴险',109:'亲亲',110:'吓',111:'可怜',112:'菜刀',114:'篮球',116:'示爱',118:'抱拳',119:'勾引',120:'拳头',121:'差劲',122:'爱你',123:'不',124:'好',125:'转圈',129:'挥手'};
@@ -58,7 +57,7 @@ async function download(value,{signal=AbortSignal.timeout(10000),resolve=dns.loo
   if(!addresses.length||addresses.some(x=>!publicAddress(x.address)))throw Error('图片域名解析到非公网地址');
   if(signal?.aborted)throw Error('图片下载已取消');
   // Pin the validated address; do not forward model/bridge credentials or follow redirects.
-  return new Promise((resolve,reject)=>{
+  return new Promise<Buffer>((resolve,reject)=>{
     const req=request(url,{signal,headers:{Accept:'image/png,image/jpeg,image/webp,image/gif'},lookup:(_host,options,done)=>done(null,...(options.all?[[addresses[0]]]:[addresses[0].address,4]))},res=>{
       if(res.statusCode!==200){res.destroy();reject(Error('图片下载失败或发生重定向'));return;}
       if(Number(res.headers['content-length'])>MAX_BYTES){res.destroy();reject(Error('图片超过 4 MB'));return;}
@@ -96,11 +95,12 @@ function imageInfo(bytes){
   if(width>8192||height>8192||width*height>16000000)throw Error('图片尺寸超过安全上限');
   return {mime,width,height};
 }
-function capability(config={}){return ['supported','unsupported'].includes(config.vision)?config.vision:'unknown';}
-function capabilityText(config={}){
+type MediaCapability = {vision?:string; visionVerified?:boolean};
+function capability(config:MediaCapability={}){return ['supported','unsupported'].includes(config.vision)?config.vision:'unknown';}
+function capabilityText(config:MediaCapability={}){
   return capability(config)==='supported'?'图片理解已启用'+(config.visionVerified?'（已通过独立测试）':'（手动声明，尚未验证）')+'；接收的静态图片及 GIF 抽帧拼图会发送给当前模型，可能计费。':capability(config)==='unsupported'?'当前模型已设为不支持图片理解；仅处理文字、QQ 表情名称和平台提供的有效摘要。':'尚未验证图片理解能力；默认不上传图片。文字连接测试成功不代表支持图片理解。';
 }
-async function prepareMessage(row,config,{signal,load=download,normalize}={}){
+async function prepareMessage(row,config,{signal,load=download,normalize}:{signal?:AbortSignal;load?:typeof download;normalize?:(bytes:Buffer,info:unknown,options:{signal:AbortSignal})=>Promise<Buffer>}={}){
   const media=row.media||[],images=[],issues=[];
   if(!media.length&&!row.omitted)return {text:row.text,images,notice:'',localOnly:false};
   const timeout=AbortSignal.timeout(15000),combined=signal?AbortSignal.any([signal,timeout]):timeout;

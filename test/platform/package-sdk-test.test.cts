@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Harness=require('../../dist/runtime/platform/package-sdk-test.cjs'),types=require('../../tools/generate-package-sdk-types.cts');

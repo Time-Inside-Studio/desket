@@ -1,0 +1,207 @@
+async function connectServices({
+  Companion,
+  platformSettings,
+  characterPack,
+  roleDialogue,
+  platformPlugins,
+  S,
+  roleInteraction,
+  replyInteraction,
+  backgroundReply,
+  deliverProactive,
+  Mood,
+  characterState,
+  logger,
+  touchSubstates,
+  expressionNames,
+  dataDir,
+  globalDir,
+  safeStorage,
+  broadcast,
+  publishPresentation,
+  deliverReminder,
+  packageService,
+  profileBinding,
+  hydrateManagedConfig,
+  settingsVersion,
+  roleCare,
+  Daily,
+  refreshHome,
+  scheduleTouchLibrary,
+  owned,
+  applyManagedConfig,
+  openPanel,
+  sendBotMedia,
+  appearanceTasks,
+  lifecycle,
+  BotRuntime,
+  systemLog,
+  selection,
+  sendChat,
+  roleRoutes,
+  recordQQJournal,
+  live,
+}) {
+  live.companion = new Companion({
+    memoryEngine: platformSettings?.memoryEngine(),
+    roleId: characterPack.manifest.characterId,
+    getDialogue: () => roleDialogue,
+    getProactive: platformPlugins ? () => platformPlugins.get('character.proactive', 'proactive') : undefined,
+    proactiveModelReady: () => roleDialogue.enabled && !!live.state.ai.baseUrl && !!live.state.ai.model,
+    proactiveBlocked: (channel) =>
+      channel === 'qq' && !live.companion?.qq?.adapter.capabilities.proactive
+        ? '当前机器人仅处理消息回复'
+        : live.quitting ||
+            live.suspended ||
+            live.state.settings.focusMode ||
+            S.sleeping(live.state) ||
+            roleInteraction.bathSession ||
+            replyInteraction.exclusive()
+          ? '角色正在休息或互动'
+          : live.chatController || live.speechWanted || live.composerWanted
+            ? '正在聊天或播放'
+            : channel === 'desktop' &&
+                (!live.pet?.isVisible() ||
+                  [live.panel, live.sceneWindow, live.mini, live.longChat].some(
+                    (w) => w && !w.isDestroyed() && w.isVisible(),
+                  ))
+              ? '桌面窗口隐藏或正在操作界面'
+              : '',
+    proactiveGenerate: (signal, config) =>
+      backgroundReply(
+        '这是一次用户已开启的主动关心机会。参考最近六轮和已提供的相关记忆，没有合适话题时只返回 [SKIP]；否则只说一句自然、不催促、不责怪用户未回复的角色对白，不虚构用户经历。',
+        signal,
+        { proactive: true, maxOutputTokens: config.maxOutputTokens },
+      ),
+    deliverProactive,
+    getMemory: platformPlugins ? () => platformPlugins.get('character.memory', 'memory') : undefined,
+    getReminders: platformPlugins ? () => platformPlugins.get('character.reminders', 'reminders') : undefined,
+    mood: Mood,
+    characterState,
+    logger,
+    substates: touchSubstates,
+    expressionLabels: () => expressionNames().data,
+    root: dataDir,
+    secretRoot: globalDir,
+    safe: safeStorage,
+    reply: backgroundReply,
+    onChange: () => {
+      if (live.quitting) return;
+      if (live.pet) broadcast();
+    },
+    onPresentation: publishPresentation,
+    available: () =>
+      !live.quitting &&
+      !live.suspended &&
+      !live.state.settings.focusMode &&
+      !S.sleeping(live.state) &&
+      !live.chatController,
+    deliver: deliverReminder,
+    database: packageService?.database,
+    profile: profileBinding?.binding.profile,
+  });
+
+  if (platformSettings) {
+    hydrateManagedConfig(live.managedConfig);
+    live.companion.secrets.get = (role) =>
+      live.managedConfig.connections[['qq-events', 'qq-official-secret'].includes(role) ? 'qq' : role]?.[
+        role === 'qq-events' ? 'eventSecret' : 'key'
+      ] || '';
+    const registration = {
+      characterId: characterPack.manifest.characterId,
+      version: settingsVersion,
+      care: () => roleCare.status(live.state, Daily.cooldowns),
+      pluginsChanged: (id) => {
+        roleCare.refresh();
+        if (id === 'business.care') roleDialogue.invalidate();
+        roleDialogue.refresh();
+        refreshHome();
+        if (id === 'business.care') scheduleTouchLibrary();
+        broadcast();
+      },
+      config: () => live.lastAppliedConfig,
+      run: (fn) => owned.run(fn),
+      apply: applyManagedConfig,
+      open: openPanel,
+      validate: () => {
+        if (replyInteraction.exclusive()) throw Error('当前互动或剧情进行中，请结束后再保存运行设置');
+      },
+      proactive: (input) =>
+        live.companion.command('proactive:preview', {
+          ...input,
+          proactiveOwner: live.companion.summary().proactiveOwner,
+        }),
+      qq: async (command, input) => {
+        if (command === 'bot:media') return sendBotMedia();
+        const result = await live.companion.qq.command(command, input);
+        if (command === 'qq:bind') {
+          platformSettings.runtimeQQ(characterPack.manifest.characterId, settingsVersion, live.companion.store.data.qq);
+          live.managedConfig = platformSettings.resolve(characterPack.manifest.characterId, settingsVersion);
+        }
+        return result;
+      },
+    };
+    const sharedChat = {
+      read: () => ({
+        busy: !!(
+          live.chatController ||
+          live.composerWanted ||
+          roleInteraction.bathSession ||
+          replyInteraction.exclusive() ||
+          appearanceTasks.size
+        ),
+        snapshot: { settings: { spoilers: !!live.state.settings.spoilers }, story: structuredClone(live.state.story) },
+      }),
+      memory: (fn) =>
+        owned.run(() => {
+          if (live.quitting) throw Error('角色正在停止');
+          return live.companion.change(fn);
+        }),
+      memoryView: () => live.companion.store.data,
+      windows: () => ({ pet: live.pet, speechWindow: live.speechWindow }),
+      presentation: (update) => publishPresentation(update),
+    };
+    const instanceId = lifecycle.context.instance.instanceId;
+    const unregister = platformSettings.registerLive(instanceId, {
+      ...registration,
+      sharedChat,
+      instanceId,
+      invalidate: () => roleDialogue.invalidate(),
+    });
+    owned?.own(unregister);
+  }
+  live.companion.qq = new BotRuntime(live.companion, {
+    diagnostics: systemLog,
+    diagnosticScope: {
+      instanceId: lifecycle?.context.instance.instanceId,
+      profileId: lifecycle?.context.profile.profileId,
+      characterId: selection?.characterId,
+      packageVersion: selection?.version,
+    },
+    chat: sendChat,
+    claimConnection: (q) =>
+      roleRoutes?.connection(
+        q.adapter === 'qq-official' ? 'qq-official:' + q.appId : 'qq:' + q.baseUrl + '|' + q.self + '|' + q.eventPort,
+      ) || (() => {}),
+    canSend: () => !live.quitting && !live.suspended && !live.state.settings.focusMode && !S.sleeping(live.state),
+    available: () =>
+      !live.quitting &&
+      !live.suspended &&
+      !live.state.settings.focusMode &&
+      !S.sleeping(live.state) &&
+      !live.chatController,
+    onStop: () => {
+      if (live.activeChatChannel === 'qq') live.chatController?.abort();
+    },
+    onJournal: recordQQJournal,
+    canGenerate: () => !!live.state.ai.baseUrl && !!live.state.ai.model,
+    generate: (signal) =>
+      backgroundReply(
+        '这是一次获准的 QQ 主动关心候选。参考最近六轮，若没有合适内容、刚关心过或不应打扰，只返回 [SKIP]。否则仅输出一句自然、不催促用户的当前角色对白。不要假装知道用户尚未表达的经历。',
+        signal,
+        { proactive: true },
+      ),
+  });
+  await live.companion.qq.start();
+}
+module.exports = { connectServices };

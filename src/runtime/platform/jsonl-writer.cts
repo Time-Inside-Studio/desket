@@ -1,15 +1,22 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const C=require('./contracts.cjs'),{DIAGNOSTIC_DIRECTORY}=require('./data-policy.cjs');
+type WriterLimits = { maxQueue:number; maxLineBytes:number; maxFileBytes:number; maxFiles:number };
+type WriterEvent = { eventId:string; utcTime:string; code:string; module:string; level:string; status:string };
+type QueueItem = { line:string; bytes:number; resolve:(persisted:boolean)=>void; priority:boolean; day:string };
+type LogFile = { path:string; bytes:number; records:number; day:string };
+type WriterStats = { state:'open'|'clearing'|'closing'|'closed'; accepted:number; persisted:number; dropped:number; rejected:number; writeFailures:number; queryFailures:number; clearFailures:number; closeFailures:number; evicted:number; cleared:number; lastErrorCode:string|null };
+type WriterOptions = { root:string; runId:string; processBootId:string; io?:typeof fs.promises; validateRecord?:(row:unknown)=>boolean } & Partial<WriterLimits>;
+function isLogEvent(row:unknown):row is WriterEvent{return C.is('logEvent',row);}
 const limits={maxQueue:[1,4096,256],maxLineBytes:[512,65536,4096],maxFileBytes:[1024,16*1024*1024,1024*1024],maxFiles:[1,16,3]};
 class JsonlWriter{
-  #io;#directory;#validate;#queue=[];#draining=null;#handle=null;#files=[];#ordinal=0;#initialized=false;#closePromise=null;
-  constructor({root,runId,processBootId,io=fs.promises,validateRecord,...options}){
+  #io:typeof fs.promises;#directory:string;#validate:(row:unknown)=>boolean;#queue:QueueItem[]=[];#draining:Promise<void>|null=null;#handle:Awaited<ReturnType<typeof fs.promises.open>>|null=null;#files:LogFile[]=[];#ordinal=0;#initialized=false;#closePromise:Promise<unknown>|null=null;
+  maxQueue:number;maxLineBytes:number;maxFileBytes:number;maxFiles:number;stats:WriterStats;
+  constructor({root,runId,processBootId,io=fs.promises,validateRecord,...options}:WriterOptions){
     if(typeof root!=='string'||!path.isAbsolute(root))throw Error('Explicit absolute log root required');
     C.assert('uuid',runId);C.assert('uuid',processBootId);
     this.#io=io;this.#directory=path.join(root,DIAGNOSTIC_DIRECTORY,runId+'-'+processBootId);
     this.#validate=validateRecord||((row)=>{
-      if(!C.is('logEvent',row))return false;
+      if(!isLogEvent(row))return false;
       const [module,level,status]=C.logCatalog[row.code];
       return row.module===module&&row.level===level&&row.status===status&&Number.isFinite(Date.parse(row.utcTime));
     });
@@ -21,7 +28,7 @@ class JsonlWriter{
   }
   health(){return {...this.stats,pending:this.#queue.length};}
   #error(kind,error){this.stats[kind]++;this.stats.lastErrorCode=['EACCES','EPERM','ENOSPC','EIO','ENOENT','EEXIST'].includes(error?.code)?error.code:'IO_ERROR';}
-  enqueue(event,{priority=false}={}){
+  enqueue(event:WriterEvent,{priority=false}:{priority?:boolean}={}){
     if(this.stats.state!=='open'){this.stats.rejected++;return {status:'closed',persisted:Promise.resolve(false)};}
     const line=JSON.stringify(event)+'\n',bytes=Buffer.byteLength(line);
     if(bytes>this.maxLineBytes){this.stats.dropped++;return {status:'dropped',persisted:Promise.resolve(false)};}

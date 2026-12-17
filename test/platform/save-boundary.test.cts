@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createSaveBoundary}=require('../../dist/runtime/platform/save-boundary.cjs');
 test('a journal failure retains completed state and log commits and retries only the unfinished category',async()=>{

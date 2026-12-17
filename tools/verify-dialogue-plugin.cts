@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Production UI and IPC with a local model; shared by source and packaged EXE.
 module.exports=async function({page,panel,wait,check,toggle,screenshot,identity,targets,connect}){
   const http=require('node:http'),requests=[];let hold=true,chat;

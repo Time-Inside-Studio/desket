@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createPresentationRuntime}=require('../../dist/runtime/plugins/presentation-runtime.cjs');
 const {createStateContext}=require('../../dist/runtime/state.cjs');

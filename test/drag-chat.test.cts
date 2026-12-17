@@ -1,10 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const G=require('../dist/runtime/geometry.cjs'),EdgeEvents=require('../dist/runtime/edge-events-factory.cjs').createEdgeEvents({behavior:require('./fixtures/companion.cts').pack.read('behavior')});
 const {EdgeInteraction}=require('../dist/runtime/edge-interaction.cjs');
 const {ReplyInteractionGuard}=require('../dist/runtime/reply-interaction.cjs');
-const source=fs.readFileSync(path.resolve(__dirname,'../src/runtime/desktop.cts'),'utf8');
 
 function fixture(){
   let bounds={x:300,y:100,width:300,height:400},clock=10000;
@@ -27,9 +25,13 @@ function fixture(){
     speechWindow:{webContents:{}},desktopSession:null
   };
   require('./helpers/interaction.cts')(box);
-  vm.runInNewContext(source.slice(source.indexOf('function discardLineAppearance('),source.indexOf('const reminderReceipts=')),box);
-  vm.runInNewContext(source.slice(source.indexOf('function edgeReply('),source.indexOf('function tick(')),box);
-  vm.runInNewContext(source.slice(source.indexOf("  listen('speech:close'"),source.indexOf("  listen('pet:anchors'")),box);
+  box.live=box;
+  box.clock=box.Date.now;
+  Object.assign(box,require('../dist/runtime/role-appearance-discard.cjs').createAppearanceDiscard(box));
+  Object.assign(box,require('../dist/runtime/role-drag-reply.cjs').createDragReply(box));
+  Object.assign(box,require('../dist/runtime/role-drag-update.cjs').createDragUpdate(box));
+  Object.assign(box,require('../dist/runtime/role-drag-end.cjs').createDragEnd(box));
+  require('../dist/runtime/role-speech-commands.cjs').registerSpeechCommands(box);
   return {box,updates,sent,pages,handlers,clears,history,old,advance:ms=>clock+=ms};
 }
 

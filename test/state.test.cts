@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const {temporary}=require('./fixtures/temporary.cts');
 const S=require('./fixtures/companion.cts').createFixtureState();const G=require('../dist/runtime/geometry.cjs');
 test('unclipped viewports remain stable while Windows rounds logical dimensions at fractional DPI',()=>{

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
 function repository(){let data={plugins:{}},revision=0;return {core:()=>({data:structuredClone(data),revision}),writeCore(next,expected){assert.equal(expected,revision);data=next;return ++revision;}};}

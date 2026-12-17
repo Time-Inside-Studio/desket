@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const assert=require('node:assert/strict');
 const rendererFiles=require('../src/desktop/renderer-pages.json');
 const {registeredFiles}=require('./renderer-windows.cts');

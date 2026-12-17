@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),C=require('../../dist/runtime/platform/package-contract.cjs');
 function manifest(){const m=structuredClone(require('../../docs/package-examples/counter/manifest.json'));m.packageFormatVersion=4;m.fileIndex={path:'files.json',sha256:'a'.repeat(64)};m.sdk='^0.2.0';m.permissions.push({id:'task.run',purpose:'周期任务',required:true});m.contributions.push({id:'example.counter.tick',kind:'task',title:'任务',intervalMs:60000});return m;}

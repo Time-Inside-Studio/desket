@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createWorldCoordinator}=require('../../dist/runtime/platform/world-coordinator.cjs'),{createWorldHost}=require('../../dist/runtime/platform/generic-interaction/world-host.cjs');

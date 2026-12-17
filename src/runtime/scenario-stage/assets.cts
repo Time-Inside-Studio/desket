@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
 const path = require('node:path');
@@ -85,7 +84,7 @@ function stageAssets(pack) {
     return {src, left:asset.x / pose.width, top:asset.y / pose.height,
       width:asset.width / pose.width, height:asset.height / pose.height, order:asset.order};
   }
-  const posesOnStage = {};
+  const posesOnStage: Record<string, {width:number; height:number; body:unknown; [part:string]:unknown}> = {};
   const outfits = ['work', 'normal', 'casual', rules?.defaults?.outfit].filter(id=>id && !rules?.restrictedOutfits?.includes(id));
   for (const key of ['sitting', 'standing']) {
     const pose = poses?.[key];
@@ -104,7 +103,7 @@ function stageAssets(pack) {
     const parts = (pose.bodies[outfit].parts || []).map(layer).filter(Boolean);
     const waist = accessory('waist', rules?.defaults?.waist);
     if (waist) parts.push(waist);
-    const expressions = Object.fromEntries(Object.entries(profiles).flatMap(([emotion, profile]) => {
+    const expressions = Object.fromEntries(Object.entries<{eyes:string}>(profiles).flatMap(([emotion, profile]) => {
       const eyes = emotion !== 'sleep' && layer(face.eyes[profile.eyes]);
       return eyes ? [[emotion, eyes]] : [];
     }));

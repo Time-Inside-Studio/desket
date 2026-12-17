@@ -1,4 +1,3 @@
-// @ts-nocheck — Legacy browser script or shared CommonJS module.
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./chat-input-core.js'));else root.DesketChatInput=factory(root.DesketChatInputCore);})(typeof globalThis!=='undefined'?globalThis:this,function(core){
   function capture(form){
     const dialogue=form.querySelector('#message').value,action=form.querySelector('#action').value;

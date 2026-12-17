@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 module.exports=async function({fixture,call,page,check}){
  const id='qa.companion',base=path.dirname(fixture.role),role=version=>({characterId:id,version});

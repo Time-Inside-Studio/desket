@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Generates public, synthetic author samples. No profile, private key, network
 // source or copyrighted character artwork is read by this tool.
 const fs=require('node:fs'),path=require('node:path');

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {createInteractionRuntime}=require('../../dist/runtime/plugins/interaction-runtime.cjs');
 module.exports=function bindInteraction(box){
   if(box.roleInteraction)return;

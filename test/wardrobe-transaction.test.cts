@@ -1,4 +1,3 @@
-// @ts-nocheck — This fixture uses the bundled example role package.
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const {CharacterPack}=require('../dist/runtime/character-pack.cjs');
 

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 function exportWorkshop(source){

@@ -1,4 +1,3 @@
-// @ts-nocheck
 const fs = require('node:fs');
 const path = require('node:path');
 const { prepareLegacyProfileRoot } = require('../sidecar/profile-root.ts');

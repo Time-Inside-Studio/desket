@@ -1,4 +1,3 @@
-// @ts-nocheck — Character package documents are validated by CharacterPack.
 const path = require('node:path');
 const os = require('node:os');
 const {randomUUID} = require('node:crypto');
@@ -35,7 +34,7 @@ function outerManifest(manifest) {
   };
 }
 
-function openPayload(source, published) {
+function openPayload(source, published = undefined) {
   const pack = new CharacterPack(source);
   pack.validate();
   if (published) {
@@ -60,7 +59,7 @@ function makeCharacterEditor() {
     P.removeOwned(path.dirname(workspace), workspace);
   }
 
-  async function open(kind, input, {archiveOptions, guard = () => {}} = {}) {
+  async function open(kind, input, {archiveOptions, guard = () => {}}: { archiveOptions?:object; guard?:()=>void } = {}) {
     const workspace = P.fs.mkdtempSync(path.join(P.fs.realpathSync(os.tmpdir()), 'desket-role-editor-'));
     let draft, originalSource;
     try {
@@ -108,7 +107,7 @@ function makeCharacterEditor() {
     const {token, manifest, appearance, rules, persona, editableVersion, sourceName, dirty} = current;
     return {token, characterId:manifest.characterId, name:manifest.name, version:editableVersion,
       description:manifest.presentation.description || '', persona:persona.defaultPersona, sourceName, dirty,
-      poses:Object.entries(appearance.composition.poses).map(([id, pose]) => ({
+      poses:Object.entries<{bodies:Record<string,unknown>}>(appearance.composition.poses).map(([id, pose]) => ({
         id, name:rules.poseNames[id] || id, description:rules.poseDescriptions?.[id] || '',
         outfits:Object.keys(pose.bodies).map(id=>({id,name:rules.outfitNames[id] || id,
           description:rules.outfitDescriptions?.[id] || '', restricted:rules.restrictedOutfits?.includes(id) || false})),

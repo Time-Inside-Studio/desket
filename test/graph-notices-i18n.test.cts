@@ -1,4 +1,3 @@
-// @ts-nocheck — Graph summaries are projected without editing stored graph data.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 
 test('graph coverage and warnings translate while preserving counts and authored names',async()=>{

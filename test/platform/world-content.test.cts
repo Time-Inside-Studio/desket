@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {contactContent}=require('../../dist/runtime/platform/world-content.cjs');
 const upper={id:'upper',characterId:'example-work.tojiro'},lower={id:'lower',characterId:'example-work.bunji'};

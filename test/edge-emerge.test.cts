@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../dist/runtime/edge-emerge.cjs'),Motion=require('../dist/runtime/edge-emerge-motion.js'),G=require('../dist/runtime/geometry.cjs');
 
 const area={x:-1400,y:40,width:1400,height:900},bounds={x:-1100,y:220,width:360,height:440},shape={x:55,y:64,width:210,height:320};

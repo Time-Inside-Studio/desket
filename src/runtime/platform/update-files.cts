@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // A staged app.asar is an opaque file. 桌面宿主's patched fs interprets it as a
 // virtual directory, so updater I/O must use the unpatched native filesystem.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -17,7 +16,7 @@ function overlap(a,b){a=path.resolve(a).toLowerCase();b=path.resolve(b).toLowerC
 function identity(stat){return [stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':');}
 function openRead(file){safe(file);const fd=fs.openSync(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));const stat=fs.fstatSync(fd);try{need(stat.isFile()&&stat.nlink===1&&identity(stat)===identity(fs.lstatSync(file)),'update-link');}catch(e){fs.closeSync(fd);throw e;}return {fd,stat};}
 async function* readChunks(fd,start=0,end=fs.fstatSync(fd).size){
-  let position=start;while(position<end){const buffer=Buffer.allocUnsafe(Math.min(65536,end-position));const n=await new Promise((resolve,reject)=>fs.read(fd,buffer,0,buffer.length,position,(error,count)=>error?reject(error):resolve(count)));need(n>0,'update-source-changed');position+=n;yield buffer.subarray(0,n);}
+  let position=start;while(position<end){const buffer=Buffer.allocUnsafe(Math.min(65536,end-position));const n=await new Promise<number>((resolve,reject)=>fs.read(fd,buffer,0,buffer.length,position,(error,count)=>error?reject(error):resolve(count)));need(n>0,'update-source-changed');position+=n;yield buffer.subarray(0,n);}
 }
 async function hashFile(file){const {fd,stat}=openRead(file);try{const h=crypto.createHash('sha256');for await(const b of readChunks(fd))h.update(b);need(identity(stat)===identity(fs.fstatSync(fd))&&identity(stat)===identity(fs.lstatSync(file)),'update-source-changed');return h.digest('hex');}finally{fs.closeSync(fd);}}
 function mkdir(file){safe(file,{missing:true,directory:true});fs.mkdirSync(file,{recursive:true});safe(file,{directory:true});}

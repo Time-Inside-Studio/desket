@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {MemorySearch,legacyRetrieve,retrieve}=require('../dist/runtime/memory-search.cjs'),Store=require('../dist/runtime/companion-store.cjs');

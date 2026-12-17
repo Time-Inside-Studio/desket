@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Real forms and production IPC, with a loopback-only model. No paid provider.
 module.exports=async function({page,panel,wait,check,toggle,screenshot,identity}){
   const http=require('node:http'),requests=[];

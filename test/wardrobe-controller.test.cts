@@ -1,4 +1,3 @@
-// @ts-nocheck — A native-window double exercises the role-owned bridge.
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const {createWardrobeController}=require('../dist/runtime/wardrobe-controller.cjs');
 

@@ -1,6 +1,5 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const crypto=require('node:crypto'),Events=require('../important-events.cjs');
-function createProactiveRuntime({signal,clock=Date.now,random=Math.random}={}){
+function createProactiveRuntime({signal,clock=Date.now,random=Math.random}: {signal?:AbortSignal;clock?:()=>number;random?:()=>number}={}){
   let active=true;const contexts=new Map(),tasks=new Set();
   const live=c=>active&&!signal?.aborted&&!c.stopped&&c.proactiveService()===service;
   function entry(c){if(!contexts.has(c))contexts.set(c,{abort:new AbortController(),busy:false,recovered:false});return contexts.get(c);}
@@ -55,7 +54,7 @@ function createProactiveRuntime({signal,clock=Date.now,random=Math.random}={}){
     tick(c,now=clock()){if(!live(c))return Promise.resolve();const e=entry(c);if(e.busy)return Promise.resolve();e.busy=true;return track(c,async()=>{try{await process(c,now,e);}finally{e.busy=false;}});},
     status(c,now=clock()){return {owner:service.owner,reason:reason(c,now),next:c.store.data.proactive.next,...structuredClone(c.store.data.proactive)};},
     noteUser,cancel,receipt,sendSignal:c=>entry(c).abort.signal,
-    preview(c,input={}){if(!live(c)||input.proactiveOwner!==service.owner)throw Error('主动关心入口已改变，请重新打开设置');if(!input.generate)return service.status(c);if(input.confirmed!==true)throw Error('请先确认模型预览可能产生费用');if(!c.proactiveModelReady?.())throw Error('请先配置并启用聊天模型');if(c.jobs.has('proactive'))throw Error('主动关心正在请求');const controller=entry(c).abort,config=structuredClone(c.store.data.proactiveConfig);return track(c,async()=>{const text=await c.job('proactive',jobSignal=>c.proactiveGenerate(AbortSignal.any([controller.signal,jobSignal]),config));if(!live(c)||controller.signal.aborted)throw Error('预览已取消');return {text:text||'[SKIP]',preview:true};});},
+    preview(c,input: {proactiveOwner?:string;generate?:boolean;confirmed?:boolean}={}){if(!live(c)||input.proactiveOwner!==service.owner)throw Error('主动关心入口已改变，请重新打开设置');if(!input.generate)return service.status(c);if(input.confirmed!==true)throw Error('请先确认模型预览可能产生费用');if(!c.proactiveModelReady?.())throw Error('请先配置并启用聊天模型');if(c.jobs.has('proactive'))throw Error('主动关心正在请求');const controller=entry(c).abort,config=structuredClone(c.store.data.proactiveConfig);return track(c,async()=>{const text=await c.job('proactive',jobSignal=>c.proactiveGenerate(AbortSignal.any([controller.signal,jobSignal]),config));if(!live(c)||controller.signal.aborted)throw Error('预览已取消');return {text:text||'[SKIP]',preview:true};});},
     async close(){active=false;for(const c of contexts.keys())if(!c.stopped)cancel(c,'插件已停用，旧候选不再发送');await Promise.allSettled([...tasks,...[...contexts.keys()].map(c=>c.qq?.drainProactive?.())]);contexts.clear();}
   });return service;
 }

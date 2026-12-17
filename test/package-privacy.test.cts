@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test');
 test('scenario travel delivery admits only listed runtime files',()=>{
  const assert=require('node:assert/strict'),privacy=require('../tools/package-privacy.cts');

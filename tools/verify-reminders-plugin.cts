@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Runs inside the existing isolated source/EXE verifier using production IPC.
 module.exports=async function({page,panel,wait,check,toggle,screenshot}){
   await wait(()=>panel.js('window.__companionReady===true'),'reminder panel ready');

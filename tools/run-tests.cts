@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path'),{spawn}=require('node:child_process');
 const {discover}=require('./source-discovery.cts');
 const root=path.resolve(__dirname,'..');

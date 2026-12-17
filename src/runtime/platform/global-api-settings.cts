@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Model services are installation-wide; QQ remains in the existing role settings.
 const crypto=require('node:crypto'),path=require('node:path');
 const PURPOSES=['chat','presentation','memory','image'];
@@ -8,7 +7,7 @@ const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).di
 function defaults(){return Object.fromEntries(PURPOSES.map(p=>[p,{connectionId:null,model:'',enabled:false,maxOutputTokens:p==='chat'?20000:2400,timeoutMs:60000,prompt:'',vision:'unknown',visionVerified:false,visionTarget:'',...(p==='presentation'?{mode:'inline'}:p==='memory'?{mode:'inherit'}:{}) }]));}
 function validate(models,connections){
   if(!models||typeof models!=='object'||Array.isArray(models)||Object.keys(models).some(p=>!PURPOSES.includes(p)))throw Error('全局 API 用途配置无效');
-  const result={};
+  const result: ReturnType<typeof defaults> = {};
   for(const p of PURPOSES){
     const r=models[p],c=connections.find(c=>c.id===r?.connectionId);
     if(!r||typeof r.enabled!=='boolean'||typeof r.model!=='string'||r.model.length>500||typeof r.prompt!=='string'||r.prompt.length>12000||!Number.isSafeInteger(r.maxOutputTokens)||r.maxOutputTokens<1||!Number.isInteger(r.timeoutMs)||r.timeoutMs<1000||r.timeoutMs>600000)throw Error(names[p]+'参数无效');

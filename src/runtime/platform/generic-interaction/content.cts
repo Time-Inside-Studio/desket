@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 // Authored adaptations. Original quotations are kept separately with source IDs.
 const banks={
@@ -27,6 +26,8 @@ const reviewedIds=Object.freeze({'example-work.bunji':'bunji','example-work.toji
 // rotation state bounded rather than retaining every past instance forever.
 function remember(map,key,value,limit){map.delete(key);map.set(key,value);if(map.size>limit)map.delete(map.keys().next().value);}
 class Content{
+ last: Map<string,string>;
+ counts: Map<string,number>;
  constructor(){this.last=new Map();this.counts=new Map();}
  choose(role,part,event){
   const peerId=event.ids.find(id=>id!==role.id),peerRole=event.roles?.find(r=>r.id===peerId),own=reviewedIds[role.characterId];

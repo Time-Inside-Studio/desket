@@ -1,8 +1,7 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Select existing, source-linked speech patterns, never new character facts or
 // commands. Canon owns story gates and the shared evidence budget.
 const VERSION=2;
-const triggers=[
+const triggers:Array<[string,RegExp]>=[
   ['work',/工作|施工|工地|步骤|示范|教我|怎么操作|怎么做|收拾工具|收工|操作流程/],
   ['care',/疲惫|好累|累了|累得|没吃|饿|失眠|睡不着|休息|营养|照顾|喝点|吃点|不舒服/],
   ['praise',/夸夸我|能夸我|夸我一下|我做得|我做的|我学会|我完成|我终于|评价我|我的表现/],
@@ -11,7 +10,7 @@ const triggers=[
   ['respect',/向工头汇报|和前辈打招呼|对前辈问好|向前辈问好/],
   ['emotion',/吓(?:了)?一跳|吓到了|好惊讶|突然吓|别总省略号|不是一直悲伤/]
 ];
-const situations=[
+const situations:Array<[string,RegExp,RegExp]>=[
   ['work',/示范|教我|怎么操作|步骤/,/看我|做一遍|示范|步骤/],
   ['work',/收拾|工作结束|收工/,/收拾|垃圾|工具/],
   ['care',/失眠|睡不着|睡觉/,/睡|床|被子/],
@@ -33,7 +32,7 @@ const directions={
   peers:'熟人玩笑保持直白和亲近，围绕当前已知内容打趣，不凭空指责用户偷懒、没用或做错事。',
   care:'先回应疲惫、失眠或身体感受，再提出合适的照料；饭和休息是可选安排，不声称已经做过，也不照搬样例中的明日工作。'
 };
-function guidance(input={},matches=[]){
+function guidance(input:{text?:string;latestText?:string}={},matches=[]){
   const lines=[expression];
   for(const {ruleId} of matches){
     if(directions[ruleId])lines.push(directions[ruleId]);
@@ -41,7 +40,8 @@ function guidance(input={},matches=[]){
   }
   return [...new Set(lines)].map(line=>'本轮语气运用：'+line);
 }
-function select(profile,input,{byId,allowed,score=()=>0}={}){
+type StyleSample = {id:string;zhHans?:string;ja?:string;text?:string};
+function select(profile,input,{byId,allowed,score=()=>0}:{byId:Map<string,StyleSample>;allowed:(row:StyleSample,context:unknown)=>boolean;score?:(row:StyleSample)=>number}){
   const text=String(input.latestText??input.text??'').normalize('NFKC').slice(0,3000),matches=[];
   for(const [id,pattern] of triggers){
     if(!pattern.test(text))continue;

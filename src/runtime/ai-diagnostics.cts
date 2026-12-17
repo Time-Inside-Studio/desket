@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {endpoint}=require('./ai.cjs');
 const ModelLog=require('./model-log.cjs');
 const Content=require('./model-content.cjs');
@@ -7,7 +6,7 @@ const crypto=require('node:crypto'),zlib=require('node:zlib');
 // visible answers still need room for reasoning before visible text is returned.
 const PROBE_MAX_TOKENS=2048,PROBE_TIMEOUT_MS=60000;
 
-function prepare(input,saved={},savedKey=''){
+function prepare(input,saved:{baseUrl?:string;model?:string}={},savedKey=''){
   if(!input||typeof input!=='object')throw new Error('接口设置无效。');
   const baseUrl=String(input.baseUrl??saved.baseUrl??'').trim(),model=String(input.model??saved.model??'').trim();
   if(baseUrl.length>500||model.length>500)throw new Error('接口地址或模型名称过长。');
@@ -34,7 +33,7 @@ async function request(url,options){
 function requestData(url,options){return require('./platform/request-budget.cjs').request(signal=>requestDataNow(url,{...options,signal}),options);}
 async function requestDataNow(url,{key,body,signal,timeoutMs=20000,trace}){
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
-  const headers={Accept:'application/json'};
+  const headers:Record<string,string>={Accept:'application/json'};
   if(key)headers.Authorization=`Bearer ${key}`;
   if(body)headers['Content-Type']='application/json';
   try{
@@ -59,7 +58,7 @@ async function requestDataNow(url,{key,body,signal,timeoutMs=20000,trace}){
     throw error;
   }
 }
-async function withBase(options,suffix,body){
+async function withBase(options,suffix,body?:unknown){
   const base=baseOf(options.baseUrl);
   try{return {data:await request(base+suffix,{...options,body}),baseUrl:base};}
   catch(error){
@@ -90,7 +89,7 @@ async function testConnection(options){
   return {model,baseUrl,latencyMs:Date.now()-start};
 }
 function visionChallenge(){
-  const colors=[['红色',[255,0,0]],['蓝色',[0,0,255]],['黄色',[255,255,0]],['绿色',[0,180,0]]];
+  const colors:Array<[string,number[]]>=[['红色',[255,0,0]],['蓝色',[0,0,255]],['黄色',[255,255,0]],['绿色',[0,180,0]]];
   const first=crypto.randomInt(4),second=(first+1+crypto.randomInt(3))%4;
   function chunk(type,data){const head=Buffer.from(type),bytes=Buffer.concat([head,data]);let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}const out=Buffer.alloc(data.length+12);out.writeUInt32BE(data.length);bytes.copy(out,4);out.writeUInt32BE((crc^0xffffffff)>>>0,out.length-4);return out;}
   const header=Buffer.alloc(13);header.writeUInt32BE(64);header.writeUInt32BE(32,4);header[8]=8;header[9]=2;

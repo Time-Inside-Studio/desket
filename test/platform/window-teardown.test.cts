@@ -2,14 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{EventEmitter}=require('node:events');
 
 test('production window callbacks tolerate media events after BrowserWindow destruction',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../../src/runtime/desktop.cts'),'utf8').replace(/\r/g,'\n');
-  const start=source.indexOf('function secureWindow(w){'),end=source.indexOf('function refreshDisplays()',start);
-  assert.ok(start>0&&end>start);
   let destroyed=false;const calls=[],contents=new EventEmitter(),window=new EventEmitter();
   Object.assign(contents,{id:17,isDestroyed:()=>destroyed,getURL(){assert.equal(destroyed,false);return 'desket-asset://character/current/pet.html';},setWindowOpenHandler(){},session:{setPermissionRequestHandler(){}}});
   Object.defineProperty(window,'webContents',{get(){if(destroyed)throw new TypeError('Object has been destroyed');return contents;}});
   const context={owned:null,roleRoutes:{window(){},muteExcept:id=>calls.push(['start',id]),audioEnded:id=>calls.push(['end',id])},platformHosted:false,quitting:false,setRenderActivity(){}};
-  vm.createContext(context);vm.runInContext(source.slice(start,end),context);context.secureWindow(window);
+  const {secureWindow}=require('../../dist/runtime/role-window-security.cjs').createWindowSecurity({...context,live:context});
+  secureWindow(window);
   contents.emit('media-started-playing');assert.deepEqual(calls,[['start',17]]);
   destroyed=true;
   assert.doesNotThrow(()=>{contents.emit('media-paused');contents.emit('media-started-playing');});
@@ -17,29 +15,25 @@ test('production window callbacks tolerate media events after BrowserWindow dest
 });
 
 test('stale tray stop and blocked save return to management without an unhandled rejection',async()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8').replace(/\r/g,'\n');
-  const start=source.search(/  function buildTrayTemplate\(\)\s*\{/),end=source.indexOf('  function stopInstance(',start);
-  assert.ok(start>0&&end>start);
+  const {buildTrayTemplate}=require('../../dist/runtime/platform/tray-menu.cjs');
   for(const blocked of [false,true]){
     let template,shown=0,updates=0;
     const Native=require('../../dist/runtime/platform/native-dialog-i18n.cjs');
     const context={tray:{isDestroyed:()=>false,setContextMenu(){updates++;}},Menu:{buildFromTemplate(value){template=value;return value;}},controller:{view:()=>({canManage:true,instances:[{instanceId:'stale',characterId:'qa',phase:'running',leaseHeld:true}],items:[]}),async stop(){if(blocked)return {error:'资料保存失败'};throw Error('运行角色不存在，请刷新阵容');}},Language:{DEFAULT:'en',nativeText:Native.text},currentLanguage:()=> 'en',nativeUi:selector=>Native.text('en',selector),runtimeServices:{windowsHidden:()=>false,quiet:()=>false},require:id=>require('../../dist/runtime/'+id.slice(2)),show(){shown++;},navigate(){},app:{quit(){}}};
-    vm.createContext(context);vm.runInContext(source.slice(start,end)+';updateTray()',context);
+    const updateTray=()=>context.tray.setContextMenu(context.Menu.buildFromTemplate(buildTrayTemplate({...context,updateTray})));
+    updateTray();
     template.find(item=>item.submenu?.some(child=>child.id==='role:stale:stop')).submenu.find(item=>item.id==='role:stale:stop').click();await new Promise(resolve=>setImmediate(resolve));
     assert.equal(shown,1);assert.equal(updates,2);
   }
 });
 
 test('tray groups every active role in a submenu and routes its actions to that role',async()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8').replace(/\r/g,'\n');
-  const start=source.search(/  function buildTrayTemplate\(\)\s*\{/),end=source.indexOf('  function stopInstance(',start);
-  assert.ok(start>0&&end>start);
+  const {buildTrayTemplate}=require('../../dist/runtime/platform/tray-menu.cjs');
   const Native=require('../../dist/runtime/platform/native-dialog-i18n.cjs');
   for(const count of [1,2]){
     const calls=[],instances=Array.from({length:count},(_,index)=>({instanceId:'role-'+index,characterId:'character-'+index,version:'1',phase:'running',leaseHeld:true,visible:true,...(index===0?{error:'role error'}:{})}));
     const context={controller:{view:()=>({canManage:true,instances,items:[]}),async command(input){calls.push(input);}},Language:{DEFAULT:'en',nativeText:Native.text},currentLanguage:()=> 'en',nativeUi:selector=>Native.text('en',selector),runtimeServices:{windowsHidden:()=>false,quiet:()=>false},require:id=>require('../../dist/runtime/'+id.slice(2)),show(){},navigate(){},app:{quit(){}}};
-    vm.createContext(context);vm.runInContext(source.slice(start,end),context);
-    const template=context.buildTrayTemplate(),menus=template.filter(item=>item.submenu?.some(child=>child.id?.startsWith('role:')));
+    const template=buildTrayTemplate(context),menus=template.filter(item=>item.submenu?.some(child=>child.id?.startsWith('role:')));
     assert.equal(menus.length,count);assert.equal(template.some(item=>item.id?.startsWith('role:')),false);
     for(const row of instances){
       const menu=menus.find(item=>item.submenu.some(child=>child.id==='role:'+row.instanceId+':locate'));

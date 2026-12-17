@@ -1,8 +1,7 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const Factory=require('../ai-factory.cjs');
 const unavailable=()=>Error('角色对话插件已停用，请在插件启用“角色对话与模型路由”。');
 function createDialogueHandle(getService,options){
-  let source=null,current=null,disposed=false;const contexts=new Set();
+  let source=null,current=null,disposed=false;const contexts=new Set<{view():{stopped:boolean;pending:number};dispose():Promise<void>}>();
   function resolve(){
     if(disposed||options.signal?.aborted)throw unavailable();
     const next=getService();
@@ -12,11 +11,10 @@ function createDialogueHandle(getService,options){
     for(const context of contexts)if(context.view().stopped&&!context.view().pending)contexts.delete(context);
     return current;
   }
-  const ai={endpoint:Factory.endpoint,outputLimit:Factory.outputLimit,outputBudget:Factory.outputBudget};
+  const ai={validateCanonResponse:(...args:unknown[])=>resolve().ai.validateCanonResponse(...args),endpoint:Factory.endpoint,outputLimit:Factory.outputLimit,outputBudget:Factory.outputBudget};
   for(const method of ['reply','replyTurn'])ai[method]=input=>{
     try{const session=resolve();return session.run(signal=>session.ai[method]({...input,signal}),input.signal);}catch(error){return Promise.reject(error);}
   };
-  ai.validateCanonResponse=(...args)=>resolve().ai.validateCanonResponse(...args);
   const handle={ai,
     get enabled(){return !disposed&&!options.signal?.aborted&&!!getService();},
     get owner(){return handle.enabled?resolve().owner:null;},

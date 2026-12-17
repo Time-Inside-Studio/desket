@@ -1,9 +1,15 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const G=require('./geometry.cjs');
 const PRESS=18,LIFT=28,RELEASE=10,HOLD=60000;
 class EdgeInteraction{
-  constructor(pose,cursor){this.initialPose=pose;this.pose=pose;this.liftY=cursor.y;this.bottomY=null;this.latched=new Set();this.event=null;this.changed=false;}
-  step({bounds,area,visible,cursor,canPose=()=>true,sleeping=false}){
+  readonly initialPose:string;
+  pose:string;
+  liftY:number;
+  bottomY:number|null=null;
+  readonly latched=new Set<string>();
+  event:string|null=null;
+  changed=false;
+  constructor(pose:string,cursor:{y:number}){this.initialPose=pose;this.pose=pose;this.liftY=cursor.y;}
+  step({bounds,area,visible,cursor,canPose=(_pose:string)=>true,sleeping=false}){
     const next=G.clampVisible(bounds,area,visible);
     const pressure={left:Math.max(0,next.x-bounds.x),right:Math.max(0,bounds.x-next.x),top:Math.max(0,next.y-bounds.y),bottom:Math.max(0,bounds.y-next.y)};
     const seated=this.pose.endsWith('sitting'),prefix=this.pose.startsWith('back-')?'back-':'';
@@ -30,9 +36,10 @@ class EdgeInteraction{
   }
 }
 class PoseHold{
-  constructor(){this.clear();}
+  pose:string|null=null;
+  until=0;
   clear(){this.pose=null;this.until=0;}
-  set(pose,now){this.pose=pose;this.until=now+HOLD;}
-  get(now){if(now>=this.until)this.clear();return this.pose;}
+  set(pose:string,now:number){this.pose=pose;this.until=now+HOLD;}
+  get(now:number){if(now>=this.until)this.clear();return this.pose;}
 }
 module.exports={EdgeInteraction,PoseHold,PRESS,LIFT,RELEASE,HOLD};

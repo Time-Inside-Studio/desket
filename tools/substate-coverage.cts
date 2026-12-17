@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const States=require('../dist/runtime/substate-catalog.cjs'),presets=require('../dist/runtime/resource-presets.cjs');
 const rows=States.report(presets),categories={};

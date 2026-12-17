@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const P=require('../dist/runtime/presentation.js');
 test('presentation covers the exact source text and never invents display text',()=>{

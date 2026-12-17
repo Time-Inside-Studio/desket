@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const P=require('./edge-peek.js'),Motion=require('./edge-emerge-motion.js');
 const ids=new Set(['example-work.bunji','example-work.tojiro','example-work.kumade']);
 const supported=(id,points)=>ids.has(id)||['edgeLeft','edgeRight','edgeBottom'].some(k=>points?.[k]),short=id=>ids.has(id)?id.split('.').at(-1):'bunji';
@@ -27,7 +26,7 @@ class Emerge extends P.Peek{
   grab(point,now){this.tick(now);if(this.hidden)return false;this.emerging=false;this.pending=false;return super.grab(point,now);}
   restored(){return this.pending||this.emerging?{...this.origin}:super.restored();}
 }
-function choose(options,{allowed=()=>true,blocked=()=>false}={}){
+function choose(options,{allowed=(_side:string)=>true,blocked=(_box:unknown)=>false}={}){
   if(!supported(options.id,options.anchorPoints))return null;
   const {area:a,shape:s,bounds:b}=options,candidates=[],seated=options.pose.endsWith('sitting'),origin={x:b.x+s.x+s.width/2,y:b.y+s.y+s.height*(short(options.id)==='tojiro'?(seated?.14:.10):(seated?.16:.115))};
   for(const [order,side]of ['left','right','bottom'].entries()){

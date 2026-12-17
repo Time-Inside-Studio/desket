@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* Exercise the edited pages using verify_ui's isolated local stores. */
 module.exports=async function({panel,js,wait,delay,check,shot,layout,selectTab,state,snapshot}){
   await selectTab(panel,'companion');

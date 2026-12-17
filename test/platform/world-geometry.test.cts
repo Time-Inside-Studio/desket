@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const G=require('../../dist/runtime/platform/world-geometry.cjs');
 const area={x:0,y:0,width:600,height:400};

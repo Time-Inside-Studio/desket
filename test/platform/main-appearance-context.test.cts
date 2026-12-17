@@ -1,8 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const path=require('node:path');
 const {createComposition}=require('../../dist/runtime/composition.js'),{createStateContext}=require('../../dist/runtime/state.cjs'),{createSubstateCatalog}=require('../../dist/runtime/substate-catalog-factory.cjs'),{createCharacterState}=require('../../dist/runtime/character-state-factory.cjs');
-const source=fs.readFileSync(path.resolve(__dirname,'../../src/runtime/desktop.cts'),'utf8');
 function harness(id,sitting=true){
   const outfit=id+'-coat',spare=id+'-spare',pose=id+'-pose',other=id+'-other',poses=[pose,other,...(sitting?['sitting']:[])];
   const rules={defaults:{outfit,pose},outfitNames:{[outfit]:id+' coat',[spare]:id+' spare'},poseNames:Object.fromEntries(poses.map(p=>[p,p])),headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]};
@@ -16,7 +15,10 @@ function harness(id,sitting=true){
     appearanceSnapshot:()=>({appearanceEdits:edits}),activeAppearance:()=>box.sceneSession||box.desktopSession,ensureDesktopAppearance:()=>box.desktopSession||=(new api.CharacterSession(state.settings,'home',state.settings.pose,'desktop')),
     cancelDesktopInteraction(){},cancelTouchLibrary(){},scheduleTouchLibrary(){},packRestricted:()=>false,fitPet(){},setRenderActivity(){},persist(){persisted++;},broadcast(){},raiseFloats(){},poseRepeatReaction:()=>null,manualAppearanceReply(){},snapshot:()=>state,refreshHome(){},speak(){}};
   require('../helpers/interaction.cts')(box);
-  for(const [start,end]of [['function compatiblePose(', 'function snapshot('],['function setSettings(', 'function manualAppearanceReply('],['function doAction(', 'function desktopUnavailable(']])vm.runInNewContext(source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start))),box);
+  box.live=box;
+  Object.assign(box,require('../../dist/runtime/role-poses.cjs').createPoses(box));
+  box.doAction=require('../../dist/runtime/role-interaction.cjs').createInteraction(box).doAction;
+  box.setSettings=require('../../dist/runtime/role-appearance-settings.cjs').createAppearanceSettings(box).setSettings;
   return {box,composition,calls,edits,outfit,spare,pose,other,api,setHeld:p=>held=p,get persisted(){return persisted;},dispose(){S.dispose();composition.dispose();}};
 }
 function variant(f,poses=[f.pose,f.other]){

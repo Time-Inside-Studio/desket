@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* oxlint-disable eslint/no-unused-vars */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

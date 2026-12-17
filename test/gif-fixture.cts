@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 function gif(frames,{width=2,height=1}={}){
   const header=Buffer.alloc(13);header.write('GIF89a');header.writeUInt16LE(width,6);header.writeUInt16LE(height,8);header[10]=0x81;
   const chunks=[header,Buffer.from([255,255,255,255,0,0,0,0,255,0,255,0])];

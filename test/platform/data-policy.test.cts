@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Policy=require('../../dist/runtime/platform/data-policy.cjs'),Backup=require('../../dist/runtime/data-backup.cjs');
 test('R01 inventory covers eight categories, default preservation and external-service ownership',()=>{

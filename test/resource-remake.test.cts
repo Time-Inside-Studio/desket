@@ -124,3 +124,23 @@ test('evidence supplementation preserves existing values and skips ambiguous or 
     { id: 'Message_3', reason: 'source-content-differs' },
   ]);
 });
+
+test('evidence continuations require ordered unique IDs, one speaker and matching translations', () => {
+  const header = 'メッセージID,キャラ,日本語,英語,簡体,繁体\n';
+  const body = 'Message_1,actor,first,one,甲,甲\nMessage_1_,,second,two,乙,乙\n';
+  const base = { actor: 'actor', sourceIds: ['Message_1', 'Message_1_'], ja: 'first\nsecond', zhHans: '甲\n乙' };
+  const run = (patch = {}, rows = body) => {
+    const entry: typeof base & { en?: string; zhHant?: string } = { ...base, ...patch };
+    return { entry, result: supplementEvidence({ evidence: { Message_1: entry } }, sourceIndex(header + rows)) };
+  };
+  const success = run();
+  assert.deepEqual(success.result.conflicts, []);
+  assert.equal(success.entry.en, 'one\ntwo');
+  assert.equal(success.entry.zhHant, '甲\n乙');
+  for (const { entry, result } of [run({ actor: 'other' }), run({ zhHans: 'edited' }),
+    run({ sourceIds: ['Message_1', 'Message_2'] }), run({}, body.replace('_,,', '_,other,')),
+    run({}, body.split('\n')[0]), run({}, body + body.split('\n')[1])]) {
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(entry.en, undefined);
+  }
+});

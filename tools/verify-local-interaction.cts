@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Public renderer IPC, real windows and a loopback-only model fixture. Shared by
 // source and packaged verification; no production probe hooks or real accounts.
 module.exports=async function({page,panel,check,toggle,wait,targets,connect,screenshot,identity}){

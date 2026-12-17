@@ -1,4 +1,3 @@
-// @ts-nocheck — A small role fixture exercises the catalog contract.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createWardrobeCatalog}=require('../dist/runtime/wardrobe-catalog.cjs');
 

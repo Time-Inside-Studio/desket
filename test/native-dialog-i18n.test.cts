@@ -55,14 +55,12 @@ test('platform IPC translates known errors in the current language and preserves
 });
 
 test('desktop fixed notices use the active language',async()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
-  const excerpt=source.slice(source.indexOf('function qqCheck()'),source.indexOf('function periodicCheck()'));
   let locale='en';const notices=[];
   const context={module:{exports:{}},smoke:false,quitting:false,owned:{run:fn=>fn()},companion:{qq:{tick:async()=>{throw Error('unavailable');}}},
     nativeUi:source=>Native.text(locale,source),notify:message=>notices.push(message)};
-  vm.runInNewContext(excerpt+'\nmodule.exports=qqCheck;',context);
-  context.module.exports();await new Promise(resolve=>setImmediate(resolve));
-  locale='zh-HK';context.module.exports();await new Promise(resolve=>setImmediate(resolve));
+  const {qqCheck}=require('../dist/runtime/role-periodic.cjs').createPeriodic({...context,live:context});
+  qqCheck();await new Promise(resolve=>setImmediate(resolve));
+  locale='zh-HK';qqCheck();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(notices[0],'Could not process the QQ queue. Check disk space.');
   assert.equal(notices[1],'QQ 隊列處理失敗，請檢查磁盤空間。');
 });
@@ -112,8 +110,7 @@ test('worldbook dialogs translate without changing cancel behavior',async()=>{
 });
 
 test('desktop menus use the active language and preserve role and action identities',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
-  const excerpt=source.slice(source.indexOf('function edgePeekMenu('),source.indexOf('function doAction('));
+  const {createMenus}=require('../dist/runtime/role-menus.cjs');
   let locale='en';const actions=[],poseNames={standing:'作者姿态'};
   const context={module:{exports:{}},interfaceLocale:()=>locale,nativeTextFor:()=>((key,values)=>Native.text(locale,key,values)),
     localizedReason:value=>Native.text(locale,value),
@@ -128,15 +125,15 @@ test('desktop menus use the active language and preserve role and action identit
     hugUnavailable:()=>'',setSettings:value=>actions.push(value),doAction:value=>actions.push(value),notify:value=>actions.push(value),
     openLongChat(){},openPanel(){},showPet(){},hidePet(){actions.push('hide');},openMini(){},normalAppearance(){},togglePet(){},startEdgeEmerge(){},
   };
-  vm.runInNewContext(excerpt+'\nmodule.exports={desktopMenu};',context);
-  const menu=context.module.exports.desktopMenu(),find=label=>menu.find(item=>item.label===label);
+  const desktopMenu=()=>createMenus({...context,live:context}).desktopMenu();
+  const menu=desktopMenu(),find=label=>menu.find(item=>item.label===label);
   assert.ok(find('Open chat window'));assert.equal(find('Change expression').submenu[0].label,'作者表情');
   const pose=find('Pose').submenu[0];assert.equal(pose.label,'Standing');pose.click();assert.equal(actions[0].pose,'standing');
   const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
   const hide=find(Native.text(locale,'native-tray-hide-pet'));assert.ok(hide);hide.click();assert.equal(actions[2],'hide');
   let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
-  const wardrobe=context.module.exports.desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
-  context.platformSettings.appearanceMode=()=> 'classic';assert.ok(context.module.exports.desktopMenu().find(item=>item.label==='Change outfit').submenu);
-  locale='zh-TW';assert.ok(context.module.exports.desktopMenu().some(item=>item.label==='切換衣服'));
+  const wardrobe=desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
+  context.platformSettings.appearanceMode=()=> 'classic';assert.ok(desktopMenu().find(item=>item.label==='Change outfit').submenu);
+  locale='zh-TW';assert.ok(desktopMenu().some(item=>item.label==='切換衣服'));
   assert.equal(context.characterPack.manifest.name,'原角色');assert.equal(poseNames.standing,'作者姿态');
 });

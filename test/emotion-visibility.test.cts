@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),M=require('./fixtures/companion.cts').createFixtureMood();
 const {Clock}=require('../dist/runtime/playback.js'),{decode:decodeResult}=require('../dist/runtime/dialogue-result.cjs');

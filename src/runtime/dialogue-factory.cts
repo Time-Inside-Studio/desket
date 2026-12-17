@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // All role data is read from the selected package at construction time.
 // Composition, Interaction and Canon are borrowed services owned by the caller.
 function createDialogue({pack,canon:Canon,composition:Appearance,interaction}){
@@ -54,6 +53,6 @@ function context(s,key,base){
   return {...base,...result,id:result.id,provenance:result.provenance,face:{reaction:result.emotion,settle:result.emotion},sourceIds:result.sourceIds};
 }
 // partBank is public: callers must not be able to edit the stored bank.
-return {part,partBank:(...args)=>structuredClone(partBank(...args)),action,context,sceneFor};
+return {part,partBank:(...args:Parameters<typeof partBank>)=>structuredClone(partBank(...args)),action,context,sceneFor};
 }
 module.exports={createDialogue};

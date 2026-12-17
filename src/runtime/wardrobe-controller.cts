@@ -1,15 +1,14 @@
-// @ts-nocheck — The role runtime provides the native host and appearance services.
 const {randomUUID}=require('node:crypto');
 const {createWardrobeDraft}=require('./wardrobe-draft.cjs');
 const {createWardrobeCatalog}=require('./wardrobe-catalog.cjs');
 
-function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=()=>{},onChange=()=>{},fallback,diagnostics}){
+function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
   const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
   function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
   const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
   const model=createWardrobeDraft({current,blocked,apply:timedApply,onChange:()=>{refresh();onChange();}});
   function assets(settings,changes){
-    return [...new Set(Object.entries(appearance.composition.assets).flatMap(([id,asset])=>{
+    return [...new Set(Object.entries<{file:string;restricted?:boolean}>(appearance.composition.assets).flatMap(([id,asset])=>{
       if(!settings.adultMode&&(asset.restricted||changes?.assetPrivacy?.[id]))return [];
       try{return [pack.file(asset.file)];}catch{return [];}
     }))].sort();

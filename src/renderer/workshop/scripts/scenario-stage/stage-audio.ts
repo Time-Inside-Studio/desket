@@ -1,11 +1,10 @@
-// @ts-nocheck — Legacy browser script or shared CommonJS module.
 /* oxlint-disable eslint/no-unused-vars */
 'use strict';
 
-function stageVoiceSample(pitch) {
+function stageVoiceSample(pitch: number): string {
   const rate = 22050, count = Math.floor(rate * .11);
   const buffer = new ArrayBuffer(44 + count * 2), bytes = new DataView(buffer);
-  const tag = (offset, text) => Array.from(text).forEach((letter, index) => bytes.setUint8(offset + index, letter.charCodeAt(0)));
+  const tag = (offset: number, text: string) => Array.from(text).forEach((letter, index) => bytes.setUint8(offset + index, letter.charCodeAt(0)));
   tag(0, 'RIFF');
   bytes.setUint32(4, buffer.byteLength - 8, true);
   tag(8, 'WAVE');
@@ -30,7 +29,7 @@ function stageVoiceSample(pitch) {
   return URL.createObjectURL(new Blob([buffer], {type:'audio/wav'}));
 }
 
-function createStageVoice(source, pitch, failed, allowFallback = true) {
+function createStageVoice(source: string | null | undefined, pitch: number, failed: () => void, allowFallback = true): HTMLAudioElement {
   const player = new Audio();
   let generated;
   function useFallback() {

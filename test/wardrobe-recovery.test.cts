@@ -1,7 +1,23 @@
-// @ts-nocheck — The production transaction runs against controlled receipts.
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8').replace(/\r/g,'\n');
-const start=source.indexOf('async function playManualAppearance('),end=source.indexOf('async function applyLiveSettings(',start);
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createTransaction}=require('../dist/runtime/role-transaction.cjs');
+const {createAppearanceTasks}=require('../dist/runtime/role-appearance-tasks.cjs');
+
+test('appearance receipts stay isolated by role and clean up on cancellation or surface loss', async () => {
+  const first = createAppearanceTasks(), second = createAppearanceTasks();
+  const channels: string[] = [];
+  const surface = { isDestroyed: () => false, webContents: { send(channel: string) { channels.push(channel); } } };
+  const controller = new AbortController();
+  const pending = first.appearanceTask(surface, 'advance', { line: {} }, controller.signal, true);
+  assert.equal(first.appearanceTasks.size, 1);
+  assert.equal(second.appearanceTasks.size, 0);
+  controller.abort();
+  assert.deepEqual(await pending, { ok: false, failure: 'cancelled' });
+  assert.deepEqual(channels, ['appearance:task', 'appearance:cancel']);
+  assert.equal(first.appearanceTasks.size, 0);
+  surface.webContents.send = () => { throw Error('surface closed'); };
+  assert.equal(await second.appearanceTask(surface, 'preload', { events: [] }), false);
+  assert.equal(second.appearanceTasks.size, 0);
+});
 
 function fixture(failure,supersede=false){
   let serial=0,attempts=0,replies=0;
@@ -12,8 +28,7 @@ function fixture(failure,supersede=false){
     result(id){return {ok:this.committed.has(id)};}};
   const context={state,saveError:'',pet:{},sceneWindow:null,crypto:{randomUUID:()=>String(++serial)},structuredClone,appearanceSnapshot:()=>({appearanceEdits:{revision:2}}),activeAppearance:()=>session,broadcast(){},manualAppearanceReply(){replies++;},nativeUi:selector=>selector(new Proxy({},{get:(_target,key)=>key})),
     appearanceTask:async(_window,mode,payload)=>{if(mode==='preload')return true;const event=payload.line.appearanceEvents[0];attempts++;session.settings=structuredClone(event.settings);state.settings=structuredClone(event.settings);session.pending.delete(event.id);session.committed.add(event.id);session.revision++;if(supersede){session.revision++;state.settings.outfit='newer';}return attempts===1?{ok:false,failure}:{ok:true};}};
-  vm.runInNewContext(source.slice(start,end),context);
-  return {context,session,state,get attempts(){return attempts;},get replies(){return replies;}};
+  return {context:createTransaction({...context,live:context}),session,state,get attempts(){return attempts;},get replies(){return replies;}};
 }
 
 test('confirmed render failure compensates the complete latest outfit',async()=>{
@@ -33,9 +48,8 @@ test('a newer appearance wins over a delayed failure from an older transaction',
 });
 
 test('an outfit without the selected pose asks for fixation before preparing a transaction',async()=>{
-  const begin=source.indexOf('async function applyWardrobe('),finish=source.indexOf('function retryWardrobeSave(',begin);
   let preparations=0;const context={art:{poses:{standing:{bodies:{work:{}}},sitting:{bodies:{casual:{}}}}},state:{settings:{outfit:'work'}},currentPose:()=> 'standing',nativeUi:selector=>selector(new Proxy({},{get:(_target,key)=>key})),ensureDesktopAppearance:()=>({}),playManualAppearance:async()=>{preparations++;return {ok:true};},saveWardrobeChanges(){}};
-  vm.runInNewContext(source.slice(begin,finish),context);
-  assert.equal((await context.applyWardrobe({outfit:'casual'})).error,'native-wardrobe-pose-needed');assert.equal(preparations,0);
-  assert.equal((await context.applyWardrobe({outfit:'casual',pose:'sitting'})).ok,true);assert.equal(preparations,1);
+  const {applyWardrobe}=require('../dist/runtime/role-wardrobe.cjs').createWardrobe({...context,live:context,persist(){}});
+  assert.equal((await applyWardrobe({outfit:'casual'})).error,'native-wardrobe-pose-needed');assert.equal(preparations,0);
+  assert.equal((await applyWardrobe({outfit:'casual',pose:'sitting'})).ok,true);assert.equal(preparations,1);
 });

@@ -1,4 +1,3 @@
-// @ts-nocheck — Synthetic i18next instances for renderer regression fixtures.
 const languages = ['zh-CN', 'zh-HK', 'zh-TW', 'en'];
 async function resourcesFor(groups) {
   return Object.fromEntries(await Promise.all(languages.map(async language => {

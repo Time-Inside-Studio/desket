@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Offline engine update format v1. This contract never activates a version.
 const crypto=require('node:crypto');
 const C=require('./contracts.cjs');

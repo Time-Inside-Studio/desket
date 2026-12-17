@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs = require('node:fs');
 const path = require('node:path');
 const Composition = require('./composition.js');
@@ -11,7 +10,7 @@ const PersonaDefaults=require('./persona-defaults.cjs');
 
 // Omitted services retain compatibility; explicit services never load legacy
 // role modules. Borrowed service lifetimes remain the caller's responsibility.
-function createStateContext({characterId,adapter,appearance,persona,appearanceRules,services,sleepPolicy,care}) {
+function createStateContext({characterId,adapter,appearance,persona,appearanceRules,services=undefined,sleepPolicy=undefined,care=undefined}) {
   if(typeof characterId!=='string'||!characterId||!appearance?.composition?.poses||typeof persona?.defaultPersona!=='string'||!appearanceRules?.defaults)throw new TypeError('状态上下文缺少角色资料');
   if(sleepPolicy!==undefined&&typeof sleepPolicy!=='function')throw new TypeError('自动作息策略无效');
   if(services!==undefined){
@@ -58,7 +57,7 @@ function normalize(value, now = Date.now()) {
   if(Array.isArray(v.dialogueRecent))d.dialogueRecent=v.dialogueRecent.filter(x=>typeof x==='string').slice(-6);
   if(v.recentTouch&&typeof v.recentTouch.part==='string'&&Number.isFinite(v.recentTouch.time))d.recentTouch={part:v.recentTouch.part,time:v.recentTouch.time,count:clamp(v.recentTouch.count,0,20)};
   if(Array.isArray(v.events))d.events=v.events.filter(x=>x&&typeof x.id==='string'&&typeof x.text==='string'&&Number.isFinite(x.time)).slice(-30).map(x=>({id:x.id.slice(0,60),text:x.text.slice(0,300),time:x.time}));
-  if(v.dialogueCursor && typeof v.dialogueCursor === 'object') for(const [k,n] of Object.entries(v.dialogueCursor).slice(0,200)) if(/^[a-z:]+$/.test(k)&&Number.isSafeInteger(n)&&n>=0)d.dialogueCursor[k]=n%1000;
+  if(v.dialogueCursor && typeof v.dialogueCursor === 'object') for(const [k,n] of Object.entries(v.dialogueCursor).slice(0,200)) if(/^[a-z:]+$/.test(k)&&typeof n==='number'&&Number.isSafeInteger(n)&&n>=0)d.dialogueCursor[k]=n%1000;
   if (v.settings?.adultMode !== true) { d.settings.adultMode = false; d.settings.adultAuto = false; if (Appearance.restricted(d.settings)) d.settings.outfit = Appearance.defaults.outfit; }
   if (v.character && typeof v.character === 'object') for (const k of Object.keys(d.character)) if (typeof v.character[k] === 'string') d.character[k] = v.character[k].slice(0, 600);
   d.story=service('canon').companionStory(v.story);
@@ -76,7 +75,7 @@ function normalize(value, now = Date.now()) {
   return d;
 }
 function validateSettings(patch, current = defaults().settings) {
-  const s = structuredClone(current); s.mode = 'original'; if (!patch || typeof patch !== 'object') return s;
+  const s: typeof current & {pantsReturn?:{outfit:string;substate:string;pose:string}|null} = structuredClone(current); s.mode = 'original'; if (!patch || typeof patch !== 'object') return s;
   const validSubstate=id=>id==='default'||id==='original'||typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
   s.outfitSubstates={};
   for(const outfit of Object.keys(Appearance.outfitNames)){
@@ -122,7 +121,7 @@ function validateSettings(patch, current = defaults().settings) {
 function startSession(s) {
   if(reset===true||reset!==false&&adapter==='bunji-v1'){
     // A fresh session must not inherit a transient body recipe or workshop default.
-    const outfitSubstates=Object.fromEntries(Object.keys(Appearance.outfitNames).map(outfit=>[outfit,Object.fromEntries(Object.entries(art.poses).filter(([,info])=>info.bodies[outfit]).map(([pose])=>[pose,'original']))]));
+    const outfitSubstates=Object.fromEntries(Object.keys(Appearance.outfitNames).map(outfit=>[outfit,Object.fromEntries(Object.entries<{bodies:Record<string,unknown>}>(art.poses).filter(([,info])=>info.bodies[outfit]).map(([pose])=>[pose,'original']))]));
     s.settings = validateSettings({outfit:Appearance.defaults.outfit,mode:'original',outfitSubstates,expression:'auto'}, s.settings);
   }
   return s;
@@ -199,7 +198,7 @@ function load(file, now=Date.now()) {
 }
 const checked=fn=>(s,...args)=>service('canon').annotateLocal(fn(s,...args),{settings:s.settings,story:s.story});
 const methods={defaults,defaultSettings,normalize,validateSettings,startSession,sleeping,advance,interact:checked(interact),partInteract:checked(partInteract),load};
-  return {...Object.fromEntries(Object.entries(methods).map(([key,fn])=>[key,(...args)=>{assertOpen();return fn(...args);}])),
+  return {...Object.fromEntries(Object.entries(methods).map(([key,fn])=>[key,(...args)=>{assertOpen();return Reflect.apply(fn,undefined,args);}])),
     // Share the existing atomic writer with compatibility callers.
     save:(...args)=>{assertOpen();return module.exports.save(...args);},clamp,
     dispose(){if(disposed)return;disposed=true;Appearance.dispose();}};

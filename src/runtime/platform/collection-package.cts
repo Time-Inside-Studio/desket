@@ -1,4 +1,3 @@
-// @ts-nocheck
 // First-class collection package contract for the v4 resource model.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,6 +11,8 @@ const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 const COLLECTION_ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const MAX_MEMBERS = 512;
 const MAX_ENTRYPOINTS = 16;
+type ScopedDocument = { collectionId?: string; scope?: { collectionId?: string }; [key:string]: unknown };
+type CollectionDocuments = Record<string, unknown> & { scenes?: unknown; relations?: unknown; worldbook?: unknown; theme?: ScopedDocument; ui?: ScopedDocument };
 
 function fail(message) {
   throw C.fault('pkg-collection-contract', { message });
@@ -133,8 +134,9 @@ function validateRelations(value, collectionId) {
   if (evidence.length > 3000) fail('collection-relation-sources-size');
   for (const [id, source] of evidence) {
     text(id, 160, 'collection-relation-source-id');
-    text(object(source, 'collection-relation-source').title, 160, 'collection-relation-source-title');
-    if (typeof source.text !== 'string' || !source.text.trim() || source.text.length > 6000) fail('collection-relation-source-text');
+    const sourceRecord = object(source, 'collection-relation-source') as { title: unknown; text?: unknown };
+    text(sourceRecord.title, 160, 'collection-relation-source-title');
+    if (typeof sourceRecord.text !== 'string' || !sourceRecord.text.trim() || sourceRecord.text.length > 6000) fail('collection-relation-source-text');
   }
   for (const edge of edges) {
     object(edge, 'collection-relation-edge');
@@ -156,20 +158,20 @@ function load(root, manifestPath = 'payload/collection.json', index) {
 function loadPayload(source, manifestPath, index) {
   const read = relative => readJSON(source, C.relative(relative).slice('payload/'.length));
   const manifest = validate(read(manifestPath));
-  const documents = {};
+  const documents: CollectionDocuments = {};
   let sceneCatalog;
   for (const [kind, relative] of Object.entries(manifest.entrypoints)) {
     const value = read(relative);
     if (kind === 'scenes') {
       documents.scenes = Scenes.validate(value, manifest.collectionId);
-      sceneCatalog = Scenes.resolveCatalogPayload(source, documents.scenes, index);
+      sceneCatalog = Scenes.resolveCatalogPayload(source, documents.scenes as Parameters<typeof Scenes.resolveCatalogPayload>[1], index);
     } else if (kind === 'relations') {
       validateRelations(value, manifest.collectionId);
       documents.relations = value;
     } else if (kind === 'worldbook') {
       documents.worldbook = validateWorldbook(value, manifest.collectionId, manifest.name);
     } else if (['timeline', 'theme', 'ui'].includes(kind)) {
-      documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind);
+      documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind) as ScopedDocument;
     } else {
       documents[kind] = structuredClone(value);
     }

@@ -1,8 +1,8 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const crypto=require('node:crypto');
-const delay=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)return reject(Error('已取消'));const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(Error('已取消'));};const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);signal.addEventListener('abort',abort,{once:true});});
+const delay=(ms,signal)=>new Promise<void>((resolve,reject)=>{if(signal.aborted)return reject(Error('已取消'));const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(Error('已取消'));};const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);signal.addEventListener('abort',abort,{once:true});});
 class Desktop{
+ world;
  constructor(world){this.world=world;}
  reserve(chat,signal){const w=this.world;return w.reserveExternal({id:chat.id,instanceIds:chat.participants.map(p=>p.instanceId),signal,deadline:chat.deadline,prepare:rows=>w.plan(rows)});}
  async prepare(s,signal){const w=this.world,until=Date.now()+12000;let stalled=Date.now();

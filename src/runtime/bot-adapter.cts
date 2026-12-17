@@ -1,4 +1,3 @@
-// @ts-nocheck — Adapter boundaries are intentionally runtime-oriented.
 'use strict';
 
 const crypto = require('node:crypto');

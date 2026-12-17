@@ -88,16 +88,43 @@ export function sourceIndex(text: string): SourceIndex {
   return { rows, duplicates, ordered };
 }
 
-export function supplementEvidence(facts: any, source: SourceIndex) {
-  const added: Array<{ id: string; field: string }> = [], conflicts: Array<{ id: string; reason: string }> = [];
-  for (const [id, value] of Object.entries<any>(facts?.evidence || {})) {
-    if (!id.startsWith('Message_')) continue;
-    const row = source.rows.get(id);
-    if (!row) { conflicts.push({ id, reason: source.duplicates.has(id) ? 'duplicate-source-id' : 'source-id-missing' }); continue; }
-    if (value.actorSource && value.actorSource !== row.actor || value.ja && value.ja !== row.ja) {
-      conflicts.push({ id, reason: 'source-content-differs' });
-      continue;
+type Evidence = Partial<Pick<SourceRow, 'ja' | 'zhHans' | 'zhHant' | 'en' | 'actor'>> & {
+  actorSource?: string;
+  sourceIds?: string[];
+};
+
+export function resolveEvidence(id: string, entry: Evidence, source: SourceIndex): SourceRow | { reason: string } {
+  const ids = entry.sourceIds ?? [id];
+  if (!Array.isArray(ids) || !ids.length || ids.some((key, index) => key !== id + '_'.repeat(index))) {
+    return { reason: 'invalid-continuation-ids' };
+  }
+  const rows: SourceRow[] = [];
+  for (const key of ids) {
+    const part = source.rows.get(key);
+    if (!part) return { reason: source.duplicates.has(key) ? 'duplicate-source-id' : 'source-id-missing' };
+    if (rows.length && part.actor) return { reason: 'continuation-has-speaker' };
+    rows.push(part);
+  }
+  const row = { ...rows[0] };
+  if (rows.length > 1) {
+    for (const field of ['ja', 'zhHans', 'zhHant', 'en'] as const) {
+      row[field] = rows.every(part => part[field]) ? rows.map(part => part[field]).join('\n') : '';
+      if (entry[field] && entry[field] !== row[field]) return { reason: 'source-content-differs' };
     }
+    if (entry.actor && entry.actor !== row.actor) return { reason: 'source-content-differs' };
+  }
+  if ((entry.actorSource && entry.actorSource !== row.actor) || (entry.ja && entry.ja !== row.ja)) {
+    return { reason: 'source-content-differs' };
+  }
+  return row;
+}
+
+export function supplementEvidence(facts: { evidence?: Record<string, Evidence> } | null, source: SourceIndex) {
+  const added: Array<{ id: string; field: string }> = [], conflicts: Array<{ id: string; reason: string }> = [];
+  for (const [id, value] of Object.entries(facts?.evidence ?? {})) {
+    if (!id.startsWith('Message_')) continue;
+    const row = resolveEvidence(id, value, source);
+    if ('reason' in row) { conflicts.push({ id, reason: row.reason }); continue; }
     for (const field of ['en', 'zhHant'] as const) {
       if (!value[field] && row[field]) { value[field] = row[field]; added.push({ id, field }); }
     }

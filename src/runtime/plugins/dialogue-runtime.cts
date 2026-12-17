@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const crypto=require('node:crypto');
 const {createAI}=require('../ai-factory.cjs');
 const {sendChat,backgroundReply}=require('./dialogue-transaction.cjs');
@@ -6,8 +5,8 @@ const unavailable=()=>Object.assign(Error('角色对话插件已停用或请求�
 
 // One provider per plugin owner; each role has its own AI and cancellation epoch.
 // Low-level model transport stays shared with the independent memory provider.
-function createDialogueRuntime({signal}={}){
-  const contexts=new Set(),tasks=new Set(),probes=new Set();let closed=false;
+function createDialogueRuntime({signal}: {signal?:AbortSignal}={}){
+  const contexts=new Set<any>(),tasks=new Set<Promise<any>>(),probes=new Set<AbortController>();let closed=false;
   const alive=()=>!closed&&!signal?.aborted;
   function track(run){let task;try{task=Promise.resolve(run());}catch(error){task=Promise.reject(error);}tasks.add(task);task.then(()=>tasks.delete(task),()=>tasks.delete(task));return task;}
   function create({aiOptions,ports,identity={},signal:roleSignal},{admitted=()=>true}={}){
@@ -15,7 +14,7 @@ function createDialogueRuntime({signal}={}){
     const ai=createAI(aiOptions),owner=crypto.randomUUID(),binding=Object.freeze({...identity,characterId:aiOptions.pack.manifest.characterId});let epoch=0,stopped=false,releaseNotified=false,controller=new AbortController();const pending=new Set();
     const live=()=>alive()&&!stopped&&!roleSignal?.aborted&&admitted()&&!ports().quitting;
     function invalidate(){epoch++;controller.abort();controller=new AbortController();ports().onInvalidate?.();}
-    function run(fn,externalSignal){
+    function run(fn,externalSignal=undefined){
       if(!live())return Promise.reject(unavailable());
       const version=epoch,combined=AbortSignal.any([controller.signal,...[signal,roleSignal,externalSignal].filter(Boolean)]);
       const task=track(async()=>{if(combined.aborted||!live())throw unavailable();const result=await fn(combined);if(combined.aborted||!live()||epoch!==version)throw unavailable();return result;});

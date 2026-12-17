@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const {CharacterPack}=require('./character-pack.cjs');
 function createStaticPack({root,image,data,name,characterId,collectionId}){

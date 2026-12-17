@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {quitHandler}=require('../dist/runtime/quit-handler.cjs');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));

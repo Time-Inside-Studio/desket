@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 // Runs in an isolated Node worker: only a read-only registry snapshot and the
 // minimum relationship settings are provided. It never owns the user profile.
@@ -10,7 +9,7 @@ try{
  const initialGeneration=registry.state.generation;
  const {ManagedCharacterLibrary}=require('../package-library.cjs');
  const library=new ManagedCharacterLibrary(root,builtinRoot===null?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined,registry);
- const settings={core:()=>({revision:input.revision,data:{seriesBindings:input.seriesBindings}}),liveRoles:new Map(liveRoles.map(r=>[r.id,{characterId:r.characterId,version:r.version}]))};
+ const settings:{core:()=>{revision:string;data:{seriesBindings:unknown}};liveRoles:Map<string,{characterId:string;version:string}>;series?:unknown}={core:()=>({revision:input.revision,data:{seriesBindings:input.seriesBindings}}),liveRoles:new Map(liveRoles.map(r=>[r.id,{characterId:r.characterId,version:r.version}]))};
  const content={groupFor:id=>input.characterGroups?.[id]||(id.startsWith('example-work.')?'example-work':'ungrouped')};
  settings.series=new (require('../series-index.cjs').SeriesIndex)({settings,library,content});
  const {profiles}=require('./production-context.cjs');let selected=[...participants,...candidates],context;

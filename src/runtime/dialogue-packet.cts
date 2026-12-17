@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const HEAD_START = '<<<DESKET:HEAD>>>';
 const BODY_START = '<<<DESKET:BODY>>>';
 const END_MARKER = '<<<DESKET:END>>>';
@@ -50,7 +49,18 @@ function parseHeadJson(raw) {
 }
 
 class PacketStreamParser {
-  constructor({ onHead } = {}) {
+  onHead: ((head: unknown) => void) | null;
+  state: 'detect' | 'plain' | 'head' | 'body' | 'done';
+  buf: string;
+  headRaw: string;
+  head: Record<string, unknown> | null;
+  text: string;
+  moodMarkers: Array<{ offset: number; emotion: string }>;
+  actionMarkers: Array<{ offset: number; index: number }>;
+  headNotified: boolean;
+  bodyStarted: boolean;
+
+  constructor({ onHead }: { onHead?: (head: unknown) => void } = {}) {
     this.onHead = typeof onHead === 'function' ? onHead : null;
     this.state = 'detect';
     this.buf = '';
@@ -63,7 +73,7 @@ class PacketStreamParser {
     this.bodyStarted = false;
   }
 
-  push(chunk) {
+  push(chunk: string): string {
     if (typeof chunk !== 'string' || !chunk || this.state === 'done') return '';
     if (this.state === 'plain') {
       this.text += chunk;
@@ -123,7 +133,7 @@ class PacketStreamParser {
     return out;
   }
 
-  _drainBody(final) {
+  _drainBody(final: boolean): string {
     let out = '';
     while (this.buf.length > 0) {
       const endIdx = this.buf.indexOf(END_MARKER);
@@ -152,7 +162,7 @@ class PacketStreamParser {
     return out;
   }
 
-  _partialMarkerTail(str, marker) {
+  _partialMarkerTail(str: string, marker: string): number {
     const maxCheck = Math.min(str.length, marker.length - 1);
     for (let len = maxCheck; len > 0; len--) {
       if (marker.startsWith(str.slice(str.length - len))) return len;
@@ -160,7 +170,7 @@ class PacketStreamParser {
     return 0;
   }
 
-  _partialTagTail(str) {
+  _partialTagTail(str: string): number {
     const open = str.lastIndexOf('[');
     if (open === -1) return 0;
     const tail = str.slice(open);
@@ -169,7 +179,7 @@ class PacketStreamParser {
     return 0;
   }
 
-  _consumeTags(segment, final) {
+  _consumeTags(segment: string, final: boolean): string {
     let visible = '';
     const pattern = /\[(m|a):([a-zA-Z0-9_-]{1,32})\]/g;
     let last = 0;
@@ -211,7 +221,7 @@ class PacketStreamParser {
     return visible;
   }
 
-  finish() {
+  finish(): { mode: 'packet' | 'plain'; head: Record<string, unknown> | null; text: string; moodMarkers: Array<{ offset: number; emotion: string }>; actionMarkers: Array<{ offset: number; index: number }>; tail: string } {
     let tail = '';
     if (this.state === 'detect' && this.buf) {
       this.state = 'plain';
@@ -239,7 +249,7 @@ class PacketStreamParser {
   }
 }
 
-function decodePacket(content, { mood } = {}) {
+function decodePacket(content: unknown, { mood }: { mood?: { table?: () => Array<{ id: string }>; span?: (start: number, end: number, emotion: string) => { start: number; end: number; emotion: string } } } = {}) {
   const parser = new PacketStreamParser();
   parser.push(String(content || ''));
   const result = parser.finish();

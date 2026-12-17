@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
 const {waitForWindow,ready}=require('../../dist/runtime/platform/startup-ready.cjs');
 test('startup waits for both renderer bootstrap and visible unminimized native window',async()=>{

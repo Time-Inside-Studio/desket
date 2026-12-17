@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const W=require('../../dist/runtime/platform/profile-writer.cjs');
 test('process writer fails closed on contention and abandoned ownership, without deleting anything',t=>{

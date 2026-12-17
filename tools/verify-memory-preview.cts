@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Shared real renderer forms/IPC checks, with only local synthetic memories.
 module.exports=async function({panel,wait,check,toggle,screenshot}){
   const view=()=>panel.js("window.desket.companion('view')");

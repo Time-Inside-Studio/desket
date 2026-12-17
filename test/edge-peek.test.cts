@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),P=require('../dist/runtime/edge-peek.js'),G=require('../dist/runtime/geometry.cjs');
 const area={x:-1200,y:20,width:1200,height:900},bounds={x:-1160,y:180,width:360,height:440},shape={x:55,y:64,width:210,height:320};
 function peek(side,mode='horizontal',id='example-work.tojiro'){return new P.Peek({id,pose:side==='bottom'?'sitting':'standing',bounds,shape,area,side,mode,anchor:400,now:0});}

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* Isolated navigation and persistence checks; no generation requests. */
 module.exports=async function({panel,companion,js,wait,delay,check,shot,layout,selectTab}){
   await wait(panel,"window.__companionReady===true");

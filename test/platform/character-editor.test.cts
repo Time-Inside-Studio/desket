@@ -1,4 +1,3 @@
-// @ts-nocheck — Exercise the editor through real package readers and writers.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

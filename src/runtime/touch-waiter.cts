@@ -1,8 +1,12 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Coalesce touches while an already-authorized library job is running.
-class TouchWaiter {
-  constructor(){this.pending=null;}
-  wait(promise,request,{valid,ready,failed,settled}){
+class TouchWaiter<Request> {
+  pending:{request:Request}|null=null;
+  wait(promise:PromiseLike<unknown>,request:Request,{valid,ready,failed,settled}:{
+    valid(request:Request):boolean;
+    ready(request:Request):void;
+    failed?(request:Request):void;
+    settled?():void;
+  }){
     const token={request};this.pending=token;
     Promise.resolve(promise).then(()=>{
       if(this.pending!==token)return;

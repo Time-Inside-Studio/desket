@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {ReplyClock}=require('../../dist/runtime/playback.js'),{receiptTimeout}=require('../../dist/runtime/platform/world-speech-timing.cjs');

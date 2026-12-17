@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 exports.prepare=async function({fixture,out}){

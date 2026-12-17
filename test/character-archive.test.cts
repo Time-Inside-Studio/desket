@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createArchive,createLibraryArchive,createProjection}=require('../dist/runtime/character-archive.cjs');
 const {CharacterPack}=require('../dist/runtime/character-pack.cjs');

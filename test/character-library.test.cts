@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{temporary}=require('./fixtures/temporary.cts');
 
 const {spawnSync}=require('node:child_process');

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {floatingLayout,intersects}=require('../dist/runtime/ui-layout.cjs');
 const body={x:135,y:64,width:300,height:480};

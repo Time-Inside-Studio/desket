@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {renderFrames,decodeGif}=require('../dist/runtime/gif-frames.cjs'),{gif}=require('./gif-fixture.cts');
 const pixel=(sheet,frame,x)=>[...sheet.frames[frame].rgba.subarray(x*4,x*4+4)];

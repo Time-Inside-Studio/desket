@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const M=require('../dist/runtime/qq-media.cjs'),P=require('../dist/runtime/ai-diagnostics.cjs'),V=require('../dist/runtime/vision-config.cjs'),{createStateContext}=require('../dist/runtime/state.cjs');
 const image=(patch={})=>({type:'image',data:{url:'https://multimedia.nt.qq.com/download?appid=1&rkey=private-test',file:'test.png',...patch}});

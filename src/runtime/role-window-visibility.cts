@@ -1,5 +1,4 @@
-// @ts-nocheck — Window implementations share the desktop host contract.
-function createRoleWindowVisibility({restoreAllowed=()=>true}={}){
+function createRoleWindowVisibility({restoreAllowed=(_window:unknown)=>true}={}){
   let snapshot=null;
   const valid=window=>window&&!window.isDestroyed();
   function hide(windows){

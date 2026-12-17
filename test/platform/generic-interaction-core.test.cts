@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {Content}=require('../../dist/runtime/platform/generic-interaction/content.cjs'),D=require('../../dist/runtime/platform/generic-interaction/dialogue.cjs');

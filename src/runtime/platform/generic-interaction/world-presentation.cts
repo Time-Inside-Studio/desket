@@ -1,6 +1,6 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {randomUUID}=require('node:crypto');
+type Receipt = { status: string };
 
 // Direct speech uses the existing desktop receipt path and world audio lease.
 // Silent reactions use a separate renderer acknowledgement without audio.
@@ -9,7 +9,7 @@ async function presentSpeech({world,session,id,visual,signal}){
  if(visual?.response?.silent){
   const adapter=world.roles.get(id)?.adapter;if(typeof adapter?.silent!=='function')return {status:'unavailable'};
   const combined=AbortSignal.any([signal,session.controller.signal]);
-  const receipt=await new Promise((resolve,reject)=>{
+  const receipt=await new Promise<Receipt>((resolve,reject)=>{
    let settled=false;const finish=(fn,value)=>{if(settled)return;settled=true;combined.removeEventListener('abort',abort);fn(value);},abort=()=>finish(resolve,{status:'cancelled'});
    combined.addEventListener('abort',abort,{once:true});if(combined.aborted)return abort();
    Promise.resolve().then(()=>combined.aborted?{status:'cancelled'}:adapter.silent({emotion:visual.plan?.emotion||'neutral',holdMs:visual.holdMs,signal:combined})).then(value=>finish(resolve,value),error=>finish(reject,error));
@@ -25,7 +25,7 @@ async function presentSpeech({world,session,id,visual,signal}){
  world.speaker={token,id,sessionId:session.id};world.changed();
  try{
   const segments=visual.plan?.segments;
-  const receipt=await new Promise((resolve,reject)=>{
+  const receipt=await new Promise<Receipt>((resolve,reject)=>{
    let settled=false;const finish=(fn,value)=>{if(settled)return;settled=true;combined.removeEventListener('abort',abort);fn(value);},abort=()=>finish(resolve,{status:'cancelled'});
    combined.addEventListener('abort',abort,{once:true});if(combined.aborted)return abort();
    Promise.resolve().then(()=>{if(combined.aborted)return {status:'cancelled'};return adapter.say({id:randomUUID(),text:visual.response.text,source:'world-generic-interaction',signal:combined,sessionId:session.id,presentation:segments,face:segments?.length?{reaction:segments[0].emotion,settle:segments.at(-1).emotion}:undefined});}).then(value=>finish(resolve,value),error=>finish(reject,error));

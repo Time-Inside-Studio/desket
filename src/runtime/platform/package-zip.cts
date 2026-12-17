@@ -1,10 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // ZIP libraries use 桌面宿主's virtual ASAR filesystem by default. Supply our
 // checked native streams so a program's app.asar remains one opaque file.
 const path=require('node:path'),{Readable}=require('node:stream'),crypto=require('node:crypto');
 const C=require('./package-contract.cjs'),F=require('./update-files.cjs');
 function attach(zip){
- const streams=new Set();let closed=false;
+ const streams=new Set<ReturnType<typeof Readable.from>>();let closed=false;
  zip.on('error',error=>zip.outputStream.destroy(error));
  zip.outputStream.once('close',()=>{closed=true;for(const stream of streams)stream.destroy();});
  return function add(root,row,options){

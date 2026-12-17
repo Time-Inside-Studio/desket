@@ -1,9 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const FORMAT='pet-ui-theme',HOST_VERSION=1;
 const ID=/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
 const GROUP=/^[a-z][a-z0-9.-]{0,99}$/;
 const imageTypes={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp'},fontTypes={'.woff2':'font/woff2'};
+type ThemeAsset = { file:string; kind:'image'|'font'; sha256:string };
 function check(condition,message){if(!condition)throw Error('UI主题：'+message);}
 function object(value){return value&&typeof value==='object'&&!Array.isArray(value);}
 function keys(value,allowed){check(object(value),'对象格式无效');check(Object.keys(value).every(k=>allowed.includes(k)),'含有未支持的字段');}
@@ -19,9 +19,9 @@ function validate(raw,characterId,groupId){
   else check(raw.scope.characterId===characterId,'主题不属于此角色');
   if(raw.scope.collectionId!==undefined)check(typeof raw.scope.collectionId==='string'&&GROUP.test(raw.scope.collectionId),'作品ID无效');
   keys(raw.tokens||{},['accent','background','foreground','muted','font']);
-  for(const [key,value]of Object.entries(raw.tokens||{}))if(key!=='font')check(/^#[a-f0-9]{6}$/i.test(value),'颜色必须为六位十六进制');
+  for(const [key,value]of Object.entries((raw.tokens||{}) as Record<string,string>))if(key!=='font')check(/^#[a-f0-9]{6}$/i.test(value),'颜色必须为六位十六进制');
   check(object(raw.assets)&&Object.keys(raw.assets).length<=48,'素材数量无效');
-  for(const [id,asset]of Object.entries(raw.assets)){
+  for(const [id,asset]of Object.entries(raw.assets as Record<string,ThemeAsset>)){
     check(/^[a-z][a-z0-9-]{0,50}$/.test(id),'素材ID无效');keys(asset,['file','kind','sha256']);
     require('../resource-path.cjs').relativeFile(asset.file);check(['image','font'].includes(asset.kind),'素材种类无效');
     check(/^[a-f0-9]{64}$/.test(asset.sha256),'素材校验值无效');
@@ -90,7 +90,7 @@ function loadTheme(source,relative,characterId,groupId,includeData,layerOnly=fal
   const {data}=readThemeAsset(source,relative,128*1024);
   const theme=validate(JSON.parse(data.toString('utf8')),characterId,groupId);let total=0;
   if(layerOnly&&!theme.collectionLayer)return {theme:null,warning:null};
-  const resources={};for(const [id,asset]of Object.entries(theme.assets)){
+  const resources:Record<string,string>={};for(const [id,asset]of Object.entries(theme.assets as Record<string,ThemeAsset>)){
     if(layerOnly&&id!==theme.collectionLayer.asset)continue;
     const {file,data:bytes}=readThemeAsset(source,asset.file,2*1024*1024);total+=bytes.length;check(total<=12*1024*1024,'素材超过容量限制');
     check(crypto.createHash('sha256').update(bytes).digest('hex')===asset.sha256,'素材内容与清单不一致');
@@ -155,7 +155,7 @@ function resolveCollection(library,content,{groupId,roles}){
     }catch{warning??='部分角色主题素材校验失败。';}
   }
   if(shared){
-    const order=new Map((shared.scene.layerOrder??[]).map((id,index)=>[id,index]));
+    const order=new Map<string,number>((shared.scene.layerOrder??[]).map((id,index)=>[id,index]));
     layers.sort((a,b)=>(order.get(a.characterId)??order.size)-(order.get(b.characterId)??order.size));
   }else if(legacy){
     for(const layer of legacy.scene.layers){

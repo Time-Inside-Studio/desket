@@ -1,10 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const Worldbook=require('./worldbook.cjs');
 const {translateKnownMessage}=require('./platform/native-dialog-i18n.cjs');
-function create({store,dialog,getPanel,documents,characterName,text=(selector,values)=>require('./platform/native-dialog-i18n.cjs').text('zh-CN',selector,values)}){
+function create({store,dialog,getPanel,documents,characterName,text=(selector,values=undefined)=>require('./platform/native-dialog-i18n.cjs').text('zh-CN',selector,values)}){
   let pending=null;
-  return async function command(event,action,input={}){
+  return async function command(event,action,input:{book?:unknown;revision?:number;token?:string;text?:string}={}){
     const panel=getPanel();if(!panel||event.sender!==panel.webContents)return {error:'请在偏好设置中管理世界书'};
     try{
       if(action==='get')return store.read();

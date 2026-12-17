@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const WINDOW=12000,THRESHOLD=4,CHANCE=.6,COOLDOWN=20000;
 const lines={
   displeased:[
@@ -17,11 +16,15 @@ const lines={
     '行，这几下算热身。接下来换你，我喊口令。'
   ]
 };
-const posture=pose=>['standing','back-standing'].includes(pose)?'standing':['sitting','back-sitting'].includes(pose)?'sitting':null;
+const posture=(pose:string)=>['standing','back-standing'].includes(pose)?'standing':['sitting','back-sitting'].includes(pose)?'sitting':null;
 class PoseRepeat{
-  constructor(random=Math.random){this.random=random;this.times=[];this.lastPose=null;this.lastTrigger=-Infinity;}
+  private readonly random:()=>number;
+  private times:number[]=[];
+  private lastPose:string|null=null;
+  private lastTrigger=-Infinity;
+  constructor(random=Math.random){this.random=random;}
   reset(){this.times=[];this.lastPose=null;}
-  record(from,to,now=Date.now(),enabled=true){
+  record(from:string,to:string,now=Date.now(),enabled=true){
     const before=posture(from),after=posture(to);
     if(!enabled||!before||!after){this.reset();return null;}
     if(before===after)return null;
@@ -31,7 +34,7 @@ class PoseRepeat{
     this.times.push(now);this.times=this.times.slice(-THRESHOLD);
     // Back views have no face layers; wait for a visible front-facing reaction.
     if(to.startsWith('back-')||this.times.length<THRESHOLD||now-this.lastTrigger<COOLDOWN||this.random()>=CHANCE)return null;
-    const emotions=Object.keys(lines),emotion=emotions[Math.floor(this.random()*emotions.length)];
+    const emotions=Object.keys(lines) as Array<keyof typeof lines>,emotion=emotions[Math.floor(this.random()*emotions.length)];
     const text=lines[emotion][Math.floor(this.random()*lines[emotion].length)];
     this.lastTrigger=now;this.times=[];
     return {text,emotion,face:{reaction:emotion,settle:emotion},

@@ -1,8 +1,7 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path');
 const EXCLUDED=new Set(['.git','node_modules','.venv','venv','__pycache__','qa','output','dist','history','work-in-progress','art-runtime','coverage']);
 const compare=(a,b)=>a<b?-1:a>b?1:0;
-function discover(project,{roots,match,exclude=[]}){
+function discover(project: string,{roots,match,exclude=[]}: { roots: string[]; match: (file: string) => boolean; exclude?: string[] }){
   if(fs.lstatSync(project).isSymbolicLink())throw Error('Project root must not be a link');
   const base=fs.realpathSync(project),files=[],skipped=[],ignored=new Set([...EXCLUDED,...exclude]);
   const contained=file=>{const relative=path.relative(base,fs.realpathSync(file));return relative!==''&&relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);};

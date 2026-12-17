@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
 const {CharacterLibrary,extensionManifest,compose}=require('../character-library.cjs');
 const {CharacterPack,validateManifest}=require('../character-pack.cjs');
@@ -61,7 +60,8 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  }
  settingsAppearance(pack){
   const extensions=[];
-  for(const [id,row] of Object.entries(this.registry.packages)){
+  const packageEntries=this.registry.packages as Record<string,{type:string;enabled?:boolean;current:string}>;
+  for(const [id,row] of Object.entries(packageEntries)){
    if(row.type!=='extension'||row.enabled===false)continue;
    const record=this.managed(id,row.current),root=this.versionRoot(id,row.current);
    if(record&&record.manifest.target.characterId!==pack.manifest.characterId)continue;
@@ -209,7 +209,7 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  view(){this.refresh();const view=super.view();for(const item of view.items){const theme=this.theme(item.characterId,item.packageVersion);if(theme)item.presentation={...item.presentation,ui:theme.manifest.contentManifest.slice(8)};}return view;}
  save(next){
   C.need(!this.readOnly,'pkg-library-read-only');C.need(C.canonical(next.packages)===C.canonical(this.registry.packages),'pkg-use-package-manager');
-  let previous={};if(P.fs.existsSync(this.selectionFile))previous=C.parse(P.read(this.selectionFile));
+  let previous:{legacyExtensions?:Record<string,boolean>}={};if(P.fs.existsSync(this.selectionFile))previous=C.parse(P.read(this.selectionFile));
   P.atomic(this.selectionFile,C.bytes({format:'pet-package-manager-role-selection',version:1,activeId:next.activeId,activeVersion:next.activeVersion,legacyExtensions:previous.legacyExtensions||{}}));this.registry=next;
  }
  async preview(folder){
@@ -218,13 +218,13 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  }
  async install(token){C.need(this.previews.has(token),'pkg-preview-expired');this.previews.delete(token);const result=await this.manager.install(token);this.refresh();return {...result,restartRequired:false};}
  async enable(id,enabled){
-  this.refresh();const entry=this.registry.packages[id];C.need(entry?.type==='extension','pkg-not-installed');const r=this.managed(id,entry.current);
-  if(r){const life=require('./package-lifecycle.cjs').createLifecycle(this.manager,{validate:async rec=>this.validateManaged(rec)});return enabled?life.activate(r.contentHash,this.manager.state.generation):life.deactivate(r.contentHash,this.manager.state.generation);}
+  this.refresh();const entry=(this.registry.packages as Record<string,{type:string;current:string}>)[id];C.need(entry?.type==='extension','pkg-not-installed');const r=this.managed(id,entry.current);
+  if(r){const createLifecycle=require('./package-lifecycle.cjs').createLifecycle as (manager:typeof this.manager,options:{validate:(record:unknown,stage:unknown,plan:unknown)=>Promise<void>})=>{activate:(hash:string,generation:number)=>Promise<unknown>;deactivate:(hash:string,generation:number)=>Promise<unknown>};const life=createLifecycle(this.manager,{validate:async (record,stage,plan)=>this.validateManaged(record,stage,plan)});return enabled?life.activate(r.contentHash,this.manager.state.generation):life.deactivate(r.contentHash,this.manager.state.generation);}
   if(enabled===true){const root=P.fs.realpathSync(this.versionRoot(id,entry.current)),manifest=extensionManifest(root);
    C.need(manifest.packageId===id&&manifest.packageVersion===entry.current,'pkg-content-identity');
    const version=this.registry.packages[manifest.targetCharacterId]?.current||(manifest.targetCharacterId===this.builtin?.manifest.characterId?'bundled':undefined);
    const target=this.resolve(manifest.targetCharacterId,version,{excludeExtension:id});compose(target,[{root,manifest}]);}
-  let pref={};if(P.fs.existsSync(this.selectionFile))pref=C.parse(P.read(this.selectionFile));const legacyExtensions={...pref.legacyExtensions,[id]:enabled===true};
+  let pref:{legacyExtensions?:Record<string,boolean>}={};if(P.fs.existsSync(this.selectionFile))pref=C.parse(P.read(this.selectionFile));const legacyExtensions={...pref.legacyExtensions,[id]:enabled===true};
   P.atomic(this.selectionFile,C.bytes({format:'pet-package-manager-role-selection',version:1,activeId:this.registry.activeId,activeVersion:this.registry.activeVersion,legacyExtensions}));this.refresh();return {ok:true,restartRequired:false};
  }
  validateManaged(record,stage,plan){

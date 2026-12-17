@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Owned fixture evaluation; no implicit profile or external account access.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
 const B=require('../dist/runtime/data-backup.cjs'),C=require('../dist/runtime/companion-store.cjs'),W=require('../dist/runtime/worldbook.cjs');

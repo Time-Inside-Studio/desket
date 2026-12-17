@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
 const B=require('../dist/runtime/data-backup.cjs'),S=require('../dist/runtime/state.cjs');const fixtureState=()=>({settings:{},hunger:76});
 test('v4 restore rejects backups from the previous profile generation',t=>{

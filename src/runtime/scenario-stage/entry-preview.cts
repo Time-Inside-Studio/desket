@@ -1,7 +1,6 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
-function entryPreview(library,input,{characterLibrary,participants=[]}={}) {
+function entryPreview(library,input,{characterLibrary,participants=[]}:{characterLibrary?:unknown;participants?:Array<{characterId:string;version:string}>}={}) {
   const view = library.catalog.views.get(input?.view);
   if (!view || !view.variants.some(variant => variant.id === input.variant) || !Array.isArray(input.ids)) throw Error('预览选项无效');
   if (!input.ids.length) {

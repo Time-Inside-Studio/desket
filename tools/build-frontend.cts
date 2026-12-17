@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* oxlint-disable eslint/no-unused-vars */
 'use strict';
 
@@ -9,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 const { createRsbuild } = require('@rsbuild/core');
 
 const root = path.resolve(__dirname, '..');
-const groups = {
+const groups: Record<string, string[]> = {
   main: ['platform', 'relationshipGraph', 'mainWindows'],
   workshop: ['sceneSurfaces', 'workshopWindows'],
 };
@@ -105,7 +104,7 @@ async function build(group = 'all', appRoot = root, distribution = 'development'
   const targets = group === 'all'
     ? [...groups.main, ...groups.workshop]
     : groups[group];
-  const modules = {};
+  const modules: Record<string, unknown[]> = {};
   for (const target of targets) modules[target] = await buildTarget(target, appRoot, distribution);
   if (includeMain) buildCss('src/renderer/main/platform/styles.css', path.join(platformFolder, 'platform-ui.css'));
   buildCss('src/renderer/main/window-ui.css', path.join(platformFolder, 'window-ui.css'));

@@ -1,10 +1,28 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
+type PrefixFrame = { kind: 'object' | 'array'; path: Array<string | number>; state: 'keyOrEnd' | 'key' | 'colon' | 'value' | 'valueOrEnd' | 'commaOrEnd'; keys: Set<string>; key?: string; index: number };
+
 class DialoguePrefix {
-  constructor({maxBytes=256000,maxDepth=12}={}){this.maxBytes=maxBytes;this.maxDepth=maxDepth;this.raw='';this.bytes=0;this.stack=[];this.root=false;this.closed=false;this.failed=false;this.mode='normal';this.partial='';this.target=false;this.escape=false;this.unicode=null;this.high='';}
+  maxBytes: number;
+  maxDepth: number;
+  raw: string;
+  bytes: number;
+  stack: PrefixFrame[];
+  root: boolean;
+  closed: boolean;
+  failed: boolean;
+  mode: 'normal' | 'string' | 'primitive';
+  partial: string;
+  target: boolean;
+  escape: boolean;
+  unicode: string | null;
+  high: string;
+  keyString: boolean;
+  primitive: string;
+
+  constructor({maxBytes=256000,maxDepth=12}: { maxBytes?: number; maxDepth?: number }={}){this.maxBytes=maxBytes;this.maxDepth=maxDepth;this.raw='';this.bytes=0;this.stack=[];this.root=false;this.closed=false;this.failed=false;this.mode='normal';this.partial='';this.target=false;this.escape=false;this.unicode=null;this.high='';this.keyString=false;this.primitive='';}
   fail(){this.failed=true;throw Object.assign(Error('模型返回的流式台词结构无效，本次回复已中断。'),{code:'invalid-stream-prefix'});}
   path(){const p=this.stack.at(-1);if(!p){if(this.root)this.fail();return [];}if(p.kind==='object'){if(p.state!=='value')this.fail();return [...p.path,p.key];}if(!['value','valueOrEnd'].includes(p.state))this.fail();return [...p.path,p.index];}
   consume(){const p=this.stack.at(-1);if(!p){this.root=true;return;}p.state='commaOrEnd';if(p.kind==='array')p.index++;}
-  push(chunk){
+  push(chunk: string): string {
     if(this.closed||this.failed)throw Error('stream-closed');
     if(typeof chunk!=='string')this.fail();
     this.bytes+=Buffer.byteLength(chunk);if(this.bytes>this.maxBytes)this.fail();this.raw+=chunk;
@@ -52,7 +70,7 @@ class DialoguePrefix {
     }
     return output;
   }
-  finish(){
+  finish(): unknown {
     if(this.closed||this.failed)throw Error('stream-closed');
     if(this.mode!=='normal'||this.stack.length||!this.root)this.fail();
     let value;try{value=JSON.parse(this.raw);require('./validation.cjs').assert('dialogue',value,'invalid-dialogue');if(value.segments.some(s=>!s.text.trim()))this.fail();}catch{this.fail();}
@@ -60,7 +78,14 @@ class DialoguePrefix {
   }
 }
 class StreamDialogueFilter {
-  constructor(options={}){
+  options: { maxBytes?: number; maxDepth?: number };
+  mode: 'detect' | 'plain' | 'json';
+  lead: string;
+  prefix: DialoguePrefix | null;
+  emitted: boolean;
+  done: boolean;
+
+  constructor(options: { maxBytes?: number; maxDepth?: number }={}){
     this.options=options;
     this.mode='detect';
     this.lead='';
@@ -68,7 +93,7 @@ class StreamDialogueFilter {
     this.emitted=false;
     this.done=false;
   }
-  push(chunk){
+  push(chunk: string): string {
     if(typeof chunk!=='string'||!chunk||this.done)return '';
     if(this.mode==='plain'){this.emitted=true;return chunk;}
     if(this.mode==='detect'){
@@ -99,7 +124,7 @@ class StreamDialogueFilter {
     }
     return this._pushJson(chunk);
   }
-  _pushJson(chunk){
+  _pushJson(chunk: string): string {
     if(!this.prefix||this.done)return '';
     if(this.prefix.root&&!this.prefix.stack.length){this.done=true;return '';}
     try{
@@ -118,6 +143,6 @@ class StreamDialogueFilter {
       return '';
     }
   }
-  finish(){this.done=true;return null;}
+  finish(): null {this.done=true;return null;}
 }
 module.exports={DialoguePrefix,StreamDialogueFilter};

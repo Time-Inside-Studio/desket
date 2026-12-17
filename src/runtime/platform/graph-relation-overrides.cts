@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Local pair annotations. Never modifies authored packages or AI/role state.
 const crypto=require('node:crypto'),Profiles=require('./graph-profile-overrides.cjs');
 const FORMAT='pet-graph-relation-overrides',hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -42,7 +41,7 @@ function save(settings,graph,input,{spoilers=true}={}){
  const stored=structuredClone(settings.graphRelations?settings.graphRelations():validate(settings.core().data.graphRelations));
 
  const ids=pair(input.a,input.b);
- const old=stored.entries.find(e=>key(e.groupId,e.a,e.b)===key(graph.groupId,...ids));
+ const old=stored.entries.find(e=>key(e.groupId,e.a,e.b)===key(graph.groupId,ids[0],ids[1]));
  if(input.action==='relation-discard-review'){
   if(!spoilers||!old||matching(graph,old)||JSON.stringify(input.anchors)!==JSON.stringify(old.anchors))throw Error('待复核关系已变化，请重新载入后复核');
   stored.entries=stored.entries.filter(e=>e!==old);if(settings.saveGraphRelations)return settings.saveGraphRelations(stored);const {data,revision}=settings.core();data.graphRelations=stored;settings.writeCore(data,revision);return {ok:true};

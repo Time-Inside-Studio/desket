@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* oxlint-disable eslint/no-unused-vars */
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const {createMultiRoleController}=require('../../dist/runtime/platform/multi-role-controller.cjs');

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http');
 const Image=require('../dist/runtime/image-api.cjs'),{Companion}=require('./fixtures/companion.cts'),{Store,defaults}=require('../dist/runtime/companion-store.cjs');

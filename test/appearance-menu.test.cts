@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {state:S,composition:C,appearance:manifest,rules}=require('./fixtures/touch-library.cts');
 const {clothingMenu}=require('../dist/runtime/appearance-menu.cjs').createAppearanceMenu({appearance:manifest,composition:C,rules});

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Deterministic checks cover explicit claims only, not arbitrary semantic OOC.
 const names={bunji:'示例角色',tojiro:'示例角色B',kumade:'示例角色C',sasakichi:'笹吉',president:'社长',tanumaru:'狸丸',player:'主人公'};
 const worldviewTopics=new Set(['beastheart','thoughtline','resonance','beastgod','festival','survival','partner-canon','metacanon']);
@@ -48,13 +47,21 @@ function number(value){
 }
 function chinese(value){const chars='零一二三四五六七八九';return value<10?chars[value]:(value<20?'十':chars[Math.floor(value/10)]+'十')+(value%10?chars[value%10]:'');}
 const num='[0-9零〇一二两三四五六七八九十]+';
+type StoryContext = { story?: { relationshipBranch?: string; unlockedGroups?: string[] } };
+type FactQuery = StoryContext & {
+  text?: string;
+  latestText?: string;
+  recentMessages?: Array<{ role?: string; text?: string; content?: string }>;
+};
+type Fact = { id: string; value?: number; answer?: string; requiresGroups?: string[]; requiresBranch?: string };
+
 function createFacts(data){
-  const facts=data.facts||[],byId=new Map(facts.map(fact=>[fact.id,fact]));
+  const facts=data.facts||[],byId=new Map<string,Fact>(facts.map(fact=>[fact.id,fact]));
   const worldviewCheck=require('./canon-worldview.cjs').createValidator(byId);
-  function allowed(fact,input={}){
+  function allowed(fact:Fact,input:StoryContext={}){
     return (!fact.requiresBranch||fact.requiresBranch===input.story?.relationshipBranch)&&(!fact.requiresGroups?.length||fact.requiresGroups.every(group=>input.story?.unlockedGroups?.includes(group)));
   }
-  function query(input={}){
+  function query(input:FactQuery={}){
     const text=String(input.latestText??input.text??'').normalize('NFKC').slice(-3000);
     const history=Array.isArray(input.recentMessages)?input.recentMessages.slice(-4):[];
     const current=mentions(text);let subject=current.at(-1)?.id||'bunji';
@@ -93,7 +100,7 @@ function createFacts(data){
     }
     return selected.slice(0,7);
   }
-  function answer(input={},violation={}){
+  function answer(input={},violation:{factIds?:string[]}={}){
     const q=query(input);
     const direct=q.facts.filter(fact=>['age','tenure','entry','mastery','blood','duration','comparison'].includes(fact.topic)||fact.topic==='preference'&&/多久|几年|多少年/.test(q.text));
     // Branch summaries are context, not invitations to invent a bond or memory.

@@ -1,7 +1,9 @@
-// @ts-nocheck — Legacy browser script or shared CommonJS module.
 'use strict';
 
-function frameUpperBody({width,height,center,headTop,torsoBottom,bodyWidth}) {
+type UpperBodyCameraInput = { width: number; height: number; center: number; headTop: number; torsoBottom: number; bodyWidth: number };
+type UpperBodyCamera = { x: number; y: number; zoom: number };
+
+function frameUpperBody({width,height,center,headTop,torsoBottom,bodyWidth}: UpperBodyCameraInput): UpperBodyCamera {
   const zoom = Math.min(2.6, height * .65 / (torsoBottom - headTop), width * .92 / bodyWidth);
   const headroom = height * .085 - headTop * zoom;
   const bottomLimit = height * .735 - torsoBottom * zoom;

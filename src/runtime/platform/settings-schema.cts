@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Shared by the management UI, repository and runtime adapter. No active role.
 const common={
   height:{label:'角色高度',type:'number',min:220,max:600,value:390},
@@ -23,13 +22,13 @@ const behavior={
   sleepStart:{label:'入睡时间（小时）',type:'number',min:0,max:23,value:0},sleepEnd:{label:'起床时间（小时）',type:'number',min:0,max:23,value:7}
 };
 const appearance={adultMode:{label:'允许此角色使用私人成人素材',type:'boolean',value:false},sceneAutoBody:{label:'自动判断身体与子状态',type:'boolean',value:true}};
-const values=fields=>Object.fromEntries(Object.entries(fields).map(([key,spec])=>[key,spec.value]));
+const values=fields=>Object.fromEntries(Object.entries<{value:unknown}>(fields).map(([key,spec])=>[key,spec.value]));
 function validate(patch,fields){
   if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('设置格式无效');
   const result={};
   for(const [key,value] of Object.entries(patch)){
     const spec=fields[key];if(!spec)throw Error('设置字段无效：'+key);
-    if(spec.type==='boolean'?typeof value!=='boolean':spec.type==='number'?(!Number.isInteger(value)||value<spec.min||value>spec.max):spec.type==='display'?!(typeof value==='string'&&/^(auto|-?\d+)$/.test(value)):!Object.hasOwn(spec.options||{},value))throw Error(spec.label+'的值无效');
+    if(spec.type==='boolean'?typeof value!=='boolean':spec.type==='number'?(!Number.isInteger(value)||value<spec.min||value>spec.max):spec.type==='display'?!(typeof value==='string'&&/^(auto|-?\d+)$/.test(value)):typeof value!=='string'||!Object.hasOwn(spec.options||{},value))throw Error(spec.label+'的值无效');
     result[key]=value;
   }
   return result;

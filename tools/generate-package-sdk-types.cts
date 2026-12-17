@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 // Public runtime exports are kept in this ordered specification. Semantics,
 // quotas, permissions and lifecycle constraints are described in the SDK guide.

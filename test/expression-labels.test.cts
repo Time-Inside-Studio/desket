@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {temporary}=require('./fixtures/temporary.cts'),{appearance,composition}=require('./fixtures/touch-library.cts');
 const manifest=structuredClone(appearance),L=require('../dist/runtime/expression-labels.js'),E=require('../dist/runtime/expression.js');

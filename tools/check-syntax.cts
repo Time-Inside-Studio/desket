@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path'),{spawnSync}=require('node:child_process');
 const {discover}=require('./source-discovery.cts');
 const root=path.resolve(__dirname,'..');
@@ -12,7 +11,16 @@ try{
   if(args.includes('--list'))console.log(JSON.stringify(report,null,2));
   else{
     let failed=0;const executable=process.versions.bun?'node':process.execPath;
+    const transpiler=process.versions.bun?new (require('bun').Transpiler)({loader:'ts'}):null;
     for(const file of report.files){
+      if(/\.[cm]?ts$/.test(file)){
+        try{
+          const source=require('node:fs').readFileSync(path.join(root,file),'utf8');
+          if(transpiler)transpiler.transformSync(source);
+          else require('node:module').stripTypeScriptTypes(source,{mode:'transform'});
+        }catch(error){failed++;console.error(file+'\n'+error.message);}
+        continue;
+      }
       const result=spawnSync(executable,['--check',file],{cwd:root,encoding:'utf8',windowsHide:true});
       if(result.status!==0){failed++;console.error(file+'\n'+(result.stderr||result.error?.message||'Syntax process failed'));}
     }

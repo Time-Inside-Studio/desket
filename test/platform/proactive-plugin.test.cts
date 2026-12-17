@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {Companion}=require('../fixtures/companion.cts'),{PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
 const {createProactiveRuntime}=require('../../dist/runtime/plugins/proactive-runtime.cjs'),Config=require('../../dist/runtime/proactive-config.cjs'),Events=require('../../dist/runtime/important-events.cjs');

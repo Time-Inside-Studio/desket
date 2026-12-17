@@ -1,5 +1,4 @@
-// @ts-nocheck — Catalog entries are derived from the selected role's composition.
-function createWardrobeCatalog({composition,appearance,rules,expression,labels={},text}){
+function createWardrobeCatalog({composition,appearance,rules,expression,labels={presets:{},eyes:{},mouths:{}},text}){
   const poses=appearance.composition.poses;
   const title=(kind,id,fallback)=>labels[kind]?.[id]||fallback||id;
   function build(tab,settings,applied,previewPose,edits){

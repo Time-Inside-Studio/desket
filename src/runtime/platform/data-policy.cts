@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {freeze}=require('./contracts.cjs');
 // Policy inventory only: no directory migration, cleanup or AppData discovery.
 const categories=freeze({
@@ -43,8 +42,9 @@ const inventory=freeze([
   {paths:['user-managed OneBot services and other external service sessions'],category:'external'}
 ]);
 const DIAGNOSTIC_DIRECTORY='platform-diagnostics';
+type CleanupProof = { active?: boolean; inactiveOwnerVerified?: boolean; versionOrQuotaExpired?: boolean; transactionComplete?: boolean; userConfirmed?: boolean };
 function diagnosticPath(file){return /(?:^|\/)(?:platform-diagnostics)(?:[.-][^/]*)?(?:\/|$)/i.test(String(file).replace(/\\/g,'/'));}
-function cleanupDecision(category,proof={}){
+function cleanupDecision(category: string,proof: CleanupProof={}){
   if(!Object.hasOwn(categories,category))return 'retain-unknown';
   if(category==='memory')return 'release-references';
   if(category==='external')return 'disconnect-only';

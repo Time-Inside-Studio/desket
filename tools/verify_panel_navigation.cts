@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 /* oxlint-disable eslint/no-useless-escape */
 /* Called by verify_ui.cjs with its isolated profile and local companion store. */
 module.exports=async function verifyPanelNavigation({panel,companion,js,wait,delay,check,shot}){

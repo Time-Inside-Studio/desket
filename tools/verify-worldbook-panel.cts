@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs/promises'),assert=require('node:assert/strict'),W=require('../dist/runtime/worldbook.cjs');
 module.exports=async function({panel,store,dialogState,js,wait,delay,check,shot,layout,selectTab}){
   const value=async(id,text)=>js(panel,`(()=>{const el=document.getElementById(${JSON.stringify(id)});el.value=${JSON.stringify(text)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);

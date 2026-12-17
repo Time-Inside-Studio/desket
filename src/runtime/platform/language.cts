@@ -1,4 +1,3 @@
-// @ts-nocheck — Shared with the existing CommonJS runtime.
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {atomic, readSafe} = require('./settings-files.cjs');

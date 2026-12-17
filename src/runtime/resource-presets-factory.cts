@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 function createPresets(pack){
 const base=structuredClone(pack.read('presets')),extra=structuredClone(pack.read('wardrobe')),clothing=structuredClone(pack.read('clothing'));
 function annotated(scope,item){const {displayName,...meta}=clothing.annotations?.[scope+':'+item.id]||{};return {...item,...meta,name:displayName||item.name};}
@@ -7,7 +6,7 @@ if(pack.manifest.runtime.adapter==='bunji-v1'){
 // Old menu records omitted their project and silently inherited the workshop default.
 // Restore these bundled recipes from the corresponding authored material projects.
 const closed={work:'长裤',casual:'便服',suit:'正装',shirt:'长裤',hanra:'长裤',swim:'泳装',underwear:'内裤'};
-for(const [scope,items]of Object.entries(presets.substates))for(const item of items){
+for(const [scope,items]of Object.entries<Array<{id:string;name:string}>>(presets.substates))for(const item of items){
   const key=scope+':'+item.id;if(presets.entries[key])continue;
   const outfit=scope.split(':')[1];let project;
   if(item.name==='勃起'&&closed[outfit]){

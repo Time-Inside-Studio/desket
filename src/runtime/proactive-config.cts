@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {outputLimit}=require('./generation-limits.cjs');
 const defaults=()=>({enabled:false,channel:'desktop',minHours:2,maxHours:6,quietStart:23,quietEnd:8,maxUnanswered:2,maxOutputTokens:300});
 function config(value={},old=defaults()){
@@ -7,7 +6,7 @@ function config(value={},old=defaults()){
   if(typeof out.enabled!=='boolean'||!['desktop','qq'].includes(out.channel)||![out.minHours,out.maxHours].every(Number.isFinite)||out.minHours<0.5||out.maxHours>24||out.maxHours<out.minHours||![out.quietStart,out.quietEnd].every(n=>Number.isInteger(n)&&n>=0&&n<=23)||!Number.isInteger(out.maxUnanswered)||out.maxUnanswered<1||out.maxUnanswered>100)throw Error('主动关心开关、渠道、间隔或未回复上限无效');
   outputLimit(out.maxOutputTokens);return Object.fromEntries(Object.keys(defaults()).map(key=>[key,out[key]]));
 }
-function legacy(qq={}){return config({...defaults(),enabled:qq.proactive===true,channel:qq.proactive?'qq':'desktop',...Object.fromEntries(['minHours','maxHours','quietStart','quietEnd'].filter(k=>qq[k]!==undefined).map(k=>[k,qq[k]]))});}
+function legacy(qq:{proactive?:boolean}={}){return config({...defaults(),enabled:qq.proactive===true,channel:qq.proactive?'qq':'desktop',...Object.fromEntries(['minHours','maxHours','quietStart','quietEnd'].filter(k=>qq[k]!==undefined).map(k=>[k,qq[k]]))});}
 function state(value={}){return {unanswered:0,lastDelivery:0,lastResult:'尚未执行',task:null,...value};}
 function validateState(p){
   if(!Number.isSafeInteger(p.unanswered)||p.unanswered<0||!Number.isFinite(p.lastDelivery)||typeof p.lastResult!=='string'||p.lastResult.length>240)throw Error('主动关心执行状态无效');

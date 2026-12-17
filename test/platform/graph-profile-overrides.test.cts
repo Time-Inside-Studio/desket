@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Profiles=require('../../dist/runtime/platform/graph-profile-overrides.cjs'),{RelationshipGraph}=require('../../dist/runtime/platform/relationship-graph.cjs');
 function fixture(){

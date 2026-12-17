@@ -1,9 +1,8 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const E=require('./expression.js');
 const Mood=require('./mood-plan.cjs');
 const Text=require('./reply-text.cjs');
 
-function decode(content,{onFullText=()=>{},mood=Mood}={}){
+function decode(content,{onFullText=(_text:string)=>{},mood=Mood}={}){
   const packet=require('./dialogue-packet.cjs').decodePacket(content,{mood});if(packet){onFullText(packet.text);const end=[...E.boundaries(packet.text)].filter(n=>n<=Text.MAX_TEXT).at(-1);const text=packet.text.slice(0,end);return {...packet,text,diagnostic:{...packet.diagnostic,...Text.diagnostic(packet.text,text)}};}
   const clean=content.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'');
   if(!/^[{[]/.test(clean)){

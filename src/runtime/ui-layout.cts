@@ -1,14 +1,13 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {clampBounds}=require('./geometry.cjs');
 const intersects=(a,b,gap=8)=>a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
-function floatingLayout(b,anchors,area,{speechHeight=142,composerHeight=58,body,toolbarVisible=true,composerVisible=true,speechVisible=true,speechObstacles=[]}={}){
+function floatingLayout(b,anchors,area,{speechHeight=142,composerHeight=58,body=undefined,toolbarVisible=true,composerVisible=true,speechVisible=true,speechObstacles=[]}={}){
   const sx=b.width/(anchors?.frame?.width||b.width),sy=b.height/(anchors?.frame?.height||b.height);
   const rect=r=>({x:b.x+r.x*sx,y:b.y+r.y*sy,width:r.width*sx,height:r.height*sy});
   const head=rect(anchors?.points?.speech?{...anchors.points.speech,width:0,height:0}:anchors?.head||{x:b.width*.35,y:64,width:b.width*.3,height:70});
   const local=body||{x:8,y:64,width:b.width-16,height:b.height-115};
   const figure={...local,x:b.x+local.x,y:b.y+local.y};
   const safe={x:area.x+Math.min(8,area.width/4),y:area.y+Math.min(8,area.height/4),width:Math.max(1,area.width-16),height:Math.max(1,area.height-16)};
-  const controls=[['toolbar',toolbarVisible,284,48],['composer',composerVisible,340,composerHeight],['speech',speechVisible,320,speechHeight]];
+  const controls:[string,boolean,number,number][]=[['toolbar',toolbarVisible,284,48],['composer',composerVisible,340,composerHeight],['speech',speechVisible,320,speechHeight]];
   function pack(dx,dy,obstacles=[]){
     const shape={...figure,x:figure.x+dx,y:figure.y+dy},face={...head,x:head.x+dx,y:head.y+dy};
     function candidates([name,visible,width,height],occupied){

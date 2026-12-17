@@ -14,9 +14,9 @@ interface RoleStateContext {
 interface RoleStartupOptions {
   stateContext: RoleStateContext;
   stateFile: string;
-  sharedSettings: { state(state: RoleStartupState): RoleStartupState } | null;
-  smoke: boolean;
-  persistentSmoke: boolean;
+  sharedSettings?: { state(state: RoleStartupState): RoleStartupState } | null;
+  smoke?: boolean;
+  persistentSmoke?: boolean;
   restored: string;
 }
 

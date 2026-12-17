@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const B=require('../dist/runtime/scene-bubble.js');
 test('scene replies split into individual sentences, retaining punctuation and quoted endings',()=>{

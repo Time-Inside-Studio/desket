@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
 const {createMultiRoleController}=require('../../dist/runtime/platform/multi-role-controller.cjs');

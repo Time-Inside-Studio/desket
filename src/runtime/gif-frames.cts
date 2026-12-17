@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const MAX_BYTES=4*1024*1024,MAX_PIXELS=4000000,MAX_FRAMES=300,MAX_DECODED_PIXELS=48000000;
 function renderFrames(input){
@@ -41,11 +40,11 @@ function renderFrames(input){
   }
   return {width:outWidth,height:outHeight,total:frames.length,frames:snapshots};
 }
-function decodeGif(bytes,{signal,timeoutMs=5000}={}){
+function decodeGif(bytes,{signal,timeoutMs=5000}:{signal?:AbortSignal;timeoutMs?:number}={}){
   if(signal?.aborted)return Promise.reject(Error('GIF 处理已取消'));
   return new Promise((resolve,reject)=>{
     const worker=new Worker(__filename,{workerData:bytes,resourceLimits:{maxOldGenerationSizeMb:96}});
-    let done=false;const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate().catch(()=>{});if(error)reject(error);else resolve(value);};
+    let done=false;const finish=(error,value?:unknown)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate().catch(()=>{});if(error)reject(error);else resolve(value);};
     const abort=()=>finish(Error('GIF 处理已取消')),timer=setTimeout(()=>finish(Error('GIF 处理超时')),timeoutMs);
     signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
     worker.once('message',result=>result.error?finish(Error(result.error)):finish(null,result));

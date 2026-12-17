@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {createInstanceRuntime}=require('./instance-runtime.cjs');
 
 // Explicit runtime lifecycle; standalone diagnostics retain optional relaunch.
@@ -24,7 +23,7 @@ function createLegacyHost({binding,leases,create,restart,timeoutMs=20000,multi=f
 // Group registrations to avoid consuming one lifecycle slot for every IPC.
 // Remove only this runtime's subscriptions; management IPC belongs to the host.
 function createRuntimeResources(scope){
-  const input=[],release=[],windows=new Set(),timers=new Set();
+  const input=[],release=[],windows=new Set<{isDestroyed():boolean;destroy():void}>(),timers=new Set();
   let paused=false;
   function stopped(){return Object.assign(Error('角色资源已停止'),{code:'scope-stopped'});}
   function assertOpen(){if(paused||scope.signal.aborted)throw stopped();}

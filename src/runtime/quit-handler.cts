@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 function quitHandler({app,confirm,prepare,flush,finish,onError=console.error}){
   let pending=false,ready=false;
   return function beforeQuit(event){
@@ -6,7 +5,7 @@ function quitHandler({app,confirm,prepare,flush,finish,onError=console.error}){
     event.preventDefault();
     if(pending)return;
     pending=true;
-    Promise.resolve().then(confirm).then(async approved=>{
+    Promise.resolve().then(()=>confirm()).then(async approved=>{
       if(!approved)return;
       // Do not tear down the tray or disable IPC before discard is approved.
       try{prepare();await flush();}catch(error){onError(error);}

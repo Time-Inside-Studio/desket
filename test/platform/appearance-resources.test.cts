@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Packs=require('../../dist/runtime/character-pack.cjs'),C=require('../../dist/runtime/composition.js'),{Workshop}=require('../../tools/legacy-workshop.cts'),{ExpressionLabelStore}=require('../../dist/runtime/expression-label-store.cjs');
 const body='user-'+'1'.repeat(32);

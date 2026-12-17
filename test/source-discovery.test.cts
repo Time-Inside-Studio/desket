@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const {discover}=require('../tools/source-discovery.cts');
@@ -32,7 +31,10 @@ test('syntax CLI lists nested files and propagates a nested syntax error without
   f.write('dist/runtime/live.cjs');f.write('dist/runtime/unlisted.cjs','const =');
   const list=f.run('check-syntax.cts','--list');assert.equal(list.status,0,list.stderr);
   const files=JSON.parse(list.stdout).files;assert.ok(files.includes('src/nested/good.mjs'));assert.ok(files.includes('dist/runtime/live.cjs'));
+  f.write('tools/nested/good.cts','const valid: number = 1; throw Error("parse only");');
   const pass=f.run('check-syntax.cts');assert.equal(pass.status,0,pass.stderr);
+  f.write('tools/nested/bad.cts','const value: = 1;');
+  const typedFail=f.run('check-syntax.cts');assert.equal(typedFail.status,1);assert.match(typedFail.stderr,/tools\/nested\/bad\.cts/);
   f.write('src/nested/bad.cjs','const =');const fail=f.run('check-syntax.cts');assert.equal(fail.status,1);assert.match(fail.stderr,/src\/nested\/bad\.cjs/);
 });
 test('test CLI executes direct and nested tests, rejects fixture selection and propagates nested failures',{timeout:30000},t=>{

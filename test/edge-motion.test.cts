@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),M=require('../dist/runtime/edge-motion.js');
 test('entry speed increases instead of decelerating before impact',()=>{
   for(const id of ['kumade','bunji','tojiro','unknown.role']){

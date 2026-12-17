@@ -1,14 +1,13 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 
 const Presentation = require('../presentation.js');
 const Transport = require('../model-transport.cjs');
 const Content = require('../model-content.cjs');
 
-function castOptions(actors) {
+function castOptions(actors: any[]) {
   return actors.map(({characterId,name,poses,wardrobe}) => ({id:characterId,name,emotions:[...new Set(['neutral',
-    ...[poses,...Object.values(wardrobe?.looks || {}).map(look => look.poses)].flatMap(group =>
-      Object.values(group || {}).flatMap(pose => Object.keys(pose.expressions || {}))),
+    ...[poses,...Object.values(wardrobe?.looks || {}).map((look: any) => look.poses)].flatMap(group =>
+      Object.values(group || {}).flatMap((pose: any) => Object.keys(pose.expressions || {}))),
   ])]}));
 }
 
@@ -26,7 +25,7 @@ function localFaces(beats, cast) {
 
 function validateFaces(output, beats, cast, fallback) {
   if (!Array.isArray(output) || output.length !== beats.length) return fallback;
-  const options = new Map(cast.map(actor => [actor.id,actor.emotions]));
+ const options = new Map<string,string[]>(cast.map(actor => [actor.id,actor.emotions]));
   return beats.map((beat,index) => {
     const item = output[index];
     if (item?.id !== beat.id || item.speaker !== beat.speaker || !Array.isArray(item.segments)) return fallback[index];

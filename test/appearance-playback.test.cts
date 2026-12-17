@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {Client}=require('../dist/runtime/appearance-playback.js');
 test('appearance controls report state through the injected window adapter',()=>{

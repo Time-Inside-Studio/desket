@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 // Test-only child. The parent supplies an isolated registry and kills this
 // process at one of the two publication boundaries.

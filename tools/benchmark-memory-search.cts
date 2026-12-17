@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Synthetic-only benchmark. No user store or persisted search index is opened.
 const {performance}=require('node:perf_hooks');
 const {MemorySearch,legacyRetrieve}=require('../dist/runtime/memory-search.cjs');

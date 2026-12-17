@@ -1,10 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Pack data is copied before exposing any mutable tables or returning lines.
 function createDaily({behavior,canon}){
   if(!behavior?.actions||!Array.isArray(behavior.home)||typeof canon?.annotateLocal!=='function')throw new TypeError('日常行为上下文缺少资料或注解服务');
   behavior=structuredClone(behavior);
   const annotate=(line,context)=>canon.annotateLocal(structuredClone(line),context);
-const evidence=behavior.daily?.evidence||{},actions=behavior.daily?.actions||Object.fromEntries(Object.entries(behavior.actions).map(([key,lines])=>[key,lines.map(line=>typeof line==='string'?[line,'neutral']:[line.text,line.emotion||'neutral'])])),cooldowns={bath:600000,...behavior.daily?.cooldowns},bathSteps=behavior.daily?.bathSteps?.length?behavior.daily.bathSteps:['准备洗澡。','正在搓洗。','冲洗干净。','洗澡结束。'];
+const evidence=behavior.daily?.evidence||{},actions=behavior.daily?.actions||Object.fromEntries(Object.entries<Array<string | {text:string; emotion?:string}>>(behavior.actions).map(([key,lines])=>[key,lines.map(line=>typeof line==='string'?[line,'neutral']:[line.text,line.emotion||'neutral'])])),cooldowns={bath:600000,...behavior.daily?.cooldowns},bathSteps=behavior.daily?.bathSteps?.length?behavior.daily.bathSteps:['准备洗澡。','正在搓洗。','冲洗干净。','洗澡结束。'];
 actions.bath||=[['洗澡结束，先擦干身体。','neutral']];
 function bathLine(s,step){return annotate({text:bathSteps[step]||bathSteps[0],emotion:'neutral',kind:'adaptation',sourceIds:evidence.bath},{settings:s.settings,story:s.story,scene:'bath'});}
 function reaction(s,key){const lines=actions[key]||actions.bath;const i=(s.dialogueCursor?.['daily:'+key]||0)%lines.length;s.dialogueCursor??={};s.dialogueCursor['daily:'+key]=(i+1)%lines.length;return annotate({text:lines[i][0],emotion:lines[i][1],kind:'adaptation',sourceIds:evidence[key]||evidence.bath},{settings:s.settings,story:s.story});}

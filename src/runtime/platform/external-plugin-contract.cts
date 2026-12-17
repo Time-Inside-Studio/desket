@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // P0 candidate contract. Not connected to installation or the trusted PluginHost.
 const crypto=require('node:crypto'),C=require('./contracts.cjs');
 const {createLazyValidators}=require('./lazy-validators.cjs');
@@ -77,7 +76,7 @@ function signedBytes(raw){
 }
 // A trusted key record is supplied by the host, never accepted from the package.
 // This verifies metadata only: P1 still must stream-check every payload byte.
-function verifyMetadata(raw,{trustedKeys,revokedKeyIds=new Set()}={}){
+function verifyMetadata(raw,{trustedKeys,revokedKeyIds=new Set()}:{trustedKeys:Map<string,{publisherId:string;publicKey:Buffer}>;revokedKeyIds?:Set<string>}){
   const manifest=validateManifest(parse(raw['manifest.json'])),index=parse(raw['files.json']),signature=parse(raw['signature.json']);
   need(C.is('signature',signature),'INVALID_SIGNATURE');
   const key=trustedKeys instanceof Map?trustedKeys.get(signature.keyId):null;

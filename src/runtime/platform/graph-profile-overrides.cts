@@ -1,10 +1,10 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Personal graph annotations only. Never changes packages, AI prompts or identity resolution.
 const {createHash}=require('node:crypto');
 const FORMAT='pet-graph-profile-overrides',MAX_ENTRIES=600,MAX_ADDITIONS=100,MAX_CHANGES=600;
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
-const text=(v,max)=>typeof v==='string'&&v.length<=max&&!v.includes('\0');
+const text=(v,max):v is string=>typeof v==='string'&&v.length<=max&&!v.includes('\0');
+
 const keys=(v,allowed)=>object(v)&&Object.keys(v).every(k=>allowed.includes(k));
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const kinds=['background','trait','experience','world','note'];

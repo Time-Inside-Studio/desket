@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {clone}=require('../companion-store.cjs');
 const Models=require('../model-routes.cjs');
 const AppearanceOutcome=require('../appearance-outcome.cjs');
@@ -7,7 +6,7 @@ async function planTurn(options,signal){
     const config={...this.store.data.routes.presentation};
     const previous=this.lastMood&&Date.now()-this.lastMood.time<30*60000?this.lastMood.plan:null;
     let response=null;
-    const finish=(plan,reason,error)=>{const result=this.mood.reconcile(plan,{...options,previous},reason);result.diagnostic.response=response;if(error)result.diagnostic.error=String(error.message||'规划失败').slice(0,100);this.logger.note('mood-validation',result.diagnostic);options.onMoodDiagnostic?.(result.diagnostic);return result.plan&&reason==='model'&&options.appearanceContext?{...result.plan,appearance:plan?.appearance||null}:result.plan;};
+    const finish=(plan,reason,error=undefined)=>{const result=this.mood.reconcile(plan,{...options,previous},reason);result.diagnostic.response=response;if(error)result.diagnostic.error=String(error.message||'规划失败').slice(0,100);this.logger.note('mood-validation',result.diagnostic);options.onMoodDiagnostic?.(result.diagnostic);return result.plan&&reason==='model'&&options.appearanceContext?{...result.plan,appearance:plan?.appearance||null}:result.plan;};
     if(!config.enabled)return finish(null,'disabled');
     const version=this.presentationEpoch;
     try{

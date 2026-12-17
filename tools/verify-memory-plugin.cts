@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Isolated source/EXE verification through production forms and IPC; no provider calls.
 module.exports=async function({page,panel,wait,check,toggle,screenshot}){
   const view=()=>panel.js("window.desket.companion('view')");

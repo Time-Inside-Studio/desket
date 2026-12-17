@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {createDiagnostics,checkEvidence}=require('../../dist/runtime/platform/diagnostics.cjs'),C=require('../../dist/runtime/platform/contracts.cjs');
 function fixture(t,writerOptions={}){

@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),Author=require('../dist/runtime/platform/package-author.cjs');
 module.exports=async({fixture,call,check,page,dialog})=>{

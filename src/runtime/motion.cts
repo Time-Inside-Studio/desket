@@ -1,9 +1,12 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Window motion in DIP, integrated with elapsed time rather than rounded frame steps.
 class Motion {
-  constructor(x=0){this.x=x;this.v=0;this.direction=1;this.turnUntil=0;}
-  reset(x){this.x=x;this.v=0;this.turnUntil=0;}
-  step(dt,{moving=false,min=-Infinity,max=Infinity,now=0,speed=28}={}){
+  x:number;
+  v=0;
+  direction=1;
+  turnUntil=0;
+  constructor(x=0){this.x=x;}
+  reset(x:number){this.x=x;this.v=0;this.turnUntil=0;}
+  step(dt:number,{moving=false,min=-Infinity,max=Infinity,now=0,speed=28}={}){
     if(max<=min){this.x=min;this.v=0;return {x:this.x,speed:0,walking:false,direction:this.direction,turning:false};}
     dt=Math.min(.1,Math.max(0,dt));
     const remaining=this.direction>0?max-this.x:this.x-min;

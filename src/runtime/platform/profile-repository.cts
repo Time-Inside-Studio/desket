@@ -1,10 +1,9 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const C=require('./contracts.cjs'),Packs=require('../character-pack.cjs');
 const IndexLock=require('./profile-index-lock.cjs');
 const FILE='platform-profiles.json',FORMAT='pet-platform-profiles',MAX_BYTES=1024*1024;
 const messages={damaged:'档案身份索引无法读取，原文件已保留。',changed:'档案身份索引已改变，请重新打开平台后重试。',busy:'档案身份索引正被使用或存在未完成操作，请保留原文件并重试。',path:'档案资料路径无效或包含目录链接，原资料未修改。',io:'档案身份保存失败，请检查磁盘空间和目录权限。'};
-function failure(code){const error=Error(messages[code]);error.code='PROFILES_'+code.toUpperCase();return error;}
+function failure(code){return Object.assign(Error(messages[code]),{code:'PROFILES_'+code.toUpperCase()});}
 function validateIndex(value){
   if(!value||Object.keys(value).sort().join(',')!=='format,profiles,schemaVersion'||value.format!==FORMAT||value.schemaVersion!==1||!Array.isArray(value.profiles)||value.profiles.length>1000)throw failure('damaged');
   const characters=new Set(),ids=new Set();
@@ -83,7 +82,7 @@ class ProfileRepository{
     next.profiles.push({schemaVersion:1,profileId:randomUUID(),characterId,storage:'legacy-primary'});
     this.#write(next);return this.findPrimary(characterId);
   }
-  bindPrimary(pack,{worldId,instanceId=randomUUID()}={}){
+  bindPrimary(pack,{worldId,instanceId=randomUUID()}:{worldId?:string;instanceId?:string}={}){
     // Validate the entire requested binding before creating persistent metadata.
     C.assert('pack',pack);C.assert('uuid',worldId);C.assert('uuid',instanceId);
     const resolved=this.ensurePrimary(pack.characterId),profile=resolved.profile;

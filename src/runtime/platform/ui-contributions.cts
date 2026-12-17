@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Trusted, declarative contributions. Renderers and commands remain host-owned;
 // plugins cannot inject HTML, paths, scripts or implicit active-role targets.
 const Schema=require('./settings-schema.cjs');
@@ -19,7 +18,7 @@ const BLOCKS={
 };
 function validate(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||typeof value.id!=='string'||!/^[-a-z0-9.]{1,80}$/.test(value.id)||typeof value.label!=='string'||!value.label.trim()||value.label.length>80)throw Error('界面贡献标识或名称无效');
-  const out={id:value.id,label:value.label,kind:value.kind,scope:value.scope};
+  const out:{id:string;label:string;kind:string;scope:string;page?:string;command?:string;block?:string;section?:string}={id:value.id,label:value.label,kind:value.kind,scope:value.scope};
   if(value.kind==='navigation'){
     if(value.scope!=='platform'||!['runtime','graph'].includes(value.page))throw Error('导航贡献目标无效');out.page=value.page;
   }else if(value.kind==='action'){

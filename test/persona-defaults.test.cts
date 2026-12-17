@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {resolve}=require('../dist/runtime/persona-defaults.cjs');
 const id='test.role',persona={defaultPersona:'new default',legacyPersona:'legacy default',previousDefaultPersonas:['old default']};

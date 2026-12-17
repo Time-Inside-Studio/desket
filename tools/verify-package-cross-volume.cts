@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 async function main(){const root=path.resolve(__dirname,'..'),out=path.resolve(process.argv[2]),kit=path.resolve(process.argv[3]);assert.ok(out.startsWith(path.join(root,'qa')+path.sep)&&!fs.existsSync(out));fs.mkdirSync(out,{recursive:true});const other=fs.mkdtempSync(path.join(os.tmpdir(),'pet-cross-volume-'));assert.notEqual(path.parse(other).root.toLowerCase(),path.parse(out).root.toLowerCase(),'This QA needs two actual local volumes');
  const Delivery=require('../dist/runtime/platform/package-delivery.cjs'),Archive=require('../dist/runtime/platform/package-archive.cjs'),{PackageRegistry}=require('../dist/runtime/platform/package-registry.cjs'),checks=[];

@@ -1,10 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createComposition}=require('../../dist/runtime/composition.js'),{createStateContext}=require('../../dist/runtime/state.cjs');
 const {createSubstateCatalog}=require('../../dist/runtime/substate-catalog-factory.cjs'),{createCharacterState}=require('../../dist/runtime/character-state-factory.cjs');
 const {EdgeInteraction}=require('../../dist/runtime/edge-interaction.cjs'),G=require('../../dist/runtime/geometry.cjs');
-const source=fs.readFileSync(path.resolve(__dirname,'../../src/runtime/desktop.cts'),'utf8');
 function fixture(t,id='a'){
   const outfit=id+'-coat',pose=id+'-front',rules={defaults:{outfit,pose},poseNames:{[pose]:pose,standing:'stand',sitting:'sit'},outfitNames:{[outfit]:outfit},headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]};
   const appearance={composition:{assets:{body:{}},poses:Object.fromEntries([pose,'standing','sitting'].map(p=>[p,{bodies:{[outfit]:{default:'body'}},headwear:{},waist:{}}]))}};
@@ -25,13 +23,16 @@ function fixture(t,id='a'){
     quitting:false,suspended:false,manualDragTest:false,replyInteraction:{exclusive:()=>false},resizeAnimation:null,
     fromPet:e=>e.sender==='pet',listen:(key,fn)=>handlers.set(key,fn),handle:(key,fn)=>handlers.set(key,fn),
     cancelDesktopInteraction(){},setTimeout:()=>0,clearTimeout(){},loopTimer:null,mainLoop(){},compatiblePose:p=>p};
-  vm.runInNewContext(source.slice(source.indexOf('function dragMotion('),source.indexOf('function edgeReply(')),box);
-  vm.runInNewContext(source.slice(source.indexOf('function endDrag('),source.indexOf('function tick(')),box);
-  vm.runInNewContext(source.slice(source.indexOf("  listen('drag:start'"),source.indexOf("  for(const [channel,run] of [['ai:models'")),box);
+  box.live=box;
+  box.clock=box.Date.now;
+  box.dragMotion=require('../../dist/runtime/role-drag-reply.cjs').createDragReply(box).dragMotion;
+  box.dismissChatForDrag=()=>{};box.canEdgePose=()=>true;
+  const {updateDrag:update}=require('../../dist/runtime/role-drag-update.cjs').createDragUpdate(box);
+  box.updateDrag=()=>{};
+  const updateDrag=(...args)=>box.updateDrag(...args);
+  box.endDrag=require('../../dist/runtime/role-drag-end.cjs').createDragEnd({...box,updateDrag}).endDrag;
+  require('../../dist/runtime/role-drag-commands.cjs').registerDragCommands({...box,updateDrag});
   const start=()=>{handlers.get('drag:start')({sender:'pet'},{});box.drag.active=true;return box.drag;};
-  const updateSource=source.slice(source.indexOf('function updateDrag('),source.indexOf('function endDrag('));
-  vm.runInNewContext(updateSource,box);box.dismissChatForDrag=()=>{};box.canEdgePose=()=>true;
-  const update=box.updateDrag;box.updateDrag=()=>{};
   const pending=()=>{const d=start();box.canEdgePose=()=>true;d.edge.step=({bounds})=>{d.edge.changed=true;d.edge.pose='sitting';return {bounds,pose:'sitting'};};cursor={x:cursor.x+12,y:cursor.y};update(cursor,10000);return d;};
   const receipt=(d,patch={})=>({width:1,height:1,mask:[255],canvas:{x:0,y:0,width:300,height:400},frame:{width:300,height:400},regions:[],pose:d.pose,outfit,poseRevision:d.revision,...patch});
   const hit=h=>handlers.get('pet:hit')({sender:'pet'},h);

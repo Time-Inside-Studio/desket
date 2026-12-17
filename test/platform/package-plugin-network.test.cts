@@ -1,4 +1,3 @@
-// @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),net=require('node:net'),dns=require('node:dns'),https=require('node:https'),{EventEmitter}=require('node:events');
 const N=require('../../dist/runtime/platform/package-plugin-network.cjs');
