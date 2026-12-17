@@ -10,19 +10,28 @@ const root = path.resolve(__dirname, '..');
 const destinationPattern = /^dist\/runtime\/(?:[\w-]+\/)*[\w-]+\.(?:cjs|js)$/;
 const sourcePattern = /^src\/(?:runtime|renderer|shared)\/(?:[\w-]+\/)*[\w-]+\.c?ts$/;
 const browserTools = ['mesh-preview'];
+const browserEntries = new Set([
+  'src/renderer/main/scripts/platform-settings.ts',
+  'src/renderer/workshop/scripts/scenario-stage/entry-preview.ts',
+]);
 
-function compile(source) {
-  if (source === 'src/renderer/workshop/scripts/scenario-stage/entry-preview.ts') {
-    return require('esbuild').buildSync({
+function compile(source: string, watchedFiles?: Set<string>) {
+  if (browserEntries.has(source)) {
+    const result = require('esbuild').buildSync({
       absWorkingDir: root,
       entryPoints: [source],
       bundle: true,
       platform: 'browser',
       format: 'iife',
       target: 'chrome120',
+      metafile: !!watchedFiles,
       write: false,
       logLevel: 'silent',
-    }).outputFiles[0].text;
+    });
+    if (watchedFiles) {
+      for (const input of Object.keys(result.metafile.inputs)) watchedFiles.add(input.replaceAll('\\', '/'));
+    }
+    return result.outputFiles[0].text;
   }
   const input = fs.readFileSync(path.join(root, source), 'utf8');
   if (source.startsWith('src/shared/')) return require('esbuild').transformSync(input, {

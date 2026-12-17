@@ -4,7 +4,7 @@ const fs: typeof import('node:fs') = require('node:fs');
 const path: typeof import('node:path') = require('node:path');
 const { pathToFileURL } = require('node:url') as typeof import('node:url');
 const { windowAssets } = require('./renderer-windows.cts');
-const { compile } = require('./build-runtime.cts') as { compile(source: string): string };
+const { compile } = require('./build-runtime.cts') as { compile(source: string, watchedFiles?: Set<string>): string };
 const pages: Record<string, string[]> = require('../src/desktop/renderer-pages.json');
 const runtimeSources: Record<string, string> = require('./runtime-sources.json');
 
@@ -60,7 +60,7 @@ async function startFrontendDev(app: DesktopApp, root: string) {
     readScript(file: string) {
       const source = runtimeSources['dist/runtime/' + file];
       if (!source) throw Error('Unregistered renderer script: ' + file);
-      return compile(source);
+      return compile(source, watchedFiles);
     },
   };
   const watchedFiles = new Set<string>();

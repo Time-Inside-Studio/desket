@@ -44,3 +44,12 @@ export function PageToolbar({ className, summary, children, ...props }: Componen
 export function ActionRow({ className, ...props }: ComponentProps<'div'>) {
   return <Toolbar className={cn('action-row mt-section mb-row gap-row', className)} {...props} />;
 }
+
+export function EmptyState({ className, ...props }: ComponentProps<'div'>) {
+  return (
+    <div
+      className={cn('empty-state col-span-full flex flex-col items-center gap-control rounded-panel border border-border bg-card p-wide text-center text-muted-foreground', className)}
+      {...props}
+    />
+  );
+}

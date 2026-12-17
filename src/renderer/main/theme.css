@@ -41,6 +41,8 @@
   --shadow-popover: 0 16px 44px rgb(20 22 30 / 16%), 0 2px 8px rgb(20 22 30 / 6%);
   --overlay: rgb(22 22 35 / 32%);
   --ui-unit: 4px;
+  --ui-compact-height: 30px;
+  --selection-indicator: 3px;
   --ui-caption: 12px;
   --ui-body: 13px;
   --ui-heading: 15px;
@@ -98,6 +100,7 @@
   --spacing-inset: var(--panel-padding);
   --spacing-section: calc(var(--ui-unit) * 5);
   --spacing-wide: calc(var(--ui-unit) * 6);
+  --spacing-action: var(--ui-compact-height);
   --radius-sm: max(0px, calc(var(--radius) - 4px));
   --radius-md: max(0px, calc(var(--radius) - 2px));
   --radius-lg: var(--radius);
@@ -112,4 +115,5 @@
   --shadow-raised: var(--shadow-control);
   --shadow-floating: var(--shadow-popover);
   --shadow-bubble: var(--shadow-message);
+  --shadow-selected: inset var(--selection-indicator) 0 0 var(--primary);
 }

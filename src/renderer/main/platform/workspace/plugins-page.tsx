@@ -21,7 +21,7 @@ interface Plugin {
   inUse?: boolean;
 }
 
-interface PluginData {
+export interface PluginData {
   items: Plugin[];
   revision: number;
 }

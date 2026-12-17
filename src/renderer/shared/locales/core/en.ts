@@ -11,6 +11,7 @@ const catalog = {
   'core-nav-diagnostics': 'Logs & Diagnostics',
   'core-nav-archive': 'Character archive',
   'core-nav-space': 'Space',
+  'core-nav-development': 'Development',
   'core-nav-manage': 'Manage',
   'core-nav-ungrouped': 'Ungrouped',
   'core-incident-label': 'Incident',

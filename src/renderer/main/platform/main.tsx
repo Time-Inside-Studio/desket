@@ -5,20 +5,14 @@ import {
   translateKnown,
 } from '../../shared/dynamic-selectors';
 import { setNonce } from 'get-nonce';
-import {
-  Library,
-  Upload,
-  MessageCircle,
-} from 'lucide-react';
+import { Upload, MessageCircle } from 'lucide-react';
 import { command, settings } from './api';
 import { Button } from '../../shared/ui/button';
-import { Collapsible } from '../../shared/ui/collapsible';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { PageSkeleton } from '../../shared/ui/skeleton';
-import { Input } from '../../shared/ui/input';
 import { Badge } from '../../shared/ui/badge';
 import { ActionRow } from '../../shared/ui/page-layout';
-import { ThemeScope, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
+import { ThemeScope, ThemeWarning, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
 import { CharacterCard } from './character-card';
 import { Roster } from './roster';
 import { RoleAssets } from './assets';
@@ -30,15 +24,16 @@ import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
 import { PackageImport, type ImportRequest } from './package-import';
-import { localizedRoleName, localizedCollectionName } from '../../shared/i18n';
 import { registerPlatformExtraResources } from '../../shared/locales/platform-extra';
 import { SeriesBindings } from './workspace/series-bindings';
 import { WorldInteractions } from './workspace/world-interactions';
-import { LibraryToolbar } from './workspace/library-toolbar';
+import { LibraryPage } from './workspace/library-page';
+import { localizeLibrary, selectedVersion, type LibraryItem, type LaunchHistory } from './workspace/library-model';
 import { HomeHistory } from './workspace/home-history';
-import { PluginsPage } from './workspace/plugins-page';
+import { PluginsPage, type PluginData } from './workspace/plugins-page';
+import type { WorkspaceView, WorkspaceTarget, RoleTarget } from './workspace/model';
 import { HomeHero } from './workspace/home-hero';
-import { Collection } from './workspace/collection';
+import { usePageReadiness, useWindowFileDrop, useWorkspaceAction, useWorkspaceBridge } from './workspace/workspace-hooks';
 
 registerPlatformExtraResources();
 
@@ -46,30 +41,6 @@ const Packages = React.lazy(() => import('./packages'));
 const RelationshipGraph = React.lazy(() => import('../relationship-graph'));
 const DevTools = React.lazy(() => import('./dev-tools'));
 const Diagnostics = React.lazy(() => import('./diagnostics'));
-function localizeLibrary(view: any, language: string, ungrouped: string) {
-  if (!view) return view;
-  const items = view.items?.map((item: any) => ({
-    ...item,
-    originalName: item.originalName || item.name,
-    name: localizedRoleName(item, language),
-  }));
-  const groups = view.groups?.map((group: any) => {
-    const originalName = group.originalName || group.name;
-    const source = items?.find(
-      (item: any) =>
-        item.groupId === group.id &&
-        item.presentation?.collectionId === group.id &&
-        item.presentation?.collectionName === originalName &&
-        localizedCollectionName(item, language),
-    );
-    return {
-      ...group,
-      originalName,
-      name: group.id === 'ungrouped' ? ungrouped : localizedCollectionName(source, language) || originalName,
-    };
-  });
-  return { ...view, items, groups };
-}
 // Only host Radix scroll-lock styles may use this CSP nonce. Packs supply no CSS.
 setNonce('cGxhdGZvcm0tdWktY29tcG9uZW50cw==');
 function ImmersiveBackground() {
@@ -149,25 +120,17 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [graphRoute, setGraphRoute] = useState<GraphRoute | null>(null);
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
   const importInProgress = useRef(false);
-  const [view, setView] = useState<any>(null),
+  const [view, setView] = useState<WorkspaceView | null>(null),
     [page, setPage] = useState('home'),
-    [busy, setBusy] = useState(false),
-    [pendingAction, setPendingAction] = useState(''),
-    [versions, setVersions] = useState<any>({}),
-    [query, setQuery] = useState(''),
-    [group, setGroup] = useState(''),
-    [windowDragging, setWindowDragging] = useState(false),
-    [archiveTarget, setArchiveTarget] = useState<any>(null),
-    [roleTarget, setRoleTarget] = useState<any>(null),
+    [versions, setVersions] = useState<Record<string, string>>({}),
+    [archiveTarget, setArchiveTarget] = useState<RoleTarget | null>(null),
+    [roleTarget, setRoleTarget] = useState<RoleTarget | null>(null),
     [diagnosticTrace, setDiagnosticTrace] = useState(''),
     [diagnosticIncident, setDiagnosticIncident] = useState(''),
-    [plugins, setPlugins] = useState<any>(null),
-    [collectionName, setCollectionName] = useState(''),
+    [plugins, setPlugins] = useState<PluginData | null>(null),
     [brokenTheme, setBrokenTheme] = useState('');
-  const current = useRef<any>(null),
-    operation = useRef(0),
-    refreshSerial = useRef(0),
-    callbacks = useRef<any>({});
+  const current = useRef<WorkspaceView | null>(null);
+  const refreshSerial = useRef(0);
   const pageViewport = useRef<HTMLDivElement>(null);
   const workspaceHeader = useRef<HTMLElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
@@ -177,8 +140,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const pagePositions = useRef(new Map<string, { top: number; focus: HTMLElement | null; key?: string }>());
   const destination = useRef<{ restore: boolean; chat: boolean } | null>(null);
   current.current = view;
-  const runtime = view?.runtime || { phase: 'idle' },
-    runningRole = view?.items.find((r: any) => r.characterId === runtime.characterId && r.version === runtime.version);
+  const runtime: WorkspaceView['runtime'] = view?.runtime || { phase: 'idle' };
+  const runningRole = view?.items.find((role) => role.characterId === runtime.characterId && role.version === runtime.version);
   const revision = view?.collectionRevision ?? 0;
   const windowBackdrop: 'off' | 'frosted' | 'mica' =
     view?.vibrancySupported && (view?.general?.windowBackdrop === 'frosted' || view?.general?.windowBackdrop === 'mica')
@@ -216,30 +179,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     (trigger?.getClientRects().length && !trigger.closest(':disabled') ? trigger : pageTitle.current)?.focus({ preventScroll: true });
   }, [page, opening, breadcrumbs]);
 
-  useEffect(() => {
-    const viewport = pageViewport.current;
-    if (!navigationMetric || navigationMetric.page !== page || opening || !viewport) return;
-    let frame = 0;
-    const observer = new MutationObserver(() => {
-      if (!frame) frame = requestAnimationFrame(check);
-    });
-    function check() {
-      frame = 0;
-      const pending = viewport!.querySelectorAll('.page-skeleton, [aria-busy="true"]') as NodeListOf<HTMLElement>;
-      if (Array.from(pending).some((element) => element.getClientRects().length > 0)) return;
-      observer.disconnect();
-      window.platform.startup?.('page-ready', performance.now() - navigationMetric!.started, page);
-      setNavigationMetric(null);
-    }
-    observer.observe(viewport, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'aria-busy', 'class', 'style'] });
-    frame = requestAnimationFrame(check);
-    const timer = setTimeout(() => observer.disconnect(), 30000);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, [navigationMetric, opening, page]);
+  usePageReadiness(navigationMetric, setNavigationMetric, page, opening, pageViewport);
 
   useEffect(() => {
     if (page !== 'plugins') return;
@@ -282,7 +222,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
   }
   async function refreshView(serial: number) {
-    const result = await command('view');
+    const result: WorkspaceView = await command('view');
     if (serial !== refreshSerial.current) return;
     const localized = localizeLibrary(
       result,
@@ -291,7 +231,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     );
     current.current = localized;
     setView(localized);
-    if (!result.ui?.items.some((item: any) => item.kind === 'navigation' && item.page === 'graph')) {
+    if (!result.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'graph')) {
       setPage((activePage) => (activePage === 'graph' ? 'home' : activePage));
       setBreadcrumbs((trail) => (trail.at(-1)?.page === 'graph' ? [{ page: 'home' }] : trail));
       setGraphRoute(null);
@@ -303,7 +243,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       result.runtime.error,
       result.historyError,
       result.error,
-      ...(result.errors || []).map((e: any) => e.error),
+      ...(result.errors || []).map((entry) => entry.error),
     ].filter(Boolean);
     const error = errors.join('；');
     if (error !== lastRefreshError.current) {
@@ -313,7 +253,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }
 
   useEffect(() => {
-    setView((currentView: any) => {
+    setView((currentView: WorkspaceView | null) => {
       const localized = localizeLibrary(
         currentView,
         i18n.language,
@@ -323,38 +263,18 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       return localized;
     });
   }, [i18n.language]);
-  async function act(fn: any, interrupt = false, actionKey = '') {
-    if (operation.current && !interrupt) return;
-    operation.current++;
-    setBusy(true);
-    if (actionKey) setPendingAction(actionKey);
-    try {
-      await fn();
-    } catch (e: any) {
-      notify(e.message, true);
-    } finally {
-      operation.current--;
-      setBusy(operation.current > 0);
-      if (actionKey) setPendingAction((currentAction) => (currentAction === actionKey ? '' : currentAction));
-      try {
-        await refresh();
-      } catch (e: any) {
-        notify(e.message, true);
-      }
-    }
-  }
-  function selection(rows: any) {
+  const { act, busy, pendingAction } = useWorkspaceAction(refresh, notify);
+  function selection(rows: LibraryItem[]) {
     const id = rows[0].characterId;
-    const running = current.current.instances?.find((instance: any) => instance.leaseHeld && instance.characterId === id);
-    const requested = running?.version || versions[id];
-    return (rows.find((row: any) => row.version === requested) || rows.find((row: any) => row.current) || rows[0]).version;
+    const running = current.current?.instances?.find((instance) => instance.leaseHeld && instance.characterId === id);
+    return selectedVersion(rows, running?.version || versions[id]);
   }
-  async function navigate(name: string, target?: any, breadcrumbIndex?: number) {
+  async function navigate(name: string, target?: WorkspaceTarget, breadcrumbIndex?: number): Promise<boolean> {
     if (importInProgress.current) return false;
     const v = current.current;
     if (name === 'assets') {
       const id = target?.characterId || v?.launchHistory?.[0]?.characterId || v?.activeId;
-      const rows = v?.items.filter((row: any) => row.characterId === id) || [];
+      const rows = v?.items.filter((row) => row.characterId === id) || [];
       if (rows.length) return navigate('role', { characterId: id, version: selection(rows), section: 'assets' });
       notify(t(($) => $['platform-extra-choose-asset-role']));
       name = 'library';
@@ -400,7 +320,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       }
     }
   }
-  async function openPage(name: string, target: any, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
+  async function openPage(name: string, target: WorkspaceTarget | undefined, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
     const v = current.current;
     const previousRoleSection = page === 'role' ? window.PlatformSettings.roleSection() : undefined;
     if (name === 'graph') {
@@ -424,13 +344,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
     } else if (name === 'role') {
       if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
-      setRoleTarget({ ...target });
+      setRoleTarget({ characterId: target.characterId, version: target.version });
     } else {
       window.PlatformSettings.clear();
     }
     if (page === 'graph' && name !== 'graph') setGraphRoute(null);
     if (name === 'archive') {
-      setArchiveTarget({ ...target });
+      setArchiveTarget({ characterId: target.characterId, version: target.version });
     }
     if (name === 'diagnostics') {
       setDiagnosticTrace(target?.traceId || '');
@@ -454,7 +374,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }
   async function launch(characterId: string, version?: string, actionKey?: string) {
     const v = current.current,
-      rows = v.items.filter((r: any) => r.characterId === characterId);
+      rows = v?.items.filter((role) => role.characterId === characterId) || [];
     if (!rows.length) {
       notify(
         t(($) => $['platform-extra-missing-role']),
@@ -463,7 +383,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       return;
     }
     version = version || selection(rows);
-    const item = rows.find((r: any) => r.version === version);
+    const item = rows.find((role) => role.version === version);
     if (!item) {
       notify(
         t(($) => $['platform-extra-missing-version']),
@@ -471,7 +391,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       );
       return;
     }
-    const active = v.instances?.find((r: any) => r.leaseHeld && r.characterId === characterId);
+    const active = v.instances?.find((instance) => instance.leaseHeld && instance.characterId === characterId);
     if (active && active.version !== version) {
       notify(
         t(($) => $['platform-extra-fixed-version']),
@@ -525,105 +445,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     importInProgress.current = false;
     setImportRequest(null);
   }
-  callbacks.current = { navigate, launch, requestImport, notify, refresh };
-  useEffect(() => {
-    let dragDepth = 0;
-    const clearDrag = () => {
-      dragDepth = 0;
-      setWindowDragging(false);
-    };
-    const drop = (paths: string[]) => {
-      clearDrag();
-      void callbacks.current.requestImport(paths);
-    };
-    const off = window.platform.onNativeFileDrop?.(({ paths }) => drop(paths));
-    const dragEnter = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      dragDepth++;
-      setWindowDragging(true);
-    };
-    const dragOver = (event: DragEvent) => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
-    };
-    const dragLeave = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) clearDrag();
-    };
-    const fileDrop = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      event.preventDefault();
-      clearDrag();
-      if (!off) drop(Array.from(event.dataTransfer.files, (file) => window.platform.droppedPath(file)));
-    };
-    window.addEventListener('dragenter', dragEnter);
-    window.addEventListener('dragover', dragOver);
-    window.addEventListener('dragleave', dragLeave);
-    window.addEventListener('drop', fileDrop);
-    window.addEventListener('blur', clearDrag);
-    return () => {
-      off?.();
-      window.removeEventListener('dragenter', dragEnter);
-      window.removeEventListener('dragover', dragOver);
-      window.removeEventListener('dragleave', dragLeave);
-      window.removeEventListener('drop', fileDrop);
-      window.removeEventListener('blur', clearDrag);
-    };
-  }, []);
-  useEffect(() => {
-    const c = () => callbacks.current;
-    const openIncident = (event: Event) => {
-      const incidentId = (event as CustomEvent<string>).detail;
-      void c()
-        .navigate('diagnostics', { incidentId })
-        .catch((error: Error) => c().notify(error.message, true));
-    };
-    window.addEventListener('desket:diagnostic-incident', openIncident);
-    window.PlatformSettings.connect({
-      library: () => current.current,
-      navigate: (...args: any[]) =>
-        c()
-          .navigate(...args)
-          .catch((e: any) => c().notify(e.message, true)),
-      status: (...args: any[]) => c().notify(...args),
-      runtime: (characterId?: string) =>
-        characterId
-          ? current.current?.instances?.find((r: any) => r.characterId === characterId) || { phase: 'idle' }
-          : current.current?.runtime,
-      launch: (...args: any[]) => c().launch(...args),
-    });
-    let changeTimer: any;
-    const offNavigate = window.platform.onNavigate((t: any) =>
-        c()
-          .navigate(t.page, t)
-          .catch((e: any) => c().notify(e.message, true)),
-      ),
-      offChange = window.platform.onChange(() => {
-        clearTimeout(changeTimer);
-        changeTimer = setTimeout(
-          () =>
-            c()
-              .refresh()
-              .catch((e: any) => c().notify(e.message, true)),
-          40,
-        );
-      });
-    refresh().catch((e) => notify(e.message, true));
-    return () => {
-      clearTimeout(changeTimer);
-      window.removeEventListener('desket:diagnostic-incident', openIncident);
-      offNavigate();
-      offChange();
-    };
-  }, []);
-  function cards(groups: any[], history?: any) {
+  useWorkspaceBridge(current, { navigate, launch, notify, refresh });
+  const windowDragging = useWindowFileDrop(requestImport);
+  function cards(groups: LibraryItem[][], history?: LaunchHistory) {
     return groups.map((rows) => {
       const version = history?.version || selection(rows),
-        chosen = rows.find((row: any) => row.version === version),
+        chosen = rows.find((row) => row.version === version),
         item = chosen || rows[0],
         available = !!chosen,
         active = view.instances?.find(
-          (r: any) => r.leaseHeld && r.characterId === item.characterId && r.version === version,
+          (instance) => instance.leaseHeld && instance.characterId === item.characterId && instance.version === version,
         );
       const launchKey = `launch:${item.characterId}`;
       return (
@@ -638,7 +469,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           canLaunch={!!view.canStart && view.canLaunch !== false}
           pending={pendingAction === launchKey}
           history={history}
-          onVersionChange={(next) => setVersions({ ...versions, [item.characterId]: next })}
+          onVersionChange={(next) => setVersions((previous) => ({ ...previous, [item.characterId]: next }))}
           onSettings={() => navigate('role', {
             characterId: item.characterId,
             version: available ? version : selection(rows),
@@ -650,25 +481,25 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       );
     });
   }
-  const groups = view ? [...Map.groupBy(view.items, (r: any) => r.characterId).values()] : [],
+  const groups = view ? [...Map.groupBy(view.items, (role: LibraryItem) => role.characterId).values()] : [],
     history = view?.launchHistory || [],
     recent =
       (runtime.phase === 'running' ? runningRole : null) ||
-      view?.items.find((r: any) => r.characterId === history[0]?.characterId && r.version === history[0]?.version),
+      view?.items.find((role) => role.characterId === history[0]?.characterId && role.version === history[0]?.version),
     recentInstance = view?.instances.find(
-      (r: any) => r.phase === 'running' && r.characterId === recent?.characterId && r.version === recent?.version,
+      (instance) => instance.phase === 'running' && instance.characterId === recent?.characterId && instance.version === recent?.version,
     ),
     canImport = !!view?.canManage,
     firstRole = !groups.length && !history.length,
     canOpenRuntime =
-      runtime.leaseHeld || view?.canLaunch || !!view?.multiChat || view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime');
+      runtime.leaseHeld || view?.canLaunch || !!view?.multiChat || view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime');
   const presentedPage = opening || page;
   const showBreadcrumbs = !opening && (['role', 'archive', 'diagnostics'].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
-  const effectiveTheme = (r: any) => (r.theme?.id === brokenTheme ? null : r.theme);
+  const effectiveTheme = ({ theme }: ReturnType<typeof useRoleTheme>) => (theme?.id === brokenTheme ? null : theme);
   const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {
     if (entry === 'graph') return pageNames.graph;
     const item = view?.items.find(
-      (role: any) => role.characterId === target?.characterId && role.version === target?.version,
+      (role) => role.characterId === target?.characterId && role.version === target?.version,
     );
     return index === breadcrumbs.length - 1
       ? item?.name || pageNames[entry]
@@ -676,18 +507,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         ? `${item.name} · ${pageNames[entry]}`
         : pageNames[entry];
   });
-  const libraryQuery = query.trim().toLowerCase();
-  const visibleGroups =
-    page === 'library'
-      ? Map.groupBy(
-          groups.filter(
-            ([role]: any) =>
-              (!group || role.groupId === group) &&
-              (role.name + ' ' + role.characterId).toLowerCase().includes(libraryQuery),
-          ),
-          ([role]: any) => role.groupId,
-        )
-      : new Map();
   const resourceError = (id: string) => {
     setBrokenTheme(id);
     notify(
@@ -699,9 +518,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     { page: 'home', label: t(($) => $['core-nav-home']) },
     { page: 'library', label: t(($) => $['core-nav-library']) },
     ...(view?.ui?.items || [])
-      .filter((i: any) => i.kind === 'navigation')
-      .map((item: any) => ({ ...item, label: pageNames[item.page] || item.label })),
-    ...(canOpenRuntime && !view?.ui?.items.some((i: any) => i.kind === 'navigation' && i.page === 'runtime')
+      .filter((item) => item.kind === 'navigation' && item.page)
+      .map((item) => ({ ...item, label: pageNames[item.page] || item.label })),
+    ...(canOpenRuntime && !view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime')
       ? [{ page: 'runtime', label: t(($) => $['core-nav-runtime']) }]
       : []),
   ];
@@ -732,7 +551,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           ? [
               {
                 id: 'dev',
-                label: i18n.language.startsWith('zh') ? '开发' : 'Development',
+                label: t(($) => $['core-nav-development']),
                 items: [{ page: 'devtools', label: 'DevTools' }],
               },
             ]
@@ -793,16 +612,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
               <Packages
                 notify={notify}
-                onDefaultVersion={(id, version) => setVersions((previous: any) => ({ ...previous, [id]: version }))}
+                onDefaultVersion={(id, version) => setVersions((previous) => ({ ...previous, [id]: version }))}
                 onImport={(origin) => requestImport(undefined, origin)}
                 openAllDiagnostics={() => {
                   void navigate('diagnostics');
                 }}
                 recordView={packageView}
                 onRecordViewChange={setPackageView}
-                characterName={(manifest: any) =>
+                characterName={(manifest) =>
                   view?.items.find(
-                    (item: any) => item.characterId === manifest.packageId && item.packageVersion === manifest.version,
+                    (item) => item.characterId === manifest.packageId && item.packageVersion === manifest.version,
                   )?.name || manifest.name
                 }
               />
@@ -834,110 +653,15 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             </>
           )}
         </section>
-        <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
-          id="page-library"
-          hidden={page !== 'library' || !view}
-        >
-          {view && page === 'library' && (
-            <>
-              <LibraryToolbar groups={groups} collections={view.groups} group={group} setGroup={setGroup} query={query} setQuery={setQuery} />
-              <div id="library-characters">
-                {view.libraryAvailable === false ? (
-                  <div className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]">
-                    {t(($) => $['core-library-unavailable'])}
-                  </div>
-                ) : (
-                  view.groups.map((g: any) => {
-                    const rows = visibleGroups.get(g.id);
-                    return rows?.length ? (
-                      <Collection
-                        key={g.id}
-                        group={g}
-                        rows={rows}
-                        selection={selection}
-                        renderCards={cards}
-                        launch={launch}
-                        notify={notify}
-                        busy={busy}
-                        revision={view.collectionRevision}
-                      />
-                    ) : null;
-                  })
-                )}
-                {view.libraryAvailable !== false && !visibleGroups.size && (
-                  <div className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]">
-                    <Library aria-hidden="true" />
-                    <h3>
-                      {groups.length
-                        ? t(($) => $['core-platform-library-no-match'])
-                        : t(($) => $['core-platform-library-empty'])}
-                    </h3>
-                    {groups.length ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setGroup('');
-                          setQuery('');
-                        }}
-                      >
-                        {t(($) => $['core-common-clear-filter'])}
-                      </Button>
-                    ) : (
-                      <Button size="sm" disabled={busy || !canImport} onClick={(event) => requestImport(undefined, event.currentTarget)}>
-                        {t(($) => $['core-home-choose-package'])}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-              <Collapsible
-                className="platform-surface group-create min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground mt-[30px] border-t border-border pt-[18px] text-[12px] text-muted-foreground"
-                label={t(($) => $['platform-extra-manage-groups'])}
-              >
-                <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                  <Input
-                    id="new-collection-name"
-                    maxLength={60}
-                    placeholder={t(($) => $['platform-extra-group-placeholder'])}
-                    value={collectionName}
-                    onChange={(e) => setCollectionName(e.target.value)}
-                  />
-                  <Button
-                    variant="outline"
-                    id="create-collection"
-                    disabled={busy || !collectionName.trim()}
-                    onClick={() =>
-                      act(async () => {
-                        const a = await settings('assets');
-                        await settings('group-save', { name: collectionName, revision: a.revision });
-                        setCollectionName('');
-                        notify(t(($) => $['platform-extra-group-added']));
-                      })
-                    }
-                  >
-                    {t(($) => $['platform-extra-add-group'])}
-                  </Button>
-                </div>
-              </Collapsible>
-            </>
-          )}
-        </section>
+        <LibraryPage active={page === 'library'} view={view} groups={groups} busy={busy} canImport={canImport}
+          selection={selection} renderCards={cards} launch={launch} requestImport={requestImport} act={act} />
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"
           id="page-runtime"
           hidden={page !== 'runtime'}
         >
           <ThemeScope theme={effectiveTheme(runtimeTheme)} className="runtime-theme">
-            {runtimeTheme.warning && (
-              <p
-                className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]"
-                role="status"
-              >
-                {runtimeTheme.warning}
-              </p>
-            )}
+            <ThemeWarning>{runtimeTheme.warning}</ThemeWarning>
             {effectiveTheme(runtimeTheme)?.runtime ? (
               <RuntimeComposition
                 theme={effectiveTheme(runtimeTheme)}
@@ -1060,14 +784,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           hidden={page !== 'role'}
         >
           <ThemeScope theme={effectiveTheme(roleTheme)} className="role-theme">
-            {roleTheme.warning && (
-              <p
-                role="status"
-                className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]"
-              >
-                {roleTheme.warning}
-              </p>
-            )}
+            <ThemeWarning>{roleTheme.warning}</ThemeWarning>
             <RoleSettingsSurface
               renderAssets={(owner) => (
                 <RoleAssets owner={owner} notify={notify} onImport={() => requestImport()}

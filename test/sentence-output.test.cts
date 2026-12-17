@@ -1,6 +1,14 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const S=require('../dist/runtime/sentence-output.js'),{ReplyClock}=require('../dist/runtime/playback.js'),E=require('../dist/runtime/expression.js');
+const S=require('../dist/runtime/sentence-output.js'),{Clock,ReplyClock}=require('../dist/runtime/playback.js'),E=require('../dist/runtime/expression.js');
+
+test('text before the first expression plays without a previous stage', () => {
+  const clock = new Clock({ id: 'partial', text: 'ab', presentation: [{ start: 1, end: 2, emotion: 'neutral' }] });
+  clock.advance(30);
+  assert.equal(clock.displayText, 'a');
+  clock.advance(30);
+  assert.equal(clock.stage.emotion, 'neutral');
+});
 
 test('sentence output preserves source spans, closers, repeated sentences and non-sentence punctuation',()=>{
   const cases=[

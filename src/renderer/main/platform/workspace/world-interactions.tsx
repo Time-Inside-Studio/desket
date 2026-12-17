@@ -19,13 +19,13 @@ interface WorldSession {
   reason: string;
 }
 
-interface WorldInteractionsProps {
+export interface WorldInteractionsProps {
   view: {
     instances?: { phase: string; instanceId: string; characterId: string; version: string }[];
     items: { characterId: string; version: string; name: string }[];
     canManage: boolean;
     world?: { suspended: boolean; sessions: WorldSession[]; contacts: { a: string; b: string }[]; history: WorldSession[] };
-    multiChat?: React.ComponentProps<typeof InlineChat>['status'];
+    multiChat?: { active?: boolean; autonomous?: boolean; sessionId?: string };
     pluginInteractions?: { hash: string; id: string; title: string; packageId: string }[];
   };
   busy: boolean;

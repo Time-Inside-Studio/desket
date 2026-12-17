@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { settings, command } from './api';
-import { useRoleTheme, ThemeScope, ActionButton, ThemeCard } from './theme';
+import { useRoleTheme, ThemeScope, ActionButton, ThemeCard, ThemeWarning } from './theme';
+import { EmptyState } from '../../shared/ui/page-layout';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '../../shared/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '../../shared/ui/tabs';
 import { Button } from '../../shared/ui/button';
@@ -13,12 +14,32 @@ import { useTranslation } from 'react-i18next';
 import { roleAssetsMessages, translateKnown } from '../../shared/dynamic-selectors';
 import { localizedRoleName } from '../../shared/i18n';
 import { registerRoleAssetsResources } from '../../shared/locales/role-assets';
+import type { RoleTarget, WorkspaceView } from './workspace/model';
 
 registerRoleAssetsResources();
 
-export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
+type AssetItem = {
+  id: string;
+  name: string;
+  kind: 'role' | 'extension' | 'image' | 'music' | 'mixed';
+  count: number;
+  version?: string;
+  builtin: boolean;
+  files?: { path: string }[];
+} & ({ scope: 'role'; characterId: string } | { scope: 'group'; groupId: string });
+type AssetState = {
+  view: { disabled?: boolean; roles: { characterId: string; groupId: string }[]; items: AssetItem[] };
+  library: Pick<WorkspaceView, 'items' | 'extensions' | 'canStart'>;
+};
+
+export function RoleAssets({ owner, notify, onImport, onVersion }: {
+  owner: RoleTarget;
+  notify: (message: string, error?: boolean) => void;
+  onImport: () => void;
+  onVersion: (version: string) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const [state, setState] = useState<any>(null),
+  const [state, setState] = useState<AssetState | null>(null),
     [filter, setFilter] = useState('all'),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
@@ -40,13 +61,13 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
       active = false;
     };
   }, [owner.characterId, owner.version, revision]);
-  const act = async (fn: any) => {
+  const act = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
     try {
       await fn();
-    } catch (e: any) {
-      notify(e.message, true);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), true);
     } finally {
       setBusy(false);
     }
@@ -58,45 +79,35 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
     </div>
   );
   if (!state) return <PageSkeleton layout="cards" label={t(($) => $['role-assets-loading'])} />;
-  const { view, library } = state;
+  const { view, library }: AssetState = state;
   if (view.disabled) return <p className="muted">{t(($) => $['role-assets-disabled'])}</p>;
   const ownerItem = library.items.find(
-    (item: any) => item.characterId === owner.characterId && item.version === owner.version,
+    (item) => item.characterId === owner.characterId && item.version === owner.version,
   );
   const ownerName = localizedRoleName(ownerItem || owner, i18n.language);
-  const group = view.roles.find((r: any) => r.characterId === owner.characterId)?.groupId;
-  const assets = view.items
-    .filter((a: any) => (a.scope === 'role' ? a.characterId === owner.characterId : a.groupId === group))
-    .filter(
-      (a: any) =>
-        filter === 'all' ||
-        (filter === 'shared'
-          ? a.scope === 'group'
-          : filter === 'role'
-            ? a.scope === 'role' && a.kind === 'role'
-            : filter === 'extension'
-              ? a.kind === 'extension'
-              : a.scope === 'role' && ['image', 'music', 'mixed'].includes(a.kind)),
-    );
+  const group = view.roles.find((role) => role.characterId === owner.characterId)?.groupId;
+  const assets = view.items.filter((asset) => {
+    if (asset.scope === 'role' ? asset.characterId !== owner.characterId : asset.groupId !== group) return false;
+    switch (filter) {
+      case 'shared': return asset.scope === 'group';
+      case 'role': return asset.scope === 'role' && asset.kind === 'role';
+      case 'extension': return asset.kind === 'extension';
+      case 'media': return asset.scope === 'role' && ['image', 'music', 'mixed'].includes(asset.kind);
+      default: return true;
+    }
+  });
   return (
-    <ThemeScope theme={theme} className="personal-assets mt-[12px]">
-      {warning && (
-        <p
-          role="status"
-          className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]"
-        >
-          {warning}
-        </p>
-      )}
+    <ThemeScope theme={theme} className="personal-assets mt-field">
+      <ThemeWarning>{warning}</ThemeWarning>
       <div className="asset-heading">
         <h3>{t(($) => $['role-assets-title'], { name: ownerName })}</h3>
         <p>{t(($) => $['role-assets-intro'])}</p>
       </div>
-      <div className="asset-version-strip flex items-center flex-wrap gap-[8px] text-[11px] text-muted-foreground m-[20px_0]">
+      <div className="asset-version-strip my-section flex flex-wrap items-center gap-control text-caption text-muted-foreground">
         <span>{t(($) => $['role-assets-version'])}</span>
         <NativeSelect aria-label={t(($) => $['role-assets-version'])} disabled={busy} value={owner.version}
           onChange={(event) => onVersion(event.target.value)}>
-          {library.items.filter((row: any) => row.characterId === owner.characterId).map((row: any) => (
+          {library.items.filter((row) => row.characterId === owner.characterId).map((row) => (
             <option key={row.version} value={row.version}>
               {row.packageVersion}{row.builtin ? ' · ' + t(($) => $['role-assets-bundled']) : ''}
             </option>
@@ -106,15 +117,9 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
       <Tabs value={filter} onValueChange={setFilter}>
         <TabsList asChild className="!h-auto justify-start" aria-label={t(($) => $['role-assets-categories'])}>
           <SegmentedControl value={filter}>
-            {[
-              ['all', 'all'],
-              ['role', 'role'],
-              ['extension', 'extension'],
-              ['media', 'media'],
-              ['shared', 'shared'],
-            ].map(([id, key]) => (
-              <TabsTrigger key={id} value={id} className="h-8 flex-none px-3">
-                {translateKnown(t, roleAssetsMessages, key, key)}
+            {['all', 'role', 'extension', 'media', 'shared'].map((id) => (
+              <TabsTrigger key={id} value={id} className="h-8 flex-none px-field">
+                {translateKnown(t, roleAssetsMessages, id, id)}
               </TabsTrigger>
             ))}
           </SegmentedControl>
@@ -122,40 +127,34 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
       </Tabs>
       <div
         key={filter}
-        className="asset-grid platform-enter my-[20px] grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-[16px]"
+        className="asset-grid platform-enter my-section grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-panel"
       >
-        {assets.map((a: any) => {
-          const extension = library.extensions.find((e: any) => 'extension:' + e.packageId === a.id && e.current);
+        {assets.map((asset) => {
+          const extension = library.extensions.find((entry) => 'extension:' + entry.packageId === asset.id && entry.current);
           return (
-            <ThemeCard key={a.id} data-asset-id={a.id}>
+            <ThemeCard key={asset.id} data-asset-id={asset.id}>
               <CardHeader>
-                <Badge variant={a.scope === 'group' ? 'secondary' : 'outline'}>
-                  {t(a.scope === 'group' ? ($) => $['role-assets-shared'] : ($) => $['role-assets-role-only'])}
+                <Badge variant={asset.scope === 'group' ? 'secondary' : 'outline'}>
+                  {t(asset.scope === 'group' ? ($) => $['role-assets-shared'] : ($) => $['role-assets-role-only'])}
                 </Badge>
-                <CardTitle>{a.name}</CardTitle>
+                <CardTitle>{asset.name}</CardTitle>
                 <CardDescription>
-                  {a.kind === 'extension'
-                    ? t(($) => $['role-assets-extension-version'], { version: a.version })
+                  {asset.kind === 'extension'
+                    ? t(($) => $['role-assets-extension-version'], { version: asset.version })
                     : t(($) => $['role-assets-count'], {
                         type: translateKnown(
                           t,
                           roleAssetsMessages,
-                          a.kind === 'music'
-                            ? 'music'
-                            : a.kind === 'image'
-                              ? 'image'
-                              : a.kind === 'mixed'
-                                ? 'mixed'
-                                : 'characterMedia',
-                          a.kind,
+                          asset.kind === 'role' ? 'characterMedia' : asset.kind,
+                          asset.kind,
                         ),
-                        count: a.count,
+                        count: asset.count,
                       })}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="muted small text-[12px]">
-                  {t(a.builtin ? ($) => $['role-assets-included'] : ($) => $['role-assets-imported'])}
+                <p className="text-caption text-muted-foreground">
+                  {t(asset.builtin ? ($) => $['role-assets-included'] : ($) => $['role-assets-imported'])}
                 </p>
                 {extension && (
                   <ActionButton
@@ -168,7 +167,7 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
                           packageId: extension.packageId,
                           enabled: !extension.enabled,
                         });
-                        setRevision((r) => r + 1);
+                        setRevision((previous) => previous + 1);
                         notify(t(($) => $['role-assets-extension-saved']));
                       })
                     }
@@ -180,10 +179,10 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
                     )}
                   </ActionButton>
                 )}
-                {a.files?.length > 0 && (
-                  <Collapsible label={t(($) => $['role-assets-files'], { count: a.files.length })}>
-                    {a.files.map((f: any) => (
-                      <p key={f.path}>{f.path}</p>
+                {asset.files?.length > 0 && (
+                  <Collapsible label={t(($) => $['role-assets-files'], { count: asset.files.length })}>
+                    {asset.files.map((file) => (
+                      <p key={file.path}>{file.path}</p>
                     ))}
                   </Collapsible>
                 )}
@@ -191,11 +190,7 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: any) {
             </ThemeCard>
           );
         })}
-        {!assets.length && (
-          <div className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]">
-            {t(($) => $['role-assets-empty'])}
-          </div>
-        )}
+        {!assets.length && <EmptyState>{t(($) => $['role-assets-empty'])}</EmptyState>}
       </div>
       <ActionButton variant="outline" disabled={busy} onClick={onImport}>
         {t(($) => $['core-platform-import-resources'])} · .petpkg

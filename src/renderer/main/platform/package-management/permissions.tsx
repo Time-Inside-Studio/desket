@@ -4,24 +4,10 @@ import { Button } from '../../../shared/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../shared/ui/dialog';
 import { Input } from '../../../shared/ui/input';
 import { packageCommand } from '../api';
+import type { PackageInventoryView, PackageRecord } from './inventory';
 
-type TaskContribution = {
-  kind: string;
-  id: string;
-  title: string;
-  intervalMs: number;
-  schedule: string;
-  retry?: { maxAttempts: number; delayMs: number };
-};
-type GrantRecord = {
-  contentHash: string;
-  manifest: {
-    name: string;
-    permissions: { id: string; required: boolean; purpose: string; origins?: string[] }[];
-    contributions?: TaskContribution[];
-  };
-};
-type GrantScopes = { targets: string[]; storageScopes?: { target: string; label: string }[] };
+type GrantRecord = Pick<PackageRecord, 'contentHash' | 'manifest'>;
+type GrantScopes = Pick<PackageInventoryView, 'targets' | 'storageScopes'>;
 
 export function usePackageGrant() {
   const [grant, setGrant] = useState<GrantRecord | null>(null);
@@ -75,7 +61,7 @@ export function GrantDialog({ state, view, busy, act, notify }: {
           <DialogDescription>{t(($) => $['package-security-grant-help'])}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0">
-          {grant?.manifest.permissions.map((permission) => (
+          {grant?.manifest.permissions?.map((permission) => (
             <label className="package-permission grid grid-cols-[20px_1fr] gap-control py-row" key={permission.id}>
               <Input type="checkbox" checked={permissions.includes(permission.id)} onChange={(event) =>
                 setPermissions(event.target.checked ? [...permissions, permission.id] : permissions.filter((value) => value !== permission.id))} />

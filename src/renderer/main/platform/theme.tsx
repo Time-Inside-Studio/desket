@@ -5,25 +5,45 @@ import { Separator } from '../../shared/ui/separator';
 import { cn } from '../../shared/ui/utils';
 import { useTranslation } from 'react-i18next';
 import { platformExtra, translateKnown } from '../../shared/dynamic-selectors';
-import { windowThemeStyle } from './window-theme';
+import { windowThemeStyle, type WindowTheme } from './window-theme';
+import type { RoleTarget } from './workspace/model';
 
-export const ThemeContext = createContext<any>(null);
+type RuntimeAction = 'show' | 'stop' | 'launch' | 'assets' | 'library';
+type RuntimeNode = {
+  binding?: 'role.name' | 'role.version' | 'runtime.phase' | 'runtime.description';
+  variant?: 'default' | 'quiet' | 'accent';
+  text?: string;
+  children?: RuntimeNode[];
+} & (
+  | { component: 'Stack' | 'Grid' | 'Frame' | 'Title' | 'Text' | 'Status' | 'Separator' }
+  | { component: 'Image'; asset: string }
+  | { component: 'Action'; action: RuntimeAction }
+);
+export type PlatformTheme = WindowTheme & {
+  runtime?: RuntimeNode;
+  scene?: { background: string; logo?: { asset: string }; credit?: { asset: string } };
+};
+type ThemeResult = {
+  theme: PlatformTheme | null;
+  warning?: string;
+  warningKey?: string;
+  key: string;
+  cacheKey: string;
+};
+export const ThemeContext = createContext<PlatformTheme | null>(null);
 
-const roleThemeCache = new Map<string, any>();
+const roleThemeCache = new Map<string, ThemeResult>();
+const emptyTheme: ThemeResult = { theme: null, key: '', cacheKey: '' };
 
-export function useRoleTheme(identity: any, revision = 0) {
+export function useRoleTheme(identity: RoleTarget | null | undefined, revision = 0): ThemeResult {
   const { t } = useTranslation();
   const key = identity ? identity.characterId + '|' + identity.version : '';
   const cacheKey = key ? `${key}|${revision}` : '';
-  const [result, setResult] = useState<any>(() =>
-    cacheKey && roleThemeCache.has(cacheKey)
-      ? roleThemeCache.get(cacheKey)
-      : { theme: null, warning: null, key: '', cacheKey: '' },
-  );
+  const [result, setResult] = useState<ThemeResult>(() => roleThemeCache.get(cacheKey) ?? emptyTheme);
   useEffect(() => {
     let alive = true;
     if (!identity) {
-      setResult({ theme: null, warning: null, key: '', cacheKey: '' });
+      setResult(emptyTheme);
       return;
     }
     const cached = roleThemeCache.get(cacheKey);
@@ -33,10 +53,10 @@ export function useRoleTheme(identity: any, revision = 0) {
     }
     window.platform
       .command('theme', identity)
-      .then((r) => {
+      .then((response: Omit<ThemeResult, 'key' | 'cacheKey'>) => {
         if (!alive) return;
-        const loaded = { ...r, key, cacheKey };
-        if (!r.warning && !r.warningKey) {
+        const loaded = { ...response, key, cacheKey };
+        if (!response.warning && !response.warningKey) {
           if (roleThemeCache.size >= 16) roleThemeCache.delete(roleThemeCache.keys().next().value!);
           roleThemeCache.set(cacheKey, loaded);
         }
@@ -49,17 +69,27 @@ export function useRoleTheme(identity: any, revision = 0) {
       alive = false;
     };
   }, [key, cacheKey, revision]);
-  const activeResult = !key
-    ? { theme: null, warning: null, key: '' }
-    : roleThemeCache.get(cacheKey) ?? (result.cacheKey === cacheKey ? result : result.key ? result : { theme: null, warning: null, key });
+  const activeResult: ThemeResult = !key ? emptyTheme : roleThemeCache.get(cacheKey) ??
+    (result.key === key ? result : { ...emptyTheme, key, cacheKey });
   const warning = activeResult.warningKey
     ? translateKnown(t, platformExtra, activeResult.warningKey, activeResult.warningKey)
     : activeResult.warning;
   return useMemo(() => ({ ...activeResult, warning }), [activeResult, warning]);
 }
-export function ThemeScope({ theme: requested, children, className = '', onResourceError, ...props }: any) {
+export function ThemeWarning({ children }: { children?: React.ReactNode }) {
+  return children ? (
+    <p className="theme-warning mb-panel rounded-control border border-warning/25 bg-warning-soft px-field py-row text-caption text-warning" role="status">
+      {children}
+    </p>
+  ) : null;
+}
+
+export function ThemeScope({ theme: requested, children, className = '', onResourceError, ...props }: React.ComponentProps<'div'> & {
+  theme: PlatformTheme | null;
+  onResourceError?: () => void;
+}) {
   const { t } = useTranslation();
-  const [failed, setFailed] = useState<any>(null),
+  const [failed, setFailed] = useState<PlatformTheme | null>(null),
     theme = failed === requested ? null : requested;
   useEffect(() => {
     setFailed(null);
@@ -105,19 +135,14 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
         className={cn('theme-scope min-w-0', className)}
       >
         {failed === requested && requested && (
-          <p
-            className="theme-warning mb-panel rounded-control border border-warning/25 bg-warning-soft px-field py-row text-caption text-warning"
-            role="status"
-          >
-            {t(($) => $['platform-extra-theme-font-fallback'])}
-          </p>
+          <ThemeWarning>{t(($) => $['platform-extra-theme-font-fallback'])}</ThemeWarning>
         )}
         {children}
       </div>
     </ThemeContext.Provider>
   );
 }
-export function ActionButton({ className = '', ...props }: any) {
+export function ActionButton({ className = '', ...props }: React.ComponentProps<typeof Button>) {
   const theme = useContext(ThemeContext);
   return (
     <Button
@@ -133,7 +158,7 @@ export function ActionButton({ className = '', ...props }: any) {
     />
   );
 }
-export function ThemeCard({ className = '', ...props }: any) {
+export function ThemeCard({ className = '', ...props }: React.ComponentProps<typeof Card>) {
   const theme = useContext(ThemeContext);
   return (
     <Card
@@ -151,7 +176,12 @@ export function ThemeCard({ className = '', ...props }: any) {
     />
   );
 }
-export function RuntimeComposition({ theme, role, runtime, actions }: any) {
+export function RuntimeComposition({ theme, role, runtime, actions }: {
+  theme: PlatformTheme;
+  role?: { name: string; packageVersion?: string; version: string };
+  runtime: { phase: string; error?: string };
+  actions: Record<RuntimeAction, () => unknown> & { resourceError: () => void; disabled?: (action: RuntimeAction) => boolean };
+}) {
   const { t } = useTranslation();
   const bindings = {
     'role.name': role?.name || t(($) => $['platform-extra-fallback-companion']),
@@ -159,9 +189,9 @@ export function RuntimeComposition({ theme, role, runtime, actions }: any) {
     'runtime.phase': runtime.phase,
     'runtime.description': runtime.error || t(($) => $['platform-extra-companion-active']),
   };
-  function render(node: any, key = 'root'): any {
+  function render(node: RuntimeNode, key = 'root'): React.ReactNode {
     const text = node.binding ? bindings[node.binding] : node.text;
-    const children = node.children?.map((n: any, i: number) => render(n, key + '.' + i));
+    const children = node.children?.map((child, index) => render(child, key + '.' + index));
     switch (node.component) {
       case 'Stack':
         return (
@@ -225,7 +255,7 @@ export function RuntimeComposition({ theme, role, runtime, actions }: any) {
   }
   return (
     <section className="runtime-composition p-[18px_0_5px]" data-runtime-component="DeclarativeRuntime">
-      {render(theme.runtime)}
+      {theme.runtime && render(theme.runtime)}
     </section>
   );
 }

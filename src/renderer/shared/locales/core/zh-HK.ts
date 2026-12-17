@@ -11,6 +11,7 @@ const catalog = {
   'core-nav-diagnostics': '日誌與診斷',
   'core-nav-archive': '角色檔案',
   'core-nav-space': '空間',
+  'core-nav-development': '開發',
   'core-nav-manage': '管理',
   'core-nav-ungrouped': '未分組',
   'core-incident-label': '問題編號',

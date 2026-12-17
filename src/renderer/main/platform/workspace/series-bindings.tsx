@@ -9,10 +9,7 @@ import { command } from '../api';
 import { notify } from '../notifications';
 import { ThemeCard } from '../theme';
 
-interface SeriesTarget {
-  characterId: string;
-  version: string;
-}
+import type { RoleTarget } from './model';
 
 interface SeriesRelation {
   id: string;
@@ -32,7 +29,7 @@ interface SeriesData {
 }
 
 interface SeriesBindingsProps {
-  target: SeriesTarget | null;
+  target: RoleTarget | null;
   busy: boolean;
   act: (action: () => Promise<unknown>) => Promise<unknown>;
   revision: number;

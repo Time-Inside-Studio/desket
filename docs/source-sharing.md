@@ -45,7 +45,16 @@ Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应
 
 视图优先复用 `src/renderer/shared/ui/` 中的公共控件，Tailwind 承载通用布局和样式，专用样式用于窗口材质、复杂动画及场景定位。主窗口的启动、标题栏、导航、语言、主题、背景、通知和骨架，以及集合交互场景，保持既有呈现与操作。
 
-在 `src/renderer/main/platform/` 下，`main.tsx` 组装主窗口，`workspace/` 管理首页、角色库、系列绑定和插件视图；首页与完整阵容共用 `roster.tsx`。`package-management/` 管理资源清单、预览、授权、备份与创作，`group-chat/` 管理群聊订阅、场景选人、消息与记忆。设置字段由 `settings-fields.tsx` 渲染，表单数据转换位于 `settings-model.ts`。跨页面工具栏和操作组复用 `PageToolbar`、`ActionRow`，保留原生表单事件的开关使用 `NativeSwitch`。
+`src/renderer/main/platform/main.tsx` 组装主窗口。按任务选择模块：
+
+| 任务 | 入口与职责 |
+| --- | --- |
+| 主窗口与角色库 | `workspace/model.ts` 定义视图与导航目标，`workspace/workspace-hooks.ts` 处理事件订阅、页面就绪、动作状态和文件拖放。`library-page.tsx` 保存筛选与分组草稿，`library-model.ts` 处理名称本地化、过滤与版本选择。首页与完整阵容共用 `roster.tsx`。 |
+| 资源与插件 | `package-management/inventory.ts` 管理清单订阅、版本分组和批量操作顺序，`record.tsx` 渲染资源条目，`plugin-settings.tsx` 维护插件草稿和保存校验。 |
+| 设置 | `settings-model.ts` 定义表单契约，`settings-fields.tsx` 渲染字段。`src/renderer/main/scripts/settings-bridge/` 将控件草稿、显示器选项及模型与记忆配置转换为表单数据。 |
+| 聊天与播放 | `group-chat/` 管理群聊订阅、场景选人、消息与记忆。`src/renderer/shared/speech-model.ts` 定义语音与字幕共用的台词、表情段和播放进度。 |
+
+跨页面工具栏、操作组和空状态分别复用 `PageToolbar`、`ActionRow` 和 `EmptyState`；原生表单事件通过 `NativeSwitch` 接入。`tools/build-runtime.cts` 将 `platform-settings.ts` 与 `entry-preview.ts` 各自及其运行时依赖编译为独立浏览器脚本。`tools/dev-frontend.cts` 读取编译依赖清单，子模块变动会触发对应窗口更新。使用 `bun tools/build-runtime.cts` 后运行 `bun tools/run-tests.cts test/settings-bridge.test.ts test/renderer-refactor.test.ts test/package-list.test.ts`，可核对设置读写、角色库和批量操作。
 
 翻译资源位于 `src/renderer/shared/locales/` 和各功能目录，支持 `zh-CN`、`zh-HK`、`zh-TW` 和 `en`。通过 react-i18next 的类型化选择器、插值、复数规则和语言回退提供文本；动态业务标识经显式映射连接翻译。日志诊断和开发工具各自注册功能命名空间，原生诊断对话框使用对应语言的原生词典。新增翻译时同步维护四种语言及占位符，相关窗口的注册与同步挂载保持一致。
 
@@ -56,6 +65,7 @@ Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应
 | 调整目标 | 变量 | 组件用法 |
 | --- | --- | --- |
 | 间距与密度 | `--ui-unit` 默认 `4px`，控件、面板间距分别为 2 倍、4 倍，面板内边距随窗口宽度变化 | `gap-control`、`gap-panel`、`p-inset`、`px-field`、`py-row` |
+| 紧凑操作与选中状态 | `--ui-compact-height` 默认 `30px`，`--selection-indicator` 默认 `3px`，选中标记使用主题主色 | `Button` 的 `compact` 和 `icon-compact` 尺寸、`h-action`、`shadow-selected` |
 | 圆角 | `--radius` 默认 `9px`，各级可覆盖 `--control-radius`、`--panel-radius`、`--surface-radius`、`--bubble-radius` | `rounded-control`、`rounded-panel`、`rounded-surface`、`rounded-bubble` |
 | 字号与阴影 | `--ui-caption`、`--ui-body`、`--ui-heading`；`--shadow-control`、`--shadow-popover`、`--shadow-message` | `text-caption`、`text-body`、`text-heading`；`shadow-raised`、`shadow-floating`、`shadow-bubble` |
 | 表面与状态 | 背景和文字成对设置，如 `--card` 与 `--card-foreground`；实心危险按钮与浅底提示分别使用 `--destructive-foreground` 和 `--destructive-soft-foreground` | `bg-card text-card-foreground`、`bg-primary-fill text-primary-fill-foreground`、`bg-warning-soft text-warning` |
@@ -65,6 +75,7 @@ Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应
 ```css
 :root[data-density='compact'] {
   --ui-unit: 3.5px;
+  --ui-compact-height: 28px;
   --radius: 7px;
   --ui-body: 12px;
 }

@@ -1,4 +1,7 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
+import { createFieldFactory, setField } from './settings-bridge/field';
+import { extensionCards } from './settings-bridge/extensions';
+
 (() => {
   'use strict';
 
@@ -73,37 +76,11 @@
     return choice === 1 || choice === 0 && await save();
   }
 
-  function field(id, spec, initial, extra = {}) {
-    const input = spec.type === 'display' ? 'select' : spec.type || 'text';
-    const choices = spec.type === 'display'
-      ? {auto:'跟随当前位置', ...Object.fromEntries(((mode==='role'?role:platform)?.displays||[]).map(display=>[display.id,display.label]))}
-      : spec.options || {};
-    const parse = value => input === 'number' ? Number(value) : value;
-    let draft = input === 'boolean' ? initial === true : parse(initial ?? '');
-    let control, renderedRevision;
-    const field = {
-      type:'field', id, label:spec.label || id, input, revision:0,
-      get value() {
-        if (control && renderedRevision === field.revision) return input === 'boolean' ? control.checked : parse(control.value);
-        return draft;
-      },
-      set value(value) { draft = value; },
-      attach(next) { control = next; renderedRevision = field.revision; },
-      options:input === 'select' && initial !== undefined && !Object.hasOwn(choices, initial) ? {...choices, [initial]:String(initial)} : choices,
-      unavailableOption:input === 'select' && initial !== undefined && !Object.hasOwn(choices, initial) ? String(initial) : undefined,
-      localizedOptions:mode==='role'&&['outfit','pose','headwear','waist'].includes(id)?Object.fromEntries(Object.entries(role?.presentation?.localized||{}).map(([language,value])=>[language,value.labels?.[({outfit:'outfits',pose:'poses',headwear:'headwear',waist:'waist'})[id]]||{}])):undefined,
-      min:spec.min, max:spec.max, step:spec.step, maxLength:input === 'textarea' ? spec.max || 3000 : spec.maxLength,
-      change(next) {
-        draft = parse(next);
-        extra.onChange?.(draft);
-      },
-    };
-    return Object.assign(field, extra);
-  }
-  function setField(field, value) {
-    field.value = value;
-    field.revision++;
-  }
+  const field = createFieldFactory(() => ({
+    displays:(mode==='role'?role:platform)?.displays||[],
+    localized:role?.presentation?.localized,
+    isRole:mode==='role',
+  }));
   function mapped(specs, source, prefix = '') {
     return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, field(prefix+key, spec, source[key])]));
   }
@@ -367,136 +344,8 @@
 
   function extensions() {
     const saved = platform.extensions.data;
-    const services = {'':(($) => $['settings-not-selected']), ...options(platform.connections.filter(connection => connection.type === 'chat'))};
-    const chatServices = {'':(($) => $['settings-not-selected']), ...options(platform.connections.filter(connection => ['chat', 'responses'].includes(connection.type)))};
-    const definitions = {
-      chat:{
-        title:(($) => $['settings-chat-response']),
-        help:($) => $['settings-streaming-help'],
-        fields:{
-          streaming:[($) => $['settings-stream-dialogue'],'boolean'],
-          failover:[(($) => $['settings-enable-automatic-failover']),'boolean'],
-          allowUncertain:[(($) => $['settings-allow-failover-when-the-result-is-uncertain-such-as-after-a-timeout-may-incur-duplicate-charges']),'boolean'],
-          fallbackConnectionId:[(($) => $['settings-backup-api-service']),'select',chatServices],
-          fallbackModel:[(($) => $['settings-backup-model-name'])],
-          fallbackMaxOutputTokens:[(($) => $['settings-backup-maximum-output-tokens']),'number'],
-          fallbackVision:[(($) => $['settings-i-have-verified-image-support-for-this-service-and-model']),'boolean'],
-          fallbackStreaming:[($) => $['settings-stream-fallback-model'],'boolean'],
-        },
-      },
-      embedding:{
-        title:(($) => $['settings-vector-memory']),
-        help:(($) => $['settings-when-enabled-memory-text-and-queries-are-sent-to-the-selected-service-encoding-charges-may-apply-the-local-service-needs-to-be-running-first']),
-        fields:{
-          enabled:[(($) => $['settings-enable-vector-recall']),'boolean'],
-          connectionId:[(($) => $['settings-vector-api-service']),'select',services],
-          protocol:[(($) => $['settings-service-protocol']),'select',{compatible:(($) => $['settings-embeddings-compatible']),ollama:'Ollama'}],
-          model:[(($) => $['settings-model-name'])],
-          revision:[(($) => $['settings-model-weights-version-or-commit-digest'])],
-          dimensions:[(($) => $['settings-vector-dimensions']),'number'],
-        },
-      },
-      backend:{
-        title:(($) => $['settings-external-memory-backend']),
-        help:(($) => $['settings-qdrant-stores-memory-vectors-and-copies-the-local-application-controls-access-and-validates-them-it-falls-back-locally-when-offline']),
-        fields:{
-          enabled:[(($) => $['settings-enable-qdrant-sync-and-search']),'boolean'],
-          connectionId:[(($) => $['settings-qdrant-service']),'select',services],
-          collection:[(($) => $['settings-dedicated-collection-name-starts-with-pet'])],
-        },
-      },
-    };
-    const fields={};
-    for (const [key, definition] of Object.entries(definitions)) {
-      const specs = Object.fromEntries(Object.entries(definition.fields).map(([name,[label,type,choices]])=>[name,{label,type,options:choices,min:1}]));
-      fields[key] = mapped(specs, saved[key], 'ext-'+key+'-');
-    }
-    const chatCard = group('purpose-card', [
-      fields.chat.streaming,
-      fields.chat.failover,
-      group('collapsible', [
-        fields.chat.allowUncertain,
-        fields.chat.fallbackConnectionId,
-        fields.chat.fallbackModel,
-        fields.chat.fallbackMaxOutputTokens,
-        fields.chat.fallbackVision,
-        fields.chat.fallbackStreaming,
-      ], {
-        title: ($) => $['settings-fallback-details'],
-        formatSummary: t => {
-          if (!saved.chat.failover) return t(($) => $['settings-fallback-disabled']);
-          if (!saved.chat.fallbackModel) return t(($) => $['settings-fallback-enabled']);
-          return t(($) => $['settings-fallback-model-summary'], {model:saved.chat.fallbackModel});
-        },
-        defaultOpen: saved.chat.failover,
-      }),
-    ], {
-      id: 'ext-card-chat',
-      title: definitions.chat.title,
-      subtitle: definitions.chat.help,
-      badge: saved.chat.streaming ? '流式已开' : '流式未开',
-      badgeTone: saved.chat.streaming ? 'ok' : 'muted',
-    });
-    const localNlp = platform.localNlp;
-    const nlpErrors = {
-      'invalid-path': ($) => $['settings-local-nlp-invalid-path'],
-      'invalid-manifest': ($) => $['settings-local-nlp-invalid-manifest'],
-      incompatible: ($) => $['settings-local-nlp-incompatible'],
-      'missing-entry': ($) => $['settings-local-nlp-missing-entry'],
-      integrity: ($) => $['settings-local-nlp-integrity'],
-    };
-    const nlpStatus = dynamicNote(t => {
-      if (!localNlp?.installed) return t(($) => $['settings-local-nlp-builtin'], {path:'extensions/local-nlp/'});
-      if (localNlp.error) {
-        const detail = t(nlpErrors[localNlp.errorCode] ?? (($) => $['settings-local-nlp-read-error']));
-        return t(($) => $['settings-local-nlp-fallback'], {detail});
-      }
-      const toggle = enabled => t(enabled ? (($) => $['settings-on']) : (($) => $['settings-off']));
-      return t(($) => $['settings-local-nlp-detected'], {
-        name: localNlp.name,
-        tokenize: toggle(localNlp.capabilities?.tokenize),
-        embed: toggle(localNlp.capabilities?.embed),
-      });
-    }, {style:'help'});
-    const embeddingCard = group('purpose-card', [
-      nlpStatus,
-      group('collapsible', [
-        fields.embedding.connectionId,
-        fields.embedding.protocol,
-        fields.embedding.model,
-        fields.embedding.revision,
-        fields.embedding.dimensions,
-      ], {
-        title: ($) => $['settings-embedding-connection-parameters'],
-        formatSummary: t => saved.embedding.enabled && saved.embedding.model
-          ? t(($) => $['settings-embedding-model-summary'], {model:saved.embedding.model,dimensions:saved.embedding.dimensions})
-          : t(($) => $['settings-disabled']),
-        defaultOpen: saved.embedding.enabled,
-      }),
-    ], {
-      id: 'ext-card-embedding',
-      title: definitions.embedding.title,
-      subtitle: definitions.embedding.help,
-      badge: saved.embedding.enabled ? '已启用' : '未启用',
-      badgeTone: saved.embedding.enabled ? 'ok' : 'muted',
-      headerToggle: fields.embedding.enabled,
-    });
-    const backendCard = group('purpose-card', [
-      group('collapsible', [
-        fields.backend.connectionId,
-        fields.backend.collection,
-      ], {
-        title: ($) => $['settings-qdrant-collection-configuration'],
-        summary: saved.backend.enabled ? saved.backend.collection : (($) => $['settings-disabled']),
-        defaultOpen: saved.backend.enabled,
-      }),
-    ], {
-      id: 'ext-card-backend',
-      title: definitions.backend.title,
-      subtitle: definitions.backend.help,
-      badge: saved.backend.enabled ? '已启用' : '未启用',
-      badgeTone: saved.backend.enabled ? 'ok' : 'muted',
-      headerToggle: fields.backend.enabled,
+    const {fields, chatCard, embeddingCard, backendCard} = extensionCards({
+      saved, connections:platform.connections, localNlp:platform.localNlp, mapped, group, dynamicNote,
     });
     const sharedBlocks = [
       group('actions', [['shared-export',(($) => $['settings-export-shared-memory-and-deletion-ledger'])], ['shared-import',(($) => $['settings-restore-shared-memory-backup'])]].map(([command,title]) =>
@@ -530,8 +379,6 @@
       id: 'ext-card-shared',
       title: (($) => $['settings-shared-memory-backup-and-authorization-title']),
       subtitle: (($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here']),
-      badge: shared ? `${shared.records.length} 条记录` : '本地',
-      badgeTone: 'muted',
     });
     const controls = [group('purpose-grid', [chatCard, embeddingCard, backendCard, sharedCard])];
     const read = () => ({version:1,...Object.fromEntries(Object.entries(fields).map(([key,group])=>[key,Object.fromEntries(Object.entries(group).map(([name,input])=>[name,name.endsWith('ConnectionId')||name==='connectionId'?input.value||null:input.value]))]))});

@@ -4,10 +4,10 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      spacing: ['tight', 'compact', 'control', 'row', 'field', 'panel', 'inset', 'section', 'wide'],
+      spacing: ['tight', 'compact', 'control', 'row', 'field', 'panel', 'inset', 'section', 'wide', 'action'],
       radius: ['control', 'panel', 'surface', 'bubble'],
       text: ['caption', 'body', 'heading'],
-      shadow: ['raised', 'floating', 'bubble'],
+      shadow: ['raised', 'floating', 'bubble', 'selected'],
     },
   },
 });

@@ -4,21 +4,22 @@ import { Badge } from '../../../shared/ui/badge';
 import { PageSkeleton } from '../../../shared/ui/skeleton';
 import { command } from '../api';
 import { CollectionScene } from '../scene';
-import { ThemeScope } from '../theme';
+import { ThemeScope, ThemeWarning, type PlatformTheme } from '../theme';
+import type { LibraryItem } from './library-model';
 
 interface CollectionResult {
   requestKey: string;
   warning?: string;
-  theme: { scene?: unknown } | null;
+  theme: PlatformTheme | null;
   layers?: unknown;
 }
 
 interface CollectionProps {
   key?: string;
   group: { id: string; name: string };
-  rows: { characterId: string }[][];
-  selection: (versions: { characterId: string }[]) => string;
-  renderCards: (rows: { characterId: string }[][]) => React.ReactNode;
+  rows: LibraryItem[][];
+  selection: (versions: LibraryItem[]) => string;
+  renderCards: (rows: LibraryItem[][]) => React.ReactNode;
   launch: (characterId: string, version?: string, actionKey?: string) => Promise<unknown>;
   notify: (message: string, error?: boolean) => void;
   busy: boolean;
@@ -63,11 +64,7 @@ export function Collection({ group, rows, selection, renderCards, launch, notify
   const theme = current === brokenScene ? null : current.theme;
   return (
     <ThemeScope theme={theme} className="collection-panel mb-[30px]" data-collection-id={group.id}>
-      {current?.warning && (
-        <p className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]" role="status">
-          {current.warning}
-        </p>
-      )}
+      <ThemeWarning>{current.warning}</ThemeWarning>
       <div className="collection-heading flex justify-between items-center mb-[15px]">
         <h2>{group.name}</h2>
         <Badge variant="outline">{t(($) => $['core-platform-installed-count'], { count: rows.length })}</Badge>

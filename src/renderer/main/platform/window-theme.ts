@@ -1,6 +1,6 @@
 import { accentProperties, deriveThemePalette } from './theme-palette';
 
-type WindowTheme = {
+export type WindowTheme = {
   id: string;
   tokens?: { accent?: string; background?: string; foreground?: string; muted?: string; font?: string };
   components?: { surface?: string; button?: string; card?: string };
