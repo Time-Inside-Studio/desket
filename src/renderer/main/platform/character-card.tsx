@@ -39,10 +39,10 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
   const archiveLabel = t(($) => $['core-nav-archive']);
   const description = localizedRoleDescription(item, i18n.language);
   return (
-    <ThemeCard className="character-card gap-[18px] shadow-none transition-[box-shadow,border-color] hover:border-primary/30 hover:shadow-sm" data-character-id={item.characterId}>
-      <CardHeader className="gap-3">
-        <div className="character-heading flex items-center gap-[12px]">
-          <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+    <ThemeCard className="character-card min-w-0 gap-field rounded-panel py-field shadow-none transition-[box-shadow,border-color] hover:border-primary/30 hover:shadow-raised" data-character-id={item.characterId}>
+      <CardHeader className="grid-cols-1 gap-field px-field">
+        <div className="character-heading flex items-center gap-field">
+          <div className="flex min-w-0 flex-1 items-center gap-field">
             <Portrait key={version} item={item} />
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <CardTitle className="truncate" title={item.name}>{item.name}</CardTitle>
@@ -50,7 +50,7 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
               {description && <CardDescription className="line-clamp-1">{description}</CardDescription>}
             </div>
           </div>
-          <NativeSelect className="character-version ms-auto shrink-0"
+          <NativeSelect className="character-version ms-auto h-[32px] max-w-[60%] min-h-[32px] shrink-0 text-caption tabular-nums"
             aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
             value={version} disabled={busy || active || !!history} onChange={(event) => onVersionChange(event.target.value)}>
             {!available && <option value={version}>{version} · {t(($) => $['core-platform-unavailable'])}</option>}
@@ -60,7 +60,7 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
           </NativeSelect>
         </div>
       </CardHeader>
-      <CardContent className="mt-auto grid gap-2">
+      <CardContent className="mt-auto grid gap-control px-field">
         {(active || history) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {active && <Badge variant="success" className="running-indicator">{t(($) => $['core-status-running'])}</Badge>}
           {history && <small className="history-time block truncate text-muted-foreground text-[10px] tabular-nums">
@@ -75,7 +75,7 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
           {available && item.features?.archive && <Button size="icon-sm" variant="ghost" title={archiveLabel}
             aria-label={archiveLabel} disabled={busy} data-open-archive={item.characterId}
             data-return-focus={`${item.characterId}:archive`} onClick={onArchive}><File /></Button>}
-          <ActionButton className="character-launch ms-auto" variant={active ? 'secondary' : 'default'}
+          <ActionButton className="character-launch ms-auto min-w-[36px] gap-0 overflow-hidden px-row has-[>svg]:px-row" variant={active ? 'secondary' : 'default'}
             aria-label={launchLabel} disabled={busy || !available || (!active && !canLaunch)} onClick={onLaunch}>
             {pending ? <Loader2 className="animate-spin" /> : <Play fill="currentColor" />}
             <span>{launchLabel}</span>

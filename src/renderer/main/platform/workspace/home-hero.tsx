@@ -1,0 +1,74 @@
+import React from 'react';
+import { ArrowRight, Library, Loader2, MessageCircle, Upload } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { roster as rosterSelectors, translateKnown } from '../../../shared/dynamic-selectors';
+import { Button } from '../../../shared/ui/button';
+import { command } from '../api';
+import { notify } from '../notifications';
+import { Portrait } from '../portrait';
+import { ThemeCard } from '../theme';
+
+interface HomeHeroProps {
+  firstRole: boolean;
+  busy: boolean;
+  canImport: boolean;
+  canStart: boolean;
+  canLaunch: boolean;
+  recent?: { characterId: string; version: string; name: string };
+  recentInstance?: { instanceId: string };
+  hasHistory: boolean;
+  pendingAction: string;
+  requestImport: (paths?: string[], origin?: HTMLElement) => void;
+  navigate: (page: string) => Promise<unknown>;
+  launch: (characterId: string, version?: string, actionKey?: string) => Promise<unknown>;
+  act: (action: () => Promise<unknown>, interrupt?: boolean, actionKey?: string) => Promise<unknown>;
+}
+
+export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, recent, recentInstance, hasHistory, pendingAction, requestImport, navigate, launch, act }: HomeHeroProps) {
+  const { t } = useTranslation();
+  if (firstRole) return (
+    <ThemeCard className="continue-card home-onboarding shadow-none">
+      <div className="home-onboarding-copy">
+        <div id="continue-avatar" aria-hidden="true"><span className="continue-symbol"><Library /></span></div>
+        <div className="continue-copy min-w-0 [overflow-wrap:anywhere]"><h2 id="continue-name">{t(($) => $['core-home-add-first'])}</h2></div>
+        <div className="continue-actions flex flex-wrap items-center gap-2">
+          <Button id="browse" disabled={busy} onClick={(event) => {
+            if (canImport) requestImport(undefined, event.currentTarget);
+            else void navigate('library').catch((error) => notify(error.message, true));
+          }}>
+            {canImport ? t(($) => $['core-home-choose-package']) : t(($) => $['core-home-browse'])}
+            {canImport ? <Upload aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+          </Button>
+        </div>
+      </div>
+    </ThemeCard>
+  );
+  return (
+    <ThemeCard className="continue-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[clamp(14px,2.5vw,24px)] shadow-none" data-running={recentInstance ? 'true' : undefined}>
+      <div id="continue-avatar" aria-hidden="true">{recent ? <Portrait item={recent} /> : <span className="continue-symbol"><Library /></span>}</div>
+      <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
+        <h2 id="continue-name">{recent?.name || (hasHistory ? t(($) => $['core-home-last-unavailable']) : t(($) => $['core-home-start']))}</h2>
+      </div>
+      <div className="continue-actions flex flex-wrap items-center justify-end gap-2">
+        {recentInstance ? (
+          <Button variant="secondary" disabled={busy} onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}>
+            {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
+            {translateKnown(t, rosterSelectors, 'chat', 'chat')}
+          </Button>
+        ) : recent ? (
+          <Button variant="outline" disabled={busy} onClick={() => navigate('library').catch((error) => notify(error.message, true))}>
+            <Library size={15} />{t(($) => $['core-home-browse'])}
+          </Button>
+        ) : null}
+        <Button id="browse" disabled={busy || (!!recent && !recentInstance && (!canStart || !canLaunch))} onClick={() => {
+          if (recent) return launch(recent.characterId, recent.version, 'hero:launch');
+          return navigate('library');
+        }}>
+          {pendingAction === 'hero:launch' && <Loader2 className="animate-spin" />}
+          {recentInstance ? t(($) => $['core-platform-show-role']) : recent ? t(($) => $['core-home-continue']) : t(($) => $['core-home-browse'])}
+          {pendingAction !== 'hero:launch' && <ArrowRight size={16} />}
+        </Button>
+      </div>
+    </ThemeCard>
+  );
+}

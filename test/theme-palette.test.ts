@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deriveThemePalette } from '../src/renderer/main/platform/theme-palette.ts';
+import { cn } from '../src/renderer/shared/ui/utils.ts';
+
+test('semantic theme utilities and local overrides share the same conflict groups', () => {
+  assert.equal(cn('p-4 gap-2 rounded-md shadow-sm', 'p-inset gap-control rounded-panel shadow-raised'),
+    'p-inset gap-control rounded-panel shadow-raised');
+  assert.equal(cn('p-field gap-row rounded-bubble shadow-floating', 'p-0 gap-1 rounded-none shadow-none'),
+    'p-0 gap-1 rounded-none shadow-none');
+  assert.equal(cn('text-caption text-muted-foreground', 'text-body text-success'), 'text-body text-success');
+  assert.equal(cn('gap-panel px-panel', 'gap-x-control px-section'), 'gap-panel gap-x-control px-section');
+  assert.equal(cn('bg-primary-fill text-primary-fill-foreground hover:bg-primary-fill-hover', 'bg-card'),
+    'text-primary-fill-foreground hover:bg-primary-fill-hover bg-card');
+});
 
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255);

@@ -304,44 +304,6 @@
   background: var(--surface-subtle);
 }
 
-.inline-chat-switch input{appearance:none;width:30px;height:17px;border:1px solid var(--ring);border-radius:12px;background:var(--secondary);position:relative;cursor:pointer}
-.inline-chat-switch input::before{content:'';position:absolute;width:11px;height:11px;border-radius:50%;left:2px;top:2px;background:var(--muted-foreground)}
-.inline-chat-switch input:checked{background:var(--primary);border-color:var(--primary)}
-.inline-chat-switch input:checked::before{translate:13px;background:var(--primary-foreground)}
-.inline-chat-switch input{transition:background-color var(--motion-control) var(--motion-ease),border-color var(--motion-control) var(--motion-ease)}
-.inline-chat-switch input::before{transition:translate var(--motion-enter) var(--motion-settle),background-color var(--motion-control) var(--motion-ease)}
-.inline-chat-roles label,.inline-chat-modes span{transition:background-color var(--motion-control) var(--motion-ease),border-color var(--motion-control) var(--motion-ease),color var(--motion-control) var(--motion-ease)}
-.inline-chat-switch input:disabled{opacity:.55;cursor:default}
-
-.inline-chat-roles legend{margin-bottom:5px;font-weight:600}
-.inline-chat-roles label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;border:1px solid var(--border);border-radius:6px;padding:5px 8px;max-width:100%;overflow-wrap:anywhere}
-.inline-chat-roles label:has(input:checked){background:var(--accent)}
-
-
-
-.inline-chat-heading h3{font-weight:650}
-.inline-chat-fields input,.inline-chat-fields select{flex:1 1 180px;min-width:0;max-width:100%}
-.inline-chat-fields select{border:1px solid var(--border);border-radius:6px;padding:5px 8px;background:var(--background)}
-
-.inline-chat-modes input{position:absolute;clip-path:inset(50%);width:1px;height:1px}
-.inline-chat-modes span{display:block;padding:5px 10px;border-radius:5px;border:1px solid transparent;cursor:pointer}
-.inline-chat-modes input:checked+span{background:var(--card);border-color:var(--border);font-weight:600}
-.inline-chat-modes input:focus-visible+span{outline:2px solid var(--ring);outline-offset:1px}
-
-.inline-chat-lines li{padding:4px 0}
-
-p.inline-chat-backdrop{padding:12px}
-.inline-chat-lines li+li{border-top:1px solid var(--border)}
-
-.inline-chat-details summary{padding:8px 0;font-weight:600}
-
-.inline-chat-disclosure .action-row{flex-wrap:wrap}
-
-.inline-chat-interval input{width:80px}
-
-.inline-chat-candidate textarea{padding:6px;border:1px solid var(--border);border-radius:6px;min-height:3em;resize:vertical}
-.inline-chat-candidate button{justify-self:start}
-
 *{box-sizing:border-box;border-color:var(--border)}body{margin:0}button,select,summary{cursor:pointer}button:disabled,select:disabled{cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ring);outline-offset:3px}[hidden]{display:none!important}@layer base{p{line-height:1.75}h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.025em}h1{font-size:25px;font-weight:600;line-height:1.5}h2{font-size:18px;font-weight:600}h3{font-size:15px;font-weight:600}}select{max-width:100%;min-width:0;background:var(--card);color:var(--foreground);border:1px solid var(--input);border-radius:6px;padding:7px 10px;font:inherit;font-size:12px}@layer base{small{font-size:12px}}.muted{color:var(--muted-foreground)}.error{color:var(--destructive)}.avatar img{height:100%;width:100%;object-fit:cover;object-position:top}.resource-result h3{margin-bottom:7px}.form-grid label{display:grid;gap:7px;font-size:12px}.section-heading h2{font-size:17px}.section-heading p{font-size:12px;color:var(--muted-foreground);margin-top:6px}.character-card{transition:box-shadow var(--motion-control) var(--motion-ease),border-color var(--motion-control) var(--motion-ease)}.character-card:hover{box-shadow:0 4px 18px #00000007;border-color:var(--input)}.character-heading [data-slot=card-title]{font-size:15px;margin-bottom:5px}.card-meta select{max-width:68%;font-size:10px;padding:5px 7px}.empty-state h3{color:var(--secondary-foreground);font-size:14px}.empty-state p{font-size:12px}.collection-heading h2{font-size:18px}.collection-stage.has-target{cursor:pointer}.scene-layer{transition:filter .16s}.scene-layer.hovered{filter:brightness(1.17) drop-shadow(0 0 4px #fff9)}.scene-hint{color:#ddd;background:#1118}.group-create input{max-width:330px}.asset-grid [data-slot=badge]{width:max-content;margin-bottom:10px}[data-slot=dialog-description]{line-height:1.9}[data-slot=dialog-title]{font-size:22px}
 /* Existing transaction editors retain stable DOM islands. */
 .setting-field:has(input[type=checkbox]){flex-direction:row;align-items:center;justify-content:space-between;min-height:30px}.setting-field input:not([type=checkbox]),.setting-field select,.setting-field textarea,.model-picker{font:inherit;font-size:12px;width:100%;min-width:0;background:var(--card);border:1px solid var(--input);border-radius:6px;padding:9px 11px;color:var(--foreground)}.setting-field textarea{resize:vertical;min-height:80px}.setting-field input[type=checkbox]{accent-color:var(--primary);width:16px;height:16px}.setting-field input:disabled,.setting-field select:disabled{opacity:.55;background:var(--secondary)}.settings-section-heading h3{font-size:16px;margin-bottom:7px}.settings-section-heading p{font-size:12px;color:var(--muted-foreground)}.settings-save small{font-size:11px;line-height:1.8;color:var(--muted-foreground)}.connection-card h3{font-size:15px}.connection-card p,.connection-card small{font-size:12px;color:var(--muted-foreground);margin:10px 0}.settings-editor fieldset{border:1px solid var(--border);border-radius:8px;padding:16px 20px;margin:20px 0}.settings-editor legend{padding:0 8px;font-weight:600}.legacy-settings .button{border:1px solid transparent;border-radius:6px;padding:9px 15px;font-size:12px;font-weight:500;transition:background .15s}.legacy-settings .button.primary{background:var(--primary);color:var(--primary-foreground)}.legacy-settings .button.secondary{background:var(--card);color:var(--foreground);border-color:var(--border)}.legacy-settings .button:hover:enabled{filter:brightness(.94)}.legacy-settings button:disabled{opacity:.5}.text-button{background:none;border:0;color:var(--foreground);font-size:12px;text-decoration:underline;text-underline-offset:4px;padding:5px 0}.role-heading h2{font-size:27px;margin:14px 0 7px}.role-heading p{font-size:12px;color:var(--muted-foreground)}.asset-heading h3{font-size:18px}.asset-heading p{font-size:12px;color:var(--muted-foreground);margin-top:7px}.asset-grid details{font-size:11px;margin-top:15px}.asset-grid details p{overflow-wrap:anywhere;line-height:1.7;margin-top:4px}.asset-import select{width:100%;margin-top:7px}.asset-import input{margin-top:7px}.asset-import [data-slot=card-title]{font-size:16px}.asset-import [data-slot=card-description]{font-size:12px}

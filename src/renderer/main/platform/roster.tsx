@@ -64,7 +64,7 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
   const canSelectRow = running && !current && !busy;
   return (
     <div
-      className="roster-row p-[16px_0] border-b border-border"
+      className="roster-row grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-panel gap-y-control border-b border-border px-panel py-field transition-colors duration-(--motion-control) ease-(--motion-ease)"
       data-instance-id={row.instanceId}
       data-selected={current ? 'true' : undefined}
       onClick={(event) => {
@@ -73,7 +73,7 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
         void act(() => command('select', { instanceId: row.instanceId }), false, selectKey);
       }}
     >
-      <div className="character-heading roster-identity flex items-center gap-[12px]">
+      <div className="character-heading roster-identity flex items-center gap-field">
         {item && <Portrait item={item} />}
         <div className="min-w-0 flex flex-wrap items-center gap-2">
           <strong className="truncate">{item?.name || row.characterId}</strong>
@@ -82,7 +82,7 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
         </div>
       </div>
       {(row.error || row.syncError) && <p role="status">{row.error || row.syncError}</p>}
-      <div className="action-row roster-row-actions items-center m-[20px_0_10px] flex flex-wrap gap-[6px]">
+      <div className="action-row roster-row-actions flex flex-wrap items-center justify-end gap-compact">
         {!current && (
           <Button size="sm" variant="ghost" disabled={busy || !running}
             onClick={() => act(() => command('select', { instanceId: row.instanceId }), false, selectKey)}>
@@ -160,11 +160,11 @@ export function Roster(props: Props) {
   }
   const { busy, pendingAction, act } = props;
   return (
-    <ThemeCard className="roster-card m-[18px_0]">
-      <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-[12px]">
+    <ThemeCard className="roster-card my-panel">
+      <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-field">
         <CardTitle><h2>{t(($) => $['core-roster-title'])}</h2></CardTitle>
         <CardDescription>{t(($) => $['core-roster-capacity-used'], { count: usedCount, capacity: view.capacity })}</CardDescription>
-        <div className="action-row roster-controls items-center m-[20px_0_10px] flex flex-wrap gap-[10px]">
+        <div className="action-row roster-controls mt-section mb-row flex flex-wrap items-center gap-row">
           <Button size="sm" variant="outline" disabled={busy || !view.canManage || !view.lastRoster?.length}
             onClick={() => act(() => command('restore', { uiRevision: view.ui.revision }), false, 'roster:restore')}>
             {pendingAction === 'roster:restore' ? <Loader2 className="animate-spin" /> : <History />}
@@ -189,7 +189,7 @@ export function Roster(props: Props) {
       </CardHeader>
       <CardContent>
         {!rows.length && (
-          <div className="roster-empty flex flex-wrap items-center justify-between gap-3 py-[15px] text-[13px] text-muted-foreground">
+          <div className="roster-empty flex flex-wrap items-center justify-between gap-field py-panel text-body text-muted-foreground">
             <span>{t(($) => $['core-roster-empty'])}</span>
             <Button size="sm" variant="outline" disabled={busy}
               onClick={() => navigate('library').catch((error: Error) => notify(error.message, true))}>

@@ -1,4 +1,5 @@
 const catalog = {
+  'package-author-default-name': 'My resource package',
   'package-author-engine-help':
     'Choose two application directories produced by the standard build command that have not been run. After a full scan, sign with a trusted update key.',
   'package-author-source': 'Source application',

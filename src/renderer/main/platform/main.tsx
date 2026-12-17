@@ -1,39 +1,30 @@
-import { NativeSelect } from '../../shared/ui/native-select';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   status as statusSelectors,
-  roster as rosterSelectors,
   translateKnown,
 } from '../../shared/dynamic-selectors';
 import { setNonce } from 'get-nonce';
 import {
   Library,
-  ArrowRight,
   Upload,
-  Search,
   MessageCircle,
-  Loader2,
 } from 'lucide-react';
 import { command, settings } from './api';
 import { Button } from '../../shared/ui/button';
 import { Collapsible } from '../../shared/ui/collapsible';
 import { ScrollArea } from '../../shared/ui/scroll-area';
-import { PageSkeleton, Skeleton } from '../../shared/ui/skeleton';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
+import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Input } from '../../shared/ui/input';
 import { Badge } from '../../shared/ui/badge';
-import { CardContent, CardHeader, CardTitle, CardDescription } from '../../shared/ui/card';
+import { ActionRow } from '../../shared/ui/page-layout';
 import { ThemeScope, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
-import { CollectionScene } from './scene';
 import { CharacterCard } from './character-card';
-import { Portrait } from './portrait';
 import { Roster } from './roster';
 import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
-import { InlineChat } from './inline-chat';
-import { RecordViewToggle, type RecordView } from './record-view';
+import type { RecordView } from './record-view';
 import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from './breadcrumbs';
 import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
@@ -41,6 +32,13 @@ import { PlatformWindow } from './window-navigation';
 import { PackageImport, type ImportRequest } from './package-import';
 import { localizedRoleName, localizedCollectionName } from '../../shared/i18n';
 import { registerPlatformExtraResources } from '../../shared/locales/platform-extra';
+import { SeriesBindings } from './workspace/series-bindings';
+import { WorldInteractions } from './workspace/world-interactions';
+import { LibraryToolbar } from './workspace/library-toolbar';
+import { HomeHistory } from './workspace/home-history';
+import { PluginsPage } from './workspace/plugins-page';
+import { HomeHero } from './workspace/home-hero';
+import { Collection } from './workspace/collection';
 
 registerPlatformExtraResources();
 
@@ -74,340 +72,6 @@ function localizeLibrary(view: any, language: string, ungrouped: string) {
 }
 // Only host Radix scroll-lock styles may use this CSP nonce. Packs supply no CSS.
 setNonce('cGxhdGZvcm0tdWktY29tcG9uZW50cw==');
-const collectionThemes = new Map<string, any>();
-function Collection({ group, rows, selection, renderCards, launch, notify, busy, revision }: any) {
-  const { t } = useTranslation();
-  const roleSelection = JSON.stringify(
-    rows.slice(0, 24).map((versions: any) => ({
-      characterId: versions[0].characterId,
-      version: selection(versions),
-    })),
-  );
-  const requestKey = JSON.stringify([group.id, revision, roleSelection]);
-  const [result, setResult] = useState<any>(() => collectionThemes.get(requestKey));
-  const [brokenScene, setBrokenScene] = useState<any>(null);
-  useLayoutEffect(() => {
-    const cached = collectionThemes.get(requestKey);
-    if (cached) {
-      setResult(cached);
-      return;
-    }
-    let live = true;
-    command('collection-theme', { groupId: group.id, roles: JSON.parse(roleSelection) })
-      .then((data) => {
-        if (!live) return;
-        const loaded = { ...data, requestKey };
-        if (!data.warning) {
-          if (collectionThemes.size >= 4) collectionThemes.delete(collectionThemes.keys().next().value!);
-          collectionThemes.set(requestKey, loaded);
-        }
-        setResult(loaded);
-      })
-      .catch(() => {
-        if (live) setResult({ requestKey, theme: null });
-      });
-    return () => {
-      live = false;
-    };
-  }, [group.id, roleSelection, requestKey]);
-  const current = result;
-  if (!current) return <PageSkeleton layout="cards" label={group.name} />;
-  const theme = current === brokenScene ? null : current.theme;
-  return (
-    <ThemeScope theme={theme} className="collection-panel mb-[30px]" data-collection-id={group.id}>
-      {current?.warning && (
-        <p
-          className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]"
-          role="status"
-        >
-          {current.warning}
-        </p>
-      )}
-      <div className="collection-heading flex justify-between items-center mb-[15px]">
-        <h2>{group.name}</h2>
-        <Badge variant="outline">{t(($) => $['core-platform-installed-count'], { count: rows.length })}</Badge>
-      </div>
-      {theme?.scene && (
-        <CollectionScene
-          key={current.requestKey}
-          layers={current.layers}
-          onLaunch={launch}
-          busy={busy || current.requestKey !== requestKey}
-          onResourceError={() => {
-            setBrokenScene(current);
-            notify(
-              t(($) => $['platform-extra-theme-failed']),
-              true,
-            );
-          }}
-        />
-      )}
-      <div className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-[16px]">
-        {renderCards(rows)}
-      </div>
-    </ThemeScope>
-  );
-}
-
-function SeriesBindings({ target, busy, act, revision }: any) {
-  const { t } = useTranslation();
-  const [data, setData] = useState<any>(null),
-    [choices, setChoices] = useState<any>({}),
-    [error, setError] = useState(''),
-    generation = useRef(0);
-  useEffect(() => {
-    const token = ++generation.current;
-    setData(null);
-    setChoices({});
-    setError('');
-    if (target)
-      command('series', target)
-        .then((d) => {
-          if (token === generation.current) setData(d);
-        })
-        .catch((e) => {
-          if (token === generation.current) setError(e.message);
-        });
-    return () => {
-      generation.current++;
-    };
-  }, [target?.characterId, target?.version, revision]);
-  const status: any = {
-    declared: t(($) => $['core-series-declared']),
-    reviewed: t(($) => $['core-series-reviewed']),
-    manual: t(($) => $['core-series-manual']),
-    pending: t(($) => $['core-series-pending']),
-    stale: t(($) => $['core-series-stale']),
-  };
-  const save = (r: any, remove = false) =>
-    act(async () => {
-      const token = generation.current;
-      const [targetCharacterId, targetVersion] = (choices[r.id] || '').split('|');
-      await command(remove ? 'series-unbind' : 'series-bind', {
-        ...target,
-        relationId: r.id,
-        targetCharacterId,
-        targetVersion,
-        revision: data.revision,
-      });
-      const fresh = await command('series', target);
-      notify(remove ? t(($) => $['core-series-unbound']) : t(($) => $['core-series-saved']));
-      if (token === generation.current) {
-        setData(fresh);
-        setChoices({});
-      }
-    });
-  return (
-    <ThemeCard className="series-bindings">
-      <CardHeader>
-        <CardTitle>{t(($) => $['core-series-title'])}</CardTitle>
-        <CardDescription>{t(($) => $['core-series-help'])}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : !data ? (
-          <PageSkeleton label={t(($) => $['core-series-loading'])} />
-        ) : data.relations.length === 0 ? (
-          <p>{t(($) => $['core-series-empty'])}</p>
-        ) : (
-          data.relations.map((r: any) => (
-            <div
-              className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]"
-              key={r.id}
-              data-series-relation={r.id}
-            >
-              <label>
-                {r.name} <Badge variant="outline">{status[r.status] || t(($) => $['core-series-pending'])}</Badge>
-                <span className="small muted text-[12px]">
-                  {' '}
-                  → {r.targetName || t(($) => $['core-series-no-match'])}
-                  {r.entityId ? ' · ' + r.entityId : ''}
-                </span>
-                <NativeSelect
-                  aria-label={t(($) => $['core-series-identity'], { name: r.name })}
-                  value={choices[r.id] || ''}
-                  disabled={busy || !!r.declared}
-                  onChange={(e) => setChoices((c) => ({ ...c, [r.id]: e.target.value }))}
-                >
-                  <option value="">{t(($) => $['core-series-choose'])}</option>
-                  {data.candidates.map((i: any) => (
-                    <option key={i.characterId + '|' + i.version} value={i.characterId + '|' + i.version}>
-                      {i.name} · {i.packageVersion}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-              <Button variant="outline" disabled={busy || !choices[r.id] || !!r.declared} onClick={() => save(r)}>
-                {t(($) => $['core-series-save'])}
-              </Button>
-              {r.manual ? (
-                <Button variant="outline" disabled={busy} onClick={() => save(r, true)}>
-                  {t(($) => $['core-series-unbind'])}
-                </Button>
-              ) : null}
-              {r.warning ? <span role="status">{r.warning}</span> : null}
-            </div>
-          ))
-        )}
-      </CardContent>
-    </ThemeCard>
-  );
-}
-
-function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setChatOpen }: any) {
-  const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string[]>([]);
-  const rows = (view.instances || []).filter((r: any) => r.phase === 'running');
-  const selected = chosen.filter((id) => rows.some((r: any) => r.instanceId === id));
-  const name = (id: string) => {
-    const row = rows.find((r: any) => r.instanceId === id);
-    return view.items.find((r: any) => r.characterId === row?.characterId && r.version === row?.version)?.name || id;
-  };
-  const world = view.world;
-  if (!world && !view.multiChat) return null;
-  const blocked = busy || !view.canManage || !!view.multiChat?.active,
-    worldDisabled = blocked || selected.length < 2 || !world;
-  const actions = (
-    <>
-      <Button
-        id="world-greet"
-        variant="outline"
-        disabled={worldDisabled}
-        onClick={() => act(() => command('world-start', { instanceIds: selected, kind: 'greet' }))}
-      >
-        {t(($) => $['core-world-greet'])}
-      </Button>
-      <Button
-        id="world-together"
-        variant="outline"
-        disabled={worldDisabled}
-        onClick={() => act(() => command('world-start', { instanceIds: selected, kind: 'together' }))}
-      >
-        {t(($) => $['core-world-together'])}
-      </Button>
-    </>
-  );
-  return (
-    <ThemeCard id="world-interactions">
-      <CardHeader>
-        <CardTitle>{t(($) => $['core-world-title'])}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <fieldset className="action-row inline-chat-roles p-0 min-w-0 items-center m-[20px_0_10px] flex flex-wrap gap-[10px] flex-wrap border-0">
-          <legend>
-            {t(($) => $['core-world-participants'])}{' '}
-            <span className="small muted text-[12px]">
-              {t(($) => $['core-world-selected'], { count: selected.length })}
-            </span>
-          </legend>
-          {rows.map((r: any) => (
-            <label key={r.instanceId}>
-              <Input
-                type="checkbox"
-                aria-label={t(($) => $['core-world-invite'], { name: name(r.instanceId) })}
-                checked={selected.includes(r.instanceId)}
-                disabled={blocked || (!selected.includes(r.instanceId) && selected.length >= 4)}
-                onChange={(e) =>
-                  setChosen(
-                    e.target.checked ? [...selected, r.instanceId] : selected.filter((id) => id !== r.instanceId),
-                  )
-                }
-              />
-              {name(r.instanceId)}
-            </label>
-          ))}
-          {!rows.length && <span className="small muted text-[12px]">{t(($) => $['core-world-empty'])}</span>}
-        </fieldset>
-        <InlineChat
-          pageVisible={pageVisible}
-          open={chatOpen}
-          setOpen={setChatOpen}
-          manageable={!busy && view.canManage && !!view.multiChat}
-          status={view.multiChat}
-          selected={selected}
-          roleName={name}
-          characterName={(id: string, fallback: string) =>
-            view.items.find((item: any) => item.characterId === id)?.name || fallback
-          }
-          actions={actions}
-        >
-          {(view.pluginInteractions || []).length > 0 && (
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-              {view.pluginInteractions.map((item: any) => (
-                <Button
-                  key={item.hash + ':' + item.id}
-                  variant="outline"
-                  disabled={worldDisabled}
-                  onClick={() =>
-                    act(() => command('world-plugin-start', { hash: item.hash, id: item.id, instanceIds: selected }))
-                  }
-                >
-                  {item.title} · {item.packageId}
-                </Button>
-              ))}
-            </div>
-          )}
-          {world?.suspended && <p role="status">{t(($) => $['core-world-paused'])}</p>}
-          {world?.sessions
-            .filter((session: any) => session.id !== view.multiChat?.sessionId)
-            .map((s: any) => (
-              <div className="roster-row p-[16px_0] border-b border-border" key={s.id} data-world-session={s.id}>
-                <strong>{s.instanceIds.map(name).join(' · ')}</strong>
-                <p className="world-phase" aria-live="polite">
-                  {s.label} · {s.turn}/{s.total}
-                </p>
-                {s.degraded.map((text: string) => (
-                  <p className="small muted text-[12px]" key={text}>
-                    {text}
-                  </p>
-                ))}
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => act(() => command('world-cancel', { sessionId: s.id }))}
-                >
-                  {t(($) => $['core-world-end'])}
-                </Button>
-              </div>
-            ))}
-          {view.multiChat?.active && !chatOpen && (
-            <p className="small muted text-[12px]" role="status">
-              {t(($) => $['core-world-chatting'])}
-            </p>
-          )}
-          {world?.contacts.length > 0 && (
-            <p className="small muted text-[12px]" role="status">
-              {t(($) => $['core-world-contacts'], {
-                contacts: world.contacts.map((c: any) => name(c.a) + ' ↔ ' + name(c.b)).join('；'),
-              })}
-            </p>
-          )}
-        </InlineChat>
-        {world && (
-          <Collapsible
-            className="inline-chat-details mt-[5px] border-t border-border"
-            label={t(($) => $['core-world-recent'])}
-          >
-            <div className="inline-chat-disclosure grid gap-[8px] p-[0_0_8px] min-w-0">
-              {!world.history.length && (
-                <p className="small muted text-[12px]">{t(($) => $['core-world-no-recent'])}</p>
-              )}
-              {world.history.slice(0, 3).map((s: any) => (
-                <p className="small muted text-[12px]" key={s.id}>
-                  {(s.names || s.instanceIds.map(name)).join(' · ')}：{s.reason}
-                  {s.degraded.length ? '（' + s.degraded.join('；') + '）' : ''}
-                </p>
-              ))}
-              <p className="small muted text-[12px]">{t(($) => $['core-world-canon-note'])}</p>
-            </div>
-          </Collapsible>
-        )}
-      </CardContent>
-    </ThemeCard>
-  );
-}
-
 function ImmersiveBackground() {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
@@ -994,7 +658,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     recentInstance = view?.instances.find(
       (r: any) => r.phase === 'running' && r.characterId === recent?.characterId && r.version === recent?.version,
     ),
-    recentRunning = !!recentInstance,
     canImport = !!view?.canManage,
     firstRole = !groups.length && !history.length,
     canOpenRuntime =
@@ -1025,8 +688,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           ([role]: any) => role.groupId,
         )
       : new Map();
-  const installedPluginCount = plugins?.items.length ?? 0;
-  const enabledPluginCount = plugins?.items.filter((plugin: any) => plugin.enabled).length ?? 0;
   const resourceError = (id: string) => {
     setBrokenTheme(id);
     notify(
@@ -1162,144 +823,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           id="page-home"
           hidden={page !== 'home' || !view}
         >
-          {view &&
-            page === 'home' &&
-            (firstRole ? (
-              <ThemeCard className="continue-card home-onboarding shadow-none">
-                <div className="home-onboarding-copy">
-                  <div id="continue-avatar" aria-hidden="true">
-                    <span className="continue-symbol">
-                      <Library />
-                    </span>
-                  </div>
-                  <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
-                    <h2 id="continue-name">{t(($) => $['core-home-add-first'])}</h2>
-                  </div>
-                  <div className="continue-actions flex flex-wrap items-center gap-2">
-                    <Button
-                      id="browse"
-                      disabled={busy}
-                        onClick={(event) => {
-                          if (canImport) requestImport(undefined, event.currentTarget);
-                          else void navigate('library').catch((error) => notify(error.message, true));
-                        }}
-                    >
-                        {canImport ? t(($) => $['core-home-choose-package']) : t(($) => $['core-home-browse'])}
-                        {canImport ? <Upload aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-                    </Button>
-                  </div>
-                </div>
-              </ThemeCard>
-            ) : (
-              <>
-                <ThemeCard
-                  className="continue-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[clamp(14px,2.5vw,24px)] shadow-none"
-                  data-running={recentRunning ? 'true' : undefined}
-                >
-                  <div id="continue-avatar" aria-hidden="true">
-                    {recent ? (
-                      <Portrait item={recent} />
-                    ) : (
-                      <span className="continue-symbol">
-                        <Library />
-                      </span>
-                    )}
-                  </div>
-                  <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
-                    <h2 id="continue-name">
-                      {recent?.name ||
-                        (history.length
-                          ? t(($) => $['core-home-last-unavailable'])
-                          : t(($) => $['core-home-start']))}
-                    </h2>
-                  </div>
-                  <div className="continue-actions flex flex-wrap items-center justify-end gap-2">
-                    {recentRunning && recentInstance ? (
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')
-                        }
-                      >
-                        {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
-                        {translateKnown(t, rosterSelectors, 'chat', 'chat')}
-                      </Button>
-                    ) : recent ? (
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => navigate('library').catch((error) => notify(error.message, true))}
-                      >
-                        <Library size={15} />
-                        {t(($) => $['core-home-browse'])}
-                      </Button>
-                    ) : null}
-                    <Button
-                      id="browse"
-                      disabled={busy || (!!recent && !recentRunning && (!view.canStart || view.canLaunch === false))}
-                      onClick={() => {
-                        if (recent) return launch(recent.characterId, recent.version, 'hero:launch');
-                        return navigate('library');
-                      }}
-                    >
-                      {pendingAction === 'hero:launch' && <Loader2 className="animate-spin" />}
-                      {recentRunning
-                        ? t(($) => $['core-platform-show-role'])
-                        : recent
-                          ? t(($) => $['core-home-continue'])
-                          : t(($) => $['core-home-browse'])}
-                      {pendingAction !== 'hero:launch' && <ArrowRight size={16} />}
-                    </Button>
-                  </div>
-                </ThemeCard>
-                {!!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
-                {!!history.length && (
-                  <section
-                    className="platform-surface home-history min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground p-(--panel-padding)"
-                    aria-labelledby="home-history-title"
-                  >
-                    <div className="section-heading flex items-center justify-between gap-[16px]">
-                      <h2 id="home-history-title">{t(($) => $['core-home-recent'])}</h2>
-                      <Button size="sm" variant="ghost" id="all-characters" onClick={() => navigate('library')}>
-                        {t(($) => $['core-home-all-characters'])}
-                        <ArrowRight size={14} />
-                      </Button>
-                    </div>
-                    <div
-                      id="home-characters"
-                      className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-(--panel-gap)"
-                    >
-                      {history.slice(0, 6).map((h: any) => {
-                        const rows = view.items.filter((r: any) => r.characterId === h.characterId);
-                        return rows.length ? (
-                          cards([rows], h)
-                        ) : (
-                          <ThemeCard
-                            key={h.characterId}
-                            className="character-card character-card-unavailable shadow-none"
-                          >
-                            <CardHeader className="gap-2">
-                              <CardTitle className="truncate text-[14px] text-muted-foreground">
-                                {h.characterId}
-                              </CardTitle>
-                              <CardDescription className="text-[12px]">
-                                {t(($) => $['platform-extra-history-unavailable'], { id: h.characterId })}
-                              </CardDescription>
-                            </CardHeader>
-                            <CardContent className="mt-auto">
-                              <Button size="sm" variant="outline" onClick={() => navigate('library')}>
-                                {t(($) => $['platform-extra-choose-version'])}
-                              </Button>
-                            </CardContent>
-                          </ThemeCard>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-              </>
-            ))}
+          {view && page === 'home' && (
+            <>
+              <HomeHero firstRole={firstRole} busy={busy} canImport={canImport} canStart={!!view.canStart}
+                canLaunch={view.canLaunch !== false} recent={recent} recentInstance={recentInstance}
+                hasHistory={!!history.length} pendingAction={pendingAction} requestImport={requestImport}
+                navigate={navigate} launch={launch} act={act} />
+              {!firstRole && !!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
+              {!firstRole && <HomeHistory history={history} items={view.items} cards={cards} navigate={navigate} />}
+            </>
+          )}
         </section>
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
@@ -1308,42 +841,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           {view && page === 'library' && (
             <>
-              <div className="platform-surface page-toolbar library-toolbar min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5 mb-(--panel-gap)">
-                <span className="page-toolbar-summary flex-auto text-[13px] text-muted-foreground tabular-nums">
-                  {t(($) => $['core-platform-installed-count'], { count: groups.length })}
-                </span>
-                <div className="library-search">
-                  <Select
-                    value={group ? 'group:' + group : 'all'}
-                    onValueChange={(value) => setGroup(value === 'all' ? '' : value.slice(6))}
-                  >
-                    <SelectTrigger id="group-filter" aria-label={t(($) => $['core-library-group'])} size="sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="all">{t(($) => $['core-library-all-groups'])}</SelectItem>
-                        {view.groups.map((g: any) => (
-                          <SelectItem key={g.id} value={'group:' + g.id}>
-                            {g.name}（{groups.filter(([role]: any) => role.groupId === g.id).length}）
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  <div className="platform-search relative min-w-0 flex-[1_1_205px]">
-                    <Search aria-hidden="true" />
-                    <Input
-                      id="search"
-                      type="search"
-                      placeholder={t(($) => $['core-library-search'])}
-                      aria-label={t(($) => $['core-library-search-label'])}
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
+              <LibraryToolbar groups={groups} collections={view.groups} group={group} setGroup={setGroup} query={query} setQuery={setQuery} />
               <div id="library-characters">
                 {view.libraryAvailable === false ? (
                   <div className="empty-state text-center col-span-full rounded-[9px] border border-border bg-card p-[35px] text-muted-foreground flex flex-col items-center gap-[9px]">
@@ -1468,7 +966,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 }}
               />
             ) : (
-              <ThemeCard className="platform-surface runtime-summary gap-x-(--panel-gap) gap-y-(--control-gap) p-(--panel-padding) min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground">
+              <ThemeCard className="platform-surface runtime-summary min-w-0 gap-x-panel gap-y-control rounded-panel border border-border bg-card p-inset text-card-foreground">
                 <div className="platform-record-copy min-w-0">
                   <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-(--control-gap)">
                     <h2 id="runtime-name">{runningRole?.name || t(($) => $['core-common-current-role'])}</h2>
@@ -1486,7 +984,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                         : t(($) => $['core-runtime-ui-active-hint']))}
                   </p>
                 </div>
-                <div className="action-row platform-record-actions flex min-w-0 flex-wrap justify-end gap-(--control-gap) items-center m-[20px_0_10px] flex flex-wrap gap-[10px]">
+                <ActionRow className="platform-record-actions min-w-0 justify-end">
                   <ActionButton
                     id="show-character"
                     disabled={busy || runtime.phase !== 'running'}
@@ -1523,7 +1021,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                       {t(($) => $['core-runtime-ui-restart'])}
                     </Button>
                   )}
-                </div>
+                </ActionRow>
               </ThemeCard>
             )}
           </ThemeScope>
@@ -1587,113 +1085,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           <ArchiveSurface target={archiveTarget} active={page === 'archive'} navigate={navigate} notify={notify} />
         </section>
-        <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
-          id="page-plugins"
-          hidden={page !== 'plugins'}
-        >
-          <div className="platform-surface page-toolbar min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex flex-wrap items-center justify-between gap-(--control-gap) px-(--panel-padding) py-2.5">
-            <span className="page-toolbar-summary flex-auto text-[13px] text-muted-foreground tabular-nums">
-              {plugins
-                ? t(($) => $['core-plugin-ui-count'], { enabled: enabledPluginCount, total: installedPluginCount })
-                : pluginError || <Skeleton label={t(($) => $['core-plugin-ui-loading'])} />}
-            </span>
-            <RecordViewToggle value={pluginView} onChange={setPluginView} controls="plugin-items" />
-          </div>
-          <div id="plugin-items" className="record-collection plugin-list" data-view={pluginView}>
-            {page === 'plugins' && !plugins && !pluginError && (
-              <PageSkeleton layout={pluginView === 'list' ? 'records' : 'cards'} label={pageNames.plugins} />
-            )}
-            {plugins?.items.map((p: any) => (
-              <article
-                key={p.id}
-                className="platform-record plugin-row grid grid-cols-[minmax(0,1fr)_minmax(0,min(40%,340px))] items-center gap-x-(--panel-gap) gap-y-(--control-gap) p-(--panel-padding)"
-                data-plugin-id={p.id}
-              >
-                <div className="platform-record-copy min-w-0">
-                  <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-(--control-gap)">
-                    <h2>{p.name}</h2>
-                    <Badge variant={p.error ? 'destructive' : p.enabled ? 'success' : 'outline'}>
-                      {p.status === 'stop-failed'
-                        ? t(($) => $['core-plugin-ui-stop-failed'])
-                        : p.status === 'failed'
-                          ? t(($) => $['core-plugin-ui-start-failed'])
-                          : p.enabled
-                            ? t(($) => $['core-common-enabled'])
-                            : t(($) => $['core-common-disabled'])}
-                    </Badge>
-                  </div>
-                  <p>{p.description}</p>
-                  <p className="plugin-version">
-                    {t(($) => $['core-plugin-ui-version'], { version: p.version, api: p.apiVersion })}
-                  </p>
-                  {p.dependencies?.length > 0 && (
-                    <p className="small muted text-[12px]">
-                      {t(($) => $['core-plugin-ui-dependencies'], {
-                        names: p.dependencies.map((d: any) => d.name).join('、'),
-                      })}
-                    </p>
-                  )}
-                  {p.inUse && <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-in-use'])}</p>}
-                  {p.error && (
-                    <p className="error" role="status">
-                      {p.error}
-                    </p>
-                  )}
-                </div>
-                <div className="platform-record-actions flex min-w-0 flex-wrap justify-end gap-(--control-gap)">
-                  <Button
-                    size="sm"
-                    variant={p.enabled ? 'outline' : 'default'}
-                    disabled={busy}
-                    onClick={() =>
-                      act(async () => {
-                        const r = await settings('plugin-toggle', {
-                          id: p.id,
-                          enabled: p.status === 'stop-failed' ? false : !p.enabled,
-                          revision: plugins.revision,
-                        });
-                        setPlugins(await settings('plugins'));
-                        notify(
-                          r.restarting
-                            ? t(($) => $['core-plugin-ui-restarted'])
-                            : t(p.enabled ? ($) => $['core-plugin-ui-disabled'] : ($) => $['core-plugin-ui-enabled'], {
-                                name: p.name,
-                              }),
-                        );
-                      })
-                    }
-                  >
-                    {p.status === 'stop-failed'
-                      ? t(($) => $['core-plugin-ui-retry-disable'])
-                      : p.enabled
-                        ? t(($) => $['core-plugin-ui-disable'])
-                        : t(($) => $['core-plugin-ui-enable'])}
-                  </Button>
-                  {p.enabled && p.status === 'failed' && (
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        act(async () => {
-                          await settings('plugin-toggle', { id: p.id, enabled: true, revision: plugins.revision });
-                          setPlugins(await settings('plugins'));
-                        })
-                      }
-                    >
-                      {t(($) => $['core-plugin-ui-retry-enable'])}
-                    </Button>
-                  )}
-                </div>
-              </article>
-            ))}
-            {plugins && !plugins.items.length && (
-              <p className="plugin-empty p-(--panel-padding) text-muted-foreground">
-                {t(($) => $['core-plugin-ui-empty'])}
-              </p>
-            )}
-          </div>
-        </section>
+        <PluginsPage active={page === 'plugins'} plugins={plugins} setPlugins={setPlugins} error={pluginError}
+          recordView={pluginView} setRecordView={setPluginView} busy={busy} act={act} label={pageNames.plugins} />
         {devToolsOpened && window.platform.devMemory && (
           <section
             className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"

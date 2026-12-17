@@ -68,11 +68,12 @@ export function EditorProperties({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="character-editor-dialog" aria-describedby={undefined}>
+      <DialogContent className="character-editor-dialog max-h-[90dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{labels[target]}</DialogTitle>
         </DialogHeader>
         <form
+          className="grid gap-panel text-body [&_label]:grid [&_label]:gap-compact [&_label:has(input[type=checkbox])]:flex [&_label:has(input[type=checkbox])]:cursor-pointer [&_label:has(input[type=checkbox])]:items-center"
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -155,8 +156,8 @@ export function EditorProperties({
                 <input type="checkbox" name="default" defaultChecked={extra.default} />
                 {labels.defaultWear}
               </label>
-              <fieldset>
-                <legend>{labels.compatible}</legend>
+              <fieldset className="flex flex-wrap gap-field">
+                <legend className="pb-compact">{labels.compatible}</legend>
                 <label>
                   <input
                     type="checkbox"
@@ -186,7 +187,7 @@ export function EditorProperties({
             </>
           )}
           {error && (
-            <p className="character-editor-error" role="alert">
+            <p className="character-editor-error wrap-anywhere text-destructive" role="alert">
               {error}
             </p>
           )}

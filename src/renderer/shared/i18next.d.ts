@@ -62,6 +62,11 @@ declare module 'i18next' {
       creative: Record<keyof typeof catalog5, string>;
       dialogue: Record<keyof typeof catalog6, string>;
       graph: Record<keyof typeof catalog7, string>;
+      'group-chat': Record<keyof typeof catalog8, string>;
+      'package-author': Record<keyof typeof catalog9, string>;
+      'package-maintenance': Record<keyof typeof catalog13, string>;
+      'package-security': Record<keyof typeof catalog14, string>;
+      'package-ui': Record<keyof typeof catalog15, string>;
       panel: Record<keyof typeof catalog16, string>;
       scene: Record<keyof typeof catalog19, string>;
       settings: Record<keyof typeof catalog20, string>;

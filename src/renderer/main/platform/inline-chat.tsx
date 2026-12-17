@@ -1,4 +1,3 @@
-import { Textarea } from '../../shared/ui/textarea';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { NativeSelect } from '../../shared/ui/native-select';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -7,121 +6,25 @@ import { groupChatStages, groupChatAutonomy, groupChatStates, translateKnown } f
 import { registerGroupChatResources } from '../../shared/locales/group-chat';
 import { ArchiveRestore, Download, MessageCircle, Send, Square, Trash2 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
-import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Collapsible } from '../../shared/ui/collapsible';
-import { notify } from './notifications';
 import { Input } from '../../shared/ui/input';
-import { localizedCatalogLabel, localizedSpeakerName } from '../../shared/catalog-display.mts';
+import { ActionRow } from '../../shared/ui/page-layout';
+import { NativeSwitch } from '../../shared/ui/switch';
+import { localizedCatalogLabel } from '../../shared/catalog-display.mts';
 import { localizedGroupChatReason } from '../../shared/group-chat-display.mts';
-import { withIncident } from './api';
+import { ChatLines } from './group-chat/messages';
+import { ChatModePicker, ChatRoleGroup, ChatRoleOption } from './group-chat/choices';
+import { MemoryCandidate } from './group-chat/memory';
+import type { ChatBackdrop, ChatSurface, InlineChatProps } from './group-chat/types';
+import { useGroupChatActions } from './group-chat/actions';
+import { chat } from './group-chat/chat-api';
+import { useGroupChatSnapshot } from './group-chat/subscriptions';
+import { getSceneRoles, getTextParticipantIds, isSceneGroupValid } from './group-chat/scene';
 
 registerGroupChatResources();
 
-type Surface = 'window' | 'desktop' | 'scenario';
-type Backdrop = { id: string; group: string; name: string; opening: string; collectionId?: string; seats?: string[]; scriptCast?: string[] };
-
-async function chat(name: string, input: object = {}) {
-  const result = await window.platform.chat(name, input);
-  if (result?.error) throw Error(withIncident(result.error, result.incidentId));
-  return result;
-}
-
-function Lines({ lines, live, participants, log = false }: any) {
-  const { t, i18n } = useTranslation();
-  const speaker = (line: any) =>
-    localizedSpeakerName(
-      line,
-      participants,
-      i18n.language,
-      t(($) => $['core-chat-you']),
-    );
-  const container = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const list = container.current;
-    if (log && list) list.scrollTop = list.scrollHeight;
-  }, [log, lines?.length, live?.id]);
-  return (
-    <ScrollArea
-      className="inline-chat-lines max-h-[220px] min-h-[58px] rounded-[6px] border border-border bg-background [overflow-wrap:anywhere]"
-      viewport={{
-        ref: container,
-        role: log ? 'log' : 'region',
-        'aria-label': log ? t(($) => $['group-chat-current']) : t(($) => $['group-chat-history']),
-        className: 'overscroll-contain px-2.5 py-1.5',
-      }}
-    >
-      <ol className="list-none">
-        {!lines?.length && !live && <li className="muted">{t(($) => $['group-chat-empty'])}</li>}
-        {lines?.map((line: any) => (
-          <li key={line.id} className="select-text">
-            <strong>{speaker(line)}</strong> {line.text}
-          </li>
-        ))}
-        {live && (
-          <li key={live.id} data-live-id={live.id} className="select-text">
-            <strong>{speaker(live)}</strong>{' '}
-            {live.text}
-          </li>
-        )}
-      </ol>
-    </ScrollArea>
-  );
-}
-
-function MemoryCandidate({ candidate, row, receipt, disabled, act, characterName }: any) {
-  const { t } = useTranslation();
-  const locked = receipt?.results.some((result: any) => result.ok),
-    [text, setText] = useState(candidate.text),
-    [targets, setTargets] = useState<string[]>([]);
-  const available = (id: string) => !receipt?.results.some((result: any) => result.characterId === id && result.ok);
-  const selected = targets.filter(available);
-  return (
-    <div className="inline-chat-candidate grid gap-[6px] border-t border-border pt-[8px]">
-      <Textarea
-        aria-label={t(($) => $['group-chat-memory'])}
-        maxLength={500}
-        value={text}
-        disabled={disabled || locked}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-        {row.participants.map((person: any) => (
-          <label key={person.characterId}>
-            <Input
-              type="checkbox"
-              checked={selected.includes(person.characterId)}
-              disabled={disabled || !available(person.characterId)}
-              onChange={(event) =>
-                setTargets(
-                  event.target.checked
-                    ? [...selected, person.characterId]
-                    : selected.filter((id) => id !== person.characterId),
-                )
-              }
-            />
-            {characterName(person.characterId, person.name)}
-          </label>
-        ))}
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={disabled || row.profileMismatch || !selected.length || !text.trim()}
-        onClick={() => act('confirm', { sessionId: row.id, candidateId: candidate.id, text, targets: selected })}
-      >
-        {t(($) => $['group-chat-confirm-memory'])}
-      </Button>
-      <p className="small muted text-[12px]" role="status">
-        {receipt?.results
-          .map(
-            (result: any) =>
-              `${characterName(result.characterId, row.participants.find((person: any) => person.characterId === result.characterId)?.name || result.characterId)}：${result.ok ? t(($) => $['group-chat-written']) : result.error}`,
-          )
-          .join('；') || t(($) => $['group-chat-not-written'])}
-      </p>
-    </div>
-  );
-}
+type Surface = ChatSurface;
+type Backdrop = ChatBackdrop;
 
 export function InlineChat({
   pageVisible,
@@ -134,26 +37,26 @@ export function InlineChat({
   characterName,
   actions,
   children,
-}: any) {
+}: InlineChatProps) {
   const { t, i18n } = useTranslation();
+  const { t: groupT } = useTranslation('group-chat');
   const reason = (source: string | undefined) => localizedGroupChatReason(source, t);
   const [mode, setMode] = useState<Surface>('desktop'),
     [automaticOpen, setAutomaticOpen] = useState(false),
     [recordsOpen, setRecordsOpen] = useState(false),
     [wantedRecord, setWantedRecord] = useState('');
-  const [snapshot, setSnapshot] = useState<any>(null),
-    [pending, setPending] = useState(''),
-    [topic, setTopic] = useState('今天一起休息一下'),
+  const [topic, setTopic] = useState<string | null>(null),
     [insert, setInsert] = useState('');
   const [backdropId, setBackdropId] = useState(''),
     [sceneDraft, setSceneDraft] = useState<string | null>(null);
   const [stageSelections, setStageSelections] = useState<Record<string, string[]>>({});
   const [backdropImage, setBackdropImage] = useState<{ id: string; image: string | null } | null>(null);
-  const requestBusy = useRef(''),
-    toggle = useRef<HTMLButtonElement>(null),
+  const toggle = useRef<HTMLButtonElement>(null),
     panel = useRef<HTMLElement>(null);
   const expanded = pageVisible && (open || automaticOpen || recordsOpen),
     showRoster = open && mode !== 'desktop';
+  const snapshot = useGroupChatSnapshot({ expanded, recordsOpen, wantedRecord, showRoster });
+  const { act, pending } = useGroupChatActions();
   const conversationVisible = pageVisible && open;
   const current = snapshot?.active,
     record = snapshot?.record;
@@ -193,41 +96,6 @@ export function InlineChat({
       void chat('visibility', { visible: false }).catch(() => {});
     };
   }, [conversationVisible]);
-  useEffect(() => {
-    if (!expanded) {
-      setSnapshot(null);
-      return;
-    }
-    let closed = false,
-      running = false,
-      again = false;
-    async function refresh() {
-      if (closed) return;
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
-        const next = await chat('view', { records: recordsOpen, recordId: wantedRecord, roster: showRoster });
-        if (!closed) setSnapshot(next);
-      } catch (error: any) {
-        if (!closed) notify(error.message, true);
-      } finally {
-        running = false;
-        if (again) {
-          again = false;
-          void refresh();
-        }
-      }
-    }
-    const unsubscribe = window.platform.onChatChange(refresh);
-    void refresh();
-    return () => {
-      closed = true;
-      unsubscribe();
-    };
-  }, [expanded, recordsOpen, wantedRecord, showRoster]);
   useLayoutEffect(() => {
     if (conversationVisible) {
       panel.current?.scrollIntoView({ block: 'nearest' });
@@ -257,27 +125,6 @@ export function InlineChat({
     };
   }, [presentedId, readingTime]);
 
-  async function act(name: string, input: object = {}) {
-    if (requestBusy.current && name !== 'cancel-summary' && name !== 'stop') return false;
-    const interrupt = !!requestBusy.current;
-    if (!interrupt) {
-      requestBusy.current = name;
-      setPending(name);
-    }
-    try {
-      const result = await chat(name, input);
-      if (result?.receiptWarning) notify(result.receiptWarning);
-      return true;
-    } catch (error: any) {
-      notify(error.message, true);
-      return false;
-    } finally {
-      if (!interrupt) {
-        requestBusy.current = '';
-        setPending('');
-      }
-    }
-  }
   function close() {
     setOpen(false);
     toggle.current?.focus();
@@ -286,35 +133,36 @@ export function InlineChat({
     desktop = snapshot?.desktopRoles || [];
   const sceneId = scenario ? backdrop?.id : undefined;
   const collectionScene = scenario && backdrop?.collectionId ? backdrop : undefined;
-  const sceneRoles = collectionScene
-    ? installed.filter((role: any) => role.collectionId === collectionScene.collectionId &&
-        (!collectionScene.seats || collectionScene.seats.includes(role.characterId)))
-    : installed;
-  const savedIds: string[] = snapshot?.settings.selected || [];
-  const textIds: string[] = (
-    current?.surface === 'window'
-      ? current.participants.map((role: any) => role.characterId)
-      : collectionScene && sceneId
-        ? (stageSelections[sceneId] ?? savedIds)
-        : savedIds
-  ).filter((id: string) => sceneRoles.some((role: any) => role.characterId === id));
+  const sceneRoles = getSceneRoles(installed, collectionScene);
+  const savedIds = snapshot?.settings?.selected ?? [];
+  const textIds = getTextParticipantIds({
+    surface: current?.surface,
+    participants: current?.participants,
+    scene: collectionScene,
+    sceneId,
+    stageSelections,
+    savedIds,
+    roles: sceneRoles,
+  });
   const capacity = scenario ? collectionScene?.seats?.length ?? 3 : 4;
-  const roster = selected.map((id: string) => desktop.find((role: any) => role.instanceId === id));
-  const compatible = roster.every((role: any) => role?.eligible && role.displayId === roster[0]?.displayId);
-  const blockers = roster.flatMap((role: any, index: number) =>
+  const roster = selected.map((id: string) => desktop.find((role) => role.instanceId === id));
+  const compatible = roster.every((role) => role?.eligible && role.displayId === roster[0]?.displayId);
+  const blockers = roster.flatMap((role, index) =>
     role?.eligible
       ? []
       : [
-          `${role ? characterName(role.characterId, role.name) : roleName(selected[index])}：${reason(role?.reason) || t(($) => $['group-chat-unavailable'])}`,
+          `${role ? characterName(role.characterId, role.name) : roleName(selected[index])}：${reason(role?.reason) || groupT(($) => $['group-chat-unavailable'])}`,
         ],
   );
   const groupValid =
     displayMode === 'desktop'
       ? selected.length >= 2 && compatible
-      : textIds.length >= 2 &&
-        textIds.length <= capacity &&
-        (collectionScene?.scriptCast ?? []).every((id: string) => textIds.includes(id)) &&
-        textIds.every((id) => installed.find((role: any) => role.characterId === id)?.eligible);
+      : isSceneGroupValid({
+          ids: textIds,
+          capacity,
+          requiredCast: collectionScene?.scriptCast ?? [],
+          roles: installed,
+        });
   const active = !!current,
     locked = !manageable || !!pending,
     mutating = locked || active || !!snapshot?.summary || !!snapshot?.confirming;
@@ -322,14 +170,14 @@ export function InlineChat({
     shown = current || snapshot?.latest;
   const autoSettings = snapshot?.settings;
   const statusText = current
-    ? `${t(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} · ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` · ${t(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
-    : reason(snapshot?.latest?.reason) || t(($) => $['group-chat-not-started']);
+    ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} · ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` · ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
+    : reason(snapshot?.latest?.reason) || groupT(($) => $['group-chat-not-started']);
   const opening = sceneDraft ?? backdrop?.opening ?? '';
-  const startTopic = scenario ? opening : topic;
+  const startTopic = scenario ? opening : topic ?? groupT(($) => $['group-chat-default-topic']);
 
   return (
     <>
-      <div className="action-row inline-chat-toolbar py-[8px] items-center m-[20px_0_10px] flex flex-wrap gap-[10px] flex-wrap">
+      <ActionRow className="inline-chat-toolbar py-control">
         <Button
           ref={toggle}
           id="open-multi-chat"
@@ -340,24 +188,22 @@ export function InlineChat({
           onClick={() => (open ? close() : setOpen(true))}
         >
           <MessageCircle size={16} />
-          {t(($) => $['group-chat-open'])}
+          {groupT(($) => $['group-chat-open'])}
         </Button>
         {actions}
-        <label className="inline-chat-switch ms-auto inline-flex items-center gap-[7px] whitespace-nowrap">
-          <Input
+        <label className="inline-chat-switch ms-auto inline-flex items-center gap-control whitespace-nowrap">
+          <NativeSwitch
             id="chat-automatic"
-            type="checkbox"
-            role="switch"
             checked={autoSettings?.autonomous ?? !!status?.autonomous}
             disabled={locked || !status}
             onChange={(event) => void act('settings', { autonomous: event.target.checked })}
           />
-          {t(($) => $['group-chat-automatic'])}
+          {groupT(($) => $['group-chat-automatic'])}
         </label>
-      </div>
+      </ActionRow>
       {children}
       {snapshot?.fault && (
-        <p className="small inline-chat-error text-destructive [overflow-wrap:anywhere] text-[12px]" role="alert">
+        <p className="inline-chat-error text-caption text-destructive [overflow-wrap:anywhere]" role="alert">
           {snapshot.fault}
         </p>
       )}
@@ -370,82 +216,44 @@ export function InlineChat({
           <section
             ref={panel}
             id="inline-chat"
-            className="inline-chat mt-[8px] border-t border-border py-[10px] min-w-0"
+            className="inline-chat mt-control min-w-0 border-t border-border py-row"
             tabIndex={-1}
             aria-labelledby="inline-chat-title"
           >
-            <div className="inline-chat-heading justify-between my-[4px] flex items-center flex-wrap gap-[8px] min-w-0">
-              <h3 id="inline-chat-title">{t(($) => $['group-chat-open'])}</h3>
+            <div className="inline-chat-heading my-tight flex min-w-0 flex-wrap items-center justify-between gap-control">
+              <h3 className="text-heading font-[650]" id="inline-chat-title">{groupT(($) => $['group-chat-open'])}</h3>
               <Button type="button" variant="ghost" onClick={close}>
-                {t(($) => $['group-chat-close'])}
+                {groupT(($) => $['group-chat-close'])}
               </Button>
             </div>
-            <fieldset
-              aria-label={t(($) => $['group-chat-mode'])}
-              className="inline-chat-modes inline-flex flex-wrap gap-[2px] p-[2px] bg-secondary rounded-[6px] m-[0_0_6px] border-0"
-              disabled={active || locked}
-            >
-              <label>
-                <Input
-                  type="radio"
-                  name="inline-chat-mode"
-                  value="desktop"
-                  checked={displayMode === 'desktop'}
-                  onChange={() => setMode('desktop')}
-                />
-                <span>{t(($) => $['group-chat-desktop'])}</span>
-              </label>
-              <label>
-                <Input
-                  type="radio"
-                  name="inline-chat-mode"
-                  value="window"
-                  checked={displayMode === 'window'}
-                  onChange={() => setMode('window')}
-                />
-                <span>{t(($) => $['group-chat-text'])}</span>
-              </label>
-              <label>
-                <Input
-                  type="radio"
-                  name="inline-chat-mode"
-                  value="scenario"
-                  checked={scenario}
-                  onChange={() => setMode('scenario')}
-                />
-                <span>{t(($) => $['group-chat-scenario'])}</span>
-              </label>
-            </fieldset>
+            <ChatModePicker value={displayMode} disabled={active || locked} onChange={setMode} />
             {displayMode === 'desktop' ? (
               <>
-                <p className="small muted text-[12px]">
+                <p className="text-caption text-muted-foreground">
                   {selected.length
-                    ? t(($) => $['group-chat-participants'], { names: selected.map(roleName).join('、') })
-                    : t(($) => $['group-chat-none-selected'])}
+                    ? groupT(($) => $['group-chat-participants'], { names: selected.map(roleName).join('、') })
+                    : groupT(($) => $['group-chat-none-selected'])}
                 </p>
                 {!active &&
                   (blockers.length > 0 ? (
-                    <p className="small muted text-[12px]">{blockers.join('；')}</p>
+                    <p className="text-caption text-muted-foreground">{blockers.join('；')}</p>
                   ) : selected.length >= 2 && !compatible ? (
-                    <p className="small muted text-[12px]">{t(($) => $['group-chat-same-screen'])}</p>
+                    <p className="text-caption text-muted-foreground">{groupT(($) => $['group-chat-same-screen'])}</p>
                   ) : null)}
               </>
             ) : (
-              <fieldset
-                className="action-row inline-chat-roles p-0 min-w-0 items-center m-[20px_0_10px] flex flex-wrap gap-[10px] flex-wrap border-0"
-                disabled={active || locked}
-              >
+              <ChatRoleGroup disabled={active || locked}>
                 <legend>
                   {scenario
-                    ? t(($) => $['group-chat-capacity'], { count: textIds.length, capacity })
-                    : t(($) => $['group-chat-installed'])}
+                    ? groupT(($) => $['group-chat-capacity'], { count: textIds.length, capacity })
+                    : groupT(($) => $['group-chat-installed'])}
                 </legend>
-                {sceneRoles.map((role: any) => {
+                {sceneRoles.map((role) => {
                   const checked = textIds.includes(role.characterId),
                     added = [...textIds, role.characterId];
                   const roomFull = !checked && added.length > capacity;
                   return (
-                    <label key={role.characterId} title={reason(role.reason) || undefined}>
+                    <ChatRoleOption key={role.characterId} title={reason(role.reason) || undefined}>
                       <Input
                         type="checkbox"
                         data-character={role.characterId}
@@ -462,21 +270,21 @@ export function InlineChat({
                         {reason(role.reason) ||
                           (role.instanceId
                             ? t(($) => $['core-status-running'])
-                            : t(($) => $['group-chat-not-running']))}
+                            : groupT(($) => $['group-chat-not-running']))}
                       </small>
-                    </label>
+                    </ChatRoleOption>
                   );
                 })}
                 {!sceneRoles.length && (
-                  <p className="small muted text-[12px]">
-                    {snapshot ? t(($) => $['group-chat-no-roles']) : <Skeleton label={t(($) => $['group-chat-loading-roles'])} />}
+                  <p className="text-caption text-muted-foreground">
+                    {snapshot ? groupT(($) => $['group-chat-no-roles']) : <Skeleton label={groupT(($) => $['group-chat-loading-roles'])} />}
                   </p>
                 )}
-              </fieldset>
+              </ChatRoleGroup>
             )}
             {scenario && (
-              <div className="inline-chat-form m-[8px_0_0]">
-                <label htmlFor="chat-backdrop">{t(($) => $['group-chat-backdrop'])}</label>
+              <div className="inline-chat-form mt-control">
+                <label htmlFor="chat-backdrop">{groupT(($) => $['group-chat-backdrop'])}</label>
                 <NativeSelect
                   id="chat-backdrop"
                   value={backdrop?.id || ''}
@@ -505,31 +313,31 @@ export function InlineChat({
                     onClick={() => void act('scenario-stage-focus')}
                     disabled={locked}
                   >
-                    {t(($) => $['group-chat-focus-stage'])}
+                    {groupT(($) => $['group-chat-focus-stage'])}
                   </Button>
                 ) : !backdrop ? (
-                  <p role="status" className="small muted text-[12px]">
-                    {t(($) => $['group-chat-no-collection-scenes'])}
+                  <p role="status" className="text-caption text-muted-foreground">
+                    {groupT(($) => $['group-chat-no-collection-scenes'])}
                   </p>
                 ) : visibleImage?.image ? (
                   <img
-                    className="inline-chat-backdrop block w-full min-h-[64px] max-h-[220px] object-cover rounded-[8px] bg-muted mt-[8px] mx-0 mb-0"
+                    className="inline-chat-backdrop mt-control block max-h-[220px] min-h-[64px] w-full rounded-panel bg-muted object-cover"
                     src={visibleImage.image}
                     alt={backdrop?.name || ''}
                     onError={() => imageId && setBackdropImage({ id: imageId, image: null })}
                   />
                 ) : (
                   <p
-                    className="inline-chat-backdrop muted block w-full min-h-[64px] max-h-[220px] object-cover rounded-[8px] bg-muted mt-[8px] mx-0 mb-0"
+                    className="inline-chat-backdrop mt-control block max-h-[220px] min-h-[64px] w-full rounded-panel bg-muted p-field text-muted-foreground"
                     role="status"
                   >
-                    {visibleImage ? t(($) => $['group-chat-no-backdrop']) : <Skeleton label={t(($) => $['group-chat-loading-backdrop'])} />}
+                    {visibleImage ? groupT(($) => $['group-chat-no-backdrop']) : <Skeleton label={groupT(($) => $['group-chat-loading-backdrop'])} />}
                   </p>
                 )}
               </div>
             )}
               <form
-                className="inline-chat-form m-[8px_0_0]"
+                className="inline-chat-form mt-control"
                 onSubmit={async (event) => {
                   event.preventDefault();
                   if (!groupValid || !startTopic.trim() || mutating || (scenario && !backdrop)) return;
@@ -548,11 +356,12 @@ export function InlineChat({
                 }}
               >
                 <label htmlFor="chat-topic">
-                  {scenario ? t(($) => $['group-chat-scene-description']) : t(($) => $['group-chat-topic'])}
+                  {scenario ? groupT(($) => $['group-chat-scene-description']) : groupT(($) => $['group-chat-topic'])}
                 </label>
-                <div className="inline-chat-fields flex items-center flex-wrap gap-[8px] min-w-0">
+                <div className="inline-chat-fields flex items-center flex-wrap gap-control min-w-0">
                   <Input
                     id="chat-topic"
+                    className="max-w-full flex-[1_1_180px]"
                     value={startTopic}
                     maxLength={500}
                     onChange={(event) => (scenario ? setSceneDraft(event.target.value) : setTopic(event.target.value))}
@@ -563,12 +372,12 @@ export function InlineChat({
                     type="submit"
                     disabled={mutating || !groupValid || !startTopic.trim() || (scenario && !backdrop)}
                   >
-                    {scenario ? t(($) => $['group-chat-enter-scene']) : t(($) => $['group-chat-start'])}
+                    {scenario ? groupT(($) => $['group-chat-enter-scene']) : groupT(($) => $['group-chat-start'])}
                   </Button>
                 </div>
               </form>
-            <div className="inline-chat-heading justify-between my-[4px] flex items-center flex-wrap gap-[8px] min-w-0">
-              <p className="small muted text-[12px]" role="status">
+            <div className="inline-chat-heading my-tight flex min-w-0 flex-wrap items-center justify-between gap-control">
+              <p className="text-caption text-muted-foreground" role="status">
                 {statusText}
               </p>
               {active && (
@@ -580,23 +389,23 @@ export function InlineChat({
                   onClick={() => void act('stop')}
                 >
                   <Square size={14} />
-                  {t(($) => $['group-chat-stop'])}
+                  {groupT(($) => $['group-chat-stop'])}
                 </Button>
               )}
             </div>
-            <Lines
+            <ChatLines
               lines={shown?.lines}
               live={stageWindow ? null : current?.live}
               participants={shown?.allParticipants || shown?.participants}
               log
             />
             {!stageWindow && current?.retry && (
-              <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+              <ActionRow>
                 <p
-                  className="small inline-chat-error text-destructive [overflow-wrap:anywhere] text-[12px]"
+                  className="inline-chat-error text-caption text-destructive [overflow-wrap:anywhere]"
                   role="alert"
                 >
-                  {t(($) => $['group-chat-paused'], { message: current.retry.message })}
+                  {groupT(($) => $['group-chat-paused'], { message: current.retry.message })}
                 </p>
                 <Button
                   id="chat-retry-round"
@@ -606,22 +415,22 @@ export function InlineChat({
                   onClick={() => void act('retry-round')}
                 >
                   {current.retry.count === 1
-                    ? t(($) => $['group-chat-retry-line'])
-                    : t(($) => $['group-chat-retry-round'])}
+                    ? groupT(($) => $['group-chat-retry-line'])
+                    : groupT(($) => $['group-chat-retry-round'])}
                 </Button>
-              </div>
+              </ActionRow>
             )}
             {current?.queued > 0 && (
-              <p className="small muted text-[12px]" role="status">
-                {t(($) => $['group-chat-queued'], { count: current.queued })}
+              <p className="text-caption text-muted-foreground" role="status">
+                {groupT(($) => $['group-chat-queued'], { count: current.queued })}
               </p>
             )}
             {current?.live?.expressionStatus && (
-              <p className="small muted text-[12px]">{reason(current.live.expressionStatus)}</p>
+              <p className="text-caption text-muted-foreground">{reason(current.live.expressionStatus)}</p>
             )}
             {!scenario && (
               <form
-                className="inline-chat-form inline-chat-fields m-[8px_0_0] flex items-center flex-wrap gap-[8px] min-w-0"
+                className="inline-chat-form inline-chat-fields mt-control flex min-w-0 flex-wrap items-center gap-control"
                 onSubmit={async (event) => {
                   event.preventDefault();
                   if (!insert.trim() || !active || current.autonomous || locked) return;
@@ -629,9 +438,10 @@ export function InlineChat({
                 }}
               >
                 <Input
+                  className="max-w-full flex-[1_1_180px]"
                   id="chat-insert"
-                  aria-label={t(($) => $['group-chat-insert'])}
-                  placeholder={t(($) => $['group-chat-insert'])}
+                  aria-label={groupT(($) => $['group-chat-insert'])}
+                  placeholder={groupT(($) => $['group-chat-insert'])}
                   maxLength={500}
                   value={insert}
                   disabled={!active || current.autonomous || !manageable}
@@ -652,24 +462,27 @@ export function InlineChat({
         </div>
       </div>
       <Collapsible
-        className="inline-chat-details mt-[5px] border-t border-border"
-        label={t(($) => $['group-chat-automatic-settings'])}
+        className="inline-chat-details mt-tight border-t border-border [&>summary]:py-control [&>summary]:font-semibold"
+        label={groupT(($) => $['group-chat-automatic-settings'])}
         open={automaticOpen}
         onToggle={(event) => setAutomaticOpen(event.currentTarget.open)}
       >
         {autoSettings && (
-          <div className="inline-chat-disclosure grid gap-[8px] p-[0_0_8px] min-w-0">
-            <p className="small muted text-[12px]" role="status">
-              {['off', 'suspended', 'occupied', 'storage', 'interval', 'idle', 'roles', 'ready'].includes(
-                snapshot.autonomy.code,
-              )
-                ? translateKnown(t, groupChatAutonomy, snapshot.autonomy.code, snapshot.autonomy.code)
-                : snapshot.autonomy.message}
-            </p>
-            <label className="inline-chat-interval flex items-center gap-[8px]">
-              {t(($) => $['group-chat-interval'])}
+          <div className="inline-chat-disclosure grid min-w-0 gap-control pb-control">
+            {snapshot.autonomy && (
+              <p className="text-caption text-muted-foreground" role="status">
+                {['off', 'suspended', 'occupied', 'storage', 'interval', 'idle', 'roles', 'ready'].includes(
+                  snapshot.autonomy.code,
+                )
+                  ? translateKnown(t, groupChatAutonomy, snapshot.autonomy.code, snapshot.autonomy.code)
+                  : snapshot.autonomy.message}
+              </p>
+            )}
+            <label className="inline-chat-interval flex items-center gap-control">
+              {groupT(($) => $['group-chat-interval'])}
               <Input
                 key={autoSettings.intervalMinutes}
+                className="w-[80px]"
                 type="number"
                 min={1}
                 max={180}
@@ -692,10 +505,10 @@ export function InlineChat({
                 }}
               />
             </label>
-            <fieldset className="action-row inline-chat-roles p-0 min-w-0 items-center m-[20px_0_10px] flex flex-wrap gap-[10px] flex-wrap border-0">
-              <legend>{t(($) => $['group-chat-exclude'])}</legend>
-              {desktop.map((role: any) => (
-                <label key={role.characterId}>
+            <ChatRoleGroup>
+              <legend>{groupT(($) => $['group-chat-exclude'])}</legend>
+              {desktop.map((role) => (
+                <ChatRoleOption key={role.characterId}>
                   <Input
                     type="checkbox"
                     disabled={locked}
@@ -708,48 +521,49 @@ export function InlineChat({
                     }}
                   />
                   {characterName(role.characterId, role.name)}
-                </label>
+                </ChatRoleOption>
               ))}
-            </fieldset>
+            </ChatRoleGroup>
           </div>
         )}
       </Collapsible>
       <Collapsible
-        className="inline-chat-details mt-[5px] border-t border-border"
-        label={t(($) => $['group-chat-records-settings'])}
+        className="inline-chat-details mt-tight border-t border-border [&>summary]:py-control [&>summary]:font-semibold"
+        label={groupT(($) => $['group-chat-records-settings'])}
         id="chat-records"
         open={recordsOpen}
         onToggle={(event) => setRecordsOpen(event.currentTarget.open)}
       >
         {snapshot && (
-          <div className="inline-chat-disclosure grid gap-[8px] p-[0_0_8px] min-w-0">
-            <div className="inline-chat-fields flex items-center flex-wrap gap-[8px] min-w-0">
-              <label htmlFor="chat-history">{t(($) => $['group-chat-records'])}</label>
+          <div className="inline-chat-disclosure grid min-w-0 gap-control pb-control">
+            <div className="inline-chat-fields flex items-center flex-wrap gap-control min-w-0">
+              <label htmlFor="chat-history">{groupT(($) => $['group-chat-records'])}</label>
               <NativeSelect
+                className="max-w-full flex-[1_1_180px]"
                 id="chat-history"
                 value={
-                  wantedRecord && snapshot.records.some((row: any) => row.id === wantedRecord)
+                  wantedRecord && snapshot.records.some((row) => row.id === wantedRecord)
                     ? wantedRecord
                     : record?.id || ''
                 }
                 onChange={(event) => setWantedRecord(event.target.value)}
               >
-                {!snapshot.records.length && <option value="">{t(($) => $['group-chat-no-records'])}</option>}
-                {snapshot.records.map((row: any) => (
+                {!snapshot.records.length && <option value="">{groupT(($) => $['group-chat-no-records'])}</option>}
+                {snapshot.records.map((row) => (
                   <option key={row.id} value={row.id}>
                     {(
-                      row.participants?.map((person: any) => localizedCatalogLabel(person, i18n.language)) || row.names
+                      row.participants?.map((person) => localizedCatalogLabel(person, i18n.language)) || row.names || []
                     ).join('、')}{' '}
                     ·{' '}
                     {row.surface === 'desktop'
-                      ? t(($) => $['group-chat-desktop-short'])
-                      : t(($) => $['group-chat-text-short'])}{' '}
+                      ? groupT(($) => $['group-chat-desktop-short'])
+                      : groupT(($) => $['group-chat-text-short'])}{' '}
                     · {row.topic} · {translateKnown(t, groupChatStates, row.status, row.status)}
                   </option>
                 ))}
               </NativeSelect>
             </div>
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+            <ActionRow>
               <Button
                 id="chat-backup"
                 type="button"
@@ -758,7 +572,7 @@ export function InlineChat({
                 onClick={() => void act('backup')}
               >
                 <Download size={15} />
-                {t(($) => $['group-chat-backup'])}
+                {groupT(($) => $['group-chat-backup'])}
               </Button>
               <Button
                 id="chat-restore"
@@ -766,38 +580,38 @@ export function InlineChat({
                 variant="outline"
                 disabled={unsafeRecord}
                 onClick={() => {
-                  if (confirm(t(($) => $['group-chat-restore-confirm']))) void act('restore');
+                  if (confirm(groupT(($) => $['group-chat-restore-confirm']))) void act('restore');
                 }}
               >
                 <ArchiveRestore size={15} />
-                {t(($) => $['group-chat-restore'])}
+                {groupT(($) => $['group-chat-restore'])}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 disabled={unsafeRecord || !snapshot.records.length}
                 onClick={() => {
-                  if (confirm(t(($) => $['group-chat-clear-confirm']))) void act('clear');
+                  if (confirm(groupT(($) => $['group-chat-clear-confirm']))) void act('clear');
                 }}
               >
-                {t(($) => $['group-chat-clear'])}
+                {groupT(($) => $['group-chat-clear'])}
               </Button>
               {snapshot.unsaved > 0 && (
                 <Button type="button" disabled={locked} onClick={() => void act('retry-save')}>
-                  {t(($) => $['group-chat-retry-save'])}
+                  {groupT(($) => $['group-chat-retry-save'])}
                 </Button>
               )}
-            </div>
+            </ActionRow>
             {record &&
               (!wantedRecord ||
-                !snapshot.records.some((row: any) => row.id === wantedRecord) ||
+                !snapshot.records.some((row) => row.id === wantedRecord) ||
                 record.id === wantedRecord) && (
                 <>
-                  <Lines lines={record.lines} participants={record.participants} />
-                  {record.reason && <p className="small muted text-[12px]">{reason(record.reason)}</p>}
-                  <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
+                  <ChatLines lines={record.lines} participants={record.participants} />
+                  {record.reason && <p className="text-caption text-muted-foreground">{reason(record.reason)}</p>}
+                  <ActionRow>
                     {record.scenarioTravel ? (
-                      <span className="small muted text-[12px]">{t(($) => $['group-chat-travel-history'])}</span>
+                      <span className="text-caption text-muted-foreground">{groupT(($) => $['group-chat-travel-history'])}</span>
                     ) : (
                       <Button
                         type="button"
@@ -805,16 +619,16 @@ export function InlineChat({
                         disabled={
                           mutating ||
                           record.status === 'active' ||
-                          !record.lines.some((line: any) => line.kind === 'assistant')
+                          !record.lines.some((line) => line.kind === 'assistant')
                         }
                         onClick={() => void act('summary', { id: record.id })}
                       >
-                        {snapshot.summary ? t(($) => $['group-chat-summarizing']) : t(($) => $['group-chat-summarize'])}
+                        {snapshot.summary ? groupT(($) => $['group-chat-summarizing']) : groupT(($) => $['group-chat-summarize'])}
                       </Button>
                     )}
                     {snapshot.summary && (
                       <Button type="button" variant="outline" onClick={() => void act('cancel-summary')}>
-                        {t(($) => $['group-chat-cancel-summary'])}
+                        {groupT(($) => $['group-chat-cancel-summary'])}
                       </Button>
                     )}
                     <Button
@@ -822,35 +636,35 @@ export function InlineChat({
                       variant="ghost"
                       disabled={unsafeRecord}
                       onClick={() => {
-                        if (confirm(t(($) => $['group-chat-delete-confirm']))) void act('delete', { id: record.id });
+                        if (confirm(groupT(($) => $['group-chat-delete-confirm']))) void act('delete', { id: record.id });
                       }}
                     >
                       <Trash2 size={15} />
-                      {t(($) => $['group-chat-delete'])}
+                      {groupT(($) => $['group-chat-delete'])}
                     </Button>
-                  </div>
+                  </ActionRow>
                   {record.profileMismatch && (
-                    <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]">
-                      <p className="small muted text-[12px]">{t(($) => $['group-chat-profile-mismatch'])}</p>
+                    <ActionRow>
+                      <p className="text-caption text-muted-foreground">{groupT(($) => $['group-chat-profile-mismatch'])}</p>
                       <Button
                         type="button"
                         variant="outline"
                         disabled={mutating}
                         onClick={() => {
-                          if (confirm(t(($) => $['group-chat-rebind-confirm'])))
+                          if (confirm(groupT(($) => $['group-chat-rebind-confirm'])))
                             void act('rebind', { id: record.id, confirmed: true });
                         }}
                       >
-                        {t(($) => $['group-chat-rebind'])}
+                        {groupT(($) => $['group-chat-rebind'])}
                       </Button>
-                    </div>
+                    </ActionRow>
                   )}
-                  {record.candidates.map((candidate: any) => (
+                  {record.candidates.map((candidate) => (
                     <MemoryCandidate
                       key={record.id + ':' + candidate.id}
                       candidate={candidate}
                       row={record}
-                      receipt={snapshot.receipts.find((receipt: any) => receipt.candidateId === candidate.id)}
+                      receipt={snapshot.receipts.find((receipt) => receipt.candidateId === candidate.id)}
                       disabled={mutating}
                       act={act}
                       characterName={characterName}

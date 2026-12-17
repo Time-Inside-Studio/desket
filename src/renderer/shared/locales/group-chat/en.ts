@@ -33,6 +33,7 @@ const catalog = {
   'group-chat-loading-backdrop': 'Loading background…',
   'group-chat-scene-description': 'Scene description',
   'group-chat-topic': 'Topic',
+  'group-chat-default-topic': 'Let’s take a break together today',
   'group-chat-enter-scene': 'Enter scene',
   'group-chat-start': 'Start chat',
   'group-chat-stop': 'Stop chat',

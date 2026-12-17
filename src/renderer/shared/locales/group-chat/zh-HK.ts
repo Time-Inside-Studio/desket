@@ -33,6 +33,7 @@ const catalog = {
   'group-chat-loading-backdrop': '正在載入背景…',
   'group-chat-scene-description': '場景描述',
   'group-chat-topic': '話題',
+  'group-chat-default-topic': '今天一起休息一下',
   'group-chat-enter-scene': '進入場景',
   'group-chat-start': '開始聊天',
   'group-chat-stop': '停止聊天',

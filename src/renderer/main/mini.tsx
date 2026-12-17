@@ -21,7 +21,7 @@ function QuickChat() {
     <ThemeScope theme={theme} className="mini-theme-scope bg-transparent text-foreground">
       <form
         id="form"
-        className="mini-composer rounded-[calc(var(--radius)+2px)] border border-border bg-card shadow-(--shadow-popover)"
+        className="mini-composer rounded-bubble border border-border bg-card shadow-floating"
       >
         <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
           <div className="chat-field m-0 flex min-w-0 flex-col">

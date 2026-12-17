@@ -45,9 +45,32 @@ Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应
 
 视图优先复用 `src/renderer/shared/ui/` 中的公共控件，Tailwind 承载通用布局和样式，专用样式用于窗口材质、复杂动画及场景定位。主窗口的启动、标题栏、导航、语言、主题、背景、通知和骨架，以及集合交互场景，保持既有呈现与操作。
 
-主窗口的阵容视图位于 `src/renderer/main/platform/roster.tsx`；首页摘要与完整阵容共用角色运行和排队状态，实例操作、容量和恢复入口保持各自职责。备份、角色与陪伴设置共用 `SettingsDetails`，窗口样式入口通过 `@source` 显式扫描共享组件。角色卡、资源视图切换、创作器、长聊天和快捷输入的评审重点为操作顺序、快捷键、焦点与输入内容。
+在 `src/renderer/main/platform/` 下，`main.tsx` 组装主窗口，`workspace/` 管理首页、角色库、系列绑定和插件视图；首页与完整阵容共用 `roster.tsx`。`package-management/` 管理资源清单、预览、授权、备份与创作，`group-chat/` 管理群聊订阅、场景选人、消息与记忆。设置字段由 `settings-fields.tsx` 渲染，表单数据转换位于 `settings-model.ts`。跨页面工具栏和操作组复用 `PageToolbar`、`ActionRow`，保留原生表单事件的开关使用 `NativeSwitch`。
 
 翻译资源位于 `src/renderer/shared/locales/` 和各功能目录，支持 `zh-CN`、`zh-HK`、`zh-TW` 和 `en`。通过 react-i18next 的类型化选择器、插值、复数规则和语言回退提供文本；动态业务标识经显式映射连接翻译。日志诊断和开发工具各自注册功能命名空间，原生诊断对话框使用对应语言的原生词典。新增翻译时同步维护四种语言及占位符，相关窗口的注册与同步挂载保持一致。
+
+### 主题速调
+
+`src/renderer/main/theme.css` 定义窗口默认变量，通过 `@theme inline` 映射到 Tailwind 工具类。全局密度在 `:root` 调整，局部主题按 `ThemeScope` 输出的 `[data-ui-theme]` 覆盖。`platform/appearance.css` 管理深色模式，`platform/window-theme.ts` 应用角色配色，`platform/theme-palette.ts` 推导主色、填充色和对应文字色。
+
+| 调整目标 | 变量 | 组件用法 |
+| --- | --- | --- |
+| 间距与密度 | `--ui-unit` 默认 `4px`，控件、面板间距分别为 2 倍、4 倍，面板内边距随窗口宽度变化 | `gap-control`、`gap-panel`、`p-inset`、`px-field`、`py-row` |
+| 圆角 | `--radius` 默认 `9px`，各级可覆盖 `--control-radius`、`--panel-radius`、`--surface-radius`、`--bubble-radius` | `rounded-control`、`rounded-panel`、`rounded-surface`、`rounded-bubble` |
+| 字号与阴影 | `--ui-caption`、`--ui-body`、`--ui-heading`；`--shadow-control`、`--shadow-popover`、`--shadow-message` | `text-caption`、`text-body`、`text-heading`；`shadow-raised`、`shadow-floating`、`shadow-bubble` |
+| 表面与状态 | 背景和文字成对设置，如 `--card` 与 `--card-foreground`；实心危险按钮与浅底提示分别使用 `--destructive-foreground` 和 `--destructive-soft-foreground` | `bg-card text-card-foreground`、`bg-primary-fill text-primary-fill-foreground`、`bg-warning-soft text-warning` |
+
+例如，开发时在窗口根元素设置 `data-density="compact"`，配合下列样式即可试用紧凑布局。这里的属性是示例选择器，作用范围为使用对应变量的组件。
+
+```css
+:root[data-density='compact'] {
+  --ui-unit: 3.5px;
+  --radius: 7px;
+  --ui-body: 12px;
+}
+```
+
+增加间距、圆角、字号或阴影档位时，同步维护 `src/renderer/shared/ui/utils.ts` 中的合并分组和 `test/theme-palette.test.ts` 中的覆盖用例。窗口样式入口通过 `@source` 扫描共享组件和功能视图，组件通过 `cn` 合并默认类与调用方传入的样式。
 
 ## 角色外观与编辑器
 

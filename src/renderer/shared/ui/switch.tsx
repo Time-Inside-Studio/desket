@@ -4,6 +4,23 @@
 import * as React from 'react';
 import { cn } from './utils';
 import { Switch as SwitchPrimitive } from 'radix-ui';
+import { Input } from './input';
+
+export function NativeSwitch({ className, ...props }: Omit<React.ComponentProps<'input'>, 'type' | 'role'>) {
+  return (
+    <Input
+      {...props}
+      type="checkbox"
+      role="switch"
+      className={cn(
+        'm-0 inline-flex h-[20px] w-[34px] flex-none cursor-pointer appearance-none items-center rounded-full border border-input bg-secondary p-[2px] transition-colors duration-(--motion-control) checked:border-primary checked:bg-primary disabled:cursor-default',
+        'before:block before:size-[14px] before:rounded-full before:bg-card before:shadow-raised before:transition-transform before:duration-(--motion-enter) before:ease-(--motion-settle) checked:before:translate-x-[14px]',
+        'forced-colors:size-4 forced-colors:appearance-auto forced-colors:before:hidden',
+        className,
+      )}
+    />
+  );
+}
 
 function Switch({
   className,

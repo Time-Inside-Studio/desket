@@ -4,8 +4,6 @@ import type { DragEvent } from 'react';
 import {
   CopyPlus,
   Download,
-  Eye,
-  EyeOff,
   FilePlus2,
   FolderOpen,
   ImagePlus,
@@ -13,17 +11,19 @@ import {
   Lock,
   PackageOpen,
   Plus,
-  RefreshCw,
   Save,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
+import { Toolbar } from '../../shared/ui/page-layout';
+import { Field } from '../../shared/ui/field';
 import { Input } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { Textarea } from '../../shared/ui/textarea';
 import { useEditorText } from './character-editor-translation';
+import { EditorLayerTile } from './character-editor-tile';
 import { PlatformBrand, PlatformTitleBar } from './window-navigation';
 import { EditorProperties, type Choice, type PropertyTarget } from './character-editor-properties';
 import {
@@ -398,79 +398,40 @@ export function CharacterEditor({ call }: { call: Call }) {
     const previous = key.replace(/-(\d+)$/, (_, index) => '-' + (Number(index) - 1));
     const blocked = !id && !key.startsWith('eyes-') && /-[12]$/.test(key) && !palette.slots[previous];
     return (
-      <li
+      <EditorLayerTile
         key={key}
-        className="character-editor-slot"
-        data-selected={slot === key}
-        onDragOver={(event) => event.preventDefault()}
+        labels={labels}
+        title={title}
+        role={role}
+        hint={blocked ? labels.previous : [role, title, asset?.description, asset?.file || labels.choose].filter(Boolean).join('\n')}
+        thumbnail={thumbnail}
+        hidden={asset?.hidden}
+        selected={slot === key}
+        busy={busy}
+        disabled={blocked}
+        onSelect={() => (id ? selectSlot(slot === key ? '' : key) : void replace(key))}
+        onReplace={id ? () => void replace(key) : undefined}
+        wearable={extra && extra.kind !== 'part' ? {
+          worn: worn.includes(key),
+          compatible,
+          hint: compatible ? title : labels.compatible + ' · ' + extra.outfits.join(', '),
+          toggle: () => {
+            const enabled = worn.includes(key);
+            setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
+            if (enabled && slot === key) selectSlot('');
+          },
+        } : undefined}
         onDrop={(event) =>
           drop(event, (file) => {
             if (!blocked) void replace(key, file);
           })
         }
-      >
-        <button
-          className="character-editor-tile"
-          disabled={busy || blocked}
-          aria-pressed={slot === key}
-          title={
-            blocked
-              ? labels.previous
-              : [role, title, asset?.description, asset?.file || labels.choose].filter(Boolean).join('\n')
-          }
-          onClick={() => (id ? selectSlot(slot === key ? '' : key) : void replace(key))}
-        >
-          <span className="character-editor-thumbnail">
-            {asset?.hidden ? (
-              <Lock size={16} />
-            ) : thumbnail ? (
-              <img src={thumbnail} alt="" draggable={false} />
-            ) : id ? (
-              '…'
-            ) : (
-              <Plus size={18} />
-            )}
-          </span>
-          <span>{title}</span>
-          {role && <span className="text-muted-foreground">{role}</span>}
-        </button>
-        {extra && extra.kind !== 'part' && (
-          <Button
-            size="icon-xs"
-            variant="outline"
-            className="character-editor-wear"
-            disabled={busy || !compatible || asset?.hidden}
-            aria-pressed={worn.includes(key)}
-            aria-label={title}
-            title={compatible ? title : labels.compatible + ' · ' + extra.outfits.join(', ')}
-            onClick={() => {
-              const enabled = worn.includes(key);
-              setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
-              if (enabled && slot === key) selectSlot('');
-            }}
-          >
-            {worn.includes(key) ? <Eye /> : <EyeOff />}
-          </Button>
-        )}
-        {id && (
-          <Button
-            className="character-editor-replace"
-            size="icon-xs"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void replace(key)}
-            title={labels.replace}
-            aria-label={`${labels.replace} · ${title}`}
-          >
-            <RefreshCw />
-          </Button>
-        )}
-      </li>
+      />
     );
   }
   return (
     <main
-      className="app-shell character-editor flex h-dvh flex-col overflow-auto bg-background text-[13px] text-foreground"
+      className="app-shell character-editor flex h-dvh flex-col overflow-auto bg-background text-body text-foreground"
       data-editor-unsaved={dirty ? labels.quit : undefined}
       onKeyDown={(event) => {
         if (!(event.ctrlKey || event.metaKey) || !draft || busy || properties) return;
@@ -486,18 +447,18 @@ export function CharacterEditor({ call }: { call: Call }) {
       }}
     >
       <PlatformTitleBar>
-        <div className="character-editor-title">
+        <div className="character-editor-title mr-auto flex min-w-0 items-baseline gap-panel">
           <PlatformBrand />
-          <h2>{labels.title}</h2>
+          <h2 className="flex-none text-[14px]">{labels.title}</h2>
           {draft && (
-            <span title={draft.characterId}>
+            <span className="truncate text-muted-foreground" title={draft.characterId}>
               {dirty ? '● ' : ''}
               {form.name} · {draft.sourceName}
             </span>
           )}
         </div>
         {draft && (
-          <div className="character-editor-actions flex gap-2">
+          <div className="character-editor-actions flex flex-none gap-control">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void finish('save')}>
               <Save />
               {labels.save}
@@ -509,7 +470,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           </div>
         )}
       </PlatformTitleBar>
-      <div className="character-editor-files">
+      <Toolbar className="character-editor-files flex-none gap-tight border-b border-border bg-card px-inset py-compact">
         <Button
           size="sm"
           variant={newForm ? 'secondary' : 'ghost'}
@@ -527,8 +488,9 @@ export function CharacterEditor({ call }: { call: Call }) {
           </Button>
         ))}
         {installed.length > 0 && (
-          <div className="character-editor-installed">
+          <div className="character-editor-installed ml-auto flex max-w-[300px] min-w-0 items-center gap-control">
             <NativeSelect
+              className="max-w-[190px]"
               aria-label={labels.installed}
               value={installedHash}
               disabled={busy}
@@ -551,10 +513,12 @@ export function CharacterEditor({ call }: { call: Call }) {
             </Button>
           </div>
         )}
-      </div>
+      </Toolbar>
       {newForm && (
         <form
-          className="character-editor-new"
+          className={draft && form
+            ? 'character-editor-new mx-inset my-field flex flex-wrap items-end gap-control rounded-panel border border-dashed border-guide bg-card p-panel'
+            : 'character-editor-new m-auto grid w-[min(420px,90%)] gap-panel rounded-surface border border-dashed border-guide bg-card p-wide shadow-raised'}
           onSubmit={(event) => {
             event.preventDefault();
             void newCharacter();
@@ -562,8 +526,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => drop(event, (file) => void newCharacter(file))}
         >
-          <label>
-            {labels.name}
+          <Field className="my-0" label={labels.name}>
             <Input
               value={newName}
               disabled={busy}
@@ -571,9 +534,8 @@ export function CharacterEditor({ call }: { call: Call }) {
               maxLength={60}
               required
             />
-          </label>
-          <label>
-            {labels.id}
+          </Field>
+          <Field className="my-0" label={labels.id}>
             <Input
               value={newId}
               disabled={busy}
@@ -581,7 +543,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               placeholder={labels.autoId}
               maxLength={100}
             />
-          </label>
+          </Field>
           <Button disabled={busy} type="submit">
             <ImagePlus />
             {labels.start}
@@ -589,15 +551,15 @@ export function CharacterEditor({ call }: { call: Call }) {
         </form>
       )}
       {(error || message) && (
-        <p className={error ? 'character-editor-error' : 'character-editor-result'} role={error ? 'alert' : 'status'}>
+        <p className={error ? 'character-editor-error bg-destructive-soft px-inset py-compact text-destructive wrap-anywhere' : 'character-editor-result bg-success-soft px-inset py-compact text-success wrap-anywhere'} role={error ? 'alert' : 'status'}>
           {error || message}
         </p>
       )}
       {draft && form && (
-        <div className="character-editor-workspace">
-          <section className="character-editor-preview">
-            <div className="character-editor-filters">
-              <label title={activePose.description}>
+        <div className="character-editor-workspace grid min-h-[330px] flex-[1_0_330px] grid-cols-[minmax(0,1fr)_clamp(310px,32%,400px)] grid-rows-[minmax(0,1fr)]">
+          <section className="character-editor-preview flex min-w-0 flex-col gap-control px-panel py-field">
+            <Toolbar className="character-editor-filters gap-compact">
+              <label className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap" title={activePose.description}>
                 {labels.pose}
                 <NativeSelect
                   value={selected.pose}
@@ -617,7 +579,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                 </NativeSelect>
               </label>
               {propertyButton('pose')}
-              <label title={activeOutfit.description}>
+              <label className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap" title={activeOutfit.description}>
                 {labels.outfit}
                 <NativeSelect
                   value={selected.outfit}
@@ -664,9 +626,9 @@ export function CharacterEditor({ call }: { call: Call }) {
                   {labels.sitting}
                 </Button>
               )}
-            </div>
+            </Toolbar>
             {activeOutfit.restricted && !reveal ? (
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex items-center justify-center gap-control">
                 <Lock size={16} />
                 {labels.restricted}
               </div>
@@ -688,7 +650,7 @@ export function CharacterEditor({ call }: { call: Call }) {
             ) : (
               <PageSkeleton layout="article" label={labels.loading} />
             )}
-            <div className="character-editor-modes">
+            <Toolbar className="character-editor-modes justify-between gap-compact">
               <SegmentedControl value={slot || anchor || motion} aria-label={labels.preview}>
                 {(['idle', 'talk', 'eat', 'sleep'] as const).map((mode) => (
                   <Button
@@ -723,11 +685,11 @@ export function CharacterEditor({ call }: { call: Call }) {
                   </Button>
                 ))}
               </div>
-            </div>
+            </Toolbar>
           </section>
-          <aside className="character-editor-inspector">
-            <div className="character-editor-selection">
-              <h3 title={slot ? palette.layers[palette.slots[slot]]?.description : undefined}>
+          <aside className="character-editor-inspector min-w-0 overflow-y-auto border-l border-border bg-card px-panel pb-wide">
+            <div className="character-editor-selection sticky top-0 z-1 flex h-[48px] items-center justify-between gap-control bg-card">
+              <h3 className="flex-1 truncate text-heading" title={slot ? palette.layers[palette.slots[slot]]?.description : undefined}>
                 {slot ? slotName(slot) : anchor ? labels[anchor] : labels.files}
               </h3>
               {slot && propertyButton('layer')}
@@ -747,7 +709,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                 </Button>
               )}
             </div>
-            <label className="character-editor-reveal">
+            <label className="character-editor-reveal mb-row flex cursor-pointer items-center gap-compact text-muted-foreground">
               <input
                 type="checkbox"
                 checked={reveal}
@@ -764,7 +726,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               .map(([group, keys]) => (
                 <section key={group}>
                   {group !== 'body' && (
-                    <h4>
+                    <h4 className="mt-panel mb-compact text-body wrap-anywhere">
                       {group === 'eat'
                         ? labels.chewing
                         : group === 'neutral'
@@ -776,7 +738,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                               : group}
                     </h4>
                   )}
-                  <ul className="character-editor-grid">{keys.map(tile)}</ul>
+                  <ul className="character-editor-grid m-0 grid list-none grid-cols-3 gap-control p-0">{keys.map(tile)}</ul>
                 </section>
               ))}
             {properties && palette && (
@@ -811,32 +773,30 @@ export function CharacterEditor({ call }: { call: Call }) {
                 onSubmit={updateWardrobe}
               />
             )}
-            <div className="character-editor-fields">
+            <div className="character-editor-fields mt-panel grid gap-row border-t border-border py-panel">
               {(['name', 'version', 'description'] as const).map((key) => (
-                <label key={key}>
-                  {labels[key]}
+                <Field key={key} className="my-0" label={labels[key]}>
                   <Input
                     value={form[key]}
                     disabled={busy}
                     onChange={(event) => setForm({ ...form, [key]: event.target.value })}
                   />
-                </label>
+                </Field>
               ))}
-              <label>
-                {labels.persona}
+              <Field className="my-0" label={labels.persona}>
                 <Textarea
                   rows={3}
                   value={form.persona}
                   disabled={busy}
                   onChange={(event) => setForm({ ...form, persona: event.target.value })}
                 />
-              </label>
+              </Field>
             </div>
             <details>
               <summary>
                 {labels.sign} · {labels.optional}
               </summary>
-              <div className="flex flex-wrap items-end gap-2 pt-2">
+              <div className="flex flex-wrap items-end gap-control pt-control">
                 <Button
                   variant="outline"
                   disabled={busy}
@@ -850,10 +810,9 @@ export function CharacterEditor({ call }: { call: Call }) {
                   {signing?.name || labels.key}
                 </Button>
                 {signing && (
-                  <label>
-                    {labels.keyId}
+                  <Field className="my-0" label={labels.keyId}>
                     <Input value={keyId} onChange={(event) => setKeyId(event.target.value)} />
-                  </label>
+                  </Field>
                 )}
               </div>
             </details>

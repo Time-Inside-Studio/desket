@@ -106,7 +106,7 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
       >
         {failed === requested && requested && (
           <p
-            className="theme-warning mb-[16px] rounded-[6px] border border-[color-mix(in_srgb,var(--warning)_24%,var(--border))]! bg-(--warning-soft) px-[14px] py-[10px] text-[12px] text-[color:var(--warning)]"
+            className="theme-warning mb-panel rounded-control border border-warning/25 bg-warning-soft px-field py-row text-caption text-warning"
             role="status"
           >
             {t(($) => $['platform-extra-theme-font-fallback'])}
@@ -139,7 +139,7 @@ export function ThemeCard({ className = '', ...props }: any) {
     <Card
       {...props}
       className={cn('theme-card theme-card-' + (theme?.components?.card || 'default'), className, {
-        'flex flex-col items-center gap-[9px]': String(className).split(/\s+/).includes('empty-state'),
+        'flex flex-col items-center gap-control': String(className).split(/\s+/).includes('empty-state'),
       })}
       data-runtime-component={
         theme?.components?.card === 'notice'
@@ -165,13 +165,13 @@ export function RuntimeComposition({ theme, role, runtime, actions }: any) {
     switch (node.component) {
       case 'Stack':
         return (
-          <div key={key} className="theme-stack flex flex-col gap-[18px]">
+          <div key={key} className="theme-stack flex flex-col gap-panel">
             {children}
           </div>
         );
       case 'Grid':
         return (
-          <div key={key} className="theme-grid grid gap-[22px] items-center grid-cols-[repeat(2,minmax(0,1fr))]">
+          <div key={key} className="theme-grid grid grid-cols-2 items-center gap-section">
             {children}
           </div>
         );

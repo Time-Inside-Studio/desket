@@ -1,0 +1,108 @@
+import type { SettingsSelector, SettingsTranslate } from '../../shared/settings-text';
+
+type UiLabel = string | SettingsSelector;
+export const uiLabel = (text: SettingsTranslate, value: UiLabel) => (typeof value === 'function' ? text(value) : value);
+
+export type Field = {
+  type: 'field';
+  id: string;
+  label: UiLabel;
+  input: string;
+  value: string | number | boolean;
+  revision: number;
+  options?: Record<string, UiLabel>;
+  localizedOptions?: Record<string, Record<string, string>>;
+  unavailableOption?: string;
+  formatLabel?: (text: SettingsTranslator) => string;
+  formatOption?: (key: string, label: UiLabel, text: SettingsTranslator) => string;
+  min?: number;
+  max?: number;
+  step?: number | string;
+  maxLength?: number;
+  elementId?: string;
+  className?: string;
+  disabled?: boolean;
+  help?: UiLabel;
+  attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
+  change: (value: string | boolean) => void;
+};
+export type Block =
+  | Field
+  | {
+      type: 'note';
+      text: UiLabel;
+      id?: string;
+      style?: 'help' | 'settings-intro' | 'source';
+      pre?: boolean;
+      live?: boolean;
+      localized?: boolean;
+      format?: (text: SettingsTranslator) => string;
+    }
+  | { type: 'heading'; title: UiLabel; help?: UiLabel }
+  | {
+      type: 'inherited';
+      id: string;
+      field: Field;
+      override: Field;
+      source: string;
+      sourceValue?: { fieldId: string; value: string; label: string; selector?: SettingsSelector };
+    }
+  | {
+      type: 'group';
+      kind:
+        | 'grid'
+        | 'actions'
+        | 'fieldset'
+        | 'card'
+        | 'connections'
+        | 'plain'
+        | 'stepper'
+        | 'callout'
+        | 'purpose-grid'
+        | 'purpose-card'
+        | 'collapsible';
+      title?: UiLabel;
+      subtitle?: UiLabel;
+      summary?: UiLabel;
+      formatSummary?: (text: SettingsTranslator) => string;
+      badge?: UiLabel;
+      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
+      url?: string;
+      meta?: Array<UiLabel | { format: (text: SettingsTranslator) => string }>;
+      active?: boolean;
+      defaultOpen?: boolean;
+      headerToggle?: Field;
+      localizeTitle?: boolean;
+      id?: string;
+      blocks: Block[];
+    }
+  | {
+      type: 'action';
+      label: UiLabel;
+      id?: string;
+      contributionId?: string;
+      selected?: boolean;
+      disabled?: boolean;
+      primary?: boolean;
+      compact?: boolean;
+      step?: string;
+      subtitle?: UiLabel;
+      badge?: string;
+      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
+      run: () => void;
+    };
+type Tab = { id: string; title: UiLabel; selected: boolean; activate: () => void };
+type SettingsTranslator = SettingsTranslate;
+export type Model = {
+  epoch: number;
+  formEpoch: number;
+  header?: Block[];
+  layout?: 'default' | 'split';
+  content: Block[];
+  controls?: Block[];
+  tabs: Tab[];
+  busy: boolean;
+  save?: () => void;
+  assets?: { characterId: string; version: string; name: string };
+  grouping?: Block[];
+};

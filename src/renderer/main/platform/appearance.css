@@ -39,6 +39,7 @@
   --muted-foreground: #aaaab8;
   --accent: #34343e;
   --destructive: #ff9ba6;
+  --destructive-foreground: #31181e;
   --destructive-soft: #41242b;
   --success: #76d8a7;
   --success-soft: #20392f;
@@ -47,6 +48,7 @@
   --border: #383841;
   --input: #60606e;
   --shadow-control: 0 1px 2px rgb(0 0 0 / 32%);
+  --shadow-message: 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-popover: 0 16px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 24%);
   --overlay: rgb(8 8 13 / 68%);
   --theme-paper: #302a22;
@@ -54,10 +56,6 @@
   --theme-paper-text: #f3e6d2;
   --theme-paper-muted: #c8b89d;
   --theme-paper-border: #64543f;
-}
-
-:root[data-platform-appearance='dark'] [data-slot='button'][data-variant='destructive'] {
-  color: #31181e;
 }
 
 :root[data-platform-appearance='dark'] [data-ui-surface='worksite'] {

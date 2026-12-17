@@ -9,14 +9,6 @@
 
 #page-home .home-history .section-heading { margin: 0 0 12px; }
 
-.library-toolbar .library-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-}
 .library-toolbar [data-slot='select-trigger'] { max-width: min(100%, 220px); height: 34px; }
 
 .platform-search > svg {
@@ -40,32 +32,11 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
 }
 
-:is(#page-library, #page-home) .character-card {
-  min-width: 0;
-  gap: 12px;
-  padding-block: 12px;
-  border-radius: var(--radius);
-}
-:is(#page-library, #page-home) .character-card > :is([data-slot='card-header'], [data-slot='card-content']) {
-  padding-inline: 13px;
-}
-.character-card [data-slot='card-header'] { grid-template-columns: minmax(0, 1fr); }
 .character-card-unavailable {
-  border-style: dashed;
-  background: var(--surface-subtle);
+  @apply min-w-0 gap-field rounded-panel border-dashed bg-surface-subtle py-field;
 }
-.character-card .character-version[data-slot='native-select'] {
-  height: 32px;
-  min-height: 32px;
-  max-width: 60%;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.character-card .character-launch {
-  min-width: 36px;
-  padding-inline: 10px;
-  gap: 0;
-  overflow: hidden;
+.character-card-unavailable > :is([data-slot='card-header'], [data-slot='card-content']) {
+  @apply grid-cols-1 px-field;
 }
 .character-launch span {
   max-width: 0;
@@ -102,14 +73,6 @@
 #page-runtime #world-interactions > :is([data-slot='card-header'], [data-slot='card-content']) {
   padding-inline: var(--panel-padding);
 }
-:is(#page-home, #page-runtime) .roster-card .roster-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-  align-items: center;
-  gap: 8px 14px;
-  padding: 11px 16px;
-  transition: background-color var(--motion-control) var(--motion-ease);
-}
 :is(#page-home, #page-runtime) .roster-card .roster-row[data-selected='true'] {
   background: color-mix(in srgb, var(--selection) 65%, transparent);
   box-shadow: inset 3px 0 0 var(--primary);
@@ -118,8 +81,8 @@
   background: color-mix(in srgb, var(--secondary) 55%, transparent);
 }
 .roster-card .roster-row .roster-identity { margin: 0; min-width: 0; }
-.roster-card .roster-row .roster-row-actions { margin: 0; gap: 6px; justify-content: flex-end; }
-.roster-row-actions button { min-height: 30px; height: 30px; padding-inline: 9px; font-size: 12px; }
+.roster-card .roster-row .roster-row-actions { @apply m-0 gap-compact; }
+.roster-row-actions button { @apply h-[30px] min-h-[30px] px-row text-caption; }
 .roster-row-actions button[data-size='icon-sm'] { width: 30px; padding-inline: 0; }
 .roster-card .roster-row > [role='status'] { grid-column: 1 / -1; grid-row: 2; margin: 0; }
 
@@ -127,7 +90,7 @@
 .record-collection[data-view='cards'] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  @apply gap-(--panel-gap);
+  @apply gap-panel;
   animation: desket-section-in var(--motion-enter) var(--motion-settle);
 }
 .record-collection[data-view='cards'] > .plugin-row {
@@ -158,12 +121,12 @@
   border-top: 1px solid var(--border);
 }
 .package-record [data-slot='card-description'] { overflow-wrap: anywhere; }
-#page-packages .package-record { gap: 8px; padding-block: 12px; border-radius: var(--radius); }
-#page-packages .package-record > :is([data-slot='card-header'], [data-slot='card-content']) { padding-inline: var(--panel-padding); }
+#page-packages .package-record { @apply gap-control rounded-panel py-field; }
+#page-packages .package-record > :is([data-slot='card-header'], [data-slot='card-content']) { @apply px-inset; }
 
-#page-packages .package-record .action-row { margin: 8px 0 4px; }
-#page-packages .package-record .action-row button { min-height: 30px; height: auto; font-size: 12px; }
-#page-packages .package-record details { margin: 6px 0 0; }
+#page-packages .package-record .action-row { @apply mx-0 mt-control mb-tight; }
+#page-packages .package-record .action-row button { @apply h-auto min-h-[30px] text-caption; }
+#page-packages .package-record details { @apply m-0 mt-compact; }
 
 #page-plugins .page-toolbar { margin-bottom: var(--panel-gap); }
 .record-collection:empty { display: none; }

@@ -14,7 +14,7 @@
   --normal-text: var(--card-foreground);
   --error-bg: var(--destructive-soft);
   --error-border: var(--border);
-  --error-text: var(--destructive-foreground, var(--destructive));
+  --error-text: var(--destructive-soft-foreground, var(--destructive));
 }
 
 @media (prefers-reduced-motion: reduce) {

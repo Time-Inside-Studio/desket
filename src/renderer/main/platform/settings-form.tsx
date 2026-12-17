@@ -1,131 +1,22 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import {
-  settingsOptions,
-  settingsFields,
   platformSettingsTabs,
   roleSettingsTabs,
   translateKnown,
 } from '../../shared/dynamic-selectors';
-import { localizedOption } from '../../shared/i18n';
-import { useSettingsText, type SettingsSelector, type SettingsTranslate } from '../../shared/settings-text';
+import { useSettingsText } from '../../shared/settings-text';
 import type { ReactNode } from 'react';
 import { createWindowView } from '../../shared/window-view';
 import { Button } from '../../shared/ui/button';
-import { Input } from '../../shared/ui/input';
-import { Label } from '../../shared/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
-import { Textarea } from '../../shared/ui/textarea';
+import { Badge } from '../../shared/ui/badge';
+import { Toolbar } from '../../shared/ui/page-layout';
+import { FormControl, FormField } from './settings-fields';
+import { uiLabel, type Model, type Field, type Block } from './settings-model';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { cn } from '../../shared/ui/utils';
 
-type UiLabel = string | SettingsSelector;
-const uiLabel = (text: SettingsTranslate, value: UiLabel) => (typeof value === 'function' ? text(value) : value);
-
-type Field = {
-  type: 'field';
-  id: string;
-  label: UiLabel;
-  input: string;
-  value: string | number | boolean;
-  revision: number;
-  options?: Record<string, UiLabel>;
-  localizedOptions?: Record<string, Record<string, string>>;
-  unavailableOption?: string;
-  formatLabel?: (text: SettingsTranslator) => string;
-  formatOption?: (key: string, label: UiLabel, text: SettingsTranslator) => string;
-  min?: number;
-  max?: number;
-  step?: number | string;
-  maxLength?: number;
-  elementId?: string;
-  className?: string;
-  disabled?: boolean;
-  help?: UiLabel;
-  attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
-  change: (value: string | boolean) => void;
-};
-type Block =
-  | Field
-  | {
-      type: 'note';
-      text: UiLabel;
-      id?: string;
-      style?: 'help' | 'settings-intro' | 'source';
-      pre?: boolean;
-      live?: boolean;
-      localized?: boolean;
-      format?: (text: SettingsTranslator) => string;
-    }
-  | { type: 'heading'; title: UiLabel; help?: UiLabel }
-  | {
-      type: 'inherited';
-      id: string;
-      field: Field;
-      override: Field;
-      source: string;
-      sourceValue?: { fieldId: string; value: string; label: string; selector?: SettingsSelector };
-    }
-  | {
-      type: 'group';
-      kind:
-        | 'grid'
-        | 'actions'
-        | 'fieldset'
-        | 'card'
-        | 'connections'
-        | 'plain'
-        | 'stepper'
-        | 'callout'
-        | 'purpose-grid'
-        | 'purpose-card'
-        | 'collapsible';
-      title?: UiLabel;
-      subtitle?: UiLabel;
-      summary?: UiLabel;
-      formatSummary?: (text: SettingsTranslator) => string;
-      badge?: UiLabel;
-      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
-      url?: string;
-      meta?: Array<UiLabel | { format: (text: SettingsTranslator) => string }>;
-      active?: boolean;
-      defaultOpen?: boolean;
-      headerToggle?: Field;
-      localizeTitle?: boolean;
-      id?: string;
-      blocks: Block[];
-    }
-  | {
-      type: 'action';
-      label: UiLabel;
-      id?: string;
-      contributionId?: string;
-      selected?: boolean;
-      disabled?: boolean;
-      primary?: boolean;
-      compact?: boolean;
-      step?: string;
-      subtitle?: UiLabel;
-      badge?: string;
-      badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
-      run: () => void;
-    };
-type Tab = { id: string; title: UiLabel; selected: boolean; activate: () => void };
-type SettingsTranslator = SettingsTranslate;
-type Model = {
-  epoch: number;
-  formEpoch: number;
-  header?: Block[];
-  layout?: 'default' | 'split';
-  content: Block[];
-  controls?: Block[];
-  tabs: Tab[];
-  busy: boolean;
-  save?: () => void;
-  assets?: { characterId: string; version: string; name: string };
-  grouping?: Block[];
-};
 const empty: Model = { epoch: 0, formEpoch: 0, content: [], tabs: [], busy: false };
 const platform = createWindowView(empty);
 const role = createWindowView(empty);
@@ -134,213 +25,27 @@ export const settingsView = {
   publish: (mode: 'platform' | 'role', model: Model) => (mode === 'platform' ? platform : role).publish(model),
 };
 
-const EMPTY_SELECT_SENTINEL = '__desket_empty__';
-
-function FormSelect({
-  field,
-  id,
-  descriptionId,
-  value,
-}: {
-  field: Field;
-  id: string;
-  descriptionId?: string;
-  value: string;
-}) {
-  const { t, i18n } = useTranslation();
-  const text = useSettingsText();
-  const [selected, setSelected] = useState(value);
-  const options = Object.entries(field.options ?? {}).map(([key, label]) => ({
-    key,
-    text: field.formatOption
-      ? field.formatOption(key, label, text)
-      : key === field.unavailableOption
-        ? text(($) => $['settings-currently-unavailable'], { value: key })
-        : localizedOption(
-            field.localizedOptions,
-            i18n.language,
-            key,
-            translateKnown(t, settingsOptions, `${field.id}.${key}`, uiLabel(text, label)),
-          ),
-  }));
-  const encode = (v: string) => (v === '' ? EMPTY_SELECT_SENTINEL : v);
-  const decode = (v: string) => (v === EMPTY_SELECT_SENTINEL ? '' : v);
-  const handleSelect = (nextEncoded: string) => {
-    const next = decode(nextEncoded);
-    setSelected(next);
-    field.change(next);
-  };
-  return (
-    <div className="relative w-full min-w-0">
-      <select
-        name={field.id}
-        id={id + '-native'}
-        className={cn('sr-only', field.className)}
-        tabIndex={-1}
-        aria-hidden="true"
-        disabled={field.disabled}
-        ref={field.attach}
-        value={selected}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
-          setSelected(next);
-          field.change(next);
-        }}
-      >
-        {options.map((opt) => (
-          <option key={opt.key} value={opt.key}>
-            {opt.text}
-          </option>
-        ))}
-      </select>
-      <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
-        <SelectTrigger
-          id={id}
-          aria-describedby={descriptionId}
-          className="h-8.5 w-full min-w-0 rounded-md border-border bg-card px-2.5 text-[13px] text-foreground shadow-none"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((opt) => (
-            <SelectItem key={opt.key} value={encode(opt.key)} className="text-[13px]">
-              {opt.text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function FormControl({ field, id, descriptionId }: { field: Field; id: string; descriptionId?: string }) {
-  const { t } = useTranslation();
-  const common = {
-    name: field.id,
-    id,
-    className: field.className,
-    disabled: field.disabled,
-    ref: field.attach,
-    'aria-describedby': descriptionId,
-  };
-  const value = typeof field.value === 'boolean' ? '' : String(field.value ?? '');
-  const change = (event) => field.change(event.currentTarget.value);
-  return (
-    <Fragment key={field.revision}>
-      {field.input === 'select' ? (
-        <FormSelect field={field} id={id} descriptionId={descriptionId} value={value} />
-      ) : field.input === 'boolean' ? (
-        <Input
-          {...common}
-          type="checkbox"
-          role="switch"
-          data-settings-switch
-          defaultChecked={field.value === true}
-          onChange={(event) => field.change(event.currentTarget.checked)}
-        />
-      ) : field.input === 'textarea' ? (
-        <Textarea {...common} defaultValue={value} maxLength={field.maxLength} rows={3} onInput={change} />
-      ) : (
-        <Input
-          {...common}
-          type={field.input}
-          defaultValue={value}
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          maxLength={field.maxLength}
-          autoComplete={field.input === 'password' ? 'off' : undefined}
-          placeholder={field.input === 'password' ? t(($) => $['core-settings-ui-password-placeholder']) : undefined}
-          onInput={change}
-        />
-      )}
-    </Fragment>
-  );
-}
-
-function FormField({ field, inherited }: { field: Field; inherited?: Extract<Block, { type: 'inherited' }> }) {
-  const { t } = useTranslation();
-  const text = useSettingsText();
-  const label = translateKnown(
-    t,
-    settingsFields,
-    field.id,
-    field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label),
-  );
-  const uid = useId();
-  const id = field.elementId ?? uid;
-  const sourceId = uid + '-source';
-  const helpId = uid + '-help';
-  const descriptionId = [inherited && sourceId, field.help && helpId].filter(Boolean).join(' ') || undefined;
-
-  return (
-    <div
-      className="settings-field grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,clamp(180px,44cqi,310px))] items-center gap-x-(--panel-gap) gap-y-(--control-gap) py-2.5"
-      id={inherited?.id}
-      data-layout={field.input === 'textarea' ? 'stacked' : undefined}
-    >
-      <div className="settings-field-copy min-w-0">
-        <Label htmlFor={id}>{label}</Label>
-        {inherited && (
-          <p id={sourceId}>
-            {inherited.sourceValue === undefined
-              ? inherited.source
-              : text(($) => $['settings-platform-default'], {
-                  value: inherited.sourceValue.selector
-                    ? text(inherited.sourceValue.selector)
-                    : translateKnown(
-                        t,
-                        settingsOptions,
-                        `${inherited.sourceValue.fieldId}.${inherited.sourceValue.value}`,
-                        inherited.sourceValue.label,
-                      ),
-                })}
-          </p>
-        )}
-        {field.help && <p id={helpId}>{uiLabel(text, field.help)}</p>}
-      </div>
-      <div className="settings-field-control flex min-w-0 flex-wrap items-center justify-end gap-x-[12px] gap-y-[6px]">
-        {inherited && (
-          <div className="settings-override me-auto inline-flex items-center gap-[7px]">
-            <Label htmlFor={uid + '-override'}>
-              <span className="sr-only">{label} </span>
-              {uiLabel(text, inherited.override.label)}
-            </Label>
-            <FormControl field={inherited.override} id={uid + '-override'} />
-          </div>
-        )}
-        <FormControl field={field} id={id} descriptionId={descriptionId} />
-      </div>
-    </div>
-  );
-}
-
 const noteClasses = {
-  'settings-intro': 'settings-intro mb-[18px] text-[12px] leading-[1.9] text-muted-foreground',
-  help: 'help',
+  'settings-intro': 'settings-intro mb-panel text-caption leading-[1.9] text-muted-foreground',
+  help: 'help mt-tight mb-control text-caption leading-relaxed text-muted-foreground',
   source: 'source',
 };
 
 const groups = {
-  grid: 'settings-field-group mt-[4px] mb-[10px] grid',
-  actions: 'setting-actions flex flex-wrap gap-[10px] mt-[15px]',
-  connections: 'connection-list grid gap-2.5 mb-5',
-  card: 'connection-card min-w-0 rounded-[8px] border border-border bg-card px-4 py-3 [overflow-wrap:anywhere] transition-[border-color] duration-150',
+  grid: 'settings-field-group mt-tight mb-row grid',
+  actions: 'setting-actions mt-row mb-panel flex flex-wrap gap-control',
+  connections: 'connection-list mb-section grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-field empty:hidden',
+  card: 'connection-card min-w-0 rounded-panel border border-border bg-card px-panel py-field wrap-anywhere transition-colors duration-(--motion-control)',
   plain: undefined,
   fieldset: undefined,
-  stepper: 'links-subnav flex flex-wrap items-center gap-1.5 mb-4 pb-3 border-b border-border',
-  callout: 'links-callout mb-4 flex flex-wrap items-center justify-between gap-3 py-2 text-[12.5px] text-muted-foreground',
-  'purpose-grid': 'purpose-stack',
+  stepper: 'links-subnav mb-panel flex flex-wrap items-center gap-compact border-b border-border pb-field',
+  callout: 'links-callout mb-panel flex flex-wrap items-center justify-between gap-field py-control text-body text-muted-foreground',
+  'purpose-grid': 'purpose-stack grid',
   'purpose-card': undefined,
   collapsible: undefined,
 };
 
-const badgeTones = {
-  ok: 'bg-primary/12 text-primary border-primary/25',
-  accent: 'bg-primary/12 text-primary border-primary/25',
-  warn: 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30',
-  muted: 'bg-muted text-muted-foreground border-border',
-};
+const badgeTones = { ok: 'success', accent: 'default', warn: 'warning', muted: 'secondary' } as const;
 
 function HeaderSwitch({ field }: { field: Field }) {
   const uid = useId();
@@ -349,7 +54,7 @@ function HeaderSwitch({ field }: { field: Field }) {
   return (
     <label
       htmlFor={uid}
-      className="settings-header-switch inline-flex shrink-0 cursor-pointer items-center gap-2 text-[12px] font-medium text-muted-foreground select-none"
+      className="settings-header-switch inline-flex shrink-0 cursor-pointer items-center gap-control text-caption font-medium text-muted-foreground select-none"
     >
       <span>{label}</span>
       <FormControl field={field} id={uid} />
@@ -376,9 +81,9 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
         );
       case 'heading':
         return (
-          <div key={key} className="settings-section-heading mx-0 mt-[6px] mb-[20px]">
-            <h3>{uiLabel(text, block.title)}</h3>
-            {block.help && <p>{uiLabel(text, block.help)}</p>}
+          <div key={key} className="settings-section-heading mb-field">
+            <h3 className="font-semibold tracking-tight">{uiLabel(text, block.title)}</h3>
+            {block.help && <p className="max-w-[68ch] leading-relaxed">{uiLabel(text, block.help)}</p>}
           </div>
         );
       case 'note':
@@ -427,7 +132,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       if (!busy && !item.disabled) item.run();
                     }}
                     className={cn(
-                      'inline-flex cursor-pointer items-center gap-2 rounded-[7px] px-3 py-1.5 text-[13px] transition-colors',
+                      'inline-flex cursor-pointer items-center gap-control rounded-control px-field py-compact text-body transition-colors',
                       item.primary
                         ? 'bg-secondary font-medium text-foreground'
                         : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -534,19 +239,10 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                   )}
                   <div className="flex items-center gap-1.5">
                     {block.active && (
-                      <span className="rounded-full border border-primary/30 bg-primary/12 px-2 py-0.5 text-[11px] font-medium leading-none text-primary">
-                      {text(($) => $['settings-editing'])}
-                      </span>
+                      <Badge>{text(($) => $['settings-editing'])}</Badge>
                     )}
                     {block.badge && (
-                      <span
-                        className={cn(
-                          'rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
-                          badgeTones[tone],
-                        )}
-                      >
-                        {uiLabel(text, block.badge)}
-                      </span>
+                      <Badge variant={badgeTones[tone]}>{uiLabel(text, block.badge)}</Badge>
                     )}
                   </div>
                 </div>
@@ -634,7 +330,7 @@ export function RoleGrouping() {
   return (
     <div
       id="role-grouping"
-      className="settings-role-grouping border border-border flex flex-wrap items-center gap-[4px_12px] max-w-[1100px] p-[8px_14px] m-[0_auto_16px] rounded-(--radius) bg-card text-[color:var(--card-foreground)]"
+      className="settings-role-grouping mx-auto mb-panel flex max-w-[1100px] flex-wrap items-center gap-x-field gap-y-tight rounded-panel border border-border bg-card px-panel py-control text-card-foreground"
       key={model.epoch}
       hidden={!model.grouping?.length}
     >
@@ -674,7 +370,7 @@ export function SettingsBody({
       <div
         className={cn(
           model.layout === 'split' &&
-            'settings-split grid min-w-0 items-start gap-5 min-[940px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]',
+            'settings-split grid min-w-0 items-start gap-section min-[940px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]',
         )}
       >
         {model.content.length > 0 && (
@@ -686,7 +382,7 @@ export function SettingsBody({
           <form
             key={model.formEpoch}
             className={cn(
-              'settings-editor min-w-0 rounded-[10px] border border-border bg-card p-(--panel-padding)',
+              'settings-editor min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised',
               model.layout === 'split' && 'min-[940px]:sticky min-[940px]:top-(--workspace-sticky-top)',
             )}
             onSubmit={(event) => {
@@ -695,12 +391,12 @@ export function SettingsBody({
             }}
           >
             <Blocks blocks={model.controls} busy={model.busy} />
-            <div className="settings-save flex items-center gap-[16px] pt-[20px] mt-[25px] border-t border-border">
+            <Toolbar className="settings-save sticky bottom-0 z-2 -mx-inset mt-section -mb-inset justify-between gap-x-panel rounded-b-panel border-t border-border bg-card/92 px-inset py-field backdrop-blur-sm">
               <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
               <Button type="submit" disabled={model.busy}>
                 {t(($) => $['core-settings-ui-save-section'])}
               </Button>
-            </div>
+            </Toolbar>
           </form>
         )}
       </div>

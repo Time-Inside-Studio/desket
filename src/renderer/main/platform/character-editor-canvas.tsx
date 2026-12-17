@@ -149,6 +149,7 @@ export function EditorCanvas({
   useEffect(() => {
     const element = canvas.current;
     const ctx = element.getContext('2d');
+    const colors = selected || anchor ? getComputedStyle(element) : null;
     const sx = element.width / width,
       sy = element.height / height;
     let last = -Infinity,
@@ -179,21 +180,23 @@ export function EditorCanvas({
       ctx.restore();
       const unit = element.width / (element.clientWidth || element.width);
       const bounds = drawn.current.includes(selected) && images.get(slots[selected])?.bounds;
-      if (selected && bounds) {
+      if (colors && selected && bounds) {
         const x = (point.x + layer.width * bounds.x) * sx;
         const y = (point.y + layer.height * bounds.y) * sy;
         ctx.lineWidth = unit * 3;
-        ctx.strokeStyle = '#ffffffde';
+        ctx.strokeStyle = colors.getPropertyValue('--guide-contrast').trim();
+        ctx.globalAlpha = 0.87;
         ctx.strokeRect(x, y, layer.width * bounds.width * sx, layer.height * bounds.height * sy);
+        ctx.globalAlpha = 1;
         ctx.lineWidth = unit * 1.5;
-        ctx.strokeStyle = '#087c72';
+        ctx.strokeStyle = colors.getPropertyValue('--guide-outline').trim();
         ctx.strokeRect(x, y, layer.width * bounds.width * sx, layer.height * bounds.height * sy);
       }
-      if (anchor) {
+      if (colors && anchor) {
         ctx.beginPath();
         ctx.arc(point.x * element.width, point.y * element.height, 7 * unit, 0, 2 * Math.PI);
-        ctx.fillStyle = '#127267';
-        ctx.strokeStyle = '#fff';
+        ctx.fillStyle = colors.getPropertyValue('--guide-anchor').trim();
+        ctx.strokeStyle = colors.getPropertyValue('--guide-contrast').trim();
         ctx.lineWidth = 2 * unit;
         ctx.fill();
         ctx.stroke();
@@ -294,13 +297,13 @@ export function EditorCanvas({
   }
   return (
     <>
-      <div className="character-editor-board" ref={board}>
+      <div className="character-editor-board flex min-h-[120px] flex-1 overflow-auto rounded-panel border border-border bg-surface-subtle [container-type:size]" ref={board}>
         <canvas
           ref={canvas}
           width={Math.max(1, Math.round(width * scale))}
           height={Math.max(1, Math.round(height * scale))}
           style={{ width: `min(${zoom * 96}cqw, ${(zoom * 96 * width) / height}cqh)` }}
-          className="character-editor-canvas"
+          className="character-editor-canvas m-auto block h-auto max-w-none flex-none cursor-pointer touch-none outline outline-border focus-visible:outline-guide data-[tool=anchor]:cursor-crosshair data-[tool=move]:cursor-move"
           data-tool={anchor ? 'anchor' : selected ? 'move' : 'select'}
           aria-label={anchor ? labels[anchor] : labels.preview}
           tabIndex={0}
@@ -332,7 +335,7 @@ export function EditorCanvas({
           }}
         />
       </div>
-      <div className="character-editor-tools">
+      <div className="character-editor-tools flex items-center gap-tight [&_small]:px-compact [&_small]:text-muted-foreground [&_small]:tabular-nums">
         <Button
           variant="ghost"
           size="icon-sm"

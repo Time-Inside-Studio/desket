@@ -1,4 +1,5 @@
 const catalog = {
+  'package-author-default-name': '我的資源包',
   'package-author-engine-help':
     '選擇兩個由標準建置命令產生、尚未執行的程式目錄。完整掃描通過後，使用受信更新金鑰簽署。',
   'package-author-source': '來源程式',
