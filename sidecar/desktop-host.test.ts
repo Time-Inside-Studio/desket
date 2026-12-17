@@ -19,6 +19,16 @@ function fixture(respond?: (method: string, args: any) => Promise<unknown>) {
   return { desktopHost, messages };
 }
 
+test('package activations queue unique paths before the management window is ready', async () => {
+  const { desktopHost } = fixture();
+  const packagePath = 'C:\\角色 包\\示例.PETPKG';
+  await desktopHost.dispatch('app.activate', { packagePath });
+  await desktopHost.dispatch('app.activate', { packagePath });
+  await desktopHost.dispatch('app.activate', { packagePath: '' });
+  expect([...desktopHost.app.packageOpens]).toEqual([packagePath]);
+  await expect(desktopHost.dispatch('app.activate', { packagePath: 'bad.js' })).rejects.toThrow('rpc-invalid-host-event');
+});
+
 test('profile ownership is reported to the native host', () => {
   const { desktopHost, messages } = fixture();
   desktopHost.app.desketProfileReady();

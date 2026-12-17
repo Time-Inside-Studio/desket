@@ -152,6 +152,22 @@ test('startup timing reports accept only bounded first reports from the manageme
   assert.equal(pages[0].details.stage,'graph');
   assert.equal(pages[0].details.durationMs,45);
 });
+test('package activation restores the management window and only hands off files once',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows,handlers}=await runShell({smoke:false,packageService});
+  t.after(()=>app.emit('will-quit'));
+  const main=windows[0],event={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  main.hide();
+  const file='C:\\角色 包\\示例.petpkg';
+  app.packageOpens=new Set([file]);
+  app.emit('second-instance');
+  assert.equal(main.visible,true);
+  const invoke=handlers.get('platform:library');
+  assert.equal((await invoke(event,'view')).hasPackageOpens,true);
+  assert.ok((await invoke({},'take-package-opens')).error);
+  assert.deepEqual(Array.from((await invoke(event,'take-package-opens')).paths),[file]);
+  assert.equal((await invoke(event,'take-package-opens')).paths.length,0);
+});
 test('management window loads while plugin restoration is pending and commands wait for it',async t=>{
   let release;
   const pending=new Promise(resolve=>{release=resolve;});

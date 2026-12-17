@@ -14,6 +14,8 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 `MAKENSIS` 可指向 NSIS 3.11 的编译器，默认从 PATH 查找 `makensis.exe`。安装包构建器接受第二个参数来指定输出文件。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
 
+安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Rust stable MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK 和 Windows PowerShell。安装包构建器从 `desket-portable.json` 核对架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件。`art.ps1` 使用应用图标和微软雅黑生成安装器插图及类型角标，生成物位于 `dist/petpkg-thumbnail`。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
+
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
 便携包构建时从固定的 Bun 提交下载上游许可说明并核对 SHA-256。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要；构建使用与记录匹配的 Bun 版本。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
@@ -31,7 +33,15 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 当前交付物已提供 Bun 上游组件表和重链接说明；组件源码逐项审阅、全部许可原文与适用声明核对、面向用户的重新链接材料验证属于正式发布记录中的待完成项目。只有在审核记录补齐对应凭证与结论后，发布记录才将相应项目标记为完成。重建清单可通过重新打包生成，SHA-256 对比确保输入的 Bun 许可原文与固定提交一致。
 
-安装器将程序放在 `%LOCALAPPDATA%\Programs\Desket`，并添加开始菜单快捷方式和 Windows 应用卸载入口。卸载器按安装包清单清理程序文件、快捷方式和卸载登记。用户的 `%APPDATA%\Desket\profile-v5` 档案独立保存。
+安装器将程序放在 `%LOCALAPPDATA%\Programs\Desket`，并添加开始菜单快捷方式和 Windows 应用卸载入口。组件页可选择桌面快捷方式和 `.petpkg` 文件关联，升级沿用上次的选择。卸载器按清单清理程序文件、快捷方式及 Desket 登记项。用户的 `%APPDATA%\Desket\profile-v5` 档案独立保存。
+
+### 资源管理器集成
+
+文件关联使用当前用户的 `Desket.PetPackage` 打开方式。Windows 保留已有默认应用，可通过「打开方式」选择 Desket。双击资源包会唤起管理窗口，显示与拖入文件相同的导入预览，安装由用户确认。资源管理器开启缩略图时，中、大、超大图标视图可显示资源包封面；列表视图使用应用图标。
+
+缩略图组件通过 Windows 提供的文件流读取 v4 ZIP 中的 `manifest.json`，按 `contentKind` 在左下角显示类型，右下角显示 Desket 标识。角色包通过 `contentManifest` 定位角色清单，`presentation.avatar` 相对于 `payload/` 解析。推荐使用正方形头像；竖向立绘按上半身取景。头像预览上限为 2 MiB、宽高各 2048 像素。其余类型及缺少可用头像的角色包使用通用资源包图案。缩略图仅展示内容，完整性、签名和权限由导入流程核对。
+
+可通过 `cargo test --locked --release --manifest-path tools/petpkg-thumbnail/Cargo.toml --target-dir dist/petpkg-thumbnail` 测试流式读取和位图交付。设置 `DESKET_PREVIEW_DIR` 为本地包目录，再给命令追加 `-- --include-ignored --nocapture` 可导出实际缩略图样张。使用 `DESKET_INSTALL_ID=Desket-test-xxxxxxxx`（八位小写十六进制）构建测试安装器时，文件关联登记位于 `HKCU\Software\<安装 ID>\Classes`，与系统默认应用隔离。
 
 Windows 通知区域的 Desket 图标可重新打开管理窗口。点击管理窗口的关闭按钮会在托盘可用时把应用留在后台，托盘菜单中的「退出」会结束应用。Windows 可将图标收进任务栏的「显示隐藏的图标」菜单。
 

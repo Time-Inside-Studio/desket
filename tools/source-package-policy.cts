@@ -31,7 +31,7 @@ const fixtures={
   'test/platform/external-plugin-rpc.test.cts':{sha256:'6529648406b2fdff0f160626851ce852eb77894f9a2e598c9e66f29659728e67',rules:['credential-literal']},
   'test/platform/package-preview-contract.test.cts':{sha256:'98544eeba1065c786dfc576c74fafa67c149fce7ff2d887ec7a39744ade32caf',rules:['credential-literal']},
   'test/platform/package-service.test.cts':{sha256:'75f50aae1de4c37c7e5ec532e2ca827c88a4d7348da951c41d13b458a7a78c10',rules:['credential-literal']},
-  'test/platform/shell-startup.test.cts':{sha256:'286936a22b8224dbe46f12283c25095606210000bf968fb33f70ae202597e1e6',rules:['credential-literal']},
+  'test/platform/shell-startup.test.cts':{sha256:'fedd6fa9832eea690f741d3ae959f67e555aede41aa41a6e1f8c21fad7bc8346',rules:['credential-literal']},
   'test/platform/system-logger.test.cts':{sha256:'58f66af06aa79c5450e582919dca87c84403b65708fcf6b5bfadcadcbcf0ecc8',rules:['credential-literal']},
   'test/preload-bridge.test.cts':{sha256:'e87d3b5945d44936098b2f8d2456034e8d98b13971bdf755e407d5c5d398ac7b',rules:['personal-path','url-credential']},
   'test/qq-media.test.cts':{sha256:'55af27ef992ead4aaf0a794056ad3a12050f19ea3d40f601aaa5d12c752598ec',rules:['url-credential']},

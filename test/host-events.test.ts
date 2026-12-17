@@ -22,10 +22,13 @@ test('native host events accept their wire payloads and reject malformed values'
     'shortcut.rejected': { accelerator: 'Ctrl+Alt+H' },
     'tray.event': { id: 1, event: 'activate', action: 0 },
     'app.shutdown': null,
+    'app.activate': { packagePath: 'C:\\角色 包\\示例.PETPKG' },
     'app.window-all-closed': undefined,
   } satisfies HostEventPayloads;
   for (const [method, value] of Object.entries(valid)) assert.equal(isHostEvent(method, value), true, method);
   for (const [method, value] of [
+    ['app.activate', { packagePath: 'relative.petpkg' }],
+    ['app.activate', { packagePath: 'C:\\role.zip' }],
     ['pet.action-receipt', { id: 1, token: '' }],
     ['pet.pointer', { id: 1, phase: 'release', pointer: { ScreenX: '2', ScreenY: 3 } }],
     ['pet.pointer', { id: 1, phase: 'unknown', pointer: { ScreenX: 2, ScreenY: 3 } }],

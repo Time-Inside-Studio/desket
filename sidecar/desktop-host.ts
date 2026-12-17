@@ -40,9 +40,11 @@ export function createDesktopHost(host: Host, config: Config) {
   let primaryDisplayId: number | undefined;
   const paths: Record<string, string> = { userData: config.dataDir, appData: path.join(config.dataDir, 'appdata'), temp: path.join(config.dataDir, 'temp'), sessionData: path.join(config.dataDir, 'session'), crashDumps: path.join(config.dataDir, 'crashes'), logs: path.join(config.dataDir, 'logs'), home: os.homedir(), documents: path.join(os.homedir(), 'Documents'), downloads: path.join(os.homedir(), 'Downloads'), exe: process.execPath };
   const trays = new Map<number, Tray>();
+  const packageOpens = new Set<string>();
   let nextTrayId = 1;
   let idleTime = 0;
   const app = Object.assign(new EventEmitter(), {
+    packageOpens,
     isPackaged: config.packaged === true, commandLine: { appendSwitch() {} },
     getPath(name: string) {
       if (!(name in paths)) throw new Error(`Unsupported app path: ${name}`);
@@ -502,6 +504,11 @@ export function createDesktopHost(host: Host, config: Config) {
       const tray = trays.get(payload.id);
       if (payload.event === 'select') tray?.select(payload.action);
       else if (payload.event === 'activate') tray?.emit('double-click');
+      return;
+    }
+    if (method === 'app.activate') {
+      if (payload.packagePath && packageOpens.size < 64) packageOpens.add(payload.packagePath);
+      app.emit('second-instance');
       return;
     }
     if (method === 'app.shutdown') { app.quit(); return; }

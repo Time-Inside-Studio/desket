@@ -13,6 +13,7 @@ export type WorkspaceView = LibraryView &
     extensions: { packageId: string; current: boolean; enabled: boolean }[];
     runtime: Partial<Instance> & { phase: string };
     canStart: boolean;
+    hasPackageOpens?: boolean;
     canLaunch?: boolean;
     launchHistory: LaunchHistory[];
     historyError?: string;

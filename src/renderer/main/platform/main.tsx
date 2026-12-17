@@ -119,6 +119,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [breadcrumbs, setBreadcrumbs] = useState<PageLocation[]>([{ page: 'home' }]);
   const [graphRoute, setGraphRoute] = useState<GraphRoute | null>(null);
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const importInProgress = useRef(false);
   const [view, setView] = useState<WorkspaceView | null>(null),
     [page, setPage] = useState('home'),
@@ -494,6 +495,22 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     canOpenRuntime =
       runtime.leaseHeld || view?.canLaunch || !!view?.multiChat || view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime');
   const presentedPage = opening || page;
+  useEffect(() => {
+    if (!view?.hasPackageOpens) return;
+    void command('take-package-opens').then(({ paths }) => {
+      if (paths.length) setPendingFiles((files) => [...new Set<string>([...files, ...paths])]);
+    }).catch((error) => notify(error.message, true));
+  }, [view]);
+  useEffect(() => {
+    if (!pendingFiles.length || !canImport || busy || opening || importRequest) return;
+    const timer = setInterval(() => {
+      if (leaveRequest.current || importInProgress.current || document.querySelector('[role="dialog"]')) return;
+      clearInterval(timer);
+      requestImport(pendingFiles.slice(0, 64));
+      setPendingFiles((files) => files.slice(64));
+    }, 150);
+    return () => clearInterval(timer);
+  }, [pendingFiles, canImport, busy, opening, importRequest]);
   const showBreadcrumbs = !opening && (['role', 'archive', 'diagnostics'].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
   const effectiveTheme = ({ theme }: ReturnType<typeof useRoleTheme>) => (theme?.id === brokenTheme ? null : theme);
   const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {

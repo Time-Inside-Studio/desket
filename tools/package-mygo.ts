@@ -91,7 +91,7 @@ try {
   writeFileSync(join(stage, 'dist/vendor/bun-license.md'), bunNotices.notice);
   writeFileSync(join(stage, 'dist/vendor/bun-runtime.json'), JSON.stringify(bunNotices.metadata, null, 2) + '\n', 'utf8');
   writeFileSync(join(stage, 'dist/vendor/bun-static-components.json'), JSON.stringify(bunNotices.staticLibraries, null, 2) + '\n', 'utf8');
-  writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version }) + '\n', 'utf8');
+  writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version, arch: process.arch, openPetpkg: true }) + '\n', 'utf8');
   if (mac) {
     const contents = dirname(stage);
     const resources = join(contents, 'Resources');

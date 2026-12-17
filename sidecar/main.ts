@@ -201,4 +201,6 @@ const desktopHost = createDesktopHost(host, {
   },
   version,
 });
+const opening = process.argv.find((arg) => arg.startsWith('--open-petpkg='));
+if (opening) await desktopHost.dispatch('app.activate', { packagePath: opening.slice('--open-petpkg='.length) });
 Reflect.set(globalThis, Symbol.for('desket.host'), desktopHost);

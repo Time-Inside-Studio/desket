@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -31,7 +32,11 @@ func main() {
 			if packaged {
 				executable, err := os.Executable()
 				if err == nil {
-					child := exec.Command(executable, os.Args[1:]...)
+					args := os.Args[1:]
+					if packageArgument(args) != "" {
+						args = nil
+					}
+					child := exec.Command(executable, args...)
 					child.Stdout, child.Stderr = os.Stdout, os.Stderr
 					err = child.Start()
 					if err == nil {
@@ -50,6 +55,13 @@ func main() {
 }
 
 var packaged bool
+
+func packageArgument(args []string) string {
+	if len(args) == 2 && args[0] == "--open-petpkg" && len(args[1]) < 4096 && filepath.IsAbs(args[1]) && len(filepath.VolumeName(args[1])) == 2 && strings.EqualFold(filepath.Ext(args[1]), ".petpkg") {
+		return args[1]
+	}
+	return ""
+}
 
 func run() (resultErr error) {
 	startedAt := time.Now()
@@ -84,7 +96,11 @@ func run() (resultErr error) {
 	verifyStartup := flag.Bool("verify-startup", false, "verify the management page using an empty test profile")
 	exportDiagnostics := flag.String("export-diagnostics", "", "export local diagnostics to an absolute ZIP path")
 	diagnosticRun := flag.String("diagnostic-run", "", "limit a diagnostic export to one run ID")
+	openPackage := flag.String("open-petpkg", "", "preview an absolute Desket package path")
 	flag.Parse()
+	if *openPackage != "" && packageArgument(os.Args[1:]) == "" {
+		return errors.New("expected --open-petpkg followed by an absolute .petpkg path")
+	}
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -130,6 +146,11 @@ func run() (resultErr error) {
 		stage = "diagnostic-export"
 		return diagnostics.Export(profileRoot, diagnosticRoot, *exportDiagnostics, *diagnosticRun, runID)
 	}
+	mygo.App.SetName("Desket")
+	singleInstance := runtime.GOOS == "windows" && packaged && *profile == ""
+	if singleInstance && !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
 	stage = "profile-validation"
 	diagnostic.Event("host.profile.resolved", "host", "info", "started", "system", map[string]any{"stage": stage}, nil, nil)
 	if err := checkProfileRoot(profileRoot); err != nil {
@@ -146,6 +167,9 @@ func run() (resultErr error) {
 		return fmt.Errorf("build the Desket runtime with bun run build:mygo: %w", err)
 	}
 	args := flag.Args()
+	if *openPackage != "" {
+		args = append(args, "--open-petpkg="+*openPackage)
+	}
 	args = append([]string{"--profile-root=" + profileRoot}, args...)
 	if diagnostic != nil {
 		args = append(args, "--desket-run-id="+runID, "--desket-diagnostics-root="+diagnosticRoot)
@@ -162,7 +186,6 @@ func run() (resultErr error) {
 	handoff := newStartupHandoff(preloadWindow)
 	var display startupDisplay
 
-	mygo.App.SetName("Desket")
 	mygo.App.SetPath(mygo.PathUserData, filepath.Join(profileRoot, "mygo-webview"))
 	var client *sidecar.Client
 	var runErr error
@@ -415,6 +438,11 @@ func run() (resultErr error) {
 	})
 	if runErr != nil {
 		return runErr
+	}
+	if singleInstance {
+		mygo.App.OnSecondInstance(func(args []string, _ string) {
+			notify("app.activate", map[string]string{"packagePath": packageArgument(args)})
+		})
 	}
 	diagnostic.Event("host.runtime.started", "host", "info", "succeeded", "system", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
 	var readyStarted atomic.Bool

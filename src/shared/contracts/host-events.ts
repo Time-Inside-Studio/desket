@@ -32,6 +32,7 @@ export type HostEventPayloads = {
   'shortcut.rejected': { accelerator: string };
   'tray.event': { id: number; event: 'select' | 'activate'; action: number };
   'app.shutdown': null | undefined | Record<string, never>;
+  'app.activate': { packagePath: string };
   'app.window-all-closed': null | undefined | Record<string, never>;
 };
 
@@ -84,6 +85,8 @@ function displayState(value: unknown): boolean {
 }
 
 export function isHostEvent(method: string, value: unknown): boolean | undefined {
+  if (method === 'app.activate') return record(value) && typeof value.packagePath === 'string' &&
+    (value.packagePath === '' || (value.packagePath.length < 4096 && /^[a-z]:[\\/][^\0]+\.petpkg$/i.test(value.packagePath)));
   if (method === 'app.shutdown' || method === 'app.window-all-closed') return value == null || record(value);
   if (method === 'display.update') return displayState(value);
   if (method === 'power.event') return record(value) &&

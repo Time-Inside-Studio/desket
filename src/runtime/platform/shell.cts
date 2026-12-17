@@ -130,7 +130,12 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='multi-chat')return openMultiChat();
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='immersive-background')return {url:General.background(settings,characterLibrary)};
-      if(command==='view')return {general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion()};
+      if(command==='take-package-opens'){
+        const paths=Array.from(app.packageOpens||[]);
+        app.packageOpens?.clear();
+        return {paths};
+      }
+      if(command==='view')return {hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion()};
       if(command==='portrait'){
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
@@ -391,7 +396,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   });
 
   let loaded=false;
-  app.on('second-instance',()=>{if(loaded)show();});
+  app.on('second-instance',()=>{if(loaded)show();notifyChanged();});
   let hostDisconnected=false;
   app.on('desket:host-disconnected',()=>{hostDisconnected=true;});
   const disposeServices=require('./platform/application-data.cjs').createServiceDisposer({packageService,plugins,settings,applicationData});
@@ -455,7 +460,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     const startupPreferences=smoke?null:General.read(settings);
     vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
     applyWindowBackdrop(startupPreferences?.windowBackdrop);
-    const silent=startupPreferences&&startupPreferences.silentMode!=='off';
+    const silent=startupPreferences&&startupPreferences.silentMode!=='off'&&!app.packageOpens?.size;
     if(!smoke&&!silent){show();startupMark('window-shown');}
     await Promise.all([pageReady,startupCore]);
     if(exiting||window.isDestroyed())return;
@@ -468,6 +473,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     startupStage='loaded';
     diagnostics?.event('platform.window.loaded',{module:'platform',category:'state'});
     loaded=true;
+    if(app.packageOpens?.size){show();notifyChanged();}
     if(smoke)window.showInactive();
     await startupServices;
     if(exiting||window.isDestroyed())return;
