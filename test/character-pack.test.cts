@@ -1,10 +1,9 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{temporary}=require('./fixtures/temporary.cts');
 const Packs=require('../dist/runtime/character-pack.cjs');
 function fixture(t){
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'character-pack-')),root=path.join(base,'renamed-folder');
-  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const base=temporary(t,'character-pack-'),root=path.join(base,'renamed-folder');
   require('../tools/create-character-pack.cts').createStaticPack({root,image:path.resolve(__dirname,'../assets/icon.png'),characterId:'test.second-character',name:'Second character'});
   const manifest=JSON.parse(fs.readFileSync(path.join(root,'character-pack.json')));
   fs.writeFileSync(path.join(root,'body.png'),Buffer.from('image fixture'));
@@ -12,13 +11,13 @@ function fixture(t){
 
   return {base,root,manifest,save};
 }
-test('bundled ExampleCharacter resolves appearance, persona and relationship through a verified character identity',()=>{
-  const pack=Packs.active(),result=pack.validate();
-  assert.equal(result.characterId,'example-work.bunji');assert.equal(result.resources,18);assert.ok(result.mediaFiles>400);
-  assert.deepEqual(pack.read('appearance'),require('../assets/manifest.json'));
-  assert.deepEqual(require('../dist/runtime/relationship.cjs'),pack.read('relationship'));
-  assert.equal(require('../dist/runtime/state.cjs').defaults().ai.persona,pack.read('persona').defaultPersona);
-  assert.match(pack.read('persona').roleInstruction,/示例角色/);
+test('public example resolves appearance, persona and relationship through its verified identity',()=>{
+  const {pack,canon,createFixtureState}=require('./fixtures/companion.cts'),result=pack.validate();
+  assert.equal(result.characterId,'example.companion');assert.equal(result.resources,6);assert.ok(result.mediaFiles>0);
+  assert.ok(pack.read('appearance').composition.poses.standing);
+  assert.equal(canon.profile.identity.name,pack.read('profile').identity.name);
+  assert.equal(createFixtureState().defaults().ai.persona,pack.read('persona').defaultPersona);
+  assert.ok(pack.read('relationship').instruction);
 });
 test('recognition follows the manifest identity across folder renames and reports duplicate identities',t=>{
   const f=fixture(t),pack=new Packs.CharacterPack(f.root);assert.equal(pack.validate().name,'Second character');
@@ -67,12 +66,9 @@ test('ExampleCharacter keeps legacy save paths while other characters get stable
   assert.throws(()=>Packs.storageRoot(root,'../escape'));
 });
 test('changing pack identity, persona or evidence rules invalidates the dialogue cache fingerprint',()=>{
-  const pack=Packs.active(),source=fs.readFileSync(require.resolve('../dist/runtime/canon.cjs'),'utf8'),localRequire=require('node:module').createRequire(require.resolve('../dist/runtime/canon.cjs'));
-  const fingerprint=(manifest,overrides={})=>{
-    const box={module:{exports:{}},require:id=>id==='./character-pack.cjs'?{active:()=>({manifest,read:name=>Object.hasOwn(overrides,name)?overrides[name]:pack.read(name)})}:localRequire(id)};
-    vm.runInNewContext(source,box);return box.module.exports.fingerprint();
-  };
-  const initial=fingerprint(pack.manifest);assert.equal(initial,require('../dist/runtime/canon.cjs').fingerprint());
+  const {pack,canon}=require('./fixtures/companion.cts'),{createCanon}=require('../dist/runtime/canon-factory.cjs');
+  const fingerprint=(manifest,overrides={})=>createCanon({pack:{manifest,read:name=>Object.hasOwn(overrides,name)?overrides[name]:pack.read(name)}}).fingerprint();
+  const initial=fingerprint(pack.manifest);assert.equal(initial,canon.fingerprint());
   assert.notEqual(fingerprint({...pack.manifest,packageVersion:'1.0.1'}),initial);
   assert.notEqual(fingerprint(pack.manifest,{persona:{...pack.read('persona'),roleInstruction:'Changed role'}}),initial);
   const rules=structuredClone(pack.read('canonRules'));rules.sceneTerms.home+=' extra';assert.notEqual(fingerprint(pack.manifest,{canonRules:rules}),initial);

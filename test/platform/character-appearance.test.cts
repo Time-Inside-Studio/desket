@@ -1,4 +1,4 @@
-import type { Appearance, FrameAPI, SlotPatch } from '../../src/renderer/shared/scripts/appearance-frame.cts';
+import type { Appearance, FrameAPI, SlotPatch } from '../../src/shared/domain/appearance-frame.cts';
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

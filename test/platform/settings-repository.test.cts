@@ -155,3 +155,19 @@ test('real content membership shares one store across arbitrary IDs, preserving 
  assert.match(repo.collectionPreview({characterId:'test.alpha',version:'bundled'}).text,/甲私有资料/);assert.doesNotMatch(repo.collectionPreview({characterId:'test.beta',version:'bundled'}).text,/甲私有资料/);
  repo.content.assign({characterId:'test.alpha',version:'bundled',groupId:'ungrouped',revision:repo.core().revision});assert.equal(role('alpha').collectionWorldbook.available,false);assert.throws(()=>repo.collectionSave({characterId:'test.alpha',actions:[]}),/不属于/);assert.match(repo.collectionPreview({characterId:'test.alpha',version:'bundled'}).text,/甲私有资料/);
 });
+test('separate collections use their own package worldbooks and personal workspaces',t=>{
+ const {repo,role,library}=fixture(t),oldView=library.view;
+ library.view=()=>({...oldView(),extensions:[]});
+ library.collections=()=>[{collectionId:'sample.collection',name:'示例集合'},{collectionId:'other',name:'其他集合'}];
+ library.collectionWorldbook=group=>({name:group,document:{collectionId:group,entries:[{id:'base',title:'集合资料',content:group+' 的资料'}]}});
+ repo.content=new(require('../../dist/runtime/platform/content-library.cjs').ContentLibrary)({settings:repo,library});
+ for(const [id,groupId] of [['alpha','sample.collection'],['beta','other']])repo.content.assign({characterId:'test.'+id,version:'bundled',groupId,revision:repo.core().revision});
+ const alpha=role('alpha'),beta=role('beta');
+ repo.collectionSave({characterId:alpha.characterId,revision:alpha.collectionWorldbook.revision,baseVersion:alpha.collectionWorldbook.baseVersion,actions:[{action:'edit',value:{entry:{id:'local-note',title:'补充',content:'甲集合补充',scope:'sample.collection',tier:'core',keywords:[],spoiler:false,priority:0}}}]});
+ assert.match(repo.collectionPreview({characterId:alpha.characterId,version:'bundled'}).text,/sample\.collection 的资料/);
+ assert.match(repo.collectionPreview({characterId:alpha.characterId,version:'bundled'}).text,/甲集合补充/);
+ const other=repo.collectionPreview({characterId:beta.characterId,version:'bundled'}).text;
+ assert.match(other,/other 的资料/);assert.doesNotMatch(other,/甲集合补充|sample\.collection 的资料/);
+ assert.equal(role('beta').collectionWorldbook.revision,beta.collectionWorldbook.revision);
+});
+

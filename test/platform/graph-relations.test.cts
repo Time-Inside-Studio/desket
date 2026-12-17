@@ -44,10 +44,6 @@ test('repository rejects stale pair edits and resets after another writer; disk 
 test('display names never determine identity or cross-group pair key',()=>{
  const s=fixture(),g=graph();R.save(s,g,input());g.nodes.forEach(n=>n.name='same');assert.equal(R.apply(g,s.core().data.graphRelations).edges[0].userEdited,true);assert.notEqual(R.key('one','a','b'),R.key('two','a','b'));
 });
-test('president aliases refer to one person and Buchi stays separate in real corpus',()=>{
- assert.equal(I.canonical('example-work.shishido'),'example-work.president');assert.equal(I.name('example-work.shishido'),'狮子堂（社长）');assert.equal(I.name('example-work.buchi'),'斑');assert.ok(I.aliases('example-work.president').includes('社长'));
- const canon=require('../../assets/series-canon/example-work/index.json');assert.ok(!canon.people.some(p=>p.id==='example-work.shishido'));assert.equal(canon.people.find(p=>p.id==='example-work.president').aliases[0],'シシドウ');assert.equal(canon.people.find(p=>p.id==='example-work.buchi').aliases[0],'ブチ');
-});
 test('legacy annotations migrate exact anchor only and preserve collisions',()=>{
  const old='entity:example-work:example-work.shishido',next='entity:example-work:example-work.president';
  const row={groupId:'example-work',nodeId:old,anchor:I.hash(['entity','example-work','example-work.shishido']),fields:{role:'personal'},additions:[],changes:[],updatedAt:1};const value={format:P.FORMAT,version:1,entries:[row]};

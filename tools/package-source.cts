@@ -11,7 +11,7 @@ function verify(file){
   return new Promise((resolve,reject)=>{
     require('yauzl').open(file,{lazyEntries:true,validateEntrySizes:true},(error,zip)=>{
       if(error)return reject(error);
-      const actual=new Map();let prefix,manifest,closed=false;
+      const actual=new Map();let prefix,manifest,closed=false,reviewedSyntheticFixtures=0;
       function fail(error){if(!closed){closed=true;zip.close();reject(error);}}
       zip.on('error',fail);
       zip.on('entry',entry=>{
@@ -26,6 +26,7 @@ function verify(file){
           const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('error',fail);
           stream.on('end',()=>{try{
             const bytes=Buffer.concat(chunks);policy.assertClean(relative,bytes);
+            if(policy.reviewedFixture(relative))reviewedSyntheticFixtures++;
             if(relative==='SOURCE-MANIFEST.json')manifest=JSON.parse(bytes.toString('utf8'));
             actual.set(relative,{sha256:hash(bytes),size:bytes.length});zip.readEntry();
           }catch(error){fail(error);}});
@@ -36,8 +37,8 @@ function verify(file){
         for(const [file,expected]of Object.entries(manifest.files)){
           const row=actual.get(file);if(!row||row.sha256!==expected.sha256||row.size!==expected.size)throw Error('Source manifest mismatch: '+file);
         }
-        for(const file of ['package.json','bun.lock','src/runtime/desktop.cts','tools/runtime-sources.json','tools/build-mygo.ts','docs/source-sharing.md'])if(!actual.has(file))throw Error('Missing source entry: '+file);
-        closed=true;resolve({ok:true,files:actual.size,reviewedSyntheticFixtures:0});
+        for(const file of ['package.json','bun.lock','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','src/runtime/desktop.cts','tools/runtime-sources.json','tools/build-mygo.ts','docs/source-sharing.md'])if(!actual.has(file))throw Error('Missing source entry: '+file);
+        closed=true;resolve({ok:true,files:actual.size,reviewedSyntheticFixtures});
       }catch(error){fail(error);}});
       zip.readEntry();
     });
@@ -61,6 +62,7 @@ async function main(){
       const target=path.join(stage,file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,bytes);
       files[file]={sha256:hash(bytes),size:bytes.length};
     }
+    require('./distribution-documents.cts').verifyDocuments(stage);
     const manifest={format:'desktop-pet-public-source-v1',version,createdAt:new Date().toISOString(),files};
     fs.writeFileSync(path.join(stage,'SOURCE-MANIFEST.json'),JSON.stringify(manifest,null,2)+'\n');
     run([path.join(__dirname,'package-zip.py'),stage,pending]);

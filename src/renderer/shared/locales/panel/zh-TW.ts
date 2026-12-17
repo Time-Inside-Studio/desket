@@ -1,4 +1,6 @@
 const catalog = {
+  'panel-interface-translation': '介面多語言翻譯',
+  'panel-view-full-trace': '查看完整鏈路',
   'panel-companionship-with': '{{name}}的相處方式',
   'panel-set-this-character-s-form-of-address-relationship-and-companionship-preferences-they-are-saved-in-this-character-s-profile':
     '設定當前角色的稱呼、關係和相處偏好；資料僅儲存在這個角色的存檔中。',
@@ -186,6 +188,9 @@ const catalog = {
   'panel-the-logs-page-includes-an-about-section-with-version-information-release-notes-and-third-party-component-notices':
     '日誌頁新增“關於”，集中展示版本資訊、作品公告與第三方元件宣告。',
   'panel-model-calls-and-streaming-replies': '模型呼叫與流式回覆',
+  'panel-desktop-runtime-process': '桌面應用程式業務行程',
+  'panel-native-windows-webview-and-desktop-interactions': '原生視窗、系統 WebView 與桌面互動',
+  'panel-qq-open-platform-protocol': 'QQ 開放平台協定連接',
   'panel-openai-compatible-model-service-adapter': '相容 OpenAI 協議的模型介面適配',
   'panel-json-data-and-resource-format-validation': 'JSON 資料與資源格式校驗',
   'panel-model-output-and-structured-data-validation': '模型輸出與結構化資料校驗',

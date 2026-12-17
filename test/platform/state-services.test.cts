@@ -20,7 +20,7 @@ function fixture(id,delay=1000){
 test('cold State and Daily imports plus explicit paths never load legacy role services',()=>{
   const forbidden=new Set(['./character-pack.cjs','./canon.cjs','./dialogue.cjs','./daily.cjs']);
   function isolated(file){
-    const full=path.resolve(__dirname,'../../src',file),localRequire=createRequire(full),loaded=[];
+    const full=path.resolve(__dirname,'../../dist/runtime',file),localRequire=createRequire(full),loaded=[];
     const module={exports:{}};
     vm.runInNewContext(fs.readFileSync(full,'utf8'),{module,structuredClone,require:id=>{
       assert.equal(forbidden.has(id),false,'implicit service import: '+id);loaded.push(id);return localRequire(id);

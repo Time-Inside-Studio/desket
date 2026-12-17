@@ -8,13 +8,12 @@ Desket 是一个现代化桌宠平台。
 
 Go 版便携目录在 Windows 上通过 `desket-go.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
 
-Go + Bun 版通过便携目录启动，角色包与素材独立分发。
-
-- [配置机器人连接](docs/bot-connections.md)
-- [配置模型接口](docs/companion-api-settings.md)、[模型日志](docs/model-logs.md)
-- [日志与故障排查](docs/logging.md)
-- [多人聊天与自动闲聊](docs/shared-chat.md)、[角色档案](docs/character-archive.md)
-- [资源导入、制包与更新](docs/package-management.md)、[角色包格式](docs/character-pack-format.md)、[插件 SDK](docs/package-plugin-sdk.md)
+- [使用手册](docs/user-guide.md)：首次启动、模型、机器人、多人聊天与角色档案。
+- [日志与故障排查](docs/logging.md)：系统诊断、模型日志和诊断包。
+- [资源导入与创作](docs/package-management.md)：资源包管理、离线制包、信任和恢复。
+- [角色、集合与外观格式](docs/character-pack-format.md)和[插件 SDK](docs/package-plugin-sdk.md)：创作规范与接口。
+- [开发与架构](docs/source-sharing.md)、[桌面发布与性能](docs/mygo-release.md)：开发环境、模块边界与分发。
+- [公开示例](docs/package-examples/README.md)、[创作技能](docs/package-skills/desket-pack/SKILL.md)与[制包参考](docs/package-skills/desket-pack/references/authoring.md)：离线创作与样例工程。
 
 ## 从源码运行
 
@@ -31,7 +30,7 @@ bun run dev
 
 `bun run dev` 构建 Go 宿主和 Bun 业务进程，再启动带热更新的 Rsbuild 前端。React 和样式改动由 Rsbuild 热更新，旧版窗口脚本改动会刷新页面。Go 和 Bun 业务改动通过重新运行 `bun run dev` 生效。
 
-`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。开发资料默认位于 `output/platform-dev-data-mygo-v4`。使用既有开发资料时，可按[迁移说明](docs/dev-migration-to-v4.md)生成 v4 目录，再通过 `bun run start --profile-root <绝对路径>` 启动。
+`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。开发资料默认位于 `output/platform-dev-data-mygo-v5`，也可通过 `bun run start --profile-root <绝对路径>` 指定独立的空目录或新版资料目录。新版从默认设置和空白用户记录开始，旧资源通过资源包导入。
 
 桌宠的悬浮快捷菜单由 MyGo 原生绘制，徽章可使用集合主题或角色包内的图片，展开后的按钮使用应用统一样式。桌宠右键菜单使用系统原生样式。台词气泡和快捷输入框使用系统 WebView，支持文字排版、输入法、动态高度和流式状态同步。
 
@@ -51,10 +50,8 @@ bun run dev
 | --- | --- | --- |
 | Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/` 下的便携目录 |
 | Windows 安装版 | `bun run build:mygo:installer <便携目录>` | `dist/mygo-release/` 下的 Setup.exe |
-| 桌面宿主 引擎候选 | `bun run build:desktop host` | `dist/desktop host-release/Desket-win32-x64/` |
-| 桌面宿主 引擎便携版 | `bun run build:desktop host:portable` | `dist/desktop host-release/` 下的便携 ZIP、SHA-256 |
 
-Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v4`。
+Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v5`。
 
 Windows 安装版使用 NSIS。构建时可通过 `MAKENSIS` 指定编译器路径。发布流程、档案保留策略和启动测量见[桌面发布说明](docs/mygo-release.md)。
 

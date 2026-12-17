@@ -99,16 +99,17 @@ class PackageRegistry {
   }
   withDatabase(action, {readonly = true} = {}) {
     for (const suffix of ['', '-wal', '-shm', '-journal']) P.safe(this.databaseFile + suffix, {missing: true});
-    if (this.database) return action(this.database);
+    const {PackageRegistryRepository} = require('./package-registry-repository.cjs');
+    if (this.database) return action(new PackageRegistryRepository(this.database));
     if (readonly && !P.fs.existsSync(this.databaseFile)) return null;
     const {ProfileDatabase} = require('./profile-database.cjs');
     const database = new ProfileDatabase(this.databaseFile, {readonly});
-    try { return action(database); } finally { database.close(); }
+    try { return action(new PackageRegistryRepository(database)); } finally { database.close(); }
   }
   load() {
     let saved;
     try {
-      saved = this.withDatabase(database => database.readPackageRegistry());
+      saved = this.withDatabase(repository => repository.read());
     } catch (error) {
       if (error instanceof SyntaxError || error.code === 'SQLITE_NOTADB' || error.code === 'SQLITE_CORRUPT') throw C.fault('pkg-registry-damaged');
       throw error;
@@ -266,7 +267,7 @@ class PackageRegistry {
     phase='publish';
     const release=beforePublish();
     try{
-      this.withDatabase(database=>database.writePackageRegistry(next,id),{readonly:false});
+      this.withDatabase(repository=>repository.write(next,id),{readonly:false});
       this.state=next;this.transactionId=id;
       phase='post-commit';this.record('package.transaction.committed',{transactionId:id,generation:next.generation});
     }finally{if(typeof release==='function')release();}

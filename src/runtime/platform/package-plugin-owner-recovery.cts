@@ -22,7 +22,7 @@ async function confirm(registry,host,expected,guard=()=>{}){
   registry.recover();registry.load();C.need(registry.state.generation===expected.generation,'pkg-revision-conflict');
   const current=await inspect(registry,host,expected.archive);
   C.need(C.canonical(current)===C.canonical(expected),'pkg-plugin-data-owner-changed');
-  const next=structuredClone(registry.state);next.pluginDataOwners={...(next.pluginDataOwners||{}),[current.key]:current.publisherId};
+  const next=structuredClone(registry.state);next.pluginDataOwners={...next.pluginDataOwners,[current.key]:current.publisherId};
   return registry.commit(next,undefined,()=>{
    guard();const trusted=registry.options.trustedKeys.get(current.keyId);
    C.need(trusted?.publisherId===current.publisherId&&!registry.options.revokedKeyIds.has(current.keyId),'pkg-untrusted-publisher');

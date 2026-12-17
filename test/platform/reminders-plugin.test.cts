@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
-const {Companion}=require('../../dist/runtime/companion-runtime.cjs');
+const {Companion}=require('../fixtures/companion.cts');
 const {createReminderRuntime}=require('../../dist/runtime/plugins/reminders-runtime.cjs');
 const Events=require('../../dist/runtime/important-events.cjs');
 const safe={isEncryptionAvailable:()=>false};

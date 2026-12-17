@@ -57,7 +57,7 @@ class Receiver{
       // then wait for callbacks already admitted before declaring it released.
       await this.startTask?.catch(()=>{});
       if(server)await new Promise((resolve,reject)=>{server.close(error=>error&&error.code!=='ERR_SERVER_NOT_RUNNING'?reject(error):resolve());server.closeAllConnections();});
-      while(this.pending.size)await Promise.allSettled([...this.pending]);
+      while(this.pending.size)await Promise.allSettled(this.pending);
     })();
     this.closeTask.catch(()=>{});return this.closeTask;
   }

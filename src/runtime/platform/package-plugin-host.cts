@@ -209,7 +209,7 @@ class PackagePluginHost{
     await this.lockedDependencies(record,next);
     const previous=this.live.get(key);if(previous){await this.closeContext(previous,{graceful:true});this.live.delete(key);oldClosed=true;}
     candidate=await this.spawn(record,{reference:oldReference,trial:true});this.sameAuthority(record,grant,epoch);const reference=crypto.randomUUID(),file=this.dataFile(reference);P.directory(path.dirname(file));P.writeNew(file,C.bytes(candidate.data),{cleanupOnFailure:true});candidate.reference=reference;
-    C.need(!next.pluginDataOwners?.[key]||next.pluginDataOwners[key]===record.manifest.publisherId,'pkg-publisher-conflict');next.pluginData={...(next.pluginData||{}),[key]:reference};next.pluginDataOwners={...(next.pluginDataOwners||{}),[key]:record.manifest.publisherId};next.active[key]=hash;
+    C.need(!next.pluginDataOwners?.[key]||next.pluginDataOwners[key]===record.manifest.publisherId,'pkg-publisher-conflict');next.pluginData={...next.pluginData,[key]:reference};next.pluginDataOwners={...next.pluginDataOwners,[key]:record.manifest.publisherId};next.active[key]=hash;
    });
    this.sameAuthority(record,grant,epoch);candidate.trial=false;this.publishContext(key,candidate);this.errors.delete(key);this.startTasks(candidate);return result;
   }catch(error){
@@ -276,7 +276,7 @@ class PackagePluginHost{
     C.need(value.turns.every(t=>t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).length===2&&instanceIds.includes(t.instanceId)&&typeof t.text==='string'&&t.text.trim().length>0&&[...t.text].length<=160&&!/[\x00-\x1f\x7f]/.test(t.text)),'pkg-interaction-result');
     C.need(instanceIds.every(i=>{const row=world.read(i),expected=session.expected.get(i);return row&&expected&&row.visible&&row.enabled&&!row.busy&&!row.sleeping&&!row.locked&&!row.dragging&&row.generation===expected.generation&&row.revision===expected.revision&&world.locks.get(i)===session.id;}),'pkg-interaction-unavailable');
     session.turns=value.turns.map(t=>({id:t.instanceId,text:t.text.trim(),source:'world-plugin-interaction'}));session.phase='speaking';world.changed();
-   }catch(error){
+   }catch{
     session.controller.signal.removeEventListener('abort',interrupted);
     if(world.sessions.get(session.id)===session)world.finish(session,session.controller.signal.aborted?'cancelled':'failed','插件互动未完成');
    }finally{session.controller.signal.removeEventListener('abort',interrupted);context.interactionSession=null;context.interactionBusy=false;}
@@ -349,6 +349,6 @@ class PackagePluginHost{
  }
  view(){return {publishers:[...this.registry.options.trustedKeys].map(([keyId,key])=>({keyId,publisherId:key.publisherId,revoked:this.registry.options.revokedKeyIds.has(keyId)})),
   grants:[...this.grants.values()],runtime:[...this.live.values()].map(c=>({contentHash:c.record.contentHash,packageId:c.record.manifest.packageId,running:!c.stopped&&!c.process.closed,commands:c.record.manifest.contributions?.filter(v=>v.kind==='command')||[],menus:c.record.manifest.contributions?.filter(v=>v.kind==='menu')||[],settings:c.record.manifest.contributions?.filter(v=>v.kind==='settings'&&v.fields)||[],providers:c.record.manifest.contributions?.filter(v=>v.kind==='provider')||[],interactions:c.record.manifest.contributions?.filter(v=>v.kind==='interaction')||[],tasks:(c.record.manifest.contributions||[]).filter(v=>v.kind==='task').map(v=>({...v,scheduled:c.taskTimers.has(v.id)}))})),errors:[...this.errors].map(([id,reason])=>({id,reason}))};}
- async close(){this.closingHost=true;for(const context of this.live.values())await this.closeContext(context,{graceful:true});await Promise.allSettled([...this.backgroundRestarts]);this.live.clear();this.closed=true;}
+  async close(){this.closingHost=true;for(const context of this.live.values())await this.closeContext(context,{graceful:true});await Promise.allSettled(this.backgroundRestarts);this.live.clear();this.closed=true;}
 }
 module.exports={PackagePluginHost};

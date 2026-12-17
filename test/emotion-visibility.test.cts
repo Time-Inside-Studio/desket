@@ -1,7 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),M=require('../dist/runtime/mood-plan.cjs');
-const {Clock}=require('../dist/runtime/playback.js'),{decode}=require('../dist/runtime/dialogue-result.cjs');
+const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),M=require('./fixtures/companion.cts').createFixtureMood();
+const {Clock}=require('../dist/runtime/playback.js'),{decode:decodeResult}=require('../dist/runtime/dialogue-result.cjs');
+const decode=content=>decodeResult(content,{mood:M});
 const plan={expressions:['shy','wry'],intent:'respond',interest:'user',engagement:'normal'};
 function turn(text,input='示例角色，你好可爱。',p=plan){return M.complete(text,p,M.reconcile(p,{text:input}).diagnostic,{text:input,stats:{energy:80}},decode(text));}
 function make(parts=[['别这么夸我。','shy'],['坐吧，我听着。','neutral']],extra={}){
@@ -33,7 +34,7 @@ test('intimacy evidence identifies speaker reactions, not users, quotes, apologi
 });
 test('richer fallback still yields to harm, boundary and state dependencies',()=>{
   assert.equal(turn('先看看伤口。','我被别人揍了').presentation[0].emotion,'concern');
-  const refused=turn('继续吧。','（用力扯示例角色的尾巴）');assert.match(refused.text,/别再/);assert.equal(refused.presentation[0].emotion,'displeased');
+  const refused=turn('继续吧。','（用力扯你的尾巴）');assert.match(refused.text,/别再/);assert.equal(refused.presentation[0].emotion,'displeased');
   const explicit=make([['别再摸了，到此为止。','shy']]);assert.equal(M.complete(explicit.text,plan,null,{},explicit).presentation[0].emotion,'displeased');
   const exhausted={...plan,expressions:['tired','shy']};const r=turn('我听着。','我好累',exhausted);
   assert.equal(r.presentation[0].emotion,'shy');assert.equal(r.diagnostic.discardedPlan[0].emotion,'tired');

@@ -5,6 +5,7 @@ const DEPENDENCIES=[
   ['@ai-sdk/openai-compatible','OpenAI Compatible Provider','兼容 OpenAI 协议的模型接口适配','https://github.com/vercel/ai'],
   ['ajv','Ajv','JSON 数据与资源格式校验','https://github.com/ajv-validator/ajv'],
   ['zod','Zod','模型输出与结构化数据校验','https://github.com/colinhacks/zod'],
+  ['i18next','i18next','界面多语言翻译','https://github.com/i18next/i18next'],
   ['@tencent-connect/qqbot-nodejs','QQ Bot SDK','QQ 开放平台协议接入','https://github.com/tencent-connect/qqbot-nodejs'],
 ['koffi','Koffi','Windows 原生窗口与系统接口调用','https://github.com/Koromix/koffi'],
   ['minisearch','MiniSearch','本地记忆与文本检索','https://github.com/lucaong/minisearch'],
@@ -22,12 +23,13 @@ function license(folder){
   }
   return '';
 }
-function info({version=pkg.version,versions=process.versions,executable=process.execPath,platform=process.platform,arch=process.arch}={}){
+function info({version=pkg.version,versions=process.versions,executable: _executable=process.execPath,platform=process.platform,arch=process.arch}={}){
   const noticesPath=path.join(ROOT,'dist/vendor/notices.json');
   const bundled=fs.existsSync(noticesPath)?JSON.parse(fs.readFileSync(noticesPath,'utf8')):null;
+  const bunNotice=path.join(ROOT,'dist/vendor/bun-license.md');
   const components=[
-    {id:'bun',name:'Bun',version:versions.bun||'未知',purpose:'桌面应用业务进程',license:'MIT',source:'https://github.com/oven-sh/bun',notice:''},
-    {id:'mygo',name:'mygo',version:'0.9.2',purpose:'原生窗口、系统 WebView 与桌面交互',license:'MIT',source:'https://github.com/egoist/mygo',notice:''},
+    {id:'bun',name:'Bun',version:versions.bun||'未知',purpose:'桌面应用业务进程',license:'MIT 及所含组件各自许可',source:'https://github.com/oven-sh/bun',notice:fs.existsSync(bunNotice)?fs.readFileSync(bunNotice,'utf8').trim():'https://github.com/oven-sh/bun/blob/bun-v'+(versions.bun||'1.4.4')+'/LICENSE.md'},
+    {id:'mygo',name:'mygo',version:'0.9.2',purpose:'原生窗口、系统 WebView 与桌面交互',license:'MIT',source:'https://github.com/egoist/mygo',notice:license(path.join(ROOT,'assets/ui/licenses/mygo-0.9.2'))},
     ...DEPENDENCIES.map(([id,name,purpose,source])=>{
       if(bundled?.[id])return {id,name,purpose,source,...bundled[id]};
       const folder=path.join(ROOT,'node_modules',id),metadata=JSON.parse(fs.readFileSync(path.join(folder,'package.json'),'utf8'));

@@ -9,6 +9,15 @@ test('source delivery preserves reviewed test inputs but refuses modified bytes 
   assert.throws(()=>policy.assertClean('src/runtime/platform/settings-repository.cts',Buffer.from(code)),/credential-literal/);
   for(const file of ['.git/config','output/state.json','secrets/key.pem','test/credentials.json','node_modules/a.js','docs/new-session-handoff.md'])assert.equal(policy.included(file),false,file);
 });
+test('source paths named after backup and multi-chat retain full content scanning',()=>{
+  const backup='src/renderer/shared/locales/backup/en.ts',chat='test/platform/multi-chat.test.cts';
+  for(const file of [backup,chat]){
+    assert.equal(policy.included(file),true,file);
+    assert.doesNotThrow(()=>policy.assertClean(file,fs.readFileSync(path.join(__dirname,'..',file))));
+    assert.throws(()=>policy.assertClean(file,Buffer.from('const apiKey = '+JSON.stringify('unreviewed-live-value')+';')),/credential-literal/);
+  }
+  for(const file of ['src/renderer/shared/locales/backup/private.json','test/platform/multi-chat-workspace.json'])assert.equal(policy.included(file),false,file);
+});
 test('source ZIP verification rejects unlisted private files before publication',async t=>{
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'source-zip-test-'));
   t.after(()=>{const resolved=fs.realpathSync(temporary);assert.equal(path.dirname(resolved).toLowerCase(),fs.realpathSync(os.tmpdir()).toLowerCase());fs.rmSync(resolved,{recursive:true,force:true});});
@@ -27,16 +36,18 @@ test('source ZIP verifies with a complete manifest and excludes the local artwor
     fs.rmSync(resolved, { recursive: true, force: true });
   });
   const required = [
-    'package.json', 'bun.lock', 'src/runtime/desktop.cts',
+    'package.json', 'bun.lock', 'tsconfig.sidecar.json', 'tsconfig.shared.json', 'tsconfig.runtime.json', 'src/runtime/desktop.cts',
     'tools/runtime-sources.json', 'tools/build-mygo.ts', 'docs/source-sharing.md',
   ];
   async function archive(name, paths) {
     const file = path.join(temporary, name);
     const zip = new (require('yazl').ZipFile)();
-    const bytes = Buffer.from('{}');
-    const index = { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
-    for (const entry of paths) zip.addBuffer(bytes, 'source/' + entry);
-    const files = Object.fromEntries(paths.map((entry) => [entry, index]));
+    const files = {};
+    for (const entry of paths) {
+      const bytes = entry === 'test/package-privacy.test.cts' ? fs.readFileSync(path.join(__dirname, 'package-privacy.test.cts')) : Buffer.from('{}');
+      zip.addBuffer(bytes, 'source/' + entry);
+      files[entry] = { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
+    }
     const manifest = Buffer.from(JSON.stringify({ format: 'desktop-pet-public-source-v1', files }));
     zip.addBuffer(manifest, 'source/SOURCE-MANIFEST.json');
     zip.end();
@@ -44,6 +55,7 @@ test('source ZIP verifies with a complete manifest and excludes the local artwor
     return file;
   }
   assert.equal((await verify(await archive('source.zip', required))).ok, true);
+  assert.equal((await verify(await archive('reviewed.zip', [...required, 'test/package-privacy.test.cts']))).reviewedSyntheticFixtures, 1);
   await assert.rejects(verify(await archive('with-artwork.zip', [...required, '示例角色图包/fixture.png'])),
     /Non-public source path/);
 });

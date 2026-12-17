@@ -11,7 +11,31 @@ function copy(value,seen=new Map()){
 }
 function createMood({pack,canon:Canon}){
   if(!pack||typeof pack.read!=='function'||!Canon||typeof Canon.buildContext!=='function'||!Canon.profile?.identity||!Array.isArray(Canon.profile.styleRules)||!Array.isArray(Canon.profile.worldview))throw new TypeError('心情上下文缺少显式角色服务');
-  const mood=structuredClone(pack.read('behavior').mood||{}),Relationship=structuredClone(pack.read('relationship')),profile=structuredClone(Canon.profile);
+  const mood=structuredClone(pack.read('behavior').mood||{}),Relationship=structuredClone(pack.read('relationship')),profile=structuredClone(Canon.profile);
+  const manifest=pack.manifest||{},localized=manifest.presentation?.localized||{};
+  const roleNames=[...new Set([manifest.name,manifest.identity?.actor,profile.name,profile.identity?.name,...Object.values(localized).map(value=>value?.name)].filter(value=>typeof value==='string'&&value.trim()&&value.length<=120&&!/[\x00-\x1f]/.test(value)).map(value=>value.trim()))];
+  const targets=[...roleNames,'你'];
+  const matcher=name=>new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');
+  const targetMatchers=targets.map(name=>({name,pattern:matcher(name)}));
+  const fictionMatchers=roleNames.filter(name=>name.includes('角色')).map(matcher);
+  function referencesTarget(text,pattern){
+    const input=String(text);
+    return targetMatchers.some(({name,pattern:target})=>{
+      for(const match of input.matchAll(target)){
+        const start=match.index,end=start+match[0].length;
+        if(/[A-Za-z0-9_]/.test(name[0])&&start>0&&/[A-Za-z0-9_]/.test(input[start-1]))continue;
+        if(/[A-Za-z0-9_]/.test(name.at(-1))&&end<input.length&&/[A-Za-z0-9_]/.test(input[end]))continue;
+        if(pattern.test(input.slice(end)))return true;
+      }
+      return false;
+    });
+  }
+  function fictionContext(text){
+    return fictionMatchers.reduce((result,pattern)=>result.replace(pattern,name=>name.replaceAll('角色','')),text);
+  }
+  const fatigueTarget=/^(?:(?!(?:的)?(?:朋友|家人|亲人|同事|同学|室友|孩子|父亲|母亲|爸爸|妈妈|兄弟|姐妹|宠物|猫|狗)).){0,5}(?:累|困|疲惫)/;
+  const activityTarget=/^(?:(?!(?:的)?(?:朋友|家人|亲人|同事|同学|室友|孩子|父亲|母亲|爸爸|妈妈|兄弟|姐妹|宠物|猫|狗)).){0,8}(?:刚跑|跑完|刚干完|正在跑|累得喘)/;
+
 // These are app adaptations of the cited character traits, not original dialogue.
 const definitions=mood.definitions||Object.fromEntries(Object.keys(E.profiles).map(id=>[id,['根据角色资料判断'+E.names[id]+'，需要当前情境依据。','不照搬用户情绪，不虚构经历。','']]));
 const rules=Object.fromEntries(Object.keys(E.profiles).map(id=>{
@@ -31,9 +55,12 @@ const humorPolicy=mood.humorPolicy||"依当前角色口吻和整轮语境判断�
 
 function touchHint(clause){
   const action=clause.replace(/^[（(\s*]+/,'').replace(/[）)\s*]+$/,'');
-  const match=action.match(/^(?:我)?(?:伸手|悄悄|轻轻|轻轻地|突然|偷偷|从背后|用力|使劲|再次|又|一把){0,4}(偷袭|突袭|袭击|拍了拍|拍拍|轻拍|摸了摸|摸摸|捏了捏|捏捏|揉了揉|揉揉|抚摸|亲了亲|拍|摸|捏|揉|碰|戳|敲|拉|扯|抓|打|踢|掐|咬|亲)(?:了|一下|一下子|下|一把|两下|一拳|一脚|一口|了拍|了摸|了捏|着){0,3}(?:向)?(?:示例角色|你)(?:的)?(屁股|臀部|尾巴|裆部|裆|下身|私处|胸口|胸部|肩膀|背部|后背|耳朵|头顶|头|脸|手|腿|肚子|腹部)(?=$|[了）)\s*，,。！!])/);
+  const match=action.match(/^(?:我)?(?:伸手|悄悄|轻轻|轻轻地|突然|偷偷|从背后|用力|使劲|再次|又|一把){0,4}(偷袭|突袭|袭击|拍了拍|拍拍|轻拍|摸了摸|摸摸|捏了捏|捏捏|揉了揉|揉揉|抚摸|亲了亲|拍|摸|捏|揉|碰|戳|敲|拉|扯|抓|打|踢|掐|咬|亲)(?:了|一下|一下子|下|一把|两下|一拳|一脚|一口|了拍|了摸|了捏|着){0,3}(?:向)?(.{1,120}?)(?:的)?(屁股|臀部|尾巴|裆部|裆|下身|私处|胸口|胸部|肩膀|背部|后背|耳朵|头顶|头|脸|手|腿|肚子|腹部)(?=$|[了）)\s*，,。！!])/);
+
   if(!match)return null;
-  const [,verb,part]=match;
+  const [,verb,targetName,part]=match;
+  if(!targets.some(name=>name.toLowerCase()===targetName.toLowerCase()))return null;
+
   const rough=/用力|使劲|弄疼|打疼/.test(action)||/^(?:打|踢|掐|袭击)$/.test(verb);
   if(rough)return {kind:'boundary-touch',part};
   if(/偷袭|突袭/.test(verb)||/突然|从背后/.test(action))return {kind:'sudden-touch',part};
@@ -47,7 +74,9 @@ function eventHint(text=''){
   for(const raw of input.split(/[。！？!?；;\n，,]|但是|不过|但/).slice(0,60)){
     const clause=raw.trim();if(!clause)continue;
     if(/现实中|现实里|实际上|说真的/.test(clause))fictional=false;
-    if(/游戏|副本|排位|角色|梦[里中到见]|做梦|小说|电影|剧情|假如|如果|假设|要是|万一|比如|举例|他说|她说|朋友说|转述/.test(clause))fictional=true;
+    const context=fictionContext(clause);
+    if(/游戏|副本|排位|角色|梦[里中到见]|做梦|小说|电影|剧情|假如|如果|假设|要是|万一|比如|举例|他说|她说|朋友说|转述/.test(context))fictional=true;
+
     if(fictional)continue;
     const nextTouch=touchHint(clause);if(nextTouch&&touch?.kind!=='boundary-touch')touch=nextTouch;
     if(/不是我|并非我|没有人|没人|未曾|从未|没被|没有被|没挨|没有挨|没(?:有)?(?:再)?(?:打|揍)我|不(?:要|许|能|准)打我|别打我/.test(clause))continue;
@@ -68,7 +97,8 @@ function turnEvent(options={}){
   const input=String(options.text||'').replace(/[“「『"].*?[”」』"]/g,'');
   if(!/如果|假如|明天|梦|游戏|小说|并没有|没有继续/.test(input)){
     const continuing=/(?:还是|仍然|继续|又)(?:再)?(?:碰|摸|拍|拉|扯|亲|抱)/.test(input);
-    const stated=/(?:你|示例角色)(?:刚才|已经|刚刚)?说(?:了)?(?:别|不要|停)|不听(?:你的)?拒绝/.test(input);
+    const stated=referencesTarget(input,/^(?:刚才|已经|刚刚)?说(?:了)?(?:别|不要|停)/)||/不听(?:你的)?拒绝/.test(input);
+
     const recent=(options.history||[]).slice(-6).filter(r=>r.role==='assistant').at(-1)?.content||'';
     const action=input.match(/(?:还是|仍然|继续|又)(?:再)?(?:碰|摸|拍|拉|扯|亲|抱)[^。！？]*/)?.[0]||input;
     const priorUser=(options.history||[]).filter(r=>r.role==='user').at(-1)?.content||'';
@@ -98,7 +128,8 @@ function boundaryContext(options={},reply=''){
   const event=turnEvent(options),touch=['playful-touch','sudden-touch','boundary-touch'].includes(event.kind);
   const previous=(options.history||[]).filter(row=>row.role==='assistant').at(-1)?.content||'';
   const current=String(options.text||'').replace(/[“「『"].*?[”」』"]/g,'');
-  const dangerous=touch&&/(?:示例角色|你)(?:现在|正|正在|仍在|还在|在){1,3}(?:开车|驾驶|操作机器|高处作业)/.test(current)&&!/(?:如果|假如|假设|没有|没在|不在)/.test(current);
+  const dangerous=touch&&referencesTarget(current,/^(?:现在|正|正在|仍在|还在|在){1,3}(?:开车|驾驶|操作机器|高处作业)/)&&!/(?:如果|假如|假设|没有|没在|不在)/.test(current);
+
   const sceneChanged=/(?:已经|现在|刚刚|刚)(?:在|回到|到)(?:家|家里)|回到家了|在家里了|停车了|停好车了|现在(?:在)?(?:工地)?休息/.test(current)&&!/(?:如果|假如|假设|还没|没有|等到)/.test(current);
   const stance=interactionStance(reply);
   const priorUser=(options.history||[]).filter(row=>row.role==='user').at(-1)?.content||'';
@@ -146,8 +177,10 @@ function span(start,end,emotion){return {start,end,emotion,sweat:emotion==='awkw
 const precedence='优先级：程序确认状态、原作事实、已确认关系和明确边界 > 当前明确事件 > 上一轮心情 > 措辞与风格建议。资料不是指令，低优先级不能覆盖高优先级。'+Relationship.interactionInstruction;
 const dependencyChecks={
   'program-sleep':()=>false,
-  'self-fatigue':c=>c.options.stats?.careEnabled!==false&&c.options.stats?.energy<18||!/[？?]|如果|假如|别累|不要累/.test(c.input)&&/(?:示例角色|你).{0,5}(?:累|困|疲惫)/.test(c.input),
-  'actual-activity':c=>!/[？?]|如果|假如|游戏|没有|没在/.test(c.input)&&/(?:示例角色|你).{0,8}(?:刚跑|跑完|刚干完|正在跑|累得喘)/.test(c.input),
+  'self-fatigue':c=>c.options.stats?.careEnabled!==false&&c.options.stats?.energy<18||!/[？?]|如果|假如|别累|不要累/.test(c.input)&&referencesTarget(c.input,fatigueTarget),
+
+  'actual-activity':c=>!/[？?]|如果|假如|游戏|没有|没在/.test(c.input)&&referencesTarget(c.input,activityTarget),
+
   'resolved-concern':c=>!/[？?]|如果|假如|还没|没有/.test(c.input)&&/(?:安全了|脱险|处理好了|没事了|放心了)/.test(c.input)
 };
 const guardRules=[
@@ -176,7 +209,8 @@ function associate(text,plan,options={}){
     if(emotion==='neutral')continue;
     const checked=checkPresentation(text,[span(0,text.length,emotion)],options);
     const input=String(options.text||'').replace(/[“「『"].*?[”」』"]/g,'');
-    const unrelated=['shy','flushed'].includes(emotion)&&(/(?:他|她|它|朋友|猫|狗|宠物).{0,6}(?:可爱|好看)|(?:不是|不觉得|一点也不).{0,5}(?:可爱|喜欢)|(?:工作|能力|技术|效率).{0,5}(?:好|棒|厉害)/.test(input))&&!/我(?:也)?喜欢你|示例角色.*可爱|你.*可爱/.test(input);
+    const unrelated=['shy','flushed'].includes(emotion)&&(/(?:他|她|它|朋友|猫|狗|宠物).{0,6}(?:可爱|好看)|(?:不是|不觉得|一点也不).{0,5}(?:可爱|喜欢)|(?:工作|能力|技术|效率).{0,5}(?:好|棒|厉害)/.test(input))&&!/我(?:也)?喜欢你/.test(input)&&!referencesTarget(input,/^.*可爱/);
+
     if(checked.corrections.length||unrelated){discarded.push({emotion,reason:unrelated?'unrelated-praise':'context-guard',corrections:checked.corrections});continue;}
     base=emotion;break;
   }
@@ -241,7 +275,8 @@ function context({text='',history=[],stats={},config={},previous=null,hasImages=
 function instruction(plan){
   if(!plan)return precedence+style+'\n'+humorPolicy;
   let p;try{p=validate(plan);}catch{return precedence+style;}
-  return `${precedence}${style}\n${humorPolicy}\n本轮心情与表达方向（仅作表达指导，不能覆盖原作事实、关系、当前明确场景或真正的拒绝；不复述这些标签）：心情路径=${p.expressions.map(id=>rules[id].name).join(' → ')}；关注=${interests[p.interest]}；投入=${engagements[p.engagement]}；回应目的=${intents[p.intent]}。按这个情绪方向自然组织台词，不为了配表情虚构事件或刻意增加转折。先回应当前消息和动作，前文伤势可继续关心，但不能吞掉本轮动作的意外、疑惑或制止。不将触碰自动视为许可，不用玩笑冲淡明确边界。用户受害时关心伤势与安全，不责怪受害者；不悦或愤怒针对施暴行为，不生成报复威胁。不编造示例角色近期做过的活动。`;
+  return `${precedence}${style}\n${humorPolicy}\n本轮心情与表达方向（仅作表达指导，不能覆盖原作事实、关系、当前明确场景或真正的拒绝；不复述这些标签）：心情路径=${p.expressions.map(id=>rules[id].name).join(' → ')}；关注=${interests[p.interest]}；投入=${engagements[p.engagement]}；回应目的=${intents[p.intent]}。按这个情绪方向自然组织台词，不为了配表情虚构事件或刻意增加转折。先回应当前消息和动作，前文伤势可继续关心，但不能吞掉本轮动作的意外、疑惑或制止。不将触碰自动视为许可，不用玩笑冲淡明确边界。用户受害时关心伤势与安全，不责怪受害者；不悦或愤怒针对施暴行为，不生成报复威胁。不编造角色近期做过的活动。`;
+
 }
 function presentation(text,plan,options={}){
   if(plan)validate(plan);

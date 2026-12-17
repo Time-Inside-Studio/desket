@@ -2,22 +2,24 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backupGroups, backupMessages, translateKnown } from '../shared/dynamic-selectors';
 import { registerBackupResources } from '../shared/locales/backup';
+import { SettingsDetails } from '../shared/settings-surfaces';
 import { Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
+import { CHARACTER_BACKUP_GROUPS, type CharacterBackupGroup, type CharacterBackupRequest } from '../../shared/contracts/character-backup';
 
 registerBackupResources();
-const groups = ['state', 'companion', 'library', 'worldbook', 'art', 'journal'] as const;
+const groups = CHARACTER_BACKUP_GROUPS;
 type BackupFile = { path: string; overwrite: boolean };
 type BackupApi = {
-  data(command: string, input?: object): Promise<{ error?: string; cancelled?: boolean }>;
+  data(...request: CharacterBackupRequest): Promise<{ error?: string; cancelled?: boolean }>;
   confirm(message: string): Promise<boolean>;
 };
 
 export function BackupPanel() {
   const { t } = useTranslation();
   const api = (window as Window & { desket?: BackupApi }).desket;
-  const [selected, setSelected] = useState<string[]>(() => [...groups]);
+  const [selected, setSelected] = useState<CharacterBackupGroup[]>(() => [...groups]);
   const [preview, setPreview] = useState<{ token: string; files: BackupFile[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<{ key: string; vars?: object } | null>(null);
@@ -26,8 +28,8 @@ export function BackupPanel() {
 
   if (!api?.data) return null;
 
-  async function run<T>(command: string, input?: object) {
-    const result = await api.data(command, input);
+  async function run<T>(...request: CharacterBackupRequest) {
+    const result = await api.data(...request);
     if (result.error) throw Error(result.error);
     return result as T & typeof result;
   }
@@ -60,9 +62,8 @@ export function BackupPanel() {
 
   const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(2);
   return (
-    <details
+    <SettingsDetails
       id="data-options"
-      className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
       onToggle={(event) => {
         if (event.currentTarget.open) inspect();
       }}
@@ -88,7 +89,7 @@ export function BackupPanel() {
                 checked={selected.includes(id)}
                 onChange={(event) => {
                   const checked = event.currentTarget.checked;
-                  setSelected((previous: string[]) =>
+                  setSelected((previous) =>
                     checked ? [...previous, id] : previous.filter((group) => group !== id),
                   );
                 }}
@@ -172,6 +173,6 @@ export function BackupPanel() {
           {preview?.files.length > 50 && <li>{t(($) => $['backup-remaining'], { count: preview.files.length })}</li>}
         </ul>
       </div>
-    </details>
+    </SettingsDetails>
   );
 }

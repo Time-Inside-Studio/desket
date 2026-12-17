@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Input } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { Textarea } from '../../shared/ui/textarea';
-import type { editorText } from './character-editor-text';
+import type { EditorLabels } from './character-editor-translation';
 import type { Palette, Motion } from './character-editor-canvas';
 
 export type Choice = { id: string; name: string; description?: string; restricted?: boolean };
@@ -27,7 +27,7 @@ export function EditorProperties({
   onSubmit,
 }: {
   target: PropertyTarget;
-  labels: typeof editorText.en;
+  labels: EditorLabels;
   palette: Palette;
   slot: string;
   title: string;

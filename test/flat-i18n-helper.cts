@@ -3,7 +3,7 @@ const languages = ['zh-CN', 'zh-HK', 'zh-TW', 'en'];
 async function resourcesFor(groups) {
   return Object.fromEntries(await Promise.all(languages.map(async language => {
     const catalogs = await Promise.all(groups.map(async group => (await import(`../src/renderer/shared/locales/${group}/${language}.ts`)).default));
-    return [language, { translation: Object.assign({}, ...catalogs) }];
+    return [language, { translation: Object.assign({}, ...catalogs), ...Object.fromEntries(groups.map((group, index) => [group, catalogs[index]])) }];
   })));
 }
 async function createI18n(groups, language = 'en') {

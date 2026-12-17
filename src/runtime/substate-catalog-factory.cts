@@ -26,7 +26,8 @@ function traits(project,settings,item={}){
     fixed:!!project&&!project.states.some(s=>s.layers.some(l=>l.follow&&['eyes','mouth'].includes(l.slot))),
     known:!layers.some(l=>l.frames.some(id=>!sources.has(id)&&!manifest.composition.assets[id]))};
 }
-function group(name){return /^脱上衣/.test(name)?'shirtless':/^材质 ·/.test(name)?'material':/^配件 ·/.test(name)?'accessory':/^原图 ·/.test(name)?'original':/固定原图/.test(name)?'fixed':'body';}
+function group(name){return name.startsWith('脱上衣')?'shirtless':name.startsWith('材质 ·')?'material':name.startsWith('配件 ·')?'accessory':name.startsWith('原图 ·')?'original':/固定原图/.test(name)?'fixed':'body';}
+
 function list(edits,settings){
   const scope=C.editKey(settings.outfit,settings.pose),items=C.appearanceOptions(edits,settings.outfit,settings.pose);
   if(edits.entries?.[scope])items.push({id:'default',name:'工坊默认',restricted:C.projectRestricted(edits,edits.entries[scope])});
@@ -47,7 +48,8 @@ function available(edits,settings){return list(edits,settings).filter(r=>r.avail
 function current(edits,settings){return list(edits,settings).find(r=>r.id===C.activeSubstate(edits,settings));}
 function named(rows,value,preferred){
   const exact=rows.find(r=>r.id===value);if(exact)return exact;
-  if(preferred?.wear==='shirtless'&&!/^脱上衣/.test(String(value))){
+  if(preferred?.wear==='shirtless'&&!String(value).startsWith('脱上衣')){
+
     const aliases=rows.filter(r=>r.traits.wear==='shirtless'&&r.traits.shoes===preferred.shoes&&cleanName(r.name.replace(/^脱上衣\s*·\s*/,'').replace(/（穿鞋）$/,''))===cleanName(value));
     if(aliases.length===1)return aliases[0];
   }
@@ -109,9 +111,11 @@ function actions(input,rows,preferred){
     const requested=at=>/(?:让|叫)(?:当前角色|他|对方)(?:把)?[^，,。；;]*$/.test(clause.slice(0,at));
     for(const m of clause.matchAll(/(拉下|拉开|解开|打开|拉上|合上|关上)(?:(?:了|他的|当前角色的|你的|当前角色|他|你|的|一下|轻轻|把|裤子|裤子的)\s*){0,6}(裤链|裤裆拉链|裤子拉链|裤子的拉链|拉链)/g))if(!requested(m.index)&&!/背包|包包|外套|夹克|上衣/.test(clause.slice(Math.max(0,m.index-8),m.index+m[0].length)))tokens.push({at:m.index,opening:/拉上|合上|关上/.test(m[1])?'closed':'open'});
     const actor='(?:(?:了|他的|当前角色的|你的|当前角色|他|你|的|一下|轻轻|把)\\s*){0,6}';
-    for(const m of clause.matchAll(new RegExp('(脱下|脱掉|脱去|穿上|穿回|穿好)'+actor+'上衣','g')))if(!requested(m.index))tokens.push({at:m.index,wear:/^脱/.test(m[1])?'shirtless':'full'});
+    for(const m of clause.matchAll(new RegExp('(脱下|脱掉|脱去|穿上|穿回|穿好)'+actor+'上衣','g')))if(!requested(m.index))tokens.push({at:m.index,wear:m[1].startsWith('脱')?'shirtless':'full'});
+
     // The session decides whether the current shirtless outfit can become underwear.
-    for(const m of clause.matchAll(new RegExp('(脱下|脱掉|脱去|脱|拉下|褪下|穿上|穿回|穿好)'+actor+'(裤子(?!拉链)|长裤(?!拉链)|下装)','g')))if(!requested(m.index))tokens.push(/^穿/.test(m[1])?{at:m.index,meaning:{actor:'character',mode:'action',operation:'restore-pants'}}:{at:m.index,meaning:{actor:'character',mode:'action',operation:'remove-pants'}});
+    for(const m of clause.matchAll(new RegExp('(脱下|脱掉|脱去|脱|拉下|褪下|穿上|穿回|穿好)'+actor+'(裤子(?!拉链)|长裤(?!拉链)|下装)','g')))if(!requested(m.index))tokens.push(m[1].startsWith('穿')?{at:m.index,meaning:{actor:'character',mode:'action',operation:'restore-pants'}}:{at:m.index,meaning:{actor:'character',mode:'action',operation:'remove-pants'}});
+
     for(const m of clause.matchAll(/(?:裤子|长裤|下装)(?:给|也|继续|再|先|都|已经|完全|他|当前角色|的|\s){0,6}(?:脱了|脱掉(?:了)?|脱下(?:了)?)/g))if(!requested(m.index))tokens.push({at:m.index,meaning:{actor:'character',mode:'action',operation:'remove-pants'}});
     const outfitLabels=Object.entries(C.clothingNames).map(([id,name])=>({id,name}));
     for(const item of outfitLabels)for(const m of clause.matchAll(new RegExp('(换上|换回|换成|穿上)'+actor+item.name,'g')))if(!requested(m.index))tokens.push({at:m.index,outfit:item.id});
@@ -131,7 +135,8 @@ function actions(input,rows,preferred){
       if(previous&&(previous.opening&&!previous.arousal&&token.arousal||previous.arousal&&!previous.opening&&token.opening)&&!previous.substate&&!previous.reset&&!/然后|接着|随后|之后|再/.test(clause.slice(previous.at,token.at)))Object.assign(previous,token,{at:previous.at});
       else combined.push({...token});
     }
-    result.push(...combined.map(({at,end,...v})=>({...v,signal:'neutral',basis:'action',timing:'start',local:true})));
+    result.push(...combined.map(item=>{const {at:_at,end:_end,...value}=item;return {...value,signal:'neutral',basis:'action',timing:'start',local:true};}));
+
   }
   return result.length>16?[{invalid:'too-many-actions'}]:result;
 }

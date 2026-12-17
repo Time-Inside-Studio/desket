@@ -1,10 +1,10 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createComposition}=require('../../dist/runtime/composition.js'),{createStateContext}=require('../../dist/runtime/state.cjs');
 const {createSubstateCatalog}=require('../../dist/runtime/substate-catalog-factory.cjs'),{createCharacterState}=require('../../dist/runtime/character-state-factory.cjs');
 const {EdgeInteraction}=require('../../dist/runtime/edge-interaction.cjs'),G=require('../../dist/runtime/geometry.cjs');
-const source=fs.readFileSync(require.resolve('../../dist/runtime/main.cjs'),'utf8');
+const source=fs.readFileSync(path.resolve(__dirname,'../../src/runtime/desktop.cts'),'utf8');
 function fixture(t,id='a'){
   const outfit=id+'-coat',pose=id+'-front',rules={defaults:{outfit,pose},poseNames:{[pose]:pose,standing:'stand',sitting:'sit'},outfitNames:{[outfit]:outfit},headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]};
   const appearance={composition:{assets:{body:{}},poses:Object.fromEntries([pose,'standing','sitting'].map(p=>[p,{bodies:{[outfit]:{default:'body'}},headwear:{},waist:{}}]))}};
@@ -14,7 +14,7 @@ function fixture(t,id='a'){
   const api=createCharacterState({pack,state:S,composition:C,substates,presets:edits}),state=S.defaults(),events=[],handlers=new Map();state.settings.autoSleep=false;
   const session=new api.CharacterSession(state.settings,'home',pose,'desktop');
   let bounds={x:100,y:100,width:300,height:400},cursor={x:250,y:300};
-  const box={authorPoints:()=>({}),edgePeek:null,headSeatVisual:null,headSeatWaiter:null,maybePeek:()=>false,worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},structuredClone,Date:{now:()=>10000},drag:null,dragPoseRevision:0,state,dialogueComposition:C,desktopSession:session,
+  const box={authorPoints:()=>({}),edgePeek:null,nativePeekBounds:null,headSeatVisual:null,headSeatWaiter:null,settleSeatPose(){},maybePeek:()=>false,worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},structuredClone,Date:{now:()=>10000},drag:null,dragPoseRevision:0,state,dialogueComposition:C,desktopSession:session,
     Appearance:new Proxy({},{get(_target,key){throw Error('legacy Appearance.'+String(key));}}),
     pet:{isDestroyed:()=>false,getBounds:()=>({...bounds}),setIgnoreMouseEvents(){}},hit:null,G,EdgeInteraction,S:{sleeping:()=>false},
     screen:{getCursorScreenPoint:()=>({...cursor})},windowMover:{systemDragging:false,begin(){},end(){events.push('end');},cancelSystemDrag(){events.push('cancel');}},
@@ -26,7 +26,7 @@ function fixture(t,id='a'){
     fromPet:e=>e.sender==='pet',listen:(key,fn)=>handlers.set(key,fn),handle:(key,fn)=>handlers.set(key,fn),
     cancelDesktopInteraction(){},setTimeout:()=>0,clearTimeout(){},loopTimer:null,mainLoop(){},compatiblePose:p=>p};
   vm.runInNewContext(source.slice(source.indexOf('function dragMotion('),source.indexOf('function edgeReply(')),box);
-  vm.runInNewContext(source.slice(source.indexOf('function endDrag('),source.indexOf('function readPack(')),box);
+  vm.runInNewContext(source.slice(source.indexOf('function endDrag('),source.indexOf('function tick(')),box);
   vm.runInNewContext(source.slice(source.indexOf("  listen('drag:start'"),source.indexOf("  for(const [channel,run] of [['ai:models'")),box);
   const start=()=>{handlers.get('drag:start')({sender:'pet'},{});box.drag.active=true;return box.drag;};
   const updateSource=source.slice(source.indexOf('function updateDrag('),source.indexOf('function endDrag('));
@@ -57,10 +57,10 @@ test('free drop holds the pose and phase for sixty seconds without rewriting fix
   f.box.endDrag();assert.equal(f.box.state.settings.pose,f.pose);assert.equal(f.session.settings.pose,'sitting');
   assert.ok(f.events.some(e=>Array.isArray(e)&&e[0]==='hold'&&e[1]==='sitting'&&e[2]===10000));assert.equal(f.box.behavior.phase,'sit');assert.equal(f.box.behavior.until,70000);
 });
-test('native mouse-up waits for the system commit and then completes once',t=>{
-  const f=fixture(t),d=f.start();d.system=true;d.pose='sitting';d.edge.changed=true;forbidLegacy(f);f.box.windowMover.systemDragging=true;
-  assert.equal(f.box.endDrag().pending,true);assert.equal(f.box.drag,d);assert.equal(f.events.includes('persist'),false);
-  f.box.windowMover.systemDragging=false;f.box.endDrag();assert.equal(f.box.drag,null);assert.equal(f.box.state.settings.pose,'sitting');assert.equal(f.events.filter(e=>e==='persist').length,1);
+test('native drag completion commits the selected pose exactly once',t=>{
+  const f=fixture(t),d=f.start();d.native=true;d.pose='sitting';d.edge.changed=true;forbidLegacy(f);
+  f.box.endDrag();assert.equal(f.box.drag,null);assert.equal(f.box.state.settings.pose,'sitting');assert.equal(f.events.filter(e=>e==='persist').length,1);
+  f.box.endDrag();assert.equal(f.events.filter(e=>e==='persist').length,1);
 });
 test('mouse-up waits for the matching silhouette and commits the same session exactly once',t=>{
   const f=fixture(t),d=f.pending(),id=f.session.id;forbidLegacy(f);assert.equal(f.box.endDrag().pending,true);assert.equal(f.box.state.settings.pose,f.pose);

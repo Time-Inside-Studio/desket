@@ -1,6 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
-const E=require('../dist/runtime/expression.js'),C=require('../dist/runtime/composition.js'),manifest=require('../assets/manifest.json');
+const E=require('../dist/runtime/expression.js'),{appearance,rules}=require('./fixtures/touch-library.cts'),manifest=structuredClone(appearance);
+const C=require('../dist/runtime/composition.js').createComposition({rules,expression:E});
+Object.assign(manifest.composition.poses.standing,{runtimeEyes:{neutral:'eyes-neutral',sad:'eyes-sad'},runtimeMouths:{neutral:['mouth-neutral','mouth-1','mouth-2']},expressionEyes:{customEye:'eyes-custom'},expressionMouths:{customMouth:'mouth-custom'}});
 const line={id:'care',source:'chat',text:'你伤到哪里了？先确认现在是否安全。',presentation:[{start:0,end:21,emotion:'concern',sweat:'none',tail:'concern'}]};
 line.presentation[0].end=line.text.length;
 test('dialogue owns preset and custom faces temporarily, including composition-level selection',()=>{

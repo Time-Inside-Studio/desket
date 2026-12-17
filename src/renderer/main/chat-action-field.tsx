@@ -130,11 +130,15 @@ export function ChatActionPanel({
             compact ? 'pt-1.5' : 'pt-2',
           )}
         >
-          <span>{t(($) => $['core-chat-action'])}</span>
+          <span className={compact ? 'px-0.5 text-[10.5px] leading-[15px] font-medium tracking-[0.02em] text-muted-foreground' : undefined}>
+            {t(($) => $['core-chat-action'])}
+          </span>
           <Textarea
             className={cn(
               'field-sizing-fixed block w-full border-0 bg-transparent p-0 shadow-none outline-none',
-              compact ? 'text-[12.5px]' : 'text-[13px]',
+              compact
+                ? 'h-[35px] min-h-[35px] max-h-[81px] px-0.5 py-1 text-[12.5px] leading-[20px] text-secondary-foreground'
+                : 'text-[13px]',
             )}
             id="action"
             rows={compact ? 1 : 2}

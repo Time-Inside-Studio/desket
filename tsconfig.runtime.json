@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "strict": true,
+    "moduleDetection": "force",
+    "types": ["node"]
+  },
+  "include": [
+    "src/runtime/generic-facts.cts",
+    "src/runtime/resource-path.cts",
+    "src/runtime/platform/builtin-plugins.cts",
+    "src/runtime/platform/world-power.cts",
+    "src/runtime/platform/settings-files.cts",
+    "src/runtime/platform/application-data.cts",
+    "src/runtime/platform/chat-repository.cts",
+    "src/runtime/platform/chat-commands.cts",
+    "src/runtime/platform/command-router.cts",
+    "src/runtime/platform/package-registry-repository.cts",
+    "src/runtime/platform/role-diagnostics.cts",
+    "src/runtime/platform/character-backup-controller.cts",
+    "src/runtime/platform/diagnostics-controller.cts",
+    "src/runtime/platform/editor-window.cts",
+    "src/runtime/platform/edge-pose.cts",
+    "src/runtime/role-startup.cts"
+  ]
+}

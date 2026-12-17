@@ -1,14 +1,7 @@
 import { createInterface } from 'node:readline';
+import { isRpcId, parseRpcPacket, type RpcPacket } from '../src/shared/contracts/rpc';
 
-type Packet = {
-  id?: number;
-  method?: string;
-  params?: unknown;
-  result?: unknown;
-  error?: string;
-};
-
-type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: Timer };
+type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 
 function contextEligible(method: string, params: unknown) {
   if (method === 'window.send') return false;
@@ -42,17 +35,21 @@ export function createRPC(
   onDisconnect: () => void,
   onError: (kind: string, method?: string, error?: unknown) => void = () => {},
   getContext: () => Record<string, unknown> | undefined = () => undefined,
+  streams?: { input: NodeJS.ReadableStream; write: (text: string) => unknown },
 ) {
   const pending = new Map<number, Pending>();
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  const output = process.stdout.write.bind(process.stdout);
+  const input = createInterface({ input: streams?.input ?? process.stdin, crlfDelay: Infinity });
+  const output = streams?.write ?? process.stdout.write.bind(process.stdout);
   let nextId = 0;
+  let connected = true;
 
-  function sendPacket(packet: Packet) {
+  function sendPacket(packet: RpcPacket) {
+    if (!connected) return;
     output(JSON.stringify(packet) + '\n');
   }
 
   function send(method: string, params: unknown) {
+    if (!connected) return;
     sendPacket({
       method,
       params: contextEligible(method, params) ? attachContext(method, params, getContext()) : params,
@@ -60,6 +57,7 @@ export function createRPC(
   }
 
   function call<T = any>(method: string, params: unknown): Promise<T> {
+    if (!connected) return Promise.reject(new Error('Desket host disconnected'));
     return new Promise((resolve, reject) => {
       const id = ++nextId;
       const timer = setTimeout(
@@ -87,15 +85,26 @@ export function createRPC(
   }
 
   input.on('line', async (line) => {
-    let packet: Packet;
+    let value: unknown;
     try {
-      packet = JSON.parse(line);
+      value = JSON.parse(line);
     } catch (error) {
       onError('invalid-message', undefined, error);
       console.error('Invalid Desket host message:', error);
       return;
     }
-    if (packet.method) {
+    const packet = parseRpcPacket(value);
+    if (!packet) {
+      onError('invalid-message');
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const candidate = value as Record<string, unknown>;
+        if (typeof candidate.method === 'string' && isRpcId(candidate.id)) {
+          sendPacket({ id: candidate.id, error: 'rpc-invalid-message' });
+        }
+      }
+      return;
+    }
+    if ('method' in packet) {
       try {
         const result = await receive(packet.method, packet.params);
         if (packet.id) sendPacket({ id: packet.id, result: result ?? null });
@@ -117,6 +126,7 @@ export function createRPC(
     }
   });
   input.on('close', () => {
+    connected = false;
     onError('disconnected');
     for (const task of pending.values()) {
       clearTimeout(task.timer);

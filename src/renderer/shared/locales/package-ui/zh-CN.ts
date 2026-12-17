@@ -1,4 +1,5 @@
 const catalog = {
+  'package-ui-invalid-preview': '资源包预览数据无效，请重新选择并检查。',
   'package-ui-type-character': '角色',
   'package-ui-type-asset-extension': '素材',
   'package-ui-type-function-plugin': '插件',

@@ -10,7 +10,7 @@ function inspect(data){
   if(!clean){result.error=result.finish==='length'?'truncated':raw.trim()?'reasoning-only':result.shape==='missing'?'missing':'empty';return result;}
   result.text=clean;return result;
 }
-function diagnostic(result){const {text,...meta}=result;return meta;}
+function diagnostic(result){const {text: _text,...meta}=result;return meta;}
 function text(data,label='模型'){
   const result=inspect(data);
   if(result.error)throw Object.assign(new Error(result.error==='truncated'?label+'达到输出上限，未返回可用正文；本次未自动重试。':label+'未返回文字正文（空白、思考内容或不兼容格式）；本次未自动重试。'),{code:result.error});

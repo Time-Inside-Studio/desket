@@ -1,8 +1,10 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const manifest=require('../assets/manifest.json'),L=require('../dist/runtime/expression-labels.js'),E=require('../dist/runtime/expression.js');
-const {ExpressionLabelStore}=require('../dist/runtime/expression-label-store.cjs'),{expressionMenu}=require('../dist/runtime/appearance-menu.cjs'),Models=require('../dist/runtime/model-routes.cjs');
-function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-expression-names-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return new ExpressionLabelStore(root,manifest);}
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {temporary}=require('./fixtures/temporary.cts'),{appearance,composition}=require('./fixtures/touch-library.cts');
+const manifest=structuredClone(appearance),L=require('../dist/runtime/expression-labels.js'),E=require('../dist/runtime/expression.js');
+manifest.composition.poses.standing.expressionEyes={sampleEye:'body'};manifest.composition.poses.standing.expressionMouths={sampleMouth:'body'};
+const {ExpressionLabelStore}=require('../dist/runtime/expression-label-store.cjs'),{expressionMenu}=require('../dist/runtime/appearance-menu.cjs').createAppearanceMenu({appearance:manifest,composition}),Models=require('../dist/runtime/model-routes.cjs');
+function fixture(t){return new ExpressionLabelStore(temporary(t,'expression-names-'),manifest);}
 test('personal expression names survive reopen and reset only the selected item',t=>{
   const store=fixture(t),eye=Object.keys(manifest.composition.poses.standing.expressionEyes)[0];
   store.save({kind:'presets',id:'amused',name:'  真正的笑脸  '});store.save({kind:'eyes',id:eye,name:'抬眼看人'});

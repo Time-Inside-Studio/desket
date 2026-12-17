@@ -14,6 +14,7 @@
 @plugin "./platform/default-theme.ts";
 @source "./**/*.{tsx,ts}";
 @source "../shared/ui";
+@source "../shared/settings-surfaces.tsx";
 @source "../shared/appearance-view.tsx";
 @source "../shared/mount-window.tsx";
 @source "../workshop/bath.tsx";

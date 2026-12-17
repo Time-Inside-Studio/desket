@@ -1,13 +1,13 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createComposition}=require('../../dist/runtime/composition.js'),{EdgeInteraction,PoseHold}=require('../../dist/runtime/edge-interaction.cjs');
 const {Motion,Behavior,Orientation}=require('../../dist/runtime/motion.cjs'),G=require('../../dist/runtime/geometry.cjs');
-const source=fs.readFileSync(require.resolve('../../dist/runtime/main.cjs'),'utf8');
+const source=fs.readFileSync(path.resolve(__dirname,'../../src/runtime/desktop.cts'),'utf8');
 function fixture(t,id='a'){
   const pose=id+'-pose',outfit=id+'-coat',C=createComposition({rules:{defaults:{pose,outfit},poseNames:{[pose]:pose,standing:'stand',sitting:'sit'},outfitNames:{[outfit]:outfit},headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]}});t.after(()=>C.dispose());
   let now=10000,bounds={x:100,y:100,width:300,height:400};const events=[],handlers=new Map(),cursor={x:900,y:700};
-  const box={authorPoints:()=>({}),edgePeek:null,headSeatVisual:null,recoverEdgePeek(){},worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},platformSettings:null,applyingManagedSettings:false,roleCare:{enabled:true},Date:{now:()=>now},dialogueComposition:C,Appearance:new Proxy({},{get(_t,key){throw Error('legacy Appearance.'+String(key));}}),
+  const box={authorPoints:()=>({}),edgePeek:null,nativePeekBounds:null,headSeatVisual:null,recoverEdgePeek(){},worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},platformSettings:null,applyingManagedSettings:false,roleCare:{enabled:true},runtimeServices:{quiet:()=>false},trackToolbar(){},Date:{now:()=>now},dialogueComposition:C,Appearance:new Proxy({},{get(_t,key){throw Error('legacy Appearance.'+String(key));}}),
     state:{settings:{pose,outfit,behaviorMode:'fixed',careMode:'light'},energy:80},S:{sleeping:()=>box.sleeping},sleeping:false,
     pet:{isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({...bounds}),setIgnoreMouseEvents:(...args)=>events.push(['ignore',...args]),webContents:{send:(...args)=>events.push(['send',...args])}},
     desktopInteraction:{active:null,tick:()=>false},desktopUnavailable:()=>false,cancelDesktopInteraction:()=>events.push('cancelInteraction'),broadcast(){},
@@ -64,7 +64,7 @@ test('tick preserves silhouette deadline, queued completion, user timeout and na
   const f=fixture(t);f.box.drag={awaitingShape:true,shapeDeadline:9999,time:10000};f.box.tick();assert.deepEqual(f.events.at(-1),['end',true]);
   f.events.length=0;f.box.drag={finishAfterShape:true,time:0};f.box.tick();assert.equal(f.events.length,0);
   f.box.drag={time:-40000};f.box.tick();assert.deepEqual(f.events.at(-1),['end',undefined]);
-  f.events.length=0;f.box.drag={system:true,time:0};f.box.tick();assert.deepEqual(f.events.at(-1),['update',null,10000]);
+  f.events.length=0;f.box.drag={native:true,time:0};f.box.tick();assert.equal(f.events.length,0);
   f.box.drag={time:10000};f.box.tick();assert.deepEqual({...f.events.at(-1)[1]},{x:900,y:700});
 });
 test('hidden, suspended, quitting and resizing ticks do not enter motion phase selection',t=>{

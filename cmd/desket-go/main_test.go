@@ -24,7 +24,7 @@ func TestManagementCreationIdentifiesOnlyPlatformPreloads(t *testing.T) {
 	}
 }
 
-func TestProfileRootRequiresV4MarkerInExistingData(t *testing.T) {
+func TestProfileRootRequiresV5MarkerInExistingData(t *testing.T) {
 	root := t.TempDir()
 	if err := checkProfileRoot(root); err != nil {
 		t.Fatal(err)
@@ -45,8 +45,23 @@ func TestProfileRootRequiresV4MarkerInExistingData(t *testing.T) {
 	if err := os.WriteFile(marker, []byte("4\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := checkProfileRoot(root); err == nil {
+		t.Fatal("accepted a v4 profile")
+	}
+	if err := checkProfileRoot(filepath.Join(root, "nested")); err == nil {
+		t.Fatal("accepted a directory inside a v4 profile")
+	}
+	if _, err := os.Stat(filepath.Join(root, "nested")); !os.IsNotExist(err) {
+		t.Fatal("modified the old profile")
+	}
+	if err := os.WriteFile(marker, []byte("5\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := checkProfileRoot(root); err != nil {
 		t.Fatal(err)
+	}
+	if err := checkProfileRoot(filepath.Join(root, "nested")); err == nil {
+		t.Fatal("accepted a directory inside a v5 profile")
 	}
 }
 

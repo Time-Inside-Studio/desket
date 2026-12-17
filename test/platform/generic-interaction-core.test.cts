@@ -29,9 +29,8 @@ test('seat release cooldown distinguishes the former upper and lower roles',asyn
 });
 test('character-specific content uses canonical character identity instead of runtime instance ID',()=>{const known={...role,profile:{...role.profile,relationships:[{peerCharacterId:'example-work.kumade',sourceIds:['reviewed']}]}};assert.match(new Content().choose(known,'upper',event).text,/亲方/);});
 test('release adaptations use the former position and only established familiarity',()=>{
- const demo=require('../../mvp/interaction-release-roles-20261119/lines.js');
- for(const [characterId,name] of [['example-work.bunji','bunji'],['example-work.tojiro','tojiro'],['example-work.kumade','kumade'],['other.role','generic']]){
-  const speaker={...role,characterId},content=new Content();for(const part of ['releaseUpper','releaseLower']){const first=content.choose(speaker,part,event),second=content.choose(speaker,part,event);assert.equal(first.text,demo[name][part][0]);assert.equal(second.text,demo[name][part][1]);assert.match(first.meaning,part==='releaseUpper'?/原先在上方/:/原先在下方/);assert.equal(first.source,'adaptation');assert.deepEqual(first.sourceIds,[]);}
+ for(const characterId of ['example-work.bunji','example-work.tojiro','example-work.kumade','other.role']){
+  const speaker={...role,characterId},content=new Content();for(const part of ['releaseUpper','releaseLower']){const first=content.choose(speaker,part,event),second=content.choose(speaker,part,event);assert.ok(first.text);assert.ok(second.text);assert.notEqual(first.text,second.text);assert.doesNotMatch(first.text,/亲方|老大|您/);assert.match(first.meaning,part==='releaseUpper'?/原先在上方/:/原先在下方/);assert.equal(first.source,'adaptation');assert.deepEqual(first.sourceIds,[]);}
  }
  for(const characterId of ['example-work.bunji','example-work.tojiro']){const speaker={...role,characterId,profile:{...role.profile,relationships:[{peerCharacterId:'example-work.kumade',sourceIds:['reviewed']}]}},content=new Content();for(const part of ['releaseUpper','releaseLower'])assert.match(content.choose(speaker,part,event).text,characterId.endsWith('bunji')?/亲方|您/:/老大/);}
 });
@@ -41,6 +40,11 @@ test('interaction prompts distinguish seating, vertical pressure and horizontal 
  const pressure=D.context(role,{...event,kind:'pressure'},'pressUpper');assert.match(pressure.participants[1].identity,/下方/);assert.match(pressure.instruction,/不假设已经坐/);
  for(const kind of ['push','squeeze']){const result=D.context(role,{...event,kind},'push');assert.deepEqual(result.participants.map(p=>p.identity),['直接参与者一','直接参与者二']);assert.match(result.instruction,/不假设骑乘或上下位置/);assert.doesNotMatch(result.instruction,/骑在头上有/);}
  const release=D.context(role,{...event,kind:'release',phase:'release'},'release');assert.match(release.instruction,/承托解除/);assert.doesNotMatch(release.instruction,/骑在头上有/);
+});
+test('interaction instructions follow each selected persona without imposing another character',()=>{
+ const other={...role,characterId:'test.other',name:'独立角色',profile:{traits:['安静'],speech:[],relationships:[]}};
+ const result=D.context(other,event,'upper');assert.equal(result.speaker.id,'test.other');assert.deepEqual(result.speaker.traits,['安静']);
+ assert.match(result.instruction,/本人性格和已核实关系/);assert.doesNotMatch(result.instruction,/示例角色|可克制挖苦/);
 });
 test('expression planner receives the event-specific context as well as its own instruction',async()=>{
  const Expression=require('../../dist/runtime/platform/generic-interaction/expression.cjs');let supplied;

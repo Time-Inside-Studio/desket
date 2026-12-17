@@ -1,0 +1,87 @@
+import { File, Loader2, Play, Settings } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { localizedRoleDescription } from '../../shared/i18n';
+import { Badge } from '../../shared/ui/badge';
+import { Button } from '../../shared/ui/button';
+import { CardContent, CardDescription, CardHeader, CardTitle } from '../../shared/ui/card';
+import { NativeSelect } from '../../shared/ui/native-select';
+import { Portrait, type PortraitItem } from './portrait';
+import { ActionButton, ThemeCard } from './theme';
+
+export type CharacterVersion = PortraitItem & {
+  packageVersion: string;
+  builtin?: boolean;
+  features?: { archive?: boolean };
+  presentation?: { localized?: Record<string, { description?: string }>; description?: string };
+};
+
+type Props = {
+  key?: string;
+  rows: CharacterVersion[];
+  item: CharacterVersion;
+  version: string;
+  available: boolean;
+  active: boolean;
+  busy: boolean;
+  canLaunch: boolean;
+  pending: boolean;
+  history?: { startedAt: number };
+  onVersionChange: (version: string) => void;
+  onSettings: () => void;
+  onArchive: () => void;
+  onLaunch: () => void;
+};
+
+export function CharacterCard({ rows, item, version, available, active, busy, canLaunch, pending, history, onVersionChange, onSettings, onArchive, onLaunch }: Props) {
+  const { t, i18n } = useTranslation();
+  const launchLabel = active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-card-launch']);
+  const settingsLabel = t(($) => $['core-platform-personal-assets']);
+  const archiveLabel = t(($) => $['core-nav-archive']);
+  const description = localizedRoleDescription(item, i18n.language);
+  return (
+    <ThemeCard className="character-card gap-[18px] shadow-none transition-[box-shadow,border-color] hover:border-primary/30 hover:shadow-sm" data-character-id={item.characterId}>
+      <CardHeader className="gap-3">
+        <div className="character-heading flex items-center gap-[12px]">
+          <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+            <Portrait key={version} item={item} />
+            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <CardTitle className="truncate" title={item.name}>{item.name}</CardTitle>
+              <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">{item.characterId}</CardDescription>
+              {description && <CardDescription className="line-clamp-1">{description}</CardDescription>}
+            </div>
+          </div>
+          <NativeSelect className="character-version ms-auto shrink-0"
+            aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
+            value={version} disabled={busy || active || !!history} onChange={(event) => onVersionChange(event.target.value)}>
+            {!available && <option value={version}>{version} · {t(($) => $['core-platform-unavailable'])}</option>}
+            {rows.map((row) => <option key={row.version} value={row.version}>
+              {row.packageVersion}{row.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
+            </option>)}
+          </NativeSelect>
+        </div>
+      </CardHeader>
+      <CardContent className="mt-auto grid gap-2">
+        {(active || history) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          {active && <Badge variant="success" className="running-indicator">{t(($) => $['core-status-running'])}</Badge>}
+          {history && <small className="history-time block truncate text-muted-foreground text-[10px] tabular-nums">
+            {t(($) => $['core-platform-last-launched'])} · {new Date(history.startedAt).toLocaleString(i18n.language, {
+              month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+            })}
+          </small>}
+        </div>}
+        <div className="flex min-w-0 items-center gap-1">
+          <Button size="icon-sm" variant="ghost" title={settingsLabel} aria-label={settingsLabel}
+            data-return-focus={`${item.characterId}:settings`} disabled={busy} onClick={onSettings}><Settings /></Button>
+          {available && item.features?.archive && <Button size="icon-sm" variant="ghost" title={archiveLabel}
+            aria-label={archiveLabel} disabled={busy} data-open-archive={item.characterId}
+            data-return-focus={`${item.characterId}:archive`} onClick={onArchive}><File /></Button>}
+          <ActionButton className="character-launch ms-auto" variant={active ? 'secondary' : 'default'}
+            aria-label={launchLabel} disabled={busy || !available || (!active && !canLaunch)} onClick={onLaunch}>
+            {pending ? <Loader2 className="animate-spin" /> : <Play fill="currentColor" />}
+            <span>{launchLabel}</span>
+          </ActionButton>
+        </div>
+      </CardContent>
+    </ThemeCard>
+  );
+}

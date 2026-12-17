@@ -1,10 +1,10 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs'),{ContentLibrary}=require('../../dist/runtime/platform/content-library.cjs'),{CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
+const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs'),{ContentLibrary}=require('../../dist/runtime/platform/content-library.cjs'),{CharacterPack}=require('../../dist/runtime/character-pack.cjs');
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'platform-content-'));t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(root).startsWith('platform-content-'));fs.rmSync(root,{recursive:true,force:true});});
   const source=path.join(root,'source');fs.mkdirSync(source);fs.writeFileSync(path.join(source,'scene.png'),Buffer.from('test-image'));fs.writeFileSync(path.join(source,'music.ogg'),Buffer.from('test-audio'));fs.writeFileSync(path.join(source,'ignored.js'),'never executed');
-  const builtin=new CharacterLibrary(path.join(root,'profile')).builtin,ids=['example-work.alpha','example-work.beta','test.other'];
+  const builtin=new CharacterPack(path.resolve(__dirname,'../../docs/package-examples/character/payload')),ids=['example-work.alpha','example-work.beta','test.other'];builtin.validate();
   const library={view:()=>({items:ids.map(characterId=>({characterId,name:characterId,version:'bundled'})),extensions:[]}),resolve(id){assert.ok(ids.includes(id));const pack=Object.create(builtin);pack.manifest={...builtin.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return pack;}};
   const settings=new SettingsRepository(path.join(root,'profile'),{library}),content=new ContentLibrary({settings,library});settings.content=content;return {root,source,library,settings,content};
 }

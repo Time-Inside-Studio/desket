@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { Maximize, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
-import type { editorText } from './character-editor-text';
+import type { EditorLabels } from './character-editor-translation';
 
-const expression = require('../../shared/scripts/expression.cts') as {
+const expression = require('../../../shared/domain/expression.cts') as {
   isBlinking(now: number, sleeping?: boolean): boolean;
   breathingScale(now: number, sleeping?: boolean): number;
   mouthFrame(now: number): number;
@@ -36,7 +36,7 @@ export type Palette = {
   anchors: Record<Anchor, Point>;
 };
 export type Move = { slot: string; before: Point; after: Point };
-type Labels = typeof editorText.en;
+type Labels = EditorLabels;
 
 export async function decodeArtwork(url: string): Promise<Artwork> {
   const image = new Image();

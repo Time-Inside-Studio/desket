@@ -335,11 +335,7 @@ export function ModelLogList() {
                   void host?.openManagement({ page: 'diagnostics', traceId: row.traceId });
                 }}
               >
-                {i18n.language.startsWith('zh')
-                  ? /^zh-(HK|TW)/i.test(i18n.language)
-                    ? '查看完整鏈路'
-                    : '查看完整链路'
-                  : 'View trace'}
+                {text(($) => $['panel-view-full-trace'])}
               </Button>
             )}
           </details>

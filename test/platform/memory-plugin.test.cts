@@ -2,8 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
-const {Companion}=require('../../dist/runtime/companion-runtime.cjs');
-const Models=require('../../dist/runtime/model-routes.cjs');
+const {Companion}=require('../fixtures/companion.cts');
 const Events=require('../../dist/runtime/important-events.cjs');
 const safe={isEncryptionAvailable:()=>false};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
@@ -17,8 +16,8 @@ async function fixture(t){
   return {host,c,dir,sent,command,toggle:enabled=>host.toggle('business.memory',enabled,repo.core().revision)};
 }
 function extraction(t,f){
-  const result=deferred(),started=deferred(),original=Models.extract;let signal;
-  Models.extract=(_config,_key,_rows,s)=>{signal=s;started.resolve();return result.promise;};t.after(()=>{Models.extract=original;});
+  const result=deferred(),started=deferred(),original=f.c.moodRoutes.extract;let signal;
+  f.c.moodRoutes.extract=(_config,_key,_rows,s)=>{signal=s;started.resolve();return result.promise;};t.after(()=>{f.c.moodRoutes.extract=original;});
   f.c.change(d=>{d.routes.memory.enabled=true;d.automaticMemory=true;d.pending=[{id:'source',text:'我喜欢温水',time:Date.now()}];});
   return {result,started,signal:()=>signal};
 }

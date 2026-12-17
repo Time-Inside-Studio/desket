@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http');
-const Image=require('../dist/runtime/image-api.cjs'),{Companion}=require('../dist/runtime/companion-runtime.cjs'),{Store,defaults}=require('../dist/runtime/companion-store.cjs');
+const Image=require('../dist/runtime/image-api.cjs'),{Companion}=require('./fixtures/companion.cts'),{Store,defaults}=require('../dist/runtime/companion-store.cjs');
 const safe={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(Buffer.from(s).toString('base64')),decryptString:b=>Buffer.from(b.toString(),'base64').toString()};
 function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-image-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
 async function mock(t,fn){const calls=[],s=http.createServer((req,res)=>{calls.push({method:req.method,url:req.url,auth:req.headers.authorization});fn(req,res);});await listenLoopback(s);t.after(()=>{s.closeAllConnections();s.close();});return {baseUrl:'http://127.0.0.1:'+s.address().port,calls};}

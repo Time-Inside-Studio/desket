@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync, symlinkSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { parseLaunchOptions } from './mygo-launch-options';
 
 const root = resolve(import.meta.dirname, '..');
-const args = process.argv.slice(2);
-const frontendDev = args[0] === '--frontend-dev';
-if (frontendDev) args.shift();
+const { args, frontendDev, profile } = parseLaunchOptions(process.argv.slice(2), root);
 const buildDir = resolve(root, process.env.DESKET_BUILD_DIR || (frontendDev ? 'dist/mygo-dev' : 'dist/mygo'));
 const executable = join(buildDir, process.platform === 'win32' ? 'desket-go.exe' : 'desket-go');
 if (!existsSync(executable)) {
@@ -19,18 +18,6 @@ for (const name of ['assets', 'src', 'tools', 'node_modules']) {
     symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
   }
   if (realpathSync(target) !== realpathSync(source)) throw new Error('Unexpected Go build directory entry: ' + target);
-}
-const profileOption = args.findIndex(arg => arg === '--profile-root' || arg.startsWith('--profile-root='));
-let profile = join(root, 'output', 'platform-dev-data-mygo-v4');
-if (profileOption !== -1) {
-  const option = args[profileOption];
-  const value = option === '--profile-root' ? args[profileOption + 1] : option.slice('--profile-root='.length);
-  if (!value || !isAbsolute(value)) throw new Error('请为 --profile-root 提供绝对目录。');
-  profile = value;
-  args.splice(profileOption, option === '--profile-root' ? 2 : 1);
-  if (args.some(arg => arg === '--profile-root' || arg.startsWith('--profile-root='))) {
-    throw new Error('资料目录参数重复。');
-  }
 }
 let status: number | null;
 do {

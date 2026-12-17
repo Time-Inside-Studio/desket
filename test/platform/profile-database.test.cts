@@ -118,7 +118,7 @@ test('upgrades populated v1 chat tables while preserving the profile and message
     assert.equal(database.schemaVersion(), SCHEMA_VERSION);
     assert.equal(store.active().summary, '旧摘要');
     assert.deepEqual(store.readMessages().map(row => row.id), ['first', 'second']);
-    assert.equal(database.readPackageRegistry(), null);
+    assert.equal(new (require('../../dist/runtime/platform/package-registry-repository.cjs').PackageRegistryRepository)(database).read(), null);
     assert.equal(database.db.query('SELECT COUNT(*) AS count FROM package_records').get().count, 0);
     assert.equal(database.db.query('SELECT package_hash FROM collections').get().package_hash, null);
     assert.deepEqual(database.db.query('PRAGMA foreign_key_check').all(), []);

@@ -92,5 +92,5 @@ test('edge event targets describe resulting pose and are independent of anatomic
   assert.ok(Events.targets('sitting').includes('edge-sit'));assert.ok(!Events.targets('sitting').includes('edge-lift'));
   assert.ok(Events.targets('back-standing').includes('edge-lift'));
   assert.ok(Events.targets('sitting').includes('edge-bottom'));assert.ok(!Events.targets('standing').includes('edge-bottom'));
-  const I=require('../dist/runtime/interaction.js');for(const id of Object.keys(Events.labels)){assert.ok(!I.availableParts('standing').includes(id));assert.equal(I.labels[id],undefined);assert.ok(Events.local[id]);}
+  const {interaction:I}=require('./fixtures/touch-library.cts'),local=Events.createEdgeEvents({behavior:{}}).local;for(const id of Object.keys(Events.labels)){assert.ok(!I.availableParts('standing').includes(id));assert.equal(I.labels[id],undefined);assert.ok(local[id]);}
 });

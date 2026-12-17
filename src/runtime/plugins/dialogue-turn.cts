@@ -38,7 +38,7 @@ async function generateScopedTurn(options,generate){
       const bodyLocked=acceptedWardrobe&&options.appearanceContext.locks?.body;
       if(wardrobe&&plan)plan={...plan,appearance:acceptedWardrobe&&!bodyLocked?wardrobeAction(wardrobe.outfit):null};
       else if(!options.currentInput?.action&&[plan?.appearance,...(plan?.appearance?.steps||[])].some(step=>step?.outfit)
-        &&require('../chat-wardrobe.js').mentions(options.currentInput?.dialogue||options.text,appearanceContext?.wardrobeOutfits))plan={...plan,appearance:null};
+        &&require('../chat-wardrobe-core.js').mentions(options.currentInput?.dialogue||options.text,appearanceContext?.wardrobeOutfits))plan={...plan,appearance:null};
       let appearanceEvent=await options.prepareAppearance?.(plan?.appearance)||null;
       let appearanceOutcome=options.appearanceContext?{status:appearanceEvent?'approved':'held',reason:appearanceEvent?'ok':'no-change-requested',...options.getAppearanceDiagnostic?.()}:null;
       if(wardrobe&&appearanceOutcome?.reason==='no-change-requested'){

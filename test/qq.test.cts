@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),crypto=require('node:crypto');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs'),{QQRuntime}=require('../dist/runtime/qq-runtime.cjs'),OneBot=require('../dist/runtime/onebot.cjs'),Events=require('../dist/runtime/important-events.cjs');
+const {Companion}=require('./fixtures/companion.cts'),{QQRuntime}=require('../dist/runtime/qq-runtime.cjs'),OneBot=require('../dist/runtime/onebot.cjs'),Events=require('../dist/runtime/important-events.cjs');
 const safe={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).reverse(),decryptString:b=>Buffer.from(b).reverse().toString()};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 test('disabling the reminder provider pauses queued events while independent QQ replies still send',async t=>{
@@ -39,7 +39,7 @@ test('restart restores encrypted credentials, binding and the event listener wit
   await q.start();assert.equal(q.summary().listening,true);await q.health();assert.equal(q.summary().connected,true);
   assert.ok(f.requests.every(r=>r.url==='/get_login_info'));
 });
-test('event receiver requires HMAC signature and exact callback path',async t=>{const f=await fixture(t,{available:()=>false}),url=f.q.summary().eventUrl,body=JSON.stringify(f.event());const post=signature=>fetch(url,{method:'POST',headers:{'X-Signature':signature},body});assert.equal((await post('bad')).status,401);const signature='sha1='+crypto.createHmac('sha1','mock-event-secret').update(body).digest('hex');assert.equal((await post(signature)).status,204);assert.equal(f.c.store.data.qqInbox.length,1);assert.equal((await fetch(url+'-wrong',{method:'POST',body})).status,404);});
+test('event receiver requires HMAC signature and exact callback path',async t=>{const f=await fixture(t,{available:()=>false}),url=f.q.summary().eventUrl,body=JSON.stringify(f.event(1,{time:Math.floor(Date.now()/1000)}));const post=signature=>fetch(url,{method:'POST',headers:{'X-Signature':signature},body});assert.equal((await post('bad')).status,401);const signature='sha1='+crypto.createHmac('sha1','mock-event-secret').update(body).digest('hex');assert.equal((await post(signature)).status,204);assert.equal(f.c.store.data.qqInbox.length,1);assert.equal((await fetch(url+'-wrong',{method:'POST',body})).status,404);});
 test('only bound private messages are accepted, unrelated attachments and CQ commands are not expanded',async t=>{const f=await fixture(t,{available:()=>false});for(const patch of [{message_type:'group'},{user_id:999999},{user_id:654321},{self_id:999999},{post_type:'notice'},{message_id:'bad'},{time:Math.floor(f.now/1000)-90000},{message:[{type:'file',data:{file:'https://example.invalid'}}]}])await f.q.receive(f.event(1,patch));assert.equal(f.c.store.data.qqInbox.length,0);await f.q.receive(f.event(2,{message:'你好[CQ:at,qq=all]'}));assert.equal(f.c.store.data.qqInbox[0].text,'你好');assert.equal(f.requests.filter(r=>r.url.includes('send')).length,0);});
 test('private message IDs deduplicate across repeated reports and application restart',async t=>{const f=await fixture(t,{available:()=>false});await f.q.receive(f.event(1));await f.q.receive(f.event(1));assert.equal(f.c.store.data.qqInbox.length,1);f.q.stop();const c=new Companion(f.args),q=c.qq=new QQRuntime(c,{available:()=>false,clock:()=>f.now});t.after(()=>q.stop());await q.receive(f.event(1));assert.equal(c.store.data.qqInbox.length,1);});
 test('QQ media is queued once, never exposed in views/journals, and cleared after local-notice delivery',async t=>{
@@ -109,11 +109,11 @@ test('pause and stop prevent scheduled immediate delivery; resume wakes pending 
   assert.equal(f.requests.filter(r=>r.url==='/send_private_msg').length,1);
 });
 test('live queue drains new work enqueued during an in-flight send',async t=>{
-  const f=await fixture(t),request=f.q.request.bind(f.q);let finish,started;
+  const f=await fixture(t),send=f.q.adapter.send.bind(f.q.adapter);let finish,started;
   const sending=new Promise(resolve=>{started=resolve;});let count=0;
-  f.q.request=async(name,body)=>{
-    if(name==='send_private_msg'&&count++===0){started();await new Promise(resolve=>{finish=resolve;});}
-    return request(name,body);
+  f.q.adapter.send=async(...args)=>{
+    if(count++===0){started();await new Promise(resolve=>{finish=resolve;});}
+    return send(...args);
   };
   f.q.enqueue({text:'第一条'});await sending;f.q.enqueue({text:'第二条'});finish();await idle(f.q);
   assert.deepEqual(f.c.store.data.outbox.map(r=>r.status),['sent','sent']);

@@ -1,8 +1,19 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const Chat=require('../../dist/runtime/shared-chat/store.cjs'),Book=require('../../dist/runtime/collection-worldbook.cjs'),Toolbar=require('../../dist/runtime/toolbar-layout.cjs');
+const Chat=require('../../dist/runtime/shared-chat/store.cjs'),Toolbar=require('../../dist/runtime/toolbar-layout.cjs');
+const vm=require('node:vm'),{createRequire}=require('node:module');
+function syntheticBook(){
+ const file=require.resolve('../../dist/runtime/collection-worldbook.cjs'),local=createRequire(file),module={exports:{}};
+ const Model=local('./collection-worldbook-model.cjs'),entry=Model.entry({id:'fixture',title:'Fixture',content:'Synthetic lore',scope:'all',tier:'core',keywords:[],spoiler:false,priority:0});
+ const reviewed={...entry,eligibility:'reviewed',sourceIds:['fixture-source'],sourceCount:1};
+ const approved={format:'pet-series-worldbook-approved',version:1,groupId:'example-work',entries:[{...reviewed,baseHash:Model.hash(reviewed)}],sources:{'fixture-source':{}}};
+ const mockFs={...fs,readFileSync:(target,...args)=>String(target).endsWith('approved-background-lore.json')?JSON.stringify(approved):fs.readFileSync(target,...args)};
+ vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,__dirname:path.dirname(file),process,structuredClone,Buffer,require:id=>id==='node:fs'?mockFs:local(id)});
+ return module.exports;
+}
 test('chat, collection and toolbar preserve another temporary file on collision and retry',t=>{
+ const Book=syntheticBook();
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pet-temp-collision-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const chat=new Chat.Store(path.join(root,'chat')),book=new Book.Store(path.join(root,'book')),toolbar=new Toolbar.Store(path.join(root,'toolbar'),'test.role');
  chat.change(v=>v.settings.intervalMinutes=21);let b=book.read();book.save(b.workspace,b.revision,Book.BASE.version);toolbar.save('inside',{side:'left',offsetX:1,offsetY:2});

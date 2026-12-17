@@ -38,9 +38,9 @@ test('production shared chat implementation ships while chat data and private ba
  for(const file of ['host.cjs','service.cjs','directory.cjs','context.cjs','desktop.cjs','memory.cjs','store.cjs','expression-plan.cjs'])assert.equal(privacy.included('src/shared-chat/'+file),true,file);
  for(const file of ['multi-chat/workspace.json','multi-chat/workspace.json.uuid.tmp','multi-chat/workspace.json.bak','nested/multi-chat/before-restore-id.json','chat.pet-multi-chat-backup.bak'])assert.equal(privacy.included(file),false,file);
  assert.equal(policy.inventory.find(i=>i.owner==='platform-shared-chat').category,'persistent');
- assert.equal(privacy.PUBLIC_DOCS.has('shared-chat.md'),true);
- assert.equal(privacy.included('docs/shared-chat.md'),true);
- assert.deepEqual(privacy.findings('docs/shared-chat.md',fs.readFileSync(path.join(__dirname,'../docs/shared-chat.md'))),[]);
+ assert.equal(privacy.PUBLIC_DOCS.has('user-guide.md'),true);
+ assert.equal(privacy.included('docs/user-guide.md'),true);
+ assert.deepEqual(privacy.findings('docs/user-guide.md',fs.readFileSync(path.join(__dirname,'../docs/user-guide.md'))),[]);
 });
 test('creative studio projects, caches, layouts and renamed author documents stay private',()=>{
  const policy=require('../tools/package-privacy.cts');
@@ -170,12 +170,11 @@ test('launch history stays private in settings exports and every backup or tempo
 });
 test('every shipped title image has a per-file original-art digest and tampering is rejected',()=>{
   const privacy=require('../tools/package-privacy.cts'),base=path.resolve(__dirname,'../assets/ui/collections/example-work');
-  for(const name of fs.readdirSync(base).filter(n=>n.endsWith('.png'))){const relative='assets/ui/collections/example-work/'+name,bytes=fs.readFileSync(path.join(base,name));assert.ok(privacy.TITLE_ART.has(relative));assert.ok(!privacy.findings(relative,bytes).includes('original-art-integrity'));assert.ok(privacy.findings(relative,Buffer.from('tampered')).includes('original-art-integrity'));}
+  for(const name of (fs.existsSync(base)?fs.readdirSync(base):[]).filter(n=>n.endsWith('.png'))){const relative='assets/ui/collections/example-work/'+name,bytes=fs.readFileSync(path.join(base,name));assert.ok(privacy.TITLE_ART.has(relative));assert.ok(!privacy.findings(relative,bytes).includes('original-art-integrity'));assert.ok(privacy.findings(relative,Buffer.from('tampered')).includes('original-art-integrity'));}
   assert.ok(privacy.findings('assets/ui/collections/example-work/unlisted.png',Buffer.from('unlisted')).includes('original-art-integrity'));
 });
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {spawnSync}=require('node:child_process');
 const privacy=require('../tools/package-privacy.cts');
 test('graph profile edits, empty records and disguised extracts never ship or enter role backups',()=>{
  const backup=require('../dist/runtime/data-backup.cjs');for(const entries of [[],[{nodeId:'entity:qa:qa.friend',fields:{name:'私人笔记'}}]])for(const value of [{format:'pet-graph-profile-overrides',version:1,entries},{graphProfiles:{version:1,entries}}])assert.ok(privacy.findings('assets/renamed-notes.txt',Buffer.from(JSON.stringify(value))).includes('private-graph-profiles'));
@@ -335,22 +334,29 @@ test('computed credential references are recognized without exempting dependency
 
 test('MDX guide admits reviewed files and traversal directories, never an entire docs subtree',()=>{
   const root=path.resolve(__dirname,'..');
-  const nav=require('../docs/guide/navigation.json');
-  assert.equal(nav.pages.length,15);
-  for(const page of nav.pages){
-    assert.equal(privacy.PUBLIC_DOCS.has('guide/'+page.file),true,page.file);
-    privacy.assertClean('docs/guide/'+page.file,fs.readFileSync(path.join(root,'docs/guide',page.file)));
+  const navFile=path.join(root,'docs/guide/navigation.json');
+  if(fs.existsSync(navFile)){
+    const nav=JSON.parse(fs.readFileSync(navFile,'utf8'));assert.equal(nav.pages.length,15);
+    for(const page of nav.pages){
+      assert.equal(privacy.PUBLIC_DOCS.has('guide/'+page.file),true,page.file);
+      privacy.assertClean('docs/guide/'+page.file,fs.readFileSync(path.join(root,'docs/guide',page.file)));
+    }
+  }else{
+    assert.equal(privacy.included('docs/user-guide.md'),true);
+    privacy.assertClean('docs/user-guide.md',fs.readFileSync(path.join(root,'docs/user-guide.md')));
   }
   for(const directory of ['docs/guide','docs/guide/images'])assert.equal(privacy.included(directory),true);
   for(const file of ['docs/guide/private.mdx','docs/guide/images/personal.png','docs/guide/images/private.log','docs/guide/history/note.mdx'])assert.equal(privacy.included(file),false,file);
-  const metadata=require('../docs/guide/images.json');
-  assert.equal(metadata.images.length,privacy.PUBLIC_DOC_ASSETS.size);
-  for(const item of metadata.images){
-    const file='guide/'+item.file,bytes=fs.readFileSync(path.join(root,'docs',file));
-    assert.equal(privacy.PUBLIC_DOCS.has(file),true,file);
-    assert.equal(privacy.PUBLIC_DOC_ASSETS.get(file),item.sha256);
-    assert.deepEqual(privacy.findings('docs/'+file,bytes),[]);
-    assert.ok(privacy.findings('docs/'+file,Buffer.from('replaced screenshot')).includes('public-doc-asset-integrity'));
+  const metadataFile=path.join(root,'docs/guide/images.json');
+  if(fs.existsSync(metadataFile)){
+    const metadata=JSON.parse(fs.readFileSync(metadataFile,'utf8'));assert.equal(metadata.images.length,privacy.PUBLIC_DOC_ASSETS.size);
+    for(const item of metadata.images){
+      const file='guide/'+item.file,bytes=fs.readFileSync(path.join(root,'docs',file));
+      assert.equal(privacy.PUBLIC_DOCS.has(file),true,file);
+      assert.equal(privacy.PUBLIC_DOC_ASSETS.get(file),item.sha256);
+      assert.deepEqual(privacy.findings('docs/'+file,bytes),[]);
+      assert.ok(privacy.findings('docs/'+file,Buffer.from('replaced screenshot')).includes('public-doc-asset-integrity'));
+    }
   }
 });
 
@@ -387,7 +393,7 @@ test('delivery policy excludes persisted user data, backups and internal documen
   ]) assert.equal(privacy.included(file),false,file);
   for(const file of ['assets/2026-11-10.jsonl.cleaning','src/2026-11-10.jsonl.damaged-123','assets/legacy.jsonl.bak','assets/journal/2026-11-10.jsonl'])assert.equal(privacy.included(file),false,file);
   for(const file of ['assets/restore-backups.bak/run/original.txt','src/restore-pending.json.lock','assets/completed-restore.json','assets/completed-restore.json.bak','assets/label.json.restore-tmp','assets/label.json.restore-tmp.bak'])assert.equal(privacy.included(file),false,file);
-  for(const file of ['src/journal.cjs','src/model-log.cjs','assets/character-pack.json','assets/archive/docs/canon.md','docs/bot-connections.md'])assert.equal(privacy.included(file),true,file);
+  for(const file of ['src/journal.cjs','src/model-log.cjs','assets/character-pack.json','assets/archive/docs/canon.md','docs/user-guide.md'])assert.equal(privacy.included(file),true,file);
   assert.equal(privacy.included('assets/character-pack.json',{engineOnly:true}),false);
   assert.equal(privacy.included('assets/ui/app.png',{engineOnly:true}),true);
 });
@@ -429,7 +435,7 @@ test('documentation staging is idempotent and leaves source data intact',t=>{
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-privacy-test-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const source=path.join(base,'source'),stage=path.join(base,'stage');
   fs.mkdirSync(path.join(source,'docs'),{recursive:true});
-  const file='docs/bot-connections.md';
+  const file='docs/user-guide.md';
   const original=Buffer.from('C:\\Users\\private-person\\Downloads\\LocalBot\n'+source);
   fs.writeFileSync(path.join(source,file),original);fs.cpSync(source,stage,{recursive:true});
   fs.writeFileSync(path.join(stage,'docs','internal.md'),'private notes');
@@ -457,8 +463,9 @@ test('scanner blocks credential formats, arbitrary literal secrets, QQ identitie
   assert.deepEqual(privacy.findings('src/code.cjs',Buffer.from("const token=getToken(); const authorization='Bearer '+token;")),[]);
 });
 
-test('activation selections and journals remain private, while exact source modules ship',()=>{
-  const S=require('../dist/runtime/platform/update-selection.cjs'),value=S.createSelection({installId:'11111111-1111-4111-8111-111111111111',buildId:'a'.repeat(64)});
+test('legacy activation records remain private even when the updater is absent',()=>{
+  const selection={format:'pet-platform-update-selection',schemaVersion:1,installId:'11111111-1111-4111-8111-111111111111',generation:0,buildId:'a'.repeat(64),previousBuildId:null,transactionId:null};
+  const value={...selection,checksum:require('node:crypto').createHash('sha256').update(JSON.stringify(selection)).digest('hex')};
   for(const file of ['src/platform/update-selection.cjs','delivery/resources/app/src/platform/update-selection.cjs'])assert.equal(privacy.isPrivate(file),false,file);
   for(const file of ['update-state/bootstrap.json','update-state/selection.json.tmp-a','update-state/builds/a.json','update-transactions/123/009-WRITE_GRANTED.json','update-selection.json.bak','update-state/private/resources/app/src/platform/update-selection.cjs'])assert.equal(privacy.isPrivate(file),true,file);
   for(const file of ['assets/renamed.txt','assets/renamed.json'])assert.ok(privacy.findings(file,Buffer.from(JSON.stringify(value))).includes('private-update-state'));
@@ -495,7 +502,7 @@ test('relation annotations are private under renamed exports and stay outside ro
 });
 
 test('curated public network is distinct from private user relations after identity normalization',()=>{
- const network=require('../assets/series-canon-network-review.json');assert.ok(!privacy.findings('assets/series-canon-network-review.json',Buffer.from(JSON.stringify(network))).includes('private-graph-relations'));
+ const network={collectionId:'example.collection',nodes:[{id:'friend',name:'朋友'}],edges:[]};assert.ok(!privacy.findings('assets/series-canon-network-review.json',Buffer.from(JSON.stringify(network))).includes('private-graph-relations'));
  const R=require('../dist/runtime/platform/graph-relation-overrides.cjs'),I=require('../dist/runtime/platform/series-identities.cjs'),ids=['entity:example-work:example-work.bunji','entity:example-work:example-work.speaker-31e267066ca9'].sort(),entry={groupId:'example-work',a:ids[0],b:ids[1],anchors:ids.map(n=>I.hash(['entity','example-work',n.slice('entity:example-work:'.length)])),label:'私人笔记',attitudes:['私有方向',''],notes:'私有关系内容',spoiler:true,updatedAt:1};
  const stored=R.validate({format:R.FORMAT,version:1,entries:[entry]});assert.ok([stored.entries[0].a,stored.entries[0].b].includes('entity:example-work:example-work.mother'));assert.ok(privacy.findings('assets/renamed-private-network.json',Buffer.from(JSON.stringify(stored))).includes('private-graph-relations'));
 });
@@ -506,7 +513,7 @@ test('toolbar layout files and renamed JSON stay private; only reviewed badge by
  assert.equal(backup.group('toolbar-layout.json'),'state');assert.equal(backup.group('toolbar-layout.json.tmp-123'),null);
  const value={format:'pet-toolbar-layouts',version:1,characterId:'example-work.bunji',layouts:{inside:{side:'left',offsetX:-120,offsetY:2}}};assert.ok(privacy.findings('assets/renamed-layout.json',Buffer.from(JSON.stringify(value))).includes('private-toolbar-layout'));
  delete value.format;assert.ok(privacy.findings('assets/renamed-layout.json',Buffer.from(JSON.stringify(value))).includes('private-toolbar-layout'));
- for(const name of ['bunji','tojiro','kumade']){const file='assets/ui/badges/'+name+'.png',bytes=fs.readFileSync(path.join(__dirname,'..',file));assert.equal(privacy.included(file),true);assert.deepEqual(privacy.findings(file,bytes),[]);assert.ok(privacy.findings(file,Buffer.from('changed')).includes('toolbar-badge-integrity'));}
+ for(const name of ['bunji','tojiro','kumade']){const file='assets/ui/badges/'+name+'.png',absolute=path.join(__dirname,'..',file);if(!fs.existsSync(absolute)){assert.equal(privacy.included(file,{roleFree:true}),false);continue;}const bytes=fs.readFileSync(absolute);assert.equal(privacy.included(file),true);assert.deepEqual(privacy.findings(file,bytes),[]);assert.ok(privacy.findings(file,Buffer.from('changed')).includes('toolbar-badge-integrity'));}
  assert.ok(privacy.findings('assets/ui/badges/unreviewed.png',Buffer.from('new')).includes('toolbar-badge-integrity'));
 });
 

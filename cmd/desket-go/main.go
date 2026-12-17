@@ -114,13 +114,13 @@ func run() (resultErr error) {
 		}
 	}
 	if profileRoot == "" {
-		profileRoot = filepath.Join(root, "output", "platform-dev-data-v4")
+		profileRoot = filepath.Join(root, "output", "platform-dev-data-mygo-v5")
 		if packaged {
 			config, err := os.UserConfigDir()
 			if err != nil {
 				return err
 			}
-			profileRoot = filepath.Join(config, "Desket", "profile-v4")
+			profileRoot = filepath.Join(config, "Desket", "profile-v5")
 		}
 	}
 	if diagnostic != nil {
@@ -488,7 +488,7 @@ func run() (resultErr error) {
 
 func checkProfileRoot(root string) error {
 	root = filepath.Clean(root)
-	incompatible := errors.New("Desket v4 requires an empty profile directory or a profile prepared for v4")
+	incompatible := errors.New("Desket v5 requires an empty profile directory or a profile prepared for v5")
 	if filepath.Dir(root) == root {
 		return incompatible
 	}
@@ -499,6 +499,13 @@ func checkProfileRoot(root string) error {
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
+		}
+		if dir != root {
+			if _, err := os.Lstat(filepath.Join(dir, "desket-profile-version")); err == nil {
+				return incompatible
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 		if filepath.Dir(dir) == dir {
 			break
@@ -526,7 +533,7 @@ func checkProfileRoot(root string) error {
 		if err != nil {
 			return err
 		}
-		if string(value) == "4\n" {
+		if string(value) == "5\n" {
 			return nil
 		}
 	}

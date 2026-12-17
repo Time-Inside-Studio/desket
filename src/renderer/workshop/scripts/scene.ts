@@ -110,7 +110,7 @@
     load:event=>DesketAppearancePlayback.prepare(event,latest,manifest,file=>portrait.image(file)),commit:api.appearanceCommit,status:api.appearanceStatus,discard:api.appearanceDiscard,
     preview:step=>{portrait.previewBundle=step?.rig?.bundle||null;portrait.cover=!!step?.cover;portrait.draw(performance.now());return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));},
     onError:()=>{appearanceErrorKey=(($) => $['scene-the-outfit-could-not-be-loaded-the-current-appearance-was-kept']);document.querySelector('#appearance-error').textContent=tr(appearanceErrorKey);}});
-  appearancePlayer.onRunning=DesketAppearancePlayback.controls(appearancePlayer,document);
+  appearancePlayer.onRunning=DesketAppearancePlayback.controls(appearancePlayer,value=>window.renderAppearanceTransition(value));
   api.onAppearanceCancel?.(()=>appearancePlayer.cancel('task-ended'));
   window.__appearancePlayer=appearancePlayer;
   appearancePlayer.update(latest);

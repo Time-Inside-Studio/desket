@@ -2,8 +2,7 @@
 /* oxlint-disable eslint/no-unused-vars */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const S=require('../dist/runtime/state.cjs');
-const Appearance=require('../dist/runtime/composition.js');
+const {state:S,composition:Appearance}=require('./fixtures/touch-library.cts');
 const noon=new Date(2026,9,29,12).getTime(),hour=3600000;
 
 test('startup resets clothing recipes and the legacy flag while preserving history and other preferences',()=>{

@@ -88,7 +88,7 @@ class HeadSeats{
   }
   release(s,{draggingUpper=false}={}){
     if(this.seats.get(s.upper)!==s)return;this.seats.delete(s.upper);
-    for(const session of [...this.world.sessions.values()])if(session.contactKey==='seat:'+s.token)this.world.finish(session,'cancelled','头顶承托已解除');
+    for(const session of Array.from(this.world.sessions.values()))if(session.contactKey==='seat:'+s.token)this.world.finish(session,'cancelled','头顶承托已解除');
     const w=this.world,adapter=w.roles.get(s.upper)?.adapter,upper=w.read(s.upper);
     adapter?.seatClear?.(s.token,!draggingUpper?s.original?.pose:null);
     w.roles.get(s.lower)?.adapter.seatClear?.(s.token);
@@ -101,8 +101,8 @@ class HeadSeats{
     // Restore a legal standalone position using the currently acknowledged shape.
     this.world.reconcile(s.upper);this.world.changed();
   }
-  interrupt(id,reason){this.candidates.delete(id);for(const [key,c]of this.candidates)if(c.lower===id)this.candidates.delete(key);const released=[];for(const s of [...this.seats.values()])if(s.upper===id||s.lower===id){released.push(s);this.release(s,{draggingUpper:s.upper===id&&reason==='用户拖动角色'});}return released;}
-  tick(){for(const s of [...this.seats.values()]){const w=this.world,a=w.read(s.upper),b=w.read(s.lower);if(!this.valid(s,a,b)||s.lowerBounds&&(b.bounds.x!==s.lowerBounds.x||b.bounds.y!==s.lowerBounds.y)||s.phase==='seated'&&[G.bodyAt(a).x-s.expected.upper.x,G.bodyAt(a).y-s.expected.upper.y,G.bodyAt(b).x-s.expected.lower.x,G.bodyAt(b).y-s.expected.lower.y].some(n=>Math.abs(n)>3)){this.release(s);continue;}
+  interrupt(id,reason){this.candidates.delete(id);for(const [key,c]of this.candidates)if(c.lower===id)this.candidates.delete(key);const released=[];for(const s of Array.from(this.seats.values()))if(s.upper===id||s.lower===id){released.push(s);this.release(s,{draggingUpper:s.upper===id&&reason==='用户拖动角色'});}return released;}
+  tick(){for(const s of Array.from(this.seats.values())){const w=this.world,a=w.read(s.upper),b=w.read(s.lower);if(!this.valid(s,a,b)||s.lowerBounds&&(b.bounds.x!==s.lowerBounds.x||b.bounds.y!==s.lowerBounds.y)||s.phase==='seated'&&[G.bodyAt(a).x-s.expected.upper.x,G.bodyAt(a).y-s.expected.upper.y,G.bodyAt(b).x-s.expected.lower.x,G.bodyAt(b).y-s.expected.lower.y].some(n=>Math.abs(n)>3)){this.release(s);continue;}
     if(s.phase==='approaching'){
       const next=s.route[0],length=Math.hypot(next.x-s.from.x,next.y-s.from.y),progress=Math.min(1,(w.now()-s.started)*s.speed/(length||1)),point={...next,x:Math.round(s.from.x+(next.x-s.from.x)*progress),y:Math.round(s.from.y+(next.y-s.from.y)*progress)};
       if(!clearPath(a,a.bounds,point,w.rows().filter(row=>row.id!==s.upper))){this.release(s);w.roles.get(s.upper)?.adapter.notice?.('骑乘路线被挡住了');continue;}

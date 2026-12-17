@@ -18,13 +18,12 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
 import { Input } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { Textarea } from '../../shared/ui/textarea';
-import { editorText } from './character-editor-text';
+import { useEditorText } from './character-editor-translation';
 import { PlatformBrand, PlatformTitleBar } from './window-navigation';
 import { EditorProperties, type Choice, type PropertyTarget } from './character-editor-properties';
 import {
@@ -73,8 +72,7 @@ function readDrop(file: File, label: string) {
 }
 
 export function CharacterEditor({ call }: { call: Call }) {
-  const { i18n } = useTranslation();
-  const labels = editorText[i18n.resolvedLanguage] ?? editorText['zh-CN'];
+  const labels = useEditorText();
   const request = (command: string, input?: Record<string, unknown>) => call('character-editor:' + command, input);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [form, setForm] = useState<Details | null>(null);
@@ -472,7 +470,7 @@ export function CharacterEditor({ call }: { call: Call }) {
   }
   return (
     <main
-      className="app-shell character-editor"
+      className="app-shell character-editor flex h-dvh flex-col overflow-auto bg-background text-[13px] text-foreground"
       data-editor-unsaved={dirty ? labels.quit : undefined}
       onKeyDown={(event) => {
         if (!(event.ctrlKey || event.metaKey) || !draft || busy || properties) return;

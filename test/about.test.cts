@@ -7,7 +7,9 @@ test('about information uses shipped versions and includes every direct runtime 
   assert.equal(info.version,'test-version');assert.equal(info.build,release.build);assert.equal(info.date,release.date);
   assert.equal(info.platform,'Windows');assert.equal(info.arch,'x64');assert.equal(info.maker,'项目作者（b站同名）');
   assert.equal(info.components.find(c=>c.id==='mygo').version,'0.9.2');
-  assert.equal(info.components.find(c=>c.id==='node').version,'24.0.0');
+  assert.equal(info.components.find(c=>c.id==='bun').version,'1.4.4');
+  assert.match(info.components.find(c=>c.id==='bun').notice,/bun-v1\.4\.4\/LICENSE\.md/);
+  assert.match(info.components.find(c=>c.id==='mygo').notice,/Copyright \(c\) 2026 MyGo contributors/);
   assert.equal(new Set(info.components.map(c=>c.id)).size,info.components.length);
   assert.deepEqual(About.DEPENDENCIES.map(([id])=>id).filter(id=>id!=='js-binary-schema-parser').sort(),Object.keys(pkg.dependencies).sort());
   assert.equal(info.components.find(c=>c.id==='gifuct-js').license,'MIT');assert.ok(info.components.find(c=>c.id==='js-binary-schema-parser').notice);

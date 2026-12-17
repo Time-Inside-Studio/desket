@@ -18,7 +18,7 @@ async function provider(t){
 }
 test('cold AI and touch-prompt wrappers plus explicit factories do not import legacy role services',()=>{
   const forbidden=new Set(['./character-pack.cjs','./canon.cjs','./relationship.cjs','./touch-dialogue.cjs','./interaction.js','./mood-plan.cjs']);
-  function isolated(name){const file=path.resolve(__dirname,'../../src',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!forbidden.has(id),'implicit '+id);return id.endsWith('-factory.cjs')?isolated(id.slice(2)):local(id);}});return module.exports;}
+  function isolated(name){const file=path.resolve(__dirname,'../../dist/runtime',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!forbidden.has(id),'implicit '+id);return id.endsWith('-factory.cjs')?isolated(id.slice(2)):local(id);}});return module.exports;}
   assert.equal(isolated('ai.cjs').outputBudget({text:'你好'}).tokens,512);assert.equal(typeof isolated('touch-dialogue.cjs').createTouchDialogue,'function');
   const f=fixture('a'),api=isolated('ai-factory.cjs').createAI(f.options);assert.equal(api.validateCanonResponse('safe').ok,true);
   const touch=isolated('touch-dialogue-factory.cjs').createTouchDialogue({pack:f.options.pack,interaction:f.interaction});assert.match(touch.buildPrompt({part:'head'}),/a premise/);

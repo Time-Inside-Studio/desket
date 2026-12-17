@@ -2,8 +2,11 @@
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const Models=require('../dist/runtime/model-routes.cjs'),Mood=require('../dist/runtime/mood-plan.cjs'),Limits=require('../dist/runtime/generation-limits.cjs');
-const {Store,defaults}=require('../dist/runtime/companion-store.cjs'),{Companion}=require('../dist/runtime/companion-runtime.cjs');
+const {Companion,createFixtureMood,createFixtureAI}=require('./fixtures/companion.cts'),Mood=createFixtureMood();
+const baseModels=require('../dist/runtime/model-routes.cjs'),Models={...baseModels,...baseModels.createMoodRoutes({mood:Mood})},Limits=require('../dist/runtime/generation-limits.cjs');
+
+const {Store,defaults}=require('../dist/runtime/companion-store.cjs');
+
 const plan={expressions:['shy','wry'],intent:'respond',interest:'user',engagement:'normal',happiness:0,desktopAction:'none'};
 async function setup(t,handler){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-plan-budget-')),calls=[];
@@ -34,10 +37,15 @@ test('planning settings accept custom integers, migrate old files and persist in
 test('planning prompt is shorter and retains rule conditions, dependencies and current context',()=>{
   const context=Mood.context({text:'示例角色，你好可爱。',previous:plan});
   const body=Models.moodBody({provider:'chat',model:'mock'},context);
-  const oldPrompt=Mood.policy+'\n表情规则表：'+JSON.stringify(Mood.table())+'\n回应目的：'+JSON.stringify(Mood.intents)+'；关注：'+JSON.stringify(Mood.interests)+'；投入：'+JSON.stringify(Mood.engagements);
-  assert.ok(body.messages[0].content.length<oldPrompt.length*.85);
+  const table=Mood.table(),compact=table.map(({id,when,avoid,dependencies})=>({id,when,avoid,...(dependencies.length?{dependencies}:{})}));
+
+  assert.ok(JSON.stringify(compact).length<JSON.stringify(table).length*.85);
+  assert.ok(body.messages[0].content.includes(JSON.stringify(compact)));
+  assert.ok(body.messages[0].content.includes(Mood.planningPolicy));
+
   for(const rule of Mood.table()){assert.ok(body.messages[0].content.includes(rule.when));assert.ok(body.messages[0].content.includes(rule.avoid));}
-  for(const term of ['自行睡眠','self-fatigue','actual-activity','resolved-concern','明确边界','受伤','引用','亲密注视'])assert.ok(body.messages[0].content.includes(term),term);
+  for(const term of ['self-fatigue','actual-activity','resolved-concern','明确边界'])assert.ok(body.messages[0].content.includes(term),term);
+
   assert.deepEqual(JSON.parse(body.messages[1].content),context);assert.equal(body.max_tokens,10000);
   assert.ok(Models.moodBody({provider:'chat',model:'mock'},context,{presets:{shy:'自定义害羞提示'}}).messages[0].content.includes('自定义害羞提示'));
   const jev=Models.moodBody({provider:'jev',model:'mock',maxOutputTokens:4096},context);assert.equal(jev.max_tokens,undefined);assert.equal(Object.keys(jev.questions).length,9);
@@ -49,7 +57,8 @@ test('adequate planning budget preserves shyness with exactly two calls; exhaust
     response(res,exhausted?'':JSON.stringify(plan),exhausted?'length':mode==='complete-at-limit'?'length':'stop',{completion_tokens:exhausted?body.max_tokens:340,completion_tokens_details:{reasoning_tokens:200}});
   });
   await c.command('route:save',{role:'presentation',...config});
-  const AI=require('../dist/runtime/ai.cjs');
+  const AI=createFixtureAI(Mood);
+
   const turn=()=>c.generateTurn({text:'示例角色，你好可爱。',stats:{energy:80}},args=>AI.replyTurn({...args,config:{...config,model:'dialogue',maxOutputTokens:1536},key:'',text:'示例角色，你好可爱。'}));
   for(const variant of ['normal','complete-at-limit']){
     mode=variant;const before=calls.length,r=await turn();assert.equal(calls.length,before+2);assert.equal(calls[before].max_tokens,10000);assert.equal(r.presentation[0].emotion,'shy');

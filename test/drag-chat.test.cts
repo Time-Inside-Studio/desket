@@ -1,17 +1,17 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
-const G=require('../dist/runtime/geometry.cjs'),EdgeEvents=require('../dist/runtime/edge-events.cjs');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const G=require('../dist/runtime/geometry.cjs'),EdgeEvents=require('../dist/runtime/edge-events-factory.cjs').createEdgeEvents({behavior:require('./fixtures/companion.cts').pack.read('behavior')});
 const {EdgeInteraction}=require('../dist/runtime/edge-interaction.cjs');
 const {ReplyInteractionGuard}=require('../dist/runtime/reply-interaction.cjs');
-const source=fs.readFileSync(require.resolve('../dist/runtime/main.cjs'),'utf8');
+const source=fs.readFileSync(path.resolve(__dirname,'../src/runtime/desktop.cts'),'utf8');
 
 function fixture(){
   let bounds={x:300,y:100,width:300,height:400},clock=10000;
   const cursor={x:450,y:300},visible={x:30,y:40,width:200,height:300},area={x:0,y:0,width:1000,height:800};
   const updates=[],sent=[],pages=[],handlers=new Map(),clears=[];
   const old={id:'old-chat',text:'Previous reply',source:'chat'},history=[{role:'assistant',content:old.text}];
-  const box={edgePeek:null,headSeatVisual:null,headSeatWaiter:null,maybePeek:()=>false,worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},cancelDesktopInteraction(){},Date:{now:()=>clock},pet:{isDestroyed:()=>false,getBounds:()=>({...bounds}),webContents:{send:(...args)=>pages.push(args)}},
+  const box={edgePeek:null,nativePeekBounds:null,headSeatVisual:null,headSeatWaiter:null,maybePeek:()=>false,worldRole:null,worldVisual:null,worldSpeechReceipts:new Map(),worldEdge:x=>x||{x:0,y:0},cancelDesktopInteraction(){},Date:{now:()=>clock},pet:{isDestroyed:()=>false,getBounds:()=>({...bounds}),webContents:{send:(...args)=>pages.push(args)}},
     state:{settings:{lockPosition:false,behaviorMode:'fixed'},history},hit:null,EdgeEvents,replyInteraction:new ReplyInteractionGuard(),
     G:{...G,silhouette:()=>({...visible})},S:{sleeping:()=>false},
     drag:{cursor,bounds:{...bounds},visible,pose:'standing',distance:0,revision:0,active:false,edge:new EdgeInteraction('standing',cursor)},
@@ -27,8 +27,8 @@ function fixture(){
     speechWindow:{webContents:{}},desktopSession:null
   };
   require('./helpers/interaction.cts')(box);
-  vm.runInNewContext(source.slice(source.indexOf('function discardLineAppearance('),source.indexOf('function speak(')),box);
-  vm.runInNewContext(source.slice(source.indexOf('function edgeReply('),source.indexOf('\nfunction readPack(')),box);
+  vm.runInNewContext(source.slice(source.indexOf('function discardLineAppearance('),source.indexOf('const reminderReceipts=')),box);
+  vm.runInNewContext(source.slice(source.indexOf('function edgeReply('),source.indexOf('function tick(')),box);
   vm.runInNewContext(source.slice(source.indexOf("  listen('speech:close'"),source.indexOf("  listen('pet:anchors'")),box);
   return {box,updates,sent,pages,handlers,clears,history,old,advance:ms=>clock+=ms};
 }

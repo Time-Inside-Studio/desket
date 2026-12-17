@@ -68,6 +68,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       receipt(phase === 'drag' ? 'drag:native-active' : 'drag:native-handoff');
       return;
     }
+    if (phase !== 'release') return;
     pressed = false;
     await invoke('drag:end', { cancel: point.Canceled, distance: point.Distance,
       ...(point.Event ? { edgeEvent: point.Event, pose: point.Pose } : {}) });

@@ -6,7 +6,8 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const runtimeSources = require('./runtime-sources.json');
-const runtimeDir = process.env.DESKET_PACKAGE_RUNTIME_DIR || path.resolve(__dirname, '../dist/runtime');
+const dataPathsSource = path.resolve(__dirname, '../src/shared/contracts/data-paths.ts');
+const dataPaths = require(fs.existsSync(dataPathsSource) ? dataPathsSource : path.resolve(__dirname, '../dist/runtime/platform/data-paths.cjs'));
 const rendererFiles = require('../src/desktop/renderer-pages.json');
 const rendererWindows = new Set(['dist/renderer/windows']);
 const rendererTemplates = new Set();
@@ -79,11 +80,10 @@ const PUBLIC_DOCS = new Set([
   'source-sharing.md',
   'logging.md',
   'mygo-release.md',
-  'shared-chat.md',
+  'user-guide.md',
   'package-management.md',
   'package-skills/desket-pack/SKILL.md',
   'package-skills/desket-pack/references/authoring.md',
-  'package-collection-format.md',
   'package-plugin-sdk.md',
   'package-schemas-v4.json',
   'package-sdk/pet-sdk.d.ts',
@@ -131,18 +131,7 @@ const PUBLIC_DOCS = new Set([
   'package-examples/interaction/manifest.json',
   'package-examples/interaction/payload/main.js',
   'package-examples/LICENSE',
-  'relationship-profile-edit.md',
-  'relationship-atlas.md',
-  'character-archive.md',
-  'multi-role-running.md',
-  'platform-ui-theme-format.md',
-  '对话与动作输入.md',
-  '角色表现与子状态.md', '角色短语音.md', '美术资源分类.md', '屏幕边缘互动.md',
-  '示例角色档案页使用说明.md', '示例角色履历与关系事实.md', '示例角色原作人设与世界观.md',
-  '心情与表情规划.md', 'character-pack-format.md', 'companion-api-settings.md', 'bot-connections.md',
-  'capabilities-and-external-acceptance.md', 'expression-reliability.md',
-  'model-logs.md', 'resource-expression-library.md',
-  'separate-updates-20261102.md', 'canon-sources.md',
+  'character-pack-format.md',
   'guide/appearance.mdx',
   'guide/backup-update.mdx',
   'guide/character.mdx',
@@ -168,6 +157,13 @@ const PUBLIC_DOCS = new Set([
   'guide/voice.mdx',
   'guide/workshop.mdx',
 ]);
+const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('package-') || [
+  'user-guide.md',
+  'logging.md',
+  'character-pack-format.md',
+  'source-sharing.md',
+  'mygo-release.md',
+].includes(file)));
 // Reviewed documentation screenshots; changed bytes require a fresh review.
 const PUBLIC_DOC_ASSETS = new Map([
   ['guide/images/appearance.png', '01ff1f18b3f3dbd3f0b4a5d8d8fd3f34188b5b623d152487d9ee40d27e8bae47'],
@@ -194,11 +190,11 @@ function isPrivate(file) {
   const normalized=normalize(file);
   if (/(?:^|\/)local storage(?:[._-].*)?(?:\/|$)/i.test(normalized)) return true;
   if (normalized.split('/').includes('示例角色图包') || /(?:^|\/)tools\/public-original-art\.json$/.test(normalized)) return true;
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).multiChatPath(file))return true;
+  if(dataPaths.multiChatPath(file))return true;
   // Includes plugin scoped stores, registry ownership metadata, grants, restore candidates and package-manager-transfer-* handoffs.
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).packageDataPath(file))return true;
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).profileMetadataPath(file))return true;
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).graphViewPath(file))return true;
+  if(dataPaths.packageDataPath(file))return true;
+  if(dataPaths.profileMetadataPath(file))return true;
+  if(dataPaths.graphViewPath(file))return true;
   // This reviewed module shares its basename with the private staging folder.
   // Recognize both ASAR-relative and editable delivery paths, while checking
   // their ancestors too: private update directories remain private throughout.
@@ -207,11 +203,12 @@ function isPrivate(file) {
   const runtimePath=runtimePaths.get(relative) ?? relative;
   const stagingCode=/^src\/platform\/update-(?:staging|selection)\.cjs$/.test(runtimePath);
   const recoveryPath=stagingCode?normalized.slice(0,normalized.lastIndexOf('/')+1)+'implementation.cjs':normalized;
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).updateRecoveryPath(recoveryPath))return true;
+  if(dataPaths.updateRecoveryPath(recoveryPath))return true;
   const storyPath=runtimePaths.has(relative) ? (appLocation?.[1] ?? '') + runtimePath : rendererPaths.get(normalized) ?? normalized;
-  if(require(path.join(runtimeDir,'platform/data-policy.cjs')).storyDataPath(storyPath)||require(path.join(runtimeDir,'platform/data-policy.cjs')).extendedMemoryPath(normalized))return true;
+  if(dataPaths.storyDataPath(storyPath)||dataPaths.extendedMemoryPath(normalized))return true;
   const parts = normalize(file).toLowerCase().split('/');
   const name = parts.at(-1);
+  if(parts.some(part=>/^collection-worldbooks(?:[.-].*)?$/.test(part)))return true;
   // Settings backup staging can contain incomplete private JSON after interruption.
   if(/^(?:platform|profile)-settings\.json\.bak\.tmp-[^/]+$/i.test(name))return true;
   if(/^toolbar-layout(?:\.json(?:[.-].*)?|\.(?:lock|bak|tmp)(?:[.-].*)?)$/i.test(name))return true;
@@ -273,7 +270,7 @@ const SCENARIO_TRAVEL_FILES = new Set(Object.entries({
 
 function included(file, {engineOnly = false, currentRuntime = false, roleFree = false} = {}) {
   file = normalize(file);
-  if (['tools/migrate-profile-to-sqlite.cts', 'tools/generate-profile-migration.cts', 'docs/dev-migration-to-v4.md'].includes(file)) return false;
+  if (['tools/migrate-profile-to-sqlite.cts', 'tools/generate-profile-migration.cts'].includes(file)) return false;
   if (isPrivate(file)) return false;
   if (file === 'dist/runtime/workshop.cjs' || file === 'src/workshop.cjs') return false;
   if (/^(?:src\/(?:creative-workbench|story-studio)(?:\/|$)|src\/vendor\/story-engine|src\/(?:story-(?:dlc|runtime|panel|controller)|workshop-panel)\.|dist\/renderer\/(?:creative|story)(?:\/|$))/.test(file)) return false;
@@ -297,7 +294,7 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
     || /^dist\/renderer\/platform\/platform-ui(?:\.js(?:\.LICENSE\.txt)?|\.css|-NOTICES\.txt|-manifest\.json)$/.test(file)
     || /^dist\/renderer\/scene-ui\/(?:(?:bath|scene|scenario-stage)\.js(?:\.LICENSE\.txt)?|workshop-ui\.css|manifest\.json|NOTICES\.txt)$/.test(file)
     || /^dist\/renderer\/relationship-graph\/(?:relationship-graph(?:\.js(?:\.LICENSE\.txt)?|-NOTICES\.txt|-manifest\.json)|async\/[\w.-]+\.js(?:\.LICENSE\.txt)?)$/.test(file);
-  if(file==='src/runtime'||file.startsWith('src/runtime/'))return false;
+  if(file==='src/runtime'||file.startsWith('src/runtime/')||file==='src/shared'||file.startsWith('src/shared/'))return false;
   if(legacyRuntimeFiles.has(file))return !currentRuntime;
   if(currentRuntime&&/^src\/.*\.cjs$/.test(file)&&!file.startsWith('src/vendor/'))return false;
   if(file==='mvp'||file.startsWith('mvp/'))return !engineOnly && (SCENARIO_TRAVEL_FILES.has(file)
@@ -480,4 +477,4 @@ function scanDirectory(root) {
   return {ok: true, files};
 }
 
-module.exports = {PUBLIC_DOCS, PUBLIC_DOC_ASSETS, BUILTIN_ROLE_ASSETS, TITLE_ART, SCENARIO_TRAVEL_FILES, included, isPrivate, sanitize, findings, assertClean, walk, sanitizeStage, scanDirectory};
+module.exports = {PUBLIC_DOCS, AUTHOR_DOCS, PUBLIC_DOC_ASSETS, BUILTIN_ROLE_ASSETS, TITLE_ART, SCENARIO_TRAVEL_FILES, included, isPrivate, sanitize, findings, assertClean, walk, sanitizeStage, scanDirectory};

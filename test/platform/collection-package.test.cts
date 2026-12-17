@@ -5,19 +5,21 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const C = require('../../dist/runtime/platform/package-contract.cjs');
-const { PackageService } = require('../../dist/runtime/platform/package-service.cjs');
+const { createApplicationData } = require('../../dist/runtime/platform/application-data.cjs');
 const { pack } = require('../../dist/runtime/platform/package-author.cjs');
 const { resolveCollection } = require('../../dist/runtime/platform/ui-theme.cjs');
 
 test('one optional collection package supplies the shared scene for separately installed characters', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-collection-'));
   const data = path.join(root, 'data');
-  const service = new PackageService({
+  const applicationData = createApplicationData({
     root: data, hostVersion: '0.3.0-preview.8', empty: true,
     settings: { root: data, core: () => ({ data: { groups: [], assets: [] } }) },
   });
+  const service = applicationData.packageService;
   t.after(async () => {
     await service.close();
+    applicationData.close();
     assert.equal(path.dirname(fs.realpathSync(root)), fs.realpathSync(os.tmpdir()));
     fs.rmSync(root, { recursive: true, force: true });
   });

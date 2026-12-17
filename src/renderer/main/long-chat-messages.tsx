@@ -4,6 +4,7 @@ import { BookmarkPlus, MessageCircle } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
+import { cn } from '../shared/ui/utils';
 
 type Message = { id: string; role: 'user' | 'assistant'; text: string; channel?: string };
 type PendingMessage = Message & { draft?: string; phase?: string };
@@ -83,12 +84,20 @@ export function LongChatMessages() {
           const hasDraft = isStreamingAssistant && row.text.length > 0;
           const showRemember = row.role === 'user' && !isPending && !!remember;
           return (
-            <div className={`entry-row ${row.role}`} key={`${isPending ? 'pending:' : ''}${row.id}`}>
+            <div
+              className={cn('entry-row flex min-w-0 items-end gap-1.5', row.role, row.role === 'user' ? 'justify-end' : 'justify-start')}
+              key={`${isPending ? 'pending:' : ''}${row.id}`}
+            >
               {showRemember && (
                 <Remember row={row} owner={memoryOwner} disabled={memoryEnabled === false} remember={remember} />
               )}
               <article
-                className={`entry ${row.role}${isPending ? ' pending' : ''}${isStreamingAssistant ? ' streaming' : ''}`}
+                className={cn(
+                  'entry m-0 w-fit max-w-[min(82%,620px)] rounded-[calc(var(--radius)+2px)] border border-border bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgb(20_22_30_/_4%)] transition-[border-color,background-color] duration-[var(--motion-control)] ease-[var(--motion-ease)]',
+                  row.role,
+                  isPending && 'pending',
+                  isStreamingAssistant && 'streaming',
+                )}
                 data-id={row.id}
               >
                 <div className="entry-body min-w-0">

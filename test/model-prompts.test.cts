@@ -1,11 +1,17 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
-const {test}=require('node:test'),assert=require('node:assert/strict');
+const {test,after}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const Prompts=require('../dist/runtime/model-prompts.js'),Content=require('../dist/runtime/model-content.cjs');
-const AI=require('../dist/runtime/ai.cjs'),Models=require('../dist/runtime/model-routes.cjs'),State=require('../dist/runtime/state.cjs');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs'),{Store}=require('../dist/runtime/companion-store.cjs');
-const Touch=require('../dist/runtime/touch-library.cjs'),Rules=require('../dist/runtime/prompt-rules.cjs');
+const {Companion,createFixtureAI,createFixtureMood,createFixtureState,pack,canon}=require('./fixtures/companion.cts');
+const mood=createFixtureMood(),AI=createFixtureAI(mood),State=createFixtureState(),baseModels=require('../dist/runtime/model-routes.cjs');
+const Models={...baseModels,...baseModels.createMoodRoutes({mood})},{Store}=require('../dist/runtime/companion-store.cjs');
+const presentation=require('../dist/runtime/plugins/presentation-runtime.cjs').createPresentationRuntime(),role=presentation.create({pack});
+const interaction=require('../dist/runtime/interaction.js').createInteraction({rules:pack.read('interactionRules')});
+const dialogue=require('../dist/runtime/dialogue-factory.cjs').createDialogue({pack,canon,composition:role.composition,interaction});
+const Touch=require('../dist/runtime/touch-library-factory.cjs').createTouchLibrary({pack,canon,dialogue,composition:role.composition,interaction,substates:role.substates,presets:role.presets});
+const Rules=require('../dist/runtime/prompt-rules.cjs').createPromptRules({mood,characterState:role.attach(State).characterState});
+after(()=>{State.dispose();interaction.dispose();role.dispose();presentation.close();});
 const envelope=(content,finish_reason='stop')=>({choices:[{finish_reason,message:{content,reasoning_content:'PRIVATE_REASONING'}}]});
 const plan={expressions:['neutral'],intent:'respond',interest:'topic',engagement:'normal',happiness:0,desktopAction:'none'};
 async function setup(t){

@@ -256,6 +256,15 @@ module.exports = {
   "native-error-enable-character-library-sentence": "請先啓用角色與素材庫。",
   "native-use-platform-management-window-action": "請從平台管理窗口操作。",
   "native-error-platform-operation-failed": "平台操作未完成，請重試。",
+  "native-invalid-platform-request": "平台請求參數無效。",
+  "native-invalid-model-log-request": "模型日誌請求參數無效。",
+  "native-invalid-backup-request": "資料備份請求參數無效。",
+  "native-backup-busy": "請等待目前對話、背景任務或備份操作完成。",
+  "native-backup-select-group": "請至少選擇一個資料分組。",
+  "native-backup-outside-profile": "請選擇角色資料目錄以外的位置儲存備份。",
+  "native-backup-file-invalid": "備份檔案不存在或超過大小限制。",
+  "native-backup-preview-required": "請先選擇備份並查看還原預覽。",
+  "native-about-unavailable": "版本與組件聲明暫時無法讀取，請重試。",
   "native-group-chat-action-unavailable": "共同聊天操作不可用",
   "native-enable-relationship-graph-plugin": "請先在插件啓用人物關係網。",
   "native-relationship-graph-plugin-disabled": "人物關係網插件已停用。",
@@ -416,5 +425,10 @@ module.exports = {
   "native-unsaved-settings-discard": "放棄修改",
   "native-preview-sample-speech": "這是創作工坊的獨立發言預覽。對話泡泡、表情與口形沿用桌寵實際播放流程。",
   "native-preview-window-title": "創作工坊 · 桌面預覽控制",
-  "native-preview-failed-title": "桌面預覽載入失敗：{{error}}"
+  "native-preview-failed-title": "桌面預覽載入失敗：{{error}}",
+  "native-diagnostic-clear-confirm": "清理已結束的歷史日誌？",
+  "native-diagnostic-clear": "清理",
+  "native-diagnostic-export": "匯出診斷包",
+  "native-diagnostic-package": "診斷包",
+  "native-diagnostic-failed": "診斷操作未完成。"
 };

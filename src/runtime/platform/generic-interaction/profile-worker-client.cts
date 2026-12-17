@@ -9,7 +9,7 @@ function resolveProfilesOffThread({root,builtinRoot,settings,participants,candid
  const input={root,builtinRoot,settings:{revision:settings.revision,seriesBindings:settings.data?.seriesBindings,characterGroups:settings.data?.characterGroups},participants:safeRows(participants),candidates:safeRows(candidates),liveRoles:safeRows(liveRoles||[...participants,...candidates])};
  return new Promise((resolve,reject)=>{
   const worker=new Worker(path.join(__dirname,'profile-worker.cjs'),{workerData:input});let done=false;
-  const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.removeAllListeners();void worker.terminate();error?reject(error):resolve(value);};
+  const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.removeAllListeners();void worker.terminate();if(error)reject(error);else resolve(value);};
   const abort=()=>finish(Error('角色档案请求已取消'));
   const timer=setTimeout(()=>finish(Error('角色档案解析超时')),timeoutMs);timer.unref?.();
   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)return abort();

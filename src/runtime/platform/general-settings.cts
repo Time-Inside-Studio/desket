@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { safePath } = require('./settings-repository.cjs');
+const { safePath } = require('./settings-files.cjs');
 
 const silentModes = ['off', 'recent', 'character'];
 const backgroundModes = ['off', 'recent', 'collection', 'image'];

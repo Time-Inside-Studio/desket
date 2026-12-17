@@ -5,7 +5,9 @@ const Packs=require('../../dist/runtime/character-pack.cjs'),S=require('../../di
 // This compatibility suite tests operations after legacy services have loaded.
 // The cold explicit-service path is covered separately by state-services.
 require('../../dist/runtime/canon.cjs');require('../../dist/runtime/dialogue.cjs');
-void require('../../dist/runtime/daily.cjs').cooldowns;
+const legacyActive=Packs.active;
+try{Packs.active=()=>require('../fixtures/companion.cts').pack;void require('../../dist/runtime/daily.cjs').cooldowns;}
+finally{Packs.active=legacyActive;}
 const now=new Date(2026,10,8,12).getTime();
 function role(id,extra={}){
   const pose=id+'-pose',outfit=id+'-coat',eye=id+'-eye',mouth=id+'-mouth';

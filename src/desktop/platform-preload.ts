@@ -2,11 +2,12 @@ import { contextBridge, ipcRenderer, webUtils } from 'desket-host';
 import type { IpcRendererEvent } from 'desket-host';
 import { exposeLanguage } from './language-preload';
 import { observeRendererErrors } from './renderer-diagnostics';
+import { PLATFORM_CHANNELS, type PlatformCommandInput } from '../shared/contracts/platform-command';
 
 exposeLanguage(true);
 observeRendererErrors('platform:renderer-error');
 
-type Command = (command: string, input?: unknown) => Promise<unknown>;
+type Command = (command: string, input?: PlatformCommandInput) => Promise<unknown>;
 type Listener = () => void;
 
 const command =
@@ -21,14 +22,14 @@ function subscribe(channel: string, callback: Listener): Listener {
 }
 
 contextBridge.exposeInMainWorld('platform', {
-  command: command('platform:library'),
+  command: command(PLATFORM_CHANNELS.library),
   droppedPath: (file: File) => webUtils.getPathForFile(file),
-  settings: command('platform:settings'),
-  packages: command('platform:packages'),
-  archive: command('platform:archive'),
-  graph: command('platform:graph'),
-  chat: command('platform:chat'),
-  diagnostics: command('platform:diagnostics'),
+  settings: command(PLATFORM_CHANNELS.settings),
+  packages: command(PLATFORM_CHANNELS.packages),
+  archive: command(PLATFORM_CHANNELS.archive),
+  graph: command(PLATFORM_CHANNELS.graph),
+  chat: command(PLATFORM_CHANNELS.chat),
+  diagnostics: command(PLATFORM_CHANNELS.diagnostics),
   startup: (stage: 'paint' | 'data-ready' | 'interactive' | 'page-ready', durationMs: number, page?: string) =>
     ipcRenderer.send('platform:startup', stage, durationMs, page, Date.now()),
   ...(process.argv.includes('--desket-devtools')

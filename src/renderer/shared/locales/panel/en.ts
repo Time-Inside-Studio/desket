@@ -1,4 +1,6 @@
 const catalog = {
+  'panel-interface-translation': 'Interface translation',
+  'panel-view-full-trace': 'View trace',
   'panel-companionship-with': 'Companionship with {{name}}',
   'panel-set-this-character-s-form-of-address-relationship-and-companionship-preferences-they-are-saved-in-this-character-s-profile':
     "Set this character's form of address, relationship, and companionship preferences. They are saved in this character's profile.",
@@ -208,6 +210,9 @@ const catalog = {
   'panel-the-logs-page-includes-an-about-section-with-version-information-release-notes-and-third-party-component-notices':
     'The logs page includes an About section with version information, release notes, and third-party component notices.',
   'panel-model-calls-and-streaming-replies': 'Model calls and streaming replies',
+  'panel-desktop-runtime-process': 'Desktop application runtime',
+  'panel-native-windows-webview-and-desktop-interactions': 'Native windows, system WebView, and desktop interactions',
+  'panel-qq-open-platform-protocol': 'QQ Open Platform integration',
   'panel-openai-compatible-model-service-adapter': 'OpenAI-compatible model service adapter',
   'panel-json-data-and-resource-format-validation': 'JSON data and resource format validation',
   'panel-model-output-and-structured-data-validation': 'Model output and structured data validation',

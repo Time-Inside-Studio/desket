@@ -1,5 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["src/runtime/**/*.cts"],
+      "rules": { "no-control-regex": "off" }
+    }
+  ],
   "ignorePatterns": [
     "node_modules/**",
     "output/**",
@@ -7,7 +13,6 @@
     "qa/**",
     "src/vendor/**",
     "src/creative-workbench/bundle/**",
-    "src/runtime/**",
     "src/desktop/*.js"
   ]
 }

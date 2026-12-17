@@ -5,7 +5,8 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await wait(75);}throw Error('Timed out: '+label);}
-async function run({app,host,library,settings,plugins,root,ROOT,QA}){
+async function run({app,host,library,settings,plugins,root,ROOT: _ROOT,QA}){
+
  const {BrowserWindow}=require('desket-host'),checks=[],errors=[],requests=[];let server;
  const check=(name,value)=>{assert.ok(value,name);checks.push(name);console.log('PASS '+name);};
  const js=(window,code)=>window.webContents.executeJavaScript(code);
@@ -39,7 +40,8 @@ async function run({app,host,library,settings,plugins,root,ROOT,QA}){
   for(const [index,role]of roles.entries()){
    const {pet,id}=role,prefix=id.split('.').at(-1);
    const initial=await snap(pet);check(prefix+' starts with its own package',initial.characterPack.characterId===id);
-   const manifest=await call(pet,'characterResource','appearance'),cap=await call(pet,'characterResource','appearanceCapabilities');
+   const _manifest=await call(pet,'characterResource','appearance'),cap=await call(pet,'characterResource','appearanceCapabilities');
+
    check(prefix+' UI receives declared abilities',cap.current.status==='executable'&&cap.transitions.status==='declared');
    const start=Date.now();const selected=await call(pet,'appearanceManual',{outfit:'casual'});console.log('CLOTHES '+JSON.stringify({id,elapsed:Date.now()-start,selected,visible:pet.isVisible(),minimized:pet.isMinimized(),state:(await snap(pet)).appearanceDiagnostic,trace:await js(pet,'window.__appearancePlayer.trace.slice(-5)')}));
    check(prefix+' natural clothing route commits after its dwell',selected.ok&&Date.now()-start>=1200);

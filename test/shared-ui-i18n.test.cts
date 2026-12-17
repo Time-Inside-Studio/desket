@@ -13,13 +13,15 @@ test('shared controls and scene options use the current language and retain auth
   const oldHook=React.useSyncExternalStore;React.useSyncExternalStore=(_subscribe,read)=>read();
   try{
     const {Dialog,DialogFooter}=load('shared/ui/dialog.tsx'),{sceneBackdrops,SceneBackdrops}=load('workshop/scene-backdrops.tsx'),{companionRecords,MemoryRecords}=load('main/companion-records.tsx'),{RuntimeComposition}=load('main/platform/theme.tsx');
-    sceneBackdrops.publish([{id:'one',name:'作者背景',group:'作者分类'}]);
+    sceneBackdrops.publish({entries:[{id:'one',name:'作者背景',group:'作者分类'}],value:'',busy:false});
     companionRecords.memories({owner:'role',enabled:true,notes:[],actions:[],records:[{id:'m',text:'用户记忆',meta:'原始来源',pinned:false,save(){},pin(){},forget(){},advanced:{links:[],share(){},add(){},remove(){}}}]});
     const render=child=>renderToStaticMarkup(React.createElement(I18nextProvider,{i18n},child));
     assert.match(render(React.createElement(Dialog,null,React.createElement(DialogFooter,{showCloseButton:true}))),/>Close<\/button>/);
-    let html=render(React.createElement(SceneBackdrops));assert.match(html,/Follow character location/);assert.match(html,/作者背景/);assert.match(html,/作者分类/);
+    let html=render(React.createElement(SceneBackdrops));assert.match(html,/Follow character location/);assert.equal(sceneBackdrops.read().entries[0].group,'作者分类');
+    sceneBackdrops.publish({entries:sceneBackdrops.read().entries,value:'one',busy:false});assert.match(render(React.createElement(SceneBackdrops)),/作者背景/);
+    sceneBackdrops.publish({entries:sceneBackdrops.read().entries,value:'',busy:false});
     html=render(React.createElement(MemoryRecords));assert.match(html,/Entity or person/);assert.match(html,/Related entity or fact/);assert.match(html,/用户记忆/);
-    html=render(React.createElement(RuntimeComposition,{theme:{runtime:{component:'Status'}},runtime:{phase:'idle'},actions:{}}));assert.match(html,/Waiting for a character/);
+    html=render(React.createElement(RuntimeComposition,{theme:{runtime:{component:'Title',binding:'role.name'}},runtime:{phase:'idle'},actions:{}}));assert.match(html,/Desktop companion/);
     await i18n.changeLanguage('zh-TW');assert.match(render(React.createElement(SceneBackdrops)),/跟隨角色地點/);assert.match(render(React.createElement(MemoryRecords)),/實體／人物名稱/);
   }finally{React.useSyncExternalStore=oldHook;}
 });

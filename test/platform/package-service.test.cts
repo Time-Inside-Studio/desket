@@ -1,9 +1,9 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {PackageService}=require('../../dist/runtime/platform/package-service.cjs'),Author=require('../../dist/runtime/platform/package-author.cjs'),Project=require('../../dist/runtime/platform/package-project.cjs'),C=require('../../dist/runtime/platform/package-contract.cjs');
-function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'pet-package-service-'));let service;
- t.after(async()=>{await service?.close();assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(root,{recursive:true,force:true});});
- const data=path.join(root,'data');service=new PackageService({root:data,hostVersion:'0.3.0-preview.8',empty:true,settings:{root:data,core:()=>({data:{groups:[],assets:[]},revision:'test'})}});
+const {createApplicationData}=require('../../dist/runtime/platform/application-data.cjs'),Author=require('../../dist/runtime/platform/package-author.cjs'),Project=require('../../dist/runtime/platform/package-project.cjs'),C=require('../../dist/runtime/platform/package-contract.cjs');
+function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'pet-package-service-'));let service,applicationData;
+ t.after(async()=>{await service?.close();applicationData?.close();assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(root,{recursive:true,force:true});});
+ const data=path.join(root,'data');applicationData=createApplicationData({root:data,hostVersion:'0.3.0-preview.8',empty:true,settings:{root:data,core:()=>({data:{groups:[],assets:[]},revision:'test'})}});service=applicationData.packageService;
  const image=path.join(root,'image.png');fs.writeFileSync(image,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64'));
  const role=path.join(root,'role');require('../../tools/create-character-pack.cts').createStaticPack({root:role,image,characterId:'test.companion',name:'测试伙伴'});
  return {root,data,service,role,image};
@@ -115,10 +115,11 @@ test('failed immutable verification is visible and an explicit recheck clears it
  const f=fixture(t);await installRole(f);const record=f.service.registry.state.records[0],file=path.join(f.service.registry.objectRoot(record.contentHash),'payload/body.png'),original=fs.readFileSync(file);fs.appendFileSync(file,'tampered');await assert.rejects(f.service.verify(record.contentHash),/pkg-object-changed/);
  assert.equal(f.service.view().records[0].availability,'verification-failed');assert.equal(f.service.view().records[0].diagnostic.code,'pkg-object-changed');fs.writeFileSync(file,original);await f.service.verify(record.contentHash);assert.equal(f.service.view().records[0].availability,'ready');
 });
-test('removing an imported engine package respects staging and retains independent program and payload files',async t=>{
- const f=fixture(t),engine=require('../fixtures/offline-update.cts'),pkg=engine.packageBytes(),archive=path.join(f.root,'engine.zip');fs.writeFileSync(archive,pkg.bytes);Object.assign(f.service.registry.options,{source:engine.source,updateTrust:engine.trust});await f.service.install((await f.service.preview([archive])).token);
- const record=f.service.registry.state.records[0],object=f.service.registry.objectRoot(record.contentHash);let status={available:true,target:{buildId:record.engine.targetBuildId}};f.service.getUpdateClient=()=>({request:async()=>status});await assert.rejects(f.service.uninstall(record.contentHash,f.service.registry.state.generation),/pkg-update-staged/);
- status={available:true,buildId:record.engine.targetBuildId,target:null};const result=await f.service.uninstall(record.contentHash,f.service.registry.state.generation);assert.equal(result.programRetained,true);assert.equal(f.service.registry.state.records.length,0);assert.equal(fs.existsSync(path.join(object,'archive.zip')),true);assert.equal(fs.existsSync(archive),true);
+test('resource manifests keep application updates outside the content package protocol',()=>{
+ const example=require('../../docs/package-examples/character/manifest.json');
+ const manifest={...example,packageFormatVersion:4,fileIndex:{path:'files.json',sha256:'a'.repeat(64)}};
+ assert.equal(C.manifest(manifest).packageType,'character');
+ assert.throws(()=>C.manifest({...manifest,packageType:'engine-update'}),/pkg-manifest/);
 });
 test('standalone themes mount checked resource paths and replace previous scope owner',async t=>{
  const f=fixture(t);await installRole(f);

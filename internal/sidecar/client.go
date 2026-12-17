@@ -156,8 +156,13 @@ func (c *Client) read(output io.Reader) {
 	})
 	var readErr error
 	for {
-		var packet message
-		if err := decoder.Decode(&packet); err != nil {
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			readErr = err
+			break
+		}
+		packet, err := decodePacket(raw)
+		if err != nil {
 			readErr = err
 			break
 		}

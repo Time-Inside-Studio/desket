@@ -174,6 +174,10 @@ class ProfileDatabase {
     return this.db.transaction(callback)();
   }
 
+  immediateTransaction(callback) {
+    return this.db.transaction(callback).immediate();
+  }
+
   schemaVersion() {
     const row = this.db.query('SELECT value FROM schema_meta WHERE key = ?').get('schema.version');
     return Number(row?.value || 0);
@@ -355,62 +359,13 @@ class ProfileDatabase {
       .run(collectionId, json(workspace), updatedAt);
   }
 
-  readPackageRegistry() {
-    return this.transaction(() => {
-      const head = this.db.query('SELECT generation, transaction_id, metadata_json FROM package_registry WHERE singleton = 1').get();
-      if (!head) return null;
-      const records = this.db.query(`SELECT content_hash, manifest_json, index_json, installed_at, registry_json
-        FROM package_records ORDER BY registry_order`).all().map(row => ({
-        ...JSON.parse(row.registry_json),
-        contentHash: row.content_hash,
-        manifest: JSON.parse(row.manifest_json),
-        index: JSON.parse(row.index_json),
-        installedAt: row.installed_at,
-      }));
-      const active = Object.fromEntries(this.db.query('SELECT package_type, package_id, content_hash FROM package_activation').all()
-        .map(row => [row.package_type + ':' + row.package_id, row.content_hash]));
-      return { transactionId: head.transaction_id, state: { ...JSON.parse(head.metadata_json), generation: head.generation, records, active } };
-    });
-  }
-
-  writePackageRegistry(state, transactionId) {
-    return this.db.transaction(() => {
-      const { generation, records, active, ...metadata } = state;
-      const head = this.db.query('SELECT generation FROM package_registry WHERE singleton = 1').get();
-      if (generation !== (head?.generation ?? 0) + 1) throw require('./package-contract.cjs').fault('pkg-revision-conflict');
-
-      this.db.run('DELETE FROM package_activation');
-      const hashes = new Set(records.map(record => record.contentHash));
-      for (const { content_hash: hash } of this.db.query('SELECT content_hash FROM package_records').all()) {
-        if (hashes.has(hash)) continue;
-        this.db.query('UPDATE collections SET package_hash = NULL WHERE package_hash = ?').run(hash);
-        this.db.query('UPDATE characters SET package_hash = NULL WHERE package_hash = ?').run(hash);
-        this.db.query('DELETE FROM package_records WHERE content_hash = ?').run(hash);
-      }
-      const saveRecord = this.db.query(`INSERT INTO package_records(content_hash, package_type, package_id, publisher_id,
-        version, manifest_json, index_json, installed_at, registry_json, registry_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(content_hash) DO UPDATE SET manifest_json=excluded.manifest_json, index_json=excluded.index_json,
-        installed_at=excluded.installed_at, registry_json=excluded.registry_json, registry_order=excluded.registry_order`);
-      const activate = this.db.query(`INSERT INTO package_activation(package_type, package_id, content_hash, activated_at)
-        VALUES (?, ?, ?, ?)`);
-      for (const [position, record] of records.entries()) {
-        const { contentHash, manifest, index, installedAt, ...details } = record;
-        const { packageType, packageId, publisherId, version } = manifest;
-        saveRecord.run(contentHash, packageType, packageId, publisherId, version, json(manifest), json(index),
-          installedAt, json(details), position);
-        if (active[packageType + ':' + packageId] === contentHash) activate.run(packageType, packageId, contentHash, new Date().toISOString());
-      }
-      this.db.query(`INSERT INTO package_registry(singleton, generation, transaction_id, metadata_json) VALUES (1, ?, ?, ?)
-        ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation, transaction_id=excluded.transaction_id,
-        metadata_json=excluded.metadata_json`).run(generation, transactionId, json(metadata));
-    }).immediate();
-  }
-
   close() {
+    if (this.closed) return;
     try {
       if (!this.readonly) this.db.run('PRAGMA wal_checkpoint(TRUNCATE)');
     } finally {
       this.db.close();
+      this.closed = true;
     }
   }
 }

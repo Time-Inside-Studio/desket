@@ -3,7 +3,7 @@ const {randomUUID}=require('node:crypto');
 function createMultiRoleController({library,launch,config,saveConfig,onChange=()=>{},onStarted=()=>{},onFocus=()=>{},diagnostics}){
   const rows=new Map();let selected=null,historyError='',frozen=false,quitCaptured=false,restoreErrors=[],closeTask=null,restoreTask=null,restoreEpoch=0;
   const changed=()=>onChange();
-  function state(row){const v=row.runtime?.view();return {...row.selection,instanceId:row.id,profileId:row.runtime?.context.profile.profileId||null,phase:row.starting?'starting':v?.phase==='ready'?'running':v?.phase||'failed',leaseHeld:v?.writable??row.starting,reasonCode:v?.reasonCode||'none',error:row.error||'',syncError:row.syncError||'',...(v?.runtime||{})};}
+  function state(row){const v=row.runtime?.view();return {...row.selection,instanceId:row.id,profileId:row.runtime?.context.profile.profileId||null,phase:row.starting?'starting':v?.phase==='ready'?'running':v?.phase||'failed',leaseHeld:v?.writable??row.starting,reasonCode:v?.reasonCode||'none',error:row.error||'',syncError:row.syncError||'',...v?.runtime};}
   const occupied=()=>[...rows.values()].filter(r=>state(r).leaseHeld||r.starting);
   function focus(id){if(!rows.has(id))return;selected=id;onFocus(id);changed();}
   function rowFor(input={}){let row=input.instanceId?rows.get(input.instanceId):null;if(!input.instanceId){const live=occupied();if(live.length>1)throw Error('请明确选择要操作的角色');row=live[0];}if(!row)throw Error('运行角色不存在，请刷新阵容');return row;}
@@ -52,10 +52,10 @@ function createMultiRoleController({library,launch,config,saveConfig,onChange=()
     }catch(error){diagnostics?.event('instance.stop.failed',{module:'instance',category:'error',level:'error',status:'failed',scope:{instanceId:row.id,characterId:row.selection.characterId,packageVersion:row.selection.version},error});row.error=error.message;changed();return {error:row.error};}finally{row.stopping=null;}})();return row.stopping;
   }
   function stopAll(options={}){if(closeTask)return closeTask;closeTask=closeAll(options).finally(()=>{closeTask=null;});return closeTask;}
-  async function closeAll({preserveRoster=true}={}){
+  async function closeAll({preserveRoster=true,confirmed=false}={}){
     frozen=true;restoreEpoch++;changed();const pending=occupied();
     try{
-      for(const row of pending)if(row.runtime?.prepareClose&&!await row.runtime.prepareClose()){frozen=false;quitCaptured=false;changed();return {cancelled:true};}
+      if(!confirmed)for(const row of pending)if(row.runtime?.prepareClose&&!await row.runtime.prepareClose()){frozen=false;quitCaptured=false;changed();return {cancelled:true};}
       if(preserveRoster&&!quitCaptured){remember({includePendingRestore:!!restoreTask});quitCaptured=true;}
       const results=await Promise.all(pending.map(row=>stop({instanceId:row.id},{confirmed:true,preserveRoster:true})));
       if(occupied().length)return {closed:false,error:results.filter(r=>r.error).map(r=>r.error).join('；')||'部分角色尚未停止'};

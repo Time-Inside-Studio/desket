@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerFlatResources } from './i18n.ts';
 import zhCN from './locales/dialogue/zh-CN.ts';
@@ -13,12 +14,12 @@ export type DialogueValues = Record<string, string | number>;
 export type DialogueTranslate = (selector: DialogueSelector, values?: DialogueValues) => string;
 export const dialogueResources = { 'zh-CN': zhCN, 'zh-HK': zhHK, 'zh-TW': zhTW, en } as const;
 registerFlatResources('dialogue', dialogueResources);
-export function useDialogueTranslation() {
-  const { t } = useTranslation();
-  return t as unknown as DialogueTranslate;
+export function useDialogueTranslation(): DialogueTranslate {
+  const { t } = useTranslation('dialogue');
+  return useCallback<DialogueTranslate>((selector, values) => String(t(selector, values)), [t]);
 }
 export const dialogueTranslate: DialogueTranslate = (selector, values) =>
-  (i18n.t as unknown as DialogueTranslate)(selector, values);
+  String(i18n.getFixedT(null, 'dialogue')(selector, values));
 export const useLibraryText = useDialogueTranslation;
 
 if (typeof window !== 'undefined') window.dialogueTranslate = dialogueTranslate;

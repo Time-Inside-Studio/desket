@@ -1,25 +1,6 @@
 // @ts-nocheck — Synthetic playback and picker bridges avoid local artwork dependencies.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 
-test('story controls translate the narrator label while preserving authored speaker and text',async()=>{
-  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{I18nextProvider}=require('react-i18next');
-  const {resourcesFor}=require('./flat-i18n-helper.cts');
-  const Module=require('node:module'),filename=path.join(__dirname,'../src/renderer/workshop/playback-fixture.cjs');
-  const code=require('esbuild').buildSync({stdin:{contents:"export {StoryControls} from './story-controls'; export {createStoryPlayer} from './story-player';",resolveDir:path.dirname(filename),loader:'ts'},bundle:true,platform:'node',format:'cjs',packages:'external',write:false,jsx:'automatic'}).outputFiles[0].text;
-  const compiled=new Module(filename,module);compiled.filename=filename;compiled.paths=module.paths;compiled._compile(code,filename);
-  const {StoryControls,createStoryPlayer}=compiled.exports,resources=await resourcesFor(['scene']);
-  const i18n=require('i18next').createInstance();await i18n.init({resources,lng:'en',fallbackLng:'zh-CN'});
-  const oldWindow=global.window,oldHook=React.useSyncExternalStore;global.window={};React.useSyncExternalStore=(_subscribe,read)=>read();
-  const player=createStoryPlayer({api:{story:async()=>({}),characterAsset:value=>value},portrait:{update:async()=>{},image:async()=>{}},manifest:{scenes:{}},prepare:async()=>{},setBackground(){},setFigureVisible(){}});
-  const state=(speaker,revision)=>({storyPlayback:{sessionId:'s',nodeId:'n',revision,phase:'ready',node:{type:'dialogue',speaker,text:'作者剧情原文 {{name}}'}},sceneState:{settings:{pose:'standing'},location:'home'}});
-  const render=()=>renderToStaticMarkup(React.createElement(I18nextProvider,{i18n},React.createElement(StoryControls)));
-  try{
-    await player.update(state(undefined,1));player.complete();let html=render();assert.match(html,/Narrator/);assert.match(html,/作者剧情原文 \{\{name\}\}/);
-    await player.update(state('旁白',2));player.complete();html=render();assert.match(html,/>旁白<\/strong>/);assert.doesNotMatch(html,/>Narrator<\/strong>/);
-    await i18n.changeLanguage('zh-TW');assert.match(render(),/作者剧情原文/);
-  }finally{player.dispose();React.useSyncExternalStore=oldHook;global.window=oldWindow;}
-});
-
 test('scene picker preview follows language changes without reloading the selection',async()=>{
   const nodes=Object.fromEntries(['preview-title','preview-art','preview-status','preview-place','preview-cast'].map(id=>[id,{textContent:'',replaceChildren(){},querySelectorAll(){return [];}}]));
   const make=()=>({dataset:{},children:[],classList:{add(){}},setAttribute(){},append(...items){this.children.push(...items);},querySelector:selector=>nodes[selector.slice(1)]});

@@ -37,3 +37,30 @@ func TestRespondReportsARequestPanicAndRemainsAvailable(t *testing.T) {
 		t.Fatalf("the client did not remain available: %+v, %+v", second, stages)
 	}
 }
+
+func TestDecodePacketEnforcesRequestAndResponseEnvelopes(t *testing.T) {
+	valid := []string{
+		`{"method":"window.event","params":{}}`,
+		`{"id":1,"method":"window.create","params":null}`,
+		`{"id":1,"result":null}`,
+		`{"id":2,"error":"unavailable"}`,
+	}
+	for _, input := range valid {
+		if _, err := decodePacket(json.RawMessage(input)); err != nil {
+			t.Fatalf("valid packet %s: %v", input, err)
+		}
+	}
+	invalid := []string{
+		`null`, `[]`, `{}`, `{"method":""}`, `{"method":null}`,
+		`{"method":"window.event","id":0}`, `{"method":"window.event","id":-1}`,
+		`{"method":"window.event","id":9007199254740992}`,
+		`{"id":1,"method":"window.event","result":true}`,
+		`{"id":1}`, `{"id":1,"result":true,"error":"failed"}`,
+		`{"id":1,"error":""}`, `{"id":1,"error":null}`, `{"id":1,"result":true,"extra":1}`,
+	}
+	for _, input := range invalid {
+		if packet, err := decodePacket(json.RawMessage(input)); err == nil {
+			t.Fatalf("invalid packet %s was accepted: %+v", input, packet)
+		}
+	}
+}

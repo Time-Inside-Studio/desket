@@ -5,9 +5,9 @@ const {PackageRegistry}=require('./package-registry.cjs');
 const {PackagePluginHost}=require('./package-plugin-host.cjs');
 const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
- constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,diagnostics}){
-  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=new (require('./profile-database.cjs').ProfileDatabase)(path.join(this.root,'desket.db'));
-  if(this.settings)this.settings.database=this.database;
+ constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,diagnostics,database}){
+  this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=database;
+  if(!database||path.resolve(database.file)!==path.join(this.root,'desket.db'))throw Error('The package service requires the application database');
   this.registry=new PackageRegistry(root,{database:this.database,hostVersion,inUse:r=>this.usage(r),diagnostics});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
@@ -125,6 +125,6 @@ class PackageService{
   }return {generation:this.registry.state.generation,actions,missing};
  }
  async restore(){if(this.plugins)await this.plugins.restore();}
- async close(){if(this.plugins)await this.plugins.close();this.unregisterContext?.();this.database.close();}
+ close(){if(this.closed)return Promise.resolve();if(!this.closing)this.closing=(async()=>{if(this.plugins)await this.plugins.close();this.unregisterContext?.();this.closed=true;})().finally(()=>{this.closing=null;});return this.closing;}
 }
 module.exports={PackageService};

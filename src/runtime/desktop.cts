@@ -1,9 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('./renderer-page.cjs');
-const {app,BrowserWindow,ipcMain,Tray,Menu,screen,nativeImage,safeStorage,dialog,protocol,globalShortcut,powerMonitor,clipboard,shell}=require('desket-host');
+const {app,BrowserWindow,ipcMain,Menu,screen,safeStorage,dialog,protocol,globalShortcut,powerMonitor,clipboard,shell}=require('desket-host');
 const fs=require('node:fs');const path=require('node:path');const crypto=require('node:crypto');const {pathToFileURL}=require('node:url');
-const Product=require('./product.cjs');
-const ROOT=path.join(__dirname,'../..'),smoke=false;
+const ROOT=path.join(__dirname,'../..'),smoke=false,persistentSmoke=false;
 function startApplication(){return (async()=>{
 
 
@@ -12,18 +11,11 @@ const DesktopVisibility=require('./desktop-visibility.cjs');
 DesktopVisibility.configureRendering(app);
 const DevelopmentPaths=require('./development-paths.cjs');
 DevelopmentPaths.configure(app,ROOT);
-const restartProbe=smoke&&!app.isPackaged&&process.argv.includes('--platform-restart-probe');
-const startupProbe=smoke&&!app.isPackaged&&process.argv.includes('--platform-failure-probe');
-const connectionsProbe=smoke&&!app.isPackaged&&process.argv.includes('--platform-connections-probe');
-const resourcesProbe=smoke&&!app.isPackaged&&process.argv.includes('--platform-resources-probe');
-const persistentSmoke=smoke&&(restartProbe||startupProbe||connectionsProbe||resourcesProbe||process.argv.includes('--character-library-smoke-test')||process.argv.includes('--platform-settings-probe'));
-const qaOverride=smoke&&process.argv.find(a=>a.startsWith('--qa-dir='))?.slice(9);
-const QA=qaOverride?path.resolve(qaOverride):app.isPackaged?path.join(app.getPath('temp'),'ExampleCharacterPet-qa'):path.join(ROOT,'qa');
-app.setPath('userData',smoke?path.join(QA,'smoke-data'):path.join(app.getPath('appData'),DevelopmentPaths.APP_NAME));
+app.setPath('userData',path.join(app.getPath('appData'),DevelopmentPaths.APP_NAME));
 const globalDir=app.getPath('userData');const systemLog=Reflect.get(globalThis,Symbol.for('desket.diagnostics'));
 // Route ordinary duplicate entries before trying to acquire the profile writer.
 // A launcher activation probe must never start an unsupervised replacement host.
-if(!smoke&&!app.requestSingleInstanceLock()){app.quit();return;}
+if(!app.requestSingleInstanceLock()){app.quit();return;}
 if(process.argv.includes('--activate-existing')){app.exit(1);return;}
 // This process retains the profile writer through shutdown and late callbacks;
 // the OS releases it on process death. It precedes all persistent repositories.
@@ -31,86 +23,41 @@ require('./platform/profile-writer.cjs').ordinary(app);
 
 protocol.registerSchemesAsPrivileged([{scheme:'desket-asset',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}},{scheme:'petstory',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}]);
 if(!app.isPackaged&&process.argv.includes('--frontend-dev')){
-  if(smoke)app.disableHardwareAcceleration();
   try{await require(path.join(ROOT,'tools/dev-frontend.cts')).startFrontendDev(app,ROOT);}
   catch(error){console.error(error);app.exit(1);return;}
 }
 
-const platformHosted=true;
 const CharacterPacks=require('./character-pack.cjs');
 let platformPlugins=null;
-const libraryHandles=platformHosted?require('./platform/library-service.cjs').createLibraryHandles(()=>platformPlugins?.get('library.service','library')):null;
-const characterLibrary=platformHosted?libraryHandles.library:new (require('./character-library.cjs').CharacterLibrary)(globalDir,smoke&&process.argv.includes('--platform-empty')?{builtinRoot:null}:undefined);
-const profiles=platformHosted?new (require('./platform/profile-repository.cjs').ProfileRepository)(globalDir):null;
-const platformWorldId=platformHosted?crypto.randomUUID():null;
-const profileLeases=platformHosted?new (require('./platform/ownership.cjs').ProfileLeases)():null;
+const {library:characterLibrary,content:platformContent}=require('./platform/library-service.cjs').createLibraryHandles(()=>platformPlugins?.get('library.service','library'));const profiles=new (require('./platform/profile-repository.cjs').ProfileRepository)(globalDir);const platformWorldId=crypto.randomUUID();const profileLeases=new (require('./platform/ownership.cjs').ProfileLeases)();
 const requestBudget=require('./platform/request-budget.cjs').createRequestBudget({onChange:()=>platformHost?.changed()});
 const runtimeServices=require('./platform/runtime-services.cjs').createRuntimeServices({app,ipcMain,globalShortcut,onFocus:id=>{const live=platformSettings?.liveRoles.get(id);if(live)platformSettings.live=live;platformHost?.focus(id);},onChange:()=>platformHost?.changed(),onVisibilityFailure:result=>platformHost?.visibilityFailure(result),diagnostics:systemLog});
 let platformHost;
-const worldCoordinator=platformHosted?require('./platform/world-coordinator.cjs').createWorldCoordinator({onChange:()=>platformHost?.changed(),audio:id=>runtimeServices.reserveAudio(id),quiet:()=>runtimeServices.quiet()}):null;
+const worldCoordinator=require('./platform/world-coordinator.cjs').createWorldCoordinator({onChange:()=>platformHost?.changed(),audio:id=>runtimeServices.reserveAudio(id),quiet:()=>runtimeServices.quiet()});
 const speechLayerRefreshers=new Set();
 const refreshSpeechLayers=()=>{for(const refresh of speechLayerRefreshers)refresh();};
-if(worldCoordinator)app.whenReady().then(()=>{
-  let resumeTimer;
-  const pause=()=>{clearTimeout(resumeTimer);worldCoordinator.pause();};
-  const resume=()=>{clearTimeout(resumeTimer);resumeTimer=setTimeout(()=>worldCoordinator.resume(),80);};
-  powerMonitor.on('suspend',pause);powerMonitor.on('lock-screen',pause);powerMonitor.on('resume',resume);powerMonitor.on('unlock-screen',resume);
-  app.once('will-quit',()=>{clearTimeout(resumeTimer);worldCoordinator.close();powerMonitor.removeListener('suspend',pause);powerMonitor.removeListener('lock-screen',pause);powerMonitor.removeListener('resume',resume);powerMonitor.removeListener('unlock-screen',resume);});
-});
-const platformSettings=platformHosted?new (require('./platform/settings-repository.cjs').SettingsRepository)(globalDir,{library:characterLibrary,safeStorage,profiles}):null;
-const packageService=platformHosted?new (require('./platform/package-service.cjs').PackageService)({root:globalDir,hostVersion:app.getVersion(),settings:platformSettings,worldId:platformWorldId,empty:!smoke||process.argv.includes('--platform-empty'),diagnostics:systemLog}):null;
-if(platformHosted)platformPlugins=new (require('./platform/plugin-host.cjs').PluginHost)({repository:platformSettings,plugins:[
-  require('./plugins/worldbook.cjs'),
-  require('./plugins/resource-library.cjs')({root:globalDir,empty:smoke&&process.argv.includes('--platform-empty'),settings:platformSettings,packageService}),
-  require('./plugins/presentation.cjs'),
-  require('./plugins/routine.cjs'),
-  require('./plugins/reminders.cjs'),
-  require('./plugins/memory.cjs'),
-  require('./plugins/proactive.cjs'),
-  require('./plugins/dialogue.cjs'),
-  require('./plugins/care.cjs'),
-  require('./plugins/relationship-graph.cjs')(),
-  require('./plugins/interaction.cjs')({BrowserWindow,sourceDir:path.join(ROOT,'src')}),
-  require('./plugins/desktop-companion.cjs')({launch:startCharacter}),
-  require('./plugins/scene.cjs')({root:ROOT,sourceDir:path.join(ROOT,'src')})
-]});
-const platformContent=platformHosted?libraryHandles.content:null;
-if(platformSettings){platformSettings.content=platformContent;platformSettings.series=new (require('./platform/series-index.cjs').SeriesIndex)({settings:platformSettings,library:characterLibrary,content:platformContent});}
-// Production uses background profile resolution; smoke runs opt in explicitly.
-let genericProbeHost=null;
-if(worldCoordinator&&platformSettings&&(!smoke||process.argv.includes('--generic-interaction-probe'))){
+const powerReady=require('./platform/world-power.cjs').bindWorldPower(app,powerMonitor,worldCoordinator);const platformSettings=new (require('./platform/settings-repository.cjs').SettingsRepository)(globalDir,{library:characterLibrary,safeStorage,profiles});const applicationData=require('./platform/application-data.cjs').createApplicationData({root:globalDir,hostVersion:app.getVersion(),settings:platformSettings,worldId:platformWorldId,empty:true,diagnostics:systemLog});const {packageService}=applicationData;platformPlugins=require('./platform/builtin-plugins.cjs').createBuiltinPlugins({applicationRoot:ROOT,profileRoot:globalDir,settings:platformSettings,packageService,BrowserWindow,launch:startCharacter});platformSettings.content=platformContent;platformSettings.series=new (require('./platform/series-index.cjs').SeriesIndex)({settings:platformSettings,library:characterLibrary,content:platformContent});
  const route=purpose=>{try{const capability=purpose==='chat'?['character.dialogue','dialogue']:['character.presentation','presentation'];if(!platformPlugins.get(...capability))return null;const value=platformSettings.resolveApi(purpose);return value.enabled&&value.baseUrl&&value.model?value:null;}catch{return null;}};
- const background=!smoke||process.argv.includes('--generic-background-probe');
- const resolveProfiles=background?(process.argv.includes('--generic-background-fail-probe')?()=>Promise.reject(Error('controlled profile failure')):require('./platform/generic-interaction/profile-worker-client.cjs').resolveProfilesOffThread):null;
- const getPackageGeneration=background?()=>{if(!platformPlugins.get('library.service','library'))throw Error('角色库不可用');return packageService.registry.load().generation;}:null;
+ const resolveProfiles=require('./platform/generic-interaction/profile-worker-client.cjs').resolveProfilesOffThread; const getPackageGeneration=()=>{if(!platformPlugins.get('library.service','library'))throw Error('角色库不可用');return packageService.registry.load().generation;};
  const installed=require('./platform/generic-interaction/production-install.cjs').installProductionInteractions({world:worldCoordinator,settings:platformSettings,library:characterLibrary,budget:requestBudget,config:()=>route('presentation'),chatConfig:()=>route('chat'),resolveProfiles,getPackageGeneration});
- genericProbeHost=installed.host;app.once('will-quit',()=>installed.close());
-}
-const multiChatReady=platformHosted?new Promise((resolve,reject)=>setImmediate(()=>{  try{    const multiChat=platformHost?.controller?require('./shared-chat/host.cjs').attach({app,host:platformHost,library:characterLibrary,content:platformContent,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,profiles,leases:profileLeases,worldId:platformWorldId,budget:requestBudget,root:globalDir,ROOT,runtimeServices}):null;    if(smoke&&multiChat&&process.argv.includes('--multi-chat-probe'))void require('./shared-chat/probe.cjs').run({app,host:platformHost,multiChat,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,genericProbeHost,profiles,root:globalDir,ROOT,QA});    resolve();  }catch(error){reject(error);}})):Promise.resolve();if(platformHosted)platformHost=require('./platform-shell.cjs')({app,characterLibrary,settings:platformSettings,plugins:platformPlugins,content:platformContent,packageService,launch:selection=>platformPlugins.launch(selection),singleInstanceOwned:true,smoke,restartProbe,startupProbe,connectionsProbe,resourcesProbe,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,diagnostics:systemLog,startupTasks:[multiChatReady]});
-
-
-if(smoke&&platformHost&&process.argv.includes('--appearance-adaptation-probe'))void require('./appearance-adaptation-probe.cjs').run({app,host:platformHost,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,root:globalDir,ROOT,QA});
-if(smoke&&platformHost&&process.argv.includes('--archive-probe'))void require('./character-archive-probe.cjs').run({app,host:platformHost,library:characterLibrary,settings:platformSettings,plugins:platformPlugins,root:globalDir,ROOT,QA});
-// Keep legacy singleton modules dormant until an explicit selection. Their
-// removal is still required before enabling another runtime in this process.
+ app.once('will-quit',()=>installed.close());const multiChatReady=new Promise((resolve,reject)=>setImmediate(()=>{  try{    if(platformHost?.controller)require('./shared-chat/host.cjs').attach({app,host:platformHost,library:characterLibrary,content:platformContent,settings:platformSettings,plugins:platformPlugins,world:worldCoordinator,profiles,leases:profileLeases,worldId:platformWorldId,budget:requestBudget,root:globalDir,ROOT,runtimeServices});    resolve();  }catch(error){reject(error);}}));platformHost=require('./platform-shell.cjs')({app,characterLibrary,settings:platformSettings,plugins:platformPlugins,content:platformContent,packageService,applicationData,launch:selection=>platformPlugins.launch(selection),singleInstanceOwned:true,ROOT,runtimeServices,requestBudget,worldCoordinator,diagnostics:systemLog,startupTasks:[powerReady,multiChatReady]});
 function startCharacter(selection){
 
-const requestedCharacter=smoke&&process.argv.find(a=>a.startsWith('--character-id='))?.slice(15);
-const initialPack=selection?characterLibrary.resolve(selection.characterId,selection.version):smoke&&!persistentSmoke?(requestedCharacter?characterLibrary.resolve(requestedCharacter,characterLibrary.registry.packages[requestedCharacter]?.current):characterLibrary.builtin||characterLibrary.selected()):characterLibrary.selected();
+const initialPack=selection?characterLibrary.resolve(selection.characterId,selection.version):characterLibrary.selected();
 const profileBinding=profiles&&initialPack?profiles.bindPrimary({schemaVersion:1,characterId:initialPack.manifest.characterId,packageVersion:initialPack.manifest.packageVersion},{worldId:platformWorldId,...(selection?.instanceId?{instanceId:selection.instanceId}:{})}):null;
 
 const {createLegacyHost,createRuntimeResources}=require('./platform/legacy-host.cjs');
 return createLegacyHost({binding:profileBinding.binding,leases:profileLeases,multi:true,onChange:()=>platformHost?.changed(),diagnostics:systemLog?.child({instanceId:selection?.instanceId,characterId:selection?.characterId,packageVersion:selection?.version}),
   create:scope=>{const owned=createRuntimeResources(scope),run=owned.run;owned.run=fn=>run(()=>requestBudget.scope(scope.context.instance.instanceId,scope.signal,fn));return createLegacyCharacter(initialPack,profileBinding,scope,owned,selection);},
-  restart:()=>{if(!smoke||restartProbe||startupProbe)return (app.relaunch(),app.quit());}
+  restart:()=>{app.relaunch();app.quit();}
 });
 }
 function createLegacyCharacter(initialPack,profileBinding,lifecycle,owned,selection){
-const characterPack=platformHosted?initialPack:initialPack?CharacterPacks.activate(initialPack):null;const roleLog=systemLog?.child({instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version});let firstFrameLogged=false;
-const roleSession=platformHosted?require('desket-host').session.fromPartition('role-'+lifecycle.context.instance.instanceId):null;
+const characterPack=initialPack;const roleLog=systemLog?.child({instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version});let firstFrameLogged=false;
+const roleSession=require('desket-host').session.fromPartition('role-'+lifecycle.context.instance.instanceId);
 const roleProtocol=roleSession?.protocol||protocol;
-const roleRoutes=platformHosted?runtimeServices.register(lifecycle.context.instance.instanceId,{run:fn=>owned.run(fn),scope:{characterId:selection?.characterId,packageVersion:selection?.version,profileId:lifecycle.context.profile.profileId}}):null;
-const roleIPC=roleRoutes?.ipc||ipcMain;
+const roleRoutes=runtimeServices.register(lifecycle.context.instance.instanceId,{run:fn=>owned.run(fn),scope:{characterId:selection?.characterId,packageVersion:selection?.version,profileId:lifecycle.context.profile.profileId}});
+const roleIPC=roleRoutes.ipc;
 owned?.own(()=>require('./platform/runtime-services.cjs').releaseRoleResources(roleRoutes,requestBudget,lifecycle.context.instance.instanceId));
 
 if(!characterPack)throw Error('角色资源不可用');
@@ -119,11 +66,11 @@ const presentationService=platformPlugins?platformPlugins.get('character.present
 if(!presentationService)throw Error('请先在插件启用“角色表现”');
 const rolePresentation=presentationService.create({pack:characterPack});
 owned?.own(()=>rolePresentation.dispose());
-const dialogueComposition=rolePresentation.composition,Appearance=dialogueComposition;
+const dialogueComposition=rolePresentation.composition;
 const fallbackRoutine=platformPlugins?null:require('./plugins/routine-runtime.cjs').createRoutineRuntime();
 const roleRoutine=require('./platform/routine-service.cjs').createRoutineHandle(()=>platformPlugins?platformPlugins.get('character.routine','routine'):fallbackRoutine);
 owned?.own(()=>roleRoutine.dispose());
-const sharedSettings=platformHosted?null:new (require('./shared-settings.cjs').SharedSettings)(globalDir);
+const sharedSettings=null;
 const settingsVersion=selection?.version||(initialPack?.manifest?characterLibrary.view().items.find(item=>item.characterId===initialPack.manifest.characterId&&item.packageVersion===initialPack.manifest.packageVersion)?.version:null);
 let managedConfig=platformSettings?platformSettings.resolve(characterPack.manifest.characterId,settingsVersion):null,applyingManagedSettings=false,lastAppliedConfig=managedConfig;
 const characterAppearance=rolePresentation.appearance,art=characterAppearance.composition;
@@ -134,9 +81,9 @@ const dataDir=profileBinding?.dataRoot||CharacterPacks.storageRoot(app.getPath('
 const modelLogs=new ModelLog.Store(path.join(dataDir,'model-logs.json'),{version:app.getVersion(),diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('model-log:update',revision);}});
 const logger=ModelLog.createLogger({store:modelLogs});
 owned?.own(()=>modelLogs.dispose());
-const ModelPrompts=require('./model-prompts.js');
+
 const PromptRules=require('./prompt-rules.cjs');
-const ChatInput=require('./chat-input.js');
+const ChatInput=require('./chat-input-core.js');
 const QQMedia=require('./qq-media.cjs'),VisionConfig=require('./vision-config.cjs');
 const Canon=require('./canon-factory.cjs').createCanon({pack:characterPack});
 const ArchiveBridge=require('./character-archive-bridge.cjs');
@@ -196,7 +143,7 @@ function dialoguePorts(){return {
     get seriesIdentity(){const rows=platformSettings?.series?.snapshot()||[];return rows.find(r=>r.characterId===characterPack.manifest.characterId);},
     get managedConfig(){return managedConfig;},get characterProfile(){return characterProfile;},
     get platformPlugins(){return platformPlugins;},get worldbook(){return worldbook;},
-    get collectionWorldbook(){return platformSettings?new (require('./collection-worldbook.cjs').Store)(platformSettings.root,{database:platformSettings.database,collectionId:platformContent.groupFor(characterPack.manifest.characterId)}).snapshot(platformContent.groupFor(characterPack.manifest.characterId)):null;},
+    get collectionWorldbook(){const group=platformContent?.groupFor(characterPack.manifest.characterId);return platformSettings&&group&&group!=='ungrouped'?platformSettings.collectionBook(group).snapshot(group):null;},
     get roleDialogue(){return roleDialogue;},get AI(){return AI;},get aiConfig(){return aiConfig;},
     onInvalidate(){chatEpoch++;chatController?.abort();companion?.cancel('dialogue');companion?.cancel('presentation');cancelTouchLibrary();companion?.proactiveService()?.cancel(companion,'对话服务或配置已改变');},
     get quitting(){return quitting;}
@@ -233,20 +180,19 @@ const {Companion}=require('./companion-runtime.cjs');
 const {BotRuntime}=require('./bot-runtime.cjs');
 const {chatDelivery,resolveDelivery,readySpeech}=require('./speech-delivery.cjs');
 
-const ModelRoutes=require('./model-routes.cjs');
+
 const NativeWindow=require('./native-window.cjs');
 const {ReplyInteractionGuard}=require('./reply-interaction.cjs');
 const replyInteraction=new ReplyInteractionGuard();
 const DesktopInteraction=require('./desktop-interaction.js');
 const desktopInteraction=new DesktopInteraction.Player();
 const {Journal}=require('./journal.cjs');const {floatingLayout}=require('./ui-layout.cjs');
-const {quitHandler}=require('./quit-handler.cjs');
+
 const {scrubBackups}=require('./chat-cleanup.cjs');
 const confirmDialog=require('./confirmation.cjs').createConfirmation(dialog,nativeUi);
 
-const locked=platformHosted||smoke||app.requestSingleInstanceLock();if(!locked)app.quit();
-let pet,panel,tray,state,hit=null,drag=null,ignored=false,key='',keyPersisted=false,chatController=null,chatEpoch=0,saveError='',quitting=false,characterProfile=null;
-// Renderer receipts may outlive a cancelled drag. Never reuse a shape revision.
+
+let pet,panel,state,hit=null,drag=null,ignored=false,key='',keyPersisted=false,chatController=null,chatEpoch=0,saveError='',quitting=false,characterProfile=null;// Renderer receipts may outlive a cancelled drag. Never reuse a shape revision.
 let dragPoseRevision=0;
 let direction=1,lastTick=Date.now(),lastMotion='',sceneWindow=null,sceneContext=null;
 let sceneRestore=null,sceneSession=null,desktopSession=null;
@@ -281,7 +227,7 @@ let touchLibrary=null,touchGenerator=null,stoppingTouchTask=null;
 const fallbackInteraction=platformPlugins?null:require('./plugins/interaction-runtime.cjs').createInteractionRuntime({BrowserWindow,sourceDir:path.join(ROOT,'src')});
 const roleInteraction=require('./platform/interaction-service.cjs').createInteractionHandle(()=>platformPlugins?platformPlugins.get('character.interaction','interaction'):fallbackInteraction,{  diagnostics:systemLog,diagnosticScope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},
   get careOwner(){return roleCare.owner;},
-  get dialogueEnabled(){return roleDialogue.enabled;},
+
   get Canon(){return Canon;},
   get Daily(){return Daily;},
   get Dialogue(){return Dialogue;},
@@ -337,7 +283,7 @@ const worldbook=new (require('./worldbook.cjs').WorldbookStore)(dataDir,characte
 const {ExpressionLabelStore,EDITOR_ENABLED}=require('./expression-label-store.cjs');
 let expressionLabelStore;
 function expressionNames(){return expressionLabelStore||=new ExpressionLabelStore(dataDir,characterAppearance);}
-let companion;let switchingCharacter=false;
+let companion;
 function aiConfig(...args){return require('./plugins/dialogue-transaction.cjs').aiConfig(dialoguePorts(),...args);}
 async function backgroundReply(...args){return roleDialogue.backgroundReply(...args);}
 
@@ -381,7 +327,7 @@ function localizedReason(reason,text=nativeTextFor()){
 function refreshRoleLanguage(){
   const titles=[[pet,($) => $['native-window-character-companion']],[toolbarWindow,($) => $['native-window-character-controls']],[speechWindow,($) => $['native-window-character-speech']],[mini,($) => $['native-window-character-quick-chat']],[longChat,($) => $['native-window-character-chat']],[panel,($) => $['native-window-character-journal']],[sceneWindow,($) => $['native-window-character-scene']],[roleInteraction.bathWindow,($) => $['native-window-character-bath']]];
   for(const [window,source] of titles)try{if(window&&!window.isDestroyed())window.setTitle(roleTitle(source));}catch{/* Closing windows will use the current language when reopened. */}
-  try{updateTray();wardrobeController?.window()?.setTitle(wardrobeLabels().title);if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
+  try{wardrobeController?.window()?.setTitle(wardrobeLabels().title);if(state&&!quitting)broadcast();}catch{/* Other roles must still receive the language update. */}
 }
 function clothesMenu(text=nativeTextFor(),validateChoices=true){  const locale=interfaceLocale();  const apply=validateChoices?applyLiveSettings:async patch=>{    try{const result=await applyLiveSettings(patch);if(result?.error)notify(result.error);}    catch(error){notify(error.message);}  };  return clothingMenu(sceneStats().settings,appearanceSnapshot().appearanceEdits,apply,()=>{if(S.sleeping(state))doAction('rest');},currentPose(),characterPack.manifest.presentation.localized?.[locale]?.labels||{},text,{validateChoices});}
 const webPages=['panel.html','scene.html','mini.html','speech.html','long-chat.html','bath.html'];
@@ -441,7 +387,7 @@ const saveBoundary=require('./platform/save-boundary.cjs').createSaveBoundary({
   logs:()=>{modelLogs.flush();if(modelLogs.error)throw Error(modelLogs.error);},
   journal:async()=>{await journal?.flush();if(journal?.error)throw Error(journal.error);}
 });
-function windows(){return [pet,panel,sceneWindow,mini,speechWindow,longChat,roleInteraction.bathWindow,toolbarWindow,wardrobeController?.window()];}function roleStatus(){  const settings=state?.settings||{},scene=!!sceneWindow&&!sceneWindow.isDestroyed();  return {visible:scene?!!sceneRestore?.visible:!!pet&&!pet.isDestroyed()&&pet.isVisible(),minimized:!!pet&&!pet.isDestroyed()&&pet.isMinimized(),surface:scene?'scene':'desktop',sceneVisible:scene&&sceneWindow.isVisible(),focusMode:!!settings.focusMode,clickThrough:!!settings.clickThrough,sleeping:!!state&&S.sleeping(state),alwaysOnTop:!!settings.alwaysOnTop,lockPosition:!!settings.lockPosition,lockSize:!!settings.lockSize,pendingOutfit:!!wardrobeController?.view().pending};}function updateRoleStatus(){if(!platformHosted||quitting||!state)return;const next=JSON.stringify(roleStatus());if(next!==lastRoleStatus){lastRoleStatus=next;platformHost?.changed();}}
+function windows(){return [pet,panel,sceneWindow,mini,speechWindow,longChat,roleInteraction.bathWindow,toolbarWindow,wardrobeController?.window()];}function roleStatus(){  const settings=state?.settings||{},scene=!!sceneWindow&&!sceneWindow.isDestroyed();  return {visible:scene?!!sceneRestore?.visible:!!pet&&!pet.isDestroyed()&&pet.isVisible(),minimized:!!pet&&!pet.isDestroyed()&&pet.isMinimized(),surface:scene?'scene':'desktop',sceneVisible:scene&&sceneWindow.isVisible(),focusMode:!!settings.focusMode,clickThrough:!!settings.clickThrough,sleeping:!!state&&S.sleeping(state),alwaysOnTop:!!settings.alwaysOnTop,lockPosition:!!settings.lockPosition,lockSize:!!settings.lockSize,pendingOutfit:!!wardrobeController?.view().pending};}function updateRoleStatus(){if(quitting||!state)return;const next=JSON.stringify(roleStatus());if(next!==lastRoleStatus){lastRoleStatus=next;platformHost?.changed();}}
 function compatiblePose(pose){
   const session=desktopSession&&!sceneSession?desktopSession:sceneSession,settings=session?.settings||state.settings;
   if(session?.locks.pose)return settings.pose;
@@ -467,7 +413,7 @@ function sendState(w,full){
     if(w.__ready)w.webContents.send('state:update',{sleeping:full.sleeping,interactionEnabled:full.interactionEnabled});
     return;
   }  if(w===pet&&w.nativeFrames)full={...full,nativeDrag:!edgePeek&&!headSeatVisual&&!worldRole?.view().seat,    nativeWorldHeld:!!worldRole?.busy(),nativeAllowPeek:state.settings.mode==='original'&&roleInteraction.enabled,    nativePoses:Object.keys(dialogueComposition.poseNames).filter(canEdgePose)};  w.webContents.send('state:update',stateTransport.packet(w.webContents,full));}
-function broadcast(){if(quitting)return;desktopSession?.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneSession){sceneSession.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneContext)sceneContext={...sceneContext,outfit:sceneSession.settings.outfit,helmet:sceneSession.settings.outfit==='work'&&sceneSession.settings.helmet,pose:currentPose(),scene:sceneSession.location};}else if(sceneContext&&(sceneContext.outfit!==state.settings.outfit||sceneContext.helmet!==(state.settings.outfit==='work'&&state.settings.helmet)))sceneContext=Dialogue.part(state,sceneContext.part,currentPose());wardrobeController?.invalidateAccess();const full=snapshot();for(const w of windows())if(w&&!w.isDestroyed()&&!w.webContents.isDestroyed())sendState(w,full);syncFloats();wardrobeController?.refresh();updateTray();updateRoleStatus();}
+function broadcast(){if(quitting)return;desktopSession?.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneSession){sceneSession.sync(state.settings,appearanceSnapshot().appearanceEdits);if(sceneContext)sceneContext={...sceneContext,outfit:sceneSession.settings.outfit,helmet:sceneSession.settings.outfit==='work'&&sceneSession.settings.helmet,pose:currentPose(),scene:sceneSession.location};}else if(sceneContext&&(sceneContext.outfit!==state.settings.outfit||sceneContext.helmet!==(state.settings.outfit==='work'&&state.settings.helmet)))sceneContext=Dialogue.part(state,sceneContext.part,currentPose());wardrobeController?.invalidateAccess();const full=snapshot();for(const w of windows())if(w&&!w.isDestroyed()&&!w.webContents.isDestroyed())sendState(w,full);syncFloats();wardrobeController?.refresh();updateRoleStatus();}
 function journalContext(result={}){return {outfit:result.outfit||sceneStats().settings.outfit,pose:result.pose||currentPose(),scene:result.scene||sceneStats().sceneLocation,...(result.part?{part:result.part}:{}),...(result.event?{event:result.event}:{}),...(result.relationship?{relationship:result.relationship}:{}),...(result.source?{source:result.source}:{}),...(result.channel?{channel:result.channel}:{}),...(result.libraryCategory?{libraryCategory:result.libraryCategory,libraryId:result.libraryId}:{}),...(result.canon?{canonStatus:result.canon.status||'',canonReason:result.canon.reason||result.canon.review||'',canonSourceIds:(result.canon.sourceIds||[]).join(',')}:{})};}
 function writeJournal(rows){if(!quitting)journal?.append(rows).catch(()=>{});}
 function recordQQJournal(row){if(quitting||clearingChat)return;writeJournal(row);if(row.role==='assistant'&&row.context?.source!=='qq-reply'){recordChatRow({...row,presentation:Presentation.segments(row.text),channel:'qq'});}}
@@ -477,7 +423,7 @@ function discardLineAppearance(line,session=desktopSession){
   for(const event of events)if(session?.pending.get(event.id)?.replyId===line.id)session.pending.delete(event.id);
 }
 const reminderReceipts=new Map();
-let restorePreview=null;
+const backupLease=require('./platform/character-backup-controller.cjs').createCharacterBackupLease();
 async function sendBotMedia(){
   const inbound=companion.qq.mediaContext();
   if(!inbound)throw Error('请先通过当前 QQ 官方单聊或群聊发送一条消息。');
@@ -563,7 +509,7 @@ function cancelLocalPlayback(owner){
     sceneContext={...sceneContext,id:null,text:'',interactionOwner:null};
   }
 }
-function prefs(){return {...(roleSession?{session:roleSession}:{}),preload:path.join(ROOT,'dist/host/pet-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required',additionalArguments:platformHosted?['--platform-managed-settings']:[]};}
+function prefs(){return {session:roleSession,preload:path.join(ROOT,'dist/host/pet-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required',additionalArguments:['--platform-managed-settings']};}
 function hydrateManagedConfig(next){
   state.settings=S.validateSettings(next.settings,state.settings);state.character={...next.character};state.story=Canon.companionStory(next.story);
   const chat=next.connections.chat;
@@ -610,7 +556,7 @@ function secureWindow(w){
 
   contents.on('media-started-playing',()=>{if(!contents.isDestroyed())roleRoutes?.muteExcept(contentsId);});
   contents.on('media-paused',()=>roleRoutes?.audioEnded(contentsId));
-  contents.on('render-process-gone',()=>{if(platformHosted&&!quitting)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);});
+  contents.on('render-process-gone',()=>{if(!quitting)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);});
   contents.setWindowOpenHandler(()=>({action:'deny'}));
   contents.on('will-navigate',e=>e.preventDefault());
   contents.session.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
@@ -649,7 +595,7 @@ function recoverPetVisibility(){if(quitting||suspended||sceneWindow&&!sceneWindo
 function showPet(){recoverEdgePeek();if(quitting||!pet||pet.isDestroyed())return;if(runtimeServices.windowsHidden()){if(!petShowRequested){roleWindowVisibility.hide(windows());roleWindowVisibility.deferShow(pet);petShowRequested=true;}return;}petShowRequested=true;if(worldRole&&!worldRole.reconcile())return;if(sceneWindow&&!sceneWindow.isDestroyed()){if(sceneRestore)sceneRestore.visible=true;revealPanel(sceneWindow);return;}pet.showInactive();wardrobeController?.show();recoverPetVisibility();syncFloats();raiseFloats();setRenderActivity();}function requestVisibleRole(action){  if(!runtimeServices.windowsHidden())return action();  if(!restoreWindowsPrompt)restoreWindowsPrompt=dialog.showMessageBox({type:'question',message:nativeUi(($)=>$['native-restore-windows-prompt']),buttons:[nativeUi(($)=>$['native-tray-restore-all']),nativeUi(($)=>$['native-confirm-cancel'])],defaultId:0,cancelId:1}).then(async result=>{if(result.response!==0)return false;await runtimeServices.setWindowsHidden(false);return true;}).finally(()=>{restoreWindowsPrompt=null;});  void restoreWindowsPrompt.then(approved=>{if(approved&&!quitting)action();}).catch(()=>{});}
 function setRenderActivity(){if(state&&desktopUnavailable()&&cancelDesktopInteraction())broadcast();for(const w of windows())if(w&&!w.isDestroyed()&&!w.webContents.isDestroyed()){const value={active:w.isVisible()&&!w.isMinimized()&&!suspended,quiet:state.settings.focusMode},key=JSON.stringify(value);if(w.__activityKey!==key){w.__activityKey=key;w.webContents.send('pet:activity',value);}}updateRoleStatus();}
 function hidePet(){recoverEdgePeek();worldRole?.interrupt('角色已隐藏');if(!pet||pet.isDestroyed())return;if(desktopSession?.pending.size)desktopSession.invalidate();if(sceneRestore)sceneRestore.visible=false;if(lastSpeech)cancelLocalPlayback(lastSpeech.interactionOwner);if(drag)endDrag(true);wardrobeController?.hide();for(const window of [pet,mini,speechWindow,toolbarWindow])if(window&&!window.isDestroyed())window.hide();syncFloats();setRenderActivity();broadcast();}function hideRoleWindows(){if(drag)endDrag(true);if(lastSpeech)cancelLocalPlayback(lastSpeech.interactionOwner);const failures=roleWindowVisibility.hide(windows());wardrobeController?.didHide();setRenderActivity();return failures;}function restoreRoleWindows(){const failures=roleWindowVisibility.restore();syncFloats();setRenderActivity();return failures;}function togglePet(){if(sceneWindow&&!sceneWindow.isDestroyed()){if(sceneWindow.isVisible()&&!sceneWindow.isMinimized())hidePet();else showPet();return;}if(pet?.isVisible())hidePet();else showPet();}
-function normalAppearance(){wardrobeController?.cancelPending();const normal=S.startSession(S.defaults()).settings;return setSettings({mode:'original',adultMode:false,adultAuto:false,outfit:normal.outfit,pose:normal.pose,outfitSubstates:normal.outfitSubstates,headwear:normal.headwear,waist:normal.waist,shoes:false,expression:'auto'});}function wardrobeLabels(){return {  title:roleTitle(($)=>$['native-wardrobe-title']),close:nativeUi(($)=>$['native-wardrobe-close']),outfit:nativeUi(($)=>$['native-wardrobe-outfit']),headwear:nativeUi(($)=>$['native-wardrobe-headwear']),pose:nativeUi(($)=>$['native-wardrobe-pose']),expression:nativeUi(($)=>$['native-wardrobe-expression']),  loading:nativeUi(($)=>$['native-wardrobe-loading']),retryPreview:nativeUi(($)=>$['native-wardrobe-retry-preview']),unavailable:nativeUi(($)=>$['native-wardrobe-option-unavailable']),applied:nativeUi(($)=>$['native-wardrobe-applied']),previewing:nativeUi(($)=>$['native-wardrobe-previewing']),tryOn:nativeUi(($)=>$['native-wardrobe-try-on']),cancel:nativeUi(($)=>$['native-wardrobe-cancel']),apply:nativeUi(($)=>$['native-wardrobe-apply']),later:nativeUi(($)=>$['native-wardrobe-later']),replace:nativeUi(($)=>$['native-wardrobe-replace']),  fixPose:nativeUi(($)=>$['native-wardrobe-fix-pose']),pending:nativeUi(($)=>$['native-wardrobe-pending']),cancelPending:nativeUi(($)=>$['native-wardrobe-cancel-pending']),auto:nativeUi(($)=>$['native-wardrobe-auto']),front:nativeUi(($)=>$['native-wardrobe-front']),eyes:nativeUi(($)=>$['native-wardrobe-eyes']),mouth:nativeUi(($)=>$['native-wardrobe-mouth']),blush:nativeUi(($)=>$['native-wardrobe-blush']),waist:nativeUi(($)=>$['native-wardrobe-waist']),shoesOn:nativeUi(($)=>$['native-wardrobe-shoes-on']),shoesOff:nativeUi(($)=>$['native-wardrobe-shoes-off']),manage:nativeUi(($)=>$['native-wardrobe-manage']),  keepBehavior:nativeUi(($)=>$['native-wardrobe-keep-behavior']),fixedPose:nativeUi(($)=>$['native-wardrobe-fixed-pose']),busy:nativeUi(($)=>$['native-wardrobe-busy']),poseNeeded:nativeUi(($)=>$['native-wardrobe-pose-needed']),syncPending:nativeUi(($)=>$['native-wardrobe-sync']),retry:nativeUi(($)=>$['native-wardrobe-retry']),retrySave:nativeUi(($)=>$['native-wardrobe-retry-save']),refresh:nativeUi(($)=>$['native-wardrobe-refresh']),expressionNames:expressionNames().data,  confirmDiscard:async()=>{const result=await dialog.showMessageBox(wardrobeController?.window(),{type:'question',message:nativeUi(($)=>$['native-wardrobe-unsaved']),buttons:[nativeUi(($)=>$['native-wardrobe-continue']),nativeUi(($)=>$['native-wardrobe-discard'])],defaultId:0,cancelId:0});return result.response===1;}};}function wardrobeBlocked(){const progress=speechWindow?.__progress,playing=!!(speechWanted&&lastSpeech&&(progress?.id!==lastSpeech.id||!progress.ended));return !!(quitting||suspended||runtimeServices.windowsHidden()||!pet||pet.isDestroyed()||!pet.isVisible()||pet.isMinimized()||sceneWindow||roleInteraction.bathSession||S.sleeping(state)||drag||edgePeek||nativePeekBounds||worldRole?.busy()||chatController||replyInteraction.blocked()||playing||desktopInteraction.active||desktopInteraction.pending||resizeAnimation||appearanceTasks.size||desktopSession?.pending.size);}function saveWardrobeChanges(patch){wardrobeSavePatch={...(wardrobeSavePatch||{}),...(patch||{})};persist();if(saveError)throw Error(saveError);platformSettings?.runtimeAppearance(characterPack.manifest.characterId,settingsVersion,state.settings,wardrobeSavePatch);wardrobeSavePatch=null;}async function applyWardrobe(patch){const pose=patch.pose||currentPose(),outfit=patch.outfit||state.settings.outfit,states=patch.outfitSubstates?.[outfit];if(!art.poses[pose]?.bodies?.[outfit]||states&&!Object.hasOwn(states,pose))return {error:nativeUi(($)=>$['native-wardrobe-pose-needed'])};const result=await playManualAppearance(ensureDesktopAppearance(),patch,{wardrobe:true});if(!result.ok||result.superseded)return result;try{saveWardrobeChanges(patch);}catch{return {...result,saveError:nativeUi(($)=>$['native-wardrobe-save-failed'])};}return {...result,saveError:''};}function retryWardrobeSave(){try{saveWardrobeChanges();return {ok:true};}catch{return {ok:true,saveError:nativeUi(($)=>$['native-wardrobe-save-failed'])};}}async function wardrobeFallback(tab){const result=await dialog.showMessageBox(pet,{type:'warning',message:nativeUi(($)=>$['native-wardrobe-unavailable']),buttons:[nativeUi(($)=>$['native-wardrobe-retry']),nativeUi(($)=>$['native-wardrobe-classic']),nativeUi(($)=>$['native-confirm-cancel'])],defaultId:0,cancelId:2});if(result.response===0)return wardrobeController?.open(tab);if(result.response!==1||!pet||pet.isDestroyed())return;const text=nativeTextFor(),items=tab==='expression'?expressionMenu(state.settings,currentPose(),setSettings,expressionNames().data,text):tab==='pose'?poseMenu(text):clothesMenu(text,!pet.nativeFrames);await Menu.buildFromTemplate(items).popup({window:pet});}
+function normalAppearance(){wardrobeController?.cancelPending();const normal=S.startSession(S.defaults()).settings;return setSettings({mode:'original',adultMode:false,adultAuto:false,outfit:normal.outfit,pose:normal.pose,outfitSubstates:normal.outfitSubstates,headwear:normal.headwear,waist:normal.waist,shoes:false,expression:'auto'});}function wardrobeLabels(){return {  title:roleTitle(($)=>$['native-wardrobe-title']),close:nativeUi(($)=>$['native-wardrobe-close']),outfit:nativeUi(($)=>$['native-wardrobe-outfit']),headwear:nativeUi(($)=>$['native-wardrobe-headwear']),pose:nativeUi(($)=>$['native-wardrobe-pose']),expression:nativeUi(($)=>$['native-wardrobe-expression']),  loading:nativeUi(($)=>$['native-wardrobe-loading']),retryPreview:nativeUi(($)=>$['native-wardrobe-retry-preview']),unavailable:nativeUi(($)=>$['native-wardrobe-option-unavailable']),applied:nativeUi(($)=>$['native-wardrobe-applied']),previewing:nativeUi(($)=>$['native-wardrobe-previewing']),tryOn:nativeUi(($)=>$['native-wardrobe-try-on']),cancel:nativeUi(($)=>$['native-wardrobe-cancel']),apply:nativeUi(($)=>$['native-wardrobe-apply']),later:nativeUi(($)=>$['native-wardrobe-later']),replace:nativeUi(($)=>$['native-wardrobe-replace']),  fixPose:nativeUi(($)=>$['native-wardrobe-fix-pose']),pending:nativeUi(($)=>$['native-wardrobe-pending']),cancelPending:nativeUi(($)=>$['native-wardrobe-cancel-pending']),auto:nativeUi(($)=>$['native-wardrobe-auto']),front:nativeUi(($)=>$['native-wardrobe-front']),eyes:nativeUi(($)=>$['native-wardrobe-eyes']),mouth:nativeUi(($)=>$['native-wardrobe-mouth']),blush:nativeUi(($)=>$['native-wardrobe-blush']),waist:nativeUi(($)=>$['native-wardrobe-waist']),shoesOn:nativeUi(($)=>$['native-wardrobe-shoes-on']),shoesOff:nativeUi(($)=>$['native-wardrobe-shoes-off']),manage:nativeUi(($)=>$['native-wardrobe-manage']),  keepBehavior:nativeUi(($)=>$['native-wardrobe-keep-behavior']),fixedPose:nativeUi(($)=>$['native-wardrobe-fixed-pose']),busy:nativeUi(($)=>$['native-wardrobe-busy']),poseNeeded:nativeUi(($)=>$['native-wardrobe-pose-needed']),syncPending:nativeUi(($)=>$['native-wardrobe-sync']),retry:nativeUi(($)=>$['native-wardrobe-retry']),retrySave:nativeUi(($)=>$['native-wardrobe-retry-save']),refresh:nativeUi(($)=>$['native-wardrobe-refresh']),expressionNames:expressionNames().data,  confirmDiscard:async()=>{const result=await dialog.showMessageBox(wardrobeController?.window(),{type:'question',message:nativeUi(($)=>$['native-wardrobe-unsaved']),buttons:[nativeUi(($)=>$['native-wardrobe-continue']),nativeUi(($)=>$['native-wardrobe-discard'])],defaultId:0,cancelId:0});return result.response===1;}};}function wardrobeBlocked(){const progress=speechWindow?.__progress,playing=!!(speechWanted&&lastSpeech&&(progress?.id!==lastSpeech.id||!progress.ended));return !!(quitting||suspended||runtimeServices.windowsHidden()||!pet||pet.isDestroyed()||!pet.isVisible()||pet.isMinimized()||sceneWindow||roleInteraction.bathSession||S.sleeping(state)||drag||edgePeek||nativePeekBounds||worldRole?.busy()||chatController||replyInteraction.blocked()||playing||desktopInteraction.active||desktopInteraction.pending||resizeAnimation||appearanceTasks.size||desktopSession?.pending.size);}function saveWardrobeChanges(patch){wardrobeSavePatch={...wardrobeSavePatch,...patch};persist();if(saveError)throw Error(saveError);platformSettings?.runtimeAppearance(characterPack.manifest.characterId,settingsVersion,state.settings,wardrobeSavePatch);wardrobeSavePatch=null;}async function applyWardrobe(patch){const pose=patch.pose||currentPose(),outfit=patch.outfit||state.settings.outfit,states=patch.outfitSubstates?.[outfit];if(!art.poses[pose]?.bodies?.[outfit]||states&&!Object.hasOwn(states,pose))return {error:nativeUi(($)=>$['native-wardrobe-pose-needed'])};const result=await playManualAppearance(ensureDesktopAppearance(),patch,{wardrobe:true});if(!result.ok||result.superseded)return result;try{saveWardrobeChanges(patch);}catch{return {...result,saveError:nativeUi(($)=>$['native-wardrobe-save-failed'])};}return {...result,saveError:''};}function retryWardrobeSave(){try{saveWardrobeChanges();return {ok:true};}catch{return {ok:true,saveError:nativeUi(($)=>$['native-wardrobe-save-failed'])};}}async function wardrobeFallback(tab){const result=await dialog.showMessageBox(pet,{type:'warning',message:nativeUi(($)=>$['native-wardrobe-unavailable']),buttons:[nativeUi(($)=>$['native-wardrobe-retry']),nativeUi(($)=>$['native-wardrobe-classic']),nativeUi(($)=>$['native-confirm-cancel'])],defaultId:0,cancelId:2});if(result.response===0)return wardrobeController?.open(tab);if(result.response!==1||!pet||pet.isDestroyed())return;const text=nativeTextFor(),items=tab==='expression'?expressionMenu(state.settings,currentPose(),setSettings,expressionNames().data,text):tab==='pose'?poseMenu(text):clothesMenu(text,!pet.nativeFrames);await Menu.buildFromTemplate(items).popup({window:pet});}
 function touchSetup(){
   const stats={...sceneStats(),...appearanceSnapshot()};
   const config={...state.ai,...state.character,notes:[state.ai.notes,state.character.notes].filter(Boolean).join('\n'),characterProfile,scene:Dialogue.sceneFor(stats),styleSamples:characterProfile?.sampleLines?.slice(0,18)||[]};
@@ -776,7 +722,7 @@ function openLongChat(){
   w.on('close',e=>{if(!quitting){e.preventDefault();w.hide();}});w.on('closed',()=>longChat=null);
   w.loadFile(rendererPage('long-chat.html')).then(()=>revealPanel(w));
 }
-function startBath(...args){return roleInteraction.startBath(...args);}
+
 function advanceBath(...args){return roleInteraction.advanceBath(...args);}
 function revealPanel(window){
   if(window.isDestroyed())return;  if(runtimeServices.windowsHidden()){roleWindowVisibility.hide(windows());roleWindowVisibility.deferShow(window);return;}
@@ -808,7 +754,7 @@ owned?.listen(app,'desket:appearance-changed',applyPanelAppearance);
 
 function openPanel(tab='companion'){
   if(quitting)return;
-  if(platformHosted&&tab==='settings'){platformHost.navigate({page:'settings'});return;}
+  if(tab==='settings'){platformHost.navigate({page:'settings'});return;}
   if(!['companion','interaction','library','chat','settings','bunji','logs','memory'].includes(tab))tab='companion';
   if(tab==='companion'){refreshHome();broadcast();}
   if(panel&&!panel.isDestroyed()){revealPanel(panel);panel.webContents.send('panel:tab',tab);return;}
@@ -819,12 +765,12 @@ function openPanel(tab='companion'){
   window.loadFile(rendererPage('panel.html'),{hash:tab}).then(()=>revealPanel(window)).catch(e=>dialog.showErrorBox(nativeUi(($) => $['native-could-not-open-companion-journal']),e.message));
   panel.on('closed',()=>{panel=null;broadcast();});
 }
-let legacySceneFeature;
+
 function openScene(part){recoverEdgePeek();worldRole?.interrupt('进入独立场景');
   if(!roleInteraction.enabled)return {error:'本地互动插件已停用，请在插件启用。'};
   if(quitting)return;
   if(replyInteraction.blocked(chatController)||roleInteraction.touchWaiter.pending)return {bodyInteractionBlocked:true};
-  const feature=platformHosted?platformPlugins.get('scene.runtime','scene'):(legacySceneFeature||=require('./plugins/scene-runtime.cjs').createSceneRuntime({BrowserWindow,screen,root:ROOT,sourceDir:path.join(ROOT,'src')}));
+  const feature=platformPlugins.get('scene.runtime','scene');
   if(!feature)return {error:'场景与音乐插件已停用，请在插件启用。'};
   return feature.open({
     get CharacterSession(){return CharacterSession;},
@@ -873,39 +819,39 @@ function openScene(part){recoverEdgePeek();worldRole?.interrupt('进入独立场
   },part);
 }
 function edgePeekMenu(text=nativeTextFor()){return [...(EdgeEmerge.supported(characterPack.manifest.characterId,pet&&!pet.isDestroyed()?authorLocal(pet.getBounds()):{})?[{label:text(($) => $['native-peek-from-edge']),enabled:!edgeEmergeUnavailable(),click:startEdgeEmerge}]:[]),{label:text(($) => $['native-side-peek-angle']),submenu:[['horizontal',($) => $['native-edge-angle-horizontal']],['upward',($) => $['native-edge-angle-tilted']]].map(([value,label])=>({label:text(label),type:'radio',checked:state.settings.edgePeekMode===value,click:()=>setSettings({edgePeekMode:value})}))},{label:text(($) => $['native-return-screen-release-support']),click:()=>{recoverEdgePeek();worldRole?.interrupt('用户恢复位置');const b=place(pet.getBounds());movePet(b.x,b.y);remember();persist();}}];}
-function menuTemplate(){const text=nativeTextFor(),name=roleName();return [...edgePeekMenu(text),
-  ...(platformHosted?[{label:text(($) => $['native-home']),click:()=>platformHost.navigate({page:'home'})},{label:text(($) => $['native-platform-settings']),click:()=>platformHost.navigate({page:'settings'})},{label:text(($) => $['native-current-character-settings']),click:()=>platformHost.navigate({page:'role',characterId:characterPack.manifest.characterId,version:settingsVersion,section:'character'})},{label:text(($) => $['native-character-library']),click:()=>platformHost.navigate({page:'library'})},{type:'separator'}]:[]),
-  {label:text(($) => $['native-tray-character-version'],{name,version:app.getVersion()}),enabled:false},{type:'separator'},
-  {label:text(($) => $['native-show-name'],{name}),click:showPet},{label:text(($) => $['native-companion-journal']),click:()=>openPanel('companion')},{label:text(($) => $['native-quick-chat-ctrl-alt-c']),click:openMini},
-  {label:text(($) => $['native-feed']),enabled:roleInteraction.enabled,click:()=>doAction('feed')},{label:text(($) => $['native-festival']),enabled:roleInteraction.enabled,click:()=>doAction('festival')},{label:text(S.sleeping(state)?($) => $['native-wake-character']:($) => $['native-take-rest']),enabled:roleInteraction.enabled,click:()=>doAction('rest')},
-  {label:text(($) => $['native-sit-chat']),enabled:roleInteraction.enabled,click:()=>{doAction('sitChat');openMini();}},
-  {label:text(($) => $['native-change-outfit']),submenu:clothesMenu(text)},
-  {label:text(($) => $['native-change-expression']),submenu:expressionMenu(state.settings,currentPose(),setSettings,expressionNames().data,text)},
-  {label:text(roleInteraction.enabled?($) => $['native-scene-interaction']:($) => $['native-scene-interaction-local-interaction-disabled']),enabled:roleInteraction.enabled&&(!platformHosted||!!platformPlugins.get('scene.runtime','scene')),click:()=>openScene('crown')},{label:text(($) => $['native-work-outfit-helmet']),type:'checkbox',checked:state.settings.helmet,enabled:state.settings.outfit==='work',click:()=>setSettings({helmet:!state.settings.helmet})},
-  {label:text(($) => $['native-desktop-walk']),type:'checkbox',checked:state.settings.walking,click:()=>setSettings({walking:!state.settings.walking})},
-  {label:text(($) => $['native-focus-mode-ctrl-alt-f']),type:'checkbox',checked:state.settings.focusMode,click:()=>setSettings({focusMode:!state.settings.focusMode})},
-  {label:text(($) => $['native-click-through-disable-from-tray']),type:'checkbox',checked:state.settings.clickThrough,click:()=>setSettings({clickThrough:!state.settings.clickThrough})},
-  {label:text(($) => $['native-lock-position']),type:'checkbox',checked:state.settings.lockPosition,click:()=>setSettings({lockPosition:!state.settings.lockPosition})},
-  {label:text(($) => $['native-lock-size']),type:'checkbox',checked:state.settings.lockSize,click:()=>setSettings({lockSize:!state.settings.lockSize})},
-  {label:text(($) => $['native-restore-normal-appearance-ctrl-alt-r']),click:normalAppearance},
-  {label:text(($) => $['native-always-top']),type:'checkbox',checked:state.settings.alwaysOnTop,click:()=>setSettings({alwaysOnTop:!state.settings.alwaysOnTop})},
-  {label:text(($) => $['native-return-primary-display']),click:()=>{const a=screen.getPrimaryDisplay().workArea;const b=pet.getBounds();state.settings.displayId=String(screen.getPrimaryDisplay().id);pet.setBounds(G.clampBounds({...b,x:a.x+a.width-b.width-24,y:a.y+a.height-b.height},a));mover.reset(pet.getBounds().x);roamAnchor=pet.getBounds().x;remember();persist();broadcast();}},
-  {label:text(($) => $['native-preferences']),click:()=>openPanel('settings')},{type:'separator'},
-  {label:text(($) => $['native-hide-show-ctrl-alt-h']),click:togglePet},{label:text(($) => $['native-quit']),click:()=>app.quit()}
-];}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function poseMenu(text=nativeTextFor(),locale=interfaceLocale()){return [...Object.entries(dialogueComposition.poseNames).map(([pose,label])=>({label:characterPack.manifest.presentation.localized?.[locale]?.labels?.poses?.[pose]||label,type:'radio',checked:state.settings.pose===pose&&!S.sleeping(state),enabled:!!art.poses[pose]?.bodies[state.settings.outfit],click:()=>{if(S.sleeping(state))doAction('rest');setSettings({pose,behaviorMode:'fixed'});}})),{label:text(S.sleeping(state)?($) => $['native-wake']:($) => $['native-rest']),click:()=>doAction('rest')}];}function requestWardrobe(tab){if(toolbarUI.menuOpen){wardrobeRequest=tab;return;}void wardrobeController?.open(tab);}function appearanceEntry(label,tab,submenu){const wardrobe=!!pet?.nativeFrames?.candidate&&(typeof platformSettings==='undefined'||!platformSettings||platformSettings.appearanceMode()!=='classic');return wardrobe?{label,click:()=>requestWardrobe(tab)}:{label,submenu};}function desktopMenu(){const text=nativeTextFor(),unavailable=hugUnavailable(),locale=interfaceLocale();return [
   {label:text(($) => $['native-tray-quick-chat']),click:openMini},  {label:text(($) => $['native-tray-chat-window']),click:openLongChat},
-  ...(platformHosted&&worldCoordinator?.roles.size>1?[{label:text(($) => $['native-tray-multi-chat']),click:()=>{void platformHost.openMultiChat().catch(error=>notify(require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,text)));}}]:[]),
+  ...(worldCoordinator?.roles.size>1?[{label:text(($) => $['native-tray-multi-chat']),click:()=>{void platformHost.openMultiChat().catch(error=>notify(require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,text)));}}]:[]),
   {type:'separator'},
   {label:text(($) => $['native-feed']),enabled:roleInteraction.enabled,click:()=>doAction('feed')},
 
 
   {label:unavailable?text(($) => $['native-hug-reason'],{reason:localizedReason(unavailable,text)}):text(($) => $['native-hug']),enabled:!unavailable,click:()=>doAction('hug')},
-  {label:text(($) => $['native-voice-clip']),enabled:!unavailable&&state.settings.voiceSound&&state.settings.voiceVolume>0,click:()=>doAction('voice')},  {label:text(S.sleeping(state)?($) => $['native-wake-character']:($) => $['native-take-rest']),enabled:roleInteraction.enabled,click:()=>doAction('rest')},  {label:text(roleInteraction.enabled?($) => $['native-scene-interaction']:($) => $['native-scene-interaction-local-interaction-disabled']),enabled:roleInteraction.enabled&&(!platformHosted||!!platformPlugins.get('scene.runtime','scene')),click:()=>openScene('crown')},  {label:text(($) => $['native-touch-edge-dialogue']),click:()=>openPanel('library')},  ...(worldRole?worldActionMenu(text):[]),  {type:'separator'},
+  {label:text(($) => $['native-voice-clip']),enabled:!unavailable&&state.settings.voiceSound&&state.settings.voiceVolume>0,click:()=>doAction('voice')},  {label:text(S.sleeping(state)?($) => $['native-wake-character']:($) => $['native-take-rest']),enabled:roleInteraction.enabled,click:()=>doAction('rest')},  {label:text(roleInteraction.enabled?($) => $['native-scene-interaction']:($) => $['native-scene-interaction-local-interaction-disabled']),enabled:roleInteraction.enabled&&!!platformPlugins.get('scene.runtime','scene'),click:()=>openScene('crown')},  {label:text(($) => $['native-touch-edge-dialogue']),click:()=>openPanel('library')},  ...(worldRole?worldActionMenu(text):[]),  {type:'separator'},
   appearanceEntry(text(($) => $['native-change-outfit']),'outfit',clothesMenu(text,!pet?.nativeFrames)),
   appearanceEntry(text(($) => $['native-change-expression']),'expression',expressionMenu(state.settings,currentPose(),setSettings,expressionNames().data,text)),
   appearanceEntry(text(($) => $['native-pose']),'pose',poseMenu(text,locale)),  ...((typeof wardrobeController!=='undefined'&&wardrobeController?.view().pending)?[{label:text(($)=>$['native-wardrobe-pending']),click:()=>requestWardrobe('outfit')},{label:text(($)=>$['native-wardrobe-cancel-pending']),click:()=>wardrobeController.cancelPending()}]:[]),
-  {type:'separator'},  {label:text(($) => $['native-desktop-walk']),type:'checkbox',checked:state.settings.walking,click:()=>setSettings({walking:!state.settings.walking})},  ...edgePeekMenu(text),  {label:text(($) => $['native-return-primary-display']),click:()=>{const a=screen.getPrimaryDisplay().workArea,b=pet.getBounds();state.settings.displayId=String(screen.getPrimaryDisplay().id);pet.setBounds(G.clampBounds({...b,x:a.x+a.width-b.width-24,y:a.y+a.height-b.height},a));mover.reset(pet.getBounds().x);roamAnchor=pet.getBounds().x;remember();persist();broadcast();}},  {type:'separator'},  ...[['alwaysOnTop',($)=>$['native-always-top']],['lockPosition',($)=>$['native-lock-position']],['lockSize',($)=>$['native-lock-size']],['clickThrough',($)=>$['native-click-through-disable-from-tray']],['focusMode',($)=>$['native-focus-mode-ctrl-alt-f']]].map(([key,label])=>({label:text(label),type:'checkbox',checked:!!state.settings[key],click:()=>setSettings({[key]:!state.settings[key]})})),  {type:'separator'},  {label:text(($) => $['native-companion-journal']),click:()=>openPanel('companion')},  ...(platformHosted?[{label:text(($) => $['native-current-character-settings']),click:()=>platformHost.navigate({page:'role',characterId:characterPack.manifest.characterId,version:settingsVersion,section:'character'})}]:[{label:text(($) => $['native-preferences']),click:()=>openPanel('settings')}]),  {type:'separator'},{label:text(($) => $['native-tray-hide-pet']),click:hidePet}
+  {type:'separator'},  {label:text(($) => $['native-desktop-walk']),type:'checkbox',checked:state.settings.walking,click:()=>setSettings({walking:!state.settings.walking})},  ...edgePeekMenu(text),  {label:text(($) => $['native-return-primary-display']),click:()=>{const a=screen.getPrimaryDisplay().workArea,b=pet.getBounds();state.settings.displayId=String(screen.getPrimaryDisplay().id);pet.setBounds(G.clampBounds({...b,x:a.x+a.width-b.width-24,y:a.y+a.height-b.height},a));mover.reset(pet.getBounds().x);roamAnchor=pet.getBounds().x;remember();persist();broadcast();}},  {type:'separator'},  ...[['alwaysOnTop',($)=>$['native-always-top']],['lockPosition',($)=>$['native-lock-position']],['lockSize',($)=>$['native-lock-size']],['clickThrough',($)=>$['native-click-through-disable-from-tray']],['focusMode',($)=>$['native-focus-mode-ctrl-alt-f']]].map(([key,label])=>({label:text(label),type:'checkbox',checked:!!state.settings[key],click:()=>setSettings({[key]:!state.settings[key]})})),  {type:'separator'},  {label:text(($) => $['native-companion-journal']),click:()=>openPanel('companion')},  {label:text(($) => $['native-current-character-settings']),click:()=>platformHost.navigate({page:'role',characterId:characterPack.manifest.characterId,version:settingsVersion,section:'character'})},  {type:'separator'},{label:text(($) => $['native-tray-hide-pet']),click:hidePet}
 ];}
 function worldActionMenu(text=nativeTextFor()){
   const own=lifecycle.context.instance.instanceId,targets=[...worldCoordinator.roles.keys()].filter(id=>id!==own).map(id=>{const row=worldCoordinator.read(id);let label=row?.name||text(($) => $['native-other-character']);try{if(row?.characterId)label=characterLibrary.resolve(row.characterId,row.version).display?.(interfaceLocale())?.name||label;}catch{}return {id,label};});
@@ -915,7 +861,7 @@ function worldActionMenu(text=nativeTextFor()){
     {label:text(($) => $['native-ride']),enabled:ride.some(item=>item.enabled),submenu:ride}
   ]}];
 }
-function updateTray(){if(tray)tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));}
+
 function doAction(...args){worldRole?.interrupt('角色执行其他动作');return roleInteraction.doAction(...args);}
 function desktopUnavailable(){
   if(!pet||pet.isDestroyed()||!pet.isVisible()||pet.isMinimized()||suspended||quitting)return '请先显示桌宠';
@@ -947,17 +893,15 @@ function startEdgeEmerge(){
   if(!next){notify(nativeUi(($) => $['native-edge-insufficient-space']));return false;}
   worldRole?.interrupt('从边缘冒头');cancelDesktopInteraction();next.hideToken=crypto.randomUUID();edgePeek=next;
   // Keep the native window at its origin until the renderer acknowledges hiding.
-  pet.setIgnoreMouseEvents(true,{forward:true});ignored=true;peekMotion();syncFloats();remember();updateTray();return true;
+  pet.setIgnoreMouseEvents(true,{forward:true});ignored=true;peekMotion();syncFloats();remember();return true;
 }
 function desktopHitTransform(b,now){
   if(!desktopInteraction.active||!hit?.canvas)return null;
   const box=G.silhouette(hit,b),r=hit.canvas,a=areaFor(b);
   return {...DesktopInteraction.fit(DesktopInteraction.sample(desktopInteraction.active,now),box,{left:Math.max(r.x,a.x-b.x),right:Math.min(r.x+r.width,a.x+a.width-b.x),top:Math.max(r.y,a.y-b.y),bottom:Math.min(r.y+r.height,a.y+a.height-b.y)}),pivot:{x:box.x+box.width/2,y:box.y+box.height}};
 }
-function hug(){return roleInteraction.hug();}
-function shortVoice(){return roleInteraction.shortVoice();}
-function qqCheck(){if(!smoke&&!quitting)void (owned?owned.run(()=>companion?.qq?.tick()):companion?.qq?.tick()).catch(()=>{if(!quitting)notify(nativeUi(($) => $['native-notice-qq-queue-failed']));});}
-function periodicCheck(){if(quitting)return;if(!smoke)void (owned?owned.run(()=>companion?.tick()):companion?.tick()).catch(()=>{if(!quitting)notify(nativeUi(($) => $['native-notice-companion-task-failed']));});if(drag)return;S.advance(state);proactiveTick();remember();persist();broadcast();}
+function qqCheck(){if(!quitting)void Promise.resolve(owned.run(()=>companion?.qq?.tick())).catch(()=>{if(!quitting)notify(nativeUi(($) => $['native-notice-qq-queue-failed']));});}
+function periodicCheck(){if(quitting)return;void Promise.resolve(owned.run(()=>companion?.tick())).catch(()=>{if(!quitting)notify(nativeUi(($) => $['native-notice-companion-task-failed']));});if(drag)return;S.advance(state);proactiveTick();remember();persist();broadcast();}
 function poseRepeatReaction(from,to,now=Date.now()){
   const enabled=roleInteraction.enabled&&!quitting&&!suspended&&!sceneWindow&&!roleInteraction.bathSession&&!chatController&&!composerWanted&&!touchGenerator?.current&&!S.sleeping(state)&&!state.settings.focusMode&&!state.settings.clickThrough&&state.settings.mode==='original'&&(!speechWanted||EdgeEvents.isEdge(lastSpeech?.event)||lastSpeech?.source==='pose-repeat-easter-egg');
   return poseRepeat.record(from,to,now,enabled);
@@ -1028,15 +972,7 @@ function manualAppearanceReply(before,after,patch){
   const result=AppearanceDialogue.reply(before,after,patch,appearanceSnapshot().appearanceEdits);
   if(result){speak(result,chatDelivery('desktop',sceneWindow));if(sceneWindow)broadcast();}
 }
-function canEdgePose(pose){
-  if(activeAppearance()?.locks.pose&&pose!==activeAppearance().settings.pose)return false;
-  const info=art.poses[pose],edits=appearanceSnapshot().appearanceEdits;
-  const s=dialogueComposition.poseSettings(edits,desktopSession?.settings||state.settings,pose);if(!s||!info?.bodies[s.outfit])return false;
-  const selected=dialogueComposition.resolve({composition:art},s,pose),body=selected.body;
-  if(!s.adultMode&&(art.assets[body]?.restricted||edits.assetPrivacy?.[body]))return false;
-  const project=dialogueComposition.resolveEdit(edits,s,s.outfit,pose);
-  return !project||s.adultMode||!dialogueComposition.projectRestricted(edits,project);
-}
+function canEdgePose(pose){  return require('./platform/edge-pose.cjs').canEdgePose({pose,active:activeAppearance(),art,edits:()=>appearanceSnapshot().appearanceEdits,settings:()=>desktopSession?.settings||state.settings,composition:dialogueComposition});}
 function worldEdge(base={x:0,y:0}){const next={...base};for(const value of worldPressure.values())if(value.amount>0){if(value.axis==='x'&&value.amount>=(next.x||0)){next.x=value.amount;next.horizontal=value.side;}if(value.axis==='y'&&value.amount>=(next.y||0)){next.y=value.amount;next.vertical=value.side;}}return next;}
 function peekMotion(){publishMotion(motionView({walking:false,direction,speed:0,pose:edgePeek?.pose||currentPose(),dragging:!!drag?.active,phase:'edge-peek',edge:null,edgePose:true,poseRevision:drag?.revision||0}));}
 function seatPoseReady(pose){return hit?.pose===pose&&hit.outfit===state.settings.outfit&&(!uiAnchors?.selection||uiAnchors.settled&&uiAnchors.selection.pose===pose&&uiAnchors.selection.outfit===hit.outfit);}
@@ -1047,7 +983,7 @@ function settleSeatPose(){
 function recoverEdgePeek(){
   if(nativePeekBounds){pet?.command('restoreNativePeek');return;}
   if(!edgePeek)return;const restored=edgePeek.restored();edgePeek=null;
-  if(pet&&!pet.isDestroyed()){const b=place(restored);movePetRaw(b.x,b.y,false);worldRole?.reconcile();mover.reset(pet.getBounds().x);lastMotion='';peekMotion();remember();updateTray();}
+  if(pet&&!pet.isDestroyed()){const b=place(restored);movePetRaw(b.x,b.y,false);worldRole?.reconcile();mover.reset(pet.getBounds().x);lastMotion='';peekMotion();remember();}
 }
 function peekBlocked(candidate){
   if(!worldCoordinator||!worldRole)return false;const id=lifecycle.context.instance.instanceId,body=candidate.visible();
@@ -1123,7 +1059,7 @@ function registerWorldRole(){
     }
   });
   speechLayerRefreshers.add(raiseObscuredSpeech);
-  owned.own(()=>{speechLayerRefreshers.delete(raiseObscuredSpeech);worldSilentWaiter?.finish('cancelled');for(const receipt of [...worldSpeechReceipts.values()])receipt.finish('cancelled');worldRole?.release();worldRole=null;worldPressure.clear();});
+  owned.own(()=>{speechLayerRefreshers.delete(raiseObscuredSpeech);worldSilentWaiter?.finish('cancelled');const receipts=[...worldSpeechReceipts.values()];for(const receipt of receipts)receipt.finish('cancelled');worldRole?.release();worldRole=null;worldPressure.clear();});
 }
 function dragMotion(d,b){return motionView({walking:false,direction,speed:0,pose:d.pose,dragging:true,phase:'drag',edge:worldEdge(d.squash),edgePose:d.edge.changed,seatPreview:worldRole?.view().seatPreview||null,poseRevision:d.revision},b);}
 function edgeReply(d){
@@ -1155,7 +1091,7 @@ function updateDrag(cursor,now=Date.now()){
     if(!d.active){worldRole?.interrupt?.('用户拖动角色');d.active=true;dismissChatForDrag();}
     const previous={...edgePeek.current},progress=edgePeek.progress,done=edgePeek.drag(cursor);
     if(peekBlocked(edgePeek)){edgePeek.current=previous;edgePeek.progress=progress;}
-    else if(done){const restored=edgePeek.restored();edgePeek=null;const b=place(restored);movePet(b.x,b.y);d.bounds=pet.getBounds();d.cursor={...cursor};d.visible=G.silhouette(hit,d.bounds);d.lastCursor={...cursor};d.lastTarget=d.bounds;updateTray();}
+    else if(done){const restored=edgePeek.restored();edgePeek=null;const b=place(restored);movePet(b.x,b.y);d.bounds=pet.getBounds();d.cursor={...cursor};d.visible=G.silhouette(hit,d.bounds);d.lastCursor={...cursor};d.lastTarget=d.bounds;}
     if(edgePeek)applyPeek();else publishMotion(dragMotion(d,pet.getBounds()));return;
   }
   if(d.lastCursor?.x!==cursor.x||d.lastCursor?.y!==cursor.y){d.time=now;d.lastCursor=cursor;}
@@ -1328,56 +1264,19 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     }
   });
   handle('worldbook:run',require('./worldbook-controller.cjs').create({store:worldbook,dialog,getPanel:()=>panel,documents:app.getPath('documents'),characterName:characterPack.manifest.name,text:nativeUi}));
-  handle('data:run',async(e,command,input={})=>{
-    if(e.sender!==panel?.webContents)return {error:'请在偏好设置中管理资料'};
-    const Backup=require('./data-backup.cjs'),groups=Array.isArray(input.groups)?input.groups.filter(x=>['state','companion','library','art','journal','worldbook'].includes(x)):[];
-    try{
-      if(command==='inventory')return Backup.inventory(dataDir);
-      if(chatController||touchGenerator?.current||companion?.jobs.size)throw Error('请等待当前聊天或后台生成完成后再备份、恢复');
-      if(command==='export'){
-        if(!groups.length)throw Error('请至少勾选一个资料分组');
-        // Refuse a stale snapshot of selected data. Diagnostics are deliberately
-        // outside character backups and must not block an unrelated export.
-        await saveBoundary.backup(groups);
-        const chosen=await dialog.showSaveDialog(panel,{title:nativeUi(($) => $['native-export-name-data'],{name:roleName()}),defaultPath:path.join(app.getPath('documents'),characterPack.manifest.name+'资料-'+new Date().toISOString().slice(0,10)+'.bunji-backup'),filters:[{name:nativeUi(($) => $['native-companion-data-backup']),extensions:['bunji-backup']}]});
-        if(chosen.canceled)return {cancelled:true};if(path.resolve(chosen.filePath).startsWith(path.resolve(dataDir)+path.sep))throw Error('请选择桌宠资料目录以外的位置保存备份');
-        fs.writeFileSync(chosen.filePath,Backup.create(dataDir,groups,{characterId:characterPack.manifest.characterId}));return {ok:true};
-      }
-      if(command==='preview'){        restorePreview=null;const chosen=await dialog.showOpenDialog(panel,{title:nativeUi(($) => $['native-choose-backup-name'],{name:roleName()}),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-companion-data-backup']),extensions:['bunji-backup']}]});
-        if(chosen.canceled)return {cancelled:true};if(fs.statSync(chosen.filePaths[0]).size>128*1024*1024)throw Error('备份文件过大');
-        const archive=Backup.inspect(fs.readFileSync(chosen.filePaths[0]));Backup.assertCharacter(archive,characterPack.manifest.characterId);restorePreview={token:crypto.randomUUID(),archive};return {...Backup.preview(dataDir,archive),token:restorePreview.token};
-      }
-      if(command==='restore'){if(!restorePreview||input.token!==restorePreview.token)throw Error('请先选择备份并查看恢复预览');Backup.assertCharacter(restorePreview.archive,characterPack.manifest.characterId);const result=Backup.stage(dataDir,restorePreview.archive,groups);restorePreview=null;return result;}
-      throw Error('未知资料操作');
-    }catch(error){return {error:error.message};}
-  });
+  require('./platform/character-backup-controller.cjs').registerCharacterBackup({    handle,panel:()=>panel,root:dataDir,documents:app.getPath('documents'),characterId:characterPack.manifest.characterId,    characterName:characterPack.manifest.name,displayName:roleName,busy:()=>!!(quitting||lifecycle?.signal.aborted||chatController||touchGenerator?.current||companion?.jobs.size),    save:groups=>saveBoundary.backup(groups),dialog,translate:nativeUi,backup:require('./data-backup.cjs'),lease:backupLease,  });
   listen('reminder:shown',(e,id)=>{
     const receipt=reminderReceipts.get(id),owner=receipt?.owner==='desktop'?speechWindow:receipt?.owner;
     if(owner&&!owner.isDestroyed()&&owner.isVisible()&&e.sender===owner.webContents)receipt.finish('presented');
   });
   listen('reminder:deferred',(e,id)=>{const receipt=reminderReceipts.get(id);if(receipt?.owner&&receipt.owner!=='desktop'&&!receipt.owner.isDestroyed()&&e.sender===receipt.owner.webContents)receipt.finish('deferred');});
-  let aboutInfo;
-  handle('app:about',e=>{
-    if(e.sender!==panel?.webContents)throw Error('仅可在手记面板查看关于信息。');
-    try{return aboutInfo||=require('./about.cjs').info({version:app.getVersion()});}catch{return {error:'版本与组件声明暂时无法读取，请重试。'};}
-  });
-  handle('model-log:run',(e,command,input)=>{
-    if(e.sender!==panel?.webContents)throw Error('仅可在手记面板查看模型日志。');
-    try{
-      if(command==='view')return modelLogs.view();
-      if(command==='price')return modelLogs.setPrice(input);
-      if(command==='level')return modelLogs.setLevel(input);
-      if(command==='clear')return modelLogs.clear();
-      if(command==='copy'){clipboard.writeText(modelLogs.export(input));return {ok:true};}
-      return {error:'未知日志操作'};
-    }catch(error){return {error:error.message};}
-  });
+  require('./platform/role-diagnostics.cjs').registerRoleDiagnostics({    handle,panelSender:()=>panel?.webContents,version:()=>app.getVersion(),about:version=>require('./about.cjs').info({version}),    logs:modelLogs,writeClipboard:text=>clipboard.writeText(text),translate:nativeUi,  });
   const archive=ArchiveBridge.createArchive({pack:characterPack,canon:Canon,shell,projection:platformContent?()=>require('./character-archive.cjs').createProjection({library:characterLibrary,content:platformContent,characterId:characterPack.manifest.characterId,version:settingsVersion}):undefined});
   handle('character:archive-read',ArchiveBridge.panelOnly(()=>panel,archive.read));
   handle('character:archive-open',ArchiveBridge.panelOnly(()=>panel,archive.open));
   handle('state:get',()=>snapshot());handle('pet:action',(_e,action)=>doAction(action));  listen('diagnostics:renderer-error',(e,detail)=>{if(!['script','resource','unhandled-rejection'].includes(detail?.kind))return;systemLog?.event('renderer.error',{module:'renderer',process:'renderer',category:'error',level:'error',status:'failed',scope:{instanceId:lifecycle?.context.instance.instanceId,profileId:lifecycle?.context.profile.profileId,characterId:selection?.characterId,packageVersion:selection?.version},details:{reason:detail.kind,count:detail.count,windowId:e.sender.id,resourceType:detail.resourceType,resourceScheme:detail.resourceScheme,resource:detail.resource}});});
   listen('pet:silent-reaction-receipt',(e,token)=>{if(fromPet(e)&&worldSilentWaiter?.token===token)worldSilentWaiter.finish('presented');});
-  listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(!fromPet(e)||lifecycle?.signal.aborted)return;if(!firstFrameLogged){firstFrameLogged=true;roleLog?.event('instance.first-frame.rendered',{module:'render',category:'state',details:{windowId:pet.id}});if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}showPet();}if(platformHosted){clearTimeout(readyTimeout);readyResolve();}});
+  listen('pet:rendered',(e,frame)=>{if(frame?.edgeEmerge){if(fromPet(e)&&edgePeek?.pending&&frame.edgeEmerge===edgePeek.hideToken){edgePeek.confirmHide(Date.now());applyPeek();}return;}if(!fromPet(e)||lifecycle?.signal.aborted)return;if(!firstFrameLogged){firstFrameLogged=true;roleLog?.event('instance.first-frame.rendered',{module:'render',category:'state',details:{windowId:pet.id}});if(worldRole&&!worldRole.reconcile()){readyReject(Error('屏幕空间不足，角色未能就位'));return;}showPet();}clearTimeout(readyTimeout);readyResolve();});
   handle('character:pack',()=>characterPack.summary());
   const themedWindows=()=>[panel,longChat,mini,speechWindow,sceneWindow];
   handle('panel:appearance',event=>themedWindows().some(window=>window?.webContents===event.sender)?(platformHost?.appearance?.()||'light'):null);
@@ -1398,13 +1297,12 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     try{
       if(command==='view')return {...characterLibrary.view(),loadedId:characterPack.manifest.characterId,loadedVersion:characterPack.manifest.packageVersion};
       if(command==='select'||command==='restart'||command==='extension'){
-        if(!true)return {cancelled:true};
         if(command==='select')characterLibrary.resolve(input.characterId,input.version);
         remember();persist();if(saveError)throw Error(saveError);await journal?.flush();if(journal?.error)throw Error(journal.error);
         if(command==='select')characterLibrary.select(input.characterId,input.version);
         if(command==='extension')characterLibrary.enable(input.packageId,input.enabled);
         if(smoke)return {ok:true,restartRequired:true};
-        switchingCharacter=true;await (app.relaunch(),app.quit());return {ok:true,restarting:true};
+        app.relaunch();app.quit();return {ok:true,restarting:true};
       }
       return {error:'未知角色资源操作。'};
     }catch(error){return {error:error.message};}
@@ -1426,13 +1324,7 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     openLongChat();
   });
   listen('long-chat:close',()=>longChat?.hide());
-  handle('long-chat:session',e=>{if(e.sender!==longChat?.webContents)throw new Error('无效窗口');return {rows:ensureChatSession(),revision:chatRevision,sessions:ensureSessionStore().list()};});
-  handle('session:list',()=>ensureSessionStore().list());
-  handle('session:create',(_e,input={})=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),created=store.create(input);chatSession=[];state.history=[];chatRevision++;broadcast();return {active:created,list:store.list()};});
-  handle('session:switch',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),active=store.switchTo(id);chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;broadcast();return {active,list:store.list(),rows:chatSession,revision:chatRevision};});
-  handle('session:update',(_e,input={})=>{const store=ensureSessionStore(),updated=store.update(input.id,input.patch||input);broadcast();return {active:updated,list:store.list()};});
-  handle('session:delete',(_e,id)=>{chatEpoch++;chatController?.abort();const store=ensureSessionStore(),list=store.remove(id);const active=store.active();chatSession=store.readMessages(active.id);state.history=store.historyForContext(active.id,12);chatRevision++;broadcast();return {active,list,rows:chatSession,revision:chatRevision};});
-  handle('home:refresh',()=>{refreshHome();broadcast();return homeCard;});
+  require('./platform/chat-commands.cjs').registerChatCommands({    handle,store:ensureSessionStore,readRows:ensureChatSession,revision:()=>chatRevision,windowSender:()=>longChat?.webContents,    cancelPending:()=>{chatEpoch++;chatController?.abort();},setRows:rows=>{chatSession=rows;},setHistory:history=>{state.history=history;},    advanceRevision:()=>++chatRevision,broadcast,  });  handle('home:refresh',()=>{refreshHome();broadcast();return homeCard;});
   handle('bath:next',(e,id)=>{if(e.sender!==roleInteraction.bathWindow?.webContents)throw new Error('无效窗口');return advanceBath(id);});
   listen('bath:close',e=>{if(e.sender===roleInteraction.bathWindow?.webContents)roleInteraction.bathWindow.close();});
   listen('composer:draft',(e,value)=>{if(e.sender!==mini?.webContents)return;if(typeof value==='string')composerDraft=value.slice(0,2000);else if(value&&typeof value.dialogue==='string'&&typeof value.action==='string'){composerDraft=value.dialogue.slice(0,2000);composerActionDraft=value.action.slice(0,2000);}});
@@ -1635,9 +1527,9 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     if(clearingChat&&command!=='view')return {error:'正在清理聊天记录，请稍候。'};
     if(e.sender!==panel?.webContents&&!(e.sender===longChat?.webContents&&command==='memory:remember'))return {error:'请在偏好设置中操作。'};
     if(command==='memory:remember'&&e.sender===longChat?.webContents&&!chatSession?.some(r=>r.role==='user'&&r.id===input?.sourceId&&r.text===input?.text))return {error:'仅可记住所选用户消息。'};
-    if(platformHosted&&['route:save','image:save'].includes(command))return {error:'请在“设置 → 链接”保存全局 API 配置，旧角色 API 入口已撤销。'};
+    if(['route:save','image:save'].includes(command))return {error:'请在“设置 → 链接”保存全局 API 配置，旧角色 API 入口已撤销。'};
     if(command==='bot:media')try{return await sendBotMedia();}catch(error){return {error:error.message};}
-    if(platformHosted&&['qq:save','qq:disable','bot:save','bot:disable'].includes(command))return {error:'请在平台角色设置管理机器人连接。'};
+    if(['qq:save','qq:disable','bot:save','bot:disable'].includes(command))return {error:'请在平台角色设置管理机器人连接。'};
     try{return await companion.command(command,input);}catch(error){return {error:error.message||'陪伴操作失败'};}
   });
   handle('prompt:rules',(e,role)=>{
@@ -1645,30 +1537,11 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
     try{return {rules:promptRules.describe(role,{config:companion.store.data.routes[role],labels:expressionNames().data,appearance:state.settings.sceneAutoBody!==false})};}catch(error){return {error:error.message};}
   });
   handle('platform:open-management',(e,target={})=>{
-    if(!platformHosted||!windows().some(w=>w&&!w.isDestroyed()&&w.webContents===e.sender))return {error:'请从角色窗口打开管理页面'};
+    if(!windows().some(w=>w&&!w.isDestroyed()&&w.webContents===e.sender))return {error:'请从角色窗口打开管理页面'};
     const page=['home','library','settings','role','graph','archive','diagnostics'].includes(target.page)?target.page:'role';
     platformHost.navigate({page,characterId:characterPack.manifest.characterId,version:settingsVersion,section:target.section||'character',...(page==='diagnostics'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(target.traceId||'')?{traceId:target.traceId}:{})});return {ok:true};
   });
-  handle('ai:save',(e,input)=>{
-    if(platformHosted)return {error:'请在“设置 → 链接”保存全局聊天 API，旧角色 API 入口已撤销。'};
-    if(e.sender!==panel?.webContents)return {error:'请在接口设置面板中操作。'};
-    if(!roleDialogue.enabled)return {error:'角色对话插件已停用'};
-    if(!input||typeof input!=='object')return {error:'设置无效。'};
-    let next={...state.ai};
-    if(input.prompt!==undefined)try{next.prompt=ModelPrompts.validate(input.prompt);}catch(error){return {error:error.message};}
-    if(input.maxOutputTokens!==undefined)try{next.maxOutputTokens=AI.outputLimit(input.maxOutputTokens);}catch(error){return {error:error.message};}
-    for(const k of ['baseUrl','model','persona','notes'])if(typeof input[k]==='string')next[k]=input[k].trim().slice(0,k==='persona'?3000:k==='notes'?1200:500);
-    try{if(next.baseUrl){AI.endpoint(next.baseUrl);ModelRoutes.serviceURL(next.baseUrl);}if(key&&!input.apiKey?.trim()&&!input.clearKey&&next.baseUrl&&ModelRoutes.serviceURL(next.baseUrl).origin!==ModelRoutes.serviceURL(state.ai.baseUrl).origin)throw new Error('服务域名已更换，请重新输入密钥或清除旧密钥');}catch(e){return {error:e.message};}
-    try{next=VisionConfig.save(next,state.ai,input,input.clearKey?'':input.apiKey?.trim().slice(0,4000)||key,visionProof);}catch(e){return {error:e.message};}
-    if(typeof input.apiKey==='string'&&input.apiKey.trim()){
-      const nextKey=input.apiKey.trim().slice(0,4000);
-      if(/[\r\n]/.test(nextKey))return {error:'密钥格式无效。'};
-      try{if(safeStorage.isEncryptionAvailable()){fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(path.join(globalDir,'credential.bin'),safeStorage.encryptString(nextKey));keyPersisted=true;}else{keyPersisted=false;fs.rmSync(path.join(globalDir,'credential.bin'),{force:true});}key=nextKey;}catch{return {error:'密钥保存失败，原有配置未变更。'};}
-    }
-    if(input.clearKey===true){key='';keyPersisted=false;fs.rmSync(path.join(globalDir,'credential.bin'),{force:true});}
-    if(activeChatChannel==='qq'&&(next.visionTarget!==state.ai.visionTarget||next.vision!==state.ai.vision))chatController?.abort();
-    roleDialogue.invalidate();cancelTouchLibrary();state.ai=next;visionProof=null;scheduleTouchLibrary();persist();broadcast();return {ok:true,sessionOnly:!!key&&!keyPersisted};
-  });
+  handle('ai:save',()=>({error:'请在“设置 → 链接”保存全局聊天 API，旧角色 API 入口已撤销。'}));
   handle('scene:layout',(event,key,layout)=>{
     if(event.sender!==sceneWindow?.webContents||typeof key!=='string'||!/^[a-z0-9.:-]{1,320}$/u.test(key))throw Error('无效场景布局');
     const {sceneLayout,sceneryLayerIds}=require('./scene-positions.cjs');
@@ -1717,27 +1590,24 @@ function wire(){  handle('wardrobe:command',(event,input)=>wardrobeController?.
   });
 }
 let readyResolve,readyReject;
-const runtimeReady=platformHosted?new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;}):null;
+const runtimeReady=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
 runtimeReady?.catch(()=>{});
 function failStartup(error){  roleLog?.event('instance.surface.failed',{module:'render',category:'error',level:'error',status:'failed',error});
-  if(!platformHosted){dialog.showErrorBox(Product.DISPLAY_NAME+'未能启动',error.message);app.quit();return;}
   clearTimeout(readyTimeout);
   readyReject(error);
 }
-const readyTimeout=platformHosted?setTimeout(()=>failStartup(Object.assign(Error('角色画面未能就绪'),{code:'timeout'})),15000):null;
+const readyTimeout=setTimeout(()=>failStartup(Object.assign(Error('角色画面未能就绪'),{code:'timeout'})),15000);
 owned?.own(()=>clearTimeout(readyTimeout));
 function assertStarting(){if(lifecycle?.signal.aborted)throw Error('角色启动已取消');}
 const startup=()=>app.whenReady().then(async()=>{
   assertStarting();
   refreshDisplays();
-  let restored='';if(!smoke||restartProbe)try{restored=require('./data-backup.cjs').applyPending(dataDir);}catch(error){throw Object.assign(Error('资料恢复未完成，待恢复任务和已有原件备份保留；请检查磁盘或权限，完全退出后重试。'),{code:'restore-failed',cause:error});}
+  let restored='';try{restored=require('./data-backup.cjs').applyPending(dataDir);}catch(error){throw Object.assign(Error('资料恢复未完成，待恢复任务和已有原件备份保留；请检查磁盘或权限，完全退出后重试。'),{code:'restore-failed',cause:error});}
   // Resolve again after applying profile preferences. The constructor's earlier
   // snapshot still describes the pre-restore installation settings.
   if(restored&&platformSettings)managedConfig=platformSettings.resolve(characterPack.manifest.characterId,settingsVersion);
-  state=S.startSession(smoke&&!persistentSmoke?S.defaults():S.normalize(sharedSettings?sharedSettings.state(S.load(stateFile)):S.load(stateFile)));if(restored)state.recoveryNotice=restored;if(smoke)state.settings.autoSleep=false;try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);
-
-  state.history=ensureSessionStore().historyForContext();
-  refreshHome();journal=new Journal(path.join(dataDir,smoke&&!persistentSmoke?'journal-test-'+Date.now():'journal'),{onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision});},onError:()=>{if(pet&&!pet.isDestroyed())broadcast();}});
+  state=require('./role-startup.cjs').initializeRoleState({stateContext:S,stateFile,sharedSettings,smoke,persistentSmoke,restored});try{characterProfile=characterPack.read('profile');}catch{characterProfile=null;}touchLibrary=new TouchCache.TouchLibrary(path.join(dataDir,smoke&&!persistentSmoke?'touch-library-test-'+Date.now()+'.json':'touch-library.json'),{defaultCombo:`${state.settings.pose}:${state.settings.outfit}:${state.settings.outfit==='work'&&state.settings.helmet?'helmet':'bare'}`});touchGenerator=new TouchCache.LibraryGenerator(touchLibrary,AI.reply,broadcast);
+  require('./role-startup.cjs').restoreRoleHistory(state,ensureSessionStore());  refreshHome();journal=new Journal(path.join(dataDir,smoke&&!persistentSmoke?'journal-test-'+Date.now():'journal'),{onChange:revision=>{if(panel&&!panel.isDestroyed())panel.webContents.send('journal:update',{revision});},onError:()=>{if(pet&&!pet.isDestroyed())broadcast();}});
   try{await journal.migrate({events:state.events,history:[]});}catch{journal.error='旧记录导入暂未完成，原存档仍保留。';}
   assertStarting();
   if(!platformSettings)try{if(safeStorage.isEncryptionAvailable()){key=safeStorage.decryptString(fs.readFileSync(path.join(globalDir,'credential.bin')));keyPersisted=!!key;}}catch{}
@@ -1765,19 +1635,18 @@ const startup=()=>app.whenReady().then(async()=>{
   });
   owned?.own(async()=>{roleProtocol.unhandle('desket-asset');if(roleSession){await roleSession.closeAllConnections();await roleSession.clearCache();await roleSession.clearStorageData();}});
   const a=screen.getPrimaryDisplay().workArea;const size=G.sizeFor(state.settings.height,a);
-  const b=place({...size,x:state.bounds?.x??(platformHosted?a.x+a.width*((selection?.slot||0)+.5)/(selection?.capacity||4)-size.width/2:a.x+a.width-size.width-24),y:state.bounds?.y??a.y+a.height-size.height});
+  const b=place({...size,x:state.bounds?.x??(a.x+a.width*((selection?.slot||0)+.5)/(selection?.capacity||4)-size.width/2),y:state.bounds?.y??a.y+a.height-size.height});
   mover.reset(b.x);roamAnchor=b.x;behavior.reset(Date.now());
   const nativeFrames=require('./native-pet-frames.cjs').createNativePetFrames({    pack:characterPack,appearance:characterAppearance,composition:dialogueComposition,    preloadImages:files=>pet.preloadNativeImages(files),    invoke:(channel,data)=>ipcMain.invokeNative(pet.webContents,channel,data),    receipt:(channel,data)=>ipcMain.sendNative(pet.webContents,channel,data),  });  pet=new BrowserWindow({...b,title:roleTitle(($) => $['native-window-character-companion']),transparent:true,frame:false,thickFrame:false,resizable:false,skipTaskbar:true,hasShadow:false,show:false,alwaysOnTop:state.settings.alwaysOnTop,webPreferences:prefs(),...(nativeFrames?{desketNativePack:characterPack.root,desketTraceId:roleLog?.context().traceId,desketInstanceId:lifecycle?.context.instance.instanceId||'standalone',desketInteractionRules:characterPack.read('interactionRules'),desketNativeFrames:nativeFrames}:{})});  secureWindow(pet);
 
-  wardrobeController=require('./wardrobe-controller.cjs').createWardrobeController({BrowserWindow,screen,pet:()=>pet,pack:characterPack,instanceId:lifecycle?.context.instance.instanceId||'standalone',appearance:characterAppearance,composition:dialogueComposition,rules:characterPack.read('appearanceRules'),expression:require('./expression.js'),edits:()=>appearanceSnapshot().appearanceEdits,current:()=>({...state.settings,pose:currentPose()}),validate:(patch,base)=>S.validateSettings(patch,base),blocked:wardrobeBlocked,apply:applyWardrobe,retrySave:retryWardrobeSave,refreshFrame:()=>{pet?.nativeFrames?.resync?.();broadcast();},manage:()=>openPanel('interaction'),secure:secureWindow,labels:wardrobeLabels,locale:interfaceLocale,hidden:()=>runtimeServices.windowsHidden()||!pet?.isVisible()&&!sceneWindow,deferWindow:window=>{if(runtimeServices.windowsHidden()){roleWindowVisibility.hide(windows());roleWindowVisibility.deferShow(window);}},onChange:()=>{if(!quitting){updateRoleStatus();updateTray();}},fallback:wardrobeFallback,diagnostics:roleLog});  owned?.own(()=>wardrobeController?.dispose());if(!owned)app.once('will-quit',()=>wardrobeController?.dispose());  registerWorldRole();
+  wardrobeController=require('./wardrobe-controller.cjs').createWardrobeController({BrowserWindow,screen,pet:()=>pet,pack:characterPack,instanceId:lifecycle?.context.instance.instanceId||'standalone',appearance:characterAppearance,composition:dialogueComposition,rules:characterPack.read('appearanceRules'),expression:require('./expression.js'),edits:()=>appearanceSnapshot().appearanceEdits,current:()=>({...state.settings,pose:currentPose()}),validate:(patch,base)=>S.validateSettings(patch,base),blocked:wardrobeBlocked,apply:applyWardrobe,retrySave:retryWardrobeSave,refreshFrame:()=>{pet?.nativeFrames?.resync?.();broadcast();},manage:()=>openPanel('interaction'),secure:secureWindow,labels:wardrobeLabels,locale:interfaceLocale,hidden:()=>runtimeServices.windowsHidden()||!pet?.isVisible()&&!sceneWindow,deferWindow:window=>{if(runtimeServices.windowsHidden()){roleWindowVisibility.hide(windows());roleWindowVisibility.deferShow(window);}},onChange:()=>{if(!quitting)updateRoleStatus();},fallback:wardrobeFallback,diagnostics:roleLog});  owned?.own(()=>wardrobeController?.dispose());if(!owned)app.once('will-quit',()=>wardrobeController?.dispose());  registerWorldRole();
   wire();
   if(owned)owned.listen(app,'desket:language-changed',refreshRoleLanguage);else app.on('desket:language-changed',refreshRoleLanguage);
 
   pet.readyNativeSurface().then(()=>roleLog?.event('instance.surface.ready',{module:'render',category:'state',details:{windowId:pet.id}})).catch(failStartup);  if(nativeFrames)sendState(pet,snapshot());
   if(lifecycle)pet.on('close',event=>{if(!quitting){event.preventDefault();void platformHost?.stopInstance(lifecycle.context.instance.instanceId);}});
   pet.on('blur',()=>{if(drag)endDrag(true);});
-  pet.on('closed',()=>{pet=null;if(!quitting){if(platformHosted)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);else app.quit();}});
-  if(!platformHosted){tray=new Tray(nativeImage.createFromPath(path.join(ROOT,'assets/icon.png')));owned?.own(()=>{if(tray&&!tray.isDestroyed())tray.destroy();});tray.setToolTip(`${characterPack.manifest.name} · 桌面陪伴 v${app.getVersion()}`);tray.on('double-click',()=>{showPet();if(platformHosted)platformHost.show();else openPanel();});updateTray();}
+  pet.on('closed',()=>{pet=null;if(!quitting)void platformHost?.stopInstance(lifecycle.context.instance.instanceId);});
   mainLoop();
 
   const interval=(fn,ms)=>owned?owned.interval(fn,ms):setInterval(fn,ms).unref();
@@ -1799,28 +1668,11 @@ const startup=()=>app.whenReady().then(async()=>{
   const shortcutActions={'Control+Alt+H':togglePet,'Control+Alt+C':openMini,'Control+Alt+F':()=>setSettings({focusMode:!state.settings.focusMode}),'Control+Alt+R':normalAppearance};
   const shortcutRejected=shortcut=>{const message=shortcut.replace('Control','Ctrl')+' 已被其他程序占用，可通过托盘操作。';if(!shortcutErrors.includes(message)){shortcutErrors.push(message);broadcast();}};  if(!smoke){const route=roleRoutes||runtimeServices.register('standalone');route.actions({...shortcutActions,visible:()=>!!(sceneWindow?.isVisible()||pet?.isVisible()),show:showPet,hide:hidePet,hideAll:hideRoleWindows,showAll:restoreRoleWindows,shortcutRejected,quietChanged:value=>{if(value){companion?.proactiveService()?.cancel(companion,'桌面免打扰');companion?.cancel('proactive');if(lastSpeech&&['proactive','important-event'].includes(lastSpeech.source))cancelLocalPlayback(lastSpeech.interactionOwner);}broadcast();}});if(!roleRoutes){route.focus();app.once('will-quit',()=>route.release());}if(!runtimeServices.windowsHidden()&&roleWindowVisibility.active())restoreRoleWindows();}
 });
-if(!lifecycle&&locked)startup().catch(failStartup);
-if(!platformHosted)app.on('second-instance',()=>showPet());
-if(!lifecycle)app.on('window-all-closed',()=>{});
-if(!lifecycle)app.on('before-quit',quitHandler({
-  app,confirm:async()=>{const approved=switchingCharacter||(await wardrobeController?.prepareClose()??true);if(!approved&&platformHosted)platformHost.cancelQuit();return approved;},
-  prepare:()=>{
-    quitting=true;void roleInteraction.quiesce();companion?.stop();clearTimeout(toolbarTimer);cancelTouchLibrary();clearTimeout(loopTimer);
-    if(!platformHosted)globalShortcut.unregisterAll();chatController?.abort();
-    modelLogs.flush();
-    if(state){S.advance(state);remember();persist();}
-  },
-  flush:()=>journal?.flush(),
-  finish:()=>{tray?.destroy();}
-}));
-if(lifecycle){
-  // The platform owns the quit barrier until the writer is released. A role
-  // resource must not remove that barrier during a partially failed disposal.
-  owned.own(()=>{quitting=true;clearTimeout(loopTimer);clearTimeout(toolbarTimer);if(!platformHosted)globalShortcut.unregisterAll();companion?.stop();chatController?.abort();});
+  owned.own(()=>{quitting=true;clearTimeout(loopTimer);clearTimeout(toolbarTimer);companion?.stop();chatController?.abort();});
   let stopTouchTask;
   const stopStages=require('./platform/stop-stages.cjs').createStopStages([
     ()=>{
-      worldRole?.interrupt('角色正在停止');quitting=true;wardrobeController?.dispose();roleRoutes?.pause();requestBudget.cancel(lifecycle.context.instance.instanceId);owned.pause();readyReject(Error('角色已停止'));clearTimeout(readyTimeout);clearTimeout(loopTimer);clearTimeout(toolbarTimer);      if(!platformHosted)globalShortcut.unregisterAll();chatEpoch++;chatController?.abort();
+      worldRole?.interrupt('角色正在停止');quitting=true;wardrobeController?.dispose();roleRoutes?.pause();requestBudget.cancel(lifecycle.context.instance.instanceId);owned.pause();readyReject(Error('角色已停止'));clearTimeout(readyTimeout);clearTimeout(loopTimer);clearTimeout(toolbarTimer);      chatEpoch++;chatController?.abort();
       for(const controller of aiProbes.values())controller.abort();
       for(const task of appearanceTasks.values())task.finish(false);
       for(const task of appearanceFlushes.values())task.finish();
@@ -1831,7 +1683,7 @@ if(lifecycle){
     ()=>companion?.stop(),
 
     ()=>{sceneSession?.invalidate();desktopSession?.invalidate();
-      if(tray&&!tray.isDestroyed())tray.setContextMenu(Menu.buildFromTemplate([{label:nativeUi(($) => $['native-return-platform-finish-quitting']),click:()=>platformHost.show()}]));
+
       for(const window of windows())if(window&&!window.isDestroyed()){window.hide();window.webContents.setAudioMuted(true);}
     },
     ()=>Promise.resolve(stopTouchTask).catch(()=>{}),
@@ -1841,9 +1693,7 @@ if(lifecycle){
   return {
     start:async()=>{await owned.run(startup);await runtimeReady;},view:roleStatus,show:()=>requestVisibleRole(showPet),hide:hidePet,chat:openMini,command:(name,value)=>owned.run(()=>{      if(name==='restoreInteraction'){const result=setSettings({focusMode:false,clickThrough:false},{forceInput:true});if(value?.show)showPet();return result;}      if(name==='chatWindow')return openLongChat();      if(name==='wardrobe')return wardrobeController?.open(value||'outfit');      if(name==='cancelPending')return {ok:!!wardrobeController?.cancelPending()};      if(name==='locate'){recoverEdgePeek();if(pet&&!pet.isDestroyed()){const bounds=place(pet.getBounds());movePet(bounds.x,bounds.y);showPet();remember();persist();broadcast();}return {ok:true};}      if(name==='settings')return setSettings(value);      throw Error('角色操作不可用');    }),confirmClose:async()=>await wardrobeController?.prepareClose()??true,
     quiesce:stopStages,retryQuiesce:stopStages,
-    save:saveBoundary.close
-  };
-}
+    save:saveBoundary.close  };
 }
 }
 })().catch(error=>{console.error(error.message||'平台启动未完成');app.exit(1);});}

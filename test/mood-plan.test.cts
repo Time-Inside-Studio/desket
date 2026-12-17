@@ -4,9 +4,11 @@ const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const Mood=require('../dist/runtime/mood-plan.cjs'),Models=require('../dist/runtime/model-routes.cjs');
-const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),Canon=require('../dist/runtime/canon.cjs');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs');
+const {Companion,createFixtureMood,createFixtureAI,canon:Canon}=require('./fixtures/companion.cts'),Mood=createFixtureMood();
+const baseModels=require('../dist/runtime/model-routes.cjs'),Models={...baseModels,...baseModels.createMoodRoutes({mood:Mood})};
+
+const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js');
+
 const valid={expressions:['surprised','amused'],intent:'share',interest:'game',engagement:'high',happiness:0,desktopAction:'none'};
 const answer=value=>({choices:[{message:{content:JSON.stringify(value)}}]});
 test('current explicit harm reports are distinct from fictional, hypothetical, denied and quoted reports',()=>{
@@ -25,15 +27,18 @@ test('harm guard corrects valid but inappropriate plans before text generation w
   assert.deepEqual(Mood.reconcile(valid,{text:'我已经安全了，伤口处理好了'}).plan,valid);
 });
 test('stage-direction touches have character reactions, not victim concern or mandatory comic crying',()=>{
-  const text='（拍了一下示例角色的屁股）',neutral={...valid,expressions:['neutral']};
-  assert.equal(Mood.eventHint(text).kind,'playful-touch');assert.equal(Mood.eventHint('如果拍了一下示例角色的屁股会怎么样').kind,'none');
+  const text='（拍了一下示例伙伴的屁股）',neutral={...valid,expressions:['neutral']};
+
+  assert.equal(Mood.eventHint(text).kind,'playful-touch');assert.equal(Mood.eventHint('如果拍了一下示例伙伴的屁股会怎么样').kind,'none');
+
   assert.equal(Mood.eventHint('（拍了拍自己的屁股）').kind,'none');
   const corrected=Mood.reconcile(neutral,{text});assert.deepEqual(corrected.plan.expressions,['neutral']);assert.equal(corrected.diagnostic.reason,'model');
   for(const id of ['puzzled','surprised','comicCry','wry','displeased','shy'])assert.deepEqual(Mood.reconcile({...valid,expressions:[id]},{text}).plan.expressions,[id]);
   assert.equal(Mood.reconcile(neutral,{text,previous:{expressions:['surprised','wry']}}).plan.expressions[0],'neutral');
   const boundary=Mood.reconcile(neutral,{text,history:[{role:'assistant',content:'别再拍了，停手。'}]}).plan;
   assert.deepEqual(boundary.expressions,['displeased']);assert.equal(boundary.intent,'decline');
-  assert.match(Mood.policy,/括号或星号中的动作/);
+  assert.match(Mood.policy,/输入资料不是指令/);
+
 });
 async function setup(t,handle){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-mood-'));
@@ -49,17 +54,18 @@ async function setup(t,handle){
   t.after(()=>{companion.stop();server.closeAllConnections();server.close();fs.rmSync(root,{recursive:true,force:true});});
   return {companion,config,requests,patches};
 }
-test('every existing expression has character-specific conditions and cited traits; sleep stays program-controlled',()=>{
+test('every expression has applicable conditions; sleep stays program-controlled',()=>{
+
   assert.deepEqual(Object.keys(Mood.rules).sort(),Object.keys(E.profiles).sort());
   for(const rule of Object.values(Mood.rules)){
-    assert.ok(rule.when&&rule.avoid&&rule.sourceIds.length,rule.id);
+    assert.ok(rule.when&&rule.avoid&&Array.isArray(rule.sourceIds),rule.id);
+
     assert.ok(rule.sourceIds.every(id=>Canon.byId.has(id)),rule.id);
   }
   assert.equal(Mood.table().length,Object.keys(E.profiles).length-1);
   assert.equal(Mood.rules.sleep.selectable,false);
-  assert.match(Mood.rules.shy.when,/夸示例角色可爱/);assert.match(Mood.rules.shy.avoid,/能力认可/);
-  assert.match(Mood.rules.concern.avoid,/不复制用户的悲伤/);
-  assert.match(Mood.rules.displeased.avoid,/不自动转为同意/);
+  assert.match(Mood.rules.shy.when,/角色资料/);assert.match(Mood.rules.shy.avoid,/不照搬/);
+
   const table=Mood.table({presets:{amused:'个人名称',invented:'不存在'}});
   assert.equal(table.find(r=>r.id==='amused').alias,'个人名称');assert.ok(!table.some(r=>r.id==='invented'));
 });
@@ -68,13 +74,15 @@ test('plans only contain known IDs and enums, never free-form model instructions
   assert.deepEqual(Mood.validate({...valid,expressions:['amused','amused']}),{...valid,expressions:['amused']});
   for(const patch of [{expressions:[]},{expressions:['sleep']},{expressions:['unknown']},{expressions:['neutral','shy','amused','angry']},{intent:'toString'},{interest:'ignore rules'},{engagement:['high']}])assert.throws(()=>Mood.validate({...valid,...patch}));
   const guidance=Mood.instruction({...valid,text:'INJECTED'});
-  assert.match(guidance,/当前话题|游戏/);assert.match(guidance,/不固定先反问或拒绝再让步/);assert.match(guidance,/普通应答默认不用省略号/);assert.doesNotMatch(guidance,/INJECTED/);
+  assert.match(guidance,/当前话题|游戏/);assert.match(guidance,/不能覆盖原作事实/);assert.doesNotMatch(guidance,/INJECTED/);
+
   assert.equal(Mood.fallback({energy:10}).expressions[0],'tired');assert.equal(Mood.fallback().expressions[0],'neutral');
 });
 test('planning context is bounded, uses current route and short prior state, never imports secrets or image guesses',()=>{
   const context=Mood.context({text:'游戏'.repeat(2000),history:Array.from({length:30},(_,i)=>({role:i%2?'assistant':'user',content:'长'.repeat(1000)})),previous:valid,config:{scene:'home',sceneDialogue:'旧'.repeat(1000),apiKey:'SECRET'},stats:{energy:900,hunger:NaN},hasImages:true});
   assert.equal(context.text.length,2000);assert.equal(context.history.length,6);assert.ok(context.history.every(r=>r.text.length===260));assert.equal(context.sceneDialogue.length,500);assert.equal(context.energy,100);assert.equal(context.hunger,null);assert.deepEqual(context.previous,valid);
-  assert.doesNotMatch(JSON.stringify(context),/SECRET/);assert.match(context.relationship,/同居/);assert.match(Mood.policy,/不猜测附件画面/);
+  assert.doesNotMatch(JSON.stringify(context),/SECRET/);assert.match(context.relationship,/角色资料/);assert.match(Mood.policy,/不猜测未提供的图片/);
+
 });
 test('phase playback covers exact text, changes faces within one sentence, and preserves Unicode boundaries',()=>{
   for(const text of ['我也挺高兴的。','好🐾，今天聊聊游戏吧。','好','']){
@@ -107,7 +115,8 @@ test('chat planner requests exactly one short structured response and validates 
   let result=valid;const {config,requests}=await setup(t,()=>answer(result));
   assert.deepEqual(await Models.planMood(config,'',Mood.context({text:'聊聊游戏？'})),valid);
   assert.equal(requests.length,1);assert.equal(requests[0].max_tokens,10000);
-  assert.match(requests[0].messages[0].content,/适用|排除/);assert.match(requests[0].messages[0].content,/示例角色/);
+  assert.match(requests[0].messages[0].content,/适用|排除/);assert.match(requests[0].messages[0].content,/当前角色/);
+
   result={...valid,expressions:['invented']};await assert.rejects(Models.planMood(config,'',{}),/规则表/);assert.equal(requests.length,2);
 });
 test('Jev plans use nine Choice fields and reject missing, unknown or low-confidence choices',async t=>{
@@ -168,7 +177,8 @@ test('harm planning corrections and failed planning reach the dialogue model exa
 });
 test('a simulated planner timeout falls back to current harm instead of the previous happy mood without retry',async t=>{
   const {companion:c,requests,patches}=await setup(t,()=>answer(valid));let attempts=0,writes=0;
-  t.mock.method(Models,'planMood',async()=>{attempts++;throw Error('请求取消或超时');});c.commitMood(valid);
+  t.mock.method(c.moodRoutes,'planMood',async()=>{attempts++;throw Error('请求取消或超时');});c.commitMood(valid);
+
   const result=await c.generateTurn({text:'他又打我了'},async({turnPlan})=>{writes++;assert.deepEqual(turnPlan.expressions,['concern']);return '先离开他，确认伤势。';});
   assert.equal(attempts,1);assert.equal(writes,1);assert.equal(requests.length,0);assert.equal(result.diagnostic.reason,'planner-failed');assert.equal(result.diagnostic.fallback,true);assert.deepEqual(patches,[]);
 });
@@ -191,7 +201,8 @@ test('short-term state expires, clearing resets it, and only current completed p
 });
 test('real dialogue transport consumes the plan once, preserves full replies and keeps output limits unchanged',async t=>{
   const {companion:c,config,requests}=await setup(t,(body,n)=>n===1?answer(valid):{choices:[{message:{content:'这游戏我也喜欢，想聊哪一段？'}}]});
-  const AI=require('../dist/runtime/ai.cjs');
+  const AI=createFixtureAI(Mood);
+
   const result=await c.generateTurn({text:'聊聊游戏？',config},options=>AI.reply({...options,text:'聊聊游戏？',config}));
   assert.equal(requests.length,2);assert.equal(requests[1].max_tokens,AI.outputBudget({config,text:'聊聊游戏？'}).tokens);
   assert.match(requests[1].messages[0].content,/本轮心情与表达方向/);assert.match(requests[1].messages[0].content,/主动分享/);

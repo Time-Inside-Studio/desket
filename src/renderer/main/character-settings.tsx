@@ -1,4 +1,5 @@
 import { useCompanionText } from '../shared/companion-text';
+import { SettingsDetails, settingsSubcardClassName } from '../shared/settings-surfaces';
 import { WindowOptions } from '../shared/window-options';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
@@ -20,9 +21,8 @@ export function WorldbookPanel() {
   const api = settingsApi();
   if (api?.platformManaged || !api?.worldbook) return null;
   return (
-    <details
+    <SettingsDetails
       id="worldbook-options"
-      className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
     >
       <summary>
         <span>
@@ -176,7 +176,7 @@ export function WorldbookPanel() {
           </div>
         </fieldset>
       </div>
-    </details>
+    </SettingsDetails>
   );
 }
 
@@ -185,9 +185,8 @@ export function ImageSettingsPanel() {
   const api = settingsApi();
   if (api?.platformManaged || !api?.companion) return null;
   return (
-    <details
+    <SettingsDetails
       id="image-options"
-      className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
     >
       <summary>
         <span>
@@ -264,7 +263,7 @@ export function ImageSettingsPanel() {
         ></p>
         <section
           id="image-results"
-          className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
+          className={settingsSubcardClassName}
           hidden
         >
           <Label>
@@ -305,7 +304,7 @@ export function ImageSettingsPanel() {
           </p>
         </section>
       </div>
-    </details>
+    </SettingsDetails>
   );
 }
 
@@ -314,9 +313,8 @@ export function QqSettingsPanel() {
   const api = settingsApi();
   if (api?.platformManaged || !api?.companion) return null;
   return (
-    <details
+      <SettingsDetails
       id="qq-options"
-      className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
     >
       <summary>
         <span>
@@ -446,7 +444,7 @@ export function QqSettingsPanel() {
           </Button>
         </div>
         <p id="qq-summary" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
-        <section className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary">
+        <section className={settingsSubcardClassName}>
           <h2>{__companionText(($) => $['companion-sent-messages'])}</h2>
           <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
             {__companionText(
@@ -458,11 +456,11 @@ export function QqSettingsPanel() {
           </p>
           <QqOutbox />
         </section>
-        <section className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary">
+        <section className={settingsSubcardClassName}>
           <h2>{__companionText(($) => $['companion-recent-received-messages'])}</h2>
           <QqInbox />
         </section>
       </div>
-    </details>
+      </SettingsDetails>
   );
 }

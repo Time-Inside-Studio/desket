@@ -13,16 +13,7 @@ import {
   Upload,
   Search,
   MessageCircle,
-  File,
-  Play,
-  Settings,
-  History,
-  Check,
-  EyeOff,
   Loader2,
-  LocateFixed,
-  Power,
-  RefreshCw,
 } from 'lucide-react';
 import { command, settings } from './api';
 import { Button } from '../../shared/ui/button';
@@ -35,6 +26,9 @@ import { Badge } from '../../shared/ui/badge';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '../../shared/ui/card';
 import { ThemeScope, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
 import { CollectionScene } from './scene';
+import { CharacterCard } from './character-card';
+import { Portrait } from './portrait';
+import { Roster } from './roster';
 import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
@@ -45,7 +39,7 @@ import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
 import { PackageImport, type ImportRequest } from './package-import';
-import { localizedRoleName, localizedRoleDescription, localizedCollectionName } from '../../shared/i18n';
+import { localizedRoleName, localizedCollectionName } from '../../shared/i18n';
 import { registerPlatformExtraResources } from '../../shared/locales/platform-extra';
 
 registerPlatformExtraResources();
@@ -80,32 +74,6 @@ function localizeLibrary(view: any, language: string, ungrouped: string) {
 }
 // Only host Radix scroll-lock styles may use this CSP nonce. Packs supply no CSS.
 setNonce('cGxhdGZvcm0tdWktY29tcG9uZW50cw==');
-const portraitCache = new Map();
-function Portrait({ item }: any) {
-  const [url, setUrl] = useState(null),
-    key = item.characterId + '|' + item.version;
-  useEffect(() => {
-    let alive = true;
-    setUrl(null);
-    if (!portraitCache.has(key))
-      portraitCache.set(
-        key,
-        command('portrait', { characterId: item.characterId, version: item.version }).catch(() => ({ url: null })),
-      );
-    portraitCache.get(key).then((r: any) => {
-      if (alive) setUrl(r.url);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [key]);
-  return (
-    <span className="avatar grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-[10px] border border-border bg-secondary text-[20px] font-semibold text-secondary-foreground">
-      {url ? <img src={url} alt="" /> : item.name.slice(0, 1)}
-    </span>
-  );
-}
-
 const collectionThemes = new Map<string, any>();
 function Collection({ group, rows, selection, renderCards, launch, notify, busy, revision }: any) {
   const { t } = useTranslation();
@@ -282,230 +250,6 @@ function SeriesBindings({ target, busy, act, revision }: any) {
             </div>
           ))
         )}
-      </CardContent>
-    </ThemeCard>
-  );
-}
-
-function Roster({ view, busy, pendingAction, act, navigate, summary = false }: any) {
-  const { t } = useTranslation();
-  const rows = view.instances || [];
-  const usedCount = rows.filter((r: any) => r.leaseHeld).length;
-  if (summary) {
-    return (
-      <ThemeCard className="roster-card">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <CardTitle><h2>{t(($) => $['core-home-running'])}</h2></CardTitle>
-          <Button size="sm" variant="ghost" onClick={() => navigate('runtime').catch((error: Error) => notify(error.message, true))}>
-            {t(($) => $['core-nav-runtime'])}<ArrowRight aria-hidden="true" />
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y divide-border">
-            {rows.map((row: any) => {
-              const role = view.items.find((item: any) => item.characterId === row.characterId && item.version === row.version);
-              const queued = view.budget?.queued?.some((item: any) => item.owner === row.instanceId);
-              return (
-                <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5" key={row.instanceId}>
-                  <span className="min-w-0 break-words text-sm font-medium">{role?.name || row.characterId}</span>
-                  <Badge variant={queued || row.phase !== 'running' ? 'secondary' : 'success'}>
-                    {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, row.phase, row.phase)}
-                  </Badge>
-                </li>
-              );
-            })}
-          </ul>
-        </CardContent>
-      </ThemeCard>
-    );
-  }
-  return (
-    <ThemeCard className="roster-card m-[18px_0]">
-      <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-[12px]">
-        <CardTitle>
-          <h2>{t(($) => $['core-roster-title'])}</h2>
-        </CardTitle>
-        <CardDescription>
-          {t(($) => $['core-roster-capacity-used'], {
-            count: usedCount,
-            capacity: view.capacity,
-          })}
-        </CardDescription>
-        <div className="action-row roster-controls items-center m-[20px_0_10px] flex flex-wrap gap-[10px]">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !view.canManage || !view.lastRoster?.length}
-            onClick={() => act(() => command('restore', { uiRevision: view.ui.revision }), false, 'roster:restore')}
-          >
-            {pendingAction === 'roster:restore' ? <Loader2 className="animate-spin" /> : <History />}
-            {t(($) => $['core-roster-restore'])}
-          </Button>
-          <label className="roster-capacity-pill">
-            <span>{t(($) => $['core-roster-capacity'])}</span>
-            <NativeSelect
-              aria-label={t(($) => $['core-roster-capacity-label'])}
-              value={view.capacity}
-              disabled={busy || !view.canManage}
-              onChange={(e) =>
-                act(
-                  async () => {
-                    const p = await settings('platform');
-                    await command('capacity', { maxInstances: Number(e.target.value), revision: p.revision });
-                  },
-                  false,
-                  'roster:capacity',
-                )
-              }
-            >
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                  {n > 4 ? ` · ${t(($) => $['core-roster-experimental'])}` : ''}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {!rows.length && (
-          <div className="roster-empty flex flex-wrap items-center justify-between gap-3 py-[15px] text-[13px] text-muted-foreground">
-            <span>{t(($) => $['core-roster-empty'])}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => navigate('library').catch((error: any) => notify(error.message, true))}
-            >
-              <Library size={14} />
-              {t(($) => $['core-home-browse'])}
-            </Button>
-          </div>
-        )}
-        {rows.map((r: any) => {
-          const item = view.items.find((i: any) => i.characterId === r.characterId && i.version === r.version);
-          const queued = view.budget?.queued?.some((q: any) => q.owner === r.instanceId);
-          const isCurrent = view.selectedInstanceId === r.instanceId;
-          const isRunning = r.phase === 'running';
-          const selectKey = `roster:select:${r.instanceId}`;
-          const chatKey = `roster:chat:${r.instanceId}`;
-          const showKey = `roster:show:${r.instanceId}`;
-          const hideKey = `roster:hide:${r.instanceId}`;
-          const syncKey = `roster:resync:${r.instanceId}`;
-          const stopKey = `roster:stop:${r.instanceId}`;
-          const stopLabel =
-            r.phase === 'starting'
-              ? t(($) => $['core-roster-cancel-start'])
-              : isRunning
-                ? t(($) => $['core-roster-save-stop'])
-                : t(($) => $['core-roster-retry-stop']);
-          const canSelectRow = isRunning && !isCurrent && !busy;
-          return (
-            <div
-              key={r.instanceId}
-              className="roster-row p-[16px_0] border-b border-border"
-              data-instance-id={r.instanceId}
-              data-selected={isCurrent ? 'true' : undefined}
-              onClick={(event) => {
-                if (!canSelectRow) return;
-                if ((event.target as HTMLElement).closest('button, a, select, input')) return;
-                void act(() => command('select', { instanceId: r.instanceId }), false, selectKey);
-              }}
-            >
-              <div className="character-heading roster-identity flex items-center gap-[12px]">
-                {item && <Portrait item={item} />}
-                <div className="min-w-0 flex flex-wrap items-center gap-2">
-                  <strong className="truncate">{item?.name || r.characterId}</strong>
-                  <Badge variant={!queued && isRunning ? 'success' : 'secondary'}>
-                    {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, r.phase, r.phase)}
-                  </Badge>
-                  {isCurrent && <Badge>{t(($) => $['core-roster-current'])}</Badge>}
-                </div>
-              </div>
-              {(r.error || r.syncError) && <p role="status">{r.error || r.syncError}</p>}
-              <div className="action-row roster-row-actions items-center m-[20px_0_10px] flex flex-wrap gap-[6px]">
-                {!isCurrent && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !isRunning}
-                    onClick={() => act(() => command('select', { instanceId: r.instanceId }), false, selectKey)}
-                  >
-                    {pendingAction === selectKey ? <Loader2 className="animate-spin" /> : <Check />}
-                    {translateKnown(t, rosterSelectors, 'select', 'select')}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busy || !isRunning}
-                  onClick={() => act(() => command('chat', { instanceId: r.instanceId }), false, chatKey)}
-                >
-                  {pendingAction === chatKey ? <Loader2 className="animate-spin" /> : <MessageCircle />}
-                  {translateKnown(t, rosterSelectors, 'chat', 'chat')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || !isRunning}
-                  onClick={() => act(() => command('show', { instanceId: r.instanceId }), false, showKey)}
-                >
-                  {pendingAction === showKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
-                  {translateKnown(t, rosterSelectors, 'locate', 'show')}
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  title={translateKnown(t, rosterSelectors, 'hide', 'hide')}
-                  aria-label={translateKnown(t, rosterSelectors, 'hide', 'hide')}
-                  disabled={busy || !isRunning}
-                  onClick={() => act(() => command('hide', { instanceId: r.instanceId }), false, hideKey)}
-                >
-                  {pendingAction === hideKey ? <Loader2 className="animate-spin" /> : <EyeOff />}
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  title={t(($) => $['core-common-settings'])}
-                  aria-label={t(($) => $['core-common-settings'])}
-                  disabled={busy || !item}
-                  onClick={() => navigate('role', { characterId: r.characterId, version: r.version })}
-                >
-                  <Settings />
-                </Button>
-                {r.syncError && (
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => act(() => command('resync', { instanceId: r.instanceId }), false, syncKey)}
-                  >
-                    {pendingAction === syncKey ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                    {t(($) => $['core-roster-retry-sync'])}
-                  </Button>
-                )}
-                <span className="roster-action-divider" aria-hidden="true" />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="roster-stop-btn"
-                  disabled={busy && r.phase !== 'starting'}
-                  onClick={() =>
-                    act(() => command('stop', { instanceId: r.instanceId }), r.phase === 'starting', stopKey)
-                  }
-                >
-                  {pendingAction === stopKey ? <Loader2 className="animate-spin" /> : <Power />}
-                  {stopLabel}
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-        {view.restoreErrors?.map((r: any) => (
-          <p key={r.characterId} role="status">
-            {r.characterId}：{r.error}
-          </p>
-        ))}
       </CardContent>
     </ThemeCard>
   );
@@ -723,11 +467,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       settings: t(($) => $['core-nav-settings']),
       plugins: t(($) => $['core-nav-plugins']),
       packages: t(($) => $['core-nav-packages']),
-      diagnostics: i18n.language.startsWith('zh')
-        ? /^zh-(HK|TW)/i.test(i18n.language)
-          ? '日誌與診斷'
-          : '日志与诊断'
-        : 'Logs & Diagnostics',
+      diagnostics: t(($) => $['core-nav-diagnostics']),
       archive: t(($) => $['core-nav-archive']),
       ...(window.platform.devMemory ? { devtools: 'DevTools' } : {}),
     }),
@@ -1221,121 +961,28 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         active = view.instances?.find(
           (r: any) => r.leaseHeld && r.characterId === item.characterId && r.version === version,
         );
-      const launchLabel = active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-card-launch']);
-      const settingsLabel = t(($) => $['core-platform-personal-assets']);
-      const archiveLabel = t(($) => $['core-nav-archive']);
       const launchKey = `launch:${item.characterId}`;
-      const openSettings = () =>
-        navigate('role', {
-          characterId: item.characterId,
-          version: available ? version : selection(rows),
-          section: 'assets',
-        }).catch((error) => notify(error.message, true));
       return (
-        <ThemeCard
+        <CharacterCard
           key={item.characterId}
-          className="character-card shadow-none gap-[18px]"
-          data-character-id={item.characterId}
-        >
-          <CardHeader className="gap-3">
-            <div className="character-heading flex items-center gap-[12px]">
-              <div className="flex min-w-0 flex-1 items-center gap-[12px]">
-                <Portrait key={version} item={item} />
-                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <CardTitle className="truncate" title={item.name}>{item.name}</CardTitle>
-                  <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">
-                    {item.characterId}
-                  </CardDescription>
-                  {localizedRoleDescription(item, i18n.language) && (
-                    <CardDescription className="line-clamp-1">{localizedRoleDescription(item, i18n.language)}</CardDescription>
-                  )}
-                </div>
-              </div>
-              <NativeSelect
-                className="character-version ms-auto shrink-0"
-                aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
-                value={version}
-                disabled={busy || !!active || !!history}
-                onChange={(event) => setVersions({ ...versions, [item.characterId]: event.target.value })}
-              >
-                {!available && (
-                  <option value={version}>
-                    {version} · {t(($) => $['core-platform-unavailable'])}
-                  </option>
-                )}
-                {rows.map((row: any) => (
-                  <option key={row.version} value={row.version}>
-                    {row.packageVersion}
-                    {row.builtin ? ` · ${t(($) => $['core-platform-bundled'])}` : ''}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-          </CardHeader>
-          <CardContent className="mt-auto grid gap-2">
-            {(active || history) && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                {active && (
-                  <Badge variant="success" className="running-indicator">
-                    {t(($) => $['core-status-running'])}
-                  </Badge>
-                )}
-                {history && (
-                  <small className="history-time block truncate text-muted-foreground text-[10px] tabular-nums">
-                    {t(($) => $['core-platform-last-launched'])} ·{' '}
-                    {new Date(history.startedAt).toLocaleString(i18n.language, {
-                      month: 'numeric',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </small>
-                )}
-              </div>
-            )}
-            <div className="flex min-w-0 items-center gap-1">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                title={settingsLabel}
-                aria-label={settingsLabel}
-                data-return-focus={`${item.characterId}:settings`}
-                disabled={busy}
-                onClick={openSettings}
-              >
-                <Settings />
-              </Button>
-              {chosen?.features?.archive && (
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  title={archiveLabel}
-                  aria-label={archiveLabel}
-                  disabled={busy}
-                  data-open-archive={item.characterId}
-                  data-return-focus={`${item.characterId}:archive`}
-                  onClick={() =>
-                    navigate('archive', { characterId: item.characterId, version }).catch((error) =>
-                      notify(error.message, true),
-                    )
-                  }
-                >
-                  <File />
-                </Button>
-              )}
-              <ActionButton
-                className="character-launch ms-auto"
-                variant={active ? 'secondary' : 'default'}
-                aria-label={launchLabel}
-                disabled={busy || !available || (!active && (!view.canStart || view.canLaunch === false))}
-                onClick={() => launch(item.characterId, version, launchKey)}
-              >
-                {pendingAction === launchKey ? <Loader2 className="animate-spin" /> : <Play fill="currentColor" />}
-                <span>{launchLabel}</span>
-              </ActionButton>
-            </div>
-          </CardContent>
-        </ThemeCard>
+          rows={rows}
+          item={item}
+          version={version}
+          available={available}
+          active={!!active}
+          busy={busy}
+          canLaunch={!!view.canStart && view.canLaunch !== false}
+          pending={pendingAction === launchKey}
+          history={history}
+          onVersionChange={(next) => setVersions({ ...versions, [item.characterId]: next })}
+          onSettings={() => navigate('role', {
+            characterId: item.characterId,
+            version: available ? version : selection(rows),
+            section: 'assets',
+          }).catch((error) => notify(error.message, true))}
+          onArchive={() => navigate('archive', { characterId: item.characterId, version }).catch((error) => notify(error.message, true))}
+          onLaunch={() => launch(item.characterId, version, launchKey)}
+        />
       );
     });
   }

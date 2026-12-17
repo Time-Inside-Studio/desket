@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createSafeStorage } from './safe-storage';
+import { isProtocolRequest, isRendererInvoke } from '../src/shared/contracts/desktop-requests';
+import { isHostEvent } from '../src/shared/contracts/host-events';
 
 export interface Host {
   send(method: string, args: unknown): void;
@@ -109,8 +111,8 @@ export function createDesktopHost(host: Host, config: Config) {
       super();
       this.id = owner.id;
       this.session = preferences?.session || session.defaultSession;
-      const contents = this;
-      this.mainFrame = { get url() { return contents.getURL(); } };
+      const getURL = () => this.getURL();
+      this.mainFrame = { get url() { return getURL(); } };
     }
     send(channel: string, ...args: unknown[]) {
       if (this.owner.nativeFrames) {
@@ -416,6 +418,7 @@ export function createDesktopHost(host: Host, config: Config) {
   const clipboard = { writeText: (text: string) => host.send('clipboard.writeText', { text }) };
   const shell = { openExternal: (url: string) => host.call('shell.openExternal', { url }), openPath: (target: string) => host.call('shell.openPath', { path: target }), showItemInFolder: (target: string) => host.send('shell.showItemInFolder', { path: target }) };
   async function dispatch(method: string, payload: any) {
+    if (isHostEvent(method, payload) === false) throw new Error('rpc-invalid-host-event');
     if (method === 'pet.playback-resync') {
       windows.get(payload.id)?.nativeFrames?.resync?.();
       return;
@@ -451,6 +454,7 @@ export function createDesktopHost(host: Host, config: Config) {
       return dispatch('renderer.invoke', { id: window.id, channel: 'pet:native-resized', kind: 'send', args: [payload.height] });
     }
     if (method === 'renderer.invoke') {
+      if (!isRendererInvoke(payload)) throw new Error('rpc-invalid-renderer-request');
       const window = windows.get(payload.id); if (!window) throw new Error('Unknown window');
       const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame, reply: (channel: string, ...args: unknown[]) => window.webContents.send(channel, ...args) };
       if (payload.kind === 'send') { ipcMain.emit(payload.channel, event, ...(payload.args || [])); return; }
@@ -503,6 +507,7 @@ export function createDesktopHost(host: Host, config: Config) {
     if (method === 'app.shutdown') { app.quit(); return; }
     if (method === 'app.window-all-closed') { app.emit('window-all-closed'); return; }
     if (method === 'protocol.request') {
+      if (!isProtocolRequest(payload)) throw new Error('rpc-invalid-protocol-request');
       const url = new URL(payload.url);
       const scheme = url.protocol.slice(0, -1);
       const handlers = payload.id ? windows.get(payload.id)?.webContents.session.handlers : protocols;

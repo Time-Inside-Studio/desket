@@ -26,12 +26,12 @@ function QuickChat() {
         <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
           <div className="chat-field m-0 flex min-w-0 flex-col">
             <Textarea
-              className="field-sizing-fixed m-0 block w-full resize-none border-0 bg-transparent p-0 text-[13.5px] leading-[22px] shadow-none outline-none"
+              className="field-sizing-fixed m-0 block h-[35px] min-h-[35px] max-h-[81px] w-full resize-none border-0 bg-transparent px-0.5 py-1 text-[13.5px] leading-[22px] text-foreground shadow-none outline-none"
               id="message"
               maxLength={2000}
               rows={1}
-              placeholder="和示例角色说点什么……"
-              aria-label="对示例角色说的话"
+              placeholder={t(($) => $['core-chat-long-placeholder'])}
+              aria-label={t(($) => $['core-chat-dialogue'])}
             />
           </div>
           <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} compact />

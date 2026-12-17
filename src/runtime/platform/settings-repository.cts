@@ -5,27 +5,10 @@ const Proactive=require('../proactive-config.cjs');
 const {ProfileRepository}=require('./profile-repository.cjs');
 const Worldbook=require('../worldbook.cjs');
 const {isDeepStrictEqual}=require('node:util');
+const {safe,read,parseConfig,json,atomic}=require('./settings-files.cjs');
 const FILE='platform-settings.json',ROLE_FILE='profile-settings.json',FORMAT='pet-platform-settings',ROLE_FORMAT='pet-profile-settings';
 const clone=value=>structuredClone(value),hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
-function safe(root,file){
-  const rel=path.relative(root,file);if(rel.startsWith('..')||path.isAbsolute(rel))throw Error('设置路径越界');
-  let at=root;for(const part of ['',...rel.split(path.sep).filter(Boolean)]){if(part)at=path.join(at,part);try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.nlink>1&&stat.isFile())throw Error('设置路径包含链接');}catch(e){if(e.code!=='ENOENT')throw e;}}
-}
-function read(root,file){safe(root,file);try{if(fs.statSync(file).size>8*1024*1024)throw Error('设置文件过大');return fs.readFileSync(file,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}}
-function parseConfig(text,file){try{return JSON.parse(text);}catch{throw Error('配置无法读取，原文件已保留：'+path.basename(file));}}
-function json(root,file){const text=read(root,file);return text===null?null:parseConfig(text,file);}
-function atomic(root,file,value,expected){
-  safe(root,file);safe(root,file+'.lock');fs.mkdirSync(path.dirname(file),{recursive:true});
-  let fd,temp,backupTemp;try{
-    fd=fs.openSync(file+'.lock','wx');const before=read(root,file);if(expected!==undefined&&expected!==hash(before||''))throw Error('设置已在其他位置修改，请重新载入');
-    const candidate=file+'.tmp-'+crypto.randomUUID();safe(root,candidate);const bytes=JSON.stringify(value,null,2)+'\n';
-    if(Buffer.byteLength(bytes)>8*1024*1024)throw Error('设置资料超过 8 MB，已有文件未修改');
-    const out=fs.openSync(candidate,'wx');temp=candidate;try{fs.writeFileSync(out,bytes);fs.fsyncSync(out);}finally{fs.closeSync(out);}
-    if(before!==null){const backup=file+'.bak',candidate=backup+'.tmp-'+crypto.randomUUID();safe(root,backup);safe(root,candidate);const out=fs.openSync(candidate,'wx');backupTemp=candidate;try{fs.writeFileSync(out,before);fs.fsyncSync(out);}finally{fs.closeSync(out);}safe(root,backup);fs.renameSync(backupTemp,backup);backupTemp=null;}
-    fs.renameSync(temp,file);temp=null;return hash(bytes);
-  }finally{if(temp)try{fs.unlinkSync(temp);}catch{}if(backupTemp)try{fs.unlinkSync(backupTemp);}catch{}if(fd!==undefined){fs.closeSync(fd);fs.unlinkSync(file+'.lock');}}
-}
 function text(value,max,label){if(typeof value!=='string'||value.length>max||value.includes('\0'))throw Error(label+'无效或过长');return value;}
 function url(value){
   if(!value)return '';text(value,500,'接口地址');let u;try{u=new URL(value);}catch{throw Error('接口地址无效');}
@@ -279,13 +262,20 @@ class SettingsRepository{
     else throw Error('设置分区无效');
   }
   worldbook(input){const ctx=this.context(input.characterId,input.version);try{if(ctx.profile.profileId!==input.profileId)throw Error('档案身份不匹配');return new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).save(input.book,input.revision);}finally{ctx.dispose();}}
-  collectionBook(){return new (require('../collection-worldbook.cjs').Store)(this.root,{database:this.database,collectionId:'example-work'});}
+  collectionBook(groupId='example-work'){
+    const book=require('../collection-worldbook.cjs'),source=this.library.collectionWorldbook?.(groupId);
+    const name=source?.name||this.core().data.groups?.find(group=>group.id===groupId)?.name||(groupId==='example-work'?'示例作品':groupId);
+    const prepared=!source&&groupId===book.Model.GROUP&&book.available?{base:book.BASE}:book.packageBase(groupId,name,source?.document||{});
+    return new book.Store(this.root,{database:this.database,collectionId:groupId,base:prepared.base,sourceRecords:prepared.sources});
+  }
 
-  collectionView(input,group=this.content?.groupFor(input.characterId)){const book=require('../collection-worldbook.cjs');if(group!=='example-work'||!book.available)return {available:false,groupId:group||'ungrouped'};return {available:true,...this.collectionBook().view({spoilers:input.spoilers===true,query:input.query||''})};}
-  collectionSave(input){if(!require('../collection-worldbook.cjs').available)throw Error('集合共享世界书资料尚未安装');if(this.content?.groupFor(input.characterId)!=='example-work')throw Error('角色当前不属于示例作品集合');const s=this.collectionBook(),M=require('../collection-worldbook-model.cjs');let value=s.read().workspace;
+  collectionView(input,group=this.content?.groupFor(input.characterId)){if(!group||group==='ungrouped')return {available:false,groupId:group||'ungrouped'};return {available:true,...this.collectionBook(group).view({spoilers:input.spoilers===true,query:input.query||''})};}
+  collectionSave(input){const group=this.content?.groupFor(input.characterId);if(!group||group==='ungrouped')throw Error('角色当前不属于集合');const s=this.collectionBook(group),M=require('../collection-worldbook-model.cjs');let value=s.read().workspace;
+
     if(!Array.isArray(input.actions)||input.actions.length>400)throw Error('集合保存操作无效');for(const a of input.actions)value=M.mutate(s.base,value,a.action,a.value);
     s.save(value,input.revision,input.baseVersion);return this.collectionView(input);}
-  collectionPreview(input){const book=require('../collection-worldbook.cjs');if(!book.available)throw Error('集合共享世界书资料尚未安装');const ctx=this.context(input.characterId,input.version);try{const personal=input.book?Worldbook.validate(input.book,input.characterId):new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).snapshot();return book.select(this.collectionBook().snapshot(this.content?.groupFor(input.characterId)||'ungrouped'),personal,String(input.text||''),input.spoilers===true);}finally{ctx.dispose();}}
+  collectionPreview(input){const book=require('../collection-worldbook.cjs'),group=this.content?.groupFor(input.characterId);const ctx=this.context(input.characterId,input.version);try{const personal=input.book?Worldbook.validate(input.book,input.characterId):new Worldbook.WorldbookStore(ctx.dataRoot,input.characterId,{database:this.database,profileId:ctx.profile.profileId}).snapshot();return book.select(group&&group!=='ungrouped'?this.collectionBook(group).snapshot(group):null,personal,String(input.text||''),input.spoilers===true);}finally{ctx.dispose();}}
+
   runtimePatch(characterId,version,patch){
     const ctx=this.context(characterId,version);try{
       const meta=this.ensureRoleSettings(ctx),file=path.join(ctx.dataRoot,ROLE_FILE),revision=hash(read(this.root,file)||'');

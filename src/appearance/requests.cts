@@ -38,7 +38,7 @@ export function wardrobeRequest(options: RequestOptions): WardrobeSelection | nu
   // The renderer and 桌面宿主 share the legacy wardrobe parser at its existing path.
   const wardrobe: {
     interpret: (input: unknown, names: Record<string, string>) => WardrobeSelection | null;
-  } = require('../../runtime/chat-wardrobe.js');
+  } = require('../../runtime/chat-wardrobe-core.js');
   return wardrobe.interpret(text, context.wardrobeOutfits);
 }
 export function wardrobeAction(outfit: string) {

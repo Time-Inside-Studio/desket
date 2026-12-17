@@ -19,13 +19,33 @@ async function provider(t){
   return {requests,config:{provider:'chat',enabled:true,baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'local-plan',maxOutputTokens:1024},setRespond:fn=>respond=fn};
 }
 test('cold Mood wrapper and explicit factory never resolve the active role or old Canon/Relationship',()=>{
-  function isolated(name){const file=path.resolve(__dirname,'../../src',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!['./character-pack.cjs','./canon.cjs','./relationship.cjs'].includes(id),'implicit '+id);return id==='./mood-plan-factory.cjs'?isolated(id.slice(2)):local(id);}});return module.exports;}
+  function isolated(name){const file=path.resolve(__dirname,'../../dist/runtime',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!['./character-pack.cjs','./canon.cjs','./relationship.cjs'].includes(id),'implicit '+id);return id==='./mood-plan-factory.cjs'?isolated(id.slice(2)):local(id);}});return module.exports;}
   const f=fixture('a'),api=isolated('mood-plan.cjs').createMood(f);assert.match(api.context({text:'hello'}).canon,/a summary/);assert.match(api.instruction(plan),/a style/);
 });
 test('A/B personality relationship policy tables and source IDs remain selected',()=>{
   const a=mood('a').api,b=mood('b').api;
   for(const [id,api]of [['a',a],['b',b]]){const c=api.context({text:'hello',stats:{energy:25},config:{scene:'home'}});assert.match(c.canon,new RegExp(id+' personality'));assert.equal(c.relationship,id+' relationship');assert.equal(c.sceneRule,id+' scene');assert.match(api.policy,new RegExp(id+' priority'));assert.match(api.planningPolicy,new RegExp(id+' planning'));assert.deepEqual(api.rules.concern.sourceIds,[id+'-source']);assert.equal(api.table().find(row=>row.id==='neutral').when,id+' when neutral');}
   assert.notEqual(a.instruction(plan),b.instruction(plan));assert.equal(a.validate(plan).intent,'respond');
+});
+test('interaction and activity hints follow each selected role name and its localized aliases',()=>{
+  const a=fixture('a'),b=fixture('b');a.pack.manifest.name='甲角色';a.pack.manifest.presentation={localized:{en:{name:'A.*'},'zh-TW':{name:'A角色'},'zh-HK':{name:'Alex'}}};b.pack.manifest.name='乙角色';
+  const first=createMood(a),second=createMood(b);
+  assert.equal(first.eventHint('（用力扯甲角色的尾巴）').kind,'boundary-touch');
+  assert.equal(second.eventHint('（用力扯甲角色的尾巴）').kind,'none');
+  assert.equal(first.eventHint('（用力扯A.*的尾巴）').kind,'boundary-touch');
+  assert.equal(first.eventHint('（用力扯a角色的尾巴）').kind,'boundary-touch');
+  assert.equal(first.eventHint('（用力扯Axx的尾巴）').kind,'none');
+  assert.equal(first.eventHint('游戏里（用力扯甲角色的尾巴）').kind,'none');
+  assert.equal(first.eventHint('（用力扯你的尾巴）').kind,'boundary-touch');
+  const breathless=(api,text='甲角色刚跑完')=>api.checkPresentation('喘气',[api.span(0,2,'breathless')],{text,stats:{energy:80}}).presentation[0].emotion;
+  assert.equal(breathless(first),'breathless');assert.equal(breathless(second),'neutral');
+  assert.equal(breathless(first,'Alex刚跑完'),'breathless');assert.equal(breathless(first,'Alexandria刚跑完'),'neutral');
+  assert.equal(breathless(first,'甲角色的朋友刚跑完'),'neutral');assert.equal(breathless(first,'你同事刚跑完'),'neutral');
+  const fatigue=text=>first.checkPresentation('累了',[first.span(0,2,'tired')],{text,stats:{energy:80}}).presentation[0].emotion;
+  assert.equal(fatigue('甲角色看起来很累'),'tired');assert.equal(fatigue('甲角色的朋友很累'),'neutral');
+  const result=first.complete('可以继续。',plan,null,{text:'甲角色正在开车，（摸甲角色的头）'});
+  assert.match(result.text,/别再/);
+  a.pack.manifest.name='改名';assert.equal(first.eventHint('（用力扯甲角色的尾巴）').kind,'boundary-touch');assert.equal(first.eventHint('（用力扯改名的尾巴）').kind,'none');
 });
 test('explicit structured decoder uses selected rules without resolving legacy Mood',()=>{
   const file=path.resolve(__dirname,'../../dist/runtime/dialogue-result.cjs'),module={exports:{}},local=createRequire(file);

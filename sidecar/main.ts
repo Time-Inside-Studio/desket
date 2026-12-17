@@ -5,17 +5,20 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createDesktopHost } from './desktop-host';
 import { prepareProfileRoot } from './profile-root';
 import { createRPC } from './rpc';
+import { beginHostDisconnect } from './disconnect';
+import { isHostEvent } from '../src/shared/contracts/host-events';
 
-globalThis.console = new Console({ stdout: process.stderr, stderr: process.stderr });
+Reflect.set(globalThis, 'console', new Console({ stdout: process.stderr, stderr: process.stderr }));
 if (process.argv[2] === 'package') {
   const appRoot = dirname(process.execPath);
+  Reflect.set(globalThis, Symbol.for('desket.runtimeRoot'), appRoot);
   const load = createRequire(join(appRoot, 'package.json'));
   const cli = load(join(appRoot, 'dist/runtime/platform/package-cli.cjs'));
   process.exit(await cli.main(process.argv.slice(3)));
 }
 const root = resolve(process.cwd());
 const profileArg = process.argv.find((value) => value.startsWith('--profile-root='));
-const profileRoot = profileArg?.slice('--profile-root='.length) ?? join(root, 'output', 'platform-dev-data-v4');
+const profileRoot = profileArg?.slice('--profile-root='.length) ?? join(root, 'output', 'platform-dev-data-mygo-v5');
 if (!isAbsolute(profileRoot)) throw new Error('The Desket profile root must be absolute.');
 if (!profileArg) process.argv.push('--profile-root=' + profileRoot);
 
@@ -63,6 +66,7 @@ process.on('unhandledRejection', (error) => {
 const rpc = createRPC(
   async (method, payload) => {
     if (method === 'pet.render-error' || method === 'pet.render-recovered' || method === 'pet.render-panic') {
+      if (isHostEvent(method, payload) !== true) throw new Error('rpc-invalid-host-event');
       const failed = method !== 'pet.render-recovered';
       systemLog?.event(
         method === 'pet.render-panic'
@@ -123,9 +127,13 @@ const rpc = createRPC(
     return desktopHost.dispatch(method, payload);
   },
   () => {
-    if (started) desktopHost.app.quit();
-    const timer = setTimeout(() => process.exit(0), 1200);
-    timer.unref();
+    if (!started) { process.exit(0); return; }
+    beginHostDisconnect(desktopHost.app, () => {
+      systemLog?.emergency('runtime.disconnect-shutdown-timeout', {
+        module: 'runtime', category: 'error', level: 'fatal', status: 'failed',
+      });
+      process.exit(1);
+    });
   },
   (kind, method, error) => {
     if (kind === 'disconnected' && exiting) return;

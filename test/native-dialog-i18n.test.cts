@@ -36,20 +36,18 @@ test('native selectors refer to existing flat resources',()=>{
 });
 
 test('platform IPC translates known errors in the current language and preserves details and unknown messages',async()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../src/runtime/platform/shell.cts'),'utf8');
-  const excerpt=source.slice(source.indexOf('  const bind=(channel,handler)=>'),source.indexOf("  bind('platform:chat'"));
+  const {createPlatformCommandRouter}=require('../dist/runtime/platform/command-router.cjs');
   const handlers=new Map(),details={author:'作者原文'},unknown={error:'第三方原始错误',details};let locale='en',closed=0;
-  const context={module:{exports:{}},ipcMain:{handle:(channel,handler)=>handlers.set(channel,handler)},trusted:event=>event.trusted,
-    reads:new Set(),graphReads:new Set(),formCommands:new Set(),multiChat:null,diagnostics:null,activity:{enter:()=>({close(){closed++;}})},
-    nativeUi:source=>Native.text(locale,source),require:id=>{assert.equal(id,'./platform/native-dialog-i18n.cjs');return Native;}};
-  vm.runInNewContext(excerpt+'\nmodule.exports=bind;',context);
-  context.module.exports('example',async(_event,command)=>{
+  const router=createPlatformCommandRouter({app:{once(){}},ipcMain:{handle:(channel,handler)=>handlers.set(channel,handler)},trusted:event=>event.trusted,fromEditor:()=>false,
+    startupCore:Promise.resolve(),startupServices:Promise.resolve(),activity:{enter:()=>({close(){closed++;}})},
+    translate:selector=>Native.text(locale,selector),stopChatText(){}});
+  router.bind('platform:library',async(_event,command)=>{
     if(command==='returned')return {error:'平台正在停止',code:'STOPPING',details};
     if(command==='thrown'){const error=Error('共同聊天服务尚未就绪');error.code='NOT_READY';error.details=details;throw error;}
     if(command==='unknown')return unknown;
     return {ok:true};
   });
-  const handler=handlers.get('example'),event={trusted:true};
+  const handler=handlers.get('platform:library'),event={trusted:true};
   const returned=await handler(event,'returned');assert.equal(returned.error,'The platform is stopping');assert.equal(returned.code,'STOPPING');assert.equal(returned.details,details);
   locale='zh-TW';const thrown=await handler(event,'thrown');assert.equal(thrown.error,'共同聊天服務尚未就緒');assert.equal(thrown.code,'NOT_READY');assert.equal(thrown.details,details);
   assert.equal(await handler(event,'unknown'),unknown);assert.equal((await handler({trusted:false},'returned')).error,'請從平臺管理視窗操作。');
@@ -60,7 +58,7 @@ test('desktop fixed notices use the active language',async()=>{
   const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
   const excerpt=source.slice(source.indexOf('function qqCheck()'),source.indexOf('function periodicCheck()'));
   let locale='en';const notices=[];
-  const context={module:{exports:{}},smoke:false,quitting:false,owned:null,companion:{qq:{tick:async()=>{throw Error('unavailable');}}},
+  const context={module:{exports:{}},smoke:false,quitting:false,owned:{run:fn=>fn()},companion:{qq:{tick:async()=>{throw Error('unavailable');}}},
     nativeUi:source=>Native.text(locale,source),notify:message=>notices.push(message)};
   vm.runInNewContext(excerpt+'\nmodule.exports=qqCheck;',context);
   context.module.exports();await new Promise(resolve=>setImmediate(resolve));
@@ -72,7 +70,7 @@ test('desktop fixed notices use the active language',async()=>{
 test('package file pickers translate titles and filters without changing selection behavior',async()=>{
   let locale='en',last,checks=0;const dialog={showOpenDialog:async(_owner,options)=>(last=options,{canceled:true}),showSaveDialog:async(_owner,options)=>(last=options,{canceled:true})};
   const run=createPackageController({service:{snapshot:()=>({})},dialog,window:()=>({}),copyText(){},translate:source=>Native.text(locale,source)});
-  assert.deepEqual(await run('select-import-files',{},()=>checks++),{cancelled:true});assert.equal(last.title,'Choose package files (dependencies may be selected together)');assert.equal(last.filters[0].name,'Companion packages and application updates');assert.deepEqual(last.filters[0].extensions,['petpkg','zip']);
+  assert.deepEqual(await run('select-import-files',{},()=>checks++),{cancelled:true});assert.equal(last.title,'Choose package files (dependencies may be selected together)');assert.equal(last.filters[0].name,'Companion package');assert.deepEqual(last.filters[0].extensions,['petpkg']);
   locale='zh-TW';assert.deepEqual(await run('snapshot-export',{},()=>checks++),{cancelled:true});assert.match(last.title,/匯出/);assert.equal(last.defaultPath,'packages.pet-package-snapshot');assert.equal(checks,2);
 });
 
@@ -115,10 +113,10 @@ test('worldbook dialogs translate without changing cancel behavior',async()=>{
 
 test('desktop menus use the active language and preserve role and action identities',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../src/runtime/desktop.cts'),'utf8');
-  const excerpt=source.slice(source.indexOf('function edgePeekMenu('),source.indexOf('function updateTray()'));
+  const excerpt=source.slice(source.indexOf('function edgePeekMenu('),source.indexOf('function doAction('));
   let locale='en';const actions=[],poseNames={standing:'作者姿态'};
   const context={module:{exports:{}},interfaceLocale:()=>locale,nativeTextFor:()=>((key,values)=>Native.text(locale,key,values)),
-    roleName:()=>locale==='en'?'Display name':'顯示名稱',localizedReason:value=>Native.text(locale,value),
+    localizedReason:value=>Native.text(locale,value),
     characterPack:{manifest:{name:'原角色',characterId:'self',presentation:{localized:{en:{labels:{poses:{standing:'Standing'}}}}}}},
     characterLibrary:{resolve:(id,version)=>({display:()=>({name:`${id} ${version}`})})},
     lifecycle:{context:{instance:{instanceId:'self'}}},worldCoordinator:{roles:new Map([['self',{}],['peer',{}]]),read:()=>({name:'原同伴',characterId:'original-id',version:'1.2'}),start:value=>actions.push(value)},
@@ -128,14 +126,14 @@ test('desktop menus use the active language and preserve role and action identit
     dialogueComposition:{poseNames},art:{poses:{standing:{bodies:{work:{}}}}},app:{getVersion:()=> '1.0'},
     expressionNames:()=>({data:{}}),expressionMenu:()=>[{label:'作者表情'}],clothesMenu:()=>[{label:'作者衣装'}],currentPose:()=> 'standing',
     hugUnavailable:()=>'',setSettings:value=>actions.push(value),doAction:value=>actions.push(value),notify:value=>actions.push(value),
-    openLongChat(){},openPanel(){},showPet(){},hidePet(){},openMini(){},normalAppearance(){},togglePet(){},startEdgeEmerge(){},
+    openLongChat(){},openPanel(){},showPet(){},hidePet(){actions.push('hide');},openMini(){},normalAppearance(){},togglePet(){},startEdgeEmerge(){},
   };
-  vm.runInNewContext(excerpt+'\nmodule.exports={menuTemplate,desktopMenu};',context);
+  vm.runInNewContext(excerpt+'\nmodule.exports={desktopMenu};',context);
   const menu=context.module.exports.desktopMenu(),find=label=>menu.find(item=>item.label===label);
   assert.ok(find('Open chat window'));assert.equal(find('Change expression').submenu[0].label,'作者表情');
   const pose=find('Pose').submenu[0];assert.equal(pose.label,'Standing');pose.click();assert.equal(actions[0].pose,'standing');
   const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
-  const tray=context.module.exports.menuTemplate();assert.ok(tray.some(item=>item.label==='Display name · Desktop companion v1.0'));assert.ok(tray.some(item=>item.label==='Show Display name'));
+  const hide=find(Native.text(locale,'native-tray-hide-pet'));assert.ok(hide);hide.click();assert.equal(actions[2],'hide');
   let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
   const wardrobe=context.module.exports.desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
   context.platformSettings.appearanceMode=()=> 'classic';assert.ok(context.module.exports.desktopMenu().find(item=>item.label==='Change outfit').submenu);

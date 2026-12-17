@@ -86,7 +86,7 @@ async function generate({config,key,history=[],text,images=[],attachmentNotice='
     ...(mode==='chat'?history.slice(-12):[]), {role:'user',content:images.length?[{type:'text',text:touchPrompt},...images.flatMap(image=>[{type:'text',text:image.label},{type:'image_url',image_url:{url:image.url,detail:'low'}}])]:touchPrompt}
   ]};
   if(stats.settings?.wear==='shirtless')body.messages.push({role:'system',content:'当前已生效穿着为脱上衣，保留原服饰类别和裤装；不要描述尚未穿回的上衣、衣领或衬衫。地点及头饰以当前状态为准。'});
-  if(mode==='chat'&&(config.currentInput||text.includes('【实际行动】')||history.some(row=>row.role==='user'&&row.content?.includes('【实际行动】'))))body.messages.push({role:'system',content:require('./chat-input.js').instruction});
+  if(mode==='chat'&&(config.currentInput||text.includes('【实际行动】')||history.some(row=>row.role==='user'&&row.content?.includes('【实际行动】'))))body.messages.push({role:'system',content:require('./chat-input-core.js').instruction});
   if(structured&&mode==='chat'){
     if(config.inlinePresentation)body.messages.push({role:'system',content:require('./dialogue-packet.cjs').inlineProtocolInstruction({moodTable:Mood.table(),appearanceContext:config.inlineAppearanceContext||null})});
     else body.messages.push({role:'system',content:Mood.structuredInstruction+'\n可选ID及约束：'+JSON.stringify(Mood.table())});

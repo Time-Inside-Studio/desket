@@ -128,6 +128,7 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   }
   if(command==='plugin-owner-confirm')return service.operation(async()=>{C.need(input.ack===true,'pkg-input');const plan=selection(input.token,'plugin-owner');selected.delete(input.token);C.need(service.plugins,'pkg-plugin-unavailable');guard();return require('./package-plugin-owner-recovery.cjs').confirm(service.registry,service.plugins,plan,guard);});
   if(command==='preview'||command==='select-import-files'){
+   if(command==='preview'&&input.paths!==undefined)C.need(require('./package-preview-contract.cjs').isPackagePreviewRequest(input),'pkg-input');
    const files=(command==='preview'?input.paths:undefined)||await choose(($) => $['native-choose-package-files-dependencies-may-selected-together'],['openFile','multiSelections'],archives);if(!files)return {cancelled:true};
    C.need(Array.isArray(files)&&files.length&&files.every(packageFile),'pkg-input');
    if(command==='select-import-files')return {paths:files};

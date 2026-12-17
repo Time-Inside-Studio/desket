@@ -74,3 +74,34 @@ func TestDragFollowsPointerAcrossDisplays(t *testing.T) {
 		t.Fatal("edge pressure must be enabled only outside display seams")
 	}
 }
+
+func TestDragTargetPreservesDimensionsAcrossNegativeCoordinates(t *testing.T) {
+	initial := mygo.Rectangle{X: -1800, Y: 120, Width: 401, Height: 599}
+	drag := dragGesture{start: Pointer{ScreenX: -1600, ScreenY: 300}, initial: initial, grip: Point{X: 2.5, Y: -1.5}}
+	target := drag.target(Pointer{ScreenX: 250, ScreenY: -40}, initial)
+	if target != (mygo.Rectangle{X: 53, Y: -222, Width: 401, Height: 599}) {
+		t.Fatalf("drag target = %+v", target)
+	}
+}
+
+func TestDisplaySelectionUsesSpriteIntersectionAndRefreshedBounds(t *testing.T) {
+	left := mygo.Display{ID: 1, Bounds: mygo.Rectangle{X: -1600, Y: -200, Width: 1600, Height: 1000}}
+	right := mygo.Display{ID: 2, Bounds: mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}}
+	displays := []mygo.Display{left, right}
+	for _, tc := range []struct {
+		bounds mygo.Rectangle
+		want   int64
+	}{
+		{mygo.Rectangle{X: -300, Y: 100, Width: 400, Height: 500}, left.ID},
+		{mygo.Rectangle{X: -100, Y: 100, Width: 400, Height: 500}, right.ID},
+		{mygo.Rectangle{X: -2200, Y: -100, Width: 200, Height: 200}, left.ID},
+	} {
+		if got := displayForBounds(displays, tc.bounds, "auto"); got.ID != tc.want {
+			t.Errorf("display for %+v = %d, want %d", tc.bounds, got.ID, tc.want)
+		}
+	}
+	left.Bounds = mygo.Rectangle{X: -800, Y: 0, Width: 800, Height: 800}
+	if got := displayForBounds([]mygo.Display{left, right}, mygo.Rectangle{X: -1200, Y: 20, Width: 100, Height: 100}, "auto"); got.ID != left.ID {
+		t.Fatalf("refreshed display = %d", got.ID)
+	}
+}

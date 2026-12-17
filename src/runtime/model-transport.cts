@@ -113,7 +113,7 @@ async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=2621
       }});
     await core.generateText({model:provider.chatModel(body.model),messages:sdkMessages(body.messages),allowSystemInMessages:true,maxOutputTokens:body.max_tokens,temperature:body.temperature,maxRetries:0,stopWhen:core.isStepCount(1),abortSignal:combined,telemetry:{isEnabled:false}});
     checkAbort();onDiagnostic?.({backend:'sdk',compatibility:false,attempts});return captured.data;
-  }catch(error){
+  }catch{
     if(originalError)throw originalError;if(combined.aborted)throw aborted();
     // Reuse this exact bounded response for older compatible providers. Never
     // issue a replacement request, and leave domain errors to existing parsers.

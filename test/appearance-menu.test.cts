@@ -1,42 +1,42 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {clothingMenu}=require('../dist/runtime/appearance-menu.cjs'),S=require('../dist/runtime/state.cjs');
+const {state:S,composition:C,appearance:manifest,rules}=require('./fixtures/touch-library.cts');
+const {clothingMenu}=require('../dist/runtime/appearance-menu.cjs').createAppearanceMenu({appearance:manifest,composition:C,rules});
 const a='a'.repeat(36),b='b'.repeat(36);
 const edits={entries:{},substates:{'standing:towel':[{id:a,name:'雨后毛巾'}],'sitting:towel':[{id:b,name:'休息搭配'}]}};
 const find=(items,name)=>items.find(i=>i.label===name),pose=(items,outfit,name)=>find(find(items,outfit).submenu,name).submenu;
 test('native menu is outfit then supported pose then normal or custom substate',()=>{
   let settings=S.validateSettings({outfit:'work',outfitSubstates:{towel:{sitting:b}},mode:'custom'}),woken=0;const apply=p=>{settings=S.validateSettings(p,settings);};
   let items=clothingMenu(settings,edits,apply,()=>woken++);
-  assert.equal(items.filter(i=>i.submenu).length,13);assert.deepEqual(find(items,'西装').submenu.map(i=>i.label),['正面站立','正面盘坐']);assert.deepEqual(pose(items,'毛巾','正面站立').map(i=>i.label),['平时（原版）','雨后毛巾']);assert.deepEqual(pose(items,'毛巾','正面盘坐').map(i=>i.label),['平时（原版）','休息搭配']);
-  find(pose(items,'毛巾','正面站立'),'雨后毛巾').click();assert.equal(settings.outfit,'towel');assert.equal(settings.pose,'standing');assert.equal(settings.mode,'original');assert.equal(settings.behaviorMode,'fixed');assert.equal(settings.outfitSubstates.towel.standing,a);assert.equal(settings.outfitSubstates.towel.sitting,b);assert.equal(woken,1);
-  items=clothingMenu(settings,edits,apply);assert.equal(find(pose(items,'毛巾','正面站立'),'雨后毛巾').checked,true);assert.equal(find(pose(items,'毛巾','正面盘坐'),'休息搭配').checked,false);
-  find(pose(items,'毛巾','正面盘坐'),'休息搭配').click();assert.equal(settings.pose,'sitting');assert.equal(settings.outfitSubstates.towel.standing,a);assert.equal(items.some(item=>item.label==='管理服饰子状态…'),false);
+  assert.equal(items.filter(i=>i.submenu).length,Object.keys(C.outfitNames).length+2);assert.deepEqual(find(items,'礼服').submenu.map(i=>i.label),['站立','坐姿']);assert.deepEqual(pose(items,'毛巾','站立').map(i=>i.label),['平时（原版）','雨后毛巾']);assert.deepEqual(pose(items,'毛巾','坐姿').map(i=>i.label),['平时（原版）','休息搭配']);
+  find(pose(items,'毛巾','站立'),'雨后毛巾').click();assert.equal(settings.outfit,'towel');assert.equal(settings.pose,'standing');assert.equal(settings.mode,'original');assert.equal(settings.behaviorMode,'fixed');assert.equal(settings.outfitSubstates.towel.standing,a);assert.equal(settings.outfitSubstates.towel.sitting,b);assert.equal(woken,1);
+  items=clothingMenu(settings,edits,apply);assert.equal(find(pose(items,'毛巾','站立'),'雨后毛巾').checked,true);assert.equal(find(pose(items,'毛巾','坐姿'),'休息搭配').checked,false);
+  find(pose(items,'毛巾','坐姿'),'休息搭配').click();assert.equal(settings.pose,'sitting');assert.equal(settings.outfitSubstates.towel.standing,a);assert.equal(items.some(item=>item.label==='管理服饰子状态…'),false);
 });
 test('privacy and deletion are pose-local, actual displayed pose determines menu checks',()=>{
   const data=structuredClone(edits);data.entries['standing:towel:'+a]={restricted:true};const settings=S.validateSettings({outfit:'towel',outfitSubstates:{towel:{standing:a,sitting:b}}});let items=clothingMenu(settings,data,()=>{});
-  assert.equal(find(pose(items,'毛巾','正面站立'),'雨后毛巾（私人素材）').enabled,false);assert.equal(find(pose(items,'毛巾','正面站立'),'平时（原版）').checked,true);assert.equal(find(pose(items,'毛巾','正面盘坐'),'休息搭配').enabled,true);
-  settings.adultMode=true;items=clothingMenu(settings,data,()=>{},()=>{},'sitting');assert.equal(find(pose(items,'毛巾','正面盘坐'),'休息搭配').checked,true);assert.equal(find(pose(items,'毛巾','正面站立'),'雨后毛巾（私人素材）').checked,false);
-  data.substates['standing:towel']=[];items=clothingMenu(settings,data,()=>{});assert.equal(pose(items,'毛巾','正面站立').length,1);assert.equal(pose(items,'毛巾','正面盘坐').length,2);
+  assert.equal(find(pose(items,'毛巾','站立'),'雨后毛巾（私人素材）').enabled,false);assert.equal(find(pose(items,'毛巾','站立'),'平时（原版）').checked,true);assert.equal(find(pose(items,'毛巾','坐姿'),'休息搭配').enabled,true);
+  settings.adultMode=true;items=clothingMenu(settings,data,()=>{},()=>{},'sitting');assert.equal(find(pose(items,'毛巾','坐姿'),'休息搭配').checked,true);assert.equal(find(pose(items,'毛巾','站立'),'雨后毛巾（私人素材）').checked,false);
+  data.substates['standing:towel']=[];items=clothingMenu(settings,data,()=>{});assert.equal(pose(items,'毛巾','站立').length,1);assert.equal(pose(items,'毛巾','坐姿').length,2);
 });
 test('clothing selectors hide workshop defaults while original and named states remain selectable',()=>{
-  const C=require('../dist/runtime/composition.js'),data=structuredClone(edits);data.entries['standing:towel']={restricted:true};let settings=S.validateSettings({outfit:'towel',adultMode:true});
-  const items=clothingMenu(settings,data,p=>{settings=S.validateSettings(p,settings);}),options=pose(items,'毛巾','正面站立');
+  const data=structuredClone(edits);data.entries['standing:towel']={restricted:true};let settings=S.validateSettings({outfit:'towel',adultMode:true});
+  const items=clothingMenu(settings,data,p=>{settings=S.validateSettings(p,settings);}),options=pose(items,'毛巾','站立');
   assert.deepEqual(options.map(s=>s.label),['平时（原版）','雨后毛巾（私人素材）']);
   assert.deepEqual(C.appearanceOptions(data,'towel','standing').map(s=>s.id),['original',a]);
   assert.equal(C.substateOptions(data,'towel','standing')[0].id,'default');
   assert.equal(C.activeSubstate(data,settings),'default');assert.equal(C.resolveEdit(data,settings,'towel','standing'),data.entries['standing:towel']);assert.ok(options.every(s=>!s.checked));
   find(options,'平时（原版）').click();assert.equal(settings.outfitSubstates.towel.standing,'original');assert.equal(C.resolveEdit(data,settings,'towel','standing'),null);
   assert.equal(S.normalize({settings}).settings.outfitSubstates.towel.standing,'original');
-  const safe=clothingMenu({...settings,adultMode:false},data,()=>{});assert.equal(find(pose(safe,'毛巾','正面站立'),'平时（原版）').enabled,true);
-  assert.deepEqual(pose(safe,'毛巾','正面站立').map(s=>s.label),['平时（原版）','雨后毛巾（私人素材）']);
-  assert.equal(find(pose(safe,'毛巾','正面站立'),'雨后毛巾（私人素材）').enabled,false);
+  const safe=clothingMenu({...settings,adultMode:false},data,()=>{});assert.equal(find(pose(safe,'毛巾','站立'),'平时（原版）').enabled,true);
+  assert.deepEqual(pose(safe,'毛巾','站立').map(s=>s.label),['平时（原版）','雨后毛巾（私人素材）']);
+  assert.equal(find(pose(safe,'毛巾','站立'),'雨后毛巾（私人素材）').enabled,false);
 });
 test('even an unchanged saved default never creates a clothing menu entry',()=>{
-  const C=require('../dist/runtime/composition.js'),{Workshop}=require('../tools/legacy-workshop.cts'),manifest=require('../assets/manifest.json');
-  const data={entries:{'standing:towel':Workshop.prototype.presetTemplate.call({manifest,composition:C,presetTarget:()=>{}},'towel','standing')},substates:{}};
+  const data={entries:{'standing:towel':{states:[{layers:[{slot:'body',frames:['body']}]}]}},substates:{}};
   const settings=S.validateSettings({outfit:'towel',outfitSubstates:{towel:'original'}}),before=structuredClone(data);
   assert.deepEqual(C.appearanceOptions(data,'towel').map(s=>s.name),['平时（原版）']);
-  const options=pose(clothingMenu(settings,data,()=>{}),'毛巾','正面站立');
+  const options=pose(clothingMenu(settings,data,()=>{}),'毛巾','站立');
   assert.deepEqual(options.map(s=>s.label),['平时（原版）']);assert.equal(options[0].checked,true);assert.deepEqual(data,before);
 });
 test('headwear menu applies only the existing selector and stays in sync with helmet shortcuts',()=>{
@@ -57,7 +57,6 @@ test('headwear menu applies only the existing selector and stays in sync with he
   assert.deepEqual(edits,before);
 });
 test('headwear follows every pose and clothing change while incompatible helmets stay saved',()=>{
-  const C=require('../dist/runtime/composition.js'),manifest=require('../assets/manifest.json');
   for(const headwear of ['towel','eyemask','helmet']){
     let settings=S.validateSettings({headwear});
     const apply=p=>{settings=S.validateSettings(p,settings);};
@@ -76,15 +75,12 @@ test('headwear follows every pose and clothing change while incompatible helmets
     }
   }
 });
-test('headwear selected from the menu survives a save and reload',()=>{
-  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-headwear-')),file=path.join(dir,'state.json');
-  try{
+test('headwear selected from the menu survives a save and reload',t=>{
+  const path=require('node:path'),dir=require('./fixtures/temporary.cts').temporary(t,'headwear-'),file=path.join(dir,'state.json');
     for(const [label,id] of [['无','none'],['安全帽','helmet'],['头巾（毛巾）','towel'],['眼罩','eyemask']]){
       const state=S.defaults(),apply=p=>{state.settings=S.validateSettings(p,state.settings);S.save(file,state);};
       find(find(clothingMenu(state.settings,edits,apply),'头饰').submenu,label).click();
       const loaded=S.load(file);assert.equal(loaded.settings.headwear,id);assert.equal(loaded.settings.helmet,id==='helmet');
       assert.equal(find(find(clothingMenu(loaded.settings,edits,apply),'头饰').submenu,label).checked,true);
     }
-  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

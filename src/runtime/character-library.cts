@@ -38,7 +38,7 @@ function compose(base,extensions,{validate=true}={}){
   const appearance=structuredClone(base.read('appearance')),rules=structuredClone(base.read('appearanceRules')),mounts=new Map();
   // Preserve the behavior of unmapped legacy outfits even when a later authored
   // extension introduces per-outfit tables, including through composed wrappers.
-  const faceFallback=base.extensionFaceFallback||Object.fromEntries(Object.entries(appearance.composition.poses).map(([pose,info])=>[pose,{eyes:info.runtimeEyesByOutfit?(info.runtimeEyes?.neutral?{neutral:info.runtimeEyes.neutral}:{}):{...(info.runtimeEyes||{})},mouths:info.runtimeMouthsByOutfit?{neutral:info.runtimeMouths?.neutral||[]}:structuredClone(info.runtimeMouths||{})}]));
+  const faceFallback=base.extensionFaceFallback||Object.fromEntries(Object.entries(appearance.composition.poses).map(([pose,info])=>[pose,{eyes:info.runtimeEyesByOutfit?(info.runtimeEyes?.neutral?{neutral:info.runtimeEyes.neutral}:{}):{...info.runtimeEyes},mouths:info.runtimeMouthsByOutfit?{neutral:info.runtimeMouths?.neutral||[]}:structuredClone(info.runtimeMouths||{})}]));
   for(const {root,manifest:m,read=(relative)=>JSON.parse(fs.readFileSync(path.join(root,relative),'utf8'))}of extensions){
     if(m.targetCharacterId!==base.manifest.characterId||m.compatibleMajor!==Number(base.manifest.packageVersion.split('.')[0]))throw Error('扩展素材与角色版本不兼容：'+m.name);
     const prefix='extensions/'+m.packageId+'/'+m.packageVersion+'/',patch=read(m.entrypoints.appearance),r=read(m.entrypoints.appearanceRules);

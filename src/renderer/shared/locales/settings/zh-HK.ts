@@ -370,6 +370,10 @@ const catalog = {
   'settings-the-character-is-saving-or-the-platform-is-reopening-edit-settings-after-it-finishes':
     '角色正在儲存或重新打開平台，請完成後再編輯設定。',
   'settings-original-work-reviewed': '原作審定',
+  'settings-package-author-data': '資源包資料',
+  'settings-editing': '編輯中',
+  'settings-source-by-package-author': '來源由資源包作者提供。',
+  'settings-reviewed-source-note': '來源位置沿用審核版記錄；調用和劇情條件可繼續核對。',
   'settings-personal-edit': '個人修改',
   'settings-personal-extension': '個人擴展',
   'settings-core-always-on': '基礎常駐',

@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const T=require('../dist/runtime/touch-library.cjs'),S=require('../dist/runtime/state.cjs'),E=require('../dist/runtime/edge-events.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {temporary}=require('./fixtures/temporary.cts');
+const {library:T,state:S}=require('./fixtures/touch-library.cts'),E=require('../dist/runtime/edge-events.cjs');
 const clock=new Date(2026,9,30,12).getTime();
 function contexts(stats,config={}){return ['standing','sitting','back-standing','back-sitting'].flatMap(pose=>['work','casual','suit'].map(outfit=>T.contextFor({...stats,settings:{...stats.settings,outfit,helmet:outfit==='work'}},pose,config,outfit==='work'?'work':'home')));}
 test('one independent edge group exposes all events; clothing groups only expose body parts',()=>{
@@ -18,7 +19,7 @@ test('edge candidates generate once and play across clothing and pose changes, i
   assert.equal(lib.pick(contexts(stats,config)[0],'edge-bottom').category,'special');assert.equal(lib.pick(contexts(stats,config).at(-1),'edge-bottom'),null);
 });
 test('legacy quotas merge without expansion and old offline edits remain shared and editable after restart',t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-edge-scope-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=temporary(t,'touch-edge-scope-');
   const lib=new T.TouchLibrary(),file=path.join(dir,'library.json');
   lib.data.settings={enabled:false,combos:[{id:'standing:work:helmet',counts:{ears:2,'edge-top':2}},{id:'sitting:casual:bare',counts:{ears:1,'edge-top':3,'edge-sit':1}}]};
   lib.data.localOverrides={'standing:work:helmet':{'edge-top':['旧顶边台词。'],ears:['摸耳朵。']},'sitting:casual:bare':{'edge-top':['另一条顶边台词。']}};
@@ -29,7 +30,7 @@ test('legacy quotas merge without expansion and old offline edits remain shared 
   assert.deepEqual(again.localBank('standing:work:helmet','ears',S.defaults()).lines,['摸耳朵。']);
 });
 test('unfinished legacy clothing-bound edge plans pause until tomorrow without losing completed jobs',async t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-edge-plan-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=temporary(t,'touch-edge-plan-');
   const stats=S.defaults(),config={baseUrl:'http://localhost',model:'fake'},ctx=T.contextFor(stats,'standing',config,'work'),lib=new T.TouchLibrary(),file=path.join(dir,'library.json');
   lib.data.day=T.dayOf(clock);lib.data.settings={enabled:true,combos:[{id:'standing:work:helmet',counts:{'edge-top':1}}]};
   lib.data.plan={day:lib.data.day,profile:ctx.profile,jobs:[{id:'0',comboId:'standing:work:helmet',context:ctx,targets:[{part:'edge-top',count:1}],status:'pending'}]};

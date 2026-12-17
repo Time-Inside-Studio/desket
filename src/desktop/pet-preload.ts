@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'desket-host';
 import { exposeLanguage } from './language-preload';
 import { observeRendererErrors } from './renderer-diagnostics';
+import type { SessionCreateInput, SessionUpdateInput } from '../shared/contracts/chat-session';
+import type { ModelLogRequest } from '../shared/contracts/model-log';
+import type { CharacterBackupRequest } from '../shared/contracts/character-backup';
 
 exposeLanguage();
 observeRendererErrors('diagnostics:renderer-error');
@@ -68,10 +71,10 @@ contextBridge.exposeInMainWorld('desket', {
   closeLongChat: () => ipcRenderer.send('long-chat:close'),
   chatSession: () => ipcRenderer.invoke('long-chat:session'),
   sessionList: () => ipcRenderer.invoke('session:list'),
-  sessionCreate: (input) => ipcRenderer.invoke('session:create', input),
-  sessionSwitch: (id) => ipcRenderer.invoke('session:switch', id),
-  sessionUpdate: (input) => ipcRenderer.invoke('session:update', input),
-  sessionDelete: (id) => ipcRenderer.invoke('session:delete', id),
+  sessionCreate: (input: SessionCreateInput) => ipcRenderer.invoke('session:create', input),
+  sessionSwitch: (id: string) => ipcRenderer.invoke('session:switch', id),
+  sessionUpdate: (input: SessionUpdateInput) => ipcRenderer.invoke('session:update', input),
+  sessionDelete: (id: string) => ipcRenderer.invoke('session:delete', id),
   refreshHome: () => ipcRenderer.invoke('home:refresh'),
   bathNext: (id) => ipcRenderer.invoke('bath:next', id),
   closeBath: () => ipcRenderer.send('bath:close'),
@@ -102,8 +105,8 @@ contextBridge.exposeInMainWorld('desket', {
   libraryEdit: (input) => ipcRenderer.invoke('library:edit', input),
   libraryGenerate: () => ipcRenderer.invoke('library:generate'),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
-  logs: (command, input) => ipcRenderer.invoke('model-log:run', command, input),
-  data: (command, input) => ipcRenderer.invoke('data:run', command, input),
+  logs: (...request: ModelLogRequest) => ipcRenderer.invoke('model-log:run', ...request),
+  data: (...request: CharacterBackupRequest) => ipcRenderer.invoke('data:run', ...request),
   worldbook: (command, input) => ipcRenderer.invoke('worldbook:run', command, input),
   onLogs: (callback) => {
     const fn = (_, revision) => callback(revision);

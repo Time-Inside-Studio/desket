@@ -1,16 +1,13 @@
 import i18n from 'i18next';
 import { packageErrors, translateKnown } from '../../shared/dynamic-selectors';
 import { registerPackageErrorsResources } from '../../shared/locales/package-errors';
+import { isPackagePreviewPlan, isPackagePreviewRequest, type PackagePreviewPlan, type PackagePreviewRequest } from '../../../shared/contracts/package-preview';
 
 registerPackageErrorsResources();
 
 export function withIncident(message: string, incidentId?: string) {
   if (!incidentId) return message;
-  const label = i18n.language.startsWith('zh')
-    ? /^zh-(HK|TW)/i.test(i18n.language)
-      ? '問題編號'
-      : '问题编号'
-    : 'Incident';
+  const label = i18n.t(($) => $['core-incident-label']);
   return `${message} · ${label}: ${incidentId}`;
 }
 
@@ -33,6 +30,24 @@ export async function packageCommand(name: string, input: any = {}) {
     throw Error(withIncident(message, result.incidentId));
   }
   return result;
+}
+
+export async function selectPackageFiles(): Promise<PackagePreviewRequest | { cancelled: true }> {
+  const result: unknown = await packageCommand('select-import-files');
+  if (result && typeof result === 'object' && 'cancelled' in result && result.cancelled === true) return { cancelled: true };
+  if (!isPackagePreviewRequest(result)) throw Error(i18n.t(($) => $['package-ui-invalid-preview']));
+  return result;
+}
+
+export async function previewPackages(input: PackagePreviewRequest): Promise<PackagePreviewPlan> {
+  if (!isPackagePreviewRequest(input)) throw Error(i18n.t(($) => $['package-ui-invalid-preview']));
+  const result: unknown = await packageCommand('preview', input);
+  if (!isPackagePreviewPlan(result)) throw Error(i18n.t(($) => $['package-ui-invalid-preview']));
+  return result;
+}
+
+export async function installPackagePreview(token: string): Promise<void> {
+  await packageCommand('install', { token });
 }
 export const labels: any = {
   idle: '尚未启动',

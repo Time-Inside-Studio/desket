@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "strict": true,
+    "types": ["node", "bun"]
+  },
+  "include": ["sidecar/**/*.ts"],
+  "exclude": ["sidecar/**/*.test.ts"]
+}

@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {rendererPage}=require('../renderer-page.cjs');
-const crypto=require('node:crypto'),path=require('node:path');
+const crypto=require('node:crypto');
 const {TouchWaiter}=require('../touch-waiter.cjs');
 // The provider owns per-role waits, schedules, bath windows and local playback.
 // Model generation and presentation are borrowed; only auto jobs started here

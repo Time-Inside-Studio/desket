@@ -78,15 +78,19 @@ test('role IPC uses registered main-frame ownership; polling never steals focus 
   a.release();assert.equal(await call(wb),2);assert.throws(()=>call(wa),/无权/);b.release();assert.equal(ipc.handlers.size,0);
 });
 test('audio lease acquisition failure restores prior windows and permits a later lease',()=>{
-  const Module=require('node:module'),original=Module._load,windows=new Map(),ipc=new EventEmitter();ipc.handle=()=>{};ipc.removeHandler=()=>{};
-  Module._load=function(request,...args){return request==='desket-host'?{webContents:{fromId:id=>windows.get(id)}}:original.call(this,request,...args);};
-  try{const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister:()=>{}}}),a=services.register('a'),b=services.register('b');
+  const windows=new Map(),ipc=new EventEmitter();ipc.handle=()=>{};ipc.removeHandler=()=>{};
+
+  const webContents=()=>({fromId:id=>windows.get(id)});
+
+  {const services=createRuntimeServices({ipcMain:ipc,globalShortcut:{register:()=>true,unregister:()=>{}},webContents}),a=services.register('a'),b=services.register('b');
+
    function win(id){const w=new EventEmitter(),wc=new EventEmitter();wc.id=id;wc.muted=false;wc.isDestroyed=()=>false;wc.isAudioMuted=()=>wc.muted;wc.setAudioMuted=v=>{if(wc.fail){wc.fail=false;throw Error('synthetic mute failure');}wc.muted=v;};w.webContents=wc;windows.set(id,wc);return w;}
    const wa=win(1),wb=win(2);a.window(wa);b.window(wb);wa.webContents.muted=true;wb.webContents.fail=true;
    assert.throws(()=>services.reserveAudio('a'),/synthetic mute failure/);assert.equal(wa.webContents.muted,true);assert.equal(services.inspect().worldAudioOwner,null);
    const release=services.reserveAudio('a');assert.equal(wa.webContents.muted,false);assert.equal(wb.webContents.muted,true);release();assert.equal(wa.webContents.muted,true);assert.equal(wb.webContents.muted,false);
    services.reserveAudio('a');wa.webContents.fail=true;assert.throws(()=>a.release(),/synthetic mute failure/);assert.equal(services.inspect().worldAudioOwner,null);assert.equal(services.inspect().roles,1);assert.equal(wb.webContents.muted,false);const again=services.reserveAudio('b');again();b.release();
-  }finally{Module._load=original;}
+  }
+
 });
 test('request budget is released even if role audio cleanup fails',()=>{
  const {releaseRoleResources}=require('../../dist/runtime/platform/runtime-services.cjs'),released=[];assert.throws(()=>releaseRoleResources({release(){throw Error('audio restore failed');}},{release:id=>released.push(id)},'role-a'),/audio restore failed/);assert.deepEqual(released,['role-a']);

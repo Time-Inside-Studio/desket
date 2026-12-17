@@ -90,7 +90,7 @@ test('worldbook joins explicit character backups and validates archive content b
 test('dialogue receives only triggered worldbook data and retains protocol, canon and one provider call',async t=>{
   const requests=[],server=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;requests.push(JSON.parse(body));res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({segments:[{text:'行，聊聊鼓的节奏。',emotion:'neutral'}]})},finish_reason:'stop'}]}));});
   await listenLoopback(server);t.after(()=>{server.closeAllConnections();server.close();});
-  const AI=require('../dist/runtime/ai.cjs'),book=fixture(),config={baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'worldbook-fixture',worldbook:book},stats=require('../dist/runtime/state.cjs').defaults();
+  const {createFixtureAI,createFixtureState}=require('./fixtures/companion.cts'),AI=createFixtureAI(),book=fixture(),config={baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'worldbook-fixture',worldbook:book},stats=createFixtureState().defaults();
   await AI.replyTurn({config,text:'我想练太鼓',stats});assert.equal(requests.length,1);
   const systems=requests[0].messages.filter(row=>row.role==='system').map(row=>row.content).join('\n');
   assert.match(systems,/聊到太鼓时，可具体聊节奏和练习/);assert.match(systems,/不覆盖角色核心事实/);assert.match(systems,/只返回一个JSON对象/);

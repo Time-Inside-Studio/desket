@@ -149,6 +149,21 @@ class ManagedCharacterLibrary extends CharacterLibrary{
   }
   return null;
  }
+ collectionWorldbook(groupId){
+  this.refresh();let result=null;
+  for(const record of this.manager.state.records){
+   const manifest=record.manifest;
+   if(manifest.packageType!=='collection'||this.manager.state.active[C.key(manifest)]!==record.contentHash)continue;
+   this.checkMetadata(record);
+   const read=relative=>JSON.parse(this.readIndexed(record,relative.slice(8),16*1024*1024).data.toString('utf8'));
+   const collection=Collection.validate(read(manifest.contentManifest));
+   if(collection.collectionId!==groupId)continue;
+   if(result)throw Error('存在多个启用的同身份集合包');
+   const document=collection.entrypoints.worldbook?Collection.validateWorldbook(read(collection.entrypoints.worldbook),groupId,collection.name):{collectionId:groupId,entries:[]};
+   result={name:collection.name,document,contentHash:record.contentHash};
+  }
+  return result;
+ }
  collectionTheme(groupId){
   this.refresh();
   for(const collection of this.manager.state.records){
@@ -209,7 +224,7 @@ class ManagedCharacterLibrary extends CharacterLibrary{
    C.need(manifest.packageId===id&&manifest.packageVersion===entry.current,'pkg-content-identity');
    const version=this.registry.packages[manifest.targetCharacterId]?.current||(manifest.targetCharacterId===this.builtin?.manifest.characterId?'bundled':undefined);
    const target=this.resolve(manifest.targetCharacterId,version,{excludeExtension:id});compose(target,[{root,manifest}]);}
-  let pref={};if(P.fs.existsSync(this.selectionFile))pref=C.parse(P.read(this.selectionFile));const legacyExtensions={...(pref.legacyExtensions||{}),[id]:enabled===true};
+  let pref={};if(P.fs.existsSync(this.selectionFile))pref=C.parse(P.read(this.selectionFile));const legacyExtensions={...pref.legacyExtensions,[id]:enabled===true};
   P.atomic(this.selectionFile,C.bytes({format:'pet-package-manager-role-selection',version:1,activeId:this.registry.activeId,activeVersion:this.registry.activeVersion,legacyExtensions}));this.refresh();return {ok:true,restartRequired:false};
  }
  validateManaged(record,stage,plan){

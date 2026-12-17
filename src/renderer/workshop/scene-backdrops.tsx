@@ -19,6 +19,7 @@ export function SceneBackdrops() {
   const { entries, value, busy } = sceneBackdrops.useSnapshot();
   if (!entries.length) return null;
   const label = text(($) => $['scene-chat-background']);
+  const selected = entries.find((backdrop) => backdrop.id === value);
   return (
     <Select
       value={value || 'follow'}
@@ -27,7 +28,7 @@ export function SceneBackdrops() {
     >
       <SelectTrigger id="scene-backdrop" size="sm" className="scene-backdrop-trigger" aria-label={label}>
         <ImageIcon aria-hidden="true" />
-        <SelectValue />
+        <SelectValue>{selected?.name || text(($) => $['scene-follow-character-location'])}</SelectValue>
       </SelectTrigger>
       <SelectContent className="scene-backdrop-menu">
         <SelectItem value="follow">{text(($) => $['scene-follow-character-location'])}</SelectItem>

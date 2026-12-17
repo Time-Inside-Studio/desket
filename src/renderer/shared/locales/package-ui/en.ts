@@ -1,4 +1,5 @@
 const catalog = {
+  'package-ui-invalid-preview': 'The package preview is invalid. Select the package and check it again.',
   'package-ui-type-character': 'Character',
   'package-ui-type-asset-extension': 'Assets',
   'package-ui-type-function-plugin': 'Plugin',

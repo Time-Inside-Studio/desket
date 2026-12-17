@@ -27,7 +27,8 @@ function apply(graph,value,{spoilers=true}={}){
   if(!matching(graph,e)){if(spoilers)graph.relationReview.push({a:e.a,b:e.b,entry:structuredClone(e),reason:'人物身份或来源已变化，本地关系保留待复核'});continue;}
   const edge=graph.edges.find(v=>key(graph.groupId,v.source,v.target)===key(e.groupId,e.a,e.b));
   if(!spoilers&&e.spoiler){graph.hiddenLocalRelations++;if(edge)edge.hiddenLocal=true;continue;}
-  const item={...(edge||{}),id:edge?.id||edgeId(e.a,e.b),groupId:graph.groupId,source:e.a,target:e.b,
+  const item={...edge,id:edge?.id||edgeId(e.a,e.b),groupId:graph.groupId,source:e.a,target:e.b,
+
    label:e.label,text:e.notes,notes:e.notes,attitudes:{[e.a]:e.attitudes[0],[e.b]:e.attitudes[1]},
    sources:edge?.sources||[],claims:edge?.claims||[],conditions:[],uncertain:false,userEdited:true,
    relationEdit:structuredClone(e)};

@@ -110,7 +110,7 @@ class BotRuntime {
     return task;
   }
   async drain() {
-    while (this.pending.size) await Promise.allSettled([...this.pending]);
+    while (this.pending.size) await Promise.allSettled(this.pending);
     if (this.stopError) throw Error('事件监听释放失败');
   }
   request(name, body, externalSignal) {
@@ -138,7 +138,7 @@ class BotRuntime {
     );
   }
   async drainProactive() {
-    await Promise.allSettled([...this.proactivePending]);
+    await Promise.allSettled(this.proactivePending);
   }
   proactiveRequest(body) {
     const provider = this.c.proactiveService();

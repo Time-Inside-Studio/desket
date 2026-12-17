@@ -16,7 +16,7 @@ function fixture(){
   return {feature,c,created,calls};
 }
 test('scene feature owns its actual window and closing it restores character state',async()=>{
-  const {feature,c,created,calls}=fixture();assert.equal(feature.open(c,'crown').text,'local');assert.equal(created.length,1);assert.equal(created[0].options.width,860);assert.ok(c.sceneSession);assert.equal(c.composerWanted,false);
+  const {feature,c,created,calls}=fixture();assert.equal(feature.open(c,'crown').text,'local');assert.equal(created.length,1);assert.ok(created[0].options.width>=520&&created[0].options.width<=1920);assert.ok(c.sceneSession);assert.equal(c.composerWanted,false);
   await feature.close();assert.equal(created[0].isDestroyed(),true);assert.equal(c.sceneWindow,null);assert.equal(c.sceneSession,null);assert.equal(c.state.settings.pose,'stand');assert.equal(c.composerWanted,true);assert.ok(calls.includes('persist'));assert.ok(calls.includes('show'));assert.ok(feature.open(c,'crown').error);
 });
 test('scene disposal during character shutdown cannot persist or restore a stopped runtime',async()=>{

@@ -6,10 +6,10 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const http=require('node:http');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs');
+const {Companion,createFixtureAI}=require('./fixtures/companion.cts');
 const Events=require('../dist/runtime/important-events.cjs');
-const AI=require('../dist/runtime/ai.cjs');
-const State=require('../dist/runtime/state.cjs');
+const AI=createFixtureAI();
+const stats=()=>({settings:{pose:'standing',outfit:'default'},story:{}});
 
 const safe={isEncryptionAvailable:()=>false};
 function root(t){
@@ -53,7 +53,7 @@ test('birthday API flow requires confirmation, prepares once, delivers once and 
   const sent=[],dir=root(t),due=Events.parse('2026-11-01T09:00');
   const options={root:dir,safe,deliver:async item=>sent.push(item),
     reply:(text,signal)=>AI.reply({
-      config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:State.defaults()
+      config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:stats()
     })};
   const c=new Companion(options);
   await c.command('route:save',{role:'memory',provider:'chat',baseUrl:api.baseUrl,model:'memory-test',enabled:true});
@@ -105,7 +105,7 @@ test('birthday API failure is not retried and falls back to a local memo at the 
   const api=await mockApi(t,()=>({status:503,body:{error:'offline'}}));
   const sent=[],due=Events.parse('2026-11-01T09:00');
   const c=new Companion({root:root(t),safe,deliver:async item=>sent.push(item),
-    reply:(text,signal)=>AI.reply({config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:State.defaults()})});
+    reply:(text,signal)=>AI.reply({config:{baseUrl:api.baseUrl,model:'dialogue-test'},text,signal,stats:stats()})});
   await c.command('event:save',{title:'玩家生日',when:'2026-11-01T09:00',annual:true});
   await c.tick(due-24*3600000);
   await c.tick(due-3600000);

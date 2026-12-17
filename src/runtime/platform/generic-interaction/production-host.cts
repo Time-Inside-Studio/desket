@@ -68,7 +68,7 @@ function createProductionHost({world,settings,library,config,chatConfig,budget,n
     const entries=new Map(selected.map(r=>[r.id,{characterId:r.characterId,version:r.version,generation:r.generation,revision:r.revision,settingsRevision:snapshot.revision,packageGeneration:generation,liveSignature:signature,profile:result.profiles.get(r.id)}]));contexts.set(event.key,entries);
     try{const task=host.dispatch(event,signal,deadline,session);if(!task)return {status:'dropped',reason:'互动未获调度'};return await task.done;}
     finally{if(contexts.get(event.key)===entries)contexts.delete(event.key);}
-   }catch(error){
+   }catch{
     const cancelled=controller.signal.aborted||!validReserved({world,event,session});
     if(world.sessions.get(session.id)===session)world.finish(session,cancelled?'cancelled':'failed',cancelled?'互动状态已改变':'角色档案解析失败');
     return {status:cancelled?'cancelled':'failed',reason:cancelled?'interrupted':'profile-unavailable'};
@@ -76,6 +76,6 @@ function createProductionHost({world,settings,library,config,chatConfig,budget,n
   })();
   return {sessionId:session.id,done,cancel:()=>{if(world.sessions.get(session.id)===session)world.finish(session,'cancelled','用户取消');}};
  }
- return {dispatch,tick:()=>{for(const record of [...pending.values()])if(!validReserved({world,event:record.event,session:record.session})&&world.sessions.get(record.session.id)===record.session)world.finish(record.session,'cancelled','互动状态已改变');host.tick();},close:()=>{if(closed)return;closed=true;for(const record of [...pending.values()])if(world.sessions.get(record.session.id)===record.session)world.finish(record.session,'cancelled','平台退出');host.close();},view:()=>host.reactions.view()};
+  return {dispatch,tick:()=>{for(const record of Array.from(pending.values()))if(!validReserved({world,event:record.event,session:record.session})&&world.sessions.get(record.session.id)===record.session)world.finish(record.session,'cancelled','互动状态已改变');host.tick();},close:()=>{if(closed)return;closed=true;for(const record of Array.from(pending.values()))if(world.sessions.get(record.session.id)===record.session)world.finish(record.session,'cancelled','平台退出');host.close();},view:()=>host.reactions.view()};
 }
 module.exports={createProductionHost};

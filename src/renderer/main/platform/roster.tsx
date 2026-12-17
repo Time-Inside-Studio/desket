@@ -1,0 +1,210 @@
+import { ArrowRight, Check, EyeOff, History, Library, Loader2, LocateFixed, MessageCircle, Power, RefreshCw, Settings } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { roster as rosterSelectors, status as statusSelectors, translateKnown } from '../../shared/dynamic-selectors';
+import { Badge } from '../../shared/ui/badge';
+import { Button } from '../../shared/ui/button';
+import { CardContent, CardDescription, CardHeader, CardTitle } from '../../shared/ui/card';
+import { NativeSelect } from '../../shared/ui/native-select';
+import { command, settings } from './api';
+import { notify } from './notifications';
+import { Portrait, type PortraitItem } from './portrait';
+import { ThemeCard } from './theme';
+
+type Instance = {
+  instanceId: string;
+  characterId: string;
+  version: string;
+  phase: string;
+  leaseHeld: boolean;
+  error?: string;
+  syncError?: string;
+};
+type RosterView = {
+  instances: Instance[];
+  items: PortraitItem[];
+  budget?: { queued?: { owner: string }[] };
+  selectedInstanceId?: string;
+  capacity: number;
+  canManage: boolean;
+  lastRoster?: unknown[];
+  ui: { revision: string | number };
+  restoreErrors?: { characterId: string; error: string }[];
+};
+type Navigate = (page: string, target?: { characterId: string; version: string }) => Promise<unknown>;
+type Act = (operation: () => Promise<unknown>, interrupt?: boolean, key?: string) => Promise<unknown>;
+type Props = { view: RosterView; navigate: Navigate } & (
+  | { summary: true; busy?: never; pendingAction?: never; act?: never }
+  | { summary?: false; busy: boolean; pendingAction: string; act: Act }
+);
+
+function RosterStatus({ phase, queued }: { phase: string; queued: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Badge variant={queued || phase !== 'running' ? 'secondary' : 'success'}>
+      {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, phase, phase)}
+    </Badge>
+  );
+}
+
+function RosterRow({ row, item, queued, current, busy, pendingAction, act, navigate }: {
+  key?: string; row: Instance; item?: PortraitItem; queued: boolean; current: boolean; busy: boolean;
+  pendingAction: string; act: Act; navigate: Navigate;
+}) {
+  const { t } = useTranslation();
+  const running = row.phase === 'running';
+  const selectKey = `roster:select:${row.instanceId}`;
+  const chatKey = `roster:chat:${row.instanceId}`;
+  const showKey = `roster:show:${row.instanceId}`;
+  const hideKey = `roster:hide:${row.instanceId}`;
+  const syncKey = `roster:resync:${row.instanceId}`;
+  const stopKey = `roster:stop:${row.instanceId}`;
+  const stopLabel = row.phase === 'starting'
+    ? t(($) => $['core-roster-cancel-start'])
+    : running ? t(($) => $['core-roster-save-stop']) : t(($) => $['core-roster-retry-stop']);
+  const canSelectRow = running && !current && !busy;
+  return (
+    <div
+      className="roster-row p-[16px_0] border-b border-border"
+      data-instance-id={row.instanceId}
+      data-selected={current ? 'true' : undefined}
+      onClick={(event) => {
+        if (!canSelectRow) return;
+        if ((event.target as HTMLElement).closest('button, a, select, input')) return;
+        void act(() => command('select', { instanceId: row.instanceId }), false, selectKey);
+      }}
+    >
+      <div className="character-heading roster-identity flex items-center gap-[12px]">
+        {item && <Portrait item={item} />}
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
+          <strong className="truncate">{item?.name || row.characterId}</strong>
+          <RosterStatus phase={row.phase} queued={queued} />
+          {current && <Badge>{t(($) => $['core-roster-current'])}</Badge>}
+        </div>
+      </div>
+      {(row.error || row.syncError) && <p role="status">{row.error || row.syncError}</p>}
+      <div className="action-row roster-row-actions items-center m-[20px_0_10px] flex flex-wrap gap-[6px]">
+        {!current && (
+          <Button size="sm" variant="ghost" disabled={busy || !running}
+            onClick={() => act(() => command('select', { instanceId: row.instanceId }), false, selectKey)}>
+            {pendingAction === selectKey ? <Loader2 className="animate-spin" /> : <Check />}
+            {translateKnown(t, rosterSelectors, 'select', 'select')}
+          </Button>
+        )}
+        <Button size="sm" variant="secondary" disabled={busy || !running}
+          onClick={() => act(() => command('chat', { instanceId: row.instanceId }), false, chatKey)}>
+          {pendingAction === chatKey ? <Loader2 className="animate-spin" /> : <MessageCircle />}
+          {translateKnown(t, rosterSelectors, 'chat', 'chat')}
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy || !running}
+          onClick={() => act(() => command('show', { instanceId: row.instanceId }), false, showKey)}>
+          {pendingAction === showKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
+          {translateKnown(t, rosterSelectors, 'locate', 'show')}
+        </Button>
+        <Button size="icon-sm" variant="ghost" title={translateKnown(t, rosterSelectors, 'hide', 'hide')}
+          aria-label={translateKnown(t, rosterSelectors, 'hide', 'hide')} disabled={busy || !running}
+          onClick={() => act(() => command('hide', { instanceId: row.instanceId }), false, hideKey)}>
+          {pendingAction === hideKey ? <Loader2 className="animate-spin" /> : <EyeOff />}
+        </Button>
+        <Button size="icon-sm" variant="ghost" title={t(($) => $['core-common-settings'])}
+          aria-label={t(($) => $['core-common-settings'])} disabled={busy || !item}
+          onClick={() => navigate('role', { characterId: row.characterId, version: row.version })}>
+          <Settings />
+        </Button>
+        {row.syncError && (
+          <Button size="sm" disabled={busy} onClick={() => act(() => command('resync', { instanceId: row.instanceId }), false, syncKey)}>
+            {pendingAction === syncKey ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {t(($) => $['core-roster-retry-sync'])}
+          </Button>
+        )}
+        <span className="roster-action-divider" aria-hidden="true" />
+        <Button size="sm" variant="ghost" className="roster-stop-btn" disabled={busy && row.phase !== 'starting'}
+          onClick={() => act(() => command('stop', { instanceId: row.instanceId }), row.phase === 'starting', stopKey)}>
+          {pendingAction === stopKey ? <Loader2 className="animate-spin" /> : <Power />}
+          {stopLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function Roster(props: Props) {
+  const { view, navigate } = props;
+  const { t } = useTranslation();
+  const rows = view.instances || [];
+  const usedCount = rows.filter((row) => row.leaseHeld).length;
+  if (props.summary) {
+    return (
+      <ThemeCard className="roster-card">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <CardTitle><h2>{t(($) => $['core-home-running'])}</h2></CardTitle>
+          <Button size="sm" variant="ghost" onClick={() => navigate('runtime').catch((error: Error) => notify(error.message, true))}>
+            {t(($) => $['core-nav-runtime'])}<ArrowRight aria-hidden="true" />
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <ul className="divide-y divide-border">
+            {rows.map((row) => {
+              const role = view.items.find((item) => item.characterId === row.characterId && item.version === row.version);
+              const queued = !!view.budget?.queued?.some((item) => item.owner === row.instanceId);
+              return (
+                <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5" key={row.instanceId}>
+                  <span className="min-w-0 break-words text-sm font-medium">{role?.name || row.characterId}</span>
+                  <RosterStatus phase={row.phase} queued={queued} />
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+      </ThemeCard>
+    );
+  }
+  const { busy, pendingAction, act } = props;
+  return (
+    <ThemeCard className="roster-card m-[18px_0]">
+      <CardHeader className="roster-heading grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-[12px]">
+        <CardTitle><h2>{t(($) => $['core-roster-title'])}</h2></CardTitle>
+        <CardDescription>{t(($) => $['core-roster-capacity-used'], { count: usedCount, capacity: view.capacity })}</CardDescription>
+        <div className="action-row roster-controls items-center m-[20px_0_10px] flex flex-wrap gap-[10px]">
+          <Button size="sm" variant="outline" disabled={busy || !view.canManage || !view.lastRoster?.length}
+            onClick={() => act(() => command('restore', { uiRevision: view.ui.revision }), false, 'roster:restore')}>
+            {pendingAction === 'roster:restore' ? <Loader2 className="animate-spin" /> : <History />}
+            {t(($) => $['core-roster-restore'])}
+          </Button>
+          <label className="roster-capacity-pill">
+            <span>{t(($) => $['core-roster-capacity'])}</span>
+            <NativeSelect aria-label={t(($) => $['core-roster-capacity-label'])} value={view.capacity}
+              disabled={busy || !view.canManage} onChange={(event) => {
+                const maxInstances = Number(event.target.value);
+                void act(async () => {
+                  const platform = await settings('platform');
+                  await command('capacity', { maxInstances, revision: platform.revision });
+                }, false, 'roster:capacity');
+              }}>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((capacity) => (
+                <option key={capacity} value={capacity}>{capacity}{capacity > 4 ? ` · ${t(($) => $['core-roster-experimental'])}` : ''}</option>
+              ))}
+            </NativeSelect>
+          </label>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {!rows.length && (
+          <div className="roster-empty flex flex-wrap items-center justify-between gap-3 py-[15px] text-[13px] text-muted-foreground">
+            <span>{t(($) => $['core-roster-empty'])}</span>
+            <Button size="sm" variant="outline" disabled={busy}
+              onClick={() => navigate('library').catch((error: Error) => notify(error.message, true))}>
+              <Library size={14} />{t(($) => $['core-home-browse'])}
+            </Button>
+          </div>
+        )}
+        {rows.map((row) => (
+          <RosterRow key={row.instanceId} row={row}
+            item={view.items.find((item) => item.characterId === row.characterId && item.version === row.version)}
+            queued={!!view.budget?.queued?.some((item) => item.owner === row.instanceId)}
+            current={view.selectedInstanceId === row.instanceId} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />
+        ))}
+        {view.restoreErrors?.map((error) => <p key={error.characterId} role="status">{error.characterId}：{error.error}</p>)}
+      </CardContent>
+    </ThemeCard>
+  );
+}

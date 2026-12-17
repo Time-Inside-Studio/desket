@@ -9,7 +9,7 @@ const pages = require('./renderer-window-pages.cts');
 
 const outputRoot = 'dist/renderer/windows';
 
-function registeredFiles(group, target = 'development') {
+function registeredFiles(group, _target = 'development') {
   const files = entries[group];
   if (!files) throw Error('Unknown renderer group: ' + group);
   return files;

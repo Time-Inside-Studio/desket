@@ -379,6 +379,10 @@ const catalog = {
   'settings-the-character-is-saving-or-the-platform-is-reopening-edit-settings-after-it-finishes':
     'The character is saving or the platform is reopening. Edit settings after it finishes.',
   'settings-original-work-reviewed': 'Original work reviewed',
+  'settings-package-author-data': 'Package author data',
+  'settings-editing': 'Editing',
+  'settings-source-by-package-author': 'Sources are provided by the package author.',
+  'settings-reviewed-source-note': 'Source locations follow the reviewed record; references and story conditions can be checked further.',
   'settings-personal-edit': 'Personal edit',
   'settings-personal-extension': 'Personal extension',
   'settings-core-always-on': 'Core always-on',

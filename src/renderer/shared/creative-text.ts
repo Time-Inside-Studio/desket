@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerFlatResources } from './i18n.ts';
 import zhCN from './locales/creative/zh-CN.ts';
@@ -13,10 +14,10 @@ export type CreativeValues = Record<string, string | number>;
 export type CreativeTranslate = (selector: CreativeSelector, values?: CreativeValues) => string;
 export const creativeResources = { 'zh-CN': zhCN, 'zh-HK': zhHK, 'zh-TW': zhTW, en } as const;
 registerFlatResources('creative', creativeResources);
-export function useCreativeTranslation() {
-  const { t } = useTranslation();
-  return t as unknown as CreativeTranslate;
+export function useCreativeTranslation(): CreativeTranslate {
+  const { t } = useTranslation('creative');
+  return useCallback<CreativeTranslate>((selector, values) => String(t(selector, values)), [t]);
 }
 export const creativeTranslate: CreativeTranslate = (selector, values) =>
-  (i18n.t as unknown as CreativeTranslate)(selector, values);
+  String(i18n.getFixedT(null, 'creative')(selector, values));
 export const useCreativeText = useCreativeTranslation;

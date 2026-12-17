@@ -6,7 +6,7 @@ const Text=require('./reply-text.cjs');
 function decode(content,{onFullText=()=>{},mood=Mood}={}){
   const packet=require('./dialogue-packet.cjs').decodePacket(content,{mood});if(packet){onFullText(packet.text);const end=[...E.boundaries(packet.text)].filter(n=>n<=Text.MAX_TEXT).at(-1);const text=packet.text.slice(0,end);return {...packet,text,diagnostic:{...packet.diagnostic,...Text.diagnostic(packet.text,text)}};}
   const clean=content.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'');
-  if(!/^[{\[]/.test(clean)){
+  if(!/^[{[]/.test(clean)){
     if(/```|"segments"\s*:/.test(clean))throw new Error('台词结构不完整，已使用本地回应。');
     onFullText(clean);
     const end=[...E.boundaries(clean)].filter(n=>n<=Text.MAX_TEXT).at(-1);

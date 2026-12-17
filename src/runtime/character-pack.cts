@@ -6,10 +6,8 @@ const REQUIRED=['appearance','profile','dialogue','canonContext','facts','layerC
 const GENERIC_REQUIRED=['appearance','profile','persona','appearanceRules','interactionRules','behavior'];
 const EMPTY={dialogue:{lines:[]},canonContext:{records:{},quarantinedIds:[]},facts:{facts:[],evidence:{}},layerCatalog:{assets:[]},presets:{entries:{},substates:{},images:{},assetPrivacy:{}},wardrobe:{entries:{},substates:{},images:{},assetPrivacy:{}},clothing:{entries:{},substates:{},annotations:{}},interactionDialogue:{outfits:{},actions:{},defaults:{},evidence:{}},layeredDialogue:{outfits:{},back:{}},relationship:{id:'unspecified',label:'桌面伙伴',instruction:'按角色资料中的关系相处，不推断未声明的关系。',interactionInstruction:'',sceneInstruction:'衣装不证明实际活动，不编造经历。',branch:'none',groups:[]},canonRules:{sceneTerms:{home:'日常'},outfitScene:{},gates:{},groupGates:{}}};
 const jsonObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-function relativeFile(value){
-  if(typeof value!=='string'||!value||value.length>500||/[\\:#?%\x00-\x1f]/.test(value)||value.split('/').some(part=>!part||part==='.'||part==='..'))throw Error('Invalid character resource path: '+String(value).slice(0,100));
-  return value;
-}
+const {relativeFile}=require('./resource-path.cjs');
+
 function contained(root,file){const relative=path.relative(root,file);return relative!==''&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);}
 function readJSON(file,maxBytes=16*1024*1024){
   const stat=fs.statSync(file);if(!stat.isFile()||stat.size>maxBytes)throw Error('Invalid or oversized character JSON: '+path.basename(file));

@@ -22,9 +22,11 @@ function baseFrom(data){requireThat(data.groupId===GROUP&&data.format==='pet-ser
   return {...meta,baseHash:hash(meta)};
  });return {groupId:GROUP,version:hash(entries),entries};
 }
-function empty(base){return {format:FORMAT,version:VERSION,groupId:GROUP,baseVersion:base.version,displayName:'示例作品',enabled:true,spoilers:false,
+function empty(base){return {format:FORMAT,version:VERSION,groupId:base.groupId,baseVersion:base.version,displayName:base.name||'示例作品',enabled:true,spoilers:false,
+
  overrides:[],additions:[]};}
-function validate(v){requireThat(object(v)&&v.format===FORMAT&&v.version===VERSION&&v.groupId===GROUP,'集合身份或资料版本不匹配');
+function validate(v,groupId=GROUP){requireThat(object(v)&&v.format===FORMAT&&v.version===VERSION&&v.groupId===groupId,'集合身份或资料版本不匹配');
+
  requireThat(typeof v.baseVersion==='string'&&/^[a-f0-9]{64}$/.test(v.baseVersion)&&typeof v.enabled==='boolean','基础版本或启用开关无效');
  requireThat(Array.isArray(v.overrides)&&Array.isArray(v.additions)&&v.overrides.length+v.additions.length<=200,'资料数量无效，最多200条本地修改／新增');
  const ids=new Set();const unique=id=>{requireThat(!ids.has(id),'条目标识重复');ids.add(id);};
@@ -34,14 +36,17 @@ function validate(v){requireThat(object(v)&&v.format===FORMAT&&v.version===VERSI
   return {id,baseHash:o.baseHash,title:text(o.title,100,'原标题'),spoiler:o.spoiler,disabled:o.disabled,replacement};});
  const additions=v.additions.map(a=>{const e=entry(a);requireThat(e.id.startsWith('local-')&&typeof a.disabled==='boolean','个人增补标识或开关无效');unique(e.id);return {...e,disabled:a.disabled};});
  requireThat(typeof v.spoilers==='boolean','剧透开关无效');
- const result={format:FORMAT,version:VERSION,groupId:GROUP,baseVersion:v.baseVersion,displayName:text(v.displayName,60,'集合名称'),enabled:v.enabled,spoilers:v.spoilers,overrides,additions};
+ const result={format:FORMAT,version:VERSION,groupId,baseVersion:v.baseVersion,displayName:text(v.displayName,60,'集合名称'),enabled:v.enabled,spoilers:v.spoilers,overrides,additions};
+
  requireThat(Buffer.byteLength(JSON.stringify(result))<=MAX_BYTES,'资料超过1 MB');return result;
 }
-function effective(base,workspace){const w=validate(workspace),byId=new Map(base.entries.map(e=>[e.id,e]));
+function effective(base,workspace){const w=validate(workspace,base.groupId),byId=new Map(base.entries.map(e=>[e.id,e]));
+
  const overrides=new Map(w.overrides.map(o=>[o.id,o]));
  const rows=base.entries.map(b=>{const o=overrides.get(b.id),conflict=!!o&&o.baseHash!==b.baseHash;
   return {...(o?.replacement||b),id:b.id,spoiler:b.spoiler||!!o?.spoiler||!!o?.replacement?.spoiler,
-   eligibility:b.eligibility,origin:o?.replacement?'user-override':'original-reviewed',sourceCount:b.sourceCount,sourceIds:b.sourceIds,
+   eligibility:b.eligibility,origin:o?.replacement?'user-override':b.origin||'original-reviewed',sourceCount:b.sourceCount,sourceIds:b.sourceIds,
+
    baseHash:b.baseHash,disabled:!!o?.disabled,conflict,hasOverride:!!o,removed:false};});
  for(const o of w.overrides)if(!byId.has(o.id))rows.push({...o.replacement,id:o.id,title:o.replacement?.title||o.title,
   content:o.replacement?.content||'',scope:o.replacement?.scope||'旧版本覆盖，待复核',tier:o.replacement?.tier||'keyword',keywords:[],priority:0,
@@ -49,13 +54,16 @@ function effective(base,workspace){const w=validate(workspace),byId=new Map(base
  for(const e of w.additions){requireThat(!byId.has(e.id),'个人增补与原作标识冲突');rows.push({...e,origin:'user-edited',eligibility:'reviewed',sourceCount:0,sourceIds:[],conflict:false,removed:false,hasOverride:false});}
  return rows;
 }
-function publicView(base,workspace,{spoilers=false,query=''}={}){const w=validate(workspace),q=norm(query).trim();
+function publicView(base,workspace,{spoilers=false,query=''}={}){const w=validate(workspace,base.groupId),q=norm(query).trim();
+
  const rows=effective(base,w).filter(e=>spoilers||!e.spoiler).filter(e=>!q||norm(e.title+' '+e.content+' '+e.scope).includes(q));
  return {workspace:{...w,overrides:undefined,additions:undefined},baseVersion:base.version,baseChanged:w.baseVersion!==base.version,
-  rows:rows.map(({sourceIds,...e})=>e),hidden:effective(base,w).filter(e=>!spoilers&&e.spoiler).length,
+  rows:rows.map(({sourceIds: _sourceIds,...e})=>e),hidden:effective(base,w).filter(e=>!spoilers&&e.spoiler).length,
+
   eligible:base.entries.filter(e=>e.eligibility==='reviewed').length,pending:base.entries.filter(e=>e.eligibility!=='reviewed').length};
 }
-function mutate(base,value,action,input={}){const w=validate(value),baseEntry=id=>{const b=base.entries.find(e=>e.id===id);requireThat(b,'基础条目已不存在，请保留或删除旧覆盖');return b;};
+function mutate(base,value,action,input={}){const w=validate(value,base.groupId),baseEntry=id=>{const b=base.entries.find(e=>e.id===id);requireThat(b,'基础条目已不存在，请保留或删除旧覆盖');return b;};
+
  const override=id=>{const b=baseEntry(id);let o=w.overrides.find(e=>e.id===id);if(!o){o={id,baseHash:b.baseHash,title:b.title,spoiler:b.spoiler,disabled:false,replacement:null};w.overrides.push(o);}return o;};
  if(action==='settings'){w.displayName=input.displayName;w.enabled=input.enabled;w.spoilers=input.spoilers;}
  else if(action==='edit'){const e=entry(input.entry);if(base.entries.some(b=>b.id===e.id)){const b=baseEntry(e.id),o=override(e.id);requireThat(o.baseHash===b.baseHash,'基础已变化，请先复核覆盖');o.replacement=e;}
@@ -64,12 +72,15 @@ function mutate(base,value,action,input={}){const w=validate(value),baseEntry=id
  else if(action==='reset'){w.overrides=w.overrides.filter(e=>e.id!==input.id);w.additions=w.additions.filter(e=>e.id!==input.id);}
  else if(action==='accept'){const b=baseEntry(input.id),o=w.overrides.find(e=>e.id===input.id);requireThat(o,'没有待复核的覆盖');o.baseHash=b.baseHash;o.title=b.title;o.spoiler=b.spoiler||o.spoiler;}
  else throw Error('不支持的保存操作');
- return validate(w);
+ return validate(w,base.groupId);
+
 }
-const origins={'original-reviewed':'有来源的原作设定','user-override':'用户修改（基于原作，未作原作审定）','user-edited':'用户增补（个人扩展）'};
+const origins={'original-reviewed':'有来源的原作设定','package':'资源包作者提供的资料','user-override':'用户修改（基于资源包资料）','user-edited':'用户增补（个人扩展）'};
+
 function preview(base,value,{characterId,text:input='',budget=2400,spoilers=false,personalBook=null,member=true}={},revision='new'){
  requireThat(Number.isInteger(budget)&&budget>=200&&budget<=6000,'本轮额度须为200至6000字');
- const w=validate(value);const personal=personalBook?Worldbook.validate(personalBook,characterId):Worldbook.empty(characterId);
+ const w=validate(value,base.groupId);const personal=personalBook?Worldbook.validate(personalBook,characterId):Worldbook.empty(characterId);
+
  const role={id:characterId,member,personal:''};
  requireThat(typeof input==='string'&&input.length<=12000,'本轮输入过长');const query=norm(input);
  const rows=effective(base,w).filter(e=>spoilers||!e.spoiler).map(e=>{const matched=e.keywords.filter(k=>query.includes(norm(k)));
@@ -83,11 +94,16 @@ function preview(base,value,{characterId,text:input='',budget=2400,spoilers=fals
   if(output.length+add.length>budget){e.reason='budget';continue;}output+=add;seen.add(identity);e.included=true;}
  const warnings=rows.some(e=>e.tier==='core'&&e.reason==='budget')?['额度不足，基础资料未完整纳入。']:[];
  // A request owns immutable values; saving never edits an existing receipt.
- const result={snapshotId:crypto.randomUUID(),revision,baseVersion:base.version,characterId,groupId:role.member?GROUP:null,groupName:w.displayName,
-  text:output,used:output.length,budget,warnings,rows:rows.map(({content,sourceIds,baseHash,...e})=>e),simulation:false};
+ const result={snapshotId:crypto.randomUUID(),revision,baseVersion:base.version,characterId,groupId:role.member?base.groupId:null,groupName:w.displayName,
+
+  text:output,used:output.length,budget,warnings,rows:rows.map(({content: _content,sourceIds: _sourceIds,baseHash: _baseHash,...e})=>e),simulation:false};
+
  function freeze(o){if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}return o;}return freeze(result);
 }
-function exportWorkspace(value){const workspace=validate(value);return {format:EXPORT,version:VERSION,groupId:GROUP,workspace,sha256:hash(workspace)};}
-function importWorkspace(raw){requireThat(typeof raw==='string'&&Buffer.byteLength(raw)<=MAX_BYTES,'导入文件超过1 MB');let v;try{v=JSON.parse(raw);}catch{throw Error('导入不是有效JSON，原资料未修改');}
- requireThat(v.format===EXPORT&&v.version===VERSION&&v.groupId===GROUP,'导入格式、版本或集合身份不匹配');const w=validate(v.workspace);requireThat(hash(w)===v.sha256,'导入校验不符，原资料未修改');return w;}
+function exportWorkspace(value,groupId=GROUP){const workspace=validate(value,groupId);return {format:EXPORT,version:VERSION,groupId,workspace,sha256:hash(workspace)};}
+
+function importWorkspace(raw,groupId=GROUP){requireThat(typeof raw==='string'&&Buffer.byteLength(raw)<=MAX_BYTES,'导入文件超过1 MB');let v;try{v=JSON.parse(raw);}catch{throw Error('导入不是有效JSON，原资料未修改');}
+
+ requireThat(v.format===EXPORT&&v.version===VERSION&&v.groupId===groupId,'导入格式、版本或集合身份不匹配');const w=validate(v.workspace,groupId);requireThat(hash(w)===v.sha256,'导入校验不符，原资料未修改');return w;}
+
 module.exports={GROUP,FORMAT,EXPORT,VERSION,MAX_BYTES,hash,clone,entry,baseFrom,empty,validate,effective,publicView,mutate,preview,exportWorkspace,importWorkspace};

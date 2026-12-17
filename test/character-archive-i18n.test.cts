@@ -15,7 +15,7 @@ test('archive language changes retain the active detail, document and search',as
   const catalogs=Object.fromEntries(await Promise.all(languages.map(async language=>[language,(await import(`../src/renderer/shared/locales/archive/${language}.ts`)).default])));
   await i18n.init({lng:'zh-CN',fallbackLng:'zh-CN',resources:Object.fromEntries(languages.map(language=>[language,{translation:catalogs[language]}])),interpolation:{escapeValue:false}});
   const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,{value:'',hidden:false,textContent:'',dataset:{},focus(){},scrollIntoView(){},querySelector:()=>null});return nodes.get(id);};
-  const root={dataset:{},querySelector:selector=>get(selector),contains:()=>true};let content,detail,nav,documentReads=0;
+  const root={dataset:{},setAttribute(){},querySelector:selector=>get(selector),contains:()=>true};let content,detail,nav,documentReads=0;
   const catalog={identity:{characterId:'role',name:'角色原名',version:'1',localizedNames:{en:'Display name'}},profile:{identity:{summary:'角色正文'},styleRules:[],catchphrases:[],worldview:[],traits:[],speech:[],oocBoundaries:[],scenarioRules:[]},facts:[],sections:{},relationships:[],files:[{id:'doc',title:'作者文档',group:'作者分组',relative:'source.md',readable:true,available:true}],topics:[],premise:{instruction:'作者相处设定'},warnings:['无法读取 profile，已保留其余资料。'],effective:null,revision:'one'};
   const api={platformManaged:true,archive:async(command)=>command==='catalog'?catalog:command==='document'?(documentReads++,{text:'原文 {{name}} $&'}):{ids:[]},archiveOpen:async()=>({}),openGraph(){},openManagement(){}};
   const translate=(selector,values)=>i18n.t(selector,values),window={desketI18n:i18n,archiveTranslate:translate,archiveError:createArchiveErrorTranslator(translate),renderCharacterArchive:{content:value=>content=value,detail:value=>detail=value,focusDetail:value=>detail=value,nav:value=>nav=value}};
@@ -57,7 +57,7 @@ test('archive React views render selector resources and retain authored text acr
     }}]});
     const filename=path.join(process.cwd(),'archive-view-test.cjs'),mod=new Module(filename,module);mod.filename=filename;mod.paths=Module._nodeModulePaths(process.cwd());mod._compile(output.outputFiles[0].text,filename);
     const {archiveView,ArchiveNavigation,ArchiveDetail}=mod.exports;
-    const languages=['zh-CN','zh-HK','zh-TW','en'],resources=Object.fromEntries(await Promise.all(languages.map(async language=>[language,{translation:(await import(`../src/renderer/shared/locales/archive/${language}.ts`)).default}])));
+    const languages=['zh-CN','zh-HK','zh-TW','en'],resources=Object.fromEntries(await Promise.all(languages.map(async language=>{const catalog=(await import(`../src/renderer/shared/locales/archive/${language}.ts`)).default;return [language,{translation:catalog,archive:catalog}];})));
     await i18n.init({resources,lng:'en',fallbackLng:'zh-CN',interpolation:{escapeValue:false},react:{useSuspense:false}});
     const noop=()=>{},author='作者原文 {{name}} $&';
     archiveView.nav.publish({mode:'original',category:'profile',categories:[],select:noop,switchMode:noop,reload:noop,openGraph:noop,warnings:''});

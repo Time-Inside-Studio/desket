@@ -45,7 +45,7 @@ function decodeGif(bytes,{signal,timeoutMs=5000}={}){
   if(signal?.aborted)return Promise.reject(Error('GIF 处理已取消'));
   return new Promise((resolve,reject)=>{
     const worker=new Worker(__filename,{workerData:bytes,resourceLimits:{maxOldGenerationSizeMb:96}});
-    let done=false;const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate().catch(()=>{});error?reject(error):resolve(value);};
+    let done=false;const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate().catch(()=>{});if(error)reject(error);else resolve(value);};
     const abort=()=>finish(Error('GIF 处理已取消')),timer=setTimeout(()=>finish(Error('GIF 处理超时')),timeoutMs);
     signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
     worker.once('message',result=>result.error?finish(Error(result.error)):finish(null,result));

@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { registerFlatResources } from './i18n.ts';
 import zhCN from './locales/companion/zh-CN.ts';
@@ -18,12 +19,12 @@ export type CompanionValues = Record<string, string | number>;
 export type CompanionTranslate = (selector: CompanionSelector, values?: CompanionValues) => string;
 export const companionResources = { 'zh-CN': zhCN, 'zh-HK': zhHK, 'zh-TW': zhTW, en } as const;
 registerFlatResources('companion', companionResources);
-export function useCompanionTranslation() {
-  const { t } = useTranslation();
-  return t as unknown as CompanionTranslate;
+export function useCompanionTranslation(): CompanionTranslate {
+  const { t } = useTranslation('companion');
+  return useCallback<CompanionTranslate>((selector, values) => String(t(selector, values)), [t]);
 }
 export const companionTranslate: CompanionTranslate = (selector, values) =>
-  (i18n.t as unknown as CompanionTranslate)(selector, values);
+  String(i18n.getFixedT(null, 'companion')(selector, values));
 export const useCompanionText = useCompanionTranslation;
 
 if (typeof window !== 'undefined') window.companionTranslate = companionTranslate;
@@ -42,7 +43,8 @@ export const companionRecallResources = {
 } as const;
 registerFlatResources('companionRecall', companionRecallResources);
 // These labels are fixed values emitted by the existing memory runtime.
-const recallSelectors: Record<string, (catalog: Record<string, string>) => string> = {
+type CompanionRecallCatalog = Record<keyof typeof recallZhCN, string>;
+const recallSelectors: Record<string, (catalog: CompanionRecallCatalog) => string> = {
   关键词: ($) => $['companionRecall-keyword'],
   概念关联: ($) => $['companionRecall-concept-match'],
   限制关联: ($) => $['companionRecall-constraint-match'],
@@ -56,11 +58,13 @@ const recallSelectors: Record<string, (catalog: Record<string, string>) => strin
   事实: ($) => $['companionRecall-fact'],
 };
 export function createRecallLabelTranslator(
-  translate: (selector: (catalog: Record<string, string>) => string) => string,
+  translate: (selector: (catalog: CompanionRecallCatalog) => string) => string,
 ) {
   return (source: string) => (Object.hasOwn(recallSelectors, source) ? translate(recallSelectors[source]) : source);
 }
-export const localizedRecallLabel = createRecallLabelTranslator((selector) => (i18n.t as any)(selector));
+export const localizedRecallLabel = createRecallLabelTranslator((selector) =>
+  String(i18n.getFixedT(null, 'companionRecall')(selector)),
+);
 if (typeof window !== 'undefined') window.companionRecallLabel = localizedRecallLabel;
 declare global {
   interface Window {

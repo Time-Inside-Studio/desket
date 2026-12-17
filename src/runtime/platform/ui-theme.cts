@@ -23,7 +23,7 @@ function validate(raw,characterId,groupId){
   check(object(raw.assets)&&Object.keys(raw.assets).length<=48,'素材数量无效');
   for(const [id,asset]of Object.entries(raw.assets)){
     check(/^[a-z][a-z0-9-]{0,50}$/.test(id),'素材ID无效');keys(asset,['file','kind','sha256']);
-    require('../character-pack.cjs').relativeFile(asset.file);check(['image','font'].includes(asset.kind),'素材种类无效');
+    require('../resource-path.cjs').relativeFile(asset.file);check(['image','font'].includes(asset.kind),'素材种类无效');
     check(/^[a-f0-9]{64}$/.test(asset.sha256),'素材校验值无效');
     check(!!(asset.kind==='font'?fontTypes:imageTypes)[path.extname(asset.file).toLowerCase()],'素材格式不支持');
   }

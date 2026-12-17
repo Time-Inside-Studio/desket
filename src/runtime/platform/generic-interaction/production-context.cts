@@ -17,7 +17,7 @@ function profiles({settings,library,participants,spoilers=false}){
   const source=pinned?.version===p.version?pinned.profile:typeof library.readProfile==='function'?library.readProfile(p.characterId,p.version):library.resolve(p.characterId,p.version).read('profile');
   const relationships=[];
   for(const relation of source.relationships||[]){
-   if(relation.conditions?.length||relation.requiresGroups?.length||(!spoilers&&(relation.spoiler===true||relation.tier==='story')))continue;
+   if(relation.requiresBranch||relation.conditions!==undefined&&(!Array.isArray(relation.conditions)||relation.conditions.length)||relation.requiresGroups!==undefined&&(!Array.isArray(relation.requiresGroups)||relation.requiresGroups.length)||(!spoilers&&(relation.spoiler===true||relation.tier==='story')))continue;
    const sourceIds=Array.isArray(relation.sourceIds)?relation.sourceIds.filter(id=>typeof id==='string'&&id.trim()):[];
    if(!sourceIds.length)continue;
    let resolved;try{resolved=settings.series.resolve(p.characterId,p.version,relation,versions,context);}catch{continue;}

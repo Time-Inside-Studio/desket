@@ -14,7 +14,8 @@ function group(file){
   // Multi-actor studio data uses its own explicit backup, not a character restore.
   if(require('./platform/data-policy.cjs').storyDataPath(file))return null;
   // Clothing intermediates and commit receipts are transient; never restore them.
-  if(/(?:^|\/)appearance-(?:runtime|results)(?:[.\/-]|$)/.test(file))return null;
+  if(/(?:^|\/)appearance-(?:runtime|results)(?:[./-]|$)/.test(file))return null;
+
   // Installation-wide settings, language preferences, API routes and credentials stay outside character backups.
   if(/^(?:platform-settings(?:[./-]|$)|platform-credentials(?:[./-]|$)|platform-launch-history(?:[./-]|$))/.test(file))return null;
   if(require('./platform/data-policy.cjs').updateRecoveryPath(file))return null;

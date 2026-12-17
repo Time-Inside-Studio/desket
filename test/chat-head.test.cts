@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),manifest=require('../assets/manifest.json');
+const E=require('../dist/runtime/expression.js'),P=require('../dist/runtime/presentation.js'),{appearance:manifest}=require('./fixtures/touch-library.cts');
 async function fixture(){
   let now=1000;const draws=[],lines=[],context=new Proxy({drawImage:(...args)=>draws.push(args)},{get:(o,k)=>o[k]||(()=>{})});
   const canvas={clientWidth:104,clientHeight:114,dataset:{},getContext:()=>context};

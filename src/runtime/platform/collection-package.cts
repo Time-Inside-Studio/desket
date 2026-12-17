@@ -101,6 +101,16 @@ function validateScopedDocument(value, collectionId, label) {
   return structuredClone(value);
 }
 
+function validateWorldbook(value, collectionId, name) {
+  validateScopedDocument(value, collectionId, 'collection-worldbook');
+  try {
+    require('../collection-worldbook.cjs').packageBase(collectionId, name, value);
+  } catch {
+    fail('collection-worldbook-content');
+  }
+  return structuredClone(value);
+}
+
 function validateRelations(value, collectionId) {
   const { nodes = [], edges = [], sources = {} } = validateScopedDocument(value, collectionId, 'collection-relations');
   if (!Array.isArray(nodes) || nodes.length > 300 || !Array.isArray(edges) || edges.length > 2000) fail('collection-relations-size');
@@ -156,7 +166,9 @@ function loadPayload(source, manifestPath, index) {
     } else if (kind === 'relations') {
       validateRelations(value, manifest.collectionId);
       documents.relations = value;
-    } else if (['worldbook', 'timeline', 'theme', 'ui'].includes(kind)) {
+    } else if (kind === 'worldbook') {
+      documents.worldbook = validateWorldbook(value, manifest.collectionId, manifest.name);
+    } else if (['timeline', 'theme', 'ui'].includes(kind)) {
       documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind);
     } else {
       documents[kind] = structuredClone(value);
@@ -171,4 +183,4 @@ function loadPayload(source, manifestPath, index) {
   return { manifest, documents, ...(sceneCatalog ? {scenes:sceneCatalog.scenes, sceneDefaults:sceneCatalog.defaults} : {}) };
 }
 
-module.exports = { FORMAT, VERSION, validate, validateRelations, load, loadPayload };
+module.exports = { FORMAT, VERSION, validate, validateRelations, validateWorldbook, load, loadPayload };

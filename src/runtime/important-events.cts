@@ -18,5 +18,5 @@ function occurrence(e,now=Date.now()){
   return null;
 }
 function key(e,at){return e.id+':'+e.revision+':'+at;}
-function quiet(now,start=23,end=8){const hour=new Date(now+8*3600000).getUTCHours();return start===end||start>end?hour>=start||hour<end:hour>=start&&hour<end;}
+function quiet(now,start=23,end=8){const hour=new Date(now+8*3600000).getUTCHours();if(start===end)return true;if(start>end)return hour>=start||hour<end;return hour>=start&&hour<end;}
 module.exports={day,parse,event,occurrence,key,quiet};

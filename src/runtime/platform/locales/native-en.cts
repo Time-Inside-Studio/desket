@@ -256,6 +256,15 @@ module.exports = {
   "native-error-enable-character-library-sentence": "Enable the character and asset library first.",
   "native-use-platform-management-window-action": "Use the platform management window for this action.",
   "native-error-platform-operation-failed": "The platform operation was not completed. Please try again.",
+  "native-invalid-platform-request": "Invalid platform request.",
+  "native-invalid-model-log-request": "Invalid model log request.",
+  "native-invalid-backup-request": "Invalid backup request.",
+  "native-backup-busy": "Wait for the current chat, background task, or backup operation to finish.",
+  "native-backup-select-group": "Select at least one data group.",
+  "native-backup-outside-profile": "Choose a backup location outside the character data directory.",
+  "native-backup-file-invalid": "The backup file is missing or too large.",
+  "native-backup-preview-required": "Choose and preview a backup first.",
+  "native-about-unavailable": "Version and component information is temporarily unavailable. Please try again.",
   "native-group-chat-action-unavailable": "The group chat action is unavailable",
   "native-enable-relationship-graph-plugin": "Enable the relationship graph plugin first.",
   "native-relationship-graph-plugin-disabled": "The relationship graph plugin is disabled.",
@@ -416,5 +425,10 @@ module.exports = {
   "native-unsaved-settings-discard": "Discard changes",
   "native-preview-sample-speech": "This is an isolated speech preview from the creative studio. The bubble, expression, and mouth use the companion’s normal playback.",
   "native-preview-window-title": "Creative studio · Desktop preview",
-  "native-preview-failed-title": "Desktop preview failed: {{error}}"
+  "native-preview-failed-title": "Desktop preview failed: {{error}}",
+  "native-diagnostic-clear-confirm": "Clear logs from completed sessions?",
+  "native-diagnostic-clear": "Clear",
+  "native-diagnostic-export": "Export diagnostics",
+  "native-diagnostic-package": "Diagnostics",
+  "native-diagnostic-failed": "The diagnostic operation could not be completed."
 };

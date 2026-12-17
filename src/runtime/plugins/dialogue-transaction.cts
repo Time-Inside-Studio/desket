@@ -2,7 +2,10 @@
 // Dialogue transaction belongs to the plugin. The explicit ports provide the
 // host's windows, storage and existing appearance/session adapters.
 const crypto=require('node:crypto');
-function committedUser(pending){const {draft,draftBroadcast,modelAttempt,phase,phaseStarted,...row}=pending;return {...row,role:'user'};}
+function committedUser(pending){
+  const {draft:_draft,draftBroadcast:_broadcast,modelAttempt:_attempt,phase:_phase,phaseStarted:_started,...row}=pending;
+  return {...row,role:'user'};
+}
 async function sendChat(c,text,options={},ownedSignal){
     if(c.replyInteraction.exclusive())return {error:'等'+c.characterPack.manifest.name+'把这句说完，再继续互动。'};
     if(c.clearingChat)return {error:'正在清理聊天记录，请稍后再发送。'};

@@ -4,7 +4,6 @@ const {Store,clone}=require('./companion-store.cjs');
 const Models=require('./model-routes.cjs');
 const Mood=require('./mood-plan.cjs');
 const ModelLog=require('./model-log.cjs');
-const AppearanceOutcome=require('./appearance-outcome.cjs');
 const {AppearanceRequests}=require('./appearance-requests.cjs');
 class Companion{
   constructor({root,secretRoot=root,safe,reply,onChange=()=>{},onPresentation=()=>{},deliver=()=>{},available=()=>true,expressionLabels=()=>undefined,mood=Mood,characterState,substates,logger=ModelLog,getReminders,getMemory,getDialogue,getProactive,proactiveGenerate,proactiveModelReady,proactiveBlocked,deliverProactive,memoryEngine,roleId,database,profile}){
@@ -44,7 +43,7 @@ class Companion{
     });
   }
   stop(){this.releaseMemory?.();this.stopped=true;this.epoch++;this.proactiveService()?.cancel(this,'角色已停止');this.reminderService()?.cancel?.(this);for(const controller of this.jobs.values())controller.abort();this.qq?.stop();if(this.fallbackReminders)void this.fallbackReminders.close();if(this.fallbackMemory)void this.fallbackMemory.close();}
-  async drain(){await Promise.allSettled([...this.pendingJobs]);await this.qq?.drain();}
+  async drain(){await Promise.allSettled(this.pendingJobs);await this.qq?.drain();}
   job(role,run){
     if(this.stopped)return Promise.reject(new Error('角色任务已停止'));
     const task=this.runJob(role,run);this.pendingJobs.add(task);

@@ -9,8 +9,9 @@ class PluginProcess{
   this.pending=new Map();this.seq=0;this.rpc=rpc;this.timeout=timeout;this.closed=false;this.requests=[];this.inflight=0;this.diagnostics=diagnostics;this.scope=scope;
   const childOptions={windowsHide:true,serialization:'json',stdio:['ignore','ignore','ignore','ipc'],
     env:{SystemRoot:process.env.SystemRoot||'',TEMP:process.env.TEMP||'',TMP:process.env.TMP||''}};
-  this.child=globalThis[Symbol.for('desket.host')]
-    ?spawn(process.execPath,['--desket-plugin-worker'],{...childOptions,cwd:require('desket-host').app.getAppPath()})
+  const host=globalThis[Symbol.for('desket.host')],standaloneRoot=globalThis[Symbol.for('desket.runtimeRoot')];
+  this.child=host||standaloneRoot
+    ?spawn(process.execPath,['--desket-plugin-worker'],{...childOptions,cwd:host?require('desket-host').app.getAppPath():standaloneRoot})
     :fork(path.join(__dirname,'package-plugin-worker.cjs'),[],{...childOptions,execPath:process.execPath,
       env:childOptions.env});
   this.log('plugin.worker.started',{status:'started'});

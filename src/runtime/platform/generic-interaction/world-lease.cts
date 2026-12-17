@@ -6,7 +6,9 @@ function currentContact(world,event){const contact=world.contacts.get(event.key)
 // exclude observers before presenting them; this bridge does not do that.
 function reserveWorldLease({world,event,signal,deadline}){
  if(!signal||signal.aborted)throw Error('共同互动已取消');
- if(!event||!['seat','push','squeeze','pressure','release'].includes(event.kind)||event.phase&&!((event.phase==='start')||(event.kind==='seat'&&event.phase==='hold')||(event.kind==='release'&&event.phase==='release'))||typeof event.key!=='string'||event.kind==='seat'!==event.key.startsWith('seat:')||event.kind==='release'!==event.key.startsWith('release:'))throw Error('接触事件无效');
+ if(!event||!['seat','push','squeeze','pressure','release'].includes(event.kind)||event.phase&&!((event.phase==='start')||(event.kind==='seat'&&event.phase==='hold')||(event.kind==='release'&&event.phase==='release'))||typeof event.key!=='string')throw Error('接触事件无效');
+ const seatKind=event.kind==='seat',releaseKind=event.kind==='release';
+ if(seatKind!==event.key.startsWith('seat:')||releaseKind!==event.key.startsWith('release:'))throw Error('接触事件无效');
  const release=event.kind==='release'?world.releases.get(event.key):null;
  if(event.kind==='release'&&(!world.validRelease(release)||release.state!=='dispatching'||release.ids.some((id,i)=>id!==event.ids[i])))throw Error('解除回应已失效');
  const session=world.reserveExternal({id:randomUUID(),instanceIds:event.ids,signal,deadline,kind:release?'greet':'contact',contactKey:release?null:event.key});

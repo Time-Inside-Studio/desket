@@ -36,7 +36,7 @@ class Journal{
     try{for await(const {record}of reverseRows(file))this.ids.add(record.id);}catch(e){if(e.code!=='ENOENT')throw e;}
     this.prepared.add(day);return file;
   }
-  enqueue(fn){const task=this.queue.then(fn);this.queue=task.catch(e=>{this.error='手记读写失败，请检查磁盘空间或文件权限后重试。';this.onError(this.error);});return task;}
+  enqueue(fn){const task=this.queue.then(fn);this.queue=task.catch(()=>{this.error='手记读写失败，请检查磁盘空间或文件权限后重试。';this.onError(this.error);});return task;}
   clearKind(kind){
     if(!kinds.has(kind))return Promise.reject(new Error('无效的记录类型'));
     return this.enqueue(async()=>{

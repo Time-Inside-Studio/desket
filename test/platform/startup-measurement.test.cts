@@ -11,4 +11,6 @@ test('startup samples report first, median and nearest-rank p95 separately',asyn
 test('startup verification rejects a missing executable before spawning',async()=>{
   const {verifyRuntime}=await import('../../tools/verify-mygo-runtime.ts');
   await assert.rejects(verifyRuntime(path.join(os.tmpdir(),'desket-nonexistent-runtime-fixture')),/missing its runtime executable/);
+  await assert.rejects(verifyRuntime(path.join(os.tmpdir(),'desket-nonexistent-runtime-fixture'),undefined,{archive:'sample.petpkg'}),/requires a sample role/);
+  await assert.rejects(verifyRuntime(path.join(os.tmpdir(),'desket-nonexistent-runtime-fixture'),undefined,{disconnect:true}),/requires a sample role/);
 });

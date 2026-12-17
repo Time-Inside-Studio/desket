@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const Collection = require('../../dist/runtime/platform/collection-package.cjs');
 const { RelationshipGraph } = require('../../dist/runtime/platform/relationship-graph.cjs');
-const { PackageService } = require('../../dist/runtime/platform/package-service.cjs');
+const { createApplicationData } = require('../../dist/runtime/platform/application-data.cjs');
 const { pack } = require('../../dist/runtime/platform/package-author.cjs');
 
 function fixture(t) {
@@ -96,6 +96,11 @@ test('installs and activates a v4 collection package with a single-segment colle
     sources: { intro: { title: '介绍', text: '两人在码头相识。' } },
   };
   fs.writeFileSync(path.join(fixtureRoot, 'payload', 'relations.json'), JSON.stringify(relation), 'utf8');
+  fs.writeFileSync(path.join(fixtureRoot, 'payload', 'lore.json'), JSON.stringify({
+    collectionId,
+    entries: [{ id: 'harbor', title: '码头', content: '角色在码头工作。', keywords: ['码头'], sourceIds: ['intro'] }],
+    sources: { intro: { title: '介绍', text: '角色在码头工作。' } },
+  }), 'utf8');
   assert.throws(() => Collection.validateRelations({ ...relation, edges: [{ ...relation.edges[0], target: 'foreign' }] }, collectionId), /pkg-collection-contract/);
   const scenes = {
     format: 'desket-collection-scenes', version: 1, collectionId,
@@ -129,14 +134,16 @@ test('installs and activates a v4 collection package with a single-segment colle
     },
   });
 
-  const service = new PackageService({
+  const applicationData = createApplicationData({
     root: path.join(root, 'profile'),
     hostVersion: '0.4.0',
     empty: true,
     settings: { root: path.join(root, 'profile'), core: () => ({ data: { groups: [], assets: [] } }) },
   });
+  const service = applicationData.packageService;
   t.after(async () => {
     await service.close();
+    applicationData.close();
     fs.rmSync(root, { recursive: true, force: true });
   });
   const preview = await service.preview([archive]);
@@ -151,6 +158,20 @@ test('installs and activates a v4 collection package with a single-segment colle
   const graph = new RelationshipGraph({ library: service.library, content: service.content });
   assert.equal(graph.snapshot(collectionId).graph.edges.length, 0);
   await service.activate(record.contentHash, service.registry.state.generation);
+  const worldbook = service.library.collectionWorldbook(collectionId);
+  assert.equal(worldbook.document.entries[0].content, '角色在码头工作。');
+  assert.equal(worldbook.contentHash, record.contentHash);
+  const { SettingsRepository } = require('../../dist/runtime/platform/settings-repository.cjs');
+  const settings = new SettingsRepository(path.join(root, 'profile'), { library: service.library, safeStorage: {} });
+  settings.database = service.database;
+  const book = settings.collectionBook(collectionId);
+  const personal = require('../../dist/runtime/worldbook.cjs').empty('example.character');
+  assert.match(require('../../dist/runtime/collection-worldbook.cjs').select(book.snapshot(collectionId), personal, '码头').text, /角色在码头工作/);
+  const installedLore = path.join(service.registry.objectRoot(record.contentHash), 'payload', 'lore.json');
+  const originalLore = fs.readFileSync(installedLore);
+  fs.writeFileSync(installedLore, '{}');
+  assert.throws(() => settings.collectionBook(collectionId));
+  fs.writeFileSync(installedLore, originalLore);
   const snapshot = graph.snapshot(collectionId);
   assert.equal(snapshot.graph.nodes.length, 2);
   assert.equal(snapshot.graph.edges[0].label, '朋友');
@@ -160,6 +181,7 @@ test('installs and activates a v4 collection package with a single-segment colle
   assert.equal(cached.graph.edges, snapshot.graph.edges);
   await service.deactivate(record.contentHash, service.registry.state.generation);
   assert.equal(graph.snapshot(collectionId).graph.edges.length, 0);
+  assert.equal(service.library.collectionWorldbook(collectionId), null);
   await service.activate(record.contentHash, service.registry.state.generation);
   const [scene] = service.library.collectionScenes(collectionId);
   assert.equal(scene.id, 'break');

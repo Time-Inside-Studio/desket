@@ -98,9 +98,11 @@ test('the four resource catalogs support switching, interpolation and fallback',
   const i18next = require('i18next').createInstance();
   await i18next.init({resources,lng:'zh-CN',fallbackLng:'zh-CN',interpolation:{escapeValue:false}});
   const expected={'zh-CN':'我的空间','zh-HK':'我的空間','zh-TW':'我的空間',en:'My space'};
+  const incidentLabels={'zh-CN':'问题编号','zh-HK':'問題編號','zh-TW':'問題編號',en:'Incident'};
   for(const [language,label] of Object.entries(expected)){
     await i18next.changeLanguage(language);
     assert.equal(i18next.t(($)=>$['core-nav-home']),label);
+    assert.equal(i18next.t(($)=>$['core-incident-label']),incidentLabels[language]);
     assert.ok(i18next.t(($)=>$['core-platform-role-note'],{name:'Ada'}).includes('Ada'));
     assert.ok(i18next.t(($)=>$['core-chat-message-placeholder'],{name:'Ada'}).includes('Ada'));
   }
@@ -114,24 +116,90 @@ test('the four resource catalogs support switching, interpolation and fallback',
 });
 
 test('feature catalogs load before or after initialization without entering other window bundles', async () => {
-  const {initAppI18n,registerFlatResources,localizedChatPhase,languageLabel} = await import('../src/renderer/shared/i18n.ts');
+  const {initAppI18n,registerFlatResources,registerNamespacedResources,localizedChatPhase,languageLabel} = await import('../src/renderer/shared/i18n.ts');
   const oldWindow=global.window,oldDocument=global.document;
   global.window={};global.document={documentElement:{}};
   const beforeFlat=Object.fromEntries(['zh-CN','zh-HK','zh-TW','en'].map(locale=>[locale,{'test-before-flat':locale==='en'?'before flat':'之前'}]));
   const afterFlat=Object.fromEntries(['zh-CN','zh-HK','zh-TW','en'].map(locale=>[locale,{'test-after-flat':locale==='en'?'after flat':'之后'}]));
+  const namespaceOnly=Object.fromEntries(['zh-CN','zh-HK','zh-TW','en'].map(locale=>[locale,{'test-namespace-only':locale==='en'?'namespace only':'独立命名空间'}]));
   try{
     registerFlatResources('beforeFlat',beforeFlat);
+    registerNamespacedResources('beforeOnly',namespaceOnly);
     const instance=await initAppI18n();await instance.changeLanguage('en');
     assert.equal(instance.t(($)=>$['test-before-flat']),'before flat');
+    assert.equal(instance.getResource('en','beforeFlat','test-before-flat'),'before flat');
+    assert.equal(instance.getResource('en','beforeOnly','test-namespace-only'),'namespace only');
+    assert.equal(instance.getResource('en','translation','test-namespace-only'),undefined);
     assert.equal(languageLabel('zh-CN'),'简体中文');
     assert.equal(localizedChatPhase('判断表现'),'Planning presentation');
     assert.equal(localizedChatPhase('正在生成：model {{name}} $&'),'Generating with model {{name}} $&');
     assert.equal(localizedChatPhase('unknown backend status'),'unknown backend status');
     registerFlatResources('afterFlat',afterFlat);
+    registerNamespacedResources('afterOnly',namespaceOnly);
     assert.equal(instance.t(($)=>$['test-after-flat']),'after flat');
+    assert.equal(instance.getResource('en','afterFlat','test-after-flat'),'after flat');
+    assert.equal(instance.getResource('en','afterOnly','test-namespace-only'),'namespace only');
+    assert.equal(instance.getResource('en','translation','test-namespace-only'),undefined);
     assert.equal(global.document.documentElement.lang,'en');
     await instance.changeLanguage('zh-TW');assert.equal(languageLabel('zh-CN'),'簡體中文');
   }finally{global.window=oldWindow;global.document=oldDocument;}
+});
+
+test('reinitializing a window replaces its language listener and ignores stale preferences', async () => {
+  const {initAppI18n}=await import('../src/renderer/shared/i18n.ts');
+  const oldWindow=global.window,oldDocument=global.document;
+  const listeners=new Set(), first=Promise.withResolvers();
+  global.document={documentElement:{}};
+  global.window={interfaceLanguage:{get:()=>first.promise,onChange:handler=>{
+    listeners.add(handler);
+    return ()=>listeners.delete(handler);
+  }}};
+  try {
+    const pending=initAppI18n();
+    await Promise.resolve();
+    global.window.interfaceLanguage.get=async()=> 'en';
+    const instance=await initAppI18n();
+    assert.equal(listeners.size,1);
+    assert.equal(instance.language,'en');
+    for(const handler of listeners)handler('zh-HK');
+    first.resolve('zh-CN');
+    await pending;
+    assert.equal(instance.language,'zh-HK');
+    assert.equal(global.document.documentElement.lang,'zh-HK');
+  } finally {global.window=oldWindow;global.document=oldDocument;}
+});
+
+test('character editor uses its own namespace across the four interface languages', async () => {
+  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{I18nextProvider}=require('react-i18next');
+  const {initAppI18n}=await import('../src/renderer/shared/i18n.ts');
+  const {useEditorText}=await import('../src/renderer/main/platform/character-editor-translation.ts');
+  const oldWindow=global.window,oldDocument=global.document;
+  global.window={};global.document={documentElement:{}};
+  try {
+    const instance=await initAppI18n();
+    function Example(){const labels=useEditorText();return React.createElement('p',null,labels.title);}
+    const render=()=>renderToStaticMarkup(React.createElement(I18nextProvider,{i18n:instance},React.createElement(Example)));
+    for(const [language,label] of Object.entries({'zh-CN':'角色编辑器','zh-HK':'角色編輯器','zh-TW':'角色編輯器',en:'Character editor'})){
+      await instance.changeLanguage(language);assert.ok(render().includes(label));
+      assert.equal(instance.getResource(language,'translation','title'),undefined);
+    }
+  } finally {global.window=oldWindow;global.document=oldDocument;}
+});
+
+test('panel namespace supports translation and interpolation after language changes', async () => {
+  const React = require('react'),{renderToStaticMarkup}=require('react-dom/server'),{I18nextProvider}=require('react-i18next');
+  const {initAppI18n}=await import('../src/renderer/shared/i18n.ts');
+  const {usePanelTranslation,panelTranslate}=await import('../src/renderer/shared/panel-text.ts');
+  const oldWindow=global.window,oldDocument=global.document;
+  global.window={};global.document={documentElement:{}};
+  try {
+    const instance=await initAppI18n(),name='Ada {{name}} $&';
+    function Example(){const text=usePanelTranslation();return React.createElement('p',null,text(($)=>$['panel-companionship-with'],{name}));}
+    const render=()=>renderToStaticMarkup(React.createElement(I18nextProvider,{i18n:instance},React.createElement(Example)));
+    await instance.changeLanguage('en');assert.ok(render().includes('Companionship with'));assert.ok(render().includes(name.replaceAll('&','&amp;')));
+    assert.equal(panelTranslate(($)=>$['panel-companionship-with'],{name}),`Companionship with ${name}`);
+    await instance.changeLanguage('zh-TW');assert.ok(render().includes('的相處方式'));
+  } finally {global.window=oldWindow;global.document=oldDocument;}
 });
 
 test('companion interface switches language without translating interpolated character content', async () => {
@@ -197,7 +265,7 @@ test('native toolbar labels follow the interface language', () => {
   assert.equal(text('en',($)=>$['native-toolbar-expand']),'Expand companion controls');
 });
 
-test('story and model log presentation switches language while retaining source content', async () => {
+test('model log presentation switches language while retaining source content', async () => {
   const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{I18nextProvider}=require('react-i18next');
   const {resourcesFor}=require('./flat-i18n-helper.cts');
   const loadComponent=file=>{
@@ -205,21 +273,21 @@ test('story and model log presentation switches language while retaining source 
     const code=require('esbuild').buildSync({entryPoints:[filename],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,jsx:'automatic'}).outputFiles[0].text;
     const compiled=new Module(filename,module);compiled.filename=filename;compiled.paths=module.paths;compiled._compile(code,filename);return compiled.exports;
   };
-  const {panelStoryList,PanelStoryList}=loadComponent('panel-story-list.tsx');
   const {modelLogs,ModelLogList}=loadComponent('diagnostics-view.tsx');
   const resources=await resourcesFor(['panel','companion']);
+  for(const catalog of Object.values(resources))catalog.panel=catalog.translation;
   const instance=require('i18next').createInstance();await instance.init({resources,lng:'en',fallbackLng:'zh-CN',interpolation:{escapeValue:false}});
-  panelStoryList.publish({stories:[{id:'s',name:'作品原名',author:'作者原名',contentVersion:'1.0',nodes:3,description:'故事正文原文',started:true,completed:false}],busy:false,start(){}});
-  modelLogs.publish({rows:[{id:'abcdefgh',role:'dialogue',time:0,model:'自定义模型',status:'success',diagnostic:{usage:{input_tokens:3,output_tokens:4}},error:'后端原文'}],level:'basic',usage:[],prices:[],copy(){}});
+  modelLogs.publish({rows:[{id:'abcdefgh',role:'dialogue',time:0,model:'自定义模型',status:'success',traceId:'trace-1',diagnostic:{usage:{input_tokens:3,output_tokens:4}},error:'后端原文'}],level:'basic',usage:[],prices:[],copy(){}});
   const render=Component=>renderToStaticMarkup(React.createElement(I18nextProvider,{i18n:instance},React.createElement(Component)));
   const originalUseSyncExternalStore=React.useSyncExternalStore;
   try {
     // The window views are client-only; static rendering reads their current snapshot.
     React.useSyncExternalStore=(_subscribe,read)=>read();
-    let story=render(PanelStoryList),log=render(ModelLogList);
-    assert.match(story,/3 nodes/);assert.match(story,/Continue story/);assert.match(story,/作品原名/);assert.match(story,/故事正文原文/);
-    assert.match(log,/Dialogue generation/);assert.match(log,/3 input \/ 4 output tokens/);assert.match(log,/自定义模型/);assert.match(log,/后端原文/);
-    await instance.changeLanguage('zh-TW');story=render(PanelStoryList);log=render(ModelLogList);
-    assert.match(story,/繼續劇情/);assert.match(story,/作品原名/);assert.match(log,/臺詞生成/);assert.match(log,/自定义模型/);
+    let log=render(ModelLogList);
+    assert.match(log,/Dialogue generation/);assert.match(log,/3 input \/ 4 output tokens/);assert.match(log,/自定义模型/);assert.match(log,/后端原文/);assert.match(log,/View trace/);
+    await instance.changeLanguage('zh-TW');log=render(ModelLogList);
+    assert.match(log,/臺詞生成/);assert.match(log,/自定义模型/);assert.match(log,/查看完整鏈路/);
+    await instance.changeLanguage('zh-HK');assert.match(render(ModelLogList),/查看完整鏈路/);
+    await instance.changeLanguage('zh-CN');assert.match(render(ModelLogList),/查看完整链路/);
   } finally {React.useSyncExternalStore=originalUseSyncExternalStore;}
 });

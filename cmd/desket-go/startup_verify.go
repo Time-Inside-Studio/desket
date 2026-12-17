@@ -62,7 +62,7 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 		if window, err := host.Window(int(id.Load())); !pageReady && err == nil && window.IsVisible() {
 			// React marks readiness after the preload bridge completes the first data refresh.
 			result, err := window.Page().EvalContext(ctx, `(() => {
-				const title = document.getElementById('home-overview-title');
+				const title = document.getElementById('continue-name');
 				return {
 					bridge: typeof window.platform?.command === 'function',
 					ready: window.__platformReady === true,

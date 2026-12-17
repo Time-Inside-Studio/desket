@@ -29,6 +29,7 @@ export function RecordViewToggle({
           type="button"
           size="sm"
           variant="ghost"
+          className="relative rounded-md text-muted-foreground transition-colors aria-pressed:font-semibold aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
           aria-pressed={value === option}
           aria-controls={controls}
           onClick={() => onChange(option)}

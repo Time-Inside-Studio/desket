@@ -107,7 +107,7 @@ class CharacterSession{
   remapNamedDefaults(renamed,previousEdits,edits){
     // Naming detaches the old default recipe. Preserve references only when the
     // new named recipe is the same content, never apply a different saved draft.
-    const content=project=>{if(!project)return null;const {id,name,...rest}=project;return JSON.stringify(rest);};
+    const content=project=>{if(!project)return null;const {id:_id,name:_name,...rest}=project;return JSON.stringify(rest);};
     let changed=false;
     for(const [scope,id]of Object.entries(renamed)){
       const [pose,outfit,...rest]=scope.split(':');
@@ -167,7 +167,7 @@ class CharacterSession{
     return item&&(!item.restricted||settings.adultMode)&&signature(project)===recipe.signature?recipe.id:null;
   }
   context(edits){
-    const wardrobe=require('./chat-wardrobe.js');
+    const wardrobe=require('./chat-wardrobe-core.js');
     const wardrobeOutfits=this.surface==='desktop'&&pack.manifest?.characterId===wardrobe.characterId?wardrobe.outfits(rules):undefined;
     if(this.settings.sceneAutoBody===false)return {...actorIdentity,wardrobeOutfits,sessionId:this.id,outfit:this.settings.outfit,wear:C.wearing(edits,this.settings),pose:this.settings.pose,location:this.location,body:this.body,locks:this.locks,automatic:false,candidates:{},wearCandidates:{},substateCandidates:[]};
     const candidates={},wearCandidates={};

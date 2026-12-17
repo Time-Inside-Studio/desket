@@ -60,8 +60,10 @@ class WorldCoordinator{
     for(const [key,release] of this.releases)if(release.ids.includes(id))this.releases.delete(key);
     const released=this.seats.interrupt(id,reason);this.roles.get(id)?.adapter.interrupted?.(reason);
     const row=this.roles.get(id);if(row)row.revision++;
-    for(const s of [...this.sessions.values()])if(s.ids.includes(id))this.finish(s,'cancelled',reason);
-    for(const [key,c]of [...this.contacts])if(c.a===id||c.b===id)this.clearContact(key,c);
+    for(const s of Array.from(this.sessions.values()))if(s.ids.includes(id))this.finish(s,'cancelled',reason);
+
+    for(const [key,c]of Array.from(this.contacts))if(c.a===id||c.b===id)this.clearContact(key,c);
+
     if(this.releaseHandler&&['用户拖动角色','用户恢复位置'].includes(reason))for(const seat of released){
       const ids=[seat.upper,seat.lower],rows=ids.map(who=>this.read(who));
       if(!seat.genericReady||rows.some(r=>!r)||this.releases.size>=8||[...this.releases.values()].some(r=>r.ids.some(who=>ids.includes(who))))continue;
@@ -75,8 +77,10 @@ class WorldCoordinator{
     return rows[0].displayId===rows[1].displayId&&distance({x:rows[0].bounds.x+rows[0].shape.x+rows[0].shape.width/2,y:rows[0].bounds.y+rows[0].shape.y+rows[0].shape.height/2},{x:rows[1].bounds.x+rows[1].shape.x+rows[1].shape.width/2,y:rows[1].bounds.y+rows[1].shape.y+rows[1].shape.height/2})<430;
   }
   tickReleases(){
-    for(const [key,r] of [...this.releases]){
-      if(!this.validRelease(r,{allowDragging:r.state==='waiting'})||r.state==='waiting'&&this.now()>r.deadline){this.releases.delete(key);for(const session of [...this.sessions.values()])if(session.releaseKey===key)this.finish(session,'cancelled','解除回应已失效');continue;}
+    for(const [key,r] of Array.from(this.releases)){
+
+      if(!this.validRelease(r,{allowDragging:r.state==='waiting'})||r.state==='waiting'&&this.now()>r.deadline){this.releases.delete(key);for(const session of Array.from(this.sessions.values()))if(session.releaseKey===key)this.finish(session,'cancelled','解除回应已失效');continue;}
+
       if(r.state!=='waiting')continue;
       const rows=r.ids.map(id=>this.read(id));if(rows.some(row=>row.dragging)){if(this.read(r.dragId)?.dragging)r.sawDrag=true;r.stableSince=null;continue;}
       if(r.needsDrag&&!r.sawDrag)continue;
@@ -127,7 +131,8 @@ class WorldCoordinator{
   }
   clearContact(key,c){
     this.contacts.delete(key);for(const id of [c.a,c.b])this.roles.get(id)?.adapter.pressure?.({key,amount:0});
-    for(const s of [...this.sessions.values()])if(s.contactKey===key)this.finish(s,'cancelled','接触已解除');
+    for(const s of Array.from(this.sessions.values()))if(s.contactKey===key)this.finish(s,'cancelled','接触已解除');
+
     this.changed();
   }
   admit(ids,{contact=false}={}){
@@ -185,7 +190,8 @@ class WorldCoordinator{
     if(!['greet','together','contact'].includes(kind)||kind==='contact'&&!contactKey)throw Error('共同互动类型无效');
     if(Array.isArray(instanceIds)&&instanceIds.some(id=>this.seats.held(id))&&![...this.seats.seats.values()].some(s=>contactKey==='seat:'+s.token&&s.phase==='seated'))throw Error('角色正在头顶承托，请先拖开解除');
     const rows=this.admit(instanceIds,{contact:kind==='contact'});
-    for(const s of [...this.sessions.values()])if(s.phase==='paused'&&s.ids.some(id=>instanceIds.includes(id)))this.finish(s,'cancelled','角色开始了另一场互动');
+    for(const s of Array.from(this.sessions.values()))if(s.phase==='paused'&&s.ids.some(id=>instanceIds.includes(id)))this.finish(s,'cancelled','角色开始了另一场互动');
+
     const id=randomUUID(),s={id,ids:[...instanceIds],kind,event,contactKey,phase:kind==='contact'?'speaking':'positioning',started:this.now(),deadline:this.now()+90000,controller:new AbortController(),turn:0,turns:[],pending:null,actionUntil:0,blockedSince:0,expected:new Map(),controls:new Map(),degraded:[],targets:new Map()};
     // Plan before acquiring anything; invalid geometry must leave no leases.
     if(kind!=='contact')s.targets=this.plan(rows);
@@ -251,19 +257,23 @@ class WorldCoordinator{
     s.event=event;s.turns=s.ids.map(id=>({id,text,source:'world-contact'}));s.turn=0;s.phase='speaking';s.fallbackValid=valid;s.degraded.push('角色档案暂不可用，使用本地接触回应。');
     const done=new Promise(resolve=>{s.onFinished=({phase,reason})=>resolve({status:phase==='completed'?'fallback-completed':phase==='failed'?'failed':'cancelled',reason});});
     try{for(const id of s.ids){const row=this.read(id),other=this.read(s.ids.find(peer=>peer!==id));this.control(s,id,{direction:row.bounds.x<=other.bounds.x?1:-1,action:null});}}
-    catch(error){this.finish(s,'failed','角色表现未能准备');}
+    catch{this.finish(s,'failed','角色表现未能准备');}
+
     this.changed();return done;
   }
   cancel(id){const s=this.sessions.get(id);if(!s)throw Error('这场互动已经结束');this.finish(s);return {ok:true};}
   pause(){
     if(this.suspended)return;this.suspended=true;this.releases.clear();
     for(const id of this.roles.keys()){this.seats.interrupt(id);this.roles.get(id)?.adapter.interrupted?.('系统暂停');}
-    for(const s of [...this.sessions.values()]){if(s.kind==='contact'||s.releaseKey||s.externalPlugin){this.finish(s,'cancelled','系统暂停，解除互动');continue;}s.controller.abort();s.pending=null;this.release(s);s.phase='paused';s.pausedAt=this.now();}
-    for(const [key,c]of [...this.contacts])this.clearContact(key,c);this.changed();
+    for(const s of Array.from(this.sessions.values())){if(s.kind==='contact'||s.releaseKey||s.externalPlugin){this.finish(s,'cancelled','系统暂停，解除互动');continue;}s.controller.abort();s.pending=null;this.release(s);s.phase='paused';s.pausedAt=this.now();}
+
+    for(const [key,c]of Array.from(this.contacts))this.clearContact(key,c);this.changed();
+
   }
   resume(){
     if(!this.suspended)return;this.suspended=false;
-    for(const s of [...this.sessions.values()])if(s.phase==='paused'){
+    for(const s of Array.from(this.sessions.values()))if(s.phase==='paused'){
+
       try{
         if(this.now()-s.pausedAt>120000)throw Error('暂停已超时');
         this.admit(s.ids);
@@ -279,7 +289,8 @@ class WorldCoordinator{
     this.seats.tick();this.tickReleases();
     // Catch stopped/hidden/busy roles even when the initiating operation came
     // from another host window or an automatic sleep/plugin transition.
-    for(const s of [...this.sessions.values()]){
+    for(const s of Array.from(this.sessions.values())){
+
       if(s.phase==='paused')continue;
       if(this.quiet()&&s.kind==='contact'){this.finish(s,'cancelled','桌面免打扰已开启');continue;}
 
@@ -295,7 +306,8 @@ class WorldCoordinator{
       }else if(s.phase==='acting'&&now>=s.actionUntil){for(const id of s.ids)this.control(s,id,{action:null});s.phase='speaking';this.changed();}
       if(s.phase==='speaking'&&!s.pending&&!this.speaker)this.nextTurn(s);
     }
-    for(const [key,c]of [...this.contacts]){
+    for(const [key,c]of Array.from(this.contacts)){
+
       if(this.seats.held(c.a)||this.seats.held(c.b))continue;
       // Always release stale geometry and visuals before suppressing a new
       // vertical reaction; a continued drag can otherwise retain both.
@@ -336,6 +348,7 @@ class WorldCoordinator{
       .finally(()=>{let failure;try{releaseAudio();}catch(error){failure=error;}if(this.speaker?.token===token)this.speaker=null;if(s.pending===task)s.pending=null;if(failure&&this.sessions.get(s.id)===s)this.finish(s,'failed','共同发言音频未能完整恢复');this.changed();});
   }
   view(){return {revision:this.serial,suspended:this.suspended,roles:this.roles.size,participants:this.locks.size,speaker:this.speaker?{...this.speaker,token:undefined}:null,sessions:[...this.sessions.values()].map(s=>({id:s.id,instanceIds:[...s.ids],kind:s.kind,event:s.event,contentId:s.contentId||null,phase:s.phase,label:phases[s.phase],turn:s.turn,total:s.turns.length,degraded:[...s.degraded]})),contacts:[...this.contacts.values()].map(c=>({a:c.a,b:c.b,event:c.event,pressure:Math.min(100,c.pressure)})),history:this.history.map(s=>({...s})),riding:{available:true,contentId:Content.riding.id,upper:Content.riding.upper,lower:Content.riding.lower,requiresSeriesBinding:true,animation:false,reason:'示例角色B在上、示例角色在下且双方系列身份已绑定时，播放原作对白彩蛋；其他组合使用通用回应。'}};}
-  close(){if(this.closed)return;this.releases.clear();for(const id of this.roles.keys())this.seats.interrupt(id);for(const s of [...this.sessions.values()])this.finish(s,'cancelled','平台退出');for(const [key,c]of [...this.contacts])this.clearContact(key,c);clearInterval(this.timer);this.timer=null;this.closed=true;}
+  close(){if(this.closed)return;this.releases.clear();for(const id of this.roles.keys())this.seats.interrupt(id);for(const s of Array.from(this.sessions.values()))this.finish(s,'cancelled','平台退出');for(const [key,c]of Array.from(this.contacts))this.clearContact(key,c);clearInterval(this.timer);this.timer=null;this.closed=true;}
+
 }
 module.exports={WorldCoordinator,createWorldCoordinator:options=>new WorldCoordinator(options)};

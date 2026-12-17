@@ -74,6 +74,38 @@ test('sessions persist in SQLite across reopen, with independent profile identit
   }
 });
 
+test('chat initialization and nested application transactions roll back together', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-chat-transaction-'));
+  const database = new ProfileDatabase(path.join(dir, 'desket.db'));
+  const profile = { profileId: 'profile-transaction', characterId: 'test.transaction', name: '测试角色' };
+  const row = { id: 'message-1', role: 'user', text: '你好', time: 1 };
+  try {
+    const session = {
+      id: 'default', title: '默认会话', automaticTitle: null, timelineId: 'default', timelineOrder: null,
+      memoryPolicy: 'timeline', pinned: false, archived: false, summary: '', createdAt: 1, updatedAt: 1,
+    };
+    assert.throws(() => new SessionStore(database, profile, {
+      activeSessionId: 'default', sessions: [{ session, rows: [row, { ...row, text: null }] }],
+    }), /消息格式无效/);
+    assert.equal(database.db.query('SELECT COUNT(*) AS count FROM role_profiles').get().count, 0);
+    assert.equal(database.db.query('SELECT COUNT(*) AS count FROM sessions').get().count, 0);
+
+    const store = new SessionStore(database, profile);
+    assert.throws(() => database.immediateTransaction(() => {
+      const created = store.create({ title: '临时会话' });
+      store.append(created.id, [row]);
+      throw Error('回滚应用事务');
+    }), /回滚应用事务/);
+    assert.equal(store.active().id, 'default');
+    assert.equal(store.list().sessions.length, 1);
+    assert.deepEqual(store.readMessages(), []);
+    assert.equal(database.db.query('SELECT COUNT(*) AS count FROM messages').get().count, 0);
+  } finally {
+    database.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Worldbook.select deterministically filters entries by timelineOrder', () => {
   const book = {
     ...Worldbook.empty('test.role'),

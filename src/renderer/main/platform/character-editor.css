@@ -1,13 +1,6 @@
 .character-editor {
   --editor-guide: color-mix(in srgb, #138077 76%, var(--foreground));
   --editor-checker: conic-gradient(var(--secondary) 25%, var(--card) 0 50%, var(--secondary) 0 75%, var(--card) 0);
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  overflow: auto;
-  background: var(--background);
-  color: var(--foreground);
-  font-size: 13px;
 }
 .character-editor :is(h2, h3, h4) {
   font-weight: 600;

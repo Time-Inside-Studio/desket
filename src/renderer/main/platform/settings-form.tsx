@@ -88,7 +88,7 @@ type Block =
       badge?: UiLabel;
       badgeTone?: 'ok' | 'warn' | 'muted' | 'accent';
       url?: string;
-      meta?: string[];
+      meta?: Array<UiLabel | { format: (text: SettingsTranslator) => string }>;
       active?: boolean;
       defaultOpen?: boolean;
       headerToggle?: Field;
@@ -535,7 +535,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                   <div className="flex items-center gap-1.5">
                     {block.active && (
                       <span className="rounded-full border border-primary/30 bg-primary/12 px-2 py-0.5 text-[11px] font-medium leading-none text-primary">
-                        编辑中
+                      {text(($) => $['settings-editing'])}
                       </span>
                     )}
                     {block.badge && (
@@ -563,7 +563,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       key={chipIndex}
                       className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
                     >
-                      {chip}
+                      {typeof chip === 'object' ? chip.format(text) : uiLabel(text, chip)}
                     </span>
                   ))}
                 </div>

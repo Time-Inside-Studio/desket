@@ -4,9 +4,12 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { dirname, join, resolve } from 'node:path';
 import { verifyRuntime } from './verify-mygo-runtime';
 import { bundleDependencies } from './bundle-mygo-dependencies';
+import { nativeLicenseNotices } from './native-license-notices';
+import { bunLicenseNotices } from './bun-license-notices';
 
 const require = createRequire(import.meta.url);
 const { buildVersion } = require('./build-version.cts');
+const { verifyDocuments } = require('./distribution-documents.cts');
 const root = resolve(import.meta.dirname, '..');
 const version = buildVersion(root, require('../package.json').version);
 const suffix = process.platform === 'win32' ? '.exe' : '';
@@ -50,7 +53,6 @@ try {
   const delivery = join(temp, 'delivery');
   const stage = mac ? join(delivery, 'Desket.app', 'Contents', 'MacOS') : delivery;
   await run([process.execPath, 'tools/build-mygo.ts'], root, { ...process.env, DESKET_BUILD_DIR: binaries });
-  process.env.DESKET_PACKAGE_RUNTIME_DIR = join(binaries, 'dist/runtime');
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
   for (const name of ['assets', 'docs', 'src', 'tools', 'README.md']) {
@@ -82,6 +84,13 @@ try {
   for (const name of ['desket-go', 'desket-runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
   }
+  const nativeNotices = nativeLicenseNotices(join(stage, 'desket-go' + suffix), root);
+  writeFileSync(join(stage, 'dist/vendor/native-notices.json'), JSON.stringify(nativeNotices, null, 2) + '\n', 'utf8');
+  const bunRevision = (process as NodeJS.Process & { revision?: string }).revision || '';
+  const bunNotices = await bunLicenseNotices(process.versions.bun || '', bunRevision);
+  writeFileSync(join(stage, 'dist/vendor/bun-license.md'), bunNotices.notice);
+  writeFileSync(join(stage, 'dist/vendor/bun-runtime.json'), JSON.stringify(bunNotices.metadata, null, 2) + '\n', 'utf8');
+  writeFileSync(join(stage, 'dist/vendor/bun-static-components.json'), JSON.stringify(bunNotices.staticLibraries, null, 2) + '\n', 'utf8');
   writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version }) + '\n', 'utf8');
   if (mac) {
     const contents = dirname(stage);
@@ -99,6 +108,7 @@ try {
 `, 'utf8');
   }
   privacy.scanDirectory(delivery);
+  verifyDocuments(stage);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
   if (process.platform === 'win32') {
     await run([join(stage, 'desket-go.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);

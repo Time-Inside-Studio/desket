@@ -8,7 +8,7 @@ function build({settings,library,role,participants,session,backdrop}){
  const config=route(settings,'chat'),resolved=settings.resolve(role.characterId,role.version),pack=library.resolve(role.characterId,role.version),profile=pack.read('profile'),persona=pack.read('persona');
  if(resolved.view.profileId!==role.profileId)throw Error('角色档案身份已经改变');
  const personal=resolved.view.worldbook?.book;
- const collection=settings.collectionBook().snapshot(settings.content.groupFor(role.characterId));
+ const group=settings.content.groupFor(role.characterId),collection=group&&group!=='ungrouped'?settings.collectionBook(group).snapshot(group):null;
  const spoilers=collection?.workspace?.spoilers===true;
  const text=[backdrop?.name,session.topic,...session.lines.slice(-16).map(l=>l.text)].filter(Boolean).join('\n').slice(-6000),world=C.select(collection,personal,text,spoilers);
  const versions=settings.series.versions();for(const p of participants){const old=versions.get(p.characterId);versions.set(p.characterId,{...old,characterId:p.characterId,version:p.version});}

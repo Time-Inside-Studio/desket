@@ -6,46 +6,10 @@ const Product=require('./product.cjs');const platformWindowOptions=require('../
 const {createMultiRoleController}=require('./platform/multi-role-controller.cjs');
 const UI=require('./platform/ui-contributions.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
-module.exports=function({app,characterLibrary,settings,plugins,content,packageService,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
+module.exports=function({app,characterLibrary,settings,plugins,content,packageService,applicationData,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
   let window,controller,tray,exiting=false,startupStage='window';  let currentAppearance='light',vibrancySupported=false;
   const applyWindowBackdrop=mode=>{if(window&&!window.isDestroyed())window.setVibrancy?.(vibrancySupported?General.nativeVibrancy(mode):'');};
-  const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};  let editorWindow, editorLoading;
-  const fromEditor=event=>editorWindow&&!editorWindow.isDestroyed()&&event.sender===editorWindow.webContents&&event.senderFrame===editorWindow.webContents.mainFrame;
-  async function showEditor(title){
-    if(!editorWindow || editorWindow.isDestroyed()){
-      const editor=new BrowserWindow({
-        title:typeof title==='string'?title.slice(0,80):Product.DISPLAY_NAME,
-        width:1200,height:850,minWidth:820,minHeight:600,show:false,autoHideMenuBar:true,
-        backgroundColor:windowColors[currentAppearance].color,
-        ...caption(currentAppearance),        webPreferences:{preload:path.join(ROOT,'dist/host/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false},
-      });
-      editorWindow=editor;
-      if(process.platform==='win32')editor.setWindowButtonsTheme?.(currentAppearance);      editor.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-      editor.webContents.on('will-navigate',event=>event.preventDefault());
-      editor.on('close',event=>{
-        if(shutdown.view().phase==='ready')return;
-        event.preventDefault();
-        editor.hide();
-      });
-      editor.once('closed',()=>{if(editorWindow===editor)editorWindow=null;});
-      editorLoading=editor.loadFile(rendererPage('platform.html'),{hash:'character-editor'}).catch(error=>{
-        editor.destroy();
-        throw error;
-      });
-    }
-    await editorLoading;
-    if(editorWindow.isMinimized())editorWindow.restore();
-    editorWindow.show();
-    editorWindow.focus();
-    return {ok:true};
-  }
-  async function confirmEditor(message){
-    if(typeof message!=='string'||!message||message.length>1000)return {approved:false};
-    const result=await dialog.showMessageBox(editorWindow,{type:'question',message,
-      buttons:[native(($)=>$['native-unsaved-settings-discard']),native(($)=>$['native-confirm-cancel'])],defaultId:1,cancelId:1});
-    return {approved:result.response===0};
-  }
-  const errors=[];let changeTimer,collectionImport=null,multiChat=null;
+  const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};  const editor=require('./platform/editor-window.cjs').createEditorWindow({    BrowserWindow,root:ROOT,defaultTitle:Product.DISPLAY_NAME,rendererPage,appearance:()=>currentAppearance,    caption,colors:windowColors,isQuitting:()=>shutdown.view().phase==='ready',isWindows:process.platform==='win32',    native:selector=>native(selector),dialog,  });  const {fromEditor,show:showEditor,confirm:confirmEditor}=editor;  const errors=[];let changeTimer,collectionImport=null,multiChat=null;
   const openMultiChat=async()=>{if(!multiChat)throw Error('共同聊天服务尚未就绪');if(!controller.view().canManage)throw Error('平台正在停止');navigate({page:'runtime',section:'chat'});return {ok:true};};
   function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
   // Management probes are platform-owned and must not borrow a role's log store.
@@ -62,23 +26,20 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const language=()=>languageStore||=Language.createLanguageStore(settings.root);
   const currentLanguage=()=>previewLanguage?.get()||language().get();
   const native=key=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return Language.nativeText(locale,key);};
-  const nativeUi=(source,values)=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return require('./platform/native-dialog-i18n.cjs').text(locale,source,values);};  if(diagnostics){    const pendingExports=new Map();    const forgetExport=token=>{const item=pendingExports.get(token);if(item?.timer)clearTimeout(item.timer);pendingExports.delete(token);};    const rendererError=(event,detail)=>{      if(!trusted(event)||!['script','resource','unhandled-rejection'].includes(detail?.kind))return;      diagnostics.event('renderer.error',{module:'renderer',process:'renderer',category:'error',level:'error',status:'failed',details:{reason:detail.kind,count:detail.count,windowId:event.sender.id,resourceType:detail.resourceType,resourceScheme:detail.resourceScheme,resource:detail.resource}});    };    ipcMain.on('platform:renderer-error',rendererError);    ipcMain.handle('platform:diagnostics',async(event,command,input={})=>{      if(!trusted(event))return {error:'Diagnostic access denied'};      try{        if(command==='overview'){          const snapshot=await diagnostics.query({limit:1},{overview:true});return snapshot.overview;        }        if(command==='runs')return {runs:await diagnostics.runs()};        if(command==='snapshot')return diagnostics.query(input,{overview:true});        if(command==='query')return diagnostics.query(input);        if(command==='trace')return diagnostics.query({traceId:input.traceId,limit:1000});        if(command==='incident'){          const match=await diagnostics.query({incidentId:input.incidentId,limit:1}),incident=match.events[0];          return incident?.traceId?{incident,...await diagnostics.query({traceId:incident.traceId,limit:1000})}:{incident:incident||null,...match};        }        if(command==='copy-incident'){          const report=await require('./platform/diagnostic-export.cjs').prepareExport(diagnostics,{incidentId:input.incidentId});          require('desket-host').clipboard.writeText(JSON.stringify({incidentId:report.incidentId,gaps:report.gaps,events:report.events},null,2));return {ok:true};        }        if(command==='settings')return input.level?diagnostics.setLevel(input.level):{health:diagnostics.health()};        if(command==='clear'){          const zh=currentLanguage().startsWith('zh');          const choice=await dialog.showMessageBox(window,{type:'question',message:zh?'清理已结束的历史日志？':'Clear logs from completed sessions?',buttons:zh?['清理','取消']:['Clear','Cancel'],defaultId:1,cancelId:1});          return choice.response===0?diagnostics.clearHistory({runId:input.runId}):{cancelled:true};        }        if(command==='export-preview'){          const report=await require('./platform/diagnostic-export.cjs').prepareExport(diagnostics,input),token=require('node:crypto').randomUUID();          for(const [key,value] of pendingExports)if(value.expires<Date.now())forgetExport(key);          if(pendingExports.size>=2)forgetExport(pendingExports.keys().next().value);          const timer=setTimeout(()=>forgetExport(token),300000);timer.unref?.();          pendingExports.set(token,{report:JSON.parse(JSON.stringify(report)),expires:Date.now()+300000,busy:false,timer});return {...report,token};        }        if(command==='export'){          if(!input||Object.keys(input).some(key=>key!=='token'))throw Error('Invalid diagnostic export');          const prepared=pendingExports.get(input.token);if(!prepared||prepared.expires<Date.now()||prepared.busy)throw Error('Diagnostic preview expired');          prepared.busy=true;          try{          const zh=currentLanguage().startsWith('zh'),selected=await dialog.showSaveDialog(window,{title:zh?'导出诊断包':'Export diagnostics',defaultPath:'desket-diagnostics-'+new Date().toISOString().slice(0,10)+'.zip',filters:[{name:zh?'诊断包':'Diagnostics',extensions:['zip']}]});          if(selected.canceled||!selected.filePath)return {cancelled:true};          const result=await require('./platform/diagnostic-export.cjs').writeExport(selected.filePath,prepared.report,{version:app.getVersion()});          forgetExport(input.token);          diagnostics.event('diagnostics.exported',{module:'log',category:'action',details:{count:result.count}});          return result;          }finally{prepared.busy=false;}        }        throw Error('Invalid diagnostic command');      }catch(error){        diagnostics.event('diagnostics.command.failed',{module:'log',category:'error',level:'error',status:'failed',details:{command},error});        return {error:currentLanguage().startsWith('zh')?'诊断操作未完成。':'The diagnostic operation could not be completed.'};      }    });    app.once('will-quit',()=>{for(const token of pendingExports.keys())forgetExport(token);ipcMain.removeListener('platform:renderer-error',rendererError);ipcMain.removeHandler('platform:diagnostics');});  }
+  const nativeUi=(source,values)=>{let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}return require('./platform/native-dialog-i18n.cjs').text(locale,source,values);};  if(diagnostics)require('./platform/diagnostics-controller.cjs').registerDiagnosticsController({    app,ipcMain,diagnostics,trusted,window:()=>window,native,dialog,    writeClipboard:text=>require('desket-host').clipboard.writeText(text),  });
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
   ipcMain.handle('platform:appearance',(event,appearance,palette,preference)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     currentAppearance=appearance;
     window.setNativeTheme?.(appearance,palette);
-    window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);    if(editorWindow&&!editorWindow.isDestroyed()){      editorWindow.setBackgroundColor(windowColors[appearance].color);      if(process.platform==='win32')editorWindow.setWindowButtonsTheme?.(appearance);    }    app.emit('desket:appearance-changed',appearance);
+    window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);    editor.setAppearance(appearance);    app.emit('desket:appearance-changed',appearance);
     const colors=windowColors[appearance];
     window.setBackgroundColor(colors.color);
     if (process.platform === 'win32') {      if (window.setWindowButtonsTheme) window.setWindowButtonsTheme(appearance);      else window.setTitleBarOverlay({ ...colors, height: 46 });    }
   });
   const activity=require('./platform/activity-gate.cjs').createActivityGate();  const startupMark=stage=>diagnostics?.event('platform.startup.'+stage,{module:'platform',category:'performance',details:{durationMs:Math.round(require('node:perf_hooks').performance.now())}});  const startupCore=Promise.resolve(plugins?.ready).then(()=>startupMark('core-ready'));  const startupServices=Promise.all([startupCore,...startupTasks]).then(()=>packageService?.restore()).then(()=>{startupMark('services-ready');notifyChanged();});  startupServices.catch(()=>{});  if(diagnostics){    const seen=new Set();    const reportStartup=(event,stage,durationMs,page,sourceEpochMs)=>{      if(!trusted(event)||!['paint','data-ready','interactive','page-ready'].includes(stage)||!Number.isFinite(durationMs)||durationMs<0||durationMs>300000)return;      if(stage==='page-ready'&&!['home','library','graph','runtime','role','settings','plugins','packages','diagnostics','archive','devtools'].includes(page))return;      const key=stage==='page-ready'?stage+':'+page:stage;if(seen.has(key))return;seen.add(key);      const sourceTime=Number.isFinite(sourceEpochMs)&&sourceEpochMs>=Date.now()-300000&&sourceEpochMs<=Date.now()+5000?Math.round(sourceEpochMs):undefined;      diagnostics.event('platform.startup.'+stage,{module:'platform',process:'renderer',category:'performance',details:{durationMs:Math.round(durationMs),windowId:event.sender.id,sourceEpochMs:sourceTime,...(stage==='page-ready'?{stage:page}:{})}});    };    ipcMain.on('platform:startup',reportStartup);    app.once('will-quit',()=>ipcMain.removeListener('platform:startup',reportStartup));  }
-  const formCommands=new Set(['confirm','unsaved','defaults','appearance-mode','general-save','background-import','connection-save','api-save','extensions-save','role-save','worldbook-save','collection-book-save']);  const General=require('./platform/general-settings.cjs');  let pendingBackground;  const reads=new Set(['ui','plugins','view','portrait','theme','collection-theme','immersive-background','scenario-backdrop','inspect-settings-probe','quit','status']);  const graphReads=new Set(['initialize','group','view','canon-page','evidence']);  const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-stage-focus','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
-  const packageTraces=new Map();  const passiveCommands=new Set(['view','ui','status','portrait','theme','collection-theme','immersive-background','scenario-backdrop','inspect-settings-probe','ack','visibility','initialize','group','canon-page','evidence','diagnostic-log']);  const diagnosticModules={'platform:library':'instance','platform:packages':'package','platform:settings':'settings','platform:chat':'chat','platform:archive':'storage','platform:graph':'graph'};  const bind=(channel,handler)=>ipcMain.handle(channel,async(event,command,input={})=>{    const editing=channel==='platform:packages'&&typeof command==='string'&&command.startsWith('character-editor:');
-    if(editing?!fromEditor(event):!trusted(event))return {error:nativeUi(($) => $['native-use-platform-management-window-action'])};    try{await (channel==='platform:library'&&command==='view'?startupCore:startupServices);}catch(error){return {error:error.message||nativeUi(($) => $['native-error-platform-operation-failed'])};}    if(channel==='platform:chat'&&command==='visibility'&&input?.visible===false){multiChat?.stopText();return {ok:true};}
-    const execute=async()=>{      let ticket;      try{ticket=activity.enter({read:reads.has(command)||channel==='platform:graph'&&graphReads.has(command)||channel==='platform:chat'&&command==='ack',form:channel==='platform:settings'&&formCommands.has(command)||channel==='platform:graph'&&command==='write'});return require('./platform/native-dialog-i18n.cjs').translateErrorResult(await handler(event,command,input,ticket),nativeUi);}      catch(error){diagnostics?.event('operation.exception',{module:diagnosticModules[channel]||'platform',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-platform-operation-failed']),...(error.code?{code:error.code,details:error.details}:{})};}      finally{ticket?.close();}    };    if(!diagnostics||typeof command!=='string'||passiveCommands.has(command))return execute();    const remembered=channel==='platform:packages'&&command==='install'?packageTraces.get(input?.token):null;    if(remembered&&remembered.expires<Date.now())packageTraces.delete(input.token);    const scope={characterId:input?.characterId,instanceId:input?.instanceId,packageVersion:input?.version,...(remembered&&remembered.expires>=Date.now()?{traceId:remembered.traceId}:{})};    return diagnostics.operation(diagnosticModules[channel]||'platform',command,async()=>{      const result=await execute();      if(channel==='platform:packages'&&command==='preview'&&typeof result?.token==='string'){        if(packageTraces.size>=64)packageTraces.delete(packageTraces.keys().next().value);        packageTraces.set(result.token,{traceId:diagnostics.context().traceId,expires:Date.now()+600000});      }      if(channel==='platform:packages'&&command==='install')packageTraces.delete(input?.token);      return result;    },scope);
-  });
+  const General=require('./platform/general-settings.cjs');  let pendingBackground;  const chatCommands=new Set(['view','visibility','ack','start','stop','insert','scenario-backdrop','scenario-stage-focus','retry-round','settings','preferences','summary','cancel-summary','confirm','retry-save','rebind','delete','clear','backup','restore']);
+  const {bind}=require('./platform/command-router.cjs').createPlatformCommandRouter({    app,ipcMain,trusted,fromEditor,startupCore,startupServices,activity,diagnostics,translate:nativeUi,    stopChatText:()=>multiChat?.stopText(),  });
   bind('platform:chat',async(_event,name,input,ticket)=>{
     if(!multiChat||!chatCommands.has(name)||!input||typeof input!=='object'||Array.isArray(input))throw Error('共同聊天操作不可用');
     const cancel=()=>{if(name==='summary')multiChat.cancelSummary();};
@@ -173,8 +134,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,
     });
     const runEditor=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>editorWindow,translate:nativeUi,onClose:close=>app.once('will-quit',close)
-    });
+      service:packageService,dialog,window:()=>editor.get(),translate:nativeUi,onClose:close=>app.once('will-quit',close)    });
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
   let readArchive;
@@ -249,24 +209,24 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const role=settings.role(input.characterId,input.version,input.section);
         return input.section==='desktop'?{...role,displays:displays()}:role;
       }
-      if(command==='collection-book-sources'){if(content.groupFor(input.characterId)!=='example-work')throw Error('角色已移出示例作品集合');return settings.collectionBook().sources(input.id,{spoilers:input.spoilers===true});}
+      const collectionFor=()=>{const group=content.groupFor(input.characterId);if(!group||group==='ungrouped')throw Error('角色当前不属于集合');return settings.collectionBook(group);};      if(command==='collection-book-sources')return collectionFor().sources(input.id,{spoilers:input.spoilers===true});
       if(command==='collection-book-get')return settings.collectionView(input);
       if(command==='collection-book-preview')return settings.collectionPreview(input);
       if(command==='collection-book-save'){const result=settings.collectionSave(input);collectionImport=null;notifyChanged();return result;}
       if(command==='collection-book-export'){
-        if(content.groupFor(input.characterId)!=='example-work')throw Error('角色已移出示例作品集合');const archive=settings.collectionBook().backup();
-        const result=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-collection-worldbook-backup-including-personal-additions']),defaultPath:'示例作品-集合世界书.json',filters:[{name:nativeUi(($) => $['native-collection-worldbook-backup']),extensions:['json']}]});ticket.check();if(result.canceled)return {cancelled:true};
+        const book=collectionFor(),archive=book.backup();
+        const result=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-collection-worldbook-backup-including-personal-additions']),defaultPath:'集合世界书.json',filters:[{name:nativeUi(($) => $['native-collection-worldbook-backup']),extensions:['json']}]});ticket.check();if(result.canceled)return {cancelled:true};
         const target=path.resolve(result.filePath),rel=path.relative(settings.root,target);if(!rel.startsWith('..')&&!path.isAbsolute(rel))throw Error('请选择平台资料目录之外的位置导出');require('./collection-worldbook.cjs').safe(target);
-        const raw=JSON.stringify(archive)+'\n';require('./collection-worldbook-model.cjs').importWorkspace(raw);fs.writeFileSync(target,raw);return {ok:true};
+        if(content.groupFor(input.characterId)!==book.collectionId)throw Error('角色集合已改变，请重新导出');const raw=JSON.stringify(archive)+'\n';require('./collection-worldbook-model.cjs').importWorkspace(raw,book.collectionId);fs.writeFileSync(target,raw);return {ok:true};
       }
       if(command==='collection-book-import-preview'){
-        collectionImport=null;if(!require('./collection-worldbook.cjs').available)throw Error('集合共享世界书资料尚未安装');if(content.groupFor(input.characterId)!=='example-work')throw Error('角色已移出示例作品集合');const result=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-collection-worldbook-backup']),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-collection-worldbook-backup']),extensions:['json']}]});ticket.check();if(result.canceled)return {cancelled:true};
-        const file=result.filePaths[0],C=require('./collection-worldbook.cjs');C.safe(file);if(fs.statSync(file).size>C.Model.MAX_BYTES)throw Error('集合备份超过1 MB');const raw=fs.readFileSync(file,'utf8'),workspace=C.Model.importWorkspace(raw),token=require('node:crypto').randomUUID();
-        collectionImport={token,raw,revision:settings.collectionBook().revision()};return {token,entries:workspace.overrides.length+workspace.additions.length,conflicts:C.Model.effective(C.BASE,workspace).filter(r=>r.conflict).length};
+        collectionImport=null;const initial=collectionFor();const result=await dialog.showOpenDialog(window,{title:nativeUi(($) => $['native-choose-collection-worldbook-backup']),properties:['openFile'],filters:[{name:nativeUi(($) => $['native-collection-worldbook-backup']),extensions:['json']}]});ticket.check();if(result.canceled)return {cancelled:true};
+        const book=collectionFor();if(book.collectionId!==initial.collectionId)throw Error('角色集合已改变，请重新选择备份');const file=result.filePaths[0],C=require('./collection-worldbook.cjs');C.safe(file);if(fs.statSync(file).size>C.Model.MAX_BYTES)throw Error('集合备份超过1 MB');const raw=fs.readFileSync(file,'utf8'),workspace=C.Model.importWorkspace(raw,book.collectionId),token=require('node:crypto').randomUUID();
+        collectionImport={token,raw,groupId:book.collectionId,baseVersion:book.base.version,revision:book.revision()};return {token,entries:workspace.overrides.length+workspace.additions.length,conflicts:C.Model.effective(book.base,workspace).filter(r=>r.conflict).length};
       }
       if(command==='collection-book-import-apply'){
-        if(content.groupFor(input.characterId)!=='example-work'||!collectionImport||collectionImport.token!==input.token)throw Error('请重新选择并检查集合备份');const stage=collectionImport;
-        settings.collectionBook().restore(stage.raw,stage.revision,input.baseVersion);collectionImport=null;notifyChanged();return settings.collectionView(input);
+        const book=collectionFor();if(!collectionImport||collectionImport.token!==input.token||collectionImport.groupId!==book.collectionId||collectionImport.baseVersion!==input.baseVersion)throw Error('请重新选择并检查集合备份');const stage=collectionImport;
+        book.restore(stage.raw,stage.revision,input.baseVersion);collectionImport=null;notifyChanged();return settings.collectionView(input);
       }
       if(command==='worldbook-preview')return require('./worldbook.cjs').select(require('./worldbook.cjs').validate(input.book,input.characterId),String(input.text||''));
       if(command==='worldbook-import'){
@@ -360,31 +320,24 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
 
   let loaded=false;
   app.on('second-instance',()=>{if(loaded)show();});
-  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error}),
+  let hostDisconnected=false;  app.on('desket:host-disconnected',()=>{hostDisconnected=true;});  const disposeServices=require('./platform/application-data.cjs').createServiceDisposer({packageService,plugins,settings,applicationData});  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error}),
     prepareForms:async()=>{
-      if(!loaded)return true;      if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
+      if(!loaded||hostDisconnected)return true;      if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
       if(!await leaveGraph())return false;
-      if(editorWindow&&!editorWindow.isDestroyed()){
-        const message=await editorWindow.webContents.executeJavaScript('document.querySelector("[data-editor-unsaved]")?.dataset.editorUnsaved || ""');
-        if(message){
-          await showEditor();
-          if(!(await confirmEditor(message)).approved)return false;
-        }
-      }
-      return true;
+      if(!await editor.prepareQuit())return false;      return true;
     },
-    stopRole:()=>{multiChat?.pause();return controller.stopAll({preserveRoster:true});},
-    disposePlugins:async()=>{try{await startupServices;}catch{}try{await packageService?.close();await plugins?.dispose();await settings._memoryEngine?.close();}catch{throw Error('插件资源未能完整释放，请重试退出。');}}
+    stopRole:()=>{multiChat?.pause();return controller.stopAll({preserveRoster:true,confirmed:hostDisconnected});},
+    disposePlugins:async()=>{try{await startupServices;}catch{}try{await disposeServices();}catch{throw Error('插件资源未能完整释放，请重试退出。');}}
   });
-  const closeForQuit=async()=>{multiChat?.pause();const result=await shutdown.prepare('quit');if(result.cancelled)multiChat?.resume();return {...result,closed:result.ready===true};};
+  const closeForQuit=async()=>{multiChat?.pause();const result=await shutdown.prepare('quit');if(result.cancelled&&!hostDisconnected)multiChat?.resume();return {...result,closed:result.ready===true};};
   let quitPending=false;
   app.on('before-quit',event=>{
     exiting=true;
     if(shutdown.view().phase==='ready')return;
     event.preventDefault();if(quitPending)return;quitPending=true;
     closeForQuit().then(result=>{
-      if(result.closed)app.quit();else{if(result.cancelled)multiChat?.resume();show();window?.webContents.send('platform:changed');}
-    }).catch(()=>show()).finally(()=>{quitPending=false;});
+      if(result.closed)app.quit();else if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else{if(result.cancelled)multiChat?.resume();show();window?.webContents.send('platform:changed');}
+    }).catch(()=>{if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else show();}).finally(()=>{quitPending=false;});
   });
   const hasRuntime=()=>controller.view().instances.some(r=>r.leaseHeld);
   app.on('window-all-closed',()=>{if(!hasRuntime())app.quit();});
@@ -478,7 +431,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }else dialog.showErrorBox(nativeUi(($) => $['native-could-not-open-platform']),nativeUi(($) => $['native-platform-start-failure-detail']));
     app.exit(1);
   });
-  function trayTemplate(){
+  function _trayTemplate(){
     const view=controller.view();
     let locale;try{locale=currentLanguage();}catch{locale=Language.DEFAULT;}const tr=key=>Language.nativeText(locale,key);
     const roles=view.instances.filter(row=>row.leaseHeld).map(row=>({

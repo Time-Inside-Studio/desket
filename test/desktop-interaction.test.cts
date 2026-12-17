@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict');
-const FX=require('../dist/runtime/desktop-interaction.js'),Mood=require('../dist/runtime/mood-plan.cjs'),Models=require('../dist/runtime/model-routes.cjs'),G=require('../dist/runtime/geometry.cjs');
+const FX=require('../dist/runtime/desktop-interaction.js'),Mood=require('./fixtures/companion.cts').createFixtureMood(),Models=require('../dist/runtime/model-routes.cjs').createMoodRoutes({mood:Mood}),G=require('../dist/runtime/geometry.cjs');
+
 const base={expressions:['amused'],intent:'share',interest:'user',engagement:'normal'};
 const line=(id='one',patch={})=>({id,playbackVersion:1,source:'chat',channel:'desktop',moodDiagnostic:{reason:'model',finalPlan:{...base,happiness:3,desktopAction:'none',...patch}}});
 const frame=(id='one',emotion='amused')=>({id,version:1,emotion});
@@ -43,7 +44,8 @@ test('replacement, cancellation and desktop exclusion discard cues without later
   p.prepare(line());assert.ok(p.frame(frame(),5000));assert.equal(p.cancel(),true);assert.equal(p.active,null);
 });
 test('production IPC rejects stale cancellation and hidden or unrelated frames, and stops walking on start',()=>{
-  const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../dist/runtime/main.cjs'),'utf8');
+  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),source=fs.readFileSync(path.resolve(__dirname,'../src/runtime/desktop.cts'),'utf8');
+
   const handlers=new Map(),sent=[],resets=[],p=new FX.Player(),reply=line('new');p.prepare(reply);
   const owner={},box={listen:(id,fn)=>handlers.set(id,fn),fromPet:e=>e.sender===owner,desktopUnavailable:()=>'',
     speechWindow:{isVisible:()=>true,__progress:{id:'new',offset:1}},speechWanted:true,lastSpeech:reply,Mood,
@@ -64,7 +66,8 @@ test('care suppresses jump intensity while retaining an accepted comforting hug;
   const planned={...base,happiness:3,desktopAction:'hug'};
   const care=Mood.reconcile(planned,{text:'我被别人揍了'});
   assert.equal(care.plan.happiness,0);assert.equal(care.plan.desktopAction,'hug');
-  const boundary=Mood.reconcile(planned,{text:'（用力扯示例角色的尾巴）'});assert.equal(boundary.plan.desktopAction,'none');
+  const boundary=Mood.reconcile(planned,{text:'（用力扯示例伙伴的尾巴）'});assert.equal(boundary.plan.desktopAction,'none');
+
   const completed=Mood.complete('我不允许你抱我。',planned,{reason:'model'},{text:'抱抱我'});
   assert.equal(completed.plan.desktopAction,'none');
   const p=new FX.Player();p.prepare(line('decline',{intent:'decline',desktopAction:'hug',happiness:0}));assert.equal(p.pending,null);

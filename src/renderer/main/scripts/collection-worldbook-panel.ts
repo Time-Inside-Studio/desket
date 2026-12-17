@@ -3,7 +3,7 @@
   'use strict';
 
   const tr = (value, values = {}, language) => typeof value === 'function' ? window.settingsTranslate?.(value, values, language) ?? '' : String(value ?? '');
-  const origins={'original-reviewed':(($) => $['settings-original-work-reviewed']),'user-override':(($) => $['settings-personal-edit']),'user-edited':(($) => $['settings-personal-extension'])};
+  const origins={'original-reviewed':(($) => $['settings-original-work-reviewed']),package:(($) => $['settings-package-author-data']),'user-override':(($) => $['settings-personal-edit']),'user-edited':(($) => $['settings-personal-extension'])};
   const reasons={always:(($) => $['settings-core-always-on']),keyword:(($) => $['settings-keyword-matched']),unmatched:(($) => $['settings-no-match-this-turn']),budget:(($) => $['settings-over-the-limit-entire-entry-skipped']),disabled:(($) => $['settings-entry-disabled']),'personal-disabled':(($) => $['settings-personal-worldbook-disabled']),conflict:(($) => $['settings-base-changed-review-needed']),'other-group':(($) => $['settings-not-in-this-collection']),'book-disabled':(($) => $['settings-collection-disabled']),duplicate:(($) => $['settings-duplicate-content-merged']),'pending-review':(($) => $['settings-pending-review-not-included']),timeline:($) => $['settings-worldbook-outside-timeline']};
   const entrySpecs={
     title:{label:(($) => $['settings-title']),maxLength:100},content:{label:(($) => $['settings-text']),type:'textarea',max:6000},scope:{label:(($) => $['settings-scope']),maxLength:500},
@@ -116,7 +116,7 @@
       if(row.conflict&&!row.removed)addAction((($) => $['settings-reviewed-keep-changes']),'accept',{id:row.id},()=>{row.conflict=false;showEntry(row);});
       if(row.sourceCount)actions.push(button((($) => $['settings-view-source-location']),()=>run(async()=>{
         const value=await call('collection-book-sources',{...identity(),id:row.id,spoilers:showPlot});
-        if(selected===row.id)sources.format=t=>value.sources.map(source=>t((($) => $['settings-csv-rows']),{id:source.id,file:source.file,rows:source.csvRows.join('、')})).join('\n')+'\n'+value.note;
+        if(selected===row.id)sources.format=t=>value.sources.map(source=>Array.isArray(source.csvRows)?t((($) => $['settings-csv-rows']),{id:source.id,file:source.file,rows:source.csvRows.join('、')}):[source.title,source.text].filter(Boolean).join('\n')).join('\n')+'\n'+t(value.sourceType==='package'?(($) => $['settings-source-by-package-author']):(($) => $['settings-reviewed-source-note']));
       }),{compact:true}));
       editor.blocks=[
         dynamicNote(t=>t((($) => $['settings-sources']),{origin:t(origins[row.origin]||(($) => $['settings-personal-extension'])),state:t(row.conflict?(($) => $['settings-base-changed-changes-kept-for-review']):row.disabled?(($) => $['settings-disabled']):(($) => $['settings-available'])),count:row.sourceCount}),{style:'help'}),

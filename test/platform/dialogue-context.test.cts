@@ -19,7 +19,7 @@ function fixture(id,adapter='bunji-v1'){
 test('cold imports and explicit factories never load active or legacy composition/interaction',()=>{
   const forbidden=new Set(['./character-pack.cjs','./canon.cjs','./composition.js','./interaction.js']);
   function isolated(name){
-    const full=path.resolve(__dirname,'../../src',name),localRequire=createRequire(full),module={exports:{}};
+    const full=path.resolve(__dirname,'../../dist/runtime',name),localRequire=createRequire(full),module={exports:{}};
     vm.runInNewContext(fs.readFileSync(full,'utf8'),{module,structuredClone,require:id=>{
       assert.equal(forbidden.has(id),false,'implicit import '+id);
       return id==='./generic-dialogue.cjs'?isolated('generic-dialogue.cjs'):localRequire(id);
@@ -75,7 +75,9 @@ test('ExampleCharacter rotation and recent-line avoidance survive serialization 
 test('generic two-argument create remains compatible and explicit invalid services fail',()=>{
   const f=fixture('a','layered-v1');
   try{
-    const legacy=require('../../dist/runtime/generic-dialogue.cjs').create(f.options.pack,f.options.canon);
+    const file=require.resolve('../../dist/runtime/generic-dialogue.cjs'),module={exports:{}},localRequire=createRequire(file);
+    vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>id==='./interaction.js'?f.options.interaction:localRequire(id)});
+    const legacy=module.exports.create(f.options.pack,f.options.canon);
     assert.equal(legacy.action(f.state(),'hello').text,'a line 1');
     for(const key of ['canon','composition','interaction'])assert.throws(()=>createDialogue({...f.options,[key]:null}),/对白上下文缺少/);
   }finally{f.dispose();}

@@ -15,7 +15,7 @@
     "generate:profile-migration": "bun tools/generate-profile-migration.cts",
     "dev": "bun tools/build-mygo.ts --frontend-dev && bun tools/start-mygo.ts --frontend-dev",
     "start": "bun tools/start-mygo.ts",
-    "test:mygo": "bun tools/build-runtime.cts --app-root=dist/mygo-test && bun test sidecar && go test ./...",
+    "test:mygo": "bun tools/build-runtime.cts --app-root=dist/mygo-test && bun test ./sidecar && go test ./...",
     "test:wardrobe": "bun tools/verify-wardrobe.ts",
     "verify:substates": "bun tools/substate-coverage.cts",
     "verify:character-pack": "bun tools/verify-character-pack.cts",
@@ -24,10 +24,11 @@
     "build:frontend:workshop": "bun tools/build-frontend.cts --group=workshop",
     "format": "prettier --write --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,cts,mts}\" \"tools/**/*.{ts,tsx,cts,mts}\" \"test/**/*.{ts,tsx,cts,mts}\" \"*.{ts,cts,mts}\"",
     "format:check": "prettier --check --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,cts,mts}\" \"tools/**/*.{ts,tsx,cts,mts}\" \"test/**/*.{ts,tsx,cts,mts}\" \"*.{ts,cts,mts}\"",
-    "lint": "oxlint --deny-warnings --ignore-pattern '**/*.js' --ignore-pattern '**/*.cjs' --ignore-pattern '**/*.mjs' src tools test rsbuild.config.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint --deny-warnings --ignore-pattern '**/*.js' --ignore-pattern '**/*.cjs' --ignore-pattern '**/*.mjs' src sidecar tools test rsbuild.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.sidecar.json && tsc --noEmit -p tsconfig.shared.json && tsc --noEmit -p tsconfig.runtime.json",
     "test": "bun tools/build-host.cts && bun tools/build-frontend.cts && bun tools/run-tests.cts",
     "check": "bun run typecheck && bun run lint",
+    "verify:project": "bun tools/verify-project.ts",
     "build": "bun run build:mygo"
   },
   "devDependencies": {
@@ -54,6 +55,7 @@
     "tailwindcss": "4.3.5",
     "three": "0.187.0",
     "typescript": "^7.0.2",
+    "@types/bun": "1.4.4",
     "@types/node": "24.19.2"
   },
   "dependencies": {

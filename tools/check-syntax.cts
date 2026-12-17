@@ -11,9 +11,9 @@ try{
   report.files.push(...Object.keys(require('./runtime-sources.json')).sort());
   if(args.includes('--list'))console.log(JSON.stringify(report,null,2));
   else{
-    let failed=0;
+    let failed=0;const executable=process.versions.bun?'node':process.execPath;
     for(const file of report.files){
-      const result=spawnSync(process.execPath,['--check',file],{cwd:root,encoding:'utf8',windowsHide:true});
+      const result=spawnSync(executable,['--check',file],{cwd:root,encoding:'utf8',windowsHide:true});
       if(result.status!==0){failed++;console.error(file+'\n'+(result.stderr||result.error?.message||'Syntax process failed'));}
     }
     console.log(`Syntax: ${report.files.length} modules, ${failed} errors`);process.exitCode=failed?1:0;

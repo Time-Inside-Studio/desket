@@ -101,7 +101,7 @@ function createMemoryRuntime({signal}={}){
       const controller=new AbortController();probes.add(controller);
       return track(null,async()=>{try{const result=await run(controller.signal);if(!active||controller.signal.aborted)throw Error('记忆插件请求已取消');return result;}finally{probes.delete(controller);}});
     },
-    async close(){active=false;for(const c of contexts){c.memoryEngine?.pause();if(!c.stopped){c.cancel('memory','plugin');c.cancel('memory-index');}}for(const controller of probes)controller.abort();await Promise.allSettled([...tasks]);contexts.clear();},
+    async close(){active=false;for(const c of contexts){c.memoryEngine?.pause();if(!c.stopped){c.cancel('memory','plugin');c.cancel('memory-index');}}for(const controller of probes)controller.abort();await Promise.allSettled(tasks);contexts.clear();},
     view:()=>({owner:service.owner,active:active&&!signal?.aborted,pending:tasks.size})
   });
   return service;

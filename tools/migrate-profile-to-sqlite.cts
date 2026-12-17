@@ -1,7 +1,7 @@
 // @ts-nocheck
 const fs = require('node:fs');
 const path = require('node:path');
-const { prepareProfileRoot } = require('../sidecar/profile-root.ts');
+const { prepareLegacyProfileRoot } = require('../sidecar/profile-root.ts');
 
 const { ProfileRepository } = require('../dist/runtime/platform/profile-repository.cjs');
 const { ProfileDatabase } = require('../dist/runtime/platform/profile-database.cjs');
@@ -39,7 +39,7 @@ function migrateData(source, target) {
       if (value?.format !== 'pet-platform-settings' || ![1, 2].includes(value.version)) throw Error('平台设置格式无效');
       return value;
     }, value => {
-      const { graphProfiles, graphRelations, ...configuration } = value;
+      const { graphProfiles: _graphProfiles, graphRelations: _graphRelations, ...configuration } = value;
       return configuration;
     });
     database.transaction(() => {
@@ -56,7 +56,7 @@ function migrateData(source, target) {
         const state = copyJSON(dataRoot, targetRole, 'state.json', value => {
           if (!value?.settings || !Number.isFinite(value.hunger)) throw Error('角色状态格式无效');
           return value;
-        }, ({ history, ...state }) => state);
+        }, ({ history: _history, ...state }) => state);
         const characterName = settings.character?.name || settings.name || profile.characterId;
         database.upsertCharacter({
           characterId: profile.characterId,
@@ -216,7 +216,7 @@ function migrate(source, target) {
   if (readData(path.join(source, 'platform-profiles.json')) === null) throw Error('源资料目录缺少平台档案索引');
   const stage = fs.mkdtempSync(path.join(path.dirname(target), '.desket-v4-migration-'));
   try {
-    prepareProfileRoot(stage);
+    prepareLegacyProfileRoot(stage);
     const result = migrateData(source, path.join(stage, 'appdata', 'Desket'));
     if (fs.lstatSync(target, { throwIfNoEntry: false })) throw Error('迁移目标已存在');
     fs.renameSync(stage, target);

@@ -77,5 +77,5 @@ class MemorySearch{
     }),limits,characters:result.characters,eligible:result.eligible,omitted:{count:result.countLimited,characters:result.characterLimited},fallback:result.fallback};
   }
 }
-function retrieve(data,query,now=Date.now()){return new MemorySearch(data.memories).search(query);}
+function retrieve(data,query,_now=Date.now()){return new MemorySearch(data.memories).search(query);}
 module.exports={MemorySearch,retrieve,legacyRetrieve,tokens};

@@ -1,12 +1,13 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 // Owned fixture evaluation; no implicit profile or external account access.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
-const B=require('../dist/runtime/data-backup.cjs'),S=require('../dist/runtime/state.cjs'),C=require('../dist/runtime/companion-store.cjs'),W=require('../dist/runtime/worldbook.cjs');
+const B=require('../dist/runtime/data-backup.cjs'),C=require('../dist/runtime/companion-store.cjs'),W=require('../dist/runtime/worldbook.cjs');
 const groups=['state','companion','library','art','journal','worldbook','story'];
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const pack=a=>zlib.gzipSync(Buffer.from(JSON.stringify(a)));
+const syntheticState=()=>({settings:{},hunger:70});
 function fixture(root){fs.mkdirSync(root,{recursive:true});
-  const values={'state.json':S.defaults(),'companion.json':C.defaults(),'touch-library.json':{version:2,drafts:[],retained:[],usedSpecial:[],specialIds:[]},'expression-labels.json':{label:'snapshot'},'worldbook.json':W.empty('example-work.bunji')};
+  const values={'state.json':syntheticState(),'companion.json':C.defaults(),'touch-library.json':{version:2,drafts:[],retained:[],usedSpecial:[],specialIds:[]},'expression-labels.json':{label:'snapshot'},'worldbook.json':W.empty('example-work.bunji')};
   for(const [name,value]of Object.entries(values))fs.writeFileSync(path.join(root,name),JSON.stringify(value));
   fs.mkdirSync(path.join(root,'journal'));fs.writeFileSync(path.join(root,'journal/2026-11-10.jsonl'),JSON.stringify({id:'archive-one',text:'合成手记'})+'\n');
   // Contract fixture; the real story factory/checkpoint is exercised in Electron.
@@ -16,7 +17,7 @@ function fixture(root){fs.mkdirSync(root,{recursive:true});
 }
 function mutate(archive,file,value){const a=structuredClone(archive),row=a.files.find(r=>r.path===file),bytes=Buffer.from(typeof value==='string'?value:JSON.stringify(value));row.data=bytes.toString('base64');row.sha256=hash(bytes);return a;}
 function rollbackCase(root){const {story,archive}=fixture(root);archive.files=archive.files.filter(r=>['expression-labels.json','state.json','worldbook.json'].includes(r.path)).sort((a,b)=>['expression-labels.json','state.json','worldbook.json'].indexOf(a.path)-['expression-labels.json','state.json','worldbook.json'].indexOf(b.path));
-  const originals={};for(const r of archive.files){const f=path.join(root,r.path),value=r.path==='state.json'?{...S.defaults(),hunger:12}:r.path==='worldbook.json'?{...W.empty('example-work.bunji'),budget:1200}:{label:'current'};fs.writeFileSync(f,JSON.stringify(value));originals[r.path]=fs.readFileSync(f);}
+  const originals={};for(const r of archive.files){const f=path.join(root,r.path),value=r.path==='state.json'?{...syntheticState(),hunger:12}:r.path==='worldbook.json'?{...W.empty('example-work.bunji'),budget:1200}:{label:'current'};fs.writeFileSync(f,JSON.stringify(value));originals[r.path]=fs.readFileSync(f);}
   B.stage(root,archive,groups);return {story,archive,originals};
 }
 async function evaluate(out,{baseline=false}={}){if(fs.existsSync(out))throw Error('fresh output required');fs.mkdirSync(out,{recursive:true});const checks=[],check=(scenario,name,value)=>{assert.ok(value,name);checks.push({scenario,name});};

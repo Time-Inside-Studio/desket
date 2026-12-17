@@ -42,13 +42,13 @@ class Reactions{
     const quiet=responses.filter(r=>r.response.part==='observer'&&r.response.silent);
     // A silent spectator's model can be slow or never settle. Its expression
     // must not hold up either direct participant; completion aborts late work.
-    void (async()=>{for(const r of quiet){if(e.controller.signal.aborted)break;try{await this.showObserverSafe(e,r,false);}catch(error){
+    void (async()=>{for(const r of quiet){if(e.controller.signal.aborted)break;try{await this.showObserverSafe(e,r,false);}catch{
      if(!e.controller.signal.aborted)this.note('observer-failed',{event:e.id,role:r.id,reason:'presentation-failed'});
     }}})();
     for(const r of responses.filter(r=>!quiet.includes(r))){if(e.controller.signal.aborted)break;if(e.observers.includes(r.id))await this.showObserverSafe(e,r,true);else await this.show(e,r,true);}
     if(e.controller.signal.aborted)throw Error('cancelled');
     this.note('completed',{event:e.id});
-   }catch(error){outcome=e.controller.signal.aborted?'cancelled':'failed';reason=e.controller.signal.aborted?'interrupted':'presentation-failed';this.note(outcome,{event:e.id,reason});}
+   }catch{outcome=e.controller.signal.aborted?'cancelled':'failed';reason=e.controller.signal.aborted?'interrupted':'presentation-failed';this.note(outcome,{event:e.id,reason});}
    finally{e.controller.abort();for(const id of e.shown){try{this.clear(id,e.id);}catch{}}if(this.active===e)this.active=null;this.changed();this.settle(e,outcome,reason);}
   }
  }

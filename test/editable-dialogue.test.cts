@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const T=require('../dist/runtime/touch-library.cjs'),S=require('../dist/runtime/state.cjs'),D=require('../dist/runtime/dialogue.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
+const {temporary}=require('./fixtures/temporary.cts');
+const {library:T,state:S,dialogue:D}=require('./fixtures/touch-library.cts');
 const comboId='sitting:work:helmet';
 function context(stats,pose='sitting'){return T.contextFor(stats,pose,{},'work');}
 test('every body and edge target has editable defaults without modifying pet state',()=>{
@@ -10,7 +11,7 @@ test('every body and edge target has editable defaults without modifying pet sta
   assert.deepEqual(D.partBank(stats,'crown','standing').lines.map(l=>typeof l==='string'?l:l.text),lib.localBank('standing:work:helmet','crown',stats).lines);
 });
 test('offline edits persist, rotate, remain combination-specific and restore defaults',t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-edit-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=temporary(t,'touch-edit-');
   const file=path.join(dir,'library.json'),lib=new T.TouchLibrary(file),stats=S.defaults();
   lib.saveLocal({comboId:T.EDGE_ID,part:'edge-bottom',lines:['先别压了。','坐着陪你呢。']});
   assert.equal(lib.data.settings.enabled,false);assert.equal(lib.data.plan,null);
@@ -33,6 +34,6 @@ test('editing generated entries updates text and canon check without resurrectin
   lib.edit({id:'editable',view:'retained',text:'我在听。',category:'normal'});
   assert.equal(lib.data.retained[0].text,'我在听。');assert.equal(lib.data.retained[0].category,'special');assert.equal(lib.pick(ctx,'ears'),null);assert.ok(lib.data.usedSpecial.includes(T.textId('我在听。')));
   lib.data.drafts.push({id:'draft',comboId,part:'crown',text,textId:tid,category:'normal',context:ctx,day:T.dayOf()});
-  lib.edit({id:'draft',view:'drafts',text:'我是示例角色B。',category:'normal'});assert.equal(lib.data.drafts[0].canon.status,'ooc');assert.equal(lib.pick(ctx,'crown'),null);
+  lib.edit({id:'draft',view:'drafts',text:'我今年二十七岁。',category:'normal'});assert.equal(lib.data.drafts[0].canon.status,'ooc');assert.equal(lib.pick(ctx,'crown'),null);
   assert.throws(()=>lib.edit({id:'missing',view:'drafts',text:'x',category:'normal'}));
 });

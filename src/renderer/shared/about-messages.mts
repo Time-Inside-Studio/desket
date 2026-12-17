@@ -3,9 +3,13 @@ import type { PanelSelector, PanelTranslate } from './panel-text';
 // The about service emits these fixed application descriptions alongside license text.
 const messages: Record<string, PanelSelector> = {
   模型调用与流式回复: ($) => $['panel-model-calls-and-streaming-replies'],
+  桌面应用业务进程: ($) => $['panel-desktop-runtime-process'],
+  '原生窗口、系统 WebView 与桌面交互': ($) => $['panel-native-windows-webview-and-desktop-interactions'],
+  'QQ 开放平台协议接入': ($) => $['panel-qq-open-platform-protocol'],
   '兼容 OpenAI 协议的模型接口适配': ($) => $['panel-openai-compatible-model-service-adapter'],
   'JSON 数据与资源格式校验': ($) => $['panel-json-data-and-resource-format-validation'],
   模型输出与结构化数据校验: ($) => $['panel-model-output-and-structured-data-validation'],
+  界面多语言翻译: ($) => $['panel-interface-translation'],
   'Windows 原生窗口与系统接口调用': ($) => $['panel-windows-native-windows-and-system-calls'],
   本地记忆与文本检索: ($) => $['panel-local-memory-and-text-search'],
   'ZIP 资源包读取与校验': ($) => $['panel-zip-resource-package-reading-and-validation'],
@@ -20,7 +24,6 @@ const messages: Record<string, PanelSelector> = {
   'gifuct-js 使用的 GIF 二进制结构解析组件': ($) => $['panel-gif-binary-structure-parser-used-by-gifuct-js'],
   未知: ($) => $['panel-unknown'],
   桌面应用运行环境与窗口管理: ($) => $['panel-desktop-application-runtime-and-window-management'],
-  '页面渲染引擎（随 桌面宿主 提供）': ($) => $['panel-page-rendering-engine-provided-with-desktop host'],
   'BSD 等多种许可': ($) => $['panel-bsd-and-other-licenses'],
   'Chromium 及其所含第三方组件保留各自版权与许可。完整声明随运行环境提供，见程序目录中的 LICENSES.chromium.html。': (
     $,
@@ -28,14 +31,7 @@ const messages: Record<string, PanelSelector> = {
     $[
       'panel-chromium-and-its-third-party-components-retain-their-respective-copyrights-and-licenses-full-notices-are-provided-with-the-runtime-in-licenses-chromium-html-in-the-application-directory'
     ],
-  '本地文件、网络与后台任务（随 桌面宿主 提供）': ($) =>
-    $['panel-local-files-networking-and-background-tasks-provided-with-desktop host'],
   'MIT 及所含组件各自许可': ($) => $['panel-mit-and-licenses-of-included-components'],
-  'Node.js 及其所含第三方组件保留各自版权与许可。完整许可说明见 Node.js 项目 LICENSE 及随 桌面宿主 提供的第三方声明。':
-    ($) =>
-      $[
-        'panel-node-js-and-its-third-party-components-retain-their-respective-copyrights-and-licenses-see-the-node-js-project-license-and-the-third-party-notices-provided-with-desktop host-for-full-terms'
-      ],
   见许可原文: ($) => $['panel-see-license-text'],
   '可选 QQ 陪伴桥接，安装配置后启用': ($) =>
     $['panel-optional-qq-companion-bridge-enabled-after-installation-and-configuration'],

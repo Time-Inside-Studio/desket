@@ -1,16 +1,16 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const T=require('../dist/runtime/touch-dialogue.cjs');
+const {touchDialogue:T,composition}=require('./fixtures/touch-library.cts');
 
 test('legacy affection scores no longer change the fixed cohabiting relationship',()=>{
  const prompts=[0,24,25,50,75,100].map(affection=>T.buildPrompt({part:'head',affection}));
- assert.equal(new Set(prompts).size,1);assert.match(prompts[0],/已毕业.*已见过主角母亲.*已开始同居/);
+ assert.equal(new Set(prompts).size,1);assert.match(prompts[0],/按已确认的相处设定回应/);
  assert.doesNotMatch(prompts[0],/好感|关系档位/);assert.equal(T.affectionTier,undefined);
 });
 
 test('every shared part and outfit builds canonical bounded touch context',()=>{
-  const outfits=Object.keys(require('../dist/runtime/composition.js').outfitNames);
+  const outfits=Object.keys(composition.outfitNames);
   for(const part of Object.keys(T.labels))for(const outfit of outfits)for(const pose of ['standing','sitting']){
     const prompt=T.buildPrompt({part,affection:50,pose,outfit,helmet:outfit==='work',count:2,scene:'home',fallback:'本地'});
     assert.ok(prompt.includes(`部位：${T.labels[part]}（${part}）`));

@@ -20,10 +20,12 @@ import type catalog17 from './locales/platform-extra/zh-CN';
 import type catalog18 from './locales/role-assets/zh-CN';
 import type catalog19 from './locales/scene/zh-CN';
 import type catalog20 from './locales/settings/zh-CN';
-import type catalog21 from './locales/story-library/zh-CN';
 import type catalog22 from './locales/scenario-entry/zh-CN';
+import type { editorText } from '../main/platform/character-editor-text';
+import type { DevToolsKey } from '../main/platform/dev-tools-text';
+import type { DiagnosticsKey } from '../main/platform/diagnostics-text';
 
-type TranslationKeys =
+export type TranslationKeys =
   | keyof typeof catalog0
   | keyof typeof catalog1
   | keyof typeof catalog2
@@ -45,14 +47,27 @@ type TranslationKeys =
   | keyof typeof catalog18
   | keyof typeof catalog19
   | keyof typeof catalog20
-  | keyof typeof catalog21
   | keyof typeof catalog22;
+
+export type TranslationCatalog = Record<TranslationKeys, string>;
 
 declare module 'i18next' {
   interface CustomTypeOptions {
     enableSelector: 'optimize';
     resources: {
-      translation: Record<TranslationKeys, string>;
+      translation: TranslationCatalog;
+      archive: Record<keyof typeof catalog0, string>;
+      companion: Record<keyof typeof catalog2, string>;
+      companionRecall: Record<keyof typeof catalog3, string>;
+      creative: Record<keyof typeof catalog5, string>;
+      dialogue: Record<keyof typeof catalog6, string>;
+      graph: Record<keyof typeof catalog7, string>;
+      panel: Record<keyof typeof catalog16, string>;
+      scene: Record<keyof typeof catalog19, string>;
+      settings: Record<keyof typeof catalog20, string>;
+      'character-editor': Record<keyof typeof editorText.en, string>;
+      'dev-tools': Record<DevToolsKey, string>;
+      diagnostics: Record<DiagnosticsKey, string>;
     };
   }
 }

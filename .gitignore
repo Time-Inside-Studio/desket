@@ -12,6 +12,9 @@
 !/package-lock.json
 !/rsbuild.config.ts
 !/tsconfig.json
+!/tsconfig.runtime.json
+!/tsconfig.sidecar.json
+!/tsconfig.shared.json
 !/src/
 !/tools/
 !/test/
@@ -29,6 +32,7 @@
 !/assets/ui/
 /assets/ui/*
 !/assets/ui/fonts/
+!/assets/ui/licenses/
 /assets/ui/fonts/*
 !/assets/ui/fonts/Geist-LICENSE.txt
 /src/scenario-art/
@@ -41,24 +45,14 @@
 # Keep handoffs, release records, screenshots and original-role reference material local.
 /docs/*
 !/docs/character-pack-format.md
-!/docs/character-editor-roadmap.md
-!/docs/character-appearance-design.md
-!/docs/companion-api-settings.md
-!/docs/bot-connections.md
-!/docs/character-archive.md
-!/docs/model-logs.md
+!/docs/user-guide.md
 !/docs/logging.md
 !/docs/package-management.md
 !/docs/package-skills/
 !/docs/package-plugin-sdk.md
 !/docs/package-schemas-v3.json
-!/docs/desket-public-breaking-change-plan.md
-!/docs/package-collection-format.md
 !/docs/package-schemas-v4.json
-!/docs/dev-migration-to-v4.md
 !/docs/mygo-release.md
-!/docs/startup-performance.md
-!/docs/shared-chat.md
 !/docs/source-sharing.md
 !/docs/package-sdk/
 /docs/package-sdk/*

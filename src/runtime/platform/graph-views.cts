@@ -20,7 +20,8 @@ function validate(v){
  const seen=new Set();for(const e of v.entries){entry(e);if(seen.has(e.groupId))throw Error('关系网分类视图重复');seen.add(e.groupId);}return v;
 }
 function stored(settings){
- if(settings?.root){const Safe=require('./settings-repository.cjs'),bytes=Safe.readSafe(settings.root,path.join(settings.root,FILE));return {all:validate(bytes===null?settings.core().data.graphViews:JSON.parse(bytes)),revision:crypto.createHash('sha256').update(bytes||'').digest('hex')};}
+ if(settings?.root){const Safe=require('./settings-files.cjs'),bytes=Safe.read(settings.root,path.join(settings.root,FILE));return {all:validate(bytes===null?settings.core().data.graphViews:JSON.parse(bytes)),revision:crypto.createHash('sha256').update(bytes||'').digest('hex')};}
+
  return {all:validate(settings?.core().data.graphViews)};
 }
 const legacy=()=>Object.entries(require('./series-identities.cjs').legacyEntities).map(([a,b])=>['entity:example-work:'+a,'entity:example-work:'+b]);
@@ -38,7 +39,8 @@ function save(settings,groupId,value){
  if(value!==null){entry(value);if(value.groupId!==groupId)throw Error('关系网视图分类不一致');}
  // Re-read at commit time, preserving profile edits and unrelated settings.
  const current=stored(settings),all=structuredClone(current.all);all.entries=all.entries.filter(e=>e.groupId!==groupId);if(value)all.entries.push(structuredClone(value));validate(all);
- if(settings.root)require('./settings-repository.cjs').atomic(settings.root,path.join(settings.root,FILE),all,current.revision);
+ if(settings.root)require('./settings-files.cjs').atomic(settings.root,path.join(settings.root,FILE),all,current.revision);
+
  else{const {data,revision}=settings.core();data.graphViews=all;settings.writeCore(data,revision);}return {ok:true};
 }
 module.exports={FORMAT,FILE,validate,entry,read,save,migrate,warnings};

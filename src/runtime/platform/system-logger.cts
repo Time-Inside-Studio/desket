@@ -130,7 +130,7 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
   let sequence=0,closed=false,closePromise,historyFailures=0,retentionFailures=0,invalidEvents=0,emergencyFailures=0,redactedFields=0,debugUntil=0;
   const rejected=()=>{invalidEvents++;return {status:'rejected',persisted:Promise.resolve(false)};};
   function context(){
-    const scope={...(als.getStore()||{})};
+    const scope={...als.getStore()};
     if(scope[lifetime]&&!scope[lifetime].active){delete scope.traceId;delete scope.spanId;delete scope.parentSpanId;delete scope[lifetime];}
     return scope;
   }

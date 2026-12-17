@@ -36,16 +36,16 @@ test('native translations and i18next are included in the runtime distribution',
   assert.ok(manifest[file]);assert.equal(privacy.included(file,{currentRuntime:true,roleFree:true}),true);
  }
 });
-test('early offline verification and staging implementation modules must survive privacy packaging',()=>{
- const privacy=require('../tools/package-privacy.cts');
- for(const module of ['update-contract','update-trust','update-files','update-verifier','update-staging','update-tool'])assert.equal(privacy.included('src/platform/'+module+'.cjs'),true,module);
- const code=fs.readFileSync(path.resolve(__dirname,'../dist/runtime/platform/update-staging.cjs'));
- for(const directory of ['src','dist/runtime']){
-  assert.equal(privacy.included(directory+'/platform/update-staging.cjs'),true);
-  assert.ok(!privacy.findings('Application-win32-x64/resources/app/'+directory+'/platform/update-staging.cjs',code).includes('private-file'));
-  assert.ok(privacy.findings('update-staging/task/resources/app/'+directory+'/platform/update-staging.cjs',Buffer.from('{}')).includes('private-file'));
- }
- assert.equal(privacy.included('assets/update-staging.cjs'),false);
+test('offline update verification modules match the current runtime distribution',()=>{
+
+ const privacy=require('../tools/package-privacy.cts'),mapping=require('../tools/runtime-sources.json'),options={engineOnly:true,currentRuntime:true,roleFree:true};
+ for(const module of ['update-contract','update-trust','update-files','update-verifier']){
+  const file='dist/runtime/platform/'+module+'.cjs';assert.ok(mapping[file]);assert.equal(privacy.included(file,options),true,module);
+  assert.ok(!privacy.findings(file,fs.readFileSync(path.resolve(__dirname,'..',file))).includes('private-file'));
+ }
+ for(const module of ['update-staging','update-tool'])assert.equal(privacy.included('dist/runtime/platform/'+module+'.cjs',options),false);
+ assert.ok(privacy.findings('update-staging/task/resources/app/dist/runtime/platform/update-verifier.cjs',Buffer.from('{}')).includes('private-file'));
+
 });
 test('packaged expression module must export constructible Player and Effects',()=>{
  assert.doesNotThrow(()=>verifyExpressions(fs.readFileSync(require.resolve('../dist/runtime/expression.js'),'utf8')));
@@ -54,20 +54,20 @@ test('packaged expression module must export constructible Player and Effects',(
 });
 
 test('packaged character media references must survive privacy filtering',()=>{
- const root=path.resolve(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file));
- const exists=file=>fs.existsSync(path.join(root,file));
- assert.doesNotThrow(()=>verifyCharacterResources(read,exists));
- for(const [file] of require('../tools/package-privacy.cts').BUILTIN_ROLE_ASSETS){
-  assert.throws(()=>verifyCharacterResources(read,candidate=>candidate!==file&&exists(candidate)),/Missing packaged character resource: assets\/workshop\/user-/);
- }
+ const root=path.resolve(__dirname,'../docs/package-examples/character/payload'),privacy=require('../tools/package-privacy.cts');
+ const target=file=>path.join(root,file.replace(/^assets\//,'')),read=file=>fs.readFileSync(target(file)),exists=file=>fs.existsSync(target(file));
+ assert.doesNotThrow(()=>verifyCharacterResources(read,exists));
+ assert.throws(()=>verifyCharacterResources(read,file=>file!=='assets/body.png'&&exists(file)),/Missing packaged character resource: assets\/body\.png/);
+ assert.equal(privacy.included('docs/package-examples/character/payload/body.png',{engineOnly:true,currentRuntime:true,roleFree:true}),true);
+
 });
 
-test('missing builtin resources open the neutral platform instead of exiting with a ExampleCharacter error',()=>{
- const vm=require('node:vm');let opened;
- const box={module:{exports:{}},require:name=>name==='desket-host'?{}:name==='./platform-shell.cjs'?options=>{opened=options;return 'platform';}:name==='./renderer-page.cjs'?require('../dist/runtime/renderer-page.cjs'):require(name)};
- vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../dist/runtime/empty-library.cjs'),'utf8'),box);
- const library={builtin:null};assert.equal(box.module.exports({app:{},characterLibrary:library,smoke:false}),'platform');
- assert.equal(opened.characterLibrary,library);assert.equal(opened.smoke,false);
+test('missing builtin resources retain an empty character library',t=>{
+
+ const {temporary}=require('./fixtures/temporary.cts');
+ const root=temporary(t,'package-empty-'),{CharacterLibrary}=require('../dist/runtime/character-library.cjs'),library=new CharacterLibrary(root,{builtinRoot:null});
+ assert.equal(library.builtin,null);assert.equal(library.selected(),null);assert.deepEqual(library.view().items,[]);
+
 });
 
 test('both renderer groups ship their registered windows and verify their bytes',()=>{

@@ -89,7 +89,7 @@ class JsonlWriter{
   }
   async read(){
     await this.flush();const events=[];let corrupt=0;
-    for(const file of [...this.#files])try{
+    for(const file of this.#files.slice())try{
       const stat=await this.#io.lstat(file.path);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>this.maxFileBytes)throw Error('Invalid log file');
       for(const line of (await this.#io.readFile(file.path,'utf8')).split('\n').filter(Boolean)){
         try{

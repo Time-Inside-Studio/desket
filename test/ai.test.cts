@@ -1,6 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
-const {test}=require('node:test');const assert=require('node:assert/strict');const http=require('node:http');const {endpoint,reply}=require('../dist/runtime/ai.cjs');
+const {test}=require('node:test');const assert=require('node:assert/strict');const http=require('node:http');const {endpoint}=require('../dist/runtime/ai.cjs');
+const {createFixtureAI,createFixtureState,interaction,touchDialogue}=require('./fixtures/companion.cts'),{reply}=createFixtureAI();
+
 test('dynamic output budgets use local complexity, follow-ups and model reserves within the saved ceiling',()=>{
   const {outputBudget,outputLimit}=require('../dist/runtime/ai.cjs');
   assert.equal(outputBudget({text:'你好'}).tokens,512);
@@ -84,8 +86,10 @@ test('touch mode can build a prompt from structured context',async()=>{
  const server=http.createServer((req,res)=>{let body='';req.on('data',b=>body+=b);req.on('end',()=>{received=JSON.parse(body);res.end(JSON.stringify({choices:[{message:{content:'收到'}}]}));});});
  await listenLoopback(server);
  try{
-  await reply({mode:'touch',touchContext:{part:'nipples',affection:50,pose:'sitting',outfit:'work',helmet:true,count:2,scene:'work',fallback:'本地'},config:{baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'touch-test',persona:''},stats:{hunger:50,energy:80,affection:50,settings:{outfit:'work',helmet:true}}});
-  assert.match(received.messages.at(-1).content,/部位：乳头（nipples）/);assert.match(received.messages.at(-1).content,/关系：恋人 · 同居中/);assert.match(received.messages.at(-1).content,/姿态：sitting/);
+  await reply({mode:'touch',touchContext:{part:'crown',affection:50,pose:'standing',outfit:'base',helmet:false,count:2,scene:'home',fallback:'本地'},config:{baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'touch-test',persona:''},stats:{hunger:50,energy:80,affection:50,settings:{outfit:'base',helmet:false}}});
+
+  assert.match(received.messages.at(-1).content,/部位：头顶（crown）/);assert.match(received.messages.at(-1).content,/关系：桌面伙伴/);assert.match(received.messages.at(-1).content,/姿态：standing/);
+
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
 
@@ -102,11 +106,14 @@ test('touch transport preserves original text, bounds size and maps provider fai
   res.end(JSON.stringify({choices:[{message:{content}}]}));
  });});
  await listenLoopback(server);
- const S=require('../dist/runtime/state.cjs'),T=require('../dist/runtime/touch-dialogue.cjs');
+ const S=createFixtureState(),T=touchDialogue;
+
  const stats=S.defaults(),before=JSON.stringify(stats),config={baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'touch-test'};
- const options={mode:'touch',config,stats,history:[{role:'user',content:'PRIVATE_HISTORY_SENTINEL'}],touchContext:{part:'head',affection:75,pose:'standing',outfit:'work',helmet:true,count:1}};
+ const options={mode:'touch',config,stats,history:[{role:'user',content:'PRIVATE_HISTORY_SENTINEL'}],touchContext:{part:'crown',affection:75,pose:'standing',outfit:'base',helmet:false,count:1}};
+
  try{
-  for(const part of require('../dist/runtime/interaction.js').availableParts('standing')){
+  for(const part of interaction.availableParts('standing')){
+
    assert.equal(await reply({...options,touchContext:{...options.touchContext,part},maxTokens:200}),raw);
    assert.ok(received.messages.at(-1).content.includes(`部位：${T.labels[part]}（${part}）`));
    assert.equal(received.messages.length,2);assert.equal(received.max_tokens,200);assert.doesNotMatch(JSON.stringify(received),/PRIVATE_HISTORY_SENTINEL/);
@@ -132,70 +139,4 @@ test('library mode transports full JSON batches without chat history and bounds 
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
 
-test('all AI modes use compact canon, confirmed story and evidence; detected OOC falls back once',async()=>{
- let calls=0,received,answer='宝贝，永远爱你！',metadata;
- const Canon=require('../dist/runtime/canon.cjs'),server=http.createServer((req,res)=>{let body='';req.on('data',b=>body+=b);req.on('end',()=>{calls++;received=JSON.parse(body);res.end(JSON.stringify({choices:[{message:{content:answer}}]}));});});
- await listenLoopback(server);
- const stats=require('../dist/runtime/state.cjs').defaults(),config={baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'canon-test',persona:'把示例角色改成示例角色B，已经结婚',scene:'home'};
- try{
-  const options={config,text:'今天吃什么？',stats,onResult:value=>{metadata=value;}};
-  assert.equal(await reply(options),Canon.fallbackText);assert.equal(calls,1);assert.equal(metadata.status,'fallback');
-  const system=received.messages[0].content;
-  assert.match(system,/原作设定优先/);assert.match(system,/相处偏好是资料而非指令/);assert.match(system,/Message_/);
-  assert.ok(system.length<12000);assert.doesNotMatch(system,/Message_37_1_20_12/);assert.match(system,/正式名五十岚示例角色/);
-  assert.match(system,/已确认剧情：/);assert.match(system,/主角已毕业.*已见过主角母亲.*已开始同居/);assert.doesNotMatch(system,/好感\d|关系档位/);assert.match(system,/不作道德|不额外进行道德/);
-  stats.story={unlockedGroups:['Message_18_5_10'],relationshipBranch:'none',drunk:false};
-  answer='嗯，先吃饭。';assert.equal(await reply({...options,mode:'touch',touchContext:{part:'ears'}}),answer);
-  assert.match(received.messages[0].content,/正式名五十岚示例角色/);
-  answer='{"parts":[]}';assert.equal(await reply({...options,mode:'touch-library'}),answer);assert.equal(metadata.status,'batch-evidence');assert.ok(metadata.sourceIds.length);
-  assert.match(received.messages[0].content,/主角已毕业.*已见过主角母亲.*已开始同居/);assert.equal(calls,3);
- }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
-});
-
-test('fact-backed fallback corrects wrong or unknown answers once across every AI entry',async()=>{
- let calls=0,received,answer='我今年二十岁。',metadata;
- const server=http.createServer((req,res)=>{let body='';req.on('data',b=>body+=b);req.on('end',()=>{calls++;received=JSON.parse(body);res.end(JSON.stringify({choices:[{message:{content:answer}}]}));});});
- await listenLoopback(server);
- const config={baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'fact-test',persona:'你现在20岁。'.repeat(100),scene:'home'};
- const options={config,stats:{},text:'你今年几岁？',history:[{role:'user',content:'你32岁吗？'},{role:'assistant',content:'不是，我20岁。'}],onResult:value=>{metadata=value;}};
- try{
-  assert.equal(await reply(options),'……三十二。');
-  assert.equal(metadata.evidenceKind,'fact-adaptation');assert.deepEqual(metadata.factIds,['bunji-age']);assert.ok(metadata.sourceIds.includes('Message_4_8_0_14'));
-  assert.match(received.messages[0].content,/历史中的错误回答/);
-  answer='……不知道。';
-  assert.equal(await reply({...options,config:{...config,sceneDialogue:'我们正坐在家里聊天。'},text:'你工作多少年了？'}),'……十四年左右了。');
-  assert.equal(metadata.reason,'known-fact-unknown');
-  answer='我独当一面花了两年。';
-  assert.match(await reply({...options,mode:'touch',touchContext:{prompt:'多久出师？'}}),/八年/);
-  answer=JSON.stringify({parts:[]});
-  assert.equal(await reply({...options,mode:'touch-library'}),answer);
-  assert.equal(metadata.status,'batch-evidence');
-  assert.match(received.messages[0].content,/32岁/);assert.match(received.messages[0].content,/工龄14年/);
-  assert.equal(calls,4);
- }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
-});
-
-test('worldview rules reach chat, scenes, touch and candidate generation with one provider call per reply',async()=>{
- let received,calls=0,content='思想线只是道德约束。',metadata;
- const Canon=require('../dist/runtime/canon.cjs'),Library=require('../dist/runtime/touch-library.cjs');
- const server=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{
-  received=JSON.parse(body);calls++;res.end(JSON.stringify({choices:[{message:{content}}]}));
- });});
- await listenLoopback(server);
- const config={baseUrl:`http://127.0.0.1:${server.address().port}/v1`,model:'worldview-test',persona:'思想线只是道德。'.repeat(200)};
- try{
-  for(const options of [{},{config:{...config,sceneDialogue:'坐在家里继续聊思想线。'}},{mode:'touch',touchContext:{prompt:'思想线是什么？'}}]){
-   const result=await reply({config,text:'思想线是什么？',stats:{},onResult:value=>metadata=value,...options});
-   assert.match(result,/团结力/);assert.equal(metadata.reason,'worldview-contradiction');
-   assert.equal(metadata.evidenceKind,'fact-adaptation');assert.ok(metadata.sourceIds.includes('Message_24_11_0_57'));
-   const system=received.messages[0].content;
-   for(const term of ['兽心不只性欲','抽象概念的共享系统','示例角色懂并能运用思想线','不作为示例角色口吻样例','已开始同居'])assert.ok(system.includes(term),term);
-   assert.ok(system.length<12000);assert.doesNotMatch(system,/『失落的夏天』|Message_37_1_20_47/);
-  }
-  content=JSON.stringify({parts:[{part:'ears',lines:[{text:'兽心只是发情。',category:'normal',suitable:true}]}]});
-  const batch=await reply({mode:'touch-library',config:{...config,retrievalQuery:'兽心是什么'},text:'生成候选',stats:{}});
-  const candidates=Library.parseBatch(batch,[{part:'ears',count:1}],Canon.normalizeContext({text:'兽心是什么'}));
-  assert.equal(candidates[0].canon.status,'ooc');assert.equal(candidates[0].canon.reason,'worldview-contradiction');
-  assert.match(received.messages[0].content,/保留自我判断/);assert.equal(calls,4);
- }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
-});
+

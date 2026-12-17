@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {Journal}=require('../dist/runtime/journal.cjs'),{scrubBackups}=require('../dist/runtime/chat-cleanup.cjs');
 const {floatingLayout,intersects}=require('../dist/runtime/ui-layout.cjs');
-const S=require('../dist/runtime/state.cjs'),{Companion}=require('../dist/runtime/companion-runtime.cjs');
+const {Companion,createFixtureState}=require('./fixtures/companion.cts'),S=createFixtureState();
 async function root(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bunji-clean-'));t.after(async()=>{if(path.dirname(dir)===path.resolve(os.tmpdir())&&path.basename(dir).startsWith('bunji-clean-'))await fs.rm(dir,{recursive:true,force:true});});return dir;}
 const row=(id,kind='chat')=>({id,kind,role:'assistant',text:'中文测试 '+id,time:Date.now()});
 test('cleanup serializes with pending writes, preserves other types and legacy migration marker',async t=>{

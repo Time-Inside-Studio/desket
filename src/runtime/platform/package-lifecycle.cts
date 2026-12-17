@@ -37,7 +37,7 @@ function createLifecycle(registry,{validate=async()=>{},beforeChange=async()=>{}
     // Installed inactive consumers also pin resources for reproducible reopen.
     C.need(!D.dependents(next.records,{...r.manifest,version:r.manifest.version}).length,'pkg-required-by-installed');
     C.need(r.manifest.packageType!=='engine-update','pkg-use-engine-updater');await beforeChange('uninstall',r);
-    if(r.manifest.packageType==='function-plugin'&&next.pluginData?.[C.key(r.manifest)]){const key=C.key(r.manifest),owner=next.pluginDataOwners?.[key];C.need(!owner||owner===r.manifest.publisherId,'pkg-publisher-conflict');next.pluginDataOwners={...(next.pluginDataOwners||{}),[key]:r.manifest.publisherId};}
+    if(r.manifest.packageType==='function-plugin'&&next.pluginData?.[C.key(r.manifest)]){const key=C.key(r.manifest),owner=next.pluginDataOwners?.[key];C.need(!owner||owner===r.manifest.publisherId,'pkg-publisher-conflict');next.pluginDataOwners={...next.pluginDataOwners,[key]:r.manifest.publisherId};}
     next.records=next.records.filter(x=>x.contentHash!==hash);if(next.active[C.key(r.manifest)]===hash)delete next.active[C.key(r.manifest)];});
    // Private profile/plugin data and immutable payloads are retained. GC is a
    // separate referenced-object operation, never a side effect of uninstall.

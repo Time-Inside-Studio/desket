@@ -24,7 +24,7 @@ function validate(models,connections){
   }
   return result;
 }
-function methods({json,read}){return {
+function methods({json,read:_read}){return {
   apiCandidates(){
     const core=this.core(),groups=new Map(),locations=new Map();
     for(const loc of this.profiles.listPrimary())locations.set(loc.profile.characterId,loc.dataRoot);

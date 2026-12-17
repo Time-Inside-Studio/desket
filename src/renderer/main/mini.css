@@ -31,36 +31,9 @@ body {
     var(--shadow-popover);
 }
 
-.ui-mini #message {
-  min-height: 35px;
-  height: 35px;
-  max-height: 81px;
-  padding: 4px 2px;
-  font: 400 13.5px/22px var(--reading-font);
-  color: var(--foreground);
-}
-
-.ui-mini #action {
-  min-height: 35px;
-  height: 35px;
-  max-height: 81px;
-  padding: 4px 2px;
-  font: 400 12.5px/20px var(--reading-font);
-  color: var(--secondary-foreground);
-}
-
 .ui-mini :is(#message, #action):focus-visible {
   outline: none !important;
   box-shadow: none !important;
-}
-
-.ui-mini .chat-field > span {
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 15px;
-  letter-spacing: 0.02em;
-  color: var(--muted-foreground);
-  padding: 0 2px;
 }
 
 .ui-mini #status-row.error #status {

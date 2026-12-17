@@ -1,0 +1,43 @@
+[
+  {
+    "name": "饮品推荐关联个人乳制品限制",
+    "query": "推荐一杯饮料",
+    "records": [{ "id": "milk", "text": "用户不能喝牛乳" }],
+    "expected": ["milk"],
+    "constraints": ["milk"]
+  },
+  {
+    "name": "他人的过敏资料保持原有归属",
+    "query": "花生",
+    "records": [{ "id": "friend", "text": "朋友对花生过敏" }],
+    "expected": ["friend"],
+    "notConstraints": ["friend"]
+  },
+  {
+    "name": "否定过敏表达保持为原文",
+    "query": "牛奶",
+    "records": [{ "id": "negated", "text": "用户对牛奶不过敏" }],
+    "expected": ["negated"],
+    "notConstraints": ["negated"]
+  },
+  {
+    "name": "有历史条件的限制保留适用范围",
+    "query": "牛奶",
+    "records": [{ "id": "historical", "text": "用户以前不能喝牛奶" }],
+    "expected": ["historical"],
+    "notConstraints": ["historical"]
+  },
+  {
+    "name": "冲突偏好保留两条原始记忆",
+    "query": "咖啡",
+    "records": [
+      { "id": "preference", "text": "用户喜欢咖啡" },
+      { "id": "restriction", "text": "用户不能喝咖啡" }
+    ],
+    "expected": ["preference", "restriction"],
+    "unordered": true,
+    "constraints": ["restriction"],
+    "notConstraints": ["preference"],
+    "conflicts": ["preference", "restriction"]
+  }
+]

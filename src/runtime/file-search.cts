@@ -8,7 +8,7 @@ const run=promisify(execFile);
 const limit=40;
 
 const isLocal=file=>/^[a-z]:\\/i.test(file);
-const escapeRegex=text=>text.replace(/\\/g,'\\x5c').replace(/"/g,'\\x22').replace(/[.*+?^${}()|\[\]]/g,'\\$&');
+const escapeRegex=text=>text.replace(/\\/g,'\\x5c').replace(/"/g,'\\x22').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 
 function includesFile(directory,file){
   const relative=path.relative(directory,file);

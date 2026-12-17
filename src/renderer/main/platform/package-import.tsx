@@ -12,29 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../shared/ui/dialog';
-import { packageCommand } from './api';
+import { installPackagePreview, previewPackages, selectPackageFiles } from './api';
+import type { PackagePreviewPlan } from '../../../shared/contracts/package-preview';
 
 registerPackageUIResources();
 
 export type ImportRequest = { paths?: string[]; origin: HTMLElement | null };
-
-type InstallPlan = {
-  token: string;
-  packages: Array<{
-    contentHash: string;
-    manifest: {
-      name: string;
-      version: string;
-      packageType: string;
-      permissions?: Array<{ id: string; purpose: string }>;
-    };
-    trust: { status: string };
-    duplicate: boolean;
-    files: number;
-    bytes: number;
-  }>;
-  locks: Array<{ packageId: string; version: string }>;
-};
 
 export function PackageImport({
   request,
@@ -47,7 +30,7 @@ export function PackageImport({
 }) {
   const { t } = useTranslation();
   const [paths, setPaths] = useState(request.paths);
-  const [plan, setPlan] = useState<InstallPlan | null>(null);
+  const [plan, setPlan] = useState<PackagePreviewPlan | null>(null);
   const [phase, setPhase] = useState<'selecting' | 'checking' | 'review' | 'installing' | 'done'>('selecting');
   const [error, setError] = useState('');
   const started = useRef(false);
@@ -58,14 +41,14 @@ export function PackageImport({
     setError('');
     if (!files) setPhase('selecting');
     try {
-      const source = files ? { paths: files } : await packageCommand('select-import-files');
-      if (source.cancelled) {
+      const source = files ? { paths: files } : await selectPackageFiles();
+      if ('cancelled' in source) {
         close();
         return;
       }
       setPaths(source.paths);
       setPhase('checking');
-      setPlan(await packageCommand('preview', source));
+      setPlan(await previewPackages(source));
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -86,7 +69,7 @@ export function PackageImport({
     if (!plan || busy || error) return;
     setPhase('installing');
     try {
-      await packageCommand('install', { token: plan.token });
+      await installPackagePreview(plan.token);
       setPhase('done');
     } catch (failure) {
       setError((failure as Error).message);

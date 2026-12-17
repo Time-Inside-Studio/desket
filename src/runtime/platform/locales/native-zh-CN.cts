@@ -256,6 +256,15 @@ module.exports = {
   "native-error-enable-character-library-sentence": "请先启用角色与素材库。",
   "native-use-platform-management-window-action": "请从平台管理窗口操作。",
   "native-error-platform-operation-failed": "平台操作未完成，请重试。",
+  "native-invalid-platform-request": "平台请求参数无效。",
+  "native-invalid-model-log-request": "模型日志请求参数无效。",
+  "native-invalid-backup-request": "资料备份请求参数无效。",
+  "native-backup-busy": "请等待当前聊天、后台任务或备份操作完成。",
+  "native-backup-select-group": "请至少勾选一个资料分组。",
+  "native-backup-outside-profile": "请选择角色资料目录以外的位置保存备份。",
+  "native-backup-file-invalid": "备份文件不存在或超过大小限制。",
+  "native-backup-preview-required": "请先选择备份并查看恢复预览。",
+  "native-about-unavailable": "版本与组件声明暂时无法读取，请重试。",
   "native-group-chat-action-unavailable": "共同聊天操作不可用",
   "native-enable-relationship-graph-plugin": "请先在插件启用人物关系网。",
   "native-relationship-graph-plugin-disabled": "人物关系网插件已停用。",
@@ -416,5 +425,10 @@ module.exports = {
   "native-unsaved-settings-discard": "放弃修改",
   "native-preview-sample-speech": "这是创作工坊的隔离发言预览。气泡、表情与嘴形沿用桌宠实际播放流程。",
   "native-preview-window-title": "创作工坊 · 桌面预览控制",
-  "native-preview-failed-title": "桌面预览加载失败：{{error}}"
+  "native-preview-failed-title": "桌面预览加载失败：{{error}}",
+  "native-diagnostic-clear-confirm": "清理已结束的历史日志？",
+  "native-diagnostic-clear": "清理",
+  "native-diagnostic-export": "导出诊断包",
+  "native-diagnostic-package": "诊断包",
+  "native-diagnostic-failed": "诊断操作未完成。"
 };

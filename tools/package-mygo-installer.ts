@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 if (process.platform !== 'win32') throw Error('Build the Windows installer on Windows.');
@@ -22,7 +22,15 @@ if (!isAbsolute(outputRelative) && outputRelative.split(/[\\/]/)[0] !== '..') {
   throw Error('Place setup outside its payload directory.');
 }
 const compiler = process.env.MAKENSIS || 'makensis.exe';
-const temporary = mkdtempSync(join(tmpdir(), 'desket-installer-'));
+const temporaryRoot = realpathSync(tmpdir());
+const temporary = mkdtempSync(join(temporaryRoot, 'desket-installer-'));
+function cleanTemporary(directory: string) {
+  const checked = realpathSync(directory);
+  if (dirname(checked).toLowerCase() !== temporaryRoot.toLowerCase() || !basename(checked).startsWith('desket-installer-')) {
+    throw Error('Unsafe installer temporary cleanup path.');
+  }
+  rmSync(checked, { recursive: true, force: true });
+}
 try {
   const quote = (value: string) => {
     if (/["$\r\n]/.test(value)) throw Error('Unsupported character in installer path.');
@@ -52,5 +60,5 @@ try {
   if (code !== 0 || !existsSync(target)) throw Error(`NSIS exited with status ${code}`);
   console.log(target);
 } finally {
-  rmSync(temporary, { recursive: true, force: true });
+  cleanTemporary(temporary);
 }

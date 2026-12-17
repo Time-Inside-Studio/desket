@@ -9,6 +9,8 @@ function fixture(){
   {id:'valid',sourceIds:['source'],role:'同事'}, {id:'stale',sourceIds:['source']}, {id:'pending',sourceIds:['source']},
   {id:'missing',sourceIds:[]},{id:'conditional',sourceIds:['source'],requiresGroups:['later']},
   {id:'conditional2',sourceIds:['source'],conditions:['later']},{id:'spoiler',sourceIds:['source'],spoiler:true},
+  {id:'branch',sourceIds:['source'],requiresBranch:'other-route'}, {id:'invalid-groups',sourceIds:['source'],requiresGroups:'invalid'},
+  {id:'invalid-conditions',sourceIds:['source'],conditions:{route:'other'}},
   {id:'other',sourceIds:['source']},{id:'error',sourceIds:['source']}
  ]};
  const calls=[],library={resolve:(id,version)=>({read:()=>id==='a'?source:{relationships:[]}})},series={versions:()=>new Map(),context:versions=>({versions}),resolve:(id,version,r,versions,context)=>{calls.push({id,version,relation:r.id,target:versions.get('b').version,same:context.versions===versions});if(r.id==='error')throw Error('conflict');return {characterId:r.id==='other'?'c':'b',status:r.id==='pending'?'pending':'reviewed',...(r.id==='stale'?{warning:'stale'}:{})};}};
@@ -16,7 +18,7 @@ function fixture(){
 }
 test('production profiles resolve only eligible sourced relations against actual running versions',()=>{
  const f=fixture(),rows=profiles(f);assert.deepEqual(rows.get('instance-a').relationships,[{peerCharacterId:'b',role:'同事',attitude:'',sourceIds:['source']}]);
- assert.deepEqual(rows.get('instance-b').relationships,[]);assert.ok(f.calls.every(c=>c.version==='1'&&c.target==='2'&&c.same));assert.ok(!f.calls.some(c=>['missing','conditional','conditional2','spoiler'].includes(c.relation)));
+ assert.deepEqual(rows.get('instance-b').relationships,[]);assert.ok(f.calls.every(c=>c.version==='1'&&c.target==='2'&&c.same));assert.ok(!f.calls.some(c=>['missing','conditional','conditional2','spoiler','branch','invalid-groups','invalid-conditions'].includes(c.relation)));
 });
 test('spoiler opt-in does not admit conditional relations, and incompatible live versions are rejected',()=>{
  const f=fixture();assert.equal(profiles({...f,spoilers:true}).get('instance-a').relationships.length,2);

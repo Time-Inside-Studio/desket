@@ -1,9 +1,13 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const T=require('../dist/runtime/touch-library.cjs'),S=require('../dist/runtime/state.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {temporary}=require('./fixtures/temporary.cts');
+
+const {library:T,state:S,interaction}=require('./fixtures/touch-library.cts');
+
 const today=new Date(2026,9,29,12).getTime(),tomorrow=today+86400000;
 function fixture(counts={ears:2,crown:2}){
-  const library=new T.TouchLibrary(),stats=S.defaults();stats.settings.adultMode=false;
+  const library=new T.TouchLibrary(),stats=S.defaults();Object.assign(stats.settings,{adultMode:false,outfit:'work',pose:'standing',helmet:true});
+
   const config={baseUrl:'http://127.0.0.1:1111/v1',model:'fake',persona:'角色',notes:'相处补充',scene:'work'};
   library.settings({enabled:true,combos:[{id:'standing:work:helmet',counts}]});
   const options={stats,config,key:'PRIVATE_KEY',history:[{role:'user',content:'PRIVATE_HISTORY'}]};
@@ -15,7 +19,8 @@ function response(options,suffix=''){
 }
 test('daily candidates use actual location instead of inferring work activity from clothing',async t=>{
   const {library,options}=fixture({crown:2}),calls=[];
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-home-plan-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));library.file=path.join(dir,'library.json');
+  const dir=temporary(t,'touch-home-plan-');library.file=path.join(dir,'library.json');
+
   options.config.scene='home';options.stats.sceneLocation='home';
   const current=T.contextFor(options.stats,'standing',options.config,'home');options.context=current;
   await new T.LibraryGenerator(library,async request=>{calls.push(request);return response(request);},()=>{},()=>today).run(options);
@@ -27,14 +32,16 @@ test('daily candidates use actual location instead of inferring work activity fr
 });
 test('approved known-OOC candidates remain inspectable but never play or count as ready',async()=>{
  const {library,options,context}=fixture({ears:1});
- await new T.LibraryGenerator(library,async()=>JSON.stringify({parts:[{part:'ears',lines:[{text:'我是示例角色B。',category:'normal',suitable:true}]}]}),()=>{},()=>today).run(options);
+ await new T.LibraryGenerator(library,async()=>JSON.stringify({parts:[{part:'ears',lines:[{text:'我今年二十七岁。',category:'normal',suitable:true}]}]}),()=>{},()=>today).run(options);
+
  const row=library.data.drafts[0];assert.equal(row.canon.status,'ooc');library.review([row.id],'normal');
  library.data.retained[0].canon={status:'candidate'};
  assert.equal(library.pick(context,'ears'),null);assert.equal(library.summary(context).readyParts,0);assert.equal(library.data.retained.length,1);
 });
 test('legacy-approved candidates with wrong ages or tenure are rechecked, not deleted',async()=>{
  const {library,options,context}=fixture({ears:2});
- await new T.LibraryGenerator(library,async()=>JSON.stringify({parts:[{part:'ears',lines:['我二十多岁。','我工龄八年。'].map(text=>({text,category:'normal',suitable:true}))}]}),()=>{},()=>today).run(options);
+ await new T.LibraryGenerator(library,async()=>JSON.stringify({parts:[{part:'ears',lines:['我今年二十七岁。','我工龄八年。'].map(text=>({text,category:'normal',suitable:true}))}]}),()=>{},()=>today).run(options);
+
  assert.ok(library.data.drafts.every(row=>row.canon.status==='ooc'));
  library.review(library.data.drafts.map(row=>row.id),'normal');
  for(const row of library.data.retained)row.canon={version:4,status:'candidate'};
@@ -99,7 +106,8 @@ test('random normal library avoids immediate repeats and keeps reusable lines',a
   assert.notEqual(a.text,b.text);assert.equal(library.data.usedSpecial.length,0);assert.equal(library.data.retained.length,3);
 });
 test('special once tombstone survives restart, delete, midnight, reimport and category downgrade',async t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-library-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=temporary(t,'touch-library-');
+
   const {options,context}=fixture(),file=path.join(dir,'library.json'),library=new T.TouchLibrary(file);library.settings({enabled:true,combos:[{id:'standing:work:helmet',counts:{ears:1}}]});
   await new T.LibraryGenerator(library,async request=>response(request),()=>{},()=>today).run(options);
   const row=library.data.drafts[0];library.review([row.id],'special');assert.equal(library.pick(context,'ears').text,row.text);library.review([row.id],'delete');
@@ -141,7 +149,8 @@ test('cancellation and midnight reject even providers that ignore AbortSignal',a
   assert.equal(library.data.day,T.dayOf(tomorrow));assert.equal(library.data.plan,null);assert.equal(library.data.drafts.length,0);
 });
 test('same-day restart does not repeat completed requests and interrupted jobs require consent',async t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-restart-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const file=path.join(dir,'data.json'),{options}=fixture();
+  const dir=temporary(t,'touch-restart-');const file=path.join(dir,'data.json'),{options}=fixture();
+
   const library=new T.TouchLibrary(file);library.settings({enabled:true,combos:[{id:'standing:work:helmet',counts:{ears:1}}]});let calls=0;
   await new T.LibraryGenerator(library,async r=>{calls++;return response(r);},()=>{},()=>today).run(options);
   let loaded=new T.TouchLibrary(file),generator=new T.LibraryGenerator(loaded,async r=>{calls++;return response(r);},()=>{},()=>today);await generator.run(options);assert.equal(calls,1);
@@ -156,7 +165,8 @@ test('profile changes freeze same-day plan, ordinary pose/affection/provider cha
 test('parser validates structure and bounds without semantic filtering; listing paginates and filters',async()=>{
   const targets=[{part:'ears',count:2}],text='长'.repeat(2001);
   const parsed=T.parseBatch(JSON.stringify({parts:[{part:'ears',lines:[{text,category:'normal',suitable:false},{text:'  原文 <b>  ',category:'special',suitable:true},{text:'ignored',category:'normal',suitable:true}]}]}),targets);assert.equal(parsed[0].text.length,2000);assert.equal(parsed[1].text,'原文 <b>');assert.equal(parsed.length,2);assert.throws(()=>T.parseBatch('null',targets));
-  const {library,options}=fixture(Object.fromEntries(require('../dist/runtime/interaction.js').availableParts('standing').map(part=>[part,3])));await new T.LibraryGenerator(library,async r=>response(r),()=>{},()=>today).run(options);
+  const {library,options}=fixture(Object.fromEntries(interaction.availableParts('standing').map(part=>[part,3])));await new T.LibraryGenerator(library,async r=>response(r),()=>{},()=>today).run(options);
+
   assert.equal(library.list().rows.length,30);assert.equal(library.list({page:1}).rows.length,9);assert.equal(library.list({part:'ears'}).total,3);assert.equal(library.list({category:'special'}).total,13);assert.equal(library.list({view:'retained'}).total,0);
 });
 test('save failure cannot consume/return a special line and blocks further cache use',async()=>{
@@ -165,12 +175,14 @@ test('save failure cannot consume/return a special line and blocks further cache
 });
 
 test('legacy unreviewed caches migrate to drafts, not approved lines, with once records intact',t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-migrate-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const file=path.join(dir,'old.json');
+ const dir=temporary(t,'touch-migrate-');const file=path.join(dir,'old.json');
+
  fs.writeFileSync(file,JSON.stringify({version:1,contexts:{old:{context:{pose:'standing',outfit:'work',helmet:true,scene:'work',tier:'close'},parts:{ears:[{text:'旧候选',category:'special'}]}}},usedSpecial:['consumed'],specialIds:['consumed']}));
  const library=new T.TouchLibrary(file);assert.equal(library.blocked,false);assert.equal(library.data.retained.length,0);assert.equal(library.data.drafts.length,1);assert.deepEqual(library.data.usedSpecial,['consumed']);
 });
 test('old tier-based daily plans and retained lines survive without replay or automatic regeneration',async t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-old-plan-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dir=temporary(t,'touch-old-plan-');
+
  const {library,options}=fixture({ears:1});
  await new T.LibraryGenerator(library,async request=>response(request),()=>{},()=>today).run(options);
  library.review([library.data.drafts[0].id],'special');
@@ -197,7 +209,8 @@ test('current candidates and retained normals mix without repeats; stale candida
  assert.equal(library.data.drafts.length,2,'expiry at selection does not delete inspectable data');
 });
 test('candidate special consumed before retention cannot replay after saving, downgrade or restart',async t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-candidate-once-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dir=temporary(t,'touch-candidate-once-');
+
  const {options,context}=fixture({ears:2}),file=path.join(dir,'library.json'),library=new T.TouchLibrary(file);
  library.settings({enabled:true,combos:[{id:'standing:work:helmet',counts:{ears:2}}]});
  await new T.LibraryGenerator(library,async r=>response(r),()=>{},()=>today).run(options);

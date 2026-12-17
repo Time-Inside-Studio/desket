@@ -1,0 +1,33 @@
+[
+  {
+    "name": "中文关键词区分不同记忆",
+    "query": "游泳",
+    "records": [
+      { "id": "swimming", "text": "用户周末游泳" },
+      { "id": "water", "text": "用户喜欢温水" }
+    ],
+    "expected": ["swimming"]
+  },
+  {
+    "name": "英文前缀检索",
+    "query": "mine",
+    "records": [
+      { "id": "game", "text": "用户喜欢 Minecraft" },
+      { "id": "music", "text": "用户喜欢 Jazz" }
+    ],
+    "expected": ["game"],
+    "legacyExpected": []
+  },
+  {
+    "name": "置顶记忆参与无关键词匹配的检索",
+    "query": "散步",
+    "records": [{ "id": "pinned", "text": "用户喜欢温水", "pinned": true }],
+    "expected": ["pinned"]
+  },
+  {
+    "name": "无关联结果为空",
+    "query": "游泳",
+    "records": [{ "id": "music", "text": "用户喜欢 Jazz" }],
+    "expected": []
+  }
+]

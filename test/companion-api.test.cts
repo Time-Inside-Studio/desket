@@ -1,7 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const Models=require('../dist/runtime/model-routes.cjs'),{Companion}=require('../dist/runtime/companion-runtime.cjs');
+const Models=require('../dist/runtime/model-routes.cjs'),{Companion}=require('./fixtures/companion.cts');
 async function setup(t,handler){
   const calls=[],server=http.createServer(async(req,res)=>{
     let text='';for await(const chunk of req)text+=chunk;

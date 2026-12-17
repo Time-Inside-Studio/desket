@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),B=require('../../mvp/plugin-data-backup-20261119/backup.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),B=require('../../dist/runtime/platform/package-plugin-backup-contract.cjs');
 const profile='11111111-1111-4111-8111-111111111111',hash='a'.repeat(64);
 const fixture=()=>({packageId:'example.plugin',publisherId:'example.author',contentHash:hash,data:{format:'pet-package-manager-plugin-data',version:1,dataVersion:1,entries:[['legacy',{count:1}]],settings:{enabled:true},scopedEntries:[['platform',[['value',2]]],['character:example.role',[['value',3]]],['profile:'+profile,[['value',4]]]]}});
 const installed=()=>({packageId:'example.plugin',publisherId:'example.author',contentHash:hash,hasData:false,active:false,readMin:1,readMax:1});

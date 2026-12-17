@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {Rhythm}=require('../dist/runtime/voice.js'),S=require('../dist/runtime/state.cjs');
+const {Rhythm}=require('../dist/runtime/voice.js'),S=require('./fixtures/companion.cts').createFixtureState();
 const line={id:'voice-test',playbackVersion:1,text:'嗯，今天工作顺利。先坐下来慢慢说。',presentation:[{start:0,end:17,emotion:'amused'}]};
 const packet=(offset,extra={})=>({id:line.id,version:1,offset,phase:'play',speaking:true,...extra});
 test('voice follows new spoken glyphs, throttles bursts, and ignores punctuation',()=>{

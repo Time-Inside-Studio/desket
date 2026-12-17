@@ -1,5 +1,5 @@
 // Application-owned routing. A renderer never selects its own runtime.
-function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string)=>{},onChange=()=>{},onVisibilityFailure=(_result?: any)=>{},diagnostics}){
+function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string)=>{},onChange=()=>{},onVisibilityFailure=(_result?: any)=>{},diagnostics,webContents=()=>require('desket-host').webContents}){
   const routes=new Map(),events=new Map(),owners=new Map(),roles=new Map(),shortcuts=new Map(),connections=new Map(),subscriptions=new Map(),listenerFailures=new Map();let focused=null,audio=null,audioLease=null,windowsHidden=false,quiet=false;let visibilityTask:Promise<unknown>=Promise.resolve();
   const tracedCalls=new Set(['chat:send','appearance:manual','pet:action','pet:touch','pet:part','panel:open','mini:open']);
   const tracedEvents=new Set(['pet:touch','pet:part','pet:menu','drag:start','drag:end','mini:open','panel:open']);
@@ -65,8 +65,8 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     };
     function release(){
       for(const cancel of role.subscriptions.splice(0))cancel();
-      for(const name of [...role.handles])ipc.removeHandler(name);
-      for(const name of [...role.listeners])for(const fn of [...(events.get(name)?.subscribers.get(id)||[])])ipc.removeListener(name,fn);
+      for(const name of Array.from(role.handles))ipc.removeHandler(name);
+      for(const name of Array.from(role.listeners))for(const fn of Array.from(events.get(name)?.subscribers.get(id)||[]))ipc.removeListener(name,fn);
       for(const wc of role.windows)if(owners.get(wc)===id)owners.delete(wc);
       for(const [key,owner] of connections)if(owner===id)connections.delete(key);
       for(const key of listenerFailures.keys())if(key.startsWith(id+'|'))listenerFailures.delete(key);
@@ -78,14 +78,14 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
       subscribe(emitter,name,fn){let names=subscriptions.get(emitter);if(!names){names=new Map();subscriptions.set(emitter,names);}let entry=names.get(name);if(!entry){const subscribers=new Map(),listener=(...args)=>{for(const [id,handlers]of subscribers)for(const handler of handlers)Promise.resolve().then(()=>!roles.get(id)?.paused&&roles.get(id)?.run(()=>handler(...args))).catch(()=>{});};entry={subscribers,listener};names.set(name,entry);emitter.on(name,listener);}if(!entry.subscribers.has(id))entry.subscribers.set(id,new Set());entry.subscribers.get(id).add(fn);const cancel=()=>{entry.subscribers.get(id)?.delete(fn);if(!entry.subscribers.get(id)?.size)entry.subscribers.delete(id);if(!entry.subscribers.size){emitter.removeListener(name,entry.listener);names.delete(name);if(!names.size)subscriptions.delete(emitter);}};role.subscriptions.push(cancel);return cancel;},
       actions(actions){role.actions=actions;if(windowsHidden&&actions.hideAll){visibilityTask=visibilityTask.catch(()=>{}).then(async()=>{if(!windowsHidden||roles.get(id)!==role||role.paused)return;try{const result=await role.run(actions.hideAll);if(Array.isArray(result)&&result.length){for(const error of result)reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:result.length}],true);}}catch(error){reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:1}],true);}});}for(const key of Object.keys(actions).filter(k=>k.startsWith('Control+')))if(!shortcuts.has(key)){let accepted=false;try{accepted=globalShortcut.register(key,()=>{if(key==='Control+Alt+H'){void toggleWindows();return;}const target=roles.get(focused),action=target?.actions?.[key];if(action&&!target.paused)Promise.resolve().then(()=>target.run(action)).catch(()=>{});});}catch(error){reportFailure(id,role,'shortcut',error);}if(accepted)shortcuts.set(key,true);else actions.shortcutRejected?.(key);}onChange();},
       connection(key){const existing=connections.get(key);if(existing&&existing!==id)throw Error('此QQ连接已由另一位运行角色使用，请先停止该连接的角色');connections.set(key,id);return ()=>{if(connections.get(key)===id)connections.delete(key);};},
-      muteExcept(wcId){const contents=require('desket-host').webContents;if(audioLease&&audioLease.id!==id||!audioLease&&audio&&focused!==id&&audio.owner!==id){contents.fromId(wcId)?.setAudioMuted(true);return;}audio={owner:id,wcId};for(const wc of owners.keys()){const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(wc!==wcId);}},
+      muteExcept(wcId){const contents=webContents();if(audioLease&&audioLease.id!==id||!audioLease&&audio&&focused!==id&&audio.owner!==id){contents.fromId(wcId)?.setAudioMuted(true);return;}audio={owner:id,wcId};for(const wc of owners.keys()){const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(wc!==wcId);}},
       audioEnded(wcId){if(audio?.wcId===wcId)audio=null;},
       release,
     };
   }
   function reserveAudio(id,{external=false}={}){
     if(!external&&(!roles.has(id)||roles.get(id).paused)||audioLease)throw Error('共同发言音频正在使用');
-    const contents=require('desket-host').webContents,saved=new Map(),lease={id,release};audioLease=lease;
+    const contents=webContents(),saved=new Map(),lease={id,release};audioLease=lease;
     try{for(const [wc,owner]of owners){const window=contents.fromId(wc);if(window&&!window.isDestroyed()){saved.set(wc,window.isAudioMuted());window.setAudioMuted(owner!==id);}}}
     catch(error){try{release();}catch{}throw error;}
     function release(){if(audioLease!==lease)return;audioLease=null;let failure;for(const [wc,muted]of saved)try{const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(muted);}catch(error){failure||=error;}if(audio?.owner===id)audio=null;if(failure)throw failure;}

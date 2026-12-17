@@ -2,8 +2,8 @@
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const Log=require('../dist/runtime/model-log.cjs'),Models=require('../dist/runtime/model-routes.cjs'),AI=require('../dist/runtime/ai.cjs');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs');
+const Log=require('../dist/runtime/model-log.cjs'),Models=require('../dist/runtime/model-routes.cjs');
+const {Companion,createFixtureAI}=require('./fixtures/companion.cts'),AI={...require('../dist/runtime/ai.cjs'),...createFixtureAI()};
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-logs-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return {root,file:path.join(root,'model-logs.json')};}
 test('disposed model log cancels deferred flush and ignores old traces without affecting a new store',t=>{
   const a=fixture(t),b=fixture(t),old=Log.init(a.file),trace=old.start('dialogue');trace.note({stage:'waiting'});

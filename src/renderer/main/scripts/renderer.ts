@@ -45,7 +45,7 @@
   const appearancePlayer=new DesketAppearancePlayback.Client({surface:'desktop',getState:()=>state,isActive:()=>active&&!document.hidden,
     load:event=>DesketAppearancePlayback.prepare(event,state,manifest,file=>image(file.startsWith('desket-asset:')?file:window.desket.characterAsset(file))),
     commit:api.appearanceCommit,status:api.appearanceStatus,discard:api.appearanceDiscard,preview:step=>{appearancePreview=step;transition=null;draw(performance.now());return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));},onError:()=>{api.notice(text((($) => $['core-toolbar-outfit-failed']),'换装未完成，已保留当前外观。'));}});
-  appearancePlayer.onRunning=DesketAppearancePlayback.controls(appearancePlayer,document);
+  appearancePlayer.onRunning=DesketAppearancePlayback.controls(appearancePlayer,value=>window.renderAppearanceTransition(value));
   api.onAppearanceCancel?.(()=>appearancePlayer.cancel('task-ended'));
   window.__appearancePlayer=appearancePlayer;
   api.onAppearanceTask?.(async task=>{

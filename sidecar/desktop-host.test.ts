@@ -198,6 +198,42 @@ test('role IPC receives the stable main frame and original renderer URL', async 
   expect(await desktopHost.dispatch('renderer.invoke', { id: window.id, channel: 'role:get' })).toBe(url);
 });
 
+test('renderer and protocol requests validate envelopes before reaching handlers', async () => {
+  const { desktopHost } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  let calls = 0;
+  desktopHost.ipcMain.handle('role:get', () => { calls++; return 'ok'; });
+  for (const payload of [null, { id: 0, channel: 'role:get' }, { id: window.id, channel: 'role:get', kind: 'other' },
+    { id: window.id, channel: 'role:get', args: {} }, { id: window.id, channel: 'role:get\0' }]) {
+    await expect(desktopHost.dispatch('renderer.invoke', payload)).rejects.toThrow('rpc-invalid-renderer-request');
+  }
+  await expect(desktopHost.dispatch('renderer.invoke', { id: window.id + 1, channel: 'role:get' })).rejects.toThrow('Unknown window');
+  expect(calls).toBe(0);
+  expect(await desktopHost.dispatch('renderer.invoke', { id: window.id, channel: 'role:get', kind: 'invoke', args: [] })).toBe('ok');
+  expect(calls).toBe(1);
+  for (const payload of [null, { id: -1, url: 'desket-asset://character/a.png' }, { url: 'invalid url' },
+    { url: 'desket-asset://character/a.png', headers: { range: 1 } }]) {
+    await expect(desktopHost.dispatch('protocol.request', payload)).rejects.toThrow('rpc-invalid-protocol-request');
+  }
+});
+
+test('native event payloads validate before changing window state', async () => {
+  const { desktopHost } = fixture();
+  const window = new desktopHost.BrowserWindow();
+  await expect(desktopHost.dispatch('window.event', { id: window.id, event: '' })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('window.event', { id: window.id, event: 'error' })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('window.event', { id: window.id, event: 'move', boundsSeq: -1 })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('window.event', { id: window.id, event: 'move', bounds: { width: -1 } })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('display.update', { idle: -1 })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('display.update', { displays: [{ id: 1, bounds: {} }] })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('power.event', { event: 'error' })).rejects.toThrow('rpc-invalid-host-event');
+  expect(window.getBounds().width).toBeGreaterThan(0);
+  expect(desktopHost.screen.getAllDisplays()[0].bounds.width).toBeGreaterThan(0);
+  await expect(desktopHost.dispatch('pet.pointer', { id: window.id, phase: 'press', pointer: { ScreenX: 1 } })).rejects.toThrow('rpc-invalid-host-event');
+  await expect(desktopHost.dispatch('tray.event', { id: 1, event: 'unknown', action: 1 })).rejects.toThrow('rpc-invalid-host-event');
+  await desktopHost.dispatch('display.update', { idle: 0 });
+});
+
 test('closing a native window observes runtime cancellation and removes its web contents once', async () => {
   const { desktopHost, messages } = fixture();
   const window = new desktopHost.BrowserWindow();

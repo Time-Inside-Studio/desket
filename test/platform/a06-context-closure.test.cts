@@ -7,7 +7,7 @@ const Packs=require('../../dist/runtime/character-pack.cjs'),{createCanon}=requi
 const {createPresentationRuntime}=require('../../dist/runtime/plugins/presentation-runtime.cjs');
 const {createAI}=require('../../dist/runtime/ai-factory.cjs'),{Companion}=require('../../dist/runtime/companion-runtime.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'a06-context-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
-function services(t){const pack=Packs.active(),canon=createCanon({pack}),base=createMood({pack,canon}),presentation=createPresentationRuntime(),role=presentation.create({pack});
+function services(t){const pack=require('../fixtures/companion.cts').pack,canon=createCanon({pack}),base=createMood({pack,canon}),presentation=createPresentationRuntime(),role=presentation.create({pack});
   t.after(()=>{role.dispose();presentation.close();});
   const state=require('../../dist/runtime/state.cjs').createStateContext({characterId:pack.manifest.characterId,adapter:pack.manifest.runtime.adapter,appearance:role.appearance,persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),services:{canon,dialogue:require('../../dist/runtime/dialogue-factory.cjs').createDialogue({pack,canon,composition:role.composition,interaction:require('../../dist/runtime/interaction.js').createInteraction({rules:pack.read('interactionRules')})}),daily:require('../../dist/runtime/daily-factory.cjs').createDaily({behavior:pack.read('behavior'),canon})}});
   t.after(()=>state.dispose());return {pack,canon,mood:base,characterState:role.attach(state).characterState};

@@ -1,6 +1,12 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {Client}=require('../dist/runtime/appearance-playback.js');
+test('appearance controls report state through the injected window adapter',()=>{
+  const {controls}=require('../dist/runtime/appearance-playback.js'),calls=[];let model;
+  const update=controls({finish:()=>calls.push('finish'),cancel:reason=>calls.push(reason)},value=>{model=value;});
+  update(true);assert.equal(model.running,true);model.finish();model.cancel();
+  assert.deepEqual(calls,['finish','user-cancel']);
+});
 function setup(){
   let state={sceneState:{id:'a',epoch:0,revision:0}},active=true,commits=0,fail=false;
   const event={sessionId:'a',id:'reply',epoch:0,revision:0,offset:5},line={appearanceEvent:event};

@@ -1,4 +1,5 @@
 import { useCompanionText } from '../shared/companion-text';
+import { SettingsDetails, settingsSubcardClassName } from '../shared/settings-surfaces';
 import { WindowOptions } from '../shared/window-options';
 import { Button } from '../shared/ui/button';
 import { PageSkeleton } from '../shared/ui/skeleton';
@@ -22,7 +23,7 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
   return (
     <form
       id={role + '-model-options'}
-      className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
+      className={settingsSubcardClassName}
       data-role={role}
       hidden={hidden}
       inert={hidden}
@@ -152,9 +153,8 @@ export function CompanionPresentation() {
   if (!integration?.companion) return null;
   const route = <CompanionRoute role="presentation" hidden={!!integration.platformManaged} />;
   return (
-    <details
+    <SettingsDetails
       id="companion-options"
-      className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
     >
       <summary>
         <span>
@@ -182,7 +182,7 @@ export function CompanionPresentation() {
         ></p>
         <div id="companion-routes">{route}</div>
       </div>
-    </details>
+    </SettingsDetails>
   );
 }
 
@@ -192,9 +192,8 @@ export function CompanionMemory() {
   if (!integration?.companion) return <div id="memory-sections" className="settings-sections" />;
   return (
     <div id="memory-sections" className="settings-sections">
-      <details
+      <SettingsDetails
         id="memory-options"
-        className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
         open
       >
         <summary>
@@ -235,7 +234,7 @@ export function CompanionMemory() {
           />
           <section
             id="memory-section"
-            className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
+            className={settingsSubcardClassName}
           >
             <h2>{__companionText(($) => $['companion-local-memory'])}</h2>
             <Label>
@@ -270,7 +269,7 @@ export function CompanionMemory() {
             </form>
             <section
               id="memory-preview"
-              className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
+              className={settingsSubcardClassName}
             >
               <h3>{__companionText(($) => $['companion-recall-preview'])}</h3>
               <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
@@ -317,10 +316,9 @@ export function CompanionMemory() {
             <MemoryRecords />
           </section>
         </div>
-      </details>
-      <details
+      </SettingsDetails>
+      <SettingsDetails
         id="event-options"
-        className="settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]"
       >
         <summary>
           <span>
@@ -339,7 +337,7 @@ export function CompanionMemory() {
           />
           <section
             id="event-section"
-            className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
+            className={settingsSubcardClassName}
           >
             <h2>{__companionText(($) => $['companion-important-events-and-memos'])}</h2>
             <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
@@ -401,7 +399,7 @@ export function CompanionMemory() {
             <CompanionEvents />
           </section>
         </div>
-      </details>
+      </SettingsDetails>
     </div>
   );
 }

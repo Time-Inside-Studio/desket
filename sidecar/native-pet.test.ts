@@ -515,6 +515,34 @@ test('the native frame adapter delegates only drag lifecycle and advanced drag h
   }
 });
 
+test('native drag cancellation and duplicate or unknown phases never commit twice', async () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const composition = createComposition({ expression, rules });
+  const calls: Array<{ channel: string; data: unknown }> = [];
+  const adapter = createNativePetFrames({
+    pack, appearance: pack.read('appearance'), composition,
+    async invoke(channel: string, data: unknown) { calls.push({ channel, data }); },
+    receipt(channel: string, data: unknown) { calls.push({ channel, data }); },
+  });
+  const point = { X: -120, Y: 85, Pose: 'standing', Local: true, Distance: 36, Canceled: true };
+  try {
+    adapter.update('state:update', { settings: { ...rules.defaults, mode: 'original' }, energy: 100 }, () => {});
+    await adapter.pointer('release', point);
+    await adapter.pointer('press', point);
+    await adapter.pointer('unknown', point);
+    await adapter.pointer('release', point);
+    await adapter.pointer('release', point);
+    expect(calls).toEqual([
+      { channel: 'drag:start', data: { pose: 'standing', client: { x: -120, y: 85 }, native: true } },
+      { channel: 'drag:end', data: { cancel: true, distance: 36 } },
+    ]);
+  } finally {
+    adapter.dispose();
+    composition.dispose();
+  }
+});
+
 test('native frames describe silent reactions for the native visibility timer', async () => {
   const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
   const rules = pack.read('appearanceRules');

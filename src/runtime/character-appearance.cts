@@ -1,4 +1,4 @@
-import type { Appearance, FrameAPI, SlotPatch } from '../renderer/shared/scripts/appearance-frame.cts';
+import type { Appearance, FrameAPI, SlotPatch } from '../shared/domain/appearance-frame.cts';
 
 const { resolveAppearance, evaluateFrame }: FrameAPI = require('./appearance-frame.cjs');
 const path = require('node:path');

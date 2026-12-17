@@ -19,8 +19,8 @@ async function requestChat(baseUrl,{routing,body,key,signal,timeoutMs=25000,onDe
       const attemptTimeout=i===0&&candidates.length>1&&routing?.allowUncertain?Math.max(1,Math.floor(remaining*.6)):remaining;
       const opts={...options,provider:c.provider||'chat',profile:'chat',body:outgoing,key:c.key,signal,timeoutMs:attemptTimeout,onDelta:delta=>{bodyStarted=true;onDelta?.(delta);}};
       const streaming=routing?.streaming&&(i===0||routing.fallbackStreaming===true);const result=await (streaming?streamChatRequest(c.baseUrl,opts):chatRequest(c.baseUrl,opts));attempt.status='success';attempt.usage=result.usage;attempt.usageKnown=Number.isSafeInteger(result.usage?.prompt_tokens)&&Number.isSafeInteger(result.usage?.completion_tokens);options.trace?.note({routing:{attempts},actualModel:c.model});return result;
-    }catch(error){
-      if(totalTimeout.aborted)error=Object.assign(Error('等待回复超时。'),{code:'timeout'});attempt.status=signal?.aborted?'cancelled':'error';attempt.reason=error.httpStatus?String(error.httpStatus):error.code||'invalid-response';options.trace?.note({routing:{attempts}});
+    }catch(caught){
+      const error=totalTimeout.aborted?Object.assign(Error('等待回复超时。'),{code:'timeout'}):caught;attempt.status=signal?.aborted?'cancelled':'error';attempt.reason=error.httpStatus?String(error.httpStatus):error.code||'invalid-response';options.trace?.note({routing:{attempts}});
       const left=deadline-Date.now();if(i+1===candidates.length||!eligible(error,{signal,bodyStarted,attempt:i,remaining:left,allowUncertain:routing?.allowUncertain}))throw error;
       cool.set(c.baseUrl+'\0'+c.model,Date.now()+10000);if(cool.size>100)cool.delete(cool.keys().next().value);
       const wait=error.retryAfterMs||0;if(wait>=left)throw error;

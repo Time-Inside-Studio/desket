@@ -2,8 +2,11 @@
 const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const E=require('../dist/runtime/expression.js'),Mood=require('../dist/runtime/mood-plan.cjs'),Models=require('../dist/runtime/model-routes.cjs');
-const {Companion}=require('../dist/runtime/companion-runtime.cjs'),AI=require('../dist/runtime/ai.cjs'),{decode}=require('../dist/runtime/dialogue-result.cjs');
+const E=require('../dist/runtime/expression.js'),{Companion,createFixtureAI,pack,canon}=require('./fixtures/companion.cts');
+const behavior=structuredClone(pack.read('behavior')),humorPolicy='区分 amused、wry、comic、comicCry；申请补充可表达玩笑，反问应结合完整语境。';behavior.mood={planningPolicy:humorPolicy,humorPolicy};
+const Mood=require('../dist/runtime/mood-plan-factory.cjs').createMood({pack:{read:name=>name==='behavior'?behavior:pack.read(name)},canon});
+const Models=require('../dist/runtime/model-routes.cjs').createMoodRoutes({mood:Mood}),AI=createFixtureAI(Mood),{decode:decodeResult}=require('../dist/runtime/dialogue-result.cjs');
+const decode=content=>decodeResult(content,{mood:Mood});
 const plan=emotion=>({expressions:[emotion],intent:'tease',interest:'user',engagement:'normal',happiness:0,desktopAction:'none'});
 const input='今天的示例角色含量不足，申请补充！';
 const reply='我还能跑哪儿去，不就在你面前。\n\n想补充就过来，别光嘴上说含量不足。';
@@ -22,7 +25,7 @@ test('generic positive words preserve comic delivery, while clarification and bo
   for(const emotion of ['comic','comicCry']){
     for(const text of ['不错，补货申请通过。','谢了，连我的那份都拿走了啊。'])assert.ok(Mood.presentation(text,plan(emotion),{text:input}).every(s=>s.emotion===emotion));
     assert.equal(Mood.presentation('你刚才说什么？',plan(emotion),{text:input})[0].emotion,'puzzled');
-    assert.equal(Mood.presentation('手拿开，别再碰了。',plan(emotion),{text:'（用力扯示例角色的尾巴）'})[0].emotion,'displeased');
+    assert.equal(Mood.presentation('手拿开，别再碰了。',plan(emotion),{text:'（用力扯你的尾巴）'})[0].emotion,'displeased');
     assert.equal(Mood.presentation('先看看伤口。',plan(emotion),{text:'我受伤了'})[0].emotion,'concern');
   }
 });
@@ -39,7 +42,7 @@ test('comic reactions never override injury or ongoing serious refusal',()=>{
     const harm=Mood.reconcile(plan(emotion),{text:'我刚才被别人揍了'});assert.deepEqual(harm.plan.expressions,['concern']);
     const body=Mood.complete('先让我看看。',plan(emotion),{reason:'model'},{text:'我受伤了'},decode(JSON.stringify({segments:[{text:'先让我看看。',emotion}]})));
     assert.equal(body.presentation[0].emotion,'concern');
-    const boundary=Mood.reconcile(plan(emotion),{text:'（又用力扯示例角色的尾巴）',history:[{role:'assistant',content:'停手，别再扯了。'}]});assert.equal(boundary.plan.intent,'decline');assert.ok(!boundary.plan.expressions.includes(emotion));
+    const boundary=Mood.reconcile(plan(emotion),{text:'（又用力扯你的尾巴）',history:[{role:'assistant',content:'停手，别再扯了。'}]});assert.equal(boundary.plan.intent,'decline');assert.ok(!boundary.plan.expressions.includes(emotion));
   }
 });
 test('Chat and Jev receive the same distinction and dialogue receives the selected comic direction',()=>{
@@ -57,7 +60,7 @@ test('the shared planner and dialogue pipeline delivers comic eyes with two loca
     res.end(JSON.stringify({choices:[{message:{content:typeof result==='string'?result:JSON.stringify(result)},finish_reason:'stop'}]}));
   });
   await listenLoopback(server);
-  const c=new Companion({root,safe:{isEncryptionAvailable:()=>false}});
+  const c=new Companion({root,safe:{isEncryptionAvailable:()=>false},mood:Mood});
   t.after(()=>{c.stop();server.closeAllConnections();server.close();fs.rmSync(root,{recursive:true,force:true});});
   const baseUrl=`http://127.0.0.1:${server.address().port}/v1`;
   await c.command('route:save',{role:'presentation',enabled:true,provider:'chat',model:'planner',baseUrl});

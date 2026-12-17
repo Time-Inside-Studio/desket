@@ -14,6 +14,6 @@ function createRoutineRuntime(){
       return {...dialogue.context(state,kind),proactive:true};
     },dispose(){if(disposed)return;disposed=true;behavior.reset();orientation.phaseKey=null;orientation.back=false;orientation.frontUntil=0;contexts.delete(context);}});
     contexts.add(context);return context;
-  },close(){closed=true;for(const context of [...contexts])context.dispose();},view:()=>({closed,contexts:contexts.size})});
+  },close(){closed=true;for(const context of contexts)context.dispose();},view:()=>({closed,contexts:contexts.size})});
 }
 module.exports={createRoutineRuntime};

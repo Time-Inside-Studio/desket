@@ -9,7 +9,7 @@ const runtimeSources = require('./runtime-sources.json');
 
 const root = path.resolve(__dirname, '..');
 const destinationPattern = /^dist\/runtime\/(?:[\w-]+\/)*[\w-]+\.(?:cjs|js)$/;
-const sourcePattern = /^src\/(?:runtime|renderer)\/(?:[\w-]+\/)*[\w-]+\.c?ts$/;
+const sourcePattern = /^src\/(?:runtime|renderer|shared)\/(?:[\w-]+\/)*[\w-]+\.c?ts$/;
 const browserTools = ['mesh-preview'];
 
 function compile(source) {
@@ -26,6 +26,9 @@ function compile(source) {
     }).outputFiles[0].text;
   }
   const input = fs.readFileSync(path.join(root, source), 'utf8');
+  if (source.startsWith('src/shared/')) return require('esbuild').transformSync(input, {
+    loader: 'ts', sourcefile: source, format: 'cjs', platform: 'node', target: 'esnext',
+  }).code;
   if (stripTypeScriptTypes) return stripTypeScriptTypes(input, { mode: 'strip' });
   return require('esbuild').transformSync(input, {
     loader: 'ts',

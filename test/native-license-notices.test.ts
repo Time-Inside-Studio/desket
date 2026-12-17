@@ -1,0 +1,53 @@
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { buildDependencies, licenseFiles } from '../tools/native-license-notices';
+import { bunLicenseNotices, staticLibraryChecklist, validateNotice } from '../tools/bun-license-notices';
+
+test('native license inventory follows dependencies embedded in the executable', () => {
+  const build = buildDependencies('desket-go.exe: go1.27.3\n\tpath\tdesket-go/cmd/desket-go\n\tdep\tgithub.com/egoist/mygo\tv0.9.2\th1:hash\n');
+  assert.deepEqual(build, { version: 'go1.27.3', modules: [{ path: 'github.com/egoist/mygo', version: 'v0.9.2' }] });
+  assert.throws(() => buildDependencies('desket-go.exe: go1.27.3\n'));
+});
+
+test('native license inventory includes notices and requires a license', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'desket-native-licenses-'));
+  try {
+    writeFileSync(join(directory, 'NOTICE'), 'notice');
+    assert.throws(() => licenseFiles(directory));
+    writeFileSync(join(directory, 'LICENSE'), 'license');
+    writeFileSync(join(directory, 'PATENTS'), 'patents');
+    writeFileSync(join(directory, 'README.md'), 'other');
+    assert.deepEqual(licenseFiles(directory), { LICENSE: 'license', NOTICE: 'notice', PATENTS: 'patents' });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('Bun notice verification binds release identity and exact bytes', async () => {
+  const bytes = Buffer.from('upstream notice');
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  assert.doesNotThrow(() => validateNotice(bytes, hash));
+  assert.throws(() => validateNotice(Buffer.from('changed'), hash), /does not match/);
+  await assert.rejects(bunLicenseNotices('0.0.0', 'unknown'), /no reviewed/);
+  const response = new Response('changed', { status: 200 });
+  await assert.rejects(bunLicenseNotices('1.4.4', '38afee6c84fcf48c0edb2466aa4b27d287a59c30', async () => response), /does not match/);
+});
+
+test('Bun static-library inventory carries repeatable source and relink review fields', () => {
+  const notice = Buffer.from(`## Linked libraries\n\nBun statically links these libraries:\n\n| Library | License |\n|---------|---------|\n| [\`sample\`](https://example.com/source) | [MIT](https://example.com/license) |\n\n## Build\n\n- \`bun sync-webkit-source\`\n- \`bun run build:local\`\n`);
+  const inventory = staticLibraryChecklist(notice);
+  assert.equal(inventory.components.length, 1);
+  assert.deepEqual(inventory.components[0], {
+    name: 'sample',
+    source: 'https://example.com/source',
+    declaredLicense: 'MIT',
+    licenseSource: 'https://example.com/license',
+    review: { sourceRevision: null, licenseTextFile: null, relinkMaterials: null, status: 'pending' },
+  });
+  assert.deepEqual(inventory.relinkInstructions.commands, ['bun sync-webkit-source', 'bun run build:local']);
+  assert.throws(() => staticLibraryChecklist(Buffer.from('## Linked libraries\nBun statically links these libraries:')), /inventory or relink/);
+});

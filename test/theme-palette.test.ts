@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deriveThemePalette } from '../src/renderer/main/platform/theme-palette';
+import { deriveThemePalette } from '../src/renderer/main/platform/theme-palette.ts';
 
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255);

@@ -23,7 +23,7 @@ function event(f,s,extra={},id='turn'){return s.prepare(id,{signal:'neutral',bas
 function apply(f,s,extra={}){const e=event(f,s,extra);assert.ok(e,s.lastPreparation?.reason);assert.equal(s.validateEvent(e,f.options.presets),true);assert.equal(s.commit(e.id,e.revision),true);return e;}
 test('cold compatibility wrapper and explicit factory never import legacy role services',()=>{
   const forbidden=new Set(['./character-pack.cjs','./state.cjs','./composition.js','./substate-catalog.cjs','./resource-presets.cjs']);
-  function isolated(name){const file=path.resolve(__dirname,'../../src',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!forbidden.has(id),'implicit '+id);return id==='./character-state-factory.cjs'?isolated('character-state-factory.cjs'):local(id);}});return module.exports;}
+  function isolated(name){const file=path.resolve(__dirname,'../../dist/runtime',name),module={exports:{}},local=createRequire(file);vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{assert.ok(!forbidden.has(id),'implicit '+id);return id==='./character-state-factory.cjs'?isolated('character-state-factory.cjs'):local(id);}});return module.exports;}
   const bridge=isolated('character-state.cjs');assert.equal(typeof bridge.createCharacterState,'function');assert.match(bridge.instruction,/appearanceContext/);
   const f=fixture('a');try{const api=isolated('character-state-factory.cjs').createCharacterState(f.options);assert.equal(new api.CharacterSession(f.settings,'home').view().settings.outfit,f.outfit);}finally{f.dispose();}
 });
@@ -79,6 +79,7 @@ test('automatic disabled custom artwork and missing dependencies reject conserva
   const f=fixture('a');try{
     for(const key of ['pack','state','composition','substates','presets'])assert.throws(()=>createCharacterState({...f.options,[key]:null}),/缺少/);
     const s=f.session(),e=event(f,s,{outfit:f.spare});s.sync({...s.settings,sceneAutoBody:false},f.options.presets);assert.equal(s.commit(e.id,e.revision),false);assert.equal(event(f,s),null);assert.equal(s.lastPreparation.reason,'automatic-disabled');
-    s.sync({...s.settings,sceneAutoBody:true,mode:'custom'},f.options.presets);assert.equal(event(f,s),null);assert.equal(s.lastPreparation.reason,'custom-artwork');
+    s.sync({...s.settings,sceneAutoBody:true,mode:'custom'},f.options.presets);assert.equal(s.settings.mode,'original');
+    s.settings.mode='custom';assert.equal(event(f,s),null);assert.equal(s.lastPreparation.reason,'custom-artwork');
   }finally{f.dispose();}
 });

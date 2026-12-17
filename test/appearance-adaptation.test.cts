@@ -9,12 +9,17 @@ function role(root){
   const C=require('../dist/runtime/composition.js').createComposition({expression:require('../dist/runtime/expression.js'),rules});
   const edits=require('../dist/runtime/resource-presets-factory.cjs').createPresets(pack);
   const states=require('../dist/runtime/substate-catalog-factory.cjs').createSubstateCatalog({pack,composition:C});
-  const S=require('../dist/runtime/state.cjs').createStateContext({characterId:pack.manifest.characterId,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:rules});
+  const canon=require('../dist/runtime/canon-factory.cjs').createCanon({pack}),interaction=require('../dist/runtime/interaction.js').createInteraction({rules:pack.read('interactionRules')});
+  const dialogue=require('../dist/runtime/dialogue-factory.cjs').createDialogue({pack,canon,composition:C,interaction}),daily=require('../dist/runtime/daily-factory.cjs').createDaily({behavior:pack.read('behavior'),canon});
+  const S=require('../dist/runtime/state.cjs').createStateContext({characterId:pack.manifest.characterId,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:rules,services:{canon,dialogue,daily}});
+
   const api=require('../dist/runtime/character-state-factory.cjs').createCharacterState({pack,state:S,composition:C,substates:states,presets:edits});
-  return {pack,rules,C,edits,states,S,api,session:()=>new api.CharacterSession({...S.defaults().settings,adultMode:true,autoSleep:false},'home','standing','desktop'),close(){C.dispose();S.dispose();}};
+  return {pack,rules,C,edits,states,S,api,session:()=>new api.CharacterSession({...S.defaults().settings,adultMode:true,autoSleep:false},'home','standing','desktop'),close(){C.dispose();S.dispose();interaction.dispose();}};
+
 }
 const roots=[['示例角色',path.join(__dirname,'../assets')],['示例角色B',path.join(__dirname,'../../角色包/示例角色B-1.2.0')],['示例角色C',path.join(__dirname,'../../角色包/示例角色C-1.1.0')]];
-for(const [name,root]of roots)test(name+': real package capability, precedence, complete recovery and cold state contracts',{skip:!fs.existsSync(root)},()=>{
+for(const [name,root]of roots)test(name+': real package capability, precedence, complete recovery and cold state contracts',{skip:!fs.existsSync(path.join(root,'character-pack.json'))},()=>{
+
  const r=role(root);try{
   const s=r.session(),cap=r.api.capabilities;
   assert.equal(cap.check(s.settings).status,'executable');
@@ -53,10 +58,12 @@ for(const [name,root]of roots)test(name+': real package capability, precedence, 
  }finally{r.close();}
 });
 test('capabilities distinguish unsupported mappings from declared broken assets',()=>{
- const r=role(roots[0][1]);try{
+ const r=role(path.join(__dirname,'../docs/package-examples/character/payload'));try{
+
   const pack={manifest:r.pack.manifest,read:k=>r.pack.read(k),file:()=>{throw Error('missing');}};
   const cap=require('../dist/runtime/appearance-capabilities.cjs').createCapabilities({pack,composition:r.C,substates:r.states,edits:r.edits});
-  assert.equal(cap.check(r.session().settings).status,'broken');assert.equal(cap.pair('back-standing','suit').status,'unsupported');
+  assert.equal(cap.check(r.session().settings).status,'broken');assert.equal(cap.pair('sitting','base').status,'unsupported');
+
  }finally{r.close();}
 });
 test('temporary recovery owns fields, protects new choices and validates coupled recipes',()=>{

@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {Companion}=require('../../dist/runtime/companion-runtime.cjs'),{PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
+const {Companion}=require('../fixtures/companion.cts'),{PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs');
 const {createProactiveRuntime}=require('../../dist/runtime/plugins/proactive-runtime.cjs'),Config=require('../../dist/runtime/proactive-config.cjs'),Events=require('../../dist/runtime/important-events.cjs');
 const safe={isEncryptionAvailable:()=>false},deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function directory(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-proactive-'));t.after(()=>{const real=fs.realpathSync(root);assert.equal(path.dirname(real).toLowerCase(),fs.realpathSync(os.tmpdir()).toLowerCase());assert.ok(path.basename(real).startsWith('bunji-proactive-'));fs.rmSync(real,{recursive:true,force:true});});return root;}

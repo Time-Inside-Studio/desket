@@ -44,7 +44,7 @@ import { RecordViewToggle, type RecordView } from './record-view';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { PageSkeleton, Skeleton } from '../../shared/ui/skeleton';
 import { ExternalLink } from 'lucide-react';
-import { editorText } from './character-editor-text';
+import { useEditorText } from './character-editor-translation';
 registerPackageUIResources();
 registerPackageDiagnosticsResources();
 registerPackageMaintenanceResources();
@@ -629,7 +629,7 @@ export default function Packages({
   openAllDiagnostics?: () => void;
 }) {
   const { t, i18n: locale } = useTranslation();
-  const editor = editorText[locale.resolvedLanguage] ?? editorText['zh-CN'];
+  const editor = useEditorText();
   const [view, setView] = useState<any>(null),
     [busy, setBusy] = useState(false),
     [filter, setFilter] = useState(''),
@@ -1275,11 +1275,7 @@ export default function Packages({
                   openAllDiagnostics();
                 }}
               >
-                {locale.language.startsWith('zh')
-                  ? /^zh-(HK|TW)/i.test(locale.language)
-                    ? '查看所有日誌'
-                    : '查看全部日志'
-                  : 'View all logs'}
+                {t(($) => $['core-logs-view-all'])}
               </Button>
             )}
             <Button variant="outline" onClick={openDiagnostics}>

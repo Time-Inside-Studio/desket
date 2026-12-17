@@ -295,12 +295,12 @@
         ? 'AppID · ' + connection.appId
         : connection.baseUrl;
       const meta = [
-        tr(connection.hasKey ? (($) => $['settings-credentials-configured']) : (($) => $['settings-no-access-credentials-configured'])),
-        connection.sessionOnly ? tr((($) => $['settings-this-session-only'])) : '',
-        connection.references.length
-          ? tr((($) => $['settings-used-by']), {names:connection.references.map(ref => ref.name).join('、')})
-          : tr((($) => $['settings-not-used-yet'])),
-      ].filter(Boolean);
+        {format:t=>t(connection.hasKey ? (($) => $['settings-credentials-configured']) : (($) => $['settings-no-access-credentials-configured']))},
+        ...(connection.sessionOnly ? [{format:t=>t(($) => $['settings-this-session-only'])}] : []),
+        {format:t=>connection.references.length
+          ? t((($) => $['settings-used-by']), {names:connection.references.map(ref => ref.name).join('、')})
+          : t((($) => $['settings-not-used-yet']))},
+      ];
       return group('card', [
         group('actions', [
           button((($) => $['settings-edit']), () => run(async () => {if (await leave()) {connectionEdit = connection; render();}})),

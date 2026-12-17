@@ -27,7 +27,7 @@ function createDialogueRuntime({signal}={}){
       async dispose(){
         if(!stopped){stopped=true;epoch++;controller.abort();}
         let failure;try{if(!releaseNotified){ports().onInvalidate?.();releaseNotified=true;}}catch(error){failure=error;}
-        await Promise.allSettled([...pending]);
+        await Promise.allSettled(pending);
         if(failure)throw Error('对话任务已取消，关联资源清理失败，请重试停用');
         contexts.delete(session);roleSignal?.removeEventListener('abort',abort);
       },

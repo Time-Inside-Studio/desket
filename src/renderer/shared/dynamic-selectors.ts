@@ -1,5 +1,7 @@
+import type { TranslationCatalog } from './i18next';
+
 // Runtime identifiers map to explicit selectors; unknown identifiers retain their original fallback.
-export type AppSelector = (catalog: Record<string, string>) => string;
+export type AppSelector = (catalog: TranslationCatalog) => string;
 export type AppTranslate = (...args: any[]) => any;
 
 export const backupGroups: Record<string, AppSelector> = {
@@ -95,33 +97,6 @@ export const fileSearchMessages: Record<string, AppSelector> = {
   results: ($) => $['core-file-search-results'],
   reveal: ($) => $['core-file-search-reveal'],
   scopeChanged: ($) => $['core-file-search-scope-changed'],
-};
-
-export const storyLibraryMessages: Record<string, AppSelector> = {
-  library: ($) => $['story-library-library'],
-  title: ($) => $['story-library-title'],
-  description: ($) => $['story-library-description'],
-  author: ($) => $['story-library-author'],
-  import: ($) => $['story-library-import'],
-  imported: ($) => $['story-library-imported'],
-  connect: ($) => $['story-library-connect'],
-  connected: ($) => $['story-library-connected'],
-  backup: ($) => $['story-library-backup'],
-  backedUp: ($) => $['story-library-backed-up'],
-  restore: ($) => $['story-library-restore'],
-  restored: ($) => $['story-library-restored'],
-  restricted: ($) => $['story-library-restricted'],
-  list: ($) => $['story-library-list'],
-  completed: ($) => $['story-library-completed'],
-  reading: ($) => $['story-library-reading'],
-  notStarted: ($) => $['story-library-not-started'],
-  anonymous: ($) => $['story-library-anonymous'],
-  narrator: ($) => $['story-library-narrator'],
-  restart: ($) => $['story-library-restart'],
-  resume: ($) => $['story-library-resume'],
-  start: ($) => $['story-library-start'],
-  empty: ($) => $['story-library-empty'],
-  emptyHint: ($) => $['story-library-empty-hint'],
 };
 
 export const languages: Record<string, AppSelector> = {

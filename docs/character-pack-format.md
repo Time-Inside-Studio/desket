@@ -1,4 +1,4 @@
-# 角色与扩展素材包规范
+# 角色、集合与外观格式
 
 桌宠引擎按清单读取角色身份、外观、触摸区域和本地行为。完整角色包与服装、配饰扩展包统一从“偏好设置 → 桌宠与资源包”导入。导入时先检查并显示预览，安装后选择角色和版本，点击“切换并重启”；扩展素材安装后点击“重新加载资源”。旧 Q 版动画包仍使用原来的独立入口。
 
@@ -93,7 +93,7 @@
 }
 ```
 
-`characterId` 与角色清单一致。`location` 可选，填写后该场景会跟随单人情景地点自动切换。同一角色的每个地点只绑定一项，角色专属场景优先于同地点的集合场景。专属场景的图片和音频路径相对于 `character-pack.json`，`scenery` 与集合场景使用相同的素材字段。多人站位和固定剧本由[集合包](package-collection-format.md)提供。
+`characterId` 与角色清单一致。`location` 可选，填写后该场景会跟随单人情景地点自动切换。同一角色的每个地点只绑定一项，角色专属场景优先于同地点的集合场景。专属场景的图片和音频路径相对于 `character-pack.json`，`scenery` 与集合场景使用相同的素材字段。多人站位和固定剧本由[集合包](#角色集合包格式)提供。
 
 ## 必需入口与素材绑定
 
@@ -130,11 +130,38 @@
 
 可选入口包括 `dialogue`、`canonContext`、`facts`、`layerCatalog`、`presets`、`wardrobe`、`clothing`、`interactionDialogue`、`layeredDialogue`、`relationship`、`canonRules` 和 `archive`。通用角色未提供时使用中性空数据，不继承示例角色台词、关系和事实纠正规则。资源库根据身体、服装和配饰绑定自动补充素材目录；不必为每张新增图手写目录行。复杂服装子状态仍需提供对应的搭配配置。
 
+### 事实与剧情条件
+
+角色的 `profile.identity.subjectIds` 声明事实资料中代表本人的主体编号。`facts` 入口包含 `facts` 数组及按来源编号索引的 `evidence`。以下示例将一项已核对的人物年龄与原始资料关联：
+
+```json
+{
+  "facts": [
+    {
+      "id": "worker-age",
+      "subject": "worker",
+      "topic": "age",
+      "text": "角色三十岁。",
+      "answer": "三十岁。",
+      "value": 30,
+      "precision": "exact",
+      "evidenceKind": "explicit",
+      "sourceIds": ["source-age"]
+    }
+  ],
+  "evidence": { "source-age": { "zhHans": "已核对的年龄资料。" } }
+}
+```
+
+相应角色的 `profile.identity.subjectIds` 填写 `["worker"]`。可选的 `requiresGroups` 和 `requiresBranch` 将事实限定到已确认剧情；来源隔离清单和 `canonRules` 中的来源条件同样影响事实摘要和校验。精确数值事实在主体、来源文本及当前剧情条件均匹配时参与保守校验；当前覆盖简体中文的明确年龄、工龄、入行年龄和出师耗时表述。年龄事实也支持从以角色姓名开头的明确年龄文本读取数值。
+
+检测到明确冲突时，运行时优先使用作者提供且通过当前校验的 `answer`；作者未提供回答时，使用带单位的已核对数值回应，并记录事实和来源编号。其他情况使用角色的中性回退。文本校验着重已声明的明确数值，剧情语义、其他事实类型及生成回复整体仍需结合原资料核对。原作台词的完整匹配会继续检查剧情和隔离条件。
+
 最快创建一个可导入的静态角色模板：
 
 ```powershell
-bun tools/create-character-pack.cts "D:\角色包\新角色" "D:\素材\立绘.png" example.companion "角色名"
-bun tools/verify-character-pack.cts "D:\角色包\新角色"
+.\desket-runtime.exe package init-character --directory=角色工程 --id=example.companion --name=角色名 --image=standing.png
+.\desket-runtime.exe package check --project=角色工程/project.json
 ```
 
 目标目录必须尚不存在，PNG 尺寸为 1–2048 像素。生成器提供默认外观、头顶/身体触摸区域和中性台词；制作实际角色时需补充该角色的人设和表现。模板没有虚构坐姿、背面或行走动画。透明立绘能得到更合适的桌面效果。
@@ -160,14 +187,7 @@ bun tools/verify-character-pack.cts "D:\角色包\新角色"
 
 `id` 在索引内唯一；`relative` 用于显示和专题匹配，实际读取路径只取 `file`。`file` 必须是包内存在的 `.md`、`.txt` 或 `.json` 文件，禁止越界。正文阅读、全文检索和打开源文件均跟随当前角色包，不再回读宿主工作区的 docs。旧包未声明 `archive` 时显示空档案，不借用宿主资料。
 
-本轮示例角色包版本为 `1.1.0`，含18个 JSON 入口、459个主要媒体引用及22项档案索引。独立导出会包含入口引用的资源和档案文档；导出文件数与主要媒体数口径不同。
-
-```powershell
-bun tools/export-character-pack.cts assets "D:\角色包\示例角色-1.1.0"
-bun tools/verify-character-pack.cts "D:\角色包\示例角色-1.1.0"
-```
-
-导出目标必须尚不存在。导出后可在另一份未预装示例角色的引擎中直接导入文件夹。修改资源时提升包版本；修改工作区阅读说明后，应同步随包的 `assets/archive/docs/` 副本再导出。
+作者工程中的档案索引和文档随 `payload/` 一起制包。更新阅读说明后提升角色内外版本，通过 `check` 核对全部引用，再生成并验证新归档。
 
 ## 扩展服装与配饰
 
@@ -201,36 +221,17 @@ bun tools/verify-character-pack.cts "D:\角色包\示例角色-1.1.0"
 
 `rules.json` 为 `{ "outfitNames": { "coat": "外套" } }`。配饰对应姿态的 `headwear` / `waist` 绑定和规则的 `headNames` / `waistNames`。图片尺寸与画布位置应匹配目标角色。选项 ID 在同一角色内不可冲突，图层自动获得如 `example.tojiro-coat.coat` 的命名空间，升级扩展时保持稳定。预览会检查与已启用扩展的冲突；设置页可停用扩展，随后保存并重启。
 
-服装扩展通过姿态的 `bodies` 声明基础立绘，通过 `headwear` 和 `waist` 声明配饰。逐帧动作与分层动作统一写入后续的 v3 外观文档。参见[角色外观与动画设计](character-appearance-design.md)。
+服装扩展通过姿态的 `bodies` 声明基础立绘，通过 `headwear` 和 `waist` 声明配饰。逐帧动作与分层动作使用[角色外观与动画设计](#角色外观与动画设计)描述的 v3 外观文档。
 
 合并这类扩展时，运行时从已校验的对应表情待机帧生成该服装的对白表情回退，并避免叠加基础角色的嘴型；缺少表情时显示该服装基础图。既有角色和旧扩展继续使用原来的回退规则。此映射在合并时计算，不写入用户存档；不支持该行为的旧运行时不会自动获得扩展表情。
 
 ## 更新与数据存放
 
-资料根目录是 `%APPDATA%\Desket`。资源与用户资料分离：
+桌面版默认使用系统用户配置目录中的 `Desket/profile-v5`。资源对象与用户资料分别管理；会话、消息、记忆、世界书、角色和集合记录由 SQLite 保存，设置和凭据由相应服务管理。
 
-| 路径 | 用途 |
-| --- | --- |
-| `character-library/registry.json` | 安装索引、当前角色和版本、扩展开关 |
-| `character-library/packages/<ID>/<版本>/` | 托管资源包，安装新版本不覆盖旧版本 |
-| `shared-settings.json` | 公共桌面偏好、模型连接和能力配置；不包含人设、记忆、聊天或密钥 |
-| 根目录既有存档 | 示例角色继续沿用，避免迁移旧数据 |
-| `characters/<characterId>/` | 其他角色自己的聊天、记忆、备注、工坊编辑和台词库 |
-| 根目录既有加密密钥文件 | 共用模型连接凭据，仍按原有方式加密保存 |
+同一角色的新版本沿用 `characterId` 和发布者，提升 `packageVersion` 及外层清单的 `version`。用户在资源库导入并选择版本；运行实例释放资源后切换。已安装版本可按依赖关系管理，角色设置和个人记录保存在独立资料目录。
 
-导入同 ID 的较新版本会识别为更新，保留旧版本；完整角色包安装后需选择新版本再切换。扩展包安装后使用其新版本，重启资源生效。导入同一版本会拒绝覆盖，应提升包版本。角色外观更新以新包中的素材和绑定为准。
-
-切换前保存资料并检查工坊未保存修改，再重启进程，避免前一个角色的窗口和后台任务继续使用旧资料。备份带角色身份，恢复时拒绝跨角色混用；无身份标记的历史备份视为示例角色资料。索引损坏时保留原文件并退回可用内置角色；无内置角色时打开资源库，不重置存档。
-
-通用角色重启时保留仍然有效的衣装选择；示例角色延续原有“每次启动回到默认工作服”的行为。包的 `appearanceRules.resetOutfitOnStart` 可显式设为 `true` / `false` 控制这一行为。
-
-程序更新与角色包更新分开发放、分开操作，采用本地手动升级，不需要联网更新器：
-
-- 基础程序更新使用 `bun run build -- --engine-only --editable-sources --out=output/engine-update` 生成引擎更新内容。程序目录、资料目录和回退入口由程序更新页管理，具体流程见[资源管理](package-management.md#本体更新制包)。
-- 角色包更新使用相同 `characterId`、更高 `packageVersion`，在资源库导入并选择新版。可优化人设、台词、事实资料、档案或美术，不必更新基础程序。制作时只修改需要优化的内容，再导出完整新版角色包。已安装旧版本保留供切回；个人资料不写入素材目录。
-- 包的默认人设未被手动修改时，更新后使用新版默认值；手动修改的人设、称呼、相处笔记、聊天及记忆保留。引擎在角色存档中记录上次默认人设，用于识别个人修改。没有该记录的历史存档只在文本与已知旧默认一致时更新，否则保留原文。制作者可在 persona JSON 添加 `previousDefaultPersonas: ["曾发布的旧默认人设"]`（最多50条，每条最多3000字），帮助旧存档识别默认值；不得将用户的个人文本列入其中。
-
-覆盖基础程序不会自动切换角色包版本。纯引擎包首次启动时打开资源导入入口，已有安装的角色包继续保留。资料始终位于 `%APPDATA%\Desket`，无需复制进程序目录。QQ 绑定和队列按角色独立，切换后需检查当前角色自己的渠道设置。
+`appearanceRules.resetOutfitOnStart` 可显式控制角色启动时的默认衣装策略。默认人设更新时，平台根据上次包默认值区分作者默认值与个人修改。`previousDefaultPersonas` 最多声明 50 条已发布的作者默认人设，每条最多 3000 字。程序发布与资源包升级步骤分别见[桌面发布](mygo-release.md)和[资源管理](package-management.md)。
 
 ## 作品人物统一身份
 
@@ -242,11 +243,7 @@ bun tools/verify-character-pack.cts "D:\角色包\示例角色-1.1.0"
 
 ## 验证入口
 
-`bun run verify:character-pack` 检查内置角色；`bun tools/verify-character-pack.cts <目录>` 检查外部完整角色包；`bun run verify:character-library` 用隔离资料执行实际导入、重启读取、扩展服装和切回原角色测试。格式检查不能替代美术、台词和角色语义验收。
-
-`bun run verify:character-library` 验证零角色启动、外部角色导入、档案读取、跨进程切换与资料隔离，使用隔离测试资料。
-
-`bun tools/verify-overwrite-upgrade.cts` 用旧版程序创建隔离存档，验证程序更新后的资料保留及角色包独立更新。
+源码工作区运行 `bun tools/manage-packages.cts check --project=工程/project.json` 检查作者工程，使用 `pack` 生成归档后再用 `verify` 回读。发行版提供 `desket-runtime package` 对应命令。格式、素材引用和身份检查完成后，可结合实际角色核对美术、台词与语义。
 
 ## 可选连续换装与实际能力
 
@@ -275,3 +272,144 @@ bun tools/verify-character-pack.cts "D:\角色包\示例角色-1.1.0"
 角色没有专用洗澡身体时，使用自己的 `presentation.avatar` 和通用洗澡步骤；缺少音效时静音继续，稳定衣装保持。没有声明场景背景时使用通用底色并显示说明，不借用其他角色背景。声明存在但文件损坏仍按加载失败处理。洗澡完成沿用护理结算与冷却，中断不结算。
 
 手动选择会撤销旧外观任务，持续固定仍使用衣装、姿态、身体、地点四类显式锁定；关闭自动变化仍允许手动选择。场景退出保留较新的合法完整搭配与锁定，睡眠和洗澡呈现不保存为新的衣装。运行中的任务、恢复快照及细节版本仅保存在内存，未新增个人资料格式。
+
+## 角色集合包格式
+
+集合包保存作品级关系、世界书、时间线、共享场景和界面主题。角色通过 `collectionId` 关联集合，角色自身的人设、对话与美术继续由角色包持有。集合包和角色包分别升级，用户关系覆盖与聊天保存在本地资料中。
+
+### 集合清单与成员
+
+公共归档使用 v4 `manifest.json`、`files.json`、可选 `signature.json` 和 `payload/`。集合外层清单使用 `packageType: "collection"`、`contentKind: "collection"` 和 `contentManifest: "payload/collection.json"`，同时声明 `packageId`、`publisherId`、版本、名称、许可、宿主范围及依赖。外层 `packageId` 和内容中的 `collectionId` 分别表示发布身份与作品身份，可以相同或各自独立。
+
+```json
+{
+  "format": "desket-collection-package",
+  "version": 1,
+  "collectionId": "example.collection",
+  "name": "示例作品",
+  "description": "作品整体设定和界面资源",
+  "members": [{ "characterId": "example.character", "entityId": "example.protagonist", "displayName": "示例角色" }],
+  "entrypoints": {
+    "relations": "payload/relations.json",
+    "worldbook": "payload/worldbook.json",
+    "timeline": "payload/timeline.json",
+    "theme": "payload/theme.json",
+    "ui": "payload/ui.json",
+    "scenes": "payload/scenes.json"
+  }
+}
+```
+
+各文档使用相同的 `collectionId`；主题和 UI 可额外声明 `scope.collectionId`。角色包和集合包可分别安装，集合启用后按稳定身份关联角色。
+
+### 集合世界书
+
+`entrypoints.worldbook` 指向集合共享资料。每条资料填写稳定的 `id`、`title` 和 `content`；`scope` 描述适用范围。`tier` 可选 `core` 或 `keyword`，分别表示常驻资料和关键词命中资料。省略时，有关键词的条目按关键词触发，其他条目按常驻资料处理。`spoiler` 标记剧情内容，`priority` 的范围为 -100 至 100。`eligibility: "pending-corroboration"` 将条目保留为待核实资料；其余已发布条目由资源包作者提供并参与对应的世界书检索。
+
+```json
+{
+  "collectionId": "example.collection",
+  "entries": [{
+    "id": "harbor",
+    "title": "码头",
+    "content": "角色在码头工作。",
+    "scope": "共同背景",
+    "tier": "keyword",
+    "keywords": ["码头"],
+    "spoiler": false,
+    "priority": 0,
+    "sourceIds": ["intro"]
+  }],
+  "sources": { "intro": { "title": "角色介绍", "text": "角色在码头工作。" } }
+}
+```
+
+`sourceIds` 引用同一文档的 `sources`，每项来源包含标题和正文。资源包条目 ID 使用字母、数字、下划线或连字符；`local-` 前缀留给用户新增的条目。集合包可以提供空的 `entries`，角色归入集合后即可在设置中添加共享资料。每个集合拥有独立的用户修改与备份，个人世界书继续按角色保存；资源包升级后，针对已变更基础条目的用户覆盖会进入复核状态。
+
+### 人物关系
+
+`entrypoints.relations` 指向包含 `collectionId`、`nodes`、`edges` 和可选 `sources` 的文档。节点 `id` 供文档内引用，`entityId` 或 `characterId` 关联同一集合的人物；`role` 提供身份说明。关系的 `source`、`target` 使用节点 ID，`sourceIds` 引用 `sources`，`spoiler: true` 随剧透资料展示。
+
+```json
+{
+  "collectionId": "example.collection",
+  "nodes": [{ "id": "host", "name": "主人", "entityId": "example.protagonist" }, { "id": "guest", "name": "来客" }],
+  "edges": [{ "id": "friends", "source": "host", "target": "guest", "label": "朋友", "text": "相识于码头", "sourceIds": ["intro"] }],
+  "sources": { "intro": { "title": "介绍", "text": "两人在码头相识。" } }
+}
+```
+
+### 共享场景
+
+`entrypoints.scenes` 使用 `desket-collection-scenes` v1。每个场景包含 ID、名称和背景，按需声明分组、开场文字、前景 `tables`、道具 `tea` / `food`、音乐 `music`、环境音 `ambient`，以及成对的对白框 `dialogue.frame` 与姓名牌 `dialogue.nameplate`。图片支持 PNG、JPEG、WebP、GIF；音频支持 OGG、WAV、MP3。素材路径从包根起算。
+
+```json
+{
+  "format": "desket-collection-scenes",
+  "version": 1,
+  "collectionId": "example.collection",
+  "scenes": [{
+    "id": "break", "group": "工地与公司", "name": "雨天休息室", "opening": "桌上有刚泡好的茶",
+    "scenery": { "background": "payload/scenes/background.jpg", "tables": "payload/scenes/tables.png", "ambient": "payload/scenes/rain.ogg" }
+  }]
+}
+```
+
+`layout.seats` 为 2–5 名角色指定 `characterId`、水平中心 `center`、脚底纵坐标 `floor`、显示高度 `height` 和 `stance`（`standing` 或 `sitting`），以 1920 × 1080 为参考。`layout.formation` 的 `start`、`end`、`floor`、`height` 和 `stance` 定义自动排位区间；显式站位优先。`layout.beatsPerRound` 控制每轮 1–3 段发言。
+
+场景目录根级 `presentation` 定义默认界面，各场景的同名字段逐项覆盖。`canvas` 为参考宽高，默认 `[1920, 1080]`，各边范围 320–4096，宽高比范围 9:16 至 32:10。`portrait`、`dialogue.bounds`、`dialogue.nameplate` 和 `dialogue.text` 使用 `[横坐标, 纵坐标, 宽度, 高度]` 百分比。对白样式支持 `panel`、`fence`；输入框 `composer.edge` 为 `top` 或 `bottom`，`composer.width` 为画布宽度的 35–100%。
+
+根级 `dialogue` 可提供共享对白框与姓名牌；角色专属场景和具体场景可覆盖。`rolePortraits` 使用 `{ "角色 ID": { "场景 ID": [横坐标, 纵坐标, 宽度, 高度] } }` 设置专属立绘区域，角色场景自身的 `portrait` 优先。
+
+### 固定剧本
+
+场景的 `script` 数组按顺序播放 1–80 段，每段填写 `speaker` 和 `text` 或 `action`，台词与动作描述各限 500 字。角色选择包含全部发言角色。`motion` 支持 `none`、`nod`、`eat`；`emotion` 使用角色情绪 ID；`stance` 支持 `standing`、`sitting`；`camera` 支持 `wide`、`speaker`。
+
+`voice` 引用对应角色 `presentation.stageVoices` 中的语音 ID，支持 OGG、WAV、MP3。`waitFor: "continue"` 在段落开始前等待玩家确认；其余段落依次播放。含剧本的场景进入演出模式，自由聊天场景使用 `scenery` 与 `layout`。
+
+### 桌宠和角色窗口主题
+
+`entrypoints.theme` 指向 `pet-ui-theme`，声明相同的 `collectionId` 和 `scope.collectionId`。主题中的字体、配色和组件样式用于桌面气泡及情景窗口，角色主题可以覆盖。`desktop.badge` 引用 `assets` 中的图片 ID；`desktop.actions` 可映射 `feed`、`rest`、`wake`、`chat`、`hide`。素材路径相对于 `payload/`，快捷菜单依次采用角色、集合和平台提供的资源。
+
+## 角色外观与动画设计
+
+角色外观 v3 的校验器、帧求值器和 CLI 取样已提供。角色内容清单的 `formatVersion: 3` 使用 `entrypoints.appearance` 指向外观文档，外层资源归档继续使用 v4，角色发布版本使用 `packageVersion`。桌宠、单人情景、多人舞台和编辑器完成共享求值器接入后开放对应安装流程。
+
+| 字段 | 职责 |
+| --- | --- |
+| `assets` | 图片 ID、包内路径、尺寸和可见范围 |
+| `slots` | 稳定图层 ID、贴图语义和可用附件 |
+| `poses` | 画布、图层顺序、基础绑定、锚点和触摸多边形 |
+| `outfits` | 按姿态覆盖图层素材和布局 |
+| `variantGroups` | 同组互斥、跨组可组合的部件选项及适用范围 |
+| `presets` | 保存服装和部件选项的具名搭配 |
+| `clips` | 图层与锚点关键帧、时长、播放方式及编辑帧率 |
+| `motionBindings` | 按角色、姿态和服装关联待机、行走、眨眼等动作 |
+| `name`、`description`、`localized` | 默认展示文本及按语言标签组织的覆盖值 |
+
+求值依次选择姿态和服装、按声明顺序叠加部件组、应用基础动作与表现轨道、解析素材及可见范围，最后输出图层顺序、变换、透明度、锚点和触摸区域。动作轨道按基础动作、表情、瞬时表现和显式演出由低到高覆盖同一属性。素材切换与可见性采用阶跃采样，位置、缩放、旋转和透明度支持阶跃或线性插值；片段以整数毫秒记录关键帧，播放方式为 `loop`、`once` 或 `hold`。
+
+画布以左上角为原点，向右、向下为正；缩放和顺时针旋转围绕轴心。输出矩阵 `[a,b,c,d,tx,ty]` 将源像素 `(x,y)` 映射为 `(a*x+c*y+tx,b*x+d*y+ty)`。静态立绘、逐帧动画和分层动画分别使用单图层、同槽位换图及独立图层轨道表达。
+
+```json
+{
+  "version": 1,
+  "defaultPose": "standing",
+  "assets": { "body": { "file": "body.png", "width": 500, "height": 700 } },
+  "slots": { "body": { "name": "身体", "defaultAttachment": "base", "attachments": ["base"] } },
+  "poses": { "standing": { "name": "站姿", "width": 500, "height": 700, "defaultOutfit": "base", "order": ["body"],
+    "slots": { "body": { "attachments": { "base": { "asset": "body", "x": 0, "y": 0 } } } },
+    "anchors": { "feet": [250, 700], "speech": [300, 100] } } },
+  "outfits": { "base": { "name": "默认外观", "poses": { "standing": {} } } }
+}
+```
+
+动作默认使用 `idle`；`eyes.blink`、`eyes.asleep`、`mouth.talk-0` 至 `talk-2` 和 `mouth.eat-0` 至 `eat-2` 可提供默认眨眼、睡眠、说话与咀嚼素材。角色也可通过 `motionBindings` 指定动作片段。
+
+```powershell
+bun tools/build-host.cts
+bun tools/manage-packages.cts check-appearance --directory=角色目录
+bun tools/manage-packages.cts sample-appearance --directory=角色目录 --pose=standing --time=150
+```
+
+`sample-appearance` 还支持 `--outfit`、`--preset` 和 `--action`，输出指定时刻的帧 JSON。编辑器能力及接入边界见[开发与架构](source-sharing.md#角色外观与编辑器)。

@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createEdgeEvents}=require('../../dist/runtime/edge-events-factory.cjs');
 const ids=['edge-sit','edge-lift','edge-bottom','edge-top','edge-left','edge-right'];
 function isolated(name,pack){
-  const module={exports:{}},file=path.resolve(__dirname,'../../src',name);
+  const module={exports:{}},file=path.resolve(__dirname,'../../dist/runtime',name);
   vm.runInNewContext(fs.readFileSync(file,'utf8'),{module,structuredClone,require:id=>{
     if(id==='./edge-events-factory.cjs')return isolated('edge-events-factory.cjs',pack);
     assert.equal(id,'./character-pack.cjs');assert.ok(pack,'cold load must not request character-pack');return pack;
@@ -50,7 +50,7 @@ test('legacy local resolves only when read and keeps one selected snapshot',()=>
   const local=api.local;behavior.edge['edge-top']='changed';assert.equal(api.local,local);assert.equal(local['edge-top'],'legacy');
   assert.equal(activeReads,1);assert.equal(behaviorReads,1);
 });
-test('bundled legacy event labels and exact response text retain the old contract',()=>{
-  const edge=require('../../dist/runtime/character-pack.cjs').active().read('behavior').edge,legacy=require('../../dist/runtime/edge-events.cjs');
-  assert.deepEqual(legacy.local,edge);assert.deepEqual(legacy.labels,createEdgeEvents({behavior:{edge}}).labels);
+test('compatibility wrapper preserves the selected package event labels and response text',()=>{
+  const edge=Object.fromEntries(ids.map(id=>[id,'样例 '+id])),legacy=isolated('edge-events.cjs',{active:()=>({read:()=>({edge})})});
+  assert.deepEqual({...legacy.local},edge);assert.deepEqual({...legacy.labels},createEdgeEvents({behavior:{edge}}).labels);
 });

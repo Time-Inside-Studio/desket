@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),{temporary}=require('./fixtures/temporary.cts');
 const V=require('../dist/runtime/validation.cjs'),Store=require('../dist/runtime/companion-store.cjs');
 
 test('old companion fields remain optional and validation does not default or strip extensions',t=>{
@@ -8,7 +8,7 @@ test('old companion fields remain optional and validation does not default or st
   delete data.routes.presentation.prompt;delete data.routes.presentation.maxOutputTokens;delete data.routes.presentation.timeoutMs;
   data.futureExtension={enabled:true};const original=structuredClone(data);
   assert.equal(Store.validate(data),data);assert.deepEqual(data,original);
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'validation-compat-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const dir=temporary(t,'validation-compat-');
   const file=path.join(dir,'companion.json');fs.writeFileSync(file,JSON.stringify(data));const store=new Store.Store(file);
   assert.equal(store.fatal,false);assert.deepEqual(store.data.qqInbox,[]);assert.equal(store.data.routes.presentation.prompt,'');
   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),original);
@@ -24,7 +24,8 @@ test('UTF-16 storage limits cannot be bypassed with supplementary Unicode',()=>{
   m.text='😀'.repeat(300);assert.equal(Store.validate(data),data);
 });
 test('optional invalid expressions and appearance keep valid dialogue text',()=>{
-  const decoded=require('../dist/runtime/dialogue-result.cjs').decode(JSON.stringify({segments:[{text:'收到。',emotion:'unknown'}],appearanceSegment:'0',appearanceSegments:[-1]}));
+  const {pack,canon}=require('./fixtures/companion.cts'),mood=require('../dist/runtime/mood-plan-factory.cjs').createMood({pack,canon});
+  const decoded=require('../dist/runtime/dialogue-result.cjs').decode(JSON.stringify({segments:[{text:'收到。',emotion:'unknown'}],appearanceSegment:'0',appearanceSegments:[-1]}),{mood});
   assert.equal(decoded.text,'收到。');assert.equal(decoded.presentation,null);assert.equal(decoded.appearanceOffset,null);assert.deepEqual(decoded.appearanceOffsets,[null]);
 });
 test('memory extraction validates envelope separately from untrusted individual candidates',()=>{

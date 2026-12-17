@@ -20,7 +20,7 @@ function createRequestBudget({limit=2,maxWaiting=32,foregroundWaitMs=60000,backg
   function schedule(run,{signal,owner='platform',purpose='request',priority=1,dedupe=false,onTiming=()=>{}}={}){
     if(signal?.aborted)return Promise.reject(cancelled());
     if(paused.has(owner))return Promise.reject(cancelled('角色配置需要重新同步，请在阵容中重试','SYNC_REQUIRED'));
-    if(dedupe)for(const previous of [...waiting])if(previous.owner===owner&&previous.purpose===purpose)remove(previous,cancelled('已取消过时的后台候选'));
+    if(dedupe)for(const previous of waiting.slice())if(previous.owner===owner&&previous.purpose===purpose)remove(previous,cancelled('已取消过时的后台候选'));
     if(waiting.length>=maxWaiting)return Promise.reject(cancelled('模型等待队列已满，请稍后重试','QUEUE_FULL'));
     return new Promise((resolve,reject)=>{
       const controller=new AbortController(),abort=()=>{controller.abort();if(!item.started)remove(item,cancelled());};
@@ -34,7 +34,7 @@ function createRequestBudget({limit=2,maxWaiting=32,foregroundWaitMs=60000,backg
   }
   return Object.freeze({schedule,view:()=>({active,waiting:waiting.length,limit,owners:[...owners.keys()],queued:waiting.map(i=>({owner:i.owner,purpose:i.purpose,priority:i.priority,waitMs:Date.now()-i.queuedAt}))}),
     scope(owner,signal,run,priority=0){return context.run({budget:this,owner,signal,priority},run);},
-    cancel(owner){for(const item of [...waiting])if(item.owner===owner)remove(item,cancelled());owners.get(owner)?.controller.abort();served.delete(owner);},
+    cancel(owner){for(const item of waiting.slice())if(item.owner===owner)remove(item,cancelled());owners.get(owner)?.controller.abort();served.delete(owner);},
     pause(owner){paused.add(owner);this.cancel(owner);},resume(owner){paused.delete(owner);},release(owner){this.cancel(owner);paused.delete(owner);},
   });
 }

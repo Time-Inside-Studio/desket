@@ -19,4 +19,4 @@ description: 制作、修改、检查和导出 Desket 角色包、角色集合�
 4. 用 `pack` 输出新文件，用 `verify` 复核归档。签名时使用用户指定的外部密钥路径、密钥 ID 和公钥描述。对比两次返回的 `contentHash` 与 `archiveHash`。命令报错时按错误码定位并修正工程，保留原始输入和已发布版本。
 5. 汇报工程路径、每个归档和 `.sha256` 路径、包 ID、版本、验包状态、缺项及需要人工确认的视觉对齐。用户明确要求安装、投递或发布时，再执行相应动作。
 
-在本体目录或源码树中按需查阅 `docs/character-pack-format.md`、`docs/package-collection-format.md`、`docs/package-examples/` 和 `docs/package-schemas-v4.json`。资源扩展依照对应示例核对目标与依赖。
+在本体目录或源码树中按需查阅 `docs/character-pack-format.md`、`docs/package-examples/` 和 `docs/package-schemas-v4.json`。资源扩展依照对应示例核对目标与依赖。

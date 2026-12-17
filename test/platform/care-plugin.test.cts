@@ -2,12 +2,16 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {PluginHost}=require('../../dist/runtime/platform/plugin-host.cjs'),Care=require('../../dist/runtime/plugins/care.cjs');
 const {createCareRuntime}=require('../../dist/runtime/plugins/care-runtime.cjs'),{createCareHandle}=require('../../dist/runtime/platform/care-service.cjs');
-const State=require('../../dist/runtime/state.cjs'),Packs=require('../../dist/runtime/character-pack.cjs'),UI=require('../../dist/runtime/platform/ui-contributions.cjs');
+const State=require('../../dist/runtime/state.cjs'),UI=require('../../dist/runtime/platform/ui-contributions.cjs');
+const {pack,canon}=require('../fixtures/companion.cts');
 const HOUR=3600000,now=new Date(2026,10,9,12).getTime();
 function repo(){let data={},revision=0;return {core:()=>({data:structuredClone(data),revision}),writeCore(next,expected){assert.equal(expected,revision);data=next;revision++;}};}
 function context(care,id='care.a'){
-  const pack=Packs.active();return State.createStateContext({characterId:id,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),care});
+  const daily=require('../../dist/runtime/daily-factory.cjs').createDaily({behavior:pack.read('behavior'),canon});
+  const dialogue={action:(_state,key)=>({text:key}),context:(_state,key,base)=>({...base,text:key}),part:(_state,part)=>({text:part,part,scene:'home',outfit:'default'})};
+  return State.createStateContext({characterId:id,adapter:pack.manifest.runtime.adapter,appearance:pack.read('appearance'),persona:pack.read('persona'),appearanceRules:pack.read('appearanceRules'),services:{canon,dialogue,daily},care});
 }
+const baseline=context();
 test('care owns settings and per-role services, withdraws on stop, and invalidates old forms',async()=>{
   const repository=repo(),host=new PluginHost({repository,plugins:[Care]});await host.ready;
   const before=host.ui(),service=host.get('character.care','care'),a=service.create(),b=service.create();
@@ -19,7 +23,7 @@ test('care owns settings and per-role services, withdraws on stop, and invalidat
   assert.doesNotThrow(()=>UI.guard(host.ui(),'role-save',{section:'character',patch:{persona:{notes:'keep'},story:{}}}));
   await host.toggle(Care.id,true,host.view().revision);assert.ok(repository.core().data.careResumedAt>0);
   assert.notEqual(host.get('character.care','care'),service);
-  assert.throws(()=>a.apply(State.defaults(now),'feed',now),/停止/);
+  assert.throws(()=>a.apply(baseline.defaults(now),'feed',now),/停止/);
   assert.throws(()=>UI.guard(host.ui(),'role-save',{uiRevision:before.revision,section:'behavior',patch:{careMode:'light'}}),/改变/);
   await host.dispose();
 });
@@ -57,7 +61,7 @@ test('enabled state preserves original hourly rates, action rewards and independ
 });
 test('stop settlement remains owned and retryable when persistence fails, without a second reward or advance',()=>{
   const provider=createCareRuntime();let time=now+HOUR,saves=0,fail=true;
-  const s=State.defaults(now);s.settings.autoSleep=false;
+  const s=baseline.defaults(now);s.settings.autoSleep=false;
   const a=provider.create({state:()=>s,sleeping:()=>false,clock:()=>time,save(){saves++;if(fail)throw Error('disk unavailable');}});
   assert.throws(()=>provider.close(),/disk unavailable/);assert.equal(provider.view().sessions,1);assert.equal(s.hunger,74.5);
   time+=HOUR;fail=false;provider.close();assert.equal(saves,2);assert.equal(s.hunger,74.5);assert.equal(a.enabled,false);assert.equal(provider.view().sessions,0);

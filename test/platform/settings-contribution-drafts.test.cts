@@ -73,7 +73,7 @@ test('a superseded settings navigation keeps the current form', async () => {
 });
 test('connection status renders in each language while preserving user names and an unsaved form',async()=>{
   const name='角色 {{name}} $&',f=fixture([{id:'c1',type:'chat',name:'自定义服务',baseUrl:'https://example.test',hasKey:true,sessionOnly:true,references:[{name}]}]);await f.settings.openPlatform('links');
-  const form=f.input('name');form.change('未保存服务');const card=f.model().content.find(block=>block.kind==='connections').blocks[0],status=card.blocks.find(block=>typeof block.format==='function');
+  const form=f.input('name');form.change('未保存服务');const card=f.model().content.find(block=>block.kind==='connections').blocks[0],status=card.meta.at(-1);
   const {createI18n}=require('../flat-i18n-helper.cts'),i18n=await createI18n(['settings']);
   const text=language=>i18n.getFixedT(language);
   assert.match(status.format(text('en')),/Used by:/);assert.ok(status.format(text('en')).includes(name));f.changeLanguage('zh-TW');assert.match(status.format(text('zh-TW')),/使用位置/);assert.ok(status.format(text('zh-TW')).includes(name));

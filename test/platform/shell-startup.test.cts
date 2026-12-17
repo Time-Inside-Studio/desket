@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
+async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
   const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
@@ -48,7 +48,7 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   if(frontendDev)argv.push('--frontend-dev');
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,clearTimeout,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,diagnostics,previewLanguage,startupTasks,settings:{core:()=>({data:{ui:{general}}}),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{_memoryEngine:memoryEngine,core:()=>({data:{ui:{general}}}),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs,ipcMain};
@@ -188,6 +188,33 @@ test('shutdown waits for an in-flight plugin restoration before closing the pack
   release();
   assert.equal((await stopping).closed,true);
   assert.equal(closed,true);
+});
+test('shutdown retries unfinished service cleanup before closing the application database',async t=>{
+  const calls=[];let attempts=0;
+  const packageService={onChange(){},restore(){},close:async()=>calls.push('package'),registry:{state:{records:[]}}};
+  const plugins={ready:Promise.resolve(),dispose:async()=>{calls.push('plugins');if(++attempts===1)throw Error('retry');}};
+  const memoryEngine={close:async()=>calls.push('memory')},applicationData={close:()=>calls.push('database')};
+  const {app,shell}=await runShell({smoke:false,packageService,plugins,memoryEngine,applicationData});
+  t.after(()=>app.emit('will-quit'));
+  assert.equal((await shell.closeForQuit()).closed,false);
+  assert.deepEqual(calls,['package','plugins']);
+  assert.equal((await shell.closeForQuit()).closed,true);
+  assert.deepEqual(calls,['package','plugins','plugins','memory','database']);
+});
+test('host disconnect saves and stops roles without waiting for unavailable window confirmations',async t=>{
+  const calls=[],item={characterId:'test.role',version:'1',current:true};
+  const packageService={onChange(){},restore(){},close:async()=>calls.push('package'),registry:{state:{records:[]}}};
+  const launch=()=>({context:{profile:{profileId:'test'}},ready:Promise.resolve({phase:'ready'}),view:()=>({phase:'ready',writable:true}),
+    prepareClose:async()=>{calls.push('confirm');return false;},stop:async options=>{calls.push(['stop',options.confirmed]);return {closed:true};}});
+  const {app,shell,windows}=await runShell({smoke:false,packageService,items:[item],launch});
+  t.after(()=>app.emit('will-quit'));
+  windows[0].webContents.executeJavaScript=async()=>{calls.push('form');return true;};
+  assert.equal((await shell.controller.start(item)).ok,true);
+  assert.equal((await shell.closeForQuit()).cancelled,true);
+  const previous=[...calls];
+  app.emit('desket:host-disconnected');
+  assert.equal((await shell.closeForQuit()).closed,true);
+  assert.deepEqual(calls,[...previous,['stop',true],'package']);
 });
 test('home data stays available while background chat initialization is pending',async t=>{
   let release,restored=false;

@@ -19,6 +19,6 @@ function createCareRuntime(){
         stopped=true;sessions.delete(session);
       },dispose(){stopped=true;sessions.delete(session);}};
     sessions.add(session);return Object.freeze(session);
-  },close(){closing=true;for(const session of [...sessions])session.close();closed=true;},view:()=>({closed,sessions:sessions.size})});
+  },close(){closing=true;for(const session of sessions)session.close();closed=true;},view:()=>({closed,sessions:sessions.size})});
 }
 module.exports={createCareRuntime};

@@ -1,8 +1,20 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const test=require('node:test'),assert=require('node:assert/strict'),E=require('../dist/runtime/edge-emerge.cjs'),Motion=require('../dist/runtime/edge-emerge-motion.js'),Approved=require('../prototypes/edge-emerge/emerge-motion.js'),G=require('../dist/runtime/geometry.cjs');
+const test=require('node:test'),assert=require('node:assert/strict'),E=require('../dist/runtime/edge-emerge.cjs'),Motion=require('../dist/runtime/edge-emerge-motion.js'),G=require('../dist/runtime/geometry.cjs');
+
 const area={x:-1400,y:40,width:1400,height:900},bounds={x:-1100,y:220,width:360,height:440},shape={x:55,y:64,width:210,height:320};
 function options(id='bunji',side='left',mode='horizontal'){return {id:'example-work.'+id,pose:'standing',bounds,shape,area,side,mode,anchor:450,now:0};}
-test('formal profiles preserve every approved MVP motion sample',()=>{for(const id of ['bunji','tojiro','kumade'])for(let ms=0;ms<=1800;ms+=5)assert.deepEqual(Motion.sample(id,ms),Approved.sample(id,ms));});
+test('motion profiles preserve their hidden, transition and held checkpoints',()=>{
+  for(const id of ['bunji','tojiro','kumade']){
+    assert.deepEqual(Motion.sample(id,0),{phase:'hidden',reveal:0,inward:0,done:false});
+    const held=Motion.sample(id,180+Motion.durations[id]);assert.equal(held.phase,'held');assert.equal(held.reveal,1);assert.equal(held.done,true);
+    for(let ms=0;ms<=1800;ms+=5){const point=Motion.sample(id,ms);assert.ok(point.reveal>=0&&point.reveal<=1);assert.ok(Number.isFinite(point.inward));}
+  }
+  assert.equal(Motion.sample('bunji',505).reveal,.5);
+  assert.deepEqual(Motion.sample('tojiro',530),{phase:'bounce',reveal:1,inward:8,done:false});
+  assert.deepEqual(Motion.sample('kumade',810),{phase:'hesitate',reveal:.25,inward:0,done:false});
+  assert.throws(()=>Motion.sample('unknown',0));
+});
+
 for(const id of ['bunji','tojiro','kumade'])for(const side of ['left','right','bottom'])for(const mode of side==='bottom'?['horizontal']:['horizontal','upward'])test(id+' '+side+' '+mode+' hides before relocation, reveals along normal and supports dragging',()=>{
   const p=new E.Emerge(options(id,side,mode)),original={...p.origin};p.tick(10000);assert.equal(p.pending,true);assert.deepEqual(p.window(),original);assert.equal(p.view(original).hidden,true);assert.equal(p.visible().width,0);assert.deepEqual(p.restored(),original);
   assert.equal(p.confirmHide(10000),true);assert.equal(p.confirmHide(20000),false);p.tick(10179);assert.equal(p.hidden,true);const first={...p.current};p.tick(10180);assert.equal(p.current.angle,first.angle);p.tick(10630);

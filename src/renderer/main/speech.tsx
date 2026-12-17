@@ -10,7 +10,7 @@ function Speech() {
     <>
       <Card
         id={'card'}
-        className="ui-frame box-border max-h-[234px] rounded-[5px] border border-border bg-card px-[14px] py-[13px] shadow-[0_2px_5px_rgb(20_22_30_/_12%)]"
+        className="ui-frame box-border max-h-[234px] rounded-[calc(var(--radius)+2px)] border border-border bg-card px-[14px] py-[13px] shadow-(--shadow-popover)"
       >
         <ScrollArea
           className="max-h-[204px]"

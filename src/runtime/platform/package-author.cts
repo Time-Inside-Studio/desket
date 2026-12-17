@@ -6,7 +6,7 @@ const C = require('./package-contract.cjs');
 const P = require('./package-files.cjs');
 const A = require('./package-archive.cjs');
 const DATE = new Date('2000-01-01T00:00:00.000Z');
-function assertPublic(name, data, manifest) {
+function assertPublic(name, data, _manifest) {
   const policy = require('../../../tools/package-privacy.cts');
   const reviewed=policy.BUILTIN_ROLE_ASSETS.get('assets/'+name);if(reviewed){C.need(C.digest(data)===reviewed,'pkg-builtin-art-integrity');C.need(policy.findings('assets/'+name,data).length===0,'pkg-private-content');return;}
   C.need(!policy.isPrivate(name), 'pkg-private-file');

@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createArchiveErrorTranslator } from './archive-messages.mts';
 import { registerFlatResources } from './i18n';
@@ -18,13 +19,12 @@ export const archiveResources = { 'zh-CN': zhCN, 'zh-HK': zhHK, 'zh-TW': zhTW, e
 >;
 registerFlatResources('archive', archiveResources);
 
-// Type the archive feature's selectors independently of other registered catalogs.
-export function useArchiveTranslation() {
-  const { t } = useTranslation();
-  return { t: t as unknown as ArchiveTranslate };
+export function useArchiveTranslation(): { t: ArchiveTranslate } {
+  const { t } = useTranslation('archive');
+  return { t: useCallback<ArchiveTranslate>((selector, values) => String(t(selector, values)), [t]) };
 }
 export const archiveTranslate = (selector: ArchiveSelector, values?: ArchiveValues) =>
-  (i18n.t as unknown as ArchiveTranslate)(selector, values);
+  String(i18n.getFixedT(null, 'archive')(selector, values));
 
 export const translateArchiveError = createArchiveErrorTranslator(archiveTranslate);
 if (typeof window !== 'undefined') {

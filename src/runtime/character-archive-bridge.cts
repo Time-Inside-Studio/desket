@@ -1,5 +1,3 @@
-const fs=require('node:fs');
-const path=require('node:path');
 let files;
 
 function createArchive(options: Record<string, unknown> = {}){return require('./character-archive.cjs').createArchive({...options,pack:options.pack||require('./character-pack.cjs').active()});}

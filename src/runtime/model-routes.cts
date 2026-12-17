@@ -105,7 +105,7 @@ function moodBody(config,context,labels,Mood=LegacyMood,characterState){
   const appearance=!!context?.appearanceContext;
   const desktopRule='happiness=当前角色开心程度0平静/不开心、1轻微、2开心、3明显开心，勿照搬用户或普通问候。desktopAction仅none/hug；当下接受拥抱请求或主动亲近、安慰可hug，否定、假设、引用、回忆或拒绝选none，勿强制拥抱。';
   const wardrobeRule=context?.appearanceContext?.explicitWardrobeRequest?'\nexplicitWardrobeRequest 是本轮从台词识别的当前衣橱请求。它只指目标衣装，不代表角色已行动。依据人设选择 accept、decline 或 defer，勿把前一子句对旧衣装的否定当成对后一句新衣装的否定。执行目标由应用本地核对。':'';
-  const inputRule='\n'+desktopRule+(context?.currentInput?'\n'+require('./chat-input.js').instruction:'')+(appearance?'\n'+require('./appearance-meaning.cjs').instruction:'')+wardrobeRule;
+  const inputRule='\n'+desktopRule+(context?.currentInput?'\n'+require('./chat-input-core.js').instruction:'')+(appearance?'\n'+require('./appearance-meaning.cjs').instruction:'')+wardrobeRule;
   if(appearance)schema.appearance=null;
   if(config.provider!=='jev')return {model:config.model,max_tokens:Limits.planningLimit(config.maxOutputTokens),temperature:0.15,response_format:{type:'json_object'},messages:[
     {role:'system',content:Prompts.compose('presentation',config.prompt,'只返回心情JSON：'+JSON.stringify(schema)+'。expressions选1至3个合法ID，通常一个；仅明确语义转折才多个，勿编造事件。\n'+Mood.planningPolicy+'\n表情规则表（when适用，avoid排除，dependencies前提）：'+JSON.stringify(table.map(({id,when,avoid,dependencies,alias})=>({id,when,avoid,...(dependencies.length?{dependencies}:{}),...(alias?{alias}:{})})))+'\nintent：'+JSON.stringify(Mood.intents)+'；interest：'+JSON.stringify(Mood.interests)+'；engagement：'+JSON.stringify(Mood.engagements)+'。前四项必填，后两项依规则。'+(appearance?'\n'+(characterState||require('./character-state.cjs')).instruction:'勿加字段。')+inputRule)},

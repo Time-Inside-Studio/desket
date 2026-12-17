@@ -1,5 +1,5 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const assert=require('node:assert/strict');
 const rendererFiles=require('../src/desktop/renderer-pages.json');
 const {registeredFiles}=require('./renderer-windows.cts');
 function verifyExpressions(code){

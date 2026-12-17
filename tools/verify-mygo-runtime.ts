@@ -1,15 +1,18 @@
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-export async function verifyRuntime(root: string, samplePack?: string, options: { wardrobe?: boolean } = {}) {
+export async function verifyRuntime(root: string, samplePack?: string, options: { wardrobe?: boolean; archive?: string; disconnect?: boolean } = {}) {
   assert.ok(!options.wardrobe || samplePack, 'Wardrobe verification requires a sample role');
+  assert.ok(!options.archive || samplePack, 'Archive verification requires a sample role');
+  assert.ok(!options.disconnect || samplePack, 'Disconnect verification requires a sample role');
+  assert.ok(!options.disconnect || !options.wardrobe, 'Disconnect and wardrobe checks run separately');
   const sample = samplePack ? JSON.parse(await readFile(join(samplePack, 'character-pack.json'), 'utf8')) : undefined;
   const temporaryRoot = await realpath(tmpdir());
   const made = await mkdtemp(join(temporaryRoot, 'desket-package-'));
@@ -22,9 +25,13 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   const archive = join(made, 'fixture.petpkg');
   if (samplePack) {
     try {
-      const manifest = JSON.parse(await readFile(join(samplePack, '..', 'manifest.json'), 'utf8'));
-      const require = createRequire(import.meta.url);
-      await require(join(root, 'dist/runtime/platform/package-author.cjs')).pack({ source: samplePack, output: archive, manifest });
+      if (options.archive) {
+        await copyFile(options.archive, archive, constants.COPYFILE_EXCL);
+      } else {
+        const manifest = JSON.parse(await readFile(join(samplePack, '..', 'manifest.json'), 'utf8'));
+        const require = createRequire(import.meta.url);
+        await require(join(root, 'dist/runtime/platform/package-author.cjs')).pack({ source: samplePack, output: archive, manifest });
+      }
     } catch (error) {
       await removeFixture();
       throw error;
@@ -43,10 +50,12 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   });
   const timer = setTimeout(() => child.kill(), 15_000);
   const lines = createInterface({ input: child.stdout });
-  const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');
+  let hostDisconnected = false;
+  const send = (message: unknown) => { if (!hostDisconnected) child.stdin.write(JSON.stringify(message) + '\n'); };
   let platformWindowId = 0;
   let petWindowId = 0;
   let panelWindowId = 0;
+  let createdSessionId = '';
   let panelRequested = false;
   let rendered = false;
   let started = false;
@@ -69,6 +78,9 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   const invoke = (id: number, channel: string, command: string, input: object) => send({
     id, method: 'renderer.invoke',
     params: { id: platformWindowId, channel, args: [command, input] },
+  });
+  const invokeRole = (id: number, channel: string, ...args: unknown[]) => send({
+    id, method: 'renderer.invoke', params: { id: panelWindowId, channel, args },
   });
   try {
     send({ id: 1, method: 'app.start', params: {} });
@@ -155,7 +167,11 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
         assert.ok(result?.ok, error || result?.error || 'Role startup failed');
         assert.ok(rendered, 'Role startup completed without a native pet frame');
         firstRoleReadyMs = performance.now() - roleStartTime;
-        if (options.wardrobe) send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'pet:menu', kind: 'send', args: [] } });
+        if (options.disconnect) {
+          shutdownRequested = true;
+          hostDisconnected = true;
+          child.stdin.end();
+        } else if (options.wardrobe) send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'pet:menu', kind: 'send', args: [] } });
         else send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
       }
       if (!method && options.wardrobe && [6, 7, 8, 9].includes(id)) assert.equal(error, undefined, error);
@@ -201,6 +217,77 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
         assert.equal(result?.status, 200, error || 'The role panel did not resolve its portrait asset');
         assert.equal(result.headers['content-type'], 'image/png');
         assert.ok(result.body, 'The portrait asset response was empty');
+        invokeRole(15, 'app:about');
+      }
+      if (!method && id === 15) {
+        assert.equal(error, undefined, error);
+        assert.ok(result?.version && Array.isArray(result.components), 'The role panel must receive version information');
+        invokeRole(16, 'model-log:run', 'view');
+      }
+      if (!method && id === 16) {
+        assert.equal(error, undefined, error);
+        assert.ok(Array.isArray(result?.rows), 'The role panel must receive model logs');
+        invokeRole(17, 'model-log:run', 'level', 'invalid');
+      }
+      if (!method && id === 17) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.code, 'model-log-invalid-request');
+        send({ id: 18, method: 'renderer.invoke', params: { id: petWindowId, channel: 'model-log:run', args: ['view'] } });
+      }
+      if (!method && id === 18) {
+        assert.match(String(error), /Invalid panel window/);
+        invokeRole(20, 'session:list');
+      }
+      if (!method && id === 20) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.activeSessionId, 'default');
+        invokeRole(21, 'session:create', {});
+      }
+      if (!method && id === 21) {
+        assert.equal(error, undefined, error);
+        assert.ok(result?.active?.id && result.active.id !== 'default', 'A new chat session must have its own identity');
+        createdSessionId = result.active.id;
+        invokeRole(22, 'session:update', { id: createdSessionId, patch: { summary: 'Verification' } });
+      }
+      if (!method && id === 22) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.active?.summary, 'Verification');
+        invokeRole(23, 'session:switch', 'default');
+      }
+      if (!method && id === 23) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.active?.id, 'default');
+        invokeRole(24, 'session:delete', createdSessionId);
+      }
+      if (!method && id === 24) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.active?.id, 'default');
+        assert.equal(result?.list?.sessions?.length, 1);
+        invokeRole(25, 'data:run', 'inventory');
+      }
+      if (!method && id === 25) {
+        assert.equal(error, undefined, error);
+        assert.ok(Array.isArray(result?.files) && Number.isFinite(result.bytes), 'The role panel must receive its backup inventory');
+        invokeRole(26, 'data:run', 'export', { groups: ['invalid'] });
+      }
+      if (!method && id === 26) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.code, 'backup-invalid-request');
+        send({ id: 27, method: 'renderer.invoke', params: { id: petWindowId, channel: 'data:run', args: ['inventory'] } });
+      }
+      if (!method && id === 27) {
+        assert.equal(error, undefined, error);
+        assert.ok(result?.error, 'The desktop pet must not read the panel backup inventory');
+        invokeRole(28, 'data:run', 'export', { groups: [] });
+      }
+      if (!method && id === 28) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.code, 'backup-empty-selection');
+        invokeRole(29, 'data:run', 'restore', { token: 'bad0', groups: ['state'] });
+      }
+      if (!method && id === 29) {
+        assert.equal(error, undefined, error);
+        assert.equal(result?.code, 'backup-preview-required');
         shutdownRequested = true;
         send({ method: 'app.shutdown' });
       }
@@ -208,6 +295,17 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
     assert.equal(await exit, 0, 'Runtime requests: ' + requests.join(', '));
     assert.ok(shutdownRequested, 'The packaged runtime exited before startup verification completed');
     assert.ok(!options.wardrobe || wardrobeStage === 'complete', 'The wardrobe journey did not complete: ' + wardrobeStage);
+    if (options.disconnect) {
+      const require = createRequire(import.meta.url);
+      const { ProfileDatabase } = require(join(root, 'dist/runtime/platform/profile-database.cjs'));
+      const database = new ProfileDatabase(join(made, 'profile', 'appdata', 'Desket', 'desket.db'), { readonly: true });
+      try {
+        const profile = database.db.query('SELECT profile_id FROM role_profiles WHERE character_id = ?').get(sample.characterId);
+        assert.ok(profile, 'The role profile must survive host disconnection');
+        assert.ok(database.db.query('SELECT session_id FROM sessions WHERE profile_id = ?').get(profile.profile_id), 'The role session must survive host disconnection');
+      } finally { database.close(); }
+      await verifyProfileReopen(executable, root, join(made, 'profile'));
+    }
   } finally {
     clearTimeout(timer);
     child.kill();
@@ -241,7 +339,38 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
     clearTimeout(pluginTimer);
     plugin.kill();
   }
-  return { profileReadyMs, platformWindowMs, navigationMs, runtimeInitializedMs, chatReadyMs, platformReadyMs, firstRoleReadyMs, ...(options.wardrobe ? { wardrobe: 'passed' } : {}) };
+  return { profileReadyMs, platformWindowMs, navigationMs, runtimeInitializedMs, chatReadyMs, platformReadyMs, firstRoleReadyMs, ...(options.wardrobe ? { wardrobe: 'passed' } : {}), ...(options.disconnect ? { disconnect: 'passed', profileReopen: 'passed' } : {}) };
+}
+
+async function verifyProfileReopen(executable: string, root: string, profile: string) {
+  const child = spawn(executable, ['--profile-root=' + profile], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const exit = new Promise<number | null>((resolve, reject) => { child.once('exit', resolve); child.once('error', reject); });
+  const timer = setTimeout(() => child.kill(), 15_000);
+  const lines = createInterface({ input: child.stdout });
+  const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');
+  let started = false;
+  try {
+    send({ id: 1, method: 'app.start', params: {} });
+    for await (const line of lines) {
+      const { method, params, id, error } = JSON.parse(line);
+      if (method === 'dialog.showErrorBox') throw Error(params.content || params.title);
+      if (method === 'window.command' && params.method === 'loadURL') {
+        send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
+      }
+      if (method && id) send({ id, result: params?.method === 'executeJavaScript' ? true : null });
+      if (!method && id === 1) {
+        assert.equal(error, undefined, error);
+        started = true;
+        send({ method: 'app.shutdown' });
+      }
+    }
+    assert.equal(await exit, 0, 'The profile must reopen after host disconnection');
+    assert.ok(started, 'The profile reopen must finish startup');
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+    await exit.catch(() => {});
+  }
 }
 
 export function summarizeTimings(timings: Array<Record<string, number | string | undefined>>) {
@@ -269,6 +398,6 @@ if (import.meta.main) {
   const runs = Number(process.argv.find(arg => arg.startsWith('--runs='))?.slice(7) || 1);
   assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 30, 'Use 1–30 runs');
   const timings = [];
-  for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample, { wardrobe: process.argv.includes('--wardrobe') }));
+  for (let run = 0; run < runs; run++) timings.push(await verifyRuntime(resolve(process.argv[2]), sample, { wardrobe: process.argv.includes('--wardrobe'), disconnect: process.argv.includes('--disconnect') }));
   console.log(JSON.stringify({ timings, summary: summarizeTimings(timings) }, null, 2));
 }

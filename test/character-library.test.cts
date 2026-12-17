@@ -1,15 +1,20 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{temporary}=require('./fixtures/temporary.cts');
+
 const {spawnSync}=require('node:child_process');
 const {CharacterLibrary,compareVersions}=require('../dist/runtime/character-library.cjs');
 const {createStaticPack}=require('../tools/create-character-pack.cts');
 const {SharedSettings}=require('../dist/runtime/shared-settings.cjs');
 const Packs=require('../dist/runtime/character-pack.cjs');
 function fixture(t){
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'character-library-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
-  const root=path.join(base,'profile'),source=path.join(base,'source');fs.mkdirSync(root);
-  createStaticPack({root:source,image:path.resolve(__dirname,'../assets/icon.png'),characterId:'test.companion',name:'测试伙伴'});
-  return {base,root,source,library:new CharacterLibrary(root)};
+  const base=temporary(t,'character-library-');
+
+  const root=path.join(base,'profile'),source=path.join(base,'source'),builtinRoot=path.join(base,'builtin');fs.mkdirSync(root);
+
+  createStaticPack({root:source,image:path.resolve(__dirname,'../assets/icon.png'),characterId:'test.companion',name:'测试伙伴'});  createStaticPack({root:builtinRoot,image:path.resolve(__dirname,'../assets/icon.png'),characterId:Packs.DEFAULT_ID,name:'示例角色'});
+
+  return {base,root,source,builtinRoot,library:new CharacterLibrary(root,{builtinRoot})};
+
 }
 function json(file,value){fs.writeFileSync(file,JSON.stringify(value,null,2));}
 function updateVersion(folder,version){const file=path.join(folder,'character-pack.json'),m=JSON.parse(fs.readFileSync(file));m.packageVersion=version;json(file,m);}
@@ -39,14 +44,24 @@ test('a non-ExampleCharacter builtin is selected and resolved by its own identit
   assert.equal(library.registry.activeId,'test.companion');assert.equal(library.selected().manifest.characterId,'test.companion');
   library.select('test.companion','bundled');assert.equal(library.resolve().manifest.name,'测试伙伴');
 });
-test('exported ExampleCharacter archive installs into an empty library and resolves documents from the managed package',async t=>{
-  const f=fixture(t),folder=path.join(f.base,'exported-bunji');
-  require('../tools/export-character-pack.cts').exportPack(path.resolve(__dirname,'../assets'),folder);
-  const library=new CharacterLibrary(path.join(f.base,'empty-archive-data'),{builtinRoot:null});library.install(library.preview(folder).token);library.select(Packs.DEFAULT_ID,library.registry.packages[Packs.DEFAULT_ID].current);
-  const installed=library.selected(),archive=require('../dist/runtime/character-archive-bridge.cjs').createArchive({pack:installed,canon:require('../dist/runtime/canon.cjs'),shell:{}});
-  const catalog=await archive.read('catalog');assert.ok(catalog.files.length>10&&catalog.files.every(f=>f.available));
-  fs.unlinkSync(path.join(folder,'archive/docs/示例角色原作人设与世界观.md'));
-  assert.match((await archive.read('document','overview')).text,/示例角色/);
+test('an authored archive installs into an empty library and resolves documents from the managed package',async t=>{
+
+  const f=fixture(t),folder=path.join(f.base,'exported-example');
+
+  fs.cpSync(f.source,folder,{recursive:true});fs.mkdirSync(path.join(folder,'archive/docs'),{recursive:true});
+  fs.writeFileSync(path.join(folder,'archive/docs/overview.md'),'合成角色档案。');
+  json(path.join(folder,'archive-index.json'),{version:1,files:[{id:'overview',title:'样例档案',group:'资料',relative:'docs/overview.md',file:'archive/docs/overview.md'}]});
+  const manifest=JSON.parse(fs.readFileSync(path.join(folder,'character-pack.json'),'utf8'));manifest.entrypoints.archive='archive-index.json';json(path.join(folder,'character-pack.json'),manifest);
+
+  const library=new CharacterLibrary(path.join(f.base,'empty-archive-data'),{builtinRoot:null});library.install(library.preview(folder).token);library.select('test.companion',library.registry.packages['test.companion'].current);
+
+  const installed=library.selected(),canon=require('../dist/runtime/canon-factory.cjs').createCanon({pack:installed}),archive=require('../dist/runtime/character-archive-bridge.cjs').createArchive({pack:installed,canon,shell:{}});
+  const catalog=await archive.read('catalog');assert.equal(catalog.files.length,1);assert.ok(catalog.files.every(file=>file.available));
+
+  fs.unlinkSync(path.join(folder,'archive/docs/overview.md'));
+
+  assert.match((await archive.read('document','overview')).text,/合成角色档案/);
+
   const index=installed.read('archive'),first=index.files[0],file=first.file;first.file='../private.md';assert.throws(()=>installed.validate(),/path/);first.file=file;
 });
 test('preview, installation and selection preserve unrelated settings and legacy character data',t=>{
@@ -87,7 +102,8 @@ test('legacy library checks the extension target and allows disabling a broken c
 test('incompatible and missing-target extensions are rejected and malformed registries remain untouched',t=>{
   const f=fixture(t),addon=extension(f);assert.throws(()=>f.library.preview(addon),/未安装|版本无效/);f.library.install(f.library.preview(f.source).token);
   const file=path.join(addon,'character-pack.json'),m=JSON.parse(fs.readFileSync(file));m.compatibleMajor=2;json(file,m);assert.throws(()=>f.library.preview(addon),/不兼容/);
-  fs.writeFileSync(f.library.file,'broken registry');const broken=new CharacterLibrary(f.root);assert.equal(broken.selected().manifest.characterId,Packs.DEFAULT_ID);assert.throws(()=>broken.preview(f.source));assert.equal(fs.readFileSync(f.library.file,'utf8'),'broken registry');
+  fs.writeFileSync(f.library.file,'broken registry');const broken=new CharacterLibrary(f.root,{builtinRoot:f.builtinRoot});assert.equal(broken.selected().manifest.characterId,Packs.DEFAULT_ID);assert.throws(()=>broken.preview(f.source));assert.equal(fs.readFileSync(f.library.file,'utf8'),'broken registry');
+
 });
 test('extension updates keep stable asset IDs and reject unresolved layer bindings before installation',t=>{
   const f=fixture(t);f.library.install(f.library.preview(f.source).token);f.library.select('test.companion','1.0.0');

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "strict": true,
+    "types": ["node"]
+  },
+  "include": ["src/shared/**/*.ts", "src/shared/**/*.cts"]
+}

@@ -1,8 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),vm=require('node:vm');
 const {createComposition}=require('../../dist/runtime/composition.js'),{EdgeInteraction}=require('../../dist/runtime/edge-interaction.cjs');
-const source=fs.readFileSync(require.resolve('../../dist/runtime/main.cjs'),'utf8');
+const {canEdgePose}=require('../../dist/runtime/platform/edge-pose.cjs');
 function fixture(t,id='a'){
   const outfit=id+'-coat',body=id+'-body',shoe=id+'-shoe',pose=id+'-front';
   const rules={defaults:{outfit,pose},poseNames:{[pose]:id+' front',standing:'stand',sitting:'sit'},outfitNames:{[outfit]:id+' coat'},headNames:{none:'none'},waistNames:{none:'none'},restrictedOutfits:[]};
@@ -11,7 +10,7 @@ function fixture(t,id='a'){
   for(const key of ['seated','poseSettings','resolve','resolveEdit','projectRestricted']){const fn=C[key];C[key]=(...args)=>{calls[key]=(calls[key]||0)+1;return fn(...args);};}
   const settings={pose,outfit,headwear:'none',mode:'original',adultMode:false,shoes:false,outfitSubstates:{[outfit]:{[pose]:'original'}}},edits={entries:{},substates:{}};
   const box={art,state:{settings},desktopSession:null,sceneSession:null,workshop:null,customPack:null,dialogueComposition:C,Appearance:new Proxy({},{get(_target,key){throw Error('legacy Appearance.'+String(key));}}),appearanceSnapshot:()=>({appearanceEdits:edits}),activeAppearance:()=>box.sceneSession||box.desktopSession};
-  vm.runInNewContext(source.slice(source.indexOf('function canEdgePose('),source.indexOf('\nfunction dragMotion(')),box);
+  box.canEdgePose=pose=>canEdgePose({pose,active:box.activeAppearance(),art,edits:()=>box.appearanceSnapshot().appearanceEdits,settings:()=>box.desktopSession?.settings||box.state.settings,composition:C});
   return {box,C,calls,settings,edits,art,body,shoe,pose,outfit};
 }
 test('main edge predicate uses A/B explicit rules and rejects foreign or missing artwork without active',t=>{
@@ -28,14 +27,15 @@ test('pose locks reject before mapping and desktop session settings remain the m
   f.box.desktopSession.locks.pose=false;f.box.state.settings={...f.settings,outfit:'missing'};assert.equal(f.box.canEdgePose('sitting'),true);
   f.box.sceneSession={locks:{pose:true},settings:{...f.settings,pose:'sitting'}};const before={...f.calls};assert.equal(f.box.canEdgePose(f.pose),false);assert.deepEqual(f.calls,before);assert.equal(f.box.canEdgePose('sitting'),true);
 });
-test('custom animations allow only supplied front idle or sit states using explicit seated',t=>{
-  const f=fixture(t);f.settings.mode='custom';assert.equal(f.box.canEdgePose('standing'),false);f.box.customPack={states:{idle:['idle']}};
-  assert.equal(f.box.canEdgePose('standing'),true);assert.equal(f.box.canEdgePose('sitting'),false);f.box.customPack.states.sit=['sit'];assert.equal(f.box.canEdgePose('sitting'),true);assert.equal(f.box.canEdgePose('back-sitting'),false);assert.equal(f.box.canEdgePose('back-standing'),false);assert.ok(f.calls.seated>0);assert.equal(f.calls.resolve,undefined);
+test('unavailable pose artwork is rejected before resolving a body or edited project',t=>{
+  const f=fixture(t);delete f.art.poses.sitting.bodies[f.outfit];
+  assert.equal(f.box.canEdgePose('sitting'),false);assert.equal(f.calls.poseSettings,1);assert.equal(f.calls.resolve,undefined);assert.equal(f.calls.resolveEdit,undefined);
+  assert.equal(f.box.canEdgePose('missing'),false);assert.equal(f.calls.resolve,undefined);
 });
-test('raw body and workshop privacy use the resolved shoe variant and respect adult permission',t=>{
+test('raw body and edited asset privacy use the resolved shoe variant and respect adult permission',t=>{
   const f=fixture(t);f.settings.shoes=true;f.art.assets[f.body].restricted=true;assert.equal(f.box.canEdgePose('sitting'),true);
   f.art.assets[f.shoe].restricted=true;assert.equal(f.box.canEdgePose('sitting'),false);f.settings.adultMode=true;assert.equal(f.box.canEdgePose('sitting'),true);
-  f.settings.adultMode=false;delete f.art.assets[f.shoe].restricted;f.box.workshop={assetPrivacy:{[f.shoe]:true}};assert.equal(f.box.canEdgePose('sitting'),false);f.settings.adultMode=true;assert.equal(f.box.canEdgePose('sitting'),true);
+  f.settings.adultMode=false;delete f.art.assets[f.shoe].restricted;f.edits.assetPrivacy={[f.shoe]:true};assert.equal(f.box.canEdgePose('sitting'),false);f.settings.adultMode=true;assert.equal(f.box.canEdgePose('sitting'),true);
 });
 test('matching clothing variants map once while missing or private targets are rejected without mutation',t=>{
   const f=fixture(t),from='a'.repeat(36),to='b'.repeat(36),project={states:[{layers:[{slot:'body',frames:[f.body]}]}]};

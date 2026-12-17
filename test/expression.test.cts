@@ -1,8 +1,8 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const E=require('../dist/runtime/expression.js'),bank=require('../assets/interaction-dialogue.json'),manifest=require('../assets/manifest.json');
-test('all curated dialogue has explicit emotional metadata and traceable sources',()=>{
- let count=0;for(const [outfit,root] of Object.entries(bank.outfits))for(const group of outfit==='work'?Object.values(root):[root])for(const lines of Object.values(group))for(const line of lines){assert.ok(line.text);assert.ok(E.profiles[line.emotion]);assert.ok(E.profiles[line.face.reaction]);assert.ok(E.profiles[line.face.settle]);assert.ok(line.sourceIds.length);count++;}assert.equal(count,162);
+const E=require('../dist/runtime/expression.js'),{pack,canon}=require('./fixtures/companion.cts');
+test('public example dialogue has valid emotion metadata and pack-authored provenance',()=>{
+ let count=0;for(const group of [pack.read('behavior').actions,pack.read('behavior').touch])for(const lines of Object.values(group))for(const line of lines){assert.ok(line.text);assert.ok(E.profiles[line.emotion]);const annotated=canon.annotateLocal(line);assert.equal(annotated.canon.evidenceKind,'pack-authored');count++;}assert.ok(count>0);
 });
 test('reaction settles, speech animates, sleep and silence stop mouth motion, then idle returns',()=>{
  const p=new E.Player();p.start({text:'……别拉尾巴。正干着活。',emotion:'displeased',face:{reaction:'surprised',settle:'displeased'}},1000);
@@ -16,8 +16,9 @@ test('reaction settles, speech animates, sleep and silence stop mouth motion, th
 test('rapid replacement cancels older face schedule and plain AI text conservatively infers expression',()=>{
  const p=new E.Player();p.start({text:'……怎么了？'},0);assert.equal(p.sample(300).emotion,'puzzled');p.start({text:'……小心脚下。'},400);assert.equal(p.sample(1100).emotion,'concern');p.start({text:'今天的事说完了。'},1200);assert.equal(p.sample(1900).emotion,'neutral');
 });
-test('every expression and speaking frame has original-art layers in both poses',()=>{
- for(const info of Object.values(manifest.poses).filter(p=>!p.back)){for(const profile of Object.values(E.profiles)){assert.ok(info.layers['eyes-'+profile.eyes],profile.eyes);for(const suffix of ['', '-1','-2'])assert.ok(info.layers['mouth-'+profile.mouth+suffix],profile.mouth+suffix);}assert.ok(info.layers.blush);assert.ok(info.layers['eyes-blink']);}
+test('static character artwork handles every expression without inventing face layers',()=>{
+ const composition=require('../dist/runtime/composition.js').createComposition({rules:pack.read('appearanceRules'),expression:E}),manifest=pack.read('appearance');
+ try{const bundle=composition.resolve(manifest,{...pack.read('appearanceRules').defaults,adultMode:false});for(const profile of Object.values(E.profiles))assert.deepEqual(composition.faceIds(bundle,{...profile,blush:true}),[]);}finally{composition.dispose();}
 });
 test('sentence presentation patches follow the current page and reject other messages',()=>{
  const p=new E.Player(),text='小心。为难。',items=[{start:0,end:3,emotion:'concern',sweat:'none'},{start:3,end:6,emotion:'awkward',sweat:'face'}];
