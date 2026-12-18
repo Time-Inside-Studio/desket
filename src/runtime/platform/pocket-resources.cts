@@ -48,8 +48,10 @@ function createPocketResources({packageService}) {
       if (input.op === 'list') {
         const offset = input.offset; demand(Number.isSafeInteger(offset) && offset >= 0 && offset <= 2048, '资源索引无效');
         const rows = records().filter(row => allowed(row.manifest.packageType, enabled));
+        const revision = offset === 0 ? crypto.createHash('sha256').update(JSON.stringify(rows.map(row => row.contentHash))).digest('hex') : undefined;
+        if (revision && input.knownRevision === revision) return {categories:enabled, revision, unchanged:true};
         const row = rows[offset];
-        return {categories:enabled,item:row ? {type:row.manifest.packageType, id:row.manifest.packageId, version:row.manifest.version, hash:row.contentHash} : null, next:row ? offset + 1 : null};
+        return {categories:enabled,revision,item:row ? {type:row.manifest.packageType, id:row.manifest.packageId, version:row.manifest.version, hash:row.contentHash} : null, next:row ? offset + 1 : null};
       }
       if (input.op === 'download') {
         demand(typeof input.hash === 'string' && /^[a-f0-9]{64}$/.test(input.hash), '资源标识无效');

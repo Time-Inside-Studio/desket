@@ -187,6 +187,17 @@ test('application CLI validates and samples the same v3 character from disk', as
   model.assets.next.width = 2;
   fs.writeFileSync(file, JSON.stringify(model), 'utf8');
   await assert.rejects(run(['check-appearance', directory]), /尺寸与 PNG/);
+  model.assets.next.file = 'next.webp';
+  model.assets.next.width = 1;
+  fs.writeFileSync(file, JSON.stringify(model), 'utf8');
+  const webpPath = path.join(root, 'next.webp');
+  for (const lossless of [true, false]) {
+    const webp = await new (require('bun').Image)(fs.readFileSync(path.join(root, 'next.png'))).webp({ lossless }).buffer();
+    fs.writeFileSync(webpPath, webp);
+    await run(['check-appearance', directory]);
+    fs.writeFileSync(webpPath, webp.subarray(0, -1));
+    await assert.rejects(run(['check-appearance', directory]), /静态 WebP/);
+  }
   manifest.formatVersion = 2;
   fs.writeFileSync(path.join(root, 'character-pack.json'), JSON.stringify(manifest), 'utf8');
   await assert.rejects(run(['check-appearance', directory]), /请选择内容格式为 v3/);

@@ -1,4 +1,8 @@
 const catalog = {
+  'package-author-artwork': 'Image quality on export',
+  'package-author-balanced': 'Balanced · HD artwork, lossless expressions',
+  'package-author-lossless': 'Lossless · Preserve artwork detail',
+  'package-author-original': 'Original · Keep source files',
   'package-author-default-name': 'My resource package',
   'package-author-engine-help':
     'Choose two application directories produced by the standard build command that have not been run. After a full scan, sign with a trusted update key.',

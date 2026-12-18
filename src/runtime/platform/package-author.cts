@@ -23,10 +23,14 @@ async function plan({source, manifest, signal}) {
   }
   return {manifest: m, index: rows, raw: {'manifest.json': C.bytes(m), 'files.json': rawIndex}, ...C.index(rows, m.packageType)};
 }
-async function pack({source, manifest, output, signing, signal, validateContent}) {
+function checkOutput(source, output) {
   source = path.resolve(source); output = path.resolve(output);
   C.need(!P.contained(source, output) && source !== output && output.toLowerCase().endsWith('.petpkg'), 'pkg-output');
   P.safe(output, {missing: true}); C.need(!P.fs.existsSync(output), 'pkg-output-exists');
+}
+async function pack({source, manifest, output, signing, signal, validateContent}) {
+  source = path.resolve(source); output = path.resolve(output);
+  checkOutput(source, output);
   const prepared = await plan({source, manifest, signal}), raw = prepared.raw;
   validateContent?.(source, prepared.manifest, prepared.index);
   const trustedKeys = new Map();
@@ -55,7 +59,8 @@ async function pack({source, manifest, output, signing, signal, validateContent}
     P.safe(output, {missing: true}); P.fs.linkSync(temporary, output); P.fs.unlinkSync(temporary);owned=false;
     P.writeNew(output + '.sha256', Buffer.from(checked.archiveHash + '  ' + path.basename(output) + '\n'));
     return {packageType: checked.manifest.packageType, packageId: checked.manifest.packageId,
-      version: checked.manifest.version, contentHash: checked.contentHash, archiveHash: checked.archiveHash, files: checked.files, bytes: checked.bytes};
+      version: checked.manifest.version, contentHash: checked.contentHash, archiveHash: checked.archiveHash, files: checked.files, bytes: checked.bytes,
+      archiveBytes: P.fs.statSync(output).size};
   } finally { if (fd!==undefined) P.fs.closeSync(fd); if (owned && P.fs.existsSync(temporary)) P.fs.unlinkSync(temporary); }
 }
-module.exports = {plan, pack, assertPublic};
+module.exports = {plan, pack, assertPublic, checkOutput};

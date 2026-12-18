@@ -94,13 +94,15 @@ $cli = 'C:\Apps\Desket\desket-runtime.exe'
 & $cli package init-character --directory=mira --id=example.mira --name=米拉 --image=standing.png --collection=example.harbor --publisher-id=example.studio
 & $cli package init-collection --directory=harbor --id=example.harbor --name=海港 --members=example.mira --publisher-id=example.studio
 & $cli package check --project=mira/project.json
-& $cli package pack --project=mira/project.json --output=out/mira-1.0.0.petpkg
+& $cli package pack --project=mira/project.json --output=out/mira-1.0.0.petpkg --preset=balanced
 & $cli package verify --archive=out/mira-1.0.0.petpkg
 & $cli package check --project=harbor/project.json
 & $cli package pack --project=harbor/project.json --output=out/harbor-1.0.0.petpkg
 & $cli package verify --archive=out/harbor-1.0.0.petpkg
 & $cli package unpack --archive=out/mira-1.0.0.petpkg --directory=mira-edit
 ```
+
+角色包默认使用 `--preset=balanced`，身体立绘采用 WebP Q95，五官与配饰采用无损编码。`--preset=lossless` 以可见像素保真为先，两种预设都在发布副本内合并重复素材并保留画布坐标。`--preset=original` 逐文件保留原始工程内容。作者工程保存 PNG 原图，已发布的 WebP 在再次打包时直接复用。交付记录包含 `archiveBytes` 和所选预设，画质变化随新的包版本发布。
 
 `init-*` 和 `unpack` 使用新目录。新建工程默认发布者为 `local.content`，版本为 `1.0.0`，许可为 `All rights reserved`，作者可按实际授权修改。`unpack` 验证归档并保留原版本、身份和内容，新工程可以直接在角色编辑器继续调整。签名包解包和验包时添加 `--publisher=publisher.json`，文件中提供 `publisherId`、`keyId` 和 Ed25519 公钥 `publicKey`。签名制包时添加 `--key=外部私钥路径 --key-id=密钥ID`，每次发布重新签名。
 

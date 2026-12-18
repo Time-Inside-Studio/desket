@@ -107,9 +107,9 @@ function validateAppearance(input: unknown): Appearance {
   for (const [key, value] of entries(root.assets, 'assets', 4096)) {
     const at = 'assets.' + key;
     const asset = fields(value, ['file', 'width', 'height', 'restricted'], at);
-    need(typeof asset.file === 'string' && /\.png$/i.test(asset.file) &&
+    need(typeof asset.file === 'string' && /\.(?:png|webp)$/i.test(asset.file) &&
       asset.file.length <= 232 && !/[\\:%?#\u0000-\u001f]/.test(asset.file) &&
-      asset.file.split('/').every(part => part && part !== '.' && part !== '..'), at, '需要包内静态 PNG 图片路径');
+      asset.file.split('/').every(part => part && part !== '.' && part !== '..'), at, '需要包内静态 PNG 或 WebP 图片路径');
     need(integer(asset.width, 1, maxDimension) && integer(asset.height, 1, maxDimension), at, '素材尺寸无效');
     bool(asset.restricted, at);
     assets.set(key, { width: asset.width, height: asset.height });
@@ -314,7 +314,7 @@ function validateAppearance(input: unknown): Appearance {
   return model;
 }
 
-function pngDimensions(bytes: Buffer, location: string) {
+function pngDimensions(bytes: Buffer, location: string, forEncoding = false) {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   need(bytes.length >= 45 && bytes.subarray(0, 8).equals(signature) && bytes.readUInt32BE(8) === 13 &&
     bytes.toString('ascii', 12, 16) === 'IHDR', location, 'PNG 文件头无效');
@@ -323,6 +323,7 @@ function pngDimensions(bytes: Buffer, location: string) {
     const size = bytes.readUInt32BE(offset);
     const kind = bytes.toString('ascii', offset + 4, offset + 8);
     offset += size + 12;
+    if (forEncoding && ['acTL', 'iCCP', 'eXIf'].includes(kind)) return;
     need(offset <= bytes.length && kind !== 'acTL', location, '需要完整的静态 PNG');
     if (kind === 'IDAT') hasData = true;
     if (kind === 'IEND' && size === 0 && hasData && offset === bytes.length) {
@@ -330,6 +331,35 @@ function pngDimensions(bytes: Buffer, location: string) {
     }
   }
   throw new Error('角色外观 ' + location + '：PNG 文件不完整');
+}
+
+function webpDimensions(bytes: Buffer, location: string) {
+  const invalid = '需要完整的静态 WebP';
+  need(bytes.length >= 26 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.readUInt32LE(4) === bytes.length - 8 &&
+    bytes.toString('ascii', 8, 12) === 'WEBP', location, invalid);
+  let canvas: { width: number; height: number } | undefined;
+  let image: typeof canvas;
+  for (let offset = 12; offset < bytes.length;) {
+    need(offset + 8 <= bytes.length, location, invalid);
+    const kind = bytes.toString('ascii', offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    offset = start + size + (size % 2);
+    need(offset <= bytes.length && kind !== 'ANIM' && kind !== 'ANMF', location, invalid);
+    if (kind === 'VP8X') {
+      need(start === 20 && size === 10 && !(bytes[start] & 2), location, invalid);
+      canvas = { width: bytes.readUIntLE(start + 4, 3) + 1, height: bytes.readUIntLE(start + 7, 3) + 1 };
+    } else if (kind === 'VP8L') {
+      need(!image && size > 5 && bytes[start] === 0x2f && !(bytes[start + 4] & 0xe0), location, invalid);
+      const bits = bytes.readUInt32LE(start + 1);
+      image = { width: (bits & 16383) + 1, height: ((bits >>> 14) & 16383) + 1 };
+    } else if (kind === 'VP8 ') {
+      need(!image && size > 10 && !(bytes[start] & 1) && bytes.readUIntBE(start + 3, 3) === 0x9d012a, location, invalid);
+      image = { width: bytes.readUInt16LE(start + 6) & 16383, height: bytes.readUInt16LE(start + 8) & 16383 };
+    }
+  }
+  need(image && (!canvas || (canvas.width === image.width && canvas.height === image.height)), location, invalid);
+  return image;
 }
 
 function readAppearanceSource(directory: string) {
@@ -357,17 +387,20 @@ function readAppearanceSource(directory: string) {
     if (relative) checkFile(relative);
   }
   const model = validateAppearance(strictJSON(Files.read(file(manifest.entrypoints.appearance), 4 * 1024 * 1024)));
-  const dimensions = new Map<string, ReturnType<typeof pngDimensions>>();
+  const dimensions = new Map<string, { width: number; height: number }>();
   for (const [id, asset] of Object.entries(model.assets)) {
     const location = 'assets.' + id;
     let actual = dimensions.get(asset.file);
     if (!actual) {
-      actual = pngDimensions(Files.read(file(asset.file), Contract.LIMITS.character.file), location);
+      const inspect = /\.webp$/i.test(asset.file) ? webpDimensions : pngDimensions;
+      actual = inspect(Files.read(file(asset.file), Contract.LIMITS.character.file), location);
+      need(actual, location, '需要静态图片');
       dimensions.set(asset.file, actual);
     }
-    need(actual.width === asset.width && actual.height === asset.height, location, '清单尺寸与 PNG 文件不一致');
+    need(actual.width === asset.width && actual.height === asset.height, location,
+      /\.webp$/i.test(asset.file) ? '清单尺寸与 WebP 文件不一致' : '清单尺寸与 PNG 文件不一致');
   }
   return { manifest, model };
 }
 
-module.exports = { validateAppearance, readAppearanceSource };
+module.exports = { validateAppearance, readAppearanceSource, pngDimensions };

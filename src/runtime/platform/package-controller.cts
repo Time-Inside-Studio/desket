@@ -79,7 +79,7 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
     const target=path.resolve(chosen.filePath);
     C.need(path.extname(target).toLowerCase()==='.'+ext&&!P.contained(service.root,target),'pkg-output');
     return saving ? await editor.saveProject(input.token,target,guard)
-      : await editor.exportPack(input.token,target,{keyFile:input.keyToken?selection(input.keyToken,'key'):undefined,keyId:input.keyId,guard});
+      : await editor.exportPack(input.token,target,{preset:input.preset,keyFile:input.keyToken?selection(input.keyToken,'key'):undefined,keyId:input.keyId,guard});
    }
    throw C.fault('pkg-command');
   } finally {editorBusy=false;}
@@ -161,7 +161,7 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    if(command==='author-check')return planned;
    const chosen=await dialog.showSaveDialog(parent(),{title:translate(($) => $['native-create-standard-resource-package']),defaultPath:value.manifest.packageId+'-'+value.manifest.version+'.petpkg',filters:[{name:translate(($) => $['native-companion-package']),extensions:['petpkg']}]});guard();if(chosen.canceled)return {cancelled:true};
    const output=chosen.filePath;P.safe(output,{missing:true});C.need(!P.fs.existsSync(output),'pkg-output-exists');
-   const result=await Project.pack(value,{output,keyFile:input.keyToken?selection(input.keyToken,'key'):undefined,keyId:input.keyId});
+   const result=await Project.pack(value,{output,preset:input.preset,keyFile:input.keyToken?selection(input.keyToken,'key'):undefined,keyId:input.keyId});
    return {...result,token:remember('archive',output),fileName:path.basename(output)};
   });
   if(command==='deliver'){

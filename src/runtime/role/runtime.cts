@@ -321,6 +321,7 @@ function createRoleRuntime({
         },
         set chatRevision(value) {
           live.chatRevision = value;
+          if (live.activeChatChannel === 'desktop') platformSettings?.chatChanged?.();
         },
         get chatSession() {
           return live.chatSession;

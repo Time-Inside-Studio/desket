@@ -11,7 +11,6 @@ import {
 import { registerPackageUIResources, packageUIResources } from '../../shared/locales/package-ui';
 import { registerPackageDiagnosticsResources } from '../../shared/locales/package-diagnostics';
 import { registerPackageMaintenanceResources } from '../../shared/locales/package-maintenance';
-import { registerPackageAuthorResources } from '../../shared/locales/package-author';
 import { registerPackageSecurityResources } from '../../shared/locales/package-security';
 import { registerPackageInventoryResources } from '../../shared/locales/package-inventory';
 import { Button } from '../../shared/ui/button';
@@ -50,7 +49,6 @@ import { Author } from './package-management/author';
 registerPackageUIResources();
 registerPackageDiagnosticsResources();
 registerPackageMaintenanceResources();
-registerPackageAuthorResources();
 registerPackageSecurityResources();
 registerPackageInventoryResources();
 const defaults = (

@@ -110,6 +110,19 @@ async function connectServices({
     const registration = {
       characterId: characterPack.manifest.characterId,
       version: settingsVersion,
+      chatJournal: live.journal,
+      checkChatWrite() {
+        if (live.quitting || live.chatController || live.clearingChat) throw Error('电脑正在处理对话，请稍后同步');
+      },
+      refreshChat(id) {
+        const store = lifecycle.platform.openSessions();
+        if (id === store.active().id) {
+          live.chatSession = store.readMessages();
+          live.state.history = store.historyForContext();
+        }
+        live.chatRevision++;
+        broadcast();
+      },
       care: () => roleCare.status(live.state, Daily.cooldowns),
       pluginsChanged: (id) => {
         roleCare.refresh();

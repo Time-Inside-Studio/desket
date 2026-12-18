@@ -15,6 +15,11 @@ test('resource inventory is scoped and plugins cannot be uploaded', async () => 
   const resource = createPocketResources({packageService:{registry}});
   try {
     assert.equal((await resource.handle('resources',{op:'list',offset:0},['characters'])).item.id, 'test.role');
+    const {revision}=await resource.handle('resources',{op:'list',offset:0},['characters']);
+    const check={op:'list',offset:0,knownRevision:revision};
+    assert.deepEqual(await resource.handle('resources',check,['characters']),{categories:['characters'],revision,unchanged:true});
+    registry.state.records[0].contentHash='c'.repeat(64);
+    assert.notEqual((await resource.handle('resources',check,['characters'])).revision,revision);
     assert.equal((await resource.handle('resources',{op:'list',offset:1},['characters'])).item, null);
     assert.equal((await resource.handle('resources',{op:'list',offset:0},['collections'])).item, null);
     assert.equal((await resource.handle('resources',{op:'list',offset:0,categories:['collections']},['characters','collections'])).item, null);

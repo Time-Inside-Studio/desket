@@ -16,11 +16,22 @@ function signing(file,keyId,source){
 async function check(value){const result=await Author.plan(value);return {manifest:result.manifest,index:result.index,files:result.files,bytes:result.bytes};}
 type PackOptions = {
   output?: string;
+  preset?: string;
   keyFile?: string;
   keyId?: string;
   validateContent?: (source: string, manifest: object, index: object) => void;
 };
-async function pack(value,{output,keyFile,keyId,validateContent}:PackOptions={}){return Author.pack({...value,output,validateContent,signing:signing(keyFile,keyId,value.source)});}
+async function pack(value,{output,keyFile,keyId,validateContent,preset}:PackOptions={}){
+ const character=value.manifest.packageType==='character';
+ preset ??= character?'balanced':'original';
+ C.need(preset==='original'||character&&['lossless','balanced'].includes(preset),'pkg-cli-arguments',{option:'preset'});
+ const options={...value,output,validateContent,signing:signing(keyFile,keyId,value.source)};
+ if(preset==='original')return Author.pack(options);
+ Author.checkOutput(value.source,output);
+ const planned=await Author.plan(value);
+ validateContent?.(value.source,planned.manifest,planned.index);
+ return require('./package-artwork.cjs').publish(options,planned.index,preset);
+}
 function publicKey(file){
  const key=C.parse(P.read(file,16384));C.need(key&&typeof key.publicKey==='string'&&!key.publicKey.includes('PRIVATE KEY'),'pkg-public-key');
  const parsed=crypto.createPublicKey(key.publicKey);C.need(parsed.asymmetricKeyType==='ed25519','pkg-public-key');

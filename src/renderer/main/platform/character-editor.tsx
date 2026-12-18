@@ -24,6 +24,7 @@ import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { Textarea } from '../../shared/ui/textarea';
 import { useEditorText } from './character-editor-translation';
 import { EditorLayerTile } from './character-editor-tile';
+import { ArtworkPreset } from './package-management/artwork-preset';
 import { PlatformBrand, PlatformTitleBar } from './window-navigation';
 import { EditorProperties, type Choice, type PropertyTarget } from './character-editor-properties';
 import {
@@ -96,6 +97,7 @@ export function CharacterEditor({ call }: { call: Call }) {
   const [error, setError] = useState('');
   const [signing, setSigning] = useState<{ token: string; name: string } | null>(null);
   const [keyId, setKeyId] = useState('');
+  const [preset, setPreset] = useState('balanced');
   const lock = useRef(false);
   const cache = useRef(new Map<string, Artwork>());
   const token = draft?.token;
@@ -304,11 +306,11 @@ export function CharacterEditor({ call }: { call: Call }) {
     return run(async () => {
       if (!form.version.trim()) throw Error(labels.badVersion);
       const values = { ...form, name: form.name.trim(), version: form.version.trim() };
-      const next = await request(command, { token, ...values, keyToken: signing?.token, keyId });
+      const next = await request(command, { token, ...values, keyToken: signing?.token, keyId, preset });
       if (!next.cancelled) {
         setForm(values);
         setDraft((previous) => ({ ...previous, ...values, dirty: false }));
-        setMessage(labels.saved + ' · ' + next.fileName);
+        setMessage(labels.saved + ' · ' + next.fileName + (next.archiveBytes ? ` · ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
       }
     });
   }
@@ -792,6 +794,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                 />
               </Field>
             </div>
+            <ArtworkPreset value={preset} disabled={busy} onChange={setPreset} />
             <details>
               <summary>
                 {labels.sign} · {labels.optional}

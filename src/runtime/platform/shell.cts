@@ -198,6 +198,17 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   }
   let readArchive;
   let pocketSync,pocketResources,pocketTimer,closingPocket=false;
+  if(settings)settings.chatChanged=()=>pocketSync?.changed('messages');
+  if(packageService){
+    let previous=packageService.registry?.state?.generation;
+    packageService.onChange(()=>{
+      const next=packageService.registry?.state?.generation;
+      if(next===previous)return;
+      previous=next;
+      pocketSync?.changed('characters');
+      pocketSync?.changed('collections');
+    });
+  }
   function pocket(){
     return pocketSync??=require('./platform/pocket-sync.cjs').createPocketSync(settings,(scope,writing)=>{
       if(writing&&(settings.liveRoles.size||controller.view().instances.some(row=>row.leaseHeld)))throw Error('请先保存并停止电脑上的角色，再确认接收');
@@ -430,6 +441,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
+      if(['connection-save','connection-delete','api-save'].includes(command))pocketSync?.changed('model');
+      if(roleSave&&(input.section==='character'||input.changes?.character))pocketSync?.changed('preferences');
+      if(command==='worldbook-save')pocketSync?.changed('worldbook');
       try{diagnostics?.event('settings.persisted',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,revision:settings.core().revision,activeCount:affected.length}});}catch{}
       try{await applyLives();}catch(error){
         if(roleSave&&input.changes)return {...result,syncError:error.message};

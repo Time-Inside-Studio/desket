@@ -11,6 +11,7 @@ import { Collapsible } from '../../../shared/ui/collapsible';
 import { Textarea } from '../../../shared/ui/textarea';
 import { ActionRow } from '../../../shared/ui/page-layout';
 import { initialManifest, type AuthorManifest } from './author-manifest';
+import { ArtworkPreset } from './artwork-preset';
 
 export function Author({ act, busy, notify, types }: PackageActionProps & { types: Record<string, string> }) {
   const { t } = useTranslation();
@@ -20,8 +21,9 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
     [raw, setRaw] = useState(''),
     [key, setKey] = useState<{ token: string; name: string } | null>(null),
     [keyId, setKeyId] = useState('local.author.key'),
+    [preset, setPreset] = useState('balanced'),
     [checked, setChecked] = useState<{ files: number; bytes: number } | null>(null),
-    [built, setBuilt] = useState<{ token: string; fileName: string } | null>(null);
+    [built, setBuilt] = useState<{ token: string; fileName: string; archiveBytes?: number } | null>(null);
   const patch = (value: Partial<AuthorManifest>) => {
     setManifest((previous: AuthorManifest) => ({ ...previous, ...value }));
     setRaw('');
@@ -182,6 +184,12 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
             onChange={(e) => setKeyId(e.target.value)}
           />
         </ActionRow>
+        {manifest.packageType === 'character' && (
+          <ArtworkPreset value={preset} disabled={busy} onChange={(next) => {
+            setPreset(next);
+            setBuilt(null);
+          }} />
+        )}
         <ActionRow>
           <Button
             id="package-author-check"
@@ -203,6 +211,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
                 const r = await call('author-pack', {
                   token: source.token,
                   manifest: value(),
+                  preset: value().packageType === 'character' ? preset : undefined,
                   keyToken: key?.token,
                   keyId,
                 });
@@ -237,7 +246,10 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
             })}
           </p>
         )}
-        {built && <p role="status">{authorText(($) => $['package-author-built-summary'], { name: built.fileName })}</p>}
+        {built && <p role="status">
+          {authorText(($) => $['package-author-built-summary'], { name: built.fileName })}
+          {built.archiveBytes && ` · ${(built.archiveBytes / 1048576).toFixed(1)} MiB`}
+        </p>}
       </CardContent>
     </Card>
   );

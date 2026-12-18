@@ -1,4 +1,8 @@
 const catalog = {
+  'package-author-artwork': '匯出時的圖片品質',
+  'package-author-balanced': '均衡 · 高畫質立繪，表情無損',
+  'package-author-lossless': '無損 · 保留原畫細節',
+  'package-author-original': '原始 · 保留原始檔案',
   'package-author-default-name': '我的資源包',
   'package-author-engine-help':
     '選擇兩個由標準建置命令產生、尚未執行的程式目錄。完整掃描通過後，使用受信更新金鑰簽署。',

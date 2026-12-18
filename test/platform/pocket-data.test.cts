@@ -49,7 +49,7 @@ test('model export and changes keep secrets and prompts scoped to the original s
 test('preferences and worldbook enforce exact shapes, identity, and revision',t=>{
   const {repo}=fixture(t),scope={kind:'preferences',characterId:'test.alpha',version:'bundled'},read=readPocketData(repo,scope),next={address:'小澄',relationship:'朋友',catchphrase:'嗯',notes:'简短'};
   const apply=preparePocketWrite(repo,scope,next,read.revision);assert.throws(()=>preparePocketWrite(repo,scope,{...next,key:'secret'},read.revision),/字段无效/);apply.apply();assert.equal(readPocketData(repo,scope).value.address,'小澄');
-  const worldScope={kind:'worldbook',characterId:'test.alpha',version:'bundled'},book=readPocketData(repo,worldScope);assert.throws(()=>readPocketData(repo,{...worldScope,version:'other'}),/完全匹配/);
+  const worldScope={kind:'worldbook',characterId:'test.alpha',version:'bundled'},book=readPocketData(repo,worldScope);assert.throws(()=>readPocketData(repo,{...worldScope,version:'other'}),/相同版本的角色包/);
   const worldWrite=preparePocketWrite(repo,worldScope,book.value,book.revision);worldWrite.apply();
 });
 test('model mapping rejects unsupported values and sensitive URL components',t=>{

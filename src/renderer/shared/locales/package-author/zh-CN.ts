@@ -1,4 +1,8 @@
 const catalog = {
+  'package-author-artwork': '导出时的图片质量',
+  'package-author-balanced': '均衡 · 高清立绘，表情无损',
+  'package-author-lossless': '无损 · 保留原画细节',
+  'package-author-original': '原始 · 保留源文件',
   'package-author-default-name': '我的资源包',
   'package-author-engine-help':
     '选择两个由标准构建命令生成、尚未运行的程序目录。完整扫描通过后，使用受信更新密钥签名。',

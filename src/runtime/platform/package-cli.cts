@@ -17,7 +17,7 @@ const commands = {
   'check-appearance': '--directory=DIR',
   'sample-appearance': '--directory=DIR [--pose=ID] [--outfit=ID] [--preset=ID] [--time=MS] [--action=ID]',
   plan: '--project=FILE',
-  pack: '--project=FILE --output=FILE.petpkg [--key=PRIVATE_FILE --key-id=ID]',
+  pack: '--project=FILE --output=FILE.petpkg [--preset=balanced|lossless|original] [--key=PRIVATE_FILE --key-id=ID]',
   verify: '--archive=FILE [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   deliver: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   scan: '--directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
@@ -157,7 +157,7 @@ async function run(args: string[]) {
   if (command === 'pack') {
     const project = Project.project(options.project);
     Contract.need(Contract.LIMITS[project.manifest?.packageType]?.file, 'pkg-manifest');
-    return Project.pack(project, { output: options.output, keyFile: options.key, keyId: options['key-id'], validateContent: inspectContent });
+    return Project.pack(project, { output: options.output, preset: options.preset, keyFile: options.key, keyId: options['key-id'], validateContent: inspectContent });
   }
   if (command === 'test') {
     const parse = (key: string, fallback: unknown) => options[key] ? Contract.parse(Buffer.from(options[key])) : fallback;

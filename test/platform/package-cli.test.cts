@@ -50,6 +50,79 @@ test('author CLI creates, packs, verifies and reopens a static character with an
   assert.equal((await run(['pack', revised, `--output=${next}`])).version, '1.0.1');
 });
 
+test('artwork presets preserve author files and bind duplicate images before signing', async context => {
+  const root = workspace(context);
+  const directory = path.join(root, 'original');
+  const artwork = path.resolve(__dirname, '../../assets/icon.png');
+  const draft = await run(['init-character', `--directory=${directory}`, '--id=example.art', '--name=米拉', `--image=${artwork}`]);
+  const project = `--project=${draft.project}`;
+  const source = path.join(directory, 'payload');
+  const appearance = path.join(source, 'appearance.json');
+  const model = JSON.parse(fs.readFileSync(appearance, 'utf8'));
+  model.composition.assets.alt = { ...model.composition.assets.body, file: 'copy.png', restricted: true, x: 5, label: 'copy.png' };
+  model.composition.assets.eye = { ...model.composition.assets.body, file: 'eye.png', category: 'eyes', width: 1, height: 1 };
+  model.motion = { actions: { idle: ['body.png', 'copy.png'] } };
+  fs.copyFileSync(artwork, path.join(source, 'copy.png'));
+  fs.copyFileSync(image, path.join(source, 'eye.png'));
+  fs.writeFileSync(appearance, JSON.stringify(model));
+  const before = await Files.inventory(source);
+  const keys = require('node:crypto').generateKeyPairSync('ed25519');
+  const key = path.join(root, 'key.pem');
+  const publisher = path.join(root, 'publisher.json');
+  fs.writeFileSync(key, keys.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  fs.writeFileSync(publisher, JSON.stringify({ publisherId: 'local.content', keyId: 'art.key',
+    publicKey: keys.publicKey.export({ type: 'spki', format: 'pem' }) }));
+  for (const preset of ['balanced', 'lossless', 'original']) {
+    const output = path.join(root, preset + '.petpkg');
+    const args = preset === 'balanced' ? [] : [`--preset=${preset}`];
+    const result = await run(['pack', project, `--output=${output}`, ...args, `--key=${key}`, '--key-id=art.key']);
+    assert.equal(result.archiveBytes, fs.statSync(output).size);
+    const unpacked = path.join(root, preset + '-edit');
+    const opened = await run(['unpack', `--archive=${output}`, `--directory=${unpacked}`, `--publisher=${publisher}`]);
+    const payload = path.join(unpacked, 'payload');
+    if (preset === 'original') {
+      assert.deepEqual(await Files.inventory(payload), before);
+      continue;
+    }
+    assert.equal(result.artwork.preset, preset);
+    assert.equal(result.artwork.deduplicated, 1);
+    assert.equal(result.artwork.encoded, 2);
+    const read = name => JSON.parse(fs.readFileSync(path.join(payload, name), 'utf8'));
+    const published = read('appearance.json');
+    const { body, alt, eye } = published.composition.assets;
+    assert.equal(body.file, alt.file);
+    assert.deepEqual(alt, { ...model.composition.assets.alt, file: body.file });
+    assert.equal(read('character-pack.json').presentation.avatar, body.file);
+    assert.deepEqual(published.motion.actions.idle, [body.file, body.file]);
+    const codec = asset => fs.readFileSync(path.join(payload, asset.file)).toString('ascii', 12, 16);
+    assert.equal(codec(eye), 'VP8L');
+    assert.equal(codec(body), preset === 'balanced' ? 'VP8X' : 'VP8L');
+    const next = await run(['pack', `--project=${opened.project}`, `--output=${output}.again.petpkg`]);
+    assert.equal(next.artwork.encoded, 0);
+    assert.equal(next.contentHash, result.contentHash);
+  }
+  assert.deepEqual(await Files.inventory(source), before);
+  await assert.rejects(run(['pack', project, `--output=${root}/bad.petpkg`, '--preset=invalid']), { code: 'pkg-cli-arguments' });
+  await assert.rejects(run(['pack', project, `--output=${source}/inside.petpkg`]), { code: 'pkg-output' });
+});
+
+test('artwork keeps PNGs shared with other documents and existing WebP names', async context => {
+  const root = workspace(context);
+  const directory = path.join(root, 'author');
+  const draft = await run(['init-character', `--directory=${directory}`, '--id=example.art', '--name=米拉', `--image=${image}`]);
+  const source = path.join(directory, 'payload');
+  const file = path.join(source, 'appearance.json');
+  const model = JSON.parse(fs.readFileSync(file, 'utf8'));
+  model.composition.assets.another = { ...model.composition.assets.body, file: 'extra.png' };
+  fs.writeFileSync(file, JSON.stringify(model));
+  fs.writeFileSync(path.join(source, 'theme.json'), JSON.stringify({ background: 'payload/extra.png' }));
+  fs.copyFileSync(image, path.join(source, 'extra.png'));
+  fs.writeFileSync(path.join(source, 'body.webp'), await new (require('bun').Image)(fs.readFileSync(image)).webp().buffer());
+  const result = await run(['pack', `--project=${draft.project}`, `--output=${root}/shared.petpkg`, '--preset=lossless']);
+  assert.equal(result.artwork.savedBytes, 0);
+  assert.equal(result.artwork.deduplicated, 0);
+});
+
 test('collection scenes resolve payload references relative to the selected author source', async context => {
   const root = workspace(context);
   const directory = path.join(root, 'collection');

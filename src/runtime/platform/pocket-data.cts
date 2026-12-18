@@ -15,7 +15,7 @@ function resolveScope(repo,scope){
   if(scope.kind==='model')return {kind:'model'};
   if(typeof scope.characterId!=='string'||!scope.characterId||typeof scope.version!=='string'||!scope.version)throw Error('角色身份或版本无效');
   const item=repo.library?.view?.().items?.find(row=>row.characterId===scope.characterId&&row.version===scope.version);
-  if(!item)throw Error('角色库中不存在完全匹配的角色 ID 与版本');
+  if(!item)throw Error('请在电脑上安装与手机相同版本的角色包');
   return {kind:scope.kind,characterId:scope.characterId,version:scope.version};
 }
 function modelSnapshot(repo){
@@ -80,7 +80,7 @@ function preparePocketWrite(settings,scope,value,revision){
   let summary=before.summary;
   if(target.kind==='preferences')summary=`角色 ${target.characterId}（${target.version}）相处偏好\n`+
     Object.entries({address:'称呼',relationship:'关系',catchphrase:'口头禅',notes:'备注'}).map(([key,label])=>`${label}：${before.value[key]||'未设置'} → ${next[key]||'未设置'}`).join('\n');
-  if(target.kind==='worldbook')summary=`角色 ${target.characterId}（${target.version}）世界书：${before.value.entries.length} 条 → ${next.entries.length} 条；替换整本 Core 世界书`;
+  if(target.kind==='worldbook')summary=`角色 ${target.characterId}（${target.version}）世界书：${before.value.entries.length} 条 → ${next.entries.length} 条；替换整本个人世界书`;
   if(target.kind==='model')summary=`全局模型：${modelLabel(before.value)} → ${modelLabel(next)}。保留其他用途配置。${before.value.baseUrl!==next.baseUrl?'新地址使用独立连接，密钥需单独填写。':'沿用本机连接凭据。'}`;
   return {summary,apply(){
     const current=readSnapshot(repo,target);

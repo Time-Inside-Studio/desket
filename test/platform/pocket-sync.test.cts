@@ -1,13 +1,30 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
 const {createPocketSync}=require('../../dist/runtime/platform/pocket-sync.cjs');
-function fixture(t){
+const {addresses,lan,local,tailscale}=require('../../dist/runtime/platform/pocket-discovery.cjs');
+test('only Tailscale adapters expose tailnet endpoints and LAN discovery stays separate',()=>{
+  const ipv4=address=>({address,family:'IPv4',internal:false});
+  const interfaces={
+    Ethernet:[ipv4('192.168.0.2'),ipv4('100.64.1.4')],
+    Tailscale:[ipv4('100.64.1.5')],tailscale0:[ipv4('100.127.255.1')],
+    utun3:[{address:'fd7a:115c:a1e0::1234',family:'IPv6'},ipv4('100.110.1.3')],
+    tun0:[ipv4('100.89.1.9')],
+  };
+  assert.deepEqual(addresses(interfaces),['192.168.0.2','100.64.1.5','100.127.255.1','100.110.1.3']);
+  for(const ip of ['100.63.1.1','100.128.0.1','100.100.0.7','100.100.100.100','100.115.92.4','100.115.93.2','100.64.1.999','100.064.1.2'])assert.equal(tailscale(ip),false);
+  assert.equal(lan('100.64.1.5'),false);
+  assert.equal(local('100.127.1.3','100.64.1.5'),true);
+  assert.equal(local('100.127.1.3','192.168.0.2'),false);
+  assert.equal(local('192.168.0.3','100.64.1.5'),false);
+  assert.equal(local('10.1.2.3','192.168.0.2'),true);
+});
+function fixture(t,interfaces=['127.0.0.1']){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pocket-sync-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));fs.rmSync(root,{recursive:true,force:true});});
   const safeStorage={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from('test-sealed:'+value),decryptString:value=>{const text=value.toString();if(!text.startsWith('test-sealed:'))throw Error('invalid test envelope');return text.slice(12);}};
   const repo=new SettingsRepository(root,{library:{view:()=>({items:[]})},safeStorage});
   const guard=(scope,writing)=>{if(writing&&repo.busy)throw Error('busy');};
-  const sync=createPocketSync(repo,guard,{addresses:()=>['127.0.0.1'],local:ip=>ip==='127.0.0.1',port:0});
+  const sync=createPocketSync(repo,guard,{addresses:()=>[...interfaces],local:ip=>ip.startsWith('127.0.0.'),port:0});
   t.after(async()=>{await sync.command('pocket-stop',{});});
   return {root,repo,sync};
 }
@@ -23,15 +40,112 @@ async function post(state,route,body={},token=undefined){
   return fetch(`https://${state.address}:${state.port}/desket/v1/${route}`,options);
 }
 const model={baseUrl:'https://api.example/v1',model:'pocket-chat',memoryModel:'pocket-chat',enabled:true};
+test('paired message exchange requires opt-in, checks revisions and preserves both histories',async t=>{
+  const {root,repo,sync}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
+  const scope={kind:'messages',characterId:'test.role',version:'1.0.0'};
+  const request=async body=>(await post(state,'messages',{scope,...body},token)).json();
+  assert.match((await request({op:'index'})).error,/开启对话/);
+  await sync.command('pocket-options',{scopes:['messages'],automatic:true});
+  assert.match((await request({op:'index'})).error,/相同版本/);
+  repo.library={view:()=>({items:[scope]}),resolve:()=>({manifest:{name:'角色'}})};
+  const {ProfileDatabase}=require('../../dist/runtime/platform/profile-database.cjs');
+  const {SessionStore}=require('../../dist/runtime/session-store.cjs');
+  repo.database=new ProfileDatabase(path.join(root,'chat.db'));
+  try{
+    const store=new SessionStore(repo.database,{...repo.profiles.ensurePrimary(scope.characterId).profile,name:'角色'});
+    const turn=(prefix,channel)=>['user','assistant'].map((role,index)=>({role,id:prefix+index,text:prefix+role,time:100+index,channel,presentation:'private'}));
+    store.append('default',turn('secret','qq'));
+    store.append('default',turn('local','desktop'));
+    const active=store.create({title:'留在当前会话'});
+    const info={id:'default',title:'手机',createdAt:100,memoryPolicy:'timeline'};
+    const revision=(await request({op:'index'})).sessions.find(row=>row.id==='default').revision;
+    const incoming={op:'append',id:'default',info,revision,rows:turn('mobile','pocket')};
+    const result=await request(incoming);
+    assert.equal(result.added,2,JSON.stringify(result));
+    assert.match((await request(incoming)).error,/刚刚更新/);
+    incoming.revision=result.revision;
+    assert.equal((await request(incoming)).added,0);
+    const {Journal}=require('../../dist/runtime/journal.cjs');
+    const journal=new Journal(path.join(repo.profiles.findPrimary(scope.characterId).dataRoot,'journal'));
+    assert.deepEqual((await journal.list({kind:'chat'})).items.map(row=>row.id),['mobile1','mobile0']);
+    const read=await request({op:'read',id:'default',revision:result.revision,known:['mobile0','mobile1']});
+    assert.deepEqual(read.ids,['local0','local1','mobile0','mobile1']);
+    assert.equal(read.rows.length,2);
+    assert.doesNotMatch(JSON.stringify(read),/secret|private/);
+    assert.equal(store.readMessages('default').length,6);
+    assert.equal(store.historyForContext('default').at(-1).content,'mobileassistant');
+    incoming.rows[1].text='changed';
+    assert.match((await request(incoming)).error,/内容不同/);
+    assert.equal(store.readMessages('default').at(-1).text,'mobileassistant');
+    const created=await request({...incoming,id:'fresh',info:{...info,id:'fresh'},revision:'',rows:turn('new','pocket')});
+    assert.equal(created.added,2);
+    assert.equal(store.active().id,active.id);
+    const long=Array.from({length:251},(_,index)=>turn(`long-${index}-`,'desktop')).flat();
+    store.append(active.id,long.map(row=>({...row,text:'测'.repeat(1900)})));
+    const pageRequest={op:'read',id:active.id,known:[],revision:(await request({op:'index'})).sessions.find(row=>row.id===active.id).revision};
+    const first=await request(pageRequest);
+    assert.ok(first.next>0 && first.next<500);
+    const second=await request({...pageRequest,offset:first.next});
+    const third=await request({...pageRequest,offset:second.next});
+    assert.equal(third.next,null);
+    assert.deepEqual([...first.rows,...second.rows,...third.rows].map(row=>row.id),long.slice(-500).map(row=>row.id));
+    assert.equal(store.readMessages(active.id,{limit:0}).length,502);
+    await sync.command('pocket-options',{scopes:[],automatic:true});
+    assert.match((await request({op:'index'})).error,/开启对话/);
+  }finally{repo.database.close();}
+});
+test('paired change notifications wake on edits, catch up after reconnect and omit unchanged data',async t=>{
+  const {sync,repo}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
+  const {cursor}=await (await post(state,'hello',{},token)).json();
+  assert.ok(cursor);
+  assert.equal((await post(state,'changes',{cursor})).status,403);
+  const scope={kind:'model'};
+  const {revision}=await (await post(state,'read',{scope},token)).json();
+  assert.deepEqual(await (await post(state,'read',{scope,knownRevision:revision},token)).json(),{revision,unchanged:true});
+  const watching=post(state,'changes',{cursor},token);
+  await new Promise(resolve=>setTimeout(resolve,30));
+  sync.changed('characters');
+  assert.equal((await (await post(state,'hello',{},token)).json()).cursor,cursor);
+  await post(state,'apply',{scope,revision:repo.core().revision,value:model},token);
+  sync.changed('model');
+  const update=await (await watching).json();
+  assert.notEqual(update.cursor,cursor);
+  assert.deepEqual(Object.keys(update),['cursor']);
+  assert.deepEqual(await (await post(state,'changes',{cursor},token)).json(),update);
+  assert.deepEqual((await (await post(state,'read',{scope,knownRevision:revision},token)).json()).value,model);
+  await sync.command('pocket-options',{scopes:['worldbook'],automatic:true});
+  assert.notEqual((await (await post(state,'changes',update,token)).json()).cursor,update.cursor);
+  assert.equal((await post(state,'read',{scope,knownRevision:revision},token)).status,400);
+});
+test('adding and removing a second interface preserves the invitation and pending sync', {skip:process.platform==='darwin'}, async t=>{
+  const interfaces=['127.0.0.1'];
+  const {sync,repo}=fixture(t,interfaces);
+  const state=await sync.command('pocket-start',{address:interfaces[0]});
+  interfaces.push('127.0.0.2');
+  await sync.resume();
+  const updated=await sync.command('pocket-status',{});
+  assert.equal(updated.invite,state.invite);
+  assert.deepEqual(updated.addresses,interfaces);
+  const token=await pair(sync,state);
+  const {id}=await (await push(state,token,repo)).json();
+  interfaces.shift();
+  await sync.resume();
+  const migrated=await sync.command('pocket-status',{});
+  assert.equal(migrated.address,interfaces[0]);
+  assert.equal(migrated.fingerprint,state.fingerprint);
+  assert.equal((await (await post(migrated,'status',{id},token)).json()).state,'pending');
+  assert.deepEqual((await (await post(migrated,'hello',{},token)).json()).addresses,[`${migrated.address}:${migrated.port}`]);
+});
 test('discovery PIN expires after failures while QR and persistent scoped sync still work',async t=>{
-  const {repo,sync}=fixture(t);
+  const {root,repo,sync}=fixture(t);
   const state=await sync.command('pocket-start',{address:'127.0.0.1'});
   assert.match(state.pin,/^\d{8}$/);
   for(let index=0;index<5;index++)assert.equal((await post(state,'pin',{},state.pin==='00000000'?'11111111':'00000000')).status,403);
   assert.equal((await post(state,'pin',{},state.pin)).status,403);
   const token=await pair(sync,state);
   assert.equal((await sync.command('pocket-status',{})).expiresAt,0);
-  const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8']},token)).json();
+  const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8','100.81.2.3','100.100.100.100']},token)).json();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'pocket-options.json'),'utf8')).phoneAddresses,['10.1.2.3','100.81.2.3']);
   assert.deepEqual(info.scopes,['preferences','worldbook','model']);
   const request={scope:{kind:'model'},revision:repo.core().revision,value:model};
   assert.equal((await post(state,'apply',request,token)).status,200);
