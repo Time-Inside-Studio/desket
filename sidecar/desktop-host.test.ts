@@ -194,6 +194,29 @@ test('native toolbar forwards artwork and waits for Go window creation', async (
   expect(messages.at(-1)?.args.method).toBe('ready-native');
 });
 
+test('native conversation waits for creation and routes commands through its owning role', async () => {
+  const creation = Promise.withResolvers<void>();
+  const { desktopHost, messages } = fixture(async method => { if (method === 'window.create') return creation.promise; });
+  const window = new desktopHost.BrowserWindow({ desketNativeConversation: 'composer', show: false });
+  const ready = window.readyNativeSurface();
+  expect(messages).toHaveLength(1);
+  expect(messages[0].args.options.desketNativeConversation).toBe('composer');
+  creation.resolve(); await ready;
+  expect(messages.at(-1)?.args.method).toBe('ready-native');
+  const { createIpc } = require('../dist/mygo-test/dist/runtime/role-ipc.cjs');
+  const ipc = createIpc({ pathToFileURL: (value: string) => ({ href: value }), rendererPage: (value: string) => value,
+    live: { mini: window }, ipcMain: desktopHost.ipcMain });
+  ipc.handle('chat:send', (_event: unknown, value: unknown) => ({ accepted: value }));
+  const payload = { dialogue: 'hello', action: '' };
+  expect(await desktopHost.dispatch('renderer.invoke', { id: window.id, channel: 'chat:send', args: [payload] })).toEqual({ accepted: payload });
+  const other = new desktopHost.BrowserWindow({ desketNativeConversation: 'composer', show: false });
+  await expect(desktopHost.dispatch('renderer.invoke', { id: other.id, channel: 'chat:send', args: [payload] })).rejects.toThrow('无效窗口');
+  window.webContents.send('composer:focus');
+  expect(messages.at(-1)?.args.channel).toBe('composer:focus');
+  expect(messages.some(message => message.args.method === 'loadURL')).toBe(false);
+  window.destroy(); other.destroy();
+});
+
 test('native wardrobe binds its owner and forwards only native state', async () => {
   const { desktopHost, messages } = fixture();
   const window = new desktopHost.BrowserWindow({ desketNativeWardrobe: true, desketWardrobeOwner: 12, desketInstanceId: 'role-a', show: false });

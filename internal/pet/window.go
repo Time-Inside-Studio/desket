@@ -899,13 +899,13 @@ func (p *Window) view(c *ui.Context) {
 		peek := p.effectivePeek() != nil
 		opacity := float32(1)
 		if fade := p.fade; fade != nil {
-			const duration = 150 * time.Millisecond
+			const duration = 180 * time.Millisecond
 			progress := float32(time.Since(fade.start)) / float32(duration)
 			if progress >= 1 || peek || c.Preferences().ReduceMotion {
 				p.fade = nil
 			} else {
-				opacity = progress
-				p.drawSprite(c, fade.image, fade.bitmap, false, 1-progress*progress*progress, false)
+				opacity = progress * progress * (3 - 2*progress)
+				p.drawSprite(c, fade.image, fade.bitmap, false, 1-opacity, false)
 				animation := NativeAnimation{Animating: true}
 				if p.frame.NativeAnimation != nil {
 					animation = *p.frame.NativeAnimation

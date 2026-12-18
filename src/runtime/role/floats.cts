@@ -15,6 +15,7 @@ function createFloats({
   secureWindow,
   roleTitle,
   toolbarArtwork,
+  characterPack,
   sendState,
   snapshot,
   replyInteraction,
@@ -22,7 +23,6 @@ function createFloats({
   nativeUi,
   cancelDesktopInteraction,
   broadcast,
-  rendererPage,
   requestVisibleRole,
   openLongChat,
   recoverEdgePeek,
@@ -218,7 +218,7 @@ function createFloats({
         } else if (w.isVisible()) w.hide();
       }
   }
-  function floatWindow(bounds, title, useContentSize = false, nativeToolbar = undefined) {
+  function floatWindow(bounds, title, useContentSize = false, nativeToolbar = undefined, nativeConversation = '') {
     const w = new BrowserWindow({
       ...bounds,
       title,
@@ -233,6 +233,9 @@ function createFloats({
       backgroundColor: '#00000000',
       webPreferences: prefs(),
       ...(nativeToolbar ? { desketNativeToolbar: true, desketToolbarArtwork: nativeToolbar } : {}),
+      ...(nativeConversation ? { desketNativeConversation: nativeConversation,
+        desketNativeVoice: nativeConversation === 'speech' && characterPack?.manifest.presentation.voice
+          ? characterPack.file(characterPack.manifest.presentation.voice) : undefined } : {}),
     });
     secureWindow(w);
     return w;
@@ -322,9 +325,11 @@ function createFloats({
       syncFloats();
       return live.speechWindow;
     }
+    live.speechHeight = 180;
     const w = floatWindow(
       floatBounds().speech,
       roleTitle(($) => $['native-window-character-speech']),
+      true, undefined, 'speech',
     );
     live.speechWindow = w;
     w.on('closed', () => {
@@ -334,7 +339,10 @@ function createFloats({
         if (replyInteraction.clear('desktop') && !live.quitting) broadcast();
       }
     });
-    await w.loadFile(rendererPage('speech.html'));
+    try { await w.readyNativeSurface(); } catch (error) {
+      if (!w.isDestroyed()) w.destroy();
+      throw error;
+    }
     if (w.isDestroyed()) return;
     w.__ready = true;
     sendState(w, snapshot());
@@ -401,18 +409,20 @@ function createFloats({
       revealMini();
       return;
     }
+    live.composerHeight = 196;
     const window = floatWindow(
       floatBounds().composer,
       roleTitle(($) => $['native-window-character-quick-chat']),
+      true, undefined, 'composer',
     );
     live.mini = window;
-    // The renderer acknowledges readiness after installing handlers and measuring.
     window
-      .loadFile(rendererPage('mini.html'))
+      .readyNativeSurface()
       .then(() => {
         roleLog?.event('quick-chat.loaded', { module: 'render', details: { windowId: window.id } });
         if (live.mini === window && !window.isDestroyed() && !window.__ready) {
           window.__ready = true;
+          sendState(window, snapshot());
           revealMini();
         }
       })

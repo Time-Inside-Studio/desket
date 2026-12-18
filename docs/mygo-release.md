@@ -9,11 +9,15 @@ Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文�
 ## Windows 安装包
 
 ```powershell
-bun run build:mygo:portable dist/mygo-release/windows-x64
-bun run build:mygo:installer dist/mygo-release/windows-x64
+# 一键构建便携版 + Windows 安装包到固定目录 dist/mygo-release/
+bun run build:mygo:release
+
+# 也可分步执行（无参均默认使用 dist/mygo-release/windows-<arch> 并自动覆盖旧构建）
+bun run build:mygo:portable
+bun run build:mygo:installer
 ```
 
-安装包构建器接受第二个参数来指定输出文件。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
+`build:mygo:portable` 与 `build:mygo:installer` 仍支持显式传入目标路径（显式路径默认防误覆盖，传入 `--force` 可覆盖）。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
 
 安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具与 Windows PowerShell，不再依赖 NSIS 或外部资源编译器。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件（`art.ps1` 生成资源包通用图标与类型角标），按 `tools/setup/Cargo.lock` 编译纯 Rust 原生安装/卸载程序，并将全部文件以 Zstd 整块流式压缩后附加为 PE Overlay（尾部 72 字节 `DSKTPK01` 索引与 SHA-256 校验，兼容 Authenticode 代码签名）。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
 

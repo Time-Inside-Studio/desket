@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createWindowMedia } from './window-media';
+import { NativeSpeech } from './native-speech';
 import { pathToFileURL } from 'node:url';
 import { createSafeStorage } from './safe-storage';
 import { isProtocolRequest, isRendererInvoke } from '../src/shared/contracts/desktop-requests';
@@ -173,6 +174,14 @@ export function createDesktopHost(host: Host, config: Config) {
         }
         return;
       }
+      if (this.owner.nativeConversation) {
+        if (this.owner.nativeSpeech) {
+          this.owner.nativeSpeech.update(channel, args[0]);
+          if (channel !== 'state:update') return;
+        }
+        if (['state:update', 'composer:focus'].includes(channel)) host.send('window.send', { id: this.id, channel, args });
+        return;
+      }
       if (this.owner.nativeToolbar) {
         if (channel === 'toolbar:layout' || channel === 'state:update') host.send('window.send', { id: this.id, channel, args });
         return;
@@ -190,7 +199,7 @@ export function createDesktopHost(host: Host, config: Config) {
     isAudioMuted() { return this.muted; }
     setAudioMuted(muted: boolean) {
       this.muted = muted;
-      if (!this.owner.nativeFrames && !this.owner.nativeToolbar && !this.owner.nativeWardrobe) this.owner.command('setAudioMuted', muted);
+      if (!this.owner.nativeFrames && !this.owner.nativeToolbar && !this.owner.nativeWardrobe && !this.owner.nativeConversation) this.owner.command('setAudioMuted', muted);
     }
     invalidate() { this.owner.command('invalidate'); }
     setWindowOpenHandler(_handler: Function) {}
@@ -215,6 +224,8 @@ export function createDesktopHost(host: Host, config: Config) {
     };
     nativeToolbar = false;
     nativeWardrobe = false;
+    nativeConversation = '';
+    nativeSpeech?: NativeSpeech;
     private nativeToolbarCreation?: Promise<unknown>;
     constructor(options: any = {}) {
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
@@ -226,11 +237,19 @@ export function createDesktopHost(host: Host, config: Config) {
       this.nativeFrames = desketNativeFrames;
       this.nativeToolbar = options.desketNativeToolbar === true;
       this.nativeWardrobe = options.desketNativeWardrobe === true;
+      this.nativeConversation = options.desketNativeConversation || '';
       this.bounds = { x: options.x ?? 0, y: options.y ?? 0, width: options.width ?? 800, height: options.height ?? 600 };
       this.webContents = new WebContents(this, options.webPreferences); windows.set(this.id, this);
       const serializable = { ...windowOptions, webPreferences: { ...options.webPreferences, session: undefined, partition: this.webContents.session.partition } };
       const creation = { id: this.id, options: serializable };
-      if (this.nativeToolbar || this.nativeWardrobe) this.nativeToolbarCreation = host.call('window.create', creation);
+      if (this.nativeConversation === 'speech') this.nativeSpeech = new NativeSpeech(
+        require(path.join(config.appPath, 'dist/runtime/playback.js')),
+        require(path.join(config.appPath, 'dist/runtime/voice.js')),
+        (channel, value) => { void dispatch('renderer.invoke', { id: this.id, kind: 'send', channel, args: [value] }); },
+        (channel, value) => dispatch('renderer.invoke', { id: this.id, kind: 'invoke', channel, args: [value] }),
+        (channel, value) => { if (!this.destroyed) host.send('window.send', { id: this.id, channel, args: [value] }); },
+      );
+      if (this.nativeToolbar || this.nativeWardrobe || this.nativeConversation) this.nativeToolbarCreation = host.call('window.create', creation);
       else host.send('window.create', creation);
     }
     static getAllWindows() { return [...windows.values()]; }
@@ -257,10 +276,11 @@ export function createDesktopHost(host: Host, config: Config) {
         this.webContents.loading = false;
       }
     }
-    show() { this.visible = true; this.command('show'); }
-    showInactive() { this.visible = true; this.command('showInactive'); }
+    show() { this.visible = true; this.command('show'); this.nativeSpeech?.setVisible(true); }
+    showInactive() { this.visible = true; this.command('showInactive'); this.nativeSpeech?.setVisible(true); }
     hide() {
       this.visible = false;
+      this.nativeSpeech?.setVisible(false);
       if (focusedWindow === this) focusedWindow = undefined;
       this.command('hide');
     }
@@ -274,6 +294,7 @@ export function createDesktopHost(host: Host, config: Config) {
       this.visible = false;
       if (focusedWindow === this) focusedWindow = undefined;
       this.nativeFrames?.dispose();
+      this.nativeSpeech?.dispose();
       windows.delete(this.id);
       if (this.nativeToolbarCreation) {
         void this.nativeToolbarCreation.then(() => this.command('destroy'), () => {});
@@ -486,6 +507,12 @@ export function createDesktopHost(host: Host, config: Config) {
     if (method === 'renderer.invoke') {
       if (!isRendererInvoke(payload)) throw new Error('rpc-invalid-renderer-request');
       const window = windows.get(payload.id); if (!window) throw new Error('Unknown window');
+      if (window.nativeSpeech && payload.channel === 'native-speech:action') {
+        const action = payload.args?.[0];
+        if (typeof action === 'string') window.nativeSpeech.action(action);
+        return;
+      }
+      if (window.nativeSpeech && payload.channel === 'native-speech:hover') { window.nativeSpeech.action('hover', payload.args?.[0]); return; }
       const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame, reply: (channel: string, ...args: unknown[]) => window.webContents.send(channel, ...args) };
       if (payload.kind === 'send') { ipcMain.emit(payload.channel, event, ...(payload.args || [])); return; }
       const handler = handlers.get(payload.channel); if (!handler) throw new Error(`No IPC handler: ${payload.channel}`);
@@ -504,12 +531,13 @@ export function createDesktopHost(host: Host, config: Config) {
       if (focusedWindow === window && ['blur', 'hide', 'minimize', 'closed'].includes(event)) {
         focusedWindow = undefined;
       }
-      if (event === 'closed') { window.destroyed = true; window.visible = false; window.nativeFrames?.dispose(); windows.delete(window.id); window.webContents.emit('destroyed'); }
+      if (event === 'closed') { window.destroyed = true; window.visible = false; window.nativeFrames?.dispose(); window.nativeSpeech?.dispose(); windows.delete(window.id); window.webContents.emit('destroyed'); }
       // The toolbar stays on screen during its fade after the requested hide.
       if (event === 'show' && !window.nativeToolbar) window.visible = true;
       if (event === 'hide' && !window.nativeToolbar) window.visible = false;
       if (event === 'minimize') window.minimized = true;
       if (event === 'restore') window.minimized = false;
+      if (['show', 'hide', 'minimize', 'restore'].includes(event)) window.nativeSpeech?.setVisible(window.visible && !window.minimized);
       const target = /^(did-|media-)/.test(event) ? window.webContents : window;
       target.emit(event, ...(payload.args || [])); return;
     }

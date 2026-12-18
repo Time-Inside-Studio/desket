@@ -13,7 +13,9 @@ function createIpc({ pathToFileURL, rendererPage, live, owned, roleIPC, ipcMain 
         return true;
       if (
         (event.sender === live.pet?.webContents && live.pet.nativeFrames) ||
-        (event.sender === live.toolbarWindow?.webContents && live.toolbarWindow.nativeToolbar)
+        (event.sender === live.toolbarWindow?.webContents && live.toolbarWindow.nativeToolbar) ||
+        (event.sender === live.mini?.webContents && live.mini.nativeConversation === 'composer') ||
+        (event.sender === live.speechWindow?.webContents && live.speechWindow.nativeConversation === 'speech')
       )
         return true;
       return allowed.has(event.senderFrame?.url?.split('#')[0]);

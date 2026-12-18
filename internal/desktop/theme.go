@@ -66,6 +66,9 @@ func (h *Host) setNativeTheme(appearance mygo.ThemeSource, palette map[string]st
 	for _, wardrobe := range h.wardrobes {
 		windows = append(windows, wardrobe.Native())
 	}
+	for _, panel := range h.conversations {
+		windows = append(windows, panel.window)
+	}
 	h.mu.RUnlock()
 	for _, window := range windows {
 		window.Invalidate()

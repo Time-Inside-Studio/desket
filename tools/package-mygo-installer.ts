@@ -21,9 +21,14 @@ import { createZstdCompress, constants as zlibConstants } from 'node:zlib';
 import { licenseFiles } from './native-license-notices';
 
 if (process.platform !== 'win32') throw Error('Build the Windows installer on Windows.');
-const [directory, output] = process.argv.slice(2);
-if (!directory) throw Error('Provide a packaged Desket directory.');
-const payload = resolve(directory);
+const rawArgs = process.argv.slice(2);
+const forceFlag = rawArgs.includes('--force') || rawArgs.includes('-f');
+const [directory, output] = rawArgs.filter(arg => arg !== '--force' && arg !== '-f');
+const defaultPortable = resolve(import.meta.dirname, '..', 'dist', 'mygo-release', `windows-${process.arch}`);
+const payload = resolve(directory || defaultPortable);
+if (!existsSync(join(payload, 'desket-portable.json'))) {
+  throw Error(`Packaged Desket directory not found: ${payload}. Run bun run build:mygo:portable first.`);
+}
 const { version, arch, openPetpkg } = JSON.parse(readFileSync(join(payload, 'desket-portable.json'), 'utf8'));
 if (!openPetpkg || arch !== process.arch || !['x64', 'arm64'].includes(arch)) {
   throw Error('Rebuild the portable package with .petpkg support on the target architecture.');
@@ -38,8 +43,10 @@ if (!['desket.exe', 'runtime.exe'].every(file => existsSync(join(payload, file))
 
 const installId = process.env.DESKET_INSTALL_ID || 'Desket';
 if (!/^Desket(?:-test-[a-f0-9]{8})?$/.test(installId)) throw Error('Invalid installation ID.');
+const usingDefaultOutput = !output;
 const target = resolve(output || join(dirname(payload), `Desket-${version}-${process.arch}-Setup.exe`));
-if (existsSync(target)) throw Error('Choose a new setup output path.');
+const allowOverwrite = usingDefaultOutput || forceFlag;
+if (existsSync(target) && !allowOverwrite) throw Error('Choose a new setup output path or pass --force.');
 const outputRelative = relative(payload, target);
 if (!isAbsolute(outputRelative) && outputRelative.split(/[\\/]/)[0] !== '..') {
   throw Error('Place setup outside its payload directory.');
@@ -341,6 +348,7 @@ try {
   await appendFile(assembled, compressedPath);
   writeFileSync(assembled, footer, { flag: 'a' });
 
+  if (existsSync(target)) rmSync(target, { force: true });
   copyFileSync(assembled, target, constants.COPYFILE_EXCL);
   console.log(target);
 } finally {

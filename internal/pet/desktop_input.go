@@ -271,6 +271,10 @@ func (p *Window) schedulePeek() {
 				return
 			}
 			peek.advance(time.Now())
+			if peek.returning && peek.started.IsZero() {
+				p.restoreLocalPeek()
+				return
+			}
 			_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
 			if peekBlocked(peek.visible(), others) {
 				p.restoreLocalPeek()

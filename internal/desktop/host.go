@@ -40,6 +40,7 @@ type Host struct {
 	nativeOwner    map[int]string
 	theme          nativeTheme
 	toolbars       map[int]*Toolbar
+	conversations  map[int]*Conversation
 	wardrobes      map[int]*Wardrobe
 	wardrobeOwners map[int]int
 	trays          map[int]*mygo.Tray
@@ -82,7 +83,8 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	}
 	brandIcon, _ := os.ReadFile(filepath.Join(abs, "assets", "icon.png"))
 	h := &Host{
-		root: abs, brandIcon: brandIcon, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
+		conversations: make(map[int]*Conversation),
+		root:          abs, brandIcon: brandIcon, frontendDev: frontendDev, invoke: invoke, notify: notify, resource: resource,
 		windows: make(map[int]*mygo.Window), native: make(map[int]*pet.Window), nativeOwner: make(map[int]string), toolbars: make(map[int]*Toolbar), wardrobes: make(map[int]*Wardrobe), wardrobeOwners: make(map[int]int), trays: make(map[int]*mygo.Tray),
 		sessions: make(map[string]*mygo.Session), partitions: make(map[int]string), boundsSeq: make(map[int]uint64),
 	}
@@ -225,38 +227,40 @@ func (h *Host) ShortcutCommand(method, accelerator string) error {
 }
 
 type options struct {
-	Title            string               `json:"title"`
-	Width            int                  `json:"width"`
-	Height           int                  `json:"height"`
-	X                int                  `json:"x"`
-	Y                int                  `json:"y"`
-	MinWidth         int                  `json:"minWidth"`
-	MinHeight        int                  `json:"minHeight"`
-	MaxWidth         int                  `json:"maxWidth"`
-	MaxHeight        int                  `json:"maxHeight"`
-	Show             *bool                `json:"show"`
-	Frame            *bool                `json:"frame"`
-	Resizable        *bool                `json:"resizable"`
-	HasShadow        *bool                `json:"hasShadow"`
-	Transparent      bool                 `json:"transparent"`
-	AlwaysOnTop      bool                 `json:"alwaysOnTop"`
-	SkipTaskbar      bool                 `json:"skipTaskbar"`
-	BackgroundColor  string               `json:"backgroundColor"`
-	Vibrancy         string               `json:"vibrancy"`
-	VibrancyCapable  bool                 `json:"desketVibrancyCapable"`
-	AutoHideMenuBar  bool                 `json:"autoHideMenuBar"`
-	UseContentSize   bool                 `json:"useContentSize"`
-	TitleBarStyle    string               `json:"titleBarStyle"`
-	TitleBarOverlay  struct{ Height int } `json:"titleBarOverlay"`
-	NativePack       string               `json:"desketNativePack"`
-	NativeTraceID    string               `json:"desketTraceId"`
-	NativeInstanceID string               `json:"desketInstanceId"`
-	NativeToolbar    bool                 `json:"desketNativeToolbar"`
-	NativeWardrobe   bool                 `json:"desketNativeWardrobe"`
-	WardrobeOwner    int                  `json:"desketWardrobeOwner"`
-	ToolbarArtwork   toolbarArtwork       `json:"desketToolbarArtwork"`
-	Interaction      pet.InteractionRules `json:"desketInteractionRules"`
-	WebPreferences   struct {
+	Title              string               `json:"title"`
+	Width              int                  `json:"width"`
+	Height             int                  `json:"height"`
+	X                  int                  `json:"x"`
+	Y                  int                  `json:"y"`
+	MinWidth           int                  `json:"minWidth"`
+	MinHeight          int                  `json:"minHeight"`
+	MaxWidth           int                  `json:"maxWidth"`
+	MaxHeight          int                  `json:"maxHeight"`
+	Show               *bool                `json:"show"`
+	Frame              *bool                `json:"frame"`
+	Resizable          *bool                `json:"resizable"`
+	HasShadow          *bool                `json:"hasShadow"`
+	Transparent        bool                 `json:"transparent"`
+	AlwaysOnTop        bool                 `json:"alwaysOnTop"`
+	SkipTaskbar        bool                 `json:"skipTaskbar"`
+	BackgroundColor    string               `json:"backgroundColor"`
+	Vibrancy           string               `json:"vibrancy"`
+	VibrancyCapable    bool                 `json:"desketVibrancyCapable"`
+	AutoHideMenuBar    bool                 `json:"autoHideMenuBar"`
+	UseContentSize     bool                 `json:"useContentSize"`
+	TitleBarStyle      string               `json:"titleBarStyle"`
+	TitleBarOverlay    struct{ Height int } `json:"titleBarOverlay"`
+	NativePack         string               `json:"desketNativePack"`
+	NativeTraceID      string               `json:"desketTraceId"`
+	NativeInstanceID   string               `json:"desketInstanceId"`
+	NativeToolbar      bool                 `json:"desketNativeToolbar"`
+	NativeConversation string               `json:"desketNativeConversation"`
+	NativeVoice        string               `json:"desketNativeVoice"`
+	NativeWardrobe     bool                 `json:"desketNativeWardrobe"`
+	WardrobeOwner      int                  `json:"desketWardrobeOwner"`
+	ToolbarArtwork     toolbarArtwork       `json:"desketToolbarArtwork"`
+	Interaction        pet.InteractionRules `json:"desketInteractionRules"`
+	WebPreferences     struct {
 		Preload             string   `json:"preload"`
 		AdditionalArguments []string `json:"additionalArguments"`
 		Partition           string   `json:"partition"`
@@ -304,6 +308,22 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			return errors.New("wardrobe companion has stopped")
 		}
 		h.wardrobes[id] = wardrobe
+		h.mu.Unlock()
+	} else if o.NativeConversation == "composer" || o.NativeConversation == "speech" {
+		panel := NewConversation(mygo.WindowOptions{
+			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
+			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
+			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true, DisableShadow: true,
+		}, &h.theme, o.NativeConversation, o.NativeVoice, func(kind, channel string, args ...any) (json.RawMessage, error) {
+			values := make([]json.RawMessage, len(args))
+			for i, arg := range args {
+				values[i], _ = json.Marshal(arg)
+			}
+			return h.invoke(id, kind, channel, values)
+		})
+		w = panel.window
+		h.mu.Lock()
+		h.conversations[id] = panel
 		h.mu.Unlock()
 	} else if o.NativeToolbar {
 		o.ToolbarArtwork.PlatformBadge = h.brandIcon
@@ -489,6 +509,10 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		delete(h.native, id)
 		delete(h.nativeOwner, id)
 		delete(h.toolbars, id)
+		if panel := h.conversations[id]; panel != nil {
+			panel.Close()
+		}
+		delete(h.conversations, id)
 		delete(h.wardrobes, id)
 		if wardrobe != nil && h.wardrobeOwners[o.WardrobeOwner] == id {
 			delete(h.wardrobeOwners, o.WardrobeOwner)
@@ -656,8 +680,16 @@ func (h *Host) Send(id int, channel string, args []json.RawMessage) error {
 	h.mu.RLock()
 	p := h.native[id]
 	toolbar := h.toolbars[id]
+	conversation := h.conversations[id]
 	wardrobe := h.wardrobes[id]
 	h.mu.RUnlock()
+	if conversation != nil {
+		raw := json.RawMessage("null")
+		if len(args) > 0 {
+			raw = args[0]
+		}
+		return conversation.Update(channel, raw)
+	}
 	if wardrobe != nil {
 		if channel == "wardrobe:update" && len(args) > 0 {
 			return wardrobe.Update(args[0])
@@ -728,7 +760,7 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		return nil, p.PreloadImages(paths)
 	case "ready-native":
 		h.mu.RLock()
-		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil
+		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil || h.conversations[id] != nil
 		h.mu.RUnlock()
 		if !native {
 			return nil, fmt.Errorf("window %d is not a native surface", id)
@@ -738,7 +770,7 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		return nil, nil
 	case "loadFile", "loadURL":
 		h.mu.RLock()
-		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil
+		native := h.native[id] != nil || h.toolbars[id] != nil || h.wardrobes[id] != nil || h.conversations[id] != nil
 		h.mu.RUnlock()
 		if native {
 			return nil, fmt.Errorf("window %d has no renderer page", id)

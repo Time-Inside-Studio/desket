@@ -48,8 +48,9 @@ bun run dev
 
 | 版本 | 命令 | 默认输出 |
 | --- | --- | --- |
-| Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/` 下的便携目录 |
-| Windows 安装版 | `bun run build:mygo:installer <便携目录>` | `dist/mygo-release/` 下的 Setup.exe |
+| Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/windows-<arch>`（或 `darwin-<arch>`） |
+| Windows 安装版 | `bun run build:mygo:installer` | `dist/mygo-release/Desket-<版本>-<arch>-Setup.exe` |
+| Windows 一键发布 | `bun run build:mygo:release` | 依次构建上述便携目录与 Setup.exe |
 
 Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v5`。
 

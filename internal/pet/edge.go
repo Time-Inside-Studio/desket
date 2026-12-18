@@ -100,18 +100,20 @@ func displayContains(area mygo.Rectangle, p mygo.Point) bool {
 }
 
 type edgePeek struct {
-	side, mode              string
-	origin, area            mygo.Rectangle
-	shape                   hitCanvas
-	source, target, current Point
-	pivot                   Point
-	head, angle, progress   float64
-	started                 time.Time
-	duration                time.Duration
-	power                   float64
-	grab                    *peekGrab
-	reported                bool
-	lastReportedVis         mygo.Rectangle
+	side, mode               string
+	origin, area             mygo.Rectangle
+	shape                    hitCanvas
+	source, target, current  Point
+	docked                   Point
+	pivot                    Point
+	head, angle, progress    float64
+	started                  time.Time
+	duration                 time.Duration
+	fromProgress, toProgress float64
+	returning                bool
+	grab                     *peekGrab
+	reported                 bool
+	lastReportedVis          mygo.Rectangle
 }
 
 type peekGrab struct {
@@ -121,21 +123,21 @@ type peekGrab struct {
 }
 
 func newEdgePeek(side, mode, character, pose string, origin, area mygo.Rectangle, shape hitCanvas, anchors map[string]Point, anchorY float64, now time.Time) *edgePeek {
-	p := &edgePeek{side: side, mode: mode, origin: origin, area: area, shape: shape, started: now, duration: 1150 * time.Millisecond, power: 2.4}
+	p := &edgePeek{side: side, mode: mode, origin: origin, area: area, shape: shape, started: now, duration: 260 * time.Millisecond, toProgress: 1}
 	head := .23
 	if strings.HasSuffix(pose, "sitting") {
 		head = .32
 	}
 	switch {
 	case strings.HasSuffix(character, "tojiro"):
-		p.duration = 480 * time.Millisecond
+		p.duration = 200 * time.Millisecond
 		if head == .32 {
 			head = .28
 		} else {
 			head = .20
 		}
 	case strings.HasSuffix(character, "kumade"):
-		p.duration = 1650 * time.Millisecond
+		p.duration = 320 * time.Millisecond
 	}
 	minimumVisible := shape.Height * 0.18
 	if side == "bottom" {
@@ -170,6 +172,7 @@ func newEdgePeek(side, mode, character, pose string, origin, area mygo.Rectangle
 	case "bottom":
 		p.target = Point{X: p.source.X, Y: float64(area.Y+area.Height) - p.head/2 + 1}
 	}
+	p.docked = p.target
 	return p
 }
 
@@ -178,8 +181,9 @@ func (p *edgePeek) advance(now time.Time) {
 		return
 	}
 	t := clamp(float64(now.Sub(p.started))/float64(p.duration), 0, 1)
-	p.progress = math.Pow(t, p.power)
-	p.current = Point{X: p.source.X + (p.target.X-p.source.X)*p.progress, Y: p.source.Y + (p.target.Y-p.source.Y)*p.progress}
+	ease := 1 - math.Pow(1-t, 3)
+	p.progress = p.fromProgress + (p.toProgress-p.fromProgress)*ease
+	p.current = Point{X: p.source.X + (p.target.X-p.source.X)*ease, Y: p.source.Y + (p.target.Y-p.source.Y)*ease}
 	if t == 1 {
 		p.started = time.Time{}
 	}
@@ -228,6 +232,7 @@ func (p *edgePeek) restored() mygo.Rectangle {
 }
 
 func (p *edgePeek) beginGrab(point Pointer) {
+	p.returning = false
 	p.started = time.Time{}
 	t := p.transform()
 	dx, dy := float64(point.ScreenX)-t.TX, float64(point.ScreenY)-t.TY
@@ -284,4 +289,22 @@ func (p *edgePeek) inwardDistance(from, to Pointer) int {
 	}
 }
 
-func (p *edgePeek) endGrab() { p.grab = nil }
+func (p *edgePeek) endGrab() {
+	if p.grab == nil {
+		return
+	}
+	p.grab = nil
+	p.source, p.fromProgress = p.current, p.progress
+	p.target = p.docked
+	p.toProgress = 1
+	p.duration, p.started = 180*time.Millisecond, time.Now()
+}
+
+func (p *edgePeek) returnFromGrab() {
+	b := p.restored()
+	p.grab = nil
+	p.source, p.fromProgress = p.current, p.progress
+	p.target = Point{X: float64(b.X) + p.pivot.X, Y: float64(b.Y) + p.pivot.Y}
+	p.toProgress, p.returning = 0, true
+	p.duration, p.started = 160*time.Millisecond, time.Now()
+}

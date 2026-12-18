@@ -7,7 +7,7 @@ use crate::{
     i18n::Lang,
     system::{
         default_install_dir, format_bytes, free_disk_bytes, is_webview2_installed, launch_desket,
-        open_shell_target, pick_folder, read_installed_state, user_profile_dir,
+        open_shell_target, pick_folder, read_installed_state, user_profile_dir, ComGuard,
         WEBVIEW2_DOWNLOAD_URL,
     },
     theme::{animations_enabled, Color, Theme},
@@ -159,7 +159,7 @@ pub struct UiConfig {
 
 struct Gfx {
     d2d: ID2D1Factory,
-    _dwrite: IDWriteFactory,
+    dwrite: IDWriteFactory,
     rt: Option<ID2D1HwndRenderTarget>,
     icon: Option<ID2D1Bitmap>,
     fmt_brand_title: IDWriteTextFormat,
@@ -321,7 +321,7 @@ impl Gfx {
                     true,
                 )?,
                 d2d,
-                _dwrite: dwrite,
+                dwrite,
                 rt: None,
                 icon: None,
             })
@@ -633,6 +633,7 @@ impl AppState {
                 self_cleanup: true,
             };
             thread::spawn(move || {
+                let _com = ComGuard::init();
                 let res = run_uninstall(&req, |p, stage| {
                     if let Ok(mut guard) = shared.lock() {
                         guard.progress = p;
@@ -671,6 +672,7 @@ impl AppState {
                 wait_pid: self.wait_pid,
             };
             thread::spawn(move || {
+                let _com = ComGuard::init();
                 let res = run_install(&archive, &req, &cancel, |p, stage| {
                     if let Ok(mut guard) = shared.lock() {
                         guard.progress = p;
@@ -1010,7 +1012,13 @@ impl AppState {
             } else {
                 match (self.mode, self.installed_version.as_deref()) {
                     (AppMode::Upgrade, Some(old)) => {
-                        Some(format!("{} → {}", short_ver(old), short_ver(&self.target_version)))
+                        let pair = format!("{} → {}", short_ver(old), short_ver(&self.target_version));
+                        let pair_w = measure_text_width(&self.gfx.dwrite, &pair, &self.gfx.fmt_pill);
+                        if pair_w + 20.0 <= 172.0 {
+                            Some(pair)
+                        } else {
+                            Some(format!("↗ {}", short_ver(&self.target_version)))
+                        }
                     }
                     (AppMode::Uninstall, Some(v)) => Some(format!("v{}", short_ver(v))),
                     _ => Some(format!("v{}", short_ver(&self.target_version))),
@@ -1019,7 +1027,10 @@ impl AppState {
 
             let pill_w = pill_text
                 .as_ref()
-                .map(|s| (s.chars().count() as f32 * 6.8 + 18.0).clamp(58.0, 142.0))
+                .map(|s| {
+                    let text_w = measure_text_width(&self.gfx.dwrite, s, &self.gfx.fmt_pill);
+                    (text_w + 20.0).clamp(58.0, 176.0)
+                })
                 .unwrap_or(0.0);
             draw_text(
                 &rt,
@@ -1032,7 +1043,13 @@ impl AppState {
             if let Some(pill) = pill_text {
                 let pr = rect(rx + rw - pill_w, 46.0, rx + rw, 68.0);
                 fill_round_rect(&rt, pr, 11.0, theme.pill_bg);
-                draw_text(&rt, &pill, &self.gfx.fmt_pill, pr, theme.pill_fg);
+                draw_text(
+                    &rt,
+                    &pill,
+                    &self.gfx.fmt_pill,
+                    rect(pr.left + 8.0, pr.top, pr.right - 8.0, pr.bottom),
+                    theme.pill_fg,
+                );
             }
 
             let subtitle = match (self.screen, self.mode) {
@@ -1804,6 +1821,19 @@ fn short_ver(v: &str) -> &str {
     v.strip_prefix('v').unwrap_or(v)
 }
 
+unsafe fn measure_text_width(dwrite: &IDWriteFactory, text: &str, fmt: &IDWriteTextFormat) -> f32 {
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    let Ok(layout) = dwrite.CreateTextLayout(&wide, fmt, 1000.0, 40.0) else {
+        return text.chars().count() as f32 * 7.0;
+    };
+    let mut metrics = std::mem::zeroed();
+    if layout.GetMetrics(&mut metrics).is_ok() {
+        metrics.widthIncludingTrailingWhitespace
+    } else {
+        text.chars().count() as f32 * 7.0
+    }
+}
+
 fn compact_path(path: &Path) -> String {
     let s = path.to_string_lossy();
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
@@ -1863,7 +1893,7 @@ unsafe fn draw_brand_panel(
     if let Ok(brush) = rt.CreateSolidColorBrush(&theme.paper_glow.d2d(), None) {
         rt.FillEllipse(
             &D2D1_ELLIPSE {
-                point: D2D_POINT_2F { X: cx - 10.0, Y: cy + 4.0 },
+                point: D2D_POINT_2F { X: cx - 4.0, Y: cy + 2.0 },
                 radiusX: 74.0,
                 radiusY: 74.0,
             },

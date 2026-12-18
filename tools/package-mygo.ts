@@ -13,8 +13,14 @@ const { verifyDocuments } = require('./distribution-documents.cts');
 const root = resolve(import.meta.dirname, '..');
 const version = buildVersion(root, require('../package.json').version);
 const suffix = process.platform === 'win32' ? '.exe' : '';
-const defaultOutput = join(root, 'dist', 'mygo-release', `Desket-${version}-${process.platform}-${process.arch}`);
-const target = resolve(process.argv[2] || defaultOutput);
+const platformSlug = process.platform === 'win32' ? 'windows' : process.platform;
+const rawArgs = process.argv.slice(2);
+const forceFlag = rawArgs.includes('--force') || rawArgs.includes('-f');
+const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f');
+const defaultOutput = join(root, 'dist', 'mygo-release', `${platformSlug}-${process.arch}`);
+const usingDefaultTarget = !positionalArgs[0];
+const target = resolve(positionalArgs[0] || defaultOutput);
+const allowOverwrite = usingDefaultTarget || forceFlag;
 const mac = process.platform === 'darwin';
 
 async function run(args: string[], cwd: string, env = process.env) {
@@ -44,7 +50,9 @@ function copyPublic(privacy: any, sourceRoot: string, stage: string, relative: s
   }
 }
 
-if (existsSync(target)) throw Error(`Delivery already exists: ${target}. Supply a new destination.`);
+if (existsSync(target) && !allowOverwrite) {
+  throw Error(`Delivery already exists: ${target}. Supply a new destination or pass --force.`);
+}
 mkdirSync(dirname(target), { recursive: true });
 const temp = mkdtempSync(join(dirname(target), '.desket-stage-'));
 try {
@@ -64,6 +72,7 @@ try {
   delete metadata.scripts?.['migrate:sqlite'];
   delete metadata.scripts?.['generate:profile-migration'];
   delete metadata.scripts?.['build:mygo:installer'];
+  delete metadata.scripts?.['build:mygo:release'];
   writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
@@ -112,6 +121,7 @@ try {
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
   if (process.platform === 'win32') {
     await run([join(stage, 'desket.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);
+    if (existsSync(target)) rmSync(target, { recursive: true, force: true });
     // Publish the marker last so the launcher only detects a complete delivery.
     mkdirSync(target);
     try {
@@ -124,6 +134,7 @@ try {
       throw error;
     }
   } else {
+    if (existsSync(target)) rmSync(target, { recursive: true, force: true });
     renameSync(delivery, target);
   }
   console.log(target);

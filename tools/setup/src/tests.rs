@@ -207,3 +207,25 @@ fn rejects_unmanaged_non_empty_directory() {
 
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn creates_shortcut_on_fresh_worker_thread() {
+    let root = temp_test_dir("shortcut-thread");
+    let target = root.join("desket.exe");
+    fs::write(&target, b"dummy").unwrap();
+    let lnk = root.join("Desket.lnk");
+
+    let target_clone = target.clone();
+    let lnk_clone = lnk.clone();
+    let root_clone = root.clone();
+    let handle = std::thread::spawn(move || {
+        crate::system::create_shortcut(&lnk_clone, &target_clone, &root_clone, "Desket")
+    });
+    handle
+        .join()
+        .expect("worker thread panicked")
+        .expect("create_shortcut should initialize COM on worker thread");
+    assert!(lnk.exists());
+
+    let _ = fs::remove_dir_all(root);
+}

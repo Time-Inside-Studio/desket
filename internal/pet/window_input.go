@@ -62,7 +62,7 @@ func (p *Window) release(point Pointer) {
 	}
 	if peek := p.localPeek; !point.Canceled && peek != nil && peek.grab != nil &&
 		peek.inwardDistance(peek.grab.point, point) >= dragThreshold {
-		p.restoreLocalPeek()
+		peek.returnFromGrab()
 	}
 	p.gesture = nil
 	point.Local, point.Distance = d.direct, d.distance
@@ -74,6 +74,8 @@ func (p *Window) release(point Pointer) {
 	p.edgeMotion = SpriteMotion{}
 	if p.localPeek != nil {
 		p.localPeek.endGrab()
+		p.stopPeekTimer()
+		p.schedulePeek()
 	}
 	p.refreshInputRegion()
 	p.native.Invalidate()

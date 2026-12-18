@@ -16,7 +16,8 @@ use windows::{
         },
         System::{
             Com::{
-                CoCreateGuid, CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
+                CoCreateGuid, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+                IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
             },
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -557,12 +558,36 @@ pub fn notify_shell_assoc_changed() {
     }
 }
 
+pub struct ComGuard {
+    should_uninit: bool,
+}
+
+impl ComGuard {
+    pub fn init() -> Self {
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self {
+            should_uninit: hr.is_ok(),
+        }
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.should_uninit {
+            unsafe {
+                CoUninitialize();
+            }
+        }
+    }
+}
+
 pub fn create_shortcut(
     lnk_path: &Path,
     target: &Path,
     working_dir: &Path,
     description: &str,
 ) -> Result<(), String> {
+    let _com = ComGuard::init();
     if let Some(parent) = lnk_path.parent() {
         let _ = fs::create_dir_all(parent);
     }

@@ -1373,6 +1373,7 @@ function createRoleRuntime({
       ensureSpeechWindow,
       raiseObscuredSpeech,
     } = require('./role-floats.cjs').createFloats({
+      characterPack,
       roleLog,
       lifecycle,
       worldCoordinator,
