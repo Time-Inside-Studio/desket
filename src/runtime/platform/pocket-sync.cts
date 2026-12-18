@@ -1,5 +1,5 @@
 const { randomBytes, randomInt, randomUUID, createHash, timingSafeEqual, X509Certificate } = require('node:crypto');
-const { addresses, announce, lan, local, tailscale } = require('./pocket-discovery.cjs');
+const { addresses, announce, formatEndpoint, ipv4Lan, local, routable, tailscale } = require('./pocket-discovery.cjs');
 const { join } = require('node:path');
 const { serve } = require('bun');
 const { atomic, json } = require('./settings-files.cjs');
@@ -58,6 +58,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   let listener: Listener | undefined;
   let identity: Identity | undefined;
   let invite = '', inviteHash = '', address = '', message = '', expiresAt = 0;
+  let pairingPhase: 'connecting' | 'connected' | undefined;
+  let phaseUntil = 0;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let pending: Pending | undefined;
   let outcome: { id: string; state: 'applied' | 'rejected' } | undefined;
@@ -102,16 +104,29 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     pin = fingerprint = '';
     listener = undefined;
     invite = inviteHash = address = message = '';
+    pairingPhase = undefined;
     expiresAt = 0;
     pending = outcome = identity = undefined;
   }
 
+  function boundEndpoints(): string[] {
+    return bound.map(ip => formatEndpoint(ip, listeners.get(ip)!.port));
+  }
+
+  function mergePhoneAddresses(raw: unknown) {
+    if (!Array.isArray(raw)) return;
+    const next = [...new Set(raw.filter(ip => typeof ip === 'string' && routable(ip)))].slice(0, 24);
+    if (next.join() !== phoneAddresses.join()) { phoneAddresses = next; persist(); }
+  }
+
   function status() {
     if (listener && expiresAt && Date.now() >= expiresAt) stop();
+    if (refreshBindings) refreshBindings(network.addresses());
     const paired = !!json(settings.root, file)?.sealed;
     const available = listener ? bound : network.addresses();
-    return { addresses: available, tailscale: available.filter(tailscale), running: !!listener, paired, message, scopes, automatic, fingerprint, pin: pin || undefined,
-      ...(listener ? { address, port: listener.port, expiresAt, invite: invite || undefined } : {}),
+    return { addresses: available, endpoints: listener ? boundEndpoints() : [], tailscale: available.filter(tailscale), running: !!listener, paired, message, scopes, automatic, fingerprint, pin: pin || undefined,
+      ...(listener ? { address, port: listener.port, expiresAt, invite: invite || undefined,
+        pairingPhase: invite ? 'waiting' : Date.now() < phaseUntil ? pairingPhase : undefined } : {}),
       ...(pending ? { pending: { id: pending.id, summary: pending.summary } } : {}) };
   }
 
@@ -146,23 +161,28 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       if (!invite || identity.deviceHash || !(route === 'pin' ? pin && token === pin : allowed(token, inviteHash))) {
         return { error: '邀请无效或已使用' };
       }
+      mergePhoneAddresses(input.addresses);
       const device = secret();
       const next = { ...identity, deviceHash: digest(device).toString('hex') };
       const sealed = settings.safe.encryptString(JSON.stringify(next)).toString('base64');
       atomic(settings.root, file, { sealed });
       identity = next;
       invite = inviteHash = pin = '';
+      pairingPhase = 'connecting';
+      phaseUntil = Date.now() + 15_000;
       updateExpiry();
-      message = automatic ? '手机已配对，后台同步已开启' : '手机已配对，可在手机上选择同步内容';
-      return { token: device };
+      message = '已保存配对，等待手机确认。可在手机上点「立即同步」重试连接。';
+      return { token: device, addresses: boundEndpoints() };
     }
     if (!allowed(token, identity.deviceHash)) return { error: '设备授权已失效，请重新配对' };
     if (route === 'hello') {
-      if (Array.isArray(input.addresses)) {
-        const next = [...new Set(input.addresses.filter(ip => typeof ip === 'string' && (lan(ip) || tailscale(ip))))].slice(0, 16);
-        if (next.join() !== phoneAddresses.join()) { phoneAddresses = next; persist(); }
+      mergePhoneAddresses(input.addresses);
+      if (pairingPhase === 'connecting') {
+        pairingPhase = 'connected';
+        phaseUntil = Date.now() + 8_000;
+        message = automatic ? '手机已配对，后台同步已开启' : '手机已配对，可在手机上选择同步内容';
       }
-      return { addresses: bound.map(ip => `${ip}:${listeners.get(ip)!.port}`), scopes, automatic, cursor };
+      return { addresses: boundEndpoints(), scopes, automatic, cursor };
     }
     if (route === 'status' || route === 'cancel') {
       if (pending && pending.id === input.id) {
@@ -176,6 +196,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     if (settings.busy) return { error: '电脑正在处理设置，请稍后重试' };
     if (route === 'messages') {
       if (!scopes.includes('messages')) throw Error('请在电脑开启对话记录同步');
+      if (input.op === 'care' && !automatic) return { handled: false };
       if (input.op === 'append' && (!automatic || pending)) throw Error('电脑已暂停自动接收，请在电脑开启自动同步并处理待确认事项');
       return require('./pocket-messages.cjs').syncMessages(settings, input);
     }
@@ -217,7 +238,9 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   }
 
   async function start(host: string, background = false) {
-    if (listener || !network.addresses().includes(host)) throw Error('请先关闭当前同步，选择有效的局域网或 Tailscale 地址');
+    const initial = network.addresses();
+    const chosen = host || initial[0] || '';
+    if (listener || !initial.includes(chosen)) throw Error('请先关闭当前同步，选择有效的局域网或 Tailscale 地址');
     const current = ++generation;
     const credentials = await loadIdentity();
     if (generation !== current) throw Error('同步已关闭');
@@ -235,7 +258,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           return respond({ error: '无效的设备请求' }, 403);
         }
         if (route === 'pin') {
-          if (tailscale(hostname)) return respond({ error: 'Tailscale 配对请使用二维码或完整邀请' }, 403);
+          if (tailscale(hostname) || hostname.includes(':')) return respond({ error: 'Tailscale 或 IPv6 配对请使用扫码或完整邀请' }, 403);
           if (!pin || auth !== pin) {
             if (pin && ++attempts >= 5) { pin = ''; message = '临时码已暂停，请扫码或重新开启配对'; }
             return respond({ error: '临时码无效' }, 403);
@@ -256,8 +279,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       },
     });
     const available = network.addresses();
-    if (!available.includes(host)) throw Error('网络地址已变化，请刷新');
-    try { listeners.set(host, bind(host)); } catch (failure) {
+    if (!available.includes(chosen)) throw Error('网络地址已变化，请刷新');
+    try { listeners.set(chosen, bind(chosen)); } catch (failure) {
       if (!background) throw failure;
     }
     function updateBindings(next: string[]) {
@@ -276,9 +299,9 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       bound = active;
       address = bound[0];
       listener = listeners.get(address)!;
-      if (invite) invite = invite.replace(/^[^#]+/, `${address}:${listener.port}`);
+      if (invite) invite = invite.replace(/^[^#]+/, formatEndpoint(address, listener.port));
       retire?.();
-      const broadcast = bound.filter(lan);
+      const broadcast = bound.filter(ipv4Lan);
       retire = broadcast.length ? announce(broadcast, fingerprint) : undefined;
       if (identity) { persist(); changed(); }
     }
@@ -291,7 +314,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       attempts = 0;
       pin = String(randomInt(100_000_000)).padStart(8, '0');
       inviteHash = digest(code).toString('hex');
-      invite = `${address}:${listener.port}#${fingerprint}.${code}`;
+      invite = `${formatEndpoint(address, listener.port)}#${fingerprint}.${code}`;
     }
     updateExpiry();
     paused = false;

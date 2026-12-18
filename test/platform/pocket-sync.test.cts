@@ -2,21 +2,27 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
 const {createPocketSync}=require('../../dist/runtime/platform/pocket-sync.cjs');
 const {addresses,lan,local,tailscale}=require('../../dist/runtime/platform/pocket-discovery.cjs');
-test('only Tailscale adapters expose tailnet endpoints and LAN discovery stays separate',()=>{
+test('only Tailscale adapters expose tailnet endpoints and IPv6 addresses are classified properly',()=>{
   const ipv4=address=>({address,family:'IPv4',internal:false});
+  const ipv6=address=>({address,family:'IPv6',internal:false});
   const interfaces={
-    Ethernet:[ipv4('192.168.0.2'),ipv4('100.64.1.4')],
+    Ethernet:[ipv4('192.168.0.2'),ipv4('100.64.1.4'),ipv6('fd12:3456:789a::2'),ipv6('240e:3b0::1234'),ipv6('fe80::1%eth0')],
     Tailscale:[ipv4('100.64.1.5')],tailscale0:[ipv4('100.127.255.1')],
-    utun3:[{address:'fd7a:115c:a1e0::1234',family:'IPv6'},ipv4('100.110.1.3')],
+    utun3:[ipv6('fd7a:115c:a1e0::1234'),ipv4('100.110.1.3')],
     tun0:[ipv4('100.89.1.9')],
   };
-  assert.deepEqual(addresses(interfaces),['192.168.0.2','100.64.1.5','100.127.255.1','100.110.1.3']);
+  assert.deepEqual(addresses(interfaces),['192.168.0.2','100.64.1.5','100.127.255.1','100.110.1.3','fd12:3456:789a::2','240e:3b0::1234','fd7a:115c:a1e0::1234']);
   for(const ip of ['100.63.1.1','100.128.0.1','100.100.0.7','100.100.100.100','100.115.92.4','100.115.93.2','100.64.1.999','100.064.1.2'])assert.equal(tailscale(ip),false);
+  assert.equal(tailscale('fd7a:115c:a1e0::1234'),true);
   assert.equal(lan('100.64.1.5'),false);
+  assert.equal(lan('fd12:3456:789a::2'),true);
+  assert.equal(lan('fd7a:115c:a1e0::1234'),false);
   assert.equal(local('100.127.1.3','100.64.1.5'),true);
+  assert.equal(local('fd7a:115c:a1e0::9','fd7a:115c:a1e0::1'),true);
   assert.equal(local('100.127.1.3','192.168.0.2'),false);
   assert.equal(local('192.168.0.3','100.64.1.5'),false);
   assert.equal(local('10.1.2.3','192.168.0.2'),true);
+  assert.equal(local('240e:3b0::99','240e:3b0::1234'),true);
 });
 function fixture(t,interfaces=['127.0.0.1']){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pocket-sync-'));
@@ -44,10 +50,15 @@ test('paired message exchange requires opt-in, checks revisions and preserves bo
   const {root,repo,sync}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
   const scope={kind:'messages',characterId:'test.role',version:'1.0.0'};
   const request=async body=>(await post(state,'messages',{scope,...body},token)).json();
+  assert.match((await request({op:'care'})).error,/开启对话/);
   assert.match((await request({op:'index'})).error,/开启对话/);
   await sync.command('pocket-options',{scopes:['messages'],automatic:true});
   assert.match((await request({op:'index'})).error,/相同版本/);
   repo.library={view:()=>({items:[scope]}),resolve:()=>({manifest:{name:'角色'}})};
+  assert.deepEqual(await request({op:'care'}),{handled:false});
+  const remove=repo.registerLive('active',{...scope,handlesCare:()=>true});
+  assert.deepEqual(await request({op:'care'}),{handled:true});
+  remove();
   const {ProfileDatabase}=require('../../dist/runtime/platform/profile-database.cjs');
   const {SessionStore}=require('../../dist/runtime/session-store.cjs');
   repo.database=new ProfileDatabase(path.join(root,'chat.db'));
@@ -60,11 +71,17 @@ test('paired message exchange requires opt-in, checks revisions and preserves bo
     const info={id:'default',title:'手机',createdAt:100,memoryPolicy:'timeline'};
     const revision=(await request({op:'index'})).sessions.find(row=>row.id==='default').revision;
     const incoming={op:'append',id:'default',info,revision,rows:turn('mobile','pocket')};
+    const refreshed = [];
+    const stop = repo.registerLive('active', { ...scope, checkChatWrite() {}, refreshChat(id, rows) {
+      refreshed.push([id, ...rows.map(row => row.id)]);
+    } });
     const result=await request(incoming);
     assert.equal(result.added,2,JSON.stringify(result));
     assert.match((await request(incoming)).error,/刚刚更新/);
     incoming.revision=result.revision;
     assert.equal((await request(incoming)).added,0);
+    stop();
+    assert.deepEqual(refreshed, [['default', 'mobile0', 'mobile1']]);
     const {Journal}=require('../../dist/runtime/journal.cjs');
     const journal=new Journal(path.join(repo.profiles.findPrimary(scope.characterId).dataRoot,'journal'));
     assert.deepEqual((await journal.list({kind:'chat'})).items.map(row=>row.id),['mobile1','mobile0']);
@@ -144,8 +161,8 @@ test('discovery PIN expires after failures while QR and persistent scoped sync s
   assert.equal((await post(state,'pin',{},state.pin)).status,403);
   const token=await pair(sync,state);
   assert.equal((await sync.command('pocket-status',{})).expiresAt,0);
-  const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8','100.81.2.3','100.100.100.100']},token)).json();
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'pocket-options.json'),'utf8')).phoneAddresses,['10.1.2.3','100.81.2.3']);
+  const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8','100.81.2.3','100.100.100.100','fd7a:115c:a1e0::7','240e:3b0::8','fe80::1']},token)).json();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'pocket-options.json'),'utf8')).phoneAddresses,['10.1.2.3','100.81.2.3','fd7a:115c:a1e0::7','240e:3b0::8']);
   assert.deepEqual(info.scopes,['preferences','worldbook','model']);
   const request={scope:{kind:'model'},revision:repo.core().revision,value:model};
   assert.equal((await post(state,'apply',request,token)).status,200);
@@ -182,6 +199,12 @@ test('pocket sync rejects anonymous requests and consumes pairing invite once',a
   const {sync}=fixture(t);await sync.command('pocket-start',{address:'127.0.0.1'});const state=await sync.command('pocket-status',{});
   const anonymous=await post(state,'revision',{scope:{kind:'model'}});assert.equal(anonymous.status,403);
   const token=await pair(sync,state);const paired=await sync.command('pocket-status',{});assert.equal(paired.paired,true);assert.equal(paired.invite,undefined);
+  assert.equal(state.pairingPhase,'waiting');
+  assert.equal(paired.pairingPhase,'connecting');
+  assert.equal((await post(state,'hello',{},'z'.repeat(43))).status,403);
+  assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connecting');
+  assert.equal((await post(state,'hello',{},token)).status,200);
+  assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connected');
   const {status}=await post(paired,'pair',{},state.invite.split('#')[1].split('.')[1]);assert.equal(status,403);
   const read=await post(paired,'read',{scope:{kind:'model'}},token);assert.equal(read.status,200);assert.equal(typeof (await read.json()).revision,'string');
 });

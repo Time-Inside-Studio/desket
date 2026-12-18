@@ -6,6 +6,7 @@ import { NativeSelect } from '../../../shared/ui/native-select';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
+import { ChatAssistSettings } from './chat-assist-settings';
 
 export function ChatModelSettings({ generic }: { generic: boolean }) {
   const __companionText = useCompanionText();
@@ -200,6 +201,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
           </Button>
         </div>
       </form>
+      <ChatAssistSettings />
     </details>
   );
 }

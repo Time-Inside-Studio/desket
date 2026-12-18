@@ -13,6 +13,125 @@
     pending = '',
     optimistic = null,
     error = '';
+  let assistSettings = null,
+    assistEpoch = 0,
+    suggestionEpoch = 0,
+    completionTimer = 0,
+    completionSuffix = '',
+    completionPrefix = '',
+    composing = false,
+    suggestionKey = '';
+  let surfaceActive = true, settingsEpoch = 0;
+  let sessionState = { activeSessionId: '', sessions: [] };
+  const suggestions = $('#chat-suggestions'), completion = $('#chat-completion');
+  const isActive = () => surfaceActive && !document.hidden;
+  const hasDraft = () => !!(input.value || actionInput.value);
+  function clearCompletion() {
+    assistEpoch++;
+    clearTimeout(completionTimer);
+    completionTimer = 0;
+    completionSuffix = '';
+    completionPrefix = '';
+    completion.hidden = true;
+    completion.textContent = '';
+  }
+  function clearSuggestions() {
+    suggestionEpoch++;
+    suggestionKey = '';
+    suggestions.replaceChildren();
+  }
+  async function loadAssistSettings() {
+    const requestEpoch = ++settingsEpoch;
+    try {
+      const result = await api.companion('chat-assist', { kind: 'settings' });
+      if (requestEpoch !== settingsEpoch || !result.settings) return;
+      if (JSON.stringify(assistSettings) !== JSON.stringify(result.settings)) {
+        assistSettings = result.settings;
+        clearCompletion();
+        clearSuggestions();
+        void requestSuggestions();
+      }
+    } catch {}
+  }
+  async function requestSuggestions() {
+    if (!isActive() || hasDraft() || !assistSettings?.suggest?.enabled || !sessionState.activeSessionId || state.busy || pending) return;
+    const lastRow = rows[rows.length - 1];
+    if (lastRow && (lastRow.role !== 'assistant' || lastRow.incomplete || lastRow.channel === 'qq')) return;
+    const nextSuggestionKey = sessionState.activeSessionId + ':' + (lastRow?.id || 'empty');
+    if (suggestionKey === nextSuggestionKey) return;
+    clearSuggestions();
+    suggestionKey = nextSuggestionKey;
+    const requestEpoch = suggestionEpoch, sessionId = sessionState.activeSessionId;
+    try {
+      const result = await api.companion('chat-assist', { kind: 'suggest', sessionId });
+      if (requestEpoch !== suggestionEpoch || sessionId !== sessionState.activeSessionId || state.busy || pending || !isActive() || hasDraft()) return;
+      for (const text of result.suggestions || []) {
+        if (typeof text !== 'string' || !text.trim()) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'rounded-full border border-border px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground';
+        button.textContent = text;
+        button.onclick = () => {
+          if (hasDraft() || !isActive()) return;
+          input.value = text;
+          clearCompletion();
+          $('#form').requestSubmit();
+        };
+        suggestions.append(button);
+      }
+      syncDockSpace();
+    } catch { if (requestEpoch === suggestionEpoch) suggestionKey = ''; }
+  }
+  function acceptCompletion() {
+    if (!completionSuffix || input.value !== completionPrefix) return;
+    input.value += completionSuffix;
+    clearCompletion();
+    fitInput();
+    input.focus();
+  }
+  input.addEventListener('input', () => {
+    if (hasDraft()) clearSuggestions();
+    else void requestSuggestions();
+    assistEpoch++;
+    completionSuffix = '';
+    completionPrefix = '';
+    completion.hidden = true;
+    if (completionTimer || composing || !isActive() || !assistSettings?.complete?.enabled || !input.value.trim()) return;
+    completionTimer = setTimeout(async () => {
+      completionTimer = 0;
+      const prefix = input.value, sessionId = sessionState.activeSessionId, requestEpoch = assistEpoch;
+      if (composing || !isActive() || !prefix.trim() || !sessionId || input.selectionStart !== prefix.length || input.selectionEnd !== prefix.length) return;
+      try {
+        const result = await api.companion('chat-assist', { kind: 'complete', sessionId, prefix });
+        if (requestEpoch !== assistEpoch || !isActive() || sessionId !== sessionState.activeSessionId || input.value !== prefix || input.selectionStart !== prefix.length || input.selectionEnd !== prefix.length || typeof result.suffix !== 'string' || !result.suffix) return;
+        completionPrefix = prefix;
+        completionSuffix = result.suffix.slice(0, Math.max(0, input.maxLength - prefix.length));
+        if (!completionSuffix) return;
+        completion.textContent = completionSuffix + ' · ' + (window.desketI18n?.t(($) => $['core-chat-assist-accept']) || 'Tab');
+        completion.hidden = false;
+        syncDockSpace();
+      } catch {}
+    }, 1200);
+  });
+  actionInput.addEventListener('input', () => {
+    if (hasDraft()) clearSuggestions();
+    else void requestSuggestions();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' && !event.isComposing && completionSuffix && input.value === completionPrefix && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
+      event.preventDefault();
+      acceptCompletion();
+    }
+  });
+  completion.onclick = acceptCompletion;
+  input.addEventListener('compositionstart', () => { composing = true; clearCompletion(); });
+  input.addEventListener('compositionend', () => {
+    composing = false;
+    input.dispatchEvent(new Event('input'));
+  });
+  input.addEventListener('select', () => {
+    if (completionSuffix && (input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length)) clearCompletion();
+  });
   const pack = await api.characterPack();
   window.renderLongChatPack?.(pack);
   void api.currentRoleTheme?.().then(window.renderLongChatTheme).catch(() => {});
@@ -153,6 +272,12 @@
       rows = data.rows;
       revision = data.revision;
       avatars.sync(rows);
+      if (sessionState.activeSessionId !== data.sessions?.activeSessionId) {
+        clearSuggestions();
+        clearCompletion();
+      }
+      syncSessionControls(data.sessions);
+      if (!isBusy) void requestSuggestions();
     }
     draw();
   }
@@ -184,6 +309,8 @@
       return;
     }
     error = '';
+    clearSuggestions();
+    clearCompletion();
     pending = 'sending';
     optimistic = { id: 'sending-' + Date.now(), text: normalized.text, draft: '' };
     DesketChatInput.clear($('#form'), draft);
@@ -204,12 +331,21 @@
       optimistic = null;
       await render(await api.get());
       await refreshSessions();
+      void requestSuggestions();
     }
   };
 
   api.onPresentation?.((update) => avatars.patch(update));
-  let surfaceActive = true;
-  const playbackActivity = () => (surfaceActive && !document.hidden ? avatars.resume() : avatars.pause());
+  const playbackActivity = () => {
+    if (isActive()) {
+      avatars.resume();
+      void requestSuggestions();
+    } else {
+      avatars.pause();
+      clearSuggestions();
+      clearCompletion();
+    }
+  };
   api.onSpeech((line) => avatars.receive(line));
   api.onActivity(({ active }) => {
     surfaceActive = active;
@@ -225,13 +361,12 @@
     $('#latest').hidden = true;
   };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.isComposing) api.closeLongChat();
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) api.closeLongChat();
   });
   window.desketI18n?.on('languageChanged', () => {
     labels();
     void render(state);
   });
-  let sessionState = { activeSessionId: '', sessions: [] };
   function syncSessionControls(list) {
     if (!list || !Array.isArray(list.sessions)) return;
     sessionState = list;
@@ -241,6 +376,8 @@
       onSwitch: async (id) => {
         if (!id || id === sessionState.activeSessionId || !api.sessionSwitch) return;
         try {
+          clearSuggestions();
+          clearCompletion();
           const res = await api.sessionSwitch(id);
           if (res?.list) syncSessionControls(res.list);
           if (Array.isArray(res?.rows)) {
@@ -248,6 +385,7 @@
             revision = res.revision ?? revision;
             renderKey = '';
             draw();
+            void requestSuggestions();
           }
         } catch {
           error = ($) => $['core-chat-session-switch-error'];
@@ -257,11 +395,14 @@
       onCreate: async () => {
         if (!api.sessionCreate) return;
         try {
+          clearSuggestions();
+          clearCompletion();
           const res = await api.sessionCreate({});
           if (res?.list) syncSessionControls(res.list);
           rows = [];
           renderKey = '';
           draw();
+          void requestSuggestions();
           input.focus();
         } catch {
           error = ($) => $['core-chat-session-create-error'];
@@ -271,6 +412,8 @@
       onDelete: async (id) => {
         if (!id || sessionState.sessions.length <= 1 || !api.sessionDelete) return;
         try {
+          clearSuggestions();
+          clearCompletion();
           const res = await api.sessionDelete(id);
           if (res?.list) syncSessionControls(res.list);
           else await refreshSessions();
@@ -279,9 +422,20 @@
             revision = res.revision ?? revision;
             renderKey = '';
             draw();
+            void requestSuggestions();
           }
         } catch {
           error = ($) => $['core-chat-session-delete-error'];
+          render(state);
+        }
+      },
+      onTitle: async (sessionId) => {
+        try {
+          const result = await api.companion('chat-assist', { kind: 'title', sessionId });
+          if (result.error) throw Error(result.error);
+          await refreshSessions();
+        } catch (failure) {
+          error = failure.message || (($) => $['core-chat-assist-error']);
           render(state);
         }
       },
@@ -295,9 +449,24 @@
   }
 
   labels();
-  api.onUpdate(render);
+  await loadAssistSettings();
+  window.addEventListener('chat-assist-saved', (event) => {
+    settingsEpoch++;
+    assistSettings = event.detail;
+    clearCompletion();
+    clearSuggestions();
+    void requestSuggestions();
+  });
+  window.addEventListener('focus', () => { void loadAssistSettings(); });
+  let sessionRefreshTimer = 0;
+  api.onUpdate((next) => {
+    void render(next);
+    clearTimeout(sessionRefreshTimer);
+    sessionRefreshTimer = setTimeout(() => void refreshSessions(), 500);
+  });
   await render(state);
   await refreshSessions();
+  void requestSuggestions();
   fitInput();
   syncDockSpace();
   input.focus();

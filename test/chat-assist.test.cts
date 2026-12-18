@@ -1,0 +1,74 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createChatAssist } = require('../dist/runtime/role-chat-assist.cjs');
+const { SessionStore } = require('../dist/runtime/session-store.cjs');
+const { ProfileDatabase } = require('../dist/runtime/platform/profile-database.cjs');
+const transport = require('../dist/runtime/model-transport.cjs');
+
+test('global supplements are shared while role supplements remain scoped and stale edits are rejected', async () => {
+  let data = {};
+  const platform = { core: () => ({ data }), writeCore: value => { data = value; } };
+  function instance() {
+    const local = {};
+    return createChatAssist(() => ({ companion: { store: { data: local }, change: update => update(local) } }), platform);
+  }
+  const first = instance(), second = instance();
+  const initial = await second.run({ kind: 'settings' });
+  await first.run({ kind: 'save', prompts: { global: { title: '简短' }, character: { title: '猫咪' } } });
+  assert.equal((await second.run({ kind: 'settings' })).prompts.global.title, '简短');
+  assert.equal((await second.run({ kind: 'settings' })).prompts.character.title, '');
+  assert.equal((await first.run({ kind: 'settings' })).prompts.character.title, '猫咪');
+  await assert.rejects(second.run({ kind: 'save', prompts: initial.prompts, previous: initial.prompts }), /其他窗口/);
+});
+
+test('chat assistance respects context resets, first-turn opt-in and concurrent title edits', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-assist-'));
+  const database = new ProfileDatabase(path.join(directory, 'test.db'));
+  const original = transport.chatRequest;
+  try {
+    const store = new SessionStore(database, { profileId: 'test-profile', characterId: 'test.role', name: '小雨' });
+    const data = {};
+    let broadcasts = 0;
+    const role = {
+      companion: { store: { data }, change: update => update(data) }, sessionStore: store,
+      characterPack: { manifest: { name: '小雨' } }, state: { settings: {}, ai: { baseUrl: 'https://example.org', model: 'base' } },
+      activeAppearance: () => null, platform: { now: Date.now }, chatRevision: 0, broadcast: () => { broadcasts++; },
+      roleDialogue: { run: (callback, signal) => callback(signal) },
+    };
+    const assist = createChatAssist(() => role);
+    assert.equal(assist.beforeSend(), undefined);
+    await assist.run({ kind: 'save', settings: { title: { enabled: true, model: 'short' }, suggest: { enabled: true } } });
+    assert.equal(assist.beforeSend(), 'default');
+    store.append('default', [{ id: 'care', role: 'assistant', kind: 'event', time: 0, text: '下午好' }]);
+    assert.equal(assist.beforeSend(), 'default');
+    store.append('default', [{ id: 'old', role: 'user', time: 1, text: '旧消息' }]);
+    store.resetContext();
+    store.append('default', [{ id: 'user', role: 'user', time: 2, text: '今天做什么？' },
+      { id: 'role', role: 'assistant', time: 3, text: '看电影吧。' }]);
+    assert.equal(assist.beforeSend(), undefined);
+    transport.chatRequest = async (_url, { body }) => {
+      assert.equal(body.model, 'short');
+      assert.equal(JSON.parse(body.messages[1].content).messages.length, 2);
+      return { choices: [{ message: { content: '{"title":"电影之约"}' } }] };
+    };
+    const task = { kind: 'title', sessionId: 'default' };
+    assert.deepEqual(await assist.run(task), { title: '电影之约' });
+    assert.equal(store.active().title, '电影之约');
+    const late = assist.run(task);
+    store.update('default', { title: '自己起的标题' });
+    await assert.rejects(late, /会话已更新/);
+    assert.equal(store.active().title, '自己起的标题');
+    assert.equal(role.chatRevision, 1);
+    assert.equal(broadcasts, 1);
+    store.create({ title: '新对话' });
+    assert.equal(assist.beforeSend(), undefined);
+    await assert.rejects(assist.run({ kind: 'suggest', sessionId: 'default' }), /会话已切换/);
+  } finally {
+    transport.chatRequest = original;
+    database.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

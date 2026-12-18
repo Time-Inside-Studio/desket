@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 function registerServiceCommands({
+  chatAssist,
   AIProbe,
   handle,
   aiProbes,
@@ -57,7 +58,7 @@ function registerServiceCommands({
     if (live.clearingChat && command !== 'view') return { error: '正在清理聊天记录，请稍候。' };
     if (
       e.sender !== live.panel?.webContents &&
-      !(e.sender === live.longChat?.webContents && command === 'memory:remember')
+      !(e.sender === live.longChat?.webContents && ['memory:remember', 'chat-assist'].includes(command))
     )
       return { error: '请在偏好设置中操作。' };
     if (
@@ -77,6 +78,7 @@ function registerServiceCommands({
     if (['qq:save', 'qq:disable', 'bot:save', 'bot:disable'].includes(command))
       return { error: '请在平台角色设置管理机器人连接。' };
     try {
+      if (command === 'chat-assist') return await chatAssist.run(input);
       return await live.companion.command(command, input);
     } catch (error) {
       return { error: error.message || '陪伴操作失败' };

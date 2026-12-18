@@ -97,8 +97,9 @@ function createSettings({
       changedQQ =
         JSON.stringify(previous?.connections.qq) !== JSON.stringify(next.connections.qq) ||
         JSON.stringify(previous?.qq) !== JSON.stringify(next.qq);
+    const careChanged = JSON.stringify(previous?.proactive) !== JSON.stringify(next.proactive);
     if (
-      JSON.stringify(previous?.proactive) !== JSON.stringify(next.proactive) ||
+      careChanged ||
       JSON.stringify(previous?.connections.chat) !== JSON.stringify(next.connections.chat) ||
       JSON.stringify(previous?.connections.qq) !== JSON.stringify(next.connections.qq) ||
       JSON.stringify(previous?.qq) !== JSON.stringify(next.qq)
@@ -121,6 +122,7 @@ function createSettings({
       // Runtime pose changes are transient. Only changed preferences are applied.
       const current = live.state.settings;
       hydrateManagedConfig(next);
+      if (careChanged) live.companion?.proactiveService()?.reschedule(live.companion);
       live.state.settings = current;
       if (Object.keys(patch).length) {
         if (replyInteraction.exclusive()) throw Error('设置已保存；当前互动结束后重新打开角色应用外观偏好');

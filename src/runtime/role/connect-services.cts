@@ -69,7 +69,7 @@ async function connectServices({
               : '',
     proactiveGenerate: (signal, config) =>
       backgroundReply(
-        '这是一次用户已开启的主动关心机会。参考最近六轮和已提供的相关记忆，没有合适话题时只返回 [SKIP]；否则只说一句自然、不催促、不责怪用户未回复的角色对白，不虚构用户经历。',
+        require('./core-proactive-runtime.cjs').instruction,
         signal,
         { proactive: true, maxOutputTokens: config.maxOutputTokens },
       ),
@@ -111,14 +111,17 @@ async function connectServices({
       characterId: characterPack.manifest.characterId,
       version: settingsVersion,
       chatJournal: live.journal,
+      handlesCare: () => !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
+        live.companion.proactiveModelReady() && !live.quitting && !live.suspended),
       checkChatWrite() {
         if (live.quitting || live.chatController || live.clearingChat) throw Error('电脑正在处理对话，请稍后同步');
       },
-      refreshChat(id) {
+      refreshChat(id, appended) {
         const store = lifecycle.platform.openSessions();
         if (id === store.active().id) {
           live.chatSession = store.readMessages();
           live.state.history = store.historyForContext();
+          live.companion.proactiveService()?.noteSyncedUser(live.companion, appended);
         }
         live.chatRevision++;
         broadcast();

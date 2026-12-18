@@ -1,34 +1,86 @@
 const { createSocket } = require('node:dgram');
 const { networkInterfaces } = require('node:os');
-const { isIPv4 } = require('node:net');
+const { isIPv4, isIPv6 } = require('node:net');
 
-function lan(ip: string): boolean {
+function stripZone(ip: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  return ip.includes('%') ? ip.slice(0, ip.indexOf('%')) : ip;
+}
+
+function ipv4Lan(ip: string): boolean {
   return isIPv4(ip) && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(ip);
 }
 
-function tailscale(ip: string): boolean {
+function tailscaleIpv4(ip: string): boolean {
   if (!isIPv4(ip)) return false;
   const [first, second, third] = ip.split('.').map(Number);
   return first === 100 && second >= 64 && second <= 127 &&
     !(second === 100 && (third === 0 || third === 100)) && !(second === 115 && (third === 92 || third === 93));
 }
 
+function tailscaleIpv6(ip: string): boolean {
+  return isIPv6(ip) && !ip.includes('%') && /^fd7a:115c:a1e0:/i.test(ip);
+}
+
+function tailscale(ip: string): boolean {
+  const clean = stripZone(ip);
+  return tailscaleIpv4(clean) || tailscaleIpv6(clean);
+}
+
+function ulaIpv6(ip: string): boolean {
+  return isIPv6(ip) && !ip.includes('%') && /^f[cd][0-9a-f]{2}:/i.test(ip) && !tailscaleIpv6(ip);
+}
+
+function globalIpv6(ip: string): boolean {
+  return isIPv6(ip) && !ip.includes('%') && /^[23][0-9a-f]{3}:/i.test(ip);
+}
+
+function lan(ip: string): boolean {
+  const clean = stripZone(ip);
+  return ipv4Lan(clean) || ulaIpv6(clean);
+}
+
+function routable(ip: string): boolean {
+  const clean = stripZone(ip);
+  return lan(clean) || tailscale(clean) || globalIpv6(clean);
+}
+
+function formatEndpoint(ip: string, port: number): string {
+  return isIPv6(ip) ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
 function addresses(interfaces: NodeJS.Dict<import('node:os').NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
-  const result = new Set<string>();
+  const lanV4 = new Set<string>();
+  const tailV4 = new Set<string>();
+  const otherV6 = new Set<string>();
+  const tailV6 = new Set<string>();
   for (const [name, entries] of Object.entries(interfaces)) {
     if (!entries) continue;
     const tailnet = /^tailscale(?:\d+|\s.*)?$/i.test(name) ||
       entries.some(item => item.family === 'IPv6' && /^fd7a:115c:a1e0:/i.test(item.address));
     for (const item of entries) {
-      if (item.internal || item.family !== 'IPv4') continue;
-      if (lan(item.address) || tailnet && tailscale(item.address)) result.add(item.address);
+      if (item.internal) continue;
+      const addr = stripZone(item.address);
+      if (item.family === 'IPv4') {
+        if (ipv4Lan(addr)) lanV4.add(addr);
+        else if (tailnet && tailscaleIpv4(addr)) tailV4.add(addr);
+      } else if (item.family === 'IPv6' && !item.address.includes('%')) {
+        if (tailnet && tailscaleIpv6(addr)) tailV6.add(addr);
+        else if (ulaIpv6(addr) || globalIpv6(addr)) otherV6.add(addr);
+      }
     }
   }
-  return [...result];
+  return [...lanV4, ...tailV4, ...otherV6, ...tailV6];
 }
 
 function local(ip: string, hostname: string): boolean {
-  return tailscale(hostname) ? tailscale(ip) : lan(ip);
+  const peer = stripZone(ip);
+  const host = stripZone(hostname);
+  if (tailscale(host)) return tailscale(peer);
+  if (lan(host)) return lan(peer);
+  if (globalIpv6(host)) return globalIpv6(peer) || lan(peer);
+  return false;
 }
 
 function announce(addresses: string[], fingerprint: string): () => void {
@@ -38,7 +90,7 @@ function announce(addresses: string[], fingerprint: string): () => void {
   let stopped = false;
   const interfaces = Object.values(networkInterfaces()).flat() as import('node:os').NetworkInterfaceInfo[];
   for (const item of interfaces) {
-    if (!item || item.family !== 'IPv4' || item.internal || !addresses.includes(item.address) || !lan(item.address)) continue;
+    if (!item || item.family !== 'IPv4' || item.internal || !addresses.includes(item.address) || !ipv4Lan(item.address)) continue;
     const ip = item.address.split('.').map(Number), mask = item.netmask.split('.').map(Number);
     if (mask.length !== 4 || !mask.every(Number.isInteger)) continue;
     const broadcast = ip.map((octet, index) => (octet | (255 ^ mask[index]))).join('.');
@@ -71,4 +123,4 @@ function announce(addresses: string[], fingerprint: string): () => void {
   };
 }
 
-module.exports = { addresses, announce, lan, local, tailscale };
+module.exports = { addresses, announce, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale };

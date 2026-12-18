@@ -368,6 +368,7 @@ function createRoleRuntime({
       };
     }
     const AI = roleDialogue.ai;
+    const chatAssist = require('./role-chat-assist.cjs').createChatAssist(dialoguePorts, platformSettings);
     owned?.own(() => roleDialogue.dispose());
     const touchSubstates = rolePresentation.substates;
     const TouchCache = require('./touch-library-factory.cjs').createTouchLibrary({
@@ -655,9 +656,12 @@ function createRoleRuntime({
     const appearanceFlushes = new Map();
     const { appearanceTask, appearanceTasks } = require('./role-appearance-tasks.cjs').createAppearanceTasks();
 
-    async function sendChat(text, options = {}) {
+    async function sendChat(text, options: { channel?: string; [key: string]: unknown } = {}) {
       try {
-        return await roleDialogue.sendChat(text, options);
+        const sessionId = options.channel !== 'qq' && chatAssist.beforeSend();
+        const result = await roleDialogue.sendChat(text, options);
+        if (result.ok && sessionId) void chatAssist.run({ kind: 'title', sessionId }).catch(() => {});
+        return result;
       } catch (error) {
         return { error: error.message || '角色对话不可用' };
       }
@@ -961,6 +965,7 @@ function createRoleRuntime({
       });
 
       require('./role-service-commands.cjs').registerServiceCommands({
+        chatAssist,
         AIProbe,
         handle,
         aiProbes,

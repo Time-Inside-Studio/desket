@@ -1,0 +1,86 @@
+const Assist = require('./core-chat-assist.cjs');
+const Transport = require('./model-transport.cjs');
+const { effective } = require('./role-context.cjs');
+
+function createChatAssist(ports, platformSettings?) {
+  const pending = new Map<string, AbortController>();
+  const settings = () => Assist.settings(ports().companion?.store.data.chatAssist);
+  const prompts = () => Assist.prompts({ global: platformSettings?.core().data.chatAssistPrompts,
+    character: ports().companion?.store.data.chatAssistPrompts });
+
+  async function run(input) {
+    const role = ports();
+    const { kind, sessionId, prefix } = input || {};
+    if (kind === 'settings') return { settings: settings(), prompts: prompts() };
+    if (kind === 'save') {
+      const next = Assist.settings(input.settings);
+      const current = prompts();
+      const updated = input.prompts ? Assist.prompts(input.prompts) : current;
+      if (input.previous && JSON.stringify(Assist.prompts(input.previous)) !== JSON.stringify(current)) {
+        throw Error('提示词已在其他窗口修改，请重新打开设置');
+      }
+      const changed = JSON.stringify(updated.global) !== JSON.stringify(current.global);
+      const platform = changed && platformSettings?.core();
+      if (changed && !platform) throw Error('全局设置暂不可用');
+      if (platform) platformSettings.writeCore({ ...platform.data, chatAssistPrompts: updated.global }, platform.revision);
+      try {
+        role.companion.change(data => { data.chatAssist = next; data.chatAssistPrompts = updated.character; });
+      } catch (error) {
+        if (platform) platformSettings.writeCore(platform.data, platformSettings.core().revision);
+        throw error;
+      }
+      for (const controller of pending.values()) controller.abort();
+      return { settings: next, prompts: updated };
+    }
+    if (!['title', 'suggest', 'complete'].includes(kind)) throw Error('对话辅助类型无效');
+    const config = role.state.ai;
+    if (!config.baseUrl || !config.model) throw Error('请先设置聊天连接');
+    const store = role.sessionStore;
+    const epoch = role.chatEpoch;
+    const target = () => kind === 'title' ? store.list().sessions.find(row => row.id === sessionId) : store.active();
+    const session = target();
+    if (!session || session.id !== sessionId) throw Error('会话已切换');
+    const { stats } = effective(role.state, role.activeAppearance(), role.platform.now());
+    const guidance = prompts();
+    const body = Assist.prepare({ kind, settings: settings(), prompts: guidance, model: config.model, prefix,
+      name: role.characterPack.manifest.name, identity: role.characterProfile?.identity, character: role.state.character,
+      stats, appearance: stats.settings || role.state.settings, summary: session.summary,
+      messages: store.readMessages(sessionId, { limit: 12, contextOnly: true }) });
+    const task = kind === 'title' ? `title:${sessionId}` : kind;
+    pending.get(task)?.abort();
+    const controller = new AbortController();
+    pending.set(task, controller);
+    try {
+      const response = await role.roleDialogue.run(signal => Transport.chatRequest(config.baseUrl, {
+        key: role.key, body, signal, role: `chat-assist:${kind}`, provider: role.managedConfig?.connections.chat.provider || 'chat',
+        timeoutMs: kind === 'complete' ? 8000 : 20000,
+      }), controller.signal);
+      if (controller.signal.aborted || role.clearingChat || role.chatEpoch !== epoch ||
+          prompts().global[kind] !== guidance.global[kind]) throw Error('已取消对话辅助');
+      const current = target();
+      if (current?.id !== sessionId || current.createdAt !== session.createdAt || current.messageCount !== session.messageCount ||
+          (kind === 'title' && (current.title !== session.title || current.updatedAt !== session.updatedAt))) throw Error('会话已更新');
+      const result = Assist.decode(kind, response, prefix);
+      if (kind === 'title') {
+        store.update(sessionId, result);
+        role.chatRevision++;
+        role.broadcast();
+      }
+      return result;
+    } finally {
+      if (pending.get(task) === controller) pending.delete(task);
+    }
+  }
+
+  function beforeSend() {
+    pending.get('suggest')?.abort();
+    pending.get('complete')?.abort();
+    if (!ports().companion?.store.data.chatAssist?.title?.enabled) return;
+    const session = ports().sessionStore.active();
+    if (session.automaticTitle != null) return session.id;
+  }
+
+  return { run, beforeSend };
+}
+
+module.exports = { createChatAssist };

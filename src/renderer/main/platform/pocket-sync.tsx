@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { QRCodeSVG } from 'qrcode.react';
+import { BoundCodePairing, type PairingPhase } from './bound-code-pairing';
 import { Button } from '../../shared/ui/button';
 import { settings } from './api';
 
@@ -9,10 +9,12 @@ const syncScopes = ['preferences', 'worldbook', 'messages', 'model', 'characters
 type PocketStatus = {
   running: boolean;
   addresses: string[];
+  endpoints?: string[];
   tailscale: string[];
   address?: string;
   port?: number;
   invite?: string;
+  pairingPhase?: PairingPhase;
   expiresAt?: number;
   paired: boolean;
   scopes: string[];
@@ -23,6 +25,24 @@ type PocketStatus = {
   message?: string;
 };
 
+function formatHostPort(host: string, port: number) {
+  return host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
+}
+
+function buildMultiInvite(status: PocketStatus | undefined, preferred: string) {
+  if (!status?.invite) return '';
+  const hash = status.invite.indexOf('#');
+  if (hash < 0) return '';
+  const suffix = status.invite.slice(hash);
+  const endpoints = status.endpoints?.length ? status.endpoints : [status.invite.slice(0, hash)];
+  const port = status.port ?? 39761;
+  const preferredEndpoint = preferred ? formatHostPort(preferred, port) : '';
+  const ordered = preferredEndpoint && endpoints.includes(preferredEndpoint)
+    ? [preferredEndpoint, ...endpoints.filter((item) => item !== preferredEndpoint)]
+    : endpoints;
+  return `${ordered.join(',')}${suffix}`;
+}
+
 export function PocketSync() {
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<PocketStatus>();
@@ -32,7 +52,9 @@ export function PocketSync() {
   const [copied, setCopied] = useState(false);
   const scopes = status?.scopes ?? [];
   const automatic = status?.automatic ?? false;
-  const invite = status?.invite && address ? status.invite.replace(/^[^:]+/, address) : '';
+  const invite = buildMultiInvite(status, address);
+  const pairing = status?.pairingPhase;
+  const confirming = pairing === 'connecting';
 
   function acceptStatus(result: PocketStatus) {
     setStatus(result);
@@ -60,20 +82,24 @@ export function PocketSync() {
   useEffect(() => {
     if (!status?.running || busy) return;
     let current = true;
+    let polling = false;
     const timer = window.setInterval(async () => {
-      if (document.hidden) return;
+      if (document.hidden || polling) return;
+      polling = true;
       try {
         const next: PocketStatus = await settings('pocket-status');
         if (current) acceptStatus(next);
       } catch {
         return;
+      } finally {
+        polling = false;
       }
-    }, 4000);
+    }, pairing === 'waiting' || confirming ? 600 : 4000);
     return () => {
       current = false;
       window.clearInterval(timer);
     };
-  }, [status?.running, busy]);
+  }, [status?.running, busy, pairing, confirming]);
 
   function saveOptions(nextScopes: string[], nextAutomatic: boolean) {
     return run('pocket-options', { scopes: nextScopes, automatic: nextAutomatic });
@@ -119,7 +145,7 @@ export function PocketSync() {
               ? t(($) => $['platform-extra-pocket-running'])
               : t(($) => $['platform-extra-pocket-stopped'])}{' '}
             ·{' '}
-            {status.paired
+            {confirming ? t(($) => $['platform-extra-bound-code-connecting']) : status.paired
               ? t(($) => $['platform-extra-pocket-paired'])
               : t(($) => $['platform-extra-pocket-unpaired'])}
           </>
@@ -127,7 +153,7 @@ export function PocketSync() {
           t(($) => $['platform-extra-pocket-loading'])
         )}
       </p>
-      {status?.message && !status.pending && <p role="status">{status.message}</p>}
+      {status?.message && !status.pending && !confirming && <p role="status">{status.message}</p>}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -157,17 +183,17 @@ export function PocketSync() {
           {t(($) => $['platform-extra-pocket-expires'])}: {new Date(status.expiresAt).toLocaleString(i18n.language)}
         </p>
       )}
-      {status?.running && invite && (
+      {status?.running && pairing && (invite || status.paired) && (
         <div className="flex flex-wrap items-center gap-5">
-          <div className="flex w-fit rounded-control bg-white p-3"><QRCodeSVG value={invite} size={208} level="Q" marginSize={4} title={t(($) => $['platform-extra-pocket-invite'])} /></div>
-          {status.pin && !status.tailscale.includes(address) && (
+          <BoundCodePairing invite={invite} phase={pairing} />
+          {status.pin && status.addresses.some((item) => !item.includes(':') && !status.tailscale.includes(item)) && (
             <div className="grid gap-1">
               <span>{t(($) => $['platform-extra-pocket-pin'])}</span>
               <strong className="font-mono text-xl tracking-[0.25em]">{status.pin}</strong>
               {status.fingerprint && <span className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-fingerprint'])}: {status.fingerprint.slice(0, 10)}</span>}
             </div>
           )}
-          <p className="w-full text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-private'])}</p>
+          {invite && <p className="w-full text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-private'])}</p>}
         </div>
       )}
       {status?.pending && (
@@ -222,7 +248,7 @@ export function PocketSync() {
               <div>
                 {t(($) => $['platform-extra-pocket-endpoint'])}
                 {status.addresses.map((item) => (
-                  <p key={item}>{status.tailscale.includes(item) ? 'Tailscale · ' : ''}{item}:{status.port}</p>
+                  <p key={item}>{status.tailscale.includes(item) ? 'Tailscale · ' : ''}{formatHostPort(item, status.port ?? 39761)}</p>
                 ))}
               </div>
             )}

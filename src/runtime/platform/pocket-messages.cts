@@ -82,7 +82,7 @@ function append(database, store, input) {
       seen.add(original.id);
     }
     const added = incoming.filter(row => !seen.has(row.id));
-    if (!added.length) return 0;
+    if (!added.length) return added;
     for (let position = 0; position < incoming.length; position += 2) {
       if (seen.has(incoming[position].id) !== seen.has(incoming[position + 1].id)) throw Error('现有对话与手机记录部分重叠，已保留各自记录');
     }
@@ -90,7 +90,7 @@ function append(database, store, input) {
     store.insertMessages(target.session_key, added.map(row => ({ ...row, channel: 'pocket' })),
       added.map(row => row.role === 'user' ? row.text.slice(0, 2000) : row.text));
     store.saveMetadata(target.session_key, rules.append(session, added));
-    return added.length;
+    return added;
   });
 }
 
@@ -100,6 +100,7 @@ async function syncMessages(settings, input) {
       !settings.library.view().items.some(item => item.characterId === scope.characterId && item.version === scope.version)) {
     throw Error('请在电脑上安装与手机相同版本的角色包');
   }
+  if (op === 'care') return { handled: !!settings.getLive(scope.characterId, scope.version)?.handlesCare?.() };
   const { database } = settings;
   const context = settings.context(scope.characterId, scope.version);
   try {
@@ -114,9 +115,10 @@ async function syncMessages(settings, input) {
     if (op !== 'append') throw Error('无效的对话操作');
     const live = settings.getLive(scope.characterId);
     live?.checkChatWrite();
-    const added = append(database, store, input);
+    const appended = append(database, store, input);
+    const added = appended.length;
     const saved = revision();
-    if (added) live?.refreshChat(id);
+    if (added) live?.refreshChat(id, appended);
     const journal = live?.chatJournal ?? new Journal(join(context.dataRoot, 'journal'));
     await journal.append(input.rows.map(row => ({ ...message(row), kind: 'chat', context: { channel: 'pocket' } })));
     return { revision: saved, added };

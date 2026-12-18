@@ -13,7 +13,7 @@ const modules = ['appearance-actor', 'appearance-capabilities', 'appearance-inpu
   'appearance-selection', 'interaction-regions', 'wardrobe-catalog', 'wardrobe-draft',
   'collection-worldbook', 'companion-runtime', 'companion-store', 'dialogue-turn', 'expression', 'important-events',
   'memory-runtime', 'mood-plan', 'proactive-config', 'proactive-runtime', 'reminders-runtime', 'touch-dialogue',
-  'appearance-frame', 'care-policy', 'chat-input', 'chat-session', 'daily-factory', 'descriptions',
+  'appearance-frame', 'care-policy', 'chat-assist', 'chat-input', 'chat-session', 'daily-factory', 'descriptions',
   'dialogue-engine', 'dialogue-packet', 'dialogue-result', 'dialogue-stream', 'generation-limits', 'host', 'local-dialogue',
   'memory-recall', 'model-content', 'model-dialogue', 'model-prompts',
   'persona-defaults', 'platform-adapter', 'presentation', 'presentation-ir', 'presentation-plan', 'role-interactions',

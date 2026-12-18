@@ -7,6 +7,8 @@
   "dist/runtime/local-nlp-bridge.cjs": "src/runtime/local-nlp-bridge.cts",
   "dist/runtime/session-store.cjs": "src/runtime/session-store.cts",
   "dist/runtime/core-session-store.cjs": "src/shared/core/session-store.ts",
+  "dist/runtime/core-chat-assist.cjs": "src/shared/core/chat-assist.ts",
+  "dist/runtime/role-chat-assist.cjs": "src/runtime/role/chat-assist.cts",
   "dist/runtime/platform/chat-repository.cjs": "src/runtime/platform/chat-repository.cts",
   "dist/runtime/platform/pocket-resources.cjs": "src/runtime/platform/pocket-resources.cts",
   "dist/runtime/platform/chat-commands.cjs": "src/runtime/platform/chat-commands.cts",

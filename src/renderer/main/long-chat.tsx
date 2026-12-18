@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, History, PanelLeft, Plus, Send, Settings, Square, Trash2 } from 'lucide-react';
+import { ArrowDown, History, PanelLeft, Plus, RefreshCw, Send, Settings, Square, Trash2 } from 'lucide-react';
 import { localizedRoleName } from '../shared/i18n';
 import { mountWindow } from '../shared/mount-window';
 import { createWindowView } from '../shared/window-view';
 import { Button } from '../shared/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Textarea } from '../shared/ui/textarea';
 import { cn } from '../shared/ui/utils';
@@ -12,6 +13,7 @@ import { ThemeScope } from './platform/theme';
 import { ChatActionPanel, ChatActionToggle, useActionDrawer, useChatAppearance } from './chat-action-field';
 import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
+import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 
 type SessionItem = {
   id: string;
@@ -27,6 +29,7 @@ type SessionSidebarModel = {
   onSwitch?: (id: string) => void;
   onCreate?: () => void;
   onDelete?: (id: string) => void;
+  onTitle?: (id: string) => void;
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
 
@@ -125,9 +128,7 @@ function LongChat() {
   const api: LongChatApi | undefined = Reflect.get(window, 'desket');
   const roleName = pack ? localizedRoleName(pack, i18n.language) : '';
   const avatar = resolveAvatar(api, pack?.presentation?.avatar);
-  const sidebarLabel = sidebarOpen
-    ? t(($) => $['core-chat-session-hide'])
-    : t(($) => $['core-chat-session-show']);
+  const sidebarLabel = sidebarOpen ? t(($) => $['core-chat-session-hide']) : t(($) => $['core-chat-session-show']);
   const deleteLabel = t(($) => $['core-chat-session-delete']);
   const confirmDeleteLabel = t(($) => $['core-chat-session-confirm-delete']);
   const canDeleteSession = sessionModel.sessions.length > 1;
@@ -172,6 +173,17 @@ function LongChat() {
           </div>
         </div>
         <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-1">
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="icon-xs" type="button" title={t(($) => $['core-chat-assist-settings'])} aria-label={t(($) => $['core-chat-assist-settings'])}>
+                <Settings className="size-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()}>
+              <DialogHeader><DialogTitle>{t(($) => $['core-chat-assist-settings'])}</DialogTitle></DialogHeader>
+              <div className="min-h-0 overflow-y-auto"><ChatAssistSettings /></div>
+            </DialogContent>
+          </Dialog>
           <Button
             variant="ghost"
             size="sm"
@@ -239,11 +251,14 @@ function LongChat() {
                       typeof ts === 'number' && Number.isFinite(ts)
                         ? (group === 'today' ? sessionTime : sessionDate).format(ts)
                         : '';
-                    const title = item.automaticTitle === 'default'
-                      ? t(($) => $['core-chat-session-default'])
-                      : typeof item.automaticTitle === 'number'
-                        ? t(($) => $['core-chat-session-numbered'], { number: sessionNumber.format(item.automaticTitle) })
-                        : item.title;
+                    const title =
+                      item.automaticTitle === 'default'
+                        ? t(($) => $['core-chat-session-default'])
+                        : typeof item.automaticTitle === 'number'
+                          ? t(($) => $['core-chat-session-numbered'], {
+                              number: sessionNumber.format(item.automaticTitle),
+                            })
+                          : item.title;
                     const confirming = confirmDeleteId === item.id;
                     return (
                       <div
@@ -287,6 +302,18 @@ function LongChat() {
                             </span>
                           )}
                         </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          className="h-7 w-7"
+                          title={t(($) => $['core-chat-assist-title-regenerate'])}
+                          disabled={!item.messageCount || confirming}
+                          aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
+                          onClick={() => sessionModel.onTitle?.(item.id)}
+                        >
+                          <RefreshCw className="size-3.5" aria-hidden="true" />
+                        </Button>
                         {canDeleteSession && (
                           <Button
                             type="button"
@@ -325,92 +352,109 @@ function LongChat() {
         </aside>
 
         <div className="long-chat-stage relative flex min-h-0 flex-1 flex-col">
-        <LongChatMessages />
+          <LongChatMessages />
 
-        <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
-          <div className="long-chat-dock-inner mx-auto flex w-full max-w-[760px] flex-col">
-            <Button
-              variant="outline"
-              size="sm"
-              id="latest"
-              className="long-chat-latest mb-2.5 h-8 self-center gap-1.5 rounded-full bg-card/90 px-3.5 text-[12px] shadow-(--shadow-popover) backdrop-blur-md"
-              hidden
-            >
-              <ArrowDown className="size-3.5" />
-              <span>{t(($) => $['core-chat-new-messages'])}</span>
-            </Button>
-
-            <div id="current-exchange" className="flex min-w-0 items-end gap-3">
-              <canvas id="chat-head" aria-label={t(($) => $['core-chat-expression'], {
-                name: roleName || t(($) => $['core-chat-character']),
-              })} role="img" />
-              <form
-                id="form"
-                className="long-chat-composer min-w-0 flex-1 rounded-[calc(var(--radius)+3px)] border border-border"
+          <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
+            <div className="long-chat-dock-inner mx-auto flex w-full max-w-[760px] flex-col">
+              <Button
+                variant="outline"
+                size="sm"
+                id="latest"
+                className="long-chat-latest mb-2.5 h-8 self-center gap-1.5 rounded-full bg-card/90 px-3.5 text-[12px] shadow-(--shadow-popover) backdrop-blur-md"
+                hidden
               >
-                <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-                  <div className="chat-field m-0 flex min-w-0 flex-col">
-                    <Textarea
-                      className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-[14px] shadow-none outline-none"
-                      id="message"
-                      rows={2}
-                      maxLength={2000}
-                      aria-label={roleName
-                        ? t(($) => $['core-chat-message-label'], { name: roleName })
-                        : t(($) => $['core-chat-dialogue'])}
-                      placeholder={t(($) => $['core-chat-long-placeholder'])}
-                    />
-                  </div>
-                  <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} />
-                </div>
+                <ArrowDown className="size-3.5" />
+                <span>{t(($) => $['core-chat-new-messages'])}</span>
+              </Button>
 
-                <div className="input-row mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <ChatActionToggle
-                      open={actionDrawer.open}
-                      hasDraft={actionDrawer.hasDraft}
-                      onToggle={actionDrawer.toggle}
+              <div id="current-exchange" className="flex min-w-0 items-end gap-3">
+                <canvas
+                  id="chat-head"
+                  aria-label={t(($) => $['core-chat-expression'], {
+                    name: roleName || t(($) => $['core-chat-character']),
+                  })}
+                  role="img"
+                />
+                <form
+                  id="form"
+                  className="long-chat-composer min-w-0 flex-1 rounded-[calc(var(--radius)+3px)] border border-border"
+                >
+                  <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
+                    <div
+                      id="chat-suggestions"
+                      className="flex flex-wrap gap-1.5"
+                      aria-label={t(($) => $['core-chat-assist-suggest'])}
                     />
-                    <ChatWardrobePicker />
+                    <div className="chat-field m-0 flex min-w-0 flex-col">
+                      <Textarea
+                        className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-[14px] shadow-none outline-none"
+                        id="message"
+                        rows={2}
+                        maxLength={2000}
+                        aria-label={
+                          roleName
+                            ? t(($) => $['core-chat-message-label'], { name: roleName })
+                            : t(($) => $['core-chat-dialogue'])
+                        }
+                        placeholder={t(($) => $['core-chat-long-placeholder'])}
+                      />
+                      <button
+                        id="chat-completion"
+                        type="button"
+                        hidden
+                        className="mt-1 text-left text-xs text-muted-foreground"
+                      />
+                    </div>
+                    <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} />
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <small className="composer-hint hidden text-[11px] leading-[1.4] text-muted-foreground sm:inline">
-                      {t(($) => $['core-chat-hint'])}
-                    </small>
-                    <Button
-                      id="send"
-                      type="submit"
-                      size="sm"
-                      className="h-8 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
-                    >
-                      <Send className="size-3.5" />
-                      <span>{t(($) => $['core-chat-send'])}</span>
+
+                  <div className="input-row mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <ChatActionToggle
+                        open={actionDrawer.open}
+                        hasDraft={actionDrawer.hasDraft}
+                        onToggle={actionDrawer.toggle}
+                      />
+                      <ChatWardrobePicker />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <small className="composer-hint hidden text-[11px] leading-[1.4] text-muted-foreground sm:inline">
+                        {t(($) => $['core-chat-hint'])}
+                      </small>
+                      <Button
+                        id="send"
+                        type="submit"
+                        size="sm"
+                        className="h-8 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
+                      >
+                        <Send className="size-3.5" />
+                        <span>{t(($) => $['core-chat-send'])}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div
+                    className="composer-footer mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-2"
+                    hidden
+                  >
+                    <span
+                      id="status"
+                      className="min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-[1.6] text-muted-foreground"
+                      role="status"
+                    />
+                    <Button variant="outline" size="xs" id="settings" type="button" hidden>
+                      <Settings className="size-3" />
+                      <span>{t(($) => $['core-chat-interface'])}</span>
+                    </Button>
+                    <Button variant="outline" size="xs" id="cancel" type="button" hidden>
+                      <Square className="size-3" />
+                      <span>{t(($) => $['core-chat-cancel-wait'])}</span>
                     </Button>
                   </div>
-                </div>
-
-                <div
-                  className="composer-footer mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-2"
-                  hidden
-                >
-                  <span
-                    id="status"
-                    className="min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-[1.6] text-muted-foreground"
-                    role="status"
-                  />
-                  <Button variant="outline" size="xs" id="settings" type="button" hidden>
-                    <Settings className="size-3" />
-                    <span>{t(($) => $['core-chat-interface'])}</span>
-                  </Button>
-                  <Button variant="outline" size="xs" id="cancel" type="button" hidden>
-                    <Square className="size-3" />
-                    <span>{t(($) => $['core-chat-cancel-wait'])}</span>
-                  </Button>
-                </div>
-              </form>
+                </form>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
         </div>
       </div>
     </ThemeScope>
