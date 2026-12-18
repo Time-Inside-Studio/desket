@@ -278,16 +278,16 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
   });
 }
 
-export function SettingsTabs({ mode, children, alternateSelected = false, onSelectTab }: {
+export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }: {
   mode: 'platform' | 'role';
   children?: ReactNode;
-  alternateSelected?: boolean;
+  alternateSelected?: string;
   onSelectTab?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const settingsText = useSettingsText();
   const { tabs, busy } = (mode === 'platform' ? platform : role).useSnapshot();
-  const active = alternateSelected ? 'diagnostics' : tabs.find((tab) => tab.selected)?.id;
+  const active = alternateSelected ?? tabs.find((tab) => tab.selected)?.id;
 
   return (
     <SegmentedControl

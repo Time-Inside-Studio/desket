@@ -9,6 +9,42 @@ async function server(t,handler){
 }
 const body=()=>({model:'synthetic',temperature:0.8,max_tokens:512,messages:[{role:'system',content:'规则甲'},{role:'user',content:'你好'},{role:'system',content:'规则乙'}]});
 const envelope=content=>({choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:10,completion_tokens:3,total_tokens:13}});
+test('global usage groups responses by host and model and counts trailing stream usage once', async context => {
+  const usage = require('../dist/runtime/model-usage.cjs');
+  const fs = require('node:fs'), path = require('node:path');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'desket-usage-'));
+  context.after(() => {
+    usage.openGlobal('');
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const mock = await server(context, (call, response) => {
+    if (!call.body.stream) return response.end(JSON.stringify(envelope('收到')));
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end('data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2}}\n\ndata: [DONE]\n\n');
+  });
+  usage.openGlobal(root);
+  const options = { body: { ...body(), model: 'demo' }, character: 'role.demo', feature: 'chat' };
+  await chatRequest(mock.base + '/private-path', options);
+  await streamChatRequest(mock.base, options);
+  assert.equal(mock.calls[1].body.stream_options.include_usage, true);
+  await usage.measure('https://example.com',options,async()=>({usage:{input_tokens:2,output_tokens:3}}));
+  await assert.rejects(usage.measure('https://example.com',{body:{model:'other'}},async()=>{throw Error('failed');}));
+  usage.openGlobal(root);
+  const { rows, requests } = usage.globalUsage();
+  assert.deepEqual(rows[0], { provider: new URL(mock.base).host, model: 'demo', calls: 2, input: 15, output: 5, total: 20, unknown: 0, durationMs: requests[2].durationMs + requests[3].durationMs });
+  assert.equal(requests.length,4);
+  assert.equal(requests[0].status,'failed');
+  assert.equal(requests[0].total,null);
+  assert.equal(requests[3].inputLength,8);
+  assert.equal(requests[3].outputLength,2);
+  assert.equal(requests[3].character,'role.demo');
+  assert.equal(requests[3].feature,'chat');
+  assert.equal(requests[3].total,13);
+  assert.doesNotMatch(fs.readFileSync(path.join(root,'model-usage.jsonl'),'utf8'),/private-path|你好|收到/);
+  assert.equal(rows[1].total, 5);
+  assert.equal(rows[2].unknown, 1);
+  assert.equal(rows.length, 3);
+});
 test('SDK uses direct endpoints, preserves ordered messages and budgets, and reports real SDK completion',async t=>{
   const mock=await server(t,(_call,res)=>res.end(JSON.stringify(envelope('收到。'))));
   for(const suffix of ['','/v1','/v1/chat/completions']){

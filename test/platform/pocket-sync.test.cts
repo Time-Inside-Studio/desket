@@ -34,11 +34,12 @@ function fixture(t,interfaces=['127.0.0.1']){
   t.after(async()=>{await sync.command('pocket-stop',{});});
   return {root,repo,sync};
 }
-async function pair(sync,state=undefined){
+async function pair(sync,state=undefined,confirm=true){
   if(!state){await sync.command('pocket-start',{address:'127.0.0.1'});state=await sync.command('pocket-status',{});}
   const code=state.invite.split('#')[1].split('.')[1];
   const response=await post(state,'pair',{},code);
   assert.equal(response.status,200);
+  if(confirm) await sync.command('pocket-options',{scopes:state.scopes,automatic:state.automatic});
   return (await response.json()).token;
 }
 async function post(state,route,body={},token=undefined){
@@ -180,6 +181,7 @@ test('new model key needs explicit approval on the matching endpoint and stays o
   const state=await sync.command('pocket-start',{address:'127.0.0.1'});
   const {token}=await (await post(state,'pin',{},state.pin)).json();
   assert.equal((await post(state,'pin',{},state.pin)).status,403);
+  await sync.command('pocket-options',{scopes:['model','credentials'],automatic:true});
   const scope={kind:'model'};
   await post(state,'apply',{scope,revision:repo.core().revision,value:model},token);
   const apiKey='test-new-key';
@@ -198,13 +200,22 @@ async function push(state,token,repo,value=model){
 test('pocket sync rejects anonymous requests and consumes pairing invite once',async t=>{
   const {sync}=fixture(t);await sync.command('pocket-start',{address:'127.0.0.1'});const state=await sync.command('pocket-status',{});
   const anonymous=await post(state,'revision',{scope:{kind:'model'}});assert.equal(anonymous.status,403);
-  const token=await pair(sync,state);const paired=await sync.command('pocket-status',{});assert.equal(paired.paired,true);assert.equal(paired.invite,undefined);
+  const token=await pair(sync,state,false);const paired=await sync.command('pocket-status',{});assert.equal(paired.paired,true);assert.equal(paired.invite,undefined);
   assert.equal(state.pairingPhase,'waiting');
   assert.equal(paired.pairingPhase,'connecting');
   assert.equal((await post(state,'hello',{},'z'.repeat(43))).status,403);
   assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connecting');
   assert.equal((await post(state,'hello',{},token)).status,200);
   assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connected');
+  const hello=await (await post(state,'hello',{},token)).json();
+  assert.deepEqual(hello.scopes,[]);
+  assert.equal(hello.automatic,false);
+  assert.equal(hello.needsReview,true);
+  assert.match((await (await post(state,'read',{scope:{kind:'model'}},token)).json()).error,/确认同步范围/);
+  await sync.command('pocket-options',{scopes:['model'],automatic:true});
+  const ready=await (await post(state,'hello',{},token)).json();
+  assert.deepEqual(ready.scopes,['model']);
+  assert.notEqual(hello.cursor,ready.cursor);
   const {status}=await post(paired,'pair',{},state.invite.split('#')[1].split('.')[1]);assert.equal(status,403);
   const read=await post(paired,'read',{scope:{kind:'model'}},token);assert.equal(read.status,200);assert.equal(typeof (await read.json()).revision,'string');
 });

@@ -72,8 +72,14 @@ function statusError(status,chat){
   if(chat)return Object.assign(Error(status===401||status===403?'接口未授权，请检查密钥。':status===429?'接口请求过于频繁或余额不足，稍后再试。':`接口返回错误（${status}），请检查模型和地址。`),{httpStatus:status});
   return Error(status===401||status===403?'接口未授权（'+status+'），请检查密钥及模型权限。':status===429?'请求过于频繁或额度不足（429），请检查账户额度。':status===404||status===405?'接口路径或模型不可用（'+status+'），请检查接口类型、基础地址和模型名称。':'接口请求失败（'+status+'）');
 }
+async function metered(url, options, send){
+  return require('./platform/request-budget.cjs').request(signal => {
+    const request = {...options, signal};
+    return require('./model-usage.cjs').measure(url, request, () => send(url, request));
+  }, options);
+}
 function requestJSON(url,options={}){
-  return require('./platform/request-budget.cjs').request(signal=>requestJSONNow(url,{...options,signal}),options);
+  return metered(url, options, requestJSONNow);
 }
 async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=262144,profile='aux',trace,useSdk=false,onDiagnostic}={}){
   const chat=profile==='chat',timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -128,13 +134,13 @@ async function chatRequest(url,options={}){
   return requestJSON(endpoint(url),{...options,useSdk:true});
 }
 function retryDelay(value){if(!value)return 0;const n=Number(value);return Math.max(0,Math.min(600000,Number.isFinite(n)?n*1000:Date.parse(value)-Date.now()||0));}
-function streamChatRequest(url,options={}){return require('./platform/request-budget.cjs').request(signal=>streamNow(endpoint(url,options.provider),{...options,signal}),options);}
+async function streamChatRequest(url,options={}){return metered(endpoint(url,options.provider),options,streamNow);}
 async function streamNow(url,{key,body,provider='chat',signal,timeoutMs=25000,maxBytes=256000,onDelta,trace}={}){
   const timeout=AbortSignal.timeout(Math.max(1,timeoutMs)),controller=new AbortController(),combined=AbortSignal.any([timeout,controller.signal,...[signal].filter(Boolean)]);
   const abortError=()=>Object.assign(Error(timeout.aborted?'等待回复超时。':'已取消这次对话。'),{code:timeout.aborted?'timeout':'cancel'});
   const checkAbort=()=>{if(combined.aborted)throw abortError();};
   checkAbort();
-  const outgoing=provider==='responses'?toResponsesBody(body,{stream:true}):{...body,stream:true};
+  const outgoing=provider==='responses'?toResponsesBody(body,{stream:true}):{...body,stream:true,stream_options:{...body.stream_options,include_usage:true}};
   let res;
   try{
     res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'text/event-stream, application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify(outgoing),signal:combined,redirect:'error'});

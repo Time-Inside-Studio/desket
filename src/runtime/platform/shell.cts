@@ -10,6 +10,8 @@ const TrayMenu=require('./platform/tray-menu.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
 module.exports=function({app,characterLibrary,settings,plugins,content,packageService,applicationData,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
   let window,controller,tray,exiting=false,startupStage='window';
+  const modelUsage = require('./model-usage.cjs');
+  if(settings?.root)modelUsage.openGlobal(settings.root);
   let currentAppearance='light',vibrancySupported=false;
   const applyWindowBackdrop=mode=>{if(window&&!window.isDestroyed())window.setVibrancy?.(vibrancySupported?General.nativeVibrancy(mode):'');};
   const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};
@@ -74,7 +76,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     const seen=new Set();
     const reportStartup=(event,stage,durationMs,page,sourceEpochMs)=>{
       if(!trusted(event)||!['paint','data-ready','interactive','page-ready'].includes(stage)||!Number.isFinite(durationMs)||durationMs<0||durationMs>300000)return;
-      if(stage==='page-ready'&&!['home','library','graph','runtime','role','settings','plugins','packages','diagnostics','archive','devtools'].includes(page))return;
+      if(stage==='page-ready'&&!['home','library','graph','runtime','role','settings','plugins','packages','diagnostics','archive','devtools','pocket','usage'].includes(page))return;
       const key=stage==='page-ready'?stage+':'+page:stage;if(seen.has(key))return;seen.add(key);
       const sourceTime=Number.isFinite(sourceEpochMs)&&sourceEpochMs>=Date.now()-300000&&sourceEpochMs<=Date.now()+5000?Math.round(sourceEpochMs):undefined;
       diagnostics.event('platform.startup.'+stage,{module:'platform',process:'renderer',category:'performance',details:{durationMs:Math.round(durationMs),windowId:event.sender.id,sourceEpochMs:sourceTime,...(stage==='page-ready'?{stage:page}:{})}});
@@ -253,6 +255,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     await plugins?.ready;
     ticket.check();
     if(command==='ui')return plugins.ui();
+    if(command==='model-usage')return modelUsage.globalUsage(input.page);
     if(command==='plugins')return plugins.view();
     if(command==='role-groups')return content.groups();
     if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};

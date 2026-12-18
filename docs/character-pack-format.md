@@ -357,7 +357,7 @@
 
 `layout.seats` 为 2–5 名角色指定 `characterId`、水平中心 `center`、脚底纵坐标 `floor`、显示高度 `height` 和 `stance`（`standing` 或 `sitting`），以 1920 × 1080 为参考。`layout.formation` 的 `start`、`end`、`floor`、`height` 和 `stance` 定义自动排位区间；显式站位优先。`layout.beatsPerRound` 控制每轮 1–3 段发言。
 
-场景目录根级 `presentation` 定义默认界面，各场景的同名字段逐项覆盖。`canvas` 为参考宽高，默认 `[1920, 1080]`，各边范围 320–4096，宽高比范围 9:16 至 32:10。`portrait`、`dialogue.bounds`、`dialogue.nameplate` 和 `dialogue.text` 使用 `[横坐标, 纵坐标, 宽度, 高度]` 百分比。对白样式支持 `panel`、`fence`；输入框 `composer.edge` 为 `top` 或 `bottom`，`composer.width` 为画布宽度的 35–100%。
+场景目录根级 `presentation` 定义默认界面，各场景的同名字段逐项覆盖。`canvas` 为参考宽高，默认 `[1920, 1080]`，各边范围 320–4096，宽高比范围 9:16 至 32:10。`portrait`、`dialogue.bounds`、`dialogue.nameplate` 和 `dialogue.text` 使用 `[横坐标, 纵坐标, 宽度, 高度]` 百分比。`portrait` 和 `dialogue.bounds` 以画布为基准，`dialogue.nameplate` 和 `dialogue.text` 以对白框为基准。例如 `dialogue.text: [10, 20, 80, 60]` 表示正文从对白框左侧 10%、顶部 20% 处开始，占框宽的 80%、框高的 60%。正文随区域宽度自动换行，超出高度时可滚动阅读。对白样式支持 `panel`、`fence`；输入框 `composer.edge` 为 `top` 或 `bottom`，`composer.width` 为画布宽度的 35–100%。
 
 根级 `dialogue` 可提供共享对白框与姓名牌；角色专属场景和具体场景可覆盖。`rolePortraits` 使用 `{ "角色 ID": { "场景 ID": [横坐标, 纵坐标, 宽度, 高度] } }` 设置专属立绘区域，角色场景自身的 `portrait` 优先。
 

@@ -7,9 +7,11 @@ export type PageLocation = {
   target?: { characterId?: string; version?: string; section?: string };
 };
 
+export const settingsPages = ['usage', 'diagnostics', 'about'];
+
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
-  if (destination.page === 'diagnostics') return [{ page: 'home' }, { page: 'settings' }, destination];
+  if (settingsPages.includes(destination.page)) return [{ page: 'home' }, { page: 'settings' }, destination];
   if (destination.page === 'graph' && trail.at(-1)?.page === 'archive') return [...trail, destination];
   if (destination.page !== 'role' && destination.page !== 'archive') return [{ page: 'home' }, destination];
 

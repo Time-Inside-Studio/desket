@@ -44,18 +44,35 @@ test('chat assistance respects context resets, first-turn opt-in and concurrent 
     assert.equal(assist.beforeSend(), 'default');
     store.append('default', [{ id: 'care', role: 'assistant', kind: 'event', time: 0, text: '下午好' }]);
     assert.equal(assist.beforeSend(), 'default');
+    const task = { kind: 'title', sessionId: 'default' };
+    const recommend = { kind: 'suggest', sessionId: 'default' };
+    await assert.rejects(assist.run(task), /等待一轮对话/);
+    let requests = 0;
+    transport.chatRequest = async () => {
+      requests++;
+      if (requests === 1) throw Error('连接失败');
+      return { choices: [{ message: { content: '{"suggestions":["下午好"]}' } }] };
+    };
+    await assert.rejects(assist.run(recommend), /连接失败/);
+    const results = await Promise.all([assist.run(recommend), assist.run(recommend)]);
+    assert.deepEqual(results[0], { suggestions: ['下午好'] });
+    assert.deepEqual(results[1], await assist.run(recommend));
+    assert.equal(requests, 2);
     store.append('default', [{ id: 'old', role: 'user', time: 1, text: '旧消息' }]);
+    await assert.rejects(assist.run(task), /等待一轮对话/);
     store.resetContext();
     store.append('default', [{ id: 'user', role: 'user', time: 2, text: '今天做什么？' },
       { id: 'role', role: 'assistant', time: 3, text: '看电影吧。' }]);
     assert.equal(assist.beforeSend(), undefined);
+    await assist.run(recommend);
+    assert.equal(requests, 3);
     transport.chatRequest = async (_url, { body }) => {
       assert.equal(body.model, 'short');
       assert.equal(JSON.parse(body.messages[1].content).messages.length, 2);
       return { choices: [{ message: { content: '{"title":"电影之约"}' } }] };
     };
-    const task = { kind: 'title', sessionId: 'default' };
     assert.deepEqual(await assist.run(task), { title: '电影之约' });
+    await assist.run(recommend);
     assert.equal(store.active().title, '电影之约');
     const late = assist.run(task);
     store.update('default', { title: '自己起的标题' });

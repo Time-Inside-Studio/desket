@@ -308,7 +308,7 @@ function LongChat() {
                           size="icon-xs"
                           className="h-7 w-7"
                           title={t(($) => $['core-chat-assist-title-regenerate'])}
-                          disabled={!item.messageCount || confirming}
+                          disabled={(item.messageCount ?? 0) < 2 || confirming}
                           aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
                           onClick={() => sessionModel.onTitle?.(item.id)}
                         >

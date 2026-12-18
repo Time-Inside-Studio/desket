@@ -750,6 +750,7 @@ function createRoleRuntime({
     const sceneMedia = require('./scenario-stage/assets.cjs').createSceneMedia();
     function wire() {
       require('./role-toolbar-commands.cjs').registerToolbarCommands({
+        roleLog,
         toolbarUI,
         replyInteraction,
         live,
@@ -851,6 +852,7 @@ function createRoleRuntime({
       });
 
       require('./role-layout-commands.cjs').registerLayoutCommands({
+        roleLog,
         listen,
         live,
         revealMini,
@@ -1371,6 +1373,7 @@ function createRoleRuntime({
       ensureSpeechWindow,
       raiseObscuredSpeech,
     } = require('./role-floats.cjs').createFloats({
+      roleLog,
       lifecycle,
       worldCoordinator,
       PeekGeometry,

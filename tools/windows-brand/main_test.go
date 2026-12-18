@@ -12,6 +12,7 @@ func TestExecutableIdentity(test *testing.T) {
 		{"desket", "Desket"},
 		{"runtime", "Desket Runtime"},
 		{"DesketSetup", "Desket Installer"},
+		{"uninstall", "Desket Uninstaller"},
 	} {
 		filename := expected.name + ".exe"
 		info, err := meta.fileInfo(filename)

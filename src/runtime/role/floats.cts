@@ -1,4 +1,5 @@
 function createFloats({
+  roleLog,
   lifecycle,
   worldCoordinator,
   PeekGeometry,
@@ -385,6 +386,7 @@ function createFloats({
     live.worldRole?.interrupt('打开私人聊天');
     if (live.quitting || replyInteraction.exclusive()) return;
     if (live.sceneWindow && !live.sceneWindow.isDestroyed()) {
+      roleLog?.event('quick-chat.redirect', { module: 'interaction', details: { result: 'scene' } });
       revealPanel(live.sceneWindow);
       live.sceneWindow.webContents.send('composer:focus');
       return;
@@ -395,6 +397,7 @@ function createFloats({
     live.composerWanted = true;
     broadcast();
     if (live.mini && !live.mini.isDestroyed()) {
+      roleLog?.event('quick-chat.reuse', { module: 'render', details: { windowId: live.mini.id } });
       revealMini();
       return;
     }
@@ -407,13 +410,15 @@ function createFloats({
     window
       .loadFile(rendererPage('mini.html'))
       .then(() => {
+        roleLog?.event('quick-chat.loaded', { module: 'render', details: { windowId: window.id } });
         if (live.mini === window && !window.isDestroyed() && !window.__ready) {
           window.__ready = true;
           revealMini();
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (live.mini === window && !window.isDestroyed()) {
+          roleLog?.event('quick-chat.load.failed', { module: 'render', category: 'error', level: 'error', status: 'failed', error });
           window.destroy();
           notify(nativeUi(($) => $['native-notice-quick-chat-failed']));
         }

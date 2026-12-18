@@ -16,7 +16,7 @@ function createAI({ pack, canon, touchDialogue, mood, logger = ModelLog, now = D
   }
 
   async function reply(options) {
-    const { config, key, signal, timeoutMs = 25000, onAttempt, ...input } = options;
+    const { config, key, signal, timeoutMs = 25000, onAttempt, usageFeature, ...input } = options;
     return logger.track(options.mode === 'touch-library' ? 'touch-library' : 'dialogue',
       { model: config?.model, service: ModelLog.service(config?.baseUrl) }, [key], async trace => {
         const url = endpoint(config.baseUrl, config.provider);
@@ -33,7 +33,8 @@ function createAI({ pack, canon, touchDialogue, mood, logger = ModelLog, now = D
             const routing = (!input.mode || input.mode === 'chat') && config.frontendRouting ? config.frontendRouting : null;
             const send = routing ? require('./model-routing.cjs').requestChat : chatRequest;
             const data = await send(url, { routing, provider: config.provider, key, body, signal, timeoutMs, maxBytes: 256000,
-              profile: 'chat', trace, hasImages: !!input.images?.length, onAttempt, onDelta });
+              profile: 'chat', character: pack.manifest.characterId || pack.manifest.name, feature: usageFeature || input.mode || 'chat',
+              trace, hasImages: !!input.images?.length, onAttempt, onDelta });
             trace.response(ModelLog.visible(data));
             trace.note({ finish: data?.choices?.[0]?.finish_reason, usage: data?.usage });
             return data;

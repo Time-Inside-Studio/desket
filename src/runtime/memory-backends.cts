@@ -13,15 +13,19 @@ function isNumberRows(value: unknown): value is number[][] {
 }
 function base(value: string): string {const u=new URL(value);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)))throw Error('记忆服务地址无效');return value.replace(/\/+$/,'');}
 async function json(url: string,{method='POST',body,key,signal,qdrant=false,allow404=false}: RequestOptions = {}): Promise<unknown>{
-  return request(async owned=>{
+  return request(async owned=>require('./model-usage.cjs').measure(url,{body,signal:owned,feature:'embedding'},async()=>{
     const combined=AbortSignal.any([AbortSignal.timeout(20000),...[owned,signal].filter(Boolean)]);
     const headers: Record<string,string>={'Content-Type':'application/json'};if(key){if(qdrant)headers['api-key']=key;else headers.Authorization='Bearer '+key;}
     let res;try{res=await fetch(url,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined,redirect:'error'});}catch{throw Error(combined.aborted?'记忆服务请求已取消或超时':'记忆服务暂时无法连接');}
     if(!res.ok){await res.body?.cancel();if(allow404&&res.status===404)return null;throw Object.assign(Error('记忆服务返回错误（'+res.status+'）'),{httpStatus:res.status});}
     const reader=res.body.getReader(),chunks=[];let size=0;
     try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16*1024*1024)throw Error('记忆服务响应过大');chunks.push(value);}}catch(error){await reader.cancel().catch(()=>{});throw error;}
-    try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Error('记忆服务返回无效JSON');}
-  },{signal,role:qdrant?'memory-backend':'embedding',profile:'aux'});
+    try{
+      const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(!qdrant && data) data.usage={input_tokens:data.prompt_eval_count,...data.usage,output_tokens:0};
+      return data;
+    }catch{throw Error('记忆服务返回无效JSON');}
+  }),{signal,role:qdrant?'memory-backend':'embedding',profile:'aux'});
 }
 async function embed(config: EmbeddingConfig,texts: string[],signal?: AbortSignal): Promise<number[][]>{
   if(!Array.isArray(texts)||!texts.length||texts.length>16||texts.some(t=>typeof t!=='string'||!t.trim()||t.length>4000))throw Error('向量输入无效');

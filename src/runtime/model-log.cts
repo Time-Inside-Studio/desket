@@ -85,7 +85,9 @@ class Store{
 let active=null;
 function init(file,options){active=new Store(file,options);return active;}
 async function trackStore(store,role,meta,secrets,run){
-  const trace=store?.start(role,meta,secrets)||{request(){},response(){},note(){},end(){}};
+  const trace=store?.start(role,meta,secrets)||{request(){},response(){},note(){},end(){}};  trace.character=store?.diagnosticScope?.characterId;
+  trace.feature=role;
+
   try{const result=await run(trace);trace.end('success');return result;}
   catch(error){trace.end(/取消|超时|abort|timeout/i.test(error.message)?'cancelled':'error',error);throw error;}
 }

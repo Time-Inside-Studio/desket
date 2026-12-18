@@ -30,6 +30,7 @@ func (meta metadata) fileInfo(filename string) (version.Info, error) {
 		"desket.exe":      "",
 		"runtime.exe":     " Runtime",
 		"DesketSetup.exe": " Installer",
+		"uninstall.exe":   " Uninstaller",
 	}[filename]
 	if !known || meta.ProductName == "" || meta.Author.Name == "" {
 		return info, fmt.Errorf("missing Windows branding for %s", filename)

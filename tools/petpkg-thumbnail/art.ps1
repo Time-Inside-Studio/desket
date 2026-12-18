@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $logo = [Drawing.Image]::FromFile((Resolve-Path '../../assets/icon.png').Path)
 $ink = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#29272C'))
@@ -22,21 +22,6 @@ function Caption($graphics, $text, $size, $brush, $left, $top, $family = 'Segoe 
   $font = [Drawing.Font]::new($family, $size, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
   try { $graphics.DrawString($text, $font, $brush, [Drawing.PointF]::new($left, $top), $center) }
   finally { $font.Dispose() }
-}
-Canvas 328 628 'welcome.bmp' {
-  param($graphics)
-  $graphics.Clear($paper.Color)
-  $graphics.FillEllipse($gold, -70, 86, 400, 400)
-  $graphics.DrawImage($logo, 6, 112, 316, 316)
-  Caption $graphics 'Desket' 64 $ink 164 538
-  Caption $graphics 'TIME INSIDE STUDIO' 17 $ink 164 588
-}
-Canvas 300 114 'header.bmp' {
-  param($graphics)
-  $graphics.Clear([Drawing.Color]::White)
-  Caption $graphics 'Desket' 42 $ink 105 56
-  $graphics.FillEllipse($gold, 196, 15, 84, 84)
-  $graphics.DrawImage($logo, 196, 15, 84, 84)
 }
 Canvas 360 360 'package.png' {
   param($graphics)

@@ -23,12 +23,11 @@ export function SceneDialogue({ single = false }: { single?: boolean }) {
         <strong id={single ? 'scene-speaker' : 'speaker'} className="scene-dialogue-speaker" />
       </div>
       {!single && <span id="address" className="scene-dialogue-address" />}
-      <ScrollArea
-        className="scene-dialogue-text"
-        viewport={{ id: single ? 'scene-line-viewport' : 'subtitle-viewport', role: 'region', 'aria-label': label }}
-      >
-        <p id={single ? 'line' : 'subtitle'} className="select-text" />
-      </ScrollArea>
+      <div className="scene-dialogue-text">
+        <ScrollArea viewport={{ id: single ? 'scene-line-viewport' : 'subtitle-viewport', role: 'region', 'aria-label': label }}>
+          <p id={single ? 'line' : 'subtitle'} className="select-text" />
+        </ScrollArea>
+      </div>
       {single && <span id="scene-line-announcement" className="sr-only" aria-live="polite" aria-atomic="true" />}
       <Action
         id={single ? 'scene-next' : 'next'}

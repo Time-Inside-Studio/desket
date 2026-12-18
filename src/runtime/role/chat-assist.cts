@@ -4,6 +4,7 @@ const { effective } = require('./role-context.cjs');
 
 function createChatAssist(ports, platformSettings?) {
   const pending = new Map<string, AbortController>();
+  const suggestions = new Map<string, { key: string; request: Promise<unknown> }>();
   const settings = () => Assist.settings(ports().companion?.store.data.chatAssist);
   const prompts = () => Assist.prompts({ global: platformSettings?.core().data.chatAssistPrompts,
     character: ports().companion?.store.data.chatAssistPrompts });
@@ -30,6 +31,7 @@ function createChatAssist(ports, platformSettings?) {
         throw error;
       }
       for (const controller of pending.values()) controller.abort();
+      suggestions.clear();
       return { settings: next, prompts: updated };
     }
     if (!['title', 'suggest', 'complete'].includes(kind)) throw Error('对话辅助类型无效');
@@ -42,33 +44,60 @@ function createChatAssist(ports, platformSettings?) {
     if (!session || session.id !== sessionId) throw Error('会话已切换');
     const { stats } = effective(role.state, role.activeAppearance(), role.platform.now());
     const guidance = prompts();
+    const messages = store.readMessages(sessionId, { limit: 12, contextOnly: true });
+    if (kind === 'title') {
+      const turns = messages.filter(row => row.channel !== 'qq' && row.kind !== 'event');
+      const last = turns.at(-1);
+      if (last?.role !== 'assistant' || last.incomplete || turns.at(-2)?.role !== 'user' || turns.at(-2).incomplete ||
+          (role.chatPending && store.active().id === sessionId)) throw Error('请等待一轮对话结束后再生成标题');
+    }
     const body = Assist.prepare({ kind, settings: settings(), prompts: guidance, model: config.model, prefix,
       name: role.characterPack.manifest.name, identity: role.characterProfile?.identity, character: role.state.character,
-      stats, appearance: stats.settings || role.state.settings, summary: session.summary,
-      messages: store.readMessages(sessionId, { limit: 12, contextOnly: true }) });
-    const task = kind === 'title' ? `title:${sessionId}` : kind;
-    pending.get(task)?.abort();
-    const controller = new AbortController();
-    pending.set(task, controller);
-    try {
-      const response = await role.roleDialogue.run(signal => Transport.chatRequest(config.baseUrl, {
-        key: role.key, body, signal, role: `chat-assist:${kind}`, provider: role.managedConfig?.connections.chat.provider || 'chat',
-        timeoutMs: kind === 'complete' ? 8000 : 20000,
-      }), controller.signal);
-      if (controller.signal.aborted || role.clearingChat || role.chatEpoch !== epoch ||
-          prompts().global[kind] !== guidance.global[kind]) throw Error('已取消对话辅助');
-      const current = target();
-      if (current?.id !== sessionId || current.createdAt !== session.createdAt || current.messageCount !== session.messageCount ||
-          (kind === 'title' && (current.title !== session.title || current.updatedAt !== session.updatedAt))) throw Error('会话已更新');
-      const result = Assist.decode(kind, response, prefix);
-      if (kind === 'title') {
-        store.update(sessionId, result);
-        role.chatRevision++;
-        role.broadcast();
+      stats, appearance: stats.settings || role.state.settings, summary: session.summary, messages });
+    const provider = role.managedConfig?.connections.chat.provider || 'chat';
+    if (kind === 'suggest') {
+      const key = JSON.stringify([session.createdAt, session.messageCount, messages.map(row => row.id),
+        config.baseUrl, provider, body.model, guidance.global.suggest, guidance.character.suggest]);
+      const cached = suggestions.get(sessionId);
+      if (cached?.key === key) return cached.request;
+      const entry = { key, request: generate() };
+      suggestions.delete(sessionId);
+      suggestions.set(sessionId, entry);
+      if (suggestions.size > 32) suggestions.delete(suggestions.keys().next().value);
+      try { return await entry.request; }
+      catch (error) {
+        if (suggestions.get(sessionId) === entry) suggestions.delete(sessionId);
+        throw error;
       }
-      return result;
-    } finally {
-      if (pending.get(task) === controller) pending.delete(task);
+    }
+    return generate();
+
+    async function generate() {
+      const task = kind === 'title' ? `title:${sessionId}` : kind;
+      pending.get(task)?.abort();
+      const controller = new AbortController();
+      pending.set(task, controller);
+      try {
+        const response = await role.roleDialogue.run(signal => Transport.chatRequest(config.baseUrl, {
+          key: role.key, body, signal, role: `chat-assist:${kind}`, provider,
+          character: role.characterPack.manifest.characterId || role.characterPack.manifest.name,
+          timeoutMs: kind === 'complete' ? 8000 : 20000,
+        }), controller.signal);
+        if (controller.signal.aborted || role.clearingChat || role.chatEpoch !== epoch ||
+            prompts().global[kind] !== guidance.global[kind]) throw Error('已取消对话辅助');
+        const current = target();
+        if (current?.id !== sessionId || current.createdAt !== session.createdAt || current.messageCount !== session.messageCount ||
+            (kind === 'title' && (current.title !== session.title || current.updatedAt !== session.updatedAt))) throw Error('会话已更新');
+        const result = Assist.decode(kind, response, prefix);
+        if (kind === 'title') {
+          store.update(sessionId, result);
+          role.chatRevision++;
+          role.broadcast();
+        }
+        return result;
+      } finally {
+        if (pending.get(task) === controller) pending.delete(task);
+      }
     }
   }
 

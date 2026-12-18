@@ -1,4 +1,5 @@
 function registerToolbarCommands({
+  roleLog,
   toolbarUI,
   replyInteraction,
   live,
@@ -43,15 +44,15 @@ function registerToolbarCommands({
   }
   handle('wardrobe:command', (event, input) => live.wardrobeController?.command(event.sender, input));
   handle('toolbar:command', (event, command) => {
-    if (
-      event.sender !== live.toolbarWindow?.webContents ||
-      !live.toolbarWindow.isVisible() ||
-      live.quitting ||
-      live.suspended ||
-      live.state.settings.focusMode ||
-      live.state.settings.clickThrough
-    )
-      return;
+    if (event.sender !== live.toolbarWindow?.webContents) return;
+    const blocked = !live.toolbarWindow.isVisible() ? 'hidden' : live.quitting ? 'quitting' : live.suspended ? 'suspended'
+      : live.state.settings.focusMode ? 'focus-mode' : live.state.settings.clickThrough ? 'click-through' : '';
+    if (command === 'chat') {
+      const reason = blocked || (!toolbarUI.expanded ? 'collapsed' : replyInteraction.exclusive() ? 'exclusive' : 'accepted');
+      roleLog?.event('quick-chat.toolbar', { module: 'interaction', category: 'action',
+        status: reason === 'accepted' ? 'started' : 'rejected', details: { reason } });
+    }
+    if (blocked) return;
     if (command === 'menu') return openPetMenu(event);
     if (command === 'toggle' || command === 'collapse') return toolbarUI.command(command);
     if (!toolbarUI.expanded || replyInteraction.exclusive()) return;
@@ -62,7 +63,10 @@ function registerToolbarCommands({
         toolbarUI.collapse();
         return doAction(command);
       case 'chat':
-        openMini();
+        try { openMini(); } catch (error) {
+          roleLog?.event('quick-chat.open.failed', { module: 'interaction', category: 'error', level: 'error', status: 'failed', error });
+          throw error;
+        }
         return toolbarUI.collapse();
       case 'hide':
         toolbarUI.collapse();

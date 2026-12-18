@@ -21,7 +21,7 @@ test('collection scenes materialize shared scenery resources from the package',t
  fs.writeFileSync(path.join(root,'payload','art','rain.ogg'),Buffer.from('rain'));
  const document=Scenes.validate({
   format:Scenes.FORMAT,version:Scenes.VERSION,collectionId:'example.collection',
-  presentation:{canvas:[1600,1000],dialogue:{style:'panel',bounds:[5,72,90,24]},composer:{align:'end',width:70}},
+  presentation:{canvas:[1600,1000],dialogue:{style:'panel',bounds:[5,72,90,24],text:[10,20,80,60]},composer:{align:'end',width:70}},
   dialogue:{frame:'payload/art/room.jpg',nameplate:'payload/art/room.jpg'},
   scenes:[{
    id:'break',group:'工地与公司',name:'雨天休息室',opening:'在休息室坐下。',
@@ -36,7 +36,7 @@ test('collection scenes materialize shared scenery resources from the package',t
  assert.match(scene.scenery.dialogue.frame,/^file:/);
  assert.match(scene.scenery.ambient,/^file:/);
  assert.deepEqual(scene.presentation,{
-  canvas:[1600,1000],dialogue:{style:'panel',bounds:[5,72,90,24],nameplate:[0,-20,25,26]},composer:{align:'end',width:70,edge:'top'},
+  canvas:[1600,1000],dialogue:{style:'panel',bounds:[5,72,90,24],text:[10,20,80,60],nameplate:[0,-20,25,26]},composer:{align:'end',width:70,edge:'top'},
  });
  const catalog=Backdrops.createCatalog([{...scene,collectionId:'example.collection'},{...scene,collectionId:'other.collection',name:'另一处休息室'}]);
  assert.equal(catalog.get('example.collection:break').name,'雨天休息室');

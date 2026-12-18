@@ -31,9 +31,9 @@ const nativeMessages: {
 } = require('./native-dialog-i18n.cjs');
 
 const formCommands = new Set(['confirm', 'unsaved', 'defaults', 'appearance-mode', 'general-save', 'background-import', 'connection-save', 'api-save', 'extensions-save', 'role-save', 'worldbook-save', 'collection-book-save']);
-const reads = new Set(['ui', 'plugins', 'view', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'quit', 'status', 'pocket-status']);
+const reads = new Set(['ui', 'plugins', 'view', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'quit', 'status', 'pocket-status', 'model-usage']);
 const graphReads = new Set(['initialize', 'group', 'view', 'canon-page', 'evidence']);
-const passiveCommands = new Set(['view', 'ui', 'status', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'ack', 'visibility', 'initialize', 'group', 'canon-page', 'evidence', 'diagnostic-log', 'pocket-status']);
+const passiveCommands = new Set(['view', 'ui', 'status', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'ack', 'visibility', 'initialize', 'group', 'canon-page', 'evidence', 'diagnostic-log', 'pocket-status', 'model-usage']);
 const diagnosticModules: Record<PlatformChannel, string> = {
   'platform:library': 'instance', 'platform:packages': 'package', 'platform:settings': 'settings',
   'platform:chat': 'chat', 'platform:archive': 'storage', 'platform:graph': 'graph',

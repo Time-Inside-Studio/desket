@@ -45,6 +45,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   let scopes = Array.isArray(saved?.scopes) ? categories.filter(kind => saved.scopes.includes(kind)) : [...defaults];
   let automatic = saved ? saved.automatic === true : !json(settings.root, file)?.sealed;
   let paused = saved?.paused === true;
+  let needsReview = saved?.needsReview === true && !!json(settings.root, file)?.sealed;
   let phoneAddresses: string[] = saved?.phoneAddresses ?? [];
   let bound: string[] = [];
   let pin = '', fingerprint = '', attempts = 0;
@@ -52,8 +53,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   type Listener = { port: number; stop(force: boolean): Promise<void> };
   const listeners = new Map<string, Listener>();
   let refreshBindings: ((available: string[]) => void) | undefined;
-  function persist() {
-    atomic(settings.root, optionsFile, { scopes, automatic, paused, phoneAddresses, desktopAddresses: bound });
+  function persist(options = { scopes, automatic, needsReview }) {
+    atomic(settings.root, optionsFile, { ...options, paused, phoneAddresses, desktopAddresses: bound });
   }
   let listener: Listener | undefined;
   let identity: Identity | undefined;
@@ -124,7 +125,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     if (refreshBindings) refreshBindings(network.addresses());
     const paired = !!json(settings.root, file)?.sealed;
     const available = listener ? bound : network.addresses();
-    return { addresses: available, endpoints: listener ? boundEndpoints() : [], tailscale: available.filter(tailscale), running: !!listener, paired, message, scopes, automatic, fingerprint, pin: pin || undefined,
+    return { addresses: available, endpoints: listener ? boundEndpoints() : [], tailscale: available.filter(tailscale), running: !!listener, paired, needsReview, message, scopes, automatic, fingerprint, pin: pin || undefined,
       ...(listener ? { address, port: listener.port, expiresAt, invite: invite || undefined,
         pairingPhase: invite ? 'waiting' : Date.now() < phaseUntil ? pairingPhase : undefined } : {}),
       ...(pending ? { pending: { id: pending.id, summary: pending.summary } } : {}) };
@@ -151,7 +152,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
 
   function updateExpiry() {
     clearTimeout(timeout);
-    expiresAt = identity?.deviceHash && automatic ? 0 : Date.now() + lifetime;
+    expiresAt = identity?.deviceHash && automatic && !needsReview ? 0 : Date.now() + lifetime;
     if (expiresAt) timeout = setTimeout(stop, lifetime);
   }
 
@@ -165,13 +166,15 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const device = secret();
       const next = { ...identity, deviceHash: digest(device).toString('hex') };
       const sealed = settings.safe.encryptString(JSON.stringify(next)).toString('base64');
+      persist({ scopes, automatic, needsReview: true });
       atomic(settings.root, file, { sealed });
+      needsReview = true;
       identity = next;
       invite = inviteHash = pin = '';
       pairingPhase = 'connecting';
       phaseUntil = Date.now() + 15_000;
       updateExpiry();
-      message = '已保存配对，等待手机确认。可在手机上点「立即同步」重试连接。';
+      message = '手机已连接，请确认同步范围。';
       return { token: device, addresses: boundEndpoints() };
     }
     if (!allowed(token, identity.deviceHash)) return { error: '设备授权已失效，请重新配对' };
@@ -180,10 +183,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       if (pairingPhase === 'connecting') {
         pairingPhase = 'connected';
         phaseUntil = Date.now() + 8_000;
-        message = automatic ? '手机已配对，后台同步已开启' : '手机已配对，可在手机上选择同步内容';
       }
-      return { addresses: boundEndpoints(), scopes, automatic, cursor };
+      return { addresses: boundEndpoints(), scopes: needsReview ? [] : scopes, automatic: !needsReview && automatic, needsReview, cursor };
     }
+    if (needsReview) return { error: '请先在电脑确认同步范围' };
     if (route === 'status' || route === 'cancel') {
       if (pending && pending.id === input.id) {
         if (route === 'status') return { state: 'pending' };
@@ -281,7 +284,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     const available = network.addresses();
     if (!available.includes(chosen)) throw Error('网络地址已变化，请刷新');
     try { listeners.set(chosen, bind(chosen)); } catch (failure) {
-      if (!background) throw failure;
+      if (!background && available.length === 1) throw failure;
     }
     function updateBindings(next: string[]) {
       for (const [ip, server] of listeners) {
@@ -319,12 +322,12 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     updateExpiry();
     paused = false;
     persist();
-    message = credentials.deviceHash ? '已向配对手机开放同步' : '等待手机配对';
+    message = needsReview ? '请确认同步范围' : credentials.deviceHash ? '已向配对手机开放同步' : '等待手机配对';
   }
 
   async function resume() {
     if (refreshBindings) { refreshBindings(network.addresses()); return; }
-    if (paused || !automatic || !json(settings.root, file)?.sealed) return;
+    if (paused || needsReview || !automatic || !json(settings.root, file)?.sealed) return;
     const available = network.addresses();
     if (available.length) await start(available[0], true);
   }
@@ -336,12 +339,16 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       case 'pocket-start': await start(input.address ?? ''); break;
       case 'pocket-options': {
         if (!Array.isArray(input.scopes) || typeof input.automatic !== 'boolean') throw Error('同步设置无效');
-        scopes = categories.filter(kind => input.scopes!.includes(kind));
+        const next = categories.filter(kind => input.scopes!.includes(kind));
+        persist({ scopes: next, automatic: input.automatic, needsReview: false });
+        scopes = next;
         automatic = input.automatic;
+        needsReview = false;
+        pairingPhase = undefined;
+        message = '同步设置已保存';
         if (pending && !scopes.includes(pending.scope.kind)) pending = undefined;
         hooks.resources?.stop();
         if (listener && identity?.deviceHash) updateExpiry();
-        persist();
         changed();
         break;
       }
@@ -351,6 +358,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         atomic(settings.root, file, { sealed: null });
         require('node:fs').rmSync(file + '.bak', { force: true });
         phoneAddresses = [];
+        needsReview = false;
         scopes = [...defaults];
         automatic = true;
         persist();

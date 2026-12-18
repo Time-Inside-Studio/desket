@@ -1,30 +1,25 @@
 import React, { memo } from 'react';
-import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
+import { settingsPages } from './breadcrumbs';
 import { RoleGrouping, SettingsBody, SettingsTabs, settingsView } from './settings-form';
-import { PocketSync } from './pocket-sync';
 
 window.renderPlatformSettings = settingsView.publish;
-export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ diagnosticsLabel, onDiagnostics, diagnosticsSelected, onSelectTab, syncSelected, diagnostics }: {
-  diagnosticsLabel: string;
-  onDiagnostics: () => void;
-  diagnosticsSelected: boolean;
+export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ labels, onNavigate, page, onSelectTab, children }: {
+  labels: Record<string, string>;
+  onNavigate: (next: string) => void;
+  page: string;
   onSelectTab: (id: string) => void;
-  syncSelected: boolean;
-  diagnostics: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const { t } = useTranslation();
+  const secondary = settingsPages.includes(page);
   return (
     <div className="legacy-settings grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
-      <SettingsTabs mode="platform" alternateSelected={diagnosticsSelected || syncSelected} onSelectTab={onSelectTab}>
-        <Button variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start" aria-current={syncSelected ? 'page' : undefined} onClick={() => onSelectTab('pocket')}>
-          {t(($) => $['platform-extra-pocket-title'])}
-        </Button>
-        <Button variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start" aria-current={diagnosticsSelected ? 'page' : undefined} onClick={onDiagnostics}>
-          {diagnosticsLabel}
-        </Button>
+      <SettingsTabs mode="platform" alternateSelected={secondary ? page : undefined} onSelectTab={onSelectTab}>
+        {settingsPages.map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start" aria-current={page === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
+          {labels[next]}
+        </Button>)}
       </SettingsTabs>
-      {diagnosticsSelected ? diagnostics : syncSelected ? <PocketSync /> : <SettingsBody mode="platform" />}
+      {secondary ? children : <SettingsBody mode="platform" />}
     </div>
   );
 });

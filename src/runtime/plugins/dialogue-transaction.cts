@@ -83,6 +83,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         ({ signal, turnPlan, appearancePlan, inlinePresentation, inlineAppearanceContext, onHead }) => role.AI.replyTurn({
           config: { ...config, appearancePlan, inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
           key: requestKey, history, text, images: prepared.images, attachmentNotice: prepared.notice, stats, signal,
+          usageFeature: external ? 'qq' : options.sceneWindow ? 'scene' : 'chat',
           timeoutMs: config.timeoutMs, turnPlan, onHead, onDelta, onAttempt, onResult,
         }));
       },
@@ -127,6 +128,7 @@ async function backgroundReply(role, text, signal, { proactive = false, maxOutpu
       const config = aiConfig(role, query, extra);
       config.memories = await role.companion.prepareMemories(query, combined);
       return role.AI.reply({ config, key: role.key, history, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
+        usageFeature: proactive ? 'care' : 'background',
         stats: { ...effective(role.state, role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled },
         timeoutMs: role.managedConfig?.connections.chat.timeoutMs, signal: combined });
     });

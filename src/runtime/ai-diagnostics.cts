@@ -30,7 +30,8 @@ async function request(url,options){
     if(options.body)trace.request(options.body);const data=await requestData(url,{...options,trace});trace.response(options.body?ModelLog.visible(data):{models:Array.isArray(data?.data)?data.data.length:0});return data;
   });
 }
-function requestData(url,options){return require('./platform/request-budget.cjs').request(signal=>requestDataNow(url,{...options,signal}),options);}
+function requestData(url,options){return require('./platform/request-budget.cjs').request(signal=>
+  require('./model-usage.cjs').measure(url,{...options,signal,feature:'probe'},()=>requestDataNow(url,{...options,signal})),options);}
 async function requestDataNow(url,{key,body,signal,timeoutMs=20000,trace}){
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
   const headers:Record<string,string>={Accept:'application/json'};
@@ -49,7 +50,9 @@ async function requestDataNow(url,{key,body,signal,timeoutMs=20000,trace}){
     try{
       while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1048576)throw new Error('接口响应过大，已停止读取。');chunks.push(value);}
     }catch(error){await reader.cancel().catch(()=>{});throw error;}
-    try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new Error('接口未返回有效的 JSON 数据。');}
+    let data;
+    try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new Error('接口未返回有效的 JSON 数据。');}
+    return data;
   }catch(error){
     if(signal?.aborted)throw new Error('已取消接口检查。');
     if(timeout.aborted)throw new Error('接口检查超时，请检查网络或稍后重试。');

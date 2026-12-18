@@ -4,19 +4,18 @@
 
 `assets/icon.png` 用于管理界面、托盘和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。
 
-Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文件属性。`desket.exe`、`runtime.exe`、`DesketSetup.exe` 的文件描述分别为 Desket、Desket Runtime、Desket Installer。产品名和公司名取自构建目录 `package.json` 的 `productName` 和 `author.name`。产品版本保留完整构建版本，文件版本使用四段数字，例如 `0.1.0-dev-4c5face` 对应 `0.1.0.0`。安装器沿用便携版的图标和版本，发布文件名可以附带版本和架构。
+Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文件属性。`desket.exe`、`runtime.exe`、`DesketSetup.exe`、`uninstall.exe` 的文件描述分别为 Desket、Desket Runtime、Desket Installer、Desket Uninstaller。产品名和公司名取自构建目录 `package.json` 的 `productName` 和 `author.name`。产品版本保留完整构建版本，文件版本使用四段数字，例如 `0.1.0-dev-4c5face` 对应 `0.1.0.0`。安装器沿用便携版的图标和版本，发布文件名可以附带版本和架构。
 
 ## Windows 安装包
 
 ```powershell
 bun run build:mygo:portable dist/mygo-release/windows-x64
-$env:MAKENSIS = 'C:\Program Files (x86)\NSIS\makensis.exe'
 bun run build:mygo:installer dist/mygo-release/windows-x64
 ```
 
-`MAKENSIS` 可指向 NSIS 3.11 的编译器，默认从 PATH 查找 `makensis.exe`。安装包构建器接受第二个参数来指定输出文件。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
+安装包构建器接受第二个参数来指定输出文件。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
 
-安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK 和 Windows PowerShell。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件。`art.ps1` 使用应用图标和微软雅黑生成安装器插图及类型角标，生成物位于 `dist/petpkg-thumbnail`。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
+安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具与 Windows PowerShell，不再依赖 NSIS 或外部资源编译器。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件（`art.ps1` 生成资源包通用图标与类型角标），按 `tools/setup/Cargo.lock` 编译纯 Rust 原生安装/卸载程序，并将全部文件以 Zstd 整块流式压缩后附加为 PE Overlay（尾部 72 字节 `DSKTPK01` 索引与 SHA-256 校验，兼容 Authenticode 代码签名）。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
@@ -35,20 +34,21 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 当前交付物已提供 Bun 上游组件表和重链接说明；组件源码逐项审阅、全部许可原文与适用声明核对、面向用户的重新链接材料验证属于正式发布记录中的待完成项目。只有在审核记录补齐对应凭证与结论后，发布记录才将相应项目标记为完成。重建清单可通过重新打包生成，SHA-256 对比确保输入的 Bun 许可原文与固定提交一致。
 
-安装器将程序放在 `%LOCALAPPDATA%\Programs\Desket`，并添加开始菜单快捷方式和 Windows 应用卸载入口。安装窗口可选择桌面快捷方式、`.petpkg` 文件关联与完成后启动，升级沿用上次的组件选择。卸载器按清单清理程序文件、快捷方式及 Desket 登记项。用户的 `%APPDATA%\Desket\profile-v5` 档案独立保存。
+安装器默认将程序放在 `%LOCALAPPDATA%\Programs\Desket`（可在「安装位置与高级选项」抽屉中自定义目录），并添加开始菜单快捷方式和 Windows 应用卸载入口。安装窗口自动识别首次安装、版本升级与修复重装，保留上次的组件选择，并在检测到运行中的 Desket 时提供一键安全关闭与继续。安装与卸载共用同一套纯 Rust Direct2D/DirectWrite 原生界面，自动跟随 Windows 深浅色外观、系统语言（简中/英文）与 PerMonitorV2 高 DPI。卸载器按 `.desket-install-manifest.json` 清单仅清理受管文件，用户的 `%APPDATA%\Desket\profile-v5` 档案默认保留（卸载页提供打开档案目录入口及默认关闭的显式清除选项）。
 
 ### 安装器定制
 
 | 层次 | 入口 | 适用范围 |
 | --- | --- | --- |
-| 外观 | `tools/setup/setup.rc`、`tools/setup/setup.manifest`、`tools/petpkg-thumbnail/art.ps1` | 原生窗口、品牌插图、图标、高 DPI、键盘快捷键与卸载页页眉 |
-| 原生界面 | `tools/setup/src/main.rs` | 读取已有组件选择、阶段进度、错误提示、重试与完成后启动 |
-| 系统集成 | `tools/desket-installer.nsi` | 当前用户安装、快捷方式、文件关联、缩略图、升级及卸载清单 |
-| 封装 | `tools/package-mygo-installer.ts` | 将 NSIS 内核、位图、图标和许可清单编入单个 Rust `Setup.exe` |
+| 视觉与主题 | `tools/setup/src/theme.rs`、`tools/setup/src/ui.rs`、`tools/setup/setup.manifest` | 暖纸品牌栏 + 中性工作台双栏 Direct2D 界面、深浅色自适应、高 DPI、键盘导航与动效 |
+| 多语言文案 | `tools/setup/src/i18n.rs` | 跟随系统语言（简中 / 英文）的安装、升级、修复、卸载与错误文案 |
+| 归档与引擎 | `tools/setup/src/archive.rs`、`tools/setup/src/engine.rs` | PE Overlay Zstd 流式解压、SHA-256 校验、同卷 staging 原子替换、失败回滚与进程优雅关闭 |
+| 系统集成 | `tools/setup/src/system.rs` | 当前用户注册表、`IShellLinkW` 快捷方式、`.petpkg` 关联、COM 缩略图与 WebView2 预检 |
+| 封装 | `tools/package-mygo-installer.ts`、`tools/windows-brand/main.go` | 编译并签名品牌化 `DesketSetup.exe` / `uninstall.exe`，打包 Solid Zstd PE Overlay |
 
-构建器选择 Windows SDK 的 `rc.exe` 和配套头文件，按 `tools/setup/Cargo.lock` 编译 Win32 引导程序。启动安装时，Rust 将内核释放到独立临时目录，以 `/S` 执行，等待子进程退出后清理临时文件。进度条按准备、版本检查、文件释放、系统集成与完成五个阶段更新。外层命令行 `/S` 使用已有组件选择，首次默认启用资源包关联，完成后直接返回。退出码 `0` 表示成功，`1` 表示取消，`10` 表示已有进程占用文件，`11` 表示目标目录冲突，`12` 表示内核启动异常。卸载继续使用 NSIS Modern UI 2。
+安装器运行时直接只读打开自身流式解压到目标卷的临时 staging 目录，不再向 `%TEMP%` 释放嵌套安装包可执行文件。校验通过后通过同卷目录重命名完成原子切换，异常时自动回滚旧版本；若资源管理器正占用旧版缩略图 DLL，保留该文件并登记重启后清理，不阻塞升级。
 
-采用原生引导程序时，可先让 NSIS 负责文件和系统登记，原生界面负责用户选择、调用静默安装和展示结果。两者需要约定组件参数、进度通信、退出码及取消语义。完整原生安装器还需接管升级回滚、运行中进程检查、签名验证、卸载和用户资料保留。现有 Rust 组件负责资源管理器缩略图，安装流程由 NSIS 执行。
+命令行支持自动化与后续应用内热更新：`/S`（静默安装/升级）、`/DIR="<路径>"`、`/DESKTOP=0|1`、`/PACKAGES=0|1`、`/LAUNCH=0|1`、`/NO-LAUNCH`、`/WAIT-PID=<pid>`、`/UNINSTALL`（配合 `/S` 与 `--purge-profile`）、`--lang=zh|en`。退出码 `0` 表示成功，`1` 表示取消，`10` 表示已有进程占用文件，`11` 表示目标目录存在非受管文件冲突，`12` 表示归档校验失败、磁盘空间不足或读写异常。
 
 ### 资源管理器集成
 

@@ -243,6 +243,7 @@ function isPrivate(file) {
     // Collection MVP workspaces/exports are private, including renamed temp copies.
     /^collection-worldbook(?:\.json(?:[.-].*)?|-export(?:[.-].*)?)$/i.test(name) ||
     /^series-worldbook-(?:workspace|export)(?:[.-].*)?$/i.test(name) ||
+    /^model-usage\.jsonl?(?:[.-].*)?$/i.test(name) ||
     /\.bunji-backup(?:[-.].*)?$/i.test(name) ||
     /(?:^|\/)workshop\/projects(?:\/|$)|(?:^|\/)packs\/[a-f0-9]+(?:\/|$)/i.test(normalize(file)) ||
     /^(?:\.env(?:\..*)?|credential.*|companion(?:-.*)?\.bin|state\.json|companion\.json(?:[.-].*)?|shared-settings\.json|(?:platform|profile)-settings(?:[.-].*)?\.json(?:[.-].*)?|napcat-admin\.json(?:[.-].*)?|registry\.json|model-logs?\.json|touch-library.*\.json|pack(?:-before-workshop)?\.json|expression-labels\.json|appearance-edits\.json|restore-pending\.json|cookies|login data|history)$/i.test(name) ||

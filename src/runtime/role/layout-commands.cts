@@ -1,4 +1,5 @@
 function registerLayoutCommands({
+  roleLog,
   listen,
   live,
   revealMini,
@@ -20,6 +21,7 @@ function registerLayoutCommands({
   });
   listen('composer:ready', (e) => {
     if (e.sender === live.mini?.webContents) {
+      roleLog?.event('quick-chat.ready', { module: 'render', details: { windowId: live.mini.id } });
       live.mini.__ready = true;
       revealMini();
     }

@@ -1,6 +1,23 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {Store,validate,layout,regionFor}=require('../dist/runtime/toolbar-layout.cjs');
+
+test('quick chat distinguishes a collapsed menu from a dispatched command', () => {
+  const {registerToolbarCommands} = require('../dist/runtime/role-toolbar-commands.cjs');
+  const toolbarWindow = {webContents:{}, isVisible:()=>true};
+  const handlers = new Map(), events = [];
+  const toolbarUI = {expanded:false, collapse(){this.expanded=false;}};
+  let opened = 0;
+  registerToolbarCommands({toolbarUI, live:{toolbarWindow,state:{settings:{}}}, replyInteraction:{exclusive:()=>false},
+    handle:(name,handler)=>handlers.set(name,handler), listen(){}, openMini(){opened++;},
+    roleLog:{event:(_code,entry)=>events.push(entry.details.reason)}});
+  const click = () => handlers.get('toolbar:command')({sender:toolbarWindow.webContents},'chat');
+  click();
+  toolbarUI.expanded = true;
+  click();
+  assert.equal(opened,1);
+  assert.deepEqual(events,['collapsed','accepted']);
+});
 const overlap=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
 test('automatic badge sits four DIP outside either visible character silhouette',()=>{
  const area={x:-1200,y:-100,width:2400,height:1000};

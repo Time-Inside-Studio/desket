@@ -38,7 +38,7 @@ const inventory=freeze([
   {paths:['update-install.json','update-staging.lock','update-staging/','update-transactions/'],category:'recovery',backup:'separate-engine-update-recovery'},
   {paths:['update-state/selection.json','update-state/selection.prev.json','update-state/builds/','update-state/bootstrap.json','update-transactions/*/NNN-PHASE.json'],category:'recovery',backup:'separate-engine-update-recovery'},
   {paths:['update-state/runtime/*/health-*/session/Local State'],category:'recovery',backup:'private-dpapi-wrapped-key-context-never-role-backup'},
-  {paths:['model-logs.json','platform-diagnostics/'],category:'diagnostics'},
+  {paths:['model-logs.json','model-usage.json','model-usage.jsonl','model-usage.jsonl.previous','platform-diagnostics/'],category:'diagnostics'},
   {paths:['user-managed OneBot services and other external service sessions'],category:'external'}
 ]);
 const DIAGNOSTIC_DIRECTORY='platform-diagnostics';

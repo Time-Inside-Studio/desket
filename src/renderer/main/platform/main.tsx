@@ -18,8 +18,10 @@ import { Roster } from './roster';
 import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
+import { PocketSync } from './pocket-sync';
+import { GlobalUsage } from './global-usage';
 import type { RecordView } from './record-view';
-import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from './breadcrumbs';
+import { Breadcrumbs, nextBreadcrumbs, settingsPages, type PageLocation } from './breadcrumbs';
 import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
@@ -101,6 +103,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       runtime: t(($) => $['core-nav-runtime']),
       role: t(($) => $['core-nav-role']),
       settings: t(($) => $['core-nav-settings']),
+      pocket: t(($) => $['platform-extra-pocket-title']),
+      usage: t(($) => $['platform-extra-usage-title']),
       plugins: t(($) => $['core-nav-plugins']),
       about: t(($) => $['core-nav-about']),
       packages: t(($) => $['core-nav-packages']),
@@ -343,8 +347,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       if (route.error) throw Error(route.error);
       window.PlatformSettings.clear();
       setGraphRoute(route);
-    } else if (name === 'settings' || (name === 'diagnostics' && v)) {
-      if (!(await window.PlatformSettings.openPlatform(name === 'settings' && target?.section !== 'pocket' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
+    } else if (name === 'settings' || (settingsPages.includes(name) && v)) {
+      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
     } else if (name === 'role') {
       if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
       setRoleTarget({ characterId: target.characterId, version: target.version });
@@ -513,7 +517,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }, 150);
     return () => clearInterval(timer);
   }, [pendingFiles, canImport, busy, opening, importRequest]);
-  const showBreadcrumbs = !opening && (['role', 'archive', 'diagnostics'].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
+  const showBreadcrumbs = !opening && (['role', 'archive', ...settingsPages].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
   const effectiveTheme = ({ theme }: ReturnType<typeof useRoleTheme>) => (theme?.id === brokenTheme ? null : theme);
   const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {
     if (entry === 'graph') return pageNames.graph;
@@ -546,10 +550,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const manageNav = [
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
+    { page: 'pocket', label: pageNames.pocket },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
-    { page: 'about', label: t(($) => $['core-nav-about']) },
   ];
-  const navigationPage = presentedPage === 'diagnostics' ? 'settings' : ['role', 'archive'].includes(presentedPage)
+  const navigationPage = settingsPages.includes(presentedPage) ? 'settings' : ['role', 'archive'].includes(presentedPage)
     ? (opening ? page : breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page))?.page) || 'library'
     : presentedPage;
   const showImmersiveBackground = backgroundMode !== 'off' && (backgroundScope === 'all' || presentedPage === 'home');
@@ -627,7 +631,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
           </React.Suspense>
         )}
-        {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} />}
+        {page === 'pocket' && <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]"><PocketSync /></section>}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
@@ -785,20 +789,21 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"
           id="page-settings"
-          hidden={page !== 'settings' && page !== 'diagnostics'}
+          hidden={page !== 'settings' && !settingsPages.includes(page)}
         >
           <GlobalSettingsSurface
-            diagnosticsLabel={pageNames.diagnostics}
-            diagnosticsSelected={page === 'diagnostics'}
-            onDiagnostics={() => { if (page !== 'diagnostics') void navigate('diagnostics'); }}
+            labels={pageNames} page={page}
+            onNavigate={(next) => { if (page !== next) void navigate(next); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
-            syncSelected={page === 'settings' && breadcrumbs.at(-1)?.target?.section === 'pocket'}
-            diagnostics={page === 'diagnostics' && (
+          >
+            {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} />}
+            {page === 'usage' && <GlobalUsage />}
+            {page === 'diagnostics' && (
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
                 <Diagnostics key={diagnosticIncident || diagnosticTrace || 'all'} initialTrace={diagnosticTrace} initialIncident={diagnosticIncident} />
               </React.Suspense>
             )}
-          />
+          </GlobalSettingsSurface>
         </section>
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1640px]"

@@ -366,12 +366,20 @@ async function stage() {
     display = null;
   }
 
+  function showSubtitle(text: string, reset = false) {
+    const subtitle = el('subtitle');
+    if (!reset && subtitle.textContent === text) return;
+    subtitle.textContent = text;
+    const viewport = el('subtitle-viewport');
+    viewport.scrollTop = reset ? 0 : viewport.scrollHeight;
+  }
+
   function receipts() {
     if (!display || display.acknowledged) return;
     el('next').disabled = true;
     if (completeVoice && hasVoicePlaying()) {
       display.finishRequested = true;
-      el('subtitle').textContent = display.line.text;
+      showSubtitle(display.line.text);
       return;
     }
     display.acknowledged = true;
@@ -420,8 +428,7 @@ async function stage() {
     el('speaker').textContent = displayName(actor.role) || line.name;
     dialogue.hidden = false;
     renderAddress(line);
-    el('subtitle').textContent = prefix;
-    el('subtitle-viewport').scrollTop = 0;
+    showSubtitle(prefix, true);
     el('next').disabled = false;
     if (cue ? cue.motion === 'nod' : prefix || line.motion === 'nod' || line.motion === 'bounce') actor.node.classList.add('motion');
     focus();
@@ -458,12 +465,7 @@ async function stage() {
         }
         const part = parts[partIndex];
         const text = !part ? line.text : prefix + shown + part.chars.slice(0, part.pause ? undefined : 1 + Math.floor((elapsed - part.begin) / 40)).join('');
-        const subtitle = el('subtitle');
-        if (subtitle.textContent !== text) {
-          subtitle.textContent = text;
-          const viewport = el('subtitle-viewport');
-          viewport.scrollTop = viewport.scrollHeight;
-        }
+        showSubtitle(text);
         if (!showExpressions(line, spoken ? Math.max(0, text.length - prefix.length - 1) : 0) && actor.front) {
           drawExpression(actor);
         }
@@ -524,7 +526,7 @@ async function stage() {
     renderStatus(next);
     if (next?.live && next.live.id !== display?.line.id) play(next.live);
     if (!next?.live && display) {
-      el('subtitle').textContent = display.line.text;
+      showSubtitle(display.line.text);
       stopDisplay();
       if (foregroundActor) faceActor(foregroundActor, false);
       el('next').disabled = true;
