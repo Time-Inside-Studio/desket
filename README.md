@@ -6,7 +6,7 @@ Desket 是一个现代化桌宠平台。
 
 ## 安装与使用
 
-Go 版便携目录在 Windows 上通过 `desket-go.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
+Go 版便携目录在 Windows 上通过 `desket.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
 
 - [使用手册](docs/user-guide.md)：首次启动、模型、机器人、多人聊天与角色档案。
 - [日志与故障排查](docs/logging.md)：系统诊断、模型日志和诊断包。

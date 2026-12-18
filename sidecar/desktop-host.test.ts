@@ -3,6 +3,7 @@ import { createDesktopHost } from './desktop-host';
 import { createKeyedStorage, createSafeStorage } from './safe-storage';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const appPath = resolve(import.meta.dir, '../dist/mygo-test');
@@ -18,6 +19,29 @@ function fixture(respond?: (method: string, args: any) => Promise<unknown>) {
   }, { dataDir: import.meta.dir, appPath });
   return { desktopHost, messages };
 }
+
+test('previews are scoped to recipients and editor uploads are single use', async () => {
+  const { desktopHost } = fixture();
+  const editor = new desktopHost.BrowserWindow();
+  const other = new desktopHost.BrowserWindow();
+  const file = resolve(import.meta.dir, '../assets/icon.png');
+  const bytes = readFileSync(file);
+  let valid = true;
+  const preview = desktopHost.media.url(file, 'image/png', bytes, () => valid);
+  expect(preview).toMatch(/^\/_media\/[a-f0-9-]+$/);
+  await editor.loadFile(resolve(appPath, 'platform.html'), { hash: 'character-editor' });
+  desktopHost.ipcMain.handle('preview', () => ({ preview }));
+  await desktopHost.dispatch('renderer.invoke', { id: editor.id, channel: 'preview' });
+  const read = (id: number) => desktopHost.dispatch('protocol.request', { id, url: 'desket://app' + preview });
+  expect(await read(editor.id)).toMatchObject({ status: 200, size: bytes.length });
+  expect(await read(other.id)).toMatchObject({ status: 404 });
+  valid = false;
+  expect(await read(editor.id)).toMatchObject({ status: 404 });
+  await expect(desktopHost.dispatch('editor.upload', { id: other.id, file })).rejects.toThrow();
+  const token = await desktopHost.dispatch('editor.upload', { id: editor.id, file });
+  expect(editor.webContents.takeUpload(token)).toEqual(bytes);
+  expect(editor.webContents.takeUpload(token)).toBeUndefined();
+});
 
 test('package activations queue unique paths before the management window is ready', async () => {
   const { desktopHost } = fixture();

@@ -20,7 +20,7 @@ class Directory{
   });
  }
  avatar(row){const key=row.characterId+'@'+row.version;if(this.avatars.has(key))return this.avatars.get(key);let url=null;
-  try{const pack=this.library.resolve(row.characterId,row.version),file=pack.manifest.presentation?.avatar;if(file){const target=pack.file(file),mime={'.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg'}[path.extname(file).toLowerCase()];if(mime&&fs.statSync(target).size<=2*1024*1024)url='data:'+mime+';base64,'+fs.readFileSync(target).toString('base64');}}catch{}
+  try{const pack=this.library.resolve(row.characterId,row.version),file=pack.manifest.presentation?.avatar;if(file){const target=pack.file(file),mime={'.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg'}[path.extname(file).toLowerCase()];if(mime&&fs.statSync(target).size<=2*1024*1024)url=require('../window-media.cjs').url(target,mime);}}catch{}
   this.avatars.set(key,url);return url;
  }
  voice(role){

@@ -1,4 +1,5 @@
 import { useSceneText } from '../shared/scene-text';
+import { Action } from '../shared/ui/button';
 import { ScrollArea } from '../shared/ui/scroll-area';
 
 type DialogueArt = { frame: string; nameplate: string };
@@ -26,10 +27,10 @@ export function SceneDialogue({ single = false }: { single?: boolean }) {
         className="scene-dialogue-text"
         viewport={{ id: single ? 'scene-line-viewport' : 'subtitle-viewport', role: 'region', 'aria-label': label }}
       >
-        <p id={single ? 'line' : 'subtitle'} />
+        <p id={single ? 'line' : 'subtitle'} className="select-text" />
       </ScrollArea>
       {single && <span id="scene-line-announcement" className="sr-only" aria-live="polite" aria-atomic="true" />}
-      <button
+      <Action
         id={single ? 'scene-next' : 'next'}
         className="scene-dialogue-next"
         type="button"

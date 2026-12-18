@@ -1,4 +1,3 @@
-const fs = require('node:fs');
 const path = require('node:path');
 function createWindow({
   roleProtocol,
@@ -65,9 +64,7 @@ function createWindow({
             '.wav': 'audio/wav',
             '.mp3': 'audio/mpeg',
           }[ext];
-        return new Response(fs.readFileSync(file), {
-          headers: { 'Content-Type': type || 'application/octet-stream', 'Access-Control-Allow-Origin': '*' },
-        });
+        return require('./window-media.cjs').response(file, type || 'application/octet-stream');
       } catch {
         return new Response('', { status: 404 });
       }

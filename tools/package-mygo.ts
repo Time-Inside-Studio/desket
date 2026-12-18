@@ -81,10 +81,10 @@ try {
   await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
   privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
   await bundleDependencies(stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
-  for (const name of ['desket-go', 'desket-runtime']) {
+  for (const name of ['desket', 'runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
   }
-  const nativeNotices = nativeLicenseNotices(join(stage, 'desket-go' + suffix), root);
+  const nativeNotices = nativeLicenseNotices(join(stage, 'desket' + suffix), root);
   writeFileSync(join(stage, 'dist/vendor/native-notices.json'), JSON.stringify(nativeNotices, null, 2) + '\n', 'utf8');
   const bunRevision = (process as NodeJS.Process & { revision?: string }).revision || '';
   const bunNotices = await bunLicenseNotices(process.versions.bun || '', bunRevision);
@@ -102,7 +102,7 @@ try {
 <key>CFBundleIdentifier</key><string>com.desket.desktop</string>
 <key>CFBundleName</key><string>Desket</string>
 <key>CFBundleIconFile</key><string>Desket.icns</string>
-<key>CFBundleExecutable</key><string>desket-go</string>
+<key>CFBundleExecutable</key><string>desket</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 `, 'utf8');
@@ -111,7 +111,7 @@ try {
   verifyDocuments(stage);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
   if (process.platform === 'win32') {
-    await run([join(stage, 'desket-go.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);
+    await run([join(stage, 'desket.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);
     // Publish the marker last so the launcher only detects a complete delivery.
     mkdirSync(target);
     try {

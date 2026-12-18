@@ -7,7 +7,27 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo"
 )
+
+func TestTextContextMenu(t *testing.T) {
+	for _, editable := range []bool{false, true} {
+		copyItem := &mygo.MenuItem{ID: mygo.ContextMenuCopy}
+		paste := &mygo.MenuItem{ID: mygo.ContextMenuPaste}
+		inspect := &mygo.MenuItem{ID: mygo.ContextMenuInspect}
+		event := &mygo.ContextMenuEvent{Editable: editable, SelectionText: "message", Menu: mygo.NewMenu([]*mygo.MenuItem{copyItem, paste, inspect})}
+		textContextMenu(event)
+		if event.DefaultPrevented() || copyItem.Hidden || paste.Hidden == editable || !inspect.Hidden {
+			t.Fatalf("unexpected context menu for editable=%t", editable)
+		}
+	}
+	event := &mygo.ContextMenuEvent{Menu: mygo.NewMenu(nil)}
+	textContextMenu(event)
+	if !event.DefaultPrevented() {
+		t.Fatal("background menu should be suppressed")
+	}
+}
 
 func TestWindowsAssetSourcesRespectsContentSecurityPolicy(t *testing.T) {
 	html := `<meta http-equiv="Content-Security-Policy" content="script-src 'self'; img-src 'self' desket-asset: data:; media-src petstory:; connect-src desket-asset:">`

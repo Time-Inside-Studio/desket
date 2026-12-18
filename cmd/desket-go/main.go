@@ -162,7 +162,7 @@ func run() (resultErr error) {
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
 	}
-	program := filepath.Join(filepath.Dir(executable), "desket-runtime"+suffix)
+	program := filepath.Join(filepath.Dir(executable), "runtime"+suffix)
 	if _, err := os.Stat(program); err != nil {
 		return fmt.Errorf("build the Desket runtime with bun run build:mygo: %w", err)
 	}
@@ -265,6 +265,10 @@ func run() (resultErr error) {
 	}, notify, func(request *http.Request) (*http.Response, error) {
 		ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
 		defer cancel()
+		windowID := host.ResourceWindowID(request.Context())
+		if request.URL.Scheme == "desket" && request.URL.Path == "/_media/upload" && request.Method == http.MethodPost {
+			return editorUpload(ctx, request, windowID, client.Call)
+		}
 		headers := map[string]string{}
 		for key, values := range request.Header {
 			if len(values) != 0 {
@@ -272,7 +276,7 @@ func run() (resultErr error) {
 			}
 		}
 		raw, err := client.Call(ctx, "protocol.request", map[string]any{
-			"id":  host.ResourceWindowID(request.Context()),
+			"id":  windowID,
 			"url": request.URL.String(), "method": request.Method, "headers": headers,
 		})
 		if err != nil {
@@ -282,6 +286,7 @@ func run() (resultErr error) {
 			Status  int
 			Headers map[string]string
 			Body    []byte
+			desktop.MediaFile
 		}
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
@@ -289,6 +294,13 @@ func run() (resultErr error) {
 		response := &http.Response{StatusCode: data.Status, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(data.Body))}
 		for key, value := range data.Headers {
 			response.Header.Set(key, value)
+		}
+		if data.File != "" {
+			file, err := data.Open()
+			if err != nil {
+				return &http.Response{StatusCode: http.StatusNotFound}, nil
+			}
+			response.Body = file
 		}
 		return response, nil
 	})
@@ -512,6 +524,28 @@ func run() (resultErr error) {
 		return errors.New("Desket host exited before it was ready")
 	}
 	return <-finished
+}
+
+func editorUpload(ctx context.Context, request *http.Request, id int, call func(context.Context, string, any) (json.RawMessage, error)) (*http.Response, error) {
+	const limit = 16 << 20
+	if id == 0 || request.Body == nil || request.Header.Get("Content-Type") != "image/png" {
+		return &http.Response{StatusCode: http.StatusBadRequest}, nil
+	}
+	file, err := os.CreateTemp("", "desket-png-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(file.Name())
+	size, err := io.Copy(file, io.LimitReader(request.Body, limit+1))
+	closeErr := file.Close()
+	if err != nil || closeErr != nil || size > limit || size < 8 {
+		return &http.Response{StatusCode: http.StatusBadRequest}, nil
+	}
+	token, err := call(ctx, "editor.upload", map[string]any{"id": id, "file": file.Name()})
+	if err != nil {
+		return &http.Response{StatusCode: http.StatusBadRequest}, nil
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(token))}, nil
 }
 
 func checkProfileRoot(root string) error {

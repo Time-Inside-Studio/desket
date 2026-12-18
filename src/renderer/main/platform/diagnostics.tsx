@@ -3,7 +3,7 @@ import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw, Search } from 'lucide-react';
 import { Badge } from '../../shared/ui/badge';
-import { Button } from '../../shared/ui/button';
+import { Action, Button } from '../../shared/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -550,7 +550,7 @@ export default function Diagnostics({
         {result.events.length ? (
           <EventList events={result.events}>
             {(row) => (
-                  <button className="flex h-full w-full min-w-0 items-center gap-3 px-(--panel-padding) text-left text-sm hover:bg-accent" onClick={() => setDetail(row)}>
+                  <Action className="flex h-full w-full min-w-0 items-center gap-field px-inset text-left text-sm hover:bg-accent" onClick={() => setDetail(row)}>
                     <span
                       className={`size-2 shrink-0 rounded-full ${row.level === 'error' || row.level === 'fatal' ? 'bg-red-500' : row.level === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'}`}
                     />
@@ -561,7 +561,7 @@ export default function Diagnostics({
                     )}
                     {row.incidentId && <span className="truncate font-mono text-xs text-destructive">{row.incidentId}</span>}
                     <time className="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
-                  </button>
+                  </Action>
             )}
           </EventList>
         ) : busy ? (

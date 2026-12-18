@@ -63,6 +63,35 @@ func TestWardrobeKeyboardNavigationAndEscape(t *testing.T) {
 	}
 }
 
+func TestWardrobeGridResizesAndSeparatesGroups(t *testing.T) {
+	for _, width := range []int{360, 640} {
+		wardrobe := newWardrobeCacheTest()
+		state := wardrobeState{Session: "session", Tab: "outfit", Cards: []wardrobeCard{
+			{ID: "outfit:a", Label: "A", Heading: "Clothes", Applied: true},
+			{ID: "outfit:b", Label: "B", Selected: true},
+			{ID: "outfit:c", Label: "C"},
+			{ID: "outfit:d", Label: "D"},
+			{ID: "shoes:on", Label: "Shoes", Heading: "Footwear"},
+		}}
+		updateWardrobeCacheTest(t, wardrobe, state)
+		view := ui.NewTester(wardrobe.view, width, 800)
+		view.Frame()
+		first, found := view.Find("A")
+		last, lastFound := view.Find("D")
+		separator, separated := view.Find("Footwear")
+		if !found || !lastFound || !separated || (first.Y == last.Y) != (width == 640) || separator.Y <= last.Y {
+			t.Fatalf("grid at %d: first=%v last=%v divider=%v", width, first, last, separator)
+		}
+		state.Cards[0].Applied = false
+		state.Cards[1].Selected = false
+		updateWardrobeCacheTest(t, wardrobe, state)
+		view.Frame()
+		if current, _ := view.Find("Footwear"); current.Y != separator.Y {
+			t.Fatalf("divider moved after status change: %v to %v", separator, current)
+		}
+	}
+}
+
 func TestWardrobeRetriesFailedPreview(t *testing.T) {
 	card := wardrobeCard{ID: "outfit", Frame: &pet.Frame{}}
 	wardrobe := &Wardrobe{

@@ -6,7 +6,7 @@ import { parseLaunchOptions } from './mygo-launch-options';
 const root = resolve(import.meta.dirname, '..');
 const { args, frontendDev, profile } = parseLaunchOptions(process.argv.slice(2), root);
 const buildDir = resolve(root, process.env.DESKET_BUILD_DIR || (frontendDev ? 'dist/mygo-dev' : 'dist/mygo'));
-const executable = join(buildDir, process.platform === 'win32' ? 'desket-go.exe' : 'desket-go');
+const executable = join(buildDir, process.platform === 'win32' ? 'desket.exe' : 'desket');
 if (!existsSync(executable)) {
   console.error('请先运行 bun run build:mygo。');
   process.exit(1);

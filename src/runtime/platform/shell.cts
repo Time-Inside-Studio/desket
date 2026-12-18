@@ -140,7 +140,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
         const type={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp'}[path.extname(portrait.file).toLowerCase()];
-        return {url:type?'data:'+type+';base64,'+portrait.data.toString('base64'):null};
+        return {url:type?require('./window-media.cjs').url(portrait.file,type,portrait.data):null};
       }
       if(command==='theme')return require('./platform/ui-theme.cjs').resolve(characterLibrary,input);
       if(command==='quit'){setImmediate(()=>app.quit());return {ok:true};}

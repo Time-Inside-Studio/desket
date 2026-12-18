@@ -21,7 +21,8 @@ function createSceneMedia() {
         const headers = {'Content-Type':type};
         const origin = request.headers.get('Origin');
         if (type.startsWith('image/') && (origin === 'null' || origin === 'file://')) headers['Access-Control-Allow-Origin'] = origin;
-        return new Response(bytes, {headers});
+        const media = Reflect.get(globalThis, Symbol.for('desket.host'))?.media;
+        return media?.response(file, headers, bytes) ?? new Response(bytes, {headers});
       } catch {}
     }
     return new Response('', {status:404});

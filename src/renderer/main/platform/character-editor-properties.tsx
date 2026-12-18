@@ -141,7 +141,7 @@ export function EditorProperties({
           )}
           {canRestrict && (
             <label>
-              <input
+              <Input
                 type="checkbox"
                 checked={restricted}
                 disabled={fixed}
@@ -153,13 +153,13 @@ export function EditorProperties({
           {accessory && (
             <>
               <label>
-                <input type="checkbox" name="default" defaultChecked={extra.default} />
+                <Input type="checkbox" name="default" defaultChecked={extra.default} />
                 {labels.defaultWear}
               </label>
               <fieldset className="flex flex-wrap gap-field">
                 <legend className="pb-compact">{labels.compatible}</legend>
                 <label>
-                  <input
+                  <Input
                     type="checkbox"
                     checked={!compatible}
                     onChange={(event) => setCompatible(event.target.checked ? null : [outfit.id])}
@@ -169,7 +169,7 @@ export function EditorProperties({
                 {compatible &&
                   outfits.map((item) => (
                     <label key={item.id}>
-                      <input
+                      <Input
                         type="checkbox"
                         checked={compatible.includes(item.id)}
                         onChange={(event) =>

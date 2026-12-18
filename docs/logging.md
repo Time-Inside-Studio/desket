@@ -58,7 +58,7 @@ Desket 在本机记录应用运行、业务操作和故障处理过程。平台�
 在 Windows PowerShell 中指定资料目录与新的 ZIP 路径：
 
 ```powershell
-.\desket-go.exe --profile-root "C:\DesketData\profile-v5" --export-diagnostics "C:\DesketData\diagnostics.zip"
+.\desket.exe --profile-root "C:\DesketData\profile-v5" --export-diagnostics "C:\DesketData\diagnostics.zip"
 ```
 
 该命令读取指定资料目录的历史系统日志及匹配的宿主启动日志，生成包含事件、环境和摘要的诊断包。指定 `--diagnostic-run <运行编号>` 可以选择一个运行会话。输出路径使用绝对路径，并指向一个新文件。

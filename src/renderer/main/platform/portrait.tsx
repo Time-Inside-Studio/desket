@@ -11,6 +11,7 @@ export function Portrait({ item }: { item: PortraitItem; key?: string }) {
     let alive = true;
     setUrl(null);
     if (!portraitCache.has(key)) {
+      if (portraitCache.size >= 256) portraitCache.delete(portraitCache.keys().next().value!);
       portraitCache.set(key, command('portrait', { characterId: item.characterId, version: item.version }).catch(() => ({ url: null })));
     }
     portraitCache.get(key)!.then((result) => {
@@ -20,7 +21,7 @@ export function Portrait({ item }: { item: PortraitItem; key?: string }) {
   }, [key]);
   return (
     <span className="avatar grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-panel border border-border bg-secondary text-[20px] font-semibold text-secondary-foreground">
-      {url ? <img src={url} alt="" /> : item.name.slice(0, 1)}
+      {url ? <img src={url} alt="" onError={() => { portraitCache.delete(key); setUrl(null); }} /> : item.name.slice(0, 1)}
     </span>
   );
 }

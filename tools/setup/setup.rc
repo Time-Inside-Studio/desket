@@ -1,0 +1,19 @@
+#pragma code_page(65001)
+#include <winres.h>
+
+100 DIALOGEX 0, 0, 366, 182
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "安装 Desket"
+FONT 10, "Microsoft YaHei UI"
+BEGIN
+    CONTROL "", 10, "Static", SS_OWNERDRAW, 0, 0, 119, 182
+    LTEXT "", 11, 134, 14, 218, 16
+    LTEXT "让喜欢的角色陪在桌面上。已有角色和聊天记录会保留。", 12, 134, 33, 218, 26
+    AUTOCHECKBOX "创建桌面快捷方式(&D)", 13, 134, 65, 218, 14, WS_TABSTOP
+    AUTOCHECKBOX "关联 .petpkg 并显示资源包缩略图(&P)", 14, 134, 84, 218, 14, WS_TABSTOP
+    AUTOCHECKBOX "完成后打开 Desket(&L)", 15, 134, 103, 218, 14, WS_TABSTOP
+    LTEXT "安装到当前用户的应用目录", 16, 134, 122, 218, 14
+    CONTROL "", 17, "msctls_progress32", 0, 134, 137, 216, 4
+    DEFPUSHBUTTON "立即安装(&I)", IDOK, 207, 149, 80, 21
+    PUSHBUTTON "取消", IDCANCEL, 293, 149, 57, 21
+END

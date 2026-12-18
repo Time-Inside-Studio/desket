@@ -46,7 +46,8 @@ function createTheme({ platformContent, characterPack, characterLibrary, setting
     try {
       theme = activeCollectionTheme();
     } catch {}
-    const collectionImage = (id?: string) => (id ? theme?.resources?.[id]?.split(',', 2)[1] : undefined);
+    const media = Reflect.get(globalThis, Symbol.for('desket.host'))?.media;
+    const collectionImage = (id?: string) => id ? media?.nativeFile(theme?.resources?.[id]) : undefined;
     const { badge, toolbarActions } = characterPack.manifest.presentation;
     const roleImage = (relative?: string) => {
       if (relative)
@@ -54,7 +55,7 @@ function createTheme({ platformContent, characterPack, characterLibrary, setting
           return characterPack.file(relative);
         } catch {}
     };
-    const images = (entries: Artwork | undefined, resolve: (id: string) => string | undefined) =>
+    const images = (entries: Artwork | undefined, resolve: (id: string) => unknown) =>
       Object.fromEntries(Object.entries(entries || {}).map(([action, ref]) => [action, resolve(ref)]));
     return {
       collectionBadge: collectionImage(theme?.desktop?.badge),

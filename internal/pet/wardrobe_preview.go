@@ -160,6 +160,9 @@ func (r *WardrobeRenderer) Render(frame Frame, width, height int, crop image.Rec
 	}
 	result := image.NewRGBA(image.Rect(0, 0, width, height))
 	left, top := (width-scaledWidth)/2, height-scaledHeight
+	if !crop.Empty() {
+		top /= 2
+	}
 	draw.Draw(result, image.Rect(left, top, left+scaledWidth, top+scaledHeight), spriteContent(picture), picture.Bounds().Min, draw.Over)
 	r.mu.Lock()
 	defer r.mu.Unlock()

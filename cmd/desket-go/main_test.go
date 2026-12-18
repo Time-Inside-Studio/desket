@@ -1,11 +1,36 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"desket-go/internal/desktop"
 )
+
+func TestMediaDescriptorRequiresOriginalBytes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "portrait.png")
+	data := []byte("image")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(data))
+	media := desktop.MediaFile{File: file, Size: 5, SHA256: digest}
+	opened, err := media.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened.Close()
+	if err := os.WriteFile(file, []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := media.Open(); err == nil {
+		t.Fatal("accepted modified file")
+	}
+}
 
 func TestManagementCreationIdentifiesOnlyPlatformPreloads(t *testing.T) {
 	for _, sample := range []struct {
@@ -67,7 +92,7 @@ func TestProfileRootRequiresV5MarkerInExistingData(t *testing.T) {
 
 func TestPortableRootIsLocatedBesideExecutable(t *testing.T) {
 	delivery := t.TempDir()
-	executable := filepath.Join(delivery, "desket-go")
+	executable := filepath.Join(delivery, "desket")
 	source := t.TempDir()
 	t.Chdir(source)
 

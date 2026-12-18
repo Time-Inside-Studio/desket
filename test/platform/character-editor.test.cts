@@ -222,13 +222,13 @@ test('outfit and accessory edits preserve independent layers, visibility and lab
 test('the package controller can create from a dropped PNG and export through a save dialog', async t => {
   const root = temp(t), output = path.join(root,'new.petpkg');
   const commands = createPackageController({
-    service:{root:path.join(root,'profile')}, window:()=>null,
+    service:{root:path.join(root,'profile')}, window:()=>({webContents:{takeUpload:token=>token==='drop'?fs.readFileSync(image):null}}),
     translate:selector=>selector(new Proxy({}, {get:(_, key)=>key})),
     dialog:{showSaveDialog:async()=>({filePath:output,canceled:false})},
     onClose:close=>t.after(close),
   });
   assert.equal(await commands('character-editor:view'),null);
-  const draft = await commands('character-editor:new',{png:fs.readFileSync(image).toString('base64'),
+  const draft = await commands('character-editor:new',{upload:'drop',
     fileName:'portrait.png',name:'测试伙伴'});
   assert.match(draft.characterId,/^local\.character-/);
   const selection = {token:draft.token,pose:'standing',outfit:'base'};

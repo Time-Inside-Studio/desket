@@ -29,11 +29,10 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   try {
    if(command==='replace'||command==='sitting'||command==='new'||command==='wardrobe'){
     let file, sourceName;
-    if(input.png!==undefined){
-     C.need((command==='replace'||command==='new'||command==='wardrobe')&&typeof input.png==='string'&&input.png.length<=22369624&&
-      /^[A-Za-z0-9+/]+={0,2}$/.test(input.png),'pkg-input');
-     file=Buffer.from(input.png,'base64');
-     C.need(file.length<=16*1024*1024,'pkg-input');
+    if(input.upload!==undefined){
+     C.need((command==='replace'||command==='new'||command==='wardrobe')&&typeof input.upload==='string','pkg-input');
+     file=parent()?.webContents.takeUpload(input.upload);
+     C.need(Buffer.isBuffer(file)&&file.length<=16*1024*1024,'pkg-input');
      sourceName=typeof input.fileName==='string'&&input.fileName.length<=255?path.basename(input.fileName):'PNG';
      sourceName ||= 'PNG';
     }else file=(await choosePNG())?.[0];

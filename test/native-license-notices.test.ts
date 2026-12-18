@@ -8,9 +8,9 @@ import { buildDependencies, licenseFiles } from '../tools/native-license-notices
 import { bunLicenseNotices, staticLibraryChecklist, validateNotice } from '../tools/bun-license-notices';
 
 test('native license inventory follows dependencies embedded in the executable', () => {
-  const build = buildDependencies('desket-go.exe: go1.27.3\n\tpath\tdesket-go/cmd/desket-go\n\tdep\tgithub.com/egoist/mygo\tv0.9.2\th1:hash\n');
+  const build = buildDependencies('desket.exe: go1.27.3\n\tpath\tdesket-go/cmd/desket-go\n\tdep\tgithub.com/egoist/mygo\tv0.9.2\th1:hash\n');
   assert.deepEqual(build, { version: 'go1.27.3', modules: [{ path: 'github.com/egoist/mygo', version: 'v0.9.2' }] });
-  assert.throws(() => buildDependencies('desket-go.exe: go1.27.3\n'));
+  assert.throws(() => buildDependencies('desket.exe: go1.27.3\n'));
 });
 
 test('native license inventory includes notices and requires a license', () => {

@@ -99,7 +99,7 @@ function loadTheme(source,relative,characterId,groupId,includeData,layerOnly=fal
     if(ext==='.jpg'||ext==='.jpeg')check(bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255,'JPEG素材无效');
     if(ext==='.webp')check(bytes.length>=16&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP','WEBP素材无效');
     if(ext==='.woff2')check(bytes.length>=48&&bytes.toString('ascii',0,4)==='wOF2','WOFF2字体无效');
-    if(includeData)resources[id]='data:'+(imageTypes[ext]||fontTypes[ext])+';base64,'+bytes.toString('base64');
+    if(includeData)resources[id]=require('../window-media.cjs').url(file,imageTypes[ext]||fontTypes[ext],bytes);
   }
   return {theme:{...theme,resources},warning:null};
 }

@@ -66,7 +66,7 @@ export function ChatAssistSettings() {
         (Object.keys(labels) as AssistKind[]).map((kind) => (
           <div key={kind} className="mb-4 flex flex-col gap-2">
             <label className="flex items-center gap-2">
-              <input
+              <Input
                 type="checkbox"
                 checked={settings[kind].enabled}
                 onChange={(event) =>

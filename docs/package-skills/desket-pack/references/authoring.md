@@ -86,10 +86,10 @@ work/
 
 ## 命令与交付
 
-以下命令在作者工作目录运行，`$cli` 指向安装目录内的运行时。macOS 使用 `Desket.app/Contents/MacOS/desket-runtime`，Linux 使用 `desket-runtime`。源码环境在仓库根执行 `bun tools/build-host.cts`，将 `& $cli package` 替换为 `bun tools/manage-packages.cts`。相对文件参数按当前工作目录解析。含空格的参数整体加引号。
+以下命令在作者工作目录运行，`$cli` 指向安装目录内的运行时。macOS 使用 `Desket.app/Contents/MacOS/runtime`，Linux 使用安装目录中的 `runtime`。源码环境在仓库根执行 `bun tools/build-host.cts`，将 `& $cli package` 替换为 `bun tools/manage-packages.cts`。相对文件参数按当前工作目录解析。含空格的参数整体加引号。
 
 ```powershell
-$cli = 'C:\Apps\Desket\desket-runtime.exe'
+$cli = 'C:\Apps\Desket\runtime.exe'
 & $cli package help
 & $cli package init-character --directory=mira --id=example.mira --name=米拉 --image=standing.png --collection=example.harbor --publisher-id=example.studio
 & $cli package init-collection --directory=harbor --id=example.harbor --name=海港 --members=example.mira --publisher-id=example.studio

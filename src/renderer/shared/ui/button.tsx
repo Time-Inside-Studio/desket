@@ -60,4 +60,15 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+function Action({ className, type = 'button', ...props }: React.ComponentProps<'button'>) {
+  return (
+    <button
+      type={type}
+      data-slot="action"
+      className={cn('cursor-pointer focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50', className)}
+      {...props}
+    />
+  );
+}
+
+export { Action, Button, buttonVariants };

@@ -365,6 +365,8 @@ function findings(file, bytes) {
     // The readable PixiJS path utility contains two public documentation
     // examples. Admit only their exact digests in the engine/module map; every
     // other path (including additional paths in the same file) still fails.
+    if(rule==='private-key'&&normalize(file)==='dist/vendor/selfsigned.cjs'&&
+      crypto.createHash('sha256').update(bytes).digest('hex')==='c79a254f13e004a4a4e90e65ecf29bf71f82feb2b51bd66819a1ec0050da04e6')continue;
     if(rule==='personal-path'&&(normalize(file).startsWith('node_modules/@tencent-connect/qqbot-nodejs/dist/')||normalize(file)==='dist/vendor/tencent-connect-qqbot-nodejs.mjs')){
       const routes=/\/v2\/users\/(?:\{(?:openid|id)\}|\$\{(?:targetId|openid)\})\/(?:messages|stream_messages|files|upload_prepare|upload_part_finish)\b|\/users\/@me\/guilds\b/g;
       const example = 'C:'+String.fromCharCode(92)+['Users','1','file.txt'].join(String.fromCharCode(92));

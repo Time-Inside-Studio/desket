@@ -3,7 +3,7 @@ import { PageSkeleton, Skeleton } from '../shared/ui/skeleton';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, UserRound } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
-import { Button } from '../shared/ui/button';
+import { Action, Button } from '../shared/ui/button';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { NativeSelect } from '../shared/ui/native-select';
 import { SegmentedControl } from '../shared/ui/segmented-control';
@@ -129,7 +129,7 @@ function ArchiveEntry({
   person?: string;
 }) {
   return (
-    <button
+    <Action
       type="button"
       className={
         person
@@ -157,7 +157,7 @@ function ArchiveEntry({
         )}
       </span>
       <ChevronRight className="ba-card-arrow size-[16px] text-muted-foreground" aria-hidden="true" />
-    </button>
+    </Action>
   );
 }
 
@@ -187,9 +187,9 @@ export function ArchiveContent() {
                   <UserRound aria-hidden="true" />
                 </span>
                 {data.relationshipMap.center ? (
-                  <button
+                  <Action
                     type="button"
-                    className="ba-relation-subject flex items-center gap-[5px] [overflow-wrap:anywhere] rounded-[6px] min-w-0 p-[4px_7px]"
+                    className="ba-relation-subject flex items-center gap-tight [overflow-wrap:anywhere] rounded-control min-w-0 px-control py-tight"
                     data-entry={data.relationshipMap.center.id}
                     aria-expanded={selected === data.relationshipMap.center.id}
                     aria-controls="ba-detail"
@@ -199,7 +199,7 @@ export function ArchiveContent() {
                   >
                     {data.relationshipMap.name}
                     <ChevronRight aria-hidden="true" />
-                  </button>
+                  </Action>
                 ) : (
                   <span>{data.relationshipMap.name}</span>
                 )}

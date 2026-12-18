@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (p *Window) BeginWardrobePreview(renderer *WardrobeRenderer, frame Frame) {
+func (p *Window) BeginWardrobePreview(renderer *WardrobeRenderer, frame Frame, crop image.Rectangle) {
 	mygo.RunOnMain(func() {
 		if p.native.IsDestroyed() || !p.native.IsVisible() || p.native.IsMinimized() || p.hidden || p.cover || p.effectivePeek() != nil {
 			return
@@ -19,7 +19,7 @@ func (p *Window) BeginWardrobePreview(renderer *WardrobeRenderer, frame Frame) {
 		p.wardrobeBitmap = nil
 		width, height := min(1024, max(1, p.width)), min(1024, max(1, p.height))
 		go func() {
-			picture, err := renderer.Render(frame, width, height, image.Rectangle{})
+			picture, err := renderer.Render(frame, width, height, crop)
 			mygo.RunOnMain(func() {
 				if err != nil || p.native.IsDestroyed() || !p.native.IsVisible() || !p.wardrobeHolding || generation != p.wardrobeGeneration || frame.AssetRevision != p.frame.AssetRevision || frame.AllowRestricted && !p.frame.AllowRestricted {
 					return

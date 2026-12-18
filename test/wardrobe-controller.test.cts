@@ -8,17 +8,23 @@ test('native wardrobe shares a draft across tabs and keeps confirmed work after 
   }
   let busy=true,applied=[];const logs=[];
   const settings={outfit:'work',pose:'standing',expression:'auto',headwear:'none',adultMode:true};
-  const companion={id:4,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:30,y:30,width:200,height:300}),nativeFrames:{candidate:(value,pose)=>({outfit:value.outfit,pose,layers:[{path:'C:/assets/body.png'}]})}};
+  const previewCrop={Min:{X:30,Y:10},Max:{X:60,Y:40}};
+  const companion={id:4,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:30,y:30,width:200,height:300}),nativeFrames:{candidate:(value,pose)=>({outfit:value.outfit,pose,previewCrop,layers:[{path:'C:/assets/body.png'}]})}};
   const appearance={composition:{assets:{body:{file:'body.png'},private:{file:'private.png',restricted:true}},poses:{standing:{bodies:{work:{},casual:{}},headwear:{}}}}};
   const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
   const names={title:'Appearance',close:'Close wardrobe',outfit:'Outfit',headwear:'Hat',pose:'Pose',expression:'Expression',auto:'Auto',front:'Front',eyes:'Eyes',mouth:'Mouth',blush:'Blush',keepBehavior:'Free',fixedPose:'Fixed',confirmDiscard:async()=>true};
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1200,height:800}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>'C:/assets/'+file},instanceId:'role-a',appearance,composition,rules:{},expression:{names:{smile:'Smile'}},edits:()=>({revision:1}),current:()=>settings,validate:(patch,base)=>({...base,...patch}),blocked:()=>busy,apply:async patch=>(applied.push(patch),{ok:true}),secure(){},labels:()=>names,locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback'),diagnostics:{event:(_code,detail)=>logs.push(detail)}});
   await controller.open('outfit');const window=controller.window();assert.equal(window.options.desketWardrobeOwner,4);assert.equal(window.options.desketInstanceId,'role-a');
   assert.equal(window.sent.at(-1).value.labels.close,'Close wardrobe');
+  assert.equal(window.sent.at(-1).value.previewCrop,undefined);
   assert.deepEqual(window.sent.at(-1).value.files,['C:/assets/body.png','C:/assets/private.png']);
   controller.command(window.webContents,{command:'select',value:'outfit:casual'});
   controller.hide();assert.equal(window.visible,false);controller.show();assert.equal(window.visible,true);assert.equal(controller.view().draft.patch.outfit,'casual');
   controller.command(window.webContents,{command:'tab',value:'expression'});
+  const faceView=window.sent.at(-1).value;
+  assert.deepEqual(faceView.previewCrop,previewCrop);
+  assert.deepEqual(faceView.cards.map(card=>card.heading).filter(Boolean),['Expression','Blush']);
+  assert.deepEqual(faceView.cards.find(card=>card.id==='expression:smile').crop,previewCrop);
   controller.command(window.webContents,{command:'select',value:'expression:smile'});
   controller.command(window.webContents,{command:'apply'});
   assert.deepEqual(controller.view().pending.patch,{outfit:'casual',mode:'original',expression:'smile'});

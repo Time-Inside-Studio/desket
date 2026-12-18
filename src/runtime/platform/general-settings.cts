@@ -84,7 +84,7 @@ function background(settings, library) {
       const file = imagePath(settings.root, general.imageId);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile() || stat.size > 4 * 1024 * 1024) return null;
-      return 'data:image/jpeg;base64,' + fs.readFileSync(file).toString('base64');
+      return require('../window-media.cjs').url(file, 'image/jpeg');
     }
     default:
       return null;

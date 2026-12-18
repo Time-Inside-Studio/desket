@@ -54,6 +54,7 @@
   "dist/runtime/character-appearance.cjs": "src/runtime/character-appearance.cts",
   "dist/runtime/character-library.cjs": "src/runtime/character-library.cts",
   "dist/runtime/character-pack.cjs": "src/runtime/character-pack.cts",
+  "dist/runtime/window-media.cjs": "src/runtime/window-media.cts",
   "dist/runtime/character-pack-template.cjs": "src/runtime/character-pack-template.cts",
   "dist/runtime/character-presentation.cjs": "src/runtime/character-presentation.cts",
   "dist/runtime/character-state-factory.cjs": "src/runtime/appearance/character-state-factory.cts",

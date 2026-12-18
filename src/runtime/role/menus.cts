@@ -241,6 +241,14 @@ function createMenus({
       },
       { type: 'separator' },
       { label: text(($) => $['native-tray-hide-pet']), click: hidePet },
+      {
+        label: text(($) => $['native-pet-save-exit']),
+        enabled: !live.quitting,
+        click: async () => {
+          const result = await platformHost.stopInstance(lifecycle.context.instance.instanceId);
+          if (result?.error) platformHost.show();
+        },
+      },
     ];
   }
   function worldActionMenu(text = nativeTextFor()) {

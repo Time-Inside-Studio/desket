@@ -97,6 +97,12 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 }
 
 func (h *Host) serveFrontend(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/_media/") {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.serveAsset(w, r)
+		return
+	}
 	path := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if path == "assets/icon.png" && len(h.brandIcon) != 0 {
 		if h.frontendDev {
@@ -171,6 +177,11 @@ func (h *Host) serveAsset(w http.ResponseWriter, r *http.Request) {
 	status := response.StatusCode
 	if status == 0 {
 		status = http.StatusOK
+	}
+	if file, ok := response.Body.(*os.File); ok && status == http.StatusOK {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, "", time.Time{}, file)
+		return
 	}
 	w.WriteHeader(status)
 	if response.Body != nil {
@@ -449,6 +460,9 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			h.mu.Unlock()
 			opts.Page.Session = session
 		}
+		if !h.frontendDev {
+			opts.Page.DevTools = mygo.DevToolsDisabled
+		}
 		w = mygo.NewWindow(opts)
 		if clearInitialVibrancy {
 			w.SetVibrancy(mygo.VibrancyNone)
@@ -541,6 +555,9 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	w.OnRestore(event("restore"))
 	w.OnReadyToShow(event("ready-to-show"))
 	if page := w.Page(); page != nil {
+		if !h.frontendDev {
+			page.OnContextMenu(textContextMenu)
+		}
 		page.OnDidFinishLoad(event("did-finish-load"))
 		page.OnAudibleChanged(func(audible bool) {
 			if audible {
@@ -560,6 +577,24 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	}
 	return nil
 }
+
+func textContextMenu(event *mygo.ContextMenuEvent) {
+	if event.Menu == nil || !event.Editable && event.SelectionText == "" {
+		event.PreventDefault()
+		return
+	}
+	for _, item := range event.Menu.Items() {
+		switch item.ID {
+		case mygo.ContextMenuCopy, mygo.ContextMenuSelectAll:
+		case mygo.ContextMenuCut, mygo.ContextMenuPaste, mygo.ContextMenuPasteAndMatchStyle,
+			mygo.ContextMenuDelete, mygo.ContextMenuUndo, mygo.ContextMenuRedo, mygo.ContextMenuSpellingGuess:
+			item.Hidden = item.Hidden || !event.Editable
+		default:
+			item.Hidden = true
+		}
+	}
+}
+
 func (h *Host) event(id int, event string) {
 	if h.notify != nil {
 		h.notify("window.event", map[string]any{"id": id, "event": event, "args": []any{}})
@@ -818,6 +853,9 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			w.SetVisibleOnAllWorkspaces(enabled)
 		}
 	case "openDevTools":
+		if !h.frontendDev {
+			return nil, errors.New("web inspector requires frontend development mode")
+		}
 		page := w.Page()
 		if page == nil {
 			return nil, errors.New("native window has no web page")

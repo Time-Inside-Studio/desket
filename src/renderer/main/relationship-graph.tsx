@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { graphText, useGraphText, type GraphSelector } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
-import { Button } from '../shared/ui/button';
+import { Action, Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
@@ -249,7 +249,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
               {RELATION_LEGEND.map((item) => {
                 const pressed = activeFilter === item.value;
                 return (
-                  <button
+                  <Action
                     key={item.value}
                     type="button"
                     aria-pressed={pressed}
@@ -263,7 +263,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                   >
                     <i className={cn(item.dotClass, 'inline-block h-[3px] w-3 rounded-full')} aria-hidden="true" />
                     <span>{__graphText(item.label)}</span>
-                  </button>
+                  </Action>
                 );
               })}
             </div>

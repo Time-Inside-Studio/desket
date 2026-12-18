@@ -1,5 +1,5 @@
 .platform-record-copy h2 { font-size: 15px; }
-.platform-record-copy p { font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.platform-record-copy p { font-size: var(--ui-body); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .platform-record-copy p.error { color: var(--destructive); }
 .platform-record-title > :is(h2, [data-slot='card-title']) { min-width: 0; overflow-wrap: anywhere; }
 
@@ -21,7 +21,7 @@
   pointer-events: none;
 }
 .library-toolbar .platform-search input { width: 100%; min-width: 0; height: 34px; padding-inline-start: 31px; }
-#page-library .collection-heading { margin-bottom: 10px; gap: 8px; }
+#page-library .collection-heading { margin-bottom: 10px; gap: var(--control-gap); }
 #page-library .collection-panel { margin-bottom: var(--panel-gap); }
 #page-library .collection-stage { width: min(100%, 97.78dvh, 942px); margin-inline: auto; }
 #page-library .collection-empty { min-height: clamp(135px, 25vw, 210px); margin-bottom: 12px; }
@@ -122,7 +122,7 @@
 .update-facts dt { font-size: 12px; color: var(--muted-foreground); }
 .update-facts dd { margin: 3px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 
-.update-next .platform-record-actions { gap: 8px; }
+.update-next .platform-record-actions { gap: var(--control-gap); }
 
 @container (max-width: 720px) {
   :is(#page-home, #page-runtime) .roster-card .roster-row { grid-template-columns: minmax(0, 1fr); }

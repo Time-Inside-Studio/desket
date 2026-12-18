@@ -7,6 +7,26 @@ const Playback = require('./appearance-playback.js');
 const Anchors = require('./anchors.js');
 const { bindPresentationIR, compilePresentationIR, createDescriptionPublisher, createExpressionPlanner, expressionTrack } = require('./presentation-descriptions.cjs');
 
+function faceCrop(frame, parts) {
+  const { width, height } = frame;
+  const details = parts.filter(part => part.width > 0 && part.height > 0 && part.height < height * .55 && part.width < width * .9 &&
+    part.x < width && part.y < height && part.x + part.width > 0 && part.y + part.height > 0);
+  if (!details.length) {
+    const head = frame.anchors.head;
+    const top = Math.max(0, Math.min(.95, head ? head.y - .06 : frame.contentTop));
+    const size = Math.max(1, Math.ceil(height * Math.min(.42, (1 - top) * .5)));
+    const left = Math.max(0, Math.min(width - size, Math.round(width * (head?.x ?? .5) - size / 2)));
+    const start = Math.floor(top * height);
+    return { Min: { X: left, Y: start }, Max: { X: Math.min(width, left + size), Y: Math.min(height, start + size) } };
+  }
+  const left = Math.min(...details.map(part => part.x)), top = Math.min(...details.map(part => part.y));
+  const right = Math.max(...details.map(part => part.x + part.width)), bottom = Math.max(...details.map(part => part.y + part.height));
+  const size = Math.ceil(Math.max(right - left, bottom - top, height * .12) * 1.65);
+  const x = Math.max(0, Math.min(width - size, Math.floor((left + right - size) / 2)));
+  const y = Math.max(0, Math.min(height - size, Math.floor((top + bottom - size) / 2)));
+  return { Min: { X: x, Y: y }, Max: { X: Math.min(width, x + size), Y: Math.min(height, y + size) } };
+}
+
 function createNativePetFrames({ pack, appearance, composition, preloadImages, invoke, receipt }) {
   const player = new Expression.Player({ policy: pack.read('appearanceRules').expressionPolicy });
   const packFiles = new Map();
@@ -251,13 +271,26 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
         frame.tracks = motion.tracks || [];
       }
       if (edit) { frame.width = edit.width; frame.height = edit.height; }
+      const faceParts = [];
       function layersFor(selectedFace) {
         const layers = [];
         if (edit) {
           for (const layer of composition.editLayers(edit, bundle, selectedFace)) {
             if (!layer.visible || !layer.frames.length) continue;
             const frames = layer.frames;
-            layers.push({ assetId: frames[0], ...(frames.length > 1 ? { frames, fps: edit.states[0].fps } : {}), centered: true, x: edit.width / 2 + layer.x, y: edit.height / 2 + layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity, dynamic: frames.length > 1 || !!layer.follow && ['eyes', 'mouth', 'blush'].includes(layer.slot) });
+            const asset = appearance.composition.assets[frames[0]];
+            const facial = ['eyes', 'mouth', 'blush'].includes(layer.slot);
+            const placed = facial && layer.follow && !layer.x && !layer.y && asset && edit.width === bundle.info.width && edit.height === bundle.info.height;
+            const x = placed ? asset.x + asset.width / 2 : edit.width / 2 + layer.x;
+            const y = placed ? asset.y + asset.height / 2 : edit.height / 2 + layer.y;
+            if (staticCandidate && facial && asset && allowed(frames[0]) && layer.opacity > 0) {
+              const angle = layer.rotation * Math.PI / 180;
+              const cosine = Math.abs(Math.cos(angle)), sine = Math.abs(Math.sin(angle));
+              const width = (asset.width * cosine + asset.height * sine) * layer.scale;
+              const height = (asset.height * cosine + asset.width * sine) * layer.scale;
+              faceParts.push({ x: x - width / 2, y: y - height / 2, width, height });
+            }
+            layers.push({ assetId: frames[0], ...(frames.length > 1 ? { frames, fps: edit.states[0].fps } : {}), centered: true, x, y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity, dynamic: frames.length > 1 || !!layer.follow && facial });
           }
         }
         const items = [...effectItems];
@@ -284,7 +317,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       const key = JSON.stringify([frame.width, frame.height, frame.pose, frame.assetRevision, frame.allowRestricted, edits?.assetPrivacy,
         bundle.ids, bundle.settings, edit, effectItems, face, blink, gaze, emotions, !!player.dialogue, player.animation]);
       let groups = sceneLayers;
-      if (sceneKey !== key) {
+      if (staticCandidate || sceneKey !== key) {
         const ir = compilePresentationIR(frame, {
           idle: face, blink, gaze, emotions, layers: layersFor,
           allowed: id => Object.hasOwn(appearance.composition.assets, id) && allowed(id),
@@ -308,18 +341,9 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
       Object.assign(frame, groups);
       frame.expressionRevision = frame.expressions ? expressionRevision : 0;
       if (staticCandidate) {
-        if (!edit && !bundle.info.back) {
-          const faceAssets = composition.faceIds(bundle, face).filter(id => allowed(id)).map(id => appearance.composition.assets[id]).filter(asset => asset && asset.width > 0 && asset.height > 0);
-          if (faceAssets.length) {
-            const left = Math.min(...faceAssets.map(asset => asset.x)), top = Math.min(...faceAssets.map(asset => asset.y));
-            const right = Math.max(...faceAssets.map(asset => asset.x + asset.width)), bottom = Math.max(...faceAssets.map(asset => asset.y + asset.height));
-            const margin = Math.max(right - left, bottom - top) * 0.4;
-            frame.previewCrop = { Min: { X: Math.max(0, Math.floor(left - margin)), Y: Math.max(0, Math.floor(top - margin)) }, Max: { X: Math.min(frame.width, Math.ceil(right + margin)), Y: Math.min(frame.height, Math.ceil(bottom + margin)) } };
-          } else {
-            frame.previewCrop = { Min: { X: 0, Y: 0 }, Max: { X: frame.width, Y: Math.max(1, Math.ceil(frame.height * 0.58)) } };
-          }
+        if (!bundle.info.back) {
+          frame.previewCrop = faceCrop(frame, edit ? faceParts : frame.layers.filter(layer => layer.dynamic));
         }
-        if (!frame.previewCrop && !bundle.info.back) frame.previewCrop = { Min: { X: 0, Y: 0 }, Max: { X: frame.width, Y: Math.max(1, Math.ceil(frame.height * 0.58)) } };
         return frame.layers.length ? frame : undefined;
       }
       if (!frame.hidden && !frame.layers.length) return;

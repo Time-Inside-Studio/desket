@@ -136,8 +136,8 @@
 
 [data-navigation='side'] .nav-group:first-of-type .nav-label { padding-block-start: 2px; }
 
-[data-navigation='side'] :is(.nav-item, .nav-highlight) { border-radius: 7px; }
-[data-navigation='side'] .nav-item { height: 30px; font-size: 13px; font-weight: 400; }
+[data-navigation='side'] :is(.nav-item, .nav-highlight) { border-radius: var(--control-radius, calc(var(--radius) - 2px)); }
+[data-navigation='side'] .nav-item { height: var(--ui-compact-height); font-size: var(--ui-body); font-weight: 400; }
 [data-navigation='side'] .nav-item:hover { background: var(--secondary); color: var(--foreground); }
 [data-navigation='side'] .nav-item > svg { color: var(--muted-foreground); }
 [data-navigation='side'] .nav-item[aria-current='page'] { font-weight: 500; }

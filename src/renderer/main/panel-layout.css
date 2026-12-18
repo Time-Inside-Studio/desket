@@ -95,7 +95,7 @@
   min-width: 0;
   height: 30px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--control-radius, calc(var(--radius) - 2px));
   color: var(--secondary-foreground);
   white-space: normal;
   font: 400 13px/1.25 var(--reading-font);
@@ -332,7 +332,7 @@
 .ui-panel .settings-sections :is(label, input, select, textarea, .help, .settings-tip) { font-family: var(--reading-font); font-weight: 400; }
 .ui-panel .settings-sections label { font-size: 12px; margin-bottom: 16px; }
 .ui-panel .settings-sections .help { font-size: 12px; line-height: 1.9; }
-.ui-panel .settings-sections :is(input, select, textarea) { font-size: 13px; }
+.ui-panel .settings-sections :is(input, select, textarea) { font-size: var(--ui-body); }
 .ui-panel .settings-sections .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .ui-panel .settings-sections .compact-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
 .ui-panel .settings-sections .compact-switches label { display: flex; align-items: center; margin: 0; padding: 9px 10px; border: 1px solid var(--border); background: var(--card); }
@@ -521,7 +521,7 @@
 
 .current-role #companion .daily-drawer .action-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--control-gap);
   padding-top: 12px;
 }
 
@@ -840,7 +840,7 @@
   border-color: var(--border);
   background: var(--surface-subtle);
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: var(--ui-body);
 }
 
 .current-role .settings-details[open] > summary {

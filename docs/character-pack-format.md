@@ -160,8 +160,8 @@
 最快创建一个可导入的静态角色模板：
 
 ```powershell
-.\desket-runtime.exe package init-character --directory=角色工程 --id=example.companion --name=角色名 --image=standing.png
-.\desket-runtime.exe package check --project=角色工程/project.json
+.\runtime.exe package init-character --directory=角色工程 --id=example.companion --name=角色名 --image=standing.png
+.\runtime.exe package check --project=角色工程/project.json
 ```
 
 目标目录必须尚不存在，PNG 尺寸为 1–2048 像素。生成器提供默认外观、头顶/身体触摸区域和中性台词；制作实际角色时需补充该角色的人设和表现。模板没有虚构坐姿、背面或行走动画。透明立绘能得到更合适的桌面效果。
@@ -243,7 +243,7 @@
 
 ## 验证入口
 
-源码工作区运行 `bun tools/manage-packages.cts check --project=工程/project.json` 检查作者工程，使用 `pack` 生成归档后再用 `verify` 回读。发行版提供 `desket-runtime package` 对应命令。格式、素材引用和身份检查完成后，可结合实际角色核对美术、台词与语义。
+源码工作区运行 `bun tools/manage-packages.cts check --project=工程/project.json` 检查作者工程，使用 `pack` 生成归档后再用 `verify` 回读。发行版提供 `runtime package` 对应命令。格式、素材引用和身份检查完成后，可结合实际角色核对美术、台词与语义。
 
 ## 可选连续换装与实际能力
 

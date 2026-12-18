@@ -1,5 +1,6 @@
 Unicode true
 RequestExecutionLevel user
+SilentInstall silent
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
@@ -8,7 +9,7 @@ SetCompressor /SOLID lzma
 
 Name "Desket"
 Caption "安装 Desket · ${APP_VERSION}"
-BrandingText "Desket  /  Time Inside Studio"
+BrandingText "Desket  /  ${APP_PUBLISHER}"
 OutFile "${SETUP_OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\${INSTALL_ID}"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${INSTALL_ID}"
@@ -25,34 +26,28 @@ InstallDir "$LOCALAPPDATA\Programs\${INSTALL_ID}"
 !define MUI_ABORTWARNING
 !define MUI_ICON "${PAYLOAD}\assets\icon.ico"
 !define MUI_UNICON "${PAYLOAD}\assets\icon.ico"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "${ART}\welcome.bmp"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "${ART}\header.bmp"
 !define MUI_HEADERIMAGE_UNBITMAP "${ART}\header.bmp"
 !define MUI_TEXTCOLOR "29272C"
-!define MUI_WELCOMEPAGE_TITLE "欢迎安装 Desket"
-!define MUI_WELCOMEPAGE_TEXT "让喜欢的角色陪在桌面上。$\r$\n$\r$\n接下来，你可以选择桌面快捷方式，以及如何在资源管理器中预览和打开 .petpkg 资源包。$\r$\n$\r$\nDesket 将安装到当前用户的应用目录，已有角色和聊天记录会保留。"
-!insertmacro MUI_PAGE_WELCOME
-!define MUI_PAGE_HEADER_TEXT "选择你的桌面体验"
-!define MUI_PAGE_HEADER_SUBTEXT "按需选择快捷方式和资源包功能。"
-!insertmacro MUI_PAGE_COMPONENTS
-!insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "Desket 已安装"
-!define MUI_FINISHPAGE_TEXT "打开 Desket，将 .petpkg 资源包拖入管理窗口，即可查看内容和安装选项。"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\desket-go.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "启动 Desket"
-!insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+Var ProgressWindow
+!macro Progress Stage
+  ${If} $ProgressWindow != 0
+    SendMessage $ProgressWindow 32769 ${Stage} 0 /TIMEOUT=1000
+  ${EndIf}
+!macroend
 
 !macro CheckClosed Filename
   IfFileExists "$INSTDIR\${Filename}" 0 +7
   System::Call 'kernel32::CreateFileW(w "$INSTDIR\${Filename}", i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r0'
   StrCmp $0 -1 0 +4
   MessageBox MB_OK|MB_ICONEXCLAMATION "请先退出 Desket，再重试。" /SD IDOK
-  SetErrorLevel 1
+  SetErrorLevel 10
   Abort
   System::Call 'kernel32::CloseHandle(p r0)'
 !macroend
@@ -98,28 +93,35 @@ InstallDir "$LOCALAPPDATA\Programs\${INSTALL_ID}"
 
 Section "Desket 主程序" Main
   SectionIn RO
+  !insertmacro Progress 2
   SetShellVarContext current
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${INSTALL_ID}"
   IfFileExists "$INSTDIR\*.*" 0 install_files
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
   StrCmp $0 $INSTDIR 0 unmanaged
+  !insertmacro CheckClosed "desket.exe"
+  !insertmacro CheckClosed "runtime.exe"
   !insertmacro CheckClosed "desket-go.exe"
   !insertmacro CheckClosed "desket-runtime.exe"
   GoTo install_files
   unmanaged:
     MessageBox MB_OK|MB_ICONEXCLAMATION "安装目录已存在。请先移走该目录，再重试。" /SD IDOK
-    SetErrorLevel 1
+    SetErrorLevel 11
     Abort
 
   install_files:
+    !insertmacro Progress 3
     SetOutPath "$INSTDIR"
     File /r "${PAYLOAD}\*"
+    !insertmacro Progress 4
+    Delete "$INSTDIR\desket-go.exe"
+    Delete "$INSTDIR\desket-runtime.exe"
     WriteUninstaller "$INSTDIR\uninstall.exe"
-    CreateShortcut "$SMPROGRAMS\${INSTALL_ID}.lnk" "$INSTDIR\desket-go.exe"
+    CreateShortcut "$SMPROGRAMS\${INSTALL_ID}.lnk" "$INSTDIR\desket.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${INSTALL_ID}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Time Inside Studio"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\desket-go.exe,0"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${APP_PUBLISHER}"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\desket.exe,0"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
     WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
@@ -128,7 +130,7 @@ Section "Desket 主程序" Main
 SectionEnd
 
 Section /o "创建桌面快捷方式" Desktop
-  CreateShortcut "$DESKTOP\${INSTALL_ID}.lnk" "$INSTDIR\desket-go.exe"
+  CreateShortcut "$DESKTOP\${INSTALL_ID}.lnk" "$INSTDIR\desket.exe"
 SectionEnd
 
 Section "关联 .petpkg 并显示缩略图" Packages
@@ -143,8 +145,8 @@ Section "关联 .petpkg 并显示缩略图" Packages
   WriteRegStr HKCU "${CLASSES}\${PROGID}" "" "Desket 资源包"
   WriteRegStr HKCU "${CLASSES}\${PROGID}" "TypeOverlay" ""
   WriteRegDWORD HKCU "${CLASSES}\${PROGID}" "Treatment" 0
-  WriteRegStr HKCU "${CLASSES}\${PROGID}\DefaultIcon" "" "$INSTDIR\desket-go.exe,0"
-  WriteRegStr HKCU "${CLASSES}\${PROGID}\shell\open\command" "" '$\"$INSTDIR\desket-go.exe$\" --open-petpkg $\"%1$\"'
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\DefaultIcon" "" "$INSTDIR\desket.exe,0"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\shell\open\command" "" '$\"$INSTDIR\desket.exe$\" --open-petpkg $\"%1$\"'
   WriteRegStr HKCU "${CLASSES}\${PROGID}\${THUMBNAIL}" "" "${PROVIDER}"
   WriteRegStr HKCU "${EXT}\OpenWithProgids" "${PROGID}" ""
   !if "${INSTALL_ID}" == "Desket"
@@ -189,28 +191,23 @@ SectionEnd
 
 Function .onInit
   SetRegView 64
-  ReadRegDWORD $0 HKCU "${UNINSTALL_KEY}" "Desktop"
+  ReadEnvStr $ProgressWindow DESKET_SETUP_WINDOW
+  ReadEnvStr $0 DESKET_SETUP_DESKTOP
   ${If} $0 == 1
     !insertmacro SelectSection ${Desktop}
   ${EndIf}
-  ReadRegDWORD $0 HKCU "${UNINSTALL_KEY}" "Packages"
+  ReadEnvStr $0 DESKET_SETUP_PACKAGES
   ${If} $0 == 0
     !insertmacro UnselectSection ${Packages}
   ${EndIf}
 FunctionEnd
 
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${Main} "安装桌面伙伴、角色管理和开始菜单入口。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${Desktop} "在当前用户的桌面添加 Desket 快捷方式。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${Packages} "在资源管理器中显示头像和包类型。双击打开导入预览，确认后安装。已有默认应用由 Windows 保留。"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
-
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${INSTALL_ID}"
-  !insertmacro CheckClosed "desket-go.exe"
-  !insertmacro CheckClosed "desket-runtime.exe"
+  !insertmacro CheckClosed "desket.exe"
+  !insertmacro CheckClosed "runtime.exe"
   ReadRegDWORD $0 HKCU "${UNINSTALL_KEY}" "Packages"
   ${If} $0 == 1
     !insertmacro RemoveAssociation

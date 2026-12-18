@@ -37,7 +37,7 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       throw error;
     }
   }
-  const executable = join(root, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
+  const executable = join(root, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
   if (!existsSync(executable)) {
     await removeFixture();
     throw Error('The staged application is missing its runtime executable');
@@ -148,6 +148,23 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       if (!method && id === 11) {
         assert.ok(result?.settings && !result.error, error || result?.error || 'Shared chat did not initialize');
         chatReadyMs = performance.now() - startTime;
+        if (process.platform === 'win32' && existsSync(join(root, 'desket-portable.json'))) {
+          invoke(30, 'platform:settings', 'platform', {});
+          continue;
+        }
+      }
+      if (!method && id === 30) {
+        assert.ok(result && !result.error, error || result?.error || 'Platform settings did not initialize');
+        invoke(31, 'platform:settings', 'connection-save', {
+          revision: result.revision,
+          connection: { name: 'Storage probe', type: 'chat', baseUrl: 'http://127.0.0.1:9876/v1', key: 'storage-probe' },
+        });
+      }
+      if (!method && id === 31) {
+        const probe = result?.connections?.find((row: { name: string }) => row.name === 'Storage probe');
+        assert.ok(probe?.hasKey && probe.sessionOnly === false, error || result?.error || 'Packaged credential encryption unavailable');
+      }
+      if (!method && (id === 11 || id === 31)) {
         if (samplePack) invoke(2, 'platform:packages', 'preview', { paths: [archive] });
         else {
           shutdownRequested = true;
@@ -160,6 +177,16 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       }
       if (!method && id === 3) {
         assert.ok(result?.ok, error || result?.error || 'Role installation failed');
+        invoke(12, 'platform:library', 'portrait', { characterId: sample.characterId, version: sample.packageVersion });
+      }
+      if (!method && id === 12) {
+        assert.match(result?.url, /^\/_media\/[a-f0-9-]{36}$/, error || result?.error || 'Expected a scoped portrait URL');
+        send({ id: 13, method: 'protocol.request', params: { id: platformWindowId, url: 'desket://app' + result.url } });
+      }
+      if (!method && id === 13) {
+        assert.equal(result?.status, 200, error || 'The library did not resolve its portrait');
+        assert.ok(result.size > 0 && existsSync(result.file) && !result.body, 'Expected a local portrait file descriptor');
+        assert.match(result.sha256, /^[a-f0-9]{64}$/);
         roleStartTime = performance.now();
         invoke(4, 'platform:library', 'start', { characterId: sample.characterId, version: sample.packageVersion });
       }
@@ -216,7 +243,7 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       if (!method && id === 5) {
         assert.equal(result?.status, 200, error || 'The role panel did not resolve its portrait asset');
         assert.equal(result.headers['content-type'], 'image/png');
-        assert.ok(result.body, 'The portrait asset response was empty');
+        assert.ok(result.size > 0 && existsSync(result.file) && !result.body, 'Expected a local portrait file descriptor');
         invokeRole(15, 'app:about');
       }
       if (!method && id === 15) {

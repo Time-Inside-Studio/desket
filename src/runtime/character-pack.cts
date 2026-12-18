@@ -221,7 +221,8 @@ function protocolFile(url,pack=active()){
 function mediaResponse(url,pack=active()){
   try{
     const file=protocolFile(url,pack),types={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'};
-    return new Response(fs.readFileSync(file),{headers:{'Content-Type':types[path.extname(file).toLowerCase()],'Access-Control-Allow-Origin':'*'}});
+    return require('./window-media.cjs').response(file,types[path.extname(file).toLowerCase()]);
+
   }catch{return new Response('',{status:404});}
 }
 module.exports={FORMAT_VERSION,DEFAULT_ID,CharacterPack,validateManifest,validateCharacterInfo,discover,storageRoot,active,activate,protocolFile,mediaResponse,relativeFile,contained};

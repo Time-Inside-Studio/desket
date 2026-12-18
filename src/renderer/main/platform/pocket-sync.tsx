@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BoundCodePairing, type PairingPhase } from './bound-code-pairing';
 import { Button } from '../../shared/ui/button';
+import { Input } from '../../shared/ui/input';
+import { NativeSelect } from '../../shared/ui/native-select';
+import { Textarea } from '../../shared/ui/textarea';
 import { settings } from './api';
 
 const syncScopes = ['preferences', 'worldbook', 'messages', 'model', 'characters', 'collections', 'credentials'] as const;
@@ -118,8 +121,8 @@ export function PocketSync() {
   const addressPicker = status && (!status.running || invite) && (
     <label className="grid gap-2">
       <span>{t(($) => $['platform-extra-pocket-address'])}</span>
-      <select
-        className="w-full rounded-control border border-border bg-background p-2"
+      <NativeSelect
+        className="w-full"
         value={address}
         onChange={(event) => { setAddress(event.target.value); setCopied(false); }}
         disabled={busy || !status.addresses.length}
@@ -128,7 +131,7 @@ export function PocketSync() {
         {status.addresses.map((item) => (
           <option key={item} value={item}>{status.tailscale.includes(item) ? `Tailscale · ${item}` : item}</option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 
@@ -172,7 +175,7 @@ export function PocketSync() {
             </Button>
           )}
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={automatic} disabled={busy}
+            <Input type="checkbox" checked={automatic} disabled={busy}
               onChange={(event) => void saveOptions(scopes, event.target.checked)} />
             {t(($) => $['platform-extra-pocket-automatic'])}
           </label>
@@ -224,7 +227,7 @@ export function PocketSync() {
           <div className="grid gap-2 sm:grid-cols-2">
             {syncScopes.map((scope) => (
               <label key={scope} className="flex items-center gap-2">
-                <input type="checkbox" checked={scopes.includes(scope)} disabled={busy} onChange={(event) => {
+                <Input type="checkbox" checked={scopes.includes(scope)} disabled={busy} onChange={(event) => {
                   const next = event.target.checked ? [...scopes, scope] : scopes.filter((item) => item !== scope);
                   void saveOptions(next, automatic);
                 }} />
@@ -254,7 +257,7 @@ export function PocketSync() {
             )}
             {invite && <div>
               <label htmlFor="pocket-invite">{t(($) => $['platform-extra-pocket-manual-invite'])}</label>
-              <textarea id="pocket-invite" readOnly rows={3} value={invite} onFocus={(event) => event.currentTarget.select()} className="my-2 w-full rounded-control border border-border bg-background p-2" />
+              <Textarea id="pocket-invite" readOnly rows={3} value={invite} onFocus={(event) => event.currentTarget.select()} className="my-control" />
               <Button variant="outline" disabled={busy} onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(invite);

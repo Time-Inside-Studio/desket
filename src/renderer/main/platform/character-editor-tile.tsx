@@ -1,6 +1,6 @@
 import type { DragEventHandler } from 'react';
 import { Eye, EyeOff, Lock, Plus, RefreshCw } from 'lucide-react';
-import { Button } from '../../shared/ui/button';
+import { Action, Button } from '../../shared/ui/button';
 import type { EditorLabels } from './character-editor-translation';
 
 type TileProps = {
@@ -30,7 +30,7 @@ export function EditorLayerTile({
       onDragOver={(event) => event.preventDefault()}
       onDrop={onDrop}
     >
-      <button
+      <Action
         className="character-editor-tile grid w-full gap-tight p-tight text-center text-caption disabled:opacity-55"
         disabled={busy || disabled}
         aria-pressed={selected}
@@ -44,7 +44,7 @@ export function EditorLayerTile({
         </span>
         <span className="truncate">{title}</span>
         {role && <span className="truncate text-muted-foreground">{role}</span>}
-      </button>
+      </Action>
       {wearable && (
         <Button
           size="icon-xs"

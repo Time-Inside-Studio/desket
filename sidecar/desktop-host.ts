@@ -3,6 +3,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createWindowMedia } from './window-media';
 import { pathToFileURL } from 'node:url';
 import { createSafeStorage } from './safe-storage';
 import { isProtocolRequest, isRendererInvoke } from '../src/shared/contracts/desktop-requests';
@@ -30,6 +32,7 @@ type Geometry = {
 export function createDesktopHost(host: Host, config: Config) {
   if (!config.dataDir || !config.appPath) throw new Error('Desket desktop host requires dataDir and appPath');
   const windows = new Map<number, BrowserWindow>();
+  const media = createWindowMedia();
   let focusedWindow: BrowserWindow | undefined;
   const handlers = new Map<string, Function>();
   const protocols = new Map<string, Function>();
@@ -105,6 +108,28 @@ export function createDesktopHost(host: Host, config: Config) {
   }
   const session = { defaultSession: makeSession(protocols), fromPartition(partition: string) { if (!sessions.has(partition)) sessions.set(partition, makeSession(new Map(), partition)); return sessions.get(partition); } };
   class WebContents extends EventEmitter {
+    readonly previews = media.scope();
+    private upload?: { token: string; data: Buffer; timer: ReturnType<typeof setTimeout> };
+    storeUpload(file: string) {
+      const data = readFileSync(file);
+      if (data.length > 16 * 1024 * 1024 || !data.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw Error('Invalid PNG');
+      const token = randomUUID();
+      clearTimeout(this.upload?.timer);
+      this.upload = { token, data, timer: setTimeout(() => { this.upload = undefined; }, 60000).unref() };
+      return token;
+    }
+    takeUpload(token: string) {
+      if (!this.upload || this.upload.token !== token) return;
+      const { data, timer } = this.upload;
+      clearTimeout(timer);
+      this.upload = undefined;
+      return data;
+    }
+    clearMedia() {
+      clearTimeout(this.upload?.timer);
+      this.upload = undefined;
+      this.previews.clear();
+    }
     id: number; mainFrame: { readonly url: string }; session: any; url = ''; loading = false;
     private muted = false;
     private nativeInputKey = '';
@@ -114,6 +139,7 @@ export function createDesktopHost(host: Host, config: Config) {
     constructor(readonly owner: BrowserWindow, preferences: any) {
       super();
       this.id = owner.id;
+      this.once('destroyed', () => this.clearMedia());
       this.session = preferences?.session || session.defaultSession;
       const getURL = () => this.getURL();
       this.mainFrame = { get url() { return getURL(); } };
@@ -155,6 +181,7 @@ export function createDesktopHost(host: Host, config: Config) {
         if (channel === 'wardrobe:update' || channel === 'wardrobe:invalidate') host.send('window.send', { id: this.id, channel, args });
         return;
       }
+      this.previews.grant(args);
       host.send('window.send', { id: this.id, channel, args });
     }
     getURL() { return this.url; }
@@ -221,6 +248,7 @@ export function createDesktopHost(host: Host, config: Config) {
     }
     async loadFile(file: string, options: any = {}) { const url = pathToFileURL(file); if (options.hash) url.hash = options.hash; if (options.query) for (const [key, value] of Object.entries(options.query)) url.searchParams.set(key, String(value)); return this.loadURL(url.href); }
     async loadURL(url: string) {
+      this.webContents.clearMedia();
       this.webContents.url = url;
       this.webContents.loading = true;
       try {
@@ -399,7 +427,7 @@ export function createDesktopHost(host: Host, config: Config) {
       return Buffer.from(jpeg, 'base64');
     },
   };
-  const safeStorage = createSafeStorage(config.appPath);
+  const safeStorage = createSafeStorage(config.appPath, app.isPackaged);
   const shortcuts = new Map<string, () => void>();
   const globalShortcut = {
     register(accelerator: string, callback: () => void) {
@@ -461,7 +489,9 @@ export function createDesktopHost(host: Host, config: Config) {
       const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame, reply: (channel: string, ...args: unknown[]) => window.webContents.send(channel, ...args) };
       if (payload.kind === 'send') { ipcMain.emit(payload.channel, event, ...(payload.args || [])); return; }
       const handler = handlers.get(payload.channel); if (!handler) throw new Error(`No IPC handler: ${payload.channel}`);
-      return await handler(event, ...(payload.args || []));
+      const result = await handler(event, ...(payload.args || []));
+      window.webContents.previews.grant(result);
+      return result;
     }
     if (method === 'window.event') {
       const window = windows.get(payload.id); if (!window) return;
@@ -513,20 +543,35 @@ export function createDesktopHost(host: Host, config: Config) {
     }
     if (method === 'app.shutdown') { app.quit(); return; }
     if (method === 'app.window-all-closed') { app.emit('window-all-closed'); return; }
+    if (method === 'editor.upload') {
+      const contents = windows.get(payload.id)?.webContents;
+      if (!contents?.url.endsWith('/platform.html#character-editor')) throw Error('Invalid editor window');
+      return contents.storeUpload(payload.file);
+    }
     if (method === 'protocol.request') {
       if (!isProtocolRequest(payload)) throw new Error('rpc-invalid-protocol-request');
       const url = new URL(payload.url);
       const scheme = url.protocol.slice(0, -1);
+      if (scheme === 'desket' && url.hostname === 'app' && url.pathname.startsWith('/_media/')) {
+        const contents = payload.id && windows.get(payload.id)?.webContents;
+        if (contents && (!payload.method || payload.method === 'GET') && !url.search && !url.hash) {
+          const preview = contents.previews.read(url.pathname);
+          if (preview) return preview;
+        }
+        return { status: 404, headers: {}, body: '' };
+      }
       const handlers = payload.id ? windows.get(payload.id)?.webContents.session.handlers : protocols;
       const handler = handlers?.get(scheme);
       if (!handler) return { status: 404, headers: {}, body: '' };
       const response = await handler(new Request(payload.url, { method: payload.method || 'GET', headers: payload.headers }));
+      const descriptor = media.descriptor(response);
+      if (descriptor) return { status: response.status, headers: Object.fromEntries(response.headers), ...descriptor };
       return { status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()).toString('base64') };
     }
     throw new Error(`Unknown host message: ${method}`);
   }
   const webContents = { fromId: (id: number) => windows.get(id)?.webContents };
-  return { app, BrowserWindow, webContents, ipcMain, Tray, Menu, screen, nativeImage, safeStorage, dialog, protocol, session, globalShortcut, powerMonitor, clipboard, shell, dispatch };
+  return { app, BrowserWindow, webContents, ipcMain, Tray, Menu, screen, nativeImage, safeStorage, dialog, protocol, session, globalShortcut, powerMonitor, clipboard, shell, dispatch, media };
 }
 
 export type DesktopApp = ReturnType<typeof createDesktopHost>['app'];

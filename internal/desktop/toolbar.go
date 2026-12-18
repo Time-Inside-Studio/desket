@@ -17,11 +17,11 @@ import (
 )
 
 type toolbarArtwork struct {
-	CollectionBadge   []byte            `json:"collectionBadge"`
-	RoleBadge         string            `json:"roleBadge"`
-	CollectionActions map[string][]byte `json:"collectionActions"`
-	RoleActions       map[string]string `json:"roleActions"`
-	PlatformBadge     []byte            `json:"-"`
+	CollectionBadge   MediaFile            `json:"collectionBadge"`
+	RoleBadge         string               `json:"roleBadge"`
+	CollectionActions map[string]MediaFile `json:"collectionActions"`
+	RoleActions       map[string]string    `json:"roleActions"`
+	PlatformBadge     []byte               `json:"-"`
 }
 
 var toolbarActions = [...]string{"feed", "rest", "chat", "hide"}
@@ -33,7 +33,7 @@ func (artwork toolbarArtwork) badgeBitmap() *ui.Bitmap {
 	return decodeToolbarImage(bytes.NewReader(artwork.PlatformBadge))
 }
 
-func toolbarBitmap(role string, collection []byte) *ui.Bitmap {
+func toolbarBitmap(role string, collection MediaFile) *ui.Bitmap {
 	if role != "" {
 		file, err := os.Open(role)
 		if err == nil {
@@ -43,8 +43,9 @@ func toolbarBitmap(role string, collection []byte) *ui.Bitmap {
 			}
 		}
 	}
-	if len(collection) > 0 {
-		return decodeToolbarImage(bytes.NewReader(collection))
+	if file, err := collection.Open(); err == nil {
+		defer file.Close()
+		return decodeToolbarImage(file)
 	}
 	return nil
 }
@@ -297,7 +298,7 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 			} else {
 				button = ui.Button(c, label)
 			}
-			button.FontSize(13).Padding(0, 4).Disabled(disabled)
+			button.FontSize(nativeBodySize).Radius(theme.Radius).Padding(0, nativeUnit).Disabled(disabled)
 			rect.place(button)
 			scale := .9 + .1*menuProgress
 			offset := .18 * (1 - menuProgress)

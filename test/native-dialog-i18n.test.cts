@@ -120,6 +120,7 @@ test('desktop menus use the active language and preserve role and action identit
     worldRole:{canRide:()=>true,ride:id=>(actions.push(id),true),view:()=>({seat:null})},
     EdgeEmerge:{supported:()=>false},pet:{isDestroyed:()=>false,getBounds:()=>({})},authorLocal:()=>({}),state:{settings:{edgePeekMode:'horizontal',outfit:'work',pose:'standing'}},
     S:{sleeping:()=>false},platformHosted:true,platformPlugins:{get:()=>({})},roleInteraction:{enabled:true},roleStory:{enabled:true},
+    platformHost:{stopInstance:id=>actions.push(['stop',id])},
     dialogueComposition:{poseNames},art:{poses:{standing:{bodies:{work:{}}}}},app:{getVersion:()=> '1.0'},
     expressionNames:()=>({data:{}}),expressionMenu:()=>[{label:'作者表情'}],clothesMenu:()=>[{label:'作者衣装'}],currentPose:()=> 'standing',
     hugUnavailable:()=>'',setSettings:value=>actions.push(value),doAction:value=>actions.push(value),notify:value=>actions.push(value),
@@ -131,6 +132,7 @@ test('desktop menus use the active language and preserve role and action identit
   const pose=find('Pose').submenu[0];assert.equal(pose.label,'Standing');pose.click();assert.equal(actions[0].pose,'standing');
   const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
   const hide=find(Native.text(locale,'native-tray-hide-pet'));assert.ok(hide);hide.click();assert.equal(actions[2],'hide');
+  find('Save and exit').click();assert.deepEqual(actions[3],['stop','self']);
   let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
   const wardrobe=desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
   context.platformSettings.appearanceMode=()=> 'classic';assert.ok(desktopMenu().find(item=>item.label==='Change outfit').submenu);

@@ -4,6 +4,7 @@ import { settingsFields, settingsOptions, translateKnown } from '../../shared/dy
 import { localizedOption } from '../../shared/i18n';
 import { useSettingsText } from '../../shared/settings-text';
 import { Input } from '../../shared/ui/input';
+import { NativeSelect } from '../../shared/ui/native-select';
 import { FieldCopy } from '../../shared/ui/field';
 import { Label } from '../../shared/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
@@ -50,7 +51,7 @@ function FormSelect({
   };
   return (
     <div className="relative w-full min-w-0">
-      <select
+      <NativeSelect
         name={field.id}
         id={id + '-native'}
         className={cn('sr-only', field.className)}
@@ -70,7 +71,7 @@ function FormSelect({
             {opt.text}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
         <SelectTrigger
           id={id}

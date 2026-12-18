@@ -116,7 +116,7 @@ bun tools/run-tests.cts test/platform/package-cli.test.cts
 
 `check` 执行 TypeScript 类型检查与 Oxlint，Sidecar 生产代码、共享代码以及 `tsconfig.runtime.json` 列出的应用数据、聊天和资源登记仓储、命令路由、诊断控制、边缘姿态、创作窗口与角色启动模块使用各自的严格类型配置；保留兼容包装的历史脚本逐项补充类型。`test:mygo` 覆盖 Bun 桥接与 Go 宿主；`test` 先构建宿主和前端，再运行发现的业务测试。部分历史测试依赖独立角色素材、历史夹具或桌面环境；测试报告列出这些依赖与实际结果。语法检查使用 Node 的 `--check`，其余 JavaScript 和 TypeScript 工具使用 Bun。
 
-资源作者可运行 `bun tools/build-host.cts` 后使用 `bun tools/manage-packages.cts help`，或使用发行版的 `desket-runtime package help`。`bun tools/prepare-package-author-kit.cts output/author-kit` 在新目录生成公开资料和经校验的示例包。
+资源作者可运行 `bun tools/build-host.cts` 后使用 `bun tools/manage-packages.cts help`，或使用发行版的 `runtime package help`。`bun tools/prepare-package-author-kit.cts output/author-kit` 在新目录生成公开资料和经校验的示例包。
 
 ## 构建与源码分发
 

@@ -351,7 +351,7 @@ export default function Packages({
             {!!rows.length && (
               <div className="flex flex-wrap items-center gap-control text-caption">
                 <label className="mr-auto flex items-center gap-control">
-                  <input type="checkbox" disabled={busy} checked={checked.length === rows.length}
+                  <Input type="checkbox" disabled={busy} checked={checked.length === rows.length}
                     ref={(element) => { if (element) element.indeterminate = !!checked.length && checked.length < rows.length; }}
                     onChange={(event) => setSelected(event.target.checked ? rows.map((record) => record.contentHash) : [])} />
                   {t(($) => $['package-ui-select-all'])} · {checked.length}

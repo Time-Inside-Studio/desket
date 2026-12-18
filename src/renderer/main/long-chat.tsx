@@ -4,7 +4,7 @@ import { ArrowDown, History, PanelLeft, Plus, RefreshCw, Send, Settings, Square,
 import { localizedRoleName } from '../shared/i18n';
 import { mountWindow } from '../shared/mount-window';
 import { createWindowView } from '../shared/window-view';
-import { Button } from '../shared/ui/button';
+import { Action, Button } from '../shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Textarea } from '../shared/ui/textarea';
@@ -398,7 +398,7 @@ function LongChat() {
                         }
                         placeholder={t(($) => $['core-chat-long-placeholder'])}
                       />
-                      <button
+                      <Action
                         id="chat-completion"
                         type="button"
                         hidden

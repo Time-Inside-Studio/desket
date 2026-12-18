@@ -196,6 +196,16 @@ test('series identity bindings remain private after the final manual binding is 
   for(const file of ['platform-settings.json','platform-settings.json.bak','platform-settings.json.tmp-series']){assert.equal(privacy.isPrivate(file),true);assert.equal(backup.group(file),null);}
   for(const file of ['src/platform/series-identities.cjs','src/platform/series-index.cjs'])assert.equal(privacy.included(file),true);
 });
+test('only the reviewed selfsigned formatter can carry empty PEM delimiters',async()=>{
+  const file='dist/vendor/selfsigned.cjs';
+  const result=await require('esbuild').build({stdin:{contents:'module.exports = require("selfsigned");',resolveDir:process.cwd()},
+    platform:'node',bundle:true,write:false,minify:true,target:'node24',format:'cjs',legalComments:'eof',outfile:file});
+  const bundle=Buffer.from(result.outputFiles[0].contents);
+  assert.deepEqual(privacy.findings(file,bundle),[]);
+  assert.ok(privacy.findings('assets/copy.cjs',bundle).includes('private-key'));
+  const key=require('node:crypto').generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'});
+  assert.ok(privacy.findings(file,Buffer.concat([bundle,Buffer.from(key)])).includes('private-key'));
+});
 test('offline update recovery and private signing material cannot travel as renamed assets or character backups',()=>{
   const Backup=require('../dist/runtime/data-backup.cjs'),crypto=require('node:crypto');
   for(const file of ['Local State','assets/Local State.bak','update-state/runtime/id/health-id/session/Local State']){assert.equal(privacy.included(file),false);assert.equal(Backup.group(file),null);}

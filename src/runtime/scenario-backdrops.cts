@@ -28,7 +28,7 @@ function createCatalog(scenes=[], character, defaults){
    try{
     const file=fileURLToPath(entry.scenery.background);
     const mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif'}[path.extname(file).toLowerCase()];
-    return 'data:'+mime+';base64,'+fs.readFileSync(file).toString('base64');
+    return mime&&fs.statSync(file).size<=32*1024*1024?require('./window-media.cjs').url(file,mime):null;
    }
    catch{return null;}
   },

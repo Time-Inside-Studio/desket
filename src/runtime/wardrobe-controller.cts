@@ -1,6 +1,28 @@
 const {randomUUID}=require('node:crypto');
 const {createWardrobeDraft}=require('./wardrobe-draft.cjs');
 const {createWardrobeCatalog}=require('./wardrobe-catalog.cjs');
+const {group:substateGroup}=require('./core-substate-catalog.cjs');
+
+type ClothingState = { id: string; name: string; opening?: string; bodyKind?: string; wear?: string };
+
+function wardrobeSections<Card extends { id: string }>(rows: Card[], items: ClothingState[], names: Record<string, string>) {
+  const states = new Map(items.map(item => [item.id, item]));
+  const groups = new Map<string, Card[]>();
+  for (const row of rows) {
+    let section = row.id.split(':', 1)[0];
+    if (section === 'substate') {
+      const item = states.get(row.id.slice('substate:'.length));
+      const basic = !item || (item.opening !== 'open' && (item.bodyKind === 'normal' ||
+        (!item.bodyKind && (item.wear || ['original', 'fixed'].includes(substateGroup(item.name))))));
+      section = basic ? 'states' : 'combinations';
+    } else if (section === 'front') section = 'expression';
+    if (!groups.has(section)) groups.set(section, []);
+    groups.get(section).push(row);
+  }
+  return [...groups].flatMap(([section, cards]) => cards.map((row, index) => ({
+    row, heading: groups.size > 1 && index === 0 ? names[section] : undefined,
+  })));
+}
 
 function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
   const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
@@ -25,15 +47,16 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
     const native=pet()?.nativeFrames;
     const frame=(settings,pose)=>native?.candidate?.(settings,pose);
-    const cards=rows.map(row=>{
+    const states=changes?.substates?.[`${draft.previewPose}:${selected.outfit}`]||[];
+    const cards=wardrobeSections<typeof rows[number]>(rows,states,names).map(({row,heading})=>{
       const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||draft.previewPose):null;
-      return {id:row.id,label:row.label,enabled:row.enabled,selected:row.selected,applied:row.applied,frame:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
+      return {id:row.id,label:row.label,heading,enabled:row.enabled,selected:row.selected,applied:row.applied,frame:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
     });
     const preview=frame(selected,draft.previewPose)||null;
     const outfit=composition.outfitNames[selected.outfit]||selected.outfit,face=selected.expression==='auto'?names.auto:expression.names[selected.expression]||selected.expression;
     const needsPose=!draft.fixPose&&!!selected.outfit&&!appearance.composition.poses[original.pose]?.bodies?.[selected.outfit];
     const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:'');
-    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face,draft.fixPose?names.fixedPose:names.keepBehavior].filter(Boolean).join(' · '),message:pendingMessage,
+    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face,draft.fixPose?names.fixedPose:names.keepBehavior].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
       labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable:names.unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,fixPose:names.fixPose,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
       files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:draft.fixPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:draft.dirty||view.pending?.status==='needs-review',saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});

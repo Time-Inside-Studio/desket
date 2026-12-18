@@ -9,6 +9,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	nativeUnit        = 4
+	nativeBodySize    = 13
+	nativePanelRadius = 9
+)
+
 type nativeTheme struct {
 	current atomic.Pointer[ui.Theme]
 }
@@ -50,6 +56,7 @@ func (h *Host) setNativeTheme(appearance mygo.ThemeSource, palette map[string]st
 			*target = ui.Hex(value)
 		}
 	}
+	theme.Radius = nativePanelRadius - 2
 	h.theme.current.Store(theme)
 	h.mu.RLock()
 	windows := make([]*mygo.Window, 0, len(h.toolbars)+len(h.wardrobes))

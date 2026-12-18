@@ -45,10 +45,16 @@ await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target], {}
 if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
 await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
-  '--outfile', join(target, 'desket-runtime' + suffix), 'sidecar/main.ts',
+  '--outfile', join(target, 'runtime' + suffix), 'sidecar/main.ts',
 ], {}, 'Bun runtime');
-const goBuildArgs = process.platform === 'win32'
-  ? ['go', 'build', '-ldflags=-H=windowsgui', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go']
-  : ['go', 'build', '-o', join(target, 'desket-go' + suffix), './cmd/desket-go'];
+const linkerFlags = process.platform === 'win32' ? ['-H=windowsgui'] : [];
+if (!frontendDev) linkerFlags.push('-X github.com/egoist/mygo.production=1');
+const goBuildArgs = ['go', 'build', `-ldflags=${linkerFlags.join(' ')}`, '-o', join(target, 'desket' + suffix), './cmd/desket-go'];
 await run(goBuildArgs, {}, 'Go host');
+if (process.platform === 'win32') {
+  await run([
+    'go', 'run', './tools/windows-brand', '-package', join(target, 'package.json'),
+    join(target, 'desket.exe'), join(target, 'runtime.exe'),
+  ], {}, 'Windows executable resources');
+}
 if (frontendDev) console.log(`[dev] build total: ${Math.round(performance.now() - buildStarted)} ms`);

@@ -62,14 +62,16 @@ function details(draft: Draft): Details {
   return { name: draft.name, version: draft.version, description: draft.description, persona: draft.persona };
 }
 
-function readDrop(file: File, label: string) {
-  if (file.size > 16 * 1024 * 1024) return Promise.reject(Error(label));
-  return new Promise<{ png: string; fileName: string }>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve({ png: String(reader.result).split(',', 2)[1], fileName: file.name });
-    reader.readAsDataURL(file);
-  });
+async function readDrop(file: File, label: string) {
+  if (file.size > 16 * 1024 * 1024) throw Error(label);
+  const response = await fetch('/_media/upload', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: file });
+  if (!response.ok) throw Error(label);
+  return { upload: await response.json(), fileName: file.name };
+}
+
+function releaseArtwork(cache: Map<string, Artwork>, keep = new Map<string, Artwork>()) {
+  const retained = new Set(keep.values());
+  for (const item of new Set(cache.values())) if (!retained.has(item)) URL.revokeObjectURL(item.thumbnail);
 }
 
 export function CharacterEditor({ call }: { call: Call }) {
@@ -100,6 +102,7 @@ export function CharacterEditor({ call }: { call: Call }) {
   const [preset, setPreset] = useState('balanced');
   const lock = useRef(false);
   const cache = useRef(new Map<string, Artwork>());
+  useEffect(() => () => releaseArtwork(cache.current), []);
   const token = draft?.token;
   const selection = { token, ...selected, reveal };
   const activePose = draft?.poses.find((item) => item.id === selected.pose);
@@ -124,6 +127,7 @@ export function CharacterEditor({ call }: { call: Call }) {
     setWear({});
     setHistory(emptyHistory);
     setPalette(null);
+    releaseArtwork(cache.current);
     cache.current.clear();
     setImages(new Map());
     setSelected({ pose: pose.id, outfit: pose.outfits.find((item) => item.id === outfit)?.id || pose.outfits[0].id });
@@ -193,6 +197,7 @@ export function CharacterEditor({ call }: { call: Call }) {
     const source = Object.keys(palette.layers).filter((id) => palette.layers[id].image);
     const available = new Map<string, Artwork>();
     for (const id of source) if (cache.current.has(id)) available.set(id, cache.current.get(id));
+    releaseArtwork(cache.current, available);
     cache.current = available;
     setImages(new Map(available));
     async function load() {
@@ -203,7 +208,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           const { url } = await request('image', { ...selection, id });
           if (!active) return;
           const artwork = await decodeArtwork(url);
-          if (!active) return;
+          if (!active) return URL.revokeObjectURL(artwork.thumbnail);
           available.set(id, artwork);
           setImages(new Map(available));
         } catch (problem) {
@@ -712,7 +717,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               )}
             </div>
             <label className="character-editor-reveal mb-row flex cursor-pointer items-center gap-compact text-muted-foreground">
-              <input
+              <Input
                 type="checkbox"
                 checked={reveal}
                 disabled={busy}

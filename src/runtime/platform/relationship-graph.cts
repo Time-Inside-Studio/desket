@@ -25,8 +25,9 @@ function avatar(pack){
     const relative=pack.manifest.presentation.avatar,ext=path.extname(relative).toLowerCase();
     if(!['.png','.jpg','.jpeg','.webp'].includes(ext))return null;
     const max=512*1024,type=ext==='.jpg'||ext==='.jpeg'?'jpeg':ext.slice(1);
-    const data=pack.readAsset?pack.readAsset(relative,max)?.data:(()=>{const file=pack.file(relative);return fs.statSync(file).size<=max?fs.readFileSync(file):null;})();
-    return data?'data:image/'+type+';base64,'+data.toString('base64'):null;
+    const asset=pack.readAsset?pack.readAsset(relative,max):{file:pack.file(relative)};
+    if(!asset||fs.statSync(asset.file).size>max)return null;
+    return require('../window-media.cjs').url(asset.file,'image/'+type,asset.data);
   }catch{return null;}
 }
 class RelationshipGraph{

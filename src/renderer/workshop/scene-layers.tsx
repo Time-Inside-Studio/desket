@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSceneText } from '../shared/scene-text';
-import { Button } from '../shared/ui/button';
+import { Action, Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { NativeSelect } from '../shared/ui/native-select';
 import { ScrollArea } from '../shared/ui/scroll-area';
@@ -489,7 +489,7 @@ export function SceneLayers() {
                 >
                   {hidden ? <EyeOff /> : <Eye />}
                 </Button>
-                <button
+                <Action
                   type="button"
                   className="scene-layer-select"
                   aria-pressed={item.id === layer?.id}
@@ -516,7 +516,7 @@ export function SceneLayers() {
                   <span className="scene-layer-label" title={item.label}>
                     {item.label}
                   </span>
-                </button>
+                </Action>
                 <Button
                   type="button"
                   className="scene-layer-lock"
@@ -563,7 +563,7 @@ export function SceneLayers() {
       <fieldset className="scene-layer-global">
         <legend>{text(($) => $['scene-layer-global'])}</legend>
         <label>
-          <input
+          <Input
             type="checkbox"
             checked={layout.locks.position}
             onChange={(event) => active?.lock(null, 'position', event.target.checked)}
@@ -571,7 +571,7 @@ export function SceneLayers() {
           {posLabel}
         </label>
         <label>
-          <input
+          <Input
             type="checkbox"
             checked={layout.locks.scale}
             onChange={(event) => active?.lock(null, 'scale', event.target.checked)}
@@ -671,7 +671,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             </label>
           ))}
         </div>
-        <input
+        <Input
           className="scene-layer-scale-slider"
           type="range"
           aria-label={scaleLabelText}
@@ -692,7 +692,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
         />
         <div className="scene-layer-locks">
           <label>
-            <input
+            <Input
               type="checkbox"
               checked={fixed}
               disabled={current.locked || layout.locks.position}
@@ -701,7 +701,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             {posLabel}
           </label>
           <label>
-            <input
+            <Input
               type="checkbox"
               checked={scaleLocked}
               disabled={current.locked || layout.locks.scale}

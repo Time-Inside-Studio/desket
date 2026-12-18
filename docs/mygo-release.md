@@ -1,8 +1,10 @@
 # Desket 桌面发布与性能
 
-## 平台图标
+## 平台图标与文件属性
 
-`assets/icon.png` 用于管理界面、托盘和默认桌宠徽章。`assets/icon.ico` 用于 Windows 安装器和应用程序，更新后运行 `go generate ./cmd/desket-go` 同步可执行文件的图标资源。`assets/icon.icns` 用于 macOS 应用包。
+`assets/icon.png` 用于管理界面、托盘和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。
+
+Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文件属性。`desket.exe`、`runtime.exe`、`DesketSetup.exe` 的文件描述分别为 Desket、Desket Runtime、Desket Installer。产品名和公司名取自构建目录 `package.json` 的 `productName` 和 `author.name`。产品版本保留完整构建版本，文件版本使用四段数字，例如 `0.1.0-dev-4c5face` 对应 `0.1.0.0`。安装器沿用便携版的图标和版本，发布文件名可以附带版本和架构。
 
 ## Windows 安装包
 
@@ -14,7 +16,7 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 `MAKENSIS` 可指向 NSIS 3.11 的编译器，默认从 PATH 查找 `makensis.exe`。安装包构建器接受第二个参数来指定输出文件。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
 
-安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Rust stable MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK 和 Windows PowerShell。安装包构建器从 `desket-portable.json` 核对架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件。`art.ps1` 使用应用图标和微软雅黑生成安装器插图及类型角标，生成物位于 `dist/petpkg-thumbnail`。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
+安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK 和 Windows PowerShell。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件。`art.ps1` 使用应用图标和微软雅黑生成安装器插图及类型角标，生成物位于 `dist/petpkg-thumbnail`。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
@@ -33,7 +35,20 @@ bun run build:mygo:installer dist/mygo-release/windows-x64
 
 当前交付物已提供 Bun 上游组件表和重链接说明；组件源码逐项审阅、全部许可原文与适用声明核对、面向用户的重新链接材料验证属于正式发布记录中的待完成项目。只有在审核记录补齐对应凭证与结论后，发布记录才将相应项目标记为完成。重建清单可通过重新打包生成，SHA-256 对比确保输入的 Bun 许可原文与固定提交一致。
 
-安装器将程序放在 `%LOCALAPPDATA%\Programs\Desket`，并添加开始菜单快捷方式和 Windows 应用卸载入口。组件页可选择桌面快捷方式和 `.petpkg` 文件关联，升级沿用上次的选择。卸载器按清单清理程序文件、快捷方式及 Desket 登记项。用户的 `%APPDATA%\Desket\profile-v5` 档案独立保存。
+安装器将程序放在 `%LOCALAPPDATA%\Programs\Desket`，并添加开始菜单快捷方式和 Windows 应用卸载入口。安装窗口可选择桌面快捷方式、`.petpkg` 文件关联与完成后启动，升级沿用上次的组件选择。卸载器按清单清理程序文件、快捷方式及 Desket 登记项。用户的 `%APPDATA%\Desket\profile-v5` 档案独立保存。
+
+### 安装器定制
+
+| 层次 | 入口 | 适用范围 |
+| --- | --- | --- |
+| 外观 | `tools/setup/setup.rc`、`tools/setup/setup.manifest`、`tools/petpkg-thumbnail/art.ps1` | 原生窗口、品牌插图、图标、高 DPI、键盘快捷键与卸载页页眉 |
+| 原生界面 | `tools/setup/src/main.rs` | 读取已有组件选择、阶段进度、错误提示、重试与完成后启动 |
+| 系统集成 | `tools/desket-installer.nsi` | 当前用户安装、快捷方式、文件关联、缩略图、升级及卸载清单 |
+| 封装 | `tools/package-mygo-installer.ts` | 将 NSIS 内核、位图、图标和许可清单编入单个 Rust `Setup.exe` |
+
+构建器选择 Windows SDK 的 `rc.exe` 和配套头文件，按 `tools/setup/Cargo.lock` 编译 Win32 引导程序。启动安装时，Rust 将内核释放到独立临时目录，以 `/S` 执行，等待子进程退出后清理临时文件。进度条按准备、版本检查、文件释放、系统集成与完成五个阶段更新。外层命令行 `/S` 使用已有组件选择，首次默认启用资源包关联，完成后直接返回。退出码 `0` 表示成功，`1` 表示取消，`10` 表示已有进程占用文件，`11` 表示目标目录冲突，`12` 表示内核启动异常。卸载继续使用 NSIS Modern UI 2。
+
+采用原生引导程序时，可先让 NSIS 负责文件和系统登记，原生界面负责用户选择、调用静默安装和展示结果。两者需要约定组件参数、进度通信、退出码及取消语义。完整原生安装器还需接管升级回滚、运行中进程检查、签名验证、卸载和用户资料保留。现有 Rust 组件负责资源管理器缩略图，安装流程由 NSIS 执行。
 
 ### 资源管理器集成
 
@@ -48,6 +63,17 @@ Windows 通知区域的 Desket 图标可重新打开管理窗口。点击管理�
 托盘按运行中的角色分组提供显示、隐藏、定位、聊天、窗口控制和保存停止入口，每个角色使用独立子菜单。全局窗口隐藏与 `Ctrl+Alt+H` 共用窗口状态记录，恢复时按角色实例还原原有状态。角色外观衣柜和按住试穿由 MyGo 原生窗口绘制，预览图层按角色素材权限合成，确认应用后写入该角色的外观设置。
 
 开发模式的内存面板展示衣柜缩略图与合成图缓存的估算用量和上限；运行诊断记录衣柜打开、应用的耗时与结果。
+
+## macOS 发布准备
+
+`tools/package-mygo.ts` 在 macOS 构建 `Desket.app`，入口为 `Contents/MacOS/desket`，业务进程为同目录的 `runtime`。图标使用 `Contents/Resources/Desket.icns`。宿主使用系统 WebView，凭据存储通过 `sidecar/safe-storage.ts` 接入钥匙串。
+
+发布检查按以下顺序进行：
+
+1. 在目标架构的 macOS 环境构建完整应用，核对 Bun、Koffi 原生模块、Worker、WebView 资源协议和角色包加载。Go 交叉编译覆盖宿主的编译与链接，整包运行结果由 macOS 环境记录。
+2. 完善 `Info.plist` 的版本、系统要求及 `.petpkg` 文档类型，接入 Finder 文件打开、已有实例转发、Dock 激活与退出流程。核对多屏缩放、跨空间、窗口置顶、鼠标穿透、全局快捷键和菜单栏操作。
+3. 规划完整应用替换和回滚。现有引擎更新契约使用 Windows x64 与固定 NTFS 卷，macOS 需要独立的签名验证、应用替换及资料兼容流程。
+4. 为内嵌可执行文件、原生模块和应用包配置 Developer ID 签名与 Hardened Runtime，核对 Bun 运行权限，完成公证与票据装订。通过 ZIP、DMG 或 PKG 交付，在全新环境验证下载后的首次启动、升级和卸载。
 
 ## 原生衣柜自测
 
@@ -82,7 +108,7 @@ Go 宿主校验资料目录并启动 Bun 业务进程。业务进程取得资料
 
 Windows x64 历史实验中，空资料的管理窗口创建请求中位数从 221.6 ms 降至 136.1 ms；包含 8 个角色与 1 个集合的另一组测试中，首次角色列表请求中位数从 2701 ms 降至 150 ms。上述数值来自模拟宿主，真实绘制时间以宿主及渲染事件为准。
 
-发布目录使用编译后的 `desket-runtime` 和 `dist/vendor` 中的第三方依赖；QuickJS WASM、Worker 和 Koffi 原生模块保留独立边界。依赖清单及许可随发行版提供。
+发布目录使用 `desket` 桌面宿主、`runtime` 业务进程和 `dist/vendor` 中的第三方依赖；Windows 的两个程序均带 `.exe` 后缀。QuickJS WASM、Worker 和 Koffi 原生模块保留独立边界。依赖清单及许可随发行版提供。
 
 ## Windows 启动基线
 

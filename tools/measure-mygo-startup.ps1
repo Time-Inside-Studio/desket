@@ -15,7 +15,7 @@ $samples = [System.Collections.Generic.List[double]]::new()
 try {
     for ($index = 1; $index -le $Runs; $index++) {
         $profile = Join-Path $runRoot "profile-$index"
-        $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $app 'desket-go.exe'))
+        $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $app 'desket.exe'))
         $start.WorkingDirectory = $app
         $start.ArgumentList.Add('--verify-startup')
         $start.ArgumentList.Add('--profile-root')

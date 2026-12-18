@@ -81,7 +81,10 @@ export async function decodeArtwork(url: string): Promise<Artwork> {
     sample.width,
     sample.height,
   );
-  return { image, bounds, thumbnail: sample.toDataURL() };
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    sample.toBlob((result) => result ? resolve(result) : reject(Error('PNG encoding failed')));
+  });
+  return { image, bounds, thumbnail: URL.createObjectURL(blob) };
 }
 
 function visibleSlots(palette: Palette, motion: Motion, selected: string, now: number) {

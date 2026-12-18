@@ -9,7 +9,7 @@ import {
 import { useSettingsText } from '../../shared/settings-text';
 import type { ReactNode } from 'react';
 import { createWindowView } from '../../shared/window-view';
-import { Button } from '../../shared/ui/button';
+import { Action, Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { Toolbar } from '../../shared/ui/page-layout';
 import { FormControl, FormField } from './settings-fields';
@@ -139,7 +139,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       (busy || item.disabled) && 'pointer-events-none opacity-60',
                     )}
                   >
-                    <button
+                    <Action
                       type="button"
                       id={item.id}
                       disabled={busy || item.disabled}
@@ -151,7 +151,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       className="bg-transparent p-0 text-left text-inherit outline-none focus-visible:underline"
                     >
                       {uiLabel(text, item.label)}
-                    </button>
+                    </Action>
                     {item.badge && (
                       <span className="text-[11px] font-normal text-muted-foreground">{item.badge}</span>
                     )}

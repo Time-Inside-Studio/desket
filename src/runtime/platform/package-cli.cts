@@ -136,7 +136,7 @@ async function initialize(command: string, options: Options) {
 
 async function run(args: string[]) {
   const [command, ...rest] = args;
-  if (!command || command === 'help' || command === '--help') return { usage: 'desket-runtime package <command> [--option=value]', commands };
+  if (!command || command === 'help' || command === '--help') return { usage: 'runtime package <command> [--option=value]', commands };
   const options = parseOptions(command, rest);
   if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
   if (command === 'check-appearance' || command === 'sample-appearance') {

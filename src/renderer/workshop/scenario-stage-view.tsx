@@ -175,7 +175,7 @@ export function ScenarioHistory() {
         className: 'overscroll-contain',
       }}
     >
-      <ol id="history">
+      <ol id="history" className="select-text">
         {history.useSnapshot().map((line, index) => {
           const role = line.kind === 'assistant' && roles.find((item) => item.characterId === line.speaker);
           return (

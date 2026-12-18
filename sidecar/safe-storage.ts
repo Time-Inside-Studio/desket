@@ -4,11 +4,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
-export function createSafeStorage(appPath: string) {
+export function createSafeStorage(appPath: string, packaged = false) {
   if (process.platform !== 'win32' && process.platform !== 'darwin') return unavailable();
   try {
     const require = createRequire(join(appPath, 'package.json'));
-    const koffi = require('koffi');
+    const koffi = require(packaged ? './dist/vendor/koffi/src/koffi/index.cjs' : 'koffi');
     if (process.platform === 'darwin') return macStorage(koffi);
     const crypt = koffi.load('Crypt32.dll');
     const kernel = koffi.load('Kernel32.dll');

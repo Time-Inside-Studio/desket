@@ -28,7 +28,11 @@ func TestToolbarBadgeArtworkFallback(t *testing.T) {
 	if err := os.WriteFile(file, role.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	artwork := toolbarArtwork{CollectionBadge: collection.Bytes(), RoleBadge: file, PlatformBadge: platform.Bytes()}
+	badge := filepath.Join(t.TempDir(), "collection.png")
+	if err := os.WriteFile(badge, collection.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	artwork := toolbarArtwork{CollectionBadge: MediaFile{File: badge, Size: int64(collection.Len())}, RoleBadge: file, PlatformBadge: platform.Bytes()}
 	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 48 {
 		t.Fatalf("expected role artwork, got width %v", width)
 	}
@@ -38,7 +42,7 @@ func TestToolbarBadgeArtworkFallback(t *testing.T) {
 	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 32 {
 		t.Fatalf("expected collection artwork, got width %v", width)
 	}
-	artwork.CollectionBadge = []byte("invalid image")
+	artwork.CollectionBadge.Size++
 	if width, _ := ui.ImageSize(artwork.badgeBitmap()); width != 64 {
 		t.Fatalf("expected platform artwork, got width %v", width)
 	}

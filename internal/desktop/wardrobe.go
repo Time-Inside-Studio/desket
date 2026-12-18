@@ -18,12 +18,12 @@ type wardrobeTab struct {
 }
 
 type wardrobeCard struct {
-	ID, Label, Detail string
-	Enabled           bool
-	Selected          bool
-	Applied           bool
-	Frame             *pet.Frame
-	Crop              image.Rectangle
+	ID, Label, Heading string
+	Enabled            bool
+	Selected           bool
+	Applied            bool
+	Frame              *pet.Frame
+	Crop               image.Rectangle
 }
 
 type wardrobeState struct {
@@ -31,6 +31,7 @@ type wardrobeState struct {
 	Tabs                                  []wardrobeTab
 	Cards                                 []wardrobeCard
 	Preview                               *pet.Frame
+	PreviewCrop                           image.Rectangle
 	Labels                                map[string]string
 	Files                                 []string
 	AssetRevision                         int
@@ -56,6 +57,7 @@ type wardrobeRequest struct {
 
 const wardrobeBitmapLimit = 1 << 20
 const wardrobeThumbnailBytes = 96 * 112 * 4
+const wardrobeFaceID = "@face-preview"
 
 type wardrobeMemory struct {
 	ThumbnailBytes int `json:"thumbnailBytes"`
@@ -78,7 +80,7 @@ type Wardrobe struct {
 	keys        map[string]string
 	requested   map[string]wardrobeRequest
 	order       map[string]int
-	scroll      ui.ScrollState
+	visible     int
 	generation  uint64
 	holding     bool
 	holdID      uint64
@@ -109,9 +111,14 @@ func (wardrobe *Wardrobe) Native() *mygo.Window { return wardrobe.window }
 func (wardrobe *Wardrobe) Memory() wardrobeMemory {
 	wardrobe.mu.RLock()
 	thumbnails := len(wardrobe.bitmaps) * wardrobeThumbnailBytes
+	limit := wardrobe.bitmapLimit()
 	wardrobe.mu.RUnlock()
-	composites, limit := wardrobe.renderer.CacheUsage()
-	return wardrobeMemory{ThumbnailBytes: thumbnails, ThumbnailLimit: wardrobeBitmapLimit, CompositeBytes: composites, CompositeLimit: limit}
+	composites, compositeLimit := wardrobe.renderer.CacheUsage()
+	return wardrobeMemory{ThumbnailBytes: thumbnails, ThumbnailLimit: limit, CompositeBytes: composites, CompositeLimit: compositeLimit}
+}
+
+func (wardrobe *Wardrobe) bitmapLimit() int {
+	return max(wardrobeBitmapLimit, wardrobe.visible*wardrobeThumbnailBytes)
 }
 
 func (wardrobe *Wardrobe) Close() {
@@ -165,10 +172,14 @@ func (wardrobe *Wardrobe) Update(raw json.RawMessage) error {
 	if next.Session == "" || len(next.Session) > 128 || len(next.Tabs) > 8 || len(next.Cards) > 256 || len(next.Files) > 4096 {
 		return errors.New("invalid wardrobe state")
 	}
+	if next.Tab == "expression" && next.Preview != nil && !next.PreviewCrop.Empty() {
+		face := wardrobeCard{ID: wardrobeFaceID, Enabled: true, Frame: next.Preview, Crop: next.PreviewCrop}
+		next.Cards = append([]wardrobeCard{face}, next.Cards...)
+	}
 	keys := make(map[string]string, len(next.Cards))
 	invalid := make(map[string]bool)
 	for _, card := range next.Cards {
-		if card.ID == "" || len(card.ID) > 160 || len(card.Label) > 160 {
+		if card.ID == "" || len(card.ID) > 160 || len(card.Label) > 160 || len(card.Heading) > 160 {
 			return errors.New("invalid wardrobe card")
 		}
 		if _, exists := keys[card.ID]; exists {
@@ -230,7 +241,9 @@ func (wardrobe *Wardrobe) Update(raw json.RawMessage) error {
 	if reset || stopTryOn {
 		wardrobe.endTryOn()
 	}
-	wardrobe.request(next.Cards[:min(len(next.Cards), 6)], generation)
+	if reset || wardrobe.window == nil {
+		wardrobe.request(next.Cards[:min(len(next.Cards), 6)], generation)
+	}
 	if wardrobe.window != nil {
 		mygo.RunOnMain(func() {
 			if !wardrobe.window.IsDestroyed() {
@@ -275,6 +288,7 @@ func (wardrobe *Wardrobe) request(cards []wardrobeCard, generation uint64) {
 	wardrobe.mu.Lock()
 	queued := false
 	if generation == wardrobe.generation {
+		wardrobe.visible = len(cards)
 		for _, card := range cards {
 			if wardrobe.bitmaps[card.ID] != nil {
 				if wardrobe.bitmapUsed == nil {
@@ -289,6 +303,7 @@ func (wardrobe *Wardrobe) request(cards []wardrobeCard, generation uint64) {
 				queued = true
 			}
 		}
+		wardrobe.trimBitmaps()
 	}
 	wardrobe.mu.Unlock()
 	if !queued {
@@ -311,7 +326,11 @@ func (wardrobe *Wardrobe) rememberBitmap(id, key string, bitmap *ui.Bitmap) {
 	wardrobe.bitmaps[id] = bitmap
 	wardrobe.bitmapKeys[id] = key
 	wardrobe.bitmapUsed[id] = wardrobe.bitmapClock
-	for len(wardrobe.bitmaps)*wardrobeThumbnailBytes > wardrobeBitmapLimit {
+	wardrobe.trimBitmaps()
+}
+
+func (wardrobe *Wardrobe) trimBitmaps() {
+	for len(wardrobe.bitmaps)*wardrobeThumbnailBytes > wardrobe.bitmapLimit() {
 		oldest := ""
 		var age uint64
 		for key, used := range wardrobe.bitmapUsed {
@@ -427,12 +446,13 @@ func (wardrobe *Wardrobe) beginTryOn() {
 		return
 	}
 	frame := *wardrobe.state.Preview
+	crop := wardrobe.state.PreviewCrop
 	wardrobe.holding = true
 	wardrobe.holdStarted = time.Now()
 	wardrobe.holdID++
 	id := wardrobe.holdID
 	wardrobe.mu.Unlock()
-	wardrobe.pet.BeginWardrobePreview(&wardrobe.renderer, frame)
+	wardrobe.pet.BeginWardrobePreview(&wardrobe.renderer, frame, crop)
 	go func() {
 		<-time.After(150 * time.Millisecond)
 		wardrobe.mu.RLock()
@@ -480,15 +500,10 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 	wardrobe.mu.RUnlock()
 	theme := c.Theme()
 	label := func(key string) string { return state.Labels[key] }
-	columns := 3
-	if state.Tab == "expression" {
-		columns = 4
-	}
-	if wardrobe.window != nil && wardrobe.window.Bounds().Width < 320 {
-		columns = 2
-	} else if wardrobe.window != nil && wardrobe.window.Bounds().Width < 420 && columns == 4 {
-		columns = 3
-	}
+	width, height := c.Size()
+	showFace := height >= 440 && len(state.Cards) > 0 && state.Cards[0].ID == wardrobeFaceID
+	columns := max(1, int((width-16)/112))
+	imageWidth := max(1, min(float32(96), (width-16)/float32(columns)-22))
 	c.OnWindowShortcut(0, ui.KeyEscape, func() {
 		if !wardrobe.endTryOn() {
 			wardrobe.emit("close", "")
@@ -500,10 +515,17 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		}
 	}).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if showFace {
+				ui.Box(c).Size(96, 112).Radius(nativePanelRadius).Background(theme.Surface).Center().Children(func() {
+					if bitmap := bitmaps[wardrobeFaceID]; bitmap != nil {
+						ui.Image(c, bitmap).Size(96, 112).Fit(ui.Contain).PassThrough()
+					}
+				})
+			}
 			ui.Box(c).Grow(1).Height(32).DragWindow().Justify(ui.Center).Children(func() {
 				ui.Text(c, state.Title).Bold().FontSize(16).SingleLine().PassThrough()
 			})
-			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Size(32, 32).Radius(8).FocusRing(true).Cursor(ui.CursorPointer)
+			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Size(32, 32).Radius(theme.Radius).FocusRing(true).Cursor(ui.CursorPointer)
 			if closeButton.Hovered() {
 				closeButton.Background(theme.SurfaceHover)
 			}
@@ -520,21 +542,27 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 				button.OnClick(func() { wardrobe.endTryOn(); wardrobe.emit("tab", tab.ID) })
 			}
 		})
-		scroll := ui.Scroll(c).Grow(1).TrackScroll(&wardrobe.scroll)
+		scroll := ui.Scroll(c.Key("scroll:" + state.Tab)).Grow(1)
 		viewport := scroll.Bounds()
 		scroll.Children(func() {
 			ui.Grid(c.Key(state.Tab)).Columns(columns).Gap(8).FocusGroup(ui.Horizontal | ui.Vertical).Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 4}, Duration: 160 * time.Millisecond}).Children(func() {
 				visible := make([]wardrobeCard, 0)
-				first := max(0, int(wardrobe.scroll.Y/166)*columns-columns)
-				count := columns * 4
-				if viewport.H > 0 {
-					count = columns * (int(viewport.H/166) + 3)
-				}
-				last := min(len(state.Cards), first+count)
 				for index, card := range state.Cards {
-					tile := ui.ButtonBase(c.Key(card.ID)).Label(card.Label).Column().Gap(4).Padding(6).Radius(10).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
+					if card.ID == wardrobeFaceID {
+						if showFace {
+							visible = append(visible, card)
+						}
+						continue
+					}
+					if card.Heading != "" {
+						ui.Row(c.Key("heading:" + card.ID)).ColumnSpan(columns).Height(22).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, card.Heading).Bold().FontSize(12).TextColor(theme.TextMuted).SingleLine()
+							ui.Box(c).Height(1).Grow(1).Background(theme.Border)
+						})
+					}
+					tile := ui.ButtonBase(c.Key(card.ID)).Label(card.Label).Column().Height(168).Gap(nativeUnit).Padding(6).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
 					box := tile.Bounds()
-					if index >= first && index < last || viewport.H > 0 && box.H > 0 && box.Y+box.H >= viewport.Y && box.Y <= viewport.Y+viewport.H {
+					if box.H == 0 && index < columns*2 || box.H > 0 && box.Y+box.H >= viewport.Y && box.Y <= viewport.Y+viewport.H {
 						visible = append(visible, card)
 					}
 					if card.Enabled {
@@ -550,7 +578,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					tile.Children(func() {
 						ui.Box(c).Height(112).Center().Children(func() {
 							if bitmap := bitmaps[card.ID]; bitmap != nil {
-								picture := ui.Image(c.Key(generation), bitmap).Size(96, 112).Fit(ui.Contain).PassThrough()
+								picture := ui.Image(c.Key(generation), bitmap).Size(imageWidth, 112).Fit(ui.Contain).PassThrough()
 								if !c.Preferences().ReduceMotion {
 									picture.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 160 * time.Millisecond}})
 								}
@@ -563,13 +591,15 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 							}
 						})
 						ui.Text(c, card.Label).FontSize(12).SingleLine()
+						status := ""
 						if failed[card.ID] && card.Enabled && bitmaps[card.ID] != nil {
-							ui.Text(c, label("retryPreview")).FontSize(10).TextColor(theme.TextMuted)
+							status = label("retryPreview")
 						} else if card.Applied {
-							ui.Text(c, label("applied")).FontSize(10).TextColor(theme.TextMuted)
+							status = label("applied")
 						} else if card.Selected {
-							ui.Text(c, label("previewing")).FontSize(10).TextColor(theme.TextMuted)
+							status = label("previewing")
 						}
+						ui.Text(c, status).Height(14).SingleLine().FontSize(10).TextColor(theme.TextMuted)
 					})
 					tile.HandleInput(func(event ui.InputEvent) bool {
 						if event.Key == ui.KeySpace && event.Kind == ui.InputKeyDown && !event.Repeat {
@@ -616,7 +646,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 			ui.Button(c, label("refresh")).OnClick(func() { wardrobe.emit("refresh", "") })
 		}
 		ui.Row(c).Gap(6).Children(func() {
-			ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(8).Radius(6).Background(theme.Surface).HandleInput(func(event ui.InputEvent) bool {
+			ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(8).Radius(theme.Radius).Background(theme.Surface).HandleInput(func(event ui.InputEvent) bool {
 				switch {
 				case event.Kind == ui.InputPointerDown && event.Button == 0, event.Kind == ui.InputKeyDown && event.Key == ui.KeySpace && !event.Repeat:
 					wardrobe.beginTryOn()

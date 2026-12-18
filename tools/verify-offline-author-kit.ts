@@ -18,7 +18,7 @@ function run(executable: string, cwd: string, args: string[]) {
 function main() {
   if (!process.argv[2]) throw Error('Provide the desktop distribution directory');
   const distribution = realpathSync(resolve(process.argv[2]));
-  const executable = join(distribution, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
+  const executable = join(distribution, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
   assert.ok(existsSync(executable));
   const inventory = verifyDocuments(distribution);
   const tempBase = realpathSync(tmpdir()), temporary = mkdtempSync(join(tempBase, 'desket-offline-author-'));

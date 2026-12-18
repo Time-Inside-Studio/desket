@@ -136,6 +136,42 @@ test('wardrobe candidates are isolated from playback and respect current privacy
   }
 });
 
+test('wardrobe closeups frame the face on original and edited outfits', () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const composition = createComposition({ expression, rules });
+  const appearance = structuredClone(pack.read('appearance'));
+  const { assets, poses } = appearance.composition;
+  Object.assign(poses.standing, { width: 400, height: 800, runtimeEyes: { neutral: 'eyes' } });
+  assets.eyes = { ...assets.body, x: 100, y: 70, width: 80, height: 20, order: 20 };
+  poses.sitting = { ...poses.standing, contentTop: .3, runtimeEyes: { neutral: 'seatedEyes' } };
+  assets.seatedEyes = { ...assets.eyes, y: 310 };
+  const adapter = createNativePetFrames({ pack, appearance, composition, async invoke() {}, receipt() {} });
+  try {
+    const settings = { ...rules.defaults, mode: 'original', expression: 'auto' };
+    const layer = { frames: ['eyes'], visible: true, follow: true, slot: 'eyes', x: 0, y: 0, scale: 1, opacity: 1, rotation: 0 };
+    const project = { width: 400, height: 800, states: [{ layers: [layer] }] };
+    for (const entries of [{}, { 'standing:base': project, 'sitting:base': project }]) {
+      adapter.update('state:update', { settings, energy: 100, appearanceEdits: { entries } }, () => {});
+      const crop = adapter.candidate(settings, 'standing').previewCrop;
+      expect(crop.Min.X).toBeLessThan(100);
+      expect(crop.Max.X).toBeGreaterThan(180);
+      expect(crop.Min.Y).toBeLessThan(70);
+      expect(crop.Max.Y).toBeLessThan(220);
+      const seated = adapter.candidate(settings, 'sitting').previewCrop;
+      expect(seated.Min.Y).toBe(crop.Min.Y + 240);
+      expect(seated.Max.Y).toBe(crop.Max.Y + 240);
+    }
+    assets.seatedEyes.height = 800;
+    expect(adapter.candidate(settings, 'sitting').previewCrop.Min.Y).toBe(240);
+    poses.sitting.anchors = { head: { x: .65, y: .46 } };
+    expect(adapter.candidate(settings, 'sitting').previewCrop.Min.Y).toBe(320);
+  } finally {
+    adapter.dispose();
+    composition.dispose();
+  }
+});
+
 test('native wardrobe preloads and commits through the existing appearance playback contract', async () => {
   const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
   const rules = pack.read('appearanceRules');

@@ -16,7 +16,7 @@ async function main() {
     throw error;
   });
   assert.equal(exists, false, 'Choose a new runtime verification report name');
-  const executable = join(runtime, process.platform === 'win32' ? 'desket-runtime.exe' : 'desket-runtime');
+  const executable = join(runtime, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
   const runtimeHash = createHash('sha256').update(await readFile(executable)).digest('hex');
   const report = JSON.parse(await readFile(join(delivery, 'report.json'), 'utf8'));
   const characterOnly = report.format === 'desket-character-resource-supplement';

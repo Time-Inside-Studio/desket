@@ -171,8 +171,9 @@ function makeCharacterEditor() {
     C.need(Object.hasOwn(layer, input.id) && layer[input.id].image, 'pkg-input');
     const file = draft.appearance.composition.assets[input.id].file;
     C.relative(file, {payload:false});
-    return {url:'data:' + mime.get(path.extname(file).toLowerCase()) + ';base64,' +
-      P.read(path.join(draft.source, file), pngLimit).toString('base64')};
+    const target = path.join(draft.source, file), token = draft.token;
+    return {url:require('../window-media.cjs').url(target, mime.get(path.extname(file).toLowerCase()),
+      P.read(target, pngLimit), () => current?.token === token)};
   }
 
   function addArt(draft, {data, width, height}) {

@@ -9,7 +9,7 @@ description: 制作、修改、检查和导出 Desket 角色包、角色集合�
 
 ## 确定工具入口
 
-优先使用用户指定的本体目录或 `DESKET_RUNTIME` 指向的可执行文件。也可从 PATH、发行目录、源码树的 `dist/mygo/` 定位 `desket-runtime`。运行 `desket-runtime package help` 确认命令集。源码树中存在 `tools/manage-packages.cts` 时也可在仓库根目录运行 `bun tools/build-host.cts`，再使用 `bun tools/manage-packages.cts help`。用绝对路径跨工作区调用，参数采用 `--名称=值`，检查每次退出码并解析 JSON。
+优先使用用户指定的本体目录或 `DESKET_RUNTIME` 指向的可执行文件。也可从发行目录、源码树的 `dist/mygo/` 定位与 `desket` 同目录的 `runtime`。运行 `runtime package help` 确认命令集。源码树中存在 `tools/manage-packages.cts` 时也可在仓库根目录运行 `bun tools/build-host.cts`，再使用 `bun tools/manage-packages.cts help`。用绝对路径跨工作区调用，参数采用 `--名称=值`，检查每次退出码并解析 JSON。
 
 ## 制作与交付
 
