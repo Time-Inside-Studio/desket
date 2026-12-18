@@ -130,9 +130,15 @@ func (l *Logger) open() error {
 }
 
 func ErrorCode(err error) string {
+	var jsonType *json.UnmarshalTypeError
+	var jsonSyntax *json.SyntaxError
 	switch {
 	case err == nil:
 		return "none"
+	case errors.As(err, &jsonType):
+		return "rpc-json-type"
+	case errors.As(err, &jsonSyntax):
+		return "rpc-json-syntax"
 	case errors.Is(err, fs.ErrNotExist):
 		return "ENOENT"
 	case errors.Is(err, fs.ErrPermission):

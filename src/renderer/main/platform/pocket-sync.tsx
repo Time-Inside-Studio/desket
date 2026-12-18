@@ -8,7 +8,7 @@ import { NativeSelect } from '../../shared/ui/native-select';
 import { Textarea } from '../../shared/ui/textarea';
 import { settings } from './api';
 
-const syncScopes = ['preferences', 'worldbook', 'messages', 'model', 'characters', 'collections', 'credentials'] as const;
+const syncScopes = ['preferences', 'worldbook', 'messages', 'memories', 'events', 'summaries', 'care', 'wardrobe', 'groups', 'model', 'characters', 'collections', 'credentials'] as const;
 
 type PocketStatus = {
   running: boolean;
@@ -132,6 +132,12 @@ export function PocketSync() {
   const scopeLabels: Record<(typeof syncScopes)[number], string> = {
     preferences: t(($) => $['platform-extra-pocket-scope-preferences']),
     worldbook: t(($) => $['platform-extra-pocket-scope-worldbook']),
+    memories: t(($) => $['platform-extra-pocket-scope-memories']),
+    events: t(($) => $['platform-extra-pocket-scope-events']),
+    summaries: t(($) => $['platform-extra-pocket-scope-summaries']),
+    care: t(($) => $['platform-extra-pocket-scope-care']),
+    wardrobe: t(($) => $['platform-extra-pocket-scope-wardrobe']),
+    groups: t(($) => $['platform-extra-pocket-scope-groups']),
     messages: t(($) => $['platform-extra-pocket-scope-messages']),
     model: t(($) => $['platform-extra-pocket-scope-model']),
     characters: t(($) => $['platform-extra-pocket-scope-characters']),

@@ -5,10 +5,12 @@ const { serve } = require('bun');
 const { atomic, json } = require('./settings-files.cjs');
 const { readPocketData, preparePocketWrite, prepareCredential } = require('./pocket-data.cjs');
 
-type Scope = { kind: 'model' | 'preferences' | 'worldbook' | 'credentials'; characterId?: string; version?: string };
+const profileKinds = ['memories', 'events', 'summaries', 'care', 'wardrobe'] as const;
+type Scope = { kind: (typeof profileKinds)[number] | 'model' | 'preferences' | 'worldbook' | 'credentials'; characterId?: string; version?: string };
 const defaults = ['preferences', 'worldbook', 'model'];
-const categories = [...defaults, 'messages', 'characters', 'collections', 'credentials'];
+const categories = [...defaults, ...profileKinds, 'groups', 'messages', 'characters', 'collections', 'credentials'];
 type Hooks = {
+  groups?: (input: object) => object;
   resources?: { handle(route: string, input: object, enabled: string[]): Promise<object>; stop(): void };
   write?: (apply: () => void, scope: Scope) => Promise<void>;
 };
@@ -29,7 +31,7 @@ const allowed = (value: string, hash?: string) => !!hash && /^[A-Za-z0-9_-]{43}$
 
 function scopeOf(input: Scope): Scope {
   if (input?.kind === 'model') return { kind: 'model' };
-  if ((input?.kind === 'preferences' || input?.kind === 'worldbook') &&
+  if ((input?.kind === 'preferences' || input?.kind === 'worldbook' || profileKinds.some(kind => kind === input?.kind)) &&
       typeof input.characterId === 'string' && input.characterId.length <= 120 && /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/.test(input.characterId) &&
       typeof input.version === 'string' && /^[0-9A-Za-z.\-+]{1,80}$/.test(input.version)) {
     return { kind: input.kind, characterId: input.characterId, version: input.version };
@@ -197,6 +199,11 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       return { state: outcome && input.id === outcome.id ? outcome.state : 'unknown' };
     }
     if (settings.busy) return { error: '电脑正在处理设置，请稍后重试' };
+    if (route === 'groups') {
+      if (!scopes.includes('groups') || !hooks.groups) throw Error('请先开启多人文字记录同步');
+      if (input.op === 'append' && (!automatic || pending)) throw Error('电脑已暂停自动接收');
+      return hooks.groups(input);
+    }
     if (route === 'messages') {
       if (!scopes.includes('messages')) throw Error('请在电脑开启对话记录同步');
       if (input.op === 'care' && !automatic) return { handled: false };
@@ -253,7 +260,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       hostname, port: network.port, tls: { cert: credentials.cert, key: credentials.key },
       development: false, maxRequestBodySize: maxBytes, idleTimeout: 10,
       async fetch(request, server) {
-        const route = /^\/desket\/v1\/(pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|messages)$/.exec(new URL(request.url).pathname)?.[1];
+        const route = /^\/desket\/v1\/(pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|groups|messages)$/.exec(new URL(request.url).pathname)?.[1];
         const auth = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43}|\d{8})$/)?.[1];
         if (!route || !auth || current !== generation ||
             request.method !== 'POST' || !network.local(server.requestIP(request)?.address ?? '', hostname) ||

@@ -217,6 +217,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(plugins&&scope.kind==='worldbook')UI.guard(plugins.ui(),'worldbook-save',{});
       if(plugins&&scope.kind==='preferences')UI.guard(plugins.ui(),'role-save',{section:'character',patch:{character:{address:''}}});
     },undefined,{
+      groups(input){
+        const result=require('./platform/pocket-groups.cjs').exchangeGroups(settings,multiChat,input);
+        if(result.added)notifyChanged();
+        return result;
+      },
       resources:packageService?{
         handle(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handle(...args);},
         stop(){pocketResources?.stop();pocketResources=undefined;},

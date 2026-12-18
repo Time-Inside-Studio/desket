@@ -7,7 +7,7 @@ const defaultUpstream = resolve(import.meta.dirname, '../../desket-core');
 const destination = resolve(import.meta.dirname, '../src/shared/core');
 const modules = ['appearance-actor', 'appearance-capabilities', 'appearance-input', 'appearance-meaning', 'appearance-outcome',
   'appearance-recovery', 'appearance-requests', 'appearance-rules', 'appearance-transition', 'chat-wardrobe',
-  'canon-factory', 'canon-facts', 'canon-worldview', 'generic-canon', 'generic-facts', 'persona-style', 'premise-check',
+  'canon-factory', 'canon-facts', 'canon-worldview', 'generic-canon', 'generic-facts', 'group-dialogue', 'persona-style', 'premise-check',
   'character-state', 'collection-worldbook-model', 'interaction-runtime', 'substate-catalog', 'touch-library',
   'appearance-dialogue', 'appearance-turn', 'memory-concepts', 'model-routes', 'model-routing', 'role-dialogue',
   'appearance-selection', 'interaction-regions', 'wardrobe-catalog', 'wardrobe-draft',
@@ -16,7 +16,7 @@ const modules = ['appearance-actor', 'appearance-capabilities', 'appearance-inpu
   'appearance-frame', 'care-policy', 'chat-assist', 'chat-input', 'chat-session', 'daily-factory', 'descriptions',
   'dialogue-engine', 'dialogue-packet', 'dialogue-result', 'dialogue-stream', 'generation-limits', 'host', 'local-dialogue',
   'memory-recall', 'model-content', 'model-dialogue', 'model-prompts',
-  'persona-defaults', 'platform-adapter', 'presentation', 'presentation-ir', 'presentation-plan', 'role-interactions',
+  'persona-defaults', 'platform-adapter', 'portable-profile', 'presentation', 'presentation-ir', 'presentation-plan', 'role-interactions',
   'role-settings', 'role-state', 'routine-policy', 'runtime', 'runtime-registry', 'session-store', 'snapshot-value', 'wire', 'worldbook'];
 const files = modules.map(name => `${name}.ts`);
 const manifest = 'snapshot.json';

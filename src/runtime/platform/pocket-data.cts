@@ -1,6 +1,7 @@
 const crypto=require('node:crypto');
 const {defaults,validate}=require('./global-api-settings.cjs');
 const Worldbook=require('../worldbook.cjs');
+const Profile=require('./pocket-profile.cjs');
 const clone=value=>structuredClone(value);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value,keys,label)=>{
@@ -11,7 +12,7 @@ const text=(value,label,max=600)=>{
   return value;
 };
 function resolveScope(repo,scope){
-  if(!object(scope)||!['model','preferences','worldbook'].includes(scope.kind))throw Error('同步范围无效');
+  if(!object(scope)||!['model','preferences','worldbook',...Profile.kinds].includes(scope.kind))throw Error('同步范围无效');
   if(scope.kind==='model')return {kind:'model'};
   if(typeof scope.characterId!=='string'||!scope.characterId||typeof scope.version!=='string'||!scope.version)throw Error('角色身份或版本无效');
   const item=repo.library?.view?.().items?.find(row=>row.characterId===scope.characterId&&row.version===scope.version);
@@ -38,6 +39,7 @@ function modelLabel(value){return `${value.baseUrl||'未配置'} · 聊天 ${val
 function readSnapshot(repo,scope){
   const target=resolveScope(repo,scope);
   if(target.kind==='model')return modelSnapshot(repo);
+  if(Profile.kinds.includes(target.kind))return Profile.snapshot(repo,target);
   if(target.kind==='preferences'){
     const role=repo.role(target.characterId,target.version,'persona');
     const value=Object.fromEntries(['address','relationship','catchphrase','notes'].map(key=>[key,role.meta.character[key]||'']));
@@ -76,6 +78,7 @@ function preparePocketWrite(settings,scope,value,revision){
   if(typeof revision!=='string'||!revision)throw Error('同步版本无效');
   const before=readSnapshot(repo,target);
   if(before.revision!==revision)throw Error('桌面数据已改变，请重新载入后再同步');
+  if(Profile.kinds.includes(target.kind))return Profile.prepare(repo,target,value,revision);
   const next=target.kind==='model'?validateModel(value):target.kind==='preferences'?validatePreferences(value):validateWorldbook(target,value);
   let summary=before.summary;
   if(target.kind==='preferences')summary=`角色 ${target.characterId}（${target.version}）相处偏好\n`+

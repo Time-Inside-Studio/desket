@@ -3,12 +3,25 @@ package diagnostics
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 )
+
+func TestProtocolDecodeErrorsKeepTheirCategoryWithoutPayload(t *testing.T) {
+	var options struct{ Y int }
+	err := json.Unmarshal([]byte(`{"y":529.75}`), &options)
+	if err == nil || ErrorCode(fmt.Errorf("window options: %w", err)) != "rpc-json-type" {
+		t.Fatalf("fractional window coordinate category: %v", err)
+	}
+	err = json.Unmarshal([]byte(`{"private-value":`), &options)
+	if err == nil || ErrorCode(err) != "rpc-json-syntax" {
+		t.Fatalf("invalid JSON category: %v", err)
+	}
+}
 
 func TestLoggerRotatesAcrossDays(t *testing.T) {
 	runID, err := UUID()

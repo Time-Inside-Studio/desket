@@ -26,6 +26,19 @@ export interface Config {
 }
 
 const require = createRequire(import.meta.url);
+const windowGeometryKeys = ['x', 'y', 'width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight'] as const;
+
+// Layout keeps subpixel precision; the native window protocol uses integer pixels.
+function nativeWindowGeometry<T extends Record<string, any>>(value: T): T {
+  const result = { ...value };
+  for (const key of windowGeometryKeys) {
+    if (result[key] == null) continue;
+    if (typeof result[key] !== 'number' || !Number.isFinite(result[key])) throw new TypeError(`Invalid window geometry: ${key}`);
+    Reflect.set(result, key, Math.round(result[key]));
+  }
+  return result;
+}
+
 type Geometry = {
   displayForBounds<T>(displays: T[], bounds: { x: number; y: number; width: number; height: number }): T;
 };
@@ -228,6 +241,7 @@ export function createDesktopHost(host: Host, config: Config) {
     nativeSpeech?: NativeSpeech;
     private nativeToolbarCreation?: Promise<unknown>;
     constructor(options: any = {}) {
+      options = nativeWindowGeometry(options);
       super(); this.id = nextId++; this.title = options.title || ''; this.visible = options.show !== false;
       this.alwaysOnTop = options.alwaysOnTop === true;
       this.useContentSize = options.useContentSize === true;
@@ -306,6 +320,7 @@ export function createDesktopHost(host: Host, config: Config) {
     isFocused() { return focusedWindow === this && this.visible && !this.minimized; }
     getBounds() { return { ...this.bounds }; } getTitle() { return this.title; }
     setBounds(bounds: any) {
+      bounds = nativeWindowGeometry(bounds);
       if (Object.keys(bounds).every(key => this.bounds[key] === bounds[key])) return;
       this.bounds = { ...this.bounds, ...bounds };
       this.command(this.useContentSize ? 'setContentBounds' : 'setBounds', this.bounds, ++this.boundsSeq);

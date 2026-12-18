@@ -4,7 +4,7 @@ const {readPocketData,preparePocketWrite}=require('../../dist/runtime/platform/p
 const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pocket-data-'));
-  t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));fs.rmSync(root,{recursive:true,force:true});});
+  t.after(()=>{repo.database?.close();assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));fs.rmSync(root,{recursive:true,force:true});});
   const pack=new CharacterLibrary(root,{builtinRoot:path.resolve(__dirname,'../../docs/package-examples/character/payload')}).builtin;
   const library={view:()=>({items:['test.alpha','test.beta'].map(characterId=>({characterId,version:'bundled',name:characterId}))}),resolve(id){const selected=Object.create(pack);selected.manifest={...pack.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return selected;}};
   const repo=new SettingsRepository(root,{library,safeStorage:{isEncryptionAvailable:()=>false}});
@@ -46,6 +46,48 @@ test('model export and changes keep secrets and prompts scoped to the original s
   assert.equal(saved.connections[1].keyRef,null);
   assert.equal(saved.api.models.chat.prompt,'local prompt');
 });
+test('profile data round trips with independent revisions and local-only permissions', t => {
+  const {repo,root} = fixture(t);
+  const {ProfileDatabase} = require('../../dist/runtime/platform/profile-database.cjs');
+  repo.database = new ProfileDatabase(path.join(root,'profiles.db'));
+
+  for (const kind of ['memories','events','care','wardrobe','summaries']) {
+    const scope = {kind,characterId:'test.alpha',version:'bundled'};
+    const before = readPocketData(repo,scope);
+    const next = structuredClone(before.value);
+    if (kind === 'memories') next.rows.push({id:'id-a',text:'海风',topics:[],sources:[],importance:3,pinned:true,created:1,updated:1,mentions:1});
+    if (kind === 'events') next.rows.push({id:'id-b',title:'生日',when:'2027-01-01T10:00',annual:true,confirmed:true,enabled:true,generate:false,revision:1,advanceHours:1,remindMinutes:0,memoryId:'',sourceId:''});
+    if (kind === 'care') next.hunger = 12;
+    if (kind === 'summaries') next.rows.push({id:'default',summary:'一起听海'});
+    assert.equal(next.adultMode,undefined);
+    const pending = preparePocketWrite(repo,scope,next,before.revision);
+    pending.apply();
+    assert.deepEqual(readPocketData(repo,scope).value,next);
+    if (kind === 'memories') assert.throws(() => pending.apply());
+    assert.throws(() => preparePocketWrite(repo,scope,{},readPocketData(repo,scope).revision));
+  }
+});
+
+test('group sync retains local profile binding and limits shared history to completed text records', t => {
+  const {repo,root} = fixture(t);
+  const {Store} = require('../../dist/runtime/shared-chat/store.cjs');
+  const {exchangeGroups} = require('../../dist/runtime/platform/pocket-groups.cjs');
+  const store = new Store(root);
+  const run = input => exchangeGroups(repo,{store},input);
+  const record = {id:'shared',topic:'海风',status:'completed',started:100,ended:300,
+    participants:['test.alpha','test.beta'].map(characterId=>({characterId,name:characterId,version:'bundled'})),
+    lines:[{id:'line',name:'test.alpha',speaker:'test.alpha',kind:'assistant',text:'你好',time:120}]};
+  assert.throws(()=>run({op:'append',record:{...record,status:'active'}}));
+  assert.throws(()=>run({op:'append',record:{...record,participants:record.participants.slice(0,1)}}));
+  assert.equal(run({op:'append',record}).added,true);
+  assert.equal(run({op:'append',record}).added,false);
+  assert.throws(()=>run({op:'append',record:{...record,topic:'冲突'}}));
+  assert.ok(store.session('shared').participants[0].profileId);
+  assert.deepEqual(run({op:'read',id:'shared'}).record,record);
+  store.record({...store.session('shared'),id:'other',collectionScene:'home'});
+  assert.deepEqual(run({op:'index'}).ids,['shared']);
+});
+
 test('preferences and worldbook enforce exact shapes, identity, and revision',t=>{
   const {repo}=fixture(t),scope={kind:'preferences',characterId:'test.alpha',version:'bundled'},read=readPocketData(repo,scope),next={address:'小澄',relationship:'朋友',catchphrase:'嗯',notes:'简短'};
   const apply=preparePocketWrite(repo,scope,next,read.revision);assert.throws(()=>preparePocketWrite(repo,scope,{...next,key:'secret'},read.revision),/字段无效/);apply.apply();assert.equal(readPocketData(repo,scope).value.address,'小澄');

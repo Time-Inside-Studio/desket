@@ -194,6 +194,42 @@ test('native toolbar forwards artwork and waits for Go window creation', async (
   expect(messages.at(-1)?.args.method).toBe('ready-native');
 });
 
+test('floating conversation geometry crosses the host boundary as integer pixels', async () => {
+  const { floatingLayout } = require('../dist/mygo-test/dist/runtime/ui-layout.cjs');
+  const layout = floatingLayout({ x: 0, y: 0, width: 401, height: 599 }, null,
+    { x: 0, y: 0, width: 1440, height: 900 }, {
+      body: { x: 67.25, y: 64.5, width: 266.75, height: 455.25 }, toolbarVisible: false,
+      composerVisible: true, speechVisible: true, composerHeight: 196, speechHeight: 180,
+    });
+  expect(Number.isInteger(layout.composer.y)).toBe(false);
+  const { desktopHost, messages } = fixture(async (method, args) => {
+    if (method === 'window.create') {
+      for (const key of ['x', 'y', 'width', 'height']) {
+        if (!Number.isInteger(args.options[key])) throw Error(`json: cannot unmarshal fractional number into Go options.${key} of type int`);
+      }
+    }
+  });
+  for (const [surface, bounds] of [['composer', layout.composer], ['speech', layout.speech]] as const) {
+    const window = new desktopHost.BrowserWindow({ ...bounds, desketNativeConversation: surface, show: false, useContentSize: true });
+    try {
+      await window.readyNativeSurface();
+      const rounded = Object.fromEntries(Object.entries(bounds).map(([key, value]) => [key, Math.round(value as number)]));
+      expect(window.getBounds()).toEqual(rounded);
+      expect(messages.find(message => message.method === 'window.create' && message.args.id === window.id)?.args.options).toMatchObject(rounded);
+      window.setBounds({ x: -320.6, y: 529.75, width: 339.6, height: 195.5 });
+      expect(messages.at(-1)?.args.args[0]).toEqual({ x: -321, y: 530, width: 340, height: 196 });
+      const count = messages.length;
+      window.setBounds({ x: -320.8, y: 530.2, width: 340.1, height: 196.1 });
+      expect(messages).toHaveLength(count);
+      window.setPosition(-319.2, -40.6);
+      expect(window.getBounds()).toEqual({ x: -319, y: -41, width: 340, height: 196 });
+      expect(messages.at(-1)?.args.method).toBe('setContentBounds');
+      window.setSize(350.7, 210.2);
+      expect(window.getBounds()).toEqual({ x: -319, y: -41, width: 351, height: 210 });
+    } finally { window.destroy(); }
+  }
+});
+
 test('native conversation waits for creation and routes commands through its owning role', async () => {
   const creation = Promise.withResolvers<void>();
   const { desktopHost, messages } = fixture(async method => { if (method === 'window.create') return creation.promise; });

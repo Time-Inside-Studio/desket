@@ -111,6 +111,8 @@ async function connectServices({
       characterId: characterPack.manifest.characterId,
       version: settingsVersion,
       chatJournal: live.journal,
+      pocketState: () => live.state,
+      pocketStore: () => live.companion.store,
       handlesCare: () => !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
         live.companion.proactiveModelReady() && !live.quitting && !live.suspended),
       checkChatWrite() {
