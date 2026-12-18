@@ -136,6 +136,8 @@ test('GUI controller and CLI share author and archive backend without returning 
  const archive=path.join(f.root,'out.petpkg');const controller=require('../../dist/runtime/platform/package-controller.cjs').createPackageController({service:f.service,window:()=>null,dialog:{showOpenDialog:async()=>({filePaths:[project]}),showSaveDialog:async()=>({filePath:archive})}});
  const opened=await controller('author-project'),checked=await controller('author-check',{token:opened.token,manifest:opened.manifest});assert.equal(checked.files,1);assert.equal(JSON.stringify(opened).includes(f.root),false);
  await controller('author-pack',{token:opened.token,manifest:opened.manifest});const verified=await require('../../tools/manage-packages.cts').run(['verify','--archive='+archive]);assert.equal(verified.manifest.packageId,'test.media');
- await controller('install',{token:(await controller('preview',{paths:[archive]})).token});assert.equal((await controller('view')).records.length,1);
+ await controller('install',{token:(await controller('preview',{paths:[archive]})).token});
+ const summary=await controller('view');assert.equal(summary.records.length,1);
+ assert.equal('index' in summary.records[0],false);assert.equal(f.service.registry.state.records[0].index.length,1);
  await assert.rejects(controller('author-check',{token:'wrong',manifest}),/pkg-selection-expired/);assert.equal((await Project.check(Project.project(project))).files,1);
 });

@@ -27,7 +27,9 @@ export async function packageCommand(name: string, input: any = {}) {
   const result = await window.platform.packages(name, input);
   if (result?.error) {
     const message = result.code ? translateKnown(i18n.t, packageErrors, result.code, result.error) : result.error;
-    throw Error(withIncident(message, result.incidentId));
+    const { packageId, version } = result.details ?? {};
+    const context = typeof packageId === 'string' && typeof version === 'string' ? `${packageId} ${version} · ` : '';
+    throw Error(withIncident(context + message, result.incidentId));
   }
   return result;
 }

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { ArrowRight, CircleCheck, LoaderCircle, Package, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { packageTypes, translateKnown } from '../../shared/dynamic-selectors';
 import { registerPackageUIResources } from '../../shared/locales/package-ui';
 import { Button } from '../../shared/ui/button';
+import { Badge } from '../../shared/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,67 @@ import type { PackagePreviewPlan } from '../../../shared/contracts/package-previ
 registerPackageUIResources();
 
 export type ImportRequest = { paths?: string[]; origin: HTMLElement | null };
+
+function packageSize(bytes: number) {
+  return bytes < 1048576 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+}
+
+function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
+  const { t } = useTranslation();
+  const bytes = plan.packages.reduce((total, item) => total + (item.duplicate ? 0 : item.bytes), 0);
+  return (
+    <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-2 font-medium">
+        <Package className="size-4 text-primary" aria-hidden="true" />
+        {t(($) => $['package-ui-summary'], { count: plan.packages.length, size: packageSize(bytes) })}
+      </div>
+      <ul className="divide-y divide-border rounded-panel border border-border bg-card">
+        {plan.packages.map(({ contentHash, manifest, trust, duplicate, update, installedVersion, files, bytes }) => (
+          <li key={contentHash} className="grid gap-1.5 p-inset">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="min-w-0 font-semibold">{manifest.name}</strong>
+              <Badge variant={duplicate ? 'outline' : update ? 'success' : 'default'}>
+                {duplicate ? t(($) => $['package-ui-reused']) : update ? t(($) => $['package-ui-update'])
+                  : installedVersion ? t(($) => $['package-ui-other-version']) : t(($) => $['package-ui-new'])}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+              {!duplicate && installedVersion && installedVersion !== manifest.version && (
+                <>
+                  <span className="text-muted-foreground">{installedVersion}</span>
+                  <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                </>
+              )}
+              <span className="font-medium">{manifest.version}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>{translateKnown(t, packageTypes, manifest.packageType, manifest.packageType)}</span>
+              <span>{t(($) => $['package-ui-files'], { count: files })} · {packageSize(bytes)}</span>
+              {trust.status === 'trusted' ? (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <ShieldCheck className="size-3.5" aria-hidden="true" />{t(($) => $['package-ui-verified'])}
+                </span>
+              ) : <span>{t(($) => $['package-ui-local'])}</span>}
+            </div>
+            {manifest.permissions?.map(({ id, purpose }) => (
+              <p className="border-s-2 border-primary ps-2 text-xs" key={id}>
+                {t(($) => $['package-ui-declared-permission'], { id, purpose })}
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {plan.locks.length > 0 && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">{t(($) => $['package-ui-dependency-plan'], { count: plan.locks.length })}</summary>
+          <ul className="mt-2 grid gap-1 font-mono">
+            {plan.locks.map(({ packageId, version }, position) => <li key={position}>{packageId} · {version}</li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export function PackageImport({
   request,
@@ -39,6 +101,7 @@ export function PackageImport({
 
   async function preview(files?: string[]) {
     setError('');
+    setPlan(null);
     if (!files) setPhase('selecting');
     try {
       const source = files ? { paths: files } : await selectPackageFiles();
@@ -86,82 +149,8 @@ export function PackageImport({
     >
       <DialogContent
         id="packages-preview"
-        aria-busy={busy}
-        showCloseButton={!busy}
-        onInteractOutside={(event) => {
-          if (busy) event.preventDefault();
-        }}
-        onEscapeKeyDown={(event) => {
-          if (busy) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const origin = request.origin;
-          if (origin?.getClientRects().length && !origin.closest(':disabled')) origin.focus({ preventScroll: true });
-          else if (!document.activeElement || document.activeElement === document.body) {
-            document.getElementById('page-title')?.focus({ preventScroll: true });
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle ref={title} tabIndex={-1}>
-            {t(($) => $['package-ui-preview-title'])}
-          </DialogTitle>
-          <DialogDescription>{t(($) => $['package-ui-preview-hint'])}</DialogDescription>
-        </DialogHeader>
-        {phase === 'done' ? (
-          <p role="status">{t(($) => $['package-ui-installed-message'])}</p>
-        ) : (
-          <>
-            {busy && (
-              <p role="status" className="flex items-center gap-2">
-                <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />
-                {phase === 'checking'
-                  ? t(($) => $['package-ui-checking'])
-                  : t(($) => $['core-import-dialog-installing'])}
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="break-words text-destructive">
-                {error}
-              </p>
-            )}
-            {plan && (
-              <div className="grid min-w-0 gap-3 break-words">
-                {plan.packages.map(({ contentHash, manifest, trust, duplicate, files, bytes }) => (
-                  <div key={contentHash}>
-                    <strong>
-                      {manifest.name} · {manifest.version}
-                    </strong>
-                    <p>
-                      {translateKnown(t, packageTypes, manifest.packageType, manifest.packageType)}
-                      {' · '}
-                      {trust.status === 'trusted'
-                        ? t(($) => $['package-ui-verified'])
-                        : t(($) => $['package-ui-local'])}
-                      {' · '}
-                      {duplicate ? t(($) => $['package-ui-reused']) : t(($) => $['package-ui-new'])}
-                    </p>
-                    <p>
-                      {t(($) => $['package-ui-files'], { count: files })} · {(bytes / 1048576).toFixed(1)} MB
-                    </p>
-                    {manifest.permissions?.map(({ id, purpose }) => (
-                      <p key={id}>{t(($) => $['package-ui-declared-permission'], { id, purpose })}</p>
-                    ))}
-                  </div>
-                ))}
-                <p>
-                  {t(($) => $['package-ui-dependency-plan'], {
-                    plan:
-                      plan.locks.map(({ packageId, version }) => `${packageId} ${version}`).join(' · ') ||
-                      t(($) => $['package-ui-none']),
-                  })}
-                </p>
-              </div>
-            )}
-          </>
-        )}
-        {phase === 'done' ? (
+        className="sm:max-w-xl"
+        footer={phase === 'done' ? (
           <DialogFooter>
             <Button variant={viewPackages ? 'outline' : 'default'} onClick={close}>
               {t(($) => $['core-common-close'])}
@@ -183,6 +172,50 @@ export function PackageImport({
               </Button>
             )}
           </DialogFooter>
+        )}
+        aria-busy={busy}
+        showCloseButton={!busy}
+        onInteractOutside={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const origin = request.origin;
+          if (origin?.getClientRects().length && !origin.closest(':disabled')) origin.focus({ preventScroll: true });
+          else if (!document.activeElement || document.activeElement === document.body) {
+            document.getElementById('page-title')?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <DialogHeader className="pe-7">
+          <DialogTitle ref={title} tabIndex={-1}>
+            {phase === 'done' ? t(($) => $['package-ui-complete']) : t(($) => $['package-ui-preview-title'])}
+          </DialogTitle>
+          <DialogDescription className="flex items-center gap-2">
+            {phase === 'done' && <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />}
+            {phase === 'done' ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
+          </DialogDescription>
+        </DialogHeader>
+        {phase !== 'done' && (
+          <>
+            {busy && (
+              <p role="status" className="flex items-center gap-2">
+                <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />
+                {phase === 'checking'
+                  ? t(($) => $['package-ui-checking'])
+                  : t(($) => $['core-import-dialog-installing'])}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="rounded-panel bg-destructive-soft p-inset text-sm text-destructive-soft-foreground [overflow-wrap:anywhere]">
+                {error}
+              </p>
+            )}
+            {plan && !busy && !error && <InstallationPlan plan={plan} />}
+          </>
         )}
       </DialogContent>
     </Dialog>

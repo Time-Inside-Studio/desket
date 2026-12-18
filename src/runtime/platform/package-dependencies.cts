@@ -14,7 +14,7 @@ function solve({roots, candidates, hostVersion, sdkVersion, platform, arch}) {
     const m = candidate.manifest; if (!groups.has(C.key(m))) groups.set(C.key(m), []);
     const group = groups.get(C.key(m));
     const same = group.find(c => c.manifest.version === m.version);
-    C.need(!same || same.contentHash === candidate.contentHash && same.manifest.publisherId === m.publisherId, 'pkg-version-conflict');
+    C.need(!same || same.contentHash === candidate.contentHash && same.manifest.publisherId === m.publisherId, 'pkg-version-conflict', {packageId:m.packageId,version:m.version});
     if (!same) group.push(candidate);
   }
   for (const group of groups.values()) group.sort((a, b) => semver.rcompare(a.manifest.version, b.manifest.version) || a.contentHash.localeCompare(b.contentHash));

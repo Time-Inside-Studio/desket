@@ -35,10 +35,12 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
 function DialogContent({
   className,
   children,
+  footer,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  footer?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -61,6 +63,7 @@ function DialogContent({
         >
           <div className="grid min-w-0 gap-panel p-section">{children}</div>
         </ScrollArea>
+        {footer && <div className="shrink-0 border-t border-border px-section py-inset">{footer}</div>}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button

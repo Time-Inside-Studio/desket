@@ -10,6 +10,11 @@ test('preview requests and results have a bounded shared contract', () => {
   }
   const plan = { token: 'preview', packages: [{ contentHash: 'a'.repeat(64), manifest: { name: '角色', version: '1.0.0', packageType: 'character' }, trust: { status: 'local-unsigned' }, duplicate: false, files: 2, bytes: 10 }], locks: [] };
   assert.equal(contract.isPackagePreviewPlan(plan), true);
+  const update = { ...plan.packages[0], installedVersion: '0.9.0', update: true };
+  assert.equal(contract.isPackagePreviewPlan({ ...plan, packages: [update] }), true);
+  for (const invalid of [{ installedVersion: '' }, { duplicate: true }, { update: 'yes' }]) {
+    assert.equal(contract.isPackagePreviewPlan({ ...plan, packages: [{ ...update, ...invalid }] }), false);
+  }
   assert.equal(contract.isPackagePreviewPlan({ ...plan, packages: [{ ...plan.packages[0], bytes: -1 }] }), false);
   assert.equal(contract.isPackagePreviewPlan({ ...plan, locks: [{ packageId: 'example.role' }] }), false);
 });

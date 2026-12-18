@@ -11,6 +11,8 @@ export type PackagePreviewPlan = {
       permissions?: Array<{ id: string; purpose: string }>;
     };
     trust: { status: string };
+    installedVersion?: string;
+    update?: boolean;
     duplicate: boolean;
     files: number;
     bytes: number;
@@ -37,6 +39,8 @@ export function isPackagePreviewPlan(value: unknown): value is PackagePreviewPla
         typeof manifest.name === 'string' && typeof manifest.version === 'string' && typeof manifest.packageType === 'string' &&
         (manifest.permissions === undefined || Array.isArray(manifest.permissions) && manifest.permissions.every((permission: unknown) =>
           object(permission) && typeof permission.id === 'string' && typeof permission.purpose === 'string')) &&
+        (item.installedVersion === undefined || typeof item.installedVersion === 'string' && item.installedVersion.length > 0 && item.installedVersion.length <= 80) &&
+        (item.update === undefined || typeof item.update === 'boolean' && (!item.update || !!item.installedVersion && !item.duplicate)) &&
         typeof item.trust.status === 'string' && typeof item.duplicate === 'boolean' &&
         Number.isSafeInteger(item.files) && item.files >= 0 && Number.isSafeInteger(item.bytes) && item.bytes >= 0;
     }) && Array.isArray(value.locks) && value.locks.every((lock: unknown) =>

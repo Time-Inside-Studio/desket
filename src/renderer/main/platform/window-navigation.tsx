@@ -9,6 +9,7 @@ import {
   Ellipsis,
   Globe,
   House,
+  Info,
   Library,
   Monitor,
   Moon,
@@ -65,6 +66,7 @@ const icons = {
   runtime: Activity,
   plugins: Blocks,
   settings: Settings,
+  about: Info,
   packages: Package,
   devtools: Bug,
 };

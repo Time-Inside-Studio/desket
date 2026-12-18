@@ -1,6 +1,10 @@
 const catalog = {
   'package-errors-pkg-in-use': '请先保存并停止使用此包的角色或剧情。',
   'package-errors-pkg-dependency-missing': '缺少依赖，请一并选择对应版本的依赖包。',
+  'package-errors-pkg-dependency-conflict': '这批包的依赖版本有冲突，请核对版本要求或分批安装。',
+  'package-errors-pkg-dependency-incompatible': '依赖包与当前程序或系统不兼容，请选择适配的版本。',
+  'package-errors-pkg-dependency-cycle': '包之间存在循环依赖，请联系作者调整依赖关系。',
+  'package-errors-pkg-solver-limit': '依赖检查达到上限，请减少本次选择的包或清理闲置版本。',
   'package-errors-pkg-version-conflict': '同一身份和版本已有不同内容，请作者增加版本号。',
   'package-errors-pkg-required-by-installed': '其他已安装包仍引用此版本，请先处理依赖包。',
   'package-errors-pkg-required-by-active': '正在使用的包依赖此版本，请先停用依赖包。',

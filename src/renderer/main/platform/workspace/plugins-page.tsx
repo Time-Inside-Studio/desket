@@ -18,7 +18,7 @@ interface Plugin {
   status: string;
   error?: string;
   dependencies?: { name: string }[];
-  inUse?: boolean;
+  inUse?: number;
 }
 
 export interface PluginData {
@@ -66,7 +66,7 @@ export function PluginsPage({ active, plugins, setPlugins, error, recordView, se
               {plugin.dependencies && plugin.dependencies.length > 0 && (
                 <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-dependencies'], { names: plugin.dependencies.map((dependency) => dependency.name).join('、') })}</p>
               )}
-              {plugin.inUse && <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-in-use'])}</p>}
+              {(plugin.inUse ?? 0) > 0 && <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-in-use'])}</p>}
               {plugin.error && <p className="error" role="status">{plugin.error}</p>}
             </div>
             <div className="platform-record-actions flex min-w-0 flex-wrap justify-end gap-control">

@@ -10,6 +10,7 @@ export type WorkspaceView = LibraryView &
   Pick<WorldInteractionsProps['view'], 'world' | 'multiChat' | 'pluginInteractions'> & {
     activeId?: string;
     version: string;
+    buildId?: string;
     extensions: { packageId: string; current: boolean; enabled: boolean }[];
     runtime: Partial<Instance> & { phase: string };
     canStart: boolean;

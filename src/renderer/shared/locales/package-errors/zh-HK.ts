@@ -1,6 +1,10 @@
 const catalog = {
   'package-errors-pkg-in-use': '請先儲存並停止使用此包的角色或劇情。',
   'package-errors-pkg-dependency-missing': '缺少依賴，請一併選擇對應版本的依賴包。',
+  'package-errors-pkg-dependency-conflict': '這批資源包的依賴版本有衝突，請核對版本要求或分批安裝。',
+  'package-errors-pkg-dependency-incompatible': '依賴包與目前程式或系統不相容，請選擇適用的版本。',
+  'package-errors-pkg-dependency-cycle': '資源包之間存在循環依賴，請聯絡作者調整依賴關係。',
+  'package-errors-pkg-solver-limit': '依賴檢查達到上限，請減少本次選擇的資源包或清理閒置版本。',
   'package-errors-pkg-version-conflict': '同一身份和版本已有不同內容，請作者增加版本號。',
   'package-errors-pkg-required-by-installed': '其他已安裝包仍引用此版本，請先處理依賴包。',
   'package-errors-pkg-required-by-active': '正在使用的包依賴此版本，請先停用依賴包。',

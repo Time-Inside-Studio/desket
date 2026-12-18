@@ -10,6 +10,7 @@ const semver = require('semver');
 const HASH = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const ID = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
+const MAX_RECORDS = 2048;
 function empty() { return {format: 'pet-package-manager-registry', version: 1, generation: 0, records: [], active: {}, deliveries: []}; }
 function disk(root,incoming){const needed=incoming.reduce((n,r)=>n+r.bytes+3*C.LIMITS.metadata,0),stat=P.fs.statfsSync(root),free=Number(stat.bavail)*Number(stat.bsize);C.need(free>=needed+64*1024*1024,'pkg-disk-space',{needed,free});return {needed,free};}
 function solveImport(roots,candidates,options) {
@@ -33,7 +34,7 @@ function solveImport(roots,candidates,options) {
   return {locks:[...locks.values()],byRoot,omitted:[...omitted].sort()};
 }
 function validate(state) {
-  C.need(state?.format === 'pet-package-manager-registry' && state.version === 1 && Number.isSafeInteger(state.generation) && state.generation >= 0 && Array.isArray(state.records) && state.records.length <= 2048 &&
+  C.need(state?.format === 'pet-package-manager-registry' && state.version === 1 && Number.isSafeInteger(state.generation) && state.generation >= 0 && Array.isArray(state.records) && state.records.length <= MAX_RECORDS &&
     state.active && typeof state.active === 'object' && !Array.isArray(state.active) && Array.isArray(state.deliveries), 'pkg-registry-damaged');
   const identities = new Set(), owners = new Map();
   for (const r of state.records) {
@@ -163,13 +164,19 @@ class PackageRegistry {
       catch(error){this.record('package.inspect.failed',{stage:'verify'},error,detectedManifest||result?.manifest);throw error;}
       this.record('package.inspect.completed',{bytes:result.bytes,count:result.files},undefined,result.manifest);
       const existing = this.state.records.filter(r => C.key(r.manifest) === C.key(result.manifest));
-      C.need(existing.every(r => r.manifest.publisherId === result.manifest.publisherId), 'pkg-publisher-conflict');
+      const {packageId,version}=result.manifest;
+      C.need(existing.every(r => r.manifest.publisherId === result.manifest.publisherId), 'pkg-publisher-conflict',{packageId,version});
       checkPluginDataOwner(this.state,result.manifest);
-      const same = existing.find(r => r.manifest.version === result.manifest.version); C.need(!same || same.contentHash === result.contentHash, 'pkg-version-conflict');
+      const same = existing.find(r => r.manifest.version === version); C.need(!same || same.contentHash === result.contentHash, 'pkg-version-conflict',{packageId,version});
       if (!incoming.some(r => r.contentHash === result.contentHash)) incoming.push({...result, source: result.source || path.resolve(file), sourceKind:result.sourceKind||'archive'});
     }
     const roots = incoming.map(r => ({packageType:r.manifest.packageType,packageId:r.manifest.packageId,range:r.manifest.version,publisherId:r.manifest.publisherId,sha256:r.contentHash,optional:false,allowPrerelease:true}));
     const external=await this.available();
+    const installed=new Map();
+    for(const {manifest} of [...this.state.records,...external]){
+      const key=C.key(manifest),previous=installed.get(key);
+      if(!previous||semver.gt(manifest.version,previous))installed.set(key,manifest.version);
+    }
     const migrations=[];
     for(const r of incoming)for(const old of external.filter(old=>C.versionKey(old.manifest)===C.versionKey(r.manifest))){C.need(!old.builtin,'pkg-builtin-read-only');C.need(old.manifest.publisherId===r.manifest.publisherId,'pkg-publisher-conflict');C.need(old.identityIndex&&C.canonical(old.identityIndex)===C.canonical(r.index),'pkg-legacy-version-conflict');migrations.push({old:old.contentHash,next:r.contentHash});}
     const candidates=[...this.state.records,...incoming,...external.filter(r=>!migrations.some(m=>m.old===r.contentHash))];
@@ -178,8 +185,14 @@ class PackageRegistry {
     this.record('package.dependencies.resolved',{count:solved.locks.length});
     const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks,byRoot:solved.byRoot, expires:Date.now()+10*60000};
     this.previews.clear(); this.previews.set(token, plan);
-    return {token, generation:plan.generation, disk:disk(this.root,incoming.filter(r=>!this.state.records.some(s=>s.contentHash===r.contentHash))),packages:incoming.map(r=>({manifest:r.manifest,trust:r.trust,contentHash:r.contentHash,archiveHash:r.archiveHash,files:r.files,bytes:r.bytes,
-      duplicate:this.state.records.some(s=>s.contentHash===r.contentHash),inUse:this.inUse(r)})), locks:solved.locks, omitted:solved.omitted};
+    const packages=incoming.map(record=>{
+      const {manifest,trust,contentHash,archiveHash,files,bytes}=record;
+      const installedVersion=installed.get(C.key(manifest));
+      const duplicate=this.state.records.some(existing=>existing.contentHash===contentHash);
+      const update=!!installedVersion&&!duplicate&&semver.gt(manifest.version,installedVersion);
+      return {manifest,trust,contentHash,archiveHash,files,bytes,installedVersion,duplicate,update,inUse:this.inUse(record)};
+    });
+    return {token, generation:plan.generation, disk:disk(this.root,packages.filter(item=>!item.duplicate)), packages, locks:solved.locks, omitted:solved.omitted};
   }
   async install(token) {
     this.ready(); const plan = this.previews.get(token); this.previews.delete(token); C.need(plan && plan.expires >= Date.now(), 'pkg-preview-expired');
@@ -254,9 +267,9 @@ class PackageRegistry {
     return root;
   }
   async commit(next, prepare = async()=>{}, beforePublish = ()=>{}) {
+    C.need(next.records.length<=MAX_RECORDS,'pkg-registry-capacity');
     validate(next); next.generation=this.state.generation+1;
     const id=crypto.randomUUID(),root=path.join(this.root,'sqlite-transactions',id);
-    C.need(C.bytes(next).length<=C.LIMITS.metadata,'pkg-registry-capacity');
     let phase='intent';
     try{
     P.directory(root);

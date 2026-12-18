@@ -31,6 +31,7 @@ import { LibraryPage } from './workspace/library-page';
 import { localizeLibrary, selectedVersion, type LibraryItem, type LaunchHistory } from './workspace/library-model';
 import { HomeHistory } from './workspace/home-history';
 import { PluginsPage, type PluginData } from './workspace/plugins-page';
+import { AboutPage } from './workspace/about-page';
 import type { WorkspaceView, WorkspaceTarget, RoleTarget } from './workspace/model';
 import { HomeHero } from './workspace/home-hero';
 import { usePageReadiness, useWindowFileDrop, useWorkspaceAction, useWorkspaceBridge } from './workspace/workspace-hooks';
@@ -101,6 +102,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       role: t(($) => $['core-nav-role']),
       settings: t(($) => $['core-nav-settings']),
       plugins: t(($) => $['core-nav-plugins']),
+      about: t(($) => $['core-nav-about']),
       packages: t(($) => $['core-nav-packages']),
       diagnostics: t(($) => $['core-nav-diagnostics']),
       archive: t(($) => $['core-nav-archive']),
@@ -545,6 +547,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
     { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
+    { page: 'about', label: t(($) => $['core-nav-about']) },
   ];
   const navigationPage = presentedPage === 'diagnostics' ? 'settings' : ['role', 'archive'].includes(presentedPage)
     ? (opening ? page : breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page))?.page) || 'library'
@@ -624,6 +627,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
           </React.Suspense>
         )}
+        {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} />}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>

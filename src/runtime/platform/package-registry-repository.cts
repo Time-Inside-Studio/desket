@@ -16,8 +16,12 @@ type RegistryRow = { generation: number; transaction_id: string; metadata_json: 
 type RecordRow = { content_hash: string; manifest_json: string; index_json: string; installed_at: string; registry_json: string };
 type ActivationRow = { package_type: string; package_id: string; content_hash: string };
 
-const packageContract: { fault(code: string): Error } = require('./package-contract.cjs');
-const json = (value: unknown) => JSON.stringify(value ?? {});
+const packageContract: { fault(code: string): Error; LIMITS: { metadata: number } } = require('./package-contract.cjs');
+function json(value: unknown) {
+  const encoded = JSON.stringify(value ?? {});
+  if (Buffer.byteLength(encoded) > packageContract.LIMITS.metadata) throw packageContract.fault('pkg-registry-capacity');
+  return encoded;
+}
 
 class PackageRegistryRepository {
   private database: RegistryDatabase;

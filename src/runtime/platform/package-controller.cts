@@ -94,7 +94,10 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    copyText(JSON.stringify(diagnostics,null,2));
    return {ok:true};
   }
-  if(command==='view')return service.view();
+  if(command==='view'){
+   const view=service.view();
+   return {...view,records:view.records.map(({index:_index,...summary})=>summary)};
+  }
   if(command==='package-details'||command==='copy-package-details'){
    const record=service.view().records.find(item=>item.contentHash===input.hash);
    C.need(record,'pkg-not-installed');

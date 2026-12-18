@@ -110,9 +110,38 @@ test('committed registry remains current if publication cleanup fails',async t=>
 });
 test('same version changed bytes, publisher takeover and source changes are rejected',async t=>{
  const root=fixture(t),a=await pack(root),registry=new PackageRegistry(root,options);await registry.install((await registry.preview([a])).token);
- const changed=await pack(root,{body:'changed'});await assert.rejects(registry.preview([changed]),/pkg-version-conflict/);
+ const changed=await pack(root,{body:'changed'});
+ await assert.rejects(registry.preview([changed]),{code:'pkg-version-conflict',details:{packageId:'test.role',version:'1.0.0'}});
  const publisher=await pack(root,{version:'2.0.0',publisher:'other.author'});await assert.rejects(registry.preview([publisher]),/pkg-publisher-conflict/);
  const newer=await pack(root,{version:'1.1.0'}),p=await registry.preview([newer]);fs.appendFileSync(newer,'changed');await assert.rejects(registry.install(p.token),/pkg-source-changed/);assert.equal(registry.view().records.length,1);
+});
+test('ten character updates can cross the single metadata file limit without replacing older versions',async t=>{
+ const root=fixture(t),registry=new PackageRegistry(root,options);
+ const ids=Array.from({length:10},(_,position)=>`test.actor${position}`);
+ const batch=version=>Promise.all(ids.map(id=>pack(root,{id,version})));
+ const originals=await registry.preview(await batch('1.0.0'));
+ await registry.install(originals.token);
+ await registry.mutate(registry.state.generation,next=>{
+  const available=C.LIMITS.metadata-C.bytes(next).length;
+  const file={path:'payload/frame-0000.png',bytes:1024,sha256:'a'.repeat(64)};
+  const perRole=Math.floor(available/((C.bytes(file).length)*ids.length));
+  for(const record of next.records){
+   for(let position=0;position<perRole;position++)record.index.push({...file,path:`payload/frame-${String(position).padStart(4,'0')}.png`});
+  }
+ });
+ assert.ok(C.bytes(registry.state).length<=C.LIMITS.metadata);
+ const files=await batch('2.0.0'),updates=await registry.preview(files);
+ await registry.install(updates.token);
+ const reopened=new PackageRegistry(root,options);
+ assert.equal(reopened.view().records.length,20);
+ assert.ok(C.bytes(reopened.state).length>C.LIMITS.metadata);
+ assert.ok(updates.packages.every(item=>item.installedVersion==='1.0.0'&&item.update&&!item.duplicate));
+ assert.ok((await reopened.preview(files)).packages.every(item=>item.duplicate&&!item.update));
+ const older=await reopened.preview([await pack(root,{id:ids[0],version:'1.9.0'})]);
+ assert.equal(older.packages[0].installedVersion,'2.0.0');
+ assert.equal(older.packages[0].update,false);
+ await assert.rejects(reopened.mutate(reopened.state.generation,next=>{next.extra='界'.repeat(C.LIMITS.metadata/2);}),/pkg-registry-capacity/);
+ assert.equal(reopened.view().records.length,20);
 });
 test('one import can pin different dependencies for two versions of a character',async t=>{
  const root=fixture(t),registry=new PackageRegistry(root,options),files=[];

@@ -1,6 +1,10 @@
 const catalog = {
   'package-errors-pkg-in-use': 'Save and stop characters or stories using this package first.',
   'package-errors-pkg-dependency-missing': 'A dependency is missing. Select the matching dependency package too.',
+  'package-errors-pkg-dependency-conflict': 'Dependency versions conflict. Check version requirements or install in separate batches.',
+  'package-errors-pkg-dependency-incompatible': 'A dependency requires a different application or system version. Choose a compatible release.',
+  'package-errors-pkg-dependency-cycle': 'The packages have a circular dependency. Contact the author to adjust the dependencies.',
+  'package-errors-pkg-solver-limit': 'Dependency resolution reached its limit. Select fewer packages or remove unused versions.',
   'package-errors-pkg-version-conflict':
     'This identity and version already have different content. Ask the author to increase the version.',
   'package-errors-pkg-required-by-installed':
