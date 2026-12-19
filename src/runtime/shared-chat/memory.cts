@@ -14,6 +14,8 @@ class Memory{
   if(!this.plugins.get('character.memory','memory'))throw Error('记忆插件已停用');
   const loc=this.profiles.findPrimary(participant.characterId);if(!loc||loc.profile.profileId!==participant.profileId)throw Error('目标档案身份不匹配，请重新核对');
   const live=this.controller.view().instances.find(r=>r.characterId===participant.characterId);
+  const direct=this.settings.getLive?.(participant.characterId);
+  if(direct?.textOnly)return direct.sharedChat.memory(writer(input));
   if(live){if(live.phase!=='running'||live.syncError)throw Error('角色正在启动、停止或等待保存，请稍后重试');const port=this.settings.liveRoles.get(live.instanceId)?.sharedChat;if(!port)throw Error('运行角色暂不支持确认写入');if(port.read().busy)throw Error('角色正在私聊或其他活动，请稍后重试');return port.memory(writer(input));}
   const pack=this.library.resolve(participant.characterId,participant.version),binding=this.profiles.bindPrimary({schemaVersion:1,characterId:participant.characterId,packageVersion:pack.manifest.packageVersion},{worldId:this.worldId,instanceId:crypto.randomUUID()});
   const lease=this.leases.acquire(binding.binding);if(lease.status!=='accepted')throw Error('档案已有写入者，请稍后重试');

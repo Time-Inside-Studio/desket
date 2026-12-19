@@ -10,6 +10,7 @@ import {
   Globe,
   House,
   Library,
+  MessageCircle,
   Monitor,
   Moon,
   Network,
@@ -61,6 +62,7 @@ const minWidth = 168;
 const maxWidth = 320;
 const icons = {
   home: House,
+  inbox: MessageCircle,
   library: Library,
   graph: Network,
   runtime: Activity,

@@ -1,8 +1,7 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
 /* oxlint-disable eslint/no-unused-vars */
-(async () => {
-  const api = window.desket,
-    $ = (s) => document.querySelector(s),
+async function bindLongChat(api, signal) {
+  const $ = (s) => document.querySelector(s),
     input = $('#message'),
     actionInput = $('#action');
   let state = await api.get(),
@@ -13,6 +12,7 @@
     pending = '',
     optimistic = null,
     error = '';
+  if (signal.aborted) return;
   let assistSettings = null,
     assistEpoch = 0,
     suggestionEpoch = 0,
@@ -24,7 +24,7 @@
   let surfaceActive = true, settingsEpoch = 0;
   let sessionState = { activeSessionId: '', sessions: [] };
   const suggestions = $('#chat-suggestions'), completion = $('#chat-completion');
-  const isActive = () => surfaceActive && !document.hidden;
+  const isActive = () => !signal.aborted && surfaceActive && !document.hidden;
   const hasDraft = () => !!(input.value || actionInput.value);
   function clearCompletion() {
     assistEpoch++;
@@ -133,6 +133,7 @@
     if (completionSuffix && (input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length)) clearCompletion();
   });
   const pack = await api.characterPack();
+  if (signal.aborted) return;
   window.renderLongChatPack?.(pack);
   void api.currentRoleTheme?.().then(window.renderLongChatTheme).catch(() => {});
   const roleName = () => pack.presentation?.localized?.[window.desketI18n?.language]?.name || pack.name;
@@ -141,18 +142,21 @@
     const i = window.desketI18n,
       name = roleName();
     document.title = name + ' · ' + (i?.t(($) => $['core-chat-title']) || '对话窗口');
-    $('#chat-head').setAttribute('aria-label', i?.t(($) => $['core-chat-expression'], { name }) || name + '当前的表情');
+    $('#chat-head')?.setAttribute('aria-label', i?.t(($) => $['core-chat-expression'], { name }) || name + '当前的表情');
     input.setAttribute('aria-label', i?.t(($) => $['core-chat-message-label'], { name }) || '对' + name + '说的话');
     renderKey = '';
     draw();
   }
 
-  const manifest = await window.desket
-    .characterResource('appearance')
-    .then((m) => window.DesketComposition.configureManifest(m));
-  const avatars = new DesketChatAvatars(manifest, $('#chat-head'));
-  await avatars.update(state);
-  window.__longChatHead = avatars;
+  let avatars;
+  if (!api.textOnly) {
+    const manifest = await api.characterResource('appearance').then((m) => window.DesketComposition.configureManifest(m));
+    avatars = new DesketChatAvatars(manifest, $('#chat-head'));
+    await avatars?.update(state);
+    window.__longChatHead = avatars;
+    window.addEventListener('beforeunload', () => avatars.dispose());
+    if (pack.characterId === DesketChatWardrobe.characterId) DesketChatWardrobe.wire($('#form'), manifest, () => state, pack);
+  }
   let clearRevision = state.chatClearRevision;
 
   function fitInput() {
@@ -183,9 +187,15 @@
     fitInput();
     syncDockSpace();
   });
-  new ResizeObserver(scheduleFitInput).observe($('#chat-dock'));
-  window.addEventListener('beforeunload', () => avatars.dispose());
-  if (pack.characterId === DesketChatWardrobe.characterId) DesketChatWardrobe.wire($('#form'), manifest, () => state, pack);
+  const observer = new ResizeObserver(scheduleFitInput);
+  observer.observe($('#chat-dock'));
+  let sessionRefreshTimer = 0;
+  signal.addEventListener('abort', () => {
+    observer.disconnect();
+    cancelAnimationFrame(inputSizeFrame);
+    clearTimeout(completionTimer);
+    clearTimeout(sessionRefreshTimer);
+  });
 
   async function remember(row, memoryOwner) {
     if (
@@ -209,6 +219,7 @@
   }
 
   function draw() {
+    if (signal.aborted) return;
     const activePending = state.chatPending || optimistic;
     const isBusy = !!(state.busy || pending);
     const key = JSON.stringify([
@@ -239,13 +250,14 @@
   }
 
   async function render(next) {
+    if (signal.aborted) return;
     state = next;
     const i = window.desketI18n;
     if (clearRevision !== state.chatClearRevision) {
       clearRevision = state.chatClearRevision;
-      avatars.clear();
+      avatars?.clear();
     }
-    avatars.update(state);
+    avatars?.update(state);
     const isBusy = !!(state.busy || pending);
     $('#send').disabled = state.dialogueEnabled === false || isBusy;
     $('#cancel').hidden = !state.busy;
@@ -268,10 +280,10 @@
     if (revision !== state.chatRevision) {
       const id = ++epoch;
       const data = await api.chatSession();
-      if (id !== epoch) return;
+      if (signal.aborted || id !== epoch) return;
       rows = data.rows;
       revision = data.revision;
-      avatars.sync(rows);
+      avatars?.sync(rows);
       if (sessionState.activeSessionId !== data.sessions?.activeSessionId) {
         clearSuggestions();
         clearCompletion();
@@ -283,7 +295,7 @@
   }
 
   function restoreDraftIfEmpty(draft) {
-    if (!input.value && !actionInput.value) {
+    if (!signal.aborted && !input.value && !actionInput.value) {
       input.value = draft.dialogue;
       actionInput.value = draft.action;
       window.syncChatActionDraft?.(actionInput.value);
@@ -329,29 +341,31 @@
     } finally {
       pending = '';
       optimistic = null;
-      await render(await api.get());
-      await refreshSessions();
-      void requestSuggestions();
+      if (!signal.aborted) {
+        await render(await api.get());
+        await refreshSessions();
+        void requestSuggestions();
+      }
     }
   };
 
   api.onPresentation?.((update) => avatars.patch(update));
   const playbackActivity = () => {
     if (isActive()) {
-      avatars.resume();
+      avatars?.resume();
       void requestSuggestions();
     } else {
-      avatars.pause();
+      avatars?.pause();
       clearSuggestions();
       clearCompletion();
     }
   };
-  api.onSpeech((line) => avatars.receive(line));
-  api.onActivity(({ active }) => {
+  api.onSpeech?.((line) => avatars.receive(line));
+  api.onActivity?.(({ active }) => {
     surfaceActive = active;
     playbackActivity();
   });
-  document.addEventListener('visibilitychange', playbackActivity);
+  document.addEventListener('visibilitychange', playbackActivity, { signal });
   $('#cancel').onclick = () => api.cancelChat();
   $('#close')?.addEventListener('click', () => api.closeLongChat());
   $('#records').onclick = () => api.openPanel('chat');
@@ -361,14 +375,33 @@
     $('#latest').hidden = true;
   };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) api.closeLongChat();
-  });
-  window.desketI18n?.on('languageChanged', () => {
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && !api.textOnly) api.closeLongChat();
+  }, { signal });
+  const languageChanged = () => {
     labels();
     void render(state);
-  });
+  };
+  window.desketI18n?.on('languageChanged', languageChanged);
+  signal.addEventListener('abort', () => window.desketI18n?.off('languageChanged', languageChanged));
+  function storeDraft() {
+    if (!api.drafts || !sessionState.activeSessionId) return;
+    const key = pack.characterId + ':' + sessionState.activeSessionId;
+    if (hasDraft()) api.drafts.set(key, { dialogue: input.value, action: actionInput.value });
+    else api.drafts.delete(key);
+  }
+  signal.addEventListener('abort', storeDraft);
   function syncSessionControls(list) {
-    if (!list || !Array.isArray(list.sessions)) return;
+    if (signal.aborted || !list || !Array.isArray(list.sessions)) return;
+    if (api.drafts && sessionState.activeSessionId !== list.activeSessionId) {
+      storeDraft();
+      const saved = api.drafts.get(pack.characterId + ':' + list.activeSessionId);
+      if (sessionState.activeSessionId || !hasDraft()) {
+        input.value = saved?.dialogue || '';
+        actionInput.value = saved?.action || '';
+        window.syncChatActionDraft?.(actionInput.value);
+        fitInput();
+      }
+    }
     sessionState = list;
     window.renderLongChatSessions?.({
       activeSessionId: list.activeSessionId,
@@ -417,6 +450,7 @@
           const res = await api.sessionDelete(id);
           if (res?.list) syncSessionControls(res.list);
           else await refreshSessions();
+          api.drafts?.delete(pack.characterId + ':' + id);
           if (Array.isArray(res?.rows)) {
             rows = res.rows;
             revision = res.revision ?? revision;
@@ -450,25 +484,34 @@
 
   labels();
   await loadAssistSettings();
+  if (signal.aborted) return;
   window.addEventListener('chat-assist-saved', (event) => {
     settingsEpoch++;
     assistSettings = event.detail;
     clearCompletion();
     clearSuggestions();
     void requestSuggestions();
-  });
-  window.addEventListener('focus', () => { void loadAssistSettings(); });
-  let sessionRefreshTimer = 0;
-  api.onUpdate((next) => {
+  }, { signal });
+  window.addEventListener('focus', () => { void loadAssistSettings(); }, { signal });
+  const unsubscribe = api.onUpdate((next) => {
     void render(next);
     clearTimeout(sessionRefreshTimer);
     sessionRefreshTimer = setTimeout(() => void refreshSessions(), 500);
   });
-  await render(state);
+  signal.addEventListener('abort', () => unsubscribe?.());
+  await render(api.textOnly ? await api.get() : state);
+  if (signal.aborted) return;
   await refreshSessions();
+  if (signal.aborted) return;
   void requestSuggestions();
   fitInput();
   syncDockSpace();
   input.focus();
   window.__longChatReady = true;
-})();
+}
+if (window.inbox) {
+  window.bindLongChat = bindLongChat;
+  window.dispatchEvent(new Event('inbox-ready'));
+} else {
+  void bindLongChat(window.desket, new AbortController().signal);
+}

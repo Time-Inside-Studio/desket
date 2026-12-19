@@ -39,6 +39,15 @@ class ChatRepository implements SessionRepository {
     this.database.ensureChatProfile(profile);
   }
 
+  latestMessage() {
+    const row = this.query<{ text: string; time: number }>(
+      `SELECT json_extract(m.payload_json, '$.text') AS text, json_extract(m.payload_json, '$.time') AS time
+       FROM active_chat_sessions a JOIN messages m ON m.session_key = a.session_key
+       WHERE a.profile_id = ? ORDER BY m.position DESC LIMIT 1`,
+    ).get(this.profileId);
+    return row?.text ? { preview: row.text.slice(0, 120), time: row.time } : null;
+  }
+
   active() {
     return this.query<SessionRow>(`
       SELECT s.* FROM active_chat_sessions a JOIN sessions s ON s.session_key = a.session_key

@@ -168,6 +168,7 @@ function startApplication() {
       packageService,
       applicationData,
       launch: (selection) => platformPlugins.launch(selection),
+      launchChat: (selection) => startCharacter({ ...selection, textOnly: true }),
       singleInstanceOwned: true,
       ROOT,
       runtimeServices,

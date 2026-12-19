@@ -1,7 +1,6 @@
 'use strict';
 
 // References use the original src-relative layout and are rebased at build time.
-const controlsPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'";
 const sharedUI = "../dist/renderer/platform/window-ui.css";
 const nestedSharedUI = "../" + sharedUI;
 
@@ -39,26 +38,6 @@ module.exports = {
         "chat-wardrobe-core.js",
         "chat-wardrobe.js",
         "long-chat.js",
-        "chat-progress.js",
-      ],
-    },
-    "mini.html": {
-      title: "快速聊天",
-      policy: controlsPolicy + "; font-src 'self' data:",
-      bodyClass: "window-surface window-floating ui-shell ui-mini",
-      styles: [
-        sharedUI,
-        "mini.css",
-        "ui-theme.css",
-        "chat-input.css",
-      ],
-      scripts: [
-        "chat-input-core.js",
-        "chat-input.js",
-        "chat-wardrobe-core.js",
-        "chat-wardrobe.js",
-        "../dist/renderer/platform/mini.js",
-        "mini.js",
         "chat-progress.js",
       ],
     },
@@ -110,22 +89,6 @@ module.exports = {
         "platform-settings.js",
         "character-archive-panel.js",
         "../dist/renderer/platform/platform-ui.js",
-      ],
-    },
-    "speech.html": {
-      title: "当前台词",
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' desket-asset:; font-src 'self' data:",
-      bodyClass: "window-surface window-floating ui-shell ui-speech",
-      styles: [sharedUI, "speech.css", "ui-theme.css"],
-      scripts: [
-        "../dist/renderer/platform/speech.js",
-        "expression.js",
-        "sentence-output.js",
-        "playback.js",
-        "message.js",
-        "desktop-interaction.js",
-        "voice.js",
-        "speech.js",
       ],
     },
   },

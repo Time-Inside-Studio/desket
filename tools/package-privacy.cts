@@ -290,7 +290,7 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
   if(currentRuntime&&['src/platform.js','src/material-library.js','src/creative-workbench/anchors.js'].includes(file))return false;
   if(file.startsWith('dist/'))return /^dist\/host\/(?:product|development-paths|stop-stages|probe-capture|profile-writer|activity-gate|shutdown-coordinator|save-boundary|startup-ready|platform-preload|pet-preload|file-search-preload|scenario-stage-preload)\.cjs$/.test(file)
     || /^dist\/host\/(?:appearance\/(?:actor|capabilities|meaning|outcome|recovery|requests|state-input|transition)|roles\/context)\.cjs$/.test(file)
-    || /^dist\/renderer\/platform\/(?:file-search|mini|long-chat|panel|speech)\.js(?:\.LICENSE\.txt)?$/.test(file)
+    || /^dist\/renderer\/platform\/(?:file-search|long-chat|panel)\.js(?:\.LICENSE\.txt)?$/.test(file)
     || file==='dist/renderer/platform/window-ui.css'
     || /^dist\/renderer\/platform\/platform-ui(?:\.js(?:\.LICENSE\.txt)?|\.css|-NOTICES\.txt|-manifest\.json)$/.test(file)
     || /^dist\/renderer\/scene-ui\/(?:(?:bath|scene|scenario-stage)\.js(?:\.LICENSE\.txt)?|workshop-ui\.css|manifest\.json|NOTICES\.txt)$/.test(file)

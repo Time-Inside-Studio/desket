@@ -325,7 +325,7 @@ function createFloats({
       syncFloats();
       return live.speechWindow;
     }
-    live.speechHeight = 180;
+    live.speechHeight = 90;
     const w = floatWindow(
       floatBounds().speech,
       roleTitle(($) => $['native-window-character-speech']),
@@ -409,7 +409,7 @@ function createFloats({
       revealMini();
       return;
     }
-    live.composerHeight = 196;
+    live.composerHeight = 96;
     const window = floatWindow(
       floatBounds().composer,
       roleTitle(($) => $['native-window-character-quick-chat']),

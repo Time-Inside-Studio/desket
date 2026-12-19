@@ -16,7 +16,7 @@ function url(value){
 }
 class SettingsRepository{
   constructor(root,{library,safeStorage,profiles=new ProfileRepository(root)}={}){this.root=path.resolve(root);this.library=library;this.safe=safeStorage;this.profiles=profiles;this.session=new Map();this.live=null;this.liveRoles=new Map();this.busy=false;}
-  registerLive(instanceId,live){if(this.liveRoles.has(instanceId))throw Error('实例设置入口重复');this.liveRoles.set(instanceId,live);this.live=live;return ()=>{this.liveRoles.delete(instanceId);if(this.live===live)this.live=[...this.liveRoles.values()].at(-1)||null;};}
+  registerLive(instanceId,live){if(this.liveRoles.has(instanceId))throw Error('实例设置入口重复');this.liveRoles.set(instanceId,live);if(!live.textOnly)this.live=live;return ()=>{this.liveRoles.delete(instanceId);if(this.live===live)this.live=[...this.liveRoles.values()].filter(row=>!row.textOnly).at(-1)||null;};}
   getLive(characterId,version){return characterId?[...this.liveRoles.values()].find(l=>l.characterId===characterId&&(!version||l.version===version))||null:this.live;}
   multiRole(){return require('./multi-role-config.cjs').validate(this.core().data.multiRole);}
   appearanceMode(){

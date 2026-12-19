@@ -2,8 +2,8 @@ import type { SpeechLine, SpeechPhase, SpeechProgress, SpeechSegment, DesktopRea
 
 interface ReplyClock {
   page: number; pages: string[]; current: { baseOffset: number; text: string };
-  offset: number; elapsed: number; speaking: boolean; displayText: string;
-  paused: boolean; ended: boolean; hasNext: boolean; textComplete: boolean;
+  offset: number; elapsed: number; visible: number; speaking: boolean; holding: boolean;
+  displayText: string; paused: boolean; ended: boolean; hasNext: boolean; textComplete: boolean;
   next(): boolean; advance(ms: number): void; finish(): void; packet(phase: SpeechPhase): SpeechProgress;
 }
 type VoiceCue = { rate: number; gain: number };
@@ -13,8 +13,21 @@ interface Rhythm {
   hug(event: DesktopReaction, now: number): VoiceCue | null;
 }
 
-type Line = SpeechLine & { system?: boolean; kind?: string; interactionOwner?: string; reminderAcknowledged?: boolean };
-type State = { lastSpeech?: Line; composerOpen?: boolean; interactionOwner?: string; settings?: Record<string, unknown> };
+type Line = SpeechLine & {
+  system?: boolean;
+  kind?: string;
+  interactionOwner?: string;
+  appearanceFailure?: { sessionId: string; revision: number };
+  reminderAcknowledged?: boolean;
+};
+type State = {
+  lastSpeech?: Line;
+  composerOpen?: boolean;
+  interactionOwner?: string;
+  desktopAppearance?: { id: string; revision: number };
+  appearanceDiagnostic?: unknown;
+  settings?: Record<string, unknown>;
+};
 
 // The native bubble shares the renderer's playback clock and voice rhythm.
 export class NativeSpeech {
@@ -27,6 +40,7 @@ export class NativeSpeech {
   private ended = false;
   private completed = false;
   private closing = false;
+  private failed = false;
   private disposed = false;
   private gating = false;
   private generation = 0;
@@ -48,24 +62,45 @@ export class NativeSpeech {
   update(channel: string, value: any) {
     if (this.disposed) return;
     if (channel === 'state:update') {
-      this.state = value;
-      this.rhythm.configure(value.settings || {});
-      if (this.line && (!value.lastSpeech || this.line.interactionOwner && this.line.interactionOwner !== value.interactionOwner)) this.clear();
+      this.state = value || {};
+      this.rhythm.configure(this.state.settings || {});
+      if (
+        this.line &&
+        (!this.state.lastSpeech ||
+          (this.line.interactionOwner && this.line.interactionOwner !== this.state.interactionOwner) ||
+          (this.line.appearanceFailure &&
+            this.state.desktopAppearance &&
+            this.line.appearanceFailure.sessionId === this.state.desktopAppearance.id &&
+            this.state.desktopAppearance.revision > this.line.appearanceFailure.revision &&
+            !this.state.appearanceDiagnostic))
+      ) {
+        this.clear();
+      }
     } else if (channel === 'pet:speech') {
       if (!value?.text || value.system || value.kind === 'system' || value.id === this.line?.id) return;
       this.clear();
       this.line = value;
       this.clock = new this.playback.ReplyClock(value);
       this.rhythm.start(value);
-      this.closing = this.ended = false;
+      this.closing = this.ended = this.failed = false;
       this.phase('prepare');
       this.paintText();
-    } else if (channel === 'pet:activity') this.active = !!value.active;
+    } else if (channel === 'pet:activity') this.active = !!value?.active;
     else if (channel === 'speech:read-through') this.action('complete');
-    else if (channel === 'pet:presentation' && this.line && this.line.id === value.id) this.line.presentation = value.segments as SpeechSegment[];
-    else if (channel === 'desktop:interaction' && this.running()) {
-      const cue = this.rhythm.hug(value, Date.now());
-      if (cue) this.paint('native-speech:voice', cue);
+    else if (channel === 'pet:presentation' && this.line && this.line.id === value?.id) this.line.presentation = value.segments as SpeechSegment[];
+    else if (channel === 'desktop:interaction' && value && this.line && value.id === this.line.id) {
+      if (this.active && this.visible) {
+        this.paint('native-speech:shake', {
+          id: value.id,
+          type: value.type || '',
+          start: value.start || 0,
+          duration: value.duration || 0,
+        });
+      }
+      if (this.running()) {
+        const cue = this.rhythm.hug(value, Date.now());
+        if (cue) this.paint('native-speech:voice', cue);
+      }
     }
     this.activity();
   }
@@ -91,12 +126,18 @@ export class NativeSpeech {
 
   action(action: string, value?: unknown) {
     if (action === 'hover') {
-      this.hover = value === true && !this.locked();
-      this.emit('speech:hover', this.hover); this.activity(); return;
+      const next = value === true && !this.locked();
+      if (this.hover !== next) {
+        this.hover = next;
+        this.emit('speech:hover', this.hover);
+        this.activity();
+      }
+      return;
     }
-    if (!this.clock || !this.line || this.locked()) return;
+    if (!this.line || this.locked()) return;
     if (action === 'close') { this.close(); return; }
-    if (this.gating) return;
+    if (!this.clock || this.gating) return;
+    if (this.closing) { this.close(); return; }
     if (action === 'complete' || !this.clock.textComplete) {
       this.clock.finish(); this.completed = true; void this.present('complete', true);
     } else if (this.clock.next()) {
@@ -129,11 +170,16 @@ export class NativeSpeech {
       this.gating = true; this.phase('pause', true); this.activity();
       let ok = false;
       try { ok = await this.invoke('speech:gate', { id: line.id, offset: clock.offset }) === true; } catch {}
-      if (generation !== this.generation || this.disposed) return;
+      if (generation !== this.generation || this.disposed || this.clock !== clock || this.line !== line || this.closing) return;
       this.gating = false;
+      this.last = 0;
       if (!ok) {
-        this.closing = true; this.phase('close');
-        this.paint('native-speech:text', { id: line.id, text: '这次没能完成，先保持原样。' }); return;
+        this.closing = true;
+        this.failed = true;
+        clock.ended = true;
+        this.phase('close');
+        this.paintText();
+        return;
       }
       for (const event of due) this.gated.add(event.id);
       this.activity();
@@ -146,9 +192,17 @@ export class NativeSpeech {
   }
 
   private paintText() {
-    const value = { id: this.line?.id || '', text: this.clock?.displayText || '',
-      layoutText: this.clock?.current.text || '',
-      page: this.clock?.page || 0, pages: this.clock?.pages.length || 0, locked: this.locked() };
+    const value = this.failed
+      ? { id: this.line?.id || '', text: '', layoutText: '', page: 0, pages: 0, locked: false, failed: true }
+      : {
+          id: this.line?.id || '',
+          text: this.clock?.displayText || '',
+          layoutText: this.clock?.current.text || '',
+          page: this.clock?.page || 0,
+          pages: this.clock?.pages.length || 0,
+          locked: this.locked(),
+          failed: false,
+        };
     const key = JSON.stringify(value);
     if (key !== this.lastPaint) { this.lastPaint = key; this.paint('native-speech:text', value); }
   }
@@ -164,6 +218,7 @@ export class NativeSpeech {
     if (!clock || !this.running()) return;
     const dt = this.last ? Math.min(100, Math.max(0, now - this.last)) : 0;
     this.last = now;
+    const before = clock.visible, wasSpeaking = clock.speaking;
     clock.advance(dt);
     if (clock.ended) {
       if (clock.hasNext) {
@@ -174,24 +229,44 @@ export class NativeSpeech {
           this.linger += dt; if (this.linger >= 6500) this.close();
         }
       }
-    } else {
-      const complete = clock.textComplete && !this.completed;
-      this.completed = clock.textComplete;
-      void this.present(complete ? 'complete' : 'play');
+    } else if (clock.textComplete) {
+      if (!this.completed) {
+        this.completed = true;
+        void this.present('complete');
+      } else void this.present('play');
+    } else if (clock.visible !== before || clock.speaking !== wasSpeaking || clock.holding) {
+      void this.present('play');
     }
   }
   private close() {
-    if (!this.line) return;
-    this.generation++; this.gating = false;
-    this.closing = true; this.phase('close'); this.emit('speech:close', this.line.id); this.activity();
+    if (!this.line || this.locked()) return;
+    const id = this.line.id;
+    if (!this.closing) {
+      this.generation++; this.gating = false;
+      this.closing = true;
+      if (this.clock) {
+        this.clock.ended = true;
+        this.phase('close');
+      }
+    }
+    this.paint('native-speech:shake', null);
+    this.emit('speech:close', id);
+    this.activity();
   }
   private clear() {
     this.generation++; clearTimeout(this.timer); this.timer = undefined;
-    if (this.clock && !this.closing && !this.ended) this.phase('close');
+    if (this.clock && !this.closing && !this.ended) {
+      this.clock.ended = true;
+      this.phase('close');
+    }
+    const wasHover = this.hover;
     this.line = undefined; this.clock = undefined; this.lastPacket = undefined;
-    this.gated.clear(); this.gating = this.hover = false; this.last = this.linger = 0;
-    this.completed = this.ended = false;
-    this.paint('native-speech:stop', null); this.paintText();
+    this.gated.clear(); this.gating = this.hover = this.failed = false; this.last = this.linger = 0;
+    this.completed = this.ended = this.closing = false;
+    if (wasHover) this.emit('speech:hover', false);
+    this.paint('native-speech:stop', null);
+    this.paint('native-speech:shake', null);
+    this.paintText();
   }
   dispose() { this.clear(); this.disposed = true; }
 }

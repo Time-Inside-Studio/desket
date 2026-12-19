@@ -7,8 +7,7 @@ function registerWindowCommands({
   closeMini,
   live,
   openLongChat,
-  ensureSessionStore,
-  ensureChatSession,
+  registerSessions,
   broadcast,
   refreshHome,
   roleInteraction,
@@ -37,25 +36,7 @@ function registerWindowCommands({
     openLongChat();
   });
   listen('long-chat:close', () => live.longChat?.hide());
-  require('./platform/chat-commands.cjs').registerChatCommands({
-    handle,
-    store: ensureSessionStore,
-    readRows: ensureChatSession,
-    revision: () => live.chatRevision,
-    windowSender: () => live.longChat?.webContents,
-    cancelPending: () => {
-      live.chatEpoch++;
-      live.chatController?.abort();
-    },
-    setRows: (rows) => {
-      live.chatSession = rows;
-    },
-    setHistory: (history) => {
-      live.state.history = history;
-    },
-    advanceRevision: () => ++live.chatRevision,
-    broadcast,
-  });
+  registerSessions(handle, () => live.longChat?.webContents);
   handle('home:refresh', () => {
     refreshHome();
     broadcast();

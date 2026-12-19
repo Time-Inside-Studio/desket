@@ -10,14 +10,14 @@ type AssistPrompts = Record<'global' | 'character', Record<AssistKind, string>>;
 type AssistResponse = { settings?: AssistSettings; prompts?: AssistPrompts; error?: string };
 type AssistApi = { companion: (command: string, input: unknown) => Promise<AssistResponse> };
 
-export function ChatAssistSettings() {
+export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<AssistSettings | null>(null);
   const [prompts, setPrompts] = useState<AssistPrompts | null>(null);
   const [previous, setPrevious] = useState<AssistPrompts | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
-  const api: AssistApi = Reflect.get(window, 'desket');
+  const api: AssistApi = client ?? Reflect.get(window, 'desket');
   useEffect(() => {
     let active = true;
     api

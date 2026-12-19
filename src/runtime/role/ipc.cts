@@ -1,5 +1,5 @@
 function createIpc({ pathToFileURL, rendererPage, live, owned, roleIPC, ipcMain }) {
-  const webPages = ['panel.html', 'scene.html', 'mini.html', 'speech.html', 'long-chat.html', 'bath.html'];
+  const webPages = ['panel.html', 'scene.html', 'long-chat.html', 'bath.html'];
   const allowed = new Set(webPages.map((f) => pathToFileURL(rendererPage(f)).href));
 
   function trusted(event) {

@@ -123,8 +123,8 @@ function createSettings({
       const current = live.state.settings;
       hydrateManagedConfig(next);
       if (careChanged) live.companion?.proactiveService()?.reschedule(live.companion);
-      live.state.settings = current;
-      if (Object.keys(patch).length) {
+      if (!live.textOnly) live.state.settings = current;
+      if (!live.textOnly && Object.keys(patch).length) {
         if (replyInteraction.exclusive()) throw Error('设置已保存；当前互动结束后重新打开角色应用外观偏好');
         setSettings(patch);
       }
@@ -133,7 +133,7 @@ function createSettings({
         live.chatEpoch++;
         live.chatController?.abort();
       }
-      if (oldQQ && changedQQ) await live.companion.qq.start();
+      if (oldQQ && changedQQ) await live.companion.qq?.start();
       persist();
       if (live.saveError) throw Error(live.saveError);
       live.lastAppliedConfig = next;

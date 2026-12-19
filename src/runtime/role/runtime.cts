@@ -68,13 +68,13 @@ function createRoleRuntime({
 
   if (!characterPack) throw Error('角色资源不可用');
   {
-    const presentationService = platformPlugins
+    const textOnly = selection?.textOnly === true;
+    const presentationService = textOnly ? null : platformPlugins
       ? platformPlugins.get('character.presentation', 'presentation')
       : require('./plugins/presentation-runtime.cjs').createPresentationRuntime();
-    if (!presentationService) throw Error('请先在插件启用“角色表现”');
-    const rolePresentation = presentationService.create({ pack: characterPack });
-    owned?.own(() => rolePresentation.dispose());
-    const dialogueComposition = rolePresentation.composition;
+    if (!textOnly && !presentationService) throw Error('请先在插件启用“角色表现”');
+    const rolePresentation = presentationService?.create({ pack: characterPack });
+    if (rolePresentation) owned.own(() => rolePresentation.dispose());
     const fallbackRoutine = platformPlugins ? null : require('./plugins/routine-runtime.cjs').createRoutineRuntime();
     const roleRoutine = require('./platform/routine-service.cjs').createRoutineHandle(() =>
       platformPlugins ? platformPlugins.get('character.routine', 'routine') : fallbackRoutine,
@@ -97,6 +97,7 @@ function createRoleRuntime({
       : null;
     const { Motion } = require('./motion.cjs');
     const live = {
+      textOnly,
       firstFrameLogged: false,
       managedConfig,
       applyingManagedSettings: false,
@@ -184,7 +185,7 @@ function createRoleRuntime({
       activeChatChannel: null,
     };
 
-    const characterAppearance = rolePresentation.appearance,
+    const characterAppearance = rolePresentation?.appearance ?? characterPack.read('appearance'),
       art = characterAppearance.composition;
     const G = require('./geometry.cjs');
     const AIProbe = require('./ai-diagnostics.cjs');
@@ -214,15 +215,16 @@ function createRoleRuntime({
     const ArchiveBridge = require('./character-archive-bridge.cjs');
     const aiProbes = new Map();
 
-    const { canon: Canon, mood: Mood, dialogue: Dialogue, touchDialogue, interaction: dialogueInteraction } = require('./core-role-dialogue.cjs').createRoleDialogue({
+    const { canon: Canon, mood: Mood, dialogue: Dialogue, touchDialogue, interaction: dialogueInteraction, composition: dialogueComposition } = require('./core-role-dialogue.cjs').createRoleDialogue({
       manifest: characterPack.manifest,
       platform: lifecycle.platform,
-      composition: dialogueComposition,
+      composition: rolePresentation?.composition,
       boundaries: require('./expression.js').boundaries,
       hash: value => require('node:crypto').createHash('sha256').update(value).digest('hex'),
       legacyStyle: () => process.argv.includes('--persona-style=legacy'),
     });
     owned?.own(() => dialogueInteraction.dispose());
+    if (textOnly) owned.own(() => dialogueComposition.dispose());
     const fallbackDialogue = platformPlugins ? null : require('./plugins/dialogue-runtime.cjs').createDialogueRuntime();
     const roleDialogue = require('./platform/dialogue-service.cjs').createDialogueHandle(
       () => (platformPlugins ? platformPlugins.get('character.dialogue', 'dialogue') : fallbackDialogue),
@@ -370,8 +372,8 @@ function createRoleRuntime({
     const AI = roleDialogue.ai;
     const chatAssist = require('./role-chat-assist.cjs').createChatAssist(dialoguePorts, platformSettings);
     owned?.own(() => roleDialogue.dispose());
-    const touchSubstates = rolePresentation.substates;
-    const TouchCache = require('./touch-library-factory.cjs').createTouchLibrary({
+    const touchSubstates = rolePresentation?.substates;
+    const TouchCache = textOnly ? null : require('./touch-library-factory.cjs').createTouchLibrary({
       pack: characterPack,
       canon: Canon,
       dialogue: Dialogue,
@@ -424,11 +426,11 @@ function createRoleRuntime({
     owned?.own(() => S.dispose());
 
     const { behavior, orientation } = roleRoutine;
-    const visualEffects = rolePresentation.effects;
+    const visualEffects = rolePresentation?.effects;
     const Presentation = require('./presentation.js');
-    const { characterState, feedback: AppearanceDialogue, clothingMenu, expressionMenu } = rolePresentation.attach(S);
-    const { CharacterSession } = characterState;
-    const promptRules = PromptRules.createPromptRules({ mood: Mood, characterState });
+    const { characterState, feedback: AppearanceDialogue, clothingMenu, expressionMenu } = rolePresentation?.attach(S) ?? {};
+    const CharacterSession = characterState?.CharacterSession;
+    const promptRules = textOnly ? null : PromptRules.createPromptRules({ mood: Mood, characterState });
     const { Companion } = require('./companion-runtime.cjs');
     const { BotRuntime } = require('./bot-runtime.cjs');
     const { chatDelivery, resolveDelivery, readySpeech } = require('./speech-delivery.cjs');
@@ -504,7 +506,7 @@ function createRoleRuntime({
           sourceDir: path.join(ROOT, 'src'),
         });
     const roleInteraction = require('./platform/interaction-service.cjs').createInteractionHandle(
-      () => (platformPlugins ? platformPlugins.get('character.interaction', 'interaction') : fallbackInteraction),
+      () => textOnly ? null : (platformPlugins ? platformPlugins.get('character.interaction', 'interaction') : fallbackInteraction),
       {
         diagnostics: systemLog,
         diagnosticScope: {
@@ -667,7 +669,7 @@ function createRoleRuntime({
       }
     }
 
-    const packageAppearance = { revision: 0, ...rolePresentation.presets };
+    const packageAppearance = { revision: 0, ...rolePresentation?.presets };
     function appearanceSnapshot() {
       return { appearanceEdits: packageAppearance };
     }
@@ -840,8 +842,7 @@ function createRoleRuntime({
         closeMini,
         live,
         openLongChat,
-        ensureSessionStore,
-        ensureChatSession,
+        registerSessions,
         broadcast,
         refreshHome,
         roleInteraction,
@@ -1244,6 +1245,8 @@ function createRoleRuntime({
       windows,
       syncFloats: (...args) => syncFloats(...args),
       updateRoleStatus,
+      interfaceLocale: () => interfaceLocale(),
+      roleName: () => roleName(),
     });
     const { writeJournal, journalContext, notify, recordQQJournal } =
       require('./role-dialogue-journal.cjs').createDialogueJournal({
@@ -1332,8 +1335,11 @@ function createRoleRuntime({
       nativeUi,
       live,
     });
-    const { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat } =
+    const { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox } =
       require('./role-chat.cjs').createChat({
+        roleDialogue,
+        sendChat,
+        chatAssist,
         lifecycle,
         notify,
         broadcast,
@@ -1680,11 +1686,12 @@ function createRoleRuntime({
       });
       readyReject(error);
     }
-    const cancelReadyTimeout = lifecycle.platform.schedule(
+    const cancelReadyTimeout = textOnly ? undefined : lifecycle.platform.schedule(
       15000,
       () => failStartup(Object.assign(Error('角色画面未能就绪'), { code: 'timeout' })),
     );
-    runtimeReady.then(cancelReadyTimeout, cancelReadyTimeout);
+    if (cancelReadyTimeout) runtimeReady.then(cancelReadyTimeout, cancelReadyTimeout);
+    else runtimeReady.catch(() => {});
     function assertStarting() {
       if (lifecycle?.signal.aborted) throw Error('角色启动已取消');
     }
@@ -1715,6 +1722,7 @@ function createRoleRuntime({
 
         await require('./role-connect-services.cjs').connectServices({
           Companion,
+          inbox,
           platformSettings,
           characterPack,
           roleDialogue,
@@ -1759,6 +1767,10 @@ function createRoleRuntime({
         });
 
         assertStarting();
+        if (textOnly) {
+          readyResolve();
+          return;
+        }
         require('./role-create-window.cjs').createWindow({
           roleProtocol,
           sceneMedia,
@@ -1849,7 +1861,7 @@ function createRoleRuntime({
         });
       });
     return require('./role-commands.cjs').createCommands({
-      activity: (suspended, now) => applyActivity(suspended, now),
+      activity: (suspended, now) => applyActivity?.(suspended, now),
       owned,
       roleRoutes,
       requestBudget,

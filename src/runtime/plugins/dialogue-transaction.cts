@@ -31,7 +31,7 @@ function appearancePorts(role, session) {
 }
 
 type ChatOptions = {
-  channel?: string; id?: string; time?: number; externalShared?: boolean;
+  textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
   sceneWindow?: unknown; scene?: { scene?: string; text?: string; key?: string; backdrop?: unknown; marks?: string[] };
   media?: unknown[]; semantic?: boolean; omitted?: number;
 };
@@ -44,11 +44,11 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     busy: !!role.chatController, external });
   if (admitted.error) return admitted;
   try { role.companion.noteUser(); } catch {}
-  const session = external ? null : options.sceneWindow && options.sceneWindow === role.sceneWindow
+  const session = external || options.textOnly ? null : options.sceneWindow && options.sceneWindow === role.sceneWindow
     ? role.sceneSession : !role.sceneWindow ? role.ensureDesktopAppearance() : null;
   const appearance = appearancePorts(role, session);
   const delivery = role.chatDelivery(channel, options.sceneWindow || null);
-  if (role.S.sleeping(role.state)) role.doAction('sitChat');
+  if (!options.textOnly && role.S.sleeping(role.state)) role.doAction('sitChat');
   if (!external) role.replyInteraction.clear();
   role.ensureChatSession();
   const controller = new AbortController(), epoch = role.chatEpoch;
@@ -94,6 +94,10 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         appendVisible(user, assistant);
         appearance?.publish(assistant, event.appearance, delivery);
         role.writeJournal({ ...user, kind: 'chat', context: role.journalContext({ channel }) });
+        if (options.textOnly) {
+          role.writeJournal({ ...assistant, kind: 'chat', context: role.journalContext({ channel, source: 'chat' }) });
+          return;
+        }
         role.speak({ ...assistant, ...(event.sceneMark ? { sceneMark: event.sceneMark } : {}), moodDiagnostic: event.diagnostic,
           animation: 'talk', source: 'chat', channel, canon: event.canon, sourceIds: event.canon?.sourceIds || [] }, delivery);
       },
@@ -103,7 +107,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       },
       memoryFailed: () => role.notify('对话已完成，但记忆保存失败；请检查磁盘空间。'),
       interrupted: appendVisible, discard: () => session?.pending.clear(),
-      fallback: canon => role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
+      fallback: canon => !options.textOnly && role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
     });
   } finally {
     role.chatController = null;

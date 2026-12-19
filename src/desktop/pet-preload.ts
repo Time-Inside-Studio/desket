@@ -17,13 +17,27 @@ function hydrate(value: any) {
 ipcRenderer.on('state:update', (_, value) => {
   if (value?.appearanceEdits) appearanceCache = value.appearanceEdits;
 });
+const inbox = process.argv.includes('--desket-inbox');
+if (inbox) {
+  const subscribe = (channel: string, listener: (data: unknown) => void) => {
+    const receive = (_event: unknown, data: unknown) => listener(data);
+    ipcRenderer.on(channel, receive);
+    return () => ipcRenderer.removeListener(channel, receive);
+  };
+  contextBridge.exposeInMainWorld('inbox', {
+    command: (name: string, input?: unknown) => ipcRenderer.invoke('inbox:command', name, input),
+    onChange: (listener) => subscribe('inbox:changed', listener),
+    onDetached: (listener) => subscribe('inbox:detached', listener),
+    onState: (listener) => subscribe('inbox:state', listener),
+  });
+}
 contextBridge.exposeInMainWorld('desket', {
   platformManaged: typeof process !== 'undefined' && process.argv.includes('--platform-managed-settings'),
   openManagement: (target) => ipcRenderer.invoke('platform:open-management', target),
   about: () => ipcRenderer.invoke('app:about'),
   characterPack: async () => (characterInfo ||= await ipcRenderer.invoke('character:pack')),
   currentRoleTheme: () => ipcRenderer.invoke('character:panel-theme'),
-  panelAppearance: (): Promise<'light' | 'dark' | null> => ipcRenderer.invoke('panel:appearance'),
+  panelAppearance: (): Promise<'light' | 'dark' | null> => inbox ? ipcRenderer.invoke('inbox:command', 'appearance') : ipcRenderer.invoke('panel:appearance'),
   onPanelAppearance: (listener: (appearance: 'light' | 'dark') => void) => {
     const receive = (_event: unknown, appearance: 'light' | 'dark') => listener(appearance);
     ipcRenderer.on('panel:appearance', receive);
@@ -66,7 +80,6 @@ contextBridge.exposeInMainWorld('desket', {
   part: (part) => ipcRenderer.invoke('pet:part', part),
   touch: (part) => ipcRenderer.invoke('pet:touch', part),
   openMini: () => ipcRenderer.send('mini:open'),
-  closeMini: () => ipcRenderer.send('mini:close'),
   openLongChat: () => ipcRenderer.send('long-chat:open'),
   closeLongChat: () => ipcRenderer.send('long-chat:close'),
   chatSession: () => ipcRenderer.invoke('long-chat:session'),
@@ -78,22 +91,9 @@ contextBridge.exposeInMainWorld('desket', {
   refreshHome: () => ipcRenderer.invoke('home:refresh'),
   bathNext: (id) => ipcRenderer.invoke('bath:next', id),
   closeBath: () => ipcRenderer.send('bath:close'),
-  composerDraft: (text) => ipcRenderer.send('composer:draft', text),
-  composerReady: () => ipcRenderer.send('composer:ready'),
-  composerSize: (size) => ipcRenderer.send('composer:size', size),
-  speechSize: (size) => ipcRenderer.send('speech:size', size),
-  speechPage: (page) => ipcRenderer.send('speech:page', page),
-  speechClose: (id) => ipcRenderer.send('speech:close', id),
-  speechHover: (hover) => ipcRenderer.send('speech:hover', hover),
-  speechReady: () => ipcRenderer.send('speech:ready'),
   replyPlaybackEnd: (id) => ipcRenderer.send('reply:playback-end', id),
   reminderShown: (id) => ipcRenderer.send('reminder:shown', id),
   reminderDeferred: (id) => ipcRenderer.send('reminder:deferred', id),
-  onSpeechReadThrough: (callback) => {
-    const fn = () => callback();
-    ipcRenderer.on('speech:read-through', fn);
-    return () => ipcRenderer.removeListener('speech:read-through', fn);
-  },
   anchors: (anchors) => ipcRenderer.send('pet:anchors', anchors),
   notice: (text) => ipcRenderer.send('pet:notice', text),
   journal: (query) => ipcRenderer.invoke('journal:list', query),
@@ -131,7 +131,6 @@ contextBridge.exposeInMainWorld('desket', {
   },
   appearanceCommit: (event) => ipcRenderer.invoke('appearance:commit', event),
   appearanceDiscard: (event) => ipcRenderer.invoke('appearance:discard', event),
-  speechGate: (packet) => ipcRenderer.invoke('speech:gate', packet),
   onAppearanceTask: (callback) => {
     const fn = (_, task) => callback(task);
     ipcRenderer.on('appearance:task', fn);

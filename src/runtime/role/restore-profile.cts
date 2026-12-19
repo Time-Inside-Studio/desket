@@ -40,10 +40,12 @@ async function restoreProfile({
   } catch {
     live.characterProfile = null;
   }
-  live.touchLibrary = new TouchCache.TouchLibrary(path.join(dataDir, 'touch-library.json'), {
-    defaultCombo: `${live.state.settings.pose}:${live.state.settings.outfit}:${live.state.settings.outfit === 'work' && live.state.settings.helmet ? 'helmet' : 'bare'}`,
-  });
-  live.touchGenerator = new TouchCache.LibraryGenerator(live.touchLibrary, AI.reply, broadcast);
+  if (TouchCache) {
+    live.touchLibrary = new TouchCache.TouchLibrary(path.join(dataDir, 'touch-library.json'), {
+      defaultCombo: `${live.state.settings.pose}:${live.state.settings.outfit}:${live.state.settings.outfit === 'work' && live.state.settings.helmet ? 'helmet' : 'bare'}`,
+    });
+    live.touchGenerator = new TouchCache.LibraryGenerator(live.touchLibrary, AI.reply, broadcast);
+  }
   require('./role-startup.cjs').restoreRoleHistory(live.state, ensureSessionStore());
   refreshHome();
   live.journal = new Journal(path.join(dataDir, 'journal'), {

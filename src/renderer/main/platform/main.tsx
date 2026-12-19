@@ -539,6 +539,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   };
   const spaceNav = [
     { page: 'home', label: t(($) => $['core-nav-home']) },
+    { page: 'inbox', label: t(($) => $['core-nav-chat']) },
     { page: 'library', label: t(($) => $['core-nav-library']) },
     ...(view?.ui?.items || [])
       .filter((item) => item.kind === 'navigation' && item.page)
@@ -587,7 +588,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       version={view?.version}
       windowBackdrop={windowBackdrop}
       breadcrumbs={breadcrumbNode}
-      onNavigate={navigate}
+      onNavigate={(next) => next === 'inbox' ? command('open-inbox') : navigate(next)}
       onError={notify}
     >
       {showImmersiveBackground && windowBackdrop === 'off' && <ImmersiveBackground key={backgroundKey} />}

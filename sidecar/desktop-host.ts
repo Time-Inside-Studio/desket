@@ -192,7 +192,9 @@ export function createDesktopHost(host: Host, config: Config) {
           this.owner.nativeSpeech.update(channel, args[0]);
           if (channel !== 'state:update') return;
         }
-        if (['state:update', 'composer:focus'].includes(channel)) host.send('window.send', { id: this.id, channel, args });
+        if (['state:update', 'composer:focus', 'pet:activity'].includes(channel)) {
+          host.send('window.send', { id: this.id, channel, args });
+        }
         return;
       }
       if (this.owner.nativeToolbar) {

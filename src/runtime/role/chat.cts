@@ -1,6 +1,9 @@
 const path = require('node:path');
 function createChat({
   lifecycle,
+  chatAssist,
+  sendChat,
+  roleDialogue,
   notify,
   broadcast,
   revealPanel,
@@ -42,6 +45,65 @@ function createChat({
     ensureSessionStore().resetContext();
     live.state.history = [];
   }
+  function registerSessions(handle, windowSender) {
+    require('./platform/chat-commands.cjs').registerChatCommands({
+      handle,
+      store: ensureSessionStore,
+      readRows: ensureChatSession,
+      revision: () => live.chatRevision,
+      windowSender,
+      cancelPending: () => {
+        live.chatEpoch++;
+        live.chatController?.abort();
+      },
+      setRows: (rows) => {
+        live.chatSession = rows;
+      },
+      setHistory: (history) => {
+        live.state.history = history;
+      },
+      advanceRevision: () => ++live.chatRevision,
+      broadcast,
+    });
+  }
+
+  const sessionHandlers = new Map();
+  const sender = {};
+  registerSessions((name, handler) => sessionHandlers.set(name, handler), () => sender);
+  function chatState() {
+    const { model, baseUrl } = live.state.ai;
+    const { memoryEnabled, memoryOwner } = live.companion.summary();
+    return {
+      ai: { model, baseUrl }, companion: { memoryEnabled, memoryOwner }, dialogueEnabled: roleDialogue.enabled,
+      busy: !!live.chatController, chatPending: live.chatPending, chatRevision: live.chatRevision,
+      chatClearRevision: live.chatClearRevision,
+    };
+  }
+  const inbox = {
+    subscribe(listener) {
+      live.chatListener = () => listener(chatState());
+      return () => { live.chatListener = null; };
+    },
+    async command(name, input) {
+      if (live.quitting || live.clearingChat) throw Error('角色正在停止或清理记录');
+      const session = sessionHandlers.get(name);
+      if (session) return session({ sender }, input);
+      switch (name) {
+        case 'state:get': return chatState();
+        case 'chat:send': return sendChat(input, { textOnly: true });
+        case 'chat:cancel':
+          if (live.activeChatChannel === 'desktop') live.chatController?.abort();
+          return;
+        case 'chat-assist': return chatAssist.run(input);
+        case 'memory:remember':
+          if (!ensureChatSession().some(row => row.role === 'user' && row.id === input?.sourceId && row.text === input?.text))
+            throw Error('仅可记住所选用户消息。');
+          return live.companion.command(name, input);
+        default: throw Error('聊天操作不可用');
+      }
+    },
+  };
+
   function openLongChat() {
     ensureChatSession();
     if (live.longChat && !live.longChat.isDestroyed()) {
@@ -78,6 +140,6 @@ function createChat({
     w.loadFile(rendererPage('long-chat.html')).then(() => revealPanel(w));
   }
 
-  return { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat };
+  return { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox };
 }
 module.exports = { createChat };

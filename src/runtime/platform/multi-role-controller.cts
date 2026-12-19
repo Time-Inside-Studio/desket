@@ -1,6 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const {randomUUID}=require('node:crypto');
-function createMultiRoleController({library,launch,config,saveConfig,onChange=()=>{},onStarted=()=>{},onFocus=()=>{},diagnostics}){
+function createMultiRoleController({library,launch,beforeStart,config,saveConfig,onChange=()=>{},onStarted=()=>{},onFocus=()=>{},diagnostics}){
   const rows=new Map();let selected=null,historyError='',frozen=false,quitCaptured=false,restoreErrors=[],closeTask=null,restoreTask=null,restoreEpoch=0;
   const changed=()=>onChange();
   function state(row){const v=row.runtime?.view();return {...row.selection,instanceId:row.id,profileId:row.runtime?.context.profile.profileId||null,phase:row.starting?'starting':v?.phase==='ready'?'running':v?.phase||'failed',leaseHeld:v?.writable??row.starting,reasonCode:v?.reasonCode||'none',error:row.error||'',syncError:row.syncError||'',...v?.runtime};}
@@ -13,6 +13,7 @@ function createMultiRoleController({library,launch,config,saveConfig,onChange=()
     if(diagnostics&&!diagnostics.context().traceId)return diagnostics.operation('instance','start',()=>start(input,{preserveRoster}),{characterId:input?.characterId,packageVersion:input?.version});
     diagnostics?.event('instance.start.requested',{module:'instance',category:'action',status:'started',scope:{characterId:input?.characterId,packageVersion:input?.version},details:{trigger:preserveRoster?'restore':'user',activeCount:occupied().length,capacity:config().maxInstances}});
     const reject=reason=>diagnostics?.event('instance.start.rejected',{module:'instance',category:'business',level:'warn',status:'rejected',details:{reason}});
+    if(beforeStart)await beforeStart(input?.characterId);
     if(frozen){reject('platform-stopping');throw Error('平台正在退出，请稍后重试');}
     if(typeof input?.version!=='string'||!input.version){reject('version-required');throw Error('请选择固定角色版本');}
     let pack;try{pack=library.resolve(input?.characterId,input.version);}catch(error){diagnostics?.event('instance.resolve.failed',{module:'instance',category:'error',level:'error',status:'failed',error});throw error;}

@@ -27,11 +27,15 @@ function createStateDelivery({
   windows,
   syncFloats,
   updateRoleStatus,
+  interfaceLocale = () => 'zh-CN',
+  roleName = () => characterPack.manifest.name,
   clock = Date.now,
 }) {
   function snapshot() {
     return {
       ...live.state,
+      interfaceLanguage: interfaceLocale(),
+      roleName: roleName(),
       worldSilent: live.worldSilent,
       worldInteraction: live.worldRole?.view() || null,
       careEnabled: roleCare.enabled,
@@ -124,6 +128,8 @@ function createStateDelivery({
   }
   function broadcast() {
     if (live.quitting) return;
+    live.chatListener?.();
+    if (live.textOnly) return;
     live.desktopSession?.sync(live.state.settings, appearanceSnapshot().appearanceEdits);
     if (live.sceneSession) {
       live.sceneSession.sync(live.state.settings, appearanceSnapshot().appearanceEdits);

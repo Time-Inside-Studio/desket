@@ -1,5 +1,6 @@
 async function connectServices({
   Companion,
+  inbox,
   platformSettings,
   characterPack,
   roleDialogue,
@@ -87,7 +88,7 @@ async function connectServices({
     reply: backgroundReply,
     onChange: () => {
       if (live.quitting) return;
-      if (live.pet) broadcast();
+      if (live.pet || live.chatListener) broadcast();
     },
     onPresentation: publishPresentation,
     available: () =>
@@ -108,12 +109,14 @@ async function connectServices({
         role === 'qq-events' ? 'eventSecret' : 'key'
       ] || '';
     const registration = {
+      inbox,
+      textOnly: live.textOnly,
       characterId: characterPack.manifest.characterId,
       version: settingsVersion,
       chatJournal: live.journal,
       pocketState: () => live.state,
       pocketStore: () => live.companion.store,
-      handlesCare: () => !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
+      handlesCare: () => !live.textOnly && !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
         live.companion.proactiveModelReady() && !live.quitting && !live.suspended),
       checkChatWrite() {
         if (live.quitting || live.chatController || live.clearingChat) throw Error('电脑正在处理对话，请稍后同步');
@@ -134,7 +137,7 @@ async function connectServices({
         if (id === 'business.care') roleDialogue.invalidate();
         roleDialogue.refresh();
         refreshHome();
-        if (id === 'business.care') scheduleTouchLibrary();
+        if (!live.textOnly && id === 'business.care') scheduleTouchLibrary();
         broadcast();
       },
       config: () => live.lastAppliedConfig,
@@ -188,6 +191,7 @@ async function connectServices({
     });
     owned?.own(unregister);
   }
+  if (live.textOnly) return;
   live.companion.qq = new BotRuntime(live.companion, {
     diagnostics: systemLog,
     diagnosticScope: {

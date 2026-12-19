@@ -8,8 +8,8 @@ const {createMultiRoleController}=require('./platform/multi-role-controller.cjs'
 const UI=require('./platform/ui-contributions.cjs');
 const TrayMenu=require('./platform/tray-menu.cjs');
 const windowColors={light:{color:'#f4f4f6',symbolColor:'#18181b'},dark:{color:'#18181c',symbolColor:'#f0f0f4'}};
-module.exports=function({app,characterLibrary,settings,plugins,content,packageService,applicationData,launch,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
-  let window,controller,tray,exiting=false,startupStage='window';
+module.exports=function({app,characterLibrary,settings,plugins,content,packageService,applicationData,launch,launchChat,singleInstanceOwned=false,smoke=false,restartProbe=false,startupProbe=false,connectionsProbe=false,resourcesProbe=false,QA,ROOT,runtimeServices,requestBudget,worldCoordinator,previewLanguage,diagnostics,startupTasks=[]}){
+  let window,controller,tray,inbox,exiting=false,startupStage='window';
   const modelUsage = require('./model-usage.cjs');
   if(settings?.root)modelUsage.openGlobal(settings.root);
   let currentAppearance='light',vibrancySupported=false;
@@ -23,7 +23,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const {fromEditor,show:showEditor,confirm:confirmEditor}=editor;
   const errors=[];let changeTimer,collectionImport=null,multiChat=null;
   const openMultiChat=async()=>{if(!multiChat)throw Error('共同聊天服务尚未就绪');if(!controller.view().canManage)throw Error('平台正在停止');navigate({page:'runtime',section:'chat'});return {ok:true};};
-  function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
+  function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();inbox?.changed();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
   // Management probes are platform-owned and must not borrow a role's log store.
   let probeLogger;
   const show=()=>{exiting=false;if(!window||window.isDestroyed())return;if(window.isMinimized())window.restore();window.show();window.focus();};
@@ -31,7 +31,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const leaveGraph=()=>!window||window.isDestroyed()?true:window.webContents.executeJavaScript('window.RelationGraph?.leave() ?? true');
   if(!smoke&&!singleInstanceOwned&&!app.requestSingleInstanceLock()){app.quit();return {show};}
   if(smoke&&!app.isReady?.())app.disableHardwareAcceleration();
-  controller=createMultiRoleController({library:characterLibrary,launch,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
+  controller=createMultiRoleController({library:characterLibrary,launch,beforeStart:id=>inbox?.beforeStart(id),config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
   const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;
   const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');
@@ -59,6 +59,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     window.setNativeTheme?.(appearance,palette);
     window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);
     editor.setAppearance(appearance);
+    inbox?.setAppearance(appearance);
     app.emit('desket:appearance-changed',appearance);
     const colors=windowColors[appearance];
     window.setBackgroundColor(colors.color);
@@ -68,6 +69,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }
   });
   const activity=require('./platform/activity-gate.cjs').createActivityGate();
+  inbox=require('./platform/inbox.cjs').createInbox({
+    BrowserWindow,ipcMain,dialog,app,root:ROOT,rendererPage,appearance:()=>currentAppearance,colors:windowColors,caption,
+    settings,launch:launchChat,chat:()=>multiChat,controller,activity,navigate,native,
+    onClosed:async()=>{
+      const keepInTray=process.platform==='win32'&&await tray?.isRegistered?.().catch(()=>false);
+      if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
+    },
+  });
   const startupMark=stage=>diagnostics?.event('platform.startup.'+stage,{module:'platform',category:'performance',details:{durationMs:Math.round(require('node:perf_hooks').performance.now())}});
   const startupCore=Promise.resolve(plugins?.ready).then(()=>startupMark('core-ready'));
   const startupServices=Promise.all([startupCore,...startupTasks]).then(()=>packageService?.restore()).then(()=>{startupMark('services-ready');notifyChanged();});
@@ -129,6 +138,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     try{
       await plugins?.ready;
       ticket.check();
+      if(command==='open-inbox')return inbox.show();
       if(command==='multi-chat')return openMultiChat();
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='immersive-background')return {url:General.background(settings,characterLibrary)};
@@ -200,7 +210,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   }
   let readArchive;
   let pocketSync,pocketResources,pocketTimer,closingPocket=false;
-  if(settings)settings.chatChanged=()=>pocketSync?.changed('messages');
+  if(settings)settings.chatChanged=()=>{pocketSync?.changed('messages');if(inbox.get())notifyChanged();};
   if(packageService){
     let previous=packageService.registry?.state?.generation;
     packageService.onChange(()=>{
@@ -308,7 +318,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='ui-action'){
         const item=plugins.ui().items.find(i=>i.id===input.id&&i.kind==='action'&&i.command==='library');
         if(!item)throw Error('角色操作入口已撤销，请重新打开角色设置');
-        if(live?.characterId!==input.characterId||live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料');
+        if(live?.textOnly||live?.characterId!==input.characterId||live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料');
         live.open(item.command);return {ok:true};
       }
       if(command==='assets')return content.view(input.characterId);
@@ -379,7 +389,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const ctx=settings.context(input.characterId,input.version);try{const {book}=new (require('./worldbook.cjs').WorldbookStore)(ctx.dataRoot,input.characterId,{database:settings.database,profileId:ctx.profile.profileId}).read(),result=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-worldbook']),defaultPath:ctx.pack.manifest.name+'-世界书.json',filters:[{name:nativeUi(($) => $['native-worldbook-json']),extensions:['json']}]});ticket.check();if(result.canceled)return {cancelled:true};const relative=path.relative(settings.root,path.resolve(result.filePath));if(!relative.startsWith('..')&&!path.isAbsolute(relative))throw Error('请选择应用资料目录之外的位置导出');fs.writeFileSync(result.filePath,JSON.stringify(book,null,2)+'\n');return {ok:true};}finally{ctx.dispose();}
       }
       if(command==='open-content'){
-        if(live?.characterId!==input.characterId||input.version&&live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料。');
+        if(live?.textOnly||live?.characterId!==input.characterId||input.version&&live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料。');
         if(!['memory','library','bunji','chat','logs'].includes(input.tab))throw Error('资料页面无效');live.open(input.tab);return {ok:true};
       }
       if(command==='care-preview'){
@@ -391,7 +401,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         settings.role(input.characterId,input.version);return {reason:'请先启动此角色查看运行状态'};
       }
       if(['qq-test','qq-bind','bot-media'].includes(command)){
-        if(live?.characterId!==input.characterId)throw Error('请先启动这个角色，再测试或绑定 QQ。');
+        if(live?.textOnly||live?.characterId!==input.characterId)throw Error('请先启动这个角色，再测试或绑定 QQ。');
         return live.run(()=>live.qq(command==='qq-test'?'qq:test':command==='qq-bind'?'qq:bind':'bot:media',input));
       }
       const globalChange=['defaults','connection-save','connection-delete','api-save','extensions-save','vision-test'].includes(command);
@@ -477,7 +487,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(!await editor.prepareQuit())return false;
       return true;
     },
-    stopRole:()=>{multiChat?.pause();return controller.stopAll({preserveRoster:true,confirmed:hostDisconnected});},
+    stopRole:async()=>{multiChat?.pause();await inbox.close();return controller.stopAll({preserveRoster:true,confirmed:hostDisconnected});},
     disposePlugins:async()=>{try{await startupServices;}catch{}try{await disposeServices();}catch{throw Error('插件资源未能完整释放，请重试退出。');}}
   });
   const closeForQuit=async()=>{multiChat?.pause();const result=await shutdown.prepare('quit');if(result.cancelled&&!hostDisconnected)multiChat?.resume();return {...result,closed:result.ready===true};};
@@ -490,7 +500,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(result.closed)app.quit();else if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else{if(result.cancelled)multiChat?.resume();show();window?.webContents.send('platform:changed');}
     }).catch(()=>{if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else show();}).finally(()=>{quitPending=false;});
   });
-  const hasRuntime=()=>controller.view().instances.some(r=>r.leaseHeld);
+  const hasRuntime=()=>!!inbox.get()||controller.view().instances.some(r=>r.leaseHeld);
   app.on('window-all-closed',()=>{if(!hasRuntime())app.quit();});
   app.whenReady().then(async()=>{
     window=new BrowserWindow({...platformWindowOptions,title:Product.DISPLAY_NAME,backgroundColor:windowColors.light.color,
@@ -637,5 +647,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     void dialog.showMessageBox({type:'warning',message,detail}).catch(()=>{});
   }
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,appearance:()=>currentAppearance,openMultiChat,setMultiChat:value=>{multiChat=value;if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {show,navigate,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

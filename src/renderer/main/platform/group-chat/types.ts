@@ -21,6 +21,7 @@ export type ChatLine = {
   characterId?: string;
   role?: string;
   speech?: boolean;
+  time?: number;
 };
 
 export type MemoryCandidateData = {

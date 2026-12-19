@@ -3,13 +3,13 @@
 const fs=require('node:fs'),path=require('node:path');
 class Directory{
  constructor({library,controller,world,profiles,settings,snapshotMs=0}){Object.assign(this,{library,controller,world,profiles,settings,snapshotMs});this.avatars=new Map();}
- rows(surface,sessionId=null,{avatars=true}={}){
-  const stamp=Date.now();if(!this.snapshot||stamp-this.snapshot.time>=this.snapshotMs){const view=this.controller.view();this.snapshot={time:stamp,live:view.instances,items:view.items||this.library.view().items};}
+ rows(surface,sessionId=null,{avatars=true,fresh=false}={}){
+  const stamp=Date.now();if(fresh||!this.snapshot||stamp-this.snapshot.time>=this.snapshotMs){const view=this.controller.view();this.snapshot={time:stamp,live:view.instances,items:view.items||this.library.view().items};}
   const live=this.snapshot.live,items=this.snapshot.items,byId=new Map();
   for(const item of items)if(!byId.has(item.characterId)||item.current)byId.set(item.characterId,item);
   for(const r of live){const item=items.find(i=>i.characterId===r.characterId&&i.version===r.version);if(item)byId.set(r.characterId,item);}
   return [...byId.values()].filter(i=>surface!=='desktop'||live.some(r=>r.characterId===i.characterId)).map(i=>{
-   const runtime=live.find(r=>r.characterId===i.characterId),state=runtime&&this.world.read(runtime.instanceId),port=runtime&&this.settings.liveRoles.get(runtime.instanceId)?.sharedChat;
+   const runtime=live.find(r=>r.characterId===i.characterId),state=runtime&&this.world.read(runtime.instanceId),port=(runtime?this.settings.liveRoles.get(runtime.instanceId):this.settings.getLive?.(i.characterId))?.sharedChat;
    let reason='';
    if(runtime&&runtime.phase!=='running')reason='角色正在'+runtime.phase;
    else if(runtime?.syncError)reason='角色配置需要重新同步';

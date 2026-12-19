@@ -13,6 +13,7 @@ import { ThemeScope } from './platform/theme';
 import { ChatActionPanel, ChatActionToggle, useActionDrawer, useChatAppearance } from './chat-action-field';
 import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
+import { ChatInbox, type DirectClient } from './chat-inbox';
 import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 
 type SessionItem = {
@@ -101,7 +102,7 @@ function resolveAvatar(api: LongChatApi | undefined, file?: string): string | un
   }
 }
 
-function LongChat() {
+function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const { t, i18n } = useTranslation();
   const theme = longChatTheme.useSnapshot();
   const pack = longChatPack.useSnapshot();
@@ -127,7 +128,7 @@ function LongChat() {
   const actionDrawer = useActionDrawer();
   const api: LongChatApi | undefined = Reflect.get(window, 'desket');
   const roleName = pack ? localizedRoleName(pack, i18n.language) : '';
-  const avatar = resolveAvatar(api, pack?.presentation?.avatar);
+  const avatar = client ? client.role.avatar : resolveAvatar(api, pack?.presentation?.avatar);
   const sidebarLabel = sidebarOpen ? t(($) => $['core-chat-session-hide']) : t(($) => $['core-chat-session-show']);
   const deleteLabel = t(($) => $['core-chat-session-delete']);
   const confirmDeleteLabel = t(($) => $['core-chat-session-confirm-delete']);
@@ -135,14 +136,29 @@ function LongChat() {
   const sessionTime = new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' });
   const sessionDate = new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric' });
   const sessionNumber = new Intl.NumberFormat(i18n.language);
+  const activeSession = sessionModel.sessions.find((item) => item.id === sessionModel.activeSessionId);
+  const activeSessionTitle = activeSession
+    ? activeSession.automaticTitle === 'default'
+      ? t(($) => $['core-chat-session-default'])
+      : typeof activeSession.automaticTitle === 'number'
+        ? t(($) => $['core-chat-session-numbered'], { number: sessionNumber.format(activeSession.automaticTitle) })
+        : activeSession.title
+    : '';
+  const isOnline = client?.role.phase === 'running';
 
   return (
     <ThemeScope
       theme={theme}
+      data-inbox={client ? 'true' : undefined}
       className="app-shell long-chat-shell flex h-dvh flex-col overflow-hidden bg-background text-foreground"
     >
-      <header className="platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95">
-        <div className="long-chat-identity flex min-w-0 items-center gap-2">
+      <header
+        className={cn(
+          'platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-3 border-b border-border/80',
+          client ? 'bg-card/90 backdrop-blur-md' : 'bg-background/95',
+        )}
+      >
+        <div className="long-chat-identity flex min-w-0 items-center gap-2.5">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -151,26 +167,64 @@ function LongChat() {
             title={sidebarLabel}
             aria-label={sidebarLabel}
             aria-expanded={sidebarOpen}
-            className="size-7 text-muted-foreground hover:text-foreground"
+            className="size-7 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
             onClick={() => setSidebarOpen((open) => !open)}
           >
             <PanelLeft className="size-4" />
           </Button>
-          {avatar && (
-            <span className="long-chat-avatar relative block size-7 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
-              <img src={avatar} alt="" />
-            </span>
-          )}
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h1 className="m-0 truncate text-[14px] leading-[1.3] font-semibold tracking-[-0.01em] text-foreground">
-              {roleName || t(($) => $['core-chat-title'])}
-            </h1>
-            {roleName && (
-              <span className="hidden truncate text-[11px] font-normal text-muted-foreground sm:inline">
-                {t(($) => $['core-chat-title'])}
+          {client ? (
+            <span className="relative flex size-8 shrink-0 items-center justify-center">
+              <span className="flex size-full items-center justify-center overflow-hidden rounded-full border border-border/70 bg-secondary text-xs font-semibold text-primary">
+                {avatar ? (
+                  <img src={avatar} alt="" className="size-full object-cover object-top" />
+                ) : (
+                  Array.from(roleName || '?')[0]
+                )}
               </span>
-            )}
-          </div>
+              {isOnline && (
+                <span
+                  title={t(($) => $['core-chat-online'])}
+                  className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-card"
+                />
+              )}
+            </span>
+          ) : (
+            avatar && (
+              <span className="long-chat-avatar relative block size-7 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
+                <img src={avatar} alt="" />
+              </span>
+            )
+          )}
+          {client ? (
+            <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h1 className="m-0 truncate text-[14px] leading-tight font-semibold tracking-[-0.01em] text-foreground">
+                  {roleName || t(($) => $['core-chat-title'])}
+                </h1>
+                {isOnline && (
+                  <span className="hidden shrink-0 rounded-full bg-success-soft px-1.5 py-0.5 text-[10px] leading-none font-medium text-success sm:inline">
+                    {t(($) => $['core-chat-online'])}
+                  </span>
+                )}
+              </div>
+              {activeSessionTitle && (
+                <span className="truncate text-[11.5px] leading-tight text-muted-foreground">
+                  {activeSessionTitle}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex min-w-0 items-baseline gap-2">
+              <h1 className="m-0 truncate text-[14px] leading-[1.3] font-semibold tracking-[-0.01em] text-foreground">
+                {roleName || t(($) => $['core-chat-title'])}
+              </h1>
+              {roleName && (
+                <span className="hidden truncate text-[11px] font-normal text-muted-foreground sm:inline">
+                  {t(($) => $['core-chat-title'])}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-1">
           <Dialog>
@@ -181,13 +235,14 @@ function LongChat() {
             </DialogTrigger>
             <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()}>
               <DialogHeader><DialogTitle>{t(($) => $['core-chat-assist-settings'])}</DialogTitle></DialogHeader>
-              <div className="min-h-0 overflow-y-auto"><ChatAssistSettings /></div>
+              <div className="min-h-0 overflow-y-auto"><ChatAssistSettings client={client} /></div>
             </DialogContent>
           </Dialog>
           <Button
             variant="ghost"
             size="sm"
             id="records"
+            hidden={!!client}
             className="h-7 gap-1.5 px-2.5 text-[12px] text-secondary-foreground hover:text-foreground"
           >
             <History className="size-3.5" />
@@ -352,10 +407,15 @@ function LongChat() {
         </aside>
 
         <div className="long-chat-stage relative flex min-h-0 flex-1 flex-col">
-          <LongChatMessages />
+          <LongChatMessages imMode={!!client} avatar={avatar} />
 
           <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
-            <div className="long-chat-dock-inner mx-auto flex w-full max-w-[760px] flex-col">
+            <div
+              className={cn(
+                'long-chat-dock-inner mx-auto flex w-full flex-col',
+                client ? 'max-w-[780px]' : 'max-w-[760px]',
+              )}
+            >
               <Button
                 variant="outline"
                 size="sm"
@@ -368,13 +428,13 @@ function LongChat() {
               </Button>
 
               <div id="current-exchange" className="flex min-w-0 items-end gap-3">
-                <canvas
+                {!client && <canvas
                   id="chat-head"
                   aria-label={t(($) => $['core-chat-expression'], {
                     name: roleName || t(($) => $['core-chat-character']),
                   })}
                   role="img"
-                />
+                />}
                 <form
                   id="form"
                   className="long-chat-composer min-w-0 flex-1 rounded-[calc(var(--radius)+3px)] border border-border"
@@ -415,7 +475,7 @@ function LongChat() {
                         hasDraft={actionDrawer.hasDraft}
                         onToggle={actionDrawer.toggle}
                       />
-                      <ChatWardrobePicker />
+                      {!client && <ChatWardrobePicker />}
                     </div>
                     <div className="flex shrink-0 items-center gap-2.5">
                       <small className="composer-hint hidden text-[11px] leading-[1.4] text-muted-foreground sm:inline">
@@ -461,7 +521,7 @@ function LongChat() {
   );
 }
 
-mountWindow(<LongChat />);
+mountWindow(window.inbox ? <ChatInbox renderChat={(client) => <LongChat key={client.token} client={client} />} /> : <LongChat />);
 window.renderLongChatMessages = chatMessages.publishSync;
 window.renderChatWardrobe = chatWardrobePicker.publish;
 window.renderLongChatTheme = longChatTheme.publish;

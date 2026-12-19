@@ -63,6 +63,18 @@ test('desktop sendChat persists, publishes and clears its pending state', async 
   assert.equal(harness.pending.at(-1), null);
 });
 
+test('text-only chat shares history and bypasses desktop appearance, waking and speech', async () => {
+  const { role, stored, spoken } = fixture(async () => '晚安');
+  role.S.sleeping = () => true;
+  role.ensureDesktopAppearance = () => assert.fail('desktop appearance');
+  Object.assign(role, { doAction: () => assert.fail('wake') });
+  const result = await sendChat(role, '晚安', { textOnly: true });
+  assert.equal(result.ok, true);
+  assert.equal(stored[0].rows[1].text, '晚安');
+  assert.equal(role.state.history.length, 2);
+  assert.deepEqual(spoken, []);
+});
+
 test('desktop sendChat cancellation leaves no stored or spoken reply', async () => {
   let entered, release;
   const started = new Promise(resolve => { entered = resolve; });

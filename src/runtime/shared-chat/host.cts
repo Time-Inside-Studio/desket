@@ -8,14 +8,19 @@ const Backdrops=require('../scenario-backdrops.cjs');
 const VERSION='20261115-multi-chat.r1';
 function attach(deps){
  const {app,host,root,settings}=deps;if(!host?.controller)throw Error('多人聊天缺少实例控制器');
- let changeTimer,pending=null,surfaceVisible=false,shellSignature='';
+ let changeTimer,pending=null,surfaceVisible=false,inboxSession=null,shellSignature='';
  const controller=host.controller,store=new Store(root),directory=new Directory({...deps,controller,snapshotMs:700}),memory=new Memory({...deps,controller,store});
  const groupFor=characterId=>deps.content.groupFor(characterId);
  const collectionScenes=groupId=>deps.library.collectionScenes?.(groupId)||[];
  const rosterForScenes=sessionId=>directory.rows('window',sessionId,{avatars:false}).map(role=>({...role,collectionId:groupFor(role.characterId)}));
  const catalogForGroups=groups=>Backdrops.createCatalog([...new Set(groups)].flatMap(collectionScenes));
- const changed=()=>{if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;stage.sync();const window=host.window();if(window&&!window.isDestroyed())window.webContents.send('platform:chat-changed');const signature=JSON.stringify(status());if(shellSignature!==signature){shellSignature=signature;host.changed();}},50);changeTimer.unref();};
- const visible=()=>{const window=host.window();return surfaceVisible&&window&&!window.isDestroyed()&&window.isVisible()&&!window.isMinimized();};
+ const changed=()=>{if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;stage.sync();const window=host.window();if(window&&!window.isDestroyed())window.webContents.send('platform:chat-changed');host.inboxWindow?.()?.webContents.send('inbox:changed');const signature=JSON.stringify(status());if(shellSignature!==signature){shellSignature=signature;host.changed();}},50);changeTimer.unref();};
+ const inboxActive=()=>!!inboxSession&&inboxSession===service.active?.id;
+ const visible=(source=null)=>{
+  const inbox=source||(inboxActive()&&host.inboxWindow?.());
+  const window=inbox||host.window();
+  return !!window&&(!!inbox||surfaceVisible)&&!window.isDestroyed()&&window.isVisible()&&(!!inbox||!window.isMinimized());
+ };
  const service=new Service({...deps,controller,store,directory,memory,idle:()=>powerMonitor.getSystemIdleTime(),changed,
   presentWindow:(line,signal)=>new Promise((resolve,reject)=>{
    const sessionId=service.active?.id,staged=stage.owns(sessionId);
@@ -28,7 +33,8 @@ function attach(deps){
  const nativeText=(selector,values)=>host.nativeUi?host.nativeUi(selector,values):require('../platform/native-dialog-i18n.cjs').text('zh-CN',selector,values);
  const stage=createStage({service,library:deps.library,directory,onAck:acknowledge,root,appearance:host.appearance});
  const status=()=>({autonomous:store.data.settings.autonomous,active:!!service.active,sessionId:service.active?.id||null,message:service.status().message});
- const stopText=()=>{surfaceVisible=false;if(service.active?.row.surface==='window'&&!stage.owns(service.active.id))service.stop('已离开文字聊天');};
+ const stopInbox=()=>{if(inboxActive())service.stop('已离开文字聊天');inboxSession=null;};
+ const stopText=()=>{surfaceVisible=false;if(!inboxActive()&&service.active?.row.surface==='window'&&!stage.owns(service.active.id))service.stop('已离开文字聊天');};
  const view=({records=false,recordId=null,roster=false}={})=>{
   const current=service.active,rows=store.data.sessions,latest=rows.at(-1)||null,record=records?(rows.find(row=>row.id===recordId)||latest):null;
   const receipts=record?Object.values(store.data.receipts).filter(receipt=>receipt.sessionId===record.id):[];
@@ -42,7 +48,7 @@ function attach(deps){
    windowRoles,backdrops,desktopRoles:directory.rows('desktop',current?.id,{avatars:false}),summary:service.summaryTask?.id||null,confirming:!!service.confirming,unsaved:service.unsaved.size,fault:store.fatal||service.error};
  };
  const mustIdle=()=>{if(service.active||service.summaryTask||service.confirming||service.unsaved.size)throw Error('请先结束操作并保存内存记录');};
- async function command(command,input={},ticket){
+ async function command(command,input={},ticket,source=null){
   ticket?.check();
   if(command==='visibility'){if(input.visible!==true)throw Error('无效的聊天可见性');surfaceVisible=true;return {ok:true};}
   if(command==='view')return view(input);
@@ -51,9 +57,9 @@ function attach(deps){
    const catalog=catalogForGroups(rosterForScenes().map(role=>role.collectionId));
    return {image:catalog.image(input.id)};
   }
-  if(command==='ack')return visible()&&!stage.owns(service.active?.id)?acknowledge(input.id):{ok:true};
+  if(command==='ack')return !!source===inboxActive()&&visible()&&!stage.owns(service.active?.id)?acknowledge(input.id):{ok:true};
   if(command==='start'){
-   if(!['window','desktop'].includes(input.surface)||!visible())throw Error('请先打开一起聊天');
+   if(!['window','desktop'].includes(input.surface)||!visible(source))throw Error('请先打开一起聊天');
    if(input.autonomous!==undefined)throw Error('自主场次只能由平台调度发起');
    service.noteInput();
    const ids=input.surface==='desktop'?input.instanceIds:input.ids;
@@ -61,6 +67,7 @@ function attach(deps){
    const sharedGroup=groups.length&&groups.every(group=>group===groups[0])?groups[0]:null;
    const backdropCatalog=catalogForGroups(sharedGroup?[sharedGroup]:[]);
    const result=await service.start({surface:input.surface,ids,byInstance:input.surface==='desktop',topic:input.topic,backdropId:input.backdropId,backdropCatalog});
+   inboxSession=source?result.sessionId:null;
    if(input.backdropId!==undefined){
     const session=service.active;
     if(session?.id!==result.sessionId)throw Error('情景聊天已经结束');
@@ -95,7 +102,7 @@ function attach(deps){
  const pause=()=>service.pause(),resume=()=>service.resume();powerMonitor.on('lock-screen',pause);powerMonitor.on('suspend',pause);powerMonitor.on('unlock-screen',resume);powerMonitor.on('resume',resume);
  
  app.once('will-quit',()=>{service.close();stage.close();clearInterval(pulse);clearTimeout(changeTimer);powerMonitor.removeListener('lock-screen',pause);powerMonitor.removeListener('suspend',pause);powerMonitor.removeListener('unlock-screen',resume);powerMonitor.removeListener('resume',resume);});
- const api={service,store,directory,memory,view,command,stopText,pause,resume,status,cancelSummary:()=>service.summaryTask?.controller.abort()};
+ const api={service,store,directory,memory,view,command,stopText,stopInbox,pause,resume,status,cancelSummary:()=>service.summaryTask?.controller.abort()};
  host.setMultiChat(api);
  return api;
 }

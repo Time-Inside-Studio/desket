@@ -57,7 +57,6 @@ test('chat window adapters load after their shared business rules', () => {
   const pages = require('../tools/renderer-window-pages.cts');
   for (const [group, page, names] of [
     ['main', 'long-chat.html', ['chat-input', 'chat-wardrobe']],
-    ['main', 'mini.html', ['chat-input', 'chat-wardrobe']],
     ['workshop', 'scene.html', ['chat-input']],
   ] as const) {
     const scripts: string[] = pages[group][page].scripts;

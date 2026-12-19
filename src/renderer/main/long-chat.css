@@ -30,6 +30,24 @@ body {
   -webkit-app-region: drag;
 }
 
+.chat-inbox-main .long-chat-titlebar {
+  padding-inline-start: 16px;
+}
+
+.chat-inbox-row {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.chat-inbox-row:active {
+  scale: none;
+}
+
+.chat-inbox-search {
+  min-height: 32px;
+}
+
 .long-chat-titlebar-actions {
   --app-region: no-drag;
   -webkit-app-region: no-drag;
@@ -59,6 +77,14 @@ body {
   border-top-right-radius: 4px;
   background: color-mix(in srgb, var(--primary) 10%, var(--card));
   border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+}
+
+.ui-long-chat .entry.grouped.assistant {
+  border-top-left-radius: 16px;
+}
+
+.ui-long-chat .entry.grouped.user {
+  border-top-right-radius: 16px;
 }
 
 .ui-long-chat .entry.user .entry-meta small {
@@ -136,15 +162,65 @@ body {
   font-family: var(--reading-font);
 }
 
-.ui-long-chat .entry-remember {
+.ui-long-chat .entry-remember,
+.ui-long-chat .entry-action {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-control) var(--motion-ease);
 }
 
-.ui-long-chat .entry-row:is(:hover, :focus-within) .entry-remember {
+.ui-long-chat .entry-row:is(:hover, :focus-within) .entry-remember,
+.ui-long-chat .entry-row:is(:hover, :focus-within) .entry-action {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* Docked desktop IM layout inside unified ChatInbox window */
+.ui-long-chat .long-chat-shell[data-inbox='true'] #conversation {
+  padding-bottom: 20px;
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] #chat-dock {
+  position: relative;
+  inset: auto;
+  flex-shrink: 0;
+  padding: 10px 18px 12px;
+  pointer-events: auto;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] .long-chat-latest {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 0;
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] #form {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] #form:focus-within {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] .input-row {
+  margin-top: 6px;
+  padding-top: 8px;
+}
+
+.ui-long-chat .long-chat-shell[data-inbox='true'] #message {
+  min-height: 44px;
+  max-height: 120px;
 }
 
 .ui-long-chat .long-chat-latest {
