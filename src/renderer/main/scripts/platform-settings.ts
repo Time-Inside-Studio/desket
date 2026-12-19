@@ -171,7 +171,8 @@ import { extensionCards } from './settings-bridge/extensions';
     });
   }
   function generalSettings() {
-    const saved = {silentMode:'off', characterId:'', backgroundMode:'off', backgroundScope:'home', collectionId:'', imageId:'', windowBackdrop:'off', ...platform.general};
+    const defaultBackdrop = platform.platform === 'win32' ? 'mica' : platform.platform === 'darwin' ? 'frosted' : 'off';
+    const saved = {silentMode:'off', characterId:'', backgroundMode:'recent', backgroundScope:'home', collectionId:'', imageId:'', windowBackdrop:defaultBackdrop, ...platform.general};
     const view = library() || {items:[]};
     const characters = new Map(), collections = new Map(platform.collections.map(item => [item.id, item.name]));
     for (const item of view.items) {

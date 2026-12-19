@@ -9,16 +9,22 @@ const backgroundScopes = ['home', 'all'];
 const backdropModes = ['off', 'frosted', 'mica'];
 const imageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-function read(settings, data = settings?.core?.().data) {
+function defaultWindowBackdrop(platform = process.platform) {
+  if (platform === 'win32') return 'mica';
+  if (platform === 'darwin') return 'frosted';
+  return 'off';
+}
+
+function read(settings, data = settings?.core?.().data, platform = process.platform) {
   const saved = data?.ui?.general;
   return {
     silentMode: silentModes.includes(saved?.silentMode) ? saved.silentMode : 'off',
     characterId: typeof saved?.characterId === 'string' ? saved.characterId : '',
-    backgroundMode: backgroundModes.includes(saved?.backgroundMode) ? saved.backgroundMode : 'off',
+    backgroundMode: backgroundModes.includes(saved?.backgroundMode) ? saved.backgroundMode : 'recent',
     backgroundScope: backgroundScopes.includes(saved?.backgroundScope) ? saved.backgroundScope : 'home',
     collectionId: typeof saved?.collectionId === 'string' ? saved.collectionId : '',
     imageId: typeof saved?.imageId === 'string' && imageIdPattern.test(saved.imageId) ? saved.imageId : '',
-    windowBackdrop: backdropModes.includes(saved?.windowBackdrop) ? saved.windowBackdrop : 'off',
+    windowBackdrop: backdropModes.includes(saved?.windowBackdrop) ? saved.windowBackdrop : defaultWindowBackdrop(platform),
   };
 }
 
@@ -155,4 +161,4 @@ function save(settings, library, { revision, general }, pendingImage) {
   }
 }
 
-module.exports = { read, roleFor, background, prepareImage, save, nativeVibrancy, backdropModes, backgroundScopes };
+module.exports = { read, roleFor, background, prepareImage, save, nativeVibrancy, defaultWindowBackdrop, backdropModes, backgroundScopes };

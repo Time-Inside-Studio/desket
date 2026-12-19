@@ -8,7 +8,7 @@ test('general preferences persist independently and recent backgrounds follow su
   const items=['alpha','beta'].map(id=>({characterId:`test.${id}`,version:'1',presentation:{collectionId:id}}));
   const library={view:()=>({items}),resolve:()=>({}),collectionTheme:id=>['alpha','beta'].includes(id)?{scene:{background:'sky'},resources:{sky:id}}:null};
   const repo=new SettingsRepository(root,{library});
-  assert.equal(General.read(repo).silentMode,'off');assert.equal(General.read(repo).windowBackdrop,'off');assert.equal(General.read(repo).backgroundScope,'home');assert.equal(General.background(repo,library),null);
+  assert.equal(General.read(repo).silentMode,'off');assert.equal(General.read(repo).backgroundMode,'recent');assert.equal(General.read(repo).windowBackdrop,General.defaultWindowBackdrop());assert.equal(General.read(repo,undefined,'win32').windowBackdrop,'mica');assert.equal(General.read(repo,undefined,'darwin').windowBackdrop,'frosted');assert.equal(General.read(repo,undefined,'linux').windowBackdrop,'off');assert.equal(General.read(repo).backgroundScope,'home');assert.equal(General.background(repo,library),null);
   const revision=repo.core().revision;
   const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',backgroundScope:'all',collectionId:'beta',windowBackdrop:'frosted'};
   assert.throws(()=>General.save(repo,library,{revision,general:{...general,characterId:''}}));

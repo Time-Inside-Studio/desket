@@ -59,6 +59,10 @@
   width: 16px;
   height: 16px;
 }
+.nav-item > svg.nav-external {
+  width: 13px;
+  height: 13px;
+}
 
 .nav-item > span { line-height: inherit; }
 .nav-item > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
@@ -220,6 +224,7 @@
 [data-navigation='top'] .nav-item { flex: none; height: 32px; font-size: 12px; }
 [data-navigation='top'] .nav-label,
 [data-navigation='top'] .nav-count { display: none; }
+[data-navigation='top'] .nav-external { margin-inline-start: -3px; }
 
 @media (max-width: 1080px) {
   .app-shell[data-navigation='top'] {

@@ -4,6 +4,7 @@ import type { PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Activity,
+  ArrowUpRight,
   Blocks,
   Bug,
   Ellipsis,
@@ -468,6 +469,9 @@ export function PlatformWindow({
                     >
                       <Icon aria-hidden="true" />
                       <span>{item.label}</span>
+                      {item.page === 'inbox' && (
+                        <ArrowUpRight className="nav-external ms-auto shrink-0 text-muted-foreground opacity-70" aria-hidden="true" />
+                      )}
                       {item.page === 'library' && libraryCount !== undefined && (
                         <span
                           className="nav-count ms-auto text-[11px] text-muted-foreground tabular-nums"

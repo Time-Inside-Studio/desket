@@ -154,7 +154,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     view?.vibrancySupported && (view?.general?.windowBackdrop === 'frosted' || view?.general?.windowBackdrop === 'mica')
       ? view.general.windowBackdrop
       : 'off';
-  const backgroundMode = view?.general?.backgroundMode ?? 'off';
+  const backgroundMode = view?.general?.backgroundMode ?? 'recent';
   const backgroundScope = view?.general?.backgroundScope === 'all' ? 'all' : 'home';
   const backgroundKey =
     backgroundMode === 'image'
