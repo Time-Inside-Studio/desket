@@ -1297,7 +1297,7 @@ function createRoleRuntime({
       roleIPC,
       ipcMain,
     });
-    const { toolbarArtwork, sceneCatalog, characterWindowTheme } = require('./role-theme.cjs').createTheme({
+    const { toolbarArtwork, conversationColors, sceneCatalog, characterWindowTheme } = require('./role-theme.cjs').createTheme({
       platformContent,
       characterPack,
       characterLibrary,
@@ -1402,6 +1402,7 @@ function createRoleRuntime({
       secureWindow,
       roleTitle,
       toolbarArtwork,
+      conversationColors,
       sendState,
       snapshot,
       replyInteraction,

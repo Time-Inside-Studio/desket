@@ -15,6 +15,7 @@ function createFloats({
   secureWindow,
   roleTitle,
   toolbarArtwork,
+  conversationColors,
   characterPack,
   sendState,
   snapshot,
@@ -234,6 +235,7 @@ function createFloats({
       webPreferences: prefs(),
       ...(nativeToolbar ? { desketNativeToolbar: true, desketToolbarArtwork: nativeToolbar } : {}),
       ...(nativeConversation ? { desketNativeConversation: nativeConversation,
+        desketConversationColors: conversationColors?.(),
         desketNativeVoice: nativeConversation === 'speech' && characterPack?.manifest.presentation.voice
           ? characterPack.file(characterPack.manifest.presentation.voice) : undefined } : {}),
     });

@@ -17,6 +17,7 @@ import (
 )
 
 type conversationState struct {
+	InteractionLocked   bool
 	Busy                bool
 	DialogueEnabled     *bool
 	InterfaceLanguage   string
@@ -53,34 +54,43 @@ type speechShake struct {
 
 // Conversation owns its inputs on the UI thread; runtime calls run off-thread.
 type Conversation struct {
-	window                     *mygo.Window
-	kind                       string
-	invoke                     func(string, string, ...any) (json.RawMessage, error)
-	state                      conversationState
-	initialized, pending       bool
-	dialogue, action           string
-	submitError                string
-	appearanceNotice           string
-	actionOpen                 bool
-	focusAction                bool
-	input, actionInput, card   ui.Handle
-	speech                     speechText
-	shake                      speechShake
-	scroll, statusScroll       ui.ScrollState
-	hovered                    bool
-	pressValid                 bool
-	pressX, pressY             float32
-	height                     int
-	sound                      *audio.Sound
-	voice                      *audio.Player
-	events                     chan func()
-	done                       chan struct{}
+	window                   *mygo.Window
+	kind                     string
+	invoke                   func(string, string, ...any) (json.RawMessage, error)
+	state                    conversationState
+	initialized, pending     bool
+	dialogue, action         string
+	submitError              string
+	appearanceNotice         string
+	actionOpen               bool
+	focusAction              bool
+	input, actionInput, card ui.Handle
+	speech                   speechText
+	shake                    speechShake
+	scroll, statusScroll     ui.ScrollState
+	hovered                  bool
+	pressValid               bool
+	pressX, pressY           float32
+	height                   int
+	colors                   conversationColors
+	motion                   *conversationMotion
+	reduceMotion             bool
+	sound                    *audio.Sound
+	voice                    *audio.Player
+	events                   chan func()
+	done                     chan struct{}
 }
 
-func NewConversation(options mygo.WindowOptions, theme *nativeTheme, kind, voiceFile string, invoke func(string, string, ...any) (json.RawMessage, error)) *Conversation {
-	panel := &Conversation{kind: kind, invoke: invoke, events: make(chan func(), 128), done: make(chan struct{})}
+func NewConversation(options mygo.WindowOptions, theme *nativeTheme, kind, voiceFile string, colors conversationColors, invoke func(string, string, ...any) (json.RawMessage, error)) *Conversation {
+	panel := &Conversation{kind: kind, colors: colors, invoke: invoke, events: make(chan func(), 128), done: make(chan struct{})}
 	options.Content = ui.View(theme.wrap(panel.view))
 	panel.window = mygo.NewWindow(options)
+	panel.window.OnHide(func() {
+		if m := panel.motion; m != nil {
+			panel.motion = nil
+			panel.window.SetContentBounds(m.to)
+		}
+	})
 	go func() {
 		for {
 			select {
@@ -223,6 +233,7 @@ func (p *Conversation) stopVoice() {
 }
 
 func (p *Conversation) Close() {
+	p.motion = nil
 	if p.done != nil {
 		close(p.done)
 	}
@@ -372,7 +383,8 @@ func (p *Conversation) submit() {
 }
 
 func (p *Conversation) view(c *ui.Context) {
-	theme := *c.Theme()
+	p.reduceMotion = c.Preferences().ReduceMotion
+	theme := p.colors.apply(*c.Theme())
 	theme.Background = ui.Color{}
 	c.SetTheme(&theme)
 	if p.kind == "speech" {
@@ -406,15 +418,12 @@ func (p *Conversation) composerView(c *ui.Context) {
 		p.actionInput.Focus()
 	}
 
-	width, _ := c.Size()
+	width, height := c.Size()
 	if width <= 0 {
 		width = 340
 	}
-	compactWidth := width < 280
 	busy := p.pending || p.state.Busy
 	unconfigured := p.state.AI.BaseURL == "" || p.state.AI.Model == ""
-	hasActionDraft := strings.TrimSpace(p.action) != ""
-	canSend := !busy && !p.dialogueDisabled() && strings.TrimSpace(p.dialogue+p.action) != ""
 
 	placeholder := p.tr("说说今天的事……", "說說今天的事……", "Say something…")
 	if name := p.roleName(); name != "" {
@@ -471,187 +480,148 @@ func (p *Conversation) composerView(c *ui.Context) {
 		statusError = true
 	}
 
-	fieldWidth := max(80, width-32)
-	dialogueHeight := measureFieldHeight(c, fieldWidth, p.dialogue, 13.5, 36, 82)
-	var actionHeight float32
+	// Reserve the footer before allocating any height to the editors. During a
+	// native resize c.Size() may be several frames behind the requested height.
+	const chrome = 10 + 16 + 6 + 1 + 6 + 30 // margins, padding, separator, controls
+	fieldWidth := max(40, p.layoutWidth(width)-36)
+	dialogueHeight := measureFieldHeight(c, fieldWidth, p.dialogue, 14, 36, 82)
+	var drawer, status float32
 	if p.actionOpen {
-		actionHeight = measureFieldHeight(c, fieldWidth, p.action, 12.5, 34, 72)
+		drawer = 6 + measureFieldHeight(c, fieldWidth-16, p.action, 13, 36, 72)
 	}
-	var statusHeight float32
+	settings := !busy && unconfigured
 	if statusText != "" {
-		statusMeasureWidth := fieldWidth
-		if !busy && unconfigured {
-			statusMeasureWidth = max(60, fieldWidth-60)
+		available := fieldWidth
+		if settings {
+			available -= 80
 		}
-		_, measured := c.MeasureText(statusMeasureWidth, ui.Span{Text: statusText, Size: 11.5})
-		statusHeight = max(18, min(72, float32(math.Ceil(float64(measured)))+4))
+		_, h := c.MeasureText(max(40, available), ui.Span{Text: statusText, Size: 12})
+		status = 6 + min(60, max(24, float32(math.Ceil(float64(h)))+4))
 	}
-
-	focused := c.FocusWithin(p.card) || c.Focused(p.input) || c.Focused(p.actionInput)
-	borderColor := theme.Border
+	p.resize(min(300, int(chrome+dialogueHeight+drawer+status)), "composer:size")
+	room := max(0, height-chrome-30)
+	drawer = min(drawer, room)
+	status = min(status, room-drawer)
+	border := theme.Border
 	if statusError {
-		borderColor = theme.Danger.Alpha(0.65)
-	} else if focused {
-		if theme.Focus.A > 0 {
-			borderColor = theme.Focus
-		} else {
-			borderColor = theme.Accent
-		}
+		border = theme.Danger.Alpha(.65)
+	} else if c.FocusWithin(p.card) || c.Focused(p.input) || c.Focused(p.actionInput) {
+		border = theme.Accent.Alpha(.66)
 	}
-	shadowColor := ui.RGBA(20, 22, 30, 0.14)
-	if theme.Dark {
-		shadowColor = ui.RGBA(0, 0, 0, 0.36)
-	}
-
 	ui.Box(c).Fill().Padding(4, 4, 6, 4).Children(func() {
-		ui.Column(c).Bind(&p.card).Fill().Padding(8, 10, 7, 10).Gap(6).
-			Background(theme.Surface).Radius(12).Border(1, borderColor).
-			Shadow(0, 3, 10, 0, shadowColor).Children(func() {
-			field := ui.TextArea(c.Key("dialogue"), &p.dialogue).Bind(&p.input).
-				FillWidth().Height(dialogueHeight).Padding(2, 2).FontSize(13.5).
-				Background(ui.Transparent).Border(0, ui.Transparent).FocusRing(false).
-				Placeholder(placeholder)
-			field.OnTextKey(func(key ui.TextKey) bool {
-				if key.Key != ui.KeyEnter || key.Mods != 0 {
-					return false
-				}
-				p.dialogue = key.Text()
-				p.submit()
-				key.SetText(p.dialogue)
-				return true
-			})
-			if field.Changed() {
-				p.submitError = ""
-				p.draft()
-			}
-
-			if p.actionOpen {
-				ui.Box(c).FillWidth().Height(1).Background(theme.Border.Alpha(0.65))
-				ui.Column(c).FillWidth().Gap(3).Children(func() {
-					ui.Text(c, p.tr("动作", "動作", "Action")).FontSize(10.5).TextColor(theme.TextMuted)
-					act := ui.TextArea(c.Key("action"), &p.action).Bind(&p.actionInput).
-						FillWidth().Height(actionHeight).Padding(2, 2).FontSize(12.5).
-						Background(ui.Transparent).Border(0, ui.Transparent).FocusRing(false).
-						Placeholder(p.tr("描述当前实际行动……", "描述目前實際行動……", "Describe current action…"))
-					act.OnTextKey(func(key ui.TextKey) bool {
-						if key.Key != ui.KeyEnter || key.Mods != 0 {
-							return false
-						}
-						p.action = key.Text()
-						p.submit()
-						key.SetText(p.action)
-						return true
+		ui.Column(c).Bind(&p.card).Fill().Padding(8, 10).Gap(6).
+			Background(theme.Surface).Radius(18).Border(1, border).
+			Shadow(0, 3, 10, 0, conversationShadow(theme)).Children(func() {
+			ui.Column(c.Key("editors")).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
+				p.editor(c.Key("dialogue"), &p.dialogue, &p.input, placeholder, 14).Grow(1).MinHeight(0).Padding(6, 4)
+				if p.actionOpen {
+					ui.Box(c.Key("drawer")).FillWidth().Height(drawer).Shrink(0).Clip().Padding(6, 0, 0, 0).Children(func() {
+						p.editor(c.Key("action"), &p.action, &p.actionInput, p.tr("描述动作……", "描述動作……", "Describe an action…"), 13).
+							FillHeight().Padding(7, 10).Background(theme.Surface.Mix(theme.Accent, .07)).Radius(10)
 					})
-					if act.Changed() {
-						p.submitError = ""
-						p.draft()
-					}
-				})
-			}
-
-			ui.Box(c).FillWidth().Height(1).Background(theme.Border.Alpha(0.65))
-			ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
-				closeBtn := ui.Button(c, "×").
-					Label(p.tr("收起输入条", "收起輸入條", "Close quick chat")).
-					Tooltip(p.tr("收起 · Esc", "收起 · Esc", "Close · Esc")).
-					Size(24, 24).Padding(0).FontSize(13).Radius(6).
-					Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted).
-					Cursor(ui.CursorPointer)
-				if closeBtn.Hovered() {
-					closeBtn.Background(theme.SurfaceHover).TextColor(theme.Text)
 				}
-				closeBtn.OnClick(func() { p.draft(); p.send("mini:close") })
-
-				actionLabel := p.tr("动作", "動作", "Action")
-				if p.actionOpen {
-					actionLabel += " ▴"
-				} else if hasActionDraft {
-					actionLabel += " •"
-				} else {
-					actionLabel += " ▾"
-				}
-				actionBtn := ui.Button(c, actionLabel).
-					Height(24).Padding(0, 7).FontSize(11.5).Radius(6).
-					Cursor(ui.CursorPointer)
-				if p.actionOpen {
-					actionBtn.Background(theme.SurfaceHover).Border(1, theme.Border).TextColor(theme.Text)
-				} else {
-					actionBtn.Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted)
-					if actionBtn.Hovered() {
-						actionBtn.Background(theme.SurfaceHover).TextColor(theme.Text)
-					}
-				}
-				actionBtn.OnClick(func() {
-					p.actionOpen = !p.actionOpen
-					if p.actionOpen {
-						p.focusAction = true
-					}
-				})
-
-				ui.Box(c).Grow(1)
-
-				longLabel := p.tr("对话窗口 ↗", "對話視窗 ↗", "Chat ↗")
-				if compactWidth {
-					longLabel = "↗"
-				}
-				longBtn := ui.Button(c, longLabel).
-					Label(p.tr("打开对话窗口", "開啟對話視窗", "Open chat window")).
-					Height(24).Padding(0, 7).FontSize(11.5).Radius(6).
-					Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted).
-					Cursor(ui.CursorPointer)
-				if longBtn.Hovered() {
-					longBtn.Background(theme.SurfaceHover).TextColor(theme.Text)
-				}
-				longBtn.OnClick(func() { p.draft(); p.send("long-chat:open") })
-
-				if busy {
-					ui.Button(c, p.tr("取消", "取消", "Cancel")).
-						Height(26).Padding(0, 9).FontSize(12).Radius(7).
-						Cursor(ui.CursorPointer).
-						OnClick(func() { p.send("chat:cancel") })
-				} else {
-					sendBtn := ui.PrimaryButton(c, p.tr("发送", "傳送", "Send")).
-						Height(26).Padding(0, 10).FontSize(12).Radius(7).
-						Disabled(!canSend)
-					if canSend {
-						sendBtn.Cursor(ui.CursorPointer)
-					}
-					sendBtn.OnClick(p.submit)
-				}
-			})
-
-			if statusText != "" {
-				ui.Box(c).FillWidth().Height(1).Background(theme.Border.Alpha(0.65))
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-					statusColor := theme.TextMuted
+				if status > 6 {
+					color := theme.TextMuted
 					if statusError {
-						statusColor = theme.Danger
+						color = theme.Danger
 					}
-					ui.Scroll(c).Grow(1).Height(statusHeight).TrackScroll(&p.statusScroll).Children(func() {
-						ui.Text(c, statusText).FillWidth().FontSize(11.5).LineHeight(1.45).TextColor(statusColor)
+					ui.Row(c.Key("status")).FillWidth().Height(status).Shrink(0).Padding(6, 4, 0, 4).Gap(6).Clip().AlignItems(ui.Center).Children(func() {
+						ui.Scroll(c).Grow(1).FillHeight().TrackScroll(&p.statusScroll).Children(func() {
+							ui.Text(c, statusText).FillWidth().FontSize(12).LineHeight(1.4).TextColor(color)
+						})
+						if settings {
+							ui.Button(c, p.tr("设置", "設定", "Settings")).Size(68, 24).Padding(0).FontSize(12).Radius(12).
+								Cursor(ui.CursorPointer).OnClick(func() { p.send("panel:open", "settings") })
+						}
 					})
-					if !busy && unconfigured {
-						ui.Button(c, p.tr("设置", "設定", "Settings")).
-							Height(22).Padding(0, 8).FontSize(11).Radius(6).
-							Cursor(ui.CursorPointer).
-							OnClick(func() { p.send("panel:open", "settings") })
-					}
-				})
-			}
+				}
+			})
+			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(theme.Border.Alpha(.65))
+			p.composerControls(c.Key("controls"), width, busy)
 		})
 	})
+}
 
-	// Exact dynamic composer window height matching active sections.
-	total := float32(10 + 15) // outer padding (10) + card top/bottom padding (15)
-	total += dialogueHeight
-	total += 1 + 6 + 26 + 6 // divider + gap + toolbar row + gap
-	if p.actionOpen {
-		total += 1 + 6 + 15 + 3 + actionHeight + 6 // divider + gap + label + gap + action field + gap
+func conversationShadow(theme *ui.Theme) ui.Color {
+	if theme.Dark {
+		return ui.RGBA(0, 0, 0, .36)
 	}
-	if statusText != "" {
-		total += 1 + 6 + statusHeight + 6 // divider + gap + status row + gap
+	return ui.RGBA(20, 22, 30, .14)
+}
+
+func (p *Conversation) editor(c *ui.Context, draft *string, handle *ui.Handle, placeholder string, size float32) ui.Element {
+	field := ui.TextArea(c, draft).Bind(handle).FillWidth().FontSize(size).
+		Background(ui.Transparent).Border(0, ui.Transparent).FocusRing(false).Placeholder(placeholder)
+	field.OnTextKey(func(key ui.TextKey) bool {
+		if key.Key != ui.KeyEnter || key.Mods != 0 {
+			return false
+		}
+		*draft = key.Text()
+		p.submit()
+		key.SetText(*draft)
+		return true
+	})
+	if field.Changed() {
+		p.submitError = ""
+		p.draft()
 	}
-	p.resize(max(86, min(288, int(math.Ceil(float64(total))))), "composer:size")
+	return field
+}
+
+func (p *Conversation) composerControls(c *ui.Context, width float32, busy bool) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().Height(30).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
+		quiet := func(key, label string, w float32) ui.Element {
+			btn := ui.Button(c.Key(key), label).Size(w, 28).Shrink(0).Padding(0).FontSize(12).Radius(14).
+				Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted).Cursor(ui.CursorPointer)
+			if btn.Hovered() {
+				btn.Background(theme.SurfaceHover).TextColor(theme.Text)
+			}
+			return btn
+		}
+		if width >= 212 {
+			quiet("close", "×", 26).FontSize(17).Label(p.tr("收起输入条", "收起輸入條", "Close quick chat")).
+				Tooltip(p.tr("收起 · Esc", "收起 · Esc", "Close · Esc")).OnClick(func() { p.draft(); p.send("mini:close") })
+		}
+		action := p.tr("动作", "動作", "Action")
+		suffix := " ▾"
+		if p.actionOpen {
+			suffix = " ▴"
+		} else if strings.TrimSpace(p.action) != "" {
+			suffix = " •"
+		}
+		actionBtn := quiet("toggle", action+suffix, 68)
+		if p.actionOpen || strings.TrimSpace(p.action) != "" {
+			actionBtn.Background(theme.Surface.Mix(theme.Accent, .11)).TextColor(theme.Accent)
+		}
+		actionBtn.OnClick(func() {
+			p.actionOpen = !p.actionOpen
+			p.focusAction = p.actionOpen
+			if !p.actionOpen {
+				p.input.Focus()
+			}
+		})
+		ui.Box(c).Grow(1).MinWidth(0)
+		if width >= 236 {
+			label, w := "↗", float32(28)
+			if width >= 290 {
+				label, w = p.tr("对话窗口 ↗", "對話視窗 ↗", "Chat ↗"), 82
+			}
+			hint := p.tr("打开对话窗口", "開啟對話視窗", "Open chat window")
+			quiet("history", label, w).Label(hint).Tooltip(hint).OnClick(func() { p.draft(); p.send("long-chat:open") })
+		}
+		if busy {
+			ui.Button(c.Key("cancel"), p.tr("取消", "取消", "Cancel")).Size(68, 30).Shrink(0).Padding(0).FontSize(13).Radius(15).
+				Cursor(ui.CursorPointer).OnClick(func() { p.send("chat:cancel") })
+		} else {
+			canSend := p.initialized && !p.dialogueDisabled() && strings.TrimSpace(p.dialogue+p.action) != ""
+			send := ui.PrimaryButton(c.Key("send"), p.tr("发送", "傳送", "Send")).Size(68, 30).Shrink(0).Padding(0).FontSize(13).Radius(15).Disabled(!canSend)
+			if canSend {
+				send.Cursor(ui.CursorPointer)
+			}
+			send.OnClick(p.submit)
+		}
+	})
 }
 
 func (p *Conversation) resize(height int, channel string) {
@@ -695,89 +665,99 @@ func (p *Conversation) speechView(c *ui.Context) {
 	}
 	showPager := !p.speech.Failed && p.speech.Pages > 1
 	dx, dy := p.speechShakeOffset(c)
-	shadowColor := ui.RGBA(20, 22, 30, 0.14)
-	if theme.Dark {
-		shadowColor = ui.RGBA(0, 0, 0, 0.36)
-	}
-
 	width, _ := c.Size()
 	if width <= 0 {
 		width = 320
 	}
-
+	canReply := !p.speech.Locked && !p.state.InteractionLocked && !p.dialogueDisabled()
+	bodyWidth := width - 6 - 16 - 8
+	if canReply {
+		bodyWidth -= 54
+	}
+	name := p.roleName()
+	if name != "" {
+		name += p.tr("：", "：", ": ")
+	}
+	speaker := ui.Span{Text: name, Size: 14, Weight: 600, Color: theme.Accent}
 	ui.Box(c).Fill().Padding(3, 3, 5, 3).Children(func() {
-		card := ui.Column(c).Fill().Padding(10, 13).Gap(4).Radius(12).
-			Background(theme.Surface).Border(1, theme.Border).
-			Shadow(0, 3, 10, 0, shadowColor).Translate(dx, dy)
-		if !p.speech.Locked {
-			card.Cursor(ui.CursorPointer)
-		}
-		card.Label(p.tr(
-			"点击补全当前句，再次点击下一句；最后一句点击收起，Escape关闭整轮",
-			"點擊補全目前句，再次點擊下一句；最後一句點擊收起，Escape 關閉整輪",
-			"Click to finish sentence, click again for next; click last sentence or press Escape to close",
-		))
-		hovered := card.Hovered()
-		if hovered != p.hovered {
+		card := ui.Row(c).Fill().Padding(0, 8, 0, 16).Gap(8).AlignItems(ui.Center).Radius(22, 22, 22, 6).
+			Background(theme.Surface).Border(1, theme.Border.Alpha(.65)).Shadow(0, 3, 10, 0, conversationShadow(theme)).Translate(dx, dy)
+		if hovered := card.Hovered(); hovered != p.hovered {
 			p.hovered = hovered
 			p.send("native-speech:hover", hovered)
 		}
-		cardWidth := max(40, width-6)
-		card.ObserveInput(func(event ui.InputEvent) {
-			if p.speech.Locked {
-				p.pressValid = false
-				return
-			}
-			switch event.Kind {
-			case ui.InputPointerDown:
-				if event.Button != 0 {
-					return
-				}
-				// Match WebView behavior: ignore clicks on the vertical scrollbar strip when scrollable.
-				if p.scroll.MaxY > 0 && event.X >= cardWidth-14 {
-					p.pressValid = false
-					return
-				}
-				p.pressValid = true
-				p.pressX, p.pressY = event.X, event.Y
-			case ui.InputPointerUp:
-				if event.Button != 0 {
-					return
-				}
-				valid := p.pressValid
-				p.pressValid = false
-				if !valid || event.Canceled {
-					return
-				}
-				if math.Hypot(float64(event.X-p.pressX), float64(event.Y-p.pressY)) <= 5 {
-					p.send("native-speech:action", "next")
-				}
-			}
-		})
 		card.Children(func() {
-			ui.Scroll(c).Grow(1).FillWidth().TrackScroll(&p.scroll).Children(func() {
-				ui.Text(c, displayText).FontSize(14).LineHeight(1.62).Unselectable().FillWidth()
-			})
-			if showPager {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Grow(1)
-					ui.Text(c, fmt.Sprintf("%d / %d", p.speech.Page+1, p.speech.Pages)).
-						FontSize(10.5).TextColor(theme.TextMuted.Alpha(0.85)).Unselectable()
+			body := ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(10, 0).Gap(4)
+			if !p.speech.Locked {
+				body.Cursor(ui.CursorPointer)
+			}
+			body.Label(p.tr(
+				"点击补全当前句，再次点击下一句；最后一句点击收起，Escape 关闭整轮",
+				"點擊補全目前句，再次點擊下一句；最後一句點擊收起，Escape 關閉整輪",
+				"Click to finish sentence, click again for next; click last sentence or press Escape to close",
+			))
+			body.ObserveInput(func(event ui.InputEvent) { p.speechInput(event, bodyWidth) })
+			body.Children(func() {
+				ui.Scroll(c).Grow(1).FillWidth().TrackScroll(&p.scroll).Children(func() {
+					ui.RichText(c, speaker, ui.Span{Text: displayText, Size: 14, Color: theme.Text}).LineHeight(1.5).Unselectable().FillWidth()
 				})
+				if showPager {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Grow(1)
+						ui.Text(c, fmt.Sprintf("%d / %d", p.speech.Page+1, p.speech.Pages)).FontSize(11).TextColor(theme.TextMuted).Unselectable()
+					})
+				}
+			})
+			if canReply {
+				reply := ui.Button(c.Key("reply"), p.tr("回复", "回覆", "Reply")).Size(46, 30).Shrink(0).Radius(15).Padding(0).FontSize(12).
+					Background(theme.Surface.Mix(theme.Accent, .09)).Border(0, ui.Transparent).TextColor(theme.Accent).Cursor(ui.CursorPointer)
+				if reply.Hovered() {
+					reply.Background(theme.Surface.Mix(theme.Accent, .16))
+				}
+				reply.OnClick(func() { p.send("mini:open") })
 			}
 		})
 	})
-
 	measureText := p.speech.LayoutText
 	if p.speech.Failed || measureText == "" {
 		measureText = displayText
 	}
-	_, textHeight := c.MeasureText(max(40, width-34), ui.Span{Text: measureText, Size: 14})
-	// Account for 1.62 line height slightly above default metrics, plus outer + card padding.
-	lineAdjusted := int(math.Ceil(float64(textHeight) * 1.15))
+	_, textHeight := c.MeasureText(max(40, bodyWidth-4+p.layoutWidth(width)-width), speaker, ui.Span{Text: measureText, Size: 14})
 	extra := 32
 	if showPager {
 		extra += 18
 	}
-	p.resize(max(57, min(240, lineAdjusted+extra)), "speech:size")
+	p.resize(max(57, min(240, int(math.Ceil(float64(textHeight)*1.12))+extra)), "speech:size")
+}
+
+func (p *Conversation) speechInput(event ui.InputEvent, bodyWidth float32) {
+	if p.speech.Locked {
+		p.pressValid = false
+		return
+	}
+	switch event.Kind {
+	case ui.InputPointerDown:
+		if event.Button != 0 {
+			return
+		}
+		// Ignore clicks on the vertical scrollbar strip when scrollable.
+		if p.scroll.MaxY > 0 && event.X >= bodyWidth-14 {
+			p.pressValid = false
+			return
+		}
+		p.pressValid = true
+		p.pressX, p.pressY = event.X, event.Y
+	case ui.InputPointerUp:
+		if event.Button != 0 {
+			return
+		}
+		valid := p.pressValid
+		p.pressValid = false
+		if !valid || event.Canceled {
+			return
+		}
+		if math.Hypot(float64(event.X-p.pressX), float64(event.Y-p.pressY)) <= 5 {
+			p.send("native-speech:action", "next")
+		}
+	}
 }

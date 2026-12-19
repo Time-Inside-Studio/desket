@@ -1,5 +1,5 @@
 type Artwork = Record<string, string>;
-type Theme = { resources?: Artwork; desktop?: { badge?: string; actions?: Artwork } };
+type Theme = { tokens?: Record<string, string>; resources?: Artwork; desktop?: { badge?: string; actions?: Artwork } };
 type Presentation = { collectionId?: string; badge?: string; toolbarActions?: Artwork };
 interface ThemePorts {
   platformContent?: { groupFor(characterId: string, presentation: Presentation): string | undefined };
@@ -41,11 +41,21 @@ function createTheme({ platformContent, characterPack, characterLibrary, setting
       return load(pack).theme;
     });
   }
-  function toolbarArtwork() {
-    let theme: Theme | null | undefined;
+  function floatingTheme() {
     try {
-      theme = activeCollectionTheme();
-    } catch {}
+      return activeCollectionTheme();
+    } catch {
+      return null;
+    }
+  }
+  function conversationColors() {
+    const tokens = floatingTheme()?.tokens;
+    if (!tokens) return;
+    const { accent, background, foreground, muted } = tokens;
+    return { accent, background, foreground, muted };
+  }
+  function toolbarArtwork() {
+    const theme = floatingTheme();
     const media = Reflect.get(globalThis, Symbol.for('desket.host'))?.media;
     const collectionImage = (id?: string) => id ? media?.nativeFile(theme?.resources?.[id]) : undefined;
     const { badge, toolbarActions } = characterPack.manifest.presentation;
@@ -64,6 +74,6 @@ function createTheme({ platformContent, characterPack, characterLibrary, setting
       roleActions: images(toolbarActions, roleImage),
     };
   }
-  return { toolbarArtwork, sceneCatalog, characterWindowTheme };
+  return { toolbarArtwork, conversationColors, sceneCatalog, characterWindowTheme };
 }
 module.exports = { createTheme };

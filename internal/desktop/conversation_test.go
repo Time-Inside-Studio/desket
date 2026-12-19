@@ -2,9 +2,11 @@ package desktop
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,6 +48,44 @@ func TestComposerCompactHeightAndActionDrawerToggle(t *testing.T) {
 	view.Frame()
 	if conv.height != compactHeight {
 		t.Fatalf("expected height to shrink back to %d, got %d", compactHeight, conv.height)
+	}
+}
+
+func TestComposerControlsStayClickableDuringResize(t *testing.T) {
+	for _, height := range []int{96, 154, 295} {
+		sent := false
+		conv := &Conversation{kind: "composer", initialized: true, actionOpen: true,
+			dialogue: strings.Repeat("你好", 120), action: strings.Repeat("挥手", 100), submitError: strings.Repeat("连接中断。", 50),
+			invoke: func(kind, channel string, args ...any) (json.RawMessage, error) {
+				if channel == "chat:send" {
+					sent = true
+				}
+				return nil, nil
+			},
+		}
+		conv.state.AI.BaseURL, conv.state.AI.Model = "local", "model"
+		view := ui.NewTester(conv.view, 240, height)
+		view.Frame()
+		click := func(label string) {
+			t.Helper()
+			r, ok := view.Find(label)
+			if !ok || r.Y < float32(height-50) || r.Y+r.H > float32(height) || r.X < 0 || r.X+r.W > 240 {
+				t.Fatalf("%s outside footer at height %d: %+v (%v)", label, height, r, view.Texts())
+			}
+			view.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		}
+		click("动作 ▴")
+		if conv.actionOpen {
+			t.Fatal("drawer failed to close")
+		}
+		click("动作 •")
+		if !conv.actionOpen {
+			t.Fatal("drawer failed to reopen")
+		}
+		click("发送")
+		if !sent {
+			t.Fatal("send failed")
+		}
 	}
 }
 
@@ -158,6 +198,64 @@ func TestSpeechBubbleClickHoverShortcutsAndLockedState(t *testing.T) {
 		if call.channel == "native-speech:action" {
 			t.Fatalf("locked speech bubble must ignore clicks, got %+v", calls)
 		}
+	}
+}
+
+func TestSpeechReplyOpensComposerWithoutAdvancing(t *testing.T) {
+	var opened, advanced int
+	conv := &Conversation{kind: "speech", speech: speechText{ID: "line", Text: "你好", Pages: 2},
+		invoke: func(kind, channel string, args ...any) (json.RawMessage, error) {
+			switch channel {
+			case "mini:open":
+				opened++
+			case "native-speech:action":
+				advanced++
+			}
+			return nil, nil
+		}}
+	conv.state.RoleName = "小雪"
+	view := ui.NewTester(conv.view, 240, 80)
+	view.Frame()
+	r, ok := view.Find("回复")
+	if !ok {
+		t.Fatal("missing reply action")
+	}
+	view.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if opened != 1 || advanced != 0 {
+		t.Fatalf("reply opened %d times, advanced %d times", opened, advanced)
+	}
+	conv.state.InteractionLocked = true
+	view.Frame()
+	if _, ok := view.Find("回复"); ok {
+		t.Fatal("reply shown during exclusive interaction")
+	}
+}
+
+func TestConversationResizeKeepsBottomAnchor(t *testing.T) {
+	m := conversationMotion{from: mygo.Rectangle{X: 30, Y: 250, Width: 340, Height: 100}, to: mygo.Rectangle{X: 80, Y: 150, Width: 240, Height: 200}}
+	mid := m.at(conversationDuration / 2)
+	if mid.Height <= 100 || mid.Height >= 200 || mid.Y+mid.Height != 350 {
+		t.Fatalf("unexpected halfway bounds: %+v", mid)
+	}
+	if m.at(conversationDuration+time.Second) != m.to {
+		t.Fatal("missed destination after stalled frame")
+	}
+	reverse := conversationMotion{from: mid, to: m.from}
+	if reverse.at(0) != mid || reverse.at(conversationDuration) != m.from {
+		t.Fatal("jump on reversal")
+	}
+}
+
+func TestCollectionConversationPaletteIsLocalAndReadable(t *testing.T) {
+	base := *ui.LightTheme()
+	colors := conversationColors{Background: "#161616", Foreground: "#161616", Accent: "#ffaacc", Muted: "invalid"}
+	themed := colors.apply(base)
+	if !themed.Dark || themed.Surface != ui.Hex("#161616") || themed.Text != ui.Hex("#ffffff") || themed.Accent != ui.Hex("#ffaacc") {
+		t.Fatalf("unexpected palette: %+v", themed)
+	}
+	other := conversationColors{}.apply(base)
+	if other.Surface != base.Surface || other.Accent != base.Accent || other.Dark {
+		t.Fatal("collection leaked into another conversation")
 	}
 }
 

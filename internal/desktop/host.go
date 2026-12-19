@@ -255,6 +255,7 @@ type options struct {
 	NativeInstanceID   string               `json:"desketInstanceId"`
 	NativeToolbar      bool                 `json:"desketNativeToolbar"`
 	NativeConversation string               `json:"desketNativeConversation"`
+	ConversationColors conversationColors   `json:"desketConversationColors"`
 	NativeVoice        string               `json:"desketNativeVoice"`
 	NativeWardrobe     bool                 `json:"desketNativeWardrobe"`
 	WardrobeOwner      int                  `json:"desketWardrobeOwner"`
@@ -314,7 +315,7 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			Title: o.Title, Width: o.Width, Height: o.Height, X: o.X, Y: o.Y,
 			Hidden: o.Show != nil && !*o.Show, Frameless: true, Transparent: true,
 			AlwaysOnTop: o.AlwaysOnTop, SkipTaskbar: true, DisableResize: true, DisableShadow: true,
-		}, &h.theme, o.NativeConversation, o.NativeVoice, func(kind, channel string, args ...any) (json.RawMessage, error) {
+		}, &h.theme, o.NativeConversation, o.NativeVoice, o.ConversationColors, func(kind, channel string, args ...any) (json.RawMessage, error) {
 			values := make([]json.RawMessage, len(args))
 			for i, arg := range args {
 				values[i], _ = json.Marshal(arg)
@@ -563,7 +564,12 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 			}
 			h.mu.RLock()
 			sequence := h.boundsSeq[id]
+			panel := h.conversations[id]
 			h.mu.RUnlock()
+			// The sidecar already holds the target; intermediate frames are local.
+			if panel != nil && panel.motion != nil {
+				return
+			}
 			h.notify("window.event", map[string]any{"id": id, "event": name, "boundsSeq": sequence, "bounds": map[string]int{
 				"x": bounds.X, "y": bounds.Y, "width": bounds.Width, "height": bounds.Height,
 			}})
@@ -949,6 +955,12 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			getBounds, setBounds := w.Bounds, w.SetBounds
 			if method == "setContentBounds" {
 				getBounds, setBounds = w.ContentBounds, w.SetContentBounds
+				h.mu.RLock()
+				panel := h.conversations[id]
+				h.mu.RUnlock()
+				if panel != nil {
+					setBounds = panel.setBounds
+				}
 			}
 			if changes.X != nil && changes.Y != nil && changes.Width != nil && changes.Height != nil {
 				setBounds(mygo.Rectangle{X: *changes.X, Y: *changes.Y, Width: *changes.Width, Height: *changes.Height})
