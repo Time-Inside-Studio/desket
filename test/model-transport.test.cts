@@ -73,6 +73,12 @@ test('SDK omits token limit parameters when the caller supplies no output budget
 test('HTTP failures and redirects issue exactly one request and never expose provider bodies',async t=>{
   let status=401;const mock=await server(t,(_call,res)=>{res.writeHead(status,{Location:mock.base+'/redirected'});res.end('synthetic-private-provider-body');});
   for(const code of [401,403,404,405,429,500,302]){status=code;const count=mock.calls.length;await assert.rejects(chatRequest(mock.base,{body:body()}),error=>!error.message.includes('synthetic-private'));assert.equal(mock.calls.length,count+1);}
+  status = 502;
+  for (const send of [chatRequest, streamChatRequest]) {
+    const count = mock.calls.length;
+    await assert.rejects(send(mock.base, { body: body(), profile: 'chat' }), { httpStatus: 502, code: 'http-502', message: /网关.*502/ });
+    assert.equal(mock.calls.length, count + 1);
+  }
 });
 test('SDK-incompatible envelope reuses the received bytes without another network request',async t=>{
   const data={...envelope([{type:'output_text',text:'收到。'}]),model:123};const mock=await server(t,(_call,res)=>res.end(JSON.stringify(data)));let diagnostic;

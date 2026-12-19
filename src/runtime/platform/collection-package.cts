@@ -172,6 +172,10 @@ function loadPayload(source, manifestPath, index) {
       documents.worldbook = validateWorldbook(value, manifest.collectionId, manifest.name);
     } else if (['timeline', 'theme', 'ui'].includes(kind)) {
       documents[kind] = validateScopedDocument(value, manifest.collectionId, 'collection-' + kind) as ScopedDocument;
+      if (kind === 'timeline' && value.format === 'desket-story-timeline') {
+        try { require('../core-story-timeline.cjs').compileTimeline(value); }
+        catch (error) { fail((error as Error).message); }
+      }
     } else {
       documents[kind] = structuredClone(value);
     }

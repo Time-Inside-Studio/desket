@@ -3,7 +3,7 @@ type ChatUpdateFields = import('../../shared/contracts/chat-session').SessionUpd
 const chatContract: typeof import('../../shared/contracts/chat-session') = require('./chat-session-contract.cjs');
 
 type ChatStore = {
-  list(): unknown;
+  list(): object;
   create(input: ChatCreateInput): unknown;
   switchTo(id: string): { id: string };
   update(id: string, patch: ChatUpdateFields): unknown;
@@ -13,6 +13,7 @@ type ChatStore = {
   historyForContext(id?: string, turns?: number): unknown[];
 };
 type ChatCommands = {
+  currentStory?(): { choices: { key: string; label: string }[] } | null;
   handle(name: string, handler: (event: { sender: unknown }, input?: unknown) => unknown): void;
   store(): ChatStore;
   readRows(): unknown[];
@@ -27,11 +28,33 @@ type ChatCommands = {
 
 function registerChatCommands(options: ChatCommands) {
   const { handle, store, readRows, revision, windowSender, cancelPending, setRows, setHistory, advanceRevision, broadcast } = options;
+  function listSessions() {
+    const list = store().list();
+    try {
+      const story = options.currentStory?.();
+      if (story) return { ...list, storyChoices: story.choices };
+    } catch {
+      return { ...list, storyError: true };
+    }
+    return list;
+  }
   handle('long-chat:session', event => {
     if (!windowSender() || event.sender !== windowSender()) throw Error('无效窗口');
-    return { rows: readRows(), revision: revision(), sessions: store().list() };
+    return { rows: readRows(), revision: revision(), sessions: listSessions() };
   });
-  handle('session:list', () => store().list());
+  handle('session:list', listSessions);
+  handle('session:story', (_event, input) => {
+    const current = store();
+    const { id, key } = (input ?? {}) as { id?: string; key?: string | null };
+    if (!id || current.active().id !== id || (key !== null && !options.currentStory?.()?.choices.some(row => row.key === key))) {
+      throw Error('chat-invalid-story');
+    }
+    cancelPending();
+    current.update(id, { storyKey: key });
+    advanceRevision();
+    broadcast();
+    return listSessions();
+  });
   handle('session:create', (_event, input = {}) => {
     if (!chatContract.isSessionCreateInput(input)) throw Error('chat-invalid-request');
     cancelPending();
@@ -40,7 +63,7 @@ function registerChatCommands(options: ChatCommands) {
     setHistory([]);
     advanceRevision();
     broadcast();
-    return { active, list: current.list() };
+    return { active, list: listSessions() };
   });
   handle('session:switch', (_event, input) => {
     if (!chatContract.isSessionId(input)) throw Error('chat-invalid-request');
@@ -50,19 +73,21 @@ function registerChatCommands(options: ChatCommands) {
     setHistory(current.historyForContext(active.id, 12));
     const nextRevision = advanceRevision();
     broadcast();
-    return { active, list: current.list(), rows, revision: nextRevision };
+    return { active, list: listSessions(), rows, revision: nextRevision };
   });
   handle('session:update', (_event, input = {}) => {
     if (!chatContract.isSessionUpdateInput(input)) throw Error('chat-invalid-request');
     const { id, patch, ...fields } = input, current = store();
     const active = current.update(id, patch ?? fields);
     broadcast();
-    return { active, list: current.list() };
+    return { active, list: listSessions() };
   });
   handle('session:delete', (_event, input) => {
     if (!chatContract.isSessionId(input)) throw Error('chat-invalid-request');
     cancelPending();
-    const current = store(), list = current.remove(input), active = current.active(), rows = current.readMessages(active.id);
+    const current = store();
+    current.remove(input);
+    const list = listSessions(), active = current.active(), rows = current.readMessages(active.id);
     setRows(rows);
     setHistory(current.historyForContext(active.id, 12));
     const nextRevision = advanceRevision();

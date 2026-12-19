@@ -41,6 +41,8 @@
 
 ### 本体制包命令
 
+原作内容制作可从[时间线规范](story/story-timeline.md)开始。按任务使用 [desket-story-extract](package-skills/desket-story-extract/SKILL.md) 整理证据、[desket-timeline](package-skills/desket-timeline/SKILL.md) 编排节点、[desket-worldbook](package-skills/desket-worldbook/SKILL.md) 提取世界书、[desket-character-card](package-skills/desket-character-card/SKILL.md) 制作角色卡和 [desket-story-review](package-skills/desket-story-review/SKILL.md) 复核。安装时将所需技能目录复制到 `~/.codex/skills/`，启动新会话并提供仓库 docs 或作者套件 sources 的路径。
+
 发行版中的 `runtime` 提供离线制包命令，直接使用随本体分发的运行时。源码工作区运行 `bun tools/build-host.cts` 后可用 `bun tools/manage-packages.cts` 调用相同命令。桌面编辑器、命令行和 AI 使用同一种作者工程。
 
 查阅[制包规范与完整示例](package-skills/desket-pack/references/authoring.md)，或将发行目录中的 `docs/package-skills/desket-pack` 整个目录复制到 `~/.codex/skills/`，在新会话使用 `$desket-pack`。技能入口见 [SKILL.md](package-skills/desket-pack/SKILL.md)。

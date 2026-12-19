@@ -69,7 +69,14 @@ function sdkMessages(messages){return messages.map(message=>({role:message.role,
   throw Error('图片输入无效。');
 }):message.content}));}
 function statusError(status,chat){
-  if(chat)return Object.assign(Error(status===401||status===403?'接口未授权，请检查密钥。':status===429?'接口请求过于频繁或余额不足，稍后再试。':`接口返回错误（${status}），请检查模型和地址。`),{httpStatus:status});
+  if (chat) {
+    let message = `接口返回错误（${status}），请检查模型和地址。`;
+    if (status === 401 || status === 403) message = '接口未授权，请检查密钥。';
+    else if (status === 429) message = '接口请求过于频繁或余额不足，稍后再试。';
+    else if (status === 502) message = '模型网关返回错误（502），请稍后重试。';
+    else if (status >= 500) message = `模型服务返回错误（${status}），请稍后重试。`;
+    return Object.assign(Error(message), { httpStatus: status, code: `http-${status}` });
+  }
   return Error(status===401||status===403?'接口未授权（'+status+'），请检查密钥及模型权限。':status===429?'请求过于频繁或额度不足（429），请检查账户额度。':status===404||status===405?'接口路径或模型不可用（'+status+'），请检查接口类型、基础地址和模型名称。':'接口请求失败（'+status+'）');
 }
 async function metered(url, options, send){

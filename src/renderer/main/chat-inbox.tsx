@@ -64,6 +64,7 @@ function directClient(role: InboxRole, token: string, drafts: Drafts, setSending
     },
     cancelChat: () => call('chat:cancel'),
     sessionList: () => call('session:list'),
+    sessionStory: (id: string, key: string | null) => call('session:story', { id, key }),
     sessionCreate: (input: object) => call('session:create', input),
     sessionSwitch: (id: string) => call('session:switch', id),
     sessionDelete: (id: string) => call('session:delete', id),

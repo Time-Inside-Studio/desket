@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, History, PanelLeft, Plus, RefreshCw, Send, Settings, Square, Trash2 } from 'lucide-react';
+import { ArrowDown, ChevronDown, History, Milestone, PanelLeft, Plus, RefreshCw, Send, Settings, Square, Trash2 } from 'lucide-react';
 import { localizedRoleName } from '../shared/i18n';
 import { mountWindow } from '../shared/mount-window';
 import { createWindowView } from '../shared/window-view';
@@ -15,8 +15,10 @@ import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
 import { ChatInbox, type DirectClient } from './chat-inbox';
 import { ChatAssistSettings } from './panel/components/chat-assist-settings';
+import { StoryTimeline, type StoryChoice } from './story-timeline';
 
 type SessionItem = {
+  storyKey?: string;
   id: string;
   title: string;
   automaticTitle?: 'default' | number | null;
@@ -25,6 +27,9 @@ type SessionItem = {
   messageCount?: number;
 };
 type SessionSidebarModel = {
+  storyChoices?: StoryChoice[];
+  storyError?: boolean;
+  onStory?: (key: string | null) => void;
   activeSessionId: string;
   sessions: SessionItem[];
   onSwitch?: (id: string) => void;
@@ -108,6 +113,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const pack = longChatPack.useSnapshot();
   const sessionModel = longChatSessions.useSnapshot();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   useEffect(() => {
     if (!sidebarOpen) {
@@ -137,6 +143,12 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const sessionDate = new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric' });
   const sessionNumber = new Intl.NumberFormat(i18n.language);
   const activeSession = sessionModel.sessions.find((item) => item.id === sessionModel.activeSessionId);
+  const storyKey = activeSession?.storyKey;
+  const choices = sessionModel.storyChoices ?? [];
+  const currentStory = choices.find(item => item.key === storyKey);
+  const storyUnavailable = !!sessionModel.storyError || (!!storyKey && !currentStory);
+  const hasTimeline = choices.length > 0 || storyUnavailable;
+  const storyTitle = currentStory?.label || (storyUnavailable ? t($ => $['core-story-unavailable']) : t($ => $['core-story-timeline']));
   const activeSessionTitle = activeSession
     ? activeSession.automaticTitle === 'default'
       ? t(($) => $['core-chat-session-default'])
@@ -227,6 +239,15 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           )}
         </div>
         <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-1">
+          {hasTimeline && (
+            <Button type="button" size="sm" variant="ghost" className="h-7 max-w-[min(38vw,15rem)] gap-1 text-xs"
+              aria-controls="story-timeline" aria-expanded={timelineOpen} title={storyTitle}
+              aria-label={t($ => $['core-story-timeline'])} onClick={() => setTimelineOpen(open => !open)}>
+              <Milestone className="size-3.5 text-primary" />
+              <span className="truncate">{storyTitle}</span>
+              <ChevronDown className={cn('size-3.5', timelineOpen && 'rotate-180')} />
+            </Button>
+          )}
           <Dialog>
             <DialogTrigger asChild>
               <Button variant="ghost" size="icon-xs" type="button" title={t(($) => $['core-chat-assist-settings'])} aria-label={t(($) => $['core-chat-assist-settings'])}>
@@ -250,6 +271,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           </Button>
         </div>
       </header>
+
+      {hasTimeline && timelineOpen && (
+        <StoryTimeline key={sessionModel.activeSessionId} choices={choices} selected={storyKey}
+          roleName={roleName} unavailable={storyUnavailable} onSelect={sessionModel.onStory} />
+      )}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div

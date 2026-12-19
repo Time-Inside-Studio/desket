@@ -242,8 +242,13 @@ function createRoleRuntime({
         ports: dialoguePorts,
       },
     );
+    function currentStory() {
+      if (!characterPack.manifest.entrypoints?.storyStates) return null;
+      return platformSettings?.library?.collectionStory?.(characterPack) ?? null;
+    }
     function dialoguePorts() {
       return {
+        currentStory,
         replyInteraction,
         get clearingChat() {
           return live.clearingChat;
@@ -1337,6 +1342,7 @@ function createRoleRuntime({
     });
     const { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox } =
       require('./role-chat.cjs').createChat({
+        currentStory,
         roleDialogue,
         sendChat,
         chatAssist,

@@ -23,6 +23,7 @@ async function bindLongChat(api, signal) {
     suggestionKey = '';
   let surfaceActive = true, settingsEpoch = 0;
   let sessionState = { activeSessionId: '', sessions: [] };
+  const inStory = () => sessionState.sessions.some(item => item.id === sessionState.activeSessionId && item.storyKey);
   const suggestions = $('#chat-suggestions'), completion = $('#chat-completion');
   const isActive = () => !signal.aborted && surfaceActive && !document.hidden;
   const hasDraft = () => !!(input.value || actionInput.value);
@@ -54,7 +55,7 @@ async function bindLongChat(api, signal) {
     } catch {}
   }
   async function requestSuggestions() {
-    if (!isActive() || hasDraft() || !assistSettings?.suggest?.enabled || !sessionState.activeSessionId || state.busy || pending) return;
+    if (inStory() || !isActive() || hasDraft() || !assistSettings?.suggest?.enabled || !sessionState.activeSessionId || state.busy || pending) return;
     const lastRow = rows[rows.length - 1];
     if (lastRow && (lastRow.role !== 'assistant' || lastRow.incomplete || lastRow.channel === 'qq')) return;
     const nextSuggestionKey = sessionState.activeSessionId + ':' + (lastRow?.id || 'empty');
@@ -96,7 +97,7 @@ async function bindLongChat(api, signal) {
     completionSuffix = '';
     completionPrefix = '';
     completion.hidden = true;
-    if (completionTimer || composing || !isActive() || !assistSettings?.complete?.enabled || !input.value.trim()) return;
+    if (inStory() || completionTimer || composing || !isActive() || !assistSettings?.complete?.enabled || !input.value.trim()) return;
     completionTimer = setTimeout(async () => {
       completionTimer = 0;
       const prefix = input.value, sessionId = sessionState.activeSessionId, requestEpoch = assistEpoch;
@@ -406,6 +407,19 @@ async function bindLongChat(api, signal) {
     window.renderLongChatSessions?.({
       activeSessionId: list.activeSessionId,
       sessions: list.sessions,
+      storyChoices: list.storyChoices,
+      storyError: list.storyError,
+      onStory: async (key) => {
+        clearSuggestions();
+        clearCompletion();
+        try {
+          const next = await api.sessionStory(list.activeSessionId, key);
+          if (sessionState.activeSessionId === list.activeSessionId) syncSessionControls(next);
+        } catch {
+          error = ($) => $['core-story-unavailable'];
+          render(state);
+        }
+      },
       onSwitch: async (id) => {
         if (!id || id === sessionState.activeSessionId || !api.sessionSwitch) return;
         try {

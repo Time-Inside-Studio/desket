@@ -84,6 +84,17 @@ const PUBLIC_DOCS = new Set([
   'package-management.md',
   'package-skills/desket-pack/SKILL.md',
   'package-skills/desket-pack/references/authoring.md',
+  'package-skills/desket-story-extract/SKILL.md',
+  'package-skills/desket-timeline/SKILL.md',
+  'package-skills/desket-worldbook/SKILL.md',
+  'package-skills/desket-character-card/SKILL.md',
+  'package-skills/desket-story-review/SKILL.md',
+  'story/source-evidence.md',
+  'story/story-timeline.md',
+  'story/story-conditions.md',
+  'story/character-state.md',
+  'story-examples/romance-branches/story-states.json',
+  'story-examples/romance-branches/timeline.json',
   'package-plugin-sdk.md',
   'package-schemas-v4.json',
   'package-sdk/pet-sdk.d.ts',
@@ -157,7 +168,7 @@ const PUBLIC_DOCS = new Set([
   'guide/voice.mdx',
   'guide/workshop.mdx',
 ]);
-const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('package-') || [
+const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('package-') || file.startsWith('story/') || file.startsWith('story-examples/') || [
   'user-guide.md',
   'logging.md',
   'character-pack-format.md',

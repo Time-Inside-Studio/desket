@@ -302,6 +302,10 @@
 
 各文档使用相同的 `collectionId`；主题和 UI 可额外声明 `scope.collectionId`。角色包和集合包可分别安装，集合启用后按稳定身份关联角色。
 
+### 原作时间线
+
+在集合的 `entrypoints.timeline` 指向 `payload/timeline.json`，在角色的 `entrypoints.storyStates` 指向 `story-states.json`。配套工程可在单人聊天中按节点切换关系、称呼、已知经历与剧情资料。参阅[原作时间线 v1](story/story-timeline.md)和[角色阶段状态](story/character-state.md)。
+
 ### 集合世界书
 
 `entrypoints.worldbook` 指向集合共享资料。每条资料填写稳定的 `id`、`title` 和 `content`；`scope` 描述适用范围。`tier` 可选 `core` 或 `keyword`，分别表示常驻资料和关键词命中资料。省略时，有关键词的条目按关键词触发，其他条目按常驻资料处理。`spoiler` 标记剧情内容，`priority` 的范围为 -100 至 100。`eligibility: "pending-corroboration"` 将条目保留为待核实资料；其余已发布条目由资源包作者提供并参与对应的世界书检索。

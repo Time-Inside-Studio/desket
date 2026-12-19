@@ -63,6 +63,70 @@ body {
   transform: translateX(-50%);
 }
 
+.story-rail {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  touch-action: pan-y;
+  cursor: grab;
+  padding-inline: 8px;
+}
+
+.story-point {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: center;
+  grid-template-rows: 18px 16px 22px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: 112px;
+  max-width: 220px;
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  color: var(--muted-foreground);
+  cursor: inherit;
+  outline-offset: -2px;
+}
+
+.story-point > span:not(.story-marker) { padding-inline: 12px; }
+.story-rail:active { cursor: grabbing; }
+.story-point:hover { color: var(--foreground); }
+.story-point[aria-current] { color: var(--primary); }
+.story-point[aria-current] > span:last-child { font-weight: 650; }
+
+.story-marker {
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  display: grid;
+  place-content: center;
+}
+
+.story-point:first-child .story-marker { background: linear-gradient(to right, transparent 50%, var(--border) 50%); }
+.story-point:last-child .story-marker { background: linear-gradient(to left, transparent 50%, var(--border) 50%); }
+.story-point:only-child .story-marker { background: transparent; }
+.story-marker::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--muted-foreground);
+}
+
+.story-point:hover .story-marker::after { border-color: var(--primary); }
+.story-point[aria-current] .story-marker::after {
+  width: 11px;
+  height: 11px;
+  background: var(--primary);
+  border-color: var(--card);
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
 /* Conversation stream */
 .ui-long-chat #conversation {
   overscroll-behavior: contain;

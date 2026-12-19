@@ -7,6 +7,8 @@ import { Button } from '../shared/ui/button';
 import { cn } from '../shared/ui/utils';
 
 type Message = {
+  storyKey?: string;
+  storyLabel?: string;
   id: string;
   role: 'user' | 'assistant';
   text: string;
@@ -178,7 +180,7 @@ export function LongChatMessages({
           const isPending = index >= rows.length;
           const isStreamingAssistant = isPending && row.role === 'assistant';
           const hasDraft = isStreamingAssistant && row.text.length > 0;
-          const showRemember = row.role === 'user' && !isPending && !!remember;
+          const showRemember = row.role === 'user' && !row.storyKey && !isPending && !!remember;
           const showCopy = !isPending && row.text.trim().length > 0;
 
           const showTimeDivider =
@@ -206,6 +208,9 @@ export function LongChatMessages({
 
           return (
             <Fragment key={`${isPending ? 'pending:' : ''}${row.id}`}>
+              {!isPending && row.storyKey !== prev?.storyKey && (
+                <div className="my-3 text-center text-xs text-muted-foreground">{row.storyLabel || t(($) => $['core-story-daily'])}</div>
+              )}
               {showTimeDivider && row.time && (
                 <div className="my-3 flex justify-center">
                   <time className="rounded-full bg-secondary/85 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">

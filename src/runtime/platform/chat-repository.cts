@@ -14,8 +14,8 @@ type ChatDatabase = {
   ensureChatProfile(profile: { profileId: string; characterId: string; name: string }): void;
 };
 
-function metadata({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived }: SessionRecord) {
-  return JSON.stringify({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived });
+function metadata({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived, storyKey }: SessionRecord) {
+  return JSON.stringify({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived, storyKey });
 }
 
 class ChatRepository implements SessionRepository {
@@ -140,7 +140,14 @@ class ChatRepository implements SessionRepository {
     `).run(now, this.profileId);
   }
 
-  history(key: number, after: number, limit: number) {
+  history(key: number, after: number, limit: number, storyKey?: string) {
+    if (storyKey) {
+      return this.query<{ role: string; content: string }>(`
+        SELECT role, json_extract(payload_json, '$.text') AS content FROM messages
+        WHERE session_key = ? AND position > ? AND context_text IS NULL AND json_extract(payload_json, '$.storyKey') = ?
+        ORDER BY position DESC LIMIT ?
+      `).all(key, after, storyKey, limit);
+    }
     return this.query<{ role: string; content: string }>(`
       SELECT role, context_text AS content FROM messages
       WHERE session_key = ? AND position > ? AND context_text IS NOT NULL

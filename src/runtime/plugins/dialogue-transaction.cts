@@ -43,6 +43,22 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const admitted = admitDialogue(value, { exclusive, name: role.characterPack.manifest.name, clearing: role.clearingChat,
     busy: !!role.chatController, external });
   if (admitted.error) return admitted;
+  const active = external || options.sceneWindow ? null : role.sessionStore?.active();
+  let story;
+  if (active?.storyKey) {
+    try {
+      const timeline = role.currentStory();
+      const choice = timeline?.choices.find(item => item.key === active.storyKey);
+      if (!choice) throw Error('story-unavailable');
+      story = {
+        position: { storyKey: choice.key, storyLabel: choice.label },
+        context: timeline.resolve(choice.id, admitted.input.text).context,
+        history: role.sessionStore.historyForContext(active.id, 12, choice.key),
+      };
+    } catch {
+      return { error: '当前剧情节点不可用，请重新选择原作时间线或日常陪伴。' };
+    }
+  }
   try { role.companion.noteUser(); } catch {}
   const session = external || options.textOnly ? null : options.sceneWindow && options.sceneWindow === role.sceneWindow
     ? role.sceneSession : !role.sceneWindow ? role.ensureDesktopAppearance() : null;
@@ -57,19 +73,25 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const signal = ownedSignal ? AbortSignal.any([ownedSignal, controller.signal]) : controller.signal;
   const appendVisible = (user, assistant) => { role.chatSession.push(user, assistant); role.chatRevision++; };
   const input = admitted.input.structured ? { dialogue: admitted.input.dialogue, action: admitted.input.action } : null;
+  const connection = role.managedConfig?.connections.chat;
+  const routing = !external && connection?.frontendRouting ? { frontendRouting: connection.frontendRouting } : {};
   const requestKey = role.key;
   try {
     return await runDialogue(admitted.input, {
+      story: story?.position,
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
     }, {
       now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch,
-      sessions: () => role.sessionStore, history: () => role.state.history,
+      sessions: () => role.sessionStore, history: () => story?.history ?? role.state.history,
       pending(value) { role.chatPending = value; if (value) role.broadcast(); },
-      config: ({ text }) => aiConfig(role, text, {
+      config: ({ text }) => story ? dialogueConfig({
+        ai: role.state.ai, character: {}, profile: null, connection,
+        scene: 'home', memories: [],
+      }, { ...routing, storyContext: story.context, memoryPolicy: 'isolated', currentInput: input }) : aiConfig(role, text, {
+        ...routing,
         scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation, sceneDialogue: options.scene?.text,
         scenarioBackdrop: options.scene?.backdrop, sceneMarks: options.scene?.marks, ...(input ? { currentInput: input } : {}),
-        ...(!external && role.managedConfig?.connections.chat.frontendRouting ? { frontendRouting: role.managedConfig.connections.chat.frontendRouting } : {}),
       }),
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,

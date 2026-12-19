@@ -1,5 +1,6 @@
 const path = require('node:path');
 function createChat({
+  currentStory,
   lifecycle,
   chatAssist,
   sendChat,
@@ -47,6 +48,7 @@ function createChat({
   }
   function registerSessions(handle, windowSender) {
     require('./platform/chat-commands.cjs').registerChatCommands({
+      currentStory,
       handle,
       store: ensureSessionStore,
       readRows: ensureChatSession,
@@ -96,7 +98,7 @@ function createChat({
           return;
         case 'chat-assist': return chatAssist.run(input);
         case 'memory:remember':
-          if (!ensureChatSession().some(row => row.role === 'user' && row.id === input?.sourceId && row.text === input?.text))
+          if (!ensureChatSession().some(row => !row.storyKey && row.role === 'user' && row.id === input?.sourceId && row.text === input?.text))
             throw Error('仅可记住所选用户消息。');
           return live.companion.command(name, input);
         default: throw Error('聊天操作不可用');

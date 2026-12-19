@@ -112,6 +112,11 @@ class CharacterPack{
 
     if(validateTheme&&this.manifest.presentation.ui)require('./platform/ui-theme.cjs').load(this,{includeData:false});
     for(const name of Object.keys(this.manifest.entrypoints))this.read(name);
+    if (this.manifest.entrypoints.storyStates) {
+      const card = this.read('storyStates');
+      require('./core-story-timeline.cjs').validateStates(card, this.manifest.characterId);
+      if (card.collectionId !== this.manifest.presentation.collectionId) throw Error('Story collection mismatch');
+    }
     const appearance=this.read('appearance'),profile=this.read('profile'),persona=this.read('persona'),relationship=this.read('relationship'),rules=this.read('canonRules');
     if(!jsonObject(appearance.composition)||!jsonObject(appearance.composition.poses)||!jsonObject(appearance.composition.assets))throw Error('Invalid character appearance');
     require('./anchors.js').validate(appearance.composition.anchorProfiles);

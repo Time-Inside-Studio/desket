@@ -428,6 +428,7 @@
   "dist/runtime/core-persona-style.cjs": "src/shared/core/persona-style.ts",
   "dist/runtime/core-premise-check.cjs": "src/shared/core/premise-check.ts",
   "dist/runtime/core-collection-worldbook.cjs": "src/shared/core/collection-worldbook.ts",
+  "dist/runtime/core-story-timeline.cjs": "src/shared/core/story-timeline.ts",
   "dist/runtime/core-companion-runtime.cjs": "src/shared/core/companion-runtime.ts",
   "dist/runtime/core-companion-store.cjs": "src/shared/core/companion-store.ts",
   "dist/runtime/core-dialogue-turn.cjs": "src/shared/core/dialogue-turn.ts",

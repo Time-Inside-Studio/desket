@@ -42,6 +42,7 @@ function createChatAssist(ports, platformSettings?) {
     const target = () => kind === 'title' ? store.list().sessions.find(row => row.id === sessionId) : store.active();
     const session = target();
     if (!session || session.id !== sessionId) throw Error('会话已切换');
+    if (session.storyKey) throw Error('原作时间线使用独立对话上下文');
     const { stats } = effective(role.state, role.activeAppearance(), role.platform.now());
     const guidance = prompts();
     const messages = store.readMessages(sessionId, { limit: 12, contextOnly: true });
@@ -106,7 +107,7 @@ function createChatAssist(ports, platformSettings?) {
     pending.get('complete')?.abort();
     if (!ports().companion?.store.data.chatAssist?.title?.enabled) return;
     const session = ports().sessionStore.active();
-    if (session.automaticTitle != null) return session.id;
+    if (!session.storyKey && session.automaticTitle != null) return session.id;
   }
 
   return { run, beforeSend };

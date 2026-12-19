@@ -6,6 +6,7 @@ const Collection=require('./collection-package.cjs');
 const C=require('./package-contract.cjs');
 const P=require('./package-files.cjs');
 class ManagedCharacterLibrary extends CharacterLibrary{
+ storyCache = new WeakMap();
  constructor(root,options,manager){super(root,options);this.manager=manager;this.legacyRegistry=structuredClone(this.registry);this.objectCache=new Map();this.selectionFile=path.join(manager.root,'role-selection.json');this.refresh();}
  refresh(){
   if(this.manager.error){this.error='资源资料需要恢复：'+this.manager.error;this.readOnly=true;return;}
@@ -148,6 +149,38 @@ class ManagedCharacterLibrary extends CharacterLibrary{
    };
   }
   return null;
+ }
+ collectionStory(pack){
+  const {characterId, presentation, entrypoints} = pack.manifest;
+  if (!entrypoints.storyStates || !presentation.collectionId) return null;
+  this.refresh();
+  let story = null;
+  for (const record of this.manager.state.records) {
+   const manifest = record.manifest;
+   if (manifest.packageType !== 'collection' || this.manager.state.active[C.key(manifest)] !== record.contentHash) continue;
+   this.checkMetadata(record);
+   const read = relative => JSON.parse(this.readIndexed(record, relative.slice(8), 16 * 1024 * 1024).data.toString('utf8'));
+   const collection = Collection.validate(read(manifest.contentManifest));
+   if (collection.collectionId !== presentation.collectionId || !collection.entrypoints.timeline) continue;
+   const member = collection.members.find(row => row.characterId === characterId);
+   if (!member) continue;
+   const timeline = this.readIndexed(record, collection.entrypoints.timeline.slice(8), 16 * 1024 * 1024);
+   const cached = this.storyCache.get(pack);
+   if (cached?.contentHash === record.contentHash) {
+    if (story) throw Error('剧情资料身份冲突');
+    story = cached.story;
+    continue;
+   }
+   const data = JSON.parse(timeline.data.toString('utf8'));
+   if (data.format !== 'desket-story-timeline') continue;
+   const card = pack.read('storyStates');
+   if (story || data.collectionId !== collection.collectionId || (member.entityId && member.entityId !== card.entityId)) {
+    throw Error('剧情资料身份冲突');
+   }
+   story = require('../core-story-timeline.cjs').compileTimeline(data).bind(card, characterId);
+   this.storyCache.set(pack, { contentHash: record.contentHash, story });
+  }
+  return story;
  }
  collectionWorldbook(groupId){
   this.refresh();let result=null;

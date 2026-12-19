@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('desket', {
   closeLongChat: () => ipcRenderer.send('long-chat:close'),
   chatSession: () => ipcRenderer.invoke('long-chat:session'),
   sessionList: () => ipcRenderer.invoke('session:list'),
+  sessionStory: (id: string, key: string | null) => ipcRenderer.invoke('session:story', { id, key }),
   sessionCreate: (input: SessionCreateInput) => ipcRenderer.invoke('session:create', input),
   sessionSwitch: (id: string) => ipcRenderer.invoke('session:switch', id),
   sessionUpdate: (input: SessionUpdateInput) => ipcRenderer.invoke('session:update', input),
