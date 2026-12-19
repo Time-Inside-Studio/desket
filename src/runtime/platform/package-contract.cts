@@ -151,7 +151,7 @@ function compatible(m, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.
   // The Desket development version retains the preceding package host contract.
   const baseHost = hostVersion?.replace(/(-dev)-[a-f0-9]{7}$/, '$1');
   need(matchesHost(hostVersion) || (baseHost !== hostVersion && matchesHost(baseHost)) ||
-    (baseHost === '0.1.0-dev' && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
+    (/^0\.1\.\d+-dev$/.test(baseHost || '') && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
   const supported=Array.isArray(sdkVersion)?sdkVersion:[sdkVersion];
   need(!m.sdk || supported.some(v=>semver.satisfies(v,m.sdk,{includePrerelease:true})), 'pkg-sdk-incompatible');
   if(m.contributions?.some(c=>c.kind==='task'))need(supported.some(v=>semver.gte(v,'0.2.0')&&semver.satisfies(v,m.sdk,{includePrerelease:true})),'pkg-sdk-incompatible');
