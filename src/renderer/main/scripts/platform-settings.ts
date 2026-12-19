@@ -903,7 +903,7 @@ import { extensionCards } from './settings-bridge/extensions';
     connect(options){
       ({navigate,status,runtime,launch,library}=options);
     },
-    roleSection(){return mode==='role'?section:undefined;},
+    currentSection(){return mode?section:undefined;},
     openPlatform,openRole,leave,reconcile,hasUnsavedChanges:dirty,
     clear(){
       reset();

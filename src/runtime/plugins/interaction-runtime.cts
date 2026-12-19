@@ -84,7 +84,7 @@ function startBath(){
   c.activeAppearance?.()?.invalidate();
   bathSession={id:crypto.randomUUID(),step:0,completed:false,careOwner:c.careOwner,dialogue:c.Daily.bathLine(c.state,0)};
   c.visualEffects.clear();
-  const w=new BrowserWindow({title:c.roleTitle?.(($) => $['native-window-character-bath'])||c.characterPack.manifest.name+' · 洗澡',width:820,height:710,minWidth:580,minHeight:530,show:false,autoHideMenuBar:true,backgroundColor:'#f4f4f6',webPreferences:c.prefs()});bathWindow=w;c.secureWindow(w);
+  const w=new BrowserWindow({title:c.roleTitle?.(($) => $['native-window-character-bath'])||c.characterPack.manifest.name+' · 洗澡',width:820,height:710,minWidth:580,minHeight:530,show:false,...(process.platform==='darwin'?{titleBarStyle:'hidden',titleBarOverlay:{height:46}}:{}),autoHideMenuBar:true,backgroundColor:'#f4f4f6',webPreferences:c.prefs()});bathWindow=w;c.secureWindow(w);
   w.on('closed',()=>{if(bathWindow!==w)return;bathWindow=null;bathSession=null;if(alive())c.broadcast();});
   w.loadFile(rendererPage('bath.html')).then(()=>{if(alive()&&bathWindow===w&&!w.isDestroyed())c.revealPanel(w);}).catch(()=>{if(!w.isDestroyed())w.destroy();});c.broadcast();
   speak(bathSession.dialogue);return {ok:true};

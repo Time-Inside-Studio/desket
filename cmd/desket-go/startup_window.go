@@ -141,7 +141,7 @@ func startupWindowOptions(root string) (json.RawMessage, error) {
 	}
 	options["title"] = "Desket"
 	options["webPreferences"] = map[string]any{"preload": preload}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		options["titleBarStyle"] = "hidden"
 		options["titleBarOverlay"] = map[string]any{"height": 46}
 	}

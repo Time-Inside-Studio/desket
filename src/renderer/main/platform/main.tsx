@@ -329,7 +329,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   }
   async function openPage(name: string, target: WorkspaceTarget | undefined, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
     const v = current.current;
-    const previousRoleSection = page === 'role' ? window.PlatformSettings.roleSection() : undefined;
+    const previousSection = page === 'role' || page === 'settings' ? window.PlatformSettings.currentSection() : undefined;
     if (name === 'graph') {
       // The graph service keeps one session, so the latest destination must open last.
       await graphOpening.current?.catch(() => {});
@@ -368,8 +368,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       if (breadcrumbIndex !== undefined) return [...trail.slice(0, breadcrumbIndex), destination];
       const last = trail.at(-1);
       const currentTrail =
-        previousRoleSection && last?.page === 'role'
-          ? [...trail.slice(0, -1), { ...last, target: { ...last.target, section: previousRoleSection } }]
+        previousSection && last?.page === page
+          ? [...trail.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
           : trail;
       return nextBreadcrumbs(currentTrail, destination);
     });

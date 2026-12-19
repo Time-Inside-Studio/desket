@@ -92,8 +92,12 @@ func New(root string, frontendDev bool, invoke Invoke, notify func(string, any),
 	mygo.Protocol.HandleFunc("desket", h.serveFrontend)
 	mygo.Protocol.HandleFunc("desket-asset", h.serveAsset)
 	mygo.Protocol.HandleFunc("petstory", h.serveAsset)
-	if len(brandIcon) != 0 {
-		mygo.App.WhenReady(func() { _ = mygo.App.Dock.SetIcon(brandIcon) })
+	// App bundles already supply Desket.icns. Only loose development builds
+	// need an explicit Dock icon; the transparent badge is for in-app use.
+	if runtime.GOOS == "darwin" {
+		if icon, err := os.ReadFile(filepath.Join(abs, "assets", "icon.icns")); err == nil {
+			mygo.App.WhenReady(func() { _ = mygo.App.Dock.SetIcon(icon) })
+		}
 	}
 	return h, nil
 }
@@ -469,6 +473,10 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 		if o.TitleBarStyle == "hidden" {
 			opts.TitleBarStyle = mygo.TitleBarHidden
 			opts.TitleBarHeight = o.TitleBarOverlay.Height
+			if runtime.GOOS == "darwin" && opts.TitleBarHeight >= 32 {
+				// AppKit positions the 14pt traffic lights independently of TitleBarHeight.
+				opts.TrafficLightPosition = &mygo.Point{X: 14, Y: (opts.TitleBarHeight - 14) / 2}
+			}
 		}
 		if partition := o.WebPreferences.Partition; partition != "" {
 			h.mu.Lock()

@@ -87,6 +87,8 @@ use windows_numerics::Vector2 as D2D_POINT_2F;
 
 const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
 
+const LANDSCAPE_PNG: &[u8] = include_bytes!("../../branding/setup.png");
+
 const WIN_WIDTH: f32 = 640.0;
 const WIN_HEIGHT_COMPACT: f32 = 416.0;
 const WIN_HEIGHT_EXPANDED: f32 = 504.0;
@@ -162,9 +164,8 @@ struct Gfx {
     dwrite: IDWriteFactory,
     rt: Option<ID2D1HwndRenderTarget>,
     icon: Option<ID2D1Bitmap>,
+    landscape: Option<ID2D1Bitmap>,
     fmt_brand_title: IDWriteTextFormat,
-    fmt_brand_sub: IDWriteTextFormat,
-    fmt_brand_footer: IDWriteTextFormat,
     fmt_heading: IDWriteTextFormat,
     fmt_pill: IDWriteTextFormat,
     fmt_body: IDWriteTextFormat,
@@ -228,22 +229,6 @@ impl Gfx {
                     brand_font,
                     DWRITE_FONT_WEIGHT_BOLD,
                     24.0,
-                    DWRITE_TEXT_ALIGNMENT_CENTER,
-                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-                    false,
-                )?,
-                fmt_brand_sub: make_fmt(
-                    ui_font,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    12.0,
-                    DWRITE_TEXT_ALIGNMENT_CENTER,
-                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-                    false,
-                )?,
-                fmt_brand_footer: make_fmt(
-                    brand_font,
-                    DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                    10.0,
                     DWRITE_TEXT_ALIGNMENT_CENTER,
                     DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
                     false,
@@ -324,6 +309,7 @@ impl Gfx {
                 dwrite,
                 rt: None,
                 icon: None,
+                landscape: None,
             })
         }
     }
@@ -353,6 +339,7 @@ impl Gfx {
                 };
                 if let Ok(rt) = self.d2d.CreateHwndRenderTarget(&rt_props, &hwnd_props) {
                     self.icon = load_png_bitmap(&rt, ICON_PNG);
+                    self.landscape = load_png_bitmap(&rt, LANDSCAPE_PNG);
                     self.rt = Some(rt);
                 }
             }
@@ -362,6 +349,7 @@ impl Gfx {
 
     fn discard_target(&mut self) {
         self.icon = None;
+        self.landscape = None;
         self.rt = None;
     }
 }
@@ -943,12 +931,10 @@ impl AppState {
             rt.BeginDraw();
             rt.Clear(Some(&theme.canvas.d2d()));
 
-            // 1. Left Warm-Paper Brand Panel
+            // 1. Brand panel
             draw_brand_panel(
                 &rt,
                 &self.gfx,
-                &theme,
-                self.lang,
                 height,
                 self.screen == Screen::Working && self.animations_ok,
                 self.anim_started.elapsed().as_secs_f32(),
@@ -1851,64 +1837,39 @@ fn compact_path(path: &Path) -> String {
 unsafe fn draw_brand_panel(
     rt: &ID2D1HwndRenderTarget,
     gfx: &Gfx,
-    theme: &Theme,
-    lang: Lang,
     height: f32,
-    animate_scan: bool,
+    animate: bool,
     elapsed_secs: f32,
 ) {
+    // Keep the paw on pure white, even when the controls use dark mode.
     let panel = rect(0.0, 0.0, LEFT_PANEL_WIDTH, height);
-    if let Ok(brush) = rt.CreateSolidColorBrush(&theme.paper_bg.d2d(), None) {
+    if let Ok(brush) = rt.CreateSolidColorBrush(&Color::rgb(0xFFFFFF).d2d(), None) {
         rt.FillRectangle(&panel, &brush);
     }
-
-    // Subtle 3:2 Desket startup crosshair watermark
-    let gx = LEFT_PANEL_WIDTH * 0.325;
-    let gy = height * 0.325;
-    draw_line(rt, 0.0, gy, LEFT_PANEL_WIDTH, gy, theme.paper_grid, 1.0);
-    draw_line(rt, gx, 0.0, gx, height, theme.paper_grid, 1.0);
-
-    if animate_scan {
-        let period = 1.6_f32;
-        let t = (elapsed_secs % period) / period;
-        let seg = 56.0;
-        let hx = -seg + t * (LEFT_PANEL_WIDTH + seg * 2.0);
-        let vy = -seg + ((t + 0.35) % 1.0) * (height + seg * 2.0);
-        let accent = theme.primary.with_alpha(if theme.dark { 0.45 } else { 0.32 });
-        draw_line(
-            rt,
-            hx.max(0.0),
-            gy,
-            (hx + seg).min(LEFT_PANEL_WIDTH),
-            gy,
-            accent,
-            1.6,
+    let horizon = height - 154.0;
+    if let Some(landscape) = &gfx.landscape {
+        let dst = rect(0.0, horizon, LEFT_PANEL_WIDTH, height);
+        rt.DrawBitmap(
+            landscape,
+            Some(&dst),
+            1.0,
+            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+            None,
         );
-        draw_line(rt, gx, vy.max(0.0), gx, (vy + seg).min(height), accent, 1.6);
     }
 
-    // Warm amber-gold circle behind paw emblem
     let cx = LEFT_PANEL_WIDTH * 0.5;
-    let cy = height * 0.365;
-    if let Ok(brush) = rt.CreateSolidColorBrush(&theme.paper_glow.d2d(), None) {
-        rt.FillEllipse(
-            &D2D1_ELLIPSE {
-                point: D2D_POINT_2F { X: cx - 4.0, Y: cy + 2.0 },
-                radiusX: 74.0,
-                radiusY: 74.0,
-            },
-            &brush,
-        );
-    }
-
+    let cy = horizon * 0.5 - 12.0;
+    // A small bob replaces the old scanning grid during installation.
+    let lift = if animate { (elapsed_secs * 3.0).sin() * 2.5 } else { 0.0 };
     // Crisp paw icon from embedded PNG
     if let Some(bmp) = &gfx.icon {
-        let icon_size = 136.0;
+        let icon_size = 128.0;
         let dst = rect(
             cx - icon_size * 0.5,
-            cy - icon_size * 0.5,
+            cy + lift - icon_size * 0.5,
             cx + icon_size * 0.5,
-            cy + icon_size * 0.5,
+            cy + lift + icon_size * 0.5,
         );
         rt.DrawBitmap(
             bmp,
@@ -1924,30 +1885,15 @@ unsafe fn draw_brand_panel(
         "Desket",
         &gfx.fmt_brand_title,
         rect(16.0, cy + 78.0, LEFT_PANEL_WIDTH - 16.0, cy + 110.0),
-        theme.paper_ink,
+        Color::rgb(0x172454),
     );
-    draw_text(
-        rt,
-        lang.brand_caption(),
-        &gfx.fmt_brand_sub,
-        rect(16.0, cy + 110.0, LEFT_PANEL_WIDTH - 16.0, cy + 130.0),
-        theme.paper_muted,
-    );
-    draw_text(
-        rt,
-        lang.brand_tagline(),
-        &gfx.fmt_brand_footer,
-        rect(16.0, height - 34.0, LEFT_PANEL_WIDTH - 16.0, height - 16.0),
-        theme.paper_muted.with_alpha(0.75),
-    );
-
     draw_line(
         rt,
         LEFT_PANEL_WIDTH - 0.5,
         0.0,
         LEFT_PANEL_WIDTH - 0.5,
-        height,
-        theme.paper_border,
+        horizon,
+        Color::rgb(0xE2E7F1),
         1.0,
     );
 }

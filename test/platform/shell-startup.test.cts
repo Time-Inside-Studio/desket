@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
+async function runShell({platform='win32',trayRegistered=false,smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
   const windows=[],handlers=new Map();
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
@@ -33,20 +33,20 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
     showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
   const mockRequire=id=>{
-    if(id==='desket-host')return {Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
+    if(id==='desket-host')return {Tray:class extends EventEmitter{async isRegistered(){return trayRegistered;}isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
     if(id==='../../src/desktop/platform-window.json')return require('../../src/desktop/platform-window.json');
     if(id==='./platform/ui-contributions.cjs')return require('../../dist/runtime/platform/ui-contributions.cjs');
     if(id==='./platform/probe-capture.cjs')return {captureProbe};
-    if(id.startsWith('./platform/'))return require('../../dist/runtime/'+id.slice(2));
+    if(id.startsWith('./platform/')||id==='./model-usage.cjs')return require('../../dist/runtime/'+id.slice(2));
     return require(id);
   };
   mockRequire.cache={};
   const argv=smoke?['--platform-startup-probe']:[];
   if(frontendDev)argv.push('--frontend-dev');
-  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform:'win32'},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};
   vm.runInNewContext(source,context);
   const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{_memoryEngine:memoryEngine,core:()=>({data:{ui:{general}}}),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
@@ -57,6 +57,25 @@ async function runShell({smoke=true,loadError=false,captureError=false,frontendD
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('macOS hides the custom management window only while the menu bar can restore it',async t=>{
+  for(const trayRegistered of [true,false]){
+    const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+    const {app,windows:[main]}=await runShell({platform:'darwin',trayRegistered,smoke:false,packageService});
+    t.after(()=>app.emit('will-quit'));
+    let quit=false;
+    app.quit=()=>{quit=true;};
+    assert.equal(main.options.titleBarStyle,'hidden');
+    assert.equal(main.options.titleBarOverlay.height,46);
+    main.emit('close',{preventDefault(){}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(quit,!trayRegistered);
+    if(trayRegistered){
+      assert.equal(main.visible,false);
+      app.emit('second-instance');
+      assert.equal(main.visible,true);
+    }
+  }
+});
 test('only the main window can synchronize the native palette and appearance',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
   const {app,windows,handlers}=await runShell({smoke:false,packageService});
@@ -285,8 +304,8 @@ test('the character editor reuses its window, isolates commands and allows cance
   assert.deepEqual(editor.options.titleBarOverlay,main.options.titleBarOverlay);
   assert.ok((await send(editor,'view')).error);
   assert.ok((await send(main,'character-editor:view')).error);
-  const png=fs.readFileSync(path.resolve(__dirname,'../../docs/package-examples/character/payload/body.png')).toString('base64');
-  const draft=await send(editor,'character-editor:new',{png,name:'伙伴'});
+  editor.webContents.takeUpload=token=>token==='drop'?fs.readFileSync(path.resolve(__dirname,'../../docs/package-examples/character/payload/body.png')):null;
+  const draft=await send(editor,'character-editor:new',{upload:'drop',fileName:'body.png',name:'伙伴'});
   assert.ok(draft.token);
   editor.emit('close',{preventDefault(){}});
   assert.equal(editor.visible,false);
@@ -345,7 +364,7 @@ test('platform quit barrier survives partial role disposal and coalesces duplica
     constructor(){super();window=this;this.webContents={setWindowOpenHandler(){},on(){},send(){},executeJavaScript:async()=>true};}
     async loadFile(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
-  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')?require('../../dist/runtime/'+id.slice(2)):require(id);
+  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')||id==='./model-usage.cjs'?require('../../dist/runtime/'+id.slice(2)):require(id);
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv:[]},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};vm.runInNewContext(source,context);
   const pack={schemaVersion:1,characterId:'test.b03',packageVersion:'1.0.0'},profile={schemaVersion:1,characterId:pack.characterId,profileId:randomUUID()};
   context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[]}),resolve:()=>({manifest:pack}),select(){}},plugins:{ready:Promise.resolve(),ui:()=>({revision:0,items:[{kind:'action',command:'launch'}]}),get:()=>true,dispose:async()=>{pluginDisposals++;}},launch:()=>host=createLegacyHost({binding:{pack,profile,instance:{...pack,profileId:profile.profileId,instanceId:randomUUID(),worldId:randomUUID()}},leases:new ProfileLeases(),create:scope=>{

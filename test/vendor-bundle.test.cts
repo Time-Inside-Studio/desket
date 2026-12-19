@@ -27,6 +27,22 @@ test('release bundles preserve shared chat and the model transport without node_
   const {bundleDependencies}=await import('../tools/bundle-mygo-dependencies.ts');
   await bundleDependencies(stage,root,shim);
   privacy.scanDirectory(stage);
+  await context.test('macOS checks the entire bundle using app-relative vendor paths',()=>{
+    const delivery=path.join(stage,'delivery');
+    const app=path.join(delivery,'Desket.app/Contents/MacOS');
+    const formatter='dist/vendor/selfsigned.cjs';
+    fs.mkdirSync(path.join(app,'dist/vendor'),{recursive:true});
+    fs.writeFileSync(path.join(app,'desket'),'host');
+    fs.copyFileSync(path.join(stage,formatter),path.join(app,formatter));
+    privacy.scanDirectory(delivery,app);
+    assert.equal(privacy.isPrivate('Desket/profile-v5/settings.json'),true);
+    const copy=path.join(app,'../copy.cjs');
+    fs.copyFileSync(path.join(app,formatter),copy);
+    assert.throws(()=>privacy.scanDirectory(delivery,app),/private-key/);
+    fs.unlinkSync(copy);
+    fs.appendFileSync(path.join(app,formatter),'// modified');
+    assert.throws(()=>privacy.scanDirectory(delivery,app),/private-key/);
+  });
   assert.equal(fs.existsSync(path.join(stage,'node_modules')),false);
   for(const file of ['context','desktop','directory','memory','service','stage-faces','store']){
     assert.equal(fs.existsSync(path.join(stage,'dist/runtime/shared-chat',file+'.cjs')),false);

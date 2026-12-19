@@ -169,6 +169,8 @@ export function PlatformWindow({
   const navContainer = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const layoutTransition = useRef<ViewTransition | null>(null);
+  const pendingLayout = useRef<Layout | null>(null);
   const appearanceButton = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
   const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
@@ -219,15 +221,35 @@ export function PlatformWindow({
   }, []);
 
   const toggleNavigation = useCallback(() => {
-    const changeLayout = () => save({ ...preferences, layout: side ? 'top' : 'side' });
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      changeLayout();
+    const layout = pendingLayout.current ?? (side ? 'side' : 'top');
+    const next = layout === 'side' ? 'top' : 'side';
+    const changeLayout = () => save({ ...preferences, layout: next });
+    // Skipping a transition still runs its update. Only commit the latest request.
+    layoutTransition.current?.skipTransition();
+    if (document.hidden || !document.startViewTransition ||
+        !CSS.supports('selector(:active-view-transition-type(platform-navigation))') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      layoutTransition.current = null;
+      pendingLayout.current = null;
+      flushSync(changeLayout);
       return;
     }
-    document.startViewTransition({
+    pendingLayout.current = next;
+    const transition = document.startViewTransition({
       types: ['platform-navigation'],
-      update: () => flushSync(changeLayout),
+      update: () => {
+        if (layoutTransition.current === transition) flushSync(changeLayout);
+      },
     });
+    layoutTransition.current = transition;
+    // WebKit rejects ready when a second toggle or a hidden window skips the animation.
+    void transition.ready.catch(() => {});
+    const clear = () => {
+      if (layoutTransition.current !== transition) return;
+      layoutTransition.current = null;
+      pendingLayout.current = null;
+    };
+    void transition.finished.then(clear, clear);
   }, [preferences, save, side]);
 
   useEffect(() => {
@@ -279,7 +301,7 @@ export function PlatformWindow({
       const width = rowRect.width + 'px';
       const height = rowRect.height + 'px';
       const previous = highlightTarget.current;
-      if (previous?.transform === transform && previous.width === width && previous.height === height) return;
+      if (previous?.side === side && previous.page === page && previous.transform === transform && previous.width === width && previous.height === height) return;
       highlightTarget.current = { page, side, transform, width, height };
       indicator.style.transition = previous?.side === side && previous.page !== page ? '' : 'none';
       Object.assign(indicator.style, { transform, width, height });

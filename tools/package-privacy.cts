@@ -231,7 +231,8 @@ function isPrivate(file) {
   // temporary copy belongs in either an application or an outer delivery ZIP.
   if(/^local state(?:[.-].*)?$/i.test(name))return true;
   if(parts.some(p=>/^(?:platform-dev-data|bunjipetplatformv1dev|examplecharacterpetplatformv1dev|local-profile|desket-资料)(?:[.-].*)?$/.test(p)))return true;
-  if(parts.includes('desket'))return true;
+  // The macOS host is a single file at the app root, never a profile directory.
+  if(parts.includes('desket') && normalized !== 'desket')return true;
   if(parts.some(part=>part.startsWith('role-migration-')))return true;
   // M0 scoped logs: cover run folders and renamed temporary/backup directories.
   if(parts.some(p=>/^platform-diagnostics(?:[.-].*)?$/.test(p)))return true;
@@ -485,9 +486,14 @@ function sanitizeStage(root, source = path.resolve(__dirname, '..'), options = {
   return {files, changed};
 }
 
-function scanDirectory(root) {
+function scanDirectory(root, appRoot = root) {
   let files = 0;
-  walk(root, file => { assertClean(file, fs.readFileSync(path.join(root, file))); files++; });
+  // Scan the entire delivery, but match application rules relative to Contents/MacOS on macOS.
+  walk(root, file => {
+    const target = path.join(root, file);
+    assertClean(normalize(path.relative(appRoot, target)), fs.readFileSync(target));
+    files++;
+  });
   return {ok: true, files};
 }
 

@@ -14,7 +14,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   if(settings?.root)modelUsage.openGlobal(settings.root);
   let currentAppearance='light',vibrancySupported=false;
   const applyWindowBackdrop=mode=>{if(window&&!window.isDestroyed())window.setVibrancy?.(vibrancySupported?General.nativeVibrancy(mode):'');};
-  const caption=appearance=>process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};
+  const caption=appearance=>['win32','darwin'].includes(process.platform)?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};
+  const trayAvailable=async()=>['win32','darwin'].includes(process.platform)&&await tray?.isRegistered?.().catch(()=>false);
   const editor=require('./platform/editor-window.cjs').createEditorWindow({
     BrowserWindow,root:ROOT,defaultTitle:Product.DISPLAY_NAME,rendererPage,appearance:()=>currentAppearance,
     caption,colors:windowColors,isQuitting:()=>shutdown.view().phase==='ready',isWindows:process.platform==='win32',
@@ -73,7 +74,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     BrowserWindow,ipcMain,dialog,app,root:ROOT,rendererPage,appearance:()=>currentAppearance,colors:windowColors,caption,
     settings,launch:launchChat,chat:()=>multiChat,controller,activity,navigate,native,
     onClosed:async()=>{
-      const keepInTray=process.platform==='win32'&&await tray?.isRegistered?.().catch(()=>false);
+      const keepInTray=await trayAvailable();
       if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
     },
   });
@@ -526,7 +527,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(closing)return;
       closing=true;
       void (async()=>{
-        const keepInTray=process.platform==='win32'&&await tray?.isRegistered?.().catch(()=>false);
+        const keepInTray=await trayAvailable();
         if(!keepInTray&&!hasRuntime()){app.quit();return;}
         if(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()')||!await leaveGraph())return;
         if(keepInTray||hasRuntime())window.hide();

@@ -113,7 +113,10 @@ function FileSearch({ api }: { api: SearchApi }) {
   }
 
   return (
-    <main className="grid min-h-dvh gap-4 bg-background p-5">
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-background px-5 pb-5 pt-[max(0px,calc(20px_-_var(--mygo-titlebar-height,0px)))]">
+      <header className="sticky top-0 z-10 -mx-5 flex h-[var(--mygo-titlebar-height,0px)] items-center justify-center overflow-hidden bg-background text-sm font-semibold select-none [--app-region:drag]">
+        Desket
+      </header>
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -2,7 +2,7 @@
 
 ## 平台图标与文件属性
 
-`assets/icon.png` 用于管理界面、托盘和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。
+`assets/icon.png` 保留透明底，用于管理界面、Windows 托盘、安装器品牌栏和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。macOS 菜单栏使用内嵌的单色模板图标 `internal/desktop/menubar.png`，由系统按外观自动着色。
 
 Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文件属性。`desket.exe`、`runtime.exe`、`DesketSetup.exe`、`uninstall.exe` 的文件描述分别为 Desket、Desket Runtime、Desket Installer、Desket Uninstaller。产品名和公司名取自构建目录 `package.json` 的 `productName` 和 `author.name`。产品版本保留完整构建版本，文件版本使用四段数字，例如 `0.1.0-dev-4c5face` 对应 `0.1.0.0`。安装器沿用便携版的图标和版本，发布文件名可以附带版本和架构。
 
@@ -44,7 +44,7 @@ bun run build:mygo:installer
 
 | 层次 | 入口 | 适用范围 |
 | --- | --- | --- |
-| 视觉与主题 | `tools/setup/src/theme.rs`、`tools/setup/src/ui.rs`、`tools/setup/setup.manifest` | 暖纸品牌栏 + 中性工作台双栏 Direct2D 界面、深浅色自适应、高 DPI、键盘导航与动效 |
+| 视觉与主题 | `tools/setup/src/theme.rs`、`tools/setup/src/ui.rs`、`tools/setup/setup.manifest` | 白底品牌栏与自适应深浅色的工作区、Direct2D 双栏布局、高 DPI、键盘导航与动效 |
 | 多语言文案 | `tools/setup/src/i18n.rs` | 跟随系统语言（简中 / 英文）的安装、升级、修复、卸载与错误文案 |
 | 归档与引擎 | `tools/setup/src/archive.rs`、`tools/setup/src/engine.rs` | PE Overlay Zstd 流式解压、SHA-256 校验、同卷 staging 原子替换、失败回滚与进程优雅关闭 |
 | 系统集成 | `tools/setup/src/system.rs` | 当前用户注册表、`IShellLinkW` 快捷方式、`.petpkg` 关联、COM 缩略图与 WebView2 预检 |
@@ -62,7 +62,7 @@ bun run build:mygo:installer
 
 可通过 `cargo test --locked --release --manifest-path tools/petpkg-thumbnail/Cargo.toml --target-dir dist/petpkg-thumbnail` 测试流式读取和位图交付。设置 `DESKET_PREVIEW_DIR` 为本地包目录，再给命令追加 `-- --include-ignored --nocapture` 可导出实际缩略图样张。使用 `DESKET_INSTALL_ID=Desket-test-xxxxxxxx`（八位小写十六进制）构建测试安装器时，文件关联登记位于 `HKCU\Software\<安装 ID>\Classes`，与系统默认应用隔离。
 
-Windows 通知区域的 Desket 图标可重新打开管理窗口。点击管理窗口的关闭按钮会在托盘可用时把应用留在后台，托盘菜单中的「退出」会结束应用。Windows 可将图标收进任务栏的「显示隐藏的图标」菜单。
+macOS 菜单栏和 Windows 通知区域的 Desket 图标可重新打开管理窗口。点击管理窗口的关闭按钮会在托盘可用时把应用留在后台，托盘菜单中的「退出」会结束应用。Windows 可将图标收进任务栏的「显示隐藏的图标」菜单。
 
 托盘按运行中的角色分组提供显示、隐藏、定位、聊天、窗口控制和保存停止入口，每个角色使用独立子菜单。全局窗口隐藏与 `Ctrl+Alt+H` 共用窗口状态记录，恢复时按角色实例还原原有状态。角色外观衣柜和按住试穿由 MyGo 原生窗口绘制，预览图层按角色素材权限合成，确认应用后写入该角色的外观设置。
 
@@ -71,6 +71,17 @@ Windows 通知区域的 Desket 图标可重新打开管理窗口。点击管理�
 ## macOS 发布准备
 
 `tools/package-mygo.ts` 在 macOS 构建 `Desket.app`，入口为 `Contents/MacOS/desket`，业务进程为同目录的 `runtime`。图标使用 `Contents/Resources/Desket.icns`。宿主使用系统 WebView，凭据存储通过 `sidecar/safe-storage.ts` 接入钥匙串。
+
+在装有 uv（提供 `uvx`）的 macOS 上运行 `bun run build:mygo:dmg`，会构建并验证应用，再通过 dmgbuild 1.6.5 生成磁盘映像并校验。默认产物为 `dist/mygo-release/darwin-<arch>/Desket.app` 和同目录的 `Desket-<version>-<arch>.dmg`。只需要应用时运行 `bun run build:mygo:portable`。两条命令会替换同一输出目录。DMG 构建不包含开发者签名或公证。
+
+Windows 安装器与 DMG 的底图共用 `tools/branding/landscape.svg` 和 `tempgroup.svg`。安装器截取全景中央 232 点，DMG 使用整幅全景和 1× / 2× 背景，Finder 布局在 `tools/branding/dmg.py`。常规打包直接使用已生成的文件。更改画稿时，在 macOS 仓库根目录依次执行：
+
+```sh
+mkdir -p output/branding
+bun add --cwd output/branding --ignore-scripts sharp@0.34.5
+NODE_PATH="$PWD/output/branding/node_modules" bun tools/branding/render.mjs
+go generate ./cmd/desket-go
+```
 
 发布检查按以下顺序进行：
 

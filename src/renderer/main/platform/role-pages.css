@@ -2,6 +2,8 @@
 
 .platform-breadcrumbs [data-slot='button'] {
   display: block;
+  min-width: 0;
+  flex-shrink: 1;
   height: 28px;
   max-width: 160px;
   padding-inline: 5px;

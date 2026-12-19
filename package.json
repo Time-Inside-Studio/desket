@@ -13,6 +13,7 @@
     "core:verify": "bun tools/core-snapshot.ts verify",
     "build:mygo": "bun tools/build-mygo.ts",
     "build:mygo:portable": "bun tools/package-mygo.ts",
+    "build:mygo:dmg": "bun tools/package-mygo.ts --dmg",
     "build:mygo:installer": "bun tools/package-mygo-installer.ts",
     "build:mygo:release": "bun tools/package-mygo.ts && bun tools/package-mygo-installer.ts",
     "migrate:sqlite": "bun tools/migrate-profile-to-sqlite.cts --dev",

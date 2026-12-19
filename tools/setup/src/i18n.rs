@@ -422,20 +422,6 @@ impl Lang {
         }
     }
 
-    pub fn brand_tagline(self) -> &'static str {
-        match self {
-            Self::ZhCn => "TIME INSIDE STUDIO",
-            Self::EnUs => "TIME INSIDE STUDIO",
-        }
-    }
-
-    pub fn brand_caption(self) -> &'static str {
-        match self {
-            Self::ZhCn => "桌面陪伴引擎",
-            Self::EnUs => "Desktop Companion",
-        }
-    }
-
     pub fn pick_folder_title(self) -> &'static str {
         match self {
             Self::ZhCn => "选择 Desket 安装目录",

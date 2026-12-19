@@ -2,15 +2,20 @@ package desktop
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
+	"runtime"
 
 	"github.com/egoist/mygo"
 )
+
+//go:embed menubar.png
+var menuBarIcon []byte
 
 type trayItem struct {
 	Label, Type string
@@ -32,7 +37,9 @@ func (h *Host) TrayCommand(method string, raw json.RawMessage) error {
 		return err
 	}
 	var icon []byte
-	if method == "tray.create" {
+	if method == "tray.create" && runtime.GOOS == "darwin" {
+		icon = menuBarIcon
+	} else if method == "tray.create" {
 		icon = data.Image
 		if data.IconPath != "" {
 			var err error
@@ -58,6 +65,7 @@ func (h *Host) TrayCommand(method string, raw json.RawMessage) error {
 			}
 			tray, err = mygo.NewTray(mygo.TrayOptions{
 				ID: fmt.Sprintf("desket-%d", data.ID), Icon: icon, ToolTip: "Desket",
+				IconIsTemplate: runtime.GOOS == "darwin",
 			})
 			if err == nil {
 				h.trays[data.ID] = tray

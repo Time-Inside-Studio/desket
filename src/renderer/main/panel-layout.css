@@ -14,6 +14,7 @@
 }
 
 .current-role-titlebar {
+  --app-region: drag;
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -67,11 +68,13 @@
 .current-role .current-role-scroll main > .page { max-width: 1180px; }
 .current-role .page > header h1 { font: 650 20px/1.4 var(--reading-font); }
 .current-role .brand {
+  --app-region: drag;
   display: flex;
   align-items: center;
   min-height: var(--caption-height);
   max-width: 100%;
   padding: 8px 12px;
+  padding-inline-start: max(12px, var(--caption-inset-left));
   border: 0;
   -webkit-app-region: drag;
 }
@@ -156,6 +159,7 @@
     border-bottom: 1px solid var(--border);
   }
   .current-role .brand {
+    --app-region: no-drag;
     min-height: 0;
     padding: 0 8px 0 0;
     border-bottom: 0;

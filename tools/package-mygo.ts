@@ -16,12 +16,14 @@ const suffix = process.platform === 'win32' ? '.exe' : '';
 const platformSlug = process.platform === 'win32' ? 'windows' : process.platform;
 const rawArgs = process.argv.slice(2);
 const forceFlag = rawArgs.includes('--force') || rawArgs.includes('-f');
-const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f');
+const dmg = rawArgs.includes('--dmg');
+const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f' && arg !== '--dmg');
 const defaultOutput = join(root, 'dist', 'mygo-release', `${platformSlug}-${process.arch}`);
 const usingDefaultTarget = !positionalArgs[0];
 const target = resolve(positionalArgs[0] || defaultOutput);
 const allowOverwrite = usingDefaultTarget || forceFlag;
 const mac = process.platform === 'darwin';
+if (dmg && !mac) throw Error('Build the Desket disk image on macOS.');
 
 async function run(args: string[], cwd: string, env = process.env) {
   const child = spawn(args[0], args.slice(1), { cwd, env, stdio: ['ignore', 'inherit', 'inherit'] });
@@ -72,6 +74,7 @@ try {
   delete metadata.scripts?.['migrate:sqlite'];
   delete metadata.scripts?.['generate:profile-migration'];
   delete metadata.scripts?.['build:mygo:installer'];
+  delete metadata.scripts?.['build:mygo:dmg'];
   delete metadata.scripts?.['build:mygo:release'];
   writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
@@ -116,9 +119,15 @@ try {
 </dict></plist>
 `, 'utf8');
   }
-  privacy.scanDirectory(delivery);
+  privacy.scanDirectory(delivery, stage);
   verifyDocuments(stage);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
+  if (dmg) {
+    const image = join(delivery, `Desket-${version}-${process.arch}.dmg`);
+    await run(['uvx', 'dmgbuild@1.6.5', '-s', 'tools/branding/dmg.py',
+      '-D', 'app=' + join(delivery, 'Desket.app'), 'Desket', image], root);
+    await run(['hdiutil', 'verify', image], root);
+  }
   if (process.platform === 'win32') {
     await run([join(stage, 'desket.exe'), '--verify-startup', '--profile-root', join(temp, 'startup-profile')], stage);
     if (existsSync(target)) rmSync(target, { recursive: true, force: true });

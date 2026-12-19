@@ -79,6 +79,7 @@ function createFileSearchWindow({reveal=file=>shell.showItemInFolder(file),text=
       const x=Math.max(area.x,Math.min(anchor.x+anchor.width+12,area.x+area.width-width));
       const y=Math.max(area.y,Math.min(anchor.y,area.y+area.height-height));
       const window=new BrowserWindow({title:text(($) => $['native-companion-find-files']),width,height,minWidth:Math.min(470,width),minHeight:Math.min(380,height),x,y,
+        ...(process.platform==='darwin'?{titleBarStyle:'hidden',titleBarOverlay:{height:46}}:{}),
         show:false,backgroundColor:'#f4f4f6',webPreferences:{preload:path.join(__dirname,'../host/file-search-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
       panel=window;
       window.removeMenu();

@@ -37,8 +37,9 @@
 }
 
 .scene-titlebar {
-  --caption-height: var(--mygo-titlebar-height, 46px);
-  --caption-inset-left: var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px));
+  --app-region: drag;
+  --caption-height: max(46px, var(--mygo-titlebar-height, 0px));
+  --caption-inset-left: calc(var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px)) + 10px);
   --caption-controls: var(--mygo-titlebar-inset-right, max(0px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%))));
   display: flex;
   flex: none;

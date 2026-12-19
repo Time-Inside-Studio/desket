@@ -58,6 +58,7 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 	defer ticker.Stop()
 	var lastStatus any
 	pageReady := false
+	checkTray := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 	for {
 		if window, err := host.Window(int(id.Load())); !pageReady && err == nil && window.IsVisible() {
 			// React marks readiness after the preload bridge completes the first data refresh.
@@ -77,10 +78,10 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 				lastStatus = err.Error()
 			}
 		}
-		if pageReady && (runtime.GOOS != "windows" || host.TrayRegistered()) {
+		if pageReady && (!checkTray || host.TrayRegistered()) {
 			fmt.Printf("Management page ready in %d ms\n", time.Since(startedAt).Milliseconds())
-			if runtime.GOOS == "windows" {
-				fmt.Println("Desket tray icon registered with Windows")
+			if checkTray {
+				fmt.Println("Desket tray icon registered on", runtime.GOOS)
 				window, err := host.Window(int(id.Load()))
 				if err != nil {
 					return err
@@ -103,7 +104,7 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 		select {
 		case <-ctx.Done():
 			if pageReady {
-				return errors.New("Windows did not report a registered Desket tray icon")
+				return errors.New("system did not report a registered Desket tray icon")
 			}
 			if lastStatus == nil {
 				return errors.New("management page did not open")

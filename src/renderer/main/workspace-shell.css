@@ -1,7 +1,7 @@
 .app-shell {
   box-sizing: border-box;
-  --caption-height: var(--mygo-titlebar-height, 46px);
-  --caption-inset-left: var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px));
+  --caption-height: max(46px, var(--mygo-titlebar-height, 0px));
+  --caption-inset-left: calc(var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px)) + 10px);
   --caption-controls: var(--mygo-titlebar-inset-right, max(0px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%))));
   --caption-actions-width: 72px;
   --sidebar-default-width: 212px;
@@ -42,6 +42,7 @@
 .platform-caption-actions > button:active { scale: none; }
 
 .platform-window-bar { --app-region: drag; }
+.platform-window-bar button { --app-region: no-drag; }
 .platform-language-options {
   --app-region: no-drag;
   -webkit-app-region: no-drag;
@@ -90,7 +91,7 @@
 
 [data-navigation='side'] .platform-window-bar {
   display: grid;
-  grid-template-columns: subgrid;
+  grid-template-columns: var(--sidebar-size) minmax(0, 1fr);
   padding-inline: 0;
   gap: 0;
 }
@@ -99,6 +100,11 @@
   grid-column: 1;
   padding-inline: max(14px, var(--caption-inset-left)) 8px;
   overflow: hidden;
+  container-type: inline-size;
+}
+
+@container (width < 116px) {
+  .platform-titlebar-brand .space-brand { font-size: 0; gap: 0; }
 }
 
 [data-navigation='side'] .platform-titlebar-workspace {
@@ -185,7 +191,7 @@
 
 .platform-breadcrumb-bar {
   height: var(--breadcrumb-row-height);
-  padding-inline: max(14px, var(--caption-inset-left)) 16px;
+  padding-inline: 14px 16px;
 }
 
 [data-navigation='top'] .platform-navigation {
@@ -254,20 +260,44 @@
 :root:active-view-transition-type(platform-navigation) .platform-sidebar-toggle { view-transition-name: platform-sidebar-toggle; }
 :root:active-view-transition-type(platform-navigation) .space-brand { view-transition-name: platform-brand; }
 :root:active-view-transition-type(platform-navigation) [data-navigation='side'] .platform-navigation { view-transition-name: platform-sidebar; }
-:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-item { view-transition-name: match-element; }
-:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-highlight { view-transition-name: platform-highlight; }
-:root:active-view-transition-type(platform-navigation) .workspace-scroll {
-  transition: margin-inline-start var(--navigation-duration) var(--navigation-ease),
-    margin-block-start var(--navigation-duration) var(--navigation-ease);
+:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-item {
+  view-transition-name: match-element;
+  view-transition-class: nav-item;
 }
+:root:active-view-transition-type(platform-navigation) .platform-navigation .nav-highlight { view-transition-name: platform-highlight; }
+:root:active-view-transition-type(platform-navigation) .platform-breadcrumbs { view-transition-name: platform-breadcrumbs; }
+:root:active-view-transition-type(platform-navigation) .workspace-scroll { view-transition-name: platform-workspace; }
 :root:active-view-transition-type(platform-navigation)::view-transition-group(*) {
   animation-duration: var(--navigation-duration);
   animation-timing-function: var(--navigation-ease);
 }
-:root:active-view-transition-type(platform-navigation)::view-transition-old(platform-sidebar) {
+/* Interpolate the pane bounds once. Keep both snapshots at their native text size. */
+:root:active-view-transition-type(platform-navigation)::view-transition-group(root) { z-index: -2; }
+:root::view-transition-group(platform-workspace) { z-index: -1; overflow: clip; }
+:root::view-transition-old(.nav-item),
+:root::view-transition-new(.nav-item) {
+  height: 100%;
+  object-fit: none;
+  object-position: left center;
+}
+:root::view-transition-old(platform-highlight),
+:root::view-transition-new(platform-highlight) { height: 100%; }
+:root::view-transition-old(platform-breadcrumbs),
+:root::view-transition-new(platform-breadcrumbs) {
+  animation: breadcrumb-out var(--navigation-duration) ease both;
+}
+:root::view-transition-new(platform-breadcrumbs) { animation-direction: reverse; }
+@keyframes breadcrumb-out { 40%, 100% { opacity: 0; } }
+:root::view-transition-old(platform-workspace),
+:root::view-transition-new(platform-workspace) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+:root::view-transition-old(platform-sidebar) {
   animation: platform-sidebar-out var(--navigation-duration) var(--navigation-ease) both;
 }
-:root:active-view-transition-type(platform-navigation)::view-transition-new(platform-sidebar) {
+:root::view-transition-new(platform-sidebar) {
   animation: platform-sidebar-in var(--navigation-duration) var(--navigation-ease) both;
 }
 @keyframes platform-sidebar-out { to { translate: -100% 0; } }

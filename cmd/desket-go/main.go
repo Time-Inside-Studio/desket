@@ -456,6 +456,13 @@ func run() (resultErr error) {
 			notify("app.activate", map[string]string{"packagePath": packageArgument(args)})
 		})
 	}
+	if runtime.GOOS == "darwin" {
+		mygo.App.OnActivate(func(visible bool) {
+			if !visible {
+				notify("app.activate", map[string]string{"packagePath": ""})
+			}
+		})
+	}
 	diagnostic.Event("host.runtime.started", "host", "info", "succeeded", "system", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
 	var readyStarted atomic.Bool
 	mygo.App.WhenReady(func() {

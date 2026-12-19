@@ -226,6 +226,11 @@ Cookies*
 !/assets/icon.png
 !/assets/icon.ico
 !/assets/icon.icns
+!/internal/desktop/menubar.png
+!/tools/branding/*.svg
+!/tools/branding/dmg.png
+!/tools/branding/dmg@2x.png
+!/tools/branding/setup.png
 !/assets/runtime.png
 !/assets/runtime.ico
 !/assets/ui/ui-frame.svg
