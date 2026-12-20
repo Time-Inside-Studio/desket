@@ -30,6 +30,22 @@ test('general preferences persist independently and recent backgrounds follow su
   assert.equal(General.nativeVibrancy('mica','darwin'),'under-window');
   assert.equal(General.nativeVibrancy('frosted','linux'),'');
 });
+test('recent background falls back to character portrait when no collection background exists',context=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-solo-bg-'));
+  context.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const solo={characterId:'test.solo',version:'1',presentation:{}};
+  const portraitBytes=Buffer.from('fake-png-bytes');
+  const library={
+    view:()=>({items:[solo]}),
+    resolve:()=>({}),
+    collectionTheme:()=>null,
+    portrait:(id,version)=>id==='test.solo'&&version==='1'?{file:'portrait.png',data:portraitBytes}:null,
+  };
+  const repo=new SettingsRepository(root,{library});
+  assert.equal(General.background(repo,library),null);
+  repo.recordLaunch(solo);
+  assert.equal(General.background(repo,library),'data:image/png;base64,'+portraitBytes.toString('base64'));
+});
 test('imported backgrounds are stored outside settings and only committed on save',async context=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-image-'));
   context.after(()=>fs.rmSync(root,{recursive:true,force:true}));

@@ -32,7 +32,16 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const leaveGraph=()=>!window||window.isDestroyed()?true:window.webContents.executeJavaScript('window.RelationGraph?.leave() ?? true');
   if(!smoke&&!singleInstanceOwned&&!app.requestSingleInstanceLock()){app.quit();return {show};}
   if(smoke&&!app.isReady?.())app.disableHardwareAcceleration();
-  controller=createMultiRoleController({library:characterLibrary,launch,beforeStart:id=>inbox?.beforeStart(id),config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
+  let activatingImport=false;
+  function checkPackageActivation(){
+    if(activatingImport)throw Error(native($=>$['native-package-activating']));
+  }
+  async function beforeStart(id){
+    checkPackageActivation();
+    if(id)await inbox?.stopTextRole(id);
+    checkPackageActivation();
+  }
+  controller=createMultiRoleController({library:characterLibrary,launch,beforeStart,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
   const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;
   const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');
@@ -72,7 +81,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const activity=require('./platform/activity-gate.cjs').createActivityGate();
   inbox=require('./platform/inbox.cjs').createInbox({
     BrowserWindow,ipcMain,dialog,app,root:ROOT,rendererPage,appearance:()=>currentAppearance,colors:windowColors,caption,
-    settings,launch:launchChat,chat:()=>multiChat,controller,activity,navigate,native,
+    settings,launch:selection=>{checkPackageActivation();return launchChat(selection);},chat:()=>multiChat,controller,activity,navigate,native,
     onClosed:async()=>{
       const keepInTray=await trayAvailable();
       if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
@@ -189,10 +198,36 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }catch(error){diagnostics?.event('library.operation.failed',{module:'instance',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message};}
   });
   if(packageService){
+    async function preparePackageUpdate(ticket){
+      const hasDesktopRoles=()=>controller.view().instances.some(row=>row.leaseHeld||row.phase==='starting');
+      if(!hasDesktopRoles()&&!inbox.hasTextRole())return true;
+      const choice=await dialog.showMessageBox(window,{
+        type:'question',message:native($=>$['native-package-stop-title']),detail:native($=>$['native-package-stop-detail']),
+        buttons:[native($=>$['native-package-stop-update']),native($=>$['native-confirm-cancel'])],defaultId:1,cancelId:1,
+      });
+      ticket.check();
+      if(choice.response!==0||!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
+      ticket.check();
+      await inbox.stopTextRole();
+      if(!hasDesktopRoles())return true;
+      const result=await controller.stopAll({preserveRoster:true});
+      if(result.cancelled)return false;
+      if(!result.closed)throw Error(result.error||native($=>$['native-error-character-stop-failed']));
+      return true;
+    }
     // The same trusted main-frame/activity boundary as settings and role control.
     bind('platform:packages',async(event,command,input,ticket)=>{
       await plugins?.ready;ticket.check();
       if(command==='open-character-editor')return showEditor(input.title);
+      if(command==='activate-import'){
+        checkPackageActivation();
+        activatingImport=true;
+        try{
+          const result=await packageService.activateImport(input.token,()=>preparePackageUpdate(ticket),()=>ticket.check());
+          if(result.characters?.length)settings.updateLaunchVersions(result.characters);
+          return result;
+        }finally{activatingImport=false;}
+      }
       if(command.startsWith('character-editor:')){
         if(command==='character-editor:confirm')return confirmEditor(input.message);
         const result=await runEditor(command,input,()=>ticket.check());
@@ -477,7 +512,16 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
 
   let loaded=false;
   app.on('second-instance',()=>{if(loaded)show();notifyChanged();});
-  let hostDisconnected=false;
+  let hostDisconnected=false,rememberQuit=false;
+  async function rememberCloseAction(action){
+    try{
+      General.rememberCloseAction(settings,action);
+      if(action==='tray'&&loaded)await window.webContents.executeJavaScript('window.PlatformSettings.refreshPlatform()');
+    }catch(error){
+      diagnostics?.event('settings.operation.failed',{module:'settings',category:'error',level:'error',status:'failed',details:{command:'close-action'},error});
+      if(!hostDisconnected)await dialog.showMessageBox(window,{type:'warning',message:native($=>$['native-error-settings-operation-failed'])});
+    }
+  }
   app.on('desket:host-disconnected',()=>{hostDisconnected=true;});
   const disposeServices=require('./platform/application-data.cjs').createServiceDisposer({packageService,plugins,settings,applicationData});
   const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error}),
@@ -488,7 +532,12 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(!await editor.prepareQuit())return false;
       return true;
     },
-    stopRole:async()=>{multiChat?.pause();await inbox.close();return controller.stopAll({preserveRoster:true,confirmed:hostDisconnected});},
+    stopRole:async()=>{
+      multiChat?.pause();await inbox.close();
+      const result=await controller.stopAll({preserveRoster:true,confirmed:hostDisconnected});
+      if(result.closed&&rememberQuit)await rememberCloseAction('quit');
+      return result;
+    },
     disposePlugins:async()=>{try{await startupServices;}catch{}try{await disposeServices();}catch{throw Error('插件资源未能完整释放，请重试退出。');}}
   });
   const closeForQuit=async()=>{multiChat?.pause();const result=await shutdown.prepare('quit');if(result.cancelled&&!hostDisconnected)multiChat?.resume();return {...result,closed:result.ready===true};};
@@ -499,7 +548,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     event.preventDefault();if(quitPending)return;quitPending=true;
     closeForQuit().then(result=>{
       if(result.closed)app.quit();else if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else{if(result.cancelled)multiChat?.resume();show();window?.webContents.send('platform:changed');}
-    }).catch(()=>{if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else show();}).finally(()=>{quitPending=false;});
+    }).catch(()=>{if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else show();}).finally(()=>{quitPending=false;rememberQuit=false;});
   });
   const hasRuntime=()=>!!inbox.get()||controller.view().instances.some(r=>r.leaseHeld);
   app.on('window-all-closed',()=>{if(!hasRuntime())app.quit();});
@@ -522,17 +571,34 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(smoke)window.webContents.on('console-message',(_event,details)=>{if(details.level>=3)errors.push(details.message);});
     let closing=false;
     window.on('close',event=>{
-      if(exiting)return;
+      if(exiting&&shutdown.view().phase==='ready')return;
       event.preventDefault();
-      if(closing)return;
+      if(closing||exiting)return;
       closing=true;
       void (async()=>{
-        const keepInTray=await trayAvailable();
-        if(!keepInTray&&!hasRuntime()){app.quit();return;}
-        if(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()')||!await leaveGraph())return;
-        if(keepInTray||hasRuntime())window.hide();
-        else app.quit();
-      })().catch(()=>{}).finally(()=>{closing=false;});
+        const canHide=await trayAvailable();
+        let action=smoke?(hasRuntime()?'tray':'quit'):General.read(settings).closeAction;
+        let remember=false;
+        if(action==='ask'){
+          const minimize=canHide
+            ? native(process.platform==='darwin'?$=>$['native-close-menu']:$=>$['native-close-tray'])
+            : native($=>$['native-close-minimize']);
+          const choice=await dialog.showMessageBox(window,{
+            type:'question',message:native($=>$['native-close-title']),detail:native($=>$['native-close-detail']),
+            buttons:[native($=>$['native-tray-quit']),minimize,native($=>$['native-confirm-cancel'])],
+            defaultId:1,cancelId:2,checkboxLabel:native($=>$['native-close-remember']),
+          });
+          if(exiting||![0,1].includes(choice.response))return;
+          action=choice.response===0?'quit':'tray';
+          remember=choice.checkboxChecked===true;
+        }
+        if(action==='quit'){rememberQuit=remember;app.quit();return;}
+        if(loaded&&(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()')||!await leaveGraph()))return;
+        if(exiting)return;
+        if(remember)await rememberCloseAction('tray');
+        if(canHide||smoke)window.hide();
+        else window.minimize();
+      })().catch(error=>diagnostics?.event('platform.close.failed',{module:'platform',category:'error',level:'error',status:'failed',error})).finally(()=>{closing=false;});
     });
     startupMark('window-created');
     const pageReady=window.loadFile(platformPage);

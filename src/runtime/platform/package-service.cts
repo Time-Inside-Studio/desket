@@ -1,5 +1,6 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const path=require('node:path');
+const semver=require('semver');
 const C=require('./package-contract.cjs'),P=require('./package-files.cjs');
 const {PackageRegistry}=require('./package-registry.cjs');
 const {PackagePluginHost}=require('./package-plugin-host.cjs');
@@ -11,7 +12,7 @@ class PackageService{
   this.registry=new PackageRegistry(root,{database:this.database,hostVersion,inUse:r=>this.usage(r),diagnostics});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
-  this.lifecycle=createLifecycle(this.registry,{validate:r=>this.validateContent(r,this.registry.objectRoot(r.contentHash)),beforeChange:(action,r)=>this.checkContentReferences(action,r)});
+  this.lifecycle=createLifecycle(this.registry,{validate:(r,_old,plan)=>this.validateContent(r,this.registry.objectRoot(r.contentHash),plan),beforeChange:(action,r)=>this.checkContentReferences(action,r)});
   try{this.plugins=new PackagePluginHost(this.registry,{readState:target=>this.readState(target),scopeCatalogue:()=>this.scopeCatalogue()});}catch(error){this.pluginError=error.code||'pkg-trust-unavailable';}
   this.unregisterContext=require('./package-context.cjs').register(this.root,this);
  }
@@ -106,8 +107,67 @@ class PackageService{
   const backup=path.join(this.registry.root,'migration-backups');P.directory(backup);P.writeNew(path.join(backup,require('node:crypto').randomUUID()+'.json'),C.bytes({format:'pet-package-manager-migration',version:1,legacyRegistry:library.legacyRegistry}));
   const plan=await this.registry.preview([{folder:source}]);const result=await this.registry.install(plan.token);library.refresh();return {...result,originalRetained:true};
  });}
- async preview(paths){return this.operation(async()=>{return this.registry.preview(paths);});}
- async install(token){return this.operation(()=>this.registry.install(token));}
+ async preview(paths) {
+  return this.operation(async () => {
+   const plan = await this.registry.preview(paths);
+   // One import may contain multiple versions of the same character.
+   const selected = new Map();
+   for (const {manifest, contentHash, installedVersion} of plan.packages) {
+    const key = C.key(manifest), previous = selected.get(key);
+    if (!previous || semver.gt(manifest.version, previous.version)) {
+     selected.set(key, {contentHash, version: manifest.version, replacesVersion: !!installedVersion && installedVersion !== manifest.version});
+    }
+   }
+   this.lastImport = {token: plan.token, selected};
+   return plan;
+  });
+ }
+ async install(token) {
+  return this.operation(async () => {
+   const result = await this.registry.install(token);
+   if (this.lastImport?.token === token) this.lastImport.generation = result.generation;
+   return result;
+  });
+ }
+ async activateImport(token, prepareUpdate, guard) {
+  return this.operation(async () => {
+   const batch = this.lastImport;
+   C.need(batch && batch.token === token && batch.generation !== undefined, 'pkg-preview-expired');
+   const {active, records, generation} = this.registry.load();
+   C.need(batch.generation === generation, 'pkg-revision-conflict');
+   const plugins = [], content = [], characters = [];
+   const running = new Set(this.runtimeView().instances.filter(row => row.leaseHeld || row.phase === 'starting').map(row => row.characterId));
+   let needsStop = false;
+   for (const [key, {contentHash, replacesVersion}] of batch.selected) {
+    const record = records.find(item => item.contentHash === contentHash);
+    C.need(record, 'pkg-not-installed');
+    const {packageType, packageId, version} = record.manifest;
+    if (packageType === 'character') characters.push({characterId: packageId, version});
+    if (active[key] === contentHash) continue;
+    const inUse = packageType === 'character' ? running.has(packageId) : this.usage(record).length > 0;
+    if (replacesVersion || active[key] || inUse) needsStop = true;
+    if (packageType === 'function-plugin') {
+     C.need(this.plugins, 'pkg-plugin-unavailable');
+     this.plugins.authority(record);
+     plugins.push(record);
+    } else content.push(contentHash);
+   }
+   if (needsStop && !await prepareUpdate()) return {cancelled: true};
+   // Plugin locks include transitive dependencies, so providers come first.
+   for (const plugin of plugins.sort((a, b) => a.locks.length - b.locks.length)) {
+    guard();
+    const result = await this.plugins.activate(plugin.contentHash, batch.generation);
+    batch.generation = result.generation;
+    this.changed();
+   }
+   if (content.length) {
+    guard();
+    const result = await this.lifecycle.activateMany(content, batch.generation, guard);
+    batch.generation = result.generation;
+   }
+   return {ok: true, characters};
+  });
+ }
  async verify(hash){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');await this.registry.verifyObject(record);return {ok:true};});}
  async activate(hash,generation){return this.operation(async()=>{const record=this.registry.state.records.find(r=>r.contentHash===hash);C.need(record,'pkg-not-installed');
   if(record.manifest.packageType==='function-plugin'){C.need(this.plugins,'pkg-plugin-unavailable');return this.plugins.activate(hash,generation);}

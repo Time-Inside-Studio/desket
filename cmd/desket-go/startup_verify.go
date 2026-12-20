@@ -86,6 +86,20 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 				if err != nil {
 					return err
 				}
+				// Exercise the tray preference in the isolated verification profile.
+				saved, err := window.Page().EvalContext(ctx, `(async () => {
+					const { revision, general } = await window.platform.settings('platform');
+					const result = await window.platform.settings('general-save', {
+						revision, general: { ...general, closeAction: 'tray' },
+					});
+					return result.general?.closeAction === 'tray';
+				})()`)
+				if err != nil {
+					return err
+				}
+				if saved != true {
+					return errors.New("could not set the close action for tray verification")
+				}
 				window.Close()
 				for window.IsVisible() {
 					select {

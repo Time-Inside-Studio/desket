@@ -5,12 +5,14 @@ function createLifecycle(registry,{validate=async()=>{},beforeChange=async()=>{}
  function record(hash){const value=registry.state.records.find(r=>r.contentHash===hash);C.need(value,'pkg-not-installed');return value;}
  function occupied(r){const users=registry.inUse(r);C.need(Array.isArray(users)&&!users.length,'pkg-in-use',{users});}
  function reverse(next,r){return D.dependents(next.records.filter(x=>next.active[C.key(x.manifest)]===x.contentHash),{...r.manifest,version:r.manifest.version});}
- return {
-  async activate(hash,generation){
-   const result=await registry.mutate(generation,async next=>{
-    const r=record(hash),key=C.key(r.manifest);C.need(r.manifest.packageType!=='engine-update','pkg-use-engine-updater');
+ async function activateMany(hashes,generation,guard=()=>{}){
+  const result=await registry.mutate(generation,async next=>{
+   const replaced=[];
+   for(const hash of hashes){
+    const r=record(hash),key=C.key(r.manifest);
+    C.need(r.manifest.packageType!=='engine-update','pkg-use-engine-updater');
     const old=next.records.find(x=>x.contentHash===next.active[key]);
-    occupied(r);if(old&&old.contentHash!==hash){occupied(old);C.need(!reverse(next,old).length,'pkg-required-by-active');
+    occupied(r);if(old&&old.contentHash!==hash){occupied(old);replaced.push(old);
      if(r.manifest.packageType==='function-plugin')C.need(r.manifest.data.readMin<=old.manifest.data.write&&old.manifest.data.write<=r.manifest.data.readMax,'pkg-data-incompatible');}
     await registry.verifyObject(r);C.compatible(r.manifest,registry.options);
     for(const lock of r.locks){const dependency=next.records.find(x=>x.contentHash===lock.sha256)|| (await registry.available()).find(x=>x.contentHash===lock.sha256);C.need(dependency,'pkg-dependency-missing');
@@ -19,13 +21,22 @@ function createLifecycle(registry,{validate=async()=>{},beforeChange=async()=>{}
      const target=r.manifest.target,previous=other.manifest.target;
      if(other.contentHash!==hash&&other.manifest.contentKind==='theme'&&previous.characterId===target.characterId&&
       previous.groupId===target.groupId&&next.active[C.key(other.manifest)]===other.contentHash){
-      occupied(other);C.need(!reverse(next,other).length,'pkg-required-by-active');delete next.active[C.key(other.manifest)];
+      occupied(other);replaced.push(other);delete next.active[C.key(other.manifest)];
      }
     }
-    await validate(r,old);await beforeChange('activate',r,old);next.active[key]=hash;
-   });
-   await afterChange('activate',record(hash));return result;
-  },
+    await validate(r,old,hashes.length>1?{locks:r.locks,incoming:[]}:undefined);
+    await beforeChange('activate',r,old);
+    next.active[key]=hash;
+   }
+   // An extension and the character it pins may move together in one commit.
+   for(const old of replaced)C.need(!reverse(next,old).length,'pkg-required-by-active');
+  },guard);
+  for(const hash of hashes)await afterChange('activate',record(hash));
+  return result;
+ }
+ return {
+  activate:(hash,generation)=>activateMany([hash],generation),
+  activateMany,
   async deactivate(hash,generation){
    let removed;
    const result=await registry.mutate(generation,async next=>{const r=record(hash);removed=r;occupied(r);C.need(!reverse(next,r).length,'pkg-required-by-active');await beforeChange('deactivate',r);if(next.active[C.key(r.manifest)]===hash)delete next.active[C.key(r.manifest)];});

@@ -199,6 +199,11 @@ import { extensionCards } from './settings-bridge/extensions';
     const silent = select('silent-mode', $ => $['settings-silent-mode'],
       {...commonModes, character: $ => $['settings-select-character']}, saved.silentMode,
       {help: $ => $['settings-silent-help'], onChange:next => update(next, background.value)});
+    const closeAction = select('close-action', $ => $['settings-close-action'], {
+      ask: $ => $['settings-close-ask'],
+      tray: platform.platform === 'darwin' ? $ => $['settings-close-menu'] : $ => $['settings-close-tray'],
+      quit: $ => $['settings-close-quit'],
+    }, saved.closeAction ?? 'ask');
     const backdropSupported = platform.vibrancySupported !== false;
     const backdropOptions = platform.platform === 'darwin'
       ? {off: $ => $['settings-off'], frosted: $ => $['settings-window-backdrop-frosted']}
@@ -213,7 +218,7 @@ import { extensionCards } from './settings-bridge/extensions';
       {home: $ => $['settings-background-scope-home'], all: $ => $['settings-background-scope-all']}, saved.backgroundScope);
     function controls(silentMode, backgroundMode) {
       return [heading($ => $['settings-general']), silent,
-        ...(silentMode === 'character' ? [character] : []), backdrop, background,
+        ...(silentMode === 'character' ? [character] : []), closeAction, backdrop, background,
         ...(backgroundMode !== 'off' ? [scope] : []),
         ...(backgroundMode === 'collection' ? [collection] : []),
         ...(backgroundMode === 'image' ? [group('actions', [importImage, imageStatus])] : [])];
@@ -223,7 +228,7 @@ import { extensionCards } from './settings-bridge/extensions';
       publish();
     }
     editor([], controls(saved.silentMode, saved.backgroundMode), () => ({
-      silentMode:silent.value, backgroundMode:background.value, backgroundScope:scope.value, windowBackdrop:backdrop.value,
+      silentMode:silent.value, closeAction:closeAction.value, backgroundMode:background.value, backgroundScope:scope.value, windowBackdrop:backdrop.value,
       ...(silent.value === 'character' ? {characterId:character.value} : {}),
       ...(background.value === 'collection' ? {collectionId:collection.value} : {}),
       ...(background.value === 'image' ? {imageId} : {}),
@@ -906,6 +911,11 @@ import { extensionCards } from './settings-bridge/extensions';
     },
     currentSection(){return mode?section:undefined;},
     openPlatform,openRole,leave,reconcile,hasUnsavedChanges:dirty,
+    async refreshPlatform() {
+      if (mode !== 'platform') return;
+      platform = await call('platform');
+      render();
+    },
     clear(){
       reset();
       if(mode){

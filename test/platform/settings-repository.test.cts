@@ -2,6 +2,17 @@
 /* oxlint-disable eslint/no-unused-vars */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository,FILE,ROLE_FILE}=require('../../dist/runtime/platform/settings-repository.cjs');
+test('package updates change the launch version in recent characters and the saved roster',t=>{
+  const {repo}=fixture(t);
+  const selection={characterId:'test.alpha',version:'bundled'};
+  repo.recordLaunch(selection);
+  repo.saveMultiRole({...repo.multiRole(),roster:[selection]});
+  const [last]=repo.launchHistory();
+  repo.updateLaunchVersions([{...selection,version:'2.0.0'},{characterId:'test.beta',version:'1.0.0'}]);
+  assert.deepEqual(repo.launchHistory(),[{...last,version:'2.0.0'}]);
+  assert.deepEqual(repo.multiRole().roster,[{...selection,version:'2.0.0'}]);
+});
+
 test('appearance mode defaults to wardrobe and saves atomically with desktop defaults',t=>{
   const {repo}=fixture(t),initial=repo.platform();
   assert.equal(initial.appearanceMode,'wardrobe');

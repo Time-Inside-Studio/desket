@@ -7,7 +7,8 @@ const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
 async function runShell({platform='win32',trayRegistered=false,smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
-  const windows=[],handlers=new Map();
+  const windows=[],handlers=new Map(),choices=[];
+  const settingsData={ui:{general}};
   const writes=[],dialogs=[];let captures=0,finish;
   const navigation={};
   const ipcMain=Object.assign(new EventEmitter(),{handle:(name,handler)=>handlers.set(name,handler),removeHandler:name=>handlers.delete(name)});
@@ -30,10 +31,11 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
         navigation[name]=prevented;
       }
     }
-    showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
+    showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return !!this.minimized;}
+    minimize(){this.minimized=true;}restore(){this.minimized=false;}
   }
   const mockRequire=id=>{
-    if(id==='desket-host')return {Tray:class extends EventEmitter{async isRegistered(){return trayRegistered;}isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return {response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
+    if(id==='desket-host')return {Tray:class extends EventEmitter{async isRegistered(){return trayRegistered;}isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return choices.shift()??{response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
@@ -48,10 +50,10 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
   if(frontendDev)argv.push('--frontend-dev');
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{_memoryEngine:memoryEngine,core:()=>({data:{ui:{general}}}),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{_memoryEngine:memoryEngine,core:()=>({data:structuredClone(settingsData)}),writeCore:data=>Object.assign(settingsData,data),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
-    return {app,windows,handlers,shell,dialogs,ipcMain};
+    return {app,windows,handlers,shell,dialogs,ipcMain,choices,settingsData};
   }
   const code=await exited;
   const report=writes.find(entry=>entry.file.endsWith('.json'));
@@ -68,13 +70,77 @@ test('macOS hides the custom management window only while the menu bar can resto
     assert.equal(main.options.titleBarOverlay.height,46);
     main.emit('close',{preventDefault(){}});
     await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(quit,!trayRegistered);
+    assert.equal(quit,false);
+    assert.equal(main.isMinimized(),!trayRegistered);
     if(trayRegistered){
       assert.equal(main.visible,false);
       app.emit('second-instance');
       assert.equal(main.visible,true);
     }
   }
+});
+test('closing remembers the tray choice only after confirmation and restores without prompting again',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,windows:[main],choices,dialogs,settingsData}=await runShell({smoke:false,trayRegistered:true,packageService,general:{backgroundMode:'off'}});
+  t.after(()=>app.emit('will-quit'));
+  async function close(){main.emit('close',{preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));}
+  choices.push({response:2,checkboxChecked:true},{response:1,checkboxChecked:true});
+  await close();
+  assert.ok(dialogs[0][1].checkboxLabel);
+  assert.equal(main.visible,true);
+  assert.equal(settingsData.ui.general.closeAction,undefined);
+  await close();
+  assert.deepEqual(settingsData.ui.general,{backgroundMode:'off',closeAction:'tray'});
+  app.emit('second-instance');
+  await close();
+  assert.equal(dialogs.length,2);
+  assert.equal(main.visible,false);
+});
+test('remembering quit respects cancellation of unsaved work and the normal shutdown sequence',async t=>{
+  const packageService={onChange(){},restore(){},close(){},registry:{state:{records:[]}}};
+  const {app,windows:[main],choices,settingsData}=await runShell({smoke:false,trayRegistered:true,packageService});
+  t.after(()=>app.emit('will-quit'));
+  let quit=false;
+  app.quit=()=>{
+    const event={preventDefault(){this.prevented=true;}};
+    app.emit('before-quit',event);
+    if(!event.prevented)quit=true;
+  };
+  async function requestQuit(leave){
+    choices.push({response:0,checkboxChecked:true});
+    main.webContents.executeJavaScript=async()=>leave;
+    main.emit('close',{preventDefault(){}});
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  await requestQuit(false);
+  assert.equal(quit,false);
+  assert.equal(settingsData.ui.general,undefined);
+  await requestQuit(true);
+  assert.equal(quit,true);
+  assert.equal(settingsData.ui.general.closeAction,'quit');
+});
+test('an import update asks before stopping characters and aborts on a failed save',async t=>{
+  const item={characterId:'test.role',version:'1',current:true};
+  let stops=0,activated=false;
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}},async activateImport(_token,prepare){
+    if(!await prepare())return {cancelled:true};
+    activated=true;
+    return {ok:true};
+  }};
+  const launch=()=>({context:{profile:{profileId:'role'}},ready:Promise.resolve({phase:'ready'}),
+    view:()=>({phase:'ready',writable:true}),stop:async()=>({closed:++stops>1,phase:'save-failed'})});
+  const {app,shell,handlers,windows:[main],choices}=await runShell({smoke:false,packageService,items:[item],launch});
+  t.after(()=>app.emit('will-quit'));
+  await shell.controller.start(item);
+  const activate=()=>handlers.get('platform:packages')({sender:main.webContents,senderFrame:main.webContents.mainFrame},'activate-import',{token:'import'});
+  choices.push({response:1},{response:0},{response:0});
+  assert.ok((await activate()).cancelled);
+  assert.equal(stops,0);
+  assert.ok((await activate()).error);
+  assert.equal(activated,false);
+  assert.ok((await activate()).ok);
+  assert.equal(activated,true);
+  assert.equal(shell.controller.view().instances.length,0);
 });
 test('only the main window can synchronize the native palette and appearance',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};

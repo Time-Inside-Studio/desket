@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../shared/ui/dialog';
-import { installPackagePreview, previewPackages, selectPackageFiles } from './api';
+import { installPackagePreview, packageCommand, previewPackages, selectPackageFiles } from './api';
 import type { PackagePreviewPlan } from '../../../shared/contracts/package-preview';
 
 registerPackageUIResources();
@@ -84,20 +84,23 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
 export function PackageImport({
   request,
   close,
+  onActivated,
   viewPackages,
 }: {
   request: ImportRequest;
   close: () => void;
+  onActivated: (characters: { characterId: string; version: string }[]) => void;
   viewPackages?: () => void;
 }) {
   const { t } = useTranslation();
   const [paths, setPaths] = useState(request.paths);
   const [plan, setPlan] = useState<PackagePreviewPlan | null>(null);
-  const [phase, setPhase] = useState<'selecting' | 'checking' | 'review' | 'installing' | 'done'>('selecting');
+  const [phase, setPhase] = useState<'selecting' | 'checking' | 'review' | 'installing' | 'done' | 'activating'>('selecting');
   const [error, setError] = useState('');
   const started = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
-  const busy = phase === 'checking' || phase === 'installing';
+  const installed = phase === 'done' || phase === 'activating';
+  const busy = phase === 'checking' || phase === 'installing' || phase === 'activating';
 
   async function preview(files?: string[]) {
     setError('');
@@ -140,6 +143,23 @@ export function PackageImport({
     }
   }
 
+  async function activate() {
+    if (!plan || phase !== 'done') return;
+    setError('');
+    setPhase('activating');
+    try {
+      const result = await packageCommand('activate-import', { token: plan.token });
+      if (!result.cancelled) {
+        onActivated(result.characters);
+        close();
+        return;
+      }
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+    setPhase('done');
+  }
+
   return (
     <Dialog
       open={phase !== 'selecting'}
@@ -150,12 +170,16 @@ export function PackageImport({
       <DialogContent
         id="packages-preview"
         className="sm:max-w-xl"
-        footer={phase === 'done' ? (
-          <DialogFooter>
-            <Button variant={viewPackages ? 'outline' : 'default'} onClick={close}>
+        footer={installed ? (
+          <DialogFooter className="flex-wrap">
+            <Button variant="outline" disabled={busy} onClick={close}>
               {t(($) => $['core-common-close'])}
             </Button>
-            {viewPackages && <Button onClick={viewPackages}>{t(($) => $['package-ui-view-installed'])}</Button>}
+            {viewPackages && <Button variant="outline" disabled={busy} onClick={viewPackages}>{t(($) => $['package-ui-view-installed'])}</Button>}
+            <Button id="packages-enable-all" disabled={busy} onClick={() => void activate()}>
+              {busy && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
+              {t(($) => $['package-ui-enable-all'])}
+            </Button>
           </DialogFooter>
         ) : (
           <DialogFooter>
@@ -192,31 +216,27 @@ export function PackageImport({
       >
         <DialogHeader className="pe-7">
           <DialogTitle ref={title} tabIndex={-1}>
-            {phase === 'done' ? t(($) => $['package-ui-complete']) : t(($) => $['package-ui-preview-title'])}
+            {installed ? t(($) => $['package-ui-complete']) : t(($) => $['package-ui-preview-title'])}
           </DialogTitle>
           <DialogDescription className="flex items-center gap-2">
-            {phase === 'done' && <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />}
-            {phase === 'done' ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
+            {installed && <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />}
+            {installed ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
           </DialogDescription>
         </DialogHeader>
-        {phase !== 'done' && (
-          <>
-            {busy && (
-              <p role="status" className="flex items-center gap-2">
-                <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />
-                {phase === 'checking'
-                  ? t(($) => $['package-ui-checking'])
-                  : t(($) => $['core-import-dialog-installing'])}
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="rounded-panel bg-destructive-soft p-inset text-sm text-destructive-soft-foreground [overflow-wrap:anywhere]">
-                {error}
-              </p>
-            )}
-            {plan && !busy && !error && <InstallationPlan plan={plan} />}
-          </>
+        {!installed && busy && (
+          <p role="status" className="flex items-center gap-2">
+            <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />
+            {phase === 'checking'
+              ? t(($) => $['package-ui-checking'])
+              : t(($) => $['core-import-dialog-installing'])}
+          </p>
         )}
+        {error && (
+          <p role="alert" className="rounded-panel bg-destructive-soft p-inset text-sm text-destructive-soft-foreground [overflow-wrap:anywhere]">
+            {error}
+          </p>
+        )}
+        {phase === 'review' && plan && !error && <InstallationPlan plan={plan} />}
       </DialogContent>
     </Dialog>
   );

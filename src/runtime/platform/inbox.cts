@@ -48,9 +48,9 @@ function createInbox({
     textRuntime = null;
   }
   // Transfer the profile lease before an explicit launch from the library or tray.
-  function beforeStart(characterId) {
+  function stopTextRole(characterId?: string) {
     return serialize(async () => {
-      if (textRuntime?.context.pack.characterId !== characterId) return;
+      if (!textRuntime || (characterId && textRuntime.context.pack.characterId !== characterId)) return;
       if (selected?.sending) throw Error('请等待当前回复完成，或在聊天窗口取消回复');
       await release();
       emit('inbox:detached');
@@ -253,6 +253,7 @@ function createInbox({
     window.focus();
     return { ok: true };
   }
-  return { show, setAppearance, changed, beforeStart, close: () => serialize(release), get: () => window };
+  return { show, setAppearance, changed, stopTextRole, hasTextRole: () => !!textRuntime,
+    close: () => serialize(release), get: () => window };
 }
 module.exports = { createInbox };

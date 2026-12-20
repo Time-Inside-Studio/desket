@@ -847,6 +847,11 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         <PackageImport
           request={importRequest}
           close={closeImport}
+          onActivated={(characters) => {
+            const enabled = Object.fromEntries(characters.map(({ characterId, version }) => [characterId, version]));
+            setVersions((previous) => ({ ...previous, ...enabled }));
+            notify(t(($) => $['package-ui-updated']));
+          }}
           viewPackages={page === 'packages' ? undefined : () => {
             closeImport();
             void navigate('packages').catch((error) => notify(error.message, true));

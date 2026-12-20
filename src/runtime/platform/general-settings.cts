@@ -4,10 +4,12 @@ const { randomUUID } = require('node:crypto');
 const { safePath } = require('./settings-files.cjs');
 
 const silentModes = ['off', 'recent', 'character'];
+const closeActions = ['ask', 'tray', 'quit'];
 const backgroundModes = ['off', 'recent', 'collection', 'image'];
 const backgroundScopes = ['home', 'all'];
 const backdropModes = ['off', 'frosted', 'mica'];
 const imageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const portraitTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 function defaultWindowBackdrop(platform = process.platform) {
   if (platform === 'win32') return 'mica';
@@ -18,6 +20,7 @@ function defaultWindowBackdrop(platform = process.platform) {
 function read(settings, data = settings?.core?.().data, platform = process.platform) {
   const saved = data?.ui?.general;
   return {
+    closeAction: closeActions.includes(saved?.closeAction) ? saved.closeAction : 'ask',
     silentMode: silentModes.includes(saved?.silentMode) ? saved.silentMode : 'off',
     characterId: typeof saved?.characterId === 'string' ? saved.characterId : '',
     backgroundMode: backgroundModes.includes(saved?.backgroundMode) ? saved.backgroundMode : 'recent',
@@ -76,12 +79,24 @@ function imagePath(root, id) {
   return file;
 }
 
+function characterPortraitBackground(library, item) {
+  if (!item || typeof library?.portrait !== 'function') return null;
+  try {
+    const portrait = library.portrait(item.characterId, item.version, 2 * 1024 * 1024);
+    if (!portrait?.file) return null;
+    const type = portraitTypes[path.extname(portrait.file).toLowerCase()];
+    return type ? require('../window-media.cjs').url(portrait.file, type, portrait.data) : null;
+  } catch {
+    return null;
+  }
+}
+
 function background(settings, library) {
   const general = read(settings);
   switch (general.backgroundMode) {
     case 'recent': {
       const item = roleFor('recent', '', settings, library);
-      return collectionBackground(library, item?.presentation?.collectionId);
+      return collectionBackground(library, item?.presentation?.collectionId) || characterPortraitBackground(library, item);
     }
     case 'collection':
       return collectionBackground(library, general.collectionId);
@@ -104,6 +119,13 @@ async function prepareImage(file, nativeImage) {
   return { id: randomUUID(), bytes };
 }
 
+function rememberCloseAction(settings, closeAction) {
+  if (!closeActions.includes(closeAction)) throw Error('通用设置无效');
+  const { data, revision } = settings.core();
+  data.ui = { ...data.ui, general: { ...data.ui?.general, closeAction } };
+  settings.writeCore(data, revision);
+}
+
 function save(settings, library, { revision, general }, pendingImage) {
   const { data, revision: current } = settings.core();
   if (revision !== current) throw Error('平台设置已改变，请重新载入');
@@ -116,9 +138,13 @@ function save(settings, library, { revision, general }, pendingImage) {
   if (general.windowBackdrop !== undefined && !backdropModes.includes(general.windowBackdrop)) {
     throw Error('通用设置无效');
   }
+  if (general.closeAction !== undefined && !closeActions.includes(general.closeAction)) {
+    throw Error('通用设置无效');
+  }
   const previous = read(settings, data);
   const next = {
     ...previous,
+    closeAction: general.closeAction ?? previous.closeAction,
     silentMode: general.silentMode,
     backgroundMode: general.backgroundMode,
     backgroundScope: general.backgroundScope ?? previous.backgroundScope,
@@ -161,4 +187,4 @@ function save(settings, library, { revision, general }, pendingImage) {
   }
 }
 
-module.exports = { read, roleFor, background, prepareImage, save, nativeVibrancy, defaultWindowBackdrop, backdropModes, backgroundScopes };
+module.exports = { read, roleFor, background, prepareImage, save, rememberCloseAction, nativeVibrancy, defaultWindowBackdrop, backdropModes, backgroundScopes };

@@ -75,7 +75,22 @@ class SettingsRepository{
     }return rows;
   }
   launchHistory(){const rows=this.core().data.launchHistory||[];return Array.isArray(rows)?rows.filter(r=>object(r)&&typeof r.characterId==='string'&&typeof r.version==='string'&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=0).slice(0,24):[];}
-  recordLaunch(selection){
+  updateLaunchVersions(characters){
+    const versions=new Map(characters.map(row=>[row.characterId,row.version]));
+    const {data,revision}=this.core();
+    let changed=false;
+    for(const entries of [data.multiRole?.roster,data.launchHistory]){
+      if(!Array.isArray(entries))continue;
+      for(const entry of entries){
+        const version=versions.get(entry?.characterId);
+        if(version&&entry.version!==version){entry.version=version;changed=true;}
+      }
+    }
+    if(changed)this.writeCore(data,revision);
+  }
+
+  recordLaunch(selection){
+
     this.library.resolve(selection.characterId,selection.version);
     const {data,revision}=this.core();
     data.launchHistory=[{characterId:selection.characterId,version:selection.version,startedAt:Date.now()},...this.launchHistory().filter(r=>r.characterId!==selection.characterId)].slice(0,24);

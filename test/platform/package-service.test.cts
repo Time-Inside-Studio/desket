@@ -13,6 +13,31 @@ function appearance(f,id,target){const source=path.join(f.root,'extension-'+id);
  fs.writeFileSync(path.join(source,'character-pack.json'),JSON.stringify({formatVersion:2,packageType:'extension',packageId:id,targetCharacterId:target,packageVersion:'1.0.0',compatibleMajor:1,name:'外套',entrypoints:{appearance:'appearance.json',appearanceRules:'rules.json'}}));
  fs.writeFileSync(path.join(source,'appearance.json'),JSON.stringify({composition:{assets:{coat:{file:'coat.png',x:0,y:0,width:512,height:512,order:10}},poses:{standing:{bodies:{coat:{default:'coat'}}}}}}));fs.writeFileSync(path.join(source,'rules.json'),JSON.stringify({outfitNames:{coat:'外套'}}));return source;
 }
+test('activating an import switches pinned resources together only after a successful stop',async t=>{
+ const f=fixture(t),extension=appearance(f,'test.coat','test.companion');
+ const sources=[{folder:f.role},{folder:extension}];
+ const initial=await f.service.preview(sources);
+ const guard=()=>{};
+ await assert.rejects(f.service.activateImport(initial.token,()=>true,guard),{code:'pkg-preview-expired'});
+ await f.service.install(initial.token);
+ await f.service.activateImport(initial.token,()=>assert.fail('unexpected stop'),guard);
+ const original=structuredClone(f.service.registry.state.active);
+ for(const {folder} of sources){
+  const file=path.join(folder,'character-pack.json'),manifest=JSON.parse(fs.readFileSync(file,'utf8'));
+  manifest.packageVersion='1.1.0';
+  fs.writeFileSync(file,JSON.stringify(manifest));
+ }
+ const update=await f.service.preview(sources);
+ await f.service.install(update.token);
+ await assert.rejects(f.service.activateImport(initial.token,()=>true,guard),{code:'pkg-preview-expired'});
+ assert.ok((await f.service.activateImport(update.token,()=>false,guard)).cancelled);
+ await assert.rejects(f.service.activateImport(update.token,()=>{throw Error('save failed');},guard),/save failed/);
+ assert.deepEqual(f.service.registry.state.active,original);
+ const result=await f.service.activateImport(update.token,()=>true,guard);
+ assert.deepEqual(result.characters,[{characterId:'test.companion',version:'1.1.0'}]);
+ for(const item of update.packages)assert.equal(f.service.registry.state.active[C.key(item.manifest)],item.contentHash);
+ await f.service.activateImport(update.token,()=>assert.fail('already enabled'),guard);
+});
 test('enabling a legacy extension validates its target before saving the preference',async t=>{
  const f=fixture(t),Legacy=require('../../dist/runtime/character-library.cjs').CharacterLibrary,old=new Legacy(f.data,{builtinRoot:null});old.install(old.preview(f.role).token);
  const source=appearance(f,'test.coat','test.companion');old.install(old.preview(source).token);old.select('test.companion','1.0.0');old.enable('test.coat',false);
