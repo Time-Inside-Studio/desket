@@ -10,10 +10,12 @@ const { faceMappings } = require('../composition.js');
 
 type Options = Record<string, string>;
 const commands = {
+  guide: '',
   'init-character': '--directory=DIR --id=ID --name=NAME --image=PNG [--collection=ID] [--publisher-id=ID]',
   'init-collection': '--directory=DIR --id=ID --name=NAME --members=ID,ID [--publisher-id=ID]',
   unpack: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON]',
   check: '--project=FILE',
+  'check-pair': '--character=PROJECT_JSON --collection=PROJECT_JSON [--node=ID] [--query=TEXT]',
   'check-appearance': '--directory=DIR',
   'sample-appearance': '--directory=DIR [--pose=ID] [--outfit=ID] [--preset=ID] [--time=MS] [--action=ID]',
   plan: '--project=FILE',
@@ -40,6 +42,26 @@ function parseOptions(command: string, args: string[]): Options {
   return options;
 }
 
+function authorGuide(translate = (selector, values) => require('./native-dialog-i18n.cjs').text('zh-CN', selector, values)) {
+  const root = path.resolve(__dirname, '../../..');
+  const skill = path.join(root, 'docs/package-skills/desket-guide/SKILL.md');
+  const runtime = path.join(root, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
+  const cli = Files.fs.existsSync(runtime) ? [runtime, 'package'] : ['bun', path.join(root, 'tools/manage-packages.cts')];
+  Files.safe(skill);
+  Files.safe(cli[0] === 'bun' ? cli[1] : runtime);
+  const prompt = translate($ => $['native-package-agent-prompt'], { skill, cli: JSON.stringify(cli) });
+  return { skill, cli, prompt };
+}
+
+function loadCharacter(source: string, manifest) {
+  Contract.need(manifest.contentManifest === 'payload/character-pack.json', 'pkg-character-entrypoint');
+  const pack = new CharacterPack(source);
+  pack.validate();
+  Contract.need(pack.manifest.characterId === manifest.packageId && pack.manifest.packageVersion === manifest.version,
+    'pkg-content-identity');
+  return pack;
+}
+
 function inspectContent(source: string, manifest, index) {
   if (manifest.packageType === 'collection') {
     const loaded = Collection.loadPayload(source, manifest.contentManifest, index);
@@ -47,11 +69,7 @@ function inspectContent(source: string, manifest, index) {
       entries: Object.keys(loaded.manifest.entrypoints), scenes: loaded.scenes?.map(scene => scene.id) || [] };
   }
   if (manifest.packageType !== 'character') return;
-  Contract.need(manifest.contentManifest === 'payload/character-pack.json', 'pkg-character-entrypoint');
-  const pack = new CharacterPack(source);
-  pack.validate();
-  Contract.need(pack.manifest.characterId === manifest.packageId && pack.manifest.packageVersion === manifest.version,
-    'pkg-content-identity');
+  const pack = loadCharacter(source, manifest);
   const states = [];
   const { poses } = pack.read('appearance').composition;
   for (const [pose, info] of Object.entries<any>(poses)) {
@@ -70,14 +88,45 @@ function inspectContent(source: string, manifest, index) {
   return { collectionId: pack.manifest.presentation.collectionId, scenes: pack.scenes().map(scene => scene.id), states };
 }
 
-async function check(project) {
+async function planProject(project) {
   Contract.need(Contract.LIMITS[project.manifest?.packageType]?.file, 'pkg-manifest');
   const result = await Project.check(project);
   for (const key of ['entrypoint', 'contentManifest']) {
     const entry = result.manifest[key];
     if (entry) Contract.need(result.index.some(row => row.path === entry), 'pkg-entrypoint-missing');
   }
+  return result;
+}
+
+async function check(project) {
+  const result = await planProject(project);
   return { ...result, content: inspectContent(project.source, result.manifest, result.index) };
+}
+
+async function checkPair(options: Options) {
+  Contract.need(!options.query || options.node, 'pkg-cli-arguments', { option: 'node' });
+  const actor = Project.project(options.character);
+  const group = Project.project(options.collection);
+  Contract.need(actor.manifest.packageType === 'character' && group.manifest.packageType === 'collection',
+    'pkg-project', { message: 'Expected character and collection projects' });
+  const character = loadCharacter(actor.source, (await planProject(actor)).manifest);
+  const plan = await planProject(group);
+  const { manifest, documents } = Collection.loadPayload(group.source, plan.manifest.contentManifest, plan.index);
+  const { characterId, presentation, entrypoints } = character.manifest;
+  const member = manifest.members.find(item => item.characterId === characterId);
+  Contract.need(member && presentation.collectionId === manifest.collectionId, 'pkg-content-identity',
+    { message: 'Check collection.members and character.presentation.collectionId' });
+  const result = { characterId, collectionId: manifest.collectionId, worldbookEntries: documents.worldbook?.entries.length ?? 0 };
+  if (!entrypoints.storyStates) {
+    Contract.need(!options.node, 'pkg-entrypoint-missing', { message: 'character.entrypoints.storyStates' });
+    return { ...result, story: false };
+  }
+  const card = character.read('storyStates');
+  Contract.need(documents.timeline?.format === 'desket-story-timeline', 'pkg-entrypoint-missing', { message: 'collection.entrypoints.timeline' });
+  Contract.need(!member.entityId || member.entityId === card.entityId, 'pkg-content-identity', { message: 'member.entityId' });
+  const story = require('../core-story-timeline.cjs').compileTimeline(documents.timeline).bind(card, characterId);
+  if (options.node) return { ...result, story: true, node: options.node, ...story.resolve(options.node, options.query) };
+  return { ...result, story: true, choices: story.choices };
 }
 
 function verification(options: Options) {
@@ -138,6 +187,8 @@ async function run(args: string[]) {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') return { usage: 'runtime package <command> [--option=value]', commands };
   const options = parseOptions(command, rest);
+  if (command === 'guide') return authorGuide();
+  if (command === 'check-pair') return checkPair(options);
   if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
   if (command === 'check-appearance' || command === 'sample-appearance') {
     const { manifest, model } = require('../character-appearance.cjs').readAppearanceSource(options.directory);
@@ -187,4 +238,4 @@ async function main(args: string[]) {
   }
 }
 
-module.exports = { run, main };
+module.exports = { run, main, authorGuide };

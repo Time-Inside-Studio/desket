@@ -20,6 +20,9 @@ const catalog = {
   'package-author-deliver-update': 'Deliver update',
   'package-author-checked-build': 'Scan passed: target {{version}}. Source and target build digests are fixed.',
   'package-author-title': 'Create a standard package',
+  'package-author-guide': 'Copy AI authoring prompt',
+  'package-author-guide-help': 'Paste into an AI assistant with local file and command access. It will guide you through character cards, worldbooks and timelines.',
+  'package-author-guide-copied': 'Copied. Paste the prompt into a new chat with your AI assistant.',
   'package-author-help':
     'Choose project content, complete the manifest, check files and dependencies, then build and verify the package. Plugins require a signing key outside the directory.',
   'package-author-type': 'Package type',

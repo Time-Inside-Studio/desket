@@ -33,6 +33,7 @@ module.exports = {
   "native-choose-publisher-public-key": "Choose a publisher public key",
   "native-public-key-declaration-json": "Public key declaration JSON",
   "native-open-package-project": "Open a package project",
+  "native-package-agent-prompt": "Guide me through building a Desket package in my language. Read the UTF-8 file “{{skill}}” and follow its workflow. Ask one question at a time, starting with a choice of character card, worldbook, timeline, a combination, or updating a package. Reuse answers I already supplied. Once ready, build and verify in a separate workspace and give me the project and importable .petpkg files. Use this command prefix as a JSON argument array {{cli}}.",
   "native-package-project-json": "Package project JSON",
   "native-package-project-content-folder": "Choose the project content folder (all files in it are packaged)",
   "native-package-signing-key-file": "Choose an Ed25519 private key outside the content folder",

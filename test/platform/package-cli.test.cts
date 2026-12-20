@@ -50,6 +50,55 @@ test('author CLI creates, packs, verifies and reopens a static character with an
   assert.equal((await run(['pack', revised, `--output=${next}`])).version, '1.0.1');
 });
 
+test('author handoff copies the local guide and CLI prefix supplied by the host', async () => {
+  const { createPackageController } = require('../../dist/runtime/platform/package-controller.cjs');
+  const guide = await run(['guide']);
+  assert.ok(fs.statSync(guide.skill).isFile());
+  assert.ok(guide.prompt.includes(guide.skill));
+  assert.ok(guide.prompt.includes(JSON.stringify(guide.cli)));
+  let clipboard = '';
+  const controller = createPackageController({ copyText: value => { clipboard = value; } });
+  assert.deepEqual(await controller('copy-author-guide', { text: 'other' }), { ok: true });
+  assert.equal(clipboard, guide.prompt);
+});
+
+test('author checks character membership and story disclosure against a separate collection project', async context => {
+  const root = workspace(context);
+  const actor = path.join(root, '角色 工程');
+  const group = path.join(root, '集合 工程');
+  const character = await run(['init-character', '--id=spring.koharu', '--name=小春', '--collection=spring.album',
+    '--image=' + image, '--directory=' + actor]);
+  const collection = await run(['init-collection', '--id=spring.album', '--name=春日相册', '--members=spring.koharu', '--directory=' + group]);
+  const pair = ['check-pair', '--character=' + character.project, '--collection=' + collection.project];
+  const file = path.join(group, 'payload/collection.json');
+  const daily = JSON.parse(fs.readFileSync(file, 'utf8'));
+  daily.entrypoints.worldbook = 'payload/lore.json';
+  fs.writeFileSync(file, JSON.stringify(daily), 'utf8');
+  fs.writeFileSync(path.join(group, 'payload/lore.json'), JSON.stringify({ collectionId: daily.collectionId,
+    entries: [{ id: 'studio', title: '摄影社', content: '摄影社在南楼。', scope: '共同背景', tier: 'keyword', keywords: ['摄影社'] }],
+  }), 'utf8');
+  const checked = await run(pair);
+  assert.equal(checked.story, false);
+  assert.equal(checked.worldbookEntries, 1);
+  const examples = path.resolve(__dirname, '../../docs/story-examples/romance-branches');
+  const link = (directory, file, entry, resource) => {
+    const target = path.join(directory, 'payload', file);
+    const data = JSON.parse(fs.readFileSync(target, 'utf8'));
+    data.entrypoints[entry] = resource;
+    fs.copyFileSync(path.join(examples, path.basename(resource)), path.join(directory, 'payload', path.basename(resource)));
+    fs.writeFileSync(target, JSON.stringify(data), 'utf8');
+  };
+  link(actor, 'character-pack.json', 'storyStates', 'story-states.json');
+  await assert.rejects(run(pair), { code: 'pkg-entrypoint-missing' });
+  link(group, 'collection.json', 'timeline', 'payload/timeline.json');
+  assert.ok((await run(pair)).choices.some(row => row.id === 'rain' && row.related));
+  assert.deepEqual((await run([...pair, '--node=rain', '--query=礼物'])).entryIds, ['blue-strap']);
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  manifest.members[0].entityId = 'spring.other';
+  fs.writeFileSync(file, JSON.stringify(manifest), 'utf8');
+  await assert.rejects(run(pair), { code: 'pkg-content-identity' });
+});
+
 test('artwork presets preserve author files and bind duplicate images before signing', async context => {
   const root = workspace(context);
   const directory = path.join(root, 'original');

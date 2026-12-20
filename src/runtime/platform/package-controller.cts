@@ -150,6 +150,12 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   }
   if(command==='publisher-trust')return service.operation(()=>{const key=selection(input.token,'publisher');C.need(service.plugins,'pkg-plugin-unavailable');return service.plugins.addPublisher({keyId:key.keyId,publisherId:key.publisherId,publicKey:key.publicKey});});
   if(command==='publisher-revoke')return service.operation(()=>service.plugins.revokePublisher(input.keyId));
+  if(command==='copy-author-guide'){
+   const {prompt}=require('./package-cli.cjs').authorGuide(translate);
+   guard();
+   copyText(prompt);
+   return {ok:true};
+  }
   if(command==='author-project'){
    const files=await choose(($) => $['native-open-package-project'],['openFile'],[{name:($) => $['native-package-project-json'],extensions:['json']}]);if(!files)return {cancelled:true};
    const value=Project.project(files[0]);return {token:remember('author',value),sourceName:path.basename(value.source),manifest:value.manifest};

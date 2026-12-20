@@ -1,50 +1,44 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { PageSkeleton } from '../shared/ui/skeleton';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Box,
   Compass,
   Eye,
-  Filter,
   GitCompareArrows,
+  Info,
+  Layers,
   LayoutGrid,
+  Minus,
+  MoreHorizontal,
+  PanelLeft,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
-  Sparkles,
   Tag,
+  Users,
   X,
 } from 'lucide-react';
-import { graphText, useGraphText, type GraphSelector } from '../shared/graph-text';
+import { graphText, useGraphText } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
-import { ScrollArea } from '../shared/ui/scroll-area';
+import { SegmentedControl } from '../shared/ui/segmented-control';
 import { Separator } from '../shared/ui/separator';
+import { PageSkeleton } from '../shared/ui/skeleton';
+import { NativeSwitch } from '../shared/ui/switch';
 import { cn } from '../shared/ui/utils';
-import { WindowOptions } from '../shared/window-options';
-import { GraphDetailContent, GraphEvidenceContent } from './graph-details';
+import { GraphInspectorPanel } from './graph-details';
 import { GraphDirectory, GraphHighlight, GraphTooltip } from './graph-directory';
-import { GraphProfileFields, GraphRelationFields, GraphReview } from './graph-editors';
-import { createGraphController } from './scripts/relationship-graph';
+import { GraphModals } from './graph-editors';
+import { GRAPH_CATEGORIES, graphStore, type GraphCategoryKey } from './graph-state';
+import { createGraphController, type GraphController } from './scripts/relationship-graph';
 
 export type GraphRoute = { session: string; target?: { groupId: string; nodeId: string } };
-
-type RelationCategoryKey = 'family' | 'work' | 'story' | 'social';
-
-const RELATION_LEGEND: ReadonlyArray<{
-  value: RelationCategoryKey;
-  dotClass: string;
-  label: GraphSelector;
-}> = [
-  { value: 'family', dotClass: 'key-family', label: ($) => $['graph-family'] },
-  { value: 'work', dotClass: 'key-work', label: ($) => $['graph-work'] },
-  { value: 'story', dotClass: 'key-story', label: ($) => $['graph-story'] },
-  { value: 'social', dotClass: 'key-social', label: ($) => $['graph-old-acquaintances'] },
-];
 
 let vendorLoad: Promise<Window['RelationshipGraphVendor']> | undefined;
 function loadVendor() {
@@ -66,528 +60,728 @@ function loadVendor() {
 
 declare global {
   interface Window {
-    RelationGraph?: ReturnType<typeof createGraphController>;
+    RelationGraph?: GraphController;
   }
 }
 
 export default function RelationshipGraph({ route }: { route: GraphRoute }) {
-  const __graphText = useGraphText();
-  const root = useRef<HTMLElement>(null);
-  const filterSelectRef = useRef<HTMLSelectElement>(null);
-  const [activeFilter, setActiveFilter] = useState('all');
+  const text = useGraphText();
+  const rootRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const controllerRef = useRef<GraphController | null>(null);
+  const infoPopoverRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  const workbench = graphStore.workbench.useSnapshot();
+  const directory = graphStore.directory.useSnapshot();
+
+  const [directoryOpen, setDirectoryOpen] = useState(true);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-    let controller: ReturnType<typeof createGraphController> | undefined;
+    let controller: GraphController | undefined;
     void loadVendor()
       .catch(() => undefined)
       .then((vendor) => {
-        if (!active || !root.current) return;
-        controller = createGraphController(root.current, { session: route.session, target: route.target }, vendor);
+        if (!active || !rootRef.current) return;
+        controller = createGraphController(rootRef.current, { session: route.session, target: route.target }, vendor);
+        controllerRef.current = controller;
         window.RelationGraph = controller;
       });
     return () => {
       active = false;
+      if (controllerRef.current === controller) controllerRef.current = null;
       if (window.RelationGraph === controller) delete window.RelationGraph;
       void controller?.dispose();
     };
   }, [route]);
 
-  const handleFilterChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
-    setActiveFilter(event.currentTarget.value);
-  }, []);
+  // Close lightweight floating popovers on outside click
+  useEffect(() => {
+    if (!infoOpen && !moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (infoOpen && !infoPopoverRef.current?.contains(target)) setInfoOpen(false);
+      if (moreOpen && !moreMenuRef.current?.contains(target)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [infoOpen, moreOpen]);
 
-  const handleLegendToggle = useCallback((category: RelationCategoryKey) => {
-    const select = filterSelectRef.current;
-    if (!select) return;
-    const next = select.value === category ? 'all' : category;
-    select.value = next;
-    setActiveFilter(next);
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  }, []);
+  // Ergonomic keyboard shortcuts: / search, Esc back/close, +/-/0 zoom & fit
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const inEditable =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      const modalOpen =
+        !!graphStore.profileEditor.read() ||
+        !!graphStore.relationEditor.read() ||
+        graphStore.reviewModal.read().open ||
+        !!graphStore.choiceModal.read();
+
+      if (modalOpen) return;
+
+      if (event.key === '/' && !inEditable && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (infoOpen) {
+          setInfoOpen(false);
+          return;
+        }
+        if (moreOpen) {
+          setMoreOpen(false);
+          return;
+        }
+        if (inEditable && target === searchRef.current && workbench.search) {
+          controllerRef.current?.setSearch('');
+          return;
+        }
+        if (graphStore.evidence.read()) {
+          controllerRef.current?.closeEvidence();
+          return;
+        }
+        if (graphStore.inspector.read()) {
+          controllerRef.current?.clearSelection();
+          return;
+        }
+      }
+
+      if (inEditable || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        controllerRef.current?.zoomIn();
+      } else if (event.key === '-') {
+        event.preventDefault();
+        controllerRef.current?.zoomOut();
+      } else if (event.key === '0') {
+        event.preventDefault();
+        controllerRef.current?.resetCamera();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [infoOpen, moreOpen, workbench.search]);
+
+  const handleCategoryClick = useCallback(
+    (category: GraphCategoryKey) => {
+      const next = workbench.relationFilter === category ? 'all' : category;
+      controllerRef.current?.setRelationFilter(next);
+    },
+    [workbench.relationFilter],
+  );
+
+  const categoryMeta = (key: GraphCategoryKey) => GRAPH_CATEGORIES.find((c) => c.key === key);
 
   return (
     <section
       id="page-graph"
-      aria-busy="true"
-      className="relationship-graph flex flex-col gap-3 [container-type:inline-size]"
-      ref={root}
+      aria-busy={workbench.busy ? 'true' : 'false'}
+      className="relationship-graph flex flex-col gap-control [container-type:inline-size]"
+      ref={rootRef}
     >
-      <PageSkeleton layout="graph" label={__graphText(($) => $['graph-loading'])} />
-      {/* Top command bar: concise curation & data actions */}
-      <div className="graph-actions flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <span className="inline-block size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-          <span id="status" role="status" aria-live="polite" className="truncate" />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageSkeleton layout="graph" label={text(($) => $['graph-loading'])} />
+
+      {/* Unified Single-Row Top Command Bar */}
+      <div
+        data-slot="card"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-control rounded-panel border border-border bg-card px-2.5 py-1.5 shadow-raised"
+      >
+        {/* Left: Directory Toggle + Category Picker + Quick Search + Coverage Info */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-control">
           <Button
-            variant="outline"
-            size="sm"
-            id="review-profiles"
-            className="border-(--warning) bg-(--warning-soft) text-(--warning)"
-            hidden
+            type="button"
+            variant={directoryOpen ? 'secondary' : 'ghost'}
+            size="icon-compact"
+            aria-pressed={directoryOpen}
+            title={text(($) => $['graph-toggle-directory'])}
+            aria-label={text(($) => $['graph-toggle-directory'])}
+            onClick={() => setDirectoryOpen((prev) => !prev)}
           >
-            {__graphText(($) => $['graph-review-edits-label'])}
+            <PanelLeft className="size-4" aria-hidden="true" />
           </Button>
-          <Button variant="outline" size="sm" id="edit-relation">
-            <GitCompareArrows data-icon="inline-start" />
-            {__graphText(($) => $['graph-edit-relationships'])}
+
+          <NativeSelect
+            id="group"
+            aria-label={text(($) => $['graph-work-category'])}
+            value={workbench.groupId}
+            disabled={workbench.groups.length === 0}
+            className="h-action max-w-[200px] text-caption font-medium"
+            onChange={(event) => controllerRef.current?.setGroup(event.currentTarget.value)}
+          >
+            {workbench.groups.length === 0 ? (
+              <option value="">{text(($) => $['graph-loading-categories'])}</option>
+            ) : (
+              workbench.groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))
+            )}
+          </NativeSelect>
+
+          <div className="relative flex min-w-[160px] flex-1 max-w-[240px] items-center">
+            <Search
+              className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              ref={searchRef}
+              id="search"
+              type="search"
+              value={workbench.search}
+              aria-label={text(($) => $['graph-find-a-person'])}
+              placeholder={text(($) => $['graph-name-or-identity'])}
+              className="h-action pr-7 pl-8 text-caption"
+              onChange={(event) => {
+                controllerRef.current?.setSearch(event.currentTarget.value);
+                if (!directoryOpen && event.currentTarget.value.trim()) setDirectoryOpen(true);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && directory.people.length > 0) {
+                  event.preventDefault();
+                  controllerRef.current?.selectPerson(directory.people[0].id, true);
+                }
+              }}
+            />
+            {workbench.search ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="absolute right-1 size-5 text-muted-foreground hover:text-foreground"
+                aria-label={text(($) => $['graph-clear-search'])}
+                onClick={() => {
+                  controllerRef.current?.setSearch('');
+                  searchRef.current?.focus();
+                }}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </Button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 hidden rounded border border-border bg-secondary px-1 py-0 text-[10px] font-medium text-muted-foreground sm:inline-block"
+              >
+                /
+              </kbd>
+            )}
+          </div>
+
+          {/* Coverage & Status Popover */}
+          {workbench.coverage || workbench.statusText ? (
+            <div ref={infoPopoverRef} className="relative">
+              <Button
+                type="button"
+                variant={infoOpen ? 'secondary' : 'ghost'}
+                size="icon-compact"
+                aria-expanded={infoOpen}
+                title={text(($) => $['graph-coverage-info'])}
+                aria-label={text(($) => $['graph-coverage-info'])}
+                onClick={() => setInfoOpen((prev) => !prev)}
+              >
+                <Info className="size-4 text-muted-foreground" aria-hidden="true" />
+              </Button>
+              {infoOpen ? (
+                <div
+                  role="dialog"
+                  aria-label={text(($) => $['graph-coverage-info'])}
+                  className="absolute top-[calc(100%+6px)] left-0 z-30 flex w-[min(340px,85vw)] flex-col gap-2 rounded-panel border border-border bg-popover p-3.5 text-caption leading-relaxed text-popover-foreground shadow-floating"
+                >
+                  <p className="m-0 font-semibold text-foreground">{text(($) => $['graph-coverage-info'])}</p>
+                  {workbench.statusText ? (
+                    <p id="status" role="status" aria-live="polite" className="m-0 text-foreground">
+                      {workbench.statusText}
+                    </p>
+                  ) : null}
+                  {workbench.coverage && workbench.coverage !== workbench.statusText ? (
+                    <p className="m-0 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                      {workbench.coverage}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Right: Review Badge + Save Retry (error only) + Spoiler Switch + Edit Relation + Refresh */}
+        <div className="flex flex-wrap items-center gap-control">
+          {workbench.reviewCount > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              id="review-profiles"
+              className="border-warning/60 bg-warning-soft text-warning hover:bg-warning-soft/80"
+              onClick={() => controllerRef.current?.openReviewDialog()}
+            >
+              <AlertTriangle data-icon="inline-start" className="size-3.5" aria-hidden="true" />
+              <span>{text(($) => $['graph-edits-awaiting-review'], { count: workbench.reviewCount })}</span>
+            </Button>
+          ) : null}
+
+          {workbench.viewSaveError ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="compact"
+              id="save-view"
+              className="border-destructive/60 bg-destructive-soft text-destructive hover:bg-destructive-soft/80"
+              onClick={() => controllerRef.current?.retrySaveView()}
+            >
+              <Save data-icon="inline-start" className="size-3.5" aria-hidden="true" />
+              <span>{text(($) => $['graph-retry-save-view'])}</span>
+            </Button>
+          ) : null}
+
+          <Label className="inline-flex h-action cursor-pointer items-center gap-2 rounded-control border border-border bg-surface-subtle px-2.5 text-caption font-medium text-foreground">
+            <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span>{text(($) => $['graph-show-spoilers'])}</span>
+            <NativeSwitch
+              id="spoilers"
+              checked={workbench.spoilers}
+              onChange={(event) => controllerRef.current?.setSpoilers(event.currentTarget.checked)}
+            />
+          </Label>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="compact"
+            id="edit-relation"
+            disabled={!workbench.relationEditable}
+            onClick={() => controllerRef.current?.openRelationEditor()}
+          >
+            <GitCompareArrows data-icon="inline-start" className="size-3.5" aria-hidden="true" />
+            <span>{text(($) => $['graph-edit-relationships'])}</span>
           </Button>
-          <Button variant="ghost" size="sm" id="reload">
-            <RefreshCw data-icon="inline-start" />
-            {__graphText(($) => $['graph-refresh-data'])}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-compact"
+            id="reload"
+            title={text(($) => $['graph-refresh-data'])}
+            aria-label={text(($) => $['graph-refresh-data'])}
+            onClick={() => controllerRef.current?.reload()}
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      {/* Main 3-pane ergonomic workbench: Directory -> Interactive Stage -> Inspector */}
-      <div className="graph-workspace m-0 grid min-h-0 h-[max(600px,calc(100dvh_-_var(--workspace-header-height,_64px)_-_104px))] grid-cols-[204px_minmax(0,1fr)_296px] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-border bg-card shadow-(--shadow-control)">
-        {/* Stage 1: Orient & Scope (Left Directory Rail) */}
+      {/* Main Canvas-First Workbench */}
+      <div
+        data-slot="card"
+        data-directory-open={directoryOpen ? 'true' : 'false'}
+        className="graph-workspace rounded-panel border border-border bg-card shadow-raised"
+      >
+        {/* Left Collapsible Directory Rail */}
         <aside
-          className="library flex min-h-0 flex-col border-r border-border bg-(--surface-subtle)"
-          aria-label={__graphText(($) => $['graph-categories-and-people'])}
+          className="graph-directory-pane library"
+          aria-label={text(($) => $['graph-categories-and-people'])}
+          aria-hidden={!directoryOpen}
         >
-          <div className="library-controls flex flex-col gap-3 border-b border-border bg-card p-3.5">
-            <div className="flex flex-col gap-1.5">
-              <Label className="search-label text-[11px] font-medium text-muted-foreground" htmlFor="group">
-                {__graphText(($) => $['graph-work-category'])}
-              </Label>
-              <NativeSelect id="group" className="h-8 w-full text-xs">
-                <WindowOptions id="group" />
-              </NativeSelect>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="search-label text-[11px] font-medium text-muted-foreground" htmlFor="search">
-                {__graphText(($) => $['graph-find-a-person'])}
-              </Label>
-              <div className="relative flex items-center">
-                <Search
-                  className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  id="search"
-                  type="search"
-                  className="h-8 pl-8 text-xs"
-                  placeholder={__graphText(($) => $['graph-name-or-identity'])}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="list-caption flex items-center justify-between px-3.5 pt-3 pb-1.5 text-[11px] font-medium text-muted-foreground">
-            <span>{__graphText(($) => $['graph-people-in-the-archive'])}</span>
+          <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2 text-caption font-medium text-muted-foreground">
+            <span>{text(($) => $['graph-people-in-the-archive'])}</span>
             <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
-              <span id="list-count">0</span>
+              <span id="list-count">{directory.people.length}</span>
             </Badge>
           </div>
 
-          <GraphDirectory />
-
-          <div className="library-footer border-t border-border bg-card/70 px-3.5 py-2.5">
-            <p className="library-note m-0 text-[11px] leading-relaxed text-muted-foreground" id="coverage" />
-          </div>
+          <GraphDirectory onSelect={(id) => controllerRef.current?.selectPerson(id, true)} />
         </aside>
 
-        {/* Stage 2: Explore & Filter (Center Spatial Canvas) */}
-        <section
-          className="map-column flex min-w-0 flex-col bg-card"
-          aria-label={__graphText(($) => $['graph-character-relationship-graph'])}
-        >
-          {/* Context header: navigation breadcrumb + view mode controls */}
-          <div className="mapbar flex min-h-[58px] flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Button variant="outline" size="xs" id="back" hidden>
-                <ArrowLeft data-icon="inline-start" />
-                {__graphText(($) => $['graph-back-to-overview'])}
-              </Button>
-              <div className="min-w-0">
-                <span
-                  className="eyebrow block text-[10px] font-medium tracking-[1.2px] text-muted-foreground uppercase"
-                  id="view-kind"
-                >
-                  CLASSIFICATION OVERVIEW
-                </span>
-                <h2 id="view-title" className="truncate text-[15px] leading-snug font-semibold text-foreground" />
-              </div>
-            </div>
-            <div className="map-actions flex flex-wrap items-center gap-1.5">
-              <Button variant="secondary" size="xs" id="flat" hidden>
-                {__graphText(($) => $['graph-2d-view'])}
-              </Button>
-              <Button variant="outline" size="xs" id="reset">
-                <Compass data-icon="inline-start" />
-                {__graphText(($) => $['graph-reset-camera'])}
-              </Button>
-            </div>
-          </div>
-
-          {/* Interactive relation filter strip */}
-          <div className="relation-toolbar flex flex-wrap items-center justify-between gap-2 border-b border-border bg-(--surface-subtle) px-4 py-2 text-xs">
-            <div className="flex items-center gap-2">
-              <Filter className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <Label htmlFor="relation-filter" className="text-[11px] font-medium text-muted-foreground">
-                {__graphText(($) => $['graph-relationship-category'])}
-              </Label>
-              <NativeSelect
-                ref={filterSelectRef}
-                id="relation-filter"
-                className="h-7 px-2 text-xs"
-                onChange={handleFilterChange}
+        {/* Center Column: Thin Non-Wrapping Filter Strip + Full-Bleed Interactive Stage */}
+        <div className="graph-center-column">
+          {workbench.availableCategories.length > 0 ? (
+            <div
+              role="group"
+              aria-label={text(($) => $['graph-relationship-category'])}
+              className="graph-filter-strip flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-3"
+            >
+              <Action
+                type="button"
+                aria-pressed={workbench.relationFilter === 'all'}
+                onClick={() => controllerRef.current?.setRelationFilter('all')}
+                className={cn(
+                  'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] whitespace-nowrap transition-colors',
+                  workbench.relationFilter === 'all'
+                    ? 'bg-selection font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
               >
-                <option value="all">{__graphText(($) => $['graph-all-relationships'])}</option>
-                <option value="family">{__graphText(($) => $['graph-family'])}</option>
-                <option value="work">{__graphText(($) => $['graph-work'])}</option>
-                <option value="story">{__graphText(($) => $['graph-story'])}</option>
-                <option value="social">{__graphText(($) => $['graph-hometown-old-acquaintances'])}</option>
-                <option value="local">{__graphText(($) => $['graph-local-edits'])}</option>
-                <option value="other">{__graphText(($) => $['graph-other'])}</option>
-              </NativeSelect>
-            </div>
-            <div className="relation-key flex flex-wrap items-center gap-1">
-              {RELATION_LEGEND.map((item) => {
-                const pressed = activeFilter === item.value;
+                {text(($) => $['graph-filter-all-short'])}
+              </Action>
+              {workbench.availableCategories.map(({ key, count }) => {
+                const meta = categoryMeta(key);
+                if (!meta) return null;
+                const pressed = workbench.relationFilter === key;
                 return (
                   <Action
-                    key={item.value}
+                    key={key}
                     type="button"
                     aria-pressed={pressed}
-                    onClick={() => handleLegendToggle(item.value)}
+                    onClick={() => handleCategoryClick(key)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                      'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] whitespace-nowrap transition-colors',
                       pressed
-                        ? 'border-primary/40 bg-(--selection) font-medium text-primary'
-                        : 'border-transparent bg-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground',
+                        ? 'bg-selection font-medium text-primary'
+                        : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                     )}
                   >
-                    <i className={cn(item.dotClass, 'inline-block h-[3px] w-3 rounded-full')} aria-hidden="true" />
-                    <span>{__graphText(item.label)}</span>
+                    <span className={cn(meta.dotClass, 'size-2 shrink-0 rounded-full')} aria-hidden="true" />
+                    <span>{text(meta.shortLabel)}</span>
+                    <span className="text-[10px] opacity-70 tabular-nums">{count}</span>
                   </Action>
                 );
               })}
             </div>
-          </div>
+          ) : null}
 
-          {/* Interactive 2D / 3D Graph Stage */}
-          <div id="stage" className="stage relative h-auto min-h-[300px] flex-1 overflow-hidden">
+          <section
+            id="stage"
+            className="graph-stage-pane stage"
+            aria-label={text(($) => $['graph-character-relationship-graph'])}
+          >
             <div
               id="graph2d"
-              className="graph-layer absolute inset-0"
+              className="graph-layer"
+              style={{ position: 'absolute', inset: 0 }}
               role="img"
-              aria-label={__graphText(
-                ($) => $['graph-2d-overview-of-people-use-the-directory-buttons-to-view-details'],
-              )}
+              aria-label={text(($) => $['graph-2d-overview-of-people-use-the-directory-buttons-to-view-details'])}
             />
             <div
               id="graph3d"
-              className="graph-layer absolute inset-0"
+              className="graph-layer"
+              style={{ position: 'absolute', inset: 0 }}
               role="img"
-              aria-label={__graphText(
+              aria-label={text(
                 ($) => $['graph-3d-neighborhood-of-relationships-use-the-directory-buttons-to-view-details'],
               )}
               hidden
             />
+
             <GraphHighlight />
-
-            {/* Floating node/edge telemetry badge */}
-            <div className="map-badge pointer-events-none absolute top-3 left-3.5 flex items-center gap-2 rounded-full border border-border bg-card/90 px-3 py-1 text-[11px] font-medium text-foreground shadow-(--shadow-control) backdrop-blur-xs">
-              <span className="dot size-1.5 rounded-full bg-primary" aria-hidden="true" />
-              <span id="map-count" className="tabular-nums">
-                {__graphText(($) => $['graph-0-nodes'])}
-              </span>
-            </div>
-
             <GraphTooltip />
 
-            {/* Fallback engine alert */}
-            <div
-              id="engine-error"
-              className="engine-error pointer-events-none absolute top-14 right-6 left-6 z-[3] rounded-lg border border-destructive bg-(--destructive-soft) p-4 text-xs leading-relaxed text-destructive shadow-(--shadow-control)"
-              role="alert"
-              hidden
-            />
+            {/* Top Corner Floating Overlay: Context Breadcrumb (Left) | 2D/3D Switcher (Right) */}
+            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-2">
+              {/* Left Context Pill */}
+              <div className="graph-floating-pill pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-2 rounded-full px-3 py-1 text-caption">
+                {workbench.selectedEdgeId ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      id="back"
+                      className="-ml-1.5 h-6 shrink-0 rounded-full px-2 text-caption text-muted-foreground hover:text-foreground"
+                      onClick={() => controllerRef.current?.clearSelection()}
+                    >
+                      <ArrowLeft data-icon="inline-start" className="size-3" aria-hidden="true" />
+                      <span>{text(($) => $['graph-overview-short'])}</span>
+                    </Button>
+                    <span className="text-border" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="truncate font-semibold text-foreground">{workbench.selectedEdgeTitle}</span>
+                  </>
+                ) : workbench.selectedId ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      id="back"
+                      className="-ml-1.5 h-6 shrink-0 rounded-full px-2 text-caption text-muted-foreground hover:text-foreground"
+                      onClick={() => controllerRef.current?.clearSelection()}
+                    >
+                      <ArrowLeft data-icon="inline-start" className="size-3" aria-hidden="true" />
+                      <span>{text(($) => $['graph-overview-short'])}</span>
+                    </Button>
+                    <span className="text-border" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="truncate font-semibold text-foreground">{workbench.selectedName}</span>
+                  </>
+                ) : (
+                  <span className="truncate font-semibold text-foreground">
+                    {workbench.groupName || text(($) => $['graph-people-overview'])}
+                  </span>
+                )}
+                <span className="hidden shrink-0 text-[11px] text-muted-foreground tabular-nums md:inline">
+                  {text(($) => $['graph-nodes-edges'], {
+                    nodes: workbench.nodeCount,
+                    links: workbench.edgeCount,
+                  })}
+                </span>
+              </div>
 
-            {/* Bottom floating HUD: interaction hint + node type legend */}
-            <div className="pointer-events-none absolute right-3 bottom-3 left-3 flex flex-col items-center gap-1.5">
+              {/* Right 2D / 3D Mode Switcher */}
+              <div className="pointer-events-auto shrink-0">
+                <SegmentedControl
+                  value={workbench.viewMode}
+                  role="group"
+                  aria-label={text(($) => $['graph-view-mode'])}
+                  className="graph-mode-switch"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={workbench.viewMode === '2d'}
+                    className="h-6 px-2.5 text-[11px]"
+                    onClick={() => controllerRef.current?.setViewMode('2d')}
+                  >
+                    <Layers data-icon="inline-start" className="size-3" aria-hidden="true" />
+                    <span>{text(($) => $['graph-view-2d'])}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    id="flat"
+                    disabled={!workbench.canUse3d || workbench.nodeCount === 0}
+                    aria-pressed={workbench.viewMode === '3d'}
+                    title={
+                      !workbench.canUse3d
+                        ? text(($) => $['graph-3d-unavailable'])
+                        : workbench.selectedId
+                          ? text(($) => $['graph-view-3d'])
+                          : text(($) => $['graph-select-person-for-3d'])
+                    }
+                    className="h-6 px-2.5 text-[11px]"
+                    onClick={() => controllerRef.current?.setViewMode('3d')}
+                  >
+                    <Box data-icon="inline-start" className="size-3" aria-hidden="true" />
+                    <span>{text(($) => $['graph-view-3d'])}</span>
+                  </Button>
+                </SegmentedControl>
+              </div>
+            </div>
+
+            {/* Empty Category Canvas State */}
+            {!workbench.busy && workbench.nodeCount === 0 && !workbench.engineError ? (
+              <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-6">
+                <div className="flex max-w-[340px] flex-col items-center gap-2.5 rounded-panel border border-dashed border-border bg-card/85 px-6 py-5 text-center backdrop-blur-xs">
+                  <div className="flex size-10 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+                    <Users className="size-4" aria-hidden="true" />
+                  </div>
+                  <p className="m-0 text-body font-medium text-foreground">
+                    {text(($) => $['graph-no-people-in-this-category'])}
+                  </p>
+                  {workbench.coverage ? (
+                    <p className="m-0 text-caption leading-relaxed text-muted-foreground">{workbench.coverage}</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Fallback Engine Error Banner */}
+            {workbench.engineError ? (
               <div
-                className="map-hint rounded-full border border-border/80 bg-card/85 px-3 py-1 text-center text-[11px] text-muted-foreground shadow-(--shadow-control) backdrop-blur-xs"
-                id="hint"
+                id="engine-error"
+                className="pointer-events-auto absolute top-14 right-4 left-4 z-10 rounded-panel border border-destructive bg-destructive-soft px-3.5 py-2.5 text-caption leading-relaxed text-destructive shadow-raised"
+                role="alert"
               >
-                {__graphText(($) => $['graph-select-a-person-to-view-nearby-relationships-in-3d'])}
+                {workbench.engineError}
               </div>
-              <div className="legend flex flex-wrap justify-center gap-3 rounded-full border border-border/80 bg-card/85 px-3.5 py-1 text-[11px] text-foreground shadow-(--shadow-control) backdrop-blur-xs">
+            ) : null}
+
+            {/* Bottom Floating Controls: Node Legend (Left) + Canvas Controls Dock (Right) */}
+            <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex flex-wrap items-end justify-between gap-2">
+              {/* Minimal Node Legend Pill */}
+              <div className="graph-floating-pill pointer-events-auto flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-[11px] text-muted-foreground">
                 <span className="flex items-center gap-1.5">
-                  <i className="port size-2 rounded-full" aria-hidden="true" />
-                  {__graphText(($) => $['graph-role-installed'])}
+                  <i className="graph-node-installed size-2 rounded-full" aria-hidden="true" />
+                  <span>{text(($) => $['graph-role-installed'])}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <i className="archive size-2 rounded-full" aria-hidden="true" />
-                  {__graphText(($) => $['graph-archived-person'])}
+                  <i className="graph-node-person size-2 rounded-full" aria-hidden="true" />
+                  <span>{text(($) => $['graph-archived-person'])}</span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <i className="background size-2 rounded-full" aria-hidden="true" />
-                  {__graphText(($) => $['graph-background-experiences-world'])}
-                </span>
+                {workbench.viewMode === '3d' ? (
+                  <span className="flex items-center gap-1.5">
+                    <i className="graph-node-background size-2 rounded-full" aria-hidden="true" />
+                    <span>{text(($) => $['graph-background-information'])}</span>
+                  </span>
+                ) : null}
+              </div>
+
+              {/* Right Floating Canvas Control Dock */}
+              <div className="graph-floating-pill pointer-events-auto flex items-center gap-0.5 rounded-panel p-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={workbench.nodeCount === 0}
+                  title={text(($) => $['graph-zoom-in'])}
+                  aria-label={text(($) => $['graph-zoom-in'])}
+                  onClick={() => controllerRef.current?.zoomIn()}
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={workbench.nodeCount === 0}
+                  title={text(($) => $['graph-zoom-out'])}
+                  aria-label={text(($) => $['graph-zoom-out'])}
+                  onClick={() => controllerRef.current?.zoomOut()}
+                >
+                  <Minus aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  id="reset"
+                  disabled={workbench.nodeCount === 0}
+                  title={text(($) => $['graph-fit-view'])}
+                  aria-label={text(($) => $['graph-fit-view'])}
+                  onClick={() => controllerRef.current?.resetCamera()}
+                >
+                  <Compass aria-hidden="true" />
+                </Button>
+
+                <Separator orientation="vertical" className="mx-1 h-4" />
+
+                <Button
+                  type="button"
+                  variant={workbench.edgeLabels ? 'secondary' : 'ghost'}
+                  size="xs"
+                  id="edge-labels"
+                  disabled={workbench.viewMode === '3d' || workbench.nodeCount === 0}
+                  aria-pressed={workbench.edgeLabels}
+                  className={cn(
+                    'h-6 px-2 text-[11px]',
+                    workbench.edgeLabels && 'bg-selection text-primary hover:bg-selection',
+                  )}
+                  onClick={() => controllerRef.current?.setEdgeLabels(!workbench.edgeLabels)}
+                >
+                  <Tag data-icon="inline-start" className="size-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">{text(($) => $['graph-relationship-labels'])}</span>
+                </Button>
+
+                {workbench.layoutRunning ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    id="cancel-layout"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() => controllerRef.current?.cancelLayout()}
+                  >
+                    <X data-icon="inline-start" className="size-3" aria-hidden="true" />
+                    <span>{text(($) => $['graph-cancel-layout'])}</span>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    id="relayout"
+                    disabled={workbench.viewMode === '3d' || workbench.nodeCount === 0}
+                    title={text(($) => $['graph-rearrange-layout'])}
+                    aria-label={text(($) => $['graph-rearrange-layout'])}
+                    onClick={() => controllerRef.current?.relayout()}
+                  >
+                    <LayoutGrid aria-hidden="true" />
+                  </Button>
+                )}
+
+                {/* Overflow Menu: Reset Category View / Manual Save */}
+                <div ref={moreMenuRef} className="relative">
+                  <Button
+                    type="button"
+                    variant={moreOpen ? 'secondary' : 'ghost'}
+                    size="icon-xs"
+                    aria-expanded={moreOpen}
+                    title={text(($) => $['graph-more-actions'])}
+                    aria-label={text(($) => $['graph-more-actions'])}
+                    onClick={() => setMoreOpen((prev) => !prev)}
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                  {moreOpen ? (
+                    <div
+                      role="menu"
+                      className="absolute right-0 bottom-[calc(100%+6px)] z-30 flex min-w-[168px] flex-col gap-0.5 rounded-panel border border-border bg-popover p-1 shadow-floating"
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        role="menuitem"
+                        id="reset-view"
+                        className="h-8 w-full justify-start px-2.5 text-caption font-normal"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          controllerRef.current?.resetView();
+                        }}
+                      >
+                        <RotateCcw
+                          data-icon="inline-start"
+                          className="size-3.5 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>{text(($) => $['graph-reset-category-view'])}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        role="menuitem"
+                        className="h-8 w-full justify-start px-2.5 text-caption font-normal"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          controllerRef.current?.retrySaveView();
+                        }}
+                      >
+                        <Save data-icon="inline-start" className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                        <span>{text(($) => $['graph-save-view-retry'])}</span>
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
+          </section>
+        </div>
 
-          {/* Ergonomic Footer Dock: Display toggles left | Layout & View tools right */}
-          <div className="map-footer flex min-h-[46px] flex-wrap items-center justify-between gap-2 border-t border-border bg-(--surface-subtle) px-3.5 py-2 text-xs text-muted-foreground">
-            <div className="flex flex-wrap items-center gap-2">
-              <Label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent">
-                <Input id="spoilers" type="checkbox" className="size-3.5" />
-                <Eye className="size-3 text-muted-foreground" aria-hidden="true" />
-                <span>{__graphText(($) => $['graph-show-spoilers'])}</span>
-              </Label>
-              <Label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent">
-                <Input id="edge-labels" type="checkbox" className="size-3.5" />
-                <Tag className="size-3 text-muted-foreground" aria-hidden="true" />
-                <span>{__graphText(($) => $['graph-relationship-labels'])}</span>
-              </Label>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              <Button variant="ghost" size="xs" id="relayout">
-                <LayoutGrid data-icon="inline-start" />
-                {__graphText(($) => $['graph-rearrange-layout'])}
-              </Button>
-              <Button variant="destructive" size="xs" id="cancel-layout" hidden>
-                <X data-icon="inline-start" />
-                {__graphText(($) => $['graph-cancel-layout'])}
-              </Button>
-              <Separator orientation="vertical" className="mx-0.5 h-4" />
-              <Button variant="ghost" size="xs" id="reset-view">
-                <RotateCcw data-icon="inline-start" />
-                {__graphText(($) => $['graph-reset-category-view'])}
-              </Button>
-              <Button variant="outline" size="xs" id="save-view">
-                <Save data-icon="inline-start" />
-                {__graphText(($) => $['graph-save-view-retry'])}
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        {/* Stage 3: Inspect & Trace (Right Inspector Rail) */}
-        <ScrollArea
-          className="details min-h-0 min-w-0 border-l border-border bg-card"
-          viewport={{
-            role: 'region',
-            'aria-label': __graphText(($) => $['graph-people-relationships-and-source-details']),
-            className: 'overscroll-contain',
-          }}
-        >
-          <aside className="graph-details-content flex flex-col gap-5 px-5 py-5">
-            <GraphDetailContent />
-            <section
-              id="evidence"
-              className="detail-section flex flex-col gap-2.5 rounded-lg border border-border bg-(--surface-subtle) p-4"
-              hidden
-            >
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-foreground uppercase">
-                <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                <span>{__graphText(($) => $['graph-sources'])}</span>
-              </h2>
-              <GraphEvidenceContent />
-            </section>
-          </aside>
-        </ScrollArea>
+        {/* Right Context-Driven Inspector Drawer (auto-hidden when nothing selected) */}
+        <GraphInspectorPanel
+          onClose={() => controllerRef.current?.clearSelection()}
+          onCloseEvidence={() => controllerRef.current?.closeEvidence()}
+          onClearFilter={() => controllerRef.current?.setRelationFilter('all')}
+          onEnableSpoilers={() => controllerRef.current?.setSpoilers(true)}
+        />
       </div>
 
-      {/* Stage 4: Curate & Edit Modals */}
-      <dialog id="relation-editor" aria-labelledby="relation-title">
-        <ScrollArea
-          className="max-h-[calc(90dvh-2px)]"
-          viewport={{ tabIndex: undefined, className: 'overscroll-contain p-6' }}
-        >
-          <form id="relation-form" className="flex flex-col gap-4">
-            <header className="editor-header flex items-start justify-between gap-4 border-b border-border pb-4">
-              <div className="flex flex-col gap-1">
-                <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-                  RELATIONSHIP EDITOR
-                </span>
-                <h2 id="relation-title" className="text-lg font-semibold text-foreground">
-                  {__graphText(($) => $['graph-edit-relationship'])}
-                </h2>
-              </div>
-              <Button variant="ghost" size="sm" type="button" id="relation-cancel">
-                <X data-icon="inline-start" />
-                {__graphText(($) => $['graph-cancel'])}
-              </Button>
-            </header>
-
-            <p className="editor-note rounded-md border border-border bg-(--surface-subtle) px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-              {__graphText(
-                ($) =>
-                  $[
-                    'graph-enter-each-person-s-attitude-separately-an-empty-field-does-not-imply-neutrality-save-or-cancel-field-changes-before-choosing-different-people-original-material-and-sources-remain-available-for-comparison'
-                  ],
-              )}
-            </p>
-
-            <div className="relation-pickers grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3.5 text-xs">
-              <Label className="flex flex-col gap-1.5 font-medium text-foreground">
-                <span>{__graphText(($) => $['graph-person-a'])}</span>
-                <NativeSelect id="relation-a" className="w-full">
-                  <WindowOptions id="relation-a" />
-                </NativeSelect>
-              </Label>
-              <Label className="flex flex-col gap-1.5 font-medium text-foreground">
-                <span>{__graphText(($) => $['graph-person-b'])}</span>
-                <NativeSelect id="relation-b" className="w-full">
-                  <WindowOptions id="relation-b" />
-                </NativeSelect>
-              </Label>
-            </div>
-
-            <GraphRelationFields />
-
-            <p
-              id="relation-error"
-              className="rounded-md border border-destructive bg-(--destructive-soft) px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap text-destructive"
-              role="alert"
-              hidden
-            />
-
-            <footer className="editor-actions sticky bottom-[-24px] z-[1] mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background pt-4 pb-[18px]">
-              <span id="relation-dirty" className="mr-auto text-xs font-medium text-muted-foreground">
-                {__graphText(($) => $['graph-no-changes'])}
-              </span>
-              <Button variant="outline" size="sm" type="button" id="relation-original">
-                <RotateCcw data-icon="inline-start" />
-                {__graphText(($) => $['graph-restore-original-remove-local-addition'])}
-              </Button>
-              <Button variant="default" size="sm" type="submit" id="relation-save">
-                <Save data-icon="inline-start" />
-                {__graphText(($) => $['graph-save-relationship'])}
-              </Button>
-            </footer>
-          </form>
-        </ScrollArea>
-      </dialog>
-
-      <dialog id="profile-editor" aria-labelledby="editor-title">
-        <ScrollArea
-          className="max-h-[calc(90dvh-2px)]"
-          viewport={{ tabIndex: undefined, className: 'overscroll-contain p-6' }}
-        >
-          <form id="profile-form" className="flex flex-col gap-4">
-            <header className="editor-header flex items-start justify-between gap-4 border-b border-border pb-4">
-              <div className="flex flex-col gap-1">
-                <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-                  LOCAL CHARACTER PROFILE
-                </span>
-                <h2 id="editor-title" className="text-lg font-semibold text-foreground">
-                  {__graphText(($) => $['graph-edit-character-information'])}
-                </h2>
-              </div>
-              <Button variant="ghost" size="sm" id="editor-cancel" type="button">
-                <X data-icon="inline-start" />
-                {__graphText(($) => $['graph-cancel'])}
-              </Button>
-            </header>
-
-            <p className="editor-note rounded-md border border-border bg-(--surface-subtle) px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-              {__graphText(
-                ($) =>
-                  $[
-                    'graph-local-edits-are-used-only-in-the-relationship-graph-the-character-pack-s-original-text-remains-available-for-comparison-change-ai-dialogue-settings-in-character-settings'
-                  ],
-              )}
-            </p>
-
-            <GraphProfileFields />
-
-            <p
-              id="editor-error"
-              className="rounded-md border border-destructive bg-(--destructive-soft) px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap text-destructive"
-              role="alert"
-              hidden
-            />
-
-            <footer className="editor-actions sticky bottom-[-24px] z-[1] mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background pt-4 pb-[18px]">
-              <span id="editor-dirty" className="mr-auto text-xs font-medium text-muted-foreground" role="status">
-                {__graphText(($) => $['graph-no-changes'])}
-              </span>
-              <Button variant="outline" size="sm" type="button" id="editor-original">
-                <RotateCcw data-icon="inline-start" />
-                {__graphText(($) => $['graph-restore-pack-data'])}
-              </Button>
-              <Button variant="default" size="sm" type="submit" id="editor-save">
-                <Save data-icon="inline-start" />
-                {__graphText(($) => $['graph-save-information'])}
-              </Button>
-            </footer>
-          </form>
-        </ScrollArea>
-      </dialog>
-
-      <dialog id="profile-review" aria-labelledby="review-title">
-        <ScrollArea
-          className="max-h-[calc(90dvh-2px)]"
-          viewport={{ tabIndex: undefined, className: 'overscroll-contain p-6' }}
-        >
-          <div className="flex flex-col gap-4">
-            <header className="editor-header flex items-start justify-between gap-4 border-b border-border pb-4">
-              <div className="flex flex-col gap-1">
-                <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-                  LOCAL REVISION REVIEW
-                </span>
-                <h2 id="review-title" className="text-lg font-semibold text-foreground">
-                  {__graphText(($) => $['graph-local-edits-awaiting-review'])}
-                </h2>
-              </div>
-              <Button variant="ghost" size="sm" id="review-close">
-                <X data-icon="inline-start" />
-                {__graphText(($) => $['graph-close'])}
-              </Button>
-            </header>
-
-            <p className="editor-note rounded-md border border-(--warning) bg-(--warning-soft) px-3.5 py-2.5 text-xs leading-relaxed text-(--warning)">
-              {__graphText(
-                ($) =>
-                  $[
-                    'graph-when-an-identity-or-original-text-changes-old-revisions-remain-on-this-device-the-following-edits-have-not-been-applied-to-the-current-data-and-can-be-copied-clearing-removes-only-the-selected-person-s-or-pair-s-local-edits'
-                  ],
-              )}
-            </p>
-
-            <GraphReview />
-          </div>
-        </ScrollArea>
-      </dialog>
-
-      <dialog id="draft-choice" aria-labelledby="choice-title">
-        <ScrollArea
-          className="max-h-[calc(90dvh-2px)]"
-          viewport={{ tabIndex: undefined, className: 'overscroll-contain p-6' }}
-        >
-          <div className="flex flex-col gap-4">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-(--warning-soft) text-(--warning)">
-                <AlertTriangle className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <h2 id="choice-title" className="text-base font-semibold text-foreground" />
-                <p id="choice-text" className="text-xs leading-relaxed text-muted-foreground" />
-              </div>
-            </div>
-            <div className="editor-actions sticky bottom-[-24px] z-[1] mt-1 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background pt-4 pb-[18px]">
-              <Button variant="ghost" size="sm" id="choice-cancel">
-                {__graphText(($) => $['graph-continue-editing'])}
-              </Button>
-              <Button variant="outline" size="sm" id="choice-discard">
-                {__graphText(($) => $['graph-discard-changes'])}
-              </Button>
-              <Button variant="default" size="sm" id="choice-save">
-                <Save data-icon="inline-start" />
-                {__graphText(($) => $['graph-save-and-continue'])}
-              </Button>
-            </div>
-          </div>
-        </ScrollArea>
-      </dialog>
+      {/* Unified Platform Dialog Modals */}
+      <GraphModals
+        onChangePair={(a, b) => controllerRef.current?.changeRelationPair(a, b)}
+        onSwapPair={() => controllerRef.current?.swapRelationPair()}
+        onSaveDraft={() => controllerRef.current?.saveDraft()}
+        onCancelDraft={() => controllerRef.current?.cancelDraft()}
+        onRestoreOriginal={() => controllerRef.current?.restoreDraftOriginal()}
+        onCloseReview={() => controllerRef.current?.closeReviewDialog()}
+        onResolveChoice={(answer) => controllerRef.current?.resolveChoice(answer)}
+      />
     </section>
   );
 }

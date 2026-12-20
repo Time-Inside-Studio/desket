@@ -1,39 +1,65 @@
+/* Let the relationship graph workbench fill the exact available workspace viewport
+   without triggering an outer page scrollbar or fighting wheel zoom. */
+.workspace-scroll:has(#page-graph) > [data-slot='scroll-area-viewport'] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.workspace-scroll:has(#page-graph) > [data-slot='scroll-area-viewport'] > div {
+  flex: 1 0 auto;
+  height: 100%;
+  min-height: 100%;
+}
+
+.workspace-scroll:has(#page-graph) .workspace-content {
+  height: 100%;
+  min-height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+}
+
+.workspace-scroll:has(#page-graph) .topbar {
+  flex: none;
+  margin-bottom: 8px;
+  padding-top: 10px;
+  padding-bottom: 2px;
+}
+
 .relationship-graph {
-  --teal: #447d79;
-  --violet: #927b9c;
-  --graph-canvas: #fdfdfb;
-  --graph-node-fill: #f3f1e9;
-  --graph-label: #263b42;
-  --graph-label-dim: #87928a;
-  --graph-label-secondary: #596c72;
-  --graph-edge-label: #4e625d;
-  --graph-node-installed: #b9643f;
-  --graph-node-person: #47817b;
-  --graph-edge-family: #94617e;
-  --graph-edge-work: #4f847b;
-  --graph-edge-story: #b9643f;
-  --graph-edge-social: #627ba1;
-  --graph-edge-local: #9d793e;
-  --graph-edge-other: #8c9996;
+  flex: 1 1 0%;
+  min-height: 0;
+  /* Semantic graph tokens aligned with platform theme.css & appearance.css */
+  --graph-canvas: var(--surface-subtle);
+  --graph-node-fill: var(--card);
+  --graph-node-fallback-fill: var(--secondary);
+  --graph-node-fallback-text: var(--secondary-foreground);
+  --graph-label: var(--foreground);
+  --graph-label-secondary: var(--muted-foreground);
+  --graph-label-dim: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
+  --graph-edge-label: var(--foreground);
+  --graph-node-installed: var(--primary);
+  --graph-node-person: var(--guide);
+  --graph-node-background: #84699e;
+  --graph-edge-family: #9b5a82;
+  --graph-edge-work: #2d7d73;
+  --graph-edge-story: #c4643b;
+  --graph-edge-social: #4d72a8;
+  --graph-edge-local: #9d7533;
+  --graph-edge-other: #7d8791;
 }
 
 :root[data-platform-appearance='dark'] .relationship-graph {
-  --teal: #8dc8bb;
-  --violet: #c3a7d5;
-  --graph-canvas: #222227;
-  --graph-node-fill: #34343e;
-  --graph-label: #ededf2;
-  --graph-label-dim: #aaaab8;
-  --graph-label-secondary: #c3c3d0;
-  --graph-edge-label: #d2d2dc;
-  --graph-node-installed: #eea079;
-  --graph-node-person: #8dc8bb;
-  --graph-edge-family: #d9a0c1;
-  --graph-edge-work: #8dc8bb;
-  --graph-edge-story: #eea079;
-  --graph-edge-social: #9ab8e4;
-  --graph-edge-local: #dbb56c;
-  --graph-edge-other: #aebdb9;
+  --graph-node-person: #5cc8bd;
+  --graph-node-background: #c3a7d5;
+  --graph-edge-family: #de9ec5;
+  --graph-edge-work: #73cfc3;
+  --graph-edge-story: #f0a17c;
+  --graph-edge-social: #97b9ea;
+  --graph-edge-local: #e0bb73;
+  --graph-edge-other: #9ea8b3;
 }
 
 @scope (.relationship-graph) {
@@ -42,247 +68,203 @@
     max-width: 100%;
   }
 
-  .graph-workspace,
-  .library,
-  .map-column,
-  .details {
+  .graph-workspace {
+    position: relative;
+    display: flex;
+    flex: 1 1 0%;
     min-width: 0;
+    min-height: 300px;
+    overflow: hidden;
   }
 
-  .stage {
+  .graph-directory-pane {
+    width: 220px;
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    background: var(--surface-subtle);
+    transition:
+      width var(--motion-enter) var(--motion-settle),
+      opacity var(--motion-control) var(--motion-ease);
+  }
+
+  .graph-workspace[data-directory-open='false'] .graph-directory-pane {
+    width: 0;
+    border-right-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .graph-center-column {
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .graph-filter-strip {
+    scrollbar-width: none;
+  }
+  .graph-filter-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .graph-stage-pane {
+    position: relative;
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background-color: var(--graph-canvas);
-    background-image: radial-gradient(var(--border) 0.75px, transparent 0.75px);
+    background-image: radial-gradient(color-mix(in srgb, var(--border) 88%, transparent) 1px, transparent 1px);
     background-size: 20px 20px;
+    overflow: hidden;
+  }
+
+  .graph-inspector-pane {
+    width: 344px;
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    background: var(--card);
+    animation: graph-drawer-in var(--motion-enter) var(--motion-settle);
+  }
+
+  @keyframes graph-drawer-in {
+    from {
+      opacity: 0.72;
+      translate: 12px 0;
+    }
+  }
+
+  .graph-layer {
+    position: absolute !important;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 
   .graph-layer canvas {
     display: block;
   }
 
-  .port {
+  .graph-floating-pill {
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-control);
+    backdrop-filter: blur(10px);
+  }
+
+  .graph-mode-switch {
+    background: color-mix(in srgb, var(--secondary) 92%, transparent);
+    box-shadow: var(--shadow-control);
+    backdrop-filter: blur(10px);
+  }
+
+  .graph-node-installed {
     background: var(--graph-node-installed);
   }
-  .archive {
+  .graph-node-person {
     background: var(--graph-node-person);
   }
-  .background {
-    background: var(--violet);
+  .graph-node-background {
+    background: var(--graph-node-background);
   }
 
-  .key-family {
+  .graph-cat-family {
     background: var(--graph-edge-family);
   }
-  .key-work {
+  .graph-cat-work {
     background: var(--graph-edge-work);
   }
-  .key-story {
+  .graph-cat-story {
     background: var(--graph-edge-story);
   }
-  .key-social {
+  .graph-cat-social {
     background: var(--graph-edge-social);
   }
-
-  .empty-illustration::after {
-    content: '';
-    position: absolute;
-    inset: 22px 22%;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    transform: rotate(-10deg);
-    pointer-events: none;
+  .graph-cat-local {
+    background: var(--graph-edge-local);
   }
-  .empty-illustration span {
-    position: absolute;
-    width: 20px;
-    height: 20px;
-    border: 1px solid var(--border);
-    border-radius: 50%;
-    background: var(--card);
-    box-shadow: var(--shadow-control);
-    z-index: 1;
-  }
-  .empty-illustration span:nth-child(1) {
-    left: 17%;
-    top: 22px;
-    border-color: color-mix(in oklab, var(--graph-node-installed) 45%, var(--border));
-  }
-  .empty-illustration span:nth-child(2) {
-    left: 48%;
-    top: 12px;
-    border-color: color-mix(in oklab, var(--graph-node-person) 45%, var(--border));
-  }
-  .empty-illustration span:nth-child(3) {
-    left: 74%;
-    top: 54px;
-  }
-  .empty-illustration span:nth-child(4) {
-    left: 33%;
-    top: 60px;
-    background: var(--secondary);
+  .graph-cat-other {
+    background: var(--graph-edge-other);
   }
 
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  :is(.original-claim, .edit-card) > summary:has(> svg)::before {
-    display: none;
-  }
-  :is(.original-claim, .edit-card)[open] > summary > svg {
-    transform: rotate(90deg);
-  }
-  .edit-card > summary {
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.6;
-  }
-
-  .float-tooltip-kap .relation-summary {
-    max-width: min(360px, 85vw);
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--popover);
-    color: var(--popover-foreground);
-    box-shadow: var(--shadow-popover);
-    font-size: 12px;
-    line-height: 1.6;
-  }
-  .float-tooltip-kap .relation-summary strong {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--foreground);
-  }
-  .float-tooltip-kap .relation-summary small {
-    color: var(--muted-foreground);
-    font-size: 11px;
-  }
-  .float-tooltip-kap .relation-summary p {
-    margin: 6px 0 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  dialog {
-    margin: auto;
-    padding: 0;
-    width: min(820px, 94vw);
-    max-width: min(820px, 94vw);
-    max-height: 90dvh;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--background);
-    color: var(--foreground);
-    box-shadow: var(--shadow-popover);
-    overflow: hidden;
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-    transition:
-      opacity var(--motion-exit) var(--motion-ease),
-      transform var(--motion-exit) var(--motion-ease),
-      display var(--motion-exit) allow-discrete,
-      overlay var(--motion-exit) allow-discrete;
-  }
-  dialog[open] {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    transition-duration: var(--motion-enter);
-    transition-timing-function: var(--motion-settle);
-  }
-  @starting-style {
-    dialog[open] {
-      opacity: 0;
-      transform: translateY(6px) scale(0.985);
+  /* Responsive container rules */
+  @container (max-width: 1180px) {
+    .graph-directory-pane {
+      width: 192px;
     }
-  }
-  dialog::backdrop {
-    background: var(--overlay);
-    opacity: 0;
-    transition:
-      opacity var(--motion-exit) var(--motion-ease),
-      display var(--motion-exit) allow-discrete,
-      overlay var(--motion-exit) allow-discrete;
-  }
-  dialog[open]::backdrop {
-    opacity: 1;
-    transition-duration: var(--motion-enter);
-  }
-  @starting-style {
-    dialog[open]::backdrop {
-      opacity: 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    dialog,
-    dialog[open],
-    dialog::backdrop,
-    dialog[open]::backdrop {
-      transition: none;
-      transform: none;
-    }
-  }
-  #draft-choice {
-    width: min(480px, 94vw);
-    max-width: min(480px, 94vw);
-  }
-  .relation-pickers > * {
-    min-width: 0;
-  }
-
-  @container (min-width: 1200px) {
-    .graph-workspace {
-      grid-template-columns: 232px minmax(0, 1fr) 336px;
+    .graph-inspector-pane {
+      width: 312px;
     }
   }
 
-  @container (max-width: 1050px) {
-    .graph-workspace {
-      grid-template-columns: 176px minmax(0, 1fr) 248px;
+  @container (max-width: 940px) {
+    .graph-inspector-pane {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      z-index: 20;
+      width: min(352px, calc(100% - 20px));
+      box-shadow: var(--shadow-popover);
     }
   }
 
-  @container (max-width: 760px) {
-    .graph-workspace {
-      grid-template-columns: minmax(0, 1fr);
-      height: auto;
-      grid-template-rows: auto;
+  @container (max-width: 700px) {
+    .graph-directory-pane {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      z-index: 20;
+      width: min(256px, calc(100% - 32px));
+      box-shadow: var(--shadow-popover);
     }
-    .library {
-      border-right: 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .people {
-      flex: none;
-      min-height: 0;
-      max-height: 56px;
-    }
-    .people-list {
-      display: flex;
-      flex-direction: row;
-      gap: 6px;
-      width: max-content;
-    }
-    .person {
-      width: auto;
-      flex-shrink: 0;
-    }
-    .stage {
-      height: clamp(320px, 60dvh, 460px);
-      flex: none;
-    }
-    .details {
-      max-height: 460px;
+    .graph-inspector-pane {
+      inset-block: auto 0;
+      inset-inline: 0;
+      width: 100%;
+      height: min(68%, 460px);
       border-left: 0;
       border-top: 1px solid var(--border);
+      border-radius: var(--panel-radius, var(--radius)) var(--panel-radius, var(--radius)) 0 0;
+      animation-name: graph-sheet-in;
     }
-    .relation-toolbar > div {
-      flex-wrap: wrap;
-      min-width: 0;
-      max-width: 100%;
+  }
+
+  @keyframes graph-sheet-in {
+    from {
+      opacity: 0.72;
+      translate: 0 16px;
     }
-    .relation-pickers {
-      grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .graph-directory-pane,
+    .graph-inspector-pane {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    .graph-floating-pill {
+      background: var(--card);
+      backdrop-filter: none;
+    }
+    .graph-mode-switch {
+      background: var(--secondary);
+      backdrop-filter: none;
     }
   }
 

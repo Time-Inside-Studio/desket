@@ -1,100 +1,46 @@
-import { memo, useState } from 'react';
-import { Skeleton } from '../shared/ui/skeleton';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
-  ChevronRight,
+  Eye,
   FileText,
   GitCompareArrows,
-  Info,
   Layers,
   Pencil,
+  Plus,
   Quote,
-  UserRound,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { localizedGraphName } from '../shared/graph-display.mts';
-import { useGraphText, type GraphSelector } from '../shared/graph-text';
+import { useGraphText } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
-import { Button } from '../shared/ui/button';
-import { Separator } from '../shared/ui/separator';
+import { Action, Button } from '../shared/ui/button';
+import { Collapsible } from '../shared/ui/collapsible';
+import { ScrollArea } from '../shared/ui/scroll-area';
+import { Skeleton } from '../shared/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../shared/ui/tabs';
 import { cn } from '../shared/ui/utils';
-import { createWindowView } from '../shared/window-view';
-
-type Source = { id: string; label: string; show: () => void };
-type TextLine = { text: string; className?: string };
-type Claim = { id: string; title?: string; text: string; context?: TextLine[]; sources: Source[]; original?: Claim };
-type Section = { heading: string | GraphSelector; localizedHeading?: boolean; claims: Claim[] };
-type Summary = { title: string; label: string; category: string; lines: string[]; note?: string; edited?: boolean };
-type Related = {
-  id: string;
-  name: string;
-  localizedNames?: Record<string, string>;
-  userNameOverride?: boolean;
-  label: string;
-  edge: string;
-  choose: () => void;
-  details: () => void;
-};
-type Person = { id: string; name: string; show: () => void };
-type Citation = {
-  id: string;
-  actor: string;
-  text: string;
-  ja?: string;
-  csvRows: number[];
-  conditionStatus: string;
-  locations: unknown[];
-};
-type Canon = {
-  count: number;
-  enabled: boolean;
-  fetch: (offset: number) => Promise<{ items: Citation[]; next: number | null }>;
-  error: (message: string) => void;
-};
-type Detail =
-  | { type: 'empty'; coverage?: string }
-  | { type: 'error'; message: string }
-  | { type: 'background'; title: string; claim: Claim }
-  | {
-      type: 'relation';
-      summary: Summary;
-      hidden: boolean;
-      edit?: () => void;
-      sections: Section[];
-      people: Person[];
-    }
-  | {
-      type: 'person';
-      id: string;
-      name: string;
-      localizedNames?: Record<string, string>;
-      userNameOverride?: boolean;
-      avatar: string;
-      role: string;
-      label: string;
-      labelKey?: GraphSelector;
-      labelValues?: Record<string, string>;
-      edit?: () => void;
-      lines: TextLine[];
-      sections: Section[];
-      original?: { heading: string; claims: Claim[] };
-      related: Related[];
-      canon?: Canon;
-    };
-type Evidence = { title?: string; actor?: string; text?: string; ja?: string; locations?: unknown[]; error?: string };
-
-const detail = createWindowView<Detail | null>(null);
-const evidence = createWindowView<Evidence | null>(null);
+import {
+  graphStore,
+  type GraphCanon,
+  type GraphCitation,
+  type GraphClaim,
+  type GraphRelatedItem,
+  type GraphSection,
+  type GraphSourceRef,
+} from './graph-state';
 
 const sourceMetaClass = 'source text-[11px] leading-relaxed text-muted-foreground';
 const noticeClass =
-  'relationship-notice rounded-md border border-(--warning)/35 bg-(--warning-soft) px-3 py-2 text-xs leading-relaxed text-foreground';
+  'relationship-notice rounded-control border border-warning/35 bg-warning-soft px-3 py-2 text-caption leading-relaxed text-foreground';
 const conditionClass =
-  'condition rounded-md border border-border bg-(--surface-subtle) px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground';
+  'condition rounded-control border border-border bg-surface-subtle px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground';
 const localLabelClass =
-  'local-label inline-flex w-fit items-center gap-1 rounded-full bg-(--selection) px-2.5 py-0.5 text-[11px] font-medium text-primary';
+  'local-label inline-flex w-fit items-center gap-1 rounded-full bg-selection px-2.5 py-0.5 text-[11px] font-medium text-primary';
 const sourceButtonClass =
   'source-button h-auto min-h-7 max-w-full justify-start whitespace-normal border-border bg-card px-2.5 py-1 text-left text-[11px] font-normal text-foreground [overflow-wrap:anywhere] hover:bg-accent';
 
@@ -106,21 +52,19 @@ function lineStyle(name?: string) {
   return name;
 }
 
-const EmptyIllustration = (
-  <div className="empty-illustration relative h-24 w-full overflow-hidden rounded-lg border border-dashed border-border bg-(--surface-subtle)" aria-hidden="true">
-    <span />
-    <span />
-    <span />
-    <span />
-  </div>
-);
-
-const Sources = memo(function Sources({ sources }: { sources: Source[] }) {
+const Sources = memo(function Sources({ sources }: { sources: GraphSourceRef[] }) {
   if (sources.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1.5 pt-1">
       {sources.map((source) => (
-        <Button key={source.id} variant="outline" size="xs" type="button" className={sourceButtonClass} onClick={source.show}>
+        <Button
+          key={source.id}
+          variant="outline"
+          size="xs"
+          type="button"
+          className={sourceButtonClass}
+          onClick={source.show}
+        >
           <FileText data-icon="inline-start" />
           <span>{source.label}</span>
         </Button>
@@ -129,20 +73,20 @@ const Sources = memo(function Sources({ sources }: { sources: Source[] }) {
   );
 });
 
-const ClaimContent = memo(function ClaimContent({ claim }: { claim: Claim }) {
-  const __graphText = useGraphText();
+const ClaimContent = memo(function ClaimContent({ claim }: { claim: GraphClaim }) {
+  const text = useGraphText();
   const leadingContext = claim.context?.filter((line) => line.className !== 'condition') ?? [];
   const conditionContext = claim.context?.filter((line) => line.className === 'condition') ?? [];
 
   return (
     <div className="flex flex-col gap-2">
-      {claim.title ? <strong className="text-xs font-semibold text-foreground">{claim.title}</strong> : null}
+      {claim.title ? <strong className="text-body font-semibold text-foreground">{claim.title}</strong> : null}
       {leadingContext.map((line, index) => (
         <p key={index} className={cn('m-0', lineStyle(line.className))}>
           {line.text}
         </p>
       ))}
-      <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-foreground select-text">{claim.text}</p>
+      <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-foreground select-text">{claim.text}</p>
       {conditionContext.map((line, index) => (
         <p key={index} className={cn('m-0 select-text', conditionClass)}>
           {line.text}
@@ -150,15 +94,18 @@ const ClaimContent = memo(function ClaimContent({ claim }: { claim: Claim }) {
       ))}
       <Sources sources={claim.sources} />
       {claim.original ? (
-        <details className="original-claim mt-1 rounded-md border border-border bg-(--surface-subtle) px-3 py-2 text-xs">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-primary">
-            <ChevronRight className="size-3.5 shrink-0 transition-transform" aria-hidden="true" />
-            <span>{__graphText(($) => $['graph-view-original-pack-text-and-sources'])}</span>
-          </summary>
-          <div className="mt-2.5 border-t border-border pt-2.5">
+        <Collapsible
+          className="original-claim mt-1 rounded-control border border-border bg-card px-2.5 py-1 text-caption"
+          label={
+            <span className="text-caption font-medium text-primary">
+              {text(($) => $['graph-view-original-pack-text-and-sources'])}
+            </span>
+          }
+        >
+          <div className="border-t border-border pt-2">
             <ClaimContent claim={claim.original} />
           </div>
-        </details>
+        </Collapsible>
       ) : null}
     </div>
   );
@@ -168,24 +115,24 @@ const ClaimSections = memo(function ClaimSections({
   sections,
   relation,
 }: {
-  sections: Section[];
+  sections: GraphSection[];
   relation?: boolean;
 }) {
   const text = useGraphText();
   if (sections.length === 0) return null;
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {sections.map((section, index) => (
-        <section key={index} className="detail-section flex flex-col gap-2.5">
-          <h3 className="m-0 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        <section key={index} className="detail-section flex flex-col gap-2">
+          <h3 className="m-0 text-caption font-semibold text-muted-foreground">
             {typeof section.heading === 'function' ? text(section.heading) : section.heading}
           </h3>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2">
             {section.claims.map((claim) => (
               <div
                 key={claim.id}
                 className={cn(
-                  'rounded-lg border border-border bg-(--surface-subtle)/70 p-3',
+                  'rounded-panel border border-border bg-surface-subtle/80 p-3',
                   relation ? undefined : 'claim',
                 )}
               >
@@ -195,17 +142,23 @@ const ClaimSections = memo(function ClaimSections({
           </div>
         </section>
       ))}
-    </>
+    </div>
   );
 });
 
-const CanonIndex = memo(function CanonIndex({ canon }: { canon: Canon }) {
-  const __graphText = useGraphText();
-  const [rows, setRows] = useState<Citation[]>([]);
+const CanonIndex = memo(function CanonIndex({
+  canon,
+  onEnableSpoilers,
+}: {
+  canon: GraphCanon;
+  onEnableSpoilers: () => void;
+}) {
+  const text = useGraphText();
+  const [rows, setRows] = useState<GraphCitation[]>([]);
   const [offset, setOffset] = useState<number | null>(0);
   const [busy, setBusy] = useState(false);
 
-  async function read() {
+  async function readMore() {
     if (busy || offset === null) return;
     setBusy(true);
     try {
@@ -220,16 +173,27 @@ const CanonIndex = memo(function CanonIndex({ canon }: { canon: Canon }) {
     }
   }
 
+  if (!canon.enabled) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-panel border border-dashed border-border bg-surface-subtle p-4">
+        <div className="flex items-start gap-2 text-caption leading-relaxed text-muted-foreground">
+          <Quote className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <p className="m-0">
+            {text(($) => $['graph-background-and-original-quotations-are-hidden-by-spoiler-settings'])}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onEnableSpoilers}>
+          <Eye data-icon="inline-start" />
+          {text(($) => $['graph-enable-spoilers-now'])}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <section className="detail-section flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="m-0 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-          <Quote className="size-3.5" aria-hidden="true" />
-          <span>{__graphText(($) => $['graph-source-quotation-index-entries'], { count: canon.count })}</span>
-        </h3>
-      </div>
       <p className={cn('m-0', conditionClass)}>
-        {__graphText(
+        {text(
           ($) =>
             $[
               'graph-the-following-quotations-are-indexed-under-the-original-speaker-label-dynamic-conditions-and-speaker-attribution-still-require-review'
@@ -239,18 +203,20 @@ const CanonIndex = memo(function CanonIndex({ canon }: { canon: Canon }) {
       {rows.length > 0 ? (
         <div className="flex flex-col gap-2">
           {rows.map((item) => (
-            <details
-              className="claim rounded-lg border border-border bg-(--surface-subtle)/70 px-3 py-2 text-xs"
+            <Collapsible
               key={item.id}
+              className="claim rounded-panel border border-border bg-surface-subtle/80 px-2.5 py-1 text-caption"
+              label={<span className="text-caption font-medium text-foreground">{`${item.id} · ${item.actor}`}</span>}
             >
-              <summary className="cursor-pointer font-medium text-foreground">{`${item.id} · ${item.actor}`}</summary>
-              <div className="mt-2 flex flex-col gap-2 border-t border-border pt-2">
-                <p className="m-0 leading-relaxed whitespace-pre-wrap text-foreground select-text">{item.text}</p>
+              <div className="flex flex-col gap-2 border-t border-border pt-2">
+                <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-foreground select-text">
+                  {item.text}
+                </p>
                 {item.ja ? <p className={cn('m-0 select-text', sourceMetaClass)}>{item.ja}</p> : null}
                 <p className={cn('m-0', conditionClass)}>
-                  {__graphText(($) => $['graph-csv-rows-condition-status'], {
+                  {text(($) => $['graph-csv-rows-condition-status'], {
                     rows: item.csvRows.join('、'),
-                    status: __graphText(
+                    status: text(
                       item.conditionStatus === 'local-guards-only'
                         ? ($) => $['graph-only-local-guards-have-been-parsed-calls-and-reachability-await-review']
                         : ($) => $['graph-dynamic-message-references-have-not-yet-been-reconstructed'],
@@ -260,13 +226,13 @@ const CanonIndex = memo(function CanonIndex({ canon }: { canon: Canon }) {
                 {item.locations.map((location, index) => (
                   <pre
                     key={index}
-                    className="m-0 overflow-x-auto rounded-md border border-border bg-card p-2 text-[11px] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text"
+                    className="m-0 overflow-x-auto rounded-control border border-border bg-card p-2 text-[11px] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text"
                   >
                     {JSON.stringify(location, null, 2)}
                   </pre>
                 ))}
               </div>
-            </details>
+            </Collapsible>
           ))}
         </div>
       ) : null}
@@ -276,342 +242,589 @@ const CanonIndex = memo(function CanonIndex({ canon }: { canon: Canon }) {
           size="sm"
           type="button"
           className="w-full"
-          disabled={busy || !canon.enabled}
-          onClick={() => void read()}
+          disabled={busy}
+          onClick={() => void readMore()}
         >
           <BookOpen data-icon="inline-start" />
-          {!canon.enabled
-            ? __graphText(($) => $['graph-enable-spoilers-to-read'])
-            : rows.length > 0
-              ? __graphText(($) => $['graph-load-next-20'])
-              : __graphText(($) => $['graph-load-original-quotations-and-conditions'])}
+          {rows.length > 0
+            ? text(($) => $['graph-load-next-20'])
+            : text(($) => $['graph-load-original-quotations-and-conditions'])}
         </Button>
       ) : null}
     </section>
   );
 });
 
-const RelatedRow = memo(function RelatedRow({ item, language }: { item: Related; language: string }) {
-  const __graphText = useGraphText();
+const RelatedCard = memo(function RelatedCard({ item, language }: { item: GraphRelatedItem; language: string }) {
+  const text = useGraphText();
+  const displayName = localizedGraphName(item, language);
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-(--surface-subtle)/60 p-2.5 transition-colors hover:border-input">
+    <div className="group flex items-stretch gap-1 rounded-panel border border-border bg-surface-subtle/75 p-1.5 transition-colors hover:border-input hover:bg-surface-subtle">
+      <Action
+        type="button"
+        data-relation={item.edge}
+        onClick={item.details}
+        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-card/80"
+      >
+        <img
+          src={item.avatar}
+          alt=""
+          className={cn(
+            'mt-0.5 size-8 shrink-0 rounded-full object-cover ring-1',
+            item.installed ? 'ring-primary/45' : 'ring-border',
+          )}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-body font-medium text-foreground">{displayName}</span>
+            <Badge variant="secondary" className="max-w-[130px] shrink-0 gap-1 px-1.5 py-0 text-[10px]">
+              <span
+                className={cn(`graph-cat-${item.primaryCategory}`, 'size-1.5 shrink-0 rounded-full')}
+                aria-hidden="true"
+              />
+              <span className="truncate">{item.label}</span>
+            </Badge>
+          </div>
+          {item.snippet ? (
+            <p className="m-0 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{item.snippet}</p>
+          ) : null}
+        </div>
+      </Action>
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="relation-button h-auto w-full justify-between gap-2 px-1.5 py-1 text-left text-xs font-medium text-foreground hover:bg-accent"
+        size="icon-sm"
+        className="relation-button self-center text-muted-foreground hover:text-foreground"
         data-related={item.id}
+        title={text(($) => $['graph-focus-person'])}
+        aria-label={`${text(($) => $['graph-focus-person'])}: ${displayName}`}
         onClick={item.choose}
       >
-        <span className="truncate">{localizedGraphName(item, language)}</span>
-        <span className="flex shrink-0 items-center gap-1 text-[11px] font-normal text-muted-foreground">
-          <small className="max-w-[110px] truncate">{item.label}</small>
-          <ArrowRight className="size-3" aria-hidden="true" />
-        </span>
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className={cn(sourceButtonClass, 'w-full')}
-        data-relation={item.edge}
-        onClick={item.details}
-      >
-        <BookOpen data-icon="inline-start" />
-        {__graphText(($) => $['graph-relationship-details-and-sources'])}
+        <ArrowRight className="size-3.5" aria-hidden="true" />
       </Button>
     </div>
   );
 });
 
-export const GraphDetailContent = memo(function GraphDetailContent() {
-  const __graphText = useGraphText();
-  const { i18n } = useTranslation();
-  const current = detail.useSnapshot();
+const EvidenceSubView = memo(function EvidenceSubView({
+  onBack,
+  onClose,
+}: {
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const text = useGraphText();
+  const item = graphStore.evidence.useSnapshot();
+  if (!item) return null;
 
   return (
-    <div
-      id="detail-content"
-      className={cn('flex flex-col gap-4', current?.type === 'empty' ? 'empty-detail' : undefined)}
-    >
-      {current?.type === 'error' ? (
-        <div className="flex items-start gap-2.5 rounded-lg border border-destructive bg-(--destructive-soft) p-3.5 text-xs leading-relaxed text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <p className="m-0">{current.message}</p>
-        </div>
-      ) : null}
+    <aside id="evidence" className="graph-inspector-pane" aria-label={text(($) => $['graph-sources'])}>
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+        <Button type="button" variant="ghost" size="xs" onClick={onBack}>
+          <ArrowLeft data-icon="inline-start" />
+          {text(($) => $['graph-back-to-details'])}
+        </Button>
+        <span className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+          {text(($) => $['graph-sources'])}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={text(($) => $['graph-close-inspector'])}
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </header>
 
-      {current?.type === 'background' ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-              <Layers className="mr-1 inline size-3 align-[-2px]" aria-hidden="true" />
-              BACKGROUND
-            </span>
-            <h2 className="m-0 text-lg font-semibold text-foreground">{current.title}</h2>
-          </div>
-          <div className="rounded-lg border border-border bg-(--surface-subtle)/70 p-3.5">
-            <ClaimContent claim={current.claim} />
-          </div>
-        </div>
-      ) : null}
-
-      {current?.type === 'empty' ? (
-        <div className="flex flex-col gap-4">
-          {EmptyIllustration}
-          <div className="flex flex-col gap-1.5">
-            <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-              FOLLOW THE CONNECTIONS
-            </span>
-            <h2 className="m-0 text-lg leading-snug font-semibold text-foreground">
-              {__graphText(($) => $['graph-every-person-is-a-starting-point'])}
-            </h2>
-          </div>
-          <p className="m-0 text-xs leading-relaxed text-muted-foreground">
-            {__graphText(
-              ($) =>
-                $[
-                  'graph-browse-the-category-overview-then-select-a-person-to-enter-the-3d-relationship-graph-connections-between-related-people-remain-visible'
-                ],
-            )}
-          </p>
-          <div className="flex items-start gap-2 rounded-lg border border-border bg-(--surface-subtle) p-3 text-xs leading-relaxed text-muted-foreground">
-            <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <p className="m-0">{current.coverage || <Skeleton label={__graphText(($) => $['graph-loading-archived-information'])} />}</p>
-          </div>
-          <p className="m-0 text-[11px] leading-relaxed text-muted-foreground">
-            {__graphText(
-              ($) =>
-                $[
-                  'graph-people-in-the-graph-are-not-necessarily-installed-as-runnable-companions-missing-relationships-are-not-inferred'
-                ],
-            )}
-          </p>
-        </div>
-      ) : null}
-
-      {current?.type === 'relation' ? (
-        <>
-          <div className="flex flex-col gap-1">
-            <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-              {__graphText(($) => $['graph-relation-connections'])}
-            </span>
-            <h2 className="m-0 text-lg leading-snug font-semibold text-foreground">{current.summary.title}</h2>
-          </div>
-
-          <div className="relation-summary flex flex-col gap-2 rounded-lg border border-border bg-(--surface-subtle) p-3.5 text-xs leading-relaxed [overflow-wrap:anywhere] select-text">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="default" className="text-[11px]">
-                {current.summary.label}
-              </Badge>
-              <small className="text-[11px] text-muted-foreground">{current.summary.category}</small>
-              {current.summary.edited ? (
-                <Badge variant="secondary" className="text-[10px]">
-                  {__graphText(($) => $['graph-local-relationship-edit'])}
-                </Badge>
-              ) : null}
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewport={{ role: 'region', 'aria-label': text(($) => $['graph-sources']), className: 'overscroll-contain' }}
+      >
+        <div id="evidence-content" className="flex flex-col gap-3 p-4 text-body leading-relaxed select-text">
+          {item.loading ? (
+            <Skeleton label={text(($) => $['graph-loading-local-source'])} />
+          ) : item.error ? (
+            <div className="flex items-start gap-2 rounded-panel border border-destructive bg-destructive-soft p-3 text-caption text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <p className="m-0">{item.error}</p>
             </div>
-            {current.summary.lines.length > 0 ? (
-              <div className="flex flex-col gap-1.5 border-t border-border pt-2">
-                {current.summary.lines.map((line, index) => (
-                  <p key={index} className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-foreground">
-                    {line}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-            {current.summary.note ? (
-              <p className="m-0 border-t border-border pt-2 text-[11px] whitespace-pre-wrap text-muted-foreground">
-                {current.summary.note}
-              </p>
-            ) : null}
-          </div>
-
-          {current.edit ? (
-            <Button type="button" variant="outline" size="sm" id="edit-pair" className="edit-profile w-full" onClick={current.edit}>
-              <GitCompareArrows data-icon="inline-start" />
-              {__graphText(($) => $['graph-edit-relationship'])}
-            </Button>
-          ) : null}
-
-          {current.hidden ? (
-            <p className={cn('m-0', conditionClass)}>
-              {__graphText(
-                ($) => $['graph-hidden-local-relationships-can-be-viewed-and-edited-when-spoilers-are-enabled'],
-              )}
-            </p>
-          ) : null}
-
-          <ClaimSections sections={current.sections} relation />
-
-          {current.people.length > 0 ? (
-            <section className="detail-section flex flex-col gap-2">
-              <Separator />
-              <div className="flex flex-col gap-1.5 pt-1">
-                {current.people.map((person) => (
-                  <Button
-                    key={person.id}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="relation-button w-full justify-between text-xs"
-                    onClick={person.show}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <UserRound className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="truncate">{person.name}</span>
-                    </span>
-                    <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  </Button>
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </>
-      ) : null}
-
-      {current?.type === 'person' ? (
-        <>
-          {/* Person Identity Hero */}
-          <div className="flex flex-col gap-3">
-            <span className="eyebrow text-[10px] font-medium tracking-[1.4px] text-muted-foreground uppercase">
-              {__graphText(($) => $['graph-character-profile'])}
-            </span>
-            <div className="flex items-start gap-3.5">
-              <img
-                className="detail-avatar block size-14 shrink-0 rounded-full object-cover ring-2 ring-border"
-                src={current.avatar}
-                alt={localizedGraphName(current, i18n.language)}
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h2 className="m-0 text-xl leading-tight font-semibold text-foreground [overflow-wrap:anywhere]">
-                  {localizedGraphName(current, i18n.language)}
-                </h2>
-                <p className="role m-0 text-xs leading-relaxed text-muted-foreground select-text">{current.role}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={current.labelValues?.version ? 'success' : 'secondary'} className="pill text-[11px]">
-                {current.labelKey ? __graphText(current.labelKey, current.labelValues) : current.label}
-              </Badge>
-            </div>
-            {current.edit ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                id="edit-profile"
-                className="edit-profile w-full"
-                onClick={current.edit}
-              >
-                <Pencil data-icon="inline-start" />
-                {__graphText(($) => $['graph-edit-information'])}
-              </Button>
-            ) : null}
-          </div>
-
-          {current.lines.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              {current.lines.map((line, index) => (
-                <p key={index} className={cn('m-0', lineStyle(line.className))}>
-                  {line.text}
+          ) : item.title ? (
+            <>
+              <p className={cn('m-0 font-medium', sourceMetaClass)}>{item.title}</p>
+              <div className="rounded-panel border border-border bg-surface-subtle p-3.5">
+                <p className="m-0 whitespace-pre-wrap text-foreground">
+                  {item.actor ? <strong className="font-semibold">{`${item.actor}：`}</strong> : null}
+                  {item.text}
                 </p>
-              ))}
+                {item.ja ? (
+                  <p className={cn('mt-2 mb-0 whitespace-pre-wrap border-t border-border pt-2', sourceMetaClass)}>
+                    {item.ja}
+                  </p>
+                ) : null}
+              </div>
+              {item.locations ? (
+                <div className="flex flex-col gap-2">
+                  <p className={cn('m-0', conditionClass)}>
+                    {text(
+                      ($) =>
+                        $[
+                          'graph-event-locations-indicate-local-references-only-complete-call-conditions-reachability-and-asynchronous-state-still-need-review'
+                        ],
+                    )}
+                  </p>
+                  {item.locations.map((location, index) => (
+                    <pre
+                      key={index}
+                      className="m-0 overflow-x-auto rounded-control border border-border bg-surface-subtle p-2.5 text-[11px] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+                    >
+                      {JSON.stringify(location, null, 2)}
+                    </pre>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </ScrollArea>
+    </aside>
+  );
+});
+
+export const GraphInspectorPanel = memo(function GraphInspectorPanel({
+  onClose,
+  onCloseEvidence,
+  onClearFilter,
+  onEnableSpoilers,
+}: {
+  onClose: () => void;
+  onCloseEvidence: () => void;
+  onClearFilter: () => void;
+  onEnableSpoilers: () => void;
+}) {
+  const text = useGraphText();
+  const { i18n } = useTranslation();
+  const current = graphStore.inspector.useSnapshot();
+  const evidence = graphStore.evidence.useSnapshot();
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  const currentKey =
+    current?.type === 'person'
+      ? `person:${current.id}`
+      : current?.type === 'relation'
+        ? `relation:${current.edgeId}`
+        : current?.type === 'background'
+          ? `bg:${current.title}`
+          : current?.type || '';
+
+  useEffect(() => {
+    if (viewportRef.current) viewportRef.current.scrollTop = 0;
+  }, [currentKey]);
+
+  if (!current) return null;
+  if (evidence) return <EvidenceSubView onBack={onCloseEvidence} onClose={onClose} />;
+
+  const headerTitle =
+    current.type === 'person'
+      ? text(($) => $['graph-tab-profile'])
+      : current.type === 'relation'
+        ? text(($) => $['graph-relationships'])
+        : current.type === 'background'
+          ? text(($) => $['graph-background-information'])
+          : '';
+
+  const defaultPersonTab =
+    current.type === 'person' &&
+    current.related.length === 0 &&
+    current.hiddenByFilterCount === 0 &&
+    !current.hiddenBySpoiler &&
+    current.sections.length > 0
+      ? 'profile'
+      : 'relations';
+
+  return (
+    <aside
+      className="graph-inspector-pane details"
+      aria-label={text(($) => $['graph-people-relationships-and-source-details'])}
+    >
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {current.type === 'relation' && current.backPerson ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="-ml-1.5 h-6 max-w-[180px] px-2 text-caption text-muted-foreground hover:text-foreground"
+              onClick={current.backPerson.show}
+            >
+              <ArrowLeft data-icon="inline-start" className="size-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{current.backPerson.name}</span>
+            </Button>
+          ) : (
+            <span className="truncate text-caption font-semibold text-muted-foreground">{headerTitle}</span>
+          )}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={text(($) => $['graph-close-inspector'])}
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </header>
+
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewport={{
+          ref: viewportRef,
+          role: 'region',
+          'aria-label': text(($) => $['graph-people-relationships-and-source-details']),
+          className: 'overscroll-contain',
+        }}
+      >
+        <div id="detail-content" className="graph-details-content flex flex-col gap-4 p-4">
+          {current.type === 'error' ? (
+            <div className="flex items-start gap-2.5 rounded-panel border border-destructive bg-destructive-soft p-3.5 text-caption leading-relaxed text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <p className="m-0">{current.message}</p>
             </div>
           ) : null}
 
-          <ClaimSections sections={current.sections} />
+          {current.type === 'background' ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Layers className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <h2 className="m-0 text-heading font-semibold text-foreground">{current.title}</h2>
+              </div>
+              <div className="rounded-panel border border-border bg-surface-subtle/80 p-3.5">
+                <ClaimContent claim={current.claim} />
+              </div>
+            </div>
+          ) : null}
 
-          {/* Must remain a direct child of #detail-content for profile-edit verification */}
-          {current.original ? (
-            <details className="original-claim rounded-lg border border-border bg-(--surface-subtle) p-3 text-xs">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-primary">
-                <ChevronRight className="size-3.5 shrink-0 transition-transform" aria-hidden="true" />
-                <span>{__graphText(($) => $['graph-all-pack-data-including-hidden-entries'])}</span>
-              </summary>
-              <div className="mt-2.5 flex flex-col gap-2.5 border-t border-border pt-2.5">
-                <p className="m-0 text-xs font-medium text-muted-foreground">{current.original.heading}</p>
-                {current.original.claims.map((claim) => (
-                  <div key={claim.id} className="claim rounded-md border border-border bg-card p-3">
-                    <ClaimContent claim={claim} />
+          {current.type === 'relation' ? (
+            <>
+              {/* Connected People Visual Header */}
+              <div className="flex flex-col gap-3 rounded-panel border border-border bg-surface-subtle/75 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Action
+                    type="button"
+                    onClick={current.personA.show}
+                    className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-control p-1.5 text-center transition-colors hover:bg-card"
+                  >
+                    <img
+                      src={current.personA.avatar}
+                      alt=""
+                      className={cn(
+                        'size-11 rounded-full object-cover ring-2',
+                        current.personA.installed ? 'ring-primary/50' : 'ring-border',
+                      )}
+                    />
+                    <span className="max-w-full truncate text-caption font-medium text-foreground">
+                      {current.personA.name}
+                    </span>
+                  </Action>
+
+                  <div className="flex shrink-0 flex-col items-center gap-1 px-1">
+                    <Badge variant="default" className="max-w-[116px] gap-1 text-[11px]">
+                      <span
+                        className={cn(`graph-cat-${current.summary.primaryCategory}`, 'size-1.5 shrink-0 rounded-full')}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{current.summary.label}</span>
+                    </Badge>
+                    <span className="text-[11px] text-muted-foreground">{current.summary.category}</span>
+                  </div>
+
+                  <Action
+                    type="button"
+                    onClick={current.personB.show}
+                    className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-control p-1.5 text-center transition-colors hover:bg-card"
+                  >
+                    <img
+                      src={current.personB.avatar}
+                      alt=""
+                      className={cn(
+                        'size-11 rounded-full object-cover ring-2',
+                        current.personB.installed ? 'ring-primary/50' : 'ring-border',
+                      )}
+                    />
+                    <span className="max-w-full truncate text-caption font-medium text-foreground">
+                      {current.personB.name}
+                    </span>
+                  </Action>
+                </div>
+
+                {current.summary.edited ? (
+                  <Badge variant="secondary" className="self-center text-[10px]">
+                    {text(($) => $['graph-local-relationship-edit'])}
+                  </Badge>
+                ) : null}
+
+                {current.summary.note ? (
+                  <p className="m-0 border-t border-border pt-2.5 text-caption whitespace-pre-wrap text-muted-foreground select-text">
+                    {current.summary.note}
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Bidirectional Attitude Cards */}
+              <div className="flex flex-col gap-2">
+                {current.attitudes.map((entry) => (
+                  <div
+                    key={entry.fromId}
+                    className="flex flex-col gap-1 rounded-panel border border-border bg-card p-3 shadow-(--shadow-message)"
+                  >
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {text(($) => $['graph-attitude-direction'], { from: entry.fromName, to: entry.toName })}
+                    </span>
+                    <p
+                      className={cn(
+                        'm-0 text-body leading-relaxed whitespace-pre-wrap select-text',
+                        entry.text ? 'text-foreground' : 'text-muted-foreground italic',
+                      )}
+                    >
+                      {entry.text || text(($) => $['graph-not-provided'])}
+                    </p>
                   </div>
                 ))}
               </div>
-            </details>
-          ) : null}
 
-          <section className="detail-section flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="m-0 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {__graphText(($) => $['graph-relationships'])}
-              </h3>
-              <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
-                {current.related.length}
-              </Badge>
-            </div>
-            <div className="flex flex-col gap-2">
-              {current.related.map((item) => (
-                <RelatedRow key={item.edge} item={item} language={i18n.language} />
-              ))}
-            </div>
-          </section>
-
-          {current.canon ? (
-            <div key={current.id} className="contents">
-              <CanonIndex canon={current.canon} />
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </div>
-  );
-});
-
-export const GraphEvidenceContent = memo(function GraphEvidenceContent() {
-  const __graphText = useGraphText();
-  const item = evidence.useSnapshot();
-  return (
-    <div id="evidence-content" className="flex flex-col gap-2 text-xs leading-relaxed select-text">
-      {item?.error ? (
-        <p className="m-0 text-destructive">{item.error}</p>
-      ) : item?.title ? (
-        <>
-          <p className={cn('m-0 font-medium', sourceMetaClass)}>{item.title}</p>
-          <p className="m-0 whitespace-pre-wrap text-foreground">{`${item.actor ? `${item.actor}：` : ''}${item.text}`}</p>
-          {item.ja ? <p className={cn('m-0 whitespace-pre-wrap', sourceMetaClass)}>{item.ja}</p> : null}
-          {item.locations ? (
-            <>
-              <p className={cn('m-0', conditionClass)}>
-                {__graphText(
-                  ($) =>
-                    $[
-                      'graph-event-locations-indicate-local-references-only-complete-call-conditions-reachability-and-asynchronous-state-still-need-review'
-                    ],
-                )}
-              </p>
-              {item.locations.map((location, index) => (
-                <pre
-                  key={index}
-                  className="m-0 overflow-x-auto rounded-md border border-border bg-card p-2 text-[11px] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+              {current.edit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  id="edit-pair"
+                  className="edit-profile w-full"
+                  onClick={current.edit}
                 >
-                  {JSON.stringify(location, null, 2)}
-                </pre>
-              ))}
+                  <GitCompareArrows data-icon="inline-start" />
+                  {text(($) => $['graph-edit-relationship'])}
+                </Button>
+              ) : null}
+
+              {current.hidden ? (
+                <div className="flex flex-col items-start gap-2 rounded-control border border-border bg-surface-subtle p-3">
+                  <p className="m-0 text-caption leading-relaxed text-muted-foreground">
+                    {text(
+                      ($) => $['graph-hidden-local-relationships-can-be-viewed-and-edited-when-spoilers-are-enabled'],
+                    )}
+                  </p>
+                  <Button type="button" variant="outline" size="xs" onClick={onEnableSpoilers}>
+                    <Eye data-icon="inline-start" />
+                    {text(($) => $['graph-enable-spoilers-now'])}
+                  </Button>
+                </div>
+              ) : null}
+
+              <ClaimSections sections={current.sections} relation />
             </>
           ) : null}
-        </>
-      ) : (
-        <Skeleton label={__graphText(($) => $['graph-loading-local-source'])} />
-      )}
-    </div>
+
+          {current.type === 'person' ? (
+            <>
+              {/* Compact Person Hero */}
+              <div className="flex flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <img
+                    className={cn(
+                      'detail-avatar block size-12 shrink-0 rounded-full object-cover ring-2',
+                      current.installed ? 'ring-primary/50' : 'ring-border',
+                    )}
+                    src={current.avatar}
+                    alt={localizedGraphName(current, i18n.language)}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <h2 className="m-0 text-lg leading-snug font-semibold text-foreground [overflow-wrap:anywhere]">
+                      {localizedGraphName(current, i18n.language)}
+                    </h2>
+                    {current.role ? (
+                      <p className="role m-0 text-caption leading-relaxed text-muted-foreground select-text">
+                        {current.role}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant={current.installed ? 'success' : 'secondary'} className="pill text-[11px]">
+                    {current.labelKey ? text(current.labelKey, current.labelValues) : current.label}
+                  </Badge>
+                  {current.userEdited ? (
+                    <Badge variant="default" className="text-[11px]">
+                      {text(($) => $['graph-local-edits'])}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                {current.edit || current.addRelation ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {current.edit ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        id="edit-profile"
+                        className="edit-profile flex-1"
+                        onClick={current.edit}
+                      >
+                        <Pencil data-icon="inline-start" />
+                        {text(($) => $['graph-edit-information'])}
+                      </Button>
+                    ) : null}
+                    {current.addRelation ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        className="flex-1"
+                        onClick={current.addRelation}
+                      >
+                        <Plus data-icon="inline-start" />
+                        {text(($) => $['graph-add-relationship'])}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Tabbed Inspector Content */}
+              <Tabs
+                key={`${current.id}:${defaultPersonTab}`}
+                defaultValue={defaultPersonTab}
+                className="flex flex-col gap-3"
+              >
+                <TabsList className="w-full">
+                  <TabsTrigger value="relations" className="text-caption">
+                    <span>{text(($) => $['graph-tab-relations'])}</span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">{current.related.length}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="profile" className="text-caption">
+                    {text(($) => $['graph-tab-profile'])}
+                  </TabsTrigger>
+                  {current.canon ? (
+                    <TabsTrigger value="citations" className="text-caption">
+                      <span>{text(($) => $['graph-tab-citations'])}</span>
+                      <span className="text-[11px] text-muted-foreground tabular-nums">{current.canon.count}</span>
+                    </TabsTrigger>
+                  ) : null}
+                </TabsList>
+
+                <TabsContent value="relations" className="flex flex-col gap-2.5">
+                  {current.hiddenByFilterCount > 0 ? (
+                    <div className="flex items-center justify-between gap-2 rounded-control border border-warning/35 bg-warning-soft px-3 py-2 text-caption text-foreground">
+                      <span className="leading-snug">
+                        {text(
+                          ($) =>
+                            $['graph-the-current-filter-hides-relationships-choose-all-relationships-to-view-them'],
+                          {
+                            count: current.hiddenByFilterCount,
+                          },
+                        )}
+                      </span>
+                      <Button type="button" variant="outline" size="xs" onClick={onClearFilter}>
+                        {text(($) => $['graph-show-all-relationships'])}
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {current.hiddenBySpoiler ? (
+                    <div className="flex items-center justify-between gap-2 rounded-control border border-warning/35 bg-warning-soft px-3 py-2 text-caption text-foreground">
+                      <span className="leading-snug">
+                        {text(
+                          ($) => $['graph-some-relationship-information-for-this-person-is-hidden-by-spoiler-settings'],
+                        )}
+                      </span>
+                      <Button type="button" variant="outline" size="xs" onClick={onEnableSpoilers}>
+                        <Eye data-icon="inline-start" />
+                        {text(($) => $['graph-enable-spoilers-now'])}
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {current.notices.map((line, index) => (
+                    <p key={index} className={cn('m-0', lineStyle(line.className))}>
+                      {line.text}
+                    </p>
+                  ))}
+
+                  {current.related.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                      {current.related.map((item) => (
+                        <RelatedCard key={item.edge} item={item} language={i18n.language} />
+                      ))}
+                    </div>
+                  ) : current.notices.length === 0 && current.hiddenByFilterCount === 0 && !current.hiddenBySpoiler ? (
+                    <p className="m-0 rounded-panel border border-dashed border-border bg-surface-subtle px-3 py-5 text-center text-caption text-muted-foreground">
+                      {text(($) => $['graph-no-relations-yet'])}
+                    </p>
+                  ) : null}
+                </TabsContent>
+
+                <TabsContent value="profile" className="flex flex-col gap-3.5">
+                  {current.sections.length > 0 ? (
+                    <ClaimSections sections={current.sections} />
+                  ) : (
+                    <p className="m-0 rounded-panel border border-dashed border-border bg-surface-subtle px-3 py-5 text-center text-caption text-muted-foreground">
+                      {text(($) => $['graph-no-profile-yet'])}
+                    </p>
+                  )}
+
+                  {current.original ? (
+                    <Collapsible
+                      className="original-claim rounded-panel border border-border bg-surface-subtle px-3 py-1.5 text-caption"
+                      label={
+                        <span className="text-caption font-medium text-primary">
+                          {text(($) => $['graph-all-pack-data-including-hidden-entries'])}
+                        </span>
+                      }
+                    >
+                      <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
+                        <p className="m-0 text-caption font-medium text-muted-foreground">{current.original.heading}</p>
+                        {current.original.claims.map((claim) => (
+                          <div key={claim.id} className="claim rounded-control border border-border bg-card p-3">
+                            <ClaimContent claim={claim} />
+                          </div>
+                        ))}
+                      </div>
+                    </Collapsible>
+                  ) : null}
+
+                  {current.metaLines.length > 0 ? (
+                    <Collapsible
+                      className="rounded-panel border border-border bg-surface-subtle/60 px-3 py-1.5 text-caption"
+                      label={
+                        <span className="text-caption font-medium text-muted-foreground">
+                          {text(($) => $['graph-archive-metadata'])}
+                        </span>
+                      }
+                    >
+                      <div className="flex flex-col gap-2 border-t border-border pt-2">
+                        {current.metaLines.map((line, index) => (
+                          <p key={index} className={cn('m-0', lineStyle(line.className))}>
+                            {line.text}
+                          </p>
+                        ))}
+                      </div>
+                    </Collapsible>
+                  ) : null}
+                </TabsContent>
+
+                {current.canon ? (
+                  <TabsContent value="citations">
+                    <CanonIndex canon={current.canon} onEnableSpoilers={onEnableSpoilers} />
+                  </TabsContent>
+                ) : null}
+              </Tabs>
+            </>
+          ) : null}
+        </div>
+      </ScrollArea>
+    </aside>
   );
 });
-
-export const graphDetailsView = {
-  detail: detail.publish,
-  evidence: evidence.publish,
-  reset() {
-    detail.publish(null);
-    evidence.publish(null);
-  },
-};

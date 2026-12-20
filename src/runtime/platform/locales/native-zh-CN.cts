@@ -33,6 +33,7 @@ module.exports = {
   "native-choose-publisher-public-key": "选择发布者公钥文件",
   "native-public-key-declaration-json": "公钥声明 JSON",
   "native-open-package-project": "打开制包工程",
+  "native-package-agent-prompt": "请用我的语言引导我制作 Desket 资源包。读取 UTF-8 文件「{{skill}}」，按其中流程每次只问一个问题。先问我想做角色卡、世界书、时间线，还是组合制作或更新旧包。已有答案直接沿用。资料齐全后在独立工作目录制作、打包并验包，交付工程和可导入的 .petpkg。制包命令前缀（JSON 参数数组）为 {{cli}}。",
   "native-package-project-json": "制包工程 JSON",
   "native-package-project-content-folder": "选择工程内容文件夹（其中全部文件会进入包）",
   "native-package-signing-key-file": "选择内容目录外的 Ed25519 私钥",

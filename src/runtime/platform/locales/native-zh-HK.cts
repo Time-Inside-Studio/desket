@@ -33,6 +33,7 @@ module.exports = {
   "native-choose-publisher-public-key": "選擇發佈者公鑰文件",
   "native-public-key-declaration-json": "公鑰聲明 JSON",
   "native-open-package-project": "打開制包工程",
+  "native-package-agent-prompt": "請用我的語言引導我製作 Desket 資源包。讀取 UTF-8 檔案「{{skill}}」，依照流程每次只問一個問題。先問我想做角色卡、世界書、時間軸，還是組合製作或更新舊包。已有答案直接沿用。資料齊全後在獨立工作目錄製作、封裝並驗證，交付專案和可匯入的 .petpkg。製作指令前綴（JSON 參數陣列）為 {{cli}}。",
   "native-package-project-json": "制包工程 JSON",
   "native-package-project-content-folder": "選擇工程內容文件夾（其中全部文件會進入包）",
   "native-package-signing-key-file": "選擇內容目錄外的 Ed25519 私鑰",

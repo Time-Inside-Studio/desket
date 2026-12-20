@@ -21,6 +21,10 @@ function main() {
   const executable = join(distribution, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
   assert.ok(existsSync(executable));
   const inventory = verifyDocuments(distribution);
+  const guide = run(executable, distribution, ['guide']);
+  assert.deepEqual(guide.cli, [executable, 'package']);
+  assert.equal(guide.skill, join(distribution, 'docs/package-skills/desket-guide/SKILL.md'));
+  assert.ok(guide.prompt.includes(guide.skill));
   const tempBase = realpathSync(tmpdir()), temporary = mkdtempSync(join(tempBase, 'desket-offline-author-'));
   try {
     const project = (name: string) => {

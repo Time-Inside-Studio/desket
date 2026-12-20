@@ -34,6 +34,15 @@
 
 原作沉浸模式只取同一会话、同一 storyKey、上下文重置点之后的最近 12 条消息。每次从根重算原作状态，回到原节点可继续之前的话题。日常摘要、长期记忆与日常世界书用于日常模式。剧情模式使用专属阶段资料及剧情世界书。角色主动关心、触摸、多人、情景和外部渠道沿用各自的日常逻辑。角色或集合升级时保留语义相同的 ID，语义变化时分配新 ID。原位置缺失时可选择其他节点或日常陪伴。
 
+## 安装版配套工程校验
+
+使用安装目录的 runtime，传入两份工程的 project.json。第一条命令检查集合归属、成员、世界书条目数和剧情绑定，返回 story 表示角色是否接入时间线。第二条按节点和问题预览角色已知事件、命中资料和模型上下文。
+
+```powershell
+.\runtime.exe package check-pair --character=角色工程/project.json --collection=集合工程/project.json
+.\runtime.exe package check-pair --character=角色工程/project.json --collection=集合工程/project.json --node=rain --query=礼物
+```
+
 ## 源码工作区校验
 
 在桌面仓库根目录运行下列命令。第一条列出所有节点的关系和已知事件数量，第二条预览指定问题下的角色上下文。

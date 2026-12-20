@@ -13,7 +13,7 @@ description: 制作、修改、检查和导出 Desket 角色包、角色集合�
 
 ## 制作与交付
 
-作品含原作时间线时，按资料目录中的 story/story-timeline.md 核对集合 timeline 与角色 storyStates 两个入口。逐对核对集合成员、人物身份、代入人物和节点引用。源码工作区可运行 `bun tools/check-story.ts 时间线文件 角色状态文件`。将跨包核对结果和各包独立验包结果一同交付。
+作品含原作时间线时，按资料目录中的 story/story-timeline.md 核对集合 timeline 与角色 storyStates 两个入口。逐对核对集合成员、人物身份、代入人物和节点引用。安装版可运行 `runtime package check-pair --character=角色工程/project.json --collection=集合工程/project.json`。将跨包核对结果和各包独立验包结果一同交付。
 
 1. 识别起点。有作者工程时读取 `source` 和 `manifest`。有 `.petpkg` 时用 `unpack` 创建独立工程。有 `manifest.json` 和 `payload/` 时在同级创建工程，采用原清单并交给制包器生成 `fileIndex`。有单张立绘时用 `init-character`，有成员表时用 `init-collection`。
 2. 仅将待发布的内容写入工程的素材目录。按姿态、服装、状态核对角色图层，保留已有自定义表情、锚点、台词和语音。把共享主题、场景、对白框、道具和环境音绑定到对应集合。参考文件名、图片内容和画师交稿说明确定绑定，待确认的设计选择列入交付说明。

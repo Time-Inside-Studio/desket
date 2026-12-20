@@ -291,7 +291,7 @@
   "members": [{ "characterId": "example.character", "entityId": "example.protagonist", "displayName": "示例角色" }],
   "entrypoints": {
     "relations": "payload/relations.json",
-    "worldbook": "payload/worldbook.json",
+    "worldbook": "payload/lore.json",
     "timeline": "payload/timeline.json",
     "theme": "payload/theme.json",
     "ui": "payload/ui.json",

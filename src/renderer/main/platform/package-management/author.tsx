@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Copy } from 'lucide-react';
 import { Button } from '../../../shared/ui/button';
 import { NativeSelect } from '../../../shared/ui/native-select';
 import { Input } from '../../../shared/ui/input';
@@ -50,6 +51,15 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
         <CardDescription>{authorText(($) => $['package-author-help'])}</CardDescription>
       </CardHeader>
       <CardContent>
+        <ActionRow>
+          <Button variant="outline" disabled={busy} onClick={() => act(async () => {
+            await call('copy-author-guide');
+            notify(authorText(($) => $['package-author-guide-copied']));
+          })}>
+            <Copy />{authorText(($) => $['package-author-guide'])}
+          </Button>
+          <span className="text-sm text-muted-foreground">{authorText(($) => $['package-author-guide-help'])}</span>
+        </ActionRow>
         <ActionRow>
           <label>
             {authorText(($) => $['package-author-type'])}{' '}

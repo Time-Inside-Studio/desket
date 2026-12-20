@@ -82,6 +82,7 @@ const PUBLIC_DOCS = new Set([
   'mygo-release.md',
   'user-guide.md',
   'package-management.md',
+  'package-skills/desket-guide/SKILL.md',
   'package-skills/desket-pack/SKILL.md',
   'package-skills/desket-pack/references/authoring.md',
   'package-skills/desket-story-extract/SKILL.md',

@@ -39,9 +39,22 @@
 
 启用含场景的集合包后，所属集合的角色可以进入对应场景。多人舞台使用同一集合的角色。
 
+### 让 AI 助手引导制作
+
+1. 打开「资源包 → 制作包」，点击「复制 AI 制包指令」。剪贴板内容含本机引导文件路径和制包命令前缀。
+2. 在能读取安装目录、写入作品目录并执行本地命令的 Agent 或 harness 中开启对话，粘贴指令。助手每轮询问一个问题。可以直接补充「我有立绘，想做角色卡」或「给这份旧包加世界书」。
+3. 按需提供素材路径、原作资料或已有包。助手按照[引导制包技能](package-skills/desket-guide/SKILL.md)选用专项技能，在独立目录生成工程和归档。支持读取 Markdown 的助手可直接沿相对链接读取技能。
+4. 将验过的 .petpkg 拖入 Desket。配套的角色包和集合包可一起导入，预览后安装并启用。日常角色卡随角色包生效，世界书由所属集合共享，原作时间线由集合与角色共同提供。
+
+自动化工具可在安装目录调用下列命令。返回的 prompt 可直接作为首条用户消息，skill 是引导文件绝对路径，cli 是命令前缀参数数组。Windows 以外的平台使用同目录的 runtime。
+
+```powershell
+.\runtime.exe package guide
+```
+
 ### 本体制包命令
 
-原作内容制作可从[时间线规范](story/story-timeline.md)开始。按任务使用 [desket-story-extract](package-skills/desket-story-extract/SKILL.md) 整理证据、[desket-timeline](package-skills/desket-timeline/SKILL.md) 编排节点、[desket-worldbook](package-skills/desket-worldbook/SKILL.md) 提取世界书、[desket-character-card](package-skills/desket-character-card/SKILL.md) 制作角色卡和 [desket-story-review](package-skills/desket-story-review/SKILL.md) 复核。安装时将所需技能目录复制到 `~/.codex/skills/`，启动新会话并提供仓库 docs 或作者套件 sources 的路径。
+原作内容制作可从[时间线规范](story/story-timeline.md)开始。按任务使用 [desket-story-extract](package-skills/desket-story-extract/SKILL.md) 整理证据、[desket-timeline](package-skills/desket-timeline/SKILL.md) 编排节点、[desket-worldbook](package-skills/desket-worldbook/SKILL.md) 提取世界书、[desket-character-card](package-skills/desket-character-card/SKILL.md) 制作角色卡和 [desket-story-review](package-skills/desket-story-review/SKILL.md) 复核。
 
 发行版中的 `runtime` 提供离线制包命令，直接使用随本体分发的运行时。源码工作区运行 `bun tools/build-host.cts` 后可用 `bun tools/manage-packages.cts` 调用相同命令。桌面编辑器、命令行和 AI 使用同一种作者工程。
 
