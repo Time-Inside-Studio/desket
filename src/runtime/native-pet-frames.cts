@@ -279,10 +279,7 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
             if (!layer.visible || !layer.frames.length) continue;
             const frames = layer.frames;
             const asset = appearance.composition.assets[frames[0]];
-            const facial = ['eyes', 'mouth', 'blush'].includes(layer.slot);
-            const placed = facial && layer.follow && !layer.x && !layer.y && asset && edit.width === bundle.info.width && edit.height === bundle.info.height;
-            const x = placed ? asset.x + asset.width / 2 : edit.width / 2 + layer.x;
-            const y = placed ? asset.y + asset.height / 2 : edit.height / 2 + layer.y;
+            const { facial, x, y } = composition.editLayerPlacement(edit, bundle.info, layer, asset);
             if (staticCandidate && facial && asset && allowed(frames[0]) && layer.opacity > 0) {
               const angle = layer.rotation * Math.PI / 180;
               const cosine = Math.abs(Math.cos(angle)), sine = Math.abs(Math.sin(angle));

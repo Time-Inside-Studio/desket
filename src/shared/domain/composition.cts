@@ -94,6 +94,14 @@ import { createAppearanceSelection } from '../core/appearance-selection';
       return asset?[{...layer,frames:[asset]}]:[];
     });
   }
+  function editLayerPlacement(project, info, layer, asset) {
+    const facial = ['eyes', 'mouth', 'blush'].includes(layer.slot);
+    const poseCanvas = project.width === info.width && project.height === info.height;
+    if (facial && layer.follow && !layer.x && !layer.y && poseCanvas && asset) {
+      return { facial, x: asset.x + asset.width / 2, y: asset.y + asset.height / 2 };
+    }
+    return { facial, x: project.width / 2 + layer.x, y: project.height / 2 + layer.y };
+  }
   function assetFile(manifest,id){const asset=manifest.composition.assets[id];if(asset)return asset.file;throw new Error('素材索引不存在：'+id);}
   class ImageStore{
     constructor(load,limit=64){this.load=load;this.limit=limit;this.cache=new Map();}
@@ -185,8 +193,18 @@ import { createAppearanceSelection } from '../core/appearance-selection';
         const project=bundle.edit,s=project.states[0],frame=Math.floor(Date.now()/1000*s.fps);
         ctx.save();ctx.translate(x,y);ctx.scale(width/project.width,height/project.height);
         for(const layer of editLayers(project,bundle,face,preview,bundle.face)){
-          if(!layer.visible)continue;const image=bundle.images[layer.frames[frame%layer.frames.length]];if(!image)continue;
-          ctx.save();ctx.translate(project.width/2+layer.x,project.height/2+layer.y);ctx.rotate(layer.rotation*Math.PI/180);ctx.scale(layer.scale,layer.scale);ctx.globalAlpha*=layer.opacity;ctx.drawImage(image,-image.width/2,-image.height/2);ctx.restore();
+          if (!layer.visible) continue;
+          const id = layer.frames[frame % layer.frames.length];
+          const image = bundle.images[id];
+          if (!image) continue;
+          const center = editLayerPlacement(project, bundle.info, layer, this.manifest.composition.assets[id]);
+          ctx.save();
+          ctx.translate(center.x, center.y);
+          ctx.rotate(layer.rotation * Math.PI / 180);
+          ctx.scale(layer.scale, layer.scale);
+          ctx.globalAlpha *= layer.opacity;
+          ctx.drawImage(image, -image.width / 2, -image.height / 2);
+          ctx.restore();
         }
         ctx.restore();
         const layers=effectLayers(this.manifest,bundle,effects,now);this.ensureEffects(bundle,layers,now);
@@ -201,5 +219,5 @@ import { createAppearanceSelection } from '../core/appearance-selection';
     }
     dispose(){if(this.disposed)return;this.disposed=true;this.serial++;this.bundle=null;this.key='';this.store.cache.clear();rigs.delete(this.contextRef);}
   }
-  return Object.assign(selection,{configureManifest,dispose,faceIds,faceFamily,effectLayers,effectsCompatible,editSlots,editLayers,assetFile,ImageStore,Rig});
+  return Object.assign(selection,{configureManifest,dispose,faceIds,faceFamily,effectLayers,effectsCompatible,editSlots,editLayers,editLayerPlacement,assetFile,ImageStore,Rig});
 });

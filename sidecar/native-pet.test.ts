@@ -172,6 +172,40 @@ test('wardrobe closeups frame the face on original and edited outfits', () => {
   }
 });
 
+test('portrait previews place each cropped mouth frame at its pose coordinates', async () => {
+  const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
+  const rules = pack.read('appearanceRules');
+  const composition = createComposition({ expression, rules });
+  const appearance = structuredClone(pack.read('appearance'));
+  const { assets, poses } = appearance.composition;
+  poses.sitting = { ...poses.standing, width: 400, height: 800,
+    runtimeEyes: { neutral: 'eyes' }, runtimeMouths: { neutral: ['closed', 'open'] } };
+  assets.eyes = { ...assets.body, file: 'eyes', x: 100, y: 310, width: 80, height: 20 };
+  assets.closed = { ...assets.body, file: 'closed', x: 118, y: 350, width: 44, height: 12 };
+  assets.open = { ...assets.closed, file: 'open', height: 20 };
+  const mouth = { frames: ['closed'], visible: true, follow: true, slot: 'mouth', x: 0, y: 0, scale: 1, opacity: 1, rotation: 0 };
+  const project = { width: 400, height: 800, states: [{ fps: 8, layers: [mouth] }] };
+  const rig = new composition.Rig(appearance, (file: string) => assets[file] ?? assets.body);
+  const centers: number[][] = [];
+  const ctx = {
+    save() {}, restore() {}, scale() {}, rotate() {}, drawImage() {}, globalAlpha: 1,
+    translate(x: number, y: number) { centers.push([x, y]); },
+  };
+  try {
+    await rig.update({ settings: { ...rules.defaults, pose: 'sitting', expression: 'custom' },
+      appearanceEdits: { entries: { 'sitting:base': project } } });
+    rig.draw(ctx, 0, 0, 400, 800, { mouth: 'mouth-neutral' });
+    expect(centers.at(-1)).toEqual([140, 356]);
+    rig.draw(ctx, 0, 0, 400, 800, { mouth: 'mouth-talk-1', dialogueActive: true });
+    expect(centers.at(-1)).toEqual([140, 360]);
+    mouth.x = 15;
+    rig.draw(ctx, 0, 0, 400, 800, { mouth: 'mouth-neutral' });
+    expect(centers.at(-1)).toEqual([215, 400]);
+  } finally {
+    composition.dispose();
+  }
+});
+
 test('native wardrobe preloads and commits through the existing appearance playback contract', async () => {
   const pack = new CharacterPack(resolve(import.meta.dir, '../docs/package-examples/character/payload'));
   const rules = pack.read('appearanceRules');
