@@ -49,18 +49,26 @@ func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Wi
 func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	if peek := p.localPeek; peek != nil {
 		if peek.grab == nil && d.peekStart != nil {
-			start := *d.peekStart
-			tangent := point.ScreenY - start.ScreenY
-			if peek.side == "bottom" {
-				tangent = point.ScreenX - start.ScreenX
+			if peek.followEntry(d.peekStart, point) {
+				return
 			}
-			if peek.inwardDistance(start, point) < dragThreshold && math.Abs(float64(tangent)) < dragThreshold {
+			start := *d.peekStart
+			if peek.inwardDistance(start, point) < dragThreshold && math.Abs(float64(peek.tangentDistance(start, point))) < dragThreshold {
 				return
 			}
 			p.stopPeekTimer()
 			peek.beginGrab(start)
 		}
-		if peek.drag(point) {
+		previous, progress := peek.current, peek.progress
+		done := peek.drag(point)
+		if p.hasVisiblePeer() {
+			_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
+			if peekBlocked(peek.visible(), others) {
+				peek.current, peek.progress = previous, progress
+				return
+			}
+		}
+		if done {
 			p.restoreLocalPeek()
 			d.initial, d.start, d.grip = p.native.Bounds(), point, Point{}
 		} else {
@@ -149,15 +157,17 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	}
 	if pose == "" && p.input.AllowPeek && !p.input.Sleeping {
 		sides := []struct {
-			side            string
-			pressure, depth float64
+			side     string
+			pressure int
+			depth    float64
+			atLimit  bool
 		}{
-			{"left", float64(bounded.X - measured.X), shape.Width},
-			{"right", float64(measured.X - bounded.X), shape.Width},
-			{"bottom", float64(measured.Y - bounded.Y), shape.Height},
+			{"left", bounded.X - measured.X, shape.Width, cursor.X <= area.X},
+			{"right", measured.X - bounded.X, shape.Width, cursor.X >= area.X+area.Width-1},
+			{"bottom", measured.Y - bounded.Y, shape.Height, cursor.Y >= area.Y+area.Height-1},
 		}
 		for _, candidate := range sides {
-			if candidate.pressure < clamp(candidate.depth*.45, 32, 80) ||
+			if !peekIntent(candidate.pressure, candidate.depth, candidate.atLimit) ||
 				candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) {
 				continue
 			}

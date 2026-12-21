@@ -61,7 +61,7 @@ func (p *Window) release(point Pointer) {
 		p.movePointer(point)
 	}
 	if peek := p.localPeek; !point.Canceled && peek != nil && peek.grab != nil &&
-		peek.inwardDistance(peek.grab.point, point) >= dragThreshold {
+		peek.progress < peek.grab.progress {
 		peek.returnFromGrab()
 	}
 	p.gesture = nil

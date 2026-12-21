@@ -11,6 +11,11 @@ import (
 
 const edgePress = 18
 
+func peekIntent(pressure int, depth float64, atLimit bool) bool {
+	// A grip close to the leading edge can run out of pointer travel first.
+	return float64(pressure) >= clamp(depth*.45, 32, 80) || atLimit && pressure >= dragThreshold
+}
+
 type edgeDrag struct {
 	pose, event        string
 	lift, bottomAt     int
@@ -181,12 +186,14 @@ func (p *edgePeek) advance(now time.Time) {
 		return
 	}
 	t := clamp(float64(now.Sub(p.started))/float64(p.duration), 0, 1)
+	if t == 1 {
+		p.current, p.progress = p.target, p.toProgress
+		p.started = time.Time{}
+		return
+	}
 	ease := 1 - math.Pow(1-t, 3)
 	p.progress = p.fromProgress + (p.toProgress-p.fromProgress)*ease
 	p.current = Point{X: p.source.X + (p.target.X-p.source.X)*ease, Y: p.source.Y + (p.target.Y-p.source.Y)*ease}
-	if t == 1 {
-		p.started = time.Time{}
-	}
 }
 
 func (p *edgePeek) flip() bool { return p.side == "right" && p.mode == "upward" }
@@ -231,6 +238,38 @@ func (p *edgePeek) restored() mygo.Rectangle {
 	return clampBody(b, p.area, p.shape)
 }
 
+func (p *edgePeek) tangentDistance(from, to Pointer) int {
+	if p.side == "bottom" {
+		return to.ScreenX - from.ScreenX
+	}
+	return to.ScreenY - from.ScreenY
+}
+
+// Keep the entrance running while the pointer slides along the edge, even
+// when another move arrives before the first animation frame.
+func (p *edgePeek) followEntry(start *Pointer, point Pointer) bool {
+	if p.started.IsZero() || p.returning {
+		return false
+	}
+	inward := p.inwardDistance(*start, point)
+	if inward > edgePress {
+		return false
+	}
+	delta := float64(p.tangentDistance(*start, point))
+	if p.side == "bottom" {
+		p.target.X = clamp(p.target.X+delta, float64(p.area.X)+p.shape.Width/2, float64(p.area.X+p.area.Width)-p.shape.Width/2)
+		start.ScreenX = point.ScreenX
+	} else {
+		p.target.Y = clamp(p.target.Y+delta, float64(p.area.Y)+p.shape.Width/2, float64(p.area.Y+p.area.Height)-p.shape.Width/2)
+		start.ScreenY = point.ScreenY
+	}
+	p.docked = p.target
+	if float64(inward) < math.Abs(delta) {
+		*start = point
+	}
+	return true
+}
+
 func (p *edgePeek) beginGrab(point Pointer) {
 	p.returning = false
 	p.started = time.Time{}
@@ -253,16 +292,18 @@ func (p *edgePeek) drag(point Pointer) bool {
 	if g == nil {
 		return false
 	}
-	x, y := float64(point.ScreenX), float64(point.ScreenY)
-	switch p.side {
-	case "left":
-		x = max(x, float64(g.point.ScreenX))
-	case "right":
-		x = min(x, float64(g.point.ScreenX))
-	case "bottom":
-		y = min(y, float64(g.point.ScreenY))
+	inward := p.inwardDistance(g.point, point)
+	tangent := math.Abs(float64(p.tangentDistance(g.point, point)))
+	if inward < dragThreshold || inward <= edgePress && float64(inward) < tangent {
+		inward = 0
+		if p.side == "bottom" {
+			point.ScreenY = g.point.ScreenY
+		} else {
+			point.ScreenX = g.point.ScreenX
+		}
 	}
-	amount := 1 - clamp(float64(p.inwardDistance(g.point, point))/g.distance, 0, 1)
+	x, y := float64(point.ScreenX), float64(point.ScreenY)
+	amount := 1 - clamp(float64(inward)/g.distance, 0, 1)
 	p.progress = g.progress * amount
 	sin, cos := math.Sincos(g.angle * amount)
 	lx, ly := g.local.X, g.local.Y
@@ -294,9 +335,18 @@ func (p *edgePeek) endGrab() {
 		return
 	}
 	p.grab = nil
+	if p.side == "bottom" {
+		p.docked.X = p.current.X
+	} else {
+		p.docked.Y = p.current.Y
+	}
 	p.source, p.fromProgress = p.current, p.progress
 	p.target = p.docked
 	p.toProgress = 1
+	if p.progress == 1 {
+		p.current = p.docked
+		return
+	}
 	p.duration, p.started = 180*time.Millisecond, time.Now()
 }
 

@@ -23,18 +23,11 @@ function createDragUpdate({
     d.distance = Math.max(d.distance, Math.hypot(dx, dy));
     if (live.edgePeek) {
       if (d.peekHanded) {
-        const q = d.peekPointer,
-          mx = cursor.x - q.x,
-          my = cursor.y - q.y,
-          outward = live.edgePeek.side === 'left' ? -mx : live.edgePeek.side === 'right' ? mx : my,
-          tangent = live.edgePeek.side === 'bottom' ? mx : my;
-        if (outward >= -4 && Math.abs(tangent) <= 4) {
-          if (outward > 0)
-            d.peekPointer = live.edgePeek.side === 'bottom' ? { x: q.x, y: cursor.y } : { x: cursor.x, y: q.y };
+        if (live.edgePeek.followEntry(d.peekPointer, cursor)) {
           advancePeek(now);
           return;
         }
-        live.edgePeek.grab(q, now);
+        live.edgePeek.grab(d.peekPointer, now);
         d.peekHanded = false;
       }
       if (d.distance < 6 && !d.active) {

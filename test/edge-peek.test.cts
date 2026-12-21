@@ -1,6 +1,48 @@
 const test=require('node:test'),assert=require('node:assert/strict'),P=require('../dist/runtime/edge-peek.js'),G=require('../dist/runtime/geometry.cjs');
 const area={x:-1200,y:20,width:1200,height:900},bounds={x:-1160,y:180,width:360,height:440},shape={x:55,y:64,width:210,height:320};
 function peek(side,mode='horizontal',id='example-work.tojiro'){return new P.Peek({id,pose:side==='bottom'?'sitting':'standing',bounds,shape,area,side,mode,anchor:400,now:0});}
+
+test('an edge-limited grip can slide on the first sample and finish entering', () => {
+  const cursor = { x: area.x, y: 400 };
+  const drag = { cursor, visible: shape, pose: 'standing', distance: 200, active: true };
+  const live = {
+    edgePeek: null as ReturnType<typeof peek> | null,
+    drag, displays: [{ bounds: area }],
+    pet: { getBounds: () => bounds, isDestroyed: () => false },
+    state: { settings: { mode: 'original', displayId: 'auto', edgePeekMode: 'upward' } },
+  };
+  const edge = require('../dist/runtime/role-edge.cjs').createEdge({
+    live, G, PeekGeometry: P, EdgeMotion: require('../dist/runtime/edge-motion.js'),
+    S: { sleeping: () => false }, roleInteraction: { enabled: true },
+    characterPack: { manifest: { characterId: 'example-work.bunji' } },
+    authorLocal: () => ({}), motionView: value => value, publishMotion() {},
+    movePetRaw() {}, positionFloats() {}, cancelDesktopInteraction() {},
+  });
+  const measured = { ...bounds, x: area.x - shape.x - 12 };
+  assert.equal(edge.maybePeek(drag, measured, area, { ...cursor, x: area.x + 30 }, 0), false);
+  assert.equal(edge.maybePeek(drag, measured, area, cursor, 0), true);
+  const { updateDrag } = require('../dist/runtime/role-drag-update.cjs').createDragUpdate({ live, ...edge });
+  const slide = { ...cursor, y: 460 };
+  updateDrag(slide, 0);
+  updateDrag(slide, 2000);
+  assert.ok(live.edgePeek);
+  assert.equal(live.edgePeek.progress, 1);
+  assert.equal(live.edgePeek.current.ty, slide.y);
+  assert.equal(live.edgePeek.release(), false);
+});
+
+test('bottom slides tolerate small upward drift and keep the latest drop', () => {
+  const p = peek('bottom');
+  p.tick(2000);
+  const start = { x: p.current.tx, y: p.current.ty };
+  p.grab(start, 2000);
+  p.drag({ x: start.x + 200, y: start.y - 10 });
+  assert.equal(p.release(), false);
+  p.tick(3000);
+  assert.equal(p.current.tx, start.x + 200);
+  assert.equal(p.current.ty, start.y);
+});
+
 for(const side of ['left','right','bottom'])for(const mode of side==='bottom'?['horizontal']:['horizontal','upward'])test(side+' '+mode+' preserves a rigid source, tracks tangent and inward grabs, and restores legal geometry',()=>{
   const p=peek(side,mode);p.tick(2000);assert.equal(p.progress,1);assert.equal(p.autonomous,false);assert.equal(p.current.angle,side==='bottom'?0:(side==='left'?1:-1)*(mode==='horizontal'?Math.PI/2:Math.PI/12));
   const original={...p.current},at={x:p.current.tx,y:p.current.ty};p.grab(at,2000);p.drag({x:at.x+(side==='bottom'?40:0),y:at.y+(side==='bottom'?0:40)});assert.equal(p.progress,1);assert.equal(p.current.tx-original.tx,side==='bottom'?40:0);assert.equal(p.current.ty-original.ty,side==='bottom'?0:40);p.release();

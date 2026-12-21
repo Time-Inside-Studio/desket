@@ -154,11 +154,17 @@ function createEdge({
       !roleInteraction.enabled
     )
       return false;
-    const b = G.clampVisible(measured, area, d.visible),
-      p = { left: b.x - measured.x, right: measured.x - b.x, bottom: measured.y - b.y },
-      side = ['left', 'right', 'bottom'].find(
-        (side) => p[side] >= EdgeMotion.intentDistance(side === 'bottom' ? d.visible.height : d.visible.width),
-      );
+    const b = G.clampVisible(measured, area, d.visible);
+    const pressure = { left: b.x - measured.x, right: measured.x - b.x, bottom: measured.y - b.y };
+    const atLimit = {
+      left: cursor.x <= area.x,
+      right: cursor.x >= area.x + area.width - 1,
+      bottom: cursor.y >= area.y + area.height - 1,
+    };
+    const side = ['left', 'right', 'bottom'].find((side) => {
+      const depth = side === 'bottom' ? d.visible.height : d.visible.width;
+      return pressure[side] >= (atLimit[side] ? 6 : EdgeMotion.intentDistance(depth));
+    });
     if (
       !side ||
       (side === 'bottom' && !d.pose.endsWith('sitting')) ||

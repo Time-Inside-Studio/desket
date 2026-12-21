@@ -30,10 +30,41 @@
     visible(){return intersect(box(this.transform(),this.source),this.area);}
     window(){const b=this.visible(),a=this.area;return {...this.size,x:Math.round(clamp(b.x-8,a.x,a.x+a.width-this.size.width)),y:Math.round(clamp(b.y-64,a.y,a.y+a.height-this.size.height))};}
     view(bounds=this.window()){const t=this.transform(),a=this.area;return {...t,tx:t.tx-bounds.x,ty:t.ty-bounds.y,frame:{...this.size},side:this.side,mode:this.mode,progress:this.progress,clip:{x:a.x-bounds.x,y:a.y-bounds.y,width:a.width,height:a.height},pose:this.pose};}
+    distances(start, point) {
+      const dx = point.x - start.x, dy = point.y - start.y;
+      return {
+        inward: this.side === 'left' ? dx : this.side === 'right' ? -dx : -dy,
+        tangent: this.side === 'bottom' ? dx : dy,
+      };
+    }
+    followEntry(start, point) {
+      const { inward, tangent } = this.distances(start, point);
+      if (!this.autonomous || inward > 18) return false;
+      const area = this.area, half = this.source.width / 2;
+      if (this.side === 'bottom') {
+        this.from.tx = clamp(this.from.tx + tangent, area.x + half, area.x + area.width - half);
+        start.x = point.x;
+      } else {
+        this.anchor = clamp(this.anchor + tangent, area.y + half, area.y + area.height - half);
+        start.y = point.y;
+      }
+      if (inward < Math.abs(tangent)) Object.assign(start, point);
+      return true;
+    }
     grab(point,now){this.tick(now);this.autonomous=false;this.transition=null;this.grabbed={point:{...point},local:inverse(this.transform(),point.x,point.y),progress:this.progress,angle:this.current.angle,distance:this.side==='bottom'?Math.max(40,this.current.ty-(this.area.y+this.area.height-this.source.height+this.hh/2)):Math.max(80,this.source.width+this.hh)*Math.max(.01,this.progress)};}
     drag(point){
-      const g=this.grabbed;if(!g)return false;const side=this.side,dx=point.x-g.point.x,dy=point.y-g.point.y,inward=side==='left'?dx:side==='right'?-dx:-dy,k=1-clamp(inward/g.distance,0,1),angle=g.angle*k,c=Math.cos(angle),s=Math.sin(angle),lx=(g.local.x-this.px)*(this.side==='right'&&this.mode==='upward'?-1:1),ly=g.local.y-this.py;
-      this.progress=g.progress*k;const x=side==='left'?Math.max(point.x,g.point.x):side==='right'?Math.min(point.x,g.point.x):point.x,y=side==='bottom'?Math.min(point.y,g.point.y):point.y,a=this.area;
+      const g = this.grabbed;
+      if (!g) return false;
+      const { inward, tangent } = this.distances(g.point, point);
+      const slide = inward < 6 || (inward <= 18 && inward < Math.abs(tangent));
+      const k = slide ? 1 : 1 - clamp(inward / g.distance, 0, 1);
+      const angle = g.angle * k, c = Math.cos(angle), s = Math.sin(angle);
+      const lx = (g.local.x - this.px) * (this.side === 'right' && this.mode === 'upward' ? -1 : 1);
+      const ly = g.local.y - this.py;
+      const side = this.side, a = this.area;
+      const x = slide && side !== 'bottom' ? g.point.x : point.x;
+      const y = slide && side === 'bottom' ? g.point.y : point.y;
+      this.progress = g.progress * k;
       this.current={tx:x-lx*c+ly*s,ty:y-lx*s-ly*c,angle};
       if(side==='bottom')this.current.tx=clamp(this.current.tx,a.x+this.source.width/2,a.x+a.width-this.source.width/2);
       else this.current.ty=clamp(this.current.ty,a.y+this.hh/2,a.y+a.height-this.source.height+this.hh/2+(this.source.height-this.hh)*this.progress);
@@ -42,7 +73,7 @@
     release(){
       const g=this.grabbed;
       this.grabbed=null;
-      return !!g&&g.progress>0&&(g.progress-this.progress)*g.distance>=6*g.progress;
+      return !!g && this.progress < g.progress;
     }
     restored(){return {...this.size,x:Math.round(this.current.tx-this.px),y:Math.round(this.current.ty-this.py)};}
   }
