@@ -11,7 +11,11 @@ const defaults = ['preferences', 'worldbook', 'model'];
 const categories = [...defaults, ...profileKinds, 'groups', 'messages', 'characters', 'collections', 'credentials'];
 type Hooks = {
   groups?: (input: object) => object;
-  resources?: { handle(route: string, input: object, enabled: string[]): Promise<object>; stop(): void };
+  resources?: {
+    handle(route: string, input: object, enabled: string[]): Promise<object>;
+    handleFile?(request: Request, enabled: string[]): Promise<Response>;
+    stop(): void;
+  };
   write?: (apply: () => void, scope: Scope) => Promise<void>;
 };
 type Identity = { key: string; cert: string; deviceHash?: string };
@@ -24,6 +28,7 @@ type Repository = {
 
 const lifetime = 15 * 60_000;
 const maxBytes = 2 * 1024 * 1024;
+const maxStreamBytes = 513 * 1024 * 1024;
 const digest = (value: string | Buffer): Buffer => createHash('sha256').update(value).digest();
 const secret = (): string => randomBytes(32).toString('base64url');
 const allowed = (value: string, hash?: string) => !!hash && /^[A-Za-z0-9_-]{43}$/.test(value) &&
@@ -167,7 +172,18 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       mergePhoneAddresses(input.addresses);
       const device = secret();
       const next = { ...identity, deviceHash: digest(device).toString('hex') };
-      const sealed = settings.safe.encryptString(JSON.stringify(next)).toString('base64');
+      let sealed: string;
+      try {
+        sealed = settings.safe.encryptString(JSON.stringify(next)).toString('base64');
+      } catch (failure) {
+        console.error('[pocket-sync] safeStorage encrypt failed:', failure);
+        const raw = failure instanceof Error ? failure.message : String(failure);
+        const code = /\((-?\d+)\)/.exec(raw)?.[1];
+        const hint = raw.includes('macOS Keychain')
+          ? `电脑钥匙串访问失败${code ? ` (${code})` : ''}，请允许桌面端访问钥匙串或在「钥匙串访问」中移除旧的 Desket Go Safe Storage 条目后重试`
+          : '电脑凭据保护服务写入失败，请检查系统凭据权限后重试';
+        throw Error(hint);
+      }
       persist({ scopes, automatic, needsReview: true });
       atomic(settings.root, file, { sealed });
       needsReview = true;
@@ -256,15 +272,72 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     if (generation !== current) throw Error('同步已关闭');
     fingerprint = digest(new X509Certificate(credentials.cert).raw).toString('base64url');
     const respond = (body: object, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+    const readBoundedJson = async (request: Request): Promise<unknown> => {
+      const len = request.headers.get('content-length');
+      if (len && Number(len) > maxBytes) throw Error('请求过大');
+      const body = request.body;
+      let rawText: string;
+      if (body) {
+        const reader = body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            total += value.byteLength;
+            if (total > maxBytes) {
+              await reader.cancel().catch(() => {});
+              throw Error('请求过大');
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        rawText = Buffer.concat(chunks, total).toString('utf8');
+      } else {
+        const buf = await request.arrayBuffer();
+        if (buf.byteLength > maxBytes) throw Error('请求过大');
+        rawText = Buffer.from(buf).toString('utf8');
+      }
+      if (!rawText) throw Error('请求为空');
+      return JSON.parse(rawText);
+    };
     const bind = (hostname: string) => serve({
       hostname, port: network.port, tls: { cert: credentials.cert, key: credentials.key },
-      development: false, maxRequestBodySize: maxBytes, idleTimeout: 10,
+      development: false, maxRequestBodySize: maxStreamBytes, idleTimeout: 10,
       async fetch(request, server) {
-        const route = /^\/desket\/v1\/(pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|groups|messages)$/.exec(new URL(request.url).pathname)?.[1];
+        const pathname = new URL(request.url).pathname;
         const auth = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43}|\d{8})$/)?.[1];
-        if (!route || !auth || current !== generation ||
-            request.method !== 'POST' || !network.local(server.requestIP(request)?.address ?? '', hostname) ||
-            request.headers.has('origin') || request.headers.get('content-type') !== 'application/json') {
+        if (!auth || current !== generation ||
+            !network.local(server.requestIP(request)?.address ?? '', hostname) ||
+            request.headers.has('origin')) {
+          return respond({ error: '无效的设备请求' }, 403);
+        }
+        if (pathname === '/desket/v1/resources/file') {
+          if (!['GET', 'HEAD', 'PUT'].includes(request.method) || !allowed(auth, identity?.deviceHash)) {
+            return respond({ error: '设备未获授权' }, 403);
+          }
+          if (!identity || !listener || (expiresAt && Date.now() >= expiresAt)) {
+            return respond({ error: '会话已结束' }, 400);
+          }
+          if (needsReview) return respond({ error: '请先在电脑确认同步范围' }, 400);
+          if (settings.busy) return respond({ error: '电脑正在处理设置，请稍后重试' }, 400);
+          if (!hooks.resources?.handleFile || !scopes.some(kind => kind === 'characters' || kind === 'collections')) {
+            return respond({ error: '请在电脑启用资源同步' }, 400);
+          }
+          server.timeout(request, 600);
+          try {
+            return await hooks.resources.handleFile(request, scopes);
+          } catch (failure) {
+            const detail = failure instanceof Error && /^[\u4e00-\u9fff]/.test(failure.message) ? failure.message : '资源传输失败';
+            return respond({ error: detail.slice(0, 180) }, 400);
+          }
+        }
+        const route = /^\/desket\/v1\/(pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|groups|messages)$/.exec(pathname)?.[1];
+        if (!route || request.method !== 'POST' || request.headers.get('content-type') !== 'application/json') {
           return respond({ error: '无效的设备请求' }, 403);
         }
         if (route === 'pin') {
@@ -275,15 +348,17 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           }
         } else if (!allowed(auth, route === 'pair' ? inviteHash : identity?.deviceHash)) return respond({ error: '设备未获授权' }, 403);
         try {
-          const input = await request.json();
+          const input = await readBoundedJson(request);
           if (current !== generation || !input || typeof input !== 'object' || Array.isArray(input)) throw Error();
           if (route === 'changes') {
             server.timeout(request, 100);
-            return respond(await waitForChange(input.cursor, request.signal));
+            return respond(await waitForChange((input as Record<string, unknown>).cursor, request.signal));
           }
           return respond(await handle(route, input as Record<string, unknown>, auth));
         } catch (failure) {
-          const detail = failure instanceof Error && /^[\u4e00-\u9fff]/.test(failure.message) ? failure.message : '同步数据校验失败';
+          const isChinese = failure instanceof Error && /^[\u4e00-\u9fff]/.test(failure.message);
+          if (!isChinese) console.error('[pocket-sync]', route, failure);
+          const detail = isChinese ? failure.message : '同步数据校验失败';
           return respond({ error: detail.slice(0, 180) }, 400);
         }
       },

@@ -296,6 +296,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       },
       resources:packageService?{
         handle(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handle(...args);},
+        handleFile(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handleFile(...args);},
         stop(){pocketResources?.stop();pocketResources=undefined;},
       }:undefined,
       async write(apply,scope){
