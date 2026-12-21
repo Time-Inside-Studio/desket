@@ -271,7 +271,15 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
   let readArchive;
-  let pocketSync,pocketResources,pocketTimer,closingPocket=false;
+  let pocketSync,pocketTimer,closingPocket=false;
+  const transfers = new Map();
+  function transferFor(peerId) {
+    if (!transfers.has(peerId)) transfers.set(peerId, require('./platform/pocket-resources.cjs').createPocketResources({packageService}));
+    return transfers.get(peerId);
+  }
+  if(settings)settings.reservePocketTurn=(characterId,version,id)=>pocketSync?.reserveTurn(characterId,version,id);
+  if(settings)settings.checkPocketTurn=(characterId,version,id)=>pocketSync?.checkTurn(characterId,version,id);
+  if(settings)settings.careChanged=()=>pocketSync?.changed('care');
   if(settings)settings.chatChanged=()=>{pocketSync?.changed('messages');if(inbox.get())notifyChanged();};
   if(packageService){
     let previous=packageService.registry?.state?.generation;
@@ -295,9 +303,15 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         return result;
       },
       resources:packageService?{
-        handle(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handle(...args);},
-        handleFile(...args){pocketResources??=require('./platform/pocket-resources.cjs').createPocketResources({packageService});return pocketResources.handleFile(...args);},
-        stop(){pocketResources?.stop();pocketResources=undefined;},
+        handle(route, input, scopes, peerId) { return transferFor(peerId).handle(route, input, scopes); },
+        handleFile(request, scopes, peerId) { return transferFor(peerId).handleFile(request, scopes); },
+        stop(peerId) {
+          for (const [id, service] of transfers) {
+            if (peerId && peerId !== id) continue;
+            service.stop();
+            transfers.delete(id);
+          }
+        },
       }:undefined,
       async write(apply,scope){
         if(settings.busy||closingPocket)throw Error('电脑正在处理设置');

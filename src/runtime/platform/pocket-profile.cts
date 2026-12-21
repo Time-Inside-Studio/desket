@@ -3,9 +3,9 @@ const { isDeepStrictEqual } = require('node:util');
 const { createHash } = require('node:crypto');
 const { SessionStore } = require('../session-store.cjs');
 const Companion = require('../companion-store.cjs');
-const { portable, restore, kinds } = require('./portable-profile.cjs');
+const { portable, restore, kinds, carePatch } = require('./portable-profile.cjs');
 
-function profileData(repo, target, incoming?) {
+function profileData(repo, target, incoming?, request?) {
   const { characterId, version, kind } = target;
   const live = repo.getLive(characterId);
   if (live && live.version !== version) throw Error('请先在电脑切换到相同角色版本');
@@ -18,10 +18,24 @@ function profileData(repo, target, incoming?) {
       const file = join(dataRoot, 'state.json');
       const state = live?.pocketState() ?? context.state.load(file);
       if (state.recoveryNotice) throw Error('请先在电脑检查角色存档');
+      const rules = live?.careRules ?? context.state;
+      if (request) {
+        if (state.careAnchor?.actionId === request.actionId) return;
+        const draft = structuredClone(state);
+        rules.interact(draft, request.action, Date.now());
+        if (!draft.careAnchor || draft.careAnchor.at === state.careAnchor?.at) return;
+        incoming = { ...draft.careAnchor, actionId: request.actionId };
+      }
       if (!incoming) return portable(kind, state);
-      const next = { ...incoming, lastUpdated: Date.now() };
-      context.state.save(file, { ...state, ...next, history: undefined });
-      if (live) Object.assign(state, next);
+      const now = Date.now();
+      const next = { ...state, ...carePatch(incoming, now, state.settings), history: undefined };
+      rules.advance(next, now, true);
+      context.state.save(file, next);
+      if (live) {
+        const { history: _history, ...saved } = next;
+        Object.assign(state, saved);
+        live.refreshCare?.();
+      }
       return;
     }
     if (kind === 'wardrobe') {
@@ -77,4 +91,13 @@ function prepare(repo, target, input, revision) {
     profileData(repo, target, value);
   } };
 }
-module.exports = { kinds, snapshot, prepare };
+function settle(repo, scope, request) {
+  if (scope.kind !== 'care' || !['feed', 'play', 'rest', 'bath', 'schedule'].includes(request.action) ||
+      typeof request.actionId !== 'string' || !/^[a-zA-Z0-9_-]{16,64}$/.test(request.actionId)) throw Error('养成动作无效');
+  const before = snapshot(repo, scope);
+  if (before.value.actionId === request.actionId || request.revision !== before.revision) return before;
+  profileData(repo, scope, undefined, request);
+  return snapshot(repo, scope);
+}
+
+module.exports = { kinds, snapshot, prepare, settle };

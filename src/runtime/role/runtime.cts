@@ -249,6 +249,8 @@ function createRoleRuntime({
     function dialoguePorts() {
       return {
         currentStory,
+        reservePocketTurn: id => platformSettings?.reservePocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),
+        checkPocketTurn: id => platformSettings?.checkPocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),
         replyInteraction,
         get clearingChat() {
           return live.clearingChat;
@@ -683,9 +685,14 @@ function createRoleRuntime({
       if (lifecycle?.signal.aborted) return;
       saveState();
     }
+    let lastCare = live.state?.careAnchor;
     function saveState() {
       try {
         S.save(stateFile, { ...live.state, history: undefined });
+        if (lastCare !== live.state.careAnchor) {
+          lastCare = live.state.careAnchor;
+          platformSettings?.careChanged?.();
+        }
         live.saveError = '';
       } catch {
         live.saveError = '存档或公共设置写入失败，请检查磁盘空间和用户目录权限。';

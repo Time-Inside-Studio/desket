@@ -44,6 +44,9 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     busy: !!role.chatController, external });
   if (admitted.error) return admitted;
   const active = external || options.sceneWindow ? null : role.sessionStore?.active();
+  if (active) {
+    try { role.checkPocketTurn?.(active.id); } catch (error) { return { error: error.message }; }
+  }
   let story;
   if (active?.storyKey) {
     try {
@@ -76,7 +79,12 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const connection = role.managedConfig?.connections.chat;
   const routing = !external && connection?.frontendRouting ? { frontendRouting: connection.frontendRouting } : {};
   const requestKey = role.key;
+  let finishTurn, committed;
   try {
+    if (active) {
+      try { finishTurn = await role.reservePocketTurn?.(active.id); }
+      catch (error) { return { error: error.message }; }
+    }
     return await runDialogue(admitted.input, {
       story: story?.position,
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
@@ -112,6 +120,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       validatePresentation: (text, presentation) => role.Presentation.validate(text, presentation),
       localPresentation: (reply, text, history) => role.Mood.localPresentation(reply, { text, history, stats: { ...role.state, careEnabled: role.careEnabled } }),
       publish(user, assistant, history, event) {
+        committed = [user, assistant];
         if (history) role.state.history = history;
         appendVisible(user, assistant);
         appearance?.publish(assistant, event.appearance, delivery);
@@ -132,6 +141,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       fallback: canon => !options.textOnly && role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
     });
   } finally {
+    if (finishTurn) await finishTurn(committed);
     role.chatController = null;
     role.activeChatChannel = null;
     role.chatPending = null;

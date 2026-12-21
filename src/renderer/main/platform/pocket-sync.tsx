@@ -13,6 +13,13 @@ import { settings } from './api';
 const syncScopes = ['preferences', 'worldbook', 'messages', 'memories', 'events', 'summaries', 'care', 'wardrobe', 'groups', 'model', 'characters', 'collections', 'credentials'] as const;
 
 type PocketStatus = {
+  peers: {id: string; label: string; needsReview: boolean; pending: boolean}[];
+  outbound?: boolean;
+  discovering?: boolean;
+  nearby?: {endpoint: string; fingerprint: string}[];
+  conflicts?: {key: string; local: string; remote: string; scope: {kind: typeof syncScopes[number]; characterId?: string}}[];
+  selected?: string;
+  group: boolean;
   running: boolean;
   addresses: string[];
   endpoints?: string[];
@@ -56,6 +63,10 @@ export function PocketSync() {
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [otherInvite, setOtherInvite] = useState('');
+  const [nearby, setNearby] = useState('');
+  const [code, setCode] = useState('');
+  const candidate = status?.nearby?.find(item => item.endpoint + '#' + item.fingerprint === nearby);
   const [copied, setCopied] = useState(false);
   const [showPairing, setShowPairing] = useState(false);
   const [confirmForget, setConfirmForget] = useState(false);
@@ -78,6 +89,10 @@ export function PocketSync() {
   const step = status?.needsReview && !confirming && (pairing !== 'connected' || showReview) ? 2 : status?.running ? 1 : 0;
 
   function acceptStatus(result: PocketStatus) {
+    if (result.selected !== status?.selected) {
+      setDraft(undefined);
+      setConfirmForget(false);
+    }
     setStatus(result);
     setAddress((current) => result.addresses.includes(current) ? current :
       result.address ?? result.addresses.find((item) => !result.tailscale.includes(item)) ?? result.addresses[0] ?? '');
@@ -89,6 +104,15 @@ export function PocketSync() {
     try {
       const result: PocketStatus = await settings(command, input);
       acceptStatus(result);
+      if (command === 'pocket-discover' || command === 'pocket-connect') {
+        setNearby('');
+        setCode('');
+      }
+      if (command === 'pocket-connect') {
+        setOtherInvite('');
+        setShowPairing(true);
+      }
+      if (command === 'pocket-invite') setShowPairing(true);
       setCopied(false);
       if (command === 'pocket-options' || command === 'pocket-forget') {
         setDraft(undefined);
@@ -106,7 +130,7 @@ export function PocketSync() {
     void run('pocket-status');
   }, []);
   useEffect(() => {
-    if (!status?.running || busy) return;
+    if ((!status?.running && !status?.discovering) || busy) return;
     let current = true;
     let polling = false;
     const timer = window.setInterval(async () => {
@@ -120,15 +144,15 @@ export function PocketSync() {
       } finally {
         polling = false;
       }
-    }, pairing === 'waiting' || confirming ? 600 : 4000);
+    }, status.discovering || pairing === 'waiting' || confirming ? 600 : 4000);
     return () => {
       current = false;
       window.clearInterval(timer);
     };
-  }, [status?.running, busy, pairing, confirming]);
+  }, [status?.running, status?.discovering, busy, pairing, confirming]);
 
   function saveOptions() {
-    void run('pocket-options', { scopes, automatic });
+    void run('pocket-options', { scopes, automatic, id: status?.selected });
   }
 
   const scopeLabels: Record<(typeof syncScopes)[number], string> = {
@@ -155,7 +179,7 @@ export function PocketSync() {
     </label>
     <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
     <div className="grid gap-control sm:grid-cols-2">
-      {syncScopes.map((scope) => <label key={scope} className="flex items-center gap-control">
+      {syncScopes.filter(scope => !status?.outbound || scope !== 'credentials').map((scope) => <label key={scope} className="flex items-center gap-control">
         <Input type="checkbox" checked={scopes.includes(scope)} disabled={busy} onChange={(event) => {
           const next = event.target.checked ? [...scopes, scope] : scopes.filter((item) => item !== scope);
           setDraft({ scopes: next, automatic });
@@ -206,6 +230,63 @@ export function PocketSync() {
           t(($) => $['platform-extra-pocket-loading'])
         )}
       </p>
+      {status && !status.needsReview && !status.pending && (
+        <div className="grid gap-control">
+          <div className="flex gap-control">
+            <Button variant="outline" disabled={busy || !!draft || status.discovering || !address} onClick={() => void run('pocket-discover')}>
+              {status.discovering ? t(($) => $['platform-extra-pocket-searching']) : t(($) => $['platform-extra-pocket-discover'])}
+            </Button>
+            {!!status.nearby?.length && <NativeSelect value={nearby} onChange={event => { setNearby(event.currentTarget.value); setCode(''); }}>
+              <option value="">{t(($) => $['platform-extra-pocket-nearby'])}</option>
+              {status.nearby.map(item => <option key={item.endpoint} value={item.endpoint + '#' + item.fingerprint}>
+                {item.endpoint} · {item.fingerprint.slice(0, 8)}
+              </option>)}
+            </NativeSelect>}
+          </div>
+          <div className="flex gap-control">
+            {candidate ? <Input inputMode="numeric" autoComplete="off" maxLength={8} placeholder={t(($) => $['platform-extra-pocket-code'])}
+              value={code} onChange={event => setCode(event.currentTarget.value.replace(/\D/g, ''))} /> :
+            <Input type="password" autoComplete="off" placeholder={t(($) => $['platform-extra-pocket-paste'])}
+              value={otherInvite} onChange={event => setOtherInvite(event.currentTarget.value)} />}
+            <Button variant="outline" disabled={busy || !!draft || (candidate ? code.length !== 8 : !otherInvite.trim()) || !address}
+              onClick={() => void run('pocket-connect', candidate ? { address, ...candidate, code } : { address, invite: otherInvite.trim() })}>
+              {t(($) => $['platform-extra-pocket-connect'])}
+            </Button>
+          </div>
+        </div>
+      )}
+      {status?.outbound && status.running && !status.needsReview && <>
+        <Button disabled={busy || !!draft} onClick={() => void run('pocket-exchange', { id: status.selected })}>
+          {t(($) => $['platform-extra-pocket-now'])}
+        </Button>
+        {status.conflicts?.map(conflict => <div className="flex gap-control" key={conflict.key}>
+          <span>{conflict.scope.characterId} {scopeLabels[conflict.scope.kind]}</span>
+          {[false, true].map(pull => <Button key={String(pull)} variant="outline" disabled={busy || !!draft}
+            onClick={() => void run('pocket-exchange', { id: status.selected, choice: { ...conflict, pull } })}>
+            {pull ? t(($) => $['platform-extra-pocket-remote']) : t(($) => $['platform-extra-pocket-local'])}
+          </Button>)}
+        </div>)}
+      </>}
+      {!!status?.peers?.length && (
+        <div className="grid gap-field">
+          <label className="grid gap-control">
+            {t(($) => $['platform-extra-pocket-trusted'])}
+            <NativeSelect disabled={busy || !!status.pending || !!draft} value={status.selected}
+              onChange={event => void run('pocket-select', { id: event.currentTarget.value })}>
+              {status.peers.map(peer => <option key={peer.id} value={peer.id}>{peer.label}{peer.pending || peer.needsReview ? ' •' : ''}</option>)}
+            </NativeSelect>
+          </label>
+          <label className="flex items-center gap-control">
+            <input type="checkbox" checked={status.group} disabled={busy || !!status.pending || !!draft || status.needsReview}
+              onChange={event => void run('pocket-select', { id: status.selected, group: event.currentTarget.checked })} />
+            {t(($) => $['platform-extra-pocket-group'])}
+          </label>
+          <Button variant="outline" disabled={busy || !!status.pending || !!draft || status.needsReview || !!invite}
+            onClick={() => void run('pocket-invite', {address})}>
+            {t(($) => $['platform-extra-pocket-add'])}
+          </Button>
+        </div>
+      )}
       {status?.message && !status.pending && !confirming && <p role="status">{status.message}</p>}
       {error && !showPairing && (
         <Notice tone="error">{error}</Notice>
@@ -335,7 +416,7 @@ export function PocketSync() {
         <Dialog open={confirmForget} onOpenChange={setConfirmForget}>
           <DialogContent footer={<div className="flex justify-end gap-control">
             <Button variant="outline" disabled={busy} onClick={() => setConfirmForget(false)}>{t(($) => $['core-common-cancel'])}</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void run('pocket-forget')}>{t(($) => $['platform-extra-pocket-forget'])}</Button>
+            <Button variant="destructive" disabled={busy} onClick={() => void run('pocket-forget', { id: status.selected })}>{t(($) => $['platform-extra-pocket-forget'])}</Button>
           </div>}>
             <DialogHeader>
               <DialogTitle>{t(($) => $['platform-extra-pocket-forget'])}</DialogTitle>

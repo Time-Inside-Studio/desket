@@ -46,6 +46,20 @@ test('model export and changes keep secrets and prompts scoped to the original s
   assert.equal(saved.connections[1].keyRef,null);
   assert.equal(saved.api.models.chat.prompt,'local prompt');
 });
+test('care settlement persists the original clock, ignores duplicate actions and fences stale revisions', t => {
+  const {repo} = fixture(t);
+  const {settle} = require('../../dist/runtime/platform/pocket-profile.cjs');
+  const scope = {kind:'care',characterId:'test.alpha',version:'bundled'};
+  const previous = readPocketData(repo, scope);
+  const request = { action:'rest', actionId:'rest-action-000001', revision:previous.revision };
+  const settled = settle(repo, scope, request);
+  assert.equal(settled.value.actionId,request.actionId);
+  assert.equal(settled.value.sleepOverride.until, settled.value.at + 7200000);
+  assert.deepEqual(settle(repo,scope,request),settled);
+  assert.deepEqual(settle(repo,scope,{...request,actionId:'rest-action-000002'}),settled);
+  assert.deepEqual(readPocketData(repo,scope).value,settled.value);
+});
+
 test('profile data round trips with independent revisions and local-only permissions', t => {
   const {repo,root} = fixture(t);
   const {ProfileDatabase} = require('../../dist/runtime/platform/profile-database.cjs');

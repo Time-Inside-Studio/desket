@@ -223,4 +223,25 @@ test('binary streaming supports HTTP Range download resume and offset-based uplo
   const committed = await postJson(s2, {op:'commit'});
   assert.equal(committed.added, 1);
   assert.equal(second.packageService.registry.state.records[0].contentHash, listed.item.hash);
+
+  const extra = path.join(root, 'extra');
+  require('../../tools/create-character-pack.cts').createStaticPack({root:extra, image, characterId:'test.extra', name:'另一位伙伴'});
+  await first.packageService.install((await first.packageService.preview([{folder:extra}])).token);
+  const invite = (await syncSender.command('pocket-invite', {})).invite;
+  await syncReceiver.command('pocket-connect', {invite});
+  const options = {scopes:['characters'],automatic:true};
+  await syncSender.command('pocket-options',options);
+  await syncReceiver.command('pocket-options',options);
+  for (let i = 0; i < 60 && second.packageService.registry.state.records.length < 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(second.packageService.registry.state.records.length, 2, (await syncReceiver.command('pocket-status',{})).message);
+  const back = path.join(root, 'back');
+  require('../../tools/create-character-pack.cts').createStaticPack({root:back, image, characterId:'test.back', name:'回传伙伴'});
+  await second.packageService.install((await second.packageService.preview([{folder:back}])).token);
+  syncReceiver.changed('characters');
+  for (let i = 0; i < 60 && first.packageService.registry.state.records.length < 3; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(first.packageService.registry.state.records.length, 3, (await syncReceiver.command('pocket-status',{})).message);
 });

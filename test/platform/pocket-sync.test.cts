@@ -46,6 +46,105 @@ async function post(state,route,body={},token=undefined){
   const options={method:'POST',headers:{...(token?{authorization:`Bearer ${token}`} :{}),'content-type':'application/json'},body:JSON.stringify(body),tls:{rejectUnauthorized:false}};
   return fetch(`https://${state.address}:${state.port}/desket/v1/${route}`,options);
 }
+test('legacy pairing keeps the same certificate, grants and token through migration and restart',async t=>{
+  const {root,repo,sync}=fixture(t);
+  const token=await pair(sync);
+  const original=await sync.command('pocket-options',{scopes:['model'],automatic:true});
+  await sync.command('pocket-stop',{});
+  const file=path.join(root,'pocket-pairing.json');
+  const {sealed}=JSON.parse(fs.readFileSync(file,'utf8'));
+  const {cert,key,peers}=JSON.parse(repo.safe.decryptString(Buffer.from(sealed,'base64')));
+  const legacy={cert,key,deviceHash:peers[0].deviceHash};
+  fs.writeFileSync(file,JSON.stringify({sealed:repo.safe.encryptString(JSON.stringify(legacy)).toString('base64')}));
+  for(let i=0;i<2;i++){
+    const restarted=createPocketSync(repo,()=>{},{addresses:()=>['127.0.0.1'],local:ip=>ip==='127.0.0.1',port:0});
+    try {
+      const state=await restarted.command('pocket-start',{address:'127.0.0.1'});
+      assert.equal(state.fingerprint,original.fingerprint);
+      assert.equal(state.peers.length,1);
+      const hello=await (await post(state,'hello',{},token)).json();
+      assert.deepEqual(hello.scopes,['model']);
+      assert.equal(hello.automatic,true);
+      await restarted.command('pocket-options',{scopes:['model'],automatic:true});
+    } finally { restarted.stop(); }
+  }
+});
+test('trusted devices keep independent access and approvals across switches and revocation',async t=>{
+  const {sync,repo}=fixture(t);
+  const first=await pair(sync);
+  const state=await sync.command('pocket-status',{});
+  const second=await pair(sync,await sync.command('pocket-invite',{}),false);
+  const selected=await sync.command('pocket-status',{});
+  assert.equal(selected.peers.length,2);
+  assert.equal((await post(state,'hello',{},first)).status,403);
+  const hello=async token=>(await post(state,'hello',{},token)).json();
+  assert.deepEqual((await hello(second)).scopes,[]);
+  await sync.command('pocket-options',{scopes:['model'],automatic:true});
+  await sync.command('pocket-select',{id:state.selected,group:true});
+  assert.deepEqual((await hello(first)).scopes,state.scopes);
+  assert.deepEqual((await hello(second)).scopes,['model']);
+  const {cursor}=await hello(first);
+  const body={scope:{kind:'model'},revision:repo.core().revision,value:model};
+  const a=await (await post(state,'push',body,first)).json();
+  assert.equal((await (await post(state,'status',{id:a.id},second)).json()).state,'unknown');
+  assert.equal((await (await post(state,'apply',body,second)).json()).state,'applied');
+  assert.notEqual((await hello(first)).cursor,cursor);
+  await sync.command('pocket-reject',{id:a.id});
+  await sync.command('pocket-forget',{id:state.selected});
+  assert.equal((await post(state,'hello',{},first)).status,403);
+  assert.deepEqual((await hello(second)).scopes,['model']);
+});
+test('two desktops pair by pinned invitation and synchronize changes in both directions',async t=>{
+  const a=fixture(t), b=fixture(t);
+  const source=await a.sync.command('pocket-start',{address:'127.0.0.1'});
+  const invite=source.invite;
+  const bad=invite.replace(source.fingerprint,'a'.repeat(43));
+  await assert.rejects(b.sync.command('pocket-connect',{invite:bad}),/证书/);
+  const paired=await b.sync.command('pocket-connect',{invite});
+  assert.ok(paired.outbound && paired.needsReview);
+  assert.ok(!JSON.stringify(paired).includes(invite.split('#')[1].split('.')[1]));
+  const options={scopes:['model'],automatic:true};
+  await a.sync.command('pocket-options',options);
+  const write=(repo,value)=>require('../../dist/runtime/platform/pocket-data.cjs').preparePocketWrite(repo,{kind:'model'},value,repo.core().revision).apply();
+  write(a.repo,model);
+  await b.sync.command('pocket-options',options);
+  async function waitFor(repo,name){
+    for(let i=0;i<80;i++){
+      if(repo.core().data.api?.models.chat.model===name)return;
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    assert.fail((await b.sync.command('pocket-status',{})).message);
+  }
+  await waitFor(b.repo,model.model);
+  write(b.repo,{...model,model:'from-second'});
+  b.sync.changed('model');
+  await waitFor(a.repo,'from-second');
+  write(a.repo,{...model,model:'from-first'});
+  a.sync.changed('model');
+  await waitFor(b.repo,'from-first');
+  const current=await a.sync.command('pocket-status',{});
+  await a.sync.command('pocket-select',{id:current.selected,group:true});
+  const third=fixture(t);
+  const invitation=await a.sync.command('pocket-invite',{});
+  await third.sync.command('pocket-connect',{invite:invitation.invite});
+  await a.sync.command('pocket-options',options);
+  await third.sync.command('pocket-options',options);
+  await waitFor(third.repo,'from-first');
+  write(third.repo,{...model,model:'from-third'});
+  third.sync.changed('model');
+  await waitFor(b.repo,'from-third');
+});
+
+test('desktop pairing code confirms a pinned nearby endpoint',async t=>{
+  const {sync}=fixture(t);
+  const state=await sync.command('pocket-start',{address:'127.0.0.1'});
+  const address=state.invite.split('#')[0]+'#'+state.fingerprint;
+  const desktop=require('../../dist/runtime/platform/pocket-client.cjs');
+  const remote=await desktop.connect(address,[],true,state.pin);
+  const hello=await desktop.client(remote).post('hello');
+  assert.equal(hello.needsReview,true);
+  await assert.rejects(desktop.connect(address,[],true,state.pin));
+});
 const model={baseUrl:'https://api.example/v1',model:'pocket-chat',memoryModel:'pocket-chat',enabled:true};
 test('paired message exchange requires opt-in, checks revisions and preserves both histories',async t=>{
   const {root,repo,sync}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
@@ -76,7 +175,16 @@ test('paired message exchange requires opt-in, checks revisions and preserves bo
     const stop = repo.registerLive('active', { ...scope, checkChatWrite() {}, refreshChat(id, rows) {
       refreshed.push([id, ...rows.map(row => row.id)]);
     } });
-    const result=await request(incoming);
+    const turnId='mobile-reservation-0001';
+    const reserve={op:'reserve',id:'default',revision,turnId};
+    assert.equal((await request(reserve)).turnId,turnId);
+    assert.throws(()=>sync.checkTurn(scope.characterId,scope.version,'default'),/正在回复/);
+    sync.checkTurn(scope.characterId,scope.version,active.id);
+    assert.match((await request({...reserve,turnId:'competing-reservation'})).error,/正在回复/);
+    assert.match((await request(incoming)).error,/正在回复/);
+    const result=await request({...incoming,turnId});
+    sync.checkTurn(scope.characterId,scope.version,'default');
+    assert.match((await request({...incoming,turnId})).error,/过期/);
     assert.equal(result.added,2,JSON.stringify(result));
     assert.match((await request(incoming)).error,/刚刚更新/);
     incoming.revision=result.revision;
@@ -129,7 +237,11 @@ test('paired change notifications wake on edits, catch up after reconnect and om
   const update=await (await watching).json();
   assert.notEqual(update.cursor,cursor);
   assert.deepEqual(Object.keys(update),['cursor']);
-  assert.deepEqual(await (await post(state,'changes',{cursor},token)).json(),update);
+  assert.deepEqual(await (await post(state,'changes',{cursor,scoped:true},token)).json(),{...update,kind:'model'});
+  sync.changed('model');
+  const missed=await (await post(state,'changes',{cursor,scoped:true},token)).json();
+  assert.deepEqual(Object.keys(missed),['cursor']);
+  assert.deepEqual(await (await post(state,'changes',{cursor},token)).json(),missed);
   assert.deepEqual((await (await post(state,'read',{scope,knownRevision:revision},token)).json()).value,model);
   await sync.command('pocket-options',{scopes:['worldbook'],automatic:true});
   assert.notEqual((await (await post(state,'changes',update,token)).json()).cursor,update.cursor);

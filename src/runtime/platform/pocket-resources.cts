@@ -106,7 +106,10 @@ function createPocketResources({ packageService }: { packageService: any }) {
         const item = path.join(source, name);
         if (fs.existsSync(item)) zip.addFile(item, name);
       }
-      for (const row of record.index) zip.addFile(path.join(source, row.path), row.path);
+      for (const row of record.index) {
+        const compressed = /.(png|webp|jpe?g|gif|mp[34]|ogg|flac|zip|woff2?)$/i.test(row.path);
+        zip.addFile(path.join(source, row.path), row.path, { compress: !compressed });
+      }
       zip.end();
       await done;
       const checked = await archive.verify(file, packageService.registry.options);
@@ -466,21 +469,41 @@ function createPocketResources({ packageService }: { packageService: any }) {
         const body = request.body;
         if (body) {
           const reader = body.getReader();
+          // Coalesce small TLS records before crossing the async filesystem boundary.
+          const buffer = Buffer.allocUnsafe(256 * 1024);
+          let buffered = 0;
+          const flush = async () => {
+            let offset = 0;
+            while (offset < buffered && !closed) {
+              const { bytesWritten } = await handleFd.write(buffer, offset, buffered - offset, null);
+              demand(bytesWritten > 0, '资源写入失败');
+              offset += bytesWritten;
+              item.written += bytesWritten;
+              item.lastUsed = Date.now();
+            }
+            buffered = 0;
+          };
           try {
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
               if (!value || value.byteLength === 0) continue;
-              if (closed || item.written + value.byteLength > item.size) {
+              if (closed || item.written + buffered + value.byteLength > item.size) {
                 await reader.cancel().catch(() => {});
                 return jsonResp({ error: '上传数据超过声明大小' }, 400);
               }
-              await handleFd.write(value, 0, value.byteLength, null);
-              item.written += value.byteLength;
-              item.lastUsed = Date.now();
+              let start = 0;
+              while (start < value.byteLength) {
+                const count = Math.min(value.byteLength - start, buffer.length - buffered);
+                buffer.set(value.subarray(start, start + count), buffered);
+                buffered += count;
+                start += count;
+                if (buffered === buffer.length) await flush();
+              }
             }
           } finally {
             reader.releaseLock();
+            await flush();
           }
         }
         return jsonResp({ written: item.written, size: item.size, complete: item.written === item.size }, 200);

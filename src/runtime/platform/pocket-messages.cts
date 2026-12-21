@@ -94,7 +94,7 @@ function append(database, store, input) {
   });
 }
 
-async function syncMessages(settings, input) {
+async function syncMessages(settings, input, reserve?: () => object) {
   const { scope, id, op } = input;
   if (scope?.kind !== 'messages' || typeof scope.characterId !== 'string' || typeof scope.version !== 'string' ||
       !settings.library.view().items.some(item => item.characterId === scope.characterId && item.version === scope.version)) {
@@ -112,6 +112,10 @@ async function syncMessages(settings, input) {
     const revision = () => sessions().find(row => row.id === id)?.revision ?? '';
     if (input.revision !== revision()) throw Error('电脑对话刚刚更新，请稍后同步');
     if (op === 'read') return read(database, store, input, input.revision);
+    if (op === 'reserve' && reserve) {
+      settings.getLive(scope.characterId)?.checkChatWrite();
+      return reserve();
+    }
     if (op !== 'append') throw Error('无效的对话操作');
     const live = settings.getLive(scope.characterId);
     live?.checkChatWrite();

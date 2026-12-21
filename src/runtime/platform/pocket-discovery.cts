@@ -123,4 +123,30 @@ function announce(addresses: string[], fingerprint: string): () => void {
   };
 }
 
-module.exports = { addresses, announce, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale };
+function discover(onFound: (endpoint: string, fingerprint: string) => void, onStop: () => void) {
+  const socket: import('node:dgram').Socket = createSocket({ type: 'udp4', reuseAddr: true });
+  let closed = false;
+  function stop() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timeout);
+    try { socket.close(); } catch {}
+    onStop();
+  }
+  const timeout = setTimeout(stop, 15_000);
+  timeout.unref();
+  socket.once('error', stop);
+  socket.on('message', (bytes, sender) => {
+    if (closed || bytes.length > 512 || !ipv4Lan(sender.address)) return;
+    try {
+      const notice = JSON.parse(bytes.toString('utf8'));
+      if (notice?.protocol === 'desket-pocket-v1' && typeof notice.fingerprint === 'string' && /^[A-Za-z0-9_-]{43}$/.test(notice.fingerprint)) {
+        onFound(formatEndpoint(sender.address, 39761), notice.fingerprint);
+      }
+    } catch { /* unrelated datagram */ }
+  });
+  socket.bind(39762);
+  return stop;
+}
+
+module.exports = { addresses, announce, discover, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale };

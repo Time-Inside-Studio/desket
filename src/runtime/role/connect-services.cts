@@ -115,6 +115,8 @@ async function connectServices({
       version: settingsVersion,
       chatJournal: live.journal,
       pocketState: () => live.state,
+      careRules: S,
+      refreshCare: broadcast,
       pocketStore: () => live.companion.store,
       handlesCare: () => !live.textOnly && !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
         live.companion.proactiveModelReady() && !live.quitting && !live.suspended),

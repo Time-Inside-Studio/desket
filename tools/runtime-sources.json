@@ -309,6 +309,7 @@
   "dist/runtime/platform/series-identities.cjs": "src/runtime/platform/series-identities.cts",
   "dist/runtime/platform/series-index.cjs": "src/runtime/platform/series-index.cts",
   "dist/runtime/platform/settings-files.cjs": "src/runtime/platform/settings-files.cts",
+  "dist/runtime/platform/pocket-client.cjs": "src/runtime/platform/pocket-client.cts",
   "dist/runtime/platform/pocket-sync.cjs": "src/runtime/platform/pocket-sync.cts",
   "dist/runtime/platform/pocket-discovery.cjs": "src/runtime/platform/pocket-discovery.cts",
   "dist/runtime/platform/portable-profile.cjs": "src/shared/core/portable-profile.ts",
