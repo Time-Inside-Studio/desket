@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deriveThemePalette } from '../src/renderer/main/platform/theme-palette.ts';
+import {
+  deriveCounterpartAccent,
+  deriveThemePalette,
+  deriveThemePalettePair,
+} from '../src/renderer/main/platform/theme-palette.ts';
+import { THEME_ACCENT_PRESETS } from '../src/renderer/shared/theme-accent.ts';
 import { cn } from '../src/renderer/shared/ui/utils.ts';
 
 test('semantic theme utilities and local overrides share the same conflict groups', () => {
@@ -63,4 +68,36 @@ test('custom backgrounds and invalid accent values use readable colors or the ho
     expectReadable(palette.dark.primary, '#302a22');
   }
   assert.equal(deriveThemePalette('var(--accent)', undefined), null);
+});
+
+test('all built-in theme accent presets produce readable light and dark palettes', () => {
+  for (const preset of THEME_ACCENT_PRESETS) {
+    const palette = deriveThemePalettePair(preset.light, preset.dark);
+    assert.ok(palette, `preset ${preset.id} should derive a palette`);
+    for (const [colors, background, card] of [
+      [palette.light, '#f4f4f6', '#ffffff'],
+      [palette.dark, '#18181c', '#29292f'],
+    ] as const) {
+      expectReadable(colors.primary, background);
+      expectReadable(colors.primary, card);
+      expectReadable(colors.primary, colors.selection);
+      expectReadable(colors.primaryForeground, colors.primary);
+      expectReadable(colors.fillForeground, colors.fill);
+      expectReadable(colors.fillForeground, colors.hover);
+      assert.notEqual(colors.fill, colors.hover, `preset ${preset.id} hover should differ from fill`);
+    }
+  }
+});
+
+test('counterpart derivation produces readable colors across chromatic and neutral seeds', () => {
+  for (const seed of ['#4849CD', '#A6ACFF', '#2563EB', '#E11D48', '#18181B', '#FAFAFA', '#FFCC00', '#00FF88']) {
+    const dark = deriveCounterpartAccent(seed, 'dark');
+    const light = deriveCounterpartAccent(seed, 'light');
+    assert.ok(dark && light);
+    expectReadable(dark, '#18181c');
+    expectReadable(dark, '#29292f');
+    expectReadable(light, '#f4f4f6');
+    expectReadable(light, '#ffffff');
+  }
+  assert.equal(deriveCounterpartAccent('not-a-color', 'dark'), null);
 });

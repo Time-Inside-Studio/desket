@@ -1,6 +1,29 @@
 import { Fragment, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight } from 'lucide-react';
+import {
+  BellRing,
+  BookOpen,
+  Bot,
+  Brain,
+  ChevronRight,
+  Clock,
+  Database,
+  Heart,
+  Image as ImageIcon,
+  Library,
+  Link2,
+  MessageSquare,
+  Monitor,
+  Music,
+  Package,
+  Share2,
+  Shirt,
+  SlidersHorizontal,
+  Sparkles,
+  Users,
+  Volume2,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   platformSettingsTabs,
   roleSettingsTabs,
@@ -13,7 +36,7 @@ import { Action, Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { Toolbar } from '../../shared/ui/page-layout';
 import { FormControl, FormField } from './settings-fields';
-import { uiLabel, type Model, type Field, type Block } from './settings-model';
+import { uiLabel, type Model, type Field, type Block, type SettingsIcon } from './settings-model';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
 import { cn } from '../../shared/ui/utils';
 
@@ -40,10 +63,66 @@ const groups = {
   fieldset: undefined,
   stepper: 'links-subnav mb-panel flex flex-wrap items-center gap-compact border-b border-border pb-field',
   callout: 'links-callout mb-panel flex flex-wrap items-center justify-between gap-field py-control text-body text-muted-foreground',
-  'purpose-grid': 'purpose-stack grid',
+  'purpose-grid': 'purpose-stack grid gap-panel',
   'purpose-card': undefined,
   collapsible: undefined,
 };
+
+const sectionIcons: Record<SettingsIcon, LucideIcon> = {
+  general: SlidersHorizontal,
+  desktop: Monitor,
+  sound: Volume2,
+  appearance: Shirt,
+  links: Link2,
+  bot: Bot,
+  chat: MessageSquare,
+  presentation: Sparkles,
+  memory: Brain,
+  image: ImageIcon,
+  database: Database,
+  share: Share2,
+  heart: Heart,
+  clock: Clock,
+  bell: BellRing,
+  book: BookOpen,
+  library: Library,
+  music: Music,
+  users: Users,
+  package: Package,
+  sparkles: Sparkles,
+};
+
+function SectionIcon({ icon }: { icon?: SettingsIcon }) {
+  if (!icon) return null;
+  const Icon = sectionIcons[icon];
+  return Icon ? <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" /> : null;
+}
+
+function partitionControlSections(blocks: Block[]): Array<{ card: boolean; blocks: Block[] }> {
+  const sections: Array<{ card: boolean; blocks: Block[] }> = [];
+  let current: Block[] = [];
+  const flush = () => {
+    if (current.length > 0) {
+      sections.push({ card: true, blocks: current });
+      current = [];
+    }
+  };
+  for (const block of blocks) {
+    if (block.type === 'group' && (block.kind === 'purpose-grid' || block.kind === 'purpose-card')) {
+      flush();
+      sections.push({ card: false, blocks: [block] });
+      continue;
+    }
+    if (block.type === 'heading') {
+      flush();
+      current.push(block);
+      continue;
+    }
+    current.push(block);
+  }
+  flush();
+  return sections;
+}
 
 const badgeTones = { ok: 'success', accent: 'default', warn: 'warning', muted: 'secondary' } as const;
 
@@ -82,7 +161,10 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
       case 'heading':
         return (
           <div key={key} className="settings-section-heading mb-field">
-            <h3 className="font-semibold tracking-tight">{uiLabel(text, block.title)}</h3>
+            <h3 className="flex items-center gap-compact font-semibold tracking-tight">
+              <SectionIcon icon={block.icon} />
+              <span>{uiLabel(text, block.title)}</span>
+            </h3>
             {block.help && <p className="max-w-[68ch] leading-relaxed">{uiLabel(text, block.help)}</p>}
           </div>
         );
@@ -167,17 +249,18 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
             <fieldset
               key={key}
               id={block.id}
-              className="purpose-section min-w-0"
+              className="purpose-section settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
             >
-              <div className="mb-control flex flex-wrap items-center justify-between gap-control">
-                <div className="min-w-0">
+              <div className="mb-field flex flex-wrap items-start justify-between gap-control">
+                <div className="settings-section-heading min-w-0">
                   {block.title && (
-                    <legend className="float-left m-0 p-0 text-reading font-semibold text-foreground">
-                      {uiLabel(text, block.title)}
+                    <legend className="float-left m-0 flex items-center gap-compact p-0 text-heading font-semibold tracking-tight text-foreground">
+                      <SectionIcon icon={block.icon} />
+                      <span>{uiLabel(text, block.title)}</span>
                     </legend>
                   )}
                   {block.subtitle && (
-                    <p className="mt-0.5 mb-0 clear-left text-caption text-muted-foreground">
+                    <p className="mt-1 mb-0 clear-left max-w-[68ch] text-caption leading-relaxed text-muted-foreground">
                       {uiLabel(text, block.subtitle)}
                     </p>
                   )}
@@ -343,10 +426,12 @@ export function SettingsBody({
   mode,
   renderAssets,
   identityControls,
+  generalControls,
 }: {
   mode: 'platform' | 'role';
   renderAssets?: (owner: Model['assets']) => ReactNode;
   identityControls?: ReactNode;
+  generalControls?: ReactNode;
 }) {
   const { t } = useTranslation();
   const model = (mode === 'platform' ? platform : role).useSnapshot();
@@ -382,7 +467,7 @@ export function SettingsBody({
           <form
             key={model.formEpoch}
             className={cn(
-              'settings-editor min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised',
+              'settings-editor grid min-w-0 gap-panel',
               model.layout === 'split' && 'min-[940px]:sticky min-[940px]:top-(--workspace-sticky-top)',
             )}
             onSubmit={(event) => {
@@ -390,8 +475,21 @@ export function SettingsBody({
               model.save();
             }}
           >
-            <Blocks blocks={model.controls} busy={model.busy} />
-            <Toolbar className="settings-save sticky bottom-0 z-2 -mx-inset mt-section -mb-inset justify-between gap-x-panel rounded-b-panel border-t border-border bg-card/92 px-inset py-field backdrop-blur-sm">
+            {partitionControlSections(model.controls ?? []).map((section, index) =>
+              section.card ? (
+                <section
+                  key={index}
+                  className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+                >
+                  <Blocks blocks={section.blocks} busy={model.busy} />
+                </section>
+              ) : (
+                <Fragment key={index}>
+                  <Blocks blocks={section.blocks} busy={model.busy} />
+                </Fragment>
+              ),
+            )}
+            <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
               <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
               <Button type="submit" disabled={model.busy}>
                 {t(($) => $['core-settings-ui-save-section'])}
@@ -402,6 +500,7 @@ export function SettingsBody({
       </div>
       {model.assets && renderAssets?.(model.assets)}
       {active === 'persona' && identityControls}
+      {mode === 'platform' && active === 'general' && generalControls}
     </div>
   );
 }

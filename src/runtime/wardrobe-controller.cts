@@ -25,7 +25,8 @@ function wardrobeSections<Card extends { id: string }>(rows: Card[], items: Clot
 }
 
 function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
-  const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
+  const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
+  const frameCache=new Map();
   function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
   const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
   const model=createWardrobeDraft({current,blocked,apply:timedApply,onChange:()=>{refresh();onChange();}});
@@ -46,7 +47,19 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     if(key===signature)return;signature=key;options=new Map(rows.map(row=>[row.id,row]));
     window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
     const native=pet()?.nativeFrames;
-    const frame=(settings,pose)=>native?.candidate?.(settings,pose);
+    const scope=JSON.stringify([!!original.adultMode,changes?.revision,changes?.assetPrivacy]);
+    if(scope!==frameCacheScope){frameCache.clear();frameCacheScope=scope;}
+    const frame=(settings,pose)=>{
+      if(!native?.candidate)return undefined;
+      const cacheKey=JSON.stringify([pose,settings.mode,settings.outfit,settings.outfitSubstates?.[settings.outfit]?.[pose],settings.headwear,settings.waist,!!settings.shoes,settings.expression,settings.expressionEyes,settings.expressionMouth,!!settings.expressionBlush,!!settings.adultMode]);
+      if(frameCache.has(cacheKey))return frameCache.get(cacheKey);
+      const result=native.candidate(settings,pose);
+      if(result){
+        if(frameCache.size>=256)frameCache.delete(frameCache.keys().next().value);
+        frameCache.set(cacheKey,result);
+      }
+      return result;
+    };
     const states=changes?.substates?.[`${draft.previewPose}:${selected.outfit}`]||[];
     const cards=wardrobeSections<typeof rows[number]>(rows,states,names).map(({row,heading})=>{
       const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||draft.previewPose):null;
@@ -64,7 +77,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   function invalidateAccess(force=false){
     if(!window||window.isDestroyed())return;
     const settings=current(),changes=edits(),next=JSON.stringify([!!settings.adultMode,changes?.revision,changes?.assetPrivacy]);
-    if(force||accessSignature&&next!==accessSignature){signature='';window.webContents.send('wardrobe:invalidate');}
+    if(force||accessSignature&&next!==accessSignature){signature='';frameCache.clear();frameCacheScope='';window.webContents.send('wardrobe:invalidate');}
     accessSignature=next;
   }
   function bounds(){
@@ -116,7 +129,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     }else if(action.command==='fix')model.pose(view.draft.previewPose,action.value==='true');
     else if(action.command==='apply')model.confirm({replace:!!view.pending});
     else if(action.command==='cancel-pending')model.cancelPending();
-    else if(action.command==='retry-preview'){signature='';refresh();}
+    else if(action.command==='retry-preview'){signature='';frameCache.clear();refresh();}
     else if(action.command==='retry-save')model.reportOutcome(retrySave());
     else if(action.command==='refresh')refreshFrame();
     else if(action.command==='manage')manage();
@@ -132,7 +145,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   function hide(){if(window&&!window.isDestroyed()){hiddenWanted=window.isVisible();suppressed=true;window.hide();signature='';invalidateAccess(true);}}
   function show(){if(hiddenWanted&&window&&!window.isDestroyed()&&!hidden()){hiddenWanted=false;suppressed=false;window.showInactive();signature='';refresh();}}
   function didHide(){if(window&&!window.isDestroyed()&&!window.isVisible()){signature='';invalidateAccess(true);}}
-  function dispose(){disposed=true;model.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();}
+  function dispose(){disposed=true;model.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();frameCache.clear();}
   return {open,close,hide,show,didHide,prepareClose:async()=>{const draft=model.view().draft;return !draft?.dirty||await labels().confirmDiscard();},command,refresh,invalidateAccess,check,cancelPending:model.cancelPending,view:model.view,window:()=>window,dispose};
 }
 module.exports={createWardrobeController};

@@ -64,6 +64,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   });
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
   const appearanceWindows = new Set();
+  let currentAccentPair: { light: string; dark: string } | null = null;
+  const hexAccent = /^#[a-f0-9]{6}$/i;
   function syncWindowColors(target) {
     if (target === editor.get()) return;
     target.setBackgroundColor(windowColors[currentAppearance].color);
@@ -80,13 +82,28 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }
     return currentAppearance;
   });
+  ipcMain.handle('accent:get', event => {
+    const target = BrowserWindow.fromWebContents(event.sender);
+    if (!target || target === window || target.isDestroyed() || target.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame) return null;
+    if (!appearanceWindows.has(target)) {
+      appearanceWindows.add(target);
+      target.once('closed', () => appearanceWindows.delete(target));
+      syncWindowColors(target);
+    }
+    return currentAccentPair;
+  });
   app.once('will-quit', () => {
     ipcMain.removeHandler('appearance:get');
+    ipcMain.removeHandler('accent:get');
     appearanceWindows.clear();
   });
-  ipcMain.handle('platform:appearance',(event,appearance,palette,preference)=>{
+  ipcMain.handle('platform:appearance',(event,appearance,palette,preference,accentPair)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     currentAppearance=appearance;
+    if (accentPair && typeof accentPair === 'object' && hexAccent.test(accentPair.light) && hexAccent.test(accentPair.dark)) {
+      currentAccentPair = { light: accentPair.light.toUpperCase(), dark: accentPair.dark.toUpperCase() };
+    }
     window.setNativeTheme?.(appearance,palette);
     window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);
     editor.setAppearance(appearance);
@@ -94,6 +111,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if (target.isDestroyed()) continue;
       syncWindowColors(target);
       target.webContents.send('appearance:changed', currentAppearance);
+      if (currentAccentPair) target.webContents.send('accent:changed', currentAccentPair);
     }
     inbox?.setAppearance(appearance);
     app.emit('desket:appearance-changed',appearance);

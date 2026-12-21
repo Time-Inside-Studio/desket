@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BarChart3, History, Server } from 'lucide-react';
 import { useSettingsText } from '../../shared/settings-text';
 import { Notice, PageToolbar } from '../../shared/ui/page-layout';
 import { Card } from '../../shared/ui/card';
@@ -58,7 +59,10 @@ export function GlobalUsage() {
     <section id="page-usage" className="page platform-enter mx-auto grid min-w-0 max-w-[920px] gap-panel pb-8">
       <PageToolbar>
         <div className="space-y-control">
-          <h2>{t(($) => $['platform-extra-usage-scope'])}</h2>
+          <h2 className="flex items-center gap-compact">
+            <BarChart3 className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['platform-extra-usage-scope'])}</span>
+          </h2>
           {data && summary(rows)}
         </div>
         <Button variant="outline" onClick={() => refresh(value => value + 1)}>{t(($) => $['platform-extra-pocket-refresh'])}</Button>
@@ -68,7 +72,11 @@ export function GlobalUsage() {
       {Array.from(Map.groupBy(rows, row => row.provider), ([provider, entries]) => (
         <Card key={provider} className="min-w-0 gap-0 divide-y px-section py-0 [overflow-wrap:anywhere]">
           <header className="flex flex-wrap items-center justify-between gap-control py-panel">
-            <h3 className="font-semibold">{provider}</h3>{summary(entries)}
+            <h3 className="flex items-center gap-compact font-semibold">
+              <Server className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{provider}</span>
+            </h3>
+            {summary(entries)}
           </header>
           {entries.map(row => <div key={row.model} className="flex flex-wrap items-center justify-between gap-control py-field">
             <span className="font-mono text-body">{row.model}</span>{summary([row])}
@@ -77,7 +85,10 @@ export function GlobalUsage() {
       ))}
       {data && data.requests.length > 0 && <Card className="min-w-0 gap-0 divide-y px-section py-0 [overflow-wrap:anywhere]">
         <header className="flex flex-wrap items-center justify-between gap-field py-panel">
-          <h3>{t(($) => $['platform-extra-usage-detail'])}</h3>
+          <h3 className="flex items-center gap-compact font-semibold">
+            <History className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['platform-extra-usage-detail'])}</span>
+          </h3>
           <div className="flex items-center gap-control">
             <Button variant="outline" disabled={!data.page} onClick={() => setPage(data.page - 1)}>←</Button>
             {data.page + 1} / {data.pages}

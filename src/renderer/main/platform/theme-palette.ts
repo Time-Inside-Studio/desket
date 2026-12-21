@@ -6,6 +6,17 @@ const black: RGB = [0, 0, 0];
 const white: RGB = [1, 1, 1];
 const minimumTextContrast = 4.5;
 
+export function normalizeHex(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const candidate = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+  if (/^#[a-f\d]{3}$/i.test(candidate)) {
+    const [, r, g, b] = candidate;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return hexColor.test(candidate) ? candidate.toUpperCase() : null;
+}
+
 function rgb(hex: string): RGB {
   const value = Number.parseInt(hex.slice(1), 16);
   return [value >> 16, (value >> 8) & 255, value & 255].map((channel) => channel / 255) as RGB;
@@ -137,6 +148,128 @@ export function accentProperties(colors: ReturnType<typeof palette>) {
     '--primary-fill-foreground': colors.fillForeground,
     '--primary-fill-hover': colors.hover,
     '--selection': colors.selection,
+  };
+}
+
+function paletteForExplicitAccent(accentHex: string, background: RGB, card: RGB, dark: boolean) {
+  const inputRgb = rgb(accentHex);
+  const seed = toLab(inputRgb);
+  const chroma = Math.hypot(seed[1], seed[2]);
+  const achromatic = chroma < 0.015;
+  const backgroundLightness = toLab(background)[0];
+  const foregroundExtreme = contrast(black, background) >= contrast(white, background) ? black : white;
+  const direction = foregroundExtreme === black ? -1 : 1;
+  const selectionTint = tone(
+    seed,
+    backgroundLightness + direction * (dark ? 0.1 : 0.03),
+    achromatic ? 0.006 : dark ? 0.035 : 0.018,
+  );
+  const selection = contrast(foregroundExtreme, selectionTint) >= minimumTextContrast ? selectionTint : background;
+  const primarySurfaces = [background, selection];
+  if (contrast(foregroundExtreme, card) >= minimumTextContrast) primarySurfaces.push(card);
+
+  let primary = inputRgb;
+  if (!primarySurfaces.every((surface) => contrast(primary, surface) >= minimumTextContrast)) {
+    primary = foregroundExtreme;
+    const preferredLightness = achromatic ? (dark ? 0.94 : 0.22) : direction < 0 ? 0.51 : 0.78;
+    for (let step = 0; step < 80; step++) {
+      const lightness = preferredLightness + direction * step * 0.01;
+      if (lightness <= 0 || lightness >= 1) break;
+      const candidate = tone(seed, lightness, achromatic ? 0.01 : 0.16);
+      if (primarySurfaces.every((surface) => contrast(candidate, surface) >= minimumTextContrast)) {
+        primary = candidate;
+        break;
+      }
+    }
+  }
+
+  const primaryForeground = contrast(black, primary) >= contrast(white, primary) ? black : white;
+  let fill = inputRgb;
+  let fillLightness = toLab(fill)[0];
+  if (!dark) {
+    if (contrast(white, fill) < minimumTextContrast) {
+      fillLightness = Math.min(fillLightness, 0.55);
+      fill = tone(seed, fillLightness, achromatic ? 0.01 : 0.18);
+      while (fillLightness > 0.05 && contrast(white, fill) < minimumTextContrast) {
+        fillLightness -= 0.01;
+        fill = tone(seed, fillLightness, achromatic ? 0.01 : 0.18);
+      }
+    }
+  } else {
+    const darkTextCandidate = achromatic ? black : tone(seed, 0.19);
+    const preferredFg = contrast(fill, darkTextCandidate) >= minimumTextContrast ? darkTextCandidate : black;
+    if (contrast(fill, preferredFg) < minimumTextContrast) {
+      fillLightness = Math.max(fillLightness, 0.69);
+      fill = tone(seed, fillLightness, achromatic ? 0.01 : 0.16);
+      while (fillLightness < 0.96 && contrast(fill, preferredFg) < minimumTextContrast) {
+        fillLightness += 0.01;
+        fill = tone(seed, fillLightness, achromatic ? 0.01 : 0.16);
+      }
+    }
+  }
+
+  const filledText = achromatic ? black : tone(seed, 0.19);
+  const fillForeground = !dark
+    ? contrast(white, fill) >= contrast(black, fill)
+      ? white
+      : black
+    : contrast(fill, filledText) >= minimumTextContrast
+      ? filledText
+      : contrast(black, fill) >= contrast(white, fill)
+        ? black
+        : white;
+
+  const hoverDelta = dark ? (fillLightness > 0.85 ? -0.07 : 0.06) : fillLightness < 0.3 ? 0.08 : -0.05;
+  const hoverLightness = Math.min(0.98, Math.max(0.05, fillLightness + hoverDelta));
+  let hover = tone(seed, hoverLightness, achromatic ? 0.01 : 0.18);
+  if (contrast(hover, fillForeground) < minimumTextContrast || hex(hover) === hex(fill)) {
+    const fallbackLightness = Math.min(0.98, Math.max(0.05, fillLightness - hoverDelta));
+    const fallbackHover = tone(seed, fallbackLightness, achromatic ? 0.01 : 0.18);
+    if (contrast(fallbackHover, fillForeground) >= minimumTextContrast) hover = fallbackHover;
+  }
+
+  return {
+    primary: hex(primary),
+    primaryForeground: hex(primaryForeground),
+    fill: hex(fill),
+    fillForeground: hex(fillForeground),
+    hover: hex(contrast(hover, fillForeground) >= minimumTextContrast ? hover : fill),
+    selection: hex(selection),
+  };
+}
+
+export function deriveCounterpartAccent(accent: unknown, targetMode: 'light' | 'dark'): string | null {
+  const normalized = normalizeHex(accent);
+  if (!normalized) return null;
+  const seed = toLab(rgb(normalized));
+  const chroma = Math.hypot(seed[1], seed[2]);
+  const achromatic = chroma < 0.015;
+  const dark = targetMode === 'dark';
+  const surfaces = dark ? [rgb('#18181c'), rgb('#29292f')] : [rgb('#f4f4f6'), rgb('#ffffff')];
+  if (achromatic) {
+    return hex(tone(seed, dark ? 0.96 : 0.21, 0.008)).toUpperCase();
+  }
+  const preferredLightness = dark ? 0.78 : 0.5;
+  const stepDir = dark ? 1 : -1;
+  const maxChroma = dark ? 0.15 : 0.18;
+  for (let step = 0; step < 80; step++) {
+    const lightness = preferredLightness + stepDir * step * 0.01;
+    if (lightness <= 0.05 || lightness >= 0.98) break;
+    const candidate = tone(seed, lightness, maxChroma);
+    if (surfaces.every((surface) => contrast(candidate, surface) >= minimumTextContrast)) {
+      return hex(candidate).toUpperCase();
+    }
+  }
+  return dark ? '#A6ACFF' : '#4849CD';
+}
+
+export function deriveThemePalettePair(lightAccent: unknown, darkAccent: unknown) {
+  const lightHex = normalizeHex(lightAccent);
+  const darkHex = normalizeHex(darkAccent);
+  if (!lightHex || !darkHex) return null;
+  return {
+    light: paletteForExplicitAccent(lightHex, rgb('#f4f4f6'), rgb('#ffffff'), false),
+    dark: paletteForExplicitAccent(darkHex, rgb('#18181c'), rgb('#29292f'), true),
   };
 }
 

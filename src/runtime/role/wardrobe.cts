@@ -9,6 +9,7 @@ function createWardrobe({
   roleInteraction,
   replyInteraction,
   desktopInteraction,
+  cancelDesktopInteraction = () => {},
   appearanceTasks,
   persist,
   platformSettings,
@@ -95,9 +96,28 @@ function createWardrobe({
       },
     };
   }
+  function isManualAppearanceSpeech() {
+    return !!(
+      live.lastSpeech &&
+      live.lastSpeech.source === 'appearance-manual' &&
+      !live.lastSpeech.appearanceEvent &&
+      !live.lastSpeech.appearanceEvents?.length
+    );
+  }
   function wardrobeBlocked() {
     const progress = live.speechWindow?.__progress,
-      playing = !!(live.speechWanted && live.lastSpeech && (progress?.id !== live.lastSpeech.id || !progress.ended));
+      manualSpeech = isManualAppearanceSpeech(),
+      playing = !!(
+        live.speechWanted &&
+        live.lastSpeech &&
+        !manualSpeech &&
+        (progress?.id !== live.lastSpeech.id || !progress.ended)
+      ),
+      replyBlocked = !!(
+        replyInteraction.blocked() &&
+        !(manualSpeech && replyInteraction.current?.source === 'appearance-manual')
+      ),
+      desktopBlocked = !!((desktopInteraction.active || desktopInteraction.pending) && !manualSpeech);
     return !!(
       live.quitting ||
       live.suspended ||
@@ -114,18 +134,17 @@ function createWardrobe({
       live.nativePeekBounds ||
       live.worldRole?.busy() ||
       live.chatController ||
-      replyInteraction.blocked() ||
+      replyBlocked ||
       playing ||
-      desktopInteraction.active ||
-      desktopInteraction.pending ||
+      desktopBlocked ||
       live.resizeAnimation ||
       appearanceTasks.size ||
       live.desktopSession?.pending.size
     );
   }
-  function saveWardrobeChanges(patch = {}) {
+  function saveWardrobeChanges(patch = {}, { persisted = false } = {}) {
     live.wardrobeSavePatch = { ...live.wardrobeSavePatch, ...patch };
-    persist();
+    if (!persisted || live.saveError) persist();
     if (live.saveError) throw Error(live.saveError);
     platformSettings?.runtimeAppearance(
       characterPack.manifest.characterId,
@@ -141,10 +160,16 @@ function createWardrobe({
       states = patch.outfitSubstates?.[outfit];
     if (!art.poses[pose]?.bodies?.[outfit] || (states && !Object.hasOwn(states, pose)))
       return { error: nativeUi(($) => $['native-wardrobe-pose-needed']) };
+    if (isManualAppearanceSpeech()) {
+      cancelDesktopInteraction();
+      if (replyInteraction?.current?.source === 'appearance-manual') {
+        replyInteraction.finish?.(replyInteraction.current.owner, replyInteraction.current.id);
+      }
+    }
     const result = await playManualAppearance(ensureDesktopAppearance(), patch, { wardrobe: true });
     if (!result.ok || result.superseded) return result;
     try {
-      saveWardrobeChanges(patch);
+      saveWardrobeChanges(patch, { persisted: result.persisted === true });
     } catch {
       return { ...result, saveError: nativeUi(($) => $['native-wardrobe-save-failed']) };
     }

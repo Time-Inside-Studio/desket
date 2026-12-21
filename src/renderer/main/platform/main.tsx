@@ -18,6 +18,7 @@ import { Roster } from './roster';
 import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
+import { ThemeAccentSettings } from './theme-accent-settings';
 import { PocketSync } from './pocket-sync';
 import { GlobalUsage } from './global-usage';
 import type { RecordView } from './record-view';
@@ -794,6 +795,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             labels={pageNames} page={page}
             onNavigate={(next) => { if (page !== next) void navigate(next); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
+            generalControls={<ThemeAccentSettings />}
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
             {page === 'usage' && <GlobalUsage />}

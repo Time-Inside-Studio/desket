@@ -208,7 +208,7 @@ function registerAppearanceCommands({
     cancelDesktopInteraction();
     const ok = session.commit(input.id, input.revision);
     if (ok) {
-      if (session.surface === 'desktop' && live.lastSpeech?.id === event.replyId)
+      if (session.surface === 'desktop' && event.replyId && live.lastSpeech?.id === event.replyId)
         (live.lastSpeech.appearanceDone ||= []).push(event.id);
       logger.note('appearance-validation', {
         status: 'applied',
@@ -223,6 +223,7 @@ function registerAppearanceCommands({
         opening: event.substate?.traits?.opening || null,
       });
       if (session.surface === 'desktop') {
+        session.settings = S.validateSettings(session.settings, session.settings);
         live.state.settings = S.validateSettings(
           {
             ...event.manualPatch,
@@ -241,9 +242,16 @@ function registerAppearanceCommands({
           },
           live.state.settings,
         );
-        persist();
       }
+      const hadSaveError = live.saveError;
       broadcast();
+      if (session.surface === 'desktop') {
+        persist();
+        live.lastPersistedAppearance = live.saveError
+          ? null
+          : { sessionId: session.id, epoch: session.epoch, revision: session.revision };
+        if (live.saveError !== hadSaveError) broadcast();
+      }
     }
     return { ok };
   });

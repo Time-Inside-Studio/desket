@@ -46,8 +46,8 @@ type AnimationDocument = {
 
 const STORAGE_KEY = 'desket.platform.brandIntroSeen';
 const COMPOSITION_WIDTH = 1240;
-const MAX_RENDERED_WIDTH = 620;
-const VIEWPORT_GUTTER = 24;
+const MAX_RENDERED_WIDTH = 460;
+const VIEWPORT_GUTTER = 64;
 const LAYER_SCALE = 0.222814;
 const VERTICAL_SLOPE = 0.1025;
 const HOLD_DURATION_MS = 500;

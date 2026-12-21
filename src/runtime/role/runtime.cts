@@ -658,7 +658,7 @@ function createRoleRuntime({
         row.presentation = update.segments;
         live.chatRevision++;
       }
-      if (live.lastSpeech?.id === update.id) live.lastSpeech.presentation = update.segments;
+      if (update.id && live.lastSpeech?.id === update.id) live.lastSpeech.presentation = update.segments;
       for (const w of windows())
         if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send('pet:presentation', update);
     }
@@ -1563,6 +1563,7 @@ function createRoleRuntime({
         roleInteraction,
         replyInteraction,
         desktopInteraction,
+        cancelDesktopInteraction,
         appearanceTasks,
         persist,
         platformSettings,

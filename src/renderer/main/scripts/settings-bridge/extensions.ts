@@ -136,6 +136,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     ],
     {
       id: 'ext-card-chat',
+      icon: 'chat',
       title: definitions.chat.title,
       subtitle: definitions.chat.help,
     },
@@ -191,6 +192,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     ],
     {
       id: 'ext-card-embedding',
+      icon: 'memory',
       title: definitions.embedding.title,
       subtitle: definitions.embedding.help,
       headerToggle: fields.embedding.enabled,
@@ -207,6 +209,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     ],
     {
       id: 'ext-card-backend',
+      icon: 'database',
       title: definitions.backend.title,
       subtitle: definitions.backend.help,
       headerToggle: fields.backend.enabled,

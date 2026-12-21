@@ -181,6 +181,13 @@ type frameRenderer struct {
 	fullComposites, partialComposites, partialPixels uint64
 }
 
+func (r *frameRenderer) setLimits(fileLimit, segmentLimit int) {
+	r.mu.Lock()
+	r.fileLimit = fileLimit
+	r.segmentLimit = segmentLimit
+	r.mu.Unlock()
+}
+
 // invalidate drops decoded and composited resources when their revision or
 // visibility changes. In-flight preloads can safely refill the decode cache.
 func (r *frameRenderer) invalidate() {
@@ -331,6 +338,11 @@ func (r *frameRenderer) staticSegment(frame Frame, layers []Layer) (image.Image,
 	}
 	key := string(keyBytes)
 	r.mu.Lock()
+	generation := r.generation
+	limit := r.segmentLimit
+	if limit == 0 {
+		limit = segmentCacheLimit
+	}
 	if entry := r.segments[key]; entry != nil {
 		r.segmentOrder.MoveToFront(entry)
 		img := entry.Value.(cachedSegment).image
@@ -361,10 +373,6 @@ func (r *frameRenderer) staticSegment(frame Frame, layers []Layer) (image.Image,
 		return image.NewRGBA(image.Rectangle{}), nil
 	}
 	bytes := spriteStorageBytes(bounds)
-	limit := r.segmentLimit
-	if limit == 0 {
-		limit = segmentCacheLimit
-	}
 	if bytes > limit {
 		return nil, nil
 	}
@@ -376,6 +384,13 @@ func (r *frameRenderer) staticSegment(frame Frame, layers []Layer) (image.Image,
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if generation != r.generation {
+		return img, nil
+	}
+	if entry := r.segments[key]; entry != nil {
+		r.segmentOrder.MoveToFront(entry)
+		return entry.Value.(cachedSegment).image, nil
+	}
 	if r.segments == nil {
 		r.segments = make(map[string]*list.Element)
 	}

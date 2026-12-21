@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Package } from 'lucide-react';
 import { settings, command } from './api';
 import { useRoleTheme, ThemeScope, ActionButton, ThemeCard, ThemeWarning } from './theme';
 import { EmptyState } from '../../shared/ui/page-layout';
@@ -97,10 +98,16 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
     }
   });
   return (
-    <ThemeScope theme={theme} className="personal-assets mt-field">
+    <ThemeScope
+      theme={theme}
+      className="personal-assets settings-section-card mt-panel rounded-panel border border-border bg-card p-inset shadow-raised"
+    >
       <ThemeWarning>{warning}</ThemeWarning>
-      <div className="asset-heading">
-        <h3>{t(($) => $['role-assets-title'], { name: ownerName })}</h3>
+      <div className="asset-heading settings-section-heading mb-field">
+        <h3 className="flex items-center gap-compact font-semibold tracking-tight">
+          <Package className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>{t(($) => $['role-assets-title'], { name: ownerName })}</span>
+        </h3>
         <p>{t(($) => $['role-assets-intro'])}</p>
       </div>
       <div className="asset-version-strip my-section flex flex-wrap items-center gap-control text-caption text-muted-foreground">

@@ -135,7 +135,14 @@ function createNativePetFrames({ pack, appearance, composition, preloadImages, i
     status: async data => {
       const result = await invoke('appearance:status', data);
       const activation = activations.get(playerAPI.run?.nativeActivationToken);
-      if (result?.ok && activation) await activation.promise;
+      if (result?.ok && activation) {
+        const token = activation.transaction.token;
+        if (activation.settled || inFlightActivation?.transaction.token === token || pendingActivation?.token === token) {
+          await activation.promise;
+        } else {
+          throw Error('原生造型切换未触发');
+        }
+      }
       return result;
     },
     discard: data => {

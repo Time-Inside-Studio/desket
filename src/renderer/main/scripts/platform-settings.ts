@@ -18,7 +18,7 @@ import { extensionCards } from './settings-bridge/extensions';
   };
   const setUiNote = (item, text) => {item.text=text;item.localized=true;item.format=undefined;};
   const setDynamicNote = (item, format) => {item.format=format;item.localized=false;};
-  const heading = (title, help) => ({type:'heading', title, help});
+  const heading = (title, help, icon) => ({type:'heading', title, help, icon});
   const group = (kind, blocks, options = {}) => ({type:'group', kind, blocks, ...options});
   const button = (label, run, options = {}) => ({type:'action', label, run, ...options});
   const values = fields => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
@@ -159,9 +159,13 @@ import { extensionCards } from './settings-bridge/extensions';
       options:{classic:(($) => $['settings-appearance-mode-classic']),wardrobe:(($) => $['settings-appearance-mode-wardrobe'])},
     },platform.appearanceMode,{help:(($) => $['settings-appearance-mode-help'])}) : null;
     editor([], [
-      heading(section === 'sound' ? (($) => $['settings-sound-defaults']) : (($) => $['settings-desktop-defaults']),(($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'])),
+      heading(
+        section === 'sound' ? (($) => $['settings-sound-defaults']) : (($) => $['settings-desktop-defaults']),
+        (($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch']),
+        section === 'sound' ? 'sound' : 'desktop',
+      ),
       group('grid', Object.values(fields)),
-      ...(appearanceMode ? [heading((($) => $['settings-appearance-mode'])),appearanceMode] : []),
+      ...(appearanceMode ? [heading((($) => $['settings-appearance-mode']), undefined, 'appearance'),appearanceMode] : []),
     ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
       const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
@@ -217,7 +221,7 @@ import { extensionCards } from './settings-bridge/extensions';
     const scope = select('background-scope', $ => $['settings-background-scope'],
       {home: $ => $['settings-background-scope-home'], all: $ => $['settings-background-scope-all']}, saved.backgroundScope);
     function controls(silentMode, backgroundMode) {
-      return [heading($ => $['settings-general']), silent,
+      return [heading($ => $['settings-general'], undefined, 'general'), silent,
         ...(silentMode === 'character' ? [character] : []), closeAction, backdrop, background,
         ...(backgroundMode !== 'off' ? [scope] : []),
         ...(backgroundMode === 'collection' ? [collection] : []),
@@ -263,7 +267,7 @@ import { extensionCards } from './settings-bridge/extensions';
       {id:'extensions', title:(($) => $['settings-model-and-memory-enhancements']), badge:''},
     ];
     return [
-      heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share'])),
+      heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share']), 'links'),
       group('stepper', steps.map(step => button(step.title, () => switchLinksPane(step.id), {
         primary: linksPane === step.id,
         badge: step.badge,
@@ -337,7 +341,11 @@ import { extensionCards } from './settings-bridge/extensions';
       ? [group('connections', cards)]
       : [note(isApi ? (($) => $['settings-services-empty']) : (($) => $['settings-bots-empty']), {style:'help'})];
     const formControls = [
-      heading(source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),(($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones'])),
+      heading(
+        source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),
+        (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
+        isApi ? 'links' : 'bot',
+      ),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
       group('grid', Object.values(fields)),
     ];
@@ -383,6 +391,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     const sharedCard = group('purpose-card', sharedBlocks, {
       id: 'ext-card-shared',
+      icon: 'share',
       title: (($) => $['settings-shared-memory-backup-and-authorization-title']),
       subtitle: (($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here']),
     });
@@ -520,6 +529,7 @@ import { extensionCards } from './settings-bridge/extensions';
       }
       purposeCards.push(group('purpose-card', blocks, {
         id: 'purpose-' + purpose,
+        icon: purpose,
         title,
         subtitle: purposeMeta[purpose],
         ...(modeField ? {} : {headerToggle: enabled}),
@@ -642,7 +652,7 @@ import { extensionCards } from './settings-bridge/extensions';
       fields.push([key,override,input]);
     }
     return {controls:[
-      heading((($) => $['settings-desktop-and-sound']),(($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults'])),
+      heading((($) => $['settings-desktop-and-sound']),(($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults']),'desktop'),
       group('grid',controls),
       button((($) => $['settings-follow-platform-defaults-for-all']),()=>{for(const [,override,input] of fields){setField(override,false);input.disabled=true;}publish();},{compact:true}),
     ],read:()=>Object.fromEntries(fields.filter(([,override])=>override.value).map(([key,,input])=>[key,input.value]))};
@@ -653,7 +663,7 @@ import { extensionCards } from './settings-bridge/extensions';
     const fields=mapped(specs,role.meta.behavior);
     const output=uiNote(has('care')?(($) => $['settings-launch-the-character-to-view-values-and-action-cooldowns']):(($) => $['settings-care-is-disabled-its-values-and-effects-are-paused-existing-preferences-are-preserved']),{id:'care-status'});
     return {controls:[
-      heading((($) => $['settings-companionship-and-routine']),(($) => $['settings-each-character-saves-these-settings-separately-the-activity-and-routine-plugin-controls-free-movement-automatic-sleep-and-local-proactive-speech-the-care-and-relationships-plugin-controls-care-intensity'])),
+      heading((($) => $['settings-companionship-and-routine']),(($) => $['settings-each-character-saves-these-settings-separately-the-activity-and-routine-plugin-controls-free-movement-automatic-sleep-and-local-proactive-speech-the-care-and-relationships-plugin-controls-care-intensity']),'clock'),
       group('grid',Object.values(fields)),output,
       button((($) => $['settings-view-care-status-no-model-call']),()=>run(async()=>{
         const value=await call('care-preview',roleIdentity());
@@ -663,7 +673,7 @@ import { extensionCards } from './settings-bridge/extensions';
   }
 
   function characterSettings(){
-    const controls=[heading((($) => $['settings-relationship-settings']),(($) => $['settings-personal-preferences-are-stored-with-this-character-the-character-s-core-settings-remain-in-effect'])),dynamicNote(t=>t((($) => $['settings-default-relationship-from-the-character-package']),{text:role.relationshipDefault||t((($) => $['settings-use-the-confirmed-character-pack-information']))}))];
+    const controls=[heading((($) => $['settings-relationship-settings']),(($) => $['settings-personal-preferences-are-stored-with-this-character-the-character-s-core-settings-remain-in-effect']),'heart'),dynamicNote(t=>t((($) => $['settings-default-relationship-from-the-character-package']),{text:role.relationshipDefault||t((($) => $['settings-use-the-confirmed-character-pack-information']))}))];
     const canEditRelationship=has('relationship');
     const character=canEditRelationship?mapped(Object.fromEntries([['address',(($) => $['settings-name-to-use'])],['relationship',(($) => $['settings-relationship'])],['catchphrase',(($) => $['settings-speech-and-address-habits'])],['notes',(($) => $['settings-additional-preferences'])]].map(([key,label])=>[key,{label,maxLength:600}])),role.meta.character):{};
     if(canEditRelationship) controls.push(group('grid',Object.values(character)));
@@ -708,7 +718,7 @@ import { extensionCards } from './settings-bridge/extensions';
         const disabled=key==='adultMode'&&!role.capabilities.adult;
         appearance[key]=field(key,spec,role.meta.appearance[key]??role.effective[key],{disabled,help:disabled?(($) => $['settings-the-current-pack-has-no-private-adult-assets']):undefined});
       }
-      controls.push(heading((($) => $['settings-appearance-and-presentation']),(($) => $['settings-set-launch-preferences-here-use-the-character-s-shortcut-menu-for-everyday-outfit-and-pose-changes'])),group('grid',Object.values(appearance)));
+      controls.push(heading((($) => $['settings-appearance-and-presentation']),(($) => $['settings-set-launch-preferences-here-use-the-character-s-shortcut-menu-for-everyday-outfit-and-pose-changes']),'appearance'),group('grid',Object.values(appearance)));
     }
     const scenes={};
     let music;
@@ -722,7 +732,7 @@ import { extensionCards } from './settings-bridge/extensions';
         scenes[key]=field('scene-binding-'+key,{label,type:'select',options:images},role.meta.content?.scenes?.[key]||'');
       }
       music=field('music-binding',{label:(($) => $['settings-scene-background-music']),type:'select',options:tracks},role.meta.content?.music||'');
-      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes'])),...Object.values(scenes),music);
+      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes']),'music'),...Object.values(scenes),music);
     }
     return {
       controls,
@@ -743,7 +753,7 @@ import { extensionCards } from './settings-bridge/extensions';
       setDynamicNote(output,t=>generate?t((($) => $['settings-preview']),{text:value.text}):t((($) => $['settings-scheduled-attempts-today-3-consecutive-unanswered']),{condition:value.reason||t((($) => $['settings-conditions-met-waiting-for-the-scheduled-time'])),time:value.next?new Date(value.next).toLocaleString(window.desketI18n?.language||'zh-CN'):t((($) => $['settings-not-scheduled'])),attempts:value.attempts||0,unanswered:value.unanswered||0,result:value.lastResult||t((($) => $['settings-not-yet-run']))}));
     }
     return {controls:[
-      heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
+      heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response']),'bell'),
       group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
       button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
       button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
@@ -782,9 +792,9 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     refreshTarget(false);
     return {controls:[
-      heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis'])),
+      heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot'),
       button((($) => $['settings-open-global-api-connections']),()=>navigate('settings',{section:'links'}),{compact:true}), group('grid',[connection,enabled]),
-      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),targets,buttons,
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again']),'chat'),targets,buttons,
     ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }
 
@@ -822,7 +832,7 @@ import { extensionCards } from './settings-bridge/extensions';
         collection=window.CollectionWorldbookPanel.create({initial:role.collectionWorldbook,field,note,dynamicNote,group,button,call,run,ask,status,identity,refresh:async()=>{await reloadRole();render();},dirty,publish,resetPreview});
         controls.push(collection.view);
       }
-      controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving'])),enabled,budget,entries,
+      controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving']),'book'),enabled,budget,entries,
         button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:'新条目',content:'',keywords:[],enabled:true,always:false,priority:0});publish();}),
         group('actions', [['worldbook-import',(($) => $['settings-import-worldbook'])],['worldbook-export',(($) => $['settings-export-saved-worldbook'])]].map(([command,label])=>button(label,()=>run(async()=>{
           if(command==='worldbook-export'&&dirty())throw Error(tr((($) => $['settings-save-current-changes-before-exporting'])));

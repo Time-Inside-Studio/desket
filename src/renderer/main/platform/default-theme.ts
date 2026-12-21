@@ -1,12 +1,13 @@
 import plugin from 'tailwindcss/plugin';
-import { accentProperties, deriveThemePalette } from './theme-palette';
+import { accentProperties, deriveThemePalettePair } from './theme-palette';
 
-// Edit this sRGB hex color to regenerate the default palette for both modes.
-const defaultThemeAccent = '#0088ff';
+// Unified default theme color across PC, Android, and iOS (Desket Indigo).
+export const defaultThemeLightAccent = '#4849CD';
+export const defaultThemeDarkAccent = '#A6ACFF';
 
 export default plugin(({ addBase }) => {
-  const palette = deriveThemePalette(defaultThemeAccent, undefined);
-  if (!palette) throw new Error('The default theme accent must be a six-digit hex color.');
+  const palette = deriveThemePalettePair(defaultThemeLightAccent, defaultThemeDarkAccent);
+  if (!palette) throw new Error('The default theme accents must be six-digit hex colors.');
 
   addBase({
     ':root': accentProperties(palette.light),

@@ -75,3 +75,23 @@ test('repeated open requests reuse a pending native window and preserve the late
   const first=controller.open('outfit'),second=controller.open('headwear');assert.equal(created,1);ready();await Promise.all([first,second]);
   assert.equal(controller.view().draft.tab,'headwear');assert.equal(controller.window().visible,true);controller.dispose();
 });
+
+test('wardrobe controller caches candidate frames across selection refreshes and clears on retry or invalidation',async()=>{
+  class Window extends EventEmitter{
+    constructor(){super();this.visible=false;this.destroyed=false;this.webContents={send(){}};}
+    isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}show(){this.visible=true;}focus(){}hide(){this.visible=false;}destroy(){this.destroyed=true;}async readyNativeSurface(){}
+  }
+  let candidateCalls=0;
+  const companion={id:1,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate:(value,pose)=>{candidateCalls++;return {outfit:value.outfit,pose,layers:[{path:'body.png'}]};}}};
+  const appearance={composition:{assets:{body:{file:'body.png'}},poses:{standing:{bodies:{work:{},casual:{}}}}}};
+  const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
+  const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>file},instanceId:'role',appearance,composition,rules:{},expression:{names:{}},edits:()=>({revision:1}),current:()=>({outfit:'work',mode:'original',pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
+  await controller.open('outfit');
+  const initialCalls=candidateCalls;
+  assert.equal(initialCalls,2);
+  controller.command(controller.window().webContents,{command:'select',value:'outfit:casual'});
+  assert.equal(candidateCalls,initialCalls);
+  controller.command(controller.window().webContents,{command:'retry-preview'});
+  assert.equal(candidateCalls,initialCalls+2);
+  controller.dispose();
+});

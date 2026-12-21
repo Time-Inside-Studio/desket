@@ -27,7 +27,7 @@
   margin-inline-start: auto;
 }
 
-.settings-body :is(form, fieldset) > .settings-section-heading:not(:first-child) {
+.settings-body :is(form, fieldset, .settings-section-card) > .settings-section-heading:not(:first-child) {
   @apply mt-wide border-t border-border pt-panel;
 }
 
@@ -40,11 +40,7 @@
 }
 
 .settings-body fieldset.purpose-section {
-  @apply m-0 rounded-none border-0 bg-transparent p-0 shadow-none;
-}
-
-.settings-body fieldset.purpose-section + fieldset.purpose-section {
-  @apply mt-wide border-t border-border pt-wide;
+  @apply m-0 min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised;
 }
 
 .settings-body .purpose-section fieldset {

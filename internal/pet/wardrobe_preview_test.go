@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,5 +92,57 @@ func TestTryOnKeepsLiveDrawingReceiptsAdvancing(t *testing.T) {
 	}
 	if window.image != live {
 		t.Fatal("try-on replaced the live playback image")
+	}
+}
+
+func TestWardrobeRendererCachesLargeDecodedSpritesAndRendersConcurrently(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "large-body.png")
+	output, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 512x512 RGBA = 1 MiB (> old 512 KiB limit).
+	picture := image.NewRGBA(image.Rect(0, 0, 512, 512))
+	picture.SetRGBA(256, 256, color.RGBA{R: 200, G: 100, B: 50, A: 255})
+	if err := png.Encode(output, picture); err != nil {
+		_ = output.Close()
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var renderer WardrobeRenderer
+	renderer.Reset([]string{file}, 1, false)
+	frame := Frame{Width: 512, Height: 512, AssetRevision: 1, Layers: []Layer{{Path: file, Width: 512, Height: 512}}}
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for i := range 4 {
+		wg.Add(1)
+		go func(offset int) {
+			defer wg.Done()
+			f := frame
+			f.Layers = []Layer{{Path: file, X: float64(offset), Width: 512, Height: 512}}
+			if _, err := renderer.Render(f, 96, 112, image.Rectangle{}); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	renderer.renderer.mu.Lock()
+	cachedFiles := renderer.renderer.order.Len()
+	renderer.renderer.mu.Unlock()
+	if cachedFiles != 1 {
+		t.Fatalf("expected large decoded sprite to remain in file cache, got %d entries", cachedFiles)
+	}
+	renderer.Reset(nil, 2, false)
+	renderer.renderer.mu.Lock()
+	cleared := renderer.renderer.order.Len()
+	renderer.renderer.mu.Unlock()
+	if cleared != 0 {
+		t.Fatalf("expected Reset to clear decoded file cache, got %d entries", cleared)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -93,15 +94,18 @@ type Wardrobe struct {
 }
 
 func NewWardrobe(options mygo.WindowOptions, theme *nativeTheme, companion *pet.Window, onAction func(wardrobeAction)) *Wardrobe {
+	workers := min(4, max(2, runtime.NumCPU()))
 	wardrobe := &Wardrobe{
 		pet: companion, onAction: onAction, bitmaps: make(map[string]*ui.Bitmap), bitmapKeys: make(map[string]string), bitmapUsed: make(map[string]uint64), failed: make(map[string]bool), keys: make(map[string]string), requested: make(map[string]wardrobeRequest), order: make(map[string]int),
-		jobs: make(chan struct{}, 1), actions: make(chan wardrobeAction, 128), done: make(chan struct{}),
+		jobs: make(chan struct{}, workers), actions: make(chan wardrobeAction, 128), done: make(chan struct{}),
 	}
 	options.Content = ui.View(theme.wrap(wardrobe.view))
 	wardrobe.window = mygo.NewWindow(options)
 	wardrobe.window.OnBlur(func() { wardrobe.endTryOn() })
 	wardrobe.window.OnHide(func() { wardrobe.endTryOn() })
-	go wardrobe.renderLoop()
+	for range workers {
+		go wardrobe.renderLoop()
+	}
 	go wardrobe.actionLoop()
 	return wardrobe
 }
@@ -284,9 +288,23 @@ func (wardrobe *Wardrobe) Invalidate() {
 	}
 }
 
+func (wardrobe *Wardrobe) notifyWorkers(count int) {
+	if count <= 0 || wardrobe.jobs == nil {
+		return
+	}
+	limit := min(count, cap(wardrobe.jobs))
+	for range limit {
+		select {
+		case wardrobe.jobs <- struct{}{}:
+		default:
+			return
+		}
+	}
+}
+
 func (wardrobe *Wardrobe) request(cards []wardrobeCard, generation uint64) {
 	wardrobe.mu.Lock()
-	queued := false
+	queued := 0
 	if generation == wardrobe.generation {
 		wardrobe.visible = len(cards)
 		for _, card := range cards {
@@ -300,19 +318,13 @@ func (wardrobe *Wardrobe) request(cards []wardrobeCard, generation uint64) {
 			key := wardrobe.keys[card.ID]
 			if _, pending := wardrobe.requested[card.ID]; key != "" && wardrobe.bitmapKeys[card.ID] != key && !wardrobe.failed[card.ID] && !pending {
 				wardrobe.requested[card.ID] = wardrobeRequest{key: key}
-				queued = true
+				queued++
 			}
 		}
 		wardrobe.trimBitmaps()
 	}
 	wardrobe.mu.Unlock()
-	if !queued {
-		return
-	}
-	select {
-	case wardrobe.jobs <- struct{}{}:
-	default:
-	}
+	wardrobe.notifyWorkers(queued)
 }
 
 func (wardrobe *Wardrobe) rememberBitmap(id, key string, bitmap *ui.Bitmap) {
@@ -459,10 +471,7 @@ func (wardrobe *Wardrobe) beginTryOn() {
 		active := wardrobe.holding && wardrobe.holdID == id
 		wardrobe.mu.RUnlock()
 		if active {
-			select {
-			case wardrobe.jobs <- struct{}{}:
-			default:
-			}
+			wardrobe.notifyWorkers(cap(wardrobe.jobs))
 		}
 	}()
 }
@@ -477,10 +486,7 @@ func (wardrobe *Wardrobe) endTryOn() bool {
 		wardrobe.pet.EndWardrobePreview()
 	}
 	if held {
-		select {
-		case wardrobe.jobs <- struct{}{}:
-		default:
-		}
+		wardrobe.notifyWorkers(cap(wardrobe.jobs))
 	}
 	return held
 }

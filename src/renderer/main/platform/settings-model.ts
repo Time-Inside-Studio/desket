@@ -26,6 +26,29 @@ export type Field = {
   attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
   change: (value: string | boolean) => void;
 };
+export type SettingsIcon =
+  | 'general'
+  | 'desktop'
+  | 'sound'
+  | 'appearance'
+  | 'links'
+  | 'bot'
+  | 'chat'
+  | 'presentation'
+  | 'memory'
+  | 'image'
+  | 'database'
+  | 'share'
+  | 'heart'
+  | 'clock'
+  | 'bell'
+  | 'book'
+  | 'library'
+  | 'music'
+  | 'users'
+  | 'package'
+  | 'sparkles';
+
 export type Block =
   | Field
   | {
@@ -38,7 +61,7 @@ export type Block =
       localized?: boolean;
       format?: (text: SettingsTranslator) => string;
     }
-  | { type: 'heading'; title: UiLabel; help?: UiLabel }
+  | { type: 'heading'; title: UiLabel; help?: UiLabel; icon?: SettingsIcon }
   | {
       type: 'inherited';
       id: string;
@@ -63,6 +86,7 @@ export type Block =
         | 'collapsible';
       title?: UiLabel;
       subtitle?: UiLabel;
+      icon?: SettingsIcon;
       summary?: UiLabel;
       formatSummary?: (text: SettingsTranslator) => string;
       badge?: UiLabel;

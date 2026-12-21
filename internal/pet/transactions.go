@@ -1,6 +1,14 @@
 package pet
 
-import "fmt"
+import (
+	"fmt"
+	"image"
+)
+
+type preparedSprite struct {
+	frame Frame
+	image image.Image
+}
 
 type appearanceTransaction struct {
 	SessionID string
@@ -42,9 +50,14 @@ func (p *Window) prepareAppearance(prepared map[string]appearanceTransaction, re
 	if len(request.Frame.Layers) == 0 {
 		return fmt.Errorf("appearance preparation has no visible layers")
 	}
-	if _, err := p.renderer.render(request.Frame); err != nil {
+	img, err := p.renderer.render(request.Frame)
+	if err != nil {
 		return err
 	}
+	if p.preparedSprites == nil {
+		p.preparedSprites = make(map[string]preparedSprite)
+	}
+	p.preparedSprites[tx.Token] = preparedSprite{frame: request.Frame, image: img}
 	prepared[tx.Token] = tx
 	return nil
 }

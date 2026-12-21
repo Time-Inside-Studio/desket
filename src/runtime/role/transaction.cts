@@ -4,15 +4,17 @@ type AppearancePatch = Record<string, unknown>;
 type AppearanceView = { settings: AppearancePatch };
 type AppearanceEvent = { id: string; epoch: number; revision: number };
 type ChangeResult =
-  | { ok: true; syncPending?: boolean; superseded?: boolean; saveError?: string }
+  | { ok: true; syncPending?: boolean; superseded?: boolean; saveError?: string; persisted?: boolean }
   | { ok?: false; error: string };
 
 interface AppearanceSession {
+  id?: string;
   surface: string;
   epoch: number;
   revision: number;
   pending: Map<string, unknown>;
   view(): AppearanceView;
+  sync?(settings: AppearancePatch, edits: { revision: number }): void;
   prepareManual(id: string, patch: AppearancePatch, edits: { revision: number }): AppearanceEvent | null;
   result(id: string, revision: number): { ok: boolean };
 }
@@ -31,7 +33,13 @@ interface TransactionPorts {
   ): Promise<{ ok: boolean; failure?: string }>;
   activeAppearance(): AppearanceSession | null;
   manualAppearanceReply(before: AppearanceView, after: AppearanceView, patch: AppearancePatch): void;
-  live: { state: AppearanceView; pet: unknown; sceneWindow: unknown; saveError: string };
+  live: {
+    state: AppearanceView;
+    pet: unknown;
+    sceneWindow: unknown;
+    saveError: string;
+    lastPersistedAppearance?: { sessionId?: string; epoch: number; revision: number } | null;
+  };
 }
 
 function createTransaction({
@@ -51,8 +59,9 @@ function createTransaction({
     const before = session.view(),
       prior = structuredClone(live.state.settings),
       edits = appearanceSnapshot().appearanceEdits,
-      assetRevision = edits.revision,
-      event = session.prepareManual(crypto.randomUUID(), patch, edits);
+      assetRevision = edits.revision;
+    session.sync?.(live.state.settings, edits);
+    const event = session.prepareManual(crypto.randomUUID(), patch, edits);
     broadcast();
     if (!event)
       return {
@@ -72,6 +81,13 @@ function createTransaction({
       session.revision === event.revision + 1 &&
       live.state.settings.adultMode === prior.adultMode &&
       appearanceSnapshot().appearanceEdits?.revision === assetRevision;
+    const alreadyPersisted = () =>
+      !!live.lastPersistedAppearance &&
+      !!session.id &&
+      !live.saveError &&
+      live.lastPersistedAppearance.sessionId === session.id &&
+      live.lastPersistedAppearance.epoch === event.epoch &&
+      live.lastPersistedAppearance.revision === event.revision + 1;
     if (!result.ok) {
       session.pending.delete(event.id);
       broadcast();
@@ -106,7 +122,12 @@ function createTransaction({
           };
         }
         if (wardrobe && latest() && !compensating) manualAppearanceReply(before, session.view(), patch);
-        return { ok: true, syncPending: true, ...(live.saveError ? { saveError: live.saveError } : {}) };
+        return {
+          ok: true,
+          syncPending: true,
+          ...(alreadyPersisted() ? { persisted: true } : {}),
+          ...(live.saveError ? { saveError: live.saveError } : {}),
+        };
       }
       return {
         error: wardrobe
@@ -116,7 +137,11 @@ function createTransaction({
     }
     if (wardrobe && !latest()) return { ok: true, superseded: true };
     if (!compensating) manualAppearanceReply(before, session.view(), patch);
-    return { ok: true, ...(live.saveError ? { saveError: live.saveError } : {}) };
+    return {
+      ok: true,
+      ...(alreadyPersisted() ? { persisted: true } : {}),
+      ...(live.saveError ? { saveError: live.saveError } : {}),
+    };
   }
   return { playManualAppearance };
 }

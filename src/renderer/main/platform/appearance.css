@@ -102,7 +102,7 @@
   --card-foreground: var(--theme-paper-text);
 }
 
-:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] :is(.settings-editor, .connection-card) {
+:root[data-platform-appearance='dark'] [data-ui-surface='worksite'] :is(.settings-editor, .settings-section-card, .connection-card) {
   --foreground: var(--theme-paper-text);
   --muted-foreground: var(--theme-paper-muted);
   color: var(--foreground);

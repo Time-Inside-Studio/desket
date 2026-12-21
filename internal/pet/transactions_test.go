@@ -36,6 +36,9 @@ func TestPreparationChecksResourcesAndVisibilityBeforeReady(t *testing.T) {
 	if prepared[tx.Token] != tx {
 		t.Fatal("prepared transaction was not retained")
 	}
+	if cached, ok := window.preparedSprites[tx.Token]; !ok || cached.image == nil || !cached.frame.sameImage(request.Frame) {
+		t.Fatal("prepared sprite was not cached for activation reuse")
+	}
 	if err := presentAppearance(prepared, request, current, true, false); err != nil {
 		t.Fatalf("prepared presentation was rejected: %v", err)
 	}

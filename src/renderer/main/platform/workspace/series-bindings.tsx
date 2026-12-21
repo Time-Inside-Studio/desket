@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Users } from 'lucide-react';
 import { NativeSelect } from '../../../shared/ui/native-select';
 import { ActionRow, Notice } from '../../../shared/ui/page-layout';
 import { Button } from '../../../shared/ui/button';
@@ -86,9 +87,12 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
       }
     });
   return (
-    <ThemeCard className="series-bindings">
+    <ThemeCard className="series-bindings settings-section-card mt-panel shadow-raised">
       <CardHeader>
-        <CardTitle>{t(($) => $['core-series-title'])}</CardTitle>
+        <CardTitle className="flex items-center gap-compact">
+          <Users className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>{t(($) => $['core-series-title'])}</span>
+        </CardTitle>
         <CardDescription>{t(($) => $['core-series-help'])}</CardDescription>
       </CardHeader>
       <CardContent>

@@ -29,6 +29,12 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
 import { appearanceKey, darkMode, readAppearance } from '../../shared/window-appearance';
+import {
+  applyThemeAccentPair,
+  readThemeAccent,
+  resolveThemeAccentPair,
+  subscribeThemeAccent,
+} from '../../shared/theme-accent';
 
 type Layout = 'side' | 'top';
 type Appearance = 'system' | 'light' | 'dark';
@@ -151,6 +157,7 @@ export function PlatformWindow({
   const { t, i18n } = useTranslation();
   const [preferences, setPreferences] = useState(readPreferences);
   const [appearancePreference, setAppearancePreference] = useState(readAppearance);
+  const [themeAccent, setThemeAccent] = useState(readThemeAccent);
   const [systemDark, setSystemDark] = useState(() => matchMedia(darkMode).matches);
   const appearance = appearancePreference === 'system' ? (systemDark ? 'dark' : 'light') : appearancePreference;
   const dark = appearance === 'dark';
@@ -169,10 +176,14 @@ export function PlatformWindow({
   const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
   const itemKeys = groups.flatMap(({ items }) => items.map((item) => item.id ?? item.page)).join('|');
 
+  useEffect(() => subscribeThemeAccent(() => setThemeAccent(readThemeAccent())), []);
+
   useLayoutEffect(() => {
     document.documentElement.dataset.platformAppearance = appearance;
-    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference).catch(() => {});
-  }, [appearance, appearancePreference]);
+    const accentPair = resolveThemeAccentPair(themeAccent);
+    applyThemeAccentPair(accentPair, appearance);
+    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference, accentPair).catch(() => {});
+  }, [appearance, appearancePreference, themeAccent]);
 
   useLayoutEffect(() => {
     if (windowBackdrop === 'off') delete document.documentElement.dataset.windowBackdrop;

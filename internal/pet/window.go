@@ -6,8 +6,10 @@ import (
 	"image"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -84,6 +86,9 @@ type Window struct {
 	lastFaceImages         [8]image.Image
 	lastFaceFrames         [8]Frame
 	lastParts              [8][]image.Image
+	preparedSprites        map[string]preparedSprite
+	nextVariantGen         uint64
+	appliedVariantGen      uint64
 	mirror, hidden         bool
 	cover                  bool
 	width, height          int
@@ -332,17 +337,75 @@ func (p *Window) ImageMemory() ImageMemory {
 }
 
 func (p *Window) PreloadImages(paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	unique := make([]string, 0, len(paths))
+	seen := make(map[string]struct{}, len(paths))
 	for _, path := range paths {
+		if _, ok := seen[path]; ok {
+			continue
+		}
+		seen[path] = struct{}{}
+		unique = append(unique, path)
+	}
+	if len(unique) == 1 {
 		select {
 		case <-p.closed:
 			return errors.New("pet window closed during image preload")
 		default:
 		}
-		if _, err := p.renderer.load(path); err != nil {
-			return err
-		}
+		_, err := p.renderer.load(unique[0])
+		return err
 	}
-	return nil
+	workers := min(len(unique), max(2, runtime.NumCPU()))
+	var next atomic.Int64
+	var firstErr error
+	var errOnce sync.Once
+	stop := make(chan struct{})
+	setErr := func(err error) {
+		errOnce.Do(func() {
+			firstErr = err
+			close(stop)
+		})
+	}
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-p.closed:
+					setErr(errors.New("pet window closed during image preload"))
+					return
+				case <-stop:
+					return
+				default:
+				}
+				index := int(next.Add(1) - 1)
+				if index >= len(unique) {
+					return
+				}
+				if _, err := p.renderer.load(unique[index]); err != nil {
+					setErr(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return firstErr
+}
+
+type pendingVariants struct {
+	gen           uint64
+	frame         Frame
+	variants      [8]image.Image
+	variantFrames [8]Frame
+	parts         [8][]image.Image
+	todo          []int
+	cursor        int
 }
 
 func (p *Window) renderFrames() {
@@ -363,6 +426,7 @@ func (p *Window) renderFrames() {
 	var clock layerClock
 	var expression expressionPlayer
 	prepared := make(map[string]appearanceTransaction)
+	var pending *pendingVariants
 	var timer *time.Timer
 	var timerC <-chan time.Time
 	defer func() {
@@ -370,10 +434,10 @@ func (p *Window) renderFrames() {
 			timer.Stop()
 		}
 	}()
-	draw := func(now time.Time) error {
+	draw := func(now time.Time, preRendered *preparedSprite, activateToken string) error {
 		frame := resolveNativeExpression(current, &expression)
 		frame, _ = clock.sample(frame, now)
-		err := p.renderFrame(frame)
+		nextPending, err := p.renderFrame(frame, preRendered, activateToken)
 		if err != nil {
 			repeated++
 			if p.onRenderError == nil {
@@ -382,11 +446,14 @@ func (p *Window) renderFrames() {
 				p.onRenderError(err, repeated)
 				previousError, lastReport, repeated = err.Error(), time.Now(), 0
 			}
-		} else if previousError != "" {
-			if p.onRenderRecovered != nil {
-				p.onRenderRecovered(repeated)
+		} else {
+			pending = nextPending
+			if previousError != "" {
+				if p.onRenderRecovered != nil {
+					p.onRenderRecovered(repeated)
+				}
+				previousError, repeated = "", 0
 			}
-			previousError, repeated = "", 0
 		}
 		return err
 	}
@@ -409,115 +476,148 @@ func (p *Window) renderFrames() {
 			timerC = timer.C
 		}
 	}
+	drainUpdates := func() bool {
+		for {
+			select {
+			case <-p.closed:
+				return false
+			default:
+			}
+			p.pendingMu.Lock()
+			if len(p.pendingFrames) == 0 {
+				p.pendingMu.Unlock()
+				break
+			}
+			update := p.pendingFrames[0]
+			p.pendingFrames[0] = playbackUpdate{}
+			p.pendingFrames = p.pendingFrames[1:]
+			p.pendingMu.Unlock()
+			select {
+			case p.frameSpace <- struct{}{}:
+			default:
+			}
+			if update.activity != nil {
+				active = *update.activity
+				nextActive := active
+				mygo.RunOnMain(func() {
+					if !p.native.IsDestroyed() {
+						p.silentReaction.pause(time.Now())
+						p.stage.pause(time.Now())
+						p.drawGeneration++
+						p.playbackActive = nextActive
+						p.native.Invalidate()
+					}
+				})
+				if active && hasCurrent {
+					draw(time.Now(), nil, "")
+				}
+			} else if update.prepare != nil {
+				request := *update.prepare
+				tx := request.Transaction
+				err := p.prepareAppearance(prepared, request, current, hasCurrent)
+				if p.onPreparationFinished != nil {
+					message := ""
+					if err != nil {
+						message = err.Error()
+					}
+					p.onPreparationFinished(tx.Token, err == nil, message)
+				}
+			} else if update.discard != nil {
+				if tx := *update.discard; prepared[tx.Token] == tx {
+					delete(prepared, tx.Token)
+					delete(p.preparedSprites, tx.Token)
+				}
+				token := update.discard.Token
+				mygo.RunOnMain(func() {
+					if p.pendingPresentation == token {
+						p.pendingPresentation = ""
+					}
+				})
+			} else if update.preview != nil || update.activate != nil {
+				request := update.preview
+				if update.activate != nil {
+					request = update.activate
+				}
+				tx := request.Transaction
+				err := presentAppearance(prepared, *request, current, hasCurrent, update.activate != nil)
+				if err == nil {
+					var cached *preparedSprite
+					if entry, ok := p.preparedSprites[tx.Token]; ok {
+						cached = &entry
+					}
+					previous, hadPrevious := current, hasCurrent
+					current, hasCurrent = request.Frame, true
+					activateToken := ""
+					if update.activate != nil {
+						activateToken = tx.Token
+					}
+					if err = draw(time.Now(), cached, activateToken); err != nil {
+						current, hasCurrent = previous, hadPrevious
+					} else if update.activate != nil {
+						delete(prepared, tx.Token)
+						delete(p.preparedSprites, tx.Token)
+					}
+				}
+				if err != nil {
+					if update.activate != nil && p.onPresentationFinished != nil {
+						p.onPresentationFinished(tx.Token, false, err.Error())
+					} else if p.onPreparationFinished != nil {
+						p.onPreparationFinished(tx.Token, false, err.Error())
+					}
+				}
+			} else if update.action != nil {
+				action := *update.action
+				mygo.RunOnMain(func() {
+					if !p.native.IsDestroyed() {
+						p.stage.pause(time.Now())
+						p.stage.apply(action)
+						p.drawGeneration++
+						p.native.Invalidate()
+					}
+				})
+			} else {
+				if hasCurrent && (update.frame.AssetRevision != current.AssetRevision || !update.frame.AllowRestricted && current.AllowRestricted) {
+					clear(prepared)
+					clear(p.preparedSprites)
+				}
+				current, hasCurrent = update.frame, true
+				draw(time.Now(), nil, "")
+			}
+		}
+		schedule(time.Now())
+		return true
+	}
 	for {
+		if pending != nil {
+			select {
+			case <-p.closed:
+				return
+			case <-p.frameReady:
+				if !drainUpdates() {
+					return
+				}
+				continue
+			case <-timerC:
+				if active && hasCurrent {
+					draw(time.Now(), nil, "")
+				}
+				schedule(time.Now())
+				continue
+			default:
+				if p.stepPendingVariants(pending) {
+					pending = nil
+				}
+				continue
+			}
+		}
 		select {
 		case <-p.frameReady:
-			for {
-				select {
-				case <-p.closed:
-					return
-				default:
-				}
-				p.pendingMu.Lock()
-				if len(p.pendingFrames) == 0 {
-					p.pendingMu.Unlock()
-					break
-				}
-				update := p.pendingFrames[0]
-				p.pendingFrames[0] = playbackUpdate{}
-				p.pendingFrames = p.pendingFrames[1:]
-				p.pendingMu.Unlock()
-				select {
-				case p.frameSpace <- struct{}{}:
-				default:
-				}
-				if update.activity != nil {
-					active = *update.activity
-					nextActive := active
-					mygo.RunOnMain(func() {
-						if !p.native.IsDestroyed() {
-							p.silentReaction.pause(time.Now())
-							p.stage.pause(time.Now())
-							p.drawGeneration++
-							p.playbackActive = nextActive
-							p.native.Invalidate()
-						}
-					})
-					if active && hasCurrent {
-						draw(time.Now())
-					}
-				} else if update.prepare != nil {
-					request := *update.prepare
-					tx := request.Transaction
-					err := p.prepareAppearance(prepared, request, current, hasCurrent)
-					if p.onPreparationFinished != nil {
-						message := ""
-						if err != nil {
-							message = err.Error()
-						}
-						p.onPreparationFinished(tx.Token, err == nil, message)
-					}
-				} else if update.discard != nil {
-					if tx := *update.discard; prepared[tx.Token] == tx {
-						delete(prepared, tx.Token)
-					}
-					token := update.discard.Token
-					mygo.RunOnMain(func() {
-						if p.pendingPresentation == token {
-							p.pendingPresentation = ""
-						}
-					})
-				} else if update.preview != nil || update.activate != nil {
-					request := update.preview
-					if update.activate != nil {
-						request = update.activate
-					}
-					tx := request.Transaction
-					err := presentAppearance(prepared, *request, current, hasCurrent, update.activate != nil)
-					if err == nil {
-						previous, hadPrevious := current, hasCurrent
-						current, hasCurrent = request.Frame, true
-						if err = draw(time.Now()); err != nil {
-							current, hasCurrent = previous, hadPrevious
-						} else if update.activate != nil {
-							delete(prepared, tx.Token)
-							mygo.RunOnMain(func() {
-								if !p.native.IsDestroyed() {
-									p.pendingPresentation = tx.Token
-									p.native.Invalidate()
-								}
-							})
-						}
-					}
-					if err != nil {
-						if update.activate != nil && p.onPresentationFinished != nil {
-							p.onPresentationFinished(tx.Token, false, err.Error())
-						} else if p.onPreparationFinished != nil {
-							p.onPreparationFinished(tx.Token, false, err.Error())
-						}
-					}
-				} else if update.action != nil {
-					action := *update.action
-					mygo.RunOnMain(func() {
-						if !p.native.IsDestroyed() {
-							p.stage.pause(time.Now())
-							p.stage.apply(action)
-							p.drawGeneration++
-							p.native.Invalidate()
-						}
-					})
-				} else {
-					if hasCurrent && (update.frame.AssetRevision != current.AssetRevision || !update.frame.AllowRestricted && current.AllowRestricted) {
-						clear(prepared)
-					}
-					current, hasCurrent = update.frame, true
-					draw(time.Now())
-				}
+			if !drainUpdates() {
+				return
 			}
-			schedule(time.Now())
 		case <-timerC:
 			if active && hasCurrent {
-				draw(time.Now())
+				draw(time.Now(), nil, "")
 			}
 			schedule(time.Now())
 		case <-p.closed:
@@ -526,7 +626,109 @@ func (p *Window) renderFrames() {
 	}
 }
 
-func (p *Window) renderFrame(frame Frame) error {
+func (p *Window) stepPendingVariants(pending *pendingVariants) bool {
+	if pending.cursor >= len(pending.todo) {
+		p.publishPendingVariants(pending)
+		return true
+	}
+	i := pending.todo[pending.cursor]
+	pending.cursor++
+	variantFrame := pending.variantFrames[i]
+	var img image.Image
+	for j := 0; j < i; j++ {
+		if pending.variants[j] != nil && variantFrame.sameImage(pending.variantFrames[j]) {
+			img = pending.variants[j]
+			if pending.parts[j] != nil {
+				pending.parts[i] = pending.parts[j]
+			}
+			break
+		}
+	}
+	if img == nil && p.lastFaceImages[i] != nil {
+		reusedImg, reused, err := p.renderer.renderChanged(variantFrame, p.lastFaceFrames[i], p.lastFaceImages[i])
+		if err != nil {
+			return true
+		}
+		if reused {
+			img = reusedImg
+		}
+	}
+	if img == nil {
+		var err error
+		img, err = p.renderer.render(variantFrame)
+		if err != nil {
+			return true
+		}
+	}
+	pending.variants[i] = img
+	if pending.parts[i] == nil {
+		partImages, ok, err := p.renderer.imageParts(variantFrame)
+		if err != nil {
+			return true
+		}
+		if ok && len(partImages) > 0 {
+			pending.parts[i] = partImages
+		}
+	}
+	if pending.cursor >= len(pending.todo) {
+		p.publishPendingVariants(pending)
+		return true
+	}
+	return false
+}
+
+func (p *Window) publishPendingVariants(pending *pendingVariants) {
+	p.lastFaceImages, p.lastFaceFrames = pending.variants, pending.variantFrames
+	p.lastParts = pending.parts
+	gen := pending.gen
+	variants := pending.variants
+	parts := pending.parts
+	img := variants[0]
+	mygo.RunOnMain(func() {
+		if p.native.IsDestroyed() || p.appliedVariantGen != gen {
+			return
+		}
+		oldImages, oldBitmaps := p.faceImages, p.faceBitmaps
+		p.faceImages, p.faceBitmaps = variants, [8]*ui.Bitmap{}
+		previousParts := p.partBitmaps
+		p.partBitmaps = make(map[image.Image]*ui.Bitmap)
+		p.faceParts = [8][]spritePart{}
+		for i, images := range parts {
+			for _, part := range images {
+				bitmap := p.partBitmaps[part]
+				if bitmap == nil {
+					bitmap = previousParts[part]
+					if bitmap == nil {
+						bitmap = ui.NewBitmap(bitmapSource(part))
+					}
+					p.partBitmaps[part] = bitmap
+				}
+				p.faceParts[i] = append(p.faceParts[i], spritePart{image: part, bitmap: bitmap})
+			}
+		}
+		for i := 1; i < len(variants); i++ {
+			if variants[i] == nil || variants[i] == img {
+				continue
+			}
+			for j := 1; j < len(variants); j++ {
+				if oldImages[j] == variants[i] && oldBitmaps[j] != nil {
+					p.faceBitmaps[i] = oldBitmaps[j]
+					break
+				}
+			}
+			for j := 1; j < i && p.faceBitmaps[i] == nil; j++ {
+				if variants[j] == variants[i] {
+					p.faceBitmaps[i] = p.faceBitmaps[j]
+				}
+			}
+			if p.faceBitmaps[i] == nil {
+				p.faceBitmaps[i] = ui.NewBitmap(bitmapSource(variants[i]))
+			}
+		}
+	})
+}
+
+func (p *Window) renderFrame(frame Frame, preRendered *preparedSprite, activateToken string) (*pendingVariants, error) {
 	if p.lastImage != nil && (frame.AssetRevision != p.lastImageFrame.AssetRevision ||
 		!frame.AllowRestricted && p.lastImageFrame.AllowRestricted) {
 		p.renderer.invalidate()
@@ -534,19 +736,24 @@ func (p *Window) renderFrame(frame Frame) error {
 		p.lastFaceImages = [8]image.Image{}
 		p.lastFaceFrames = [8]Frame{}
 		p.lastParts = [8][]image.Image{}
+		clear(p.preparedSprites)
 	}
 	img := p.lastImage
 	if img == nil || !frame.sameImage(p.lastImageFrame) {
-		var err error
-		var reused bool
-		if img != nil {
-			img, reused, err = p.renderer.renderChanged(frame, p.lastImageFrame, img)
-		}
-		if !reused && err == nil {
-			img, err = p.renderer.render(frame)
-		}
-		if err != nil {
-			return err
+		if preRendered != nil && preRendered.image != nil && frame.sameImage(preRendered.frame) {
+			img = preRendered.image
+		} else {
+			var err error
+			var reused bool
+			if img != nil {
+				img, reused, err = p.renderer.renderChanged(frame, p.lastImageFrame, img)
+			}
+			if !reused && err == nil {
+				img, err = p.renderer.render(frame)
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 		p.lastImage = img
 	}
@@ -563,6 +770,19 @@ func (p *Window) renderFrame(frame Frame) error {
 	for i := 0; i < min(2, len(frame.GazeLayers)); i++ {
 		variantLayers[i+6] = frame.GazeLayers[i]
 	}
+	var parts [8][]image.Image
+	if p.lastFaceImages[0] == img && p.lastParts[0] != nil {
+		parts[0] = p.lastParts[0]
+	} else {
+		partImages, ok, err := p.renderer.imageParts(frame)
+		if err != nil {
+			return nil, err
+		}
+		if ok && len(partImages) > 0 {
+			parts[0] = partImages
+		}
+	}
+	var todo []int
 	for i := 1; i < len(variants); i++ {
 		if len(variantLayers[i]) == 0 {
 			continue
@@ -572,63 +792,43 @@ func (p *Window) renderFrame(frame Frame) error {
 		for j := 0; j < i; j++ {
 			if variants[j] != nil && variantFrames[i].sameImage(variantFrames[j]) {
 				variants[i] = variants[j]
+				parts[i] = parts[j]
 				break
 			}
 		}
 		if variants[i] == nil && p.lastFaceImages[i] != nil && variantFrames[i].sameImage(p.lastFaceFrames[i]) {
 			variants[i] = p.lastFaceImages[i]
-		}
-		if variants[i] == nil && p.lastFaceImages[i] != nil {
-			var reused bool
-			var err error
-			variants[i], reused, err = p.renderer.renderChanged(variantFrames[i], p.lastFaceFrames[i], p.lastFaceImages[i])
-			if err != nil {
-				return err
-			}
-			if !reused {
-				variants[i] = nil
-			}
-		}
-		if variants[i] == nil {
-			var err error
-			variants[i], err = p.renderer.render(variantFrames[i])
-			if err != nil {
-				return err
-			}
-		}
-	}
-	var parts [8][]image.Image
-	for i, variant := range variants {
-		if variant == nil {
-			continue
-		}
-		for j := 0; j < i; j++ {
-			if variants[j] == variant && parts[j] != nil {
-				parts[i] = parts[j]
-				break
-			}
-		}
-		if parts[i] == nil && p.lastFaceImages[i] == variant && p.lastParts[i] != nil {
 			parts[i] = p.lastParts[i]
 		}
-		if parts[i] == nil {
-			var ok bool
-			var err error
-			parts[i], ok, err = p.renderer.imageParts(variantFrames[i])
-			if err != nil {
-				return err
-			}
-			if !ok || len(parts[i]) == 0 {
-				parts[i] = nil
-			}
+		if variants[i] == nil {
+			todo = append(todo, i)
 		}
 	}
-	p.lastFaceImages, p.lastFaceFrames = variants, variantFrames
-	p.lastParts = parts
+	var primaryContour *alphaContour
+	if !frame.Hidden && frame.Peek == nil {
+		primaryContour = traceAlphaContour(img)
+	}
+	p.nextVariantGen++
+	gen := p.nextVariantGen
+	var nextPending *pendingVariants
+	if len(todo) > 0 {
+		nextPending = &pendingVariants{
+			gen:           gen,
+			frame:         frame,
+			variants:      variants,
+			variantFrames: variantFrames,
+			parts:         parts,
+			todo:          todo,
+		}
+	} else {
+		p.lastFaceImages, p.lastFaceFrames = variants, variantFrames
+		p.lastParts = parts
+	}
 	mygo.RunOnMain(func() {
 		if p.native.IsDestroyed() {
 			return
 		}
+		p.appliedVariantGen = gen
 		p.drawGeneration++
 		p.silentReaction.pause(time.Now())
 		p.stage.pause(time.Now())
@@ -673,6 +873,9 @@ func (p *Window) renderFrame(frame Frame) error {
 				}
 			}
 		}
+		if primaryContour != nil {
+			contours[img] = primaryContour
+		}
 		p.contours = contours
 		for i := 1; i < len(variants); i++ {
 			if variants[i] == nil || variants[i] == img {
@@ -710,6 +913,9 @@ func (p *Window) renderFrame(frame Frame) error {
 			p.bitmap.Update(bitmapSource(img))
 			p.bitmapImage = img
 		}
+		if activateToken != "" {
+			p.pendingPresentation = activateToken
+		}
 		p.refreshInputRegion()
 		p.native.Invalidate()
 		if !p.rendered && !frame.Hidden && len(frame.Layers) > 0 {
@@ -723,7 +929,7 @@ func (p *Window) renderFrame(frame Frame) error {
 			p.onRendered(frame.HideToken)
 		}
 	})
-	return nil
+	return nextPending, nil
 }
 
 func (p *Window) SetInputPolicy(policy InputPolicy) {

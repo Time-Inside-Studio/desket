@@ -14,9 +14,11 @@ import (
 	"golang.org/x/image/draw"
 )
 
-const wardrobeCacheLimit = 2 << 20
-
-var wardrobeCompositeWorker sync.Mutex
+const (
+	wardrobeCacheLimit   = 8 << 20
+	wardrobeFileLimit    = 32 << 20
+	wardrobeSegmentLimit = 4 << 20
+)
 
 type wardrobeCachedImage struct {
 	key   string
@@ -61,7 +63,6 @@ func WardrobePreviewKey(frame Frame, width, height int, crop image.Rectangle) (s
 
 type WardrobeRenderer struct {
 	mu         sync.Mutex
-	worker     sync.Mutex
 	renderer   frameRenderer
 	allowed    map[string]bool
 	revision   int
@@ -92,6 +93,7 @@ func (r *WardrobeRenderer) Reset(files []string, revision int, restricted bool) 
 	r.order.Init()
 	r.bytes = 0
 	r.mu.Unlock()
+	r.renderer.setLimits(wardrobeFileLimit, wardrobeSegmentLimit)
 	r.renderer.invalidate()
 }
 
@@ -123,10 +125,6 @@ func (r *WardrobeRenderer) Render(frame Frame, width, height int, crop image.Rec
 	}
 	r.mu.Unlock()
 
-	r.worker.Lock()
-	defer r.worker.Unlock()
-	wardrobeCompositeWorker.Lock()
-	defer wardrobeCompositeWorker.Unlock()
 	r.mu.Lock()
 	stale := generation != r.generation
 	r.mu.Unlock()
@@ -153,7 +151,6 @@ func (r *WardrobeRenderer) Render(frame Frame, width, height int, crop image.Rec
 			layer.Scale *= scale
 		}
 	}
-	r.renderer.fileLimit, r.renderer.segmentLimit = 512<<10, 512<<10
 	picture, err := r.renderer.render(reduced)
 	if err != nil {
 		return nil, err
@@ -167,7 +164,6 @@ func (r *WardrobeRenderer) Render(frame Frame, width, height int, crop image.Rec
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if generation != r.generation {
-		r.renderer.invalidate()
 		return nil, errors.New("wardrobe preview superseded")
 	}
 	if r.cache == nil {

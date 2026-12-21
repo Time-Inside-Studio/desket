@@ -46,8 +46,7 @@
       await refresh();
       status(tr(($) => $['settings-collection-worldbook-restored-it-applies-to-the-next-new-request']));
     })));
-    const view=group('fieldset',[
-      note((($) => $['settings-shared-by-all-characters-in-this-collection-core-always-on-entries-have-priority-followed-by-personal-entries-then-shared-details-matched-by-the-current-input-the-total-limit-uses-the-personal-worldbook-budget-below']),{style:'help',localized:true}),
+    const view=group('purpose-card',[
       configuration,
       group('actions', [add,...backup,button((($) => $['settings-toggle-story-entries']),()=>run(async()=>{
         if(dirty())throw Error(tr(($) => $['settings-save-the-current-draft-before-changing-the-display']));
@@ -62,7 +61,13 @@
         resetPreview();
       }),{compact:true})]),
       entries,message,editor,sources,
-    ],{id:'collection-worldbook',title:(($) => $['settings-shared-collection-worldbook']),localizeTitle:true});
+    ],{
+      id:'collection-worldbook',
+      icon:'library',
+      title:(($) => $['settings-shared-collection-worldbook']),
+      subtitle:(($) => $['settings-shared-by-all-characters-in-this-collection-core-always-on-entries-have-priority-followed-by-personal-entries-then-shared-details-matched-by-the-current-input-the-total-limit-uses-the-personal-worldbook-budget-below']),
+      localizeTitle:true,
+    });
 
     function configure(){
       settings={

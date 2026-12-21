@@ -4,11 +4,12 @@ import { settingsPages } from './breadcrumbs';
 import { RoleGrouping, SettingsBody, SettingsTabs, settingsView } from './settings-form';
 
 window.renderPlatformSettings = settingsView.publish;
-export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ labels, onNavigate, page, onSelectTab, children }: {
+export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ labels, onNavigate, page, onSelectTab, generalControls, children }: {
   labels: Record<string, string>;
   onNavigate: (next: string) => void;
   page: string;
   onSelectTab: (id: string) => void;
+  generalControls?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const secondary = settingsPages.includes(page);
@@ -19,7 +20,7 @@ export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ label
           {labels[next]}
         </Button>)}
       </SettingsTabs>
-      {secondary ? children : <SettingsBody mode="platform" />}
+      {secondary ? children : <SettingsBody mode="platform" generalControls={generalControls} />}
     </div>
   );
 });
