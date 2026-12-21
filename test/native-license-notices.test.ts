@@ -27,14 +27,25 @@ test('native license inventory includes notices and requires a license', () => {
   }
 });
 
-test('Bun notice verification binds release identity and exact bytes', async () => {
+test('Bun notice verification enforces minimum version, verifies pinned releases, and supports newer releases', async () => {
   const bytes = Buffer.from('upstream notice');
   const hash = createHash('sha256').update(bytes).digest('hex');
   assert.doesNotThrow(() => validateNotice(bytes, hash));
   assert.throws(() => validateNotice(Buffer.from('changed'), hash), /does not match/);
-  await assert.rejects(bunLicenseNotices('0.0.0', 'unknown'), /no reviewed/);
+  await assert.rejects(bunLicenseNotices('0.0.0', 'unknown'), /minimum supported version 1\.4\.4/);
+  await assert.rejects(bunLicenseNotices('1.4.2', '744846f844374847c902b5e7fd59b4342a51ef99'), /minimum supported version 1\.4\.4/);
+  await assert.rejects(bunLicenseNotices('1.4.5', 'unknown'), /invalid revision/);
   const response = new Response('changed', { status: 200 });
   await assert.rejects(bunLicenseNotices('1.4.4', '38afee6c84fcf48c0edb2466aa4b27d287a59c30', async () => response), /does not match/);
+  const sampleNotice = `## Linked libraries\n\nBun statically links these libraries:\n\n| Library | License |\n|---------|---------|\n| [\`sample\`](https://example.com/source) | [MIT](https://example.com/license) |\n\n## Build\n\n- \`bun sync-webkit-source\`\n- \`bun run build:local\`\n`;
+  const newerRevision = '1234567890abcdef1234567890abcdef12345678';
+  const dynamicResult = await bunLicenseNotices('1.4.5', newerRevision, async () => new Response(sampleNotice, { status: 200 }));
+  assert.equal(dynamicResult.metadata.version, '1.4.5');
+  assert.equal(dynamicResult.metadata.revision, newerRevision);
+  assert.equal(dynamicResult.metadata.reviewed, false);
+  assert.equal(dynamicResult.metadata.noticeSha256, createHash('sha256').update(sampleNotice).digest('hex'));
+  assert.equal(dynamicResult.staticLibraries.version, '1.4.5');
+  assert.equal(dynamicResult.staticLibraries.components.length, 1);
 });
 
 test('Bun static-library inventory carries repeatable source and relink review fields', () => {

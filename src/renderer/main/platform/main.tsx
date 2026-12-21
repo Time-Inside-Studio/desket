@@ -795,7 +795,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             onNavigate={(next) => { if (page !== next) void navigate(next); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
           >
-            {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} />}
+            {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && (
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>

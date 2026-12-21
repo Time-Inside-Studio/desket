@@ -1,11 +1,26 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 
-const release = {
-  version: '1.4.4',
-  revision: '38afee6c84fcf48c0edb2466aa4b27d287a59c30',
-  webkitRevision: 'd6375c72affe0f70222cdcb45012b10f0bf3a9d5',
-  noticeSha256: '362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd',
-} as const;
+const require = createRequire(import.meta.url);
+const semver = require('semver') as { valid(version: string): string | null; gte(a: string, b: string): boolean };
+
+export const MIN_BUN_VERSION = '1.4.4';
+
+const pinnedReleases = [
+  {
+    version: '1.4.4',
+    revision: '38afee6c84fcf48c0edb2466aa4b27d287a59c30',
+    webkitRevision: 'd6375c72affe0f70222cdcb45012b10f0bf3a9d5',
+    noticeSha256: '362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd',
+  },
+] as const;
+
+type RuntimeIdentity = {
+  version: string;
+  revision: string;
+  noticeSha256: string;
+  webkitRevision: string | null;
+};
 
 export function validateNotice(bytes: Uint8Array, expected: string) {
   if (!bytes.length || createHash('sha256').update(bytes).digest('hex') !== expected) {
@@ -13,7 +28,7 @@ export function validateNotice(bytes: Uint8Array, expected: string) {
   }
 }
 
-export function staticLibraryChecklist(notice: Uint8Array) {
+export function staticLibraryChecklist(notice: Uint8Array, identity: RuntimeIdentity = pinnedReleases[0]) {
   const text = Buffer.from(notice).toString('utf8');
   const section = text.match(/## Linked libraries\s+([\s\S]*?)(?=\n## |$)/)?.[1];
   if (!section || !/Bun statically links these libraries:/i.test(section) ||
@@ -39,38 +54,49 @@ export function staticLibraryChecklist(notice: Uint8Array) {
   });
   if (!components.length) throw Error('The pinned Bun notice has an empty static-library inventory');
   return {
-    version: release.version,
-    revision: release.revision,
-    noticeSha256: release.noticeSha256,
-    source: `https://github.com/oven-sh/bun/tree/${release.revision}`,
-    relinkInstructions: { source: `https://github.com/oven-sh/WebKit/tree/${release.webkitRevision}`, commands: ['bun sync-webkit-source', 'bun run build:local'] },
+    version: identity.version,
+    revision: identity.revision,
+    noticeSha256: identity.noticeSha256,
+    source: `https://github.com/oven-sh/bun/tree/${identity.revision}`,
+    relinkInstructions: {
+      source: identity.webkitRevision ? `https://github.com/oven-sh/WebKit/tree/${identity.webkitRevision}` : 'https://github.com/oven-sh/WebKit',
+      commands: ['bun sync-webkit-source', 'bun run build:local'],
+    },
     components,
   };
 }
 
 export async function bunLicenseNotices(version: string, revision: string, fetcher: typeof fetch = fetch) {
-  if (version !== release.version || revision !== release.revision) {
-    throw Error(`Bun ${version} (${revision}) has no reviewed runtime license inventory`);
+  if (!semver.valid(version) || !semver.gte(version, MIN_BUN_VERSION)) {
+    throw Error(`Bun ${version || 'unknown'} (${revision || 'unknown'}) is below the minimum supported version ${MIN_BUN_VERSION}`);
   }
-  const source = `https://github.com/oven-sh/bun/tree/${release.revision}`;
-  const noticeUrl = `https://raw.githubusercontent.com/oven-sh/bun/${release.revision}/LICENSE.md`;
+  if (!/^[0-9a-f]{7,40}$/i.test(revision)) {
+    throw Error(`Bun ${version} has an invalid revision: ${revision || 'unknown'}`);
+  }
+  const pinned = pinnedReleases.find(entry => entry.version === version && entry.revision === revision);
+  const source = `https://github.com/oven-sh/bun/tree/${revision}`;
+  const noticeUrl = `https://raw.githubusercontent.com/oven-sh/bun/${revision}/LICENSE.md`;
   const response = await fetcher(noticeUrl, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw Error(`Unable to retrieve the pinned Bun notice: HTTP ${response.status}`);
+  if (!response.ok) throw Error(`Unable to retrieve the upstream Bun notice: HTTP ${response.status}`);
   const notice = Buffer.from(await response.arrayBuffer());
-  validateNotice(notice, release.noticeSha256);
-  const staticLibraries = staticLibraryChecklist(notice);
+  if (!notice.length) throw Error('The upstream Bun license notice is empty');
+  const noticeSha256 = createHash('sha256').update(notice).digest('hex');
+  if (pinned) validateNotice(notice, pinned.noticeSha256);
+  const webkitRevision = pinned?.webkitRevision ?? null;
+  const staticLibraries = staticLibraryChecklist(notice, { version, revision, noticeSha256, webkitRevision });
   return {
     notice,
     staticLibraries,
     metadata: {
-      version: release.version,
-      revision: release.revision,
+      version,
+      revision,
+      reviewed: Boolean(pinned),
       source,
       noticeUrl,
       noticeFile: 'bun-license.md',
-      noticeSha256: release.noticeSha256,
-      webkitRevision: release.webkitRevision,
-      webkitSource: `https://github.com/oven-sh/WebKit/tree/${release.webkitRevision}`,
+      noticeSha256,
+      webkitRevision,
+      webkitSource: webkitRevision ? `https://github.com/oven-sh/WebKit/tree/${webkitRevision}` : null,
     },
   };
 }

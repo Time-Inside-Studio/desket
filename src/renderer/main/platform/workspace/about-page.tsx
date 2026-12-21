@@ -2,13 +2,14 @@ import { useTranslation } from 'react-i18next';
 import snapshot from '../../../../shared/core/snapshot.json';
 import type { WorkspaceView } from './model';
 
-export function AboutPage({ version, buildId }: Pick<WorkspaceView, 'version' | 'buildId'>) {
+export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 'version' | 'buildId' | 'bunVersion'>) {
   const { t } = useTranslation();
   const commit = 'commit' in snapshot && typeof snapshot.commit === 'string' ? snapshot.commit.slice(0, 7) : '';
   const rows = [
     [t(($) => $['core-about-version']), version],
     [t(($) => $['core-about-build']), buildId],
     ['Desket Core', [snapshot.version, commit].filter(Boolean).join(' · ')],
+    ['Bun', bunVersion],
   ];
   return (
     <section id="page-about" className="page platform-enter mx-auto grid w-full max-w-xl content-start gap-panel">

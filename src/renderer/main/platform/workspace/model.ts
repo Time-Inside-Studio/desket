@@ -11,6 +11,7 @@ export type WorkspaceView = LibraryView &
     activeId?: string;
     version: string;
     buildId?: string;
+    bunVersion?: string;
     extensions: { packageId: string; current: boolean; enabled: boolean }[];
     runtime: Partial<Instance> & { phase: string };
     canStart: boolean;

@@ -23,7 +23,7 @@ bun run build:mygo:installer
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
-便携包构建时从固定的 Bun 提交下载上游许可说明并核对 SHA-256。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要；构建使用与记录匹配的 Bun 版本。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
+便携包构建要求使用 Bun `>= 1.4.4`，按当前 Bun 提交下载上游许可说明；若命中已登记版本（如 `1.4.4`）会核对固定的 SHA-256 与 WebKit 提交，较新版本则实时计算 SHA-256 并标记未审核。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
 
 ### 正式发布许可审核
 
