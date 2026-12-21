@@ -50,7 +50,6 @@
     "qq-panel.js",
     "renderer.js",
     "sentence-output.js",
-    "ui-theme.css",
     "voice.js",
     "worldbook-panel.js",
     "worldbook.css"
@@ -85,7 +84,6 @@
     "scene.html",
     "scene.js",
     "sentence-output.js",
-    "ui-theme.css",
     "voice.js"
   ]
 }

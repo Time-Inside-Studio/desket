@@ -1,3 +1,7 @@
+import { NativeSwitch } from '../../../shared/ui/switch';
+import { PageHeader } from '../../../shared/ui/page-layout';
+import { cn } from '../../../shared/ui/utils';
+import { SettingsDetails, settingsCardClassName, settingsSubcardClassName } from '../../../shared/settings-surfaces';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
 import { CompanionPresentation } from '../../companion-settings';
@@ -5,7 +9,7 @@ import { WindowOptions } from '../../../shared/window-options';
 import { CharacterLibrary } from '../../character-library';
 import { ImageSettingsPanel, QqSettingsPanel, WorldbookPanel } from '../../character-settings';
 import { BackupPanel } from '../../backup-panel';
-import { NativeSelect } from '../../../shared/ui/native-select';
+import { WindowSelect } from '../../../shared/ui/window-select';
 import { ScrollArea } from '../../../shared/ui/scroll-area';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
@@ -22,19 +26,14 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
   const text = usePanelText();
   return (
     <section id={'settings'} className="page platform-enter m-auto" hidden>
-      <header className={'settings-head flex justify-between gap-[20px] mb-[14px] items-end'}>
-        <div>
-          <h1>{__companionText(($) => $['companion-preferences'])}</h1>
-          <p>
-            {__companionText(($) => $['companion-arrange-every-detail-of-your-companionship-according-to-your-habits'])}
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        title={__companionText(($) => $['companion-preferences'])}
+        description={__companionText(
+          ($) => $['companion-arrange-every-detail-of-your-companionship-according-to-your-habits'],
+        )}
+      />
       <div className={'settings-workspace'}>
-        <ScrollArea
-          className="settings-jump flex flex-wrap gap-[5px] mb-[12px]"
-          viewport={{ className: 'overscroll-contain' }}
-        >
+        <ScrollArea className="settings-jump" viewport={{ className: 'overscroll-contain' }}>
           <nav aria-label={__companionText(($) => $['companion-settings-categories'])}>
             <span className={'settings-nav-caption'}>
               {__companionText(($) => $['companion-daily-life-and-appearance'])}
@@ -52,70 +51,48 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
             <a href={'#companion-options'}>{__companionText(($) => $['companion-character-presentation-api'])}</a>
             <a href={'#image-options'}>{__companionText(($) => $['companion-image-generation-api'])}</a>
             <a href={'#qq-options'}>{__companionText(($) => $['companion-qq-companion'])}</a>
-            <Button variant="ghost" data-tab={'memory'} className={'text-button'}>
+            <Button variant="ghost" data-tab={'memory'}>
               {__companionText(($) => $['companion-memory-summary-and-events'])}
             </Button>
-            <Button variant="ghost" data-tab={'library'} className={'text-button'}>
+            <Button variant="ghost" data-tab={'library'}>
               {__companionText(($) => $['companion-edit-interactive-lines'])}
             </Button>
             <a href={'#worldbook-options'}>{__companionText(($) => $['companion-worldbook'])}</a>
           </nav>
         </ScrollArea>
         <div className={'settings-sections'}>
-          <details
-            className={
-              'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-            }
+          <SettingsDetails
             id={'character-package-options'}
             hidden
             inert
+            heading={__companionText(($) => $['companion-desktop-companions-and-resource-packs'])}
+            description={__companionText(($) => $['companion-import-characters-add-outfits-and-switch-companions'])}
           >
-            <summary>
-              <span>
-                <b>{__companionText(($) => $['companion-desktop-companions-and-resource-packs'])}</b>
-                <small>
-                  {__companionText(($) => $['companion-import-characters-add-outfits-and-switch-companions'])}
-                </small>
-              </span>
-              <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-                {__companionText(($) => $['companion-expand'])}
-              </i>
-            </summary>
-            <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
+            <div className="settings-content">
               <CharacterLibrary compact />
             </div>
-          </details>
-          <details
-            className={
-              'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-            }
+          </SettingsDetails>
+          <SettingsDetails
             id={'desktop-options'}
             open
+            heading={__companionText(($) => $['companion-desktop-interaction'])}
+            description={__companionText(($) => $['companion-position-mouse-and-companion-rhythm'])}
           >
-            <summary>
-              <span>
-                <b>{__companionText(($) => $['companion-desktop-interaction'])}</b>
-                <small>{__companionText(($) => $['companion-position-mouse-and-companion-rhythm'])}</small>
-              </span>
-              <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-                {__companionText(($) => $['companion-expand'])}
-              </i>
-            </summary>
-            <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
+            <div className="settings-content">
               <Label>
                 {__companionText(($) => $['companion-animation-performance'])}
-                <NativeSelect id={'performanceMode'}>
+                <WindowSelect id={'performanceMode'}>
                   <option value={'economy'}>{__companionText(($) => $['companion-animation-economy'])}</option>
                   <option value={'balanced'}>{__companionText(($) => $['companion-animation-balanced'])}</option>
                   <option value={'smooth'}>{__companionText(($) => $['companion-animation-smooth'])}</option>
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-edge-peek-angle'])}
-                <NativeSelect id={'edgePeekMode'}>
+                <WindowSelect id={'edgePeekMode'}>
                   <option value={'horizontal'}>{__companionText(($) => $['companion-horizontal-0'])}</option>
                   <option value={'upward'}>{__companionText(($) => $['companion-gentle-tilt-body-tilted-15'])}</option>
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-custom-cursor-size'])}
@@ -124,7 +101,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                 </output>
                 <Input id={'cursorScale'} type={'range'} min={'50'} max={'200'} step={'1'} defaultValue={'100'} />
               </Label>
-              <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+              <p className="help">
                 {__companionText(
                   ($) =>
                     $[
@@ -132,28 +109,28 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                     ],
                 )}
               </p>
-              <div className={'switch-row compact-switches mb-[13px] gap-[8px_18px] flex flex-wrap'}>
+              <div className="switch-row compact-switches">
                 <Label>
-                  <Input id={'lockPosition'} type={'checkbox'} />
+                  <NativeSwitch id={'lockPosition'} />
                   {__companionText(($) => $['companion-lock-position'])}
                 </Label>
                 <Label>
-                  <Input id={'lockSize'} type={'checkbox'} />
+                  <NativeSwitch id={'lockSize'} />
                   {__companionText(($) => $['companion-lock-size'])}
                 </Label>
                 <Label>
-                  <Input id={'alwaysOnTop'} type={'checkbox'} />
+                  <NativeSwitch id={'alwaysOnTop'} />
                   {__companionText(($) => $['companion-always-on-top'])}
                 </Label>
                 <Label>
-                  <Input id={'toolbarAutoHide'} type={'checkbox'} />
+                  <NativeSwitch id={'toolbarAutoHide'} />
                   {__companionText(($) => $['companion-show-toolbar-on-hover'])}
                 </Label>
               </div>
-              <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+              <div className="two-col">
                 <Label>
                   {__companionText(($) => $['companion-active-display'])}
-                  <NativeSelect id={'displayId'}>
+                  <WindowSelect id={'displayId'}>
                     <WindowOptions
                       id="displayId"
                       fallback={
@@ -165,57 +142,53 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                         </>
                       }
                     />
-                  </NativeSelect>
+                  </WindowSelect>
                 </Label>
                 <Label>
                   {__companionText(($) => $['companion-movement-area'])}
-                  <NativeSelect id={'activityArea'}>
+                  <WindowSelect id={'activityArea'}>
                     <option value={'screen'}>{__companionText(($) => $['companion-current-display-work-area'])}</option>
                     <option value={'bottom'}>{__companionText(($) => $['companion-bottom-edge-of-screen'])}</option>
                     <option value={'nearby'}>{__companionText(($) => $['companion-near-placed-position'])}</option>
-                  </NativeSelect>
+                  </WindowSelect>
                 </Label>
               </div>
-              <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+              <div className="two-col">
                 <Label>
                   {__companionText(($) => $['companion-companionship-mode'])}
-                  <NativeSelect id={'behaviorMode'}>
+                  <WindowSelect id={'behaviorMode'}>
                     <option value={'fixed'}>{__companionText(($) => $['companion-fixed-pose'])}</option>
                     <option value={'free'}>{__companionText(($) => $['companion-free-movement'])}</option>
-                  </NativeSelect>
+                  </WindowSelect>
                 </Label>
                 <Label>
                   {__companionText(($) => $['companion-care-intensity'])}
-                  <NativeSelect id={'careMode'}>
+                  <WindowSelect id={'careMode'}>
                     <option value={'light'}>{__companionText(($) => $['companion-light-care'])}</option>
                     <option value={'standard'}>{__companionText(($) => $['companion-standard-care'])}</option>
-                  </NativeSelect>
+                  </WindowSelect>
                 </Label>
               </div>
-              <div className={'switch-row compact-switches mb-[13px] gap-[8px_18px] flex flex-wrap'}>
+              <div className="switch-row compact-switches">
                 <Label>
-                  <Input id={'focusMode'} type={'checkbox'} />
+                  <NativeSwitch id={'focusMode'} />
                   {__companionText(($) => $['companion-focus-mode'])}
                 </Label>
                 <Label>
-                  <Input id={'clickThrough'} type={'checkbox'} />
+                  <NativeSwitch id={'clickThrough'} />
                   {__companionText(($) => $['companion-click-through'])}
                 </Label>
                 <Label>
-                  <Input id={'startPanel'} type={'checkbox'} />
+                  <NativeSwitch id={'startPanel'} />
                   {__companionText(($) => $['companion-open-notes-on-startup'])}
                 </Label>
                 <Label>
-                  <Input id={'proactive'} type={'checkbox'} />
+                  <NativeSwitch id={'proactive'} />
                   {__companionText(($) => $['companion-occasionally-speak-first'])}
                 </Label>
               </div>
-              <p
-                className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-                id={'desktop-status'}
-                role={'status'}
-              />
-              <p className={'settings-tip m-[9px_0_0] text-foreground text-[10px]'}>
+              <p className="help" id={'desktop-status'} role={'status'} />
+              <p className="settings-tip mt-row text-foreground text-detail">
                 {__companionText(
                   ($) =>
                     $[
@@ -224,25 +197,15 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                 )}
               </p>
             </div>
-          </details>
-          <details
-            className={
-              'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-            }
+          </SettingsDetails>
+          <SettingsDetails
             id={'voice-options'}
+            heading={__companionText(($) => $['companion-sound-settings'])}
+            description={__companionText(($) => $['companion-original-voice-clips-and-volume'])}
           >
-            <summary>
-              <span>
-                <b>{__companionText(($) => $['companion-sound-settings'])}</b>
-                <small>{__companionText(($) => $['companion-original-voice-clips-and-volume'])}</small>
-              </span>
-              <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-                {__companionText(($) => $['companion-expand'])}
-              </i>
-            </summary>
-            <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
+            <div className="settings-content">
               <Label className={'check'}>
-                <Input id={'voiceSound'} type={'checkbox'} />
+                <NativeSwitch id={'voiceSound'} />
                 {__companionText(($) => $['companion-play-original-voice-clips-while-speaking-or-hugging'])}
               </Label>
               <Label>
@@ -252,7 +215,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                 </output>
                 <Input id={'voiceVolume'} type={'range'} min={'0'} max={'100'} step={'1'} defaultValue={'45'} />
               </Label>
-              <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+              <p className="help">
                 {generic
                   ? text(
                       hasVoice
@@ -267,40 +230,27 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                     )}
               </p>
             </div>
-          </details>
-          <details
-            className={
-              'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-            }
+          </SettingsDetails>
+          <SettingsDetails
             id={'appearance-options'}
+            heading={__companionText(($) => $['companion-appearance-and-routine'])}
+            description={__companionText(($) => $['companion-adult-assets-and-sleep-schedule'])}
           >
-            <summary>
-              <span>
-                <b>{__companionText(($) => $['companion-appearance-and-routine'])}</b>
-                <small>{__companionText(($) => $['companion-adult-assets-and-sleep-schedule'])}</small>
-              </span>
-              <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-                {__companionText(($) => $['companion-expand'])}
-              </i>
-            </summary>
-            <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
-              <div
-                className={'settings-subcard adult-card m-[0_0_10px] p-[11px_12px] border border-border bg-secondary'}
-                id={'adult-options'}
-              >
+            <div className="settings-content">
+              <div className={cn(settingsSubcardClassName, 'adult-card')} id={'adult-options'}>
                 <h2>{__companionText(($) => $['companion-adult-assets'])}</h2>
                 <Label className={'check'}>
-                  <Input id={'adultMode'} type={'checkbox'} />
+                  <NativeSwitch id={'adultMode'} />
                   {__companionText(($) => $['companion-i-have-confirmed-that-this-is-for-private-use-only'])}
                 </Label>
                 <Label className={'check'}>
-                  <Input id={'adultAuto'} type={'checkbox'} disabled />
+                  <NativeSwitch id={'adultAuto'} disabled />
                   {__companionText(($) => $['companion-automatic-partial-undress-temporarily-disabled'])}
                 </Label>
-                <Button variant="ghost" id={'normal-appearance'} className={'text-button'}>
+                <Button variant="ghost" id={'normal-appearance'}>
                   {__companionText(($) => $['companion-restore-normal-appearance'])}
                 </Button>
-                <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+                <p className="help">
                   {__companionText(
                     ($) =>
                       $[
@@ -309,13 +259,13 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                   )}
                 </p>
               </div>
-              <div className={'settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary'}>
+              <div className={settingsSubcardClassName}>
                 <h2>{__companionText(($) => $['companion-character-presentation'])}</h2>
                 <Label className={'check'}>
-                  <Input id={'sceneAutoBody'} type={'checkbox'} />
+                  <NativeSwitch id={'sceneAutoBody'} />
                   {__companionText(($) => $['companion-also-plan-body-state-and-substate'])}
                 </Label>
-                <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+                <p className="help">
                   {__companionText(
                     ($) =>
                       $[
@@ -324,45 +274,35 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                   )}
                 </p>
               </div>
-              <div
-                className={'settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary'}
-                id={'schedule-options'}
-              >
+              <div className={settingsSubcardClassName} id={'schedule-options'}>
                 <h2>{__companionText(($) => $['companion-rest-and-routine'])}</h2>
-                <div className={'switch-row flex flex-wrap gap-[12px_28px]'}>
+                <div className="switch-row flex flex-wrap gap-x-wide gap-y-field">
                   <Label>
-                    <Input id={'autoSleep'} type={'checkbox'} />
+                    <NativeSwitch id={'autoSleep'} />
                     {__companionText(($) => $['companion-rest-automatically-at-the-scheduled-time'])}
                   </Label>
                   <Label>
                     {__companionText(($) => $['companion-sleep'])}
-                    <NativeSelect id={'sleepStart'}>{hours}</NativeSelect>
+                    <WindowSelect id={'sleepStart'}>{hours}</WindowSelect>
                   </Label>
                   <Label>
                     {__companionText(($) => $['companion-wake'])}
-                    <NativeSelect id={'sleepEnd'}>{hours}</NativeSelect>
+                    <WindowSelect id={'sleepEnd'}>{hours}</WindowSelect>
                   </Label>
                 </div>
-                <Button variant="ghost" className={'text-button'} data-action={'schedule'}>
+                <Button variant="ghost" data-action={'schedule'}>
                   {__companionText(($) => $['companion-resume-routine'])}
                 </Button>
               </div>
             </div>
-          </details>
-          <div
-            className={
-              generic
-                ? undefined
-                : 'settings-card bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'
-            }
-            id={'character-options'}
-          >
+          </SettingsDetails>
+          <div className={generic ? undefined : settingsCardClassName} id={'character-options'}>
             {generic ? (
               <CharacterPreferences generic name={name} />
             ) : (
               <>
                 <h2>{__companionText(($) => $['companion-bunji-s-relationship-settings'])}</h2>
-                <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+                <p className="help">
                   {__companionText(
                     ($) =>
                       $[
@@ -380,7 +320,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
           <CompanionPresentation />
           <ImageSettingsPanel />
           <QqSettingsPanel />
-          <p className={'footnote text-[10px] leading-[1.9] text-muted-foreground mt-[15px]'}>
+          <p className="footnote text-detail text-muted-foreground mt-panel">
             {'个人使用原型 · 角色美术来自本地示例作品游戏文件'}
           </p>
         </div>

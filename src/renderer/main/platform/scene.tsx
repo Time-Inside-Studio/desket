@@ -74,7 +74,7 @@ function CollectionSceneImages({ scene, theme, busy, onLaunch, onResourceError }
       <div
         ref={stage}
         className={
-          'collection-stage relative isolate w-full [aspect-ratio:16/9] overflow-hidden cursor-default rounded-[10px] bg-[#202126] shadow-[0_3px_12px_#00000010] ' +
+          'collection-stage relative isolate w-full [aspect-ratio:16/9] overflow-hidden cursor-default rounded-panel bg-(--scene-backdrop) shadow-raised ' +
           (hovered ? 'has-target' : '')
         }
         role="group"
@@ -136,13 +136,13 @@ function CollectionSceneImages({ scene, theme, busy, onLaunch, onResourceError }
           />
         )}
         {hovered && (
-          <span className="scene-tooltip pointer-events-none absolute right-4 bottom-4 rounded-[5px] border border-[#ffffff36] bg-[#111d] px-[12px] py-[8px] text-[11px] text-white">
+          <span className="scene-tooltip pointer-events-none absolute right-4 bottom-4 rounded-control border border-(--scene-hint-border) bg-(--scene-hint) px-field py-control text-micro text-white">
             {hovered.name}
           </span>
         )}
       </div>
       {backgroundReady && interactiveLayers.length > 0 && (
-        <div className="scene-accessibility-note leading-[1.8] text-[10px] text-muted-foreground m-[10px_0_18px]">
+        <div className="scene-accessibility-note leading-[1.8] text-detail text-muted-foreground mt-row mb-panel">
           {t(($) => $['platform-extra-scene-cards'])}
         </div>
       )}

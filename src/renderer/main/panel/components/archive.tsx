@@ -1,76 +1,61 @@
+import { PageHeader, PageToolbar } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
+import { useTranslation } from 'react-i18next';
 import { ArchiveContent, ArchiveDetail, ArchiveNavigation } from '../../character-archive-view';
 import { Button } from '../../../shared/ui/button';
-import { Input } from '../../../shared/ui/input';
-import { Label } from '../../../shared/ui/label';
+import { SearchInput } from '../../../shared/ui/input';
+import { Badge } from '../../../shared/ui/badge';
 import { CharacterPreferences } from './character-preferences';
 import { PageSkeleton } from '../../../shared/ui/skeleton';
 
-export function Archive({ generic }: { generic: boolean }) {
+export function Archive({ generic, name }: { generic: boolean; name: string }) {
   const __companionText = useCompanionText();
+  const { t } = useTranslation();
   return (
-    <section
-      id={'bunji'}
-      aria-busy="true"
-      className="page platform-enter m-auto scroll-mt-[calc(var(--panel-header-height,88px)_+_16px)]"
-      hidden
-    >
-      <PageSkeleton layout="article" label={__companionText(($) => $['companion-read-local-data-when-entering-for-the-first-time'])} />
-      <header className={'ba-header flex justify-between gap-[18px] mb-[18px] items-center'}>
-        <div>
-          <h1>{'示例角色'}</h1>
-          <p>{__companionText(($) => $['companion-a-character-s-background-relationships-and-life-together'])}</p>
-        </div>
-        <span
-          className={
-            'ba-stamp p-[7px_12px] whitespace-nowrap border border-border text-[color:var(--ui-soft)] text-[11px]'
-          }
-        >
-          {__companionText(($) => $['companion-original-material-local-settings'])}
-        </span>
-      </header>
-      <div
-        className={
-          'ba-premise grid gap-[4px_14px] p-[13px_16px] bg-card grid-cols-[1fr_auto] border border-border border-l-[4px] border-l-primary'
+    <section id={'bunji'} aria-busy="true" className="page platform-enter m-auto scroll-mt-panel" hidden>
+      <PageSkeleton
+        layout="article"
+        label={__companionText(($) => $['companion-read-local-data-when-entering-for-the-first-time'])}
+      />
+      <PageHeader
+        className="ba-header"
+        title={name || t(($) => $['core-common-current-role'])}
+        description={__companionText(($) => $['companion-a-character-s-background-relationships-and-life-together'])}
+        actions={
+          <Badge variant="secondary" className="ba-stamp">
+            {__companionText(($) => $['companion-original-material-local-settings'])}
+          </Badge>
         }
-      >
+      />
+      <div className="ba-premise grid gap-x-panel gap-y-tight rounded-panel border border-border bg-card px-inset py-field text-card-foreground shadow-selected">
         <b>{__companionText(($) => $['companion-current-desktop-character-settings'])}</b>
         <p id={'ba-premise-text'}>{'示例角色线结局后 · 恋人 · 同居中 · 尚未正式结婚'}</p>
         <Button variant="ghost" type={'button'} data-bunji-target={'settings'}>
           {__companionText(($) => $['companion-adjust-relationship-settings'])}
         </Button>
       </div>
-      <Label className={'ba-search-label m-[17px_0_12px] text-muted-foreground block text-[11px] leading-none'}>
-        {__companionText(($) => $['companion-search-archive'])}
-        <Input
-          id={'ba-search'}
-          type={'search'}
+      <PageToolbar className="my-panel">
+        <SearchInput
+          id="ba-search"
+          wrapperClassName="ba-search-input min-w-0"
+          aria-label={__companionText(($) => $['companion-search-archive'])}
           maxLength={100}
           placeholder={__companionText(($) => $['companion-character-setting-text-keywords-or-source-id'])}
-          autoComplete={'off'}
+          autoComplete="off"
         />
-      </Label>
-      <ArchiveNavigation />
-      <p
-        id={'ba-status'}
-        className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-        role={'status'}
-        aria-live={'polite'}
-      >
+        <ArchiveNavigation />
+      </PageToolbar>
+      <p id={'ba-status'} className="help" role={'status'} aria-live={'polite'}>
         {__companionText(($) => $['companion-read-local-data-when-entering-for-the-first-time'])}
       </p>
-      <div id={'ba-browser'} className={'ba-workspace grid grid-cols-[minmax(0,1fr)] gap-[18px] [align-items:start]'}>
+      <div id={'ba-browser'} className="ba-workspace grid gap-panel">
         <ArchiveContent />
         <ArchiveDetail />
       </div>
       <div id={'ba-settings'} hidden>
         {!generic && <CharacterPreferences />}
       </div>
-      <p
-        className={
-          'ba-footnote leading-[1.8] pt-[15px] border-t border-border text-muted-foreground text-[11px] mt-[23px]'
-        }
-      >
+      <p className="ba-footnote pt-panel border-t border-border text-muted-foreground text-micro mt-wide">
         {__companionText(
           ($) =>
             $[

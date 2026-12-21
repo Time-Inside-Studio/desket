@@ -1,5 +1,8 @@
 import { Check } from 'lucide-react';
 import { Button } from '../shared/ui/button';
+import { NativeSelect } from '../shared/ui/native-select';
+import { Toolbar } from '../shared/ui/page-layout';
+import { WindowOptions } from '../shared/window-options';
 import { createWindowView } from '../shared/window-view';
 
 type Choice = { value: string; label: string; disabled: boolean };
@@ -9,30 +12,39 @@ const wardrobe = createWindowView<Record<string, Field>>({});
 export function SceneWardrobeField({ id, label }: { id: string; label: string }) {
   const field = wardrobe.useSnapshot()[id];
   return (
-    <div role="group" aria-label={label} hidden={!field?.options.length} className="scene-wardrobe-field">
-      <span>{label}</span>
-      <div className="scene-wardrobe-options">
-        {field?.options.map(({ value, label, disabled }) => (
-          <Button
-            key={value}
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-pressed={value === field.value}
-            disabled={disabled}
-            onClick={() => {
-              const select = document.getElementById(id) as HTMLSelectElement;
-              if (select.value === value) return;
-              select.value = value;
-              select.dispatchEvent(new Event('change', { bubbles: true }));
-            }}
-          >
-            {value === field.value && <Check aria-hidden="true" />}
-            {label}
-          </Button>
-        ))}
+    <>
+      {/* The appearance controller updates the select and toggles its parent independently. */}
+      <div>
+        <NativeSelect id={id} hidden aria-hidden="true">
+          <WindowOptions id={id} />
+        </NativeSelect>
       </div>
-    </div>
+      <div role="group" aria-label={label} hidden={!field?.options.length} className="mb-field grid gap-compact">
+        <span className="text-caption text-muted-foreground">{label}</span>
+        <Toolbar className="gap-compact">
+          {field?.options.map(({ value, label, disabled }) => (
+            <Button
+              key={value}
+              type="button"
+              size="compact"
+              variant="outline"
+              className="h-auto max-w-full whitespace-normal aria-pressed:border-primary aria-pressed:bg-selection aria-pressed:text-primary"
+              aria-pressed={value === field.value}
+              disabled={disabled}
+              onClick={() => {
+                const select = document.getElementById(id) as HTMLSelectElement;
+                if (select.value === value) return;
+                select.value = value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+              }}
+            >
+              {value === field.value && <Check aria-hidden="true" />}
+              {label}
+            </Button>
+          ))}
+        </Toolbar>
+      </div>
+    </>
   );
 }
 

@@ -6,7 +6,7 @@ import { PageSkeleton, Skeleton } from '../../../shared/ui/skeleton';
 import { settings } from '../api';
 import { notify } from '../notifications';
 import { RecordViewToggle, type RecordView } from '../record-view';
-import { PageToolbar } from '../../../shared/ui/page-layout';
+import { EmptyState, PageToolbar } from '../../../shared/ui/page-layout';
 
 interface Plugin {
   id: string;
@@ -64,9 +64,9 @@ export function PluginsPage({ active, plugins, setPlugins, error, recordView, se
               <p>{plugin.description}</p>
               <p className="plugin-version">{t(($) => $['core-plugin-ui-version'], { version: plugin.version, api: plugin.apiVersion })}</p>
               {plugin.dependencies && plugin.dependencies.length > 0 && (
-                <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-dependencies'], { names: plugin.dependencies.map((dependency) => dependency.name).join('、') })}</p>
+                <p className="small muted text-caption">{t(($) => $['core-plugin-ui-dependencies'], { names: plugin.dependencies.map((dependency) => dependency.name).join('、') })}</p>
               )}
-              {(plugin.inUse ?? 0) > 0 && <p className="small muted text-[12px]">{t(($) => $['core-plugin-ui-in-use'])}</p>}
+              {(plugin.inUse ?? 0) > 0 && <p className="small muted text-caption">{t(($) => $['core-plugin-ui-in-use'])}</p>}
               {plugin.error && <p className="error" role="status">{plugin.error}</p>}
             </div>
             <div className="platform-record-actions flex min-w-0 flex-wrap justify-end gap-control">
@@ -86,7 +86,7 @@ export function PluginsPage({ active, plugins, setPlugins, error, recordView, se
             </div>
           </article>
         ))}
-        {plugins && !plugins.items.length && <p className="plugin-empty p-inset text-muted-foreground">{t(($) => $['core-plugin-ui-empty'])}</p>}
+        {plugins && !plugins.items.length && <EmptyState className="plugin-empty">{t(($) => $['core-plugin-ui-empty'])}</EmptyState>}
       </div>
     </section>
   );

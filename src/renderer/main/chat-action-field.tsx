@@ -1,47 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { Button } from '../shared/ui/button';
 import { Label } from '../shared/ui/label';
 import { Textarea } from '../shared/ui/textarea';
 import { cn } from '../shared/ui/utils';
-
-export type Appearance = 'light' | 'dark';
-
-type AppearanceApi = {
-  panelAppearance?: () => Promise<Appearance | null>;
-  onPanelAppearance?: (listener: (appearance: Appearance) => void) => () => void;
-};
-
-export function useChatAppearance(): Appearance {
-  const [appearance, setAppearance] = useState<Appearance>('light');
-  const api: AppearanceApi | undefined = Reflect.get(window, 'desket');
-
-  useEffect(() => {
-    let hasUpdate = false;
-    let active = true;
-    const unsubscribe = api?.onPanelAppearance?.((next) => {
-      hasUpdate = true;
-      setAppearance(next);
-    });
-    void api
-      ?.panelAppearance?.()
-      .then((current) => {
-        if (active && !hasUpdate && current) setAppearance(current);
-      })
-      .catch(() => null);
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, [api]);
-
-  useLayoutEffect(() => {
-    document.documentElement.dataset.platformAppearance = appearance;
-  }, [appearance]);
-
-  return appearance;
-}
 
 export function useActionDrawer() {
   const [open, setOpen] = useState(false);
@@ -92,14 +55,14 @@ export function ChatActionToggle({
       id="action-toggle"
       type="button"
       variant="ghost"
-      size="xs"
+      size={compact ? 'xs' : 'compact'}
       aria-expanded={open}
       aria-controls="action-panel"
       aria-pressed={open}
       onClick={onToggle}
       className={cn(
-        'chat-action-toggle gap-1 rounded-md border border-transparent text-muted-foreground hover:text-foreground',
-        compact ? 'h-6 px-1.5 text-[11px]' : 'h-7 px-2 text-[12px]',
+        'chat-action-toggle gap-tight rounded-control border border-transparent text-muted-foreground hover:text-foreground',
+        compact ? 'px-compact text-micro' : 'px-control',
         open && 'border-border bg-secondary text-foreground',
       )}
     >
@@ -127,18 +90,18 @@ export function ChatActionPanel({
         <Label
           className={cn(
             'chat-field chat-field-action m-0 flex min-w-0 flex-col items-stretch gap-0.5',
-            compact ? 'pt-1.5' : 'pt-2',
+            compact ? 'pt-compact' : 'pt-control',
           )}
         >
-          <span className={compact ? 'px-0.5 text-[10.5px] leading-[15px] font-medium tracking-[0.02em] text-muted-foreground' : undefined}>
+          <span className="px-0.5 text-micro leading-snug font-medium tracking-[0.02em] text-muted-foreground">
             {t(($) => $['core-chat-action'])}
           </span>
           <Textarea
             className={cn(
               'field-sizing-fixed block w-full border-0 bg-transparent p-0 shadow-none outline-none',
               compact
-                ? 'h-[35px] min-h-[35px] max-h-[81px] px-0.5 py-1 text-[12.5px] leading-[20px] text-secondary-foreground'
-                : 'text-[13px]',
+                ? 'h-field-control min-h-field-control max-h-[4lh] px-0.5 py-tight text-body leading-[1.6] text-secondary-foreground'
+                : 'text-body',
             )}
             id="action"
             rows={compact ? 1 : 2}

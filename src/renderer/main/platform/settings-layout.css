@@ -12,7 +12,7 @@
 }
 
 .settings-field-control > :is(input:not([type='checkbox']), select:not([aria-hidden]), textarea) {
-  @apply min-h-[36px] w-full min-w-0 flex-[1_1_105px] px-row text-body;
+  @apply min-h-field-control w-full min-w-0 flex-[1_1_105px] px-row text-body;
 }
 
 .settings-field-control > textarea {

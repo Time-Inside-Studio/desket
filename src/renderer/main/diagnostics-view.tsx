@@ -1,3 +1,7 @@
+import { cn } from '../shared/ui/utils';
+import { settingsCardClassName } from '../shared/settings-surfaces';
+import { Badge } from '../shared/ui/badge';
+import { EmptyState } from '../shared/ui/page-layout';
 import { useCompanionText } from '../shared/companion-text';
 import { usePanelText, type PanelSelector } from '../shared/panel-text';
 import { localizedAboutText } from '../shared/about-messages.mts';
@@ -99,7 +103,7 @@ export function AboutVersion() {
   return (
     <dl
       id="about-version"
-      className="about-version grid gap-[10px_22px] m-[14px_0] grid-cols-[repeat(2,minmax(0,1fr))]"
+      className="about-version grid gap-x-wide gap-y-row my-row"
       aria-label={__companionText(($) => $['companion-current-version-information'])}
     >
       {rows.map(([name, value], index) => (
@@ -116,7 +120,7 @@ export function AboutReleaseNotes() {
   const text = usePanelText();
   const info = aboutView.useSnapshot();
   return (
-    <ul id="about-release-notes" className="pl-[22px] leading-[1.9]">
+    <ul id="about-release-notes" className="about-release-notes pl-wide">
       {info?.notes.map((note, index) => (
         <li key={index}>{localizedAboutText(note, text)}</li>
       ))}
@@ -131,18 +135,18 @@ export function AboutComponents() {
   return (
     <div id="about-components">
       {info?.components.map((item) => (
-        <details key={item.id} className="about-component p-[10px_0] border-t border-border" data-component={item.id}>
+        <details key={item.id} className="about-component py-control border-t border-border" data-component={item.id}>
           <summary>
             <b>{item.name}</b>
             <span>{localizedAboutText(item.version, text)}</span>
             <small>{localizedAboutText(item.license, text)}</small>
           </summary>
           <p>{localizedAboutText(item.purpose, text)}</p>
-          <p className="about-source [overflow-wrap:anywhere] text-foreground">
+          <p className="about-source about-source-text text-foreground">
             {text(($) => $['panel-project-source'], { source: item.source })}
           </p>
           <ScrollArea
-            className="max-h-[260px]"
+            className="about-license-scroll"
             viewport={{
               role: 'region',
               'aria-label': text(($) => $['panel-license'], { name: item.name }),
@@ -166,9 +170,9 @@ export function ModelUsage() {
   const text = usePanelText();
   const data = modelLogs.useSnapshot();
   return (
-    <details className="settings-card bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]">
+    <details className={settingsCardClassName}>
       <summary>{__companionText(($) => $['companion-requests-and-token-usage-last-30-days'])}</summary>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+      <p className="help">
         {__companionText(
           ($) =>
             $[
@@ -187,10 +191,7 @@ export function ModelUsage() {
             ? `${((item.input * rate.input + item.output * rate.output) / 1_000_000).toFixed(4)} ${rate.currency}`
             : text(($) => $['panel-price-not-set']);
           return (
-            <p
-              key={`${item.day}:${item.role}:${item.model}:${index}`}
-              className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground [overflow-wrap:anywhere]"
-            >
+            <p key={`${item.day}:${item.role}:${item.model}:${index}`} className="help [overflow-wrap:anywhere]">
               {text(
                 ($) =>
                   $[
@@ -213,9 +214,7 @@ export function ModelUsage() {
           );
         })}
         {data?.usage.length === 0 && (
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-            {__companionText(($) => $['companion-there-is-no-usage-record-yet'])}
-          </p>
+          <p className="help">{__companionText(($) => $['companion-there-is-no-usage-record-yet'])}</p>
         )}
       </div>
       <form id="usage-price">
@@ -223,7 +222,7 @@ export function ModelUsage() {
           {__companionText(($) => $['companion-model-id'])}
           <Input name="model" maxLength={500} required />
         </Label>
-        <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+        <div className="two-col">
           <Label>
             {__companionText(($) => $['companion-input-price-million-tokens'])}
             <Input name="input" type="number" min={0} step="any" required />
@@ -251,35 +250,36 @@ export function ModelLogList() {
   const { i18n } = useTranslation();
   const data = modelLogs.useSnapshot();
   return (
-    <div id="model-log-list" aria-label={__companionText(($) => $['companion-local-model-call-log'])}>
+    <div
+      id="model-log-list"
+      className="mt-panel grid gap-panel"
+      aria-label={__companionText(($) => $['companion-local-model-call-log'])}
+    >
       {data?.rows.map((row) => {
         const usage = row.diagnostic?.usage;
         const length = row.diagnostic?.textLength;
         return (
-          <details
-            className="settings-card model-log-entry min-w-0 mb-[12px] bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px]"
-            data-id={row.id}
-            key={row.id}
-          >
+          <details className={cn(settingsCardClassName, 'model-log-entry')} data-id={row.id} key={row.id}>
             <summary>
-              <span className="model-log-heading flex flex-col gap-[5px] min-w-0">
+              <span className="model-log-heading flex flex-col gap-compact min-w-0">
                 <b>{names[row.role] ? text(names[row.role]) : row.role}</b>
                 <small>{`${new Date(row.time).toLocaleString(i18n.resolvedLanguage || i18n.language, { hour12: false })} · ${row.model || text(($) => $['panel-local-processing'])}${Number.isFinite(row.durationMs) ? ` · ${row.durationMs} ms` : ''}`}</small>
               </span>
-              <span
-                className={`model-log-badge ${row.status} shrink-0 border border-border px-[9px] py-[4px] text-[13px] text-foreground`}
+              <Badge
+                variant={row.status === 'error' ? 'destructive' : row.status === 'success' ? 'success' : 'secondary'}
+                className="model-log-badge"
               >
                 {statuses[row.status] ? text(statuses[row.status]) : row.status}
-              </span>
+              </Badge>
             </summary>
-            <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+            <p className="help">
               {text(($) => $['panel-call'], { id: row.id.slice(0, 8) })}
               {row.turn ? ` · ${text(($) => $['panel-turn'], { id: row.turn.slice(0, 8) })}` : ''}
               {row.service ? ` · ${row.service}` : ''}
             </p>
             {row.error && <p className="model-log-error">{row.error}</p>}
             {usage && (
-              <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+              <p className="help">
                 {text(($) => $['panel-usage-reported-by-service-input-output-tokens'], {
                   input: usage.prompt_tokens ?? usage.input_tokens ?? text(($) => $['panel-unknown']),
                   output: usage.completion_tokens ?? usage.output_tokens ?? text(($) => $['panel-unknown']),
@@ -287,7 +287,7 @@ export function ModelLogList() {
               </p>
             )}
             {length && (
-              <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+              <p className="help">
                 {text(($) => $['panel-text-characters-generated-retained'], {
                   generated: length.generatedChars,
                   returned: length.returnedChars,
@@ -296,7 +296,7 @@ export function ModelLogList() {
               </p>
             )}
             <ScrollArea
-              className="max-h-[400px]"
+              className="model-log-details-scroll"
               viewport={{
                 role: 'region',
                 'aria-label': text(($) => $['panel-log-details-available-to-select-and-copy']),
@@ -312,7 +312,7 @@ export function ModelLogList() {
               </pre>
             </ScrollArea>
             {!row.details && (
-              <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+              <p className="help">
                 {__companionText(
                   ($) =>
                     $[
@@ -342,7 +342,7 @@ export function ModelLogList() {
         );
       })}
       {data?.rows.length === 0 && (
-        <p className="journal-empty p-[60px_20px] text-center leading-[1.8] text-[13px] text-muted-foreground">
+        <EmptyState className="journal-empty text-body leading-relaxed">
           {data.level === 'off'
             ? __companionText(
                 ($) =>
@@ -354,7 +354,7 @@ export function ModelLogList() {
                 ($) =>
                   $['companion-no-matching-logs-the-next-model-generation-will-appear-here-without-an-extra-api-call'],
               )}
-        </p>
+        </EmptyState>
       )}
     </div>
   );

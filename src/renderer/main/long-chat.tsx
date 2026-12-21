@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ChevronDown, History, Milestone, PanelLeft, Plus, RefreshCw, Send, Settings, Square, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  History,
+  Milestone,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Send,
+  Settings,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import { localizedRoleName } from '../shared/i18n';
 import { mountWindow } from '../shared/mount-window';
+import { useWindowAppearance } from '../shared/window-appearance';
+import { Badge } from '../shared/ui/badge';
 import { createWindowView } from '../shared/window-view';
 import { Action, Button } from '../shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
@@ -10,7 +23,8 @@ import { ScrollArea } from '../shared/ui/scroll-area';
 import { Textarea } from '../shared/ui/textarea';
 import { cn } from '../shared/ui/utils';
 import { ThemeScope } from './platform/theme';
-import { ChatActionPanel, ChatActionToggle, useActionDrawer, useChatAppearance } from './chat-action-field';
+import { ChatActionPanel, ChatActionToggle, useActionDrawer } from './chat-action-field';
+import { ChatAvatar, LatestMessagesButton } from './chat-controls';
 import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
 import { ChatInbox, type DirectClient } from './chat-inbox';
@@ -107,6 +121,35 @@ function resolveAvatar(api: LongChatApi | undefined, file?: string): string | un
   }
 }
 
+type ChatSuggestion = { text: string; send: () => void };
+const chatSuggestions = createWindowView<ChatSuggestion[]>([]);
+
+function ChatSuggestions() {
+  const { t } = useTranslation();
+  const suggestions = chatSuggestions.useSnapshot();
+  return (
+    <div
+      id="chat-suggestions"
+      role="group"
+      className="flex flex-wrap gap-compact empty:hidden"
+      aria-label={t(($) => $['core-chat-assist-suggest'])}
+    >
+      {suggestions.map(({ text, send }, index) => (
+        <Button
+          key={index}
+          type="button"
+          variant="outline"
+          size="compact"
+          className="h-auto max-w-full rounded-full px-field py-tight text-start whitespace-normal text-muted-foreground [overflow-wrap:anywhere]"
+          onClick={send}
+        >
+          {text}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const { t, i18n } = useTranslation();
   const theme = longChatTheme.useSnapshot();
@@ -130,7 +173,6 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [sidebarOpen, confirmDeleteId]);
-  useChatAppearance();
   const actionDrawer = useActionDrawer();
   const api: LongChatApi | undefined = Reflect.get(window, 'desket');
   const roleName = pack ? localizedRoleName(pack, i18n.language) : '';
@@ -145,10 +187,12 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const activeSession = sessionModel.sessions.find((item) => item.id === sessionModel.activeSessionId);
   const storyKey = activeSession?.storyKey;
   const choices = sessionModel.storyChoices ?? [];
-  const currentStory = choices.find(item => item.key === storyKey);
+  const currentStory = choices.find((item) => item.key === storyKey);
   const storyUnavailable = !!sessionModel.storyError || (!!storyKey && !currentStory);
   const hasTimeline = choices.length > 0 || storyUnavailable;
-  const storyTitle = currentStory?.label || (storyUnavailable ? t($ => $['core-story-unavailable']) : t($ => $['core-story-timeline']));
+  const storyTitle =
+    currentStory?.label ||
+    (storyUnavailable ? t(($) => $['core-story-unavailable']) : t(($) => $['core-story-timeline']));
   const activeSessionTitle = activeSession
     ? activeSession.automaticTitle === 'default'
       ? t(($) => $['core-chat-session-default'])
@@ -166,40 +210,26 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
     >
       <header
         className={cn(
-          'platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-3 border-b border-border/80',
+          'platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-field border-b border-border/80',
           client ? 'bg-card/90 backdrop-blur-md' : 'bg-background/95',
         )}
       >
-        <div className="long-chat-identity flex min-w-0 items-center gap-2.5">
+        <div className="long-chat-identity flex min-w-0 items-center gap-row">
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-compact"
             id="session-sidebar-toggle"
             type="button"
             title={sidebarLabel}
             aria-label={sidebarLabel}
             aria-expanded={sidebarOpen}
-            className="size-7 text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
+            className="text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
             onClick={() => setSidebarOpen((open) => !open)}
           >
             <PanelLeft className="size-4" />
           </Button>
           {client ? (
-            <span className="relative flex size-8 shrink-0 items-center justify-center">
-              <span className="flex size-full items-center justify-center overflow-hidden rounded-full border border-border/70 bg-secondary text-xs font-semibold text-primary">
-                {avatar ? (
-                  <img src={avatar} alt="" className="size-full object-cover object-top" />
-                ) : (
-                  Array.from(roleName || '?')[0]
-                )}
-              </span>
-              {isOnline && (
-                <span
-                  title={t(($) => $['core-chat-online'])}
-                  className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-card"
-                />
-              )}
-            </span>
+            <ChatAvatar size="sm" name={roleName} avatar={avatar} online={isOnline} />
           ) : (
             avatar && (
               <span className="long-chat-avatar relative block size-7 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
@@ -209,40 +239,46 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           )}
           {client ? (
             <div className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <h1 className="m-0 truncate text-[14px] leading-tight font-semibold tracking-[-0.01em] text-foreground">
+              <div className="flex min-w-0 items-center gap-compact">
+                <h1 className="m-0 truncate text-reading leading-tight font-semibold tracking-[-0.01em] text-foreground">
                   {roleName || t(($) => $['core-chat-title'])}
                 </h1>
                 {isOnline && (
-                  <span className="hidden shrink-0 rounded-full bg-success-soft px-1.5 py-0.5 text-[10px] leading-none font-medium text-success sm:inline">
+                  <Badge variant="success" className="hidden px-compact text-detail leading-none sm:inline-flex">
                     {t(($) => $['core-chat-online'])}
-                  </span>
+                  </Badge>
                 )}
               </div>
               {activeSessionTitle && (
-                <span className="truncate text-[11.5px] leading-tight text-muted-foreground">
-                  {activeSessionTitle}
-                </span>
+                <span className="truncate text-caption leading-tight text-muted-foreground">{activeSessionTitle}</span>
               )}
             </div>
           ) : (
-            <div className="flex min-w-0 items-baseline gap-2">
-              <h1 className="m-0 truncate text-[14px] leading-[1.3] font-semibold tracking-[-0.01em] text-foreground">
+            <div className="flex min-w-0 items-baseline gap-control">
+              <h1 className="m-0 truncate text-reading leading-[1.3] font-semibold tracking-[-0.01em] text-foreground">
                 {roleName || t(($) => $['core-chat-title'])}
               </h1>
               {roleName && (
-                <span className="hidden truncate text-[11px] font-normal text-muted-foreground sm:inline">
+                <span className="hidden truncate text-micro font-normal text-muted-foreground sm:inline">
                   {t(($) => $['core-chat-title'])}
                 </span>
               )}
             </div>
           )}
         </div>
-        <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-1">
+        <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-tight">
           {hasTimeline && (
-            <Button type="button" size="sm" variant="ghost" className="h-7 max-w-[min(38vw,15rem)] gap-1 text-xs"
-              aria-controls="story-timeline" aria-expanded={timelineOpen} title={storyTitle}
-              aria-label={t($ => $['core-story-timeline'])} onClick={() => setTimelineOpen(open => !open)}>
+            <Button
+              type="button"
+              size="compact"
+              variant="ghost"
+              className="max-w-[min(38vw,15rem)] gap-tight"
+              aria-controls="story-timeline"
+              aria-expanded={timelineOpen}
+              title={storyTitle}
+              aria-label={t(($) => $['core-story-timeline'])}
+              onClick={() => setTimelineOpen((open) => !open)}
+            >
               <Milestone className="size-3.5 text-primary" />
               <span className="truncate">{storyTitle}</span>
               <ChevronDown className={cn('size-3.5', timelineOpen && 'rotate-180')} />
@@ -250,21 +286,31 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           )}
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="ghost" size="icon-xs" type="button" title={t(($) => $['core-chat-assist-settings'])} aria-label={t(($) => $['core-chat-assist-settings'])}>
+              <Button
+                variant="ghost"
+                size="icon-compact"
+                type="button"
+                title={t(($) => $['core-chat-assist-settings'])}
+                aria-label={t(($) => $['core-chat-assist-settings'])}
+              >
                 <Settings className="size-4" />
               </Button>
             </DialogTrigger>
             <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()}>
-              <DialogHeader><DialogTitle>{t(($) => $['core-chat-assist-settings'])}</DialogTitle></DialogHeader>
-              <div className="min-h-0 overflow-y-auto"><ChatAssistSettings client={client} /></div>
+              <DialogHeader>
+                <DialogTitle>{t(($) => $['core-chat-assist-settings'])}</DialogTitle>
+              </DialogHeader>
+              <div className="min-h-0 overflow-y-auto">
+                <ChatAssistSettings client={client} />
+              </div>
             </DialogContent>
           </Dialog>
           <Button
             variant="ghost"
-            size="sm"
+            size="compact"
             id="records"
             hidden={!!client}
-            className="h-7 gap-1.5 px-2.5 text-[12px] text-secondary-foreground hover:text-foreground"
+            className="text-secondary-foreground hover:text-foreground"
           >
             <History className="size-3.5" />
             <span>{t(($) => $['core-chat-records'])}</span>
@@ -273,8 +319,14 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
       </header>
 
       {hasTimeline && timelineOpen && (
-        <StoryTimeline key={sessionModel.activeSessionId} choices={choices} selected={storyKey}
-          roleName={roleName} unavailable={storyUnavailable} onSelect={sessionModel.onStory} />
+        <StoryTimeline
+          key={sessionModel.activeSessionId}
+          choices={choices}
+          selected={storyKey}
+          roleName={roleName}
+          unavailable={storyUnavailable}
+          onSelect={sessionModel.onStory}
+        />
       )}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -282,7 +334,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           aria-hidden={!sidebarOpen}
           onClick={() => setSidebarOpen(false)}
           className={cn(
-            'absolute inset-0 z-20 bg-background/25 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none',
+            'absolute inset-0 z-20 bg-background/25 backdrop-blur-[3px] transition-opacity duration-(--motion-control) ease-(--motion-ease) motion-reduce:transition-none',
             sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
         />
@@ -292,14 +344,14 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           aria-hidden={!sidebarOpen}
           inert={!sidebarOpen}
           className={cn(
-            'absolute inset-y-2.5 left-2.5 z-30 flex w-[248px] max-w-[calc(100%-20px)] flex-col overflow-hidden rounded-xl border border-border/75 bg-popover/78 shadow-[0_12px_36px_rgb(0_0_0/18%)] backdrop-blur-xl backdrop-saturate-150 transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            'absolute inset-y-2.5 left-2.5 z-30 flex w-[248px] max-w-[calc(100%-20px)] flex-col overflow-hidden rounded-surface border border-border/75 bg-popover/78 shadow-floating backdrop-blur-xl backdrop-saturate-150 transition-[transform,opacity] duration-(--motion-enter) ease-(--motion-settle) motion-reduce:transition-none',
             sidebarOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-3 opacity-0',
           )}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border/50 px-3 py-2.5">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[12.5px] font-semibold text-foreground">{t(($) => $['core-chat-sessions'])}</span>
-              <span className="text-[11px] tabular-nums text-muted-foreground/80">
+          <div className="flex items-center justify-between gap-control border-b border-border/50 px-field py-row">
+            <div className="flex items-baseline gap-compact">
+              <span className="text-body font-semibold text-foreground">{t(($) => $['core-chat-sessions'])}</span>
+              <span className="text-micro tabular-nums text-muted-foreground/80">
                 {sessionNumber.format(sessionModel.sessions.length)}
               </span>
             </div>
@@ -307,8 +359,8 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               id="session-new"
               type="button"
               variant="secondary"
-              size="xs"
-              className="h-6.5 gap-1 rounded-md px-2 text-[11.5px] font-medium"
+              size="compact"
+              className="gap-tight px-control"
               onClick={() => {
                 sessionModel.onCreate?.();
                 setSidebarOpen(false);
@@ -318,11 +370,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               <span>{t(($) => $['core-chat-session-new'])}</span>
             </Button>
           </div>
-          <ScrollArea className="min-h-0 flex-1 px-1.5 py-1.5">
-            <div id="session-list" className="flex flex-col gap-2">
+          <ScrollArea className="min-h-0 flex-1 px-compact py-compact">
+            <div id="session-list" className="flex flex-col gap-control">
               {groupSessions(sessionModel.sessions).map(({ group, items }) => (
                 <div key={group} className="flex flex-col gap-0.5">
-                  <div className="px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium tracking-wide text-muted-foreground/70">
+                  <div className="px-row pt-tight pb-0.5 text-micro font-medium tracking-wide text-muted-foreground/70">
                     {t(sessionGroupLabels[group])}
                   </div>
                   {items.map((item) => {
@@ -345,7 +397,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                       <div
                         key={item.id}
                         className={cn(
-                          'flex min-w-0 items-center gap-1 rounded-lg px-1 py-0.5 transition-colors',
+                          'flex min-w-0 items-center gap-tight rounded-panel px-tight py-0.5 transition-colors',
                           active
                             ? 'bg-secondary/90 text-foreground'
                             : 'text-muted-foreground hover:bg-muted/55 hover:text-foreground focus-within:bg-muted/55',
@@ -354,10 +406,10 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="xs"
+                          size="compact"
                           aria-current={active || undefined}
                           className={cn(
-                            'h-7 min-w-0 flex-1 justify-start gap-2 px-1 text-[12.5px] text-inherit hover:bg-transparent',
+                            'min-w-0 flex-1 justify-start gap-control px-tight text-body text-inherit hover:bg-transparent',
                             !active && 'font-normal',
                           )}
                           onClick={() => {
@@ -372,13 +424,13 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                           <span
                             aria-hidden="true"
                             className={cn(
-                              'h-3.5 w-[2.5px] shrink-0 rounded-full',
+                              'h-3.5 w-(--selection-indicator) shrink-0 rounded-full',
                               active ? 'bg-primary' : 'bg-transparent',
                             )}
                           />
                           <span className="min-w-0 flex-1 truncate text-start">{title}</span>
                           {!confirming && timeLabel && (
-                            <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/80">
+                            <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80">
                               {timeLabel}
                             </span>
                           )}
@@ -386,8 +438,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-xs"
-                          className="h-7 w-7"
+                          size="icon-compact"
                           title={t(($) => $['core-chat-assist-title-regenerate'])}
                           disabled={(item.messageCount ?? 0) < 2 || confirming}
                           aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
@@ -399,14 +450,14 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                           <Button
                             type="button"
                             variant={confirming ? 'destructive' : 'ghost'}
-                            size={confirming ? 'xs' : 'icon-xs'}
+                            size={confirming ? 'compact' : 'icon-compact'}
                             title={confirming ? undefined : deleteLabel}
                             aria-label={confirming ? confirmDeleteLabel : deleteLabel}
                             className={cn(
-                              'h-7 min-w-7',
+                              'min-w-action',
                               confirming
-                                ? 'px-2 text-[11px]'
-                                : 'w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
+                                ? 'px-control text-micro'
+                                : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
                             )}
                             onKeyDown={(event) => {
                               if (event.key === 'Enter' && event.repeat) event.preventDefault();
@@ -436,44 +487,25 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           <LongChatMessages imMode={!!client} avatar={avatar} />
 
           <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
-            <div
-              className={cn(
-                'long-chat-dock-inner mx-auto flex w-full flex-col',
-                client ? 'max-w-[780px]' : 'max-w-[760px]',
-              )}
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                id="latest"
-                className="long-chat-latest mb-2.5 h-8 self-center gap-1.5 rounded-full bg-card/90 px-3.5 text-[12px] shadow-(--shadow-popover) backdrop-blur-md"
-                hidden
-              >
-                <ArrowDown className="size-3.5" />
-                <span>{t(($) => $['core-chat-new-messages'])}</span>
-              </Button>
+            <div className="long-chat-dock-inner mx-auto flex w-full max-w-(--chat-content-width) flex-col">
+              <LatestMessagesButton id="latest" className="long-chat-latest mb-row self-center" hidden />
 
-              <div id="current-exchange" className="flex min-w-0 items-end gap-3">
-                {!client && <canvas
-                  id="chat-head"
-                  aria-label={t(($) => $['core-chat-expression'], {
-                    name: roleName || t(($) => $['core-chat-character']),
-                  })}
-                  role="img"
-                />}
-                <form
-                  id="form"
-                  className="long-chat-composer min-w-0 flex-1 rounded-[calc(var(--radius)+3px)] border border-border"
-                >
-                  <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-                    <div
-                      id="chat-suggestions"
-                      className="flex flex-wrap gap-1.5"
-                      aria-label={t(($) => $['core-chat-assist-suggest'])}
-                    />
+              <div id="current-exchange" className="flex min-w-0 items-end gap-field">
+                {!client && (
+                  <canvas
+                    id="chat-head"
+                    aria-label={t(($) => $['core-chat-expression'], {
+                      name: roleName || t(($) => $['core-chat-character']),
+                    })}
+                    role="img"
+                  />
+                )}
+                <form id="form" className="long-chat-composer min-w-0 flex-1 rounded-surface border border-border">
+                  <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-tight">
+                    <ChatSuggestions />
                     <div className="chat-field m-0 flex min-w-0 flex-col">
                       <Textarea
-                        className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-[14px] shadow-none outline-none"
+                        className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-reading shadow-none outline-none"
                         id="message"
                         rows={2}
                         maxLength={2000}
@@ -488,14 +520,14 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                         id="chat-completion"
                         type="button"
                         hidden
-                        className="mt-1 text-left text-xs text-muted-foreground"
+                        className="mt-tight text-left text-caption text-muted-foreground"
                       />
                     </div>
                     <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} />
                   </div>
 
-                  <div className="input-row mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <div className="input-row mt-control flex min-w-0 flex-wrap items-center justify-between gap-control border-t border-border/60 pt-control">
+                    <div className="flex min-w-0 flex-wrap items-center gap-compact">
                       <ChatActionToggle
                         open={actionDrawer.open}
                         hasDraft={actionDrawer.hasDraft}
@@ -503,16 +535,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                       />
                       {!client && <ChatWardrobePicker />}
                     </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <small className="composer-hint hidden text-[11px] leading-[1.4] text-muted-foreground sm:inline">
+                    <div className="flex shrink-0 items-center gap-row">
+                      <small className="composer-hint hidden text-micro leading-[1.4] text-muted-foreground sm:inline">
                         {t(($) => $['core-chat-hint'])}
                       </small>
-                      <Button
-                        id="send"
-                        type="submit"
-                        size="sm"
-                        className="h-8 shrink-0 gap-1.5 px-3.5 text-[13px] font-medium"
-                      >
+                      <Button id="send" type="submit" size="compact" className="px-field text-body">
                         <Send className="size-3.5" />
                         <span>{t(($) => $['core-chat-send'])}</span>
                       </Button>
@@ -520,12 +547,12 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                   </div>
 
                   <div
-                    className="composer-footer mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-2"
+                    className="composer-footer mt-control flex flex-wrap items-center justify-end gap-control border-t border-border/60 pt-control"
                     hidden
                   >
                     <span
                       id="status"
-                      className="min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-[1.6] text-muted-foreground"
+                      className="min-w-0 flex-1 whitespace-pre-wrap text-caption leading-[1.6] text-muted-foreground"
                       role="status"
                     />
                     <Button variant="outline" size="xs" id="settings" type="button" hidden>
@@ -547,7 +574,19 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   );
 }
 
-mountWindow(window.inbox ? <ChatInbox renderChat={(client) => <LongChat key={client.token} client={client} />} /> : <LongChat />);
+function ChatWindow() {
+  useWindowAppearance(Reflect.get(window, 'desket'));
+  return window.inbox ? (
+    <ChatInbox renderChat={(client) => <LongChat key={client.token} client={client} />} />
+  ) : (
+    <LongChat />
+  );
+}
+
+mountWindow(<ChatWindow />);
+window.renderChatSuggestions = (suggestions) => {
+  if (suggestions.length || chatSuggestions.read().length) chatSuggestions.publish(suggestions);
+};
 window.renderLongChatMessages = chatMessages.publishSync;
 window.renderChatWardrobe = chatWardrobePicker.publish;
 window.renderLongChatTheme = longChatTheme.publish;
@@ -556,6 +595,7 @@ window.renderLongChatSessions = longChatSessions.publish;
 
 declare global {
   interface Window {
+    renderChatSuggestions: typeof chatSuggestions.publish;
     renderLongChatTheme: typeof longChatTheme.publish;
     renderLongChatPack: typeof longChatPack.publish;
     renderLongChatSessions: typeof longChatSessions.publish;

@@ -54,12 +54,11 @@
 .ba-card[aria-expanded='true'] .ba-card-arrow { rotate: 90deg; }
 
 .appearance-entry-arrow, .appearance-lock-status {
-  transition: transform var(--motion-enter) var(--motion-settle),
+  transition: rotate var(--motion-enter) var(--motion-settle),
     background-color var(--motion-control) var(--motion-ease), color var(--motion-control) var(--motion-ease);
 }
 
 .ui-bath #steps li {
-  border-block-end: 2px solid transparent;
   transition: color var(--motion-control) var(--motion-ease),
     border-color var(--motion-control) var(--motion-ease);
 }
@@ -102,23 +101,6 @@
   :is(.window-surface, .app-shell) details:not([data-slot='collapsible'], :is(#workshop, #story) *):not([open]) > :not(summary) {
     interactivity: inert;
   }
-
-  .ui-scene #appearance::details-content {
-    overflow: visible;
-    transition: opacity var(--motion-exit) var(--motion-ease), content-visibility var(--motion-exit) allow-discrete;
-  }
-
-  .ui-scene #appearance[open]::details-content {
-    transition-duration: var(--motion-enter);
-    transition-timing-function: var(--motion-settle);
-  }
-
-  .ui-scene #appearance .appearance-popover {
-    translate: 0 -4px;
-    transition: translate var(--motion-enter) var(--motion-settle);
-  }
-
-  .ui-scene #appearance[open] .appearance-popover { translate: 0 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -130,6 +112,5 @@
 
   :is(.window-surface, .app-shell) details::details-content,
   :is(.window-surface, .app-shell) details > summary,
-  :is(.window-surface, .app-shell) details > summary::before,
-  .ui-scene #appearance .appearance-popover { transition: none !important; }
+  :is(.window-surface, .app-shell) details > summary::before { transition: none !important; }
 }

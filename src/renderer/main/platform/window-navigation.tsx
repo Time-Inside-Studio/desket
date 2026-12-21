@@ -28,12 +28,13 @@ import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
+import { appearanceKey, darkMode, readAppearance } from '../../shared/window-appearance';
 
 type Layout = 'side' | 'top';
 type Appearance = 'system' | 'light' | 'dark';
 export function PlatformBrand() {
   return (
-    <span className="space-brand inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[14px] font-[650]">
+    <span className="space-brand inline-flex shrink-0 items-center gap-control whitespace-nowrap text-reading font-[650]">
       <img src="/assets/icon.png" className="size-6 object-contain" width={24} height={24} alt="" />
       Desket
     </span>
@@ -44,7 +45,7 @@ export function PlatformTitleBar({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <header
-      className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-[8px] bg-background ps-[max(14px,var(--caption-inset-left))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
+      className="platform-window-bar relative [grid-area:1/1/2/-1] flex items-center gap-control bg-background ps-[max(14px,var(--caption-inset-left))] pe-[calc(var(--caption-controls)+8px)] select-none [-webkit-app-region:drag]"
       aria-label={t(($) => $['core-platform-title-bar'])}
     >
       {children}
@@ -56,8 +57,6 @@ type NavigationGroup = { id: string; label: string; items: { id?: string; page: 
 
 const storageKey = 'desket.platform.navigation';
 const storageFormat = 'desket-platform-navigation';
-const appearanceKey = 'desket.platform.appearance';
-const darkMode = '(prefers-color-scheme: dark)';
 const wideWindow = '(min-width: 1024px)';
 const minWidth = 168;
 const maxWidth = 320;
@@ -91,15 +90,6 @@ function fitWidth(width: number) {
   return Math.round(Math.max(minWidth, Math.min(width, maxWidth, innerWidth * 0.36)));
 }
 
-function readAppearance(): Appearance {
-  try {
-    const value = localStorage.getItem(appearanceKey);
-    return value === 'dark' || value === 'light' ? value : 'system';
-  } catch {
-    return 'system';
-  }
-}
-
 function revealAppearance(button: HTMLButtonElement | null, update: () => void) {
   if (!button || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update();
@@ -131,6 +121,7 @@ function nativePalette() {
     accentHover: color('--primary-fill-hover'),
     focus: color('--ring'),
     selection: color('--selection'),
+    danger: color('--destructive'),
   };
 }
 
@@ -364,7 +355,7 @@ export function PlatformWindow({
       data-breadcrumbs={hasBreadcrumbs ? 'true' : undefined}
     >
       <PlatformTitleBar>
-        <div className="platform-titlebar-brand flex min-w-0 shrink-0 items-center gap-[8px]">
+        <div className="platform-titlebar-brand flex min-w-0 shrink-0 items-center gap-control">
           <Button
             ref={toggle}
             type="button"
@@ -382,7 +373,7 @@ export function PlatformWindow({
           </Button>
           <PlatformBrand />
         </div>
-        <div className="platform-titlebar-workspace flex min-w-0 items-center gap-2">
+        <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
           {side && breadcrumbs && <div className="platform-titlebar-breadcrumbs min-w-0">{breadcrumbs}</div>}
           <div className="platform-caption-actions ms-auto flex w-(--caption-actions-width) shrink-0 items-center justify-between">
             <Select
@@ -443,25 +434,25 @@ export function PlatformWindow({
           <nav
             id="platform-navigation"
             ref={nav}
-            className="platform-navigation-list relative grid content-start gap-(--panel-gap) pt-[3px] pr-[6px] pb-[3px] pl-[3px]"
+            className="platform-navigation-list relative grid content-start gap-panel pt-tight pr-compact pb-tight pl-tight"
             aria-label={t(($) => $['core-platform-navigation'])}
           >
             <span
               ref={highlight}
-              className="nav-highlight pointer-events-none absolute [inset:0_auto_auto_0] rounded-(--radius) bg-card"
+              className="nav-highlight pointer-events-none absolute [inset:0_auto_auto_0] rounded-panel bg-card"
               aria-hidden="true"
               hidden
             />
             {groups.map(({ id, label, items }) => (
               <div className="nav-group grid min-w-0" key={id}>
-                <p className="nav-label text-[11px] text-muted-foreground">{label}</p>
+                <p className="nav-label text-micro text-muted-foreground">{label}</p>
                 {items.map((item) => {
                   const Icon = icons[item.page as keyof typeof icons] || Blocks;
                   return (
                     <Button
                       key={item.id || item.page}
                       variant="ghost"
-                      className="nav-item relative flex min-w-0 items-center justify-start gap-[9px] px-[8px] py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-[8px]"
+                      className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
                       aria-current={page === item.page ? 'page' : undefined}
                       data-page={item.page}
                       data-contribution-id={item.id}
@@ -474,7 +465,7 @@ export function PlatformWindow({
                       )}
                       {item.page === 'library' && libraryCount !== undefined && (
                         <span
-                          className="nav-count ms-auto text-[11px] text-muted-foreground tabular-nums"
+                          className="nav-count ms-auto text-micro text-muted-foreground tabular-nums"
                           id="nav-count"
                         >
                           {libraryCount}
@@ -505,7 +496,7 @@ export function PlatformWindow({
           </Select>
         )}
         {side && (
-          <footer className="platform-sidebar-footer flex flex-wrap justify-between gap-[4px] border-t border-border px-[18px] pt-[8px] pb-[10px] text-[11px] text-muted-foreground">
+          <footer className="platform-sidebar-footer flex flex-wrap justify-between gap-tight border-t border-border px-inset pt-control pb-row text-micro text-muted-foreground">
             <span>{t(($) => $['core-platform-developer-build'])}</span>
             <small id="app-version">{version}</small>
           </footer>

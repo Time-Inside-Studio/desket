@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NativeSelect } from '../../../shared/ui/native-select';
+import { ActionRow, Notice } from '../../../shared/ui/page-layout';
 import { Button } from '../../../shared/ui/button';
 import { Badge } from '../../../shared/ui/badge';
 import { CardContent, CardDescription, CardHeader, CardTitle } from '../../../shared/ui/card';
@@ -92,17 +93,17 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
       </CardHeader>
       <CardContent>
         {error ? (
-          <p role="alert">{error}</p>
+          <Notice tone="error">{error}</Notice>
         ) : !data ? (
           <PageSkeleton label={t(($) => $['core-series-loading'])} />
         ) : data.relations.length === 0 ? (
           <p>{t(($) => $['core-series-empty'])}</p>
         ) : (
           data.relations.map((relation) => (
-            <div className="action-row flex flex-wrap items-center gap-[10px] m-[20px_0_10px]" key={relation.id} data-series-relation={relation.id}>
+            <ActionRow className="my-0 border-t border-border py-control" key={relation.id} data-series-relation={relation.id}>
               <label>
                 {relation.name} <Badge variant="outline">{status[relation.status] || t(($) => $['core-series-pending'])}</Badge>
-                <span className="small muted text-[12px]">
+                <span className="small muted text-caption">
                   {' '}→ {relation.targetName || t(($) => $['core-series-no-match'])}
                   {relation.entityId ? ' · ' + relation.entityId : ''}
                 </span>
@@ -129,7 +130,7 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
                 </Button>
               ) : null}
               {relation.warning ? <span role="status">{relation.warning}</span> : null}
-            </div>
+            </ActionRow>
           ))
         )}
       </CardContent>

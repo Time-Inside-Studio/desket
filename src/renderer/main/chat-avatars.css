@@ -4,7 +4,7 @@
   bottom: 0;
   z-index: 10;
   min-width: 0;
-  padding: 20px var(--panel-padding) 14px;
+  padding: var(--panel-gap) var(--panel-padding) var(--ui-field-padding);
   pointer-events: none;
   background: linear-gradient(
     to top,
@@ -16,13 +16,6 @@
 
 .ui-long-chat .long-chat-latest {
   pointer-events: auto;
-}
-
-.ui-long-chat #current-exchange {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  min-width: 0;
 }
 
 .ui-long-chat #chat-head {
@@ -37,7 +30,7 @@
 
 .ui-long-chat #form {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--ui-row-padding) var(--ui-field-padding);
   pointer-events: auto;
   background: color-mix(in srgb, var(--card) 84%, transparent);
   backdrop-filter: blur(14px) saturate(1.2);
@@ -64,64 +57,20 @@
   color: var(--destructive);
 }
 
-.ui-long-chat .input-row {
-  min-width: 0;
-}
-
-.ui-long-chat .chat-field > span {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  letter-spacing: 0.02em;
-  color: var(--muted-foreground);
-  padding: 0 2px;
-}
-
-.ui-long-chat #message {
+.ui-long-chat :is(#message, #action) {
   flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 52px;
-  height: 52px;
-  max-height: 104px;
-  padding: 2px 4px;
-  resize: none;
+  min-height: calc(2lh + var(--ui-unit));
+  height: calc(2lh + var(--ui-unit));
+  max-height: calc(4lh + var(--ui-unit));
+  padding: calc(var(--ui-unit) / 2) var(--ui-unit);
   overflow-y: auto;
-  box-sizing: border-box;
-  font: 400 14px/26px var(--reading-font, var(--ui-font));
-  color: var(--foreground);
+  font-family: var(--reading-font);
+  font-weight: 400;
+  line-height: 1.7;
 }
 
 .ui-long-chat #action {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 44px;
-  height: 44px;
-  max-height: 88px;
-  padding: 2px 4px;
-  resize: none;
-  overflow-y: auto;
-  box-sizing: border-box;
-  font: 400 13px/22px var(--reading-font, var(--ui-font));
   color: var(--secondary-foreground);
-}
-
-.ui-long-chat :is(#message, #action):focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.ui-long-chat #send {
-  flex: none;
-}
-
-.ui-long-chat .composer-footer {
-  min-width: 0;
-}
-
-.ui-long-chat .composer-footer[hidden] {
-  display: none;
 }
 
 .ui-long-chat #status {
@@ -135,11 +84,11 @@
 
 @media (max-width: 680px), (max-height: 560px) {
   .ui-long-chat #chat-dock {
-    padding: 14px 12px 10px;
+    padding: var(--ui-field-padding) var(--ui-field-padding) var(--ui-row-padding);
   }
 
   .ui-long-chat #current-exchange {
-    gap: 10px;
+    gap: var(--ui-row-padding);
   }
 
   .ui-long-chat #chat-head {
@@ -148,26 +97,18 @@
   }
 
   .ui-long-chat #form {
-    padding: 8px 10px;
+    padding: var(--control-gap) var(--ui-row-padding);
   }
 
   .ui-long-chat #message {
-    min-height: 44px;
-    height: 44px;
-    max-height: 88px;
-    font-size: 13.5px;
-    line-height: 22px;
+    font-size: var(--ui-body);
   }
 
   .ui-long-chat #action {
-    min-height: 40px;
-    height: 40px;
-    max-height: 80px;
-    font-size: 12.5px;
-    line-height: 20px;
+    font-size: var(--ui-caption);
   }
 
   .ui-long-chat .composer-hint {
-    font-size: 10px;
+    font-size: var(--ui-detail);
   }
 }

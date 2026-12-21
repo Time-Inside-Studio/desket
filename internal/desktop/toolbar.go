@@ -288,7 +288,7 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 			icon := toolbar.icons[appearance]
 			var button ui.Element
 			if icon != nil && rect.Width >= 64 && rect.Height >= 20 {
-				button = ui.Button(c, "").Label(label).Gap(4).Children(func() {
+				button = ui.Button(c, "").Label(label).Gap(nativeUnit).Children(func() {
 					picture := ui.Image(c, icon).Size(20, 20).Fit(ui.Contain).PassThrough()
 					if disabled {
 						picture.Opacity(.45)

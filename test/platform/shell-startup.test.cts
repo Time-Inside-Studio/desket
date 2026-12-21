@@ -16,6 +16,7 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
   const app=new EventEmitter();
   Object.assign(app,{isPackaged,requestSingleInstanceLock:()=>true,disableHardwareAcceleration(){},whenReady:()=>Promise.resolve(),exit:finish,quit(){},getVersion:()=> 'test',getFileIcon:async()=>({})});
   class Window extends EventEmitter{
+    static fromWebContents(contents){return windows.find(win=>win.webContents===contents);}
     constructor(options){super();this.options=options;this.messages=[];windows.push(this);this.webContents=new EventEmitter();Object.assign(this.webContents,{
       setWindowOpenHandler(){},send:(...args)=>this.messages.push(args),executeJavaScript:async()=>true,
       capturePage:async()=>{captures++;if(captureError)throw Error('UnknownVizError');return {isEmpty:()=>false,toPNG:()=>Buffer.from('PNG')};}
@@ -157,6 +158,32 @@ test('only the main window can synchronize the native palette and appearance',as
   invoke(trusted,'system',palette);
   invoke(trusted,'dark',palette);
   assert.deepEqual(changes,[['dark',palette]]);
+});
+test('auxiliary windows receive the current appearance and one update per change until closed', async t => {
+  const packageService = { onChange() {}, restore() {}, registry: { state: { records: [] } } };
+  const { app, windows, handlers } = await runShell({ smoke: false, packageService });
+  t.after(() => app.emit('will-quit'));
+  const main = windows[0];
+  main.setBackgroundColor = () => {};
+  main.setWindowButtonsTheme = () => {};
+  const auxiliary = new main.constructor({});
+  const colors = [];
+  auxiliary.setBackgroundColor = color => colors.push(color);
+  auxiliary.webContents.mainFrame = {};
+  const sender = { sender: auxiliary.webContents, senderFrame: auxiliary.webContents.mainFrame };
+  const get = handlers.get('appearance:get');
+  const change = mode => handlers.get('platform:appearance')({
+    sender: main.webContents, senderFrame: main.webContents.mainFrame,
+  }, mode, {}, 'system');
+  assert.equal(get({ ...sender, senderFrame: {} }), null);
+  change('dark');
+  assert.equal(get(sender), 'dark');
+  assert.equal(get(sender), 'dark');
+  change('light');
+  auxiliary.emit('closed');
+  change('dark');
+  assert.deepEqual(colors, ['#18181c', '#f4f4f6']);
+  assert.deepEqual(auxiliary.messages, [['appearance:changed', 'light']]);
 });
 test('silent startup waits for services and launches the last version without showing the main window',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};

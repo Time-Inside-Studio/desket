@@ -1,57 +1,63 @@
-:root{background:var(--background);color:var(--foreground);font:15px/1.5 'Microsoft YaHei UI',sans-serif}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0}
-h1,p{margin:0}
-h1{font-size:26px;letter-spacing:.04em}
-button,input,select{font:inherit;border:1px solid var(--border);border-radius:8px;color:inherit;background:var(--card);padding:7px 12px}
-button{cursor:pointer;white-space:nowrap}
-button:disabled{cursor:default;opacity:.44}
-button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-button[aria-pressed=true]{border-color:var(--primary)}
-.primary{color:var(--primary-foreground);background:var(--primary);border-color:var(--primary);font-weight:700}
-.muted,#status{color:var(--muted-foreground)}
-.error{color:var(--destructive)}
-fieldset{min-width:0;width:100%;border:1px solid var(--border);border-radius:10px;padding:12px}
-#roster label{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:6px;padding:7px}
-#roster label:has(:checked){background:var(--card)}
-#roster small{margin-left:auto;color:var(--muted-foreground)}
-header,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header{justify-content:space-between;margin-bottom:12px}
-.camera-fill{transform:scale(1.08);filter:blur(18px) brightness(.82)}
-#camera{transition:transform .48s cubic-bezier(.23,.7,.23,1)}
-#camera[data-editable-layers]{isolation:isolate}
-#camera[data-editable-layers] :is(#actors,#near-actors,#props){display:contents}
-#camera[data-editable-layers] .prop{pointer-events:none}
-#view:has(#room[data-scene-layer-hidden]) .camera-fill{visibility:hidden}
-#camera[data-dragging='true']{transition:none}
-#actors,#near-actors{pointer-events:none}
-.actor{pointer-events:auto;touch-action:none}
-.ui-scenario-stage{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-.ui-scenario-stage .scene-titlebar{margin:0;justify-content:flex-start}
-#stage, #stage .scene-workspace, #stage .scene-viewport{display:flex;flex:1;flex-direction:column;min-height:0}
-#stage .scene-viewport{display:grid}
-.scenario-stage-tools{position:absolute;inset:8px 8px auto 8px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:6px;pointer-events:none}
-.scenario-stage-tools :is(button,[popover]){pointer-events:auto}
-.scenario-status:not(:empty){max-width:50%;padding:3px 8px;border-radius:6px;background:var(--card);font-size:12px;overflow-wrap:anywhere}
-#scenario-stage-panel{inset:52px auto auto 10px}
-.scene-stage-actor-position{transform-origin:bottom center;transition:left var(--motion-enter) var(--motion-settle),bottom var(--motion-enter) var(--motion-settle),scale var(--motion-enter) var(--motion-settle)}
-.scene-stage-actor-position[data-dragging='true']{transition:none}
-.prop{transform:translate(-50%,-50%);filter:drop-shadow(1px 4px 2px #25181072)}
-.actor.placeholder{aspect-ratio:1;height:24%;display:grid;align-content:start;justify-items:center;border-radius:14px;background:var(--secondary);padding:8px;overflow:hidden}
-.actor.placeholder .layers{position:relative;width:100%;height:70px}
-.layers img{position:absolute;width:100%;height:100%;object-fit:contain;pointer-events:none}
-.actor.motion{animation:nod .48s ease-in-out}
-@keyframes nod{50%{transform:translateY(2%) rotate(1.5deg)}}
-.scenario-composer-inputs,.scenario-composer-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.scenario-composer-inputs{display:grid}
-.scenario-composer-controls{margin-top:5px;padding-top:5px;border-top:1px solid var(--border)}
-.scenario-composer-controls .follow{display:flex;align-items:center;gap:5px}
-.scenario-composer-controls .follow input{width:16px;height:16px;accent-color:var(--primary)}
-.scenario-composer-controls #target{max-width:100%}
-.scenario-composer-controls #send{margin-inline-start:auto}
-#stances button{font-size:13px;padding:4px 8px}
-details{color:var(--muted-foreground);margin-top:7px}
-summary{cursor:pointer;width:max-content}
+.ui-scenario-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
 
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ui-scenario-stage #stage, #stage .scene-workspace, #stage .scene-viewport {
+  flex: 1;
+  min-height: 0;
+}
+.ui-scenario-stage #stage { display: flex; flex-direction: column; }
+
+.scenario-stage-tools {
+  position: absolute;
+  inset: var(--control-gap) var(--control-gap) auto;
+  z-index: 5;
+  pointer-events: none;
+}
+.scenario-stage-tools :is(button, [popover]) { pointer-events: auto; }
+#scenario-stage-panel { inset: 52px auto auto var(--ui-row-padding); }
+#scenario-stage-panel [data-slot='button'][aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--selection);
+  color: var(--primary);
+}
+
+.camera-fill { transform: scale(1.08); filter: blur(18px) brightness(.82); }
+#camera { transition: transform .48s cubic-bezier(.23,.7,.23,1); }
+#camera[data-editable-layers] { isolation: isolate; }
+#camera[data-editable-layers] :is(#actors, #near-actors, #props) { display: contents; }
+#camera[data-editable-layers] .prop { pointer-events: none; }
+#view:has(#room[data-scene-layer-hidden]) .camera-fill { visibility: hidden; }
+#camera[data-dragging='true'] { transition: none; }
+#actors, #near-actors { pointer-events: none; }
+.actor { pointer-events: auto; touch-action: none; }
+.scene-stage-actor-position {
+  transform-origin: bottom center;
+  transition: left var(--motion-enter) var(--motion-settle), bottom var(--motion-enter) var(--motion-settle), scale var(--motion-enter) var(--motion-settle);
+}
+.scene-stage-actor-position[data-dragging='true'] { transition: none; }
+.prop { transform: translate(-50%, -50%); filter: drop-shadow(1px 4px 2px #25181072); }
+.actor.placeholder {
+  aspect-ratio: 1;
+  height: 24%;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  border-radius: var(--surface-radius);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  padding: var(--control-gap);
+  overflow: hidden;
+}
+.actor.placeholder .layers { position: relative; width: 100%; height: 70px; }
+.layers img { position: absolute; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.actor.motion { animation: nod .48s ease-in-out; }
+@keyframes nod { 50% { transform: translateY(2%) rotate(1.5deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #camera, .scene-stage-actor-position { transition: none; }
+  .actor.motion { animation: none; }
+}

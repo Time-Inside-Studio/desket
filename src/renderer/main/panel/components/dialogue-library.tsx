@@ -1,7 +1,11 @@
+import { NativeSwitch } from '../../../shared/ui/switch';
+import { cn } from '../../../shared/ui/utils';
+import { SettingsDetails, settingsCardClassName } from '../../../shared/settings-surfaces';
+import { PageHeader, Toolbar } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
 import { LibraryCombos, LibraryRows, LibrarySelect } from '../../dialogue-library-view';
-import { NativeSelect } from '../../../shared/ui/native-select';
+import { WindowSelect } from '../../../shared/ui/window-select';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
@@ -12,31 +16,25 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
   const text = usePanelText();
   return (
     <section id={'library'} className="page platform-enter m-auto" hidden>
-      <header className={'library-heading'}>
-        <h1>{__companionText(($) => $['companion-touch-and-edge-dialogue'])}</h1>
-      </header>
-      <div
-        className={
-          'settings-card library-local border-l-[3px] border-l-border bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'
-        }
-      >
+      <PageHeader title={__companionText(($) => $['companion-touch-and-edge-dialogue'])} />
+      <div className={cn(settingsCardClassName, 'library-local')}>
         <div className={'editor-heading'}>
           <h2>{__companionText(($) => $['companion-daily-dialogue-editor'])}</h2>
         </div>
         <div className={'local-editor-layout'}>
           <div className={'local-editor-selection'}>
             <h3>{__companionText(($) => $['companion-choose-interaction'])}</h3>
-            <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+            <p className="help">
               {__companionText(($) => $['companion-choose-a-category-then-the-body-part-or-event-to-edit'])}
             </p>
             <Label>
               {__companionText(($) => $['companion-interaction-category'])}
-              <NativeSelect id={'library-local-scope'}>
+              <WindowSelect id={'library-local-scope'}>
                 <option value={'body'}>{__companionText(($) => $['companion-body-touch-per-outfit'])}</option>
                 <option value={'edge'}>
                   {__companionText(($) => $['companion-screen-edge-interaction-shared-by-all-outfits'])}
                 </option>
-              </NativeSelect>
+              </WindowSelect>
             </Label>
             <Label id={'library-local-combo-wrap'}>
               {__companionText(($) => $['companion-pose-outfit-combination'])}
@@ -48,7 +46,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
             </Label>
             <details className={'inline-help'}>
               <summary>{__companionText(($) => $['companion-how-is-dialogue-used'])}</summary>
-              <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+              <p className="help">
                 {__companionText(
                   ($) =>
                     $[
@@ -56,7 +54,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
                     ],
                 )}
               </p>
-              <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+              <p className="help">
                 {__companionText(
                   ($) =>
                     $[
@@ -85,44 +83,32 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
                   : __companionText(($) => $['companion-write-bunji-s-responses-here-one-per-line'])
               }
             />
-            <div className={'library-tools flex gap-[8px] items-center flex-wrap m-[12px_0]'}>
-              <Button variant="ghost" id={'library-local-save'} className={'primary'}>
-                {__companionText(($) => $['companion-save-these-lines'])}
-              </Button>
+            <Toolbar className="library-tools my-row">
+              <Button id={'library-local-save'}>{__companionText(($) => $['companion-save-these-lines'])}</Button>
               <Button variant="ghost" id={'library-local-reset'}>
                 {__companionText(($) => $['companion-restore-defaults-for-this-item'])}
               </Button>
               <span
                 id={'library-local-status'}
-                className="text-[12px] text-foreground [overflow-wrap:anywhere]"
+                className="text-caption text-foreground [overflow-wrap:anywhere]"
                 role={'status'}
                 aria-live={'polite'}
               />
-            </div>
+            </Toolbar>
           </div>
         </div>
       </div>
-      <details
+      <SettingsDetails
         id={'library-manager'}
-        className={
-          'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[18px]! mt-[16px] mb-[16px]'
-        }
+        className="mt-panel"
+        heading={__companionText(($) => $['companion-daily-interaction-dialogue'])}
+        description={__companionText(
+          ($) => $['companion-candidates-are-available-for-interaction-save-favorites-to-the-local-library'],
+        )}
+        expandLabel={__companionText(($) => $['companion-manage'])}
       >
-        <summary>
-          <span>
-            <b>{__companionText(($) => $['companion-daily-interaction-dialogue'])}</b>
-            <small>
-              {__companionText(
-                ($) => $['companion-candidates-are-available-for-interaction-save-favorites-to-the-local-library'],
-              )}
-            </small>
-          </span>
-          <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-            {__companionText(($) => $['companion-manage'])}
-          </i>
-        </summary>
-        <div className={'settings-content border-t border-border p-[15px_16px_16px]'}>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <div className="settings-content">
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -130,7 +116,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
                 ],
             )}
           </p>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -140,24 +126,21 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
           </p>
           <p
             id={'library-progress'}
-            className="text-[12px] text-foreground [overflow-wrap:anywhere]"
+            className="text-caption text-foreground [overflow-wrap:anywhere]"
             role={'status'}
             aria-live={'polite'}
           />
-          <details className={'library-config p-[12px] border border-border m-[14px_0] bg-card'} open>
+          <details className="library-config my-panel rounded-panel border border-border bg-card p-panel" open>
             <summary>
               {__companionText(($) => $['companion-body-parts-edge-events-generation-scope-and-daily-count'])}
             </summary>
             <Label className={'check'}>
-              <Input id={'library-enabled'} type={'checkbox'} />
+              <NativeSwitch id={'library-enabled'} />
               {__companionText(($) => $['companion-enable-daily-generation-uses-the-saved-api-and-may-incur-charges'])}
             </Label>
             <LibraryCombos />
-            <p
-              id={'library-estimate'}
-              className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-            />
-            <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+            <p id={'library-estimate'} className="help" />
+            <p className="help">
               {__companionText(
                 ($) =>
                   $[
@@ -165,7 +148,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
                   ],
               )}
             </p>
-            <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+            <p className="help">
               {__companionText(
                 ($) =>
                   $[
@@ -173,27 +156,23 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
                   ],
               )}
             </p>
-            <Button variant="ghost" id={'library-save'} className={'primary'}>
-              {__companionText(($) => $['companion-save-daily-settings'])}
-            </Button>
+            <Button id={'library-save'}>{__companionText(($) => $['companion-save-daily-settings'])}</Button>
           </details>
-          <div className={'library-tools flex gap-[8px] items-center flex-wrap m-[12px_0]'}>
+          <Toolbar className="library-tools my-row">
             <Button variant="ghost" id={'library-generate'}>
               {__companionText(($) => $['companion-generate-today-s-candidates-continue-failed-batches'])}
             </Button>
-            <Button variant="ghost" id={'library-refresh'} className={'text-button'}>
+            <Button variant="ghost" id={'library-refresh'}>
               {__companionText(($) => $['companion-refresh'])}
             </Button>
-          </div>
-          <div
-            className={'library-filters grid gap-[8px] pt-[10px] border-t border-border grid-cols-[1fr_2fr_1fr_1fr]'}
-          >
+          </Toolbar>
+          <div className="library-filters grid gap-field border-t border-border pt-panel">
             <Label>
               {__companionText(($) => $['companion-view'])}
-              <NativeSelect id={'library-view'}>
+              <WindowSelect id={'library-view'}>
                 <option value={'drafts'}>{__companionText(($) => $['companion-today-s-candidates'])}</option>
                 <option value={'retained'}>{__companionText(($) => $['companion-saved-dialogue'])}</option>
-              </NativeSelect>
+              </WindowSelect>
             </Label>
             <Label>
               {__companionText(($) => $['companion-combination'])}
@@ -211,19 +190,19 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
             </Label>
             <Label>
               {__companionText(($) => $['companion-category'])}
-              <NativeSelect id={'library-filter-category'}>
+              <WindowSelect id={'library-filter-category'}>
                 <option value={''}>{__companionText(($) => $['companion-all-categories'])}</option>
                 <option value={'normal'}>{__companionText(($) => $['companion-daily-rotation'])}</option>
                 <option value={'special'}>{__companionText(($) => $['companion-special-dialogue'])}</option>
-              </NativeSelect>
+              </WindowSelect>
             </Label>
           </div>
-          <div className={'library-tools flex gap-[8px] items-center flex-wrap m-[12px_0]'}>
+          <Toolbar className="library-tools my-row">
             <Label className={'check'}>
               <Input id={'library-select-all'} type={'checkbox'} />
               {__companionText(($) => $['companion-select-this-page'])}
             </Label>
-            <span id={'library-selected'} className="text-[11px] text-foreground" />
+            <span id={'library-selected'} className="text-micro text-foreground" />
             <Button variant="ghost" data-library-action={'normal'}>
               {__companionText(($) => $['companion-save-as-daily'])}
             </Button>
@@ -236,19 +215,19 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
             <Button variant="ghost" data-library-action={'delete'} hidden>
               {__companionText(($) => $['companion-delete-saved-lines'])}
             </Button>
-          </div>
+          </Toolbar>
           <LibraryRows />
-          <div className={'library-tools flex gap-[8px] items-center flex-wrap m-[12px_0]'}>
+          <Toolbar className="library-tools my-row">
             <Button variant="ghost" id={'library-prev'}>
               {__companionText(($) => $['companion-previous-page'])}
             </Button>
-            <span id={'library-page'} className="text-[11px] text-foreground" role={'status'} />
+            <span id={'library-page'} className="text-micro text-foreground" role={'status'} />
             <Button variant="ghost" id={'library-next'}>
               {__companionText(($) => $['companion-next-page'])}
             </Button>
-          </div>
+          </Toolbar>
         </div>
-      </details>
+      </SettingsDetails>
     </section>
   );
 }

@@ -1,11 +1,13 @@
 import { contextBridge, ipcRenderer } from 'desket-host';
 import { exposeLanguage } from './language-preload';
+import { exposeWindowAppearance } from './appearance-preload';
 import { observeRendererErrors } from './renderer-diagnostics';
 import type { SessionCreateInput, SessionUpdateInput } from '../shared/contracts/chat-session';
 import type { ModelLogRequest } from '../shared/contracts/model-log';
 import type { CharacterBackupRequest } from '../shared/contracts/character-backup';
 
 exposeLanguage();
+exposeWindowAppearance();
 observeRendererErrors('diagnostics:renderer-error');
 let appearanceCache: unknown;
 let characterInfo: { characterId: string } | undefined;
@@ -17,7 +19,7 @@ function hydrate(value: any) {
 ipcRenderer.on('state:update', (_, value) => {
   if (value?.appearanceEdits) appearanceCache = value.appearanceEdits;
 });
-const inbox = process.argv.includes('--desket-inbox');
+const inbox = typeof process !== 'undefined' && process.argv.includes('--desket-inbox');
 if (inbox) {
   const subscribe = (channel: string, listener: (data: unknown) => void) => {
     const receive = (_event: unknown, data: unknown) => listener(data);

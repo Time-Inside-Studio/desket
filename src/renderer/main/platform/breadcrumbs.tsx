@@ -48,9 +48,9 @@ export function Breadcrumbs({ entries, onNavigate }: { entries: string[]; onNavi
       className="platform-breadcrumbs max-w-full min-w-0 text-muted-foreground"
       aria-label={t(($) => $['core-view-breadcrumb'])}
     >
-      <ol className="flex min-w-0 items-center gap-1">
+      <ol className="flex min-w-0 items-center gap-tight">
         {entries.map((label, index) => (
-          <li key={index} className="flex min-w-0 items-center gap-1">
+          <li key={index} className="flex min-w-0 items-center gap-tight">
             {index > 0 && <ChevronRight className="size-3 shrink-0" aria-hidden="true" />}
             {index === entries.length - 1 ? (
               <span aria-current="page" title={label}>

@@ -1,8 +1,10 @@
+import { SettingsDetails } from '../../../shared/settings-surfaces';
+import { Toolbar, ActionRow } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
 import { WindowOptions } from '../../../shared/window-options';
 import { PromptEditor } from '../../prompt-editor';
-import { NativeSelect } from '../../../shared/ui/native-select';
+import { WindowSelect } from '../../../shared/ui/window-select';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
@@ -12,23 +14,13 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
   const __companionText = useCompanionText();
   const text = usePanelText();
   return (
-    <details
-      className={
-        'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-      }
+    <SettingsDetails
       id={'chat-options'}
+      heading={__companionText(($) => $['companion-text-chat'])}
+      description={__companionText(($) => $['companion-api-model-and-local-key'])}
     >
-      <summary>
-        <span>
-          <b>{__companionText(($) => $['companion-text-chat'])}</b>
-          <small>{__companionText(($) => $['companion-api-model-and-local-key'])}</small>
-        </span>
-        <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-          {__companionText(($) => $['companion-expand'])}
-        </i>
-      </summary>
-      <form id={'ai-form'} className={'settings-content settings-form border-t border-border p-[15px_16px]'}>
-        <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+      <form id={'ai-form'} className="settings-content settings-form">
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -46,7 +38,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
             autoComplete={'off'}
           />
         </Label>
-        <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+        <div className="two-col">
           <Label>
             {__companionText(($) => $['companion-model-name'])}
             <Input
@@ -67,7 +59,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
             />
           </Label>
         </div>
-        <p id={'key-status'} className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <p id={'key-status'} className="help">
           {__companionText(($) => $['companion-no-key-saved-a-local-api-may-not-require-one'])}
         </p>
         <Label>
@@ -82,7 +74,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
           <option value={'8192'} />
           <option value={'20000'} />
         </datalist>
-        <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -92,7 +84,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
         </p>
         <Label>
           {__companionText(($) => $['companion-qq-image-understanding'])}
-          <NativeSelect id={'vision'}>
+          <WindowSelect id={'vision'}>
             <option value={'unknown'}>
               {__companionText(($) => $['companion-unverified-images-are-not-uploaded-by-default'])}
             </option>
@@ -102,13 +94,9 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
             <option value={'supported'}>
               {__companionText(($) => $['companion-enable-image-understanding-model-must-support-vision'])}
             </option>
-          </NativeSelect>
+          </WindowSelect>
         </Label>
-        <p
-          id={'vision-status'}
-          className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-          role={'status'}
-        >
+        <p id={'vision-status'} className="help" role={'status'}>
           {__companionText(
             ($) =>
               $[
@@ -116,11 +104,11 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
               ],
           )}
         </p>
-        <div className={'api-probe-actions flex flex-wrap items-center gap-[8px] m-[10px_0]'}>
-          <Button variant="ghost" id={'test-vision'} type={'button'} className={'secondary'}>
+        <Toolbar className="api-probe-actions my-row">
+          <Button variant="outline" id={'test-vision'} type={'button'}>
             {__companionText(($) => $['companion-test-image-understanding'])}
           </Button>
-          <span className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <span className="help">
             {__companionText(
               ($) =>
                 $[
@@ -128,15 +116,15 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
                 ],
             )}
           </span>
-        </div>
-        <div className={'api-probe-actions flex flex-wrap items-center gap-[8px] m-[10px_0]'}>
-          <Button variant="ghost" id={'fetch-models'} type={'button'} className={'secondary'}>
+        </Toolbar>
+        <Toolbar className="api-probe-actions my-row">
+          <Button variant="outline" id={'fetch-models'} type={'button'}>
             {__companionText(($) => $['companion-find-available-models'])}
           </Button>
-          <Button variant="ghost" id={'test-api'} type={'button'} className={'secondary'}>
+          <Button variant="outline" id={'test-api'} type={'button'}>
             {__companionText(($) => $['companion-test-api'])}
           </Button>
-          <span className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <span className="help">
             {__companionText(
               ($) =>
                 $[
@@ -144,10 +132,10 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
                 ],
             )}
           </span>
-        </div>
+        </Toolbar>
         <Label id={'model-picker-row'} hidden>
           {__companionText(($) => $['companion-models-found'])}
-          <NativeSelect id={'model-picker'}>
+          <WindowSelect id={'model-picker'}>
             <WindowOptions
               id="model-picker"
               fallback={
@@ -159,16 +147,9 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
                 </>
               }
             />
-          </NativeSelect>
+          </WindowSelect>
         </Label>
-        <p
-          id={'api-probe-status'}
-          className={
-            'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground border-l-2 border-border pl-[10px] [overflow-wrap:anywhere]'
-          }
-          role={'status'}
-          aria-live={'polite'}
-        >
+        <p id={'api-probe-status'} className="help" role={'status'} aria-live={'polite'}>
           {__companionText(
             ($) =>
               $[
@@ -176,12 +157,11 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
               ],
           )}
         </p>
-        <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <p className="help">
           {__companionText(($) => $['companion-character-speech-style-and-relationship-notes-have-moved-to'])}
           <Button
             variant="ghost"
             type={'button'}
-            className={'text-button'}
             data-bunji-target={generic ? undefined : 'settings'}
             data-settings-target={generic ? '#character-options' : undefined}
           >
@@ -192,16 +172,14 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
           {__companionText(($) => $['companion-api-configuration-and-model-behavior-prompts-are-saved-here'])}
         </p>
         <PromptEditor role="dialogue" />
-        <div className={'row flex items-center justify-between gap-[16px]'}>
-          <Button variant="ghost" type={'button'} id={'clear-key'} className={'text-button'}>
+        <ActionRow className="row justify-between">
+          <Button variant="ghost" type={'button'} id={'clear-key'}>
             {__companionText(($) => $['companion-remove-saved-key'])}
           </Button>
-          <Button variant="ghost" className={'primary'} type={'submit'}>
-            {__companionText(($) => $['companion-save-chat-settings'])}
-          </Button>
-        </div>
+          <Button type={'submit'}>{__companionText(($) => $['companion-save-chat-settings'])}</Button>
+        </ActionRow>
       </form>
       <ChatAssistSettings />
-    </details>
+    </SettingsDetails>
   );
 }

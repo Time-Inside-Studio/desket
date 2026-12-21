@@ -15,7 +15,7 @@ import { registerPackageSecurityResources } from '../../shared/locales/package-s
 import { registerPackageInventoryResources } from '../../shared/locales/package-inventory';
 import { Button } from '../../shared/ui/button';
 import { ActionRow, EmptyState, PageToolbar } from '../../shared/ui/page-layout';
-import { Input } from '../../shared/ui/input';
+import { Input, SearchInput } from '../../shared/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../shared/ui/card';
 import {
   Dialog,
@@ -231,7 +231,7 @@ export default function Packages({
           </Card>
         )}
         {tab === 'author' && <>
-          <Button className="mb-4" disabled={busy} onClick={() => void act(() => call('open-character-editor', { title: editor.title }))}>
+          <Button className="mb-panel" disabled={busy} onClick={() => void act(() => call('open-character-editor', { title: editor.title }))}>
             <ExternalLink />{editor.title}
           </Button>
           <Author act={act} busy={busy} notify={notify} types={types} />
@@ -337,7 +337,8 @@ export default function Packages({
                   </option>
                 ))}
               </NativeSelect>
-              <Input
+              <SearchInput
+                wrapperClassName="flex-[1_1_170px]"
                 aria-label={t(($) => $['package-ui-search-label'])}
                 placeholder={t(($) => $['package-ui-search'])}
                 value={query}
@@ -505,9 +506,9 @@ export default function Packages({
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t(($) => $['package-ui-dependencies'])}</DialogTitle>
-            <DialogDescription className="break-all font-mono text-xs">{details?.hash}</DialogDescription>
+            <DialogDescription className="break-all font-mono text-caption">{details?.hash}</DialogDescription>
           </DialogHeader>
-          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs select-text">{details?.text}</pre>
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">{details?.text}</pre>
           <DialogFooter>
             <Button disabled={busy} onClick={() => act(async () => {
               await call('copy-package-details', details);
@@ -532,9 +533,9 @@ export default function Packages({
             </DialogTitle>
             <DialogDescription>{t(($) => $['package-security-remove-package'])}</DialogDescription>
           </DialogHeader>
-          <ul className="max-h-[40vh] divide-y divide-border overflow-auto text-sm">
+          <ul className="max-h-[40vh] divide-y divide-border overflow-auto text-body">
             {confirm?.map(({ manifest, contentHash }) => (
-              <li key={contentHash} className="flex justify-between gap-4 py-2">
+              <li key={contentHash} className="flex justify-between gap-panel py-control">
                 <span className="break-all">{manifest.packageType === 'character' ? characterName(manifest) : manifest.name}</span>
                 <span className="text-muted-foreground">{manifest.version}</span>
               </li>

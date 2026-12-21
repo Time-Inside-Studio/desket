@@ -7,10 +7,18 @@
 @import "./platform/appearance.css";
 @import "../shared/ui/skeleton.css";
 
-[data-role-button="sign"] :is(button,[data-slot="button"]) { --radius: 3px; }
-[data-role-button="stamp"] :is(button,[data-slot="button"]) { --radius: 3px; font-weight: 700; }
-[data-role-card="notice"] [data-slot="card"] { --radius: 3px; }
-[data-role-card="ticket"] [data-slot="card"] { --radius: 3px; border-style: dashed; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-role-button="sign"] [data-slot="button"] { --control-radius: 1px; }
+[data-role-button="stamp"] [data-slot="button"] { --control-radius: 1px; font-weight: 700; }
+[data-role-card="notice"] [data-slot="card"] { --surface-radius: 7px; }
+[data-role-card="ticket"] [data-slot="card"] { --surface-radius: 7px; border-style: dashed; }
 @plugin "./platform/default-theme.ts";
 @source "./**/*.{tsx,ts}";
 @source "../shared/ui";
@@ -23,6 +31,7 @@
 @source "../workshop/scene-dialogue.tsx";
 @source "../workshop/scene-controls.tsx";
 @source "../workshop/scene-layers.tsx";
+@source "../workshop/scene-layer-canvas.tsx";
 @source "../workshop/scene-wardrobe.tsx";
 @source "../workshop/scenario-stage.tsx";
 @source "../workshop/scenario-stage-view.tsx";

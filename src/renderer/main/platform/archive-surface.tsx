@@ -1,7 +1,7 @@
-import { Input } from '../../shared/ui/input';
+import { PageToolbar } from '../../shared/ui/page-layout';
+import { SearchInput } from '../../shared/ui/input';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Button } from '../../shared/ui/button';
-import { Search } from 'lucide-react';
 import React, { useEffect, useRef } from 'react';
 import { archivePresentation, ArchiveContent, ArchiveDetail, ArchiveNavigation } from '../character-archive-view';
 import { useArchiveTranslation } from '../../shared/archive-text';
@@ -37,44 +37,38 @@ export function ArchiveSurface({ target, active, navigate, notify }: any) {
     <div
       ref={host}
       aria-busy="true"
-      className="character-archive-surface grid gap-(--panel-gap) leading-[1.7] text-foreground"
+      className="character-archive-surface grid gap-panel leading-[1.7] text-foreground"
       key={target?.characterId + '|' + target?.version + '|' + active}
     >
       <PageSkeleton layout="article" label={t(($) => $['archive-loading-local-archive'])} />
-      <header className="ba-header platform-surface archive-heading [column-gap:var(--panel-gap)] [row-gap:var(--control-gap)] [margin:0] p-(--panel-padding) min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex justify-between gap-[18px] mb-[18px] items-center">
+      <header className="ba-header platform-surface archive-heading min-w-0 gap-x-panel gap-y-control rounded-panel border border-border bg-card p-inset text-card-foreground">
         <div>
           <h2 data-archive-title />
-          <p className="ba-kicker text-[10px] tracking-[2px] text-primary" />
+          <p className="ba-kicker" />
         </div>
         <Button type="button" size="sm" variant="outline" data-bunji-target="settings">
           {t(($) => $['archive-adjust-relationship'])}
         </Button>
       </header>
       <section
-        className="platform-surface archive-premise gap-x-(--panel-gap) gap-y-(--control-gap) px-(--panel-padding) py-2.5 min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground"
+        className="platform-surface archive-premise gap-x-panel gap-y-control px-inset py-row min-w-0 rounded-panel border border-border bg-card text-card-foreground"
         aria-labelledby="archive-premise-title"
       >
         <h3 id="archive-premise-title">{t(($) => $['archive-default-relationship-settings'])}</h3>
         <p id="ba-premise-text" className="select-text" />
       </section>
-      <div className="platform-surface archive-tools gap-(--control-gap) px-(--panel-padding) py-2.5 min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground">
-        <div className="platform-search relative min-w-0 flex-[1_1_205px]">
-          <Search aria-hidden="true" />
-          <Input
-            id="ba-search"
-            type="search"
-            aria-label={t(($) => $['archive-search-label'])}
-            maxLength={100}
-            placeholder={t(($) => $['archive-search-placeholder'])}
-          />
-        </div>
+      <PageToolbar className="archive-tools">
+        <SearchInput
+          wrapperClassName="min-w-0 flex-[1_1_205px]"
+          id="ba-search"
+          aria-label={t(($) => $['archive-search-label'])}
+          maxLength={100}
+          placeholder={t(($) => $['archive-search-placeholder'])}
+        />
         <ArchiveNavigation />
-      </div>
-      <p id="ba-status" className="help m-0 text-xs empty:hidden" role="status" />
-      <div
-        id="ba-browser"
-        className="ba-workspace grid grid-cols-[minmax(0,1fr)] [align-items:start] gap-(--panel-gap)"
-      >
+      </PageToolbar>
+      <p id="ba-status" className="help m-0 text-caption empty:hidden" role="status" />
+      <div id="ba-browser" className="ba-workspace grid grid-cols-[minmax(0,1fr)] [align-items:start] gap-panel">
         <ArchiveContent />
         <ArchiveDetail />
       </div>

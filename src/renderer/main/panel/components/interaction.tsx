@@ -1,8 +1,13 @@
+import { NativeSwitch } from '../../../shared/ui/switch';
+import { LockKeyhole } from 'lucide-react';
+import { cn } from '../../../shared/ui/utils';
+import { settingsCardClassName } from '../../../shared/settings-surfaces';
+import { PageHeader, ActionRow } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
-import { AppearanceOverview } from '../../../shared/appearance-view';
+import { AppearanceLocks, AppearanceOverview } from '../../../shared/appearance-view';
 import { WindowOptions } from '../../../shared/window-options';
 import { InteractionParts } from '../../interaction-parts';
-import { NativeSelect } from '../../../shared/ui/native-select';
+import { WindowSelect } from '../../../shared/ui/window-select';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { Label } from '../../../shared/ui/label';
@@ -11,18 +16,18 @@ export function Interaction() {
   const __companionText = useCompanionText();
   return (
     <section id={'interaction'} className="page platform-enter m-auto" hidden>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1>{__companionText(($) => $['companion-solo-scene-interaction'])}</h1>
-        <Button variant="outline" size="sm" data-tab={'library'}>
-          {__companionText(($) => $['companion-configure-touch-interactions-and-dialogue'])}
-        </Button>
-      </header>
-      <div className={'interaction-layout grid gap-[18px] grid-cols-[1.15fr_1fr]'}>
-        <div
-          className={'settings-card bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'}
-        >
+      <PageHeader
+        title={__companionText(($) => $['companion-solo-scene-interaction'])}
+        actions={
+          <Button variant="outline" size="sm" data-tab={'library'}>
+            {__companionText(($) => $['companion-configure-touch-interactions-and-dialogue'])}
+          </Button>
+        }
+      />
+      <div className="interaction-layout grid gap-panel">
+        <div className={settingsCardClassName}>
           <h2>{__companionText(($) => $['companion-appearance'])}</h2>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -30,116 +35,67 @@ export function Interaction() {
                 ],
             )}
           </p>
-          <AppearanceOverview Button={Button} variant="ghost" />
-          <details id={'appearance'} className="relative flex-none text-[12px]">
+          <AppearanceOverview variant="ghost" />
+          <details id={'appearance'} className="relative flex-none text-caption">
             <summary>
-              <svg
-                className={
-                  'appearance-entry-icon w-[22px] h-[22px] flex-none fill-none stroke-current stroke-[1.8] [stroke-linecap:round]'
-                }
-                viewBox={'0 0 24 24'}
-                aria-hidden={'true'}
-                focusable={'false'}
-              >
-                <rect x={'5'} y={'10'} width={14} height={11} rx={'2'} />
-                <path d={'M8 10V7a4 4 0 0 1 8 0v3M12 14v3'} />
-              </svg>
-              <span className={'appearance-entry-title flex-1 whitespace-nowrap'}>
+              <LockKeyhole className="appearance-entry-icon size-5 shrink-0" aria-hidden="true" />
+              <span className="appearance-entry-title min-w-0 flex-1 wrap-anywhere">
                 {__companionText(($) => $['companion-appearance-and-locks'])}
               </span>
               <span
                 id={'appearance-lock-status'}
-                className={
-                  'appearance-lock-status whitespace-nowrap rounded-[4px] border border-border bg-card px-[7px] py-[2px] text-[10px]'
-                }
+                className="appearance-lock-status whitespace-nowrap rounded-control border border-border bg-card px-control py-tight text-detail"
               >
                 {__companionText(($) => $['companion-unlocked'])}
               </span>
               <span
-                className={
-                  'appearance-entry-arrow w-[8px] h-[8px] flex-none m-[0_3px_4px] border-r-[2px] border-b-[2px] border-current [transform:rotate(45deg)]'
-                }
+                className="appearance-entry-arrow size-control shrink-0 mx-tight mb-tight rotate-45 border-r-2 border-b-2 border-current"
                 aria-hidden={'true'}
               />
             </summary>
-            <div
-              className={
-                'appearance-popover absolute right-0 top-[calc(100%+10px)] z-10 box-border w-[min(290px,calc(100vw-28px))] rounded-[10px] border border-border bg-card p-[16px] shadow-[0_12px_32px_rgb(20_22_30_/_12%)] grid gap-[12px] max-h-[calc(100dvh-120px)]'
-              }
-            >
+            <div className="appearance-popover mt-row grid w-full gap-field rounded-panel border border-border bg-card p-panel">
               <Label>
                 {__companionText(($) => $['companion-outfit'])}
-                <NativeSelect id={'scene-outfit'}>
+                <WindowSelect id={'scene-outfit'}>
                   <WindowOptions id="scene-outfit" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-pose'])}
-                <NativeSelect id={'scene-pose'}>
+                <WindowSelect id={'scene-pose'}>
                   <WindowOptions id="scene-pose" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-wearing'])}
-                <NativeSelect id={'scene-wear'}>
+                <WindowSelect id={'scene-wear'}>
                   <WindowOptions id="scene-wear" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-substate'])}
-                <NativeSelect id={'scene-substate'}>
+                <WindowSelect id={'scene-substate'}>
                   <WindowOptions id="scene-substate" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-location'])}
-                <NativeSelect id={'scene-location'}>
+                <WindowSelect id={'scene-location'}>
                   <WindowOptions id="scene-location" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label className={'automatic'}>
-                <Input id={'scene-auto'} type={'checkbox'} />
+                <NativeSwitch id={'scene-auto'} />
                 {__companionText(($) => $['companion-change-body-with-the-scene'])}
               </Label>
-              <p id={'appearance-hint'} />
-              <fieldset
-                className={
-                  'appearance-locks grid grid-cols-[1fr_1fr] gap-[10px] p-[10px] m-0 border border-border rounded-[6px]'
-                }
-              >
-                <legend>{__companionText(($) => $['companion-lock-appearance'])}</legend>
-                <Label>
-                  <Input id={'lock-outfit'} type={'checkbox'} />
-                  {__companionText(($) => $['companion-lock-outfit'])}
-                </Label>
-                <Label>
-                  <Input id={'lock-pose'} type={'checkbox'} />
-                  {__companionText(($) => $['companion-lock-pose'])}
-                </Label>
-                <Label>
-                  <Input id={'lock-body'} type={'checkbox'} />
-                  {__companionText(($) => $['companion-lock-body'])}
-                </Label>
-                <Label>
-                  <Input id={'lock-location'} type={'checkbox'} />
-                  {__companionText(($) => $['companion-lock-location'])}
-                </Label>
-              </fieldset>
-              <div className={'appearance-actions flex flex-wrap gap-[8px]'}>
-                <Button variant="ghost" id={'pause-body'} type={'button'}>
-                  {__companionText(($) => $['companion-restore-normal-body'])}
-                </Button>
-                <Button variant="ghost" id={'resume-auto'} type={'button'}>
-                  {__companionText(($) => $['companion-unlock-all'])}
-                </Button>
-              </div>
-              <span id={'appearance-error'} className="leading-[1.6] text-destructive" role={'status'} />
+              <AppearanceLocks />
+              <span id={'appearance-error'} className="text-destructive" role={'status'} />
             </div>
           </details>
-          <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-pose'])}
-              <NativeSelect id={'pose'}>
+              <WindowSelect id={'pose'}>
                 <WindowOptions
                   id="pose"
                   fallback={
@@ -150,11 +106,11 @@ export function Interaction() {
                     </>
                   }
                 />
-              </NativeSelect>
+              </WindowSelect>
             </Label>
             <Label>
               {__companionText(($) => $['companion-outfit'])}
-              <NativeSelect id={'outfit'}>
+              <WindowSelect id={'outfit'}>
                 <WindowOptions
                   id="outfit"
                   fallback={
@@ -171,12 +127,12 @@ export function Interaction() {
                     </>
                   }
                 />
-              </NativeSelect>
+              </WindowSelect>
             </Label>
           </div>
           <Label>
             {__companionText(($) => $['companion-advanced-appearance'])}
-            <NativeSelect
+            <WindowSelect
               id={'outfit-substate'}
               aria-label={__companionText(($) => $['companion-advanced-appearance'])}
             >
@@ -189,58 +145,58 @@ export function Interaction() {
                   </>
                 }
               />
-            </NativeSelect>
+            </WindowSelect>
           </Label>
           <Label className={'check'}>
-            <Input id={'helmet'} type={'checkbox'} />
+            <NativeSwitch id={'helmet'} />
             {__companionText(
               ($) => $['companion-wear-a-safety-helmet-with-the-work-outfit-on-construction-site-off-rest-area'],
             )}
           </Label>
-          <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-headwear'])}
-              <NativeSelect id={'headwear'}>
+              <WindowSelect id={'headwear'}>
                 <WindowOptions id="headwear" />
-              </NativeSelect>
+              </WindowSelect>
             </Label>
             <Label>
               {__companionText(($) => $['companion-waist-accessory'])}
-              <NativeSelect id={'waist'}>
+              <WindowSelect id={'waist'}>
                 <WindowOptions id="waist" />
-              </NativeSelect>
+              </WindowSelect>
             </Label>
           </div>
           <Label className={'check'}>
-            <Input id={'shoes'} type={'checkbox'} />
+            <NativeSwitch id={'shoes'} />
             {__companionText(($) => $['companion-shoe-variants-supported-by-some-outfits-and-poses'])}
           </Label>
           <div id={'expression-controls'}>
             <Label>
               {__companionText(($) => $['companion-change-expression'])}
-              <NativeSelect id={'expression'}>
+              <WindowSelect id={'expression'}>
                 <WindowOptions id="expression" />
-              </NativeSelect>
+              </WindowSelect>
             </Label>
-            <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+            <div className="two-col">
               <Label>
                 {__companionText(($) => $['companion-choose-eyes'])}
-                <NativeSelect id={'expressionEyes'}>
+                <WindowSelect id={'expressionEyes'}>
                   <WindowOptions id="expressionEyes" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-choose-mouth'])}
-                <NativeSelect id={'expressionMouth'}>
+                <WindowSelect id={'expressionMouth'}>
                   <WindowOptions id="expressionMouth" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
             </div>
             <Label className={'check'}>
-              <Input id={'expressionBlush'} type={'checkbox'} />
+              <NativeSwitch id={'expressionBlush'} />
               {__companionText(($) => $['companion-show-blush-with-custom-expression'])}
             </Label>
-            <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+            <p className="help">
               {__companionText(
                 ($) =>
                   $[
@@ -249,57 +205,51 @@ export function Interaction() {
               )}
             </p>
           </div>
-          <div id={'face-preview-controls'} className="my-[10px] border-y border-border py-2">
-            <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <div id={'face-preview-controls'} className="my-row border-y border-border py-control">
+            <p className="help">
               {__companionText(($) => $['companion-temporary-asset-preview-changes-are-not-saved'])}
             </p>
-            <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+            <div className="two-col">
               <Label>
                 {__companionText(($) => $['companion-eyes-preview'])}
-                <NativeSelect id={'preview-eyes'}>
+                <WindowSelect id={'preview-eyes'}>
                   <WindowOptions id="preview-eyes" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
               <Label>
                 {__companionText(($) => $['companion-mouth-preview'])}
-                <NativeSelect id={'preview-mouth'}>
+                <WindowSelect id={'preview-mouth'}>
                   <WindowOptions id="preview-mouth" />
-                </NativeSelect>
+                </WindowSelect>
               </Label>
             </div>
             <Label className={'check'}>
-              <Input id={'preview-blush'} type={'checkbox'} />
+              <NativeSwitch id={'preview-blush'} />
               {__companionText(($) => $['companion-preview-blush'])}
             </Label>
-            <Button variant="ghost" id={'preview-auto'} className={'text-button'}>
+            <Button variant="ghost" id={'preview-auto'}>
               {__companionText(($) => $['companion-clear-temporary-preview'])}
             </Button>
           </div>
-          <p
-            id={'composition-status'}
-            className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground min-h-[2.8em]'}
-            role={'status'}
-          />
-          <div className={'row flex items-center justify-between gap-[16px]'}>
-            <Button variant="ghost" id={'cancel-appearance'} className={'secondary whitespace-nowrap'}>
+          <p id={'composition-status'} className="help" role={'status'} />
+          <ActionRow className="row justify-between">
+            <Button variant="outline" id={'cancel-appearance'}>
               {__companionText(($) => $['companion-cancel-preview'])}
             </Button>
-            <Button variant="ghost" id={'apply-appearance'} className={'primary whitespace-nowrap'}>
-              {__companionText(($) => $['companion-apply-appearance'])}
-            </Button>
-          </div>
+            <Button id={'apply-appearance'}>{__companionText(($) => $['companion-apply-appearance'])}</Button>
+          </ActionRow>
           <Label className={'range-label'}>
             {__companionText(($) => $['companion-character-display-area'])}
-            <output id={'height-label'} />
+            <output id={'height-label'} htmlFor="height" />
             <Input id={'height'} type={'range'} min={'220'} max={'600'} step={'10'} />
           </Label>
-          <div className={'switch-row flex flex-wrap gap-[12px_28px]'}>
+          <div className="switch-row flex flex-wrap gap-x-wide gap-y-field">
             <Label>
-              <Input id={'walking'} type={'checkbox'} />
+              <NativeSwitch id={'walking'} />
               {__companionText(($) => $['companion-walk-slowly-across-the-desktop'])}
             </Label>
           </div>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -311,11 +261,7 @@ export function Interaction() {
             {__companionText(($) => $['companion-sit-and-chat-stay-awake'])}
           </Button>
         </div>
-        <div
-          className={
-            'interaction-preview game-frame sticky top-[100px] h-[min(68vh,680px)] min-h-[405px] self-start shadow-none'
-          }
-        >
+        <div className="interaction-preview sticky self-start rounded-panel border border-border shadow-raised">
           <canvas
             id={'interaction-portrait'}
             tabIndex={0}
@@ -326,14 +272,10 @@ export function Interaction() {
           <div className={'preview-status'} id={'appearance-status'} />
         </div>
       </div>
-      <div
-        className={
-          'settings-card part-card mt-[18px] bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[20px] mb-[16px]'
-        }
-      >
+      <div className={cn(settingsCardClassName, 'part-card mt-panel')}>
         <div className={'part-card-heading'}>
           <h2>{__companionText(($) => $['companion-choose-a-body-part'])}</h2>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $['companion-you-can-also-click-the-artwork-directly-transparent-areas-do-not-trigger-interaction'],
@@ -341,14 +283,10 @@ export function Interaction() {
           </p>
         </div>
         <InteractionParts />
-        <p
-          id={'interaction-feedback'}
-          className={'interaction-response mt-[12px] min-h-[27px] text-foreground'}
-          role={'status'}
-        />
+        <p id={'interaction-feedback'} className="interaction-response mt-field text-foreground" role={'status'} />
         <details className={'inline-help'}>
           <summary>{__companionText(($) => $['companion-view-dialogue-library-and-interaction-help'])}</summary>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -356,11 +294,7 @@ export function Interaction() {
                 ],
             )}
           </p>
-          <p
-            id={'touch-library-status'}
-            className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-            role={'status'}
-          />
+          <p id={'touch-library-status'} className="help" role={'status'} />
         </details>
       </div>
     </section>

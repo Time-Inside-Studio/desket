@@ -20,7 +20,7 @@ export function Portrait({ item }: { item: PortraitItem; key?: string }) {
     return () => { alive = false; };
   }, [key]);
   return (
-    <span className="avatar grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-panel border border-border bg-secondary text-[20px] font-semibold text-secondary-foreground">
+    <span className="avatar grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-panel border border-border bg-secondary text-title font-semibold text-secondary-foreground">
       {url ? <img src={url} alt="" onError={() => { portraitCache.delete(key); setUrl(null); }} /> : item.name.slice(0, 1)}
     </span>
   );

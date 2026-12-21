@@ -17,7 +17,10 @@ import {
 } from 'lucide-react';
 import { useSceneText } from '../shared/scene-text';
 import { Action, Button } from '../shared/ui/button';
+import { Collapsible } from '../shared/ui/collapsible';
+import { Field } from '../shared/ui/field';
 import { Input } from '../shared/ui/input';
+import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { createWindowView } from '../shared/window-view';
@@ -288,7 +291,7 @@ export function SceneLayersToggle() {
       id="scene-layers-trigger"
       className="scene-layer-tools"
       type="button"
-      size="sm"
+      size="compact"
       variant={open ? 'default' : 'outline'}
       hidden={!layers.length}
       aria-label={title}
@@ -562,22 +565,22 @@ export function SceneLayers() {
       )}
       <fieldset className="scene-layer-global">
         <legend>{text(($) => $['scene-layer-global'])}</legend>
-        <label>
+        <Label className="gap-compact text-caption">
           <Input
             type="checkbox"
             checked={layout.locks.position}
             onChange={(event) => active?.lock(null, 'position', event.target.checked)}
           />
           {posLabel}
-        </label>
-        <label>
+        </Label>
+        <Label className="gap-compact text-caption">
           <Input
             type="checkbox"
             checked={layout.locks.scale}
             onChange={(event) => active?.lock(null, 'scale', event.target.checked)}
           />
           {scaleLabel}
-        </label>
+        </Label>
       </fieldset>
       {status === 'error' && (
         <span className="scene-layer-error" role="alert">
@@ -627,7 +630,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             <EyeOff /> {text(($) => $['scene-layer-reveal'])}
           </Button>
         )}
-        <div className="scene-layer-transform">
+        <div className="grid grid-cols-3 gap-compact">
           {(
             [
               [text(($) => $['scene-layer-horizontal']), transform.position[0], -100, 100, 'position'],
@@ -635,11 +638,11 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               [scaleLabelText, transform.scale, 25, 300, 'scale'],
             ] as const
           ).map(([label, value, min, max, lock], index) => (
-            <label key={label}>
-              {label}
+            <Field key={label} label={label} className="my-0 gap-tight">
               <Input
                 key={value}
                 type="number"
+                className="h-action px-tight text-caption tabular-nums"
                 min={min}
                 max={max}
                 step="0.1"
@@ -668,7 +671,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
                   });
                 }}
               />
-            </label>
+            </Field>
           ))}
         </div>
         <Input
@@ -691,7 +694,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
           onBlur={() => active?.finishPreview(true)}
         />
         <div className="scene-layer-locks">
-          <label>
+          <Label className="gap-compact text-caption">
             <Input
               type="checkbox"
               checked={fixed}
@@ -699,8 +702,8 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               onChange={(event) => active?.lock(id, 'position', event.target.checked)}
             />
             {posLabel}
-          </label>
-          <label>
+          </Label>
+          <Label className="gap-compact text-caption">
             <Input
               type="checkbox"
               checked={scaleLocked}
@@ -708,7 +711,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               onChange={(event) => active?.lock(id, 'scale', event.target.checked)}
             />
             {scaleLabel}
-          </label>
+          </Label>
         </div>
         {current.locked ? (
           <span className="scene-layer-lock-note">{text(($) => $['scene-layer-locked-hint'])}</span>
@@ -723,11 +726,15 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             </span>
           )
         )}
-        <details className="scene-layer-marks">
-          <summary>
-            {text(($) => $['scene-layer-marks'])} · {marks.length}/12
-          </summary>
-          <p className="scene-layer-mark-hint">{text(($) => $['scene-layer-mark-order-hint'])}</p>
+        <Collapsible
+          className="border-t border-border pt-tight"
+          label={
+            <>
+              {text(($) => $['scene-layer-marks'])} · {marks.length}/12
+            </>
+          }
+        >
+          <p className="mb-compact text-muted-foreground">{text(($) => $['scene-layer-mark-order-hint'])}</p>
           <form
             className="scene-layer-row"
             onSubmit={(event) => {
@@ -738,6 +745,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             }}
           >
             <Input
+              className="h-action text-caption"
               aria-label={markLabel}
               placeholder={markLabel}
               value={name}
@@ -746,7 +754,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             />
             <Button
               type="submit"
-              size="sm"
+              size="compact"
               variant="outline"
               disabled={!name.trim() || (marks.length >= 12 && !marks.includes(name.trim()))}
             >
@@ -756,15 +764,20 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
             </Button>
           </form>
           {!!marks.length && (
-            <div className="scene-layer-row">
-              <NativeSelect aria-label={markLabel} value={chosen} onChange={(event) => setPoint(event.target.value)}>
+            <div className="scene-layer-row mt-compact">
+              <NativeSelect
+                className="h-action text-caption"
+                aria-label={markLabel}
+                value={chosen}
+                onChange={(event) => setPoint(event.target.value)}
+              >
                 {marks.map((mark) => (
                   <option key={mark}>{mark}</option>
                 ))}
               </NativeSelect>
               <Button
                 type="button"
-                size="sm"
+                size="compact"
                 variant="outline"
                 disabled={current.locked || current.hidden || (!current.marks[chosen]?.order && fixed && scaleLocked)}
                 onClick={() => active?.go(id, chosen)}
@@ -773,7 +786,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               </Button>
               <Button
                 type="button"
-                size="icon-sm"
+                size="icon-compact"
                 variant="ghost"
                 aria-label={text(($) => $['scene-layer-delete-mark'])}
                 title={text(($) => $['scene-layer-delete-mark'])}
@@ -783,7 +796,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               </Button>
             </div>
           )}
-        </details>
+        </Collapsible>
       </div>
     </ScrollArea>
   );

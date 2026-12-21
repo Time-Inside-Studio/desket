@@ -1,11 +1,12 @@
-import { useCompanionText } from '../shared/companion-text';
+import { NativeSwitch } from '../shared/ui/switch';
 import { SettingsDetails, settingsSubcardClassName } from '../shared/settings-surfaces';
+import { useCompanionText } from '../shared/companion-text';
 import { WindowOptions } from '../shared/window-options';
 import { Button } from '../shared/ui/button';
 import { PageSkeleton } from '../shared/ui/skeleton';
-import { Input } from '../shared/ui/input';
+import { Input, SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
-import { NativeSelect } from '../shared/ui/native-select';
+import { WindowSelect } from '../shared/ui/window-select';
 import { Textarea } from '../shared/ui/textarea';
 import { PromptEditor } from './prompt-editor';
 import { CompanionEvents, MemoryPreviewResults, MemoryRecords } from './companion-records';
@@ -30,7 +31,7 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
     >
       <h2>{title}</h2>
       {role === 'presentation' && (
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -41,12 +42,12 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
       )}
       <Label>
         {__companionText(($) => $['companion-api-type'])}
-        <NativeSelect name="provider">
+        <WindowSelect name="provider">
           <option value="chat">Chat Completions</option>
           {role === 'presentation' && (
             <option value="jev">{__companionText(($) => $['companion-jev-specific-protocol'])}</option>
           )}
-        </NativeSelect>
+        </WindowSelect>
       </Label>
       <Label>
         {__companionText(($) => $['companion-api-base-url'])}
@@ -67,7 +68,7 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
         />
       </Label>
       <Label>
-        <Input name="enabled" type="checkbox" />
+        <NativeSwitch name="enabled" />
         {' ' + __companionText(($) => $['companion-enable-this-section'])}
       </Label>
       <PromptEditor role={role} />
@@ -81,7 +82,7 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
             {__companionText(($) => $['companion-maximum-planning-wait-seconds'])}
             <Input name="timeoutSeconds" type="number" min="1" max="60" step="0.001" defaultValue="12" required />
           </Label>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -91,44 +92,38 @@ function CompanionRoute({ role, hidden }: { role: 'presentation' | 'memory'; hid
           </p>
         </div>
       )}
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground route-state"></p>
-      <Button type="submit" className="primary" variant="ghost">
-        {__companionText(($) => $['companion-save-section'])}
-      </Button>
+      <p className="help route-state"></p>
+      <Button type="submit">{__companionText(($) => $['companion-save-section'])}</Button>
       {role === 'presentation' && (
         <Label className="check">
-          <Input type="checkbox" name="appearanceEnabled" />
+          <NativeSwitch name="appearanceEnabled" />
           {' ' + __companionText(($) => $['companion-also-plan-body-state-and-substate-desktop-and-scene-chat'])}
         </Label>
       )}
-      <Button variant="ghost" type="button" className="text-button route-models">
+      <Button variant="ghost" type="button" className="route-models">
         {__companionText(($) => $['companion-find-available-models'])}
       </Button>
-      <Button variant="ghost" type="button" className="text-button route-test">
+      <Button variant="ghost" type="button" className="route-test">
         {__companionText(($) => $['companion-test-api'])}
       </Button>
-      <Button variant="ghost" type="button" className="text-button route-cancel">
+      <Button variant="ghost" type="button" className="route-cancel">
         {__companionText(($) => $['companion-cancel-request'])}
       </Button>
-      <Button variant="ghost" type="button" className="text-button route-clear">
+      <Button variant="ghost" type="button" className="route-clear">
         {__companionText(($) => $['companion-clear-key'])}
       </Button>
-      <p
-        className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground route-probe-status"
-        role="status"
-        aria-live="polite"
-      />
+      <p className="help route-probe-status" role="status" aria-live="polite" />
       <Label className="route-results" hidden>
         {__companionText(($) => $['companion-models-returned-by-the-service-select-to-fill-then-save'])}
-        <NativeSelect
+        <WindowSelect
           id={role + '-route-model-picker'}
-          className="route-model-picker"
+          fieldClassName="route-model-picker"
           aria-label={title + __companionText(($) => $['companion-available-models'])}
         >
           <WindowOptions id={role + '-route-model-picker'} />
-        </NativeSelect>
+        </WindowSelect>
       </Label>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+      <p className="help">
         {role === 'presentation'
           ? __companionText(
               ($) =>
@@ -155,18 +150,11 @@ export function CompanionPresentation() {
   return (
     <SettingsDetails
       id="companion-options"
+      heading={__companionText(($) => $['companion-character-presentation-api'])}
+      description={__companionText(($) => $['companion-expression-mood-and-body-state-planning'])}
     >
-      <summary>
-        <span>
-          <b>{__companionText(($) => $['companion-character-presentation-api'])}</b>
-          <small>{__companionText(($) => $['companion-expression-mood-and-body-state-planning'])}</small>
-        </span>
-        <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-          {__companionText(($) => $['companion-expand'])}
-        </i>
-      </summary>
-      <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+      <div className="settings-content">
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -174,12 +162,8 @@ export function CompanionPresentation() {
               ],
           )}
         </p>
-        <p id="companion-usage" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
-        <p
-          id="companion-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-        ></p>
+        <p id="companion-usage" className="help"></p>
+        <p id="companion-status" className="help" role="status"></p>
         <div id="companion-routes">{route}</div>
       </div>
     </SettingsDetails>
@@ -195,24 +179,14 @@ export function CompanionMemory() {
       <SettingsDetails
         id="memory-options"
         open
+        heading={__companionText(($) => $['companion-memory-summary-and-local-memory'])}
+        description={__companionText(($) => $['companion-summary-model-automatic-processing-and-saved-memories'])}
       >
-        <summary>
-          <span>
-            <b>{__companionText(($) => $['companion-memory-summary-and-local-memory'])}</b>
-            <small>
-              {__companionText(($) => $['companion-summary-model-automatic-processing-and-saved-memories'])}
-            </small>
-          </span>
-          <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-            {__companionText(($) => $['companion-expand'])}
-          </i>
-        </summary>
-        <div className="settings-content border-t border-border p-[15px_16px_16px]">
+        <div className="settings-content">
           {integration.platformManaged && (
             <Button
               variant="ghost"
               type="button"
-              className="text-button"
               onClick={() => integration.openManagement({ page: 'settings', section: 'links' })}
             >
               {__companionText(($) => $['companion-configure-global-memory-api'])}
@@ -221,30 +195,18 @@ export function CompanionMemory() {
           <div id="memory-routes">
             <CompanionRoute role="memory" hidden={!!integration.platformManaged} />
           </div>
-          <p
-            id="memory-summary-status"
-            className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-            role="status"
-            aria-live="polite"
-          />
-          <p
-            className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground section-operation-status"
-            role="status"
-            aria-live="polite"
-          />
-          <section
-            id="memory-section"
-            className={settingsSubcardClassName}
-          >
+          <p id="memory-summary-status" className="help" role="status" aria-live="polite" />
+          <p className="help section-operation-status" role="status" aria-live="polite" />
+          <section id="memory-section" className={settingsSubcardClassName}>
             <h2>{__companionText(($) => $['companion-local-memory'])}</h2>
             <Label>
-              <Input id="memory-auto" type="checkbox" disabled={!!integration.platformManaged} />{' '}
+              <NativeSwitch id="memory-auto" disabled={!!integration.platformManaged} />{' '}
               {__companionText(
                 ($) =>
                   $['companion-automatically-process-every-six-successful-conversation-turns-memory-model-required'],
               )}
             </Label>
-            <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+            <p className="help">
               {__companionText(
                 ($) =>
                   $[
@@ -252,27 +214,24 @@ export function CompanionMemory() {
                   ],
               )}
             </p>
-            <form id="memory-add">
+            <form id="memory-add" className="mb-field">
               <Label>
                 {__companionText(($) => $['companion-manual-memory'])}
                 <Textarea name="text" maxLength={600} required rows={2}></Textarea>
               </Label>
-              <Button type="submit" className="secondary" variant="ghost">
+              <Button type="submit" variant="outline">
                 {__companionText(($) => $['companion-save-locally-and-pin-to-top'])}
               </Button>{' '}
-              <Button type="button" id="memory-retry" className="text-button" variant="ghost">
+              <Button type="button" id="memory-retry" variant="ghost">
                 {__companionText(($) => $['companion-retry-paused-processing'])}
               </Button>{' '}
-              <Button type="button" id="memory-cancel" className="text-button" variant="ghost">
+              <Button type="button" id="memory-cancel" variant="ghost">
                 {__companionText(($) => $['companion-cancel-processing'])}
               </Button>
             </form>
-            <section
-              id="memory-preview"
-              className={settingsSubcardClassName}
-            >
+            <section id="memory-preview" className={settingsSubcardClassName}>
               <h3>{__companionText(($) => $['companion-recall-preview'])}</h3>
-              <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+              <p className="help">
                 {__companionText(
                   ($) =>
                     $[
@@ -285,62 +244,52 @@ export function CompanionMemory() {
                   {__companionText(($) => $['companion-text-to-preview'])}
                   <Textarea name="query" rows={2} maxLength={2000} required autoComplete="off"></Textarea>
                 </Label>
-                <Button type="submit" className="secondary" variant="ghost">
+                <Button type="submit" variant="outline">
                   {__companionText(($) => $['companion-preview-recall'])}
                 </Button>{' '}
-                <Button type="reset" className="text-button" variant="ghost">
+                <Button type="reset" variant="ghost">
                   {__companionText(($) => $['companion-clear-preview'])}
                 </Button>
               </form>
-              <p
-                id="memory-preview-status"
-                className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              ></p>
-              <PageSkeleton layout="article" label={__companionText(($) => $['companion-loading-local-memory-results'])} />
+              <p id="memory-preview-status" className="help" role="status" aria-live="polite"></p>
+              <PageSkeleton
+                layout="article"
+                label={__companionText(($) => $['companion-loading-local-memory-results'])}
+              />
               <MemoryPreviewResults />
             </section>
-            <Input
-              id="memory-search"
-              type="search"
-              placeholder={__companionText(($) => $['companion-search-memory-content-and-sources'])}
-              aria-label={__companionText(($) => $['companion-search-local-memory'])}
-            />
-            <NativeSelect id="memory-filter">
-              <option value="all">{__companionText(($) => $['companion-all-memories'])}</option>
-              <option value="pinned">{__companionText(($) => $['companion-pin'])}</option>
-              <option value="constraint">{__companionText(($) => $['companion-dietary-restrictions'])}</option>
-              <option value="conflict">{__companionText(($) => $['companion-possible-conflict'])}</option>
-            </NativeSelect>
+            <div className="my-field flex flex-wrap items-center gap-control">
+              <SearchInput
+                wrapperClassName="flex-1"
+                id="memory-search"
+                placeholder={__companionText(($) => $['companion-search-memory-content-and-sources'])}
+                aria-label={__companionText(($) => $['companion-search-local-memory'])}
+              />
+              <WindowSelect
+                id="memory-filter"
+                className="w-36"
+                aria-label={__companionText(($) => $['companion-local-memory'])}
+              >
+                <option value="all">{__companionText(($) => $['companion-all-memories'])}</option>
+                <option value="pinned">{__companionText(($) => $['companion-pin'])}</option>
+                <option value="constraint">{__companionText(($) => $['companion-dietary-restrictions'])}</option>
+                <option value="conflict">{__companionText(($) => $['companion-possible-conflict'])}</option>
+              </WindowSelect>
+            </div>
             <MemoryRecords />
           </section>
         </div>
       </SettingsDetails>
       <SettingsDetails
         id="event-options"
+        heading={__companionText(($) => $['companion-important-events-and-memos'])}
+        description={__companionText(($) => $['companion-birthdays-anniversaries-and-reminders'])}
       >
-        <summary>
-          <span>
-            <b>{__companionText(($) => $['companion-important-events-and-memos'])}</b>
-            <small>{__companionText(($) => $['companion-birthdays-anniversaries-and-reminders'])}</small>
-          </span>
-          <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-            {__companionText(($) => $['companion-expand'])}
-          </i>
-        </summary>
-        <div className="settings-content border-t border-border p-[15px_16px_16px]">
-          <p
-            className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground section-operation-status"
-            role="status"
-            aria-live="polite"
-          />
-          <section
-            id="event-section"
-            className={settingsSubcardClassName}
-          >
+        <div className="settings-content">
+          <p className="help section-operation-status" role="status" aria-live="polite" />
+          <section id="event-section" className={settingsSubcardClassName}>
             <h2>{__companionText(($) => $['companion-important-events-and-memos'])}</h2>
-            <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+            <p className="help">
               {__companionText(
                 ($) =>
                   $[
@@ -358,7 +307,7 @@ export function CompanionMemory() {
                 {__companionText(($) => $['companion-event-time-beijing-time'])}
                 <Input name="when" type="datetime-local" required />
               </Label>
-              <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+              <div className="two-col">
                 <Label>
                   {__companionText(($) => $['companion-generate-greeting-ahead-hours'])}
                   <Input name="advanceHours" type="number" min="0" max="720" defaultValue="24" required />
@@ -370,29 +319,27 @@ export function CompanionMemory() {
               </div>
               <Label>
                 {__companionText(($) => $['companion-reminder-channel'])}
-                <NativeSelect name="channel">
+                <WindowSelect name="channel">
                   <option value="desktop">{__companionText(($) => $['companion-desktop-only'])}</option>
                   <option value="both">{__companionText(($) => $['companion-desktop-and-linked-qq'])}</option>
-                </NativeSelect>
+                </WindowSelect>
               </Label>
-              <div className="switch-row flex flex-wrap gap-[12px_28px]">
+              <div className="switch-row flex flex-wrap gap-x-wide gap-y-field">
                 <Label>
-                  <Input name="annual" type="checkbox" />
+                  <NativeSwitch name="annual" />
                   {' ' + __companionText(($) => $['companion-repeat-every-year'])}
                 </Label>
                 <Label>
-                  <Input name="generate" type="checkbox" defaultChecked />
+                  <NativeSwitch name="generate" defaultChecked />
                   {' ' + __companionText(($) => $['companion-generate-greeting-in-advance'])}
                 </Label>
                 <Label>
-                  <Input name="enabled" type="checkbox" defaultChecked />
+                  <NativeSwitch name="enabled" defaultChecked />
                   {' ' + __companionText(($) => $['companion-enable-reminder'])}
                 </Label>
               </div>
-              <Button type="submit" className="primary" variant="ghost">
-                {__companionText(($) => $['companion-confirm-and-save-event'])}
-              </Button>{' '}
-              <Button type="reset" className="text-button" variant="ghost">
+              <Button type="submit">{__companionText(($) => $['companion-confirm-and-save-event'])}</Button>{' '}
+              <Button type="reset" variant="ghost">
                 {__companionText(($) => $['companion-clear-editor'])}
               </Button>
             </form>

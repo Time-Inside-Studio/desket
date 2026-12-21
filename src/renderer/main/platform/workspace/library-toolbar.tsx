@@ -1,7 +1,6 @@
 import React from 'react';
-import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Input } from '../../../shared/ui/input';
+import { SearchInput } from '../../../shared/ui/input';
 import { PageToolbar, Toolbar } from '../../../shared/ui/page-layout';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../../shared/ui/select';
 
@@ -32,11 +31,8 @@ export function LibraryToolbar({ groups, collections, group, setGroup, query, se
             </SelectGroup>
           </SelectContent>
         </Select>
-        <div className="platform-search relative min-w-0 flex-[1_1_205px]">
-          <Search aria-hidden="true" />
-          <Input id="search" type="search" placeholder={t(($) => $['core-library-search'])}
+        <SearchInput wrapperClassName="flex-[1_1_205px]" id="search" placeholder={t(($) => $['core-library-search'])}
             aria-label={t(($) => $['core-library-search-label'])} value={query} onChange={(event) => setQuery(event.target.value)} />
-        </div>
       </Toolbar>
     </PageToolbar>
   );

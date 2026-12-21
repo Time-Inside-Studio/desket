@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom';
 import { Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
-import { NativeSelect } from '../shared/ui/native-select';
+import { WindowSelect } from '../shared/ui/window-select';
 import { Textarea } from '../shared/ui/textarea';
 
 type Combo = {
@@ -99,14 +99,14 @@ export const dialogueLibraryView = {
 export function LibrarySelect({ name, placeholder }: { name: OptionsId; placeholder?: string }) {
   const entries = useSyncExternalStore(options.subscribe, options.getSnapshot)[name] ?? [];
   return (
-    <NativeSelect id={`library-${name}`}>
+    <WindowSelect id={`library-${name}`}>
       {placeholder && <option value="">{placeholder}</option>}
       {entries.map(([value, label]) => (
         <option key={value} value={value}>
           {label}
         </option>
       ))}
-    </NativeSelect>
+    </WindowSelect>
   );
 }
 
@@ -144,7 +144,7 @@ function LibraryCombo({ combo, data }: { combo: Combo; data: Config }) {
   const row = data.combos.find((item) => item.id === combo.id);
   const restricted = combo.restricted && !data.adultMode;
   return (
-    <details className="library-combo p-[9px_0] border-t border-border" open={!!row}>
+    <details className="library-combo py-control border-t border-border" open={!!row}>
       <summary>
         <Label className="check">
           <Input
@@ -158,7 +158,10 @@ function LibraryCombo({ combo, data }: { combo: Combo; data: Config }) {
           {restricted && __companionText(($) => $['companion-enable-adult-assets-first'])}
         </Label>
       </summary>
-      <div className="library-counts gap-[8px] p-[12px_0_3px] grid grid-cols-[repeat(5,minmax(0,1fr))]" hidden={!row}>
+      <div
+        className="library-counts grid grid-cols-[repeat(auto-fit,minmax(90px,1fr))] gap-control pt-field pb-tight"
+        hidden={!row}
+      >
         {combo.parts.map((part) => {
           const count = row?.counts[part] ?? data.defaults[part];
           return (
@@ -195,11 +198,11 @@ export function LibraryRows() {
   return (
     <div
       id="library-rows"
-      className="library-rows grid gap-[9px]"
+      className="library-rows grid gap-row"
       aria-label={__companionText(($) => $['companion-candidates-and-local-dialogue-library'])}
     >
       {data && data.rows.length === 0 && (
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+        <p className="help">
           {data.view === 'drafts'
             ? __companionText(
                 ($) => $['companion-no-candidates-for-today-select-combinations-and-save-settings-before-generating'],
@@ -234,8 +237,8 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
       : ($) => $['dialogue-local-dialogue-library'],
   );
   return (
-    <article className="library-entry p-[12px_14px] bg-card border border-border border-l-[2px]">
-      <Label className="library-entry-head text-foreground m-0 flex items-center gap-[8px] text-[12px] leading-none">
+    <article className="library-entry rounded-panel border border-border bg-card px-panel py-field shadow-raised">
+      <Label className="library-entry-head text-foreground m-0 flex items-center gap-control text-caption leading-none">
         <Input
           type="checkbox"
           value={row.id}
@@ -245,21 +248,15 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
         />
         <span>{`${part} · ${category}${row.consumed ? ' · ' + text(($) => $['dialogue-triggered']) : ''}`}</span>
       </Label>
-      <p className="library-text whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.8] m-[9px_0] text-[13px] text-foreground">
+      <p className="library-text whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.8] my-row text-body text-foreground">
         {row.text}
       </p>
       <small>{`${source} / ${row.day} / ${combination ? localizedDialogueCombo(combination, i18n.language, text) : row.comboId} / ${row.context.relationshipLabel || text(($) => $['dialogue-legacy-dialogue-original-text-retained'])}`}</small>
-      <Button
-        type="button"
-        variant="ghost"
-        className="text-button"
-        disabled={editing}
-        onClick={() => flushSync(() => setEditing(true))}
-      >
+      <Button type="button" variant="ghost" disabled={editing} onClick={() => flushSync(() => setEditing(true))}>
         {__companionText(($) => $['companion-edit-dialogue'])}
       </Button>
       {row.canon?.status === 'ooc' && (
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground library-warning">
+        <p className="help library-warning">
           {text(
             ($) =>
               $[
@@ -272,7 +269,7 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
         </p>
       )}
       {row.suitable === false && (
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground library-warning">
+        <p className="help library-warning">
           {__companionText(
             ($) =>
               $[
@@ -283,7 +280,7 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
       )}
       {editing && (
         <form
-          className="library-edit flex gap-[8px] flex-wrap mt-[10px]"
+          className="library-edit flex gap-control flex-wrap mt-row"
           onSubmit={async (event) => {
             event.preventDefault();
             if (saving) return;
@@ -308,15 +305,15 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
             required
             aria-label={__companionText(($) => $['companion-edit-line-content'])}
           />
-          <NativeSelect
+          <WindowSelect
             name="category"
             defaultValue={row.category}
             aria-label={__companionText(($) => $['companion-dialogue-category'])}
           >
             <option value="normal">{__companionText(($) => $['companion-daily-rotation'])}</option>
             <option value="special">{__companionText(($) => $['companion-special-once-only'])}</option>
-          </NativeSelect>
-          <Button type="submit" variant="ghost" className="primary" disabled={saving}>
+          </WindowSelect>
+          <Button type="submit" disabled={saving}>
             {__companionText(($) => $['companion-save-changes'])}
           </Button>
           <Button
@@ -330,7 +327,7 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
           >
             {__companionText(($) => $['companion-cancel'])}
           </Button>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground" role="status">
+          <p className="help" role="status">
             {error}
           </p>
         </form>

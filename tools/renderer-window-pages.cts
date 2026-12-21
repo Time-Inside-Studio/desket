@@ -17,11 +17,10 @@ module.exports = {
     "long-chat.html": {
       title: "对话窗口",
       policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: desket-asset:; font-src 'self' data:",
-      bodyClass: "window-surface ui-shell ui-long-chat",
+      bodyClass: "window-surface ui-long-chat",
       styles: [
         sharedUI,
         "long-chat.css",
-        "ui-theme.css",
         "chat-avatars.css",
         "chat-input.css",
       ],
@@ -44,12 +43,11 @@ module.exports = {
     "panel.html": {
       title: "Desket · 当前角色",
       policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; font-src 'self' data:; connect-src 'self'",
-      bodyClass: "window-surface ui-shell ui-panel",
+      bodyClass: "window-surface ui-panel",
       styles: [
         sharedUI,
         "panel-theme.css",
         "library-panel.css",
-        "ui-theme.css",
         "character-archive-panel.css",
         "log-panel.css",
         "appearance-controls.css",
@@ -96,8 +94,8 @@ module.exports = {
     "bath.html": {
       title: "洗澡",
       policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset:; media-src 'self' desket-asset:; connect-src 'self' desket-asset:",
-      bodyClass: "window-surface ui-shell ui-bath",
-      styles: [sharedUI, "bath.css", "ui-theme.css"],
+      bodyClass: "window-surface ui-bath",
+      styles: [sharedUI, "bath.css"],
       scripts: [
         "../dist/renderer/scene-ui/bath.js",
         "anchors.js",
@@ -120,13 +118,12 @@ module.exports = {
     "scene.html": {
       title: "情景互动",
       policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' desket-asset: data:; media-src 'self' desket-asset:; connect-src 'self' desket-asset:; font-src 'self' data:",
-      bodyClass: "window-surface ui-shell ui-scene",
+      bodyClass: "window-surface ui-scene",
       styles: [
         sharedUI,
         "scene-surface.css",
         "scene-theme.css",
         "appearance-controls.css",
-        "ui-theme.css",
         "chat-input.css",
         "pet-cursor.css",
       ],

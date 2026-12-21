@@ -11,7 +11,7 @@ import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Badge } from '../../shared/ui/badge';
-import { ActionRow } from '../../shared/ui/page-layout';
+import { ActionRow, Notice, PageHeader } from '../../shared/ui/page-layout';
 import { ThemeScope, ThemeWarning, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
 import { CharacterCard } from './character-card';
 import { Roster } from './roster';
@@ -596,31 +596,29 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         viewportRef={pageViewport}
         backdrop={showImmersiveBackground && windowBackdrop !== 'off' ? <ImmersiveBackground key={backgroundKey} /> : undefined}
       >
-        <header
-          className="topbar mb-(--panel-gap) flex flex-wrap items-center justify-between gap-x-(--panel-gap) gap-y-(--control-gap) pt-4 pb-2"
+        <PageHeader
+          className="topbar mb-panel gap-y-control pt-panel pb-control"
           ref={workspaceHeader}
-        >
-          <h1 id="page-title" ref={pageTitle} tabIndex={-1}>
-            {pageNames[presentedPage]}
-          </h1>
-          {presentedPage === 'runtime' && !!view?.multiChat && (
+          title={pageNames[presentedPage]}
+          headingProps={{ id: 'page-title', ref: pageTitle, tabIndex: -1 }}
+          actions={presentedPage === 'runtime' && !!view?.multiChat && (
             <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
               <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
             </Button>
           )}
-        </header>
+        />
         {view?.shutdown?.phase === 'blocked' && (
           <Button id="retry-quit" onClick={() => act(() => command('quit'))}>
             {t(($) => $['platform-extra-retry-quit'])}
           </Button>
         )}
         {startupError && page !== 'diagnostics' && (
-          <div role="alert" className="flex items-center gap-3">
+          <Notice tone="error" className="flex flex-wrap items-center gap-field">
             {startupError}
             <Button onClick={() => refresh().catch((error) => notify(error.message, true))}>
               {t(($) => $['core-common-retry'])}
             </Button>
-          </div>
+          </Notice>
         )}
         {opening && (
           <div className="route-placeholder">
@@ -664,7 +662,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           </div>
         )}
         <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"
+          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-panel"
           id="page-home"
           hidden={page !== 'home' || !view}
         >
@@ -682,7 +680,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         <LibraryPage active={page === 'library'} view={view} groups={groups} busy={busy} canImport={canImport}
           selection={selection} renderCards={cards} launch={launch} requestImport={requestImport} act={act} />
         <section
-          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-(--panel-gap)"
+          className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-panel"
           id="page-runtime"
           hidden={page !== 'runtime'}
         >
@@ -718,7 +716,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             ) : (
               <ThemeCard className="platform-surface runtime-summary min-w-0 gap-x-panel gap-y-control rounded-panel border border-border bg-card p-inset text-card-foreground">
                 <div className="platform-record-copy min-w-0">
-                  <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-(--control-gap)">
+                  <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-control">
                     <h2 id="runtime-name">{runningRole?.name || t(($) => $['core-common-current-role'])}</h2>
                     <Badge
                       variant={runtime.error ? 'destructive' : runtime.phase === 'running' ? 'success' : 'secondary'}

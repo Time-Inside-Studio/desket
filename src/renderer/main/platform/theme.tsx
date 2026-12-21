@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { Notice } from '../../shared/ui/page-layout';
 import { Button } from '../../shared/ui/button';
 import { Card } from '../../shared/ui/card';
 import { Separator } from '../../shared/ui/separator';
@@ -78,9 +79,7 @@ export function useRoleTheme(identity: RoleTarget | null | undefined, revision =
 }
 export function ThemeWarning({ children }: { children?: React.ReactNode }) {
   return children ? (
-    <p className="theme-warning mb-panel rounded-control border border-warning/25 bg-warning-soft px-field py-row text-caption text-warning" role="status">
-      {children}
-    </p>
+    <Notice tone="warning" className="theme-warning mb-panel text-caption">{children}</Notice>
   ) : null;
 }
 
@@ -163,9 +162,7 @@ export function ThemeCard({ className = '', ...props }: React.ComponentProps<typ
   return (
     <Card
       {...props}
-      className={cn('theme-card theme-card-' + (theme?.components?.card || 'default'), className, {
-        'flex flex-col items-center gap-control': String(className).split(/\s+/).includes('empty-state'),
-      })}
+      className={cn('theme-card theme-card-' + (theme?.components?.card || 'default'), className)}
       data-runtime-component={
         theme?.components?.card === 'notice'
           ? 'NoticeCard'
@@ -207,7 +204,7 @@ export function RuntimeComposition({ theme, role, runtime, actions }: {
         );
       case 'Frame':
         return (
-          <ThemeCard key={key} className={'runtime-frame gap-0 p-[30px] ' + (node.variant || 'default')}>
+          <ThemeCard key={key} className={'runtime-frame gap-0 p-wide ' + (node.variant || 'default')}>
             {children}
           </ThemeCard>
         );
@@ -222,7 +219,7 @@ export function RuntimeComposition({ theme, role, runtime, actions }: {
         );
       case 'Text':
         return (
-          <p key={key} className={'theme-text text-[14px] leading-[1.9] ' + (node.variant || 'default')}>
+          <p key={key} className={'theme-text text-reading leading-[1.9] ' + (node.variant || 'default')}>
             {text}
           </p>
         );
@@ -254,7 +251,7 @@ export function RuntimeComposition({ theme, role, runtime, actions }: {
     }
   }
   return (
-    <section className="runtime-composition p-[18px_0_5px]" data-runtime-component="DeclarativeRuntime">
+    <section className="runtime-composition pt-panel pb-tight" data-runtime-component="DeclarativeRuntime">
       {theme.runtime && render(theme.runtime)}
     </section>
   );

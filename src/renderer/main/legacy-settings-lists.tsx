@@ -1,3 +1,4 @@
+import { settingsSubcardClassName } from '../shared/settings-surfaces';
 import { useState } from 'react';
 import { createWindowView } from '../shared/window-view';
 import { Button } from '../shared/ui/button';
@@ -15,7 +16,6 @@ function RetryDelivery({ retry }: { retry: () => Promise<void> }) {
     <Button
       type="button"
       variant="ghost"
-      className="text-button"
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -35,9 +35,9 @@ export function QqOutbox() {
   return (
     <div id="qq-outbox">
       {outbox.useSnapshot().map((item) => (
-        <div className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary" key={item.id}>
+        <div className={settingsSubcardClassName} key={item.id}>
           <p>{item.title}</p>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">{item.text}</p>
+          <p className="help">{item.text}</p>
           {item.retry && <RetryDelivery retry={item.retry} />}
         </div>
       ))}
@@ -49,7 +49,7 @@ export function QqInbox() {
   return (
     <div id="qq-inbox">
       {inbox.useSnapshot().map((text, index) => (
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground" key={index}>
+        <p className="help" key={index}>
           {text}
         </p>
       ))}
@@ -59,7 +59,7 @@ export function QqInbox() {
 
 export function WorldbookMatches() {
   return (
-    <ul id="wb-matches" className="pl-[20px] [overflow-wrap:anywhere]">
+    <ul id="wb-matches" className="pl-section worldbook-matches">
       {matches.useSnapshot().map((text, index) => (
         <li key={index}>{text}</li>
       ))}

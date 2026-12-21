@@ -1,3 +1,5 @@
+import { NativeSwitch } from '../../../shared/ui/switch';
+import { Label } from '../../../shared/ui/label';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../shared/ui/button';
@@ -50,7 +52,10 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
       if (result.error) setStatus(result.error);
       else {
         if (result.settings) setSettings(result.settings);
-        if (result.prompts) { setPrompts(result.prompts); setPrevious(result.prompts); }
+        if (result.prompts) {
+          setPrompts(result.prompts);
+          setPrevious(result.prompts);
+        }
         window.dispatchEvent(new CustomEvent('chat-assist-saved', { detail: result.settings || settings }));
         setStatus(t(($) => $['core-chat-assist-saved']));
       }
@@ -61,21 +66,23 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
     }
   }
   return (
-    <div className="settings-content settings-form border-t border-border p-[15px_16px]">
-      {settings && prompts &&
+    <div className="settings-form border-t border-border p-inset">
+      {settings &&
+        prompts &&
         (Object.keys(labels) as AssistKind[]).map((kind) => (
-          <div key={kind} className="mb-4 flex flex-col gap-2">
-            <label className="flex items-center gap-2">
-              <Input
-                type="checkbox"
+          <div key={kind} className="mb-panel flex flex-col gap-control">
+            <Label className="flex items-center gap-control">
+              <NativeSwitch
                 checked={settings[kind].enabled}
                 onChange={(event) =>
                   setSettings({ ...settings, [kind]: { ...settings[kind], enabled: event.target.checked } })
                 }
               />
               {labels[kind]}
-            </label>
-            {kind === 'complete' && <p className="text-xs text-muted-foreground">{t(($) => $['core-chat-assist-complete-privacy'])}</p>}
+            </Label>
+            {kind === 'complete' && (
+              <p className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-complete-privacy'])}</p>
+            )}
             <Input
               aria-label={`${labels[kind]}: ${t(($) => $['core-chat-assist-model'])}`}
               placeholder={t(($) => $['core-chat-assist-model'])}
@@ -85,33 +92,37 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
               }
               maxLength={500}
             />
-            <label className="flex flex-col gap-1 text-sm">
+            <Label className="flex flex-col items-stretch gap-tight text-body">
               {t(($) => $['core-chat-assist-prompt-global'])}
               <Textarea
                 aria-label={`${labels[kind]}: ${t(($) => $['core-chat-assist-prompt-global'])}`}
                 value={prompts.global[kind]}
                 maxLength={2000}
                 rows={3}
-                onChange={(event) => setPrompts({ ...prompts, global: { ...prompts.global, [kind]: event.target.value } })}
+                onChange={(event) =>
+                  setPrompts({ ...prompts, global: { ...prompts.global, [kind]: event.target.value } })
+                }
               />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
+            </Label>
+            <Label className="flex flex-col items-stretch gap-tight text-body">
               {t(($) => $['core-chat-assist-prompt-character'])}
               <Textarea
                 aria-label={`${labels[kind]}: ${t(($) => $['core-chat-assist-prompt-character'])}`}
                 value={prompts.character[kind]}
                 maxLength={2000}
                 rows={3}
-                onChange={(event) => setPrompts({ ...prompts, character: { ...prompts.character, [kind]: event.target.value } })}
+                onChange={(event) =>
+                  setPrompts({ ...prompts, character: { ...prompts.character, [kind]: event.target.value } })
+                }
               />
-            </label>
+            </Label>
           </div>
         ))}
-      <p className="mb-4 text-xs text-muted-foreground">{t(($) => $['core-chat-assist-prompt-help'])}</p>
-      <Button type="button" className="primary" disabled={!settings || !prompts || saving} onClick={save}>
+      <p className="mb-panel text-caption text-muted-foreground">{t(($) => $['core-chat-assist-prompt-help'])}</p>
+      <Button type="button" disabled={!settings || !prompts || saving} onClick={save}>
         {t(($) => $['core-chat-assist-save'])}
       </Button>
-      <p role="status" className="help">
+      <p role="status" className="mt-compact text-caption text-muted-foreground">
         {status}
       </p>
     </div>

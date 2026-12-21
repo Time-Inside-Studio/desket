@@ -482,12 +482,12 @@ func (p *Conversation) composerView(c *ui.Context) {
 
 	// Reserve the footer before allocating any height to the editors. During a
 	// native resize c.Size() may be several frames behind the requested height.
-	const chrome = 10 + 16 + 6 + 1 + 6 + 30 // margins, padding, separator, controls
-	fieldWidth := max(40, p.layoutWidth(width)-36)
-	dialogueHeight := measureFieldHeight(c, fieldWidth, p.dialogue, 14, 36, 82)
+	const chrome = nativeUnit + nativeCompactGap + 2*nativeControlGap + 2*nativeCompactGap + 1 + nativeCompactHeight
+	fieldWidth := max(40, p.layoutWidth(width)-4*nativeUnit-2*nativeRowPadding)
+	dialogueHeight := measureFieldHeight(c, fieldWidth, p.dialogue, nativeReadingSize, nativeFieldHeight, 82)
 	var drawer, status float32
 	if p.actionOpen {
-		drawer = 6 + measureFieldHeight(c, fieldWidth-16, p.action, 13, 36, 72)
+		drawer = nativeCompactGap + measureFieldHeight(c, fieldWidth-nativePanelGap, p.action, nativeBodySize, nativeFieldHeight, 72)
 	}
 	settings := !busy && unconfigured
 	if statusText != "" {
@@ -495,11 +495,11 @@ func (p *Conversation) composerView(c *ui.Context) {
 		if settings {
 			available -= 80
 		}
-		_, h := c.MeasureText(max(40, available), ui.Span{Text: statusText, Size: 12})
-		status = 6 + min(60, max(24, float32(math.Ceil(float64(h)))+4))
+		_, h := c.MeasureText(max(40, available), ui.Span{Text: statusText, Size: nativeCaptionSize})
+		status = nativeCompactGap + min(60, max(24, float32(math.Ceil(float64(h)))+4))
 	}
 	p.resize(min(300, int(chrome+dialogueHeight+drawer+status)), "composer:size")
-	room := max(0, height-chrome-30)
+	room := max(0, height-chrome-nativeCompactHeight)
 	drawer = min(drawer, room)
 	status = min(status, room-drawer)
 	border := theme.Border
@@ -508,29 +508,29 @@ func (p *Conversation) composerView(c *ui.Context) {
 	} else if c.FocusWithin(p.card) || c.Focused(p.input) || c.Focused(p.actionInput) {
 		border = theme.Accent.Alpha(.66)
 	}
-	ui.Box(c).Fill().Padding(4, 4, 6, 4).Children(func() {
-		ui.Column(c).Bind(&p.card).Fill().Padding(8, 10).Gap(6).
+	ui.Box(c).Fill().Padding(nativeUnit, nativeUnit, nativeCompactGap, nativeUnit).Children(func() {
+		ui.Column(c).Bind(&p.card).Fill().Padding(nativeControlGap, nativeRowPadding).Gap(nativeCompactGap).
 			Background(theme.Surface).Radius(18).Border(1, border).
 			Shadow(0, 3, 10, 0, conversationShadow(theme)).Children(func() {
 			ui.Column(c.Key("editors")).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
-				p.editor(c.Key("dialogue"), &p.dialogue, &p.input, placeholder, 14).Grow(1).MinHeight(0).Padding(6, 4)
+				p.editor(c.Key("dialogue"), &p.dialogue, &p.input, placeholder, nativeReadingSize).Grow(1).MinHeight(0).Padding(nativeCompactGap, nativeUnit)
 				if p.actionOpen {
-					ui.Box(c.Key("drawer")).FillWidth().Height(drawer).Shrink(0).Clip().Padding(6, 0, 0, 0).Children(func() {
-						p.editor(c.Key("action"), &p.action, &p.actionInput, p.tr("描述动作……", "描述動作……", "Describe an action…"), 13).
-							FillHeight().Padding(7, 10).Background(theme.Surface.Mix(theme.Accent, .07)).Radius(10)
+					ui.Box(c.Key("drawer")).FillWidth().Height(drawer).Shrink(0).Clip().Padding(nativeCompactGap, 0, 0, 0).Children(func() {
+						p.editor(c.Key("action"), &p.action, &p.actionInput, p.tr("描述动作……", "描述動作……", "Describe an action…"), nativeBodySize).
+							FillHeight().Padding(7, nativeRowPadding).Background(theme.Surface.Mix(theme.Accent, .07)).Radius(10)
 					})
 				}
-				if status > 6 {
+				if status > nativeCompactGap {
 					color := theme.TextMuted
 					if statusError {
 						color = theme.Danger
 					}
-					ui.Row(c.Key("status")).FillWidth().Height(status).Shrink(0).Padding(6, 4, 0, 4).Gap(6).Clip().AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("status")).FillWidth().Height(status).Shrink(0).Padding(nativeCompactGap, nativeUnit, 0, nativeUnit).Gap(nativeCompactGap).Clip().AlignItems(ui.Center).Children(func() {
 						ui.Scroll(c).Grow(1).FillHeight().TrackScroll(&p.statusScroll).Children(func() {
-							ui.Text(c, statusText).FillWidth().FontSize(12).LineHeight(1.4).TextColor(color)
+							ui.Text(c, statusText).FillWidth().FontSize(nativeCaptionSize).LineHeight(1.4).TextColor(color)
 						})
 						if settings {
-							ui.Button(c, p.tr("设置", "設定", "Settings")).Size(68, 24).Padding(0).FontSize(12).Radius(12).
+							ui.Button(c, p.tr("设置", "設定", "Settings")).Size(68, 24).Padding(0).FontSize(nativeCaptionSize).Radius(12).
 								Cursor(ui.CursorPointer).OnClick(func() { p.send("panel:open", "settings") })
 						}
 					})
@@ -570,9 +570,9 @@ func (p *Conversation) editor(c *ui.Context, draft *string, handle *ui.Handle, p
 
 func (p *Conversation) composerControls(c *ui.Context, width float32, busy bool) {
 	theme := c.Theme()
-	ui.Row(c).FillWidth().Height(30).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Height(nativeCompactHeight).Shrink(0).Gap(nativeUnit).AlignItems(ui.Center).Children(func() {
 		quiet := func(key, label string, w float32) ui.Element {
-			btn := ui.Button(c.Key(key), label).Size(w, 28).Shrink(0).Padding(0).FontSize(12).Radius(14).
+			btn := ui.Button(c.Key(key), label).Size(w, 28).Shrink(0).Padding(0).FontSize(nativeCaptionSize).Radius(14).
 				Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted).Cursor(ui.CursorPointer)
 			if btn.Hovered() {
 				btn.Background(theme.SurfaceHover).TextColor(theme.Text)
@@ -611,11 +611,11 @@ func (p *Conversation) composerControls(c *ui.Context, width float32, busy bool)
 			quiet("history", label, w).Label(hint).Tooltip(hint).OnClick(func() { p.draft(); p.send("long-chat:open") })
 		}
 		if busy {
-			ui.Button(c.Key("cancel"), p.tr("取消", "取消", "Cancel")).Size(68, 30).Shrink(0).Padding(0).FontSize(13).Radius(15).
+			ui.Button(c.Key("cancel"), p.tr("取消", "取消", "Cancel")).Size(68, nativeCompactHeight).Shrink(0).Padding(0).FontSize(nativeBodySize).Radius(nativeCompactHeight / 2).
 				Cursor(ui.CursorPointer).OnClick(func() { p.send("chat:cancel") })
 		} else {
 			canSend := p.initialized && !p.dialogueDisabled() && strings.TrimSpace(p.dialogue+p.action) != ""
-			send := ui.PrimaryButton(c.Key("send"), p.tr("发送", "傳送", "Send")).Size(68, 30).Shrink(0).Padding(0).FontSize(13).Radius(15).Disabled(!canSend)
+			send := ui.PrimaryButton(c.Key("send"), p.tr("发送", "傳送", "Send")).Size(68, nativeCompactHeight).Shrink(0).Padding(0).FontSize(nativeBodySize).Radius(nativeCompactHeight / 2).Disabled(!canSend)
 			if canSend {
 				send.Cursor(ui.CursorPointer)
 			}
@@ -670,24 +670,24 @@ func (p *Conversation) speechView(c *ui.Context) {
 		width = 320
 	}
 	canReply := !p.speech.Locked && !p.state.InteractionLocked && !p.dialogueDisabled()
-	bodyWidth := width - 6 - 16 - 8
+	bodyWidth := width - 6 - nativePanelGap - nativeControlGap
 	if canReply {
-		bodyWidth -= 54
+		bodyWidth -= 46 + nativeControlGap
 	}
 	name := p.roleName()
 	if name != "" {
 		name += p.tr("：", "：", ": ")
 	}
-	speaker := ui.Span{Text: name, Size: 14, Weight: 600, Color: theme.Accent}
+	speaker := ui.Span{Text: name, Size: nativeReadingSize, Weight: 600, Color: theme.Accent}
 	ui.Box(c).Fill().Padding(3, 3, 5, 3).Children(func() {
-		card := ui.Row(c).Fill().Padding(0, 8, 0, 16).Gap(8).AlignItems(ui.Center).Radius(22, 22, 22, 6).
+		card := ui.Row(c).Fill().Padding(0, nativeControlGap, 0, nativePanelGap).Gap(nativeControlGap).AlignItems(ui.Center).Radius(22, 22, 22, 6).
 			Background(theme.Surface).Border(1, theme.Border.Alpha(.65)).Shadow(0, 3, 10, 0, conversationShadow(theme)).Translate(dx, dy)
 		if hovered := card.Hovered(); hovered != p.hovered {
 			p.hovered = hovered
 			p.send("native-speech:hover", hovered)
 		}
 		card.Children(func() {
-			body := ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(10, 0).Gap(4)
+			body := ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(nativeRowPadding, 0).Gap(nativeUnit)
 			if !p.speech.Locked {
 				body.Cursor(ui.CursorPointer)
 			}
@@ -699,17 +699,17 @@ func (p *Conversation) speechView(c *ui.Context) {
 			body.ObserveInput(func(event ui.InputEvent) { p.speechInput(event, bodyWidth) })
 			body.Children(func() {
 				ui.Scroll(c).Grow(1).FillWidth().TrackScroll(&p.scroll).Children(func() {
-					ui.RichText(c, speaker, ui.Span{Text: displayText, Size: 14, Color: theme.Text}).LineHeight(1.5).Unselectable().FillWidth()
+					ui.RichText(c, speaker, ui.Span{Text: displayText, Size: nativeReadingSize, Color: theme.Text}).LineHeight(1.5).Unselectable().FillWidth()
 				})
 				if showPager {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Grow(1)
-						ui.Text(c, fmt.Sprintf("%d / %d", p.speech.Page+1, p.speech.Pages)).FontSize(11).TextColor(theme.TextMuted).Unselectable()
+						ui.Text(c, fmt.Sprintf("%d / %d", p.speech.Page+1, p.speech.Pages)).FontSize(nativeMicroSize).TextColor(theme.TextMuted).Unselectable()
 					})
 				}
 			})
 			if canReply {
-				reply := ui.Button(c.Key("reply"), p.tr("回复", "回覆", "Reply")).Size(46, 30).Shrink(0).Radius(15).Padding(0).FontSize(12).
+				reply := ui.Button(c.Key("reply"), p.tr("回复", "回覆", "Reply")).Size(46, nativeCompactHeight).Shrink(0).Radius(nativeCompactHeight/2).Padding(0).FontSize(nativeCaptionSize).
 					Background(theme.Surface.Mix(theme.Accent, .09)).Border(0, ui.Transparent).TextColor(theme.Accent).Cursor(ui.CursorPointer)
 				if reply.Hovered() {
 					reply.Background(theme.Surface.Mix(theme.Accent, .16))
@@ -722,7 +722,7 @@ func (p *Conversation) speechView(c *ui.Context) {
 	if p.speech.Failed || measureText == "" {
 		measureText = displayText
 	}
-	_, textHeight := c.MeasureText(max(40, bodyWidth-4+p.layoutWidth(width)-width), speaker, ui.Span{Text: measureText, Size: 14})
+	_, textHeight := c.MeasureText(max(40, bodyWidth-4+p.layoutWidth(width)-width), speaker, ui.Span{Text: measureText, Size: nativeReadingSize})
 	extra := 32
 	if showPager {
 		extra += 18

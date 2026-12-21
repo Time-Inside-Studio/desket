@@ -30,7 +30,7 @@ export function HomeHistory({ history, items, cards, navigate }: HomeHistoryProp
           return rows.length ? cards([rows], entry) : (
             <ThemeCard key={entry.characterId} className="character-card character-card-unavailable shadow-none">
               <CardHeader className="gap-control">
-                <CardTitle className="truncate text-[14px] text-muted-foreground">{entry.characterId}</CardTitle>
+                <CardTitle className="truncate text-reading text-muted-foreground">{entry.characterId}</CardTitle>
                 <CardDescription className="text-caption">{t(($) => $['platform-extra-history-unavailable'], { id: entry.characterId })}</CardDescription>
               </CardHeader>
               <CardContent className="mt-auto">

@@ -12,6 +12,9 @@ test('semantic theme utilities and local overrides share the same conflict group
   assert.equal(cn('gap-panel px-panel', 'gap-x-control px-section'), 'gap-panel gap-x-control px-section');
   assert.equal(cn('h-8 shadow-raised text-sm', 'h-action shadow-selected text-caption'), 'h-action shadow-selected text-caption');
   assert.equal(cn('size-action min-h-action', 'size-8 min-h-8'), 'size-8 min-h-8');
+  assert.equal(cn('h-field-control text-body text-foreground', 'h-action text-micro'), 'text-foreground h-action text-micro');
+  assert.equal(cn('text-detail text-caption text-reading text-heading text-title text-display'), 'text-display');
+  assert.equal(cn('size-small-control', 'size-action'), 'size-action');
   assert.equal(cn('bg-primary-fill text-primary-fill-foreground hover:bg-primary-fill-hover', 'bg-card'),
     'text-primary-fill-foreground hover:bg-primary-fill-hover bg-card');
 });

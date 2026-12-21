@@ -4,6 +4,8 @@ import { BookmarkPlus, Check, Copy, MessageCircle } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
+import { EmptyState } from '../shared/ui/page-layout';
+import { ChatAvatar } from './chat-controls';
 import { cn } from '../shared/ui/utils';
 
 type Message = {
@@ -66,7 +68,7 @@ function CopyButton({ text }: { text: string }) {
       size="icon-xs"
       title={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
       aria-label={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
-      className="entry-action size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+      className="entry-action text-muted-foreground hover:text-foreground"
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
           setCopied(true);
@@ -97,7 +99,7 @@ function Remember({
       type="button"
       variant="ghost"
       size="xs"
-      className="entry-remember entry-action text-button h-6 shrink-0 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground hover:text-foreground"
+      className="entry-remember entry-action text-button text-micro font-normal text-muted-foreground hover:text-foreground"
       disabled={busy || disabled}
       onClick={async () => {
         setBusy(true);
@@ -111,23 +113,6 @@ function Remember({
       <BookmarkPlus className="size-3" />
       <span>{t(($) => $['core-chat-remember'])}</span>
     </Button>
-  );
-}
-
-function IncomingAvatar({
-  src,
-  label,
-  visible,
-}: {
-  src?: string;
-  label: string;
-  visible: boolean;
-}) {
-  if (!visible) return <span className="w-8 shrink-0" aria-hidden="true" />;
-  return (
-    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/60 bg-secondary text-xs font-semibold text-primary">
-      {src ? <img src={src} alt="" className="size-full object-cover object-top" /> : Array.from(label)[0] || '?'}
-    </span>
   );
 }
 
@@ -166,13 +151,13 @@ export function LongChatMessages({
         role: 'log',
         'aria-live': 'polite',
         'aria-label': name ? t(($) => $['core-chat-conversation'], { name }) : t(($) => $['core-chat-title']),
-        className: cn('overscroll-contain', imMode ? 'px-5 pt-4' : 'px-inset pt-section'),
+        className: cn('overscroll-contain', imMode ? 'px-section pt-panel' : 'px-inset pt-section'),
       }}
     >
       <div
         className={cn(
-          'long-chat-stream mx-auto flex w-full flex-col',
-          imMode ? 'max-w-[780px] gap-0.5' : 'max-w-[760px] gap-field',
+          'long-chat-stream mx-auto flex w-full max-w-(--chat-content-width) flex-col',
+          imMode ? 'gap-0.5' : 'gap-field',
         )}
       >
         {entries.map((row, index) => {
@@ -209,26 +194,32 @@ export function LongChatMessages({
           return (
             <Fragment key={`${isPending ? 'pending:' : ''}${row.id}`}>
               {!isPending && row.storyKey !== prev?.storyKey && (
-                <div className="my-3 text-center text-xs text-muted-foreground">{row.storyLabel || t(($) => $['core-story-daily'])}</div>
+                <div className="my-field text-center text-caption text-muted-foreground">
+                  {row.storyLabel || t(($) => $['core-story-daily'])}
+                </div>
               )}
               {showTimeDivider && row.time && (
-                <div className="my-3 flex justify-center">
-                  <time className="rounded-full bg-secondary/85 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                <div className="my-field flex justify-center">
+                  <time className="rounded-full bg-secondary/85 px-row py-0.5 text-micro font-medium tabular-nums text-muted-foreground">
                     {formatBubbleDivider(row.time, i18n.language, yesterdayLabel)}
                   </time>
                 </div>
               )}
               <div
                 className={cn(
-                  'entry-row flex min-w-0 gap-2',
+                  'entry-row flex min-w-0 gap-control',
                   row.role,
                   row.role === 'user' ? 'items-end justify-end' : 'items-start justify-start',
-                  imMode && (index === 0 || showTimeDivider ? 'mt-0' : sameCluster ? 'mt-1' : 'mt-3'),
+                  imMode && (index === 0 || showTimeDivider ? 'mt-0' : sameCluster ? 'mt-tight' : 'mt-field'),
                 )}
               >
-                {imMode && row.role === 'assistant' && (
-                  <IncomingAvatar src={resolvedAvatar} label={speakerLabel} visible={!sameCluster} />
-                )}
+                {imMode &&
+                  row.role === 'assistant' &&
+                  (sameCluster ? (
+                    <span className="w-8 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChatAvatar size="sm" name={speakerLabel} avatar={resolvedAvatar} />
+                  ))}
 
                 {row.role === 'user' && (showRemember || showCopy) && (
                   <div className="flex shrink-0 items-center gap-0.5 self-end pb-0.5">
@@ -246,13 +237,15 @@ export function LongChatMessages({
                   )}
                 >
                   {row.speaker && !sameCluster && (
-                    <div className="mb-1 px-1 text-[11.5px] font-medium text-muted-foreground">{row.speaker}</div>
+                    <div className="mb-tight px-tight text-caption font-medium text-muted-foreground">
+                      {row.speaker}
+                    </div>
                   )}
-                  <div className="flex min-w-0 max-w-full items-end gap-1.5">
+                  <div className="flex min-w-0 max-w-full items-end gap-compact">
                     <article
                       className={cn(
                         'entry m-0 w-fit max-w-full border border-border bg-card shadow-bubble transition-[border-color,background-color] duration-(--motion-control) ease-(--motion-ease)',
-                        imMode ? 'rounded-2xl px-3.5 py-2' : 'rounded-bubble px-field py-row',
+                        'rounded-bubble px-field py-row',
                         row.role,
                         imMode && sameCluster && 'grouped',
                         isPending && 'pending',
@@ -263,7 +256,7 @@ export function LongChatMessages({
                       <div className="entry-body min-w-0">
                         {isStreamingAssistant && !hasDraft ? (
                           <p
-                            className="entry-text m-0 flex items-center gap-1"
+                            className="entry-text m-0 flex items-center gap-tight"
                             aria-label={t(($) => $['core-chat-waiting'])}
                           >
                             <span className="typing-dots" aria-hidden="true">
@@ -273,16 +266,14 @@ export function LongChatMessages({
                             </span>
                           </p>
                         ) : (
-                          <p className="entry-text m-0 whitespace-pre-wrap text-[14px] leading-[1.68] text-foreground [overflow-wrap:anywhere] select-text">
+                          <p className="entry-text m-0 whitespace-pre-wrap text-reading leading-[1.68] text-foreground [overflow-wrap:anywhere] select-text">
                             {row.text}
                             {isStreamingAssistant && <span className="streaming-caret" aria-hidden="true" />}
                           </p>
                         )}
                         {row.channel === 'qq' && (
-                          <div className="entry-meta mt-1 flex items-center justify-end gap-2">
-                            <small className="text-[10.5px] font-medium tracking-[0.02em] text-muted-foreground">
-                              QQ
-                            </small>
+                          <div className="entry-meta mt-tight flex items-center justify-end gap-control">
+                            <small className="text-micro font-medium tracking-[0.02em] text-muted-foreground">QQ</small>
                           </div>
                         )}
                       </div>
@@ -299,7 +290,7 @@ export function LongChatMessages({
           );
         })}
         {!rows.length && !busy && (
-          <div className="empty mx-auto mt-16 flex max-w-[320px] flex-col items-center gap-2.5 text-center text-muted-foreground">
+          <EmptyState className="empty mx-auto mt-16 max-w-[320px] gap-row border-0 bg-transparent p-0">
             {imMode && avatar ? (
               <span className="flex size-14 items-center justify-center overflow-hidden rounded-full border border-border bg-card shadow-raised">
                 <img src={avatar} alt="" className="size-full object-cover object-top" />
@@ -310,7 +301,7 @@ export function LongChatMessages({
               </span>
             )}
             <p className="m-0 text-body leading-[1.7]">{t(($) => $['core-chat-empty'])}</p>
-          </div>
+          </EmptyState>
         )}
       </div>
     </ScrollArea>

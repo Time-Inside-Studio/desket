@@ -18,7 +18,6 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Search,
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,7 +26,7 @@ import { useGraphText } from '../shared/graph-text';
 import { Action, Button } from '../shared/ui/button';
 import { Collapsible } from '../shared/ui/collapsible';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../shared/ui/dialog';
-import { Input } from '../shared/ui/input';
+import { Input, SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
 import { ScrollArea } from '../shared/ui/scroll-area';
@@ -55,7 +54,7 @@ const EditField = memo(function EditField({ field }: { field: GraphEditorField }
   };
 
   return (
-    <Label className="edit-field flex flex-col items-stretch gap-1.5 text-caption leading-snug text-foreground">
+    <Label className="edit-field flex flex-col items-stretch gap-compact text-caption leading-snug text-foreground">
       <span>{text(field.labelKey || field.label, values)}</span>
       {field.multiline ? (
         <Textarea {...props} rows={3} className="min-h-[82px] text-body" />
@@ -117,7 +116,7 @@ const PersonCombobox = memo(function PersonCombobox({
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative flex min-w-0 flex-1 flex-col gap-1.5">
+    <div ref={containerRef} className="relative flex min-w-0 flex-1 flex-col gap-compact">
       <span className="text-caption font-medium text-muted-foreground">{label}</span>
       <Button
         type="button"
@@ -125,10 +124,10 @@ const PersonCombobox = memo(function PersonCombobox({
         size="sm"
         disabled={disabled}
         aria-expanded={open}
-        className="h-9 w-full justify-between gap-2 px-2.5 font-normal"
+        className="h-9 w-full justify-between gap-control px-row font-normal"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-control">
           {selected ? (
             <img
               src={selected.avatar}
@@ -149,18 +148,16 @@ const PersonCombobox = memo(function PersonCombobox({
 
       {open ? (
         <div className="absolute top-[calc(100%+4px)] left-0 z-30 flex w-full min-w-[210px] flex-col overflow-hidden rounded-panel border border-border bg-popover shadow-floating">
-          <div className="relative flex items-center border-b border-border px-2.5 py-1.5">
-            <Search className="pointer-events-none size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <input
-              ref={searchRef}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={text(($) => $['graph-search-person-placeholder'])}
-              className="w-full border-0 bg-transparent px-2 py-1 text-caption text-foreground outline-none placeholder:text-muted-foreground"
-            />
-          </div>
-          <ScrollArea className="max-h-52" viewport={{ className: 'p-1 overscroll-contain' }}>
+          <SearchInput
+            wrapperClassName="border-b border-border"
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            placeholder={text(($) => $['graph-search-person-placeholder'])}
+            className="rounded-none border-0 bg-transparent text-caption text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <ScrollArea className="max-h-52" viewport={{ className: 'p-tight overscroll-contain' }}>
             <div className="flex flex-col gap-0.5">
               {filtered.map((person) => {
                 const isSelected = person.id === value;
@@ -171,7 +168,7 @@ const PersonCombobox = memo(function PersonCombobox({
                     type="button"
                     disabled={isSameAsOther}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-caption transition-colors',
+                      'flex w-full items-center gap-control rounded-control px-control py-compact text-left text-caption transition-colors',
                       isSelected ? 'bg-selection font-medium text-primary' : 'text-foreground hover:bg-accent',
                       isSameAsOther && 'opacity-40',
                     )}
@@ -191,7 +188,7 @@ const PersonCombobox = memo(function PersonCombobox({
                 );
               })}
               {filtered.length === 0 ? (
-                <p className="m-0 px-2 py-3 text-center text-caption text-muted-foreground">
+                <p className="m-0 px-control py-field text-center text-caption text-muted-foreground">
                   {text(($) => $['graph-no-matching-people'])}
                 </p>
               ) : null}
@@ -279,7 +276,7 @@ export const GraphModals = memo(function GraphModals({
           }}
           footer={
             relation ? (
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-control">
                 <span className="mr-auto text-caption font-medium text-muted-foreground" role="status">
                   {text(relation.dirty ? ($) => $['graph-unsaved-changes'] : ($) => $['graph-no-changes'])}
                 </span>
@@ -320,8 +317,8 @@ export const GraphModals = memo(function GraphModals({
           </DialogHeader>
 
           {relation ? (
-            <form id="relation-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-end gap-2 rounded-panel border border-border bg-surface-subtle p-3">
+            <form id="relation-form" onSubmit={handleSubmit} className="flex flex-col gap-panel">
+              <div className="flex flex-wrap items-end gap-control rounded-panel border border-border bg-surface-subtle p-field">
                 <PersonCombobox
                   label={text(($) => $['graph-person-a'])}
                   value={relation.personA}
@@ -357,7 +354,7 @@ export const GraphModals = memo(function GraphModals({
                   {relation.fields.map((field) => (
                     <EditField key={field.id} field={field} />
                   ))}
-                  <Label className="flex cursor-pointer items-center justify-between gap-3 rounded-control border border-border bg-surface-subtle px-3 py-2.5 text-caption font-normal text-foreground">
+                  <Label className="flex cursor-pointer items-center justify-between gap-field rounded-control border border-border bg-surface-subtle px-field py-row text-caption font-normal text-foreground">
                     <span>{text(($) => $['graph-this-relationship-and-its-attitudes-contain-spoilers'])}</span>
                     <NativeSwitch
                       id="relation-spoiler"
@@ -372,7 +369,7 @@ export const GraphModals = memo(function GraphModals({
               {relation.error ? (
                 <p
                   id="relation-error"
-                  className="m-0 rounded-control border border-destructive bg-destructive-soft px-3 py-2.5 text-caption leading-relaxed whitespace-pre-wrap text-destructive"
+                  className="m-0 rounded-control border border-destructive bg-destructive-soft px-field py-row text-caption leading-relaxed whitespace-pre-wrap text-destructive"
                   role="alert"
                 >
                   {relation.error}
@@ -401,7 +398,7 @@ export const GraphModals = memo(function GraphModals({
           }}
           footer={
             profile ? (
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-control">
                 <span className="mr-auto text-caption font-medium text-muted-foreground" role="status">
                   {text(profile.dirty ? ($) => $['graph-unsaved-changes'] : ($) => $['graph-no-changes'])}
                 </span>
@@ -436,7 +433,7 @@ export const GraphModals = memo(function GraphModals({
           </DialogHeader>
 
           {profile ? (
-            <form id="profile-form" onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <form id="profile-form" onSubmit={handleSubmit} className="flex flex-col gap-section">
               <Fragment key={profile.version}>
                 <div className="flex flex-col gap-3.5">
                   {profile.fields.map((field) => (
@@ -444,8 +441,8 @@ export const GraphModals = memo(function GraphModals({
                   ))}
                 </div>
 
-                <section className="flex flex-col gap-3 border-t border-border pt-4">
-                  <div className="flex items-center justify-between gap-2">
+                <section className="flex flex-col gap-field border-t border-border pt-panel">
+                  <div className="flex items-center justify-between gap-control">
                     <h3 className="m-0 text-caption font-semibold text-muted-foreground">
                       {text(($) => $['graph-add-personal-information'])}
                     </h3>
@@ -461,14 +458,14 @@ export const GraphModals = memo(function GraphModals({
                       {text(($) => $['graph-add-information'])}
                     </Button>
                   </div>
-                  <div ref={additionsRef} className="flex flex-col gap-3">
+                  <div ref={additionsRef} className="flex flex-col gap-field">
                     {profile.additions.map((item) => (
                       <div
                         key={item.id}
-                        className="edit-card flex flex-col gap-3 rounded-panel border border-border bg-surface-subtle p-3.5"
+                        className="edit-card flex flex-col gap-field rounded-panel border border-border bg-surface-subtle p-3.5"
                         data-addition={item.id}
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-control">
                           <NativeSelect
                             aria-label={text(($) => $['graph-information-category'])}
                             defaultValue={item.kind}
@@ -501,7 +498,7 @@ export const GraphModals = memo(function GraphModals({
                 </section>
 
                 {profile.originals.length > 0 ? (
-                  <section className="flex flex-col gap-2.5 border-t border-border pt-4">
+                  <section className="flex flex-col gap-row border-t border-border pt-panel">
                     <h3 className="m-0 text-caption font-semibold text-muted-foreground">
                       {text(($) => $['graph-edit-pack-entries'])}
                     </h3>
@@ -513,26 +510,26 @@ export const GraphModals = memo(function GraphModals({
                           ],
                       )}
                     </p>
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-control">
                       {profile.originals.map((item) => (
                         <Collapsible
                           key={item.id}
-                          className="edit-card rounded-panel border border-border bg-card px-3 py-1.5"
+                          className="edit-card rounded-panel border border-border bg-card px-field py-compact"
                           data-original={item.id}
                           label={<span className="text-caption font-medium text-foreground">{item.heading}</span>}
                         >
-                          <div className="flex flex-col gap-3 border-t border-border pt-3">
-                            <p className="original-text m-0 rounded-control border border-border bg-surface-subtle px-3 py-2 text-caption leading-relaxed whitespace-pre-wrap text-muted-foreground select-text">
-                              <strong className="mr-1.5 font-medium text-foreground">
+                          <div className="flex flex-col gap-field border-t border-border pt-field">
+                            <p className="original-text m-0 rounded-control border border-border bg-surface-subtle px-field py-control text-caption leading-relaxed whitespace-pre-wrap text-muted-foreground select-text">
+                              <strong className="mr-compact font-medium text-foreground">
                                 {text(($) => $['graph-original-pack-text'])}
                               </strong>
                               {item.text}
                             </p>
                             {item.conditions.length > 0 ? (
-                              <div className="flex flex-col gap-1.5">
+                              <div className="flex flex-col gap-compact">
                                 {item.conditions.map((conditionText) => (
                                   <p
-                                    className="condition m-0 rounded-control border border-border bg-surface-subtle px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground"
+                                    className="condition m-0 rounded-control border border-border bg-surface-subtle px-row py-compact text-micro leading-relaxed text-muted-foreground"
                                     key={conditionText}
                                   >
                                     {conditionText}
@@ -540,10 +537,10 @@ export const GraphModals = memo(function GraphModals({
                                 ))}
                               </div>
                             ) : null}
-                            <p className="source m-0 text-[11px] leading-relaxed text-muted-foreground">
+                            <p className="source m-0 text-micro leading-relaxed text-muted-foreground">
                               {item.source}
                             </p>
-                            <Label className="flex cursor-pointer items-center justify-between gap-2 text-caption font-normal text-foreground">
+                            <Label className="flex cursor-pointer items-center justify-between gap-control text-caption font-normal text-foreground">
                               <span>{text(($) => $['graph-hide-this-entry-in-the-current-details'])}</span>
                               <NativeSwitch
                                 defaultChecked={item.hidden.value}
@@ -561,7 +558,7 @@ export const GraphModals = memo(function GraphModals({
                 {profile.stale > 0 ? (
                   <div
                     role="status"
-                    className="flex items-start gap-2 rounded-control border border-warning/35 bg-warning-soft px-3 py-2 text-caption leading-relaxed text-foreground"
+                    className="flex items-start gap-control rounded-control border border-warning/35 bg-warning-soft px-field py-control text-caption leading-relaxed text-foreground"
                   >
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
                     <span>
@@ -580,7 +577,7 @@ export const GraphModals = memo(function GraphModals({
               {profile.error ? (
                 <p
                   id="editor-error"
-                  className="m-0 rounded-control border border-destructive bg-destructive-soft px-3 py-2.5 text-caption leading-relaxed whitespace-pre-wrap text-destructive"
+                  className="m-0 rounded-control border border-destructive bg-destructive-soft px-field py-row text-caption leading-relaxed whitespace-pre-wrap text-destructive"
                   role="alert"
                 >
                   {profile.error}
@@ -614,14 +611,14 @@ export const GraphModals = memo(function GraphModals({
           <div id="review-content" className="flex flex-col gap-3.5">
             {review.rows.map((item) => (
               <section
-                className="flex flex-col gap-2.5 rounded-panel border border-border bg-surface-subtle p-4"
+                className="flex flex-col gap-row rounded-panel border border-border bg-surface-subtle p-panel"
                 key={item.id}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-control">
                   <h3 className="m-0 text-body font-semibold text-foreground">{item.heading}</h3>
                   <CopyButton value={item.json} />
                 </div>
-                <p className="m-0 rounded-control border border-warning/35 bg-warning-soft px-3 py-2 text-caption leading-relaxed text-foreground">
+                <p className="m-0 rounded-control border border-warning/35 bg-warning-soft px-field py-control text-caption leading-relaxed text-foreground">
                   {item.reason}
                 </p>
                 <Textarea
@@ -657,7 +654,7 @@ export const GraphModals = memo(function GraphModals({
           }}
           footer={
             choice ? (
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-control">
                 <Button variant="ghost" size="sm" type="button" onClick={() => onResolveChoice('cancel')}>
                   {text(choice.cancelLabel)}
                 </Button>
@@ -675,12 +672,12 @@ export const GraphModals = memo(function GraphModals({
           }
         >
           {choice ? (
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-field">
               <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
                 <AlertTriangle className="size-4" aria-hidden="true" />
               </div>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <DialogTitle className="text-base">{choice.title}</DialogTitle>
+              <div className="flex min-w-0 flex-col gap-compact">
+                <DialogTitle className="text-reading">{choice.title}</DialogTitle>
                 <DialogDescription>{choice.text}</DialogDescription>
               </div>
             </div>

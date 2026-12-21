@@ -187,19 +187,32 @@
     $('#key-status').textContent=tr(state.hasKey?(state.keyPersisted?(($) => $['panel-the-key-is-encrypted-for-the-current-windows-user-leave-the-field-empty-to-keep-it']):(($) => $['panel-the-key-is-stored-for-this-run-only-and-must-be-entered-again-after-exit'])):(($) => $['panel-no-key-is-saved-a-local-service-may-not-require-one']));
     $('#vision-status').textContent=tr((($) => $['panel-current-saved-configuration']),{status:state.aiVisionStatus?(window.panelVisionStatus?.(state.aiVisionStatus)||state.aiVisionStatus):tr((($) => $['panel-image-understanding-has-not-been-verified-a-successful-text-connection-test-does-not-establish-image-support']))});
   }
+  const sliders = [
+    [$('#height'), $('#height-label'), ' px'],
+    [$('#cursorScale'), $('#cursor-scale-label'), '%'],
+    [$('#voiceVolume'), $('#voice-volume-label'), '%'],
+  ];
+  function updateSlider(input, output, unit) {
+    output.textContent = input.value + unit;
+    const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+    input.style.setProperty('--range-fill', fraction * 100 + '%');
+  }
+  for (const slider of sliders) slider[0].addEventListener('input', () => updateSlider(...slider));
   function render(next){
     state=next;
     statusLabels();
     $('#voiceSound').checked=state.settings.voiceSound;
-    if(document.activeElement!==$('#voiceVolume'))$('#voiceVolume').value=state.settings.voiceVolume;
-    $('#voice-volume-label').textContent=$('#voiceVolume').value+'%';
+    for (const [input, output, unit] of sliders) {
+      if (document.activeElement !== input) input.value = state.settings[input.id];
+      updateSlider(input, output, unit);
+    }
 
     window.DesktopArchivePanel?.update(next);
     window.DesketLibraryPanel?.update(next);
     $('#greeting').textContent=state.homeCard?.text||state.greeting;
     $('#hero-note').textContent=state.homeCard?.note||'';
     if(draft){draft={...state.settings,...Object.fromEntries(['pose','outfit','headwear','waist','shoes','outfitSubstates','mode','expression','expressionEyes','expressionMouth','expressionBlush'].map(k=>[k,draft[k]])),adultMode:state.settings.adultMode};if(!state.settings.adultMode&&C.restricted(draft)){draft=null;previewFace=null;}}
-    for(const k of ['height','cursorScale','sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea','performanceMode'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
+    for(const k of ['sleepStart','sleepEnd','behaviorMode','careMode','displayId','activityArea','performanceMode'])if(document.activeElement!==$('#'+k))$('#'+k).value=state.settings[k];
     for(const k of ['sceneAutoBody','adultMode','adultAuto','walking','alwaysOnTop','autoSleep','lockPosition','lockSize','focusMode','clickThrough','toolbarAutoHide','startPanel','proactive'])$('#'+k).checked=state.settings[k];
     $('#careMode').disabled=api.platformManaged||state.careEnabled===false;
     $('#height').disabled=state.settings.lockSize;
@@ -212,8 +225,6 @@
     const pose=state.renderPose||state.settings.pose;
     const interaction=window.DesketInteraction;
     window.renderInteractionParts({labels:interaction.labels,available:interaction.availableParts(pose),hidden:part=>interaction.hiddenPart(part,pose.startsWith('back-')),enabled:state.interactionEnabled!==false,interact});
-    $('#height-label').textContent=state.settings.height+' px';
-    $('#cursor-scale-label').textContent=state.settings.cursorScale+'%';
     $('#chat-status').textContent=state.journalError||'';$('#chat-status').hidden=!state.journalError;
     portrait();
     for(const notice of [state.saveError,state.recoveryNotice,state.journalError])if(notice&&!notices.has(notice)){notices.add(notice);toast(notice,true);}
@@ -223,9 +234,6 @@
     const value=e.target.type==='checkbox'?e.target.checked:['height','cursorScale','sleepStart','sleepEnd','voiceVolume'].includes(k)?Number(e.target.value):e.target.value;
     try{render(await api.settings({[k]:value}));}catch{toast(tr((($) => $['panel-settings-were-not-saved-try-again'])),true);}
   });
-  $('#cursorScale').addEventListener('input',e=>$('#cursor-scale-label').textContent=e.target.value+'%');
-  $('#height').addEventListener('input',e=>$('#height-label').textContent=e.target.value+' px');
-  $('#voiceVolume').addEventListener('input',e=>$('#voice-volume-label').textContent=e.target.value+'%');
   $('#normal-appearance').onclick=async()=>render(await api.normalAppearance());
   async function interact(part){
     try{const result=await api.part(part);$('#interaction-feedback').textContent=result.error||result.text||'';}

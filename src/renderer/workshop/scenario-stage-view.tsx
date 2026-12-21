@@ -2,6 +2,7 @@ import { useSceneText } from '../shared/scene-text';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { createWindowView } from '../shared/window-view';
 import { Button } from '../shared/ui/button';
+import { Toolbar } from '../shared/ui/page-layout';
 import { NativeSelect as Select } from '../shared/ui/native-select';
 import { localizedCatalogLabel } from '../shared/catalog-display.mts';
 import { useTranslation } from 'react-i18next';
@@ -128,7 +129,11 @@ export function ScenarioTarget() {
   const { roles } = stage.useSnapshot();
   const { i18n } = useTranslation();
   return (
-    <Select id="target" className="scene-select" aria-label={__sceneText(($) => $['scene-address-a-character'])}>
+    <Select
+      id="target"
+      className="h-action max-w-full text-caption"
+      aria-label={__sceneText(($) => $['scene-address-a-character'])}
+    >
       <option value="">{__sceneText(($) => $['scene-talk-to-everyone'])}</option>
       {roles.map((role) => (
         <option key={role.characterId} value={role.characterId}>
@@ -142,14 +147,18 @@ export function ScenarioTarget() {
 export function ScenarioStances() {
   const __sceneText = useSceneText();
   return (
-    <div
+    <Toolbar
       id="stances"
-      className="mt-2 flex flex-wrap gap-[6px]"
+      role="group"
+      className="gap-compact empty:hidden"
       aria-label={__sceneText(($) => $['scene-character-poses'])}
     >
       {stances.useSnapshot().map((stance, index) => (
         <Button
           key={stance.id}
+          size="compact"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal wrap-anywhere"
           type="button"
           disabled={stance.disabled}
           style={{ order: index }}
@@ -158,7 +167,7 @@ export function ScenarioStances() {
           {stance.label}
         </Button>
       ))}
-    </div>
+    </Toolbar>
   );
 }
 
@@ -168,14 +177,14 @@ export function ScenarioHistory() {
   const { roles } = stage.useSnapshot();
   return (
     <ScrollArea
-      className="mt-1 max-h-40"
+      className="mt-tight max-h-40"
       viewport={{
         role: 'region',
         'aria-label': __sceneText(($) => $['scene-scene-chat-history']),
         className: 'overscroll-contain',
       }}
     >
-      <ol id="history" className="select-text">
+      <ol id="history" className="grid gap-compact select-text">
         {history.useSnapshot().map((line, index) => {
           const role = line.kind === 'assistant' && roles.find((item) => item.characterId === line.speaker);
           return (

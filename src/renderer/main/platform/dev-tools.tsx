@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
+import { Notice, PageToolbar, Toolbar } from '../../shared/ui/page-layout';
+import { Card } from '../../shared/ui/card';
 import { Button } from '../../shared/ui/button';
 import { registerNamespacedResources } from '../../shared/i18n';
 import type { MemorySnapshot } from './dev-memory-types';
@@ -9,22 +11,22 @@ import { devToolsCatalogs, type DevToolsKey } from './dev-tools-text';
 registerNamespacedResources('dev-tools', devToolsCatalogs);
 
 const mib = 1024 * 1024;
-const cell = 'px-3 py-2 border-b border-border align-top';
-const headingCell = `${cell} text-start text-xs font-medium text-muted-foreground`;
+const cell = 'px-field py-control border-b border-border align-top';
+const headingCell = `${cell} text-start text-caption font-medium text-muted-foreground`;
 const numberCell = `${cell} text-end font-mono tabular-nums whitespace-nowrap`;
 
 function Surface({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground">
-      <h2 className="px-3 py-2 text-sm font-semibold">{title}</h2>
+    <Card className="min-w-0 gap-0 rounded-panel py-0">
+      <h2 className="px-field py-control text-body font-semibold">{title}</h2>
       {children}
-    </section>
+    </Card>
   );
 }
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 px-3 pb-3 text-xs">
+    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-panel gap-y-compact px-field pb-field text-caption">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground [overflow-wrap:anywhere]">{label}</dt>
@@ -131,16 +133,16 @@ export default function DevTools({
   const time = (at: number) => new Date(at).toLocaleTimeString(i18n.language);
 
   return (
-    <div className="grid gap-(--panel-gap) text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="grid gap-panel text-body">
+      <PageToolbar>
         <div>
-          <h2 className="text-base font-semibold">{label('title')}</h2>
-          <p className="text-xs text-muted-foreground">
+          <h2 className="text-reading font-semibold">{label('title')}</h2>
+          <p className="text-caption text-muted-foreground">
             {current && `${time(current.sampledAt)} · ${current.elapsedMs} ms`}
             {reference && ` · ${label('baseline')} ${time(reference.sampledAt)}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <Toolbar className="gap-compact">
           <Button size="sm" variant="outline" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
             {paused ? label('resume') : label('pause')}
           </Button>
@@ -153,18 +155,14 @@ export default function DevTools({
           <Button size="sm" disabled={analyzing} onClick={() => void read(true)}>
             {analyzing ? label('collecting') : label('analyzeHeap')}
           </Button>
-        </div>
-      </div>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+        </Toolbar>
+      </PageToolbar>
+      {error && <Notice tone="error">{error}</Notice>}
       {!current && !error && <PageSkeleton layout="logs" label={label('waiting')} />}
       {current && (
         <>
           <Surface title={label('processMemory')}>
-            <p className="px-3 pb-2 text-xs text-muted-foreground">
+            <p className="px-field pb-control text-caption text-muted-foreground">
               {label('workingSum')} {format(visibleBytes)}
               {baselineBytes != null && ` (${change(visibleBytes - baselineBytes)})`} ·{' '}
               {label('processExplanation')}
@@ -202,7 +200,7 @@ export default function DevTools({
                       <tr key={row.pid}>
                         <td className={cell}>
                           <div>{processKinds[row.kind] ?? row.kind}</div>
-                          <div className="text-xs text-muted-foreground">{row.name}</div>
+                          <div className="text-caption text-muted-foreground">{row.name}</div>
                         </td>
                         <td className={`${cell} font-mono`}>{row.pid}</td>
                         <td className={numberCell}>{format(row.workingBytes)}</td>
@@ -215,7 +213,7 @@ export default function DevTools({
               </table>
             </div>
           </Surface>
-          <div className="grid gap-(--panel-gap) @min-[740px]:grid-cols-2">
+          <div className="grid gap-panel @min-[740px]:grid-cols-2">
             <Surface title={label('developmentMemory')}>
               <Facts
                 rows={[
@@ -265,7 +263,7 @@ export default function DevTools({
           </div>
           {current.devAssets && (
             <Surface title={label('developmentAssets')}>
-              <p className="px-3 pb-2 text-xs text-muted-foreground">
+              <p className="px-field pb-control text-caption text-muted-foreground">
                 {label('assetDescription')}
               </p>
               <Facts
@@ -280,13 +278,13 @@ export default function DevTools({
             </Surface>
           )}
           <Surface title={label('windowsAssets')}>
-            <p className="px-3 pb-2 text-xs text-muted-foreground">
+            <p className="px-field pb-control text-caption text-muted-foreground">
               {label('windowsExplanation')}
             </p>
             <div className="grid gap-px overflow-hidden border-t border-border bg-border @min-[740px]:grid-cols-2">
               {current.windows.map((row) => (
                 <div key={row.id} className="min-w-0 bg-card">
-                  <h3 className="px-3 py-2 text-xs font-semibold">
+                  <h3 className="px-field py-control text-caption font-semibold">
                     {windowKinds[row.kind] ?? row.kind}{' '}
                     <span className="font-mono text-muted-foreground">#{row.id}</span>
                     {!row.visible && (
@@ -347,11 +345,11 @@ export default function DevTools({
       {detail && (
         <Surface title={`${label('heapAnalysis')} · ${time(detail.sampledAt)}`}>
           {detail.allocations?.length > 0 && (
-            <div className="px-3 pb-3">
-              <h3 className="mb-1 text-xs font-semibold">{label('goAllocations')}</h3>
+            <div className="px-field pb-field">
+              <h3 className="mb-tight text-caption font-semibold">{label('goAllocations')}</h3>
               <ul className="divide-y divide-border">
                 {detail.allocations.map((row, index) => (
-                  <li key={index} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 py-1.5 text-xs">
+                  <li key={index} className="grid grid-cols-[auto_minmax(0,1fr)] gap-field py-compact text-caption">
                     <span className="font-mono tabular-nums">{format(row.bytes)}</span>
                     <div className="min-w-0 font-mono [overflow-wrap:anywhere]">
                       {row.stack.map((frame, frameIndex) => (
@@ -367,7 +365,7 @@ export default function DevTools({
           )}
           {detail.heap && (
             <>
-              <h3 className="px-3 pt-2 text-xs font-semibold">
+              <h3 className="px-field pt-control text-caption font-semibold">
                 {label('jscEstimate')}
               </h3>
               <Facts
@@ -386,7 +384,7 @@ export default function DevTools({
             </>
           )}
           {!detail.heap && !detail.allocations?.length && (
-            <p className="px-3 pb-3 text-xs text-muted-foreground">
+            <p className="px-field pb-field text-caption text-muted-foreground">
               {label('heapUnavailable')}
             </p>
           )}

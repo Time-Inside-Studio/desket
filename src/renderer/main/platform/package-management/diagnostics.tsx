@@ -62,7 +62,7 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
           <ScrollArea className="max-h-[min(52vh,32rem)]" viewport={{ 'aria-label': t(($) => $['package-diagnostics-region']) }}>
             <ol className="select-text divide-y">
               {diagnostics.map((entry, index) => (
-                <li className="grid gap-tight py-control text-sm" key={index}>
+                <li className="grid gap-tight py-control text-body" key={index}>
                   <div className="flex flex-wrap items-center justify-between gap-control">
                     <strong>{translateKnown(t, packageCommands, entry.command, commands[entry.command] || entry.command)}</strong>
                     <Badge variant={entry.status === 'failed' ? 'destructive' : 'secondary'}>
@@ -88,7 +88,7 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
               ))}
             </ol>
           </ScrollArea>
-        ) : <p className="text-sm leading-[1.75] text-muted-foreground">{t(($) => $['package-diagnostics-empty'])}</p>}
+        ) : <p className="text-body leading-[1.75] text-muted-foreground">{t(($) => $['package-diagnostics-empty'])}</p>}
         <DialogFooter>
           {openAll && <Button variant="ghost" onClick={() => { close(); openAll(); }}>{t(($) => $['core-logs-view-all'])}</Button>}
           <Button variant="outline" onClick={open}>{t(($) => $['package-diagnostics-refresh'])}</Button>

@@ -1,12 +1,13 @@
+import { ActionRow } from '../shared/ui/page-layout';
 import { useEffect, useRef, useState } from 'react';
 import { Skeleton } from '../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
 import { packageLibraryMessages, translateKnown } from '../shared/dynamic-selectors';
 import { localizedRoleName } from '../shared/i18n';
 import { Button } from '../shared/ui/button';
-import { Input } from '../shared/ui/input';
+import { NativeSwitch } from '../shared/ui/switch';
 import { Label } from '../shared/ui/label';
-import { NativeSelect } from '../shared/ui/native-select';
+import { WindowSelect } from '../shared/ui/window-select';
 
 type Selection = { characterId: string; version: string };
 type PackageInfo = Selection & { name: string; packageVersion: string; packageType: string; presentation?: unknown };
@@ -90,9 +91,6 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
   const selectedRole = view?.items.find(
     (item) => item.characterId === view.loadedId && item.packageVersion === view.loadedVersion,
   );
-  const buttonRow = compact
-    ? 'switch-row flex flex-wrap gap-[12px_28px]'
-    : 'buttons my-[18px] flex flex-wrap gap-[12px]';
 
   const switchButton = (
     <Button
@@ -116,23 +114,24 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
-      <p
-        id="character-package-current"
-        className={compact ? 'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground' : undefined}
-      >
-        {view
-          ? view.loadedId
-            ? t(($) => $['core-package-library-current'], {
-                name: localizedRoleName(selectedRole, i18n.language) || view.loadedId,
-                version: view.loadedVersion,
-              })
-            : t(($) => $['core-package-library-none'])
-          : <Skeleton label={t(($) => $['core-package-library-loading'])} />}
+      <p id="character-package-current" className={compact ? 'help' : undefined}>
+        {view ? (
+          view.loadedId ? (
+            t(($) => $['core-package-library-current'], {
+              name: localizedRoleName(selectedRole, i18n.language) || view.loadedId,
+              version: view.loadedVersion,
+            })
+          ) : (
+            t(($) => $['core-package-library-none'])
+          )
+        ) : (
+          <Skeleton label={t(($) => $['core-package-library-loading'])} />
+        )}
       </p>
-      <Label htmlFor="character-package-select" className={compact ? undefined : 'mt-[18px] mb-[7px] block'}>
+      <Label htmlFor="character-package-select-trigger" className={compact ? undefined : 'mt-panel mb-control block'}>
         {t(($) => $['core-package-library-installed'])}
       </Label>
-      <NativeSelect
+      <WindowSelect
         id="character-package-select"
         className={compact ? undefined : 'w-full'}
         ref={selectedElement}
@@ -149,8 +148,8 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
             </option>
           );
         })}
-      </NativeSelect>
-      <div className={buttonRow}>
+      </WindowSelect>
+      <ActionRow className={compact ? 'switch-row' : 'buttons'}>
         {switchButton}
         <Button
           id="character-package-restart"
@@ -168,14 +167,13 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
         >
           {t(($) => $['core-package-library-reload'])}
         </Button>
-      </div>
+      </ActionRow>
       <div id="character-package-extensions">
         {view?.extensions
           .filter((item) => item.current)
           .map((item) => (
-            <Label key={item.packageId} className={compact ? 'check' : 'check mt-[18px] mb-[7px] block'}>
-              <Input
-                type="checkbox"
+            <Label key={item.packageId} className={compact ? 'check' : 'check mt-panel mb-control'}>
+              <NativeSwitch
                 checked={item.enabled}
                 disabled={busy}
                 onChange={(event) => {
@@ -198,12 +196,7 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
       </div>
       <p
         id="character-package-status"
-        className={[
-          compact
-            ? 'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'
-            : 'whitespace-pre-wrap text-primary',
-          status.error && 'error',
-        ]
+        className={[compact ? 'help' : 'whitespace-pre-wrap text-primary', status.error && 'error']
           .filter(Boolean)
           .join(' ')}
         role="status"

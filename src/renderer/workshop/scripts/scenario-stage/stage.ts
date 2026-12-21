@@ -115,7 +115,7 @@ function upperBodyCamera(actor, width, height) {
 async function stage() {
   el('stage').hidden = false;
   const {state:initial, actors:roles, scenery, presentation, layout, appearance:theme, title, adjustableVoice, completeVoice, environmentOptions, manualActors, alternateSharedSlots, travelOptions, onlineScenario} = await command('boot');
-  if(theme) document.documentElement.dataset.platformAppearance = theme;
+  if (theme && !window.windowAppearance) document.documentElement.dataset.platformAppearance = theme;
   el('stage-caption').textContent = title;
   const dialogue = el('dialogue');
   window.setScenePresentation(el('view'), dialogue, el('group-composer'), presentation, roles.some(role => role.characterId === 'example-work.bunji'));

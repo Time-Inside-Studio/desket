@@ -15,12 +15,12 @@ export function ChatWardrobePicker() {
   const wardrobe = chatWardrobePicker.useSnapshot();
   if (!wardrobe) return null;
   return (
-    <div className="chat-wardrobe flex min-w-0 items-start gap-1.5">
+    <div className="chat-wardrobe flex min-w-0 items-start gap-compact">
       <Button
         variant="outline"
         size="xs"
         type="button"
-        className="chat-wardrobe-toggle h-6 gap-1 px-2 text-[11px]"
+        className="chat-wardrobe-toggle text-micro"
         aria-label={t(($) => $['core-wardrobe-ui-choose'])}
         aria-controls="chat-wardrobe-picker"
         aria-expanded={wardrobe.open}
@@ -31,7 +31,7 @@ export function ChatWardrobePicker() {
         <span>{'@'}</span>
       </Button>
       <div
-        className="chat-wardrobe-picker flex min-w-0 flex-wrap items-center gap-1"
+        className="chat-wardrobe-picker flex min-w-0 flex-wrap items-center gap-tight"
         id="chat-wardrobe-picker"
         data-open={wardrobe.open}
         inert={!wardrobe.open}
@@ -44,7 +44,7 @@ export function ChatWardrobePicker() {
             variant="outline"
             size="xs"
             type="button"
-            className="h-6 px-2 text-[11px]"
+            className="text-micro"
             disabled={disabled}
             title={title}
             onClick={choose}
@@ -53,7 +53,7 @@ export function ChatWardrobePicker() {
           </Button>
         ))}
         {!wardrobe.options.length && (
-          <span className="text-[11px] text-muted-foreground">{t(($) => $['core-wardrobe-ui-empty'])}</span>
+          <span className="text-micro text-muted-foreground">{t(($) => $['core-wardrobe-ui-empty'])}</span>
         )}
       </div>
     </div>

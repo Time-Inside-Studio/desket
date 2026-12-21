@@ -3,39 +3,37 @@
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
+  font-family: var(--role-theme-font, Geist), 'Microsoft YaHei UI', sans-serif;
 }
 
 .ui-scene .scene-titlebar {
   position: relative;
   z-index: 4;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
 }
 
 .scene-identity {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 9px;
+  gap: var(--control-gap);
   min-width: 0;
 }
 
 #scene-badge {
-  width: 34px;
-  height: 34px;
+  width: var(--ui-small-height);
+  height: var(--ui-small-height);
   flex: none;
   object-fit: contain;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--panel-radius);
   background: var(--card);
 }
 
 #scene-title {
   overflow: hidden;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ui-heading);
+  font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -44,23 +42,14 @@
 #mode-label {
   display: block;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--ui-micro);
+  color: var(--muted-foreground);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#appearance-trigger {
-  anchor-name: --scene-appearance;
-  flex: none;
-  min-height: 32px;
-  gap: 6px;
-  padding: 0 9px;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-control);
-  font-size: 12px;
-  font-weight: 500;
-}
+#appearance-trigger { anchor-name: --scene-appearance; }
 
 .scene-titlebar:has(#appearance:popover-open) #appearance-trigger { background: var(--secondary); }
 .scene-titlebar:has(#appearance:popover-open) .scene-appearance-chevron { rotate: 180deg; }
@@ -68,14 +57,14 @@
 
 .ui-scene #appearance {
   position: fixed;
-  inset: 52px 12px auto auto;
-  width: min(360px, 100vw - 24px);
+  inset: calc(var(--caption-height) + var(--ui-compact-gap)) var(--ui-field-padding) auto auto;
+  width: min(360px, 100vw - 2 * var(--ui-field-padding));
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: var(--foreground);
+  border-radius: var(--surface-radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
   box-shadow: var(--shadow-popover);
   overflow: hidden;
   opacity: 0;
@@ -89,18 +78,12 @@
 @supports (top: anchor(bottom)) {
   .ui-scene #appearance {
     position-anchor: --scene-appearance;
-    top: calc(anchor(bottom) + 7px);
-    right: clamp(12px, anchor(right), max(12px, 100vw - 372px));
+    top: calc(anchor(bottom) + var(--ui-compact-gap));
+    right: clamp(var(--ui-field-padding), anchor(right), max(var(--ui-field-padding), 100vw - 360px - var(--ui-field-padding)));
   }
 }
 
 .ui-scene #appearance .appearance-popover { max-height: calc(100dvh - 72px); }
-.appearance-popover .scene-appearance-summary {
-  padding-bottom: 9px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
 
 .ui-scene .scene-workspace {
   flex: 1;
@@ -116,20 +99,16 @@
 
 .scene-canvas-tools {
   position: absolute;
-  inset: 8px auto auto 8px;
+  inset: var(--control-gap) auto auto var(--control-gap);
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ui-compact-gap);
 }
 .scene-backdrop-trigger { max-width: min(54cqw, 250px); box-shadow: var(--shadow-control); }
 .scene-backdrop-menu { max-height: min(50dvh, var(--radix-select-content-available-height)); }
 .scene-backdrop-menu [data-slot='select-item'][data-state='checked'] { background: var(--selection); }
 .scene-wardrobe-tabs [data-slot='tabs-content'][data-state='inactive'] { display: none; }
-.scene-wardrobe-field { display: grid; gap: 5px; margin-block: 6px 11px; }
-.scene-wardrobe-field > span { color: var(--muted-foreground); font-size: 12px; }
-.scene-wardrobe-options { display: flex; flex-wrap: wrap; gap: 6px; }
-.scene-wardrobe-tabs label { margin-block: 6px; }
 
 #figure {
   position: absolute;
@@ -142,7 +121,7 @@
   transform-origin: bottom center;
 }
 
-#status:empty, #mode-label:empty { display: none; }
+#mode-label:empty { display: none; }
 .scene-art {
   position: absolute;
   inset: 0;
@@ -154,41 +133,13 @@
 #scene-tea { left: 51.6667%; top: 61.2963%; width: 3.5417%; }
 #scene-food { left: 56%; top: 61.3889%; width: 6.0417%; }
 .ui-scene .scene-composer-panel:has(#form.error) { border-color: var(--destructive); }
-.ui-scene #form .chat-field textarea {
-  padding: 3px 5px;
-  field-sizing: fixed;
-  font: 400 14px/1.6 var(--ui-font);
-  box-shadow: none;
-}
-
-.scene-composer-toolbar, .scene-composer-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.scene-composer-toolbar {
-  flex-wrap: wrap;
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px solid var(--border);
-}
-
-.scene-composer-meta {
-  margin: 4px auto 0;
-  padding-inline: 2px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.scene-composer-meta small { flex: none; font: inherit; white-space: nowrap; }
 #chat-status:empty:before { content: attr(data-empty-label); }
 
 @media (max-width: 620px) {
   #appearance-lock-status { display: none; }
-  #close { padding-inline: 7px; }
+  #close { padding-inline: var(--ui-compact-gap); }
 }
 
-.scene-composer-meta small { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-scene #appearance { transition: none; }
+}

@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'desket-host';
 import type { IpcRendererEvent } from 'desket-host';
 import { exposeLanguage } from './language-preload';
+import { exposeWindowAppearance } from './appearance-preload';
 import { observeRendererErrors } from './renderer-diagnostics';
 import { PLATFORM_CHANNELS, type PlatformCommandInput } from '../shared/contracts/platform-command';
 
 exposeLanguage(true);
+exposeWindowAppearance();
 observeRendererErrors('platform:renderer-error');
 
 type Command = (command: string, input?: PlatformCommandInput) => Promise<unknown>;

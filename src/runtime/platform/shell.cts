@@ -63,12 +63,38 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     writeClipboard:text=>require('desket-host').clipboard.writeText(text),
   });
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
+  const appearanceWindows = new Set();
+  function syncWindowColors(target) {
+    if (target === editor.get()) return;
+    target.setBackgroundColor(windowColors[currentAppearance].color);
+    if (process.platform === 'win32') target.setWindowButtonsTheme?.(currentAppearance);
+  }
+  ipcMain.handle('appearance:get', event => {
+    const target = BrowserWindow.fromWebContents(event.sender);
+    if (!target || target === window || target.isDestroyed() || target.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame) return null;
+    if (!appearanceWindows.has(target)) {
+      appearanceWindows.add(target);
+      target.once('closed', () => appearanceWindows.delete(target));
+      syncWindowColors(target);
+    }
+    return currentAppearance;
+  });
+  app.once('will-quit', () => {
+    ipcMain.removeHandler('appearance:get');
+    appearanceWindows.clear();
+  });
   ipcMain.handle('platform:appearance',(event,appearance,palette,preference)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     currentAppearance=appearance;
     window.setNativeTheme?.(appearance,palette);
     window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);
     editor.setAppearance(appearance);
+    for (const target of appearanceWindows) {
+      if (target.isDestroyed()) continue;
+      syncWindowColors(target);
+      target.webContents.send('appearance:changed', currentAppearance);
+    }
     inbox?.setAppearance(appearance);
     app.emit('desket:appearance-changed',appearance);
     const colors=windowColors[appearance];

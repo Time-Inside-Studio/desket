@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { fileSearchMessages, translateKnown } from '../shared/dynamic-selectors';
 import i18n from 'i18next';
 import { initAppI18n } from '../shared/i18n';
+import { useWindowAppearance } from '../shared/window-appearance';
 import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../shared/ui/card';
-import { Input } from '../shared/ui/input';
+import { Input, SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 
 type SearchOptions = { executable?: string; folder?: string; error?: string };
@@ -22,6 +23,7 @@ type SearchApi = {
 };
 
 function FileSearch({ api }: { api: SearchApi }) {
+  useWindowAppearance();
   const { t } = useTranslation();
   const [options, setOptions] = useState<SearchOptions>({});
   const [keyword, setKeyword] = useState('');
@@ -113,15 +115,15 @@ function FileSearch({ api }: { api: SearchApi }) {
   }
 
   return (
-    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-background px-5 pb-5 pt-[max(0px,calc(20px_-_var(--mygo-titlebar-height,0px)))]">
-      <header className="sticky top-0 z-10 -mx-5 flex h-[var(--mygo-titlebar-height,0px)] items-center justify-center overflow-hidden bg-background text-sm font-semibold select-none [--app-region:drag]">
+    <main className="grid min-h-dvh content-start bg-background px-section pb-section pt-[max(0px,calc(var(--ui-section-padding)_-_var(--mygo-titlebar-height,0px)))]">
+      <header className="sticky top-0 z-10 -mx-section flex h-[var(--mygo-titlebar-height,0px)] items-center justify-center overflow-hidden bg-background text-body font-semibold select-none [--app-region:drag]">
         Desket
       </header>
-      <Card>
+      <Card className="mb-field">
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-control">
             <CardTitle>
-              <h1 className="text-xl">{t(($) => $['core-file-search-title'])}</h1>
+              <h1 className="text-title">{t(($) => $['core-file-search-title'])}</h1>
             </CardTitle>
             <Badge variant="secondary">Everything</Badge>
           </div>
@@ -130,13 +132,13 @@ function FileSearch({ api }: { api: SearchApi }) {
         <CardContent>
           <form
             id="search-form"
-            className="grid gap-4"
+            className="grid gap-panel"
             onSubmit={(event) => {
               event.preventDefault();
               if (!busy) void search();
             }}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-field">
               <Button
                 id="executable"
                 type="button"
@@ -146,13 +148,13 @@ function FileSearch({ api }: { api: SearchApi }) {
               >
                 {t(($) => $['core-file-search-choose-program'])}
               </Button>
-              <span id="program-status" className="truncate text-sm text-muted-foreground" title={options.executable}>
+              <span id="program-status" className="truncate text-body text-muted-foreground" title={options.executable}>
                 {options.executable || t(($) => $['core-file-search-not-selected'])}
               </span>
             </div>
-            <fieldset className="grid gap-2" disabled={busy}>
-              <legend className="mb-2 text-sm font-medium">{t(($) => $['core-file-search-scope'])}</legend>
-              <div className="flex flex-wrap gap-4">
+            <fieldset className="mt-field grid gap-control" disabled={busy}>
+              <legend className="mb-control text-body font-medium">{t(($) => $['core-file-search-scope'])}</legend>
+              <div className="flex flex-wrap gap-panel">
                 <Label htmlFor="scoped">
                   <Input id="scoped" type="radio" name="scope" checked={!global} onChange={changeScope} />
                   {t(($) => $['core-file-search-folder-scope'])}
@@ -163,7 +165,7 @@ function FileSearch({ api }: { api: SearchApi }) {
                 </Label>
               </div>
               {!global && (
-                <div id="folder-row" className="flex items-center gap-3">
+                <div id="folder-row" className="flex items-center gap-field">
                   <Button
                     id="folder"
                     type="button"
@@ -173,14 +175,15 @@ function FileSearch({ api }: { api: SearchApi }) {
                   >
                     {t(($) => $['core-file-search-choose-folder'])}
                   </Button>
-                  <span id="folder-status" className="truncate text-sm text-muted-foreground" title={options.folder}>
+                  <span id="folder-status" className="truncate text-body text-muted-foreground" title={options.folder}>
                     {options.folder || t(($) => $['core-file-search-not-selected'])}
                   </span>
                 </div>
               )}
             </fieldset>
-            <div className="flex items-center gap-2">
-              <Input
+            <div className="flex items-center gap-control">
+              <SearchInput
+                wrapperClassName="flex-1"
                 id="keyword"
                 aria-label={t(($) => $['core-file-search-keyword'])}
                 placeholder={t(($) => $['core-file-search-keyword-placeholder'])}
@@ -202,18 +205,18 @@ function FileSearch({ api }: { api: SearchApi }) {
         id="status"
         role="status"
         aria-live="polite"
-        className={error ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}
+        className={error ? 'text-body text-destructive' : 'text-body text-muted-foreground'}
       >
         {status.key
           ? translateKnown(t, fileSearchMessages, status.key, status.key, { count: status.count })
           : status.text}
       </p>
-      <ul id="results" aria-label={t(($) => $['core-file-search-results'])} className="grid gap-2">
+      <ul id="results" aria-label={t(($) => $['core-file-search-results'])} className="grid gap-control">
         {items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+          <li key={item.id} className="flex items-center justify-between gap-field rounded-control border bg-card px-field py-control">
             <div className="min-w-0 break-all">
               <strong>{item.name}</strong>
-              <span className="block text-xs text-muted-foreground">{item.file}</span>
+              <span className="block text-caption text-muted-foreground">{item.file}</span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => void reveal(item.id)}>
               {t(($) => $['core-file-search-reveal'])}

@@ -152,13 +152,13 @@ export function deriveThemePalette(accent: unknown, background: unknown, surface
     light: palette(
       seed,
       customBackground ?? rgb('#f4f4f6'),
-      rgb(worksite ? '#fffbf0' : paper ? '#f6f0df' : '#ffffff'),
+      rgb(worksite ? '#fffbf0' : paper ? '#fffcf3' : '#ffffff'),
       false,
     ),
     dark: palette(
       seed,
       paper ? rgb('#302a22') : customBackground ? mix(customBackground, darkBackground, 0.1) : darkBackground,
-      rgb(worksite ? '#3a3329' : paper ? '#302a22' : '#29292f'),
+      rgb(worksite || paper ? '#302a22' : '#29292f'),
       true,
     ),
   };

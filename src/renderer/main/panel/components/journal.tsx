@@ -1,3 +1,4 @@
+import { PageHeader, Toolbar, Notice, PageToolbar } from '../../../shared/ui/page-layout';
 import { useState } from 'react';
 import { MessageSquare, Table2 } from 'lucide-react';
 import { useCompanionText } from '../../../shared/companion-text';
@@ -39,34 +40,23 @@ export function Journal() {
   ];
 
   return (
-    <section
-      id={'chat'}
-      className="page platform-enter m-auto flex h-[calc(100dvh_-_var(--caption-height,46px)_-_48px)] min-h-[430px] flex-col"
-      hidden
-    >
-      <header className={'row flex items-center justify-between gap-[16px]'}>
-        <div>
-          <h1>{__companionText(($) => $['companion-chat-history'])}</h1>
-          <p id={'chat-status'} role={'status'} hidden />
-        </div>
-        <div className={'row flex items-center justify-between gap-[10px]'}>
-          <Button
-            variant="ghost"
-            className={'text-button min-h-[32px] px-[10px] py-[5px] text-[11px]'}
-            id={'clear-history'}
-          >
-            {__companionText(($) => $['companion-reset-conversation-context'])}
-          </Button>
-          <Button variant="outline" size="sm" className={'secondary'} id={'delete-chat-history'}>
-            {__companionText(($) => $['companion-clear-chat-history'])}
-          </Button>
-        </div>
-      </header>
-      <div
-        className={
-          'journal-tools flex flex-wrap justify-between items-center pb-[11px] shrink-0 border-b border-border gap-[10px]'
+    <section id={'chat'} className="page platform-enter m-auto flex flex-col" hidden>
+      <PageHeader
+        className="shrink-0"
+        title={__companionText(($) => $['companion-chat-history'])}
+        actions={
+          <Toolbar>
+            <Button variant="ghost" size="compact" id={'clear-history'}>
+              {__companionText(($) => $['companion-reset-conversation-context'])}
+            </Button>
+            <Button variant="outline" size="compact" id={'delete-chat-history'}>
+              {__companionText(($) => $['companion-clear-chat-history'])}
+            </Button>
+          </Toolbar>
         }
-      >
+      />
+      <Notice id="chat-status" tone="error" role="status" className="mb-field" hidden />
+      <PageToolbar className="journal-tools shrink-0">
         <SegmentedControl
           as="nav"
           id="journal-filters"
@@ -78,7 +68,7 @@ export function Journal() {
               key={value}
               type="button"
               variant="ghost"
-              size="sm"
+              size="compact"
               data-kind={value}
               aria-current={kind === value ? 'page' : undefined}
               className={kind === value ? 'active' : undefined}
@@ -88,11 +78,12 @@ export function Journal() {
             </Button>
           ))}
         </SegmentedControl>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-row">
           <Label>
             {__companionText(($) => $['companion-date'])}
             <Input
               id={'journal-date'}
+              className="w-auto"
               type={'date'}
               aria-label={__companionText(($) => $['companion-filter-records-by-date'])}
             />
@@ -101,7 +92,7 @@ export function Journal() {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="compact"
               aria-pressed={viewMode === 'chat'}
               onClick={() => changeView('chat')}
               title="聊天视图"
@@ -112,7 +103,7 @@ export function Journal() {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="compact"
               aria-pressed={viewMode === 'table'}
               onClick={() => changeView('table')}
               title="表格视图"
@@ -122,27 +113,27 @@ export function Journal() {
             </Button>
           </SegmentedControl>
         </div>
-      </div>
+      </PageToolbar>
       <Button
         variant="outline"
-        size="sm"
+        size="compact"
         id={'new-records'}
-        className="my-[6px] min-h-[28px] self-center rounded-full px-[13px] py-[4px] text-[11px]"
+        className="my-compact self-center rounded-full"
         hidden
       >
         {__companionText(($) => $['companion-new-entries-view-latest'])}
       </Button>
       <PanelJournal view={viewMode} />
-      <footer className={'journal-footer flex items-center gap-[12px] pt-[11px] shrink-0 border-t border-border'}>
-        <Button variant="ghost" id={'load-older'} className={'text-button'} hidden>
+      <footer className="journal-footer flex shrink-0 flex-wrap items-center gap-field border-t border-border pt-field text-micro">
+        <Button variant="ghost" id={'load-older'} hidden>
           {__companionText(($) => $['companion-load-older-records'])}
         </Button>
         <span id={'journal-count'} role={'status'} />
-        <Button id={'desktop-chat'} size="sm" className={'primary'}>
+        <Button id={'desktop-chat'} size="compact" className="ml-auto">
           {__companionText(($) => $['companion-chat-on-the-desktop'])}
         </Button>
       </footer>
-      <p className={'chat-privacy m-0 mt-[10px] text-[10px] text-foreground'}>
+      <p className="chat-privacy mt-row text-micro leading-relaxed text-muted-foreground">
         {__companionText(
           ($) =>
             $[

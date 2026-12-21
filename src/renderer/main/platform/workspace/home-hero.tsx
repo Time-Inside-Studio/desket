@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, Library, Loader2, MessageCircle, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { roster as rosterSelectors, translateKnown } from '../../../shared/dynamic-selectors';
+import { Toolbar } from '../../../shared/ui/page-layout';
 import { Button } from '../../../shared/ui/button';
 import { command } from '../api';
 import { notify } from '../notifications';
@@ -31,7 +32,7 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
       <div className="home-onboarding-copy">
         <div id="continue-avatar" aria-hidden="true"><span className="continue-symbol"><Library /></span></div>
         <div className="continue-copy min-w-0 [overflow-wrap:anywhere]"><h2 id="continue-name">{t(($) => $['core-home-add-first'])}</h2></div>
-        <div className="continue-actions flex flex-wrap items-center gap-2">
+        <Toolbar className="continue-actions">
           <Button id="browse" disabled={busy} onClick={(event) => {
             if (canImport) requestImport(undefined, event.currentTarget);
             else void navigate('library').catch((error) => notify(error.message, true));
@@ -39,7 +40,7 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
             {canImport ? t(($) => $['core-home-choose-package']) : t(($) => $['core-home-browse'])}
             {canImport ? <Upload aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
           </Button>
-        </div>
+        </Toolbar>
       </div>
     </ThemeCard>
   );
@@ -49,7 +50,7 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
       <div className="continue-copy min-w-0 [overflow-wrap:anywhere]">
         <h2 id="continue-name">{recent?.name || (hasHistory ? t(($) => $['core-home-last-unavailable']) : t(($) => $['core-home-start']))}</h2>
       </div>
-      <div className="continue-actions flex flex-wrap items-center justify-end gap-2">
+      <Toolbar className="continue-actions justify-end">
         {recentInstance ? (
           <Button variant="secondary" disabled={busy} onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}>
             {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
@@ -68,7 +69,7 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
           {recentInstance ? t(($) => $['core-platform-show-role']) : recent ? t(($) => $['core-home-continue']) : t(($) => $['core-home-browse'])}
           {pendingAction !== 'hero:launch' && <ArrowRight size={16} />}
         </Button>
-      </div>
+      </Toolbar>
     </ThemeCard>
   );
 }

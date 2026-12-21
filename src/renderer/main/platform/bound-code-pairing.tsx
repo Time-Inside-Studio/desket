@@ -78,7 +78,7 @@ export const BoundCodePairing = memo(function BoundCodePairing({ invite, phase }
   const label = waiting ? t(($) => $['platform-extra-bound-code-waiting'])
     : success ? t(($) => $['platform-extra-bound-code-success']) : t(($) => $['platform-extra-bound-code-connecting']);
   return (
-    <div className="grid w-full max-w-[min(392px,48dvh)] justify-items-center gap-2.5">
+    <div className="grid w-full max-w-[min(392px,48dvh)] justify-items-center gap-row">
       {showCompatQr ? (
         <div className="grid aspect-square w-full place-items-center rounded-control border border-border/70 bg-white">
           <QRCodeSVG value={invite} size={288} className="h-auto max-w-full" level="Q" marginSize={4} title={label} />
@@ -89,7 +89,7 @@ export const BoundCodePairing = memo(function BoundCodePairing({ invite, phase }
         <svg
           viewBox="0 0 392 392"
           shapeRendering="geometricPrecision"
-          className="block aspect-square w-full rounded-full bg-white shadow-[0_2px_16px_rgb(23_24_50/8%)] ring-1 ring-black/8"
+          className="block aspect-square w-full rounded-full bg-white shadow-floating ring-1 ring-black/8"
           role="img"
           aria-label={`Desket Bound Code · ${label}`}
         >
@@ -140,7 +140,7 @@ export const BoundCodePairing = memo(function BoundCodePairing({ invite, phase }
         </svg>
         </div>
       )}
-      <div role="status" className="text-center text-sm font-medium">
+      <div role="status" className="text-center text-body font-medium">
         {showCompatQr ? t(($) => $['platform-extra-bound-code-qr-label']) : 'Desket Bound Code'} · {label}
       </div>
       {waiting && marks && <Button variant="outline" size="sm" onClick={() => setCompatQr(!compatQr)}>

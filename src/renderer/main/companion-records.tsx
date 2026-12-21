@@ -1,9 +1,10 @@
+import { settingsSubcardClassName } from '../shared/settings-surfaces';
 import { useCompanionText } from '../shared/companion-text';
 import { Fragment, useState } from 'react';
 import { createWindowView } from '../shared/window-view';
 import { Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
-import { NativeSelect } from '../shared/ui/native-select';
+import { WindowSelect } from '../shared/ui/window-select';
 import { Textarea } from '../shared/ui/textarea';
 
 type Action = () => Promise<void> | void;
@@ -48,7 +49,6 @@ function RecordAction({ label, action, disabled }: ActionProps) {
     <Button
       type="button"
       variant="ghost"
-      className="text-button"
       disabled={disabled || busy}
       onClick={async () => {
         setBusy(true);
@@ -68,13 +68,9 @@ export function MemoryPreviewResults() {
   return (
     <div id="memory-preview-results">
       {preview.useSnapshot().map((item) => (
-        <article
-          key={item.id}
-          className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
-          data-memory-id={item.id}
-        >
+        <article key={item.id} className={settingsSubcardClassName} data-memory-id={item.id}>
           <p>{item.text}</p>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">{item.meta}</p>
+          <p className="help">{item.meta}</p>
         </article>
       ))}
     </div>
@@ -94,7 +90,7 @@ function MemoryAdvanced({ advanced, disabled }: { advanced: NonNullable<Memory['
   return (
     <details>
       <summary>{__companionText(($) => $['companion-sharing-and-relationship-links'])}</summary>
-      <NativeSelect
+      <WindowSelect
         value={kind}
         aria-label={__companionText(($) => $['companion-memory-sharing-scope'])}
         disabled={disabled}
@@ -103,7 +99,7 @@ function MemoryAdvanced({ advanced, disabled }: { advanced: NonNullable<Memory['
         <option value="private">{__companionText(($) => $['companion-this-character-only'])}</option>
         <option value="profile">{__companionText(($) => $['companion-all-characters-in-this-data-directory'])}</option>
         <option value="roles">{__companionText(($) => $['companion-specified-characters'])}</option>
-      </NativeSelect>
+      </WindowSelect>
       <Input
         placeholder={__companionText(($) => $['companion-stable-character-ids-separated-by-commas'])}
         aria-label={__companionText(($) => $['companion-authorized-character-ids'])}
@@ -163,7 +159,7 @@ function MemoryRow({ record, disabled }: { record: Memory; disabled: boolean }) 
   const __companionText = useCompanionText();
   const [text, setText] = useState(record.text);
   return (
-    <div className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary">
+    <div className={settingsSubcardClassName}>
       <Textarea
         rows={2}
         maxLength={600}
@@ -172,7 +168,7 @@ function MemoryRow({ record, disabled }: { record: Memory; disabled: boolean }) 
         disabled={disabled}
         onChange={(event) => setText(event.currentTarget.value)}
       />
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">{record.meta}</p>
+      <p className="help">{record.meta}</p>
       {record.advanced && <MemoryAdvanced advanced={record.advanced} disabled={disabled} />}
       <RecordAction
         label={__companionText(($) => $['companion-save-edits'])}
@@ -198,11 +194,9 @@ export function MemoryRecords() {
     <div id="memory-items">
       {data && (
         <>
-          {data.pageLabel && (
-            <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">{data.pageLabel}</p>
-          )}
+          {data.pageLabel && <p className="help">{data.pageLabel}</p>}
           {data.notes.map((text, index) => (
-            <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground" key={index}>
+            <p className="help" key={index}>
               {text}
             </p>
           ))}
@@ -232,9 +226,9 @@ export function CompanionEvents() {
   return (
     <div id="event-items">
       {records.map((record) => (
-        <div className="settings-subcard m-[0_0_10px] p-[11px_12px] border border-border bg-secondary" key={record.id}>
+        <div className={settingsSubcardClassName} key={record.id}>
           <p>{record.label}</p>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">{record.detail}</p>
+          <p className="help">{record.detail}</p>
           <RecordAction {...record.edit} disabled={!enabled} />
           <RecordAction
             label={__companionText(($) => $['companion-delete'])}

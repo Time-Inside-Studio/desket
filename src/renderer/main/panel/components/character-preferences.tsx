@@ -1,3 +1,7 @@
+import { NativeSwitch } from '../../../shared/ui/switch';
+import { cn } from '../../../shared/ui/utils';
+import { SettingsDetails, settingsCardClassName } from '../../../shared/settings-surfaces';
+import { ActionRow } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
 import { Button } from '../../../shared/ui/button';
@@ -10,28 +14,18 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
   const text = usePanelText();
   return (
     <>
-      <details
-        className={
-          'settings-card settings-details overflow-hidden p-0 bg-card border border-border rounded-[4px] scroll-mt-[100px] mb-[16px]'
-        }
+      <SettingsDetails
         id={'character-editor'}
         open
+        heading={
+          generic
+            ? text(($) => $['panel-companionship-with'], { name })
+            : __companionText(($) => $['companion-bunji-s-relationship-settings'])
+        }
+        description={__companionText(($) => $['companion-address-relationship-and-speech-habits'])}
       >
-        <summary>
-          <span>
-            <b>
-              {generic
-                ? text(($) => $['panel-companionship-with'], { name })
-                : __companionText(($) => $['companion-bunji-s-relationship-settings'])}
-            </b>
-            <small>{__companionText(($) => $['companion-address-relationship-and-speech-habits'])}</small>
-          </span>
-          <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-            {__companionText(($) => $['companion-expand'])}
-          </i>
-        </summary>
-        <form id={'character-form'} className={'settings-content settings-form border-t border-border p-[15px_16px]'}>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <form id={'character-form'} className="settings-content settings-form">
+          <p className="help">
             {generic
               ? text(
                   ($) =>
@@ -46,7 +40,7 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
                     ],
                 )}
           </p>
-          <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-name-to-use'])}
               <Input
@@ -106,7 +100,7 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
               )}
             />
           </Label>
-          <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -114,32 +108,25 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
                 ],
             )}
           </p>
-          <div className={'two-col grid grid-cols-[1fr_1fr] gap-[15px]'}>
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-current-relationship'])}
               <Input id={'story-branch'} type={'text'} defaultValue={'恋人 · 同居中（示例角色线结局后）'} readOnly />
             </Label>
             <Label>
               {__companionText(($) => $['companion-currently-intoxicated'])}
-              <Input id={'story-drunk'} type={'checkbox'} />
+              <NativeSwitch id={'story-drunk'} />
             </Label>
           </div>
-          <div className={'row flex items-center justify-between gap-[16px]'}>
+          <ActionRow className="row justify-between">
             <span />
-            <Button variant="ghost" className={'primary'} type={'submit'}>
-              {__companionText(($) => $['companion-save-relationship-settings'])}
-            </Button>
-          </div>
+            <Button type={'submit'}>{__companionText(($) => $['companion-save-relationship-settings'])}</Button>
+          </ActionRow>
         </form>
-      </details>
-      <form
-        id={'persona-form'}
-        className={
-          'settings-card settings-form bg-card border border-border rounded-[4px] scroll-mt-[100px] p-[15px_16px] mb-[16px]'
-        }
-      >
+      </SettingsDetails>
+      <form id={'persona-form'} className={cn(settingsCardClassName, 'settings-form mt-panel')}>
         <h2>{__companionText(($) => $['companion-speech-style-and-relationship-notes'])}</h2>
-        <p className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}>
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -163,16 +150,10 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
             )}
           />
         </Label>
-        <div className={'row flex items-center justify-between gap-[16px]'}>
-          <span
-            id={'persona-save-status'}
-            className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-            role={'status'}
-          />
-          <Button variant="ghost" className={'primary'} type={'submit'}>
-            {__companionText(($) => $['companion-save-speech-style-and-notes'])}
-          </Button>
-        </div>
+        <ActionRow className="row justify-between">
+          <span id={'persona-save-status'} className="help" role={'status'} />
+          <Button type={'submit'}>{__companionText(($) => $['companion-save-speech-style-and-notes'])}</Button>
+        </ActionRow>
       </form>
     </>
   );

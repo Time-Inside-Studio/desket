@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, FileSearch, RefreshCw } from 'lucide-react';
 import { Badge } from '../../shared/ui/badge';
 import { Action, Button } from '../../shared/ui/button';
 import {
@@ -12,7 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../shared/ui/dialog';
-import { Input } from '../../shared/ui/input';
+import { EmptyState, Notice, PageToolbar } from '../../shared/ui/page-layout';
+import { Input, SearchInput } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { registerNamespacedResources } from '../../shared/i18n';
 import { diagnosticEvents, diagnosticsCatalogs, type DiagnosticsKey } from './diagnostics-text';
@@ -306,21 +307,21 @@ export default function Diagnostics({
   const previousRun = overview?.runs.find((run) => run.runId !== overview.runId);
 
   return (
-    <section className="page platform-enter mx-auto grid min-w-0 max-w-[1180px] grid-cols-1 gap-(--panel-gap) pb-8" id="page-diagnostics">
-      <div className="platform-surface page-toolbar flex flex-wrap items-center gap-(--control-gap) rounded-(--radius) border border-border bg-card px-(--panel-padding) py-2.5 text-xs text-muted-foreground">
-        <span className={`size-2 rounded-full ${gaps.length ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+    <section className="page platform-enter mx-auto grid min-w-0 max-w-[1180px] grid-cols-1 gap-panel pb-8" id="page-diagnostics">
+      <PageToolbar className="justify-start text-caption text-muted-foreground">
+        <span className={`size-2 rounded-full ${gaps.length ? 'bg-warning' : 'bg-success'}`} />
         <span>{text('sessions')} · {overview?.runs.length ?? '–'}</span>
         <span className="mr-auto">{text('recentIssues')} · {overview?.incidents.length ?? '–'}</span>
         <Button size="sm" onClick={() => void createPreview()} disabled={busy}>
           <Download />
           {text('export')}
         </Button>
-      </div>
+      </PageToolbar>
 
       {!!overview?.incidents.length && !selection.incidentId && !selection.traceId && (
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h3 className="mb-3 text-sm font-semibold">{text('recentHeading')}</h3>
-          <div className="flex flex-wrap gap-2">
+        <div className="rounded-panel border border-border bg-card p-panel">
+          <h3 className="mb-field text-body font-semibold">{text('recentHeading')}</h3>
+          <div className="flex flex-wrap gap-control">
             {overview.incidents.slice(0, 6).map((row) => (
               <Button
                 key={row.eventId}
@@ -336,8 +337,8 @@ export default function Diagnostics({
         </div>
       )}
       {previousRun && ['failed', 'interrupted'].includes(previousRun.outcome) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-          <span className="flex items-center gap-2">
+        <Notice tone="warning" className="flex flex-wrap items-center justify-between gap-field">
+          <span className="flex items-center gap-control">
             <AlertTriangle className="size-4" />
             {previousRun.outcome === 'failed'
               ? text('previousFailure')
@@ -346,27 +347,27 @@ export default function Diagnostics({
           <Button size="sm" variant="outline" onClick={() => setSelection({ runId: previousRun.runId })}>
             {text('viewSession')}
           </Button>
-        </div>
+        </Notice>
       )}
       {!!gaps.length && (
-        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+        <Notice tone="warning">
           {text('missingEvidence')}
           {gaps.join(', ')}
-        </p>
+        </Notice>
       )}
       {message && (
-        <p role="status" className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
+        <Notice>
           {message}
-        </p>
+        </Notice>
       )}
 
-      <div className="platform-surface min-w-0 rounded-(--radius) border border-border bg-card">
-        <div className="grid gap-(--control-gap) border-b border-border p-(--panel-padding)">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="platform-surface min-w-0 rounded-panel border border-border bg-card">
+        <div className="grid gap-control border-b border-border p-inset">
+          <div className="flex flex-wrap items-center justify-between gap-control">
             <div>
               <h3 className="font-semibold">{text('timeline')}</h3>
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-tight">
               <Button size="sm" variant="ghost" onClick={() => void load()} disabled={busy}>
                 <RefreshCw />
                 {text('refresh')}
@@ -378,17 +379,14 @@ export default function Diagnostics({
               </Button>
             </div>
           </div>
-          <form onSubmit={openSearch} className="flex flex-wrap gap-2">
-            <div className="relative min-w-[180px] flex-1">
-              <Search className="pointer-events-none absolute start-3 top-2.5 size-4 text-muted-foreground" />
-              <Input
-                className="ps-9"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={text('searchPlaceholder')}
-                aria-label={text('searchPlaceholder')}
-              />
-            </div>
+          <form onSubmit={openSearch} className="flex flex-wrap gap-control">
+            <SearchInput
+              wrapperClassName="min-w-[180px] flex-1"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={text('searchPlaceholder')}
+              aria-label={text('searchPlaceholder')}
+            />
             <Button type="submit" variant="outline">
               {text('find')}
             </Button>
@@ -496,7 +494,7 @@ export default function Diagnostics({
               }
             />
           </form>
-          <form onSubmit={filterIdentity} className="flex flex-wrap gap-2">
+          <form onSubmit={filterIdentity} className="flex flex-wrap gap-control">
             <NativeSelect
               aria-label={text('identifierType')}
               value={identityType}
@@ -531,12 +529,12 @@ export default function Diagnostics({
             )}
           </form>
           {(selection.traceId || selection.incidentId) && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-control">
               <Button size="sm" variant="outline" onClick={() => setSelection({})}>
                 <ArrowLeft />
                 {text('allEvents')}
               </Button>
-              <span className="break-all font-mono text-xs text-muted-foreground">
+              <span className="break-all font-mono text-caption text-muted-foreground">
                 {selection.incidentId || selection.traceId}
               </span>
               {selection.incidentId && (
@@ -550,29 +548,27 @@ export default function Diagnostics({
         {result.events.length ? (
           <EventList events={result.events}>
             {(row) => (
-                  <Action className="flex h-full w-full min-w-0 items-center gap-field px-inset text-left text-sm hover:bg-accent" onClick={() => setDetail(row)}>
+                  <Action className="flex h-full w-full min-w-0 items-center gap-field px-inset text-left text-body hover:bg-accent" onClick={() => setDetail(row)}>
                     <span
-                      className={`size-2 shrink-0 rounded-full ${row.level === 'error' || row.level === 'fatal' ? 'bg-red-500' : row.level === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                      className={`size-2 shrink-0 rounded-full ${row.level === 'error' || row.level === 'fatal' ? 'bg-destructive' : row.level === 'warn' ? 'bg-warning' : 'bg-success'}`}
                     />
                     <span className="truncate font-medium">{eventTitle(row)}</span>
                     <Badge variant="outline">{row.module}</Badge>
                     {typeof row.details?.operation === 'string' && (
-                      <span className="truncate font-mono text-xs text-muted-foreground">{row.details.operation}</span>
+                      <span className="truncate font-mono text-caption text-muted-foreground">{row.details.operation}</span>
                     )}
-                    {row.incidentId && <span className="truncate font-mono text-xs text-destructive">{row.incidentId}</span>}
-                    <time className="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
+                    {row.incidentId && <span className="truncate font-mono text-caption text-destructive">{row.incidentId}</span>}
+                    <time className="ms-auto shrink-0 text-caption tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
                   </Action>
             )}
           </EventList>
         ) : busy ? (
           <PageSkeleton layout="logs" label={text('loading')} />
         ) : (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {text('empty')}
-          </p>
+          <EmptyState className="border-0 text-body">{text('empty')}</EmptyState>
         )}
         {result.next && !selection.incidentId && !selection.traceId && (
-          <div className="border-t border-border p-3 text-center">
+          <div className="border-t border-border p-field text-center">
             <Button variant="outline" size="sm" onClick={() => void loadMore()} disabled={busy}>
               {text('older')}
             </Button>
@@ -591,7 +587,7 @@ export default function Diagnostics({
             <DialogTitle>{detail && eventTitle(detail)}</DialogTitle>
             <DialogDescription>{detail?.module} · {detail && date(detail.utcTime)}</DialogDescription>
           </DialogHeader>
-          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs select-text">
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">
             {JSON.stringify(detail, null, 2)}
           </pre>
           {detail?.traceId && !selection.traceId && !selection.incidentId && (
@@ -616,11 +612,11 @@ export default function Diagnostics({
               {text('reviewDescription')}
             </DialogDescription>
           </DialogHeader>
-          <p className="text-sm">
+          <p className="text-body">
             {text('eventCount', { count: preview?.events.length ?? 0 })}
             {preview?.gaps.length ? ` · ${preview.gaps.join(', ')}` : ''}
           </p>
-          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
+          <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption">
             {JSON.stringify(preview?.events, null, 2)}
           </pre>
           <DialogFooter>

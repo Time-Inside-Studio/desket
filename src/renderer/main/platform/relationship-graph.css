@@ -18,13 +18,13 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  padding-bottom: 14px;
+  padding-bottom: var(--panel-gap);
 }
 
 .workspace-scroll:has(#page-graph) .topbar {
   flex: none;
-  margin-bottom: 8px;
-  padding-top: 10px;
+  margin-bottom: var(--control-gap);
+  padding-top: var(--ui-row-padding);
   padding-bottom: 2px;
 }
 

@@ -2,7 +2,8 @@
 @font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-500.woff2') format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-600.woff2') format('woff2');font-weight:600 900;font-display:swap}
 :root {
-  font-family: Geist, 'Microsoft YaHei UI', sans-serif;
+  --ui-font: var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+  font-family: var(--ui-font);
   font-size: 14px;
   font-synthesis: none;
   color: var(--foreground);
@@ -42,10 +43,17 @@
   --overlay: rgb(22 22 35 / 32%);
   --ui-unit: 4px;
   --ui-compact-height: 30px;
+  --ui-small-height: 32px;
+  --ui-field-height: 36px;
   --selection-indicator: 3px;
+  --ui-detail: 10px;
+  --ui-micro: 11px;
   --ui-caption: 12px;
   --ui-body: 13px;
+  --ui-reading: 14px;
   --ui-heading: 15px;
+  --ui-title: 18px;
+  --ui-display: 24px;
   --motion-control: 150ms;
   --motion-enter: 230ms;
   --motion-exit: 140ms;
@@ -53,6 +61,15 @@
   --motion-settle: cubic-bezier(.18, .9, .25, 1);
 }
 :root, :where([data-ui-theme]) {
+  --control-radius: max(0px, calc(var(--radius) - 2px));
+  --panel-radius: var(--radius);
+  --surface-radius: calc(var(--radius) + 4px);
+  --bubble-radius: calc(var(--radius) + 2px);
+  --ui-section-padding: calc(var(--ui-unit) * 5);
+  --ui-wide-padding: calc(var(--ui-unit) * 6);
+  --ui-compact-gap: calc(var(--ui-unit) * 1.5);
+  --ui-row-padding: calc(var(--ui-unit) * 2.5);
+  --ui-field-padding: calc(var(--ui-unit) * 3);
   --panel-padding: clamp(calc(var(--ui-unit) * 3.5), 2vw, calc(var(--ui-unit) * 5));
   --panel-gap: calc(var(--ui-unit) * 4);
   --control-gap: calc(var(--ui-unit) * 2);
@@ -92,26 +109,33 @@
   --color-guide: color-mix(in srgb, var(--guide) 76%, var(--foreground));
   --color-overlay: var(--overlay);
   --spacing-tight: var(--ui-unit);
-  --spacing-compact: calc(var(--ui-unit) * 1.5);
+  --spacing-compact: var(--ui-compact-gap);
   --spacing-control: var(--control-gap);
-  --spacing-row: calc(var(--ui-unit) * 2.5);
-  --spacing-field: calc(var(--ui-unit) * 3);
+  --spacing-row: var(--ui-row-padding);
+  --spacing-field: var(--ui-field-padding);
   --spacing-panel: var(--panel-gap);
   --spacing-inset: var(--panel-padding);
-  --spacing-section: calc(var(--ui-unit) * 5);
-  --spacing-wide: calc(var(--ui-unit) * 6);
+  --spacing-section: var(--ui-section-padding);
+  --spacing-wide: var(--ui-wide-padding);
   --spacing-action: var(--ui-compact-height);
+  --spacing-small-control: var(--ui-small-height);
+  --spacing-field-control: var(--ui-field-height);
   --radius-sm: max(0px, calc(var(--radius) - 4px));
   --radius-md: max(0px, calc(var(--radius) - 2px));
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-control: var(--control-radius, max(0px, calc(var(--radius) - 2px)));
-  --radius-panel: var(--panel-radius, var(--radius));
-  --radius-surface: var(--surface-radius, calc(var(--radius) + 4px));
-  --radius-bubble: var(--bubble-radius, calc(var(--radius) + 2px));
+  --radius-control: var(--control-radius);
+  --radius-panel: var(--panel-radius);
+  --radius-surface: var(--surface-radius);
+  --radius-bubble: var(--bubble-radius);
+  --text-detail: var(--ui-detail);
+  --text-micro: var(--ui-micro);
   --text-caption: var(--ui-caption);
   --text-body: var(--ui-body);
+  --text-reading: var(--ui-reading);
   --text-heading: var(--ui-heading);
+  --text-title: var(--ui-title);
+  --text-display: var(--ui-display);
   --shadow-raised: var(--shadow-control);
   --shadow-floating: var(--shadow-popover);
   --shadow-bubble: var(--shadow-message);

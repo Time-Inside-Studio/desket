@@ -10,9 +10,23 @@ import (
 )
 
 const (
-	nativeUnit        = 4
+	nativeUnit          = 4
+	nativeCompactGap    = nativeUnit * 3 / 2
+	nativeControlGap    = nativeUnit * 2
+	nativeRowPadding    = nativeUnit * 5 / 2
+	nativeFieldPadding  = nativeUnit * 3
+	nativePanelGap      = nativeUnit * 4
+	nativeCompactHeight = 30
+	nativeSmallHeight   = 32
+	nativeFieldHeight   = 36
+	nativePanelRadius   = 9
+
+	nativeDetailSize  = 10
+	nativeMicroSize   = 11
+	nativeCaptionSize = 12
 	nativeBodySize    = 13
-	nativePanelRadius = 9
+	nativeReadingSize = 14
+	nativeHeadingSize = 15
 )
 
 type nativeTheme struct {
@@ -50,7 +64,7 @@ func (h *Host) setNativeTheme(appearance mygo.ThemeSource, palette map[string]st
 		"surfaceHover": &theme.SurfaceHover, "surfacePressed": &theme.SurfacePressed,
 		"border": &theme.Border, "text": &theme.Text, "textMuted": &theme.TextMuted,
 		"accentText": &theme.AccentText, "accentHover": &theme.AccentHover,
-		"focus": &theme.Focus, "selection": &theme.Selection,
+		"focus": &theme.Focus, "selection": &theme.Selection, "danger": &theme.Danger,
 	} {
 		if value := palette[name]; paletteHex.MatchString(value) {
 			*target = ui.Hex(value)

@@ -1,5 +1,5 @@
 [data-segmented-control] > :is(button, [role='tab']) {
-  @apply relative min-w-0 text-xs font-medium text-muted-foreground;
+  @apply relative min-w-0 text-caption font-medium text-muted-foreground;
 }
 
 [data-segmented-control] > :is([aria-current='page'], [aria-pressed='true'], [aria-selected='true']) {
@@ -67,9 +67,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--ui-row-padding);
     padding-block: 0;
-    padding-inline: 10px;
+    padding-inline: var(--ui-row-padding);
     background-image: none;
     line-height: 1.4;
     vertical-align: middle;
@@ -89,19 +89,19 @@
   [data-slot='native-select']:open::picker-icon { rotate: 180deg; }
 
   [data-slot='native-select']::picker(select) {
-    margin-block: 4px;
+    margin-block: var(--ui-unit);
     min-inline-size: max(7rem, anchor-size(width));
     max-inline-size: min(30rem, calc(100vw - 24px));
     max-block-size: min(22rem, 60dvh);
     overflow: auto;
-    padding: 4px;
+    padding: var(--ui-unit);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
     box-shadow: var(--shadow-popover);
     scrollbar-width: thin;
-    font-size: 13px;
+    font-size: var(--ui-body);
     line-height: 1.4;
     transform-origin: center top;
     opacity: 0;

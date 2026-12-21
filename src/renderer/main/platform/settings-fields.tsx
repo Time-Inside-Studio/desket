@@ -76,7 +76,7 @@ function FormSelect({
         <SelectTrigger
           id={id}
           aria-describedby={descriptionId}
-          className="h-8.5 w-full min-w-0 border-border bg-card px-row text-body text-foreground shadow-none"
+          className="h-field-control w-full min-w-0 border-border bg-card px-row text-body text-foreground shadow-none"
         >
           <SelectValue />
         </SelectTrigger>
@@ -177,7 +177,7 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
       </FieldCopy>
       <div className="settings-field-control flex min-w-0 flex-wrap items-center justify-end gap-x-field gap-y-compact">
         {inherited && (
-          <div className="settings-override me-auto inline-flex items-center gap-control rounded-full border border-border/80 bg-surface-subtle px-control py-1">
+          <div className="settings-override me-auto inline-flex items-center gap-control rounded-full border border-border/80 bg-surface-subtle px-control py-tight">
             <Label htmlFor={uid + '-override'} className="text-caption leading-snug text-muted-foreground">
               <span className="sr-only">{label} </span>
               {uiLabel(text, inherited.override.label)}

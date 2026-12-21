@@ -153,7 +153,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                       {uiLabel(text, item.label)}
                     </Action>
                     {item.badge && (
-                      <span className="text-[11px] font-normal text-muted-foreground">{item.badge}</span>
+                      <span className="text-micro font-normal text-muted-foreground">{item.badge}</span>
                     )}
                   </div>
                 );
@@ -169,15 +169,15 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
               id={block.id}
               className="purpose-section min-w-0"
             >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="mb-control flex flex-wrap items-center justify-between gap-control">
                 <div className="min-w-0">
                   {block.title && (
-                    <legend className="float-left m-0 p-0 text-[14px] font-semibold text-foreground">
+                    <legend className="float-left m-0 p-0 text-reading font-semibold text-foreground">
                       {uiLabel(text, block.title)}
                     </legend>
                   )}
                   {block.subtitle && (
-                    <p className="mt-0.5 mb-0 clear-left text-[12px] text-muted-foreground">
+                    <p className="mt-0.5 mb-0 clear-left text-caption text-muted-foreground">
                       {uiLabel(text, block.subtitle)}
                     </p>
                   )}
@@ -197,20 +197,20 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
               open={block.defaultOpen}
               className="settings-collapsible"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1.5 text-[12.5px] font-medium text-muted-foreground select-none hover:text-foreground">
-                <span className="inline-flex min-w-0 items-center gap-1.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-field py-compact text-body font-medium text-muted-foreground select-none hover:text-foreground">
+                <span className="inline-flex min-w-0 items-center gap-compact">
                   <ChevronRight className="settings-collapsible-chevron size-3.5 shrink-0 transition-transform duration-150" />
                   <span className="truncate">
                     {uiLabel(text, block.title ?? (($) => $['settings-advanced-parameters']))}
                   </span>
                 </span>
                 {summary && (
-                  <span className="shrink-0 truncate text-[11.5px] font-normal text-muted-foreground/80">
+                  <span className="shrink-0 truncate text-caption font-normal text-muted-foreground/80">
                     {summary}
                   </span>
                 )}
               </summary>
-              <div className="pt-1">{children}</div>
+              <div className="pt-tight">{children}</div>
             </details>
           );
         }
@@ -233,11 +233,11 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
               )}
             >
               {(block.title || block.badge) && (
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-compact flex flex-wrap items-center justify-between gap-control">
                   {block.title && (
-                    <h3 className="m-0 text-[14px] font-semibold text-foreground">{uiLabel(text, block.title)}</h3>
+                    <h3 className="m-0 text-reading font-semibold text-foreground">{uiLabel(text, block.title)}</h3>
                   )}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-compact">
                     {block.active && (
                       <Badge>{text(($) => $['settings-editing'])}</Badge>
                     )}
@@ -248,16 +248,16 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                 </div>
               )}
               {block.url && (
-                <p className="mt-0 mb-2 truncate font-mono text-[11.5px] text-muted-foreground" title={block.url}>
+                <p className="mt-0 mb-control truncate font-mono text-caption text-muted-foreground" title={block.url}>
                   {block.url}
                 </p>
               )}
               {block.meta && block.meta.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
+                <div className="mb-control flex flex-wrap gap-compact">
                   {block.meta.map((chip, chipIndex) => (
                     <span
                       key={chipIndex}
-                      className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                      className="rounded-control bg-muted px-control py-0.5 text-micro text-muted-foreground"
                     >
                       {typeof chip === 'object' ? chip.format(text) : uiLabel(text, chip)}
                     </span>
@@ -307,7 +307,7 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
           type="button"
           size="sm"
           variant="ghost"
-          className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start"
+          className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start"
           aria-current={!alternateSelected && tab.selected ? 'page' : undefined}
           disabled={busy}
           onClick={alternateSelected ? () => onSelectTab?.(tab.id) : tab.selected ? undefined : tab.activate}

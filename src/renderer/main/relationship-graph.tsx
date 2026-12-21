@@ -16,7 +16,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   Tag,
   Users,
   X,
@@ -24,7 +23,7 @@ import {
 import { graphText, useGraphText } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
-import { Input } from '../shared/ui/input';
+import { SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
 import { SegmentedControl } from '../shared/ui/segmented-control';
@@ -196,7 +195,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
       {/* Unified Single-Row Top Command Bar */}
       <div
         data-slot="card"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-control rounded-panel border border-border bg-card px-2.5 py-1.5 shadow-raised"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-control rounded-panel border border-border bg-card px-row py-compact shadow-raised"
       >
         {/* Left: Directory Toggle + Category Picker + Quick Search + Coverage Info */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-control">
@@ -231,30 +230,26 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             )}
           </NativeSelect>
 
-          <div className="relative flex min-w-[160px] flex-1 max-w-[240px] items-center">
-            <Search
-              className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              ref={searchRef}
-              id="search"
-              type="search"
-              value={workbench.search}
-              aria-label={text(($) => $['graph-find-a-person'])}
-              placeholder={text(($) => $['graph-name-or-identity'])}
-              className="h-action pr-7 pl-8 text-caption"
-              onChange={(event) => {
-                controllerRef.current?.setSearch(event.currentTarget.value);
-                if (!directoryOpen && event.currentTarget.value.trim()) setDirectoryOpen(true);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && directory.people.length > 0) {
-                  event.preventDefault();
-                  controllerRef.current?.selectPerson(directory.people[0].id, true);
-                }
-              }}
-            />
+          <SearchInput
+            wrapperClassName="min-w-[160px] flex-1 max-w-[240px]"
+            ref={searchRef}
+            id="search"
+            type="search"
+            value={workbench.search}
+            aria-label={text(($) => $['graph-find-a-person'])}
+            placeholder={text(($) => $['graph-name-or-identity'])}
+            className="h-action pe-7 text-caption [&::-webkit-search-cancel-button]:hidden"
+            onChange={(event) => {
+              controllerRef.current?.setSearch(event.currentTarget.value);
+              if (!directoryOpen && event.currentTarget.value.trim()) setDirectoryOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && directory.people.length > 0) {
+                event.preventDefault();
+                controllerRef.current?.selectPerson(directory.people[0].id, true);
+              }
+            }}
+          >
             {workbench.search ? (
               <Button
                 type="button"
@@ -272,12 +267,12 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             ) : (
               <kbd
                 aria-hidden="true"
-                className="pointer-events-none absolute right-2 hidden rounded border border-border bg-secondary px-1 py-0 text-[10px] font-medium text-muted-foreground sm:inline-block"
+                className="pointer-events-none absolute right-2 hidden rounded border border-border bg-secondary px-tight py-0 text-detail font-medium text-muted-foreground sm:inline-block"
               >
                 /
               </kbd>
             )}
-          </div>
+          </SearchInput>
 
           {/* Coverage & Status Popover */}
           {workbench.coverage || workbench.statusText ? (
@@ -297,7 +292,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                 <div
                   role="dialog"
                   aria-label={text(($) => $['graph-coverage-info'])}
-                  className="absolute top-[calc(100%+6px)] left-0 z-30 flex w-[min(340px,85vw)] flex-col gap-2 rounded-panel border border-border bg-popover p-3.5 text-caption leading-relaxed text-popover-foreground shadow-floating"
+                  className="absolute top-[calc(100%+6px)] left-0 z-30 flex w-[min(340px,85vw)] flex-col gap-control rounded-panel border border-border bg-popover p-3.5 text-caption leading-relaxed text-popover-foreground shadow-floating"
                 >
                   <p className="m-0 font-semibold text-foreground">{text(($) => $['graph-coverage-info'])}</p>
                   {workbench.statusText ? (
@@ -306,7 +301,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     </p>
                   ) : null}
                   {workbench.coverage && workbench.coverage !== workbench.statusText ? (
-                    <p className="m-0 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                    <p className="m-0 border-t border-border pt-control text-micro text-muted-foreground">
                       {workbench.coverage}
                     </p>
                   ) : null}
@@ -346,7 +341,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             </Button>
           ) : null}
 
-          <Label className="inline-flex h-action cursor-pointer items-center gap-2 rounded-control border border-border bg-surface-subtle px-2.5 text-caption font-medium text-foreground">
+          <Label className="inline-flex h-action cursor-pointer items-center gap-control rounded-control border border-border bg-surface-subtle px-row text-caption font-medium text-foreground">
             <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>{text(($) => $['graph-show-spoilers'])}</span>
             <NativeSwitch
@@ -394,9 +389,9 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
           aria-label={text(($) => $['graph-categories-and-people'])}
           aria-hidden={!directoryOpen}
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2 text-caption font-medium text-muted-foreground">
+          <div className="flex shrink-0 items-center justify-between gap-control px-field pt-field pb-control text-caption font-medium text-muted-foreground">
             <span>{text(($) => $['graph-people-in-the-archive'])}</span>
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
+            <Badge variant="secondary" className="px-compact py-0 text-detail tabular-nums">
               <span id="list-count">{directory.people.length}</span>
             </Badge>
           </div>
@@ -410,14 +405,14 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             <div
               role="group"
               aria-label={text(($) => $['graph-relationship-category'])}
-              className="graph-filter-strip flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-3"
+              className="graph-filter-strip flex h-9 shrink-0 items-center gap-tight overflow-x-auto border-b border-border bg-card px-field"
             >
               <Action
                 type="button"
                 aria-pressed={workbench.relationFilter === 'all'}
                 onClick={() => controllerRef.current?.setRelationFilter('all')}
                 className={cn(
-                  'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] whitespace-nowrap transition-colors',
+                  'inline-flex h-6 shrink-0 items-center rounded-full px-row text-micro whitespace-nowrap transition-colors',
                   workbench.relationFilter === 'all'
                     ? 'bg-selection font-medium text-primary'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -436,7 +431,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     aria-pressed={pressed}
                     onClick={() => handleCategoryClick(key)}
                     className={cn(
-                      'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] whitespace-nowrap transition-colors',
+                      'inline-flex h-6 shrink-0 items-center gap-compact rounded-full px-row text-micro whitespace-nowrap transition-colors',
                       pressed
                         ? 'bg-selection font-medium text-primary'
                         : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -444,7 +439,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                   >
                     <span className={cn(meta.dotClass, 'size-2 shrink-0 rounded-full')} aria-hidden="true" />
                     <span>{text(meta.shortLabel)}</span>
-                    <span className="text-[10px] opacity-70 tabular-nums">{count}</span>
+                    <span className="text-detail opacity-70 tabular-nums">{count}</span>
                   </Action>
                 );
               })}
@@ -478,9 +473,9 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             <GraphTooltip />
 
             {/* Top Corner Floating Overlay: Context Breadcrumb (Left) | 2D/3D Switcher (Right) */}
-            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-2">
+            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-control">
               {/* Left Context Pill */}
-              <div className="graph-floating-pill pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-2 rounded-full px-3 py-1 text-caption">
+              <div className="graph-floating-pill pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-control rounded-full px-field py-tight text-caption">
                 {workbench.selectedEdgeId ? (
                   <>
                     <Button
@@ -488,7 +483,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                       variant="ghost"
                       size="xs"
                       id="back"
-                      className="-ml-1.5 h-6 shrink-0 rounded-full px-2 text-caption text-muted-foreground hover:text-foreground"
+                      className="-ml-1.5 h-6 shrink-0 rounded-full px-control text-caption text-muted-foreground hover:text-foreground"
                       onClick={() => controllerRef.current?.clearSelection()}
                     >
                       <ArrowLeft data-icon="inline-start" className="size-3" aria-hidden="true" />
@@ -506,7 +501,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                       variant="ghost"
                       size="xs"
                       id="back"
-                      className="-ml-1.5 h-6 shrink-0 rounded-full px-2 text-caption text-muted-foreground hover:text-foreground"
+                      className="-ml-1.5 h-6 shrink-0 rounded-full px-control text-caption text-muted-foreground hover:text-foreground"
                       onClick={() => controllerRef.current?.clearSelection()}
                     >
                       <ArrowLeft data-icon="inline-start" className="size-3" aria-hidden="true" />
@@ -522,7 +517,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     {workbench.groupName || text(($) => $['graph-people-overview'])}
                   </span>
                 )}
-                <span className="hidden shrink-0 text-[11px] text-muted-foreground tabular-nums md:inline">
+                <span className="hidden shrink-0 text-micro text-muted-foreground tabular-nums md:inline">
                   {text(($) => $['graph-nodes-edges'], {
                     nodes: workbench.nodeCount,
                     links: workbench.edgeCount,
@@ -543,7 +538,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     variant="ghost"
                     size="xs"
                     aria-pressed={workbench.viewMode === '2d'}
-                    className="h-6 px-2.5 text-[11px]"
+                    className="h-6 px-row text-micro"
                     onClick={() => controllerRef.current?.setViewMode('2d')}
                   >
                     <Layers data-icon="inline-start" className="size-3" aria-hidden="true" />
@@ -563,7 +558,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                           ? text(($) => $['graph-view-3d'])
                           : text(($) => $['graph-select-person-for-3d'])
                     }
-                    className="h-6 px-2.5 text-[11px]"
+                    className="h-6 px-row text-micro"
                     onClick={() => controllerRef.current?.setViewMode('3d')}
                   >
                     <Box data-icon="inline-start" className="size-3" aria-hidden="true" />
@@ -575,8 +570,8 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
 
             {/* Empty Category Canvas State */}
             {!workbench.busy && workbench.nodeCount === 0 && !workbench.engineError ? (
-              <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-6">
-                <div className="flex max-w-[340px] flex-col items-center gap-2.5 rounded-panel border border-dashed border-border bg-card/85 px-6 py-5 text-center backdrop-blur-xs">
+              <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-wide">
+                <div className="flex max-w-[340px] flex-col items-center gap-row rounded-panel border border-dashed border-border bg-card/85 px-wide py-section text-center backdrop-blur-xs">
                   <div className="flex size-10 items-center justify-center rounded-full bg-secondary text-muted-foreground">
                     <Users className="size-4" aria-hidden="true" />
                   </div>
@@ -594,7 +589,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             {workbench.engineError ? (
               <div
                 id="engine-error"
-                className="pointer-events-auto absolute top-14 right-4 left-4 z-10 rounded-panel border border-destructive bg-destructive-soft px-3.5 py-2.5 text-caption leading-relaxed text-destructive shadow-raised"
+                className="pointer-events-auto absolute top-14 right-4 left-4 z-10 rounded-panel border border-destructive bg-destructive-soft px-3.5 py-row text-caption leading-relaxed text-destructive shadow-raised"
                 role="alert"
               >
                 {workbench.engineError}
@@ -602,19 +597,19 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             ) : null}
 
             {/* Bottom Floating Controls: Node Legend (Left) + Canvas Controls Dock (Right) */}
-            <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex flex-wrap items-end justify-between gap-2">
+            <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex flex-wrap items-end justify-between gap-control">
               {/* Minimal Node Legend Pill */}
-              <div className="graph-floating-pill pointer-events-auto flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-[11px] text-muted-foreground">
-                <span className="flex items-center gap-1.5">
+              <div className="graph-floating-pill pointer-events-auto flex flex-wrap items-center gap-field rounded-full px-field py-tight text-micro text-muted-foreground">
+                <span className="flex items-center gap-compact">
                   <i className="graph-node-installed size-2 rounded-full" aria-hidden="true" />
                   <span>{text(($) => $['graph-role-installed'])}</span>
                 </span>
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-compact">
                   <i className="graph-node-person size-2 rounded-full" aria-hidden="true" />
                   <span>{text(($) => $['graph-archived-person'])}</span>
                 </span>
                 {workbench.viewMode === '3d' ? (
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-compact">
                     <i className="graph-node-background size-2 rounded-full" aria-hidden="true" />
                     <span>{text(($) => $['graph-background-information'])}</span>
                   </span>
@@ -622,7 +617,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
               </div>
 
               {/* Right Floating Canvas Control Dock */}
-              <div className="graph-floating-pill pointer-events-auto flex items-center gap-0.5 rounded-panel p-1">
+              <div className="graph-floating-pill pointer-events-auto flex items-center gap-0.5 rounded-panel p-tight">
                 <Button
                   type="button"
                   variant="ghost"
@@ -658,7 +653,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                   <Compass aria-hidden="true" />
                 </Button>
 
-                <Separator orientation="vertical" className="mx-1 h-4" />
+                <Separator orientation="vertical" className="mx-tight h-4" />
 
                 <Button
                   type="button"
@@ -668,7 +663,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                   disabled={workbench.viewMode === '3d' || workbench.nodeCount === 0}
                   aria-pressed={workbench.edgeLabels}
                   className={cn(
-                    'h-6 px-2 text-[11px]',
+                    'h-6 px-control text-micro',
                     workbench.edgeLabels && 'bg-selection text-primary hover:bg-selection',
                   )}
                   onClick={() => controllerRef.current?.setEdgeLabels(!workbench.edgeLabels)}
@@ -683,7 +678,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     variant="destructive"
                     size="xs"
                     id="cancel-layout"
-                    className="h-6 px-2 text-[11px]"
+                    className="h-6 px-control text-micro"
                     onClick={() => controllerRef.current?.cancelLayout()}
                   >
                     <X data-icon="inline-start" className="size-3" aria-hidden="true" />
@@ -720,7 +715,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                   {moreOpen ? (
                     <div
                       role="menu"
-                      className="absolute right-0 bottom-[calc(100%+6px)] z-30 flex min-w-[168px] flex-col gap-0.5 rounded-panel border border-border bg-popover p-1 shadow-floating"
+                      className="absolute right-0 bottom-[calc(100%+6px)] z-30 flex min-w-[168px] flex-col gap-0.5 rounded-panel border border-border bg-popover p-tight shadow-floating"
                     >
                       <Button
                         type="button"
@@ -728,7 +723,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                         size="xs"
                         role="menuitem"
                         id="reset-view"
-                        className="h-8 w-full justify-start px-2.5 text-caption font-normal"
+                        className="h-8 w-full justify-start px-row text-caption font-normal"
                         onClick={() => {
                           setMoreOpen(false);
                           controllerRef.current?.resetView();
@@ -746,7 +741,7 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                         variant="ghost"
                         size="xs"
                         role="menuitem"
-                        className="h-8 w-full justify-start px-2.5 text-caption font-normal"
+                        className="h-8 w-full justify-start px-row text-caption font-normal"
                         onClick={() => {
                           setMoreOpen(false);
                           controllerRef.current?.retrySaveView();

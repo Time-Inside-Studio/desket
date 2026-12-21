@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, Bookmark, Check, ChevronDown, Send, Sparkles, Square, Trash2, Users, X } from 'lucide-react';
+import { Bookmark, ChevronDown, Send, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { registerGroupChatResources } from '../shared/locales/group-chat';
-import { Button } from '../shared/ui/button';
+import { Badge } from '../shared/ui/badge';
+import { Action, Button } from '../shared/ui/button';
+import { Notice, Toolbar } from '../shared/ui/page-layout';
 import { Textarea } from '../shared/ui/textarea';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { cn } from '../shared/ui/utils';
-import { GroupAvatar, type InboxRole } from './chat-inbox';
+import type { InboxRole } from './chat-inbox';
+import { ChatAlert, ChatAvatar, GroupAvatar, LatestMessagesButton } from './chat-controls';
 import { LongChatMessages } from './long-chat-messages';
 import { MemoryCandidate } from './platform/group-chat/memory';
 import type { ChatSnapshot } from './platform/group-chat/types';
@@ -139,29 +142,23 @@ export function GroupConversation({
 
   return (
     <div className="long-chat-shell flex h-full flex-col overflow-hidden bg-background" data-inbox="true">
-      <header className="platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/90 backdrop-blur-md">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {id ? (
-            <GroupAvatar members={headerMembers} size="sm" />
-          ) : (
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
-              <Users className="size-3.5" />
-            </span>
-          )}
+      <header className="platform-window-bar long-chat-titlebar flex shrink-0 items-center justify-between gap-field border-b border-border/80 bg-card/90 backdrop-blur-md">
+        <div className="flex min-w-0 items-center gap-row">
+          <GroupAvatar members={headerMembers} size="sm" />
           <div className="flex min-w-0 flex-col">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2 className="m-0 truncate text-[14px] leading-tight font-semibold tracking-[-0.01em] text-foreground">
+            <div className="flex min-w-0 items-center gap-control">
+              <h2 className="m-0 truncate text-reading leading-tight font-semibold tracking-[-0.01em] text-foreground">
                 {title}
               </h2>
               {active && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-medium text-success">
-                  <span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden="true" />
+                <Badge variant="success" className="text-micro">
+                  <span className="size-1.5 motion-safe:animate-pulse rounded-full bg-success" aria-hidden="true" />
                   {t(($) => $['group-chat-state-active'])}
-                </span>
+                </Badge>
               )}
             </div>
             {participants.length > 0 && (
-              <span className="truncate text-[11.5px] leading-tight text-muted-foreground">
+              <span className="truncate text-caption leading-tight text-muted-foreground">
                 {t(($) => $['core-chat-members-count'], { ns: 'translation', count: participants.length })} ·{' '}
                 {participants.map((person) => person.name).join('、')}
               </span>
@@ -169,13 +166,13 @@ export function GroupConversation({
           </div>
         </div>
         {id && (
-          <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-1">
+          <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-tight">
             {canInsert && (
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
-                className="h-7 gap-1 px-2 text-[12px] text-muted-foreground hover:text-destructive"
+                size="compact"
+                className="gap-tight px-control text-muted-foreground hover:text-destructive"
                 disabled={pending}
                 onClick={() => void act('stop')}
               >
@@ -187,8 +184,8 @@ export function GroupConversation({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
-                className="size-7 text-muted-foreground hover:text-destructive"
+                size="icon-compact"
+                className="text-muted-foreground hover:text-destructive"
                 disabled={pending}
                 title={t(($) => $['group-chat-delete'])}
                 aria-label={t(($) => $['group-chat-delete'])}
@@ -212,112 +209,98 @@ export function GroupConversation({
             if (members.length >= 2 && text.trim()) void act('start', { ids: members, topic: text.trim() });
           }}
         >
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 bg-card/60 px-5 py-3">
-            <span className="text-xs font-semibold text-foreground">
+          <Toolbar className="shrink-0 border-b border-border/60 bg-card/60 px-section py-field">
+            <span className="text-caption font-semibold text-foreground">
               {t(($) => $['group-chat-installed'])} · {members.length} / 4
             </span>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-compact">
               {members.map((memberId, index) => {
                 const role = rolesById.get(memberId);
                 if (!role) return null;
                 return (
                   <span
                     key={memberId}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pr-1.5 pl-1 text-xs font-medium text-foreground"
+                    className="inline-flex items-center gap-compact rounded-full border border-border bg-card py-0.5 pr-compact pl-tight text-caption font-medium text-foreground"
                   >
-                    <span className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-secondary text-[10px] font-semibold text-primary">
+                    <span className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-secondary text-detail font-semibold text-primary">
                       {role.avatar ? (
                         <img src={role.avatar} alt="" className="size-full object-cover object-top" />
                       ) : (
                         Array.from(role.name)[0]
                       )}
                     </span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{index + 1}.</span>
+                    <span className="text-micro text-muted-foreground tabular-nums">{index + 1}.</span>
                     <span>{role.name}</span>
-                    <button
-                      type="button"
+                    <Action
                       data-slot="group-action"
+                      disabled={pending}
+                      aria-label={t(($) => $['core-common-cancel'], { ns: 'translation' }) + ' ' + role.name}
                       onClick={() => setMembers(members.filter((item) => item !== memberId))}
                       className="flex size-4 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       <X className="size-2.5" />
-                    </button>
+                    </Action>
                   </span>
                 );
               })}
             </div>
-          </div>
+          </Toolbar>
 
-          <ScrollArea className="min-h-0 flex-1 px-5 py-4">
-            <div className="mx-auto grid max-w-[680px] grid-cols-[repeat(auto-fill,minmax(196px,1fr))] gap-2.5">
+          <ScrollArea className="min-h-0 flex-1 px-section py-panel">
+            <div className="mx-auto grid max-w-[680px] grid-cols-[repeat(auto-fill,minmax(196px,1fr))] gap-row">
               {roles.map((role) => {
                 const order = members.indexOf(role.characterId);
                 const checked = order >= 0;
                 const disabled = pending || (!checked && (members.length === 4 || !role.eligible));
                 return (
-                  <button
+                  <Action
                     key={role.characterId}
-                    type="button"
+                    aria-pressed={checked}
                     data-slot="group-member"
                     disabled={disabled}
                     title={role.reason || undefined}
                     onClick={() =>
                       setMembers(
-                        checked
-                          ? members.filter((item) => item !== role.characterId)
-                          : [...members, role.characterId],
+                        checked ? members.filter((item) => item !== role.characterId) : [...members, role.characterId],
                       )
                     }
                     className={cn(
-                      'flex items-center gap-3 rounded-xl border p-2.5 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                      'flex items-center gap-field rounded-surface border p-row text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                       checked
-                        ? 'border-primary/50 bg-accent/80 shadow-xs'
+                        ? 'border-primary/50 bg-selection shadow-raised'
                         : 'border-border bg-card hover:border-border hover:bg-accent/40',
                     )}
                   >
-                    <span className="relative flex size-10 shrink-0 items-center justify-center">
-                      <span className="flex size-full items-center justify-center overflow-hidden rounded-full border border-border/60 bg-secondary text-sm font-semibold text-primary">
-                        {role.avatar ? (
-                          <img src={role.avatar} alt="" className="size-full object-cover object-top" />
-                        ) : (
-                          Array.from(role.name)[0]
-                        )}
-                      </span>
-                      {role.phase === 'running' && (
-                        <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-card" />
-                      )}
-                    </span>
+                    <ChatAvatar name={role.name} avatar={role.avatar} online={role.phase === 'running'} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-[13px] font-semibold text-foreground">{role.name}</span>
-                      {role.reason && (
-                        <span className="truncate text-[11px] text-muted-foreground">{role.reason}</span>
-                      )}
+                      <span className="truncate text-body font-semibold text-foreground">{role.name}</span>
+                      {role.reason && <span className="truncate text-micro text-muted-foreground">{role.reason}</span>}
                     </span>
                     <span
                       className={cn(
-                        'flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums transition-colors',
+                        'flex size-5 shrink-0 items-center justify-center rounded-full border text-micro font-semibold tabular-nums transition-colors',
                         checked
-                          ? 'border-primary bg-primary text-primary-foreground'
+                          ? 'border-primary-fill bg-primary-fill text-primary-fill-foreground'
                           : 'border-border bg-background text-transparent',
                       )}
                     >
-                      {checked ? order + 1 : <Check className="size-3" />}
+                      {checked && order + 1}
                     </span>
-                  </button>
+                  </Action>
                 );
               })}
             </div>
           </ScrollArea>
 
-          <div className="shrink-0 border-t border-border bg-card px-5 py-3.5">
-            <div className="mx-auto flex max-w-[680px] flex-col gap-2.5">
+          <div className="shrink-0 border-t border-border bg-card px-section py-field">
+            <div className="mx-auto flex max-w-[680px] flex-col gap-row">
               <Textarea
                 rows={2}
                 maxLength={500}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     if (!pending && members.length >= 2 && text.trim()) {
                       void act('start', { ids: members, topic: text.trim() });
@@ -326,13 +309,18 @@ export function GroupConversation({
                 }}
                 placeholder={t(($) => $['group-chat-topic'])}
                 aria-label={t(($) => $['group-chat-topic'])}
-                className="min-h-[60px] resize-none rounded-xl border-border bg-background px-3 py-2 text-[13.5px]"
+                className="min-h-[calc(2lh+var(--panel-gap))] resize-none rounded-surface border-border bg-background px-field py-control text-reading"
               />
-              <div className="flex items-center justify-between gap-3">
-                <small className="text-[11.5px] text-muted-foreground">
+              <div className="flex items-center justify-between gap-field">
+                <small className="text-caption text-muted-foreground">
                   {t(($) => $['group-chat-capacity'], { count: members.length, capacity: 4 })}
                 </small>
-                <Button size="sm" className="gap-1.5 px-4" disabled={pending || members.length < 2 || !text.trim()}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="px-panel"
+                  disabled={pending || members.length < 2 || !text.trim()}
+                >
                   <Send className="size-3.5" />
                   <span>{t(($) => $['group-chat-start'])}</span>
                 </Button>
@@ -363,43 +351,37 @@ export function GroupConversation({
               }}
             />
             {awayFromBottom && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <LatestMessagesButton
                 onClick={() => {
                   const log = document.getElementById('conversation');
                   if (log) log.scrollTop = log.scrollHeight;
                   stickBottom.current = true;
                   setAwayFromBottom(false);
                 }}
-                className="absolute right-5 bottom-4 z-10 h-8 gap-1.5 rounded-full bg-card/95 px-3 text-[12px] shadow-floating backdrop-blur-md"
-              >
-                <ArrowDown className="size-3.5" />
-                <span>{t(($) => $['core-chat-new-messages'], { ns: 'translation' })}</span>
-              </Button>
+                className="absolute end-section bottom-panel z-10"
+              />
             )}
           </div>
 
           {canInsert && (
             <form
-              className="chat-im-composer shrink-0 border-t border-border bg-card px-4 py-3"
+              className="chat-im-composer shrink-0 border-t border-border bg-card px-panel py-field"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (text.trim()) void act('insert', { text });
               }}
             >
-              <div className="mx-auto flex max-w-[780px] flex-col gap-2">
+              <div className="mx-auto flex max-w-(--chat-content-width) flex-col gap-control">
                 {active.retry && (
-                  <div
-                    role="alert"
-                    className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive-soft px-3 py-1.5 text-xs text-destructive"
+                  <Notice
+                    tone="error"
+                    className="flex items-center justify-between gap-control px-field py-compact text-caption"
                   >
                     <span className="truncate">{active.retry.message}</span>
                     <Button variant="outline" size="xs" type="button" onClick={() => void act('retry-round')}>
                       {t(($) => $['group-chat-retry-round'])}
                     </Button>
-                  </div>
+                  </Notice>
                 )}
                 <Textarea
                   rows={2}
@@ -407,25 +389,26 @@ export function GroupConversation({
                   value={text}
                   onChange={(event) => setText(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
                       if (!pending && text.trim() && active.queued < 3) void act('insert', { text });
                     }
                   }}
                   placeholder={t(($) => $['group-chat-insert'])}
-                  className="min-h-[44px] max-h-[110px] resize-none border-0 bg-transparent px-1 py-0.5 text-[14px] leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:outline-none"
+                  aria-label={t(($) => $['group-chat-insert'])}
+                  className="min-h-[2lh] max-h-[5lh] resize-none border-0 bg-transparent px-tight py-0.5 text-reading leading-[1.6] shadow-none"
                 />
-                <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-                  <small className="text-[11.5px] text-muted-foreground">
+                <div className="flex items-center justify-between gap-control border-t border-border/50 pt-control">
+                  <small className="text-caption text-muted-foreground">
                     {active.queued
                       ? t(($) => $['group-chat-queued'], { count: active.queued })
                       : t(($) => $['group-chat-turn'], { count: active.turn + 1 })}
                   </small>
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="outline" size="xs" className="h-7.5 px-2.5" onClick={() => void act('stop')}>
+                  <div className="flex items-center gap-control">
+                    <Button type="button" variant="outline" size="compact" onClick={() => void act('stop')}>
                       {t(($) => $['group-chat-stop'])}
                     </Button>
-                    <Button size="xs" className="h-7.5 gap-1.5 px-3" disabled={pending || !text.trim() || active.queued >= 3}>
+                    <Button type="submit" size="compact" disabled={pending || !text.trim() || active.queued >= 3}>
                       <Send className="size-3.5" />
                       <span>{t(($) => $['core-chat-send'], { ns: 'translation' })}</span>
                     </Button>
@@ -437,23 +420,22 @@ export function GroupConversation({
 
           {record && !active && (
             <div className="shrink-0 border-t border-border bg-card/95">
-              <div className="mx-auto flex max-w-[780px] flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                  <span className="rounded-md bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
+              <div className="mx-auto flex max-w-(--chat-content-width) flex-wrap items-center justify-between gap-control px-panel py-row">
+                <div className="flex min-w-0 items-center gap-control text-caption text-muted-foreground">
+                  <Badge variant="secondary">
                     {record.status === 'completed'
                       ? t(($) => $['group-chat-state-completed'])
                       : record.status === 'cancelled'
                         ? t(($) => $['group-chat-state-cancelled'])
                         : t(($) => $['group-chat-state-interrupted'])}
-                  </span>
+                  </Badge>
                   {record.reason && <span className="truncate">{record.reason}</span>}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-compact">
                   {!candidateCount && !record.scenarioTravel && (
                     <Button
                       variant="outline"
-                      size="xs"
-                      className="h-7 gap-1 px-2.5 text-xs"
+                      size="compact"
                       disabled={pending || !lines.length}
                       onClick={() => void act('summary', { id })}
                     >
@@ -462,12 +444,7 @@ export function GroupConversation({
                     </Button>
                   )}
                   {candidateCount > 0 && (
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      className="h-7 gap-1 px-2.5 text-xs"
-                      onClick={() => setMemoryOpen((open) => !open)}
-                    >
+                    <Button variant="secondary" size="compact" onClick={() => setMemoryOpen((open) => !open)}>
                       <Bookmark className="size-3" />
                       <span>
                         {t(($) => $['group-chat-memory'])} ({candidateCount})
@@ -478,8 +455,8 @@ export function GroupConversation({
                 </div>
               </div>
               {memoryOpen && candidateCount > 0 && (
-                <ScrollArea className="max-h-[260px] border-t border-border/70 px-4 py-3">
-                  <div className="mx-auto flex max-w-[780px] flex-col gap-3">
+                <ScrollArea className="max-h-[260px] border-t border-border/70 px-panel py-field">
+                  <div className="mx-auto flex max-w-(--chat-content-width) flex-col gap-field">
                     {record.candidates.map((candidate) => (
                       <MemoryCandidate
                         key={candidate.id}
@@ -499,23 +476,7 @@ export function GroupConversation({
         </>
       )}
 
-      {error && (
-        <div
-          className="flex shrink-0 items-center justify-between gap-2 border-t border-destructive/25 bg-destructive-soft px-4 py-2 text-xs text-destructive"
-          role="alert"
-        >
-          <span className="min-w-0 flex-1 break-words">{error}</span>
-          <button
-            type="button"
-            data-slot="group-action"
-            onClick={() => setError('')}
-            aria-label={t(($) => $['core-common-close-notification'], { ns: 'translation' })}
-            className="flex size-5 shrink-0 items-center justify-center rounded text-destructive/80 hover:text-destructive"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
+      {error && <ChatAlert message={error} onDismiss={() => setError('')} />}
     </div>
   );
 }

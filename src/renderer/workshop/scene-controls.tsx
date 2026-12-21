@@ -4,6 +4,7 @@ import { MessageSquare, PanelRightClose, RotateCcw } from 'lucide-react';
 import { Button } from '../shared/ui/button';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Skeleton } from '../shared/ui/skeleton';
+import { cn } from '../shared/ui/utils';
 import { createWindowView } from '../shared/window-view';
 import { closeSceneLayers, SceneLayersToggle } from './scene-layers';
 
@@ -30,6 +31,19 @@ export function SceneTitleBar({ children }: { children: ReactNode }) {
   );
 }
 
+export function SceneStatus({ className }: { className: string }) {
+  return (
+    <span
+      id="status"
+      role="status"
+      className={cn(
+        'wrap-anywhere rounded-control bg-card px-row py-tight text-caption text-card-foreground shadow-raised empty:hidden',
+        className,
+      )}
+    />
+  );
+}
+
 export function ScenePositionReset() {
   const { t } = useTranslation();
   const label = t(($) => $['scene-reset-position']);
@@ -37,7 +51,7 @@ export function ScenePositionReset() {
     <Button
       id="scene-position-reset"
       type="button"
-      size="icon-sm"
+      size="icon-compact"
       variant="outline"
       aria-label={label}
       title={label}
@@ -75,7 +89,7 @@ export function SceneComposer({ id, inputId, children }: { id: string; inputId: 
       <Button
         ref={toggle}
         type="button"
-        size="icon-sm"
+        size="icon-compact"
         variant="outline"
         className="scene-composer-toggle"
         aria-label={label}
@@ -91,7 +105,7 @@ export function SceneComposer({ id, inputId, children }: { id: string; inputId: 
       </Button>
       <div
         id={`${id}-panel`}
-        className="scene-composer-panel scene-composer-card"
+        className="scene-composer-panel min-w-0 rounded-s-panel border border-border bg-card px-row py-control text-card-foreground shadow-floating focus-within:border-ring"
         inert={!open}
         aria-hidden={!open}
         onKeyDown={(event) => {

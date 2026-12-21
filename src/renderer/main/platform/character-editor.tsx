@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
+import { useWindowAppearance } from '../../shared/window-appearance';
 import type { DragEvent } from 'react';
 import {
   CopyPlus,
@@ -75,6 +76,7 @@ function releaseArtwork(cache: Map<string, Artwork>, keep = new Map<string, Artw
 }
 
 export function CharacterEditor({ call }: { call: Call }) {
+  useWindowAppearance();
   const labels = useEditorText();
   const request = (command: string, input?: Record<string, unknown>) => call('character-editor:' + command, input);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -153,8 +155,6 @@ export function CharacterEditor({ call }: { call: Call }) {
   useEffect(() => {
     let active = true;
     function refresh() {
-      document.documentElement.dataset.platformAppearance =
-        localStorage.getItem('desket.platform.appearance') === 'dark' ? 'dark' : 'light';
       void request('roles')
         .then((rows) => {
           if (active) setInstalled(rows);
@@ -456,7 +456,7 @@ export function CharacterEditor({ call }: { call: Call }) {
       <PlatformTitleBar>
         <div className="character-editor-title mr-auto flex min-w-0 items-baseline gap-panel">
           <PlatformBrand />
-          <h2 className="flex-none text-[14px]">{labels.title}</h2>
+          <h2 className="flex-none text-reading">{labels.title}</h2>
           {draft && (
             <span className="truncate text-muted-foreground" title={draft.characterId}>
               {dirty ? '● ' : ''}
@@ -676,7 +676,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                 ))}
               </SegmentedControl>
               {propertyButton('motion')}
-              <div className="flex gap-1">
+              <div className="flex gap-tight">
                 {(['feet', 'speech'] as const).map((key) => (
                   <Button
                     key={key}

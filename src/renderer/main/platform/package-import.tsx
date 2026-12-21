@@ -28,22 +28,22 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
   const { t } = useTranslation();
   const bytes = plan.packages.reduce((total, item) => total + (item.duplicate ? 0 : item.bytes), 0);
   return (
-    <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
-      <div className="flex items-center gap-2 font-medium">
+    <div className="grid min-w-0 gap-field text-body [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-control font-medium">
         <Package className="size-4 text-primary" aria-hidden="true" />
         {t(($) => $['package-ui-summary'], { count: plan.packages.length, size: packageSize(bytes) })}
       </div>
       <ul className="divide-y divide-border rounded-panel border border-border bg-card">
         {plan.packages.map(({ contentHash, manifest, trust, duplicate, update, installedVersion, files, bytes }) => (
-          <li key={contentHash} className="grid gap-1.5 p-inset">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <li key={contentHash} className="grid gap-compact p-inset">
+            <div className="flex flex-wrap items-center justify-between gap-control">
               <strong className="min-w-0 font-semibold">{manifest.name}</strong>
               <Badge variant={duplicate ? 'outline' : update ? 'success' : 'default'}>
                 {duplicate ? t(($) => $['package-ui-reused']) : update ? t(($) => $['package-ui-update'])
                   : installedVersion ? t(($) => $['package-ui-other-version']) : t(($) => $['package-ui-new'])}
               </Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+            <div className="flex flex-wrap items-center gap-control text-body tabular-nums">
               {!duplicate && installedVersion && installedVersion !== manifest.version && (
                 <>
                   <span className="text-muted-foreground">{installedVersion}</span>
@@ -52,17 +52,17 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
               )}
               <span className="font-medium">{manifest.version}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-field gap-y-tight text-caption text-muted-foreground">
               <span>{translateKnown(t, packageTypes, manifest.packageType, manifest.packageType)}</span>
               <span>{t(($) => $['package-ui-files'], { count: files })} · {packageSize(bytes)}</span>
               {trust.status === 'trusted' ? (
-                <span className="inline-flex items-center gap-1 text-success">
+                <span className="inline-flex items-center gap-tight text-success">
                   <ShieldCheck className="size-3.5" aria-hidden="true" />{t(($) => $['package-ui-verified'])}
                 </span>
               ) : <span>{t(($) => $['package-ui-local'])}</span>}
             </div>
             {manifest.permissions?.map(({ id, purpose }) => (
-              <p className="border-s-2 border-primary ps-2 text-xs" key={id}>
+              <p className="border-s-2 border-primary ps-2 text-caption" key={id}>
                 {t(($) => $['package-ui-declared-permission'], { id, purpose })}
               </p>
             ))}
@@ -70,9 +70,9 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
         ))}
       </ul>
       {plan.locks.length > 0 && (
-        <details className="text-xs text-muted-foreground">
+        <details className="text-caption text-muted-foreground">
           <summary className="cursor-pointer">{t(($) => $['package-ui-dependency-plan'], { count: plan.locks.length })}</summary>
-          <ul className="mt-2 grid gap-1 font-mono">
+          <ul className="mt-control grid gap-tight font-mono">
             {plan.locks.map(({ packageId, version }, position) => <li key={position}>{packageId} · {version}</li>)}
           </ul>
         </details>
@@ -218,13 +218,13 @@ export function PackageImport({
           <DialogTitle ref={title} tabIndex={-1}>
             {installed ? t(($) => $['package-ui-complete']) : t(($) => $['package-ui-preview-title'])}
           </DialogTitle>
-          <DialogDescription className="flex items-center gap-2">
+          <DialogDescription className="flex items-center gap-control">
             {installed && <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />}
             {installed ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
           </DialogDescription>
         </DialogHeader>
         {!installed && busy && (
-          <p role="status" className="flex items-center gap-2">
+          <p role="status" className="flex items-center gap-control">
             <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />
             {phase === 'checking'
               ? t(($) => $['package-ui-checking'])
@@ -232,7 +232,7 @@ export function PackageImport({
           </p>
         )}
         {error && (
-          <p role="alert" className="rounded-panel bg-destructive-soft p-inset text-sm text-destructive-soft-foreground [overflow-wrap:anywhere]">
+          <p role="alert" className="rounded-panel bg-destructive-soft p-inset text-body text-destructive-soft-foreground [overflow-wrap:anywhere]">
             {error}
           </p>
         )}

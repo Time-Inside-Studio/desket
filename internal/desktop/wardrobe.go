@@ -502,19 +502,20 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 	label := func(key string) string { return state.Labels[key] }
 	width, height := c.Size()
 	showFace := height >= 440 && len(state.Cards) > 0 && state.Cards[0].ID == wardrobeFaceID
-	columns := max(1, int((width-16)/112))
-	imageWidth := max(1, min(float32(96), (width-16)/float32(columns)-22))
+	gridWidth := width - 2*nativeFieldPadding + nativeControlGap
+	columns := max(1, int(gridWidth/112))
+	imageWidth := max(1, min(float32(96), gridWidth/float32(columns)-nativeControlGap-2*(nativeCompactGap+1)))
 	c.OnWindowShortcut(0, ui.KeyEscape, func() {
 		if !wardrobe.endTryOn() {
 			wardrobe.emit("close", "")
 		}
 	})
-	ui.Column(c).Fill().Padding(12).Gap(8).Background(theme.Background).ObserveInput(func(event ui.InputEvent) {
+	ui.Column(c).Fill().Padding(nativeFieldPadding).Gap(nativeControlGap).Background(theme.Background).ObserveInput(func(event ui.InputEvent) {
 		if event.Kind == ui.InputKeyUp && event.Key == ui.KeySpace || event.Kind == ui.InputPointerUp && event.Button == 0 {
 			wardrobe.endTryOn()
 		}
 	}).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(nativeControlGap).AlignItems(ui.Center).Children(func() {
 			if showFace {
 				ui.Box(c).Size(96, 112).Radius(nativePanelRadius).Background(theme.Surface).Center().Children(func() {
 					if bitmap := bitmaps[wardrobeFaceID]; bitmap != nil {
@@ -522,10 +523,10 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					}
 				})
 			}
-			ui.Box(c).Grow(1).Height(32).DragWindow().Justify(ui.Center).Children(func() {
-				ui.Text(c, state.Title).Bold().FontSize(16).SingleLine().PassThrough()
+			ui.Box(c).Grow(1).Height(nativeSmallHeight).DragWindow().Justify(ui.Center).Children(func() {
+				ui.Text(c, state.Title).Bold().FontSize(nativeHeadingSize).SingleLine().PassThrough()
 			})
-			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Size(32, 32).Radius(theme.Radius).FocusRing(true).Cursor(ui.CursorPointer)
+			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Size(nativeSmallHeight, nativeSmallHeight).Radius(theme.Radius).FocusRing(true).Cursor(ui.CursorPointer)
 			if closeButton.Hovered() {
 				closeButton.Background(theme.SurfaceHover)
 			}
@@ -533,7 +534,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 				ui.Text(c, "×").FontSize(20).TextColor(theme.TextMuted).PassThrough()
 			})
 		})
-		ui.Row(c).Gap(4).FocusGroup(ui.Horizontal).Children(func() {
+		ui.Row(c).Gap(nativeUnit).FocusGroup(ui.Horizontal).Children(func() {
 			for _, tab := range state.Tabs {
 				button := ui.Button(c.Key(tab.ID), tab.Label).Grow(1).Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
 				if tab.ID == state.Tab {
@@ -545,7 +546,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		scroll := ui.Scroll(c.Key("scroll:" + state.Tab)).Grow(1)
 		viewport := scroll.Bounds()
 		scroll.Children(func() {
-			ui.Grid(c.Key(state.Tab)).Columns(columns).Gap(8).FocusGroup(ui.Horizontal | ui.Vertical).Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 4}, Duration: 160 * time.Millisecond}).Children(func() {
+			ui.Grid(c.Key(state.Tab)).Columns(columns).Gap(nativeControlGap).FocusGroup(ui.Horizontal | ui.Vertical).Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 4}, Duration: 160 * time.Millisecond}).Children(func() {
 				visible := make([]wardrobeCard, 0)
 				for index, card := range state.Cards {
 					if card.ID == wardrobeFaceID {
@@ -555,12 +556,12 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 						continue
 					}
 					if card.Heading != "" {
-						ui.Row(c.Key("heading:" + card.ID)).ColumnSpan(columns).Height(22).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, card.Heading).Bold().FontSize(12).TextColor(theme.TextMuted).SingleLine()
+						ui.Row(c.Key("heading:" + card.ID)).ColumnSpan(columns).Height(22).AlignItems(ui.Center).Gap(nativeControlGap).Children(func() {
+							ui.Text(c, card.Heading).Bold().FontSize(nativeCaptionSize).TextColor(theme.TextMuted).SingleLine()
 							ui.Box(c).Height(1).Grow(1).Background(theme.Border)
 						})
 					}
-					tile := ui.ButtonBase(c.Key(card.ID)).Label(card.Label).Column().Height(168).Gap(nativeUnit).Padding(6).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
+					tile := ui.ButtonBase(c.Key(card.ID)).Label(card.Label).Column().Height(168).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
 					box := tile.Bounds()
 					if box.H == 0 && index < columns*2 || box.H > 0 && box.Y+box.H >= viewport.Y && box.Y <= viewport.Y+viewport.H {
 						visible = append(visible, card)
@@ -583,14 +584,14 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 									picture.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 160 * time.Millisecond}})
 								}
 							} else if !card.Enabled {
-								ui.Text(c, label("unavailable")).FontSize(11).TextColor(theme.TextMuted)
+								ui.Text(c, label("unavailable")).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 							} else if failed[card.ID] {
-								ui.Text(c, label("retryPreview")).FontSize(11).TextColor(theme.TextMuted)
+								ui.Text(c, label("retryPreview")).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 							} else {
-								ui.Text(c, label("loading")).FontSize(11).TextColor(theme.TextMuted)
+								ui.Text(c, label("loading")).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 							}
 						})
-						ui.Text(c, card.Label).FontSize(12).SingleLine()
+						ui.Text(c, card.Label).FontSize(nativeCaptionSize).SingleLine()
 						status := ""
 						if failed[card.ID] && card.Enabled && bitmaps[card.ID] != nil {
 							status = label("retryPreview")
@@ -599,7 +600,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 						} else if card.Selected {
 							status = label("previewing")
 						}
-						ui.Text(c, status).Height(14).SingleLine().FontSize(10).TextColor(theme.TextMuted)
+						ui.Text(c, status).Height(14).SingleLine().FontSize(nativeDetailSize).TextColor(theme.TextMuted)
 					})
 					tile.HandleInput(func(event ui.InputEvent) bool {
 						if event.Key == ui.KeySpace && event.Kind == ui.InputKeyDown && !event.Repeat {
@@ -632,9 +633,9 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		if state.Tab == "outfit" {
 			ui.Button(c, label("manage")).OnClick(func() { wardrobe.endTryOn(); wardrobe.emit("manage", "") })
 		}
-		ui.Text(c, state.Summary).FontSize(12).SingleLine().ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 140 * time.Millisecond}})
+		ui.Text(c, state.Summary).FontSize(nativeCaptionSize).SingleLine().ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 140 * time.Millisecond}})
 		if state.Message != "" {
-			ui.Text(c, state.Message).FontSize(11).TextColor(theme.TextMuted)
+			ui.Text(c, state.Message).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 		}
 		if state.Pending {
 			ui.Button(c, label("cancelPending")).OnClick(func() { wardrobe.emit("cancel-pending", "") })
@@ -645,8 +646,8 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		if state.SyncPending {
 			ui.Button(c, label("refresh")).OnClick(func() { wardrobe.emit("refresh", "") })
 		}
-		ui.Row(c).Gap(6).Children(func() {
-			ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(8).Radius(theme.Radius).Background(theme.Surface).HandleInput(func(event ui.InputEvent) bool {
+		ui.Row(c).Gap(nativeCompactGap).Children(func() {
+			ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(nativeControlGap).Radius(theme.Radius).Background(theme.Surface).HandleInput(func(event ui.InputEvent) bool {
 				switch {
 				case event.Kind == ui.InputPointerDown && event.Button == 0, event.Kind == ui.InputKeyDown && event.Key == ui.KeySpace && !event.Repeat:
 					wardrobe.beginTryOn()

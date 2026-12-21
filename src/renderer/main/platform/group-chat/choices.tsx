@@ -17,7 +17,7 @@ export function ChatModePicker({ value, disabled, onChange }: {
   return (
     <fieldset
       aria-label={t(($) => $['group-chat-mode'])}
-      className="inline-chat-modes mx-0 mt-0 mb-compact inline-flex flex-wrap gap-tight rounded-control border-0 bg-secondary p-[2px]"
+      className="inline-chat-modes mx-0 mt-0 mb-compact inline-flex flex-wrap gap-tight rounded-control border-0 bg-secondary p-tight"
       disabled={disabled}
     >
       {modes.map(([mode, label]) => (

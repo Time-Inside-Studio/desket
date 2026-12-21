@@ -1,3 +1,4 @@
+import { PageHeader } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { CompanionMemory } from '../../companion-settings';
 import { ScrollArea } from '../../../shared/ui/scroll-area';
@@ -6,17 +7,12 @@ export function Memory() {
   const __companionText = useCompanionText();
   return (
     <section id={'memory'} className="page platform-enter m-auto" hidden>
-      <header className={'settings-head flex justify-between gap-[20px] mb-[14px] items-end'}>
-        <div>
-          <h1>{__companionText(($) => $['companion-memory-summary'])}</h1>
-          <p>{__companionText(($) => $['companion-remember-the-things-you-shared-and-the-days-ahead'])}</p>
-        </div>
-      </header>
+      <PageHeader
+        title={__companionText(($) => $['companion-memory-summary'])}
+        description={__companionText(($) => $['companion-remember-the-things-you-shared-and-the-days-ahead'])}
+      />
       <div className={'settings-workspace'}>
-        <ScrollArea
-          className="settings-jump memory-jump flex flex-wrap gap-[5px] mb-[12px]"
-          viewport={{ className: 'overscroll-contain' }}
-        >
+        <ScrollArea className="settings-jump memory-jump" viewport={{ className: 'overscroll-contain' }}>
           <nav aria-label={__companionText(($) => $['companion-memory-and-event-categories'])}>
             <span className={'settings-nav-caption'}>{__companionText(($) => $['companion-chat-memory'])}</span>
             <a href={'#memory-model-options'} aria-current={'location'}>

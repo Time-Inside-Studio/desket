@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BoundCodePairing, type PairingPhase } from './bound-code-pairing';
+import { Notice, Toolbar } from '../../shared/ui/page-layout';
+import { Card } from '../../shared/ui/card';
 import { Button } from '../../shared/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 import { Input } from '../../shared/ui/input';
@@ -145,15 +147,15 @@ export function PocketSync() {
     credentials: t(($) => $['platform-extra-pocket-scope-credentials']),
   };
 
-  const scopeEditor = <div className="grid gap-3 text-start">
-    <label className="flex items-center gap-2">
+  const scopeEditor = <div className="grid gap-field text-start">
+    <label className="flex items-center gap-control">
       <Input type="checkbox" checked={automatic} disabled={busy}
         onChange={(event) => setDraft({ scopes, automatic: event.target.checked })} />
       {t(($) => $['platform-extra-pocket-automatic'])}
     </label>
     <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {syncScopes.map((scope) => <label key={scope} className="flex items-center gap-2">
+    <div className="grid gap-control sm:grid-cols-2">
+      {syncScopes.map((scope) => <label key={scope} className="flex items-center gap-control">
         <Input type="checkbox" checked={scopes.includes(scope)} disabled={busy} onChange={(event) => {
           const next = event.target.checked ? [...scopes, scope] : scopes.filter((item) => item !== scope);
           setDraft({ scopes: next, automatic });
@@ -161,13 +163,13 @@ export function PocketSync() {
         {scopeLabels[scope]}
       </label>)}
     </div>
-    {scopes.includes('messages') && <p className="text-sm text-muted-foreground">
+    {scopes.includes('messages') && <p className="text-body text-muted-foreground">
       {t(($) => $['platform-extra-pocket-messages-detail'])}
     </p>}
   </div>;
 
   const addressPicker = status && (!status.running || invite) && (
-    <label className="grid gap-2">
+    <label className="grid gap-control">
       <span>{t(($) => $['platform-extra-pocket-address'])}</span>
       <NativeSelect
         className="w-full"
@@ -184,7 +186,7 @@ export function PocketSync() {
   );
 
   return (
-    <div className="settings-editor min-w-0 space-y-4 rounded-(--radius) border border-border bg-card p-(--panel-padding) text-card-foreground">
+    <Card className="settings-editor min-w-0 gap-panel rounded-panel p-inset">
       <div>
         <h2>{t(($) => $['platform-extra-pocket-title'])}</h2>
         {!status?.paired && <p className="settings-intro text-muted-foreground">{t(($) => $['platform-extra-pocket-intro'])}</p>}
@@ -206,13 +208,11 @@ export function PocketSync() {
       </p>
       {status?.message && !status.pending && !confirming && <p role="status">{status.message}</p>}
       {error && !showPairing && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
+        <Notice tone="error">{error}</Notice>
       )}
       {status && !status.running && !address && <p role="status">{t(($) => $['platform-extra-pocket-no-address'])}</p>}
       {status && (
-        <div className="flex flex-wrap items-center gap-4">
+        <Toolbar>
           {status.running ? (
             <Button variant="outline" disabled={busy} onClick={() => void run('pocket-stop')}>
               {t(($) => $['platform-extra-pocket-stop'])}
@@ -225,7 +225,7 @@ export function PocketSync() {
           {(invite || status.needsReview) && <Button disabled={busy} onClick={() => setShowPairing(true)}>
             {step === 2 ? steps[2] : confirming ? t(($) => $['platform-extra-bound-code-connecting']) : t(($) => $['platform-extra-pocket-review'])}
           </Button>}
-        </div>
+        </Toolbar>
       )}
       {status?.running && status.expiresAt != null && status.expiresAt > 0 && (
         <p>
@@ -233,7 +233,7 @@ export function PocketSync() {
         </p>
       )}
       {status && <Dialog open={showPairing} onOpenChange={setShowPairing}>
-        <DialogContent className="sm:max-w-xl" footer={<div className="flex justify-end gap-2">
+        <DialogContent className="sm:max-w-xl" footer={<div className="flex justify-end gap-control">
           {step !== 2 && <Button variant="outline" disabled={busy} onClick={() => setShowPairing(false)}>{t(($) => $['core-common-close'])}</Button>}
           {step === 0 && <Button disabled={busy || !address} onClick={() => void run('pocket-start', { address })}>
             {t(($) => $['platform-extra-pocket-review'])}
@@ -244,35 +244,35 @@ export function PocketSync() {
             <DialogTitle>{t(($) => $['platform-extra-pocket-title'])}</DialogTitle>
             <DialogDescription>{step === 2 ? t(($) => $['platform-extra-pocket-scope-intersection']) : t(($) => $['platform-extra-pocket-intro'])}</DialogDescription>
           </DialogHeader>
-          <ol className="grid grid-cols-3 gap-2 text-sm">
+          <ol className="grid grid-cols-3 gap-control text-body">
             {steps.map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined}
-              className={`border-t-2 pt-2 motion-safe:transition-colors ${index <= step ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}>
+              className={`border-t-2 pt-control motion-safe:transition-colors ${index <= step ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}>
               {index + 1}. {label}
             </li>)}
           </ol>
-          {error && <p role="alert" className="text-destructive">{error}</p>}
-          {step === 0 ? <div key="network" className="grid gap-3">
-            <p className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
-          </div> : step === 2 ? <div key="review" className="platform-enter">{scopeEditor}</div> : <div key="scan" className="platform-enter grid min-h-[min(540px,60dvh)] content-start justify-items-center gap-3 text-center">
+          {error && <Notice tone="error">{error}</Notice>}
+          {step === 0 ? <div key="network" className="grid gap-field">
+            <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
+          </div> : step === 2 ? <div key="review" className="platform-enter">{scopeEditor}</div> : <div key="scan" className="platform-enter grid min-h-[min(540px,60dvh)] content-start justify-items-center gap-field text-center">
             {pairing && <BoundCodePairing invite={invite} phase={pairing} />}
             {status.message && !invite && <p role="status">{status.message}</p>}
             {status.pin && status.addresses.some(item => !item.includes(':') && !status.tailscale.includes(item)) && (
-              <div className="grid gap-1">
+              <div className="grid gap-tight">
                 <span>{t(($) => $['platform-extra-pocket-pin'])}</span>
-                <strong className="font-mono text-xl tracking-[0.25em]">{status.pin}</strong>
-                {status.fingerprint && <span className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-fingerprint'])}: {status.fingerprint.slice(0, 10)}</span>}
+                <strong className="font-mono text-title tracking-[0.25em]">{status.pin}</strong>
+                {status.fingerprint && <span className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-fingerprint'])}: {status.fingerprint.slice(0, 10)}</span>}
               </div>
             )}
-            {invite && <p className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-private'])}</p>}
+            {invite && <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-private'])}</p>}
           </div>}
         </DialogContent>
       </Dialog>}
       {status?.pending && (
-        <div className="space-y-2 rounded-(--radius) border border-border p-4">
+        <div className="space-y-control rounded-panel border border-border p-panel">
           <h3>{t(($) => $['platform-extra-pocket-pending'])}</h3>
           <p>{status.message}</p>
           <p className="whitespace-pre-wrap break-words">{status.pending.summary}</p>
-          <div className="flex flex-wrap gap-2">
+          <Toolbar>
             <Button disabled={busy} onClick={() => void run('pocket-approve', { id: status.pending!.id })}>
               {t(($) => $['platform-extra-pocket-approve'])}
             </Button>
@@ -283,22 +283,22 @@ export function PocketSync() {
             >
               {t(($) => $['platform-extra-pocket-reject'])}
             </Button>
-          </div>
+          </Toolbar>
         </div>
       )}
       {status && <>
-        {status.paired && !status.needsReview && <div className="grid gap-3 rounded-(--radius) border border-border p-4">
+        {status.paired && !status.needsReview && <div className="grid gap-field rounded-panel border border-border p-panel">
           {scopeEditor}
-          <p className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-scope-intersection'])}</p>
-          <div className="flex gap-2">
+          <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-scope-intersection'])}</p>
+          <Toolbar>
             <Button disabled={busy || !draft} onClick={saveOptions}>{t(($) => $['core-common-save'])}</Button>
             <Button variant="outline" disabled={busy || !draft} onClick={() => setDraft(undefined)}>{t(($) => $['core-common-cancel'])}</Button>
-          </div>
+          </Toolbar>
         </div>}
-        <details className="rounded-(--radius) border border-border p-4">
+        <details className="rounded-panel border border-border p-panel">
           <summary className="cursor-pointer">{t(($) => $['platform-extra-pocket-advanced'])}</summary>
-          <div className="mt-3 grid gap-3">
-            <p className="text-sm text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
+          <div className="mt-field grid gap-field">
+            <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
             {addressPicker}
             {status.running && status.paired && (
               <div>
@@ -322,7 +322,7 @@ export function PocketSync() {
                 {copied ? t(($) => $['platform-extra-pocket-copied']) : t(($) => $['platform-extra-pocket-copy'])}
               </Button>
             </div>}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-control">
               <Button variant="outline" disabled={busy} onClick={() => void run('pocket-status')}>
                 {t(($) => $['platform-extra-pocket-refresh'])}
               </Button>
@@ -333,7 +333,7 @@ export function PocketSync() {
           {t(($) => $['platform-extra-pocket-forget'])}
         </Button>}
         <Dialog open={confirmForget} onOpenChange={setConfirmForget}>
-          <DialogContent footer={<div className="flex justify-end gap-2">
+          <DialogContent footer={<div className="flex justify-end gap-control">
             <Button variant="outline" disabled={busy} onClick={() => setConfirmForget(false)}>{t(($) => $['core-common-cancel'])}</Button>
             <Button variant="destructive" disabled={busy} onClick={() => void run('pocket-forget')}>{t(($) => $['platform-extra-pocket-forget'])}</Button>
           </div>}>
@@ -341,10 +341,10 @@ export function PocketSync() {
               <DialogTitle>{t(($) => $['platform-extra-pocket-forget'])}</DialogTitle>
               <DialogDescription>{t(($) => $['platform-extra-pocket-forget-detail'])}</DialogDescription>
             </DialogHeader>
-            {error && <p role="alert" className="text-destructive">{error}</p>}
+            {error && <Notice tone="error">{error}</Notice>}
           </DialogContent>
         </Dialog>
       </>}
-    </div>
+    </Card>
   );
 }

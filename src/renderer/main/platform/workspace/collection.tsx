@@ -63,9 +63,9 @@ export function Collection({ group, rows, selection, renderCards, launch, notify
   if (!current) return <PageSkeleton layout="cards" label={group.name} />;
   const theme = current === brokenScene ? null : current.theme;
   return (
-    <ThemeScope theme={theme} className="collection-panel mb-[30px]" data-collection-id={group.id}>
+    <ThemeScope theme={theme} className="collection-panel mb-panel" data-collection-id={group.id}>
       <ThemeWarning>{current.warning}</ThemeWarning>
-      <div className="collection-heading flex justify-between items-center mb-[15px]">
+      <div className="collection-heading flex justify-between items-center gap-control mb-row">
         <h2>{group.name}</h2>
         <Badge variant="outline">{t(($) => $['core-platform-installed-count'], { count: rows.length })}</Badge>
       </div>
@@ -76,7 +76,7 @@ export function Collection({ group, rows, selection, renderCards, launch, notify
             notify(t(($) => $['platform-extra-theme-failed']), true);
           }} />
       )}
-      <div className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-[16px]">{renderCards(rows)}</div>
+      <div className="character-grid grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-panel">{renderCards(rows)}</div>
     </ThemeScope>
   );
 }

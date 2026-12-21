@@ -1,9 +1,11 @@
-import { useCompanionText } from '../shared/companion-text';
+import { NativeSwitch } from '../shared/ui/switch';
 import { SettingsDetails, settingsSubcardClassName } from '../shared/settings-surfaces';
+import { ActionRow } from '../shared/ui/page-layout';
+import { useCompanionText } from '../shared/companion-text';
 import { WindowOptions } from '../shared/window-options';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
-import { Input } from '../shared/ui/input';
+import { Input, SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
 import { Textarea } from '../shared/ui/textarea';
@@ -23,20 +25,11 @@ export function WorldbookPanel() {
   return (
     <SettingsDetails
       id="worldbook-options"
+      heading={__companionText(($) => $['companion-worldbook'])}
+      description={__companionText(($) => $['companion-character-specific-background-and-expression-references'])}
     >
-      <summary>
-        <span>
-          <b>{__companionText(($) => $['companion-worldbook'])}</b>
-          <small>
-            {__companionText(($) => $['companion-character-specific-background-and-expression-references'])}
-          </small>
-        </span>
-        <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-          {__companionText(($) => $['companion-expand'])}
-        </i>
-      </summary>
-      <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+      <div className="settings-content">
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -44,25 +37,20 @@ export function WorldbookPanel() {
               ],
           )}
         </p>
-        <p id="wb-owner" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
-        <p
-          id="wb-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-          aria-live="polite"
-        >
+        <p id="wb-owner" className="help"></p>
+        <p id="wb-status" className="help" role="status" aria-live="polite">
           {__companionText(($) => $['companion-expand-to-load-this-character-s-worldbook'])}
         </p>
-        <div className="row flex items-center justify-between gap-[16px]">
+        <ActionRow className="row justify-between">
           <Button type="button" id="wb-reload" variant="ghost">
             {__companionText(($) => $['companion-reload'])}
           </Button>
-        </div>
+        </ActionRow>
         <fieldset id="wb-controls" disabled>
           <legend>{__companionText(($) => $['companion-worldbook-settings'])}</legend>
-          <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+          <div className="two-col">
             <Label className="check">
-              <Input id="wb-enabled" type="checkbox" />
+              <NativeSwitch id="wb-enabled" />
               {__companionText(($) => $['companion-enable-worldbook'])}
             </Label>
             <Label>
@@ -70,11 +58,11 @@ export function WorldbookPanel() {
               <Input id="wb-budget" type="number" min="200" max="6000" step="1" />
             </Label>
           </div>
-          <div className="row wb-toolbar flex items-center justify-between gap-[16px]">
+          <ActionRow className="row wb-toolbar justify-between">
             <Button type="button" id="wb-add" variant="ghost">
               {__companionText(($) => $['companion-new-entry'])}
             </Button>
-            <Button type="button" id="wb-save" className="primary" variant="ghost">
+            <Button type="button" id="wb-save">
               {__companionText(($) => $['companion-save-worldbook'])}
             </Button>
             <Button type="button" id="wb-import" variant="ghost">
@@ -83,8 +71,8 @@ export function WorldbookPanel() {
             <Button type="button" id="wb-export" variant="ghost">
               {__companionText(($) => $['companion-export-json'])}
             </Button>
-          </div>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+          </ActionRow>
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -97,25 +85,25 @@ export function WorldbookPanel() {
               {__companionText(($) => $['companion-entry-list'])}
               <NativeSelect
                 id="wb-list"
-                className="min-h-[260px] w-full whitespace-normal max-[700px]:min-h-[150px]"
+                className="worldbook-entry-list"
                 size={9}
                 aria-label={__companionText(($) => $['companion-worldbook-entry-list'])}
               >
                 <WindowOptions id="wb-list" />
               </NativeSelect>
             </Label>
-            <div id="wb-editor" className="grid min-w-0 gap-[12px]" hidden>
+            <div id="wb-editor" className="grid min-w-0 gap-field" hidden>
               <Label>
                 {__companionText(($) => $['companion-title'])}
                 <Input id="wb-title" maxLength={100} />
               </Label>
-              <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+              <div className="two-col">
                 <Label className="check">
-                  <Input id="wb-entry-enabled" type="checkbox" />
+                  <NativeSwitch id="wb-entry-enabled" />
                   {__companionText(($) => $['companion-enable-this-entry'])}
                 </Label>
                 <Label className="check">
-                  <Input id="wb-always" type="checkbox" />
+                  <NativeSwitch id="wb-always" />
                   {__companionText(($) => $['companion-always-active-no-keywords-required'])}
                 </Label>
               </div>
@@ -138,7 +126,7 @@ export function WorldbookPanel() {
                   )}
                 ></Textarea>
               </Label>
-              <Button type="button" id="wb-delete" className="text-button" variant="ghost">
+              <Button type="button" id="wb-delete" variant="ghost">
                 {__companionText(($) => $['companion-delete-this-entry'])}
               </Button>
             </div>
@@ -158,19 +146,15 @@ export function WorldbookPanel() {
             <Button type="button" id="wb-preview" variant="ghost">
               {__companionText(($) => $['companion-preview-trigger-results'])}
             </Button>
-            <p
-              id="wb-preview-summary"
-              className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-              role="status"
-            ></p>
+            <p id="wb-preview-summary" className="help" role="status"></p>
             <WorldbookMatches />
             <details>
               <summary>{__companionText(($) => $['companion-actual-supplemental-content'])}</summary>
               <ScrollArea
-                className="max-h-[300px]"
+                className="worldbook-context-scroll"
                 viewport={{ role: 'region', 'aria-label': '世界书注入内容', className: 'overscroll-contain' }}
               >
-                <pre id="wb-context" className="whitespace-pre-wrap [font:inherit] [overflow-wrap:anywhere]" />
+                <pre id="wb-context" className="worldbook-context" />
               </ScrollArea>
             </details>
           </div>
@@ -187,18 +171,11 @@ export function ImageSettingsPanel() {
   return (
     <SettingsDetails
       id="image-options"
+      heading={__companionText(($) => $['companion-image-generation-api'])}
+      description={__companionText(($) => $['companion-separate-url-and-key-search-only-no-generation'])}
     >
-      <summary>
-        <span>
-          <b>{__companionText(($) => $['companion-image-generation-api'])}</b>
-          <small>{__companionText(($) => $['companion-separate-url-and-key-search-only-no-generation'])}</small>
-        </span>
-        <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-          {__companionText(($) => $['companion-expand'])}
-        </i>
-      </summary>
-      <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+      <div className="settings-content">
+        <p className="help">
           {__companionText(
             ($) =>
               $[
@@ -206,7 +183,7 @@ export function ImageSettingsPanel() {
               ],
           )}
         </p>
-        <form id="image-form" className="settings-form p-[15px_16px]">
+        <form id="image-form" className="settings-form">
           <Label>
             {__companionText(($) => $['companion-api-base-url'])}
             <Input name="baseUrl" type="url" maxLength={500} placeholder="https://api.example.com/v1" required />
@@ -226,7 +203,7 @@ export function ImageSettingsPanel() {
               )}
             />
           </Label>
-          <p id="image-key-status" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
+          <p id="image-key-status" className="help"></p>
           <Label>
             {__companionText(($) => $['companion-model-id-may-be-entered-manually'])}
             <Input
@@ -238,49 +215,38 @@ export function ImageSettingsPanel() {
               )}
             />
           </Label>
-          <div className="row flex items-center justify-between gap-[16px]">
-            <Button type="submit" className="primary" variant="ghost">
-              {__companionText(($) => $['companion-save-image-generation-settings'])}
-            </Button>
-            <Button id="image-clear" type="button" className="secondary" variant="ghost">
+          <ActionRow className="row justify-between">
+            <Button type="submit">{__companionText(($) => $['companion-save-image-generation-settings'])}</Button>
+            <Button id="image-clear" type="button" variant="outline">
               {__companionText(($) => $['companion-clear-key'])}
             </Button>
-          </div>
+          </ActionRow>
         </form>
-        <div className="row flex items-center justify-between gap-[16px]">
-          <Button id="image-models" type="button" className="secondary" variant="ghost">
+        <ActionRow className="row justify-between">
+          <Button id="image-models" type="button" variant="outline">
             {__companionText(($) => $['companion-find-models'])}
           </Button>
-          <Button id="image-cancel" type="button" className="secondary" disabled variant="ghost">
+          <Button id="image-cancel" type="button" disabled variant="outline">
             {__companionText(($) => $['companion-cancel-search'])}
           </Button>
-        </div>
-        <p
-          id="image-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-          aria-live="polite"
-        ></p>
-        <section
-          id="image-results"
-          className={settingsSubcardClassName}
-          hidden
-        >
-          <Label>
+        </ActionRow>
+        <p id="image-status" className="help" role="status" aria-live="polite"></p>
+        <section id="image-results" className={settingsSubcardClassName} hidden>
+          <Label className="block">
             {__companionText(($) => $['companion-filter-the-models-returned-by-the-service'])}
-            <Input
+            <SearchInput
+              wrapperClassName="mt-tight w-full"
               id="image-filter"
-              type="search"
               maxLength={500}
               placeholder={__companionText(($) => $['companion-enter-model-name'])}
             />
           </Label>
           <Label>
-            <Input id="image-candidates" type="checkbox" />
+            <NativeSwitch id="image-candidates" />
             {' ' +
               __companionText(($) => $['companion-only-show-models-whose-names-suggest-image-generation-unverified'])}
           </Label>
-          <p id="image-count" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
+          <p id="image-count" className="help"></p>
           <Label>
             {__companionText(($) => $['companion-models-returned-by-the-service'])}
             <NativeSelect
@@ -291,10 +257,10 @@ export function ImageSettingsPanel() {
               <WindowOptions id="image-model-list" />
             </NativeSelect>
           </Label>
-          <Button id="image-select" type="button" className="text-button" variant="ghost">
+          <Button id="image-select" type="button" variant="ghost">
             {__companionText(($) => $['companion-use-selected-model'])}
           </Button>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -313,27 +279,14 @@ export function QqSettingsPanel() {
   const api = settingsApi();
   if (api?.platformManaged || !api?.companion) return null;
   return (
-      <SettingsDetails
+    <SettingsDetails
       id="qq-options"
+      heading={__companionText(($) => $['companion-qq-companion'])}
+      description={__companionText(($) => $['companion-onebot-v11'])}
     >
-      <summary>
-        <span>
-          <b>{__companionText(($) => $['companion-qq-companion'])}</b>
-          <small>{__companionText(($) => $['companion-onebot-v11'])}</small>
-        </span>
-        <i data-collapse-label={__companionText(($) => $['companion-collapse'])}>
-          {__companionText(($) => $['companion-expand'])}
-        </i>
-      </summary>
-      <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-          {__companionText(($) => $['companion-bot-scope-help'])}
-        </p>
-        <p
-          id="qq-vision-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-        >
+      <div className="settings-content">
+        <p className="help">{__companionText(($) => $['companion-bot-scope-help'])}</p>
+        <p id="qq-vision-status" className="help" role="status">
           {__companionText(
             ($) =>
               $[
@@ -341,17 +294,13 @@ export function QqSettingsPanel() {
               ],
           )}
         </p>
-        <p
-          id="qq-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-        ></p>
-        <form id="qq-form" className="settings-form p-[15px_16px]">
+        <p id="qq-status" className="help" role="status"></p>
+        <form id="qq-form" className="settings-form">
           <Label>
             {__companionText(($) => $['companion-onebot-http-api-base-url'])}
             <Input name="baseUrl" type="url" maxLength={500} placeholder="http://127.0.0.1:3000" required />
           </Label>
-          <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-player-qq-account'])}
               <Input name="player" type="text" inputMode="numeric" pattern="[1-9][0-9]{4,14}" maxLength={15} required />
@@ -383,21 +332,19 @@ export function QqSettingsPanel() {
               placeholder={__companionText(($) => $['companion-bridge-secret-help'])}
             />
           </Label>
-          <p id="qq-callback" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-            {__companionText(($) => $['companion-onebot-configuration'])}
-          </p>
-          <div className="switch-row flex flex-wrap gap-[12px_28px]">
+          <p id="qq-callback" className="help"></p>
+          <p className="help">{__companionText(($) => $['companion-onebot-configuration'])}</p>
+          <div className="switch-row flex flex-wrap gap-x-wide gap-y-field">
             <Label>
-              <Input name="enabled" type="checkbox" />
+              <NativeSwitch name="enabled" />
               {' ' + __companionText(($) => $['companion-enable-the-confirmed-qq-bridge'])}
             </Label>
             <Label>
-              <Input name="proactive" type="checkbox" />
+              <NativeSwitch name="proactive" />
               {' ' + __companionText(($) => $['companion-allow-proactive-care-off-by-default'])}
             </Label>
           </div>
-          <div className="two-col grid grid-cols-[1fr_1fr] gap-[15px]">
+          <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-minimum-proactive-interval-hours'])}
               <Input name="minHours" type="number" min="0.5" max="24" step="0.5" required />
@@ -415,7 +362,7 @@ export function QqSettingsPanel() {
               <Input name="quietEnd" type="number" min="0" max="23" required />
             </Label>
           </div>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -423,30 +370,28 @@ export function QqSettingsPanel() {
                 ],
             )}
           </p>
-          <div className="row flex items-center justify-between gap-[16px]">
-            <Button type="submit" className="primary" variant="ghost">
-              {__companionText(($) => $['companion-save-qq-settings'])}
-            </Button>
-            <Button id="qq-disable" type="button" className="secondary" variant="ghost">
+          <ActionRow className="row justify-between">
+            <Button type="submit">{__companionText(($) => $['companion-save-qq-settings'])}</Button>
+            <Button id="qq-disable" type="button" variant="outline">
               {__companionText(($) => $['companion-disable-immediately'])}
             </Button>
-          </div>
+          </ActionRow>
         </form>
         <div id="qq-actions">
-          <Button variant="ghost" type="button" id="qq-test" className="text-button">
+          <Button variant="ghost" type="button" id="qq-test">
             {__companionText(($) => $['companion-test-saved-connection'])}
           </Button>
-          <Button variant="ghost" type="button" id="qq-bind" hidden className="text-button">
+          <Button variant="ghost" type="button" id="qq-bind" hidden>
             {__companionText(($) => $['companion-confirm-binding-these-accounts'])}
           </Button>
-          <Button variant="ghost" type="button" id="qq-clear" className="text-button">
+          <Button variant="ghost" type="button" id="qq-clear">
             {__companionText(($) => $['companion-clear-bridge-credentials'])}
           </Button>
         </div>
-        <p id="qq-summary" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"></p>
+        <p id="qq-summary" className="help"></p>
         <section className={settingsSubcardClassName}>
           <h2>{__companionText(($) => $['companion-sent-messages'])}</h2>
-          <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+          <p className="help">
             {__companionText(
               ($) =>
                 $[
@@ -461,6 +406,6 @@ export function QqSettingsPanel() {
           <QqInbox />
         </section>
       </div>
-      </SettingsDetails>
+    </SettingsDetails>
   );
 }

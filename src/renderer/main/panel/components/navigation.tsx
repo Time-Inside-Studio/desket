@@ -50,7 +50,7 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
       }
       const rowRect = active.getBoundingClientRect();
       const listRect = list.getBoundingClientRect();
-      const offset = `translate(${rowRect.left - listRect.left}px, ${rowRect.top - listRect.top}px)`;
+      const offset = `translate(${rowRect.left - listRect.left + list.scrollLeft}px, ${rowRect.top - listRect.top + list.scrollTop}px)`;
       const width = rowRect.width + 'px';
       const height = rowRect.height + 'px';
       if (
@@ -101,6 +101,7 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
       <div className="panel-nav-shell">
         <Button
           variant="ghost"
+          size="icon-compact"
           id="panel-nav-prev"
           className="panel-nav-arrow"
           type="button"
@@ -118,7 +119,7 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
           >
             <span
               ref={highlightRef}
-              className="nav-highlight pointer-events-none absolute [inset:0_auto_auto_0] rounded-[7px] bg-card"
+              className="nav-highlight pointer-events-none absolute [inset:0_auto_auto_0] rounded-control bg-card"
               aria-hidden="true"
               hidden
             />
@@ -139,6 +140,7 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
         </ScrollArea>
         <Button
           variant="ghost"
+          size="icon-compact"
           id="panel-nav-next"
           className="panel-nav-arrow"
           type="button"

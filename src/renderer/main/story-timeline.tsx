@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Coffee } from 'lucide-react';
-import { Button } from '../shared/ui/button';
+import { Action, Button } from '../shared/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../shared/ui/tabs';
 
 export type StoryChoice = {
@@ -27,10 +27,10 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, onSele
   const [tab, setTab] = useState('role');
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
-  const visible = tab === 'all' ? choices : choices.filter(item => item.related);
-  const current = choices.find(item => item.key === selected);
-  const daily = t($ => $['core-story-daily']);
-  const timeline = t($ => $['core-story-timeline']);
+  const visible = tab === 'all' ? choices : choices.filter((item) => item.related);
+  const current = choices.find((item) => item.key === selected);
+  const daily = t(($) => $['core-story-daily']);
+  const timeline = t(($) => $['core-story-timeline']);
 
   useLayoutEffect(() => {
     const rail = track.current;
@@ -41,35 +41,78 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, onSele
 
   function scroll(direction: number) {
     const rail = track.current;
-    if (rail) rail.scrollBy({ left: direction * rail.clientWidth * 0.75, behavior: 'smooth' });
+    if (rail)
+      rail.scrollBy({
+        left: direction * rail.clientWidth * 0.75,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
   }
 
   return (
-    <Tabs id="story-timeline" value={tab} onValueChange={setTab} className="shrink-0 gap-1 border-b border-border bg-card/60 py-1.5">
-      <div className="flex items-center gap-1.5 px-3">
-        <TabsList aria-label={timeline} className="min-w-0 group-data-[orientation=horizontal]/tabs:h-7">
-          <TabsTrigger value="role" className="min-w-0 text-xs">
-            <span className="truncate">{t($ => $['core-story-route'], { name: roleName })}</span>
+    <Tabs
+      id="story-timeline"
+      value={tab}
+      onValueChange={setTab}
+      className="shrink-0 gap-tight border-b border-border bg-card/60 py-compact"
+    >
+      <div className="flex items-center gap-compact px-field">
+        <TabsList aria-label={timeline} className="min-w-0 group-data-[orientation=horizontal]/tabs:h-action">
+          <TabsTrigger value="role" className="min-w-0 text-caption">
+            <span className="truncate">{t(($) => $['core-story-route'], { name: roleName })}</span>
           </TabsTrigger>
-          <TabsTrigger value="all" className="text-xs">{t($ => $['core-chat-filter-all'])}</TabsTrigger>
+          <TabsTrigger value="all" className="text-caption">
+            {t(($) => $['core-chat-filter-all'])}
+          </TabsTrigger>
         </TabsList>
-        <Button type="button" size="xs" variant={selected ? 'ghost' : 'secondary'} className="ml-auto" aria-pressed={!selected}
-          onClick={() => selected && onSelect?.(null)}>
-          <Coffee />{daily}
+        <Button
+          type="button"
+          size="xs"
+          variant={selected ? 'ghost' : 'secondary'}
+          className="ml-auto"
+          aria-pressed={!selected}
+          onClick={() => selected && onSelect?.(null)}
+        >
+          <Coffee />
+          {daily}
         </Button>
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={t($ => $['core-story-earlier'])} onClick={() => scroll(-1)}><ChevronLeft /></Button>
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={t($ => $['core-story-later'])} onClick={() => scroll(1)}><ChevronRight /></Button>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t(($) => $['core-story-earlier'])}
+          onClick={() => scroll(-1)}
+        >
+          <ChevronLeft />
+        </Button>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t(($) => $['core-story-later'])}
+          onClick={() => scroll(1)}
+        >
+          <ChevronRight />
+        </Button>
       </div>
       <TabsContent key={tab} value={tab}>
-        {unavailable && <div role="status" className="px-4 text-xs text-muted-foreground">{t($ => $['core-story-unavailable'])}</div>}
+        {unavailable && (
+          <div role="status" className="px-panel text-caption text-muted-foreground">
+            {t(($) => $['core-story-unavailable'])}
+          </div>
+        )}
         <div
           ref={track}
           className="story-rail"
-          onPointerDown={event => {
+          onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
-            drag.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, moved: false };
+            drag.current = {
+              id: event.pointerId,
+              x: event.clientX,
+              left: event.currentTarget.scrollLeft,
+              moved: false,
+            };
           }}
-          onPointerMove={event => {
+          onPointerMove={(event) => {
             const start = drag.current;
             if (!start || start.id !== event.pointerId || !event.buttons) return;
             const delta = event.clientX - start.x;
@@ -78,29 +121,38 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, onSele
             event.currentTarget.setPointerCapture(event.pointerId);
             event.currentTarget.scrollLeft = start.left - delta;
           }}
-          onPointerCancel={() => { drag.current = null; }}
-          onClickCapture={event => {
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onClickCapture={(event) => {
             if (drag.current?.moved && event.detail) event.stopPropagation();
             drag.current = null;
           }}
-          onWheel={event => {
+          onWheel={(event) => {
             if (!event.ctrlKey && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
               event.currentTarget.scrollLeft += event.deltaY;
             }
           }}
         >
-          {visible.map(item => (
-            <button key={item.key} type="button" className="story-point" aria-current={item.key === selected ? 'step' : undefined}
+          {visible.map((item) => (
+            <Action
+              key={item.key}
+              type="button"
+              className="story-point"
+              aria-current={item.key === selected ? 'step' : undefined}
               title={[item.label, item.highlight].filter(Boolean).join('\n')}
-              onClick={() => item.key !== selected && onSelect?.(item.key)}>
-              <span className="max-w-full truncate text-[11px]">{item.route}</span>
+              onClick={() => item.key !== selected && onSelect?.(item.key)}
+            >
+              <span className="max-w-full truncate text-micro">{item.route}</span>
               <span className="story-marker" />
-              <span className="max-w-full truncate text-xs font-medium">{item.name}</span>
-            </button>
+              <span className="max-w-full truncate text-caption font-medium">{item.name}</span>
+            </Action>
           ))}
         </div>
         {tab === 'role' && current && !current.related && (
-          <button className="mx-4 text-xs text-primary" type="button" onClick={() => setTab('all')}>{current.label} →</button>
+          <Action className="mx-panel text-caption text-primary" type="button" onClick={() => setTab('all')}>
+            {current.label} →
+          </Action>
         )}
       </TabsContent>
     </Tabs>

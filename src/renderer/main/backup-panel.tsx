@@ -1,12 +1,17 @@
+import { SettingsDetails } from '../shared/settings-surfaces';
+import { ActionRow } from '../shared/ui/page-layout';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backupGroups, backupMessages, translateKnown } from '../shared/dynamic-selectors';
 import { registerBackupResources } from '../shared/locales/backup';
-import { SettingsDetails } from '../shared/settings-surfaces';
 import { Button } from '../shared/ui/button';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
-import { CHARACTER_BACKUP_GROUPS, type CharacterBackupGroup, type CharacterBackupRequest } from '../../shared/contracts/character-backup';
+import {
+  CHARACTER_BACKUP_GROUPS,
+  type CharacterBackupGroup,
+  type CharacterBackupRequest,
+} from '../../shared/contracts/character-backup';
 
 registerBackupResources();
 const groups = CHARACTER_BACKUP_GROUPS;
@@ -67,18 +72,12 @@ export function BackupPanel() {
       onToggle={(event) => {
         if (event.currentTarget.open) inspect();
       }}
+      heading={t(($) => $['backup-title'])}
+      description={t(($) => $['backup-subtitle'])}
+      expandLabel={t(($) => $['backup-expand'])}
     >
-      <summary>
-        <span>
-          <b>{t(($) => $['backup-title'])}</b>
-          <small>{t(($) => $['backup-subtitle'])}</small>
-        </span>
-        <i>{t(($) => $['backup-expand'])}</i>
-      </summary>
-      <div className="settings-content border-t border-border p-[15px_16px_16px]">
-        <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
-          {t(($) => $['backup-help'])}
-        </p>
+      <div className="settings-content">
+        <p className="help">{t(($) => $['backup-help'])}</p>
         <fieldset>
           <legend>{t(($) => $['backup-select'])}</legend>
           {groups.map((id) => (
@@ -89,16 +88,14 @@ export function BackupPanel() {
                 checked={selected.includes(id)}
                 onChange={(event) => {
                   const checked = event.currentTarget.checked;
-                  setSelected((previous) =>
-                    checked ? [...previous, id] : previous.filter((group) => group !== id),
-                  );
+                  setSelected((previous) => (checked ? [...previous, id] : previous.filter((group) => group !== id)));
                 }}
               />
               {translateKnown(t, backupGroups, id, id)}
             </Label>
           ))}
         </fieldset>
-        <div className="row flex items-center justify-between gap-[16px]">
+        <ActionRow className="row justify-between">
           <Button
             variant="ghost"
             type="button"
@@ -152,15 +149,11 @@ export function BackupPanel() {
           >
             {t(($) => $['backup-restore'])}
           </Button>
-        </div>
-        <p id="data-summary" className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground">
+        </ActionRow>
+        <p id="data-summary" className="help">
           {summary && translateKnown(t, backupMessages, summary.key, summary.key, summary.vars)}
         </p>
-        <p
-          id="data-status"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground"
-          role="status"
-        >
+        <p id="data-status" className="help" role="status">
           {status?.key ? translateKnown(t, backupMessages, status.key, status.key, status.vars) : status?.text}
         </p>
         <ul id="data-files">

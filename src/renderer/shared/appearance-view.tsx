@@ -1,25 +1,33 @@
-import type { ComponentType, ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSceneText } from './scene-text';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Toolbar } from './ui/page-layout';
 import { createWindowView } from './window-view';
 
-type ButtonProps = ComponentProps<'button'> & { variant?: 'ghost' };
 export const appearanceOverview = createWindowView<string | null>(null);
 
-export function AppearanceOverview({ Button, variant, summaryOnly }: { Button: ComponentType<ButtonProps>; variant?: 'ghost'; summaryOnly?: boolean }) {
+export function AppearanceOverview({ variant, summaryOnly }: { variant?: 'ghost'; summaryOnly?: boolean }) {
   const { t } = useTranslation();
   const text = appearanceOverview.useSnapshot();
   if (text === null) return null;
-  if (summaryOnly) return <p className="scene-appearance-summary" role="status">{text}</p>;
+  if (summaryOnly)
+    return (
+      <p className="border-b border-border pb-row text-caption text-muted-foreground" role="status">
+        {text}
+      </p>
+    );
   return (
     <div
-      className="appearance-overview my-[10px] border-l-[3px] border-border bg-card px-[12px] py-[10px] text-[13px]"
+      className="appearance-overview my-row rounded-control bg-surface-subtle px-field py-row text-body shadow-selected"
       role="status"
     >
-      <p className="m-0 mb-[5px] leading-[1.6]">{text}</p>
+      <p className="mb-compact leading-relaxed">{text}</p>
       <Button
         type="button"
         variant={variant}
-        className="text-button"
+        size="compact"
         onClick={() => {
           const details = document.querySelector<HTMLDetailsElement>('#appearance');
           if (!details) return;
@@ -33,23 +41,71 @@ export function AppearanceOverview({ Button, variant, summaryOnly }: { Button: C
   );
 }
 
+export function AppearanceLocks() {
+  const text = useSceneText();
+  return (
+    <>
+      <p id="appearance-hint" className="text-caption leading-relaxed text-muted-foreground empty:hidden" />
+      <fieldset className="appearance-locks grid min-w-0 grid-cols-2 gap-row rounded-control border border-border p-row">
+        <legend className="px-tight text-caption font-medium">{text(($) => $['scene-lock-appearance'])}</legend>
+        <Label>
+          <Input id="lock-outfit" type="checkbox" />
+          {text(($) => $['scene-lock-outfit'])}
+        </Label>
+        <Label>
+          <Input id="lock-pose" type="checkbox" />
+          {text(($) => $['scene-lock-pose'])}
+        </Label>
+        <Label>
+          <Input id="lock-body" type="checkbox" />
+          {text(($) => $['scene-lock-body'])}
+        </Label>
+        <Label>
+          <Input id="lock-location" type="checkbox" />
+          {text(($) => $['scene-lock-location'])}
+        </Label>
+      </fieldset>
+      <Toolbar className="appearance-actions">
+        <Button
+          id="pause-body"
+          type="button"
+          size="compact"
+          variant="outline"
+          className="h-auto flex-1 whitespace-normal"
+        >
+          {text(($) => $['scene-restore-normal-body'])}
+        </Button>
+        <Button
+          id="resume-auto"
+          type="button"
+          size="compact"
+          variant="outline"
+          className="h-auto flex-1 whitespace-normal"
+        >
+          {text(($) => $['scene-unlock-all'])}
+        </Button>
+      </Toolbar>
+    </>
+  );
+}
+
 type Transition = { running: boolean; finish: () => void; cancel: () => void };
 export const transitionControls = createWindowView<Transition | null>(null);
 
-export function AppearanceTransition({ Button, variant }: { Button: ComponentType<ButtonProps>; variant?: 'ghost' }) {
+export function AppearanceTransition() {
   const { t } = useTranslation();
   const data = transitionControls.useSnapshot();
   return (
-    <div
+    <Toolbar
       id="clothing-transition-controls"
       hidden={!data?.running}
       role="group"
       aria-label={t(($) => $['core-appearance-ui-controls'])}
-      className="pointer-events-auto fixed bottom-[12px] left-1/2 z-[10000] rounded-[10px] bg-[#253346] p-[8px] whitespace-nowrap text-white [transform:translateX(-50%)]"
+      className="pointer-events-auto fixed z-[10000] bottom-field left-1/2 -translate-x-1/2 flex-nowrap rounded-panel border border-border bg-popover p-control text-popover-foreground shadow-floating"
     >
       <Button
         type="button"
-        variant={variant}
+        size="compact"
         onClick={(event) => {
           event.stopPropagation();
           data?.finish();
@@ -59,7 +115,8 @@ export function AppearanceTransition({ Button, variant }: { Button: ComponentTyp
       </Button>
       <Button
         type="button"
-        variant={variant}
+        variant="outline"
+        size="compact"
         onClick={(event) => {
           event.stopPropagation();
           data?.cancel();
@@ -67,7 +124,7 @@ export function AppearanceTransition({ Button, variant }: { Button: ComponentTyp
       >
         {t(($) => $['core-appearance-ui-cancel'])}
       </Button>
-    </div>
+    </Toolbar>
   );
 }
 

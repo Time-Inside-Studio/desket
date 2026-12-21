@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ActionRow } from '../../../shared/ui/page-layout';
 import { Button } from '../../../shared/ui/button';
 import { CardContent, CardHeader, CardTitle } from '../../../shared/ui/card';
 import { Collapsible } from '../../../shared/ui/collapsible';
 import { Input } from '../../../shared/ui/input';
 import { command } from '../api';
+import { ChatRoleGroup, ChatRoleOption } from '../group-chat/choices';
 import { InlineChat } from '../inline-chat';
 import { ThemeCard } from '../theme';
 
@@ -62,63 +64,63 @@ export function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setC
     <ThemeCard id="world-interactions">
       <CardHeader><CardTitle>{t(($) => $['core-world-title'])}</CardTitle></CardHeader>
       <CardContent>
-        <fieldset className="action-row inline-chat-roles p-0 min-w-0 items-center m-[20px_0_10px] flex flex-wrap gap-row border-0">
+        <ChatRoleGroup>
           <legend>
             {t(($) => $['core-world-participants'])}{' '}
-            <span className="small muted text-[12px]">{t(($) => $['core-world-selected'], { count: selected.length })}</span>
+            <span className="small muted text-caption">{t(($) => $['core-world-selected'], { count: selected.length })}</span>
           </legend>
           {rows.map((row) => (
-            <label key={row.instanceId}>
+            <ChatRoleOption key={row.instanceId}>
               <Input type="checkbox" aria-label={t(($) => $['core-world-invite'], { name: name(row.instanceId) })}
                 checked={selected.includes(row.instanceId)} disabled={blocked || (!selected.includes(row.instanceId) && selected.length >= 4)}
                 onChange={(event) => setChosen(event.target.checked ? [...selected, row.instanceId] : selected.filter((id) => id !== row.instanceId))} />
               {name(row.instanceId)}
-            </label>
+            </ChatRoleOption>
           ))}
-          {!rows.length && <span className="small muted text-[12px]">{t(($) => $['core-world-empty'])}</span>}
-        </fieldset>
+          {!rows.length && <span className="small muted text-caption">{t(($) => $['core-world-empty'])}</span>}
+        </ChatRoleGroup>
         <InlineChat pageVisible={pageVisible} open={chatOpen} setOpen={setChatOpen} manageable={!busy && view.canManage && !!view.multiChat}
           status={view.multiChat} selected={selected} roleName={name}
           characterName={(id: string, fallback: string) => view.items.find((item) => item.characterId === id)?.name || fallback} actions={actions}>
           {(view.pluginInteractions || []).length > 0 && (
-            <div className="action-row flex flex-wrap items-center gap-row m-[20px_0_10px]">
+            <ActionRow>
               {view.pluginInteractions?.map((item) => (
                 <Button key={item.hash + ':' + item.id} variant="outline" disabled={worldDisabled}
                   onClick={() => act(() => command('world-plugin-start', { hash: item.hash, id: item.id, instanceIds: selected }))}>
                   {item.title} · {item.packageId}
                 </Button>
               ))}
-            </div>
+            </ActionRow>
           )}
           {world?.suspended && <p role="status">{t(($) => $['core-world-paused'])}</p>}
           {world?.sessions.filter((session) => session.id !== view.multiChat?.sessionId).map((session) => (
-            <div className="roster-row p-[16px_0] border-b border-border" key={session.id} data-world-session={session.id}>
+            <div className="roster-row py-panel border-b border-border" key={session.id} data-world-session={session.id}>
               <strong>{session.instanceIds.map(name).join(' · ')}</strong>
               <p className="world-phase" aria-live="polite">{session.label} · {session.turn}/{session.total}</p>
-              {session.degraded.map((text) => <p className="small muted text-[12px]" key={text}>{text}</p>)}
+              {session.degraded.map((text) => <p className="small muted text-caption" key={text}>{text}</p>)}
               <Button variant="outline" disabled={busy} onClick={() => act(() => command('world-cancel', { sessionId: session.id }))}>
                 {t(($) => $['core-world-end'])}
               </Button>
             </div>
           ))}
-          {view.multiChat?.active && !chatOpen && <p className="small muted text-[12px]" role="status">{t(($) => $['core-world-chatting'])}</p>}
+          {view.multiChat?.active && !chatOpen && <p className="small muted text-caption" role="status">{t(($) => $['core-world-chatting'])}</p>}
           {world && world.contacts.length > 0 && (
-            <p className="small muted text-[12px]" role="status">
+            <p className="small muted text-caption" role="status">
               {t(($) => $['core-world-contacts'], { contacts: world.contacts.map((contact) => name(contact.a) + ' ↔ ' + name(contact.b)).join('；') })}
             </p>
           )}
         </InlineChat>
         {world && (
-          <Collapsible className="inline-chat-details mt-[5px] border-t border-border" label={t(($) => $['core-world-recent'])}>
-            <div className="inline-chat-disclosure grid gap-control p-[0_0_8px] min-w-0">
-              {!world.history.length && <p className="small muted text-[12px]">{t(($) => $['core-world-no-recent'])}</p>}
+          <Collapsible className="inline-chat-details mt-tight border-t border-border" label={t(($) => $['core-world-recent'])}>
+            <div className="inline-chat-disclosure grid gap-control pb-control min-w-0">
+              {!world.history.length && <p className="small muted text-caption">{t(($) => $['core-world-no-recent'])}</p>}
               {world.history.slice(0, 3).map((session) => (
-                <p className="small muted text-[12px]" key={session.id}>
+                <p className="small muted text-caption" key={session.id}>
                   {(session.names || session.instanceIds.map(name)).join(' · ')}：{session.reason}
                   {session.degraded.length ? '（' + session.degraded.join('；') + '）' : ''}
                 </p>
               ))}
-              <p className="small muted text-[12px]">{t(($) => $['core-world-canon-note'])}</p>
+              <p className="small muted text-caption">{t(($) => $['core-world-canon-note'])}</p>
             </div>
           </Collapsible>
         )}

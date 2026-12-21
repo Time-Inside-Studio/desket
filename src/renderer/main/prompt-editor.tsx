@@ -1,3 +1,5 @@
+import { cn } from '../shared/ui/utils';
+import { settingsSubcardClassName } from '../shared/settings-surfaces';
 import { useCompanionText } from '../shared/companion-text';
 import { Skeleton } from '../shared/ui/skeleton';
 import { usePanelText } from '../shared/panel-text';
@@ -58,10 +60,7 @@ export function PromptEditor({ role }: { role: Role }) {
   }
 
   return (
-    <div
-      className="settings-subcard prompt-editor m-[0_0_10px] p-[11px_12px] border border-border bg-secondary"
-      data-prompt-role={role}
-    >
+    <div className={cn(settingsSubcardClassName, 'prompt-editor')} data-prompt-role={role}>
       <Label>
         {text(($) => $['panel-prompt'], {
           role: text(
@@ -80,7 +79,7 @@ export function PromptEditor({ role }: { role: Role }) {
           placeholder={__companionText(($) => $['companion-leave-blank-to-use-the-general-preset'])}
         />
       </Label>
-      <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground" aria-live="polite">
+      <p className="help" aria-live="polite">
         {text(
           ($) =>
             $[
@@ -92,22 +91,10 @@ export function PromptEditor({ role }: { role: Role }) {
           },
         )}
       </p>
-      <Button
-        type="button"
-        variant="ghost"
-        className="text-button"
-        data-preset="general"
-        onClick={() => fill('general')}
-      >
+      <Button type="button" variant="ghost" data-preset="general" onClick={() => fill('general')}>
         {__companionText(($) => $['companion-use-general-preset'])}
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        className="text-button"
-        data-preset="deepseek"
-        onClick={() => fill('deepseek')}
-      >
+      <Button type="button" variant="ghost" data-preset="deepseek" onClick={() => fill('deepseek')}>
         {__companionText(($) => $['companion-use-deepseek-preset'])}
       </Button>
       <details
@@ -116,12 +103,14 @@ export function PromptEditor({ role }: { role: Role }) {
         }}
       >
         <summary>{__companionText(($) => $['companion-view-current-fixed-rules-read-only'])}</summary>
-        <pre className="max-h-[320px] overflow-auto whitespace-pre-wrap [font:inherit] [overflow-wrap:anywhere]">
-          {rules.state === 'loading'
-            ? <Skeleton label={text(($) => $['panel-loading-current-rules'])} />
-            : rules.state === 'failed'
-              ? text(($) => $['panel-could-not-load-rules-collapse-and-reopen-to-retry'])
-              : rules.text}
+        <pre className="prompt-rules-scroll whitespace-pre-wrap">
+          {rules.state === 'loading' ? (
+            <Skeleton label={text(($) => $['panel-loading-current-rules'])} />
+          ) : rules.state === 'failed' ? (
+            text(($) => $['panel-could-not-load-rules-collapse-and-reopen-to-retry'])
+          ) : (
+            rules.text
+          )}
         </pre>
       </details>
     </div>

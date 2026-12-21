@@ -13,9 +13,9 @@ export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ label
 }) {
   const secondary = settingsPages.includes(page);
   return (
-    <div className="legacy-settings grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
+    <div className="legacy-settings grid min-w-0 items-start gap-panel min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
       <SettingsTabs mode="platform" alternateSelected={secondary ? page : undefined} onSelectTab={onSelectTab}>
-        {settingsPages.map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-1.5 min-[881px]:text-start" aria-current={page === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
+        {settingsPages.map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start" aria-current={page === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
           {labels[next]}
         </Button>)}
       </SettingsTabs>
@@ -32,12 +32,12 @@ export const RoleSettingsSurface = memo(function RoleSettingsSurface({
 }) {
   return (
     <div className="legacy-settings role-workspace">
-      <header className="platform-surface role-heading [column-gap:var(--panel-gap)] [row-gap:var(--control-gap)] [margin:0] p-(--panel-padding) min-w-0 rounded-(--radius) border border-border bg-card text-card-foreground flex items-center justify-between gap-[20px]">
+      <header className="platform-surface role-heading gap-x-panel gap-y-control m-0 p-inset min-w-0 rounded-panel border border-border bg-card text-card-foreground items-center justify-between">
         <div>
           <h2 id="role-name" />
           <p id="role-identity" />
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-control">
           <Button id="role-open-panel" variant="outline" type="button" hidden>
             打开角色面板
           </Button>
@@ -47,8 +47,8 @@ export const RoleSettingsSurface = memo(function RoleSettingsSurface({
         </div>
         <RoleGrouping />
       </header>
-      <p className="settings-intro mb-[18px] text-[12px] leading-[1.9] text-muted-foreground" id="role-setting-note" />
-      <div className="grid min-w-0 items-start gap-(--panel-gap) min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
+      <p className="settings-intro mb-panel text-caption leading-[1.9] text-muted-foreground" id="role-setting-note" />
+      <div className="grid min-w-0 items-start gap-panel min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
         <SettingsTabs mode="role" />
         <div className="role-settings-content min-w-0">
           <SettingsBody mode="role" renderAssets={renderAssets} identityControls={identityControls} />

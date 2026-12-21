@@ -1,3 +1,4 @@
+import { PageHeader } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
 import { useTranslation } from 'react-i18next';
@@ -10,25 +11,14 @@ export function Overview({ generic }: { generic: boolean }) {
   const { t } = useTranslation();
   return (
     <section id={'companion'} className="page platform-enter m-auto">
-      <header>
-        <h1>{t(($) => $['core-panel-overview'])}</h1>
-      </header>
-      <div className={'companion-overview grid items-stretch grid-cols-[minmax(0,1fr)_280px] gap-[18px]'}>
-        <div
-          className={
-            'hero game-frame relative flex min-h-[248px] h-[248px] overflow-hidden border border-border rounded-[5px] bg-card shadow-none'
-          }
-        >
-          <div className={'hero-copy relative z-[1] w-[54%] p-[23px_27px]'}>
+      <PageHeader title={t(($) => $['core-panel-overview'])} />
+      <div className="companion-overview grid items-stretch gap-panel">
+        <div className="hero relative flex overflow-hidden rounded-panel border border-border shadow-raised">
+          <div className="hero-copy relative flex flex-col justify-center py-section pr-field pl-wide">
             <h2 id={'greeting'} />
             <p id={'hero-note'} />
           </div>
           <div className={'portrait relative flex-1 h-full overflow-hidden'}>
-            <div
-              className={
-                'halo absolute w-[245px] h-[245px] left-[50%] top-[35px] -translate-x-1/2 border border-border rounded-[50%]'
-              }
-            />
             <canvas
               id={'portrait'}
               className="absolute inset-0 h-full w-full"
@@ -38,7 +28,7 @@ export function Overview({ generic }: { generic: boolean }) {
             />
           </div>
         </div>
-        <div className={'stat-grid grid grid-cols-[repeat(3,1fr)] gap-[12px] m-[15px_0_20px]'}>
+        <div className="stat-grid grid gap-row">
           <article>
             <div>
               <span>{__companionText(($) => $['companion-fullness'])}</span>
@@ -64,7 +54,10 @@ export function Overview({ generic }: { generic: boolean }) {
           </article>
         </div>
       </div>
-      <details id={'daily-actions'} className={'daily-drawer'}>
+      <details
+        id={'daily-actions'}
+        className="daily-drawer my-panel rounded-panel border border-border bg-card text-card-foreground shadow-raised"
+      >
         <summary>
           <span>
             <b>{__companionText(($) => $['companion-daily-interaction'])}</b>
@@ -77,65 +70,69 @@ export function Overview({ generic }: { generic: boolean }) {
             aria-hidden={'true'}
           />
         </summary>
-        <div className={'drawer-content'}>
-          <div className={'action-grid grid grid-cols-[repeat(5,1fr)] gap-[8px] mt-[15px]'}>
-            <Button variant="ghost" data-action={'pet'}>
+        <div className="drawer-content px-panel pb-panel">
+          <div className="action-grid grid gap-control border-t border-border pt-field">
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'pet'}>
               {__companionText(($) => $['companion-pat-head'])}
             </Button>
-            <Button variant="ghost" data-action={'feed'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'feed'}>
               {__companionText(($) => $['companion-eat-together'])}
             </Button>
-            <Button variant="ghost" data-action={'play'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'play'}>
               {__companionText(($) => $['companion-move-around'])}
             </Button>
-            <Button variant="ghost" data-action={'hug'} id={'hug-action'}>
+            <Button
+              variant="outline"
+              className="h-auto min-h-field-control whitespace-normal"
+              data-action={'hug'}
+              id={'hug-action'}
+            >
               {__companionText(($) => $['companion-hug'])}
             </Button>
-            <span
-              id={'hug-status'}
-              className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-              role={'status'}
-            />
-            <Button variant="ghost" data-action={'voice'} id={'voice-action'}>
+            <span id={'hug-status'} className="help" role={'status'} />
+            <Button
+              variant="outline"
+              className="h-auto min-h-field-control whitespace-normal"
+              data-action={'voice'}
+              id={'voice-action'}
+            >
               {__companionText(($) => $['companion-short-voice'])}
             </Button>
-            <span
-              id={'voice-status'}
-              className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground'}
-              role={'status'}
-            />
-            <Button variant="ghost" data-action={'wine'}>
+            <span id={'voice-status'} className="help" role={'status'} />
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'wine'}>
               {__companionText(($) => $['companion-drink-alcohol'])}
             </Button>
-            <Button variant="ghost" data-action={'drink'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'drink'}>
               {__companionText(($) => $['companion-have-a-drink'])}
             </Button>
-            <Button variant="ghost" data-action={'groom'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'groom'}>
               {__companionText(($) => $['companion-brush-fur'])}
             </Button>
-            <Button variant="ghost" data-action={'massage'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'massage'}>
               {__companionText(($) => $['companion-massage-muscles'])}
             </Button>
-            <Button variant="ghost" data-action={'bath'}>
+            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'bath'}>
               {__companionText(($) => $['companion-take-a-bath'])}
             </Button>
-            <Button variant="ghost" data-action={'rest'} id={'rest-action'}>
+            <Button
+              variant="outline"
+              className="h-auto min-h-field-control whitespace-normal"
+              data-action={'rest'}
+              id={'rest-action'}
+            >
               {__companionText(($) => $['companion-take-a-break'])}
             </Button>
           </div>
         </div>
       </details>
-      <div className={'recent-heading flex justify-between items-center'}>
+      <div className="recent-heading flex items-center justify-between gap-control text-heading">
         <h2>{__companionText(($) => $['companion-recent-interactions'])}</h2>
-        <Button variant="ghost" id={'all-events'} className={'text-button'}>
+        <Button variant="ghost" id={'all-events'}>
           {__companionText(($) => $['companion-all-records'])}
         </Button>
       </div>
       <RecentEvents />
-      <p
-        className={'help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground text-[10px]! text-foreground!'}
-        id={'relationship-summary'}
-      >
+      <p className="help" id={'relationship-summary'}>
         {generic
           ? text(($) => $['panel-interactions-follow-this-character-s-profile-and-companionship-preferences'])
           : '示例角色线结局后 · 主角已毕业，示例角色见过主角母亲，两人已交往并开始同居。'}

@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Users } from 'lucide-react';
 import { useGraphText } from '../shared/graph-text';
+import { EmptyState } from '../shared/ui/page-layout';
 import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
 import { ScrollArea } from '../shared/ui/scroll-area';
@@ -22,7 +23,7 @@ const PersonRow = memo(function PersonRow({
       variant="ghost"
       size="sm"
       className={cn(
-        'person h-auto w-full justify-start gap-2.5 rounded-control border border-transparent px-2 py-1.5 text-left font-normal transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_40px]',
+        'person h-auto w-full justify-start gap-row rounded-control border border-transparent px-control py-compact text-left font-normal transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_40px]',
         active
           ? 'border-primary/25 bg-selection font-medium text-primary hover:bg-selection'
           : 'text-foreground hover:bg-accent/70',
@@ -51,7 +52,7 @@ const PersonRow = memo(function PersonRow({
       </span>
       <span className="min-w-0 flex-1 truncate text-body">{item.name}</span>
       {item.relationCount > 0 ? (
-        <span className={cn('shrink-0 text-[11px] tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>
+        <span className={cn('shrink-0 text-micro tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>
           {item.relationCount}
         </span>
       ) : null}
@@ -89,7 +90,7 @@ export const GraphDirectory = memo(function GraphDirectory({ onSelect }: { onSel
       viewport={{
         role: 'region',
         'aria-label': text(($) => $['graph-people-directory']),
-        className: 'overscroll-contain px-2 pb-2',
+        className: 'overscroll-contain px-control pb-control',
       }}
     >
       <div id="people" className="people-list flex flex-col gap-0.5" onKeyDown={handleKeyDown}>
@@ -97,10 +98,10 @@ export const GraphDirectory = memo(function GraphDirectory({ onSelect }: { onSel
           <PersonRow key={item.id} item={item} active={data.selectedId === item.id} onSelect={onSelect} />
         ))}
         {data.empty ? (
-          <div className="empty flex flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-border bg-card/60 px-3 py-6 text-center text-caption text-muted-foreground">
+          <EmptyState className="empty justify-center border-dashed bg-card/60 px-field text-caption">
             <Users className="size-4 text-muted-foreground/70" aria-hidden="true" />
             <p className="m-0">{text(data.empty)}</p>
-          </div>
+          </EmptyState>
         ) : null}
       </div>
     </ScrollArea>
@@ -157,35 +158,35 @@ export const GraphTooltip = memo(function GraphTooltip() {
     <div
       ref={boxRef}
       id="relation-tooltip"
-      className="pointer-events-none absolute z-[15] max-h-[65%] max-w-[min(340px,90%)] overflow-hidden rounded-panel border border-border bg-popover px-3.5 py-3 text-popover-foreground shadow-floating"
+      className="pointer-events-none absolute z-[15] max-h-[65%] max-w-[min(340px,90%)] overflow-hidden rounded-panel border border-border bg-popover px-3.5 py-field text-popover-foreground shadow-floating"
       role="tooltip"
     >
-      <div className="relation-summary flex max-h-[300px] flex-col gap-1.5 overflow-hidden text-caption leading-relaxed [overflow-wrap:anywhere]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="relation-summary flex max-h-[300px] flex-col gap-compact overflow-hidden text-caption leading-relaxed [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-center justify-between gap-control">
           <strong className="text-body font-semibold text-foreground">{data.title}</strong>
           {data.edited ? (
-            <Badge variant="default" className="text-[10px]">
+            <Badge variant="default" className="text-detail">
               {text(($) => $['graph-local-relationship-edit'])}
             </Badge>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary" className="gap-1.5 text-[11px] font-medium">
+        <div className="flex flex-wrap items-center gap-compact">
+          <Badge variant="secondary" className="gap-compact text-micro font-medium">
             <span className={cn(`graph-cat-${data.primaryCategory}`, 'size-1.5 rounded-full')} aria-hidden="true" />
             {data.label}
           </Badge>
-          <small className="text-[11px] text-muted-foreground">{data.category}</small>
+          <small className="text-micro text-muted-foreground">{data.category}</small>
         </div>
         {data.lines.length > 0 ? (
-          <div className="mt-0.5 flex flex-col gap-1 border-t border-border pt-1.5">
+          <div className="mt-0.5 flex flex-col gap-tight border-t border-border pt-compact">
             {data.lines.map((line, index) => (
-              <p key={index} className="m-0 text-[11px] leading-relaxed text-foreground">
+              <p key={index} className="m-0 text-micro leading-relaxed text-foreground">
                 {line}
               </p>
             ))}
           </div>
         ) : null}
-        {data.note ? <p className="m-0 text-[11px] text-muted-foreground">{data.note}</p> : null}
+        {data.note ? <p className="m-0 text-micro text-muted-foreground">{data.note}</p> : null}
       </div>
     </div>
   );

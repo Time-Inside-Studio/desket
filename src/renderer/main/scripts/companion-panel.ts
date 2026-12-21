@@ -145,8 +145,8 @@
     paintMemories(d);
     paintEvents(d);
     eventStatus.textContent=d.remindersEnabled===false?tr((($) => $['companion-the-reminder-plugin-is-disabled-events-and-records-are-retained-enable-the-plugin-to-resume'])):'';
-    for(const control of $('#event-add').querySelectorAll('input,select,button'))control.disabled=d.remindersEnabled===false;
-    for(const control of memoryHost.querySelectorAll('textarea,input,select,button')){if(control===search||control===filter||control.closest('#memory-items'))continue;control.disabled=d.memoryEnabled===false||control.id==='memory-auto'&&api.platformManaged; }
+    for(const control of $('#event-add').querySelectorAll('input,select,button:not([data-slot=select-trigger])'))control.disabled=d.remindersEnabled===false;
+    for(const control of memoryHost.querySelectorAll('textarea,input,select,button:not([data-slot=select-trigger])')){if(control===search||control===filter||control.closest('#memory-items'))continue;control.disabled=d.memoryEnabled===false||control.id==='memory-auto'&&api.platformManaged; }
     if(d.error)notice(d.error);
   }
   async function refresh(){if(loading)return;loading=true;try{paint(await run('view'));}finally{loading=false;}}

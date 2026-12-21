@@ -55,7 +55,7 @@ export function SegmentedControl({ as: Root = 'div', className, value, children,
     <Root
       data-segmented-control
       className={cn(
-        'relative inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-lg border border-border bg-secondary p-[3px]',
+        'relative inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-panel border border-border bg-secondary p-[3px]',
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ export function SegmentedControl({ as: Root = 'div', className, value, children,
       <span
         ref={indicator}
         data-segmented-indicator
-        className="pointer-events-none absolute top-0 left-0 rounded-md border border-border bg-card shadow-(--shadow-control)"
+        className="pointer-events-none absolute top-0 left-0 rounded-control border border-border bg-card shadow-(--shadow-control)"
         aria-hidden="true"
         hidden
       />

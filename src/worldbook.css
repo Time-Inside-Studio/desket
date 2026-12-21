@@ -1,10 +1,27 @@
-#worldbook-options fieldset{min-width:0;margin:0;border:1px solid var(--border,var(--border));border-radius:12px;padding:14px}
-#worldbook-options .wb-grid{display:grid;grid-template-columns:minmax(160px,.65fr) minmax(0,1.35fr);gap:18px;margin:16px 0}
-#worldbook-options .wb-grid>label{min-width:0}
-#wb-editor>label{display:grid;gap:6px}
-#wb-editor>label>input{width:100%}
-#wb-editor[hidden]{display:none}
-#worldbook-options textarea,#worldbook-options input:not([type=checkbox]),#worldbook-options select{max-width:100%;box-sizing:border-box}
-#worldbook-options .wb-toolbar{flex-wrap:wrap}
-#worldbook-options .wb-preview{border-top:1px solid var(--border,var(--border));padding-top:16px;display:grid;gap:10px}
-@media(max-width:700px){#worldbook-options .wb-grid{grid-template-columns:1fr}}
+#worldbook-options fieldset {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  padding: var(--panel-gap);
+}
+#worldbook-options .wb-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, .65fr) minmax(0, 1.35fr);
+  gap: var(--panel-gap);
+  margin-block: var(--panel-gap);
+}
+#worldbook-options .worldbook-entry-list { min-height: 260px; width: 100%; white-space: normal; }
+#wb-editor > label { margin: 0; }
+#worldbook-options .wb-preview {
+  display: grid;
+  gap: var(--ui-row-padding);
+  border-top: 1px solid var(--border);
+  padding-top: var(--panel-gap);
+}
+#worldbook-options .worldbook-context-scroll { max-height: 300px; }
+#worldbook-options .worldbook-context { white-space: pre-wrap; font: inherit; overflow-wrap: anywhere; }
+#worldbook-options .worldbook-matches { overflow-wrap: anywhere; }
+@container (max-width: 700px) {
+  #worldbook-options .wb-grid { grid-template-columns: minmax(0, 1fr); }
+  #worldbook-options .worldbook-entry-list { min-height: 150px; }
+}

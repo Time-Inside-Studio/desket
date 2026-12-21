@@ -12,16 +12,16 @@ export function AboutPage({ version, buildId }: Pick<WorkspaceView, 'version' | 
   ];
   return (
     <section id="page-about" className="page platform-enter mx-auto grid w-full max-w-xl content-start gap-panel">
-      <header className="flex items-center gap-4 py-section">
+      <header className="flex items-center gap-panel py-section">
         <img src="/assets/icon.png" className="size-16 object-contain" alt="" />
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Desket</h2>
-          <p className="text-sm text-muted-foreground">Time Inside Studio</p>
+          <h2 className="text-display font-semibold tracking-tight">Desket</h2>
+          <p className="text-body text-muted-foreground">Time Inside Studio</p>
         </div>
       </header>
-      <dl className="divide-y divide-border rounded-panel border border-border bg-card px-section text-sm select-text">
+      <dl className="divide-y divide-border rounded-panel border border-border bg-card px-section text-body select-text">
         {rows.map(([label, value]) => value && (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 py-inset" key={label}>
+          <div className="flex flex-wrap items-baseline justify-between gap-control py-inset" key={label}>
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="font-mono [overflow-wrap:anywhere]">{value}</dd>
           </div>

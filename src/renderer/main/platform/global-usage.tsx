@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsText } from '../../shared/settings-text';
+import { Notice, PageToolbar } from '../../shared/ui/page-layout';
+import { Card } from '../../shared/ui/card';
 import { Button } from '../../shared/ui/button';
 import { settings } from './api';
 
@@ -47,48 +49,48 @@ export function GlobalUsage() {
     const sum = (key: 'input' | 'output' | 'total' | 'calls' | 'unknown') => number.format(items.reduce((total, item) => total + item[key], 0));
     return <div className="tabular-nums">
       <strong>{sum('total')} Token</strong>
-      <p className="text-sm text-muted-foreground">{t(($) => $['platform-extra-usage-summary'], {
+      <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-usage-summary'], {
         input: sum('input'), output: sum('output'), calls: sum('calls'), unknown: sum('unknown'), ms,
       })}</p>
     </div>;
   }
   return (
     <section id="page-usage" className="page platform-enter mx-auto grid min-w-0 max-w-[920px] gap-panel pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border bg-card p-section">
-        <div className="space-y-2">
+      <PageToolbar>
+        <div className="space-y-control">
           <h2>{t(($) => $['platform-extra-usage-scope'])}</h2>
           {data && summary(rows)}
         </div>
         <Button variant="outline" onClick={() => refresh(value => value + 1)}>{t(($) => $['platform-extra-pocket-refresh'])}</Button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {data?.unsaved && <p role="alert">{t(($) => $['platform-extra-usage-unsaved'])}</p>}
+      </PageToolbar>
+      {error && <Notice tone="error">{error}</Notice>}
+      {data?.unsaved && <Notice tone="warning" role="alert">{t(($) => $['platform-extra-usage-unsaved'])}</Notice>}
       {Array.from(Map.groupBy(rows, row => row.provider), ([provider, entries]) => (
-        <section key={provider} className="min-w-0 divide-y rounded-surface border bg-card px-section [overflow-wrap:anywhere]">
-          <header className="flex flex-wrap items-center justify-between gap-2 py-4">
+        <Card key={provider} className="min-w-0 gap-0 divide-y px-section py-0 [overflow-wrap:anywhere]">
+          <header className="flex flex-wrap items-center justify-between gap-control py-panel">
             <h3 className="font-semibold">{provider}</h3>{summary(entries)}
           </header>
-          {entries.map(row => <div key={row.model} className="flex flex-wrap items-center justify-between gap-2 py-3">
-            <span className="font-mono text-sm">{row.model}</span>{summary([row])}
+          {entries.map(row => <div key={row.model} className="flex flex-wrap items-center justify-between gap-control py-field">
+            <span className="font-mono text-body">{row.model}</span>{summary([row])}
           </div>)}
-        </section>
+        </Card>
       ))}
-      {data && data.requests.length > 0 && <section className="min-w-0 divide-y rounded-surface border bg-card px-section [overflow-wrap:anywhere]">
-        <header className="flex flex-wrap items-center justify-between gap-3 py-4">
+      {data && data.requests.length > 0 && <Card className="min-w-0 gap-0 divide-y px-section py-0 [overflow-wrap:anywhere]">
+        <header className="flex flex-wrap items-center justify-between gap-field py-panel">
           <h3>{t(($) => $['platform-extra-usage-detail'])}</h3>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-control">
             <Button variant="outline" disabled={!data.page} onClick={() => setPage(data.page - 1)}>←</Button>
             {data.page + 1} / {data.pages}
             <Button variant="outline" disabled={data.page + 1 >= data.pages} onClick={() => setPage(data.page + 1)}>→</Button>
           </div>
         </header>
-        {data.requests.map((row, index) => <div key={index} className="grid gap-1 py-3 text-sm tabular-nums">
+        {data.requests.map((row, index) => <div key={index} className="grid gap-tight py-field text-body tabular-nums">
           <strong>{row.character || '—'} / {features[row.feature] ?? row.feature} / {row.model} · {row.provider}</strong>
           <p>{new Date(row.time).toLocaleString(i18n.language)} · {row.status === 'success' ? t(($) => $['platform-extra-usage-success']) : row.status === 'cancelled' ? t(($) => $['platform-extra-usage-cancelled']) : t(($) => $['platform-extra-usage-failed'])} · {number.format(row.durationMs)} ms</p>
           <p className="text-muted-foreground">{t(($) => $['platform-extra-usage-length'], { input: row.inputLength, output: row.outputLength })}
             {' · '}↑ {row.input ?? '—'} ↓ {row.output ?? '—'} · {row.total ?? '—'} Token</p>
         </div>)}
-      </section>}
+      </Card>}
     </section>
   );
 }

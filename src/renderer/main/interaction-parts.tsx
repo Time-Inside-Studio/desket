@@ -25,13 +25,15 @@ export function InteractionParts() {
         groups.map(([title, parts], index) => (
           <div className="part-group" key={index}>
             <h3>{__companionText(title)}</h3>
-            <div className="part-grid grid gap-[7px] grid-cols-[repeat(auto-fit,minmax(72px,1fr))]">
+            <div className="part-grid grid gap-control">
               {parts.map((part: string) => {
                 const label = state.labels[part];
                 return (
                   <Button
                     key={part}
-                    variant="ghost"
+                    variant="outline"
+                    size="compact"
+                    className="h-auto min-w-0 px-tight py-compact whitespace-normal"
                     type="button"
                     data-part={part}
                     aria-label={__companionText(($) => $['companion-interact-with'], { label })}

@@ -9,7 +9,7 @@ export function ScrollPanel({ className, label, children, ...props }: ComponentP
         className="flex-1"
         viewport={{ role: 'region', 'aria-label': label, className: 'overscroll-contain' }}
       >
-        <div className="box-border flex min-h-full flex-col p-(--panel-padding) pe-[calc(var(--panel-padding)+5px)]">
+        <div className="box-border flex min-h-full flex-col p-inset pe-[calc(var(--panel-padding)+5px)]">
           {children}
         </div>
       </ScrollArea>

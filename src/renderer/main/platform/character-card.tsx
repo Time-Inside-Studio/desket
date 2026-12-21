@@ -45,12 +45,12 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
           <div className="flex min-w-0 flex-1 items-center gap-field">
             <Portrait key={version} item={item} />
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <CardTitle className="truncate" title={item.name}>{item.name}</CardTitle>
-              <CardDescription className="character-id text-[10px] [overflow-wrap:anywhere]">{item.characterId}</CardDescription>
+              <CardTitle className="mb-tight truncate text-heading" title={item.name}>{item.name}</CardTitle>
+              <CardDescription className="character-id text-detail [overflow-wrap:anywhere]">{item.characterId}</CardDescription>
               {description && <CardDescription className="line-clamp-1">{description}</CardDescription>}
             </div>
           </div>
-          <NativeSelect className="character-version ms-auto h-[32px] max-w-[60%] min-h-[32px] shrink-0 text-caption tabular-nums"
+          <NativeSelect className="character-version ms-auto h-small-control max-w-[60%] min-h-small-control shrink-0 text-caption tabular-nums"
             aria-label={t(($) => $['core-platform-resource-version'], { name: item.name })}
             value={version} disabled={busy || active || !!history} onChange={(event) => onVersionChange(event.target.value)}>
             {!available && <option value={version}>{version} · {t(($) => $['core-platform-unavailable'])}</option>}
@@ -61,21 +61,21 @@ export function CharacterCard({ rows, item, version, available, active, busy, ca
         </div>
       </CardHeader>
       <CardContent className="mt-auto grid gap-control px-field">
-        {(active || history) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        {(active || history) && <div className="flex min-w-0 flex-wrap items-center gap-x-control gap-y-tight text-caption">
           {active && <Badge variant="success" className="running-indicator">{t(($) => $['core-status-running'])}</Badge>}
-          {history && <small className="history-time block truncate text-muted-foreground text-[10px] tabular-nums">
+          {history && <small className="history-time block truncate text-muted-foreground text-detail tabular-nums">
             {t(($) => $['core-platform-last-launched'])} · {new Date(history.startedAt).toLocaleString(i18n.language, {
               month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
             })}
           </small>}
         </div>}
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-tight">
           <Button size="icon-sm" variant="ghost" title={settingsLabel} aria-label={settingsLabel}
             data-return-focus={`${item.characterId}:settings`} disabled={busy} onClick={onSettings}><Settings /></Button>
           {available && item.features?.archive && <Button size="icon-sm" variant="ghost" title={archiveLabel}
             aria-label={archiveLabel} disabled={busy} data-open-archive={item.characterId}
             data-return-focus={`${item.characterId}:archive`} onClick={onArchive}><File /></Button>}
-          <ActionButton className="character-launch ms-auto min-w-[36px] gap-0 overflow-hidden px-row has-[>svg]:px-row" variant={active ? 'secondary' : 'default'}
+          <ActionButton className="character-launch ms-auto min-w-field-control gap-0 overflow-hidden px-row has-[>svg]:px-row" variant={active ? 'secondary' : 'default'}
             aria-label={launchLabel} disabled={busy || !available || (!active && !canLaunch)} onClick={onLaunch}>
             {pending ? <Loader2 className="animate-spin" /> : <Play fill="currentColor" />}
             <span>{launchLabel}</span>

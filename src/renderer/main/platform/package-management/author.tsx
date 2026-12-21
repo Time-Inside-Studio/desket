@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import { Button } from '../../../shared/ui/button';
 import { NativeSelect } from '../../../shared/ui/native-select';
+import { Field } from '../../../shared/ui/field';
 import { Input } from '../../../shared/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../shared/ui/card';
 import { packageCommand as call } from '../api';
@@ -58,7 +59,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
           })}>
             <Copy />{authorText(($) => $['package-author-guide'])}
           </Button>
-          <span className="text-sm text-muted-foreground">{authorText(($) => $['package-author-guide-help'])}</span>
+          <span className="text-body text-muted-foreground">{authorText(($) => $['package-author-guide-help'])}</span>
         </ActionRow>
         <ActionRow>
           <label>
@@ -90,8 +91,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
         </ActionRow>
         <div className="package-fields grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-field my-panel">
           {['packageId', 'publisherId', 'name', 'version', 'license', 'host'].map((id) => (
-            <label key={id}>
-              {translateKnown(t, packageAuthorFields, id, id)}
+            <Field key={id} className="my-0" label={translateKnown(t, packageAuthorFields, id, id)}>
               <Input
                 aria-label={authorText(($) => $['package-author-field-label'], {
                   title: translateKnown(t, packageAuthorFields, id, id),
@@ -100,7 +100,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
                 disabled={busy}
                 onChange={(e) => patch({ [id]: e.target.value })}
               />
-            </label>
+            </Field>
           ))}
         </div>
         {manifest.packageType === 'asset-extension' && (

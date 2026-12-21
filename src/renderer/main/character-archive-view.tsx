@@ -1,3 +1,5 @@
+import { cn } from '../shared/ui/utils';
+import { Toolbar, EmptyState } from '../shared/ui/page-layout';
 import { translateArchiveError, useArchiveTranslation, type ArchiveSelector } from '../shared/archive-text';
 import { PageSkeleton, Skeleton } from '../shared/ui/skeleton';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
@@ -5,7 +7,7 @@ import { ChevronRight, UserRound } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { Action, Button } from '../shared/ui/button';
 import { ScrollArea } from '../shared/ui/scroll-area';
-import { NativeSelect } from '../shared/ui/native-select';
+import { WindowSelect } from '../shared/ui/window-select';
 import { SegmentedControl } from '../shared/ui/segmented-control';
 
 type SelectAction = () => void;
@@ -61,8 +63,8 @@ export function ArchiveNavigation() {
   return (
     <>
       {data && (
-        <div className="ba-actions flex gap-[6px] flex-wrap">
-          <NativeSelect
+        <Toolbar className="ba-actions">
+          <WindowSelect
             id="ba-view"
             aria-label={t(($) => $['archive-view-label'])}
             value={data.mode}
@@ -70,27 +72,24 @@ export function ArchiveNavigation() {
           >
             <option value="effective">{t(($) => $['archive-view-effective'])}</option>
             <option value="original">{t(($) => $['archive-view-original'])}</option>
-          </NativeSelect>
-          <Button type="button" variant="ghost" onClick={data.reload}>
+          </WindowSelect>
+          <Button type="button" size="compact" variant="ghost" onClick={data.reload}>
             {t(($) => $['archive-reload'])}
           </Button>
-          <Button type="button" variant="ghost" onClick={data.openGraph}>
+          <Button type="button" size="compact" variant="ghost" onClick={data.openGraph}>
             {t(($) => $['archive-open-relationship-graph'])}
           </Button>
-        </div>
+        </Toolbar>
       )}
       {data && (
-        <p
-          id="ba-warnings"
-          className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground col-span-full empty:hidden"
-        >
+        <p id="ba-warnings" className="col-span-full text-caption text-warning empty:hidden">
           {data.warnings}
         </p>
       )}
       <SegmentedControl
         as="nav"
         id="ba-nav"
-        className="col-span-full"
+        className="col-span-full basis-full"
         value={data?.category}
         hidden={!data}
         aria-label={t(($) => $['archive-categories-label'])}
@@ -131,32 +130,31 @@ function ArchiveEntry({
   return (
     <Action
       type="button"
-      className={
-        person
-          ? 'ba-card ba-relation-node grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[10px] w-full h-auto text-start [overflow-wrap:anywhere] min-w-0 p-[10px_14px] border bg-transparent text-foreground whitespace-normal cursor-pointer'
-          : 'ba-card grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-[10px] w-full h-auto text-start [overflow-wrap:anywhere] min-w-0 p-[10px_14px] border bg-transparent text-foreground whitespace-normal cursor-pointer'
-      }
+      className={cn(
+        'ba-card grid h-auto w-full min-w-0 items-center gap-row border bg-transparent px-panel py-row text-start whitespace-normal text-foreground',
+        person && 'ba-relation-node',
+      )}
       data-entry={item.id}
       data-person={person}
       aria-expanded={selected}
       aria-controls="ba-detail"
       onClick={selected && close ? close : item.select}
     >
-      <span className="ba-card-copy grid min-w-0 gap-[3px]">
-        <span className="ba-card-title font-[650] leading-[1.45] text-[14px]">{item.title}</span>
+      <span className="ba-card-copy grid min-w-0 gap-tight">
+        <span className="ba-card-title text-reading">{item.title}</span>
         {supportingText && supportingText !== item.title && (
-          <span className="ba-card-summary overflow-hidden leading-[1.6] whitespace-pre-line text-muted-foreground text-[12px] line-clamp-2">
+          <span className="ba-card-summary overflow-hidden whitespace-pre-line text-muted-foreground text-caption line-clamp-2">
             {supportingText}
           </span>
         )}
         {item.condition && (
-          <span className="ba-card-condition text-muted-foreground text-[11px] leading-[1.45]">{item.condition}</span>
+          <span className="ba-card-condition text-muted-foreground text-micro">{item.condition}</span>
         )}
         {category && (
-          <span className="ba-card-category text-muted-foreground text-[11px] leading-[1.45]">{category}</span>
+          <span className="ba-card-category text-muted-foreground text-micro">{category}</span>
         )}
       </span>
-      <ChevronRight className="ba-card-arrow size-[16px] text-muted-foreground" aria-hidden="true" />
+      <ChevronRight className="ba-card-arrow size-4 text-muted-foreground" aria-hidden="true" />
     </Action>
   );
 }
@@ -171,7 +169,7 @@ export function ArchiveContent() {
     <div key={category} id="ba-content" className="platform-enter">
       {data && (
         <>
-          {data.empty && <p className="ba-empty p-[25px] text-muted-foreground">{data.empty}</p>}
+          {data.empty && <EmptyState className="ba-empty">{data.empty}</EmptyState>}
           {data.failed && (
             <Button variant="ghost" type="button" onClick={data.failed}>
               {t(($) => $['archive-reload'])}
@@ -179,11 +177,11 @@ export function ArchiveContent() {
           )}
           {data.relationshipMap ? (
             <section
-              className="ba-relation-map p-[12px] rounded-(--radius) bg-card border border-border"
+              className="ba-relation-map p-field rounded-panel bg-card border border-border"
               aria-label={t(($) => $['archive-relationship-map-label'], { name: data.relationshipMap.name })}
             >
-              <div className="ba-relation-root flex items-center gap-[8px] min-w-0 font-[600] text-[14px]">
-                <span className="ba-relation-root-icon grid place-items-center w-[32px] h-[32px] flex-none rounded-[8px] bg-(--selection) text-primary">
+              <div className="ba-relation-root flex items-center gap-control min-w-0 text-reading">
+                <span className="ba-relation-root-icon grid place-items-center size-action flex-none rounded-control bg-selection text-primary">
                   <UserRound aria-hidden="true" />
                 </span>
                 {data.relationshipMap.center ? (
@@ -204,7 +202,7 @@ export function ArchiveContent() {
                   <span>{data.relationshipMap.name}</span>
                 )}
               </div>
-              <ul className="ba-relation-branches grid p-[6px_0_0] m-[0_0_0_15px] list-none">
+              <ul className="ba-relation-branches grid pt-compact list-none">
                 {data.rows.map((item) => (
                   <li key={item.id} data-selected={selected === item.id}>
                     <ArchiveEntry
@@ -219,7 +217,7 @@ export function ArchiveContent() {
               </ul>
             </section>
           ) : (
-            <div className="ba-cards grid rounded-(--radius) bg-card border border-border">
+            <div className="ba-cards grid rounded-panel bg-card border border-border">
               {data.rows.map((item) => (
                 <Fragment key={item.id}>
                   <ArchiveEntry
@@ -261,7 +259,7 @@ function ArchiveEvidence({ id, read }: { id: string; read: Detail['evidence']['r
   }
   return (
     <details
-      className="ba-evidence p-[8px_0] text-[11px] border-t border-border"
+      className="ba-evidence py-control text-micro border-t border-border"
       onToggle={(event) => {
         if (event.currentTarget.open) void load();
       }}
@@ -318,8 +316,7 @@ function ArchiveFileAction({
   return (
     <Button
       type="button"
-      variant="ghost"
-      className="secondary"
+      variant="outline"
       disabled={!external || busy}
       title={external ? t(($) => $['archive-source-action-label']) : t(($) => $['archive-read-inside-page'])}
       onClick={async () => {
@@ -339,20 +336,22 @@ function ArchiveFileAction({
 function ArchiveDocument({ text, error, errorSelector }: NonNullable<Detail['document']>) {
   const { t } = useArchiveTranslation();
   return (
-    <div className="ba-document select-text mt-[17px] border-t border-border">
+    <div className="ba-document select-text mt-panel border-t border-border">
       {(errorSelector ? t(errorSelector) : error ? translateArchiveError(error) : '') ||
-        (text === undefined
-          ? <PageSkeleton layout="article" label={t(($) => $['archive-loading-document'])} />
-          : text.split(/\r?\n/).map((line, index) => {
-              if (!line.trim()) return null;
-              const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-              const Tag = heading ? (['h2', 'h3', 'h4'] as const)[Math.min(heading[1].length - 1, 2)] : 'p';
-              return (
-                <Tag key={index} className={/^[-*]\s/.test(line) ? 'ba-doc-bullet' : undefined}>
-                  {heading ? heading[2] : line}
-                </Tag>
-              );
-            }))}
+        (text === undefined ? (
+          <PageSkeleton layout="article" label={t(($) => $['archive-loading-document'])} />
+        ) : (
+          text.split(/\r?\n/).map((line, index) => {
+            if (!line.trim()) return null;
+            const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+            const Tag = heading ? (['h2', 'h3', 'h4'] as const)[Math.min(heading[1].length - 1, 2)] : 'p';
+            return (
+              <Tag key={index} className={/^[-*]\s/.test(line) ? 'ba-doc-bullet' : undefined}>
+                {heading ? heading[2] : line}
+              </Tag>
+            );
+          })
+        ))}
     </div>
   );
 }
@@ -368,7 +367,7 @@ export function ArchiveDetail() {
   return (
     <div
       id="ba-detail"
-      className="ba-detail flex flex-col max-h-[75dvh] border border-border bg-card p-[17px] scroll-mt-[95px] [overflow-wrap:anywhere]"
+      className="ba-detail flex scroll-mt-panel flex-col rounded-panel border border-border bg-card p-inset text-card-foreground"
       tabIndex={-1}
       hidden={!active}
       data-open={!!active}
@@ -383,7 +382,7 @@ export function ArchiveDetail() {
     >
       {data && (
         <Fragment>
-          <div className="ba-detail-heading shrink-0 flex items-start justify-between gap-[8px_14px] pb-[10px] mb-[12px] flex-wrap border-b border-border">
+          <div className="ba-detail-heading shrink-0 flex items-start justify-between gap-x-panel gap-y-control pb-row mb-field flex-wrap border-b border-border">
             <div>
               <small>{data.origin}</small>
               <h2 id="ba-detail-title">{data.item.title}</h2>
@@ -394,7 +393,11 @@ export function ArchiveDetail() {
           </div>
           <ScrollArea
             key={data.item.id}
-            viewport={{ role: 'region', 'aria-labelledby': 'ba-detail-title', className: 'overscroll-contain px-1' }}
+            viewport={{
+              role: 'region',
+              'aria-labelledby': 'ba-detail-title',
+              className: 'overscroll-contain px-tight',
+            }}
           >
             {data.context && (
               <>
@@ -404,7 +407,7 @@ export function ArchiveDetail() {
                   <>
                     <h3>{t(($) => $['archive-detail-review-progress'])}</h3>
                     <p className="select-text">{data.context.review.instruction}</p>
-                    <p className="ba-condition select-text pl-[10px] border-l-[2px] text-foreground">
+                    <p className="ba-condition select-text pl-row border-l-2 text-foreground">
                       {data.context.review.reviewNote}
                     </p>
                   </>
@@ -425,15 +428,15 @@ export function ArchiveDetail() {
             )}
             <p className="ba-full-text select-text whitespace-pre-wrap">{data.item.text}</p>
             {data.evidence.ids.length > 0 && (
-              <p className="ba-path select-text break-all text-[10px]! text-muted-foreground">
+              <p className="ba-path select-text break-all text-detail text-muted-foreground">
                 {t(($) => $['archive-entry-id'], { id: data.item.id })}
               </p>
             )}
             {data.item.condition && (
-              <p className="ba-condition select-text pl-[10px] border-l-[2px] text-foreground">{data.item.condition}</p>
+              <p className="ba-condition select-text pl-row border-l-2 text-foreground">{data.item.condition}</p>
             )}
             {data.notes.map((note) => (
-              <p className="help m-[6px_0_14px] text-[11px] leading-[1.85] text-muted-foreground" key={note}>
+              <p className="mt-compact mb-field text-caption text-muted-foreground" key={note}>
                 {note}
               </p>
             ))}
@@ -451,8 +454,8 @@ export function ArchiveDetail() {
             ))}
             {data.source && (
               <>
-                <p className="ba-path select-text break-all text-[10px]! text-muted-foreground">{data.source.path}</p>
-                <div className="ba-actions flex gap-[6px] flex-wrap">
+                <p className="ba-path select-text break-all text-detail text-muted-foreground">{data.source.path}</p>
+                <Toolbar className="ba-actions">
                   <ArchiveFileAction
                     label={t(($) => $['archive-detail-open-source'])}
                     external={data.source.external}
@@ -463,7 +466,7 @@ export function ArchiveDetail() {
                     external={data.source.external}
                     action={() => data.source.act('reveal')}
                   />
-                </div>
+                </Toolbar>
               </>
             )}
             {data.document && <ArchiveDocument {...data.document} />}

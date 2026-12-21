@@ -19,28 +19,18 @@ export function windowThemeStyle(theme: WindowTheme): Record<string, string> {
     ...(background ? { '--background': `light-dark(${background}, color-mix(in srgb, ${background} 10%, #18181c))` } : {}),
     ...(foreground ? { '--foreground': `light-dark(${foreground}, color-mix(in srgb, ${foreground} 10%, #ededf2))` } : {}),
     ...(muted ? { '--muted-foreground': `light-dark(${muted}, color-mix(in srgb, ${muted} 10%, #aaaab8))` } : {}),
-    ...(surface === 'worksite' ? { '--card': 'light-dark(#fffbf0, #3a3329)', '--border': 'light-dark(#cfbc99, #716147)' } : {}),
-    ...(surface === 'paper' ? { '--card': 'light-dark(#f6f0df, #302a22)', '--border': 'light-dark(#ddcfb6, #695a45)' } : {}),
     ...(font ? { '--role-theme-font': `"pet-theme-${theme.id}"` } : {}),
   };
 }
 
 type WindowPresentation = {
   currentRoleTheme(): Promise<WindowTheme | null>;
-  panelAppearance(): Promise<'light' | 'dark' | null>;
-  onPanelAppearance(listener: (appearance: 'light' | 'dark') => void): () => void;
 };
 
 export function applyWindowTheme() {
   const api = (window as Window & { desket?: WindowPresentation }).desket;
   if (!api) return;
   const root = document.documentElement;
-  const setAppearance = (appearance: 'light' | 'dark') => { root.dataset.platformAppearance = appearance; };
-  const unsubscribe = api.onPanelAppearance(setAppearance);
-  window.addEventListener('pagehide', unsubscribe, { once: true });
-  void api.panelAppearance().then((appearance) => {
-    if (appearance) setAppearance(appearance);
-  }).catch(() => {});
   void api.currentRoleTheme().then(async (theme) => {
     if (!theme) return;
     const properties = windowThemeStyle(theme);

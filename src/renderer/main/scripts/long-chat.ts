@@ -24,7 +24,7 @@ async function bindLongChat(api, signal) {
   let surfaceActive = true, settingsEpoch = 0;
   let sessionState = { activeSessionId: '', sessions: [] };
   const inStory = () => sessionState.sessions.some(item => item.id === sessionState.activeSessionId && item.storyKey);
-  const suggestions = $('#chat-suggestions'), completion = $('#chat-completion');
+  const completion = $('#chat-completion');
   const isActive = () => !signal.aborted && surfaceActive && !document.hidden;
   const hasDraft = () => !!(input.value || actionInput.value);
   function clearCompletion() {
@@ -39,7 +39,7 @@ async function bindLongChat(api, signal) {
   function clearSuggestions() {
     suggestionEpoch++;
     suggestionKey = '';
-    suggestions.replaceChildren();
+    if (!signal.aborted) window.renderChatSuggestions([]);
   }
   async function loadAssistSettings() {
     const requestEpoch = ++settingsEpoch;
@@ -66,21 +66,16 @@ async function bindLongChat(api, signal) {
     try {
       const result = await api.companion('chat-assist', { kind: 'suggest', sessionId });
       if (requestEpoch !== suggestionEpoch || sessionId !== sessionState.activeSessionId || state.busy || pending || !isActive() || hasDraft()) return;
-      for (const text of result.suggestions || []) {
-        if (typeof text !== 'string' || !text.trim()) continue;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'rounded-full border border-border px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground';
-        button.textContent = text;
-        button.onclick = () => {
-          if (hasDraft() || !isActive()) return;
+      const suggestions = (result.suggestions || []).filter((text) => typeof text === 'string' && text.trim());
+      window.renderChatSuggestions(suggestions.map((text) => ({
+        text,
+        send() {
+          if (requestEpoch !== suggestionEpoch || hasDraft() || !isActive()) return;
           input.value = text;
           clearCompletion();
           $('#form').requestSubmit();
-        };
-        suggestions.append(button);
-      }
-      syncDockSpace();
+        },
+      })));
     } catch { if (requestEpoch === suggestionEpoch) suggestionKey = ''; }
   }
   function acceptCompletion() {
@@ -164,9 +159,10 @@ async function bindLongChat(api, signal) {
     for (const field of [input, actionInput]) {
       if (!field) continue;
       const style = getComputedStyle(field),
-        line = parseFloat(style.lineHeight) || 26;
+        line = parseFloat(style.lineHeight) || 26,
+        padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
       field.style.height = '0px';
-      field.style.height = Math.min(line * 4 + 4, Math.max(line * 2 + 4, field.scrollHeight)) + 'px';
+      field.style.height = Math.min(line * 4 + padding, Math.max(line * 2 + padding, field.scrollHeight)) + 'px';
     }
   }
   function syncDockSpace() {
@@ -193,6 +189,7 @@ async function bindLongChat(api, signal) {
   let sessionRefreshTimer = 0;
   signal.addEventListener('abort', () => {
     observer.disconnect();
+    window.renderChatSuggestions([]);
     cancelAnimationFrame(inputSizeFrame);
     clearTimeout(completionTimer);
     clearTimeout(sessionRefreshTimer);
