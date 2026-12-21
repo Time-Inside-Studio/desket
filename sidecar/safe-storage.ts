@@ -51,6 +51,7 @@ const KEY_BYTES = 32;
 export function createKeyedStorage(getKey: (create: boolean) => Buffer) {
   return {
     isEncryptionAvailable: () => true,
+    prepareEncryption() { getKey(true); },
     encryptString(value: string) {
       const bytes = Buffer.from(value, 'utf8');
       if (bytes.length > MAX_BYTES) throw new Error('Credential exceeds the storage limit');
@@ -75,7 +76,11 @@ export function createKeyedStorage(getKey: (create: boolean) => Buffer) {
   };
 }
 
-function macStorage(koffi: any) {
+class KeychainError extends Error {
+  readonly code = 'ERR_DESKET_KEYCHAIN';
+}
+
+export function macStorage(koffi: any) {
   const security = koffi.load('/System/Library/Frameworks/Security.framework/Security');
   const find = security.func('int SecKeychainFindGenericPassword(void *, uint32_t, str, uint32_t, str, _Out_ uint32_t *, _Out_ void **, void *)');
   const add = security.func('int SecKeychainAddGenericPassword(void *, uint32_t, str, uint32_t, str, uint32_t, const void *, void *)');
@@ -87,13 +92,14 @@ function macStorage(koffi: any) {
   const DUPLICATE_ITEM = -25299;
   let cached: Buffer | undefined;
   const read = () => {
-    const size: [number?] = [];
-    const data: [unknown?] = [];
+    // Koffi writes primitive out parameters into existing array slots only.
+    const size: [number] = [0];
+    const data: [bigint | null] = [null];
     const status = find(...attributes, size, data, null);
     if (status === ITEM_NOT_FOUND) return;
-    if (status !== 0) throw new Error(`macOS Keychain read failed (${status})`);
+    if (status !== 0) throw new KeychainError(`无法读取 macOS 钥匙串（${status}），请解锁钥匙串并允许 Desket 访问后重试`);
     try {
-      if (!data[0] || size[0] !== KEY_BYTES) throw new Error('Invalid Desket Keychain key');
+      if (!data[0] || size[0] !== KEY_BYTES) throw new KeychainError('macOS 钥匙串中的 Desket 密钥格式无效');
       return Buffer.from(koffi.decode(data[0], 'uint8_t', KEY_BYTES));
     } finally {
       if (data[0]) free(null, data[0]);
@@ -104,10 +110,10 @@ function macStorage(koffi: any) {
     if (!cached && create) {
       const key = randomBytes(KEY_BYTES);
       const status = add(...attributes, key.length, key, null);
-      if (status !== 0 && status !== DUPLICATE_ITEM) throw new Error(`macOS Keychain write failed (${status})`);
+      if (status !== 0 && status !== DUPLICATE_ITEM) throw new KeychainError(`无法写入 macOS 钥匙串（${status}），请检查默认钥匙串是否已解锁后重试`);
       cached = status === DUPLICATE_ITEM ? read() : key;
     }
-    if (!cached) throw new Error('Desket Keychain key is unavailable');
+    if (!cached) throw new KeychainError('未找到 Desket 密钥，请检查 macOS 登录钥匙串');
     return cached;
   });
 }

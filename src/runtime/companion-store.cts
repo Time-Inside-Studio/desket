@@ -51,7 +51,12 @@ class Store{
       try{if(hasDatabase)this.database.transaction(()=>{this.database.replaceMemories(this.profileId,previousMemories);this.database.replaceImportantEvents('character',this.characterId,previousEvents);});}catch{}
       throw error;
     }
-    this.data=next;this.error='';this.revision++;this.searchIndex.sync(next.memories);return result;
+    this.data=next;this.error='';this.revision++;this.searchIndex.sync(next.memories);
+    if(this.database?.onDataChanged){
+      if(JSON.stringify(previousMemories)!==JSON.stringify(next.memories))this.database.onDataChanged('memories');
+      if(JSON.stringify(previousEvents)!==JSON.stringify(next.events))this.database.onDataChanged('events');
+    }
+    return result;
   }
   retrieve(query){return this.searchIndex.search(query);}
   explain(query){return this.searchIndex.explain(query);}

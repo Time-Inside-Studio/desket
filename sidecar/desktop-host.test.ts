@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createDesktopHost } from './desktop-host';
-import { createKeyedStorage, createSafeStorage } from './safe-storage';
+import { createKeyedStorage, createSafeStorage, macStorage } from './safe-storage';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -532,6 +532,43 @@ test.if(process.platform === 'win32')('Windows protection round-trips credential
   expect(encrypted.includes(Buffer.from(sample))).toBe(false);
   expect(storage.decryptString(encrypted)).toBe(sample);
   expect(() => storage.decryptString(Buffer.from('invalid blob'))).toThrow();
+});
+
+test('macOS reopens the same Keychain key after restart and retries denied reads without replacing it', () => {
+  let key: Buffer | undefined;
+  let denied = false, writes = 0, releases = 0;
+  const security = {
+    func(signature: string) {
+      if (signature.includes('SecKeychainFindGenericPassword')) return (...args: any[]) => {
+        if (denied) return -25293;
+        if (!key) return -25300;
+        // Like Koffi, only populate existing output slots.
+        args[5].fill(key.length);
+        args[6].fill(1n);
+        return 0;
+      };
+      if (signature.includes('SecKeychainAddGenericPassword')) return (...args: any[]) => {
+        writes++;
+        key = Buffer.from(args[6]);
+        return 0;
+      };
+      if (signature.includes('SecKeychainItemFreeContent')) return () => { releases++; };
+      throw Error(signature);
+    },
+  };
+  const open = () => macStorage({ load: () => security, decode: () => key });
+  const first = open();
+  const original = first.encryptString('existing credential');
+  const restarted = open();
+  denied = true;
+  expect(() => restarted.prepareEncryption()).toThrow(/-25293/);
+  denied = false;
+  restarted.prepareEncryption();
+  expect(restarted.decryptString(original)).toBe('existing credential');
+  expect(first.decryptString(restarted.encryptString('new pairing'))).toBe('new pairing');
+  expect(open().decryptString(original)).toBe('existing credential');
+  expect(writes).toBe(1);
+  expect(releases).toBe(2);
 });
 
 test('Keychain-backed credential format authenticates ciphertext and never creates keys during reads', () => {

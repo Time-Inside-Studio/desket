@@ -29,7 +29,7 @@ class Store{
  check(){if(this.fatal)throw Error(this.fatal);}
  write(v){safe(this.file);const tmp=this.file+'.'+crypto.randomUUID()+'.tmp';safe(tmp);let owned=false;try{if(fs.existsSync(this.file)){safe(this.file+'.bak');fs.copyFileSync(this.file,this.file+'.bak');}const fd=fs.openSync(tmp,'wx');owned=true;try{fs.writeFileSync(fd,JSON.stringify(v,null,2));}finally{fs.closeSync(fd);}fs.renameSync(tmp,this.file);owned=false;}finally{if(owned&&fs.existsSync(tmp))fs.unlinkSync(tmp);}}
  change(fn){this.check();const next=clone(this.data),result=fn(next);next.revision++;validate(next);this.write(next);this.data=next;return result;}
- record(row){this.change(v=>{const i=v.sessions.findIndex(r=>r.id===row.id);if(i<0)v.sessions.push(clone(row));else v.sessions[i]=clone(row);});}
+ record(row){this.change(v=>{const i=v.sessions.findIndex(r=>r.id===row.id);if(i<0)v.sessions.push(clone(row));else v.sessions[i]=clone(row);});if(row?.status&&row.status!=='active')this.onGroupFinished?.();}
  session(id){this.check();const row=this.data.sessions.find(r=>r.id===id);if(!row)throw Error('共同记录不存在');return clone(row);}
  remove(id){this.change(v=>{v.sessions=id?v.sessions.filter(r=>r.id!==id):[];if(!id)v.receipts={};else for(const [key,r]of Object.entries(v.receipts))if(r.sessionId===id)delete v.receipts[key];});}
  backup(){this.check();const payload=clone(this.data);return {format:BACKUP,version:1,payload,sha256:hash(JSON.stringify(payload))};}

@@ -4,12 +4,14 @@ import type { PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Activity,
+  ArrowRight,
   ArrowUpRight,
   Blocks,
   Bug,
   Ellipsis,
   Globe,
   House,
+  Laptop,
   Library,
   MessageCircle,
   Monitor,
@@ -17,15 +19,19 @@ import {
   Network,
   Package,
   PanelLeft,
+  RefreshCw,
   Settings,
   Smartphone,
   Sun,
 } from 'lucide-react';
-import { Select as SelectPrimitive } from 'radix-ui';
+import { Popover as PopoverPrimitive, Select as SelectPrimitive } from 'radix-ui';
 import { changeAppLanguage, languageLabel, SUPPORTED_LANGUAGES, type AppLanguage } from '../../shared/i18n';
+import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
+import type { PocketSyncSummary } from './workspace/model';
+import { settings as settingsApi } from './api';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
 import { appearanceKey, darkMode, readAppearance } from '../../shared/window-appearance';
@@ -136,6 +142,7 @@ export function PlatformWindow({
   page,
   revision,
   libraryCount,
+  pocketSync,
   version,
   windowBackdrop = 'off',
   breadcrumbs,
@@ -147,6 +154,7 @@ export function PlatformWindow({
   page: string;
   revision: string | number | undefined;
   libraryCount: number | undefined;
+  pocketSync?: PocketSyncSummary;
   version: string | undefined;
   windowBackdrop?: 'off' | 'frosted' | 'mica';
   breadcrumbs?: ReactNode;
@@ -167,6 +175,17 @@ export function PlatformWindow({
   const nav = useRef<HTMLElement>(null);
   const navContainer = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState(false);
+  const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
+  const [syncTriggering, setSyncTriggering] = useState(false);
+  const syncDot: 'realtime' | 'syncing' | 'pending' | 'offline' | undefined = pocketSync?.configured
+    ? pocketSync.hasPending || pocketSync.needsReview
+      ? 'pending'
+      : pocketSync.syncing
+        ? 'syncing'
+        : pocketSync.realtime || pocketSync.onlineCount > 0
+          ? 'realtime'
+          : 'offline'
+    : undefined;
   const toggle = useRef<HTMLButtonElement>(null);
   const layoutTransition = useRef<ViewTransition | null>(null);
   const pendingLayout = useRef<Layout | null>(null);
@@ -386,7 +405,153 @@ export function PlatformWindow({
         </div>
         <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
           {side && breadcrumbs && <div className="platform-titlebar-breadcrumbs min-w-0">{breadcrumbs}</div>}
-          <div className="platform-caption-actions ms-auto flex w-(--caption-actions-width) shrink-0 items-center justify-between">
+          <div className="platform-caption-actions ms-auto flex shrink-0 items-center gap-tight">
+            {pocketSync?.configured && (
+              <PopoverPrimitive.Root open={syncPopoverOpen} onOpenChange={setSyncPopoverOpen}>
+                <PopoverPrimitive.Trigger asChild>
+                  <Button
+                    id="titlebar-pocket-sync"
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="relative"
+                    aria-label={t(($) => $['platform-extra-pocket-title'])}
+                    title={t(($) => $['platform-extra-pocket-home-summary'], {
+                      online: pocketSync.onlineCount,
+                      total: Math.max(1, pocketSync.totalCount),
+                    })}
+                  >
+                    <Smartphone aria-hidden="true" />
+                    <span
+                      className={
+                        'pointer-events-none absolute top-1.5 end-1.5 size-2 rounded-full ring-2 ring-background ' +
+                        (syncDot === 'realtime'
+                          ? 'bg-emerald-500'
+                          : syncDot === 'syncing'
+                            ? 'animate-pulse bg-sky-500'
+                            : syncDot === 'pending'
+                              ? 'bg-amber-500'
+                              : 'bg-muted-foreground/50')
+                      }
+                      aria-hidden="true"
+                    />
+                  </Button>
+                </PopoverPrimitive.Trigger>
+                <PopoverPrimitive.Portal>
+                  <PopoverPrimitive.Content
+                    align="end"
+                    sideOffset={8}
+                    className="platform-language-options z-50 w-76 rounded-panel border border-border bg-popover p-panel text-popover-foreground shadow-floating outline-none"
+                  >
+                    <div className="grid gap-field">
+                      <div className="flex items-center justify-between gap-control">
+                        <span className="font-semibold text-body">
+                          {t(($) => $['platform-extra-pocket-trusted'])}
+                        </span>
+                        <Badge
+                          variant={
+                            pocketSync.hasPending || pocketSync.needsReview
+                              ? 'warning'
+                              : pocketSync.realtime || pocketSync.onlineCount > 0
+                                ? 'success'
+                                : 'secondary'
+                          }
+                        >
+                          {!pocketSync.running
+                            ? t(($) => $['platform-extra-pocket-status-paused'])
+                            : pocketSync.hasPending || pocketSync.needsReview
+                              ? t(($) => $['platform-extra-pocket-status-pending'])
+                              : pocketSync.syncing
+                                ? t(($) => $['platform-extra-pocket-status-syncing'])
+                                : pocketSync.realtime
+                                  ? t(($) => $['platform-extra-pocket-status-realtime'])
+                                  : pocketSync.onlineCount > 0
+                                    ? `${pocketSync.onlineCount}/${Math.max(1, pocketSync.totalCount)} ${t(($) => $['platform-extra-pocket-status-online'])}`
+                                    : t(($) => $['platform-extra-pocket-status-offline'])}
+                        </Badge>
+                      </div>
+                      <div className="grid gap-tight">
+                        {(pocketSync.peers ?? []).map((peer) => {
+                          const Icon = peer.platform === 'PC' ? Laptop : Smartphone;
+                          const name =
+                            peer.platform === 'iOS'
+                              ? 'iPhone / iPad'
+                              : peer.platform === 'Android'
+                                ? 'Android 手机'
+                                : peer.platform === 'PC'
+                                  ? '电脑'
+                                  : peer.label.split(' · ')[0] || '设备';
+                          const stateLabel = !pocketSync.running
+                            ? t(($) => $['platform-extra-pocket-status-paused'])
+                            : peer.pending
+                              ? t(($) => $['platform-extra-pocket-status-pending'])
+                              : peer.syncing
+                                ? t(($) => $['platform-extra-pocket-status-syncing'])
+                                : peer.realtime
+                                  ? t(($) => $['platform-extra-pocket-status-realtime'])
+                                  : peer.connected
+                                    ? t(($) => $['platform-extra-pocket-status-online'])
+                                    : t(($) => $['platform-extra-pocket-status-offline']);
+                          return (
+                            <div
+                              key={peer.id}
+                              className="flex items-center justify-between gap-control rounded-control bg-secondary/45 px-control py-tight"
+                            >
+                              <div className="flex min-w-0 items-center gap-control">
+                                <span
+                                  className={
+                                    'size-2 shrink-0 rounded-full ' +
+                                    (peer.pending
+                                      ? 'bg-amber-500'
+                                      : peer.syncing
+                                        ? 'animate-pulse bg-sky-500'
+                                        : peer.connected
+                                          ? 'bg-emerald-500'
+                                          : 'bg-muted-foreground/45')
+                                  }
+                                />
+                                <Icon size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                                <span className="truncate text-caption font-medium">{name}</span>
+                              </div>
+                              <span className="shrink-0 text-micro text-muted-foreground">{stateLabel}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between gap-control border-t border-border pt-control">
+                        {pocketSync.running && !pocketSync.needsReview ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={syncTriggering}
+                            onClick={() => {
+                              setSyncTriggering(true);
+                              void settingsApi('pocket-exchange')
+                                .catch((err) => onError(err instanceof Error ? err.message : String(err), true))
+                                .finally(() => setSyncTriggering(false));
+                            }}
+                          >
+                            <RefreshCw size={13} className={syncTriggering || pocketSync.syncing ? 'animate-spin' : undefined} />
+                            {t(($) => $['platform-extra-pocket-now'])}
+                          </Button>
+                        ) : <span />}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setSyncPopoverOpen(false);
+                            void onNavigate('pocket').catch((err) => onError(err.message, true));
+                          }}
+                        >
+                          {t(($) => $['platform-extra-pocket-home-manage'])}
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  </PopoverPrimitive.Content>
+                </PopoverPrimitive.Portal>
+              </PopoverPrimitive.Root>
+            )}
             <Select
               value={i18n.language}
               onValueChange={(language: AppLanguage) => {
@@ -481,6 +646,21 @@ export function PlatformWindow({
                         >
                           {libraryCount}
                         </span>
+                      )}
+                      {item.page === 'pocket' && syncDot && (
+                        <span
+                          className={
+                            'ms-auto size-2 shrink-0 rounded-full ' +
+                            (syncDot === 'realtime'
+                              ? 'bg-emerald-500'
+                              : syncDot === 'syncing'
+                                ? 'animate-pulse bg-sky-500'
+                                : syncDot === 'pending'
+                                  ? 'bg-amber-500'
+                                  : 'bg-muted-foreground/45')
+                          }
+                          aria-hidden="true"
+                        />
                       )}
                     </Button>
                   );

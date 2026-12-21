@@ -1,25 +1,47 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BoundCodePairing, type PairingPhase } from './bound-code-pairing';
 import { Notice, Toolbar } from '../../shared/ui/page-layout';
 import { Card } from '../../shared/ui/card';
+import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 import { Input } from '../../shared/ui/input';
-import { NativeSelect } from '../../shared/ui/native-select';
 import { Textarea } from '../../shared/ui/textarea';
+import { Check, Copy, KeyRound, Laptop, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { settings } from './api';
 
-const syncScopes = ['preferences', 'worldbook', 'messages', 'memories', 'events', 'summaries', 'care', 'wardrobe', 'groups', 'model', 'characters', 'collections', 'credentials'] as const;
+const scopeGroups = {
+  library: ['characters', 'collections'],
+  life: ['preferences', 'wardrobe', 'care', 'events'],
+  history: ['messages', 'groups', 'summaries', 'memories', 'worldbook'],
+  services: ['model', 'credentials'],
+} as const;
+const syncScopes = Object.values(scopeGroups).flat();
+
+type PeerInfo = {
+  id: string;
+  label: string;
+  platform?: string;
+  needsReview: boolean;
+  pending: boolean;
+  connected?: boolean;
+  realtime?: boolean;
+  syncing?: boolean;
+  lastSyncAt?: number;
+  lastError?: string;
+  memberPin?: string;
+};
 
 type PocketStatus = {
-  peers: {id: string; label: string; needsReview: boolean; pending: boolean}[];
-  outbound?: boolean;
-  discovering?: boolean;
-  nearby?: {endpoint: string; fingerprint: string}[];
-  conflicts?: {key: string; local: string; remote: string; scope: {kind: typeof syncScopes[number]; characterId?: string}}[];
+  peers: PeerInfo[];
+  onlineCount?: number;
+  totalCount?: number;
+  realtime?: boolean;
+  syncing?: boolean;
+  paused?: boolean;
   selected?: string;
-  group: boolean;
+  groupId?: string;
   running: boolean;
   addresses: string[];
   endpoints?: string[];
@@ -28,13 +50,10 @@ type PocketStatus = {
   port?: number;
   invite?: string;
   pairingPhase?: PairingPhase;
-  expiresAt?: number;
   paired: boolean;
   needsReview: boolean;
   scopes: string[];
   automatic: boolean;
-  pin?: string;
-  fingerprint?: string;
   pending?: { id: string; summary: string };
   message?: string;
 };
@@ -43,94 +62,110 @@ function formatHostPort(host: string, port: number) {
   return host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
 }
 
-function buildMultiInvite(status: PocketStatus | undefined, preferred: string) {
-  if (!status?.invite) return '';
-  const hash = status.invite.indexOf('#');
-  if (hash < 0) return '';
-  const suffix = status.invite.slice(hash);
-  const endpoints = status.endpoints?.length ? status.endpoints : [status.invite.slice(0, hash)];
-  const port = status.port ?? 39761;
-  const preferredEndpoint = preferred ? formatHostPort(preferred, port) : '';
-  const ordered = preferredEndpoint && endpoints.includes(preferredEndpoint)
-    ? [preferredEndpoint, ...endpoints.filter((item) => item !== preferredEndpoint)]
-    : endpoints;
-  return `${ordered.join(',')}${suffix}`;
+function platformTitle(peer: PeerInfo) {
+  switch (peer.platform) {
+    case 'iOS': return 'iPhone / iPad';
+    case 'Android': return 'Android 手机';
+    case 'PC': return '电脑';
+    default: return peer.label.split(' · ')[0] || '设备';
+  }
+}
+
+function formatSyncTime(timestamp?: number) {
+  if (!timestamp) return '';
+  const diff = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diff < 15) return '刚刚同步';
+  if (diff < 60) return `${diff} 秒前同步`;
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前同步`;
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export function PocketSync() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [status, setStatus] = useState<PocketStatus>();
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [otherInvite, setOtherInvite] = useState('');
-  const [nearby, setNearby] = useState('');
-  const [code, setCode] = useState('');
-  const candidate = status?.nearby?.find(item => item.endpoint + '#' + item.fingerprint === nearby);
+  const [dialog, setDialog] = useState<'show' | 'join'>();
+  const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
-  const [showPairing, setShowPairing] = useState(false);
-  const [confirmForget, setConfirmForget] = useState(false);
+  const [removingPeer, setRemovingPeer] = useState<PeerInfo | null>(null);
   const [draft, setDraft] = useState<Pick<PocketStatus, 'scopes' | 'automatic'>>();
   const scopes = draft?.scopes ?? status?.scopes ?? [];
-  const automatic = draft?.automatic ?? status?.automatic ?? false;
-  const invite = buildMultiInvite(status, address);
+  const automatic = draft?.automatic ?? status?.automatic ?? true;
+  const [manual, setManual] = useState<string[]>(() => localStorage.getItem('pocket-qr-hosts')?.split(',').filter(Boolean) ?? []);
+  const hosts = status?.addresses ?? [];
+  const chosen = manual.filter(host => hosts.includes(host)).slice(0, 4);
+  const shown = chosen.length ? chosen : hosts.slice(0, 4);
+  const endpoints = shown.map(host => status?.endpoints?.[hosts.indexOf(host)] ?? formatHostPort(host, status?.port ?? 39761));
+  const invite = status?.invite && endpoints.length ? endpoints.join(',') + status.invite.slice(status.invite.indexOf('#')) : '';
+  const choose = (values: string[]) => {
+    localStorage.setItem('pocket-qr-hosts', values.join(','));
+    setManual(values);
+  };
+  const ownedInvite = useRef<string>(undefined);
+  const mounted = useRef(false);
   const pairing = status?.pairingPhase;
-  const confirming = pairing === 'connecting';
-  const [showReview, setShowReview] = useState(false);
-  useEffect(() => {
-    if (pairing !== 'connected') {
-      setShowReview(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setShowReview(true), 850);
-    return () => window.clearTimeout(timer);
-  }, [pairing]);
-  const steps = [t(($) => $['platform-extra-pocket-prepare']), t(($) => $['platform-extra-pocket-scan']), t(($) => $['platform-extra-pocket-finish'])];
-  const step = status?.needsReview && !confirming && (pairing !== 'connected' || showReview) ? 2 : status?.running ? 1 : 0;
 
   function acceptStatus(result: PocketStatus) {
-    if (result.selected !== status?.selected) {
-      setDraft(undefined);
-      setConfirmForget(false);
+    if (!result.needsReview) setDraft(undefined);
+    if (ownedInvite.current && !result.invite && result.pairingPhase !== 'connecting' && result.pairingPhase !== 'connected') {
+      ownedInvite.current = undefined;
+      setDialog(undefined);
     }
     setStatus(result);
     setAddress((current) => result.addresses.includes(current) ? current :
       result.address ?? result.addresses.find((item) => !result.tailscale.includes(item)) ?? result.addresses[0] ?? '');
   }
 
-  async function run(command: string, input?: object) {
-    setBusy(true);
+  async function run(command: string, input?: object, { quiet = false } = {}) {
+    if (!quiet) setBusy(true);
     setError('');
     try {
       const result: PocketStatus = await settings(command, input);
+      if (command === 'pocket-invite' && result.invite) {
+        if (!mounted.current) {
+          await settings('pocket-cancel-invite', { invite: result.invite });
+          return;
+        }
+        ownedInvite.current = result.invite;
+        setCopied(false);
+        setDialog('show');
+      }
       acceptStatus(result);
-      if (command === 'pocket-discover' || command === 'pocket-connect') {
-        setNearby('');
-        setCode('');
-      }
+      if (command === 'pocket-forget') setRemovingPeer(null);
       if (command === 'pocket-connect') {
-        setOtherInvite('');
-        setShowPairing(true);
-      }
-      if (command === 'pocket-invite') setShowPairing(true);
-      setCopied(false);
-      if (command === 'pocket-options' || command === 'pocket-forget') {
-        setDraft(undefined);
-        setShowPairing(false);
-        setConfirmForget(false);
+        setJoinCode('');
+        setDialog(undefined);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setBusy(false);
+      if (!quiet) setBusy(false);
+    }
+  }
+
+  function closeDialog() {
+    setDialog(undefined);
+    setJoinCode('');
+    if (ownedInvite.current) {
+      const target = ownedInvite.current;
+      ownedInvite.current = undefined;
+      void run('pocket-cancel-invite', { invite: target }, { quiet: true });
     }
   }
 
   useEffect(() => {
+    mounted.current = true;
     void run('pocket-status');
+    return () => {
+      mounted.current = false;
+      if (ownedInvite.current) void settings('pocket-cancel-invite', { invite: ownedInvite.current }).catch(() => {});
+    };
   }, []);
+
   useEffect(() => {
-    if ((!status?.running && !status?.discovering) || busy) return;
+    if (!status?.running && !status?.paired) return;
     let current = true;
     let polling = false;
     const timer = window.setInterval(async () => {
@@ -144,15 +179,42 @@ export function PocketSync() {
       } finally {
         polling = false;
       }
-    }, status.discovering || pairing === 'waiting' || confirming ? 600 : 4000);
+    }, pairing === 'waiting' || pairing === 'connecting' ? 600 : 2500);
     return () => {
       current = false;
       window.clearInterval(timer);
     };
-  }, [status?.running, status?.discovering, busy, pairing, confirming]);
+  }, [status?.running, status?.paired, pairing]);
 
-  function saveOptions() {
-    void run('pocket-options', { scopes, automatic, id: status?.selected });
+  useEffect(() => {
+    if (dialog === 'show' && pairing === 'connected') {
+      const timer = window.setTimeout(() => {
+        ownedInvite.current = undefined;
+        setDialog(undefined);
+      }, 1400);
+      return () => window.clearTimeout(timer);
+    }
+  }, [dialog, pairing]);
+
+  // Settings are always editable even while syncing in the background.
+  function updateOptions(next: string[], auto = automatic) {
+    if (status?.needsReview) {
+      setDraft({ scopes: next, automatic: auto });
+      return;
+    }
+    setStatus((prev) => prev ? { ...prev, scopes: next, automatic: auto } : prev);
+    void run('pocket-options', { scopes: next, automatic: auto }, { quiet: true });
+  }
+
+  async function copyInvite() {
+    if (!invite) return;
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
   }
 
   const scopeLabels: Record<(typeof syncScopes)[number], string> = {
@@ -171,261 +233,313 @@ export function PocketSync() {
     credentials: t(($) => $['platform-extra-pocket-scope-credentials']),
   };
 
-  const scopeEditor = <div className="grid gap-field text-start">
-    <label className="flex items-center gap-control">
-      <Input type="checkbox" checked={automatic} disabled={busy}
-        onChange={(event) => setDraft({ scopes, automatic: event.target.checked })} />
-      {t(($) => $['platform-extra-pocket-automatic'])}
-    </label>
-    <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
-    <div className="grid gap-control sm:grid-cols-2">
-      {syncScopes.filter(scope => !status?.outbound || scope !== 'credentials').map((scope) => <label key={scope} className="flex items-center gap-control">
-        <Input type="checkbox" checked={scopes.includes(scope)} disabled={busy} onChange={(event) => {
-          const next = event.target.checked ? [...scopes, scope] : scopes.filter((item) => item !== scope);
-          setDraft({ scopes: next, automatic });
-        }} />
-        {scopeLabels[scope]}
-      </label>)}
-    </div>
-    {scopes.includes('messages') && <p className="text-body text-muted-foreground">
-      {t(($) => $['platform-extra-pocket-messages-detail'])}
-    </p>}
-  </div>;
+  const sections = [
+    [t(($) => $['platform-extra-pocket-library']), scopeGroups.library],
+    [t(($) => $['platform-extra-pocket-life']), scopeGroups.life],
+    [t(($) => $['platform-extra-pocket-history']), scopeGroups.history],
+    [t(($) => $['platform-extra-pocket-services']), scopeGroups.services],
+  ] as const;
 
-  const addressPicker = status && (!status.running || invite) && (
-    <label className="grid gap-control">
-      <span>{t(($) => $['platform-extra-pocket-address'])}</span>
-      <NativeSelect
-        className="w-full"
-        value={address}
-        onChange={(event) => { setAddress(event.target.value); setCopied(false); }}
-        disabled={busy || !status.addresses.length}
-      >
-        {!status.addresses.length && <option value="">{t(($) => $['platform-extra-pocket-no-address'])}</option>}
-        {status.addresses.map((item) => (
-          <option key={item} value={item}>{status.tailscale.includes(item) ? `Tailscale · ${item}` : item}</option>
-        ))}
-      </NativeSelect>
-    </label>
+  // Deduplicate logical devices by memberPin when both inbound/outbound records exist.
+  const visiblePeers: PeerInfo[] = [];
+  const seenPins = new Set<string>();
+  for (const peer of status?.peers ?? []) {
+    if (peer.memberPin) {
+      if (seenPins.has(peer.memberPin)) continue;
+      seenPins.add(peer.memberPin);
+    }
+    visiblePeers.push(peer);
+  }
+
+  const addressPicker = hosts.length > 1 && (
+    <details className="grid w-full gap-control rounded-control border border-border/70 px-panel py-control">
+      <summary className="cursor-pointer text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-address'])}</summary>
+      <div className="mt-control grid max-h-40 gap-control overflow-auto py-1 text-caption">
+        <label className="flex items-center gap-control">
+          <input type="checkbox" checked={!chosen.length} onChange={event => choose(event.target.checked ? [] : shown)} />
+          {t(($) => $['platform-extra-pocket-auto-address'])}
+        </label>
+        {hosts.map(host => <label key={host} className="flex items-center gap-control">
+          <input type="checkbox" checked={shown.includes(host)} disabled={shown.includes(host) ? shown.length === 1 : shown.length >= 4}
+            onChange={event => choose(event.target.checked ? [...shown, host] : shown.filter(item => item !== host))} />
+          {status?.tailscale.includes(host) ? 'Tailscale · ' : ''}{host}
+        </label>)}
+      </div>
+    </details>
   );
+
+  const scopeEditor = (
+    <div className="grid gap-field rounded-panel border border-border p-panel">
+      <div className="flex items-center justify-between gap-control">
+        <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
+        <label className="flex cursor-pointer items-center gap-control text-body">
+          <Input type="checkbox" checked={scopes.length === syncScopes.length}
+            onChange={event => updateOptions(event.target.checked ? [...syncScopes] : [])} />
+          {t(($) => $['platform-extra-pocket-all'])}
+        </label>
+      </div>
+      <p className="text-body text-muted-foreground">
+        {status?.needsReview ? t(($) => $['platform-extra-pocket-review']) : t(($) => $['platform-extra-pocket-scope-intersection'])}
+      </p>
+      <label className="flex cursor-pointer items-center gap-control text-body">
+        <Input type="checkbox" checked={automatic}
+          onChange={event => updateOptions(scopes, event.target.checked)} />
+        {t(($) => $['platform-extra-pocket-automatic'])}
+      </label>
+      <div className="divide-y divide-border">
+        {sections.map(([title, kinds]) => (
+          <details key={title} className="py-control">
+            <summary className="cursor-pointer py-control">
+              <span className="float-end tabular-nums text-muted-foreground">
+                {kinds.filter(kind => scopes.includes(kind)).length} / {kinds.length}
+              </span>
+              {title}
+            </summary>
+            <div className="grid gap-field py-control ps-panel sm:grid-cols-2">
+              {kinds.map(kind => (
+                <label key={kind} className="flex cursor-pointer items-center gap-control">
+                  <Input type="checkbox" checked={scopes.includes(kind)} onChange={event =>
+                    updateOptions(event.target.checked ? [...scopes, kind] : scopes.filter(item => item !== kind))} />
+                  {scopeLabels[kind]}
+                </label>
+              ))}
+            </div>
+            {kinds === scopeGroups.history && (
+              <p className="ps-panel text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-messages-detail'])}</p>
+            )}
+          </details>
+        ))}
+      </div>
+      {scopes.includes('credentials') && (
+        <p className="text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-keys'])}</p>
+      )}
+      {status?.needsReview && (
+        <Button disabled={busy} onClick={() => void run('pocket-options', { scopes, automatic })}>
+          {t(($) => $['platform-extra-pocket-finish'])}
+        </Button>
+      )}
+    </div>
+  );
+
+  const onlineCount = visiblePeers.filter(p => p.connected).length;
 
   return (
     <Card className="settings-editor min-w-0 gap-panel rounded-panel p-inset">
-      <div>
-        <h2>{t(($) => $['platform-extra-pocket-title'])}</h2>
-        {!status?.paired && <p className="settings-intro text-muted-foreground">{t(($) => $['platform-extra-pocket-intro'])}</p>}
-      </div>
-      <p role="status">
-        {status ? (
-          <>
-            {status.running
-              ? t(($) => $['platform-extra-pocket-running'])
-              : t(($) => $['platform-extra-pocket-stopped'])}{' '}
-            ·{' '}
-            {confirming ? t(($) => $['platform-extra-bound-code-connecting']) : status.paired
-              ? t(($) => $['platform-extra-pocket-paired'])
-              : t(($) => $['platform-extra-pocket-unpaired'])}
-          </>
-        ) : (
-          t(($) => $['platform-extra-pocket-loading'])
+      <div className="flex flex-wrap items-start justify-between gap-field">
+        <div className="min-w-0">
+          <h2>{t(($) => $['platform-extra-pocket-title'])}</h2>
+          <p className="settings-intro text-muted-foreground">{t(($) => $['platform-extra-pocket-intro'])}</p>
+        </div>
+        {status && (
+          <Toolbar className="shrink-0">
+            <Button disabled={busy || status.needsReview || !address} onClick={() => void run('pocket-invite', { address })}>
+              <Plus />{t(($) => $['platform-extra-pocket-add'])}
+            </Button>
+            <Button variant="outline" disabled={busy || status.needsReview || !address} onClick={() => setDialog('join')}>
+              <KeyRound />{t(($) => $['platform-extra-pocket-scan'])}
+            </Button>
+          </Toolbar>
         )}
-      </p>
-      {status && !status.needsReview && !status.pending && (
-        <div className="grid gap-control">
-          <div className="flex gap-control">
-            <Button variant="outline" disabled={busy || !!draft || status.discovering || !address} onClick={() => void run('pocket-discover')}>
-              {status.discovering ? t(($) => $['platform-extra-pocket-searching']) : t(($) => $['platform-extra-pocket-discover'])}
-            </Button>
-            {!!status.nearby?.length && <NativeSelect value={nearby} onChange={event => { setNearby(event.currentTarget.value); setCode(''); }}>
-              <option value="">{t(($) => $['platform-extra-pocket-nearby'])}</option>
-              {status.nearby.map(item => <option key={item.endpoint} value={item.endpoint + '#' + item.fingerprint}>
-                {item.endpoint} · {item.fingerprint.slice(0, 8)}
-              </option>)}
-            </NativeSelect>}
-          </div>
-          <div className="flex gap-control">
-            {candidate ? <Input inputMode="numeric" autoComplete="off" maxLength={8} placeholder={t(($) => $['platform-extra-pocket-code'])}
-              value={code} onChange={event => setCode(event.currentTarget.value.replace(/\D/g, ''))} /> :
-            <Input type="password" autoComplete="off" placeholder={t(($) => $['platform-extra-pocket-paste'])}
-              value={otherInvite} onChange={event => setOtherInvite(event.currentTarget.value)} />}
-            <Button variant="outline" disabled={busy || !!draft || (candidate ? code.length !== 8 : !otherInvite.trim()) || !address}
-              onClick={() => void run('pocket-connect', candidate ? { address, ...candidate, code } : { address, invite: otherInvite.trim() })}>
-              {t(($) => $['platform-extra-pocket-connect'])}
-            </Button>
-          </div>
-        </div>
-      )}
-      {status?.outbound && status.running && !status.needsReview && <>
-        <Button disabled={busy || !!draft} onClick={() => void run('pocket-exchange', { id: status.selected })}>
-          {t(($) => $['platform-extra-pocket-now'])}
+      </div>
+
+      {!status && error ? (
+        <Button variant="outline" disabled={busy} onClick={() => void run('pocket-status')}>
+          {t(($) => $['platform-extra-pocket-refresh'])}
         </Button>
-        {status.conflicts?.map(conflict => <div className="flex gap-control" key={conflict.key}>
-          <span>{conflict.scope.characterId} {scopeLabels[conflict.scope.kind]}</span>
-          {[false, true].map(pull => <Button key={String(pull)} variant="outline" disabled={busy || !!draft}
-            onClick={() => void run('pocket-exchange', { id: status.selected, choice: { ...conflict, pull } })}>
-            {pull ? t(($) => $['platform-extra-pocket-remote']) : t(($) => $['platform-extra-pocket-local'])}
-          </Button>)}
-        </div>)}
-      </>}
-      {!!status?.peers?.length && (
-        <div className="grid gap-field">
-          <label className="grid gap-control">
-            {t(($) => $['platform-extra-pocket-trusted'])}
-            <NativeSelect disabled={busy || !!status.pending || !!draft} value={status.selected}
-              onChange={event => void run('pocket-select', { id: event.currentTarget.value })}>
-              {status.peers.map(peer => <option key={peer.id} value={peer.id}>{peer.label}{peer.pending || peer.needsReview ? ' •' : ''}</option>)}
-            </NativeSelect>
-          </label>
-          <label className="flex items-center gap-control">
-            <input type="checkbox" checked={status.group} disabled={busy || !!status.pending || !!draft || status.needsReview}
-              onChange={event => void run('pocket-select', { id: status.selected, group: event.currentTarget.checked })} />
-            {t(($) => $['platform-extra-pocket-group'])}
-          </label>
-          <Button variant="outline" disabled={busy || !!status.pending || !!draft || status.needsReview || !!invite}
-            onClick={() => void run('pocket-invite', {address})}>
-            {t(($) => $['platform-extra-pocket-add'])}
-          </Button>
-        </div>
-      )}
-      {status?.message && !status.pending && !confirming && <p role="status">{status.message}</p>}
-      {error && !showPairing && (
-        <Notice tone="error">{error}</Notice>
-      )}
-      {status && !status.running && !address && <p role="status">{t(($) => $['platform-extra-pocket-no-address'])}</p>}
-      {status && (
-        <Toolbar>
-          {status.running ? (
-            <Button variant="outline" disabled={busy} onClick={() => void run('pocket-stop')}>
-              {t(($) => $['platform-extra-pocket-stop'])}
-            </Button>
-          ) : (
-            <Button disabled={busy || !address} onClick={() => status.paired ? void run('pocket-start', { address }) : setShowPairing(true)}>
-              {t(($) => $['platform-extra-pocket-start'])}
-            </Button>
-          )}
-          {(invite || status.needsReview) && <Button disabled={busy} onClick={() => setShowPairing(true)}>
-            {step === 2 ? steps[2] : confirming ? t(($) => $['platform-extra-bound-code-connecting']) : t(($) => $['platform-extra-pocket-review'])}
-          </Button>}
-        </Toolbar>
-      )}
-      {status?.running && status.expiresAt != null && status.expiresAt > 0 && (
-        <p>
-          {t(($) => $['platform-extra-pocket-expires'])}: {new Date(status.expiresAt).toLocaleString(i18n.language)}
-        </p>
-      )}
-      {status && <Dialog open={showPairing} onOpenChange={setShowPairing}>
-        <DialogContent className="sm:max-w-xl" footer={<div className="flex justify-end gap-control">
-          {step !== 2 && <Button variant="outline" disabled={busy} onClick={() => setShowPairing(false)}>{t(($) => $['core-common-close'])}</Button>}
-          {step === 0 && <Button disabled={busy || !address} onClick={() => void run('pocket-start', { address })}>
-            {t(($) => $['platform-extra-pocket-review'])}
-          </Button>}
-          {step === 2 && <Button disabled={busy} onClick={saveOptions}>{steps[2]}</Button>}
-        </div>}>
-          <DialogHeader>
-            <DialogTitle>{t(($) => $['platform-extra-pocket-title'])}</DialogTitle>
-            <DialogDescription>{step === 2 ? t(($) => $['platform-extra-pocket-scope-intersection']) : t(($) => $['platform-extra-pocket-intro'])}</DialogDescription>
-          </DialogHeader>
-          <ol className="grid grid-cols-3 gap-control text-body">
-            {steps.map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined}
-              className={`border-t-2 pt-control motion-safe:transition-colors ${index <= step ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}>
-              {index + 1}. {label}
-            </li>)}
-          </ol>
-          {error && <Notice tone="error">{error}</Notice>}
-          {step === 0 ? <div key="network" className="grid gap-field">
-            <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
-          </div> : step === 2 ? <div key="review" className="platform-enter">{scopeEditor}</div> : <div key="scan" className="platform-enter grid min-h-[min(540px,60dvh)] content-start justify-items-center gap-field text-center">
-            {pairing && <BoundCodePairing invite={invite} phase={pairing} />}
-            {status.message && !invite && <p role="status">{status.message}</p>}
-            {status.pin && status.addresses.some(item => !item.includes(':') && !status.tailscale.includes(item)) && (
-              <div className="grid gap-tight">
-                <span>{t(($) => $['platform-extra-pocket-pin'])}</span>
-                <strong className="font-mono text-title tracking-[0.25em]">{status.pin}</strong>
-                {status.fingerprint && <span className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-fingerprint'])}: {status.fingerprint.slice(0, 10)}</span>}
-              </div>
-            )}
-            {invite && <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-private'])}</p>}
-          </div>}
-        </DialogContent>
-      </Dialog>}
+      ) : !status && <p role="status">{t(($) => $['platform-extra-pocket-loading'])}</p>}
+
+      {error && !removingPeer && <Notice tone="error">{error}</Notice>}
+      {status && !address && <Notice tone="warning">{t(($) => $['platform-extra-pocket-no-address'])}</Notice>}
+
       {status?.pending && (
-        <div className="space-y-control rounded-panel border border-border p-panel">
+        <div className="space-y-control rounded-panel border border-border bg-secondary/35 p-panel">
           <h3>{t(($) => $['platform-extra-pocket-pending'])}</h3>
-          <p>{status.message}</p>
-          <p className="whitespace-pre-wrap break-words">{status.pending.summary}</p>
+          <p className="whitespace-pre-wrap break-words text-body">{status.pending.summary}</p>
           <Toolbar>
             <Button disabled={busy} onClick={() => void run('pocket-approve', { id: status.pending!.id })}>
               {t(($) => $['platform-extra-pocket-approve'])}
             </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => void run('pocket-reject', { id: status.pending!.id })}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => void run('pocket-reject', { id: status.pending!.id })}>
               {t(($) => $['platform-extra-pocket-reject'])}
             </Button>
           </Toolbar>
         </div>
       )}
-      {status && <>
-        {status.paired && !status.needsReview && <div className="grid gap-field rounded-panel border border-border p-panel">
+
+      {!!visiblePeers.length && (
+        <div className="grid gap-field rounded-panel border border-border p-panel">
+          <div className="flex flex-wrap items-center justify-between gap-control">
+            <div className="flex flex-wrap items-center gap-control">
+              <h3>{t(($) => $['platform-extra-pocket-trusted'])}</h3>
+              <Badge variant={status?.syncing ? 'secondary' : onlineCount > 0 ? 'success' : 'secondary'}>
+                {!status?.running
+                  ? t(($) => $['platform-extra-pocket-status-paused'])
+                  : status.syncing
+                    ? t(($) => $['platform-extra-pocket-status-syncing'])
+                    : onlineCount > 0
+                      ? `${onlineCount}/${visiblePeers.length} ${t(($) => $['platform-extra-pocket-status-online'])}`
+                      : t(($) => $['platform-extra-pocket-status-offline'])}
+              </Badge>
+            </div>
+            <Toolbar>
+              {!status?.running ? (
+                <Button size="sm" disabled={busy || !address || status?.needsReview} onClick={() => void run('pocket-start', { address })}>
+                  {t(($) => $['platform-extra-pocket-start'])}
+                </Button>
+              ) : !status.needsReview && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('pocket-exchange')}>
+                  <RefreshCw className={status.syncing ? 'animate-spin' : undefined} />
+                  {t(($) => $['platform-extra-pocket-now'])}
+                </Button>
+              )}
+            </Toolbar>
+          </div>
+          <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-group'])}</p>
+          <div className="grid gap-control">
+            {visiblePeers.map((peer) => {
+              const Icon = peer.platform === 'PC' ? Laptop : Smartphone;
+              const statusLabel = !status?.running
+                ? t(($) => $['platform-extra-pocket-status-paused'])
+                : peer.pending
+                  ? t(($) => $['platform-extra-pocket-status-pending'])
+                  : peer.syncing
+                    ? t(($) => $['platform-extra-pocket-status-syncing'])
+                    : peer.realtime
+                      ? t(($) => $['platform-extra-pocket-status-realtime'])
+                      : peer.connected
+                        ? t(($) => $['platform-extra-pocket-status-online'])
+                        : t(($) => $['platform-extra-pocket-status-offline']);
+              const timeText = formatSyncTime(peer.lastSyncAt);
+              return (
+                <div key={peer.id} className="flex items-center justify-between gap-field rounded-control border border-border/80 bg-card/60 px-panel py-control">
+                  <div className="flex min-w-0 items-center gap-field">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                      <Icon size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-control">
+                        <span className="truncate font-medium">{platformTitle(peer)}</span>
+                        <Badge variant={peer.connected ? 'success' : peer.pending ? 'warning' : 'secondary'}>
+                          {statusLabel}
+                        </Badge>
+                      </div>
+                      <p className="truncate text-caption text-muted-foreground">
+                        {peer.lastError || timeText || peer.label}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={busy}
+                    title={t(($) => $['platform-extra-pocket-forget'])}
+                    aria-label={`${t(($) => $['platform-extra-pocket-forget'])} ${platformTitle(peer)}`}
+                    onClick={() => setRemovingPeer(peer)}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {status && (
+        <>
           {scopeEditor}
-          <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-scope-intersection'])}</p>
-          <Toolbar>
-            <Button disabled={busy || !draft} onClick={saveOptions}>{t(($) => $['core-common-save'])}</Button>
-            <Button variant="outline" disabled={busy || !draft} onClick={() => setDraft(undefined)}>{t(($) => $['core-common-cancel'])}</Button>
-          </Toolbar>
-        </div>}
-        <details className="rounded-panel border border-border p-panel">
-          <summary className="cursor-pointer">{t(($) => $['platform-extra-pocket-advanced'])}</summary>
-          <div className="mt-field grid gap-field">
-            <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
-            {addressPicker}
-            {status.running && status.paired && (
-              <div>
-                {t(($) => $['platform-extra-pocket-endpoint'])}
-                {status.addresses.map((item) => (
-                  <p key={item}>{status.tailscale.includes(item) ? 'Tailscale · ' : ''}{formatHostPort(item, status.port ?? 39761)}</p>
-                ))}
+          <details className="rounded-panel border border-border p-panel">
+            <summary className="cursor-pointer">{t(($) => $['platform-extra-pocket-advanced'])}</summary>
+            <div className="mt-field grid gap-field">
+              <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-network'])}</p>
+              {addressPicker}
+              {status.running && status.paired && (
+                <div className="text-caption text-muted-foreground">
+                  <p className="font-medium text-foreground">{t(($) => $['platform-extra-pocket-endpoint'])}</p>
+                  {status.addresses.map((item) => (
+                    <p key={item}>{status.tailscale.includes(item) ? 'Tailscale · ' : ''}{formatHostPort(item, status.port ?? 39761)}</p>
+                  ))}
+                </div>
+              )}
+              <Toolbar>
+                {status.running && status.paired && (
+                  <Button variant="outline" disabled={busy} onClick={() => void run('pocket-stop')}>
+                    {t(($) => $['platform-extra-pocket-stop'])}
+                  </Button>
+                )}
+                <Button variant="outline" disabled={busy} onClick={() => void run('pocket-status')}>
+                  {t(($) => $['platform-extra-pocket-refresh'])}
+                </Button>
+              </Toolbar>
+            </div>
+          </details>
+        </>
+      )}
+
+      {status && (
+        <Dialog open={!!dialog} onOpenChange={open => { if (!open) closeDialog(); }}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>
+                {dialog === 'join' ? t(($) => $['platform-extra-pocket-scan']) : t(($) => $['platform-extra-pocket-add'])}
+              </DialogTitle>
+              <DialogDescription>
+                {dialog === 'join' ? t(($) => $['platform-extra-pocket-scan-detail']) : t(($) => $['platform-extra-pocket-private'])}
+              </DialogDescription>
+            </DialogHeader>
+            {dialog === 'show' && (invite || pairing === 'connecting' || pairing === 'connected') && (
+              <div className="grid justify-items-center gap-field">
+                <BoundCodePairing invite={invite} phase={pairing ?? 'waiting'} />
+                {invite && (
+                  <Button variant="outline" size="sm" onClick={() => void copyInvite()}>
+                    {copied ? <Check size={15} /> : <Copy size={15} />}
+                    {copied ? t(($) => $['platform-extra-pocket-copied']) : t(($) => $['platform-extra-pocket-image'])}
+                  </Button>
+                )}
+                {addressPicker}
               </div>
             )}
-            {invite && <div>
-              <label htmlFor="pocket-invite">{t(($) => $['platform-extra-pocket-manual-invite'])}</label>
-              <Textarea id="pocket-invite" readOnly rows={3} value={invite} onFocus={(event) => event.currentTarget.select()} className="my-control" />
-              <Button variant="outline" disabled={busy} onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(invite);
-                  setCopied(true);
-                } catch (reason) {
-                  setError(reason instanceof Error ? reason.message : String(reason));
-                }
-              }}>
-                {copied ? t(($) => $['platform-extra-pocket-copied']) : t(($) => $['platform-extra-pocket-copy'])}
-              </Button>
-            </div>}
-            <div className="flex flex-wrap gap-control">
-              <Button variant="outline" disabled={busy} onClick={() => void run('pocket-status')}>
-                {t(($) => $['platform-extra-pocket-refresh'])}
-              </Button>
-            </div>
-          </div>
-        </details>
-        {status.paired && <Button variant="destructive" disabled={busy} onClick={() => setConfirmForget(true)}>
-          {t(($) => $['platform-extra-pocket-forget'])}
-        </Button>}
-        <Dialog open={confirmForget} onOpenChange={setConfirmForget}>
-          <DialogContent footer={<div className="flex justify-end gap-control">
-            <Button variant="outline" disabled={busy} onClick={() => setConfirmForget(false)}>{t(($) => $['core-common-cancel'])}</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void run('pocket-forget', { id: status.selected })}>{t(($) => $['platform-extra-pocket-forget'])}</Button>
-          </div>}>
-            <DialogHeader>
-              <DialogTitle>{t(($) => $['platform-extra-pocket-forget'])}</DialogTitle>
-              <DialogDescription>{t(($) => $['platform-extra-pocket-forget-detail'])}</DialogDescription>
-            </DialogHeader>
-            {error && <Notice tone="error">{error}</Notice>}
+            {dialog === 'join' && (
+              <div className="grid gap-field">
+                <p className="text-body text-muted-foreground">{t(($) => $['platform-extra-pocket-camera'])}</p>
+                <Textarea
+                  rows={3}
+                  value={joinCode}
+                  placeholder={t(($) => $['platform-extra-pocket-join-placeholder'])}
+                  onChange={event => setJoinCode(event.currentTarget.value)}
+                />
+                <div className="flex justify-end gap-control">
+                  <Button variant="outline" disabled={busy} onClick={closeDialog}>
+                    {t(($) => $['core-common-cancel'])}
+                  </Button>
+                  <Button disabled={busy || !joinCode.trim()} onClick={() => void run('pocket-connect', { address, invite: joinCode.trim() })}>
+                    {t(($) => $['platform-extra-pocket-join-submit'])}
+                  </Button>
+                </div>
+              </div>
+            )}
           </DialogContent>
         </Dialog>
-      </>}
+      )}
+
+      <Dialog open={!!removingPeer} onOpenChange={open => { if (!open) setRemovingPeer(null); }}>
+        <DialogContent footer={
+          <div className="flex justify-end gap-control">
+            <Button variant="outline" disabled={busy} onClick={() => setRemovingPeer(null)}>
+              {t(($) => $['core-common-cancel'])}
+            </Button>
+            <Button variant="destructive" disabled={busy} onClick={() => removingPeer && void run('pocket-forget', { id: removingPeer.id })}>
+              {t(($) => $['platform-extra-pocket-forget'])}
+            </Button>
+          </div>
+        }>
+          <DialogHeader>
+            <DialogTitle>{t(($) => $['platform-extra-pocket-forget'])}</DialogTitle>
+            <DialogDescription>{t(($) => $['platform-extra-pocket-forget-detail'])}</DialogDescription>
+          </DialogHeader>
+          {error && <Notice tone="error">{error}</Notice>}
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

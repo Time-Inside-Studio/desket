@@ -1,10 +1,182 @@
-const { X509Certificate, createHash } = require('node:crypto');
+const { X509Certificate, createHash, randomBytes } = require('node:crypto');
+const https = require('node:https');
 const tls = require('node:tls');
+const { Readable } = require('node:stream');
 const { routable } = require('./pocket-discovery.cjs');
 const { isDeepStrictEqual } = require('node:util');
 
 const digest = data => createHash('sha256').update(data).digest('base64url');
 const binding = (scope, id = '') => JSON.stringify([scope.kind, scope.characterId, scope.version, id]);
+
+function parseEndpointHostPort(endpoint: string): { host: string; port: number } {
+  const match = /^(?:\[([a-fA-F0-9:]+)\]|([0-9.]+)):(\d{1,5})$/.exec(endpoint);
+  if (!match) throw Error('无效的设备地址');
+  return { host: match[1] || match[2], port: Number(match[3]) };
+}
+
+function wsFrame(opcode: number, payload: Buffer, mask = true): Buffer {
+  const len = payload.length;
+  const headLen = len < 126 ? 2 : len < 65536 ? 4 : 10;
+  const out = Buffer.allocUnsafe(headLen + (mask ? 4 : 0) + len);
+  out[0] = 0x80 | (opcode & 0x0f);
+  const maskBit = mask ? 0x80 : 0;
+  if (len < 126) {
+    out[1] = maskBit | len;
+  } else if (len < 65536) {
+    out[1] = maskBit | 126;
+    out.writeUInt16BE(len, 2);
+  } else {
+    out[1] = maskBit | 127;
+    out.writeBigUInt64BE(BigInt(len), 2);
+  }
+  let offset = headLen;
+  if (mask) {
+    const key = randomBytes(4);
+    key.copy(out, offset);
+    offset += 4;
+    for (let i = 0; i < len; i++) out[offset + i] = payload[i] ^ key[i & 3];
+  } else {
+    payload.copy(out, offset);
+  }
+  return out;
+}
+
+function openSocket(
+  remote: { endpoint: string; cert: string; fingerprint: string; token: string },
+  handlers: { onOpen?: () => void; onEvent?: (data: Record<string, unknown>) => void; onClose?: (error?: Error) => void },
+  signal?: AbortSignal,
+) {
+  const { host, port } = parseEndpointHostPort(remote.endpoint);
+  const key = randomBytes(16).toString('base64');
+  const expectedAccept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  let closed = false;
+  let upgraded = false;
+  let buffer: Buffer = Buffer.alloc(0);
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let lastPong = Date.now();
+  const socket = tls.connect({ host, port, rejectUnauthorized: false });
+  const finish = (error?: Error) => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    signal?.removeEventListener('abort', onAbort);
+    socket.destroy();
+    handlers.onClose?.(error);
+  };
+  const onAbort = () => finish();
+  if (signal?.aborted) { finish(); return { send: () => {}, close: () => {} }; }
+  signal?.addEventListener('abort', onAbort, { once: true });
+  socket.setTimeout(10000);
+  socket.on('timeout', () => { if (!upgraded) finish(Error('实时连接超时')); });
+  socket.on('error', err => finish(err));
+  socket.on('close', () => finish());
+  socket.on('secureConnect', () => {
+    const raw = socket.getPeerCertificate().raw;
+    if (!raw || digest(raw) !== remote.fingerprint) {
+      finish(Error('设备证书已变化'));
+      return;
+    }
+    const req = [
+      'GET /desket/v1/ws HTTP/1.1',
+      `Host: ${remote.endpoint}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Key: ${key}`,
+      'Sec-WebSocket-Version: 13',
+      `Authorization: Bearer ${remote.token}`,
+      '', '',
+    ].join('\r\n');
+    socket.write(req);
+  });
+  function writeFrame(opcode: number, payload: Buffer) {
+    if (closed || !upgraded) return;
+    try { socket.write(wsFrame(opcode, payload, true)); } catch { finish(Error('实时连接已断开')); }
+  }
+  socket.on('data', (chunk: Buffer) => {
+    if (closed) return;
+    buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
+    if (!upgraded) {
+      const idx = buffer.indexOf('\r\n\r\n');
+      if (idx < 0) {
+        if (buffer.length > 8192) finish(Error('握手响应过大'));
+        return;
+      }
+      const head = buffer.subarray(0, idx).toString('utf8');
+      buffer = buffer.subarray(idx + 4);
+      const lines = head.split('\r\n');
+      if (!/^HTTP\/1\.1 101\b/i.test(lines[0] ?? '')) {
+        finish(Error('对方设备暂不支持长连接'));
+        return;
+      }
+      const headers = new Map<string, string>();
+      for (const line of lines.slice(1)) {
+        const sep = line.indexOf(':');
+        if (sep > 0) headers.set(line.slice(0, sep).trim().toLowerCase(), line.slice(sep + 1).trim());
+      }
+      if (headers.get('sec-websocket-accept') !== expectedAccept) {
+        finish(Error('长连接握手校验失败'));
+        return;
+      }
+      upgraded = true;
+      socket.setTimeout(0);
+      lastPong = Date.now();
+      heartbeat = setInterval(() => {
+        if (Date.now() - lastPong > 65000) { finish(Error('实时连接心跳超时')); return; }
+        writeFrame(0x9, Buffer.alloc(0));
+      }, 25000);
+      heartbeat.unref?.();
+      handlers.onOpen?.();
+    }
+    while (!closed && buffer.length >= 2) {
+      const b0 = buffer[0], b1 = buffer[1];
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let len = b1 & 0x7f;
+      let offset = 2;
+      if (len === 126) {
+        if (buffer.length < 4) return;
+        len = buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len === 127) {
+        if (buffer.length < 10) return;
+        const big = buffer.readBigUInt64BE(2);
+        if (big > 2097152n) { finish(Error('长连接消息过大')); return; }
+        len = Number(big);
+        offset = 10;
+      }
+      if (len > 2097152) { finish(Error('长连接消息过大')); return; }
+      const total = offset + (masked ? 4 : 0) + len;
+      if (buffer.length < total) return;
+      const maskKey = masked ? buffer.subarray(offset, offset + 4) : undefined;
+      offset += masked ? 4 : 0;
+      const payload = Buffer.from(buffer.subarray(offset, offset + len));
+      if (maskKey) for (let i = 0; i < payload.length; i++) payload[i] ^= maskKey[i & 3];
+      buffer = buffer.subarray(total);
+      lastPong = Date.now();
+      if (opcode === 0x8) { writeFrame(0x8, Buffer.alloc(0)); finish(); return; }
+      if (opcode === 0x9) { writeFrame(0xa, payload); continue; }
+      if (opcode === 0xa) continue;
+      if (opcode === 0x1) {
+        try {
+          const data = JSON.parse(payload.toString('utf8'));
+          if (data && typeof data === 'object' && !Array.isArray(data)) {
+            if (data.type === 'ping') writeFrame(0x1, Buffer.from(JSON.stringify({ type: 'pong' })));
+            else if (data.type !== 'pong') handlers.onEvent?.(data as Record<string, unknown>);
+          }
+        } catch { /* ignore malformed frame */ }
+      }
+    }
+  });
+  return {
+    send(data: Record<string, unknown>) {
+      writeFrame(0x1, Buffer.from(JSON.stringify(data), 'utf8'));
+    },
+    close() {
+      writeFrame(0x8, Buffer.alloc(0));
+      finish();
+    },
+  };
+}
 
 function certificate(host, port, fingerprint): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -22,30 +194,88 @@ function certificate(host, port, fingerprint): Promise<string> {
   });
 }
 
+// Direct pinned TLS over node:https — bypasses HTTP_PROXY/HTTPS_PROXY and enforces
+// exact 256-bit SHA-256 leaf pinning before any HTTP header or bearer token is sent.
 function client(remote, signal?: AbortSignal) {
-  async function request(route, options) {
-    signal?.throwIfAborted();
-    const response = await fetch('https://' + remote.endpoint + '/desket/v1/' + route, {
-      ...options, headers: { ...options.headers, authorization: 'Bearer ' + remote.token },
-      signal: AbortSignal.any([AbortSignal.timeout(route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : 10000), ...(signal ? [signal] : [])]),
-      redirect: 'error', keepalive: false,
-      tls: { ca: remote.cert, checkServerIdentity(_host, peer) {
-        if (!peer.raw || digest(peer.raw) !== remote.fingerprint) return Error('设备证书已变化');
-      } },
+  const { host, port } = parseEndpointHostPort(remote.endpoint);
+  function request(route: string, options: { method?: string; headers?: Record<string, string>; body?: string | Buffer | ReadableStream<Uint8Array> | null }): Promise<Response> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(signal.reason ?? Error('已取消')); return; }
+      const timeoutMs = route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : 10000;
+      let settled = false;
+      const done = (err?: Error, res?: Response) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        if (err) reject(err); else resolve(res!);
+      };
+      const req = https.request({
+        host,
+        port,
+        path: '/desket/v1/' + route,
+        method: options.method ?? 'POST',
+        headers: { ...options.headers, authorization: 'Bearer ' + remote.token, connection: 'close' },
+        agent: false,
+        ca: remote.cert,
+        checkServerIdentity(_host, peer) {
+          if (!peer.raw || digest(peer.raw) !== remote.fingerprint) return Error('设备证书已变化');
+        },
+      }, (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          done(Error('设备请求被重定向'));
+          return;
+        }
+        if ((status < 200 || status >= 300) && status !== 400 && status !== 206) {
+          res.resume();
+          done(Error('设备请求失败 HTTP ' + status));
+          return;
+        }
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (typeof v === 'string') headers.set(k, v);
+          else if (Array.isArray(v)) headers.set(k, v.join(', '));
+        }
+        const webStream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+        done(undefined, new Response(webStream, { status, headers }));
+      });
+      const onAbort = () => {
+        req.destroy(signal?.reason instanceof Error ? signal.reason : Error('已取消'));
+        done(signal?.reason instanceof Error ? signal.reason : Error('已取消'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(() => {
+        const err = Object.assign(Error('连接超时'), { name: 'TimeoutError' });
+        req.destroy(err);
+        done(err);
+      }, timeoutMs);
+      timer.unref?.();
+      req.on('error', err => done(err));
+      const body = options.body;
+      if (!body) {
+        req.end();
+      } else if (typeof body === 'string' || Buffer.isBuffer(body)) {
+        req.end(body);
+      } else {
+        const nodeStream = Readable.fromWeb(body as import('node:stream/web').ReadableStream);
+        nodeStream.on('error', err => { req.destroy(err); done(err); });
+        nodeStream.pipe(req);
+      }
     });
-    if (!response.ok && response.status !== 400) {
-      await response.body?.cancel();
-      throw Error('设备请求失败 HTTP ' + response.status);
-    }
-    return response;
   }
   async function post(route, input = {}) {
     const body = JSON.stringify(input);
     if (Buffer.byteLength(body) > 2097152) throw Error('同步请求过大');
-    const res = await request(route, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    const res = await request(route, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)) },
+      body,
+    });
     let size = 0;
     const chunks: Uint8Array[] = [];
-    for await (const chunk of res.body) {
+    for await (const chunk of res.body!) {
       size += chunk.length;
       if (size > 2097152) throw Error('同步响应过大');
       chunks.push(chunk);
@@ -57,7 +287,7 @@ function client(remote, signal?: AbortSignal) {
   return { post, file: (id, options) => request('resources/file?id=' + encodeURIComponent(id), options) };
 }
 
-async function connect(invitation: string, known: string[], loopback: boolean, pin?: string) {
+async function connect(invitation: string, known: string[], loopback: boolean, pin?: string, mesh?: object) {
   if (pin && !/^\d{8}$/.test(pin)) throw Error('请输入 8 位配对码');
   const parsed = /^([^#]{1,1200})#([A-Za-z0-9_-]{43})(?:\.([A-Za-z0-9_-]{43}))?$/.exec(invitation.trim());
   if (!parsed || !pin && !parsed[3] || known.includes(parsed[2])) throw Error('请使用另一台新设备的完整邀请');
@@ -71,9 +301,10 @@ async function connect(invitation: string, known: string[], loopback: boolean, p
     let cert;
     try { cert = await certificate(host, port, fingerprint); } catch (error) { problem = error; continue; }
     const remote = { endpoint, fingerprint, cert, token: pin ?? token, bases: {} };
-    const data = await client(remote).post(pin ? 'pin' : 'pair', { platform: 'PC' });
+    const data = await client(remote).post(pin ? 'pin' : 'pair', { platform: 'PC', mesh });
     if (!/^[A-Za-z0-9_-]{43}$/.test(data.token)) throw Error('配对凭据无效');
     remote.token = data.token;
+    if (data.mesh) Object.assign(remote, { mesh: data.mesh });
     return remote;
   }
   throw problem;
@@ -90,34 +321,144 @@ function empty(kind, value) {
   }
 }
 
+// Retain fingerprints of the common fields, never a second copy of user content.
+function stamp(value) {
+  return digest(JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
+}
+function fields(value) {
+  const result = new Map<string, any>();
+  for (const [key, item] of Object.entries(value)) {
+    if ((key === 'rows' || key === 'entries') && Array.isArray(item)) {
+      for (const row of item) {
+        if (!row.id || result.has(':' + row.id)) throw Error('同步条目标识无效');
+        result.set(':' + row.id, row);
+      }
+    } else result.set(key, item);
+  }
+  return result;
+}
+function fieldHashes(value) {
+  return Object.fromEntries([...fields(value)].map(([key, item]) => [key, stamp(item)]));
+}
+function itemTime(row: any): number {
+  if (!row || typeof row !== 'object') return 0;
+  for (const key of ['updatedAt', 'updated_at', 'at', 'time', 'createdAt', 'created_at']) {
+    const raw = row[key];
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+    if (typeof raw === 'string' && raw) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return 0;
+}
+function pickWinner(left: any, right: any, leftTime = 0, rightTime = 0) {
+  const lt = itemTime(left) || leftTime;
+  const rt = itemTime(right) || rightTime;
+  if (lt !== rt) return lt > rt ? left : right;
+  return stamp(left) >= stamp(right) ? left : right;
+}
+function mergeSnapshot(kind, left, right, previous, initial = false, leftTime = 0, rightTime = 0) {
+  if (kind === 'care') {
+    const a = Number.isSafeInteger(left.at) && left.at > 0 && left.at <= Date.now() + 300000 ? left.at : 0;
+    const b = Number.isSafeInteger(right.at) && right.at > 0 && right.at <= Date.now() + 300000 ? right.at : 0;
+    if (a !== b) return a > b ? left : right;
+    return stamp(left) >= stamp(right) ? left : right;
+  }
+  if (kind === 'model') {
+    const norm = v => ({ ...v, baseUrl: String(v.baseUrl || '').replace(/\/+$/, '') });
+    const l = norm(left), r = norm(right);
+    if (empty('model', l)) return right;
+    if (empty('model', r)) return left;
+    if (l.baseUrl !== r.baseUrl) {
+      const baseUrlHash = previous?.baseUrl;
+      if (baseUrlHash && stamp(left.baseUrl) === baseUrlHash) return right;
+      if (baseUrlHash && stamp(right.baseUrl) === baseUrlHash) return left;
+      return pickWinner(left, right, leftTime, rightTime);
+    }
+    const result: Record<string, any> = { baseUrl: left.baseUrl || right.baseUrl };
+    for (const key of ['model', 'memoryModel', 'enabled']) {
+      const lv = left[key], rv = right[key], base = previous?.[key];
+      if (isDeepStrictEqual(lv, rv)) result[key] = lv;
+      else if (previous && stamp(lv) === base) result[key] = rv;
+      else if (previous && stamp(rv) === base) result[key] = lv;
+      else if (initial && (lv === '' || lv === false)) result[key] = rv;
+      else if (initial && (rv === '' || rv === false)) result[key] = lv;
+      else result[key] = pickWinner(lv, rv, leftTime, rightTime);
+    }
+    if (result.enabled && (!result.baseUrl || !result.model)) result.enabled = false;
+    return result;
+  }
+  if (!['preferences', 'wardrobe', 'events', 'summaries', 'memories', 'worldbook'].includes(kind)) return;
+  const a = fields(left), b = fields(right), result: Record<string, any> = {}, rows: any[] = [];
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    const l = a.get(key), r = b.get(key), base = previous?.[key];
+    let next;
+    if (isDeepStrictEqual(l, r)) next = l;
+    else if (previous && (l === undefined ? undefined : stamp(l)) === base) next = r;
+    else if (previous && (r === undefined ? undefined : stamp(r)) === base) next = l;
+    else if (key.startsWith(':')) {
+      // Preserve edits over concurrent deletes; for concurrent edits pick newer timestamp (deterministic tie-breaker).
+      if (l === undefined || r === undefined) next = l ?? r;
+      else next = pickWinner(l, r, leftTime, rightTime);
+    } else if (initial && kind === 'preferences' && (l === '' || r === '')) next = l || r;
+    else if (l === undefined || r === undefined) next = l ?? r;
+    else next = pickWinner(l, r, leftTime, rightTime);
+    if (next !== undefined) {
+      if (key.startsWith(':')) rows.push(next);
+      else result[key] = next;
+    }
+  }
+  const limit = kind === 'events' ? 200 : 1000;
+  const trimmed = rows.length > limit
+    ? rows.slice().sort((x, y) => itemTime(y) - itemTime(x)).slice(0, limit)
+    : rows;
+  if (left.rows) result.rows = trimmed.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  if (left.entries) {
+    const order = new Map<string, number>();
+    [...(left.entries ?? []), ...(right.entries ?? [])].forEach((entry: any, idx: number) => {
+      if (entry?.id && !order.has(entry.id)) order.set(entry.id, idx);
+    });
+    result.entries = trimmed.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+  }
+  return result;
+}
+
 async function snapshot(local, remote, scope, bases, conflicts, choice) {
   const key = binding(scope);
   const here = await local.post('read', { scope });
   const base = bases[key];
   const there = await remote.post('read', { scope, knownRevision: base?.local === here.revision ? base.remote : undefined });
   if (there.unchanged && base?.remote) return;
-  if (isDeepStrictEqual(here.value, there.value)) {
-    bases[key] = { local: here.revision, remote: there.revision };
+  const { kind } = scope;
+  const a = here.value, b = there.value;
+  const normalized = value => ({ ...value, baseUrl: value.baseUrl.replace(/\/+$/, '') });
+  if (isDeepStrictEqual(a, b) || kind === 'model' && isDeepStrictEqual(normalized(a), normalized(b)) ||
+      kind === 'care' && !a.at && !b.at) {
+    bases[key] = { local: here.revision, remote: there.revision, hash: stamp(a), fields: fieldHashes(a) };
     return;
   }
-  let pull = base ? base.local === here.revision : empty(scope.kind, here.value);
-  const push = base ? base.remote === there.revision : empty(scope.kind, there.value);
-  if (pull === push) {
+  const pull = base ? base.local === here.revision || base.hash === stamp(a) : empty(kind, a);
+  const push = base ? base.remote === there.revision || base.hash === stamp(b) : empty(kind, b);
+  let value = pull !== push ? (pull ? b : a) : mergeSnapshot(kind, a, b, base?.fields, !base, Number(here.updatedAt) || 0, Number(there.updatedAt) || 0);
+  if (!value) {
     if (choice?.key !== key || choice.local !== here.revision || choice.remote !== there.revision) {
       conflicts.push({ key, scope, local: here.revision, remote: there.revision });
       return;
     }
-    pull = choice.pull;
+    value = choice.pull ? b : a;
   }
-  const target = pull ? local : remote;
-  await target.post('apply', { scope, revision: pull ? here.revision : there.revision, value: pull ? there.value : here.value });
-  // An edit may land between the write acknowledgement and our follow-up read.
-  // Keep the exact source revision as the common base until the new target is verified.
-  bases[key] = pull ? { remote: there.revision } : { local: here.revision };
-  const updated = await target.post('read', { scope });
-  if (isDeepStrictEqual(updated.value, pull ? there.value : here.value)) {
-    bases[key] = { local: pull ? updated.revision : here.revision, remote: pull ? there.revision : updated.revision };
-  }
+  const common = { hash: stamp(value), fields: fieldHashes(value) };
+  const write = async (target, before) => {
+    if (isDeepStrictEqual(value, before.value)) return before.revision;
+    await target.post('apply', { scope, revision: before.revision, value });
+    const updated = await target.post('read', { scope });
+    return isDeepStrictEqual(updated.value, value) ? updated.revision : undefined;
+  };
+  const remoteRevision = await write(remote, there);
+  const localRevision = await write(local, here);
+  bases[key] = { ...common, remote: remoteRevision, local: localRevision };
 }
 
 async function messages(local, remote, scope, bases) {
@@ -214,6 +555,7 @@ async function resources(local, remote, categories, bases) {
 async function reconcile(local, remote, peer, items, hello, choice) {
   const enabled = peer.scopes.filter(kind => hello.scopes.includes(kind));
   if (hello.activeCharacter) items = items.filter(item => item.characterId === hello.activeCharacter.id && item.version === hello.activeCharacter.version);
+  else if (['iOS', 'Android'].includes(hello.platform)) items = [];
   const bases = peer.remote.bases, conflicts = [], issues = [];
   async function attempt(work) {
     try { await work(); } catch (error) { issues.push(error.message); }
@@ -233,4 +575,4 @@ async function reconcile(local, remote, peer, items, hello, choice) {
   if (enabled.includes('groups')) await attempt(() => groups(local, remote));
   return { conflicts, issue: issues[0] };
 }
-module.exports = { client, connect, reconcile, binding };
+module.exports = { certificate, client, connect, openSocket, reconcile, binding, mergeSnapshot, fieldHashes };

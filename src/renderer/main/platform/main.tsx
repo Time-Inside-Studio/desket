@@ -586,6 +586,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       page={navigationPage}
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
+      pocketSync={view?.pocketSync}
       version={view?.version}
       windowBackdrop={windowBackdrop}
       breadcrumbs={breadcrumbNode}

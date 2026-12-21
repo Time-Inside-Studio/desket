@@ -49,6 +49,12 @@ test('release bundles preserve shared chat and the model transport without node_
   }
   Reflect.set(globalThis,Symbol.for('desket.host'),{dialog:{},powerMonitor:{}});
   const load=createRequire(path.join(stage,'package.json'));
+  const native=load('./dist/vendor/@koromix/koffi-'+process.platform+'-'+process.arch+'/index.js');
+  assert.equal(load('./dist/vendor/koffi/src/koffi/index.cjs').default,native);
+  if(process.platform==='darwin'||process.platform==='win32'){
+    const {createSafeStorage}=await import('../sidecar/safe-storage.ts');
+    assert.equal(createSafeStorage(stage,true).isEncryptionAvailable(),true);
+  }
   assert.equal(typeof load('./dist/runtime/shared-chat/host.cjs').attach,'function');
   let calls=0;
   const originalFetch=globalThis.fetch;

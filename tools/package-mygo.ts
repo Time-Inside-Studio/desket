@@ -113,6 +113,8 @@ try {
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.desket.desktop</string>
 <key>CFBundleName</key><string>Desket</string>
+<key>NSBonjourServices</key><array><string>_desket-sync._tcp</string></array>
+<key>NSLocalNetworkUsageDescription</key><string>用于发现设备组成员并在局域网内同步数据。</string>
 <key>CFBundleIconFile</key><string>Desket.icns</string>
 <key>CFBundleExecutable</key><string>desket</string>
 <key>CFBundlePackageType</key><string>APPL</string>

@@ -152,6 +152,7 @@ function createWardrobe({
       live.state.settings,
       live.wardrobeSavePatch,
     );
+    platformSettings?.wardrobeChanged?.();
     live.wardrobeSavePatch = null;
   }
   async function applyWardrobe(patch) {

@@ -3,7 +3,7 @@
   --caption-height: max(46px, var(--mygo-titlebar-height, 0px));
   --caption-inset-left: calc(var(--mygo-titlebar-inset-left, env(titlebar-area-x, 0px)) + 10px);
   --caption-controls: var(--mygo-titlebar-inset-right, max(0px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%))));
-  --caption-actions-width: 72px;
+  --caption-actions-width: auto;
   --sidebar-default-width: 212px;
   --sidebar-size: clamp(168px, var(--sidebar-drag-width, var(--sidebar-preferred-width, var(--sidebar-default-width))), min(320px, 36vw));
   --nav-selection-shadow: inset 0 0 0 1px var(--border);

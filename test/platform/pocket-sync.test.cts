@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {SettingsRepository}=require('../../dist/runtime/platform/settings-repository.cjs');
 const {createPocketSync}=require('../../dist/runtime/platform/pocket-sync.cjs');
-const {addresses,lan,local,tailscale}=require('../../dist/runtime/platform/pocket-discovery.cjs');
+const {addresses,lan,local,tailscale,formatEndpoint}=require('../../dist/runtime/platform/pocket-discovery.cjs');
 test('only Tailscale adapters expose tailnet endpoints and IPv6 addresses are classified properly',()=>{
   const ipv4=address=>({address,family:'IPv4',internal:false});
   const ipv6=address=>({address,family:'IPv6',internal:false});
@@ -30,7 +30,7 @@ function fixture(t,interfaces=['127.0.0.1']){
   const safeStorage={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from('test-sealed:'+value),decryptString:value=>{const text=value.toString();if(!text.startsWith('test-sealed:'))throw Error('invalid test envelope');return text.slice(12);}};
   const repo=new SettingsRepository(root,{library:{view:()=>({items:[]})},safeStorage});
   const guard=(scope,writing)=>{if(writing&&repo.busy)throw Error('busy');};
-  const sync=createPocketSync(repo,guard,{addresses:()=>[...interfaces],local:ip=>ip.startsWith('127.0.0.'),port:0});
+  const sync=createPocketSync(repo,guard,{addresses:()=>[...interfaces],local:ip=>ip==='::1'||ip.startsWith('127.0.0.'),port:0});
   t.after(async()=>{await sync.command('pocket-stop',{});});
   return {root,repo,sync};
 }
@@ -44,8 +44,34 @@ async function pair(sync,state=undefined,confirm=true){
 }
 async function post(state,route,body={},token=undefined){
   const options={method:'POST',headers:{...(token?{authorization:`Bearer ${token}`} :{}),'content-type':'application/json'},body:JSON.stringify(body),tls:{rejectUnauthorized:false}};
-  return fetch(`https://${state.address}:${state.port}/desket/v1/${route}`,options);
+  return fetch(`https://${formatEndpoint(state.address,state.port)}/desket/v1/${route}`,options);
 }
+test('Keychain access is checked before inviting and can be retried without losing a pairing',async t=>{
+  const {root,repo,sync}=fixture(t);
+  const denied=Object.assign(Error('钥匙串（-25293）'),{code:'ERR_DESKET_KEYCHAIN'});
+  const file=path.join(root,'pocket-pairing.json');
+  repo.safe.prepareEncryption=()=>{throw denied;};
+  await assert.rejects(sync.command('pocket-start',{}),/-25293/);
+  const blocked=await sync.command('pocket-status',{});
+  assert.equal(blocked.running,false);
+  assert.equal(blocked.invite,undefined);
+  assert.equal(fs.existsSync(file),false);
+  delete repo.safe.prepareEncryption;
+  const token=await pair(sync);
+  sync.stop();
+  const original=fs.readFileSync(file);
+  const restarted=createPocketSync(repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0});
+  t.after(()=>restarted.stop());
+  const decrypt=repo.safe.decryptString;
+  repo.safe.decryptString=()=>{throw denied;};
+  await assert.rejects(restarted.command('pocket-status',{}),/-25293/);
+  assert.deepEqual(fs.readFileSync(file),original);
+  repo.safe.decryptString=decrypt;
+  const state=await restarted.command('pocket-start',{});
+  assert.equal((await post(state,'hello',{},token)).status,200);
+  await restarted.command('pocket-forget',{id:state.selected});
+  assert.ok(await pair(restarted));
+});
 test('legacy pairing keeps the same certificate, grants and token through migration and restart',async t=>{
   const {root,repo,sync}=fixture(t);
   const token=await pair(sync);
@@ -69,19 +95,21 @@ test('legacy pairing keeps the same certificate, grants and token through migrat
     } finally { restarted.stop(); }
   }
 });
-test('trusted devices keep independent access and approvals across switches and revocation',async t=>{
+test('group members inherit one policy with independent approvals and revocation',async t=>{
   const {sync,repo}=fixture(t);
   const first=await pair(sync);
   const state=await sync.command('pocket-status',{});
   const second=await pair(sync,await sync.command('pocket-invite',{}),false);
   const selected=await sync.command('pocket-status',{});
   assert.equal(selected.peers.length,2);
-  assert.equal((await post(state,'hello',{},first)).status,403);
+  assert.equal(selected.group,true);
+  assert.equal((await post(state,'hello',{},first)).status,200);
   const hello=async token=>(await post(state,'hello',{},token)).json();
-  assert.deepEqual((await hello(second)).scopes,[]);
+  assert.deepEqual((await hello(second)).scopes,state.scopes);
+  assert.equal((await hello(second)).otherMembers,1);
   await sync.command('pocket-options',{scopes:['model'],automatic:true});
   await sync.command('pocket-select',{id:state.selected,group:true});
-  assert.deepEqual((await hello(first)).scopes,state.scopes);
+  assert.deepEqual((await hello(first)).scopes,['model']);
   assert.deepEqual((await hello(second)).scopes,['model']);
   const {cursor}=await hello(first);
   const body={scope:{kind:'model'},revision:repo.core().revision,value:model};
@@ -101,7 +129,7 @@ test('two desktops pair by pinned invitation and synchronize changes in both dir
   const bad=invite.replace(source.fingerprint,'a'.repeat(43));
   await assert.rejects(b.sync.command('pocket-connect',{invite:bad}),/证书/);
   const paired=await b.sync.command('pocket-connect',{invite});
-  assert.ok(paired.outbound && paired.needsReview);
+  assert.ok(paired.outbound && !paired.needsReview && paired.group);
   assert.ok(!JSON.stringify(paired).includes(invite.split('#')[1].split('.')[1]));
   const options={scopes:['model'],automatic:true};
   await a.sync.command('pocket-options',options);
@@ -122,13 +150,11 @@ test('two desktops pair by pinned invitation and synchronize changes in both dir
   write(a.repo,{...model,model:'from-first'});
   a.sync.changed('model');
   await waitFor(b.repo,'from-first');
-  const current=await a.sync.command('pocket-status',{});
-  await a.sync.command('pocket-select',{id:current.selected,group:true});
+
   const third=fixture(t);
   const invitation=await a.sync.command('pocket-invite',{});
   await third.sync.command('pocket-connect',{invite:invitation.invite});
-  await a.sync.command('pocket-options',options);
-  await third.sync.command('pocket-options',options);
+  assert.deepEqual((await a.sync.command('pocket-status',{})).scopes,options.scopes);
   await waitFor(third.repo,'from-first');
   write(third.repo,{...model,model:'from-third'});
   third.sync.changed('model');
@@ -146,8 +172,9 @@ test('desktop pairing code confirms a pinned nearby endpoint',async t=>{
   await assert.rejects(desktop.connect(address,[],true,state.pin));
 });
 const model={baseUrl:'https://api.example/v1',model:'pocket-chat',memoryModel:'pocket-chat',enabled:true};
-test('paired message exchange requires opt-in, checks revisions and preserves both histories',async t=>{
+test('paired message exchange respects scope settings, checks revisions and preserves both histories',async t=>{
   const {root,repo,sync}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
+  await sync.command('pocket-options',{scopes:['model'],automatic:true});
   const scope={kind:'messages',characterId:'test.role',version:'1.0.0'};
   const request=async body=>(await post(state,'messages',{scope,...body},token)).json();
   assert.match((await request({op:'care'})).error,/开启对话/);
@@ -222,6 +249,7 @@ test('paired message exchange requires opt-in, checks revisions and preserves bo
 });
 test('paired change notifications wake on edits, catch up after reconnect and omit unchanged data',async t=>{
   const {sync,repo}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
+  await sync.command('pocket-options',{scopes:['model'],automatic:true});
   const {cursor}=await (await post(state,'hello',{},token)).json();
   assert.ok(cursor);
   assert.equal((await post(state,'changes',{cursor})).status,403);
@@ -247,14 +275,15 @@ test('paired change notifications wake on edits, catch up after reconnect and om
   assert.notEqual((await (await post(state,'changes',update,token)).json()).cursor,update.cursor);
   assert.equal((await post(state,'read',{scope,knownRevision:revision},token)).status,400);
 });
-test('adding and removing a second interface preserves the invitation and pending sync', {skip:process.platform==='darwin'}, async t=>{
+test('adding and removing a second interface preserves the invitation and pending sync', async t=>{
   const interfaces=['127.0.0.1'];
   const {sync,repo}=fixture(t,interfaces);
   const state=await sync.command('pocket-start',{address:interfaces[0]});
-  interfaces.push('127.0.0.2');
+  interfaces.push('::1');
   await sync.resume();
   const updated=await sync.command('pocket-status',{});
-  assert.equal(updated.invite,state.invite);
+  assert.equal(updated.invite.split('#')[1],state.invite.split('#')[1]);
+  assert.deepEqual(updated.invite.split('#')[0].split(','),updated.endpoints);
   assert.deepEqual(updated.addresses,interfaces);
   const token=await pair(sync,state);
   const {id}=await (await push(state,token,repo)).json();
@@ -264,7 +293,7 @@ test('adding and removing a second interface preserves the invitation and pendin
   assert.equal(migrated.address,interfaces[0]);
   assert.equal(migrated.fingerprint,state.fingerprint);
   assert.equal((await (await post(migrated,'status',{id},token)).json()).state,'pending');
-  assert.deepEqual((await (await post(migrated,'hello',{},token)).json()).addresses,[`${migrated.address}:${migrated.port}`]);
+  assert.deepEqual((await (await post(migrated,'hello',{},token)).json()).addresses,[formatEndpoint(migrated.address,migrated.port)]);
 });
 test('discovery PIN expires after failures while QR and persistent scoped sync still work',async t=>{
   const {root,repo,sync}=fixture(t);
@@ -276,7 +305,8 @@ test('discovery PIN expires after failures while QR and persistent scoped sync s
   assert.equal((await sync.command('pocket-status',{})).expiresAt,0);
   const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8','100.81.2.3','100.100.100.100','fd7a:115c:a1e0::7','240e:3b0::8','fe80::1']},token)).json();
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'pocket-options.json'),'utf8')).phoneAddresses,['10.1.2.3','100.81.2.3','fd7a:115c:a1e0::7','240e:3b0::8']);
-  assert.deepEqual(info.scopes,['preferences','worldbook','model']);
+  assert.deepEqual(info.scopes,state.scopes);
+  assert.equal(info.scopes.length,13);
   const request={scope:{kind:'model'},revision:repo.core().revision,value:model};
   assert.equal((await post(state,'apply',request,token)).status,200);
   assert.equal(repo.core().data.api.models.chat.model,model.model);
@@ -320,10 +350,9 @@ test('pocket sync rejects anonymous requests and consumes pairing invite once',a
   assert.equal((await post(state,'hello',{},token)).status,200);
   assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connected');
   const hello=await (await post(state,'hello',{},token)).json();
-  assert.deepEqual(hello.scopes,[]);
-  assert.equal(hello.automatic,false);
-  assert.equal(hello.needsReview,true);
-  assert.match((await (await post(state,'read',{scope:{kind:'model'}},token)).json()).error,/确认同步范围/);
+  assert.deepEqual(hello.scopes,state.scopes);
+  assert.equal(hello.automatic,true);
+  assert.equal(hello.needsReview,false);
   await sync.command('pocket-options',{scopes:['model'],automatic:true});
   const ready=await (await post(state,'hello',{},token)).json();
   assert.deepEqual(ready.scopes,['model']);
@@ -368,4 +397,163 @@ test('stopping resumes paired access and forgetting requires a new pairing',asyn
   const forgotten=await sync.command('pocket-forget',{});assert.equal(forgotten.paired,false);assert.equal(forgotten.running,false);
   await sync.command('pocket-start',{address:'127.0.0.1'});const unpaired=await sync.command('pocket-status',{});assert.ok(unpaired.invite);
   const old=await post(unpaired,'read',{scope:{kind:'model'}},token);assert.equal(old.status,403);
+});
+
+test('a dismissed QR cannot be reused and group options survive removing the final member',async t=>{
+  const {sync}=fixture(t);
+  const opts={scopes:['messages','groups'],automatic:false};
+  await sync.command('pocket-options',opts);
+  const old=await sync.command('pocket-invite',{});
+  assert.equal(old.pin,undefined);
+  await sync.command('pocket-cancel-invite',{invite:old.invite});
+  const fresh=await sync.command('pocket-invite',{});
+  assert.equal((await post(fresh,'pair',{},old.invite.split('.').at(-1))).status,403);
+  const token=await pair(sync,fresh,false);
+  const hello=await (await post(fresh,'hello',{},token)).json();
+  assert.deepEqual(new Set(hello.scopes),new Set(opts.scopes));
+  assert.equal(hello.automatic,false);
+  const state=await sync.command('pocket-forget',{});
+  assert.deepEqual(new Set(state.scopes),new Set(opts.scopes));
+  assert.equal(state.automatic,false);
+});
+
+test('different grants in a legacy group require one review and never expand on restart',async t=>{
+  const {root,repo,sync}=fixture(t);
+  const first=await pair(sync);
+  const second=await pair(sync,await sync.command('pocket-invite',{}),false);
+  sync.stop();
+  const file=path.join(root,'pocket-pairing.json');
+  const {sealed}=JSON.parse(fs.readFileSync(file,'utf8'));
+  const legacy=JSON.parse(repo.safe.decryptString(Buffer.from(sealed,'base64')));
+  legacy.group=false;
+  legacy.peers[0].scopes=['model','messages'];
+  legacy.peers[1].scopes=['model','care'];
+  legacy.peers[1].automatic=false;
+  fs.writeFileSync(file,JSON.stringify({sealed:repo.safe.encryptString(JSON.stringify(legacy)).toString('base64')}));
+  for(const review of [true,false]){
+    const restarted=createPocketSync(repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0});
+    try {
+      const state=await restarted.command('pocket-start',{});
+      assert.equal(state.needsReview,review);
+      assert.equal(state.automatic,false);
+      assert.deepEqual(state.scopes,['model']);
+      for(const token of [first,second]){
+        const hello=await (await post(state,'hello',{},token)).json();
+        assert.deepEqual(hello.scopes,review?[]:['model']);
+      }
+      if(review)await restarted.command('pocket-options',{scopes:state.scopes,automatic:false});
+    } finally {restarted.stop();}
+  }
+});
+
+test('three-way auto-merge resolves concurrent edits, preserves edits over deletes, and converges deterministically', () => {
+  const {mergeSnapshot, fieldHashes} = require('../../dist/runtime/platform/pocket-client.cjs');
+  const base = {address:'a', notes:'n'};
+  assert.deepEqual(mergeSnapshot('preferences', {...base,address:'b'}, {...base,notes:'x'}, fieldHashes(base)), {address:'b',notes:'x'});
+  assert.deepEqual(mergeSnapshot('preferences', {...base,address:'b'}, {...base,address:'c'}, fieldHashes(base), false, 100, 200), {address:'c',notes:'n'});
+  assert.deepEqual(mergeSnapshot('preferences', {...base,address:'b'}, {...base,address:'c'}, fieldHashes(base), false, 300, 200), {address:'b',notes:'n'});
+  const a={id:'a'}, b={id:'b'}, c={id:'c'};
+  assert.deepEqual(mergeSnapshot('events',{rows:[b]},{rows:[a,c]},fieldHashes({rows:[a]})), {rows:[b,c]});
+  assert.deepEqual(mergeSnapshot('events',{rows:[]},{rows:[{...a,name:'x'}]},fieldHashes({rows:[a]})), {rows:[{...a,name:'x'}]});
+  assert.deepEqual(mergeSnapshot('care',{at:20},{at:10}),{at:20});
+  assert.deepEqual(mergeSnapshot('care',{at:Date.now()+600000},{at:10}),{at:10});
+  assert.deepEqual(
+    mergeSnapshot('model',{baseUrl:'https://a.test',model:'m1',memoryModel:'',enabled:true},{baseUrl:'https://b.test',model:'m2',memoryModel:'',enabled:true},{},false,100,200),
+    {baseUrl:'https://b.test',model:'m2',memoryModel:'',enabled:true},
+  );
+});
+
+test('group members authenticate and sync while the original inviter is offline', async t => {
+  const a=fixture(t), b=fixture(t), c=fixture(t);
+  const status = node => node.sync.command('pocket-status',{});
+  const wait = async check => {
+    for (let i=0;i<100;i++) {
+      if (await check()) return;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.fail([await status(b), await status(c)].map(x=>x.message+' '+x.peers.length).join(' / '));
+  };
+  const write=(repo,value)=>require('../../dist/runtime/platform/pocket-data.cjs').preparePocketWrite(repo,{kind:'model'},value,repo.core().revision).apply();
+  write(a.repo,model);
+  for(const node of [a,b,c]) await node.sync.command('pocket-options',{scopes:['model'],automatic:true});
+  for (const node of [b,c]) {
+    const {invite}=await a.sync.command('pocket-invite',{});
+    await node.sync.command('pocket-connect',{invite});
+  }
+  await wait(async()=> (await status(b)).peers.length===2 && (await status(c)).peers.length===2);
+  assert.equal((await status(a)).groupId,(await status(c)).groupId);
+  await wait(()=>[b,c].every(node=>node.repo.core().data.api?.models.chat.model===model.model));
+  await new Promise(resolve=>setTimeout(resolve,400));
+  await a.sync.command('pocket-stop',{});
+  write(b.repo,{...model,model:'no-hub'});
+  b.sync.changed('model');
+  await wait(()=>c.repo.core().data.api?.models.chat.model==='no-hub');
+  write(c.repo,{...model,model:'back'});
+  c.sync.changed('model');
+  await wait(()=>b.repo.core().data.api?.models.chat.model==='back');
+});
+
+test('group handshake rejects unknown members, wrong signer, replay and revoked certificates', async t => {
+  const {createGroup, alias}=require('../../dist/runtime/platform/pocket-group.cjs');
+  const group=createGroup(true);
+  async function identity() {
+    const {sync,repo,root}=fixture(t);
+    await pair(sync);
+    const {fingerprint}=await sync.command('pocket-status',{});
+    const {sealed}=JSON.parse(fs.readFileSync(path.join(root,'pocket-pairing.json'),'utf8'));
+    return {pin:fingerprint, data:JSON.parse(repo.safe.decryptString(Buffer.from(sealed,'base64')))};
+  }
+  const a=await identity(), b=await identity(), x=await identity();
+  const roster={id:a.pin,peers:[{pin:b.pin,endpoints:[]}],removed:[]};
+  b.data.mesh=x.data.mesh=roster;
+  const challenge=()=>group.answer(roster,a.pin,b.pin,'challenge',{}).nonce;
+  const verify=packet=>group.answer(roster,a.pin,b.pin,'member',packet);
+  assert.throws(()=>group.answer(roster,a.pin,x.pin,'challenge',{}));
+  assert.throws(()=>verify(group.response(x.data,b.pin,a.pin,challenge())));
+  assert.throws(()=>verify(group.response(b.data,b.pin,x.pin,challenge())));
+  const signed=group.response(b.data,b.pin,a.pin,challenge());
+  assert.equal(verify(signed),null);
+  assert.throws(()=>verify(signed));
+  const revoked=group.response(b.data,b.pin,a.pin,challenge());
+  roster.removed.push(b.pin);
+  assert.throws(()=>verify(revoked));
+  const name=alias(b.pin);
+  assert.equal(alias(b.pin,name.split('-')[1]),name);
+  assert.notEqual(alias(x.pin,name.split('-')[1]),name);
+  assert.notEqual(alias(b.pin),name);
+});
+
+test('removing a member propagates to other group members and cannot be undone by a stale roster', async t => {
+  const a=fixture(t), b=fixture(t), c=fixture(t);
+  const status = node => node.sync.command('pocket-status',{});
+  for (const node of [b,c]) {
+    const {invite}=await a.sync.command('pocket-invite',{});
+    await node.sync.command('pocket-connect',{invite});
+  }
+  for(let i=0;i<100 && (await status(b)).peers.length!==2;i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal((await status(b)).peers.length,2);
+  await a.sync.command('pocket-forget',{id:(await status(a)).selected});
+  for(let i=0;i<100 && (await status(b)).peers.length!==1;i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal((await status(b)).peers.length,1);
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.equal((await status(b)).peers.length,1);
+  assert.equal((await status(a)).peers.length,1);
+});
+
+test('previously connected members converge on a single group, ungrouped devices adopt scanner group, and distinct groups cannot merge', () => {
+  const {createGroup}=require('../../dist/runtime/platform/pocket-group.cjs');
+  const mesh=createGroup(true);
+  const a='a'.repeat(43), b='b'.repeat(43), c='c'.repeat(43), d='d'.repeat(43);
+  const left={mesh:{id:b,peers:[],removed:[]}}, right={mesh:{id:a,peers:[],removed:[]}};
+  const packet=mesh.packet(right,c,['127.0.0.1:39761']);
+  assert.throws(()=>mesh.accept(left,d,packet,c));
+  assert.equal(left.mesh.id,b);
+  assert.equal(mesh.accept(left,d,packet,c,true),true);
+  assert.equal(left.mesh.id,a);
+  mesh.accept(right,c,mesh.packet(left,d,[]),d,true);
+  assert.equal(left.mesh.id,right.mesh.id);
+  // Ungrouped exhibitor adopts an already-grouped scanner's group ID during pairing.
+  const fresh: { mesh?: { id: string; peers: unknown[]; removed: string[] } } = {};
+  assert.equal(mesh.accept(fresh, d, packet, c, false, true), true);
+  assert.equal(fresh.mesh?.id, a);
 });

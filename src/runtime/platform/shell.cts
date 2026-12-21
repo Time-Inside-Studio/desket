@@ -201,7 +201,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         app.packageOpens?.clear();
         return {paths};
       }
-      if(command==='view')return {hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
+      if(command==='view')return {hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
       if(command==='portrait'){
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
@@ -298,7 +298,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   if(settings)settings.reservePocketTurn=(characterId,version,id)=>pocketSync?.reserveTurn(characterId,version,id);
   if(settings)settings.checkPocketTurn=(characterId,version,id)=>pocketSync?.checkTurn(characterId,version,id);
   if(settings)settings.careChanged=()=>pocketSync?.changed('care');
+  if(settings)settings.wardrobeChanged=()=>pocketSync?.changed('wardrobe');
   if(settings)settings.chatChanged=()=>{pocketSync?.changed('messages');if(inbox.get())notifyChanged();};
+  if(settings?.database)settings.database.onDataChanged=(kind:string)=>{if(!settings._pocketApplying)pocketSync?.changed(kind);};
   if(packageService){
     let previous=packageService.registry?.state?.generation;
     packageService.onChange(()=>{
@@ -331,9 +333,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           }
         },
       }:undefined,
+      onStatusChange(){notifyChanged();},
       async write(apply,scope){
         if(settings.busy||closingPocket)throw Error('电脑正在处理设置');
         settings.busy=true;
+        settings._pocketApplying=(settings._pocketApplying||0)+1;
         try{
           await settings._memoryEngine?.quiesce();
           const affected=[...settings.liveRoles.values()].filter(role=>!scope.characterId||role.characterId===scope.characterId);
@@ -346,7 +350,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
               requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');
             }catch(error){requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);}
           }
-        }finally{settings.busy=false;settings._memoryEngine?.resume();}
+        }finally{settings._pocketApplying=Math.max(0,(settings._pocketApplying||1)-1);settings.busy=false;settings._memoryEngine?.resume();}
       },
     });
   }
@@ -368,18 +372,20 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(command==='model-usage')return modelUsage.globalUsage(input.page);
     if(command==='plugins')return plugins.view();
     if(command==='role-groups')return content.groups();
-    if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
     if(command.startsWith('pocket-')){
-      settings.busy=true;
+      const nonBlocking=['pocket-status','pocket-options','pocket-exchange','pocket-invite','pocket-cancel-invite'].includes(command);
+      if(!nonBlocking&&settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
       const writing=command==='pocket-approve';
+      if(!nonBlocking)settings.busy=true;
       try{
         if(writing)await settings._memoryEngine?.quiesce();
         ticket.check();
         const result=await pocket().command(command,input);
-        if(writing)notifyChanged();
+        notifyChanged();
         return result;
-      }finally{settings.busy=false;if(writing)settings._memoryEngine?.resume();}
+      }finally{if(!nonBlocking)settings.busy=false;if(writing)settings._memoryEngine?.resume();}
     }
+    if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
     if(command==='plugin-toggle'){
       if(!input.enabled&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return {error:'已取消插件变更'};
       if(settings.busy)return {error:'设置操作正在进行，请稍后重试。'};
@@ -773,5 +779,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     void dialog.showMessageBox({type:'warning',message,detail}).catch(()=>{});
   }
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {show,navigate,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

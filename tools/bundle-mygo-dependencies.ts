@@ -76,7 +76,10 @@ export async function bundleDependencies(stage: string, installed: string, shim:
   const native = '@koromix/koffi-' + process.platform + '-' + process.arch;
   const koffiRoot = dirname(requireDependency.resolve('koffi'));
   copy(join(koffiRoot, 'src/koffi/index.cjs'), 'koffi/src/koffi/index.cjs');
-  copy(join(koffiRoot, 'src/koffi/src/static.cjs'), 'koffi/src/koffi/src/static.cjs');
+  // Koffi's bare @koromix import can resolve a different version outside the bundle.
+  const loader = join(vendor, 'koffi/src/koffi/src/static.cjs');
+  mkdirSync(dirname(loader), { recursive: true });
+  writeFileSync(loader, `exports.loadStatic = () => require('../../../../${native}/index.js');\n`);
   const nativeEntry = requireDependency.resolve(native);
   copy(nativeEntry, native + '/index.js');
   const nativeBinary = process.platform + '_' + process.arch + '/koffi.node';

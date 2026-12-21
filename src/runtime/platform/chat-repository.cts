@@ -12,6 +12,7 @@ type ChatDatabase = {
   db: { query<Row>(sql: string): SqlStatement<Row> };
   immediateTransaction<T>(action: () => T): T;
   ensureChatProfile(profile: { profileId: string; characterId: string; name: string }): void;
+  onDataChanged?: (kind: string) => void;
 };
 
 function metadata({ automaticTitle, timelineId, timelineOrder, memoryPolicy, pinned, archived, storyKey }: SessionRecord) {
@@ -91,10 +92,12 @@ class ChatRepository implements SessionRepository {
   }
 
   save(key: number, session: SessionRecord) {
+    const previous = this.query<{ summary: string }>('SELECT summary FROM sessions WHERE session_key = ?').get(key);
     this.query(`
       UPDATE sessions SET title = ?, summary = ?, updated_at = ?, metadata_json = ?, message_count = ?
       WHERE session_key = ?
     `).run(session.title, session.summary, session.updatedAt, metadata(session), session.messageCount, key);
+    if (previous && previous.summary !== session.summary) this.database.onDataChanged?.('summaries');
   }
 
   replacement(key: number) {

@@ -5,10 +5,36 @@ import type { WorldInteractionsProps } from './world-interactions';
 
 export type WorkspaceTarget = PageLocation['target'] & { traceId?: string; incidentId?: string };
 export type RoleTarget = Pick<Instance, 'characterId' | 'version'>;
+export type PocketSyncPeerSummary = {
+  id: string;
+  label: string;
+  platform: string;
+  connected: boolean;
+  realtime: boolean;
+  syncing: boolean;
+  pending: boolean;
+  lastSyncAt?: number;
+};
+
+export type PocketSyncSummary = {
+  configured: boolean;
+  running: boolean;
+  automatic?: boolean;
+  paused?: boolean;
+  onlineCount: number;
+  totalCount: number;
+  realtime: boolean;
+  syncing: boolean;
+  needsReview: boolean;
+  hasPending: boolean;
+  peers?: PocketSyncPeerSummary[];
+};
+
 export type WorkspaceView = LibraryView &
   Omit<RosterView, 'items'> &
   Pick<WorldInteractionsProps['view'], 'world' | 'multiChat' | 'pluginInteractions'> & {
     activeId?: string;
+    pocketSync?: PocketSyncSummary;
     version: string;
     buildId?: string;
     bunVersion?: string;
