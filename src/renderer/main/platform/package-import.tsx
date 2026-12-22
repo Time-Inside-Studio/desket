@@ -26,9 +26,12 @@ function packageSize(bytes: number) {
 
 function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
   const { t } = useTranslation();
+  const duplicates = plan.packages.filter(item => item.duplicate).length;
+  const updates = plan.packages.filter(item => !item.duplicate && item.update).length;
   const bytes = plan.packages.reduce((total, item) => total + (item.duplicate ? 0 : item.bytes), 0);
   return (
     <div className="grid min-w-0 gap-field text-body [overflow-wrap:anywhere]">
+      <p className="text-caption text-muted-foreground">{t($ => $['package-ui-import-impact'],{added:plan.packages.length-duplicates-updates,updates,duplicates})}</p>
       <div className="flex items-center gap-control font-medium">
         <Package className="size-4 text-primary" aria-hidden="true" />
         {t(($) => $['package-ui-summary'], { count: plan.packages.length, size: packageSize(bytes) })}

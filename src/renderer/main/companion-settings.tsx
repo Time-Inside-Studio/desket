@@ -183,22 +183,29 @@ export function CompanionMemory() {
         description={__companionText(($) => $['companion-summary-model-automatic-processing-and-saved-memories'])}
       >
         <div className="settings-content">
-          {integration.platformManaged && (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => integration.openManagement({ page: 'settings', section: 'memory-model' })}
-            >
-              {__companionText(($) => $['companion-configure-global-memory-api'])}
-            </Button>
-          )}
-          <div id="memory-routes">
-            <CompanionRoute role="memory" hidden={!!integration.platformManaged} />
-          </div>
           <p id="memory-summary-status" className="help" role="status" aria-live="polite" />
           <p className="help section-operation-status" role="status" aria-live="polite" />
           <section id="memory-section" className={settingsSubcardClassName}>
             <h2>{__companionText(($) => $['companion-local-memory'])}</h2>
+            <div className="my-field flex flex-wrap items-center gap-control">
+              <SearchInput
+                wrapperClassName="flex-1"
+                id="memory-search"
+                placeholder={__companionText(($) => $['companion-search-memory-content-and-sources'])}
+                aria-label={__companionText(($) => $['companion-search-local-memory'])}
+              />
+              <WindowSelect
+                id="memory-filter"
+                className="w-36"
+                aria-label={__companionText(($) => $['companion-local-memory'])}
+              >
+                <option value="all">{__companionText(($) => $['companion-all-memories'])}</option>
+                <option value="pinned">{__companionText(($) => $['companion-pin'])}</option>
+                <option value="constraint">{__companionText(($) => $['companion-dietary-restrictions'])}</option>
+                <option value="conflict">{__companionText(($) => $['companion-possible-conflict'])}</option>
+              </WindowSelect>
+            </div>
+            <MemoryRecords />
             <Label>
               <NativeSwitch id="memory-auto" disabled={!!integration.platformManaged} />{' '}
               {__companionText(
@@ -258,26 +265,21 @@ export function CompanionMemory() {
               />
               <MemoryPreviewResults />
             </section>
-            <div className="my-field flex flex-wrap items-center gap-control">
-              <SearchInput
-                wrapperClassName="flex-1"
-                id="memory-search"
-                placeholder={__companionText(($) => $['companion-search-memory-content-and-sources'])}
-                aria-label={__companionText(($) => $['companion-search-local-memory'])}
-              />
-              <WindowSelect
-                id="memory-filter"
-                className="w-36"
-                aria-label={__companionText(($) => $['companion-local-memory'])}
-              >
-                <option value="all">{__companionText(($) => $['companion-all-memories'])}</option>
-                <option value="pinned">{__companionText(($) => $['companion-pin'])}</option>
-                <option value="constraint">{__companionText(($) => $['companion-dietary-restrictions'])}</option>
-                <option value="conflict">{__companionText(($) => $['companion-possible-conflict'])}</option>
-              </WindowSelect>
-            </div>
-            <MemoryRecords />
+
           </section>
+          {integration.platformManaged && (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => integration.openManagement({ page: 'settings', section: 'memory-model' })}
+            >
+              {__companionText(($) => $['companion-configure-global-memory-api'])}
+            </Button>
+          )}
+          <div id="memory-routes">
+            <CompanionRoute role="memory" hidden={!!integration.platformManaged} />
+          </div>
+
         </div>
       </SettingsDetails>
       <SettingsDetails

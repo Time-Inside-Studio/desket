@@ -1,4 +1,5 @@
 const catalog = {
+  'backup-impact': 'Restoring this selection will replace {{overwrite}} files, add {{added}} and skip {{skipped}}.',
   'backup-title': 'Local data and backups',
   'backup-subtitle': 'Export groups and preview restores',
   'backup-expand': 'Expand',

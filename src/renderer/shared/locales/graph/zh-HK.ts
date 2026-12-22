@@ -1,4 +1,5 @@
 const catalog = {
+  'graph-scope-note': '關係修改會顯示在目前作品的角色檔案中，保留包內原文。',
   'graph-review-edits-label': '待覆核編輯',
   'graph-role-installed': '已安裝角色',
   'graph-edit-relationships': '設定人物關係',

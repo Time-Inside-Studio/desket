@@ -156,10 +156,10 @@ export default function Packages({
         <Button id="packages-import" disabled={busy || view?.readOnly} onClick={(event) => onImport(event.currentTarget)}>
           {t(($) => $['package-ui-import-file'])}
         </Button>
-        <Button variant="outline" onClick={diagnostics.open}>
+        {tab === 'maintenance' && <Button variant="outline" onClick={diagnostics.open}>
           {t(($) => $['package-ui-log'])}
-        </Button>
-        <Button
+        </Button>}
+        {tab === 'author' && <Button
           variant="outline"
           disabled={busy}
           onClick={() =>
@@ -170,10 +170,11 @@ export default function Packages({
           }
         >
           {t(($) => $['package-ui-deliver'])}
-        </Button>
+        </Button>}
       </PageToolbar>
       <SegmentedControl value={tab} role="group" aria-label={t(($) => $['package-ui-category'])}>
         {[
+          ['get', t($ => $['package-ui-get'])],
           ['installed', t(($) => $['package-ui-installed'])],
           ['author', t(($) => $['package-ui-author'])],
           ['trust', t(($) => $['package-ui-trust'])],
@@ -185,6 +186,12 @@ export default function Packages({
         ))}
       </SegmentedControl>
       <div key={tab} className="platform-enter grid min-w-0 gap-panel">
+        {tab === 'get' && <Card><CardContent className="grid gap-field pt-inset">
+          <h3>{t($ => $['package-ui-get-title'])}</h3>
+          <p className="text-muted-foreground">{t($ => $['package-ui-get-help'])}</p>
+          <div><Button variant="outline" onClick={() => setTab('installed')}>{t($ => $['package-ui-installed'])}</Button></div>
+        </CardContent></Card>}
+        {tab === 'maintenance' && <p className="text-caption text-muted-foreground">{t($ => $['package-ui-maintenance-scope'])}</p>}
         {view?.readOnly && <p role="alert">{t(($) => $['package-ui-readonly'], { error: view.error })}</p>}
         {tab === 'installed' && (
           <>
@@ -231,6 +238,7 @@ export default function Packages({
           </Card>
         )}
         {tab === 'author' && <>
+          <p className="text-caption text-muted-foreground">{t($ => $['package-ui-make-help'])}</p>
           <Button className="mb-panel" disabled={busy} onClick={() => void act(() => call('open-character-editor', { title: editor.title }))}>
             <ExternalLink />{editor.title}
           </Button>

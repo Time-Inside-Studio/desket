@@ -379,6 +379,14 @@ export default function Diagnostics({
               </Button>
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-tight" role="group" aria-label={text('issue')}>
+            {([['chat','noReply'],['model','wrongModel'],['render','noPicture'],['package','cannotInstall'],['bot','noBot']] as const).map(([module,label]) => (
+              <Button key={module} size="sm" variant={selection.module===module?'secondary':'outline'} disabled={busy}
+                aria-pressed={selection.module===module} onClick={() => {
+                  setSearch(''); setIdentity(''); setSelection(selection.module===module ? {} : {module});
+                }}>{text(label)}</Button>
+            ))}
+          </div>
           <form onSubmit={openSearch} className="flex flex-wrap gap-control">
             <SearchInput
               wrapperClassName="min-w-[180px] flex-1"

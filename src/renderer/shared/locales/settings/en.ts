@@ -1,4 +1,11 @@
 const catalog = {
+  'settings-try-book-help': 'See which details would be shared with the model. Your sample stays local. Preview again after edits.',
+  'settings-try-book': 'Try a message',
+  'settings-book-partial': 'Shared entries saved. Personal entries failed to save. Your draft is available to retry.',
+  'settings-qq-verify-step': 'Check both accounts before confirming. Messages are processed while this character runs with QQ enabled.',
+  'settings-qq-test-step': 'Save, start this character and test the signed-in account. Check it before binding. Test again after changing the recipient.',
+  'settings-qq-target-step': 'Enter the recipient, save, start this character and test the signed-in account.',
+  'settings-qq-add': 'Add or select a QQ bot, then choose a recipient or group.',
   'settings-configure-model-apis-here-for-all-characters-to-share': 'All characters share these settings. Save an API service, then choose a model in Text chat to start chatting.',
   'settings-return-unavailable': 'The conversation changed or was hidden. Continue from the chat window.',
   'settings-return-chat': 'Back to chat ↗',

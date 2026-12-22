@@ -147,6 +147,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const workspaceHeader = useRef<HTMLElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const leaveRequest = useRef<Promise<boolean> | null>(null);
+  const syncDraft = useRef(false);
   const graphOpening = useRef<Promise<GraphRoute & { error?: string }> | null>(null);
   const navigationSequence = useRef(0);
   const pagePositions = useRef(new Map<string, { top: number; focus: HTMLElement | null; key?: string }>());
@@ -313,6 +314,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         return false;
       }
       leaveRequest.current ??= (async () => {
+        if (page === 'pocket' && syncDraft.current && !(await settings('confirm', {message:t($ => $['platform-extra-scope-leave'])})).approved) return false;
         if (page === 'graph' && window.RelationGraph && !(await window.RelationGraph.leave())) return false;
         return window.PlatformSettings.leave();
       })();
@@ -498,7 +500,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     history = view?.launchHistory || [],
     recent =
       (runtime.phase === 'running' ? runningRole : null) ||
-      view?.items.find((role) => role.characterId === history[0]?.characterId && role.version === history[0]?.version),
+      view?.items.find((role) => role.characterId === history[0]?.characterId && role.version === history[0]?.version) ||
+      (!history.length && groups.length === 1 ? groups[0].find(item => item.version === selection(groups[0])) : undefined),
     recentInstance = view?.instances.find(
       (instance) => instance.phase === 'running' && instance.characterId === recent?.characterId && instance.version === recent?.version,
     ),
@@ -649,7 +652,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             navigate={(next) => void navigate(next).catch((error) => notify(error.message, true))}
           />
         )}
-        {page === 'pocket' && <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]"><PocketSync /></section>}
+        {page === 'pocket' && <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]"><PocketSync dirty={syncDraft} /></section>}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
@@ -696,7 +699,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             </>
           )}
         </section>
-        <LibraryPage active={page === 'library'} view={view} groups={groups} busy={busy} canImport={canImport}
+        <LibraryPage openGraph={view?.ui?.items.some(item => item.kind === 'navigation' && item.page === 'graph')
+          ? (characterId, version) => navigate('graph', {characterId, version}).catch(error => notify(error.message, true)) : undefined}
+          active={page === 'library'} view={view} groups={groups} busy={busy} canImport={canImport}
           selection={selection} renderCards={cards} launch={launch} requestImport={requestImport} act={act} />
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-panel"

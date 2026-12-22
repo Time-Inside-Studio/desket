@@ -1,4 +1,12 @@
 const catalog = {
+  'platform-extra-scope-leave': 'Leave and discard unsaved sync settings?',
+  'platform-extra-scope-draft': 'Unsaved preview. Automatic sync still uses your saved settings.',
+  'platform-extra-scope-reset': 'Discard changes',
+  'platform-extra-scope-save': 'Save sync settings',
+  'platform-extra-scope-none': 'No content selected',
+  'platform-extra-scope-no-target': 'No device paired. Items allowed on this device',
+  'platform-extra-scope-targets': 'Allow sync with {{names}}',
+  'platform-extra-pocket-draft-help': 'Applies to the whole group. Only items allowed on both devices sync. Deselecting keeps existing copies.',
   'platform-extra-pocket-title': 'Device sync',
   'platform-extra-usage-title': 'AI usage',
   'platform-extra-usage-scope': 'All characters on this device · Retained requests',

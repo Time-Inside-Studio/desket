@@ -22,6 +22,8 @@ test('secondary pages have a return path and a graph opened from the archive pre
   assert.deepEqual(nextBreadcrumbs([home, archive, role], bots), [home, archive, role, bots]);
   const graph = { page: 'graph', target: archive.target };
   assert.deepEqual(nextBreadcrumbs([home, archive], graph), [home, archive, graph]);
+  const library = {page:'library'};
+  assert.deepEqual(nextBreadcrumbs([home, library], graph), [home, library, graph]);
   assert.deepEqual(nextBreadcrumbs([home], { page: 'usage' }), [
     home, { page: 'settings', target: { section: 'links' } }, { page: 'usage' },
   ]);
@@ -75,4 +77,11 @@ test('shortcut reference groups the four character actions separately from windo
       assert.match(registered, />可用</);
     }
   }
+});
+
+test('restore preview counts only files from selected groups', async()=>{
+  const {restoreSelection}=await import('../../src/renderer/main/backup-panel');
+  const files=[{group:'state',overwrite:true,path:'a'},{group:'journal',overwrite:true,path:'b'},{group:'state',overwrite:false,path:'c'}] as const;
+  assert.deepEqual(restoreSelection([...files],['state']),{included:[files[0],files[2]],overwrite:1,added:1,skipped:1});
+  assert.equal(restoreSelection([...files],[]).included.length,0);
 });

@@ -315,7 +315,7 @@ export function CharacterEditor({ call }: { call: Call }) {
       if (!next.cancelled) {
         setForm(values);
         setDraft((previous) => ({ ...previous, ...values, dirty: false }));
-        setMessage(labels.saved + ' · ' + next.fileName + (next.archiveBytes ? ` · ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
+        setMessage((command === 'export' ? labels.exported : labels.saved) + ' · ' + next.fileName + (next.archiveBytes ? ` · ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
       }
     });
   }
@@ -466,11 +466,11 @@ export function CharacterEditor({ call }: { call: Call }) {
         </div>
         {draft && (
           <div className="character-editor-actions flex flex-none gap-control">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void finish('save')}>
+            <Button size="sm" variant="outline" title={labels.projectHint} disabled={busy} onClick={() => void finish('save')}>
               <Save />
               {labels.save}
             </Button>
-            <Button size="sm" disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
+            <Button size="sm" title={labels.projectHint} disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
               <Download />
               {labels.export}
             </Button>

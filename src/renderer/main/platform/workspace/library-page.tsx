@@ -12,6 +12,7 @@ import { filterLibrary, type LibraryItem, type LibraryView } from './library-mod
 import { LibraryToolbar } from './library-toolbar';
 
 type LibraryPageProps = {
+  openGraph?: (id: string, version: string) => void;
   active: boolean;
   view: LibraryView | null;
   groups: LibraryItem[][];
@@ -26,6 +27,7 @@ type LibraryPageProps = {
 
 export function LibraryPage({
   active,
+  openGraph,
   view,
   groups,
   busy,
@@ -77,6 +79,7 @@ export function LibraryPage({
                   <Collection
                     key={collection.id}
                     group={collection}
+                    openGraph={openGraph}
                     rows={rows}
                     selection={selection}
                     renderCards={renderCards}

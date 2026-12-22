@@ -1,4 +1,12 @@
 const catalog = {
+  'platform-extra-scope-leave': '離開將放棄尚未儲存的同步範圍，繼續嗎？',
+  'platform-extra-scope-draft': '預覽尚未儲存，自動同步仍使用原設定。',
+  'platform-extra-scope-reset': '復原變更',
+  'platform-extra-scope-save': '儲存同步範圍',
+  'platform-extra-scope-none': '未選擇同步內容',
+  'platform-extra-scope-no-target': '尚未配對，以下為本機允許同步的內容',
+  'platform-extra-scope-targets': '允許與這些裝置同步 · {{names}}',
+  'platform-extra-pocket-draft-help': '儲存後對組內所有裝置生效。僅同步雙方允許的項目，取消勾選會保留已有副本。',
   'platform-extra-pocket-title': '裝置同步',
   'platform-extra-usage-title': 'AI 使用情況',
   'platform-extra-usage-scope': '本機所有角色 · 依保留的請求明細統計',

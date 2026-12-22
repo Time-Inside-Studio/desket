@@ -1,4 +1,10 @@
 const catalog = {
+  'package-ui-import-impact': '新增 {{added}} · 更新 {{updates}} · 已安裝 {{duplicates}}。安裝後可再選擇啟用。',
+  'package-ui-make-help': '製作角色請開啟編輯器。已有專案可在這裡打包，投遞只把包送到接收資料夾，接收端仍需確認安裝。',
+  'package-ui-maintenance-scope': '外掛備份只還原外掛資料。角色聊天和偏好請在對應角色的備份中還原。',
+  'package-ui-get-help': '從信任的作者取得 .petpkg 檔案，拖到主視窗或選擇匯入。先檢查版本、缺少的依賴和權限，確認後才安裝。',
+  'package-ui-get-title': '已有角色包或素材包？',
+  'package-ui-get': '取得與安裝',
   'package-ui-invalid-preview': '資源包預覽資料無效，請重新選擇並檢查。',
   'package-ui-type-character': '角色',
   'package-ui-type-asset-extension': '素材',

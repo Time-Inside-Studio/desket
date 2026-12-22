@@ -21,7 +21,7 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
   if (destination.page === 'settings' && destination.target?.section === 'connections' && trail.at(-1)?.page === 'role') {
     return [...trail, destination];
   }
-  if (destination.page === 'graph' && trail.at(-1)?.page === 'archive') return [...trail, destination];
+  if (destination.page === 'graph' && ['archive','library'].includes(trail.at(-1)?.page ?? '')) return [...trail, destination];
   if (morePages.includes(destination.page)) return [{ page: 'home' }, { page: 'more' }, destination];
   if (destination.page !== 'role' && destination.page !== 'archive') return [{ page: 'home' }, destination];
 

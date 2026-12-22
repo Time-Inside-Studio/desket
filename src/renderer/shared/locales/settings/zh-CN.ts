@@ -1,4 +1,11 @@
 const catalog = {
+  'settings-try-book-help': '查看下次聊天会给模型哪些背景资料，试写的句子不会发送。修改后请重新预览。',
+  'settings-try-book': '试一句话',
+  'settings-book-partial': '作品资料已保存。个人资料保存失败，草稿仍在，修正后可再次保存。',
+  'settings-qq-verify-step': '请核对登录账号和接收对象，再确认绑定。角色运行并启用 QQ 时才会处理消息。',
+  'settings-qq-test-step': '保存后启动此角色，测试登录账号。核对无误再确认绑定。更改对象后需要重新测试。',
+  'settings-qq-target-step': '填写接收对象，保存后启动此角色，再测试登录账号。',
+  'settings-qq-add': '先添加或选择 QQ 机器人，再指定要联系的人或群。',
   'settings-return-unavailable': '原聊天已切换或收起，请从聊天窗口继续。',
   'settings-return-chat': '返回聊天 ↗',
   'settings-chat-origin-changed': '已保存。原会话已切换或收起，请自行打开聊天窗口。',

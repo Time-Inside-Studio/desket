@@ -1,4 +1,5 @@
 const catalog = {
+  'backup-impact': '恢复将覆盖 {{overwrite}} 个文件，新增 {{added}} 个，跳过 {{skipped}} 个。',
   'backup-title': '本地资料与备份',
   'backup-subtitle': '分组导出、恢复预览',
   'backup-expand': '展开',

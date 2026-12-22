@@ -679,7 +679,13 @@ import { extensionCards } from './settings-bridge/extensions';
           model.committed?.(collection);
         }
         if(patch.book&&JSON.stringify(patch.book)!==JSON.stringify(role.worldbook.book)){
-          role.worldbook=await call('worldbook-save',{...roleIdentity(),profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+          try {
+            role.worldbook=await call('worldbook-save',{...roleIdentity(),profileId:role.profileId,revision:role.worldbook.revision,uiRevision:formRevision,book:patch.book});
+          } catch (error) {
+            if (!patch.collectionPatch) throw error;
+            baseline=JSON.stringify({...model.read(),book:role.worldbook.book});
+            throw Error(tr($=>$['settings-book-partial'])+' '+error.message);
+          }
         }
         render();
         return;
@@ -861,20 +867,21 @@ import { extensionCards } from './settings-bridge/extensions';
 
   function qqSettings(){
     const saved=role.meta.models.qq;
-    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},(simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : ''),{onChange:()=>{refreshTarget();}});
-    const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled);
+    proof=null;
+    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId || '',{onChange:()=>{refreshTarget();}});
+    const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled,{onChange:()=>refreshTarget()});
     const official=()=>role.connections.find(item=>item.id===connection.value)?.adapter==='qq-official';
-    const target=field('qq-target-id',{label:(($) => $['settings-bot-target-id'])},role.meta.qq.targetId);
+    const target=field('qq-target-id',{label:(($) => $['settings-bot-target-id'])},role.meta.qq.targetId,{onChange:()=>refreshTarget()});
     const scope=field('qq-target-kind',{label:(($) => $['settings-bot-target-kind']),type:'select',options:{
       private:(($) => $['settings-bot-private']),group:(($) => $['settings-bot-group']),guild:(($) => $['settings-bot-channel']),dm:(($) => $['settings-bot-channel-dm']),
     }},role.meta.qq.targetKind||'private',{onChange:()=>{refreshTarget();}});
-    const player=field('qq-player',{label:(($) => $['settings-linked-player-qq'])},role.meta.qq.player);
+    const player=field('qq-player',{label:(($) => $['settings-linked-player-qq'])},role.meta.qq.player,{onChange:()=>refreshTarget()});
     const actions=[['qq-test',(($) => $['settings-test-logged-in-qq-account'])],['qq-bind',(($) => $['settings-confirm-binding-these-accounts'])]].map(([command,label])=>button(label,()=>run(async()=>{
       if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
       if(command==='qq-bind'&&(!proof||!await ask(tr((($) => $['settings-confirm-binding-companion-account-to-player-once-bound-private-messages-can-be-received-and-answered-using-the-model']),{self:proof.self,player:official()?role.meta.qq.targetId:role.meta.qq.player}))))return;
       const result=await call(command,{...roleIdentity(),self:proof?.self,confirmed:true});
       if(command==='qq-test'){
-        proof=result;status(tr((($) => $['settings-read-the-signed-in-account-check-it-and-confirm-the-binding']),{self:result.self}));
+        proof=result;refreshTarget(true,true);status(tr((($) => $['settings-read-the-signed-in-account-check-it-and-confirm-the-binding']),{self:result.self}));
       }else{
         await reloadRole();render();status(tr((($) => $['settings-qq-linked'])));
       }
@@ -884,16 +891,22 @@ import { extensionCards } from './settings-bridge/extensions';
       const result=await call('bot-media',roleIdentity());if(result.ok)status(tr((($) => $['settings-bot-media-sent'])));
     }));
     const targets=group('grid',[]),buttons=group('actions',[]);
-    function refreshTarget(update=true){
+    const step=note('',{style:'help',id:'qq-step'});
+    function refreshTarget(update=true,verified=false){
+      if(!verified)proof=null;
+      const configured=role.connections.some(item=>item.type==='qq'&&item.id===connection.value);
+      const ready=configured && !!String((official()?target:player).value||'').trim();
+      step.text=!configured?($=>$['settings-qq-add']):!ready?($=>$['settings-qq-target-step']):
+        proof?($=>$['settings-qq-verify-step']):($=>$['settings-qq-test-step']);
       targets.blocks=official()?[scope,target]:[player];
-      buttons.blocks=official()&&['private','group'].includes(scope.value)?[...actions,media]:actions;
+      buttons.blocks=ready?[actions[0],...(proof?[actions[1]]:[]),...(official()&&['private','group'].includes(scope.value)?[media]:[])]:[];
       if(update)publish();
     }
     refreshTarget(false);
     return {controls:[
       heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot'),
       button((($) => $['settings-manage-qq-bots']),()=>navigate('settings',{section:'connections'}),{compact:true}), group('grid',[connection,enabled]),
-      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again']),'chat'),targets,buttons,
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again']),'chat'),targets,step,buttons,
     ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }
 
@@ -902,7 +915,7 @@ import { extensionCards } from './settings-bridge/extensions';
     const controls=[];
     let bookReader,collection;
     if(has('worldbook')){
-      const book=structuredClone(role.worldbook.book);
+      let book=structuredClone(role.worldbook.book);
       const enabled=field('worldbook-enabled',{label:(($) => $['settings-enable-worldbook']),type:'boolean'},book.enabled);
       const budget=field('worldbook-budget',{label:(($) => $['settings-worldbook-limit-per-turn-characters']),type:'number',min:200,max:6000},book.budget);
       const entries=group('plain',[],{id:'personal-worldbook-entries'});
@@ -932,17 +945,19 @@ import { extensionCards } from './settings-bridge/extensions';
         controls.push(collection.view);
       }
       controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving']),'book'),enabled,budget,entries,
-        button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:'新条目',content:'',keywords:[],enabled:true,always:false,priority:0});publish();}),
+        button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:tr($=>$['settings-new-entry']),content:'',keywords:[],enabled:true,always:false,priority:0});publish();}),
         group('actions', [['worldbook-import',(($) => $['settings-import-worldbook'])],['worldbook-export',(($) => $['settings-export-saved-worldbook'])]].map(([command,label])=>button(label,()=>run(async()=>{
           if(command==='worldbook-export'&&dirty())throw Error(tr((($) => $['settings-save-current-changes-before-exporting'])));
           const result=await call(command,roleIdentity());
           if(result.cancelled)return;
           if(command==='worldbook-export'){status(tr((($) => $['settings-worldbook-exported'])));return;}
           if(!await ask(tr((($) => $['settings-import-worldbook-entries-saving-will-replace-the-current-worldbook-continue-editing-the-imported-draft']),{count:result.book.entries.length})))return;
-          role.worldbook.book=result.book;render();baseline='imported-worldbook-draft';status(tr((($) => $['settings-imported-as-a-draft-review-and-save-this-section'])));
+          book=structuredClone(result.book);
+          setField(enabled,result.book.enabled);setField(budget,result.book.budget);
+          rows.length=0;entries.blocks=[];result.book.entries.forEach(append);resetPreview();publish();status(tr((($) => $['settings-imported-as-a-draft-review-and-save-this-section'])));
         })))));
       const query=field('worldbook-preview-text',{label:shared?(($) => $['settings-preview-input-uses-saved-collection-entries-and-the-personal-draft']):(($) => $['settings-preview-input-uses-the-personal-worldbook-draft']),type:'textarea',max:12000},'');
-      controls.push(query,button(shared?(($) => $['settings-preview-collection-and-personal-worldbooks']):(($) => $['settings-preview-personal-worldbook']),()=>run(async()=>{
+      controls.unshift(heading($=>$['settings-try-book'],$=>$['settings-try-book-help'],'book'),query,button(shared?(($) => $['settings-preview-collection-and-personal-worldbooks']):(($) => $['settings-preview-personal-worldbook']),()=>run(async()=>{
         const result=await call(shared?'collection-book-preview':'worldbook-preview',{...roleIdentity(),book:bookReader(),text:query.value,spoilers:role.collectionWorldbook?.workspace?.spoilers===true});
         summary.format=t=>(result.snapshotId?t((($) => $['settings-pinned-snapshot']),{id:result.snapshotId}):'')+t((($) => $['settings-characters']),{used:result.used,budget:result.budget,warnings:(result.warnings||[]).join(' ')});
         selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:row.title,state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));

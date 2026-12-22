@@ -80,7 +80,7 @@ function formatSyncTime(timestamp?: number) {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export function PocketSync() {
+export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<PocketStatus>();
   const [address, setAddress] = useState('');
@@ -91,6 +91,11 @@ export function PocketSync() {
   const [copied, setCopied] = useState(false);
   const [removingPeer, setRemovingPeer] = useState<PeerInfo | null>(null);
   const [draft, setDraft] = useState<Pick<PocketStatus, 'scopes' | 'automatic'>>();
+  useEffect(() => {
+    if (!dirty) return;
+    dirty.current=!!draft;
+    return () => { dirty.current=false; };
+  }, [draft, dirty]);
   const scopes = draft?.scopes ?? status?.scopes ?? [];
   const automatic = draft?.automatic ?? status?.automatic ?? true;
   const [manual, setManual] = useState<string[]>(() => localStorage.getItem('pocket-qr-hosts')?.split(',').filter(Boolean) ?? []);
@@ -108,7 +113,7 @@ export function PocketSync() {
   const pairing = status?.pairingPhase;
 
   function acceptStatus(result: PocketStatus) {
-    if (!result.needsReview) setDraft(undefined);
+    if (!mounted.current) return;
     if (ownedInvite.current && !result.invite && result.pairingPhase !== 'connecting' && result.pairingPhase !== 'connected') {
       ownedInvite.current = undefined;
       setDialog(undefined);
@@ -132,6 +137,8 @@ export function PocketSync() {
         setCopied(false);
         setDialog('show');
       }
+      if (!mounted.current) return;
+      if (command === 'pocket-options') setDraft(undefined);
       acceptStatus(result);
       if (command === 'pocket-forget') setRemovingPeer(null);
       if (command === 'pocket-connect') {
@@ -196,14 +203,9 @@ export function PocketSync() {
     }
   }, [dialog, pairing]);
 
-  // Settings are always editable even while syncing in the background.
+  // A poll updates the live device list without committing the form.
   function updateOptions(next: string[], auto = automatic) {
-    if (status?.needsReview) {
-      setDraft({ scopes: next, automatic: auto });
-      return;
-    }
-    setStatus((prev) => prev ? { ...prev, scopes: next, automatic: auto } : prev);
-    void run('pocket-options', { scopes: next, automatic: auto }, { quiet: true });
+    setDraft({ scopes: next, automatic: auto });
   }
 
   async function copyInvite() {
@@ -260,7 +262,7 @@ export function PocketSync() {
   );
 
   const scopeEditor = (
-    <div className="grid gap-field rounded-panel border border-border p-panel">
+    <fieldset disabled={busy} className="grid min-w-0 gap-field rounded-panel border border-border p-panel">
       <div className="flex items-center justify-between gap-control">
         <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
         <label className="flex cursor-pointer items-center gap-control text-body">
@@ -271,7 +273,7 @@ export function PocketSync() {
         </label>
       </div>
       <p className="text-body text-muted-foreground">
-        {status?.needsReview ? t(($) => $['platform-extra-pocket-review']) : t(($) => $['platform-extra-pocket-scope-intersection'])}
+        {status?.needsReview ? t(($) => $['platform-extra-pocket-review']) : t($ => $['platform-extra-pocket-draft-help'])}
       </p>
       <label className="flex cursor-pointer items-center gap-control text-body">
         <Input type="checkbox" checked={automatic}
@@ -305,12 +307,18 @@ export function PocketSync() {
       {scopes.includes('credentials') && (
         <p className="text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-keys'])}</p>
       )}
-      {status?.needsReview && (
+      <div className="grid gap-control rounded-control bg-muted/50 p-field text-caption [overflow-wrap:anywhere]" role="status">
+        <strong>{visiblePeers.length ? t($ => $['platform-extra-scope-targets'], {names:visiblePeers.map(peer=>peer.label).join(' · ')}) : t($ => $['platform-extra-scope-no-target'])}</strong>
+        <p>{syncScopes.filter(kind=>scopes.includes(kind)).map(kind=>scopeLabels[kind]).join(' · ') || t($ => $['platform-extra-scope-none'])}</p>
+        {draft && <p>{t($ => $['platform-extra-scope-draft'])}</p>}
+      </div>
+      {(status?.needsReview || draft) && <Toolbar>
         <Button disabled={busy} onClick={() => void run('pocket-options', { scopes, automatic })}>
-          {t(($) => $['platform-extra-pocket-finish'])}
+          {status?.needsReview ? t($ => $['platform-extra-pocket-finish']) : t($ => $['platform-extra-scope-save'])}
         </Button>
-      )}
-    </div>
+        {draft && <Button variant="outline" onClick={() => setDraft(undefined)}>{t($ => $['platform-extra-scope-reset'])}</Button>}
+      </Toolbar>}
+    </fieldset>
   );
 
   const onlineCount = status?.onlineCount ?? 0;
@@ -379,7 +387,7 @@ export function PocketSync() {
                   {t(($) => $['platform-extra-pocket-start'])}
                 </Button>
               ) : !status.needsReview && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('pocket-exchange')}>
+                <Button size="sm" variant="outline" disabled={busy || !!draft} onClick={() => void run('pocket-exchange')}>
                   <RefreshCw className={status.syncing ? 'animate-spin' : undefined} />
                   {t(($) => $['platform-extra-pocket-now'])}
                 </Button>

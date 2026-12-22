@@ -1,4 +1,10 @@
 const catalog = {
+  'package-ui-import-impact': 'New {{added}} · Updates {{updates}} · Already installed {{duplicates}}. You can activate after installation.',
+  'package-ui-make-help': 'Create a character in the editor or package an existing project here. Delivery copies a package to the receiving folder. Installation still needs confirmation.',
+  'package-ui-maintenance-scope': 'Plugin backups restore plugin data only. Use the character backup for chats and preferences.',
+  'package-ui-get-help': 'Get a .petpkg from a creator you trust. Drop it on the main window or import a file. Check versions, dependencies and permissions before confirming.',
+  'package-ui-get-title': 'Have a character or asset package?',
+  'package-ui-get': 'Get and install',
   'package-ui-invalid-preview': 'The package preview is invalid. Select the package and check it again.',
   'package-ui-type-character': 'Character',
   'package-ui-type-asset-extension': 'Assets',

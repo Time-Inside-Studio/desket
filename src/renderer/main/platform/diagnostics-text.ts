@@ -1,6 +1,12 @@
 import type { AppLanguage } from '../../../shared/contracts/language';
 
 const labels = {
+  issue: ['按问题查看', '按問題查看', 'Find by issue'],
+  noReply: ['聊天没回复', '聊天沒回覆', 'No reply'],
+  wrongModel: ['模型请求失败', '模型請求失敗', 'Model request failed'],
+  noPicture: ['角色显示异常', '角色顯示異常', 'Character display'],
+  cannotInstall: ['安装失败', '安裝失敗', 'Installation failed'],
+  noBot: ['机器人没消息', '機器人沒訊息', 'Bot not responding'],
   unavailable: ['日志暂时不可用', '日誌暫時無法使用', 'Logs are unavailable'],
   searchHelp: ['请输入问题编号、追踪编号或事件代码。', '請輸入問題編號、追蹤編號或事件代碼。', 'Enter an incident ID, trace ID or event code.'],
   invalidId: ['请输入有效的标识。', '請輸入有效的標識。', 'Enter a valid identifier.'],

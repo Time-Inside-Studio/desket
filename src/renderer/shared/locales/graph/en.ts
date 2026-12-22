@@ -1,4 +1,5 @@
 const catalog = {
+  'graph-scope-note': 'Edits appear in character profiles for this work. Package originals are kept.',
   'graph-review-edits-label': 'Edits awaiting review',
   'graph-role-installed': 'Installed character',
   'graph-edit-relationships': 'Edit relationships',

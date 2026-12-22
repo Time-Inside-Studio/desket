@@ -15,7 +15,13 @@ import {
 
 registerBackupResources();
 const groups = CHARACTER_BACKUP_GROUPS;
-type BackupFile = { path: string; overwrite: boolean };
+type BackupFile = { path: string; group: CharacterBackupGroup; overwrite: boolean };
+
+export function restoreSelection(files: BackupFile[], selected: CharacterBackupGroup[]) {
+  const included = files.filter(file => selected.includes(file.group));
+  const overwrite = included.filter(file => file.overwrite).length;
+  return {included, overwrite, added:included.length - overwrite, skipped:files.length - included.length};
+}
 type BackupApi = {
   data(...request: CharacterBackupRequest): Promise<{ error?: string; cancelled?: boolean }>;
   confirm(message: string): Promise<boolean>;
@@ -32,6 +38,8 @@ export function BackupPanel() {
   const version = useRef(0);
 
   if (!api?.data) return null;
+  const {included, overwrite, added, skipped} = restoreSelection(preview?.files ?? [], selected);
+  const impact = t($ => $['backup-impact'], {overwrite, added, skipped});
 
   async function run<T>(...request: CharacterBackupRequest) {
     const result = await api.data(...request);
@@ -78,7 +86,7 @@ export function BackupPanel() {
     >
       <div className="settings-content">
         <p className="help">{t(($) => $['backup-help'])}</p>
-        <fieldset>
+        <fieldset disabled={busy}>
           <legend>{t(($) => $['backup-select'])}</legend>
           {groups.map((id) => (
             <Label key={id} className="check">
@@ -100,7 +108,7 @@ export function BackupPanel() {
             variant="ghost"
             type="button"
             id="data-export"
-            disabled={busy}
+            disabled={busy || !selected.length}
             onClick={() =>
               void task(async () => {
                 const result = await run('export', { groups: selected });
@@ -137,10 +145,10 @@ export function BackupPanel() {
             variant="ghost"
             type="button"
             id="data-restore"
-            disabled={busy || !preview}
+            disabled={busy || !preview || !included.length}
             onClick={() =>
               void task(async () => {
-                if (!(await api.confirm(t(($) => $['backup-confirm'])))) return;
+                if (!(await api.confirm(impact + ' ' + t(($) => $['backup-confirm'])))) return;
                 const result = await run<{ files: number }>('restore', { token: preview.token, groups: selected });
                 setPreview(null);
                 setStatus({ key: 'restored', vars: { count: result.files } });
@@ -156,14 +164,15 @@ export function BackupPanel() {
         <p id="data-status" className="help" role="status">
           {status?.key ? translateKnown(t, backupMessages, status.key, status.key, status.vars) : status?.text}
         </p>
+        {preview && <p role="status" className={overwrite ? 'text-destructive' : 'text-muted-foreground'}>{impact}</p>}
         <ul id="data-files">
-          {preview?.files.slice(0, 50).map((file: BackupFile) => (
+          {included.slice(0, 50).map((file: BackupFile) => (
             <li key={file.path} className="wrap-anywhere">
               {file.path}
               {file.overwrite ? t(($) => $['backup-overwrite']) : t(($) => $['backup-new'])}
             </li>
           ))}
-          {preview?.files.length > 50 && <li>{t(($) => $['backup-remaining'], { count: preview.files.length })}</li>}
+          {included.length > 50 && <li>{t(($) => $['backup-remaining'], { count: included.length })}</li>}
         </ul>
       </div>
     </SettingsDetails>

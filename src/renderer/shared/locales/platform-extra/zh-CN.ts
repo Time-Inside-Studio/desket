@@ -1,4 +1,12 @@
 const catalog = {
+  'platform-extra-scope-leave': '离开将放弃尚未保存的同步范围，继续吗？',
+  'platform-extra-scope-draft': '预览未保存，自动同步仍使用原设置。',
+  'platform-extra-scope-reset': '撤销修改',
+  'platform-extra-scope-save': '保存同步范围',
+  'platform-extra-scope-none': '未选择同步内容',
+  'platform-extra-scope-no-target': '尚未配对，以下为本机允许同步的内容',
+  'platform-extra-scope-targets': '允许与这些设备同步 · {{names}}',
+  'platform-extra-pocket-draft-help': '保存后对组内所有设备生效。仅同步双方允许的项目，取消勾选会保留已有副本。',
   'platform-extra-pocket-title': '设备同步',
   'platform-extra-usage-title': 'AI 使用情况',
   'platform-extra-usage-scope': '本机所有角色 · 按保留的请求明细统计',

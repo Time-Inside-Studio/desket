@@ -10,7 +10,8 @@ function fixture() {
     characterId: 'example', version: '1', name: 'Example', capabilities: { voice: true },
     schema: { common: { height: { type: 'number' }, voiceVolume: { type: 'number', group: 'sound' } }, behavior: {} },
     defaults: { height: 360, voiceVolume: 40 }, sources: { height: 'role', voiceVolume: 'platform' },
-    effective: { height: 420, voiceVolume: 40 }, meta: { character: {}, persona: {}, behavior: {} },
+    effective: { height: 420, voiceVolume: 40 }, connections:[{id:'bot',type:'qq',name:'Example'}],
+    meta: { character: {}, persona: {}, behavior: {}, models:{qq:{enabled:true,connectionId:'bot'}},qq:{player:'example'} },
   };
   const ui = { revision: 1, items: ['desktop', 'voice', 'care', 'relationship'].map(block => ({ kind: 'settings', scope: 'role', block })) };
   const running = { characterId: 'example', version: '2', phase: 'running' };
@@ -18,6 +19,7 @@ function fixture() {
   const window = {
     platform: { settings: async (name, input) => {
       if (name === 'ui') return ui;
+      if (name === 'qq-test') return {self:'companion'};
       if (name === 'role') return role;
       if (name === 'role-groups') return { groups: [] };
       if (name === 'open-content') { opened = input; return {}; }
@@ -29,7 +31,7 @@ function fixture() {
   runInNewContext(readFileSync('dist/runtime/platform-settings.js', 'utf8'), { window, document, structuredClone });
   const settings = window.PlatformSettings;
   settings.connect({ runtime: () => running, status: () => {}, launch: () => {} });
-  return { settings, running, nodes, model: () => model, opened: () => opened };
+  return { role, ui, settings, running, nodes, model: () => model, opened: () => opened };
 }
 
 test('character settings open with preferences and link to the notebook for the exact running version', async () => {
@@ -68,4 +70,18 @@ test('turning off a role override previews the global value while keeping an uns
   assert.equal(override.value, false);
   override.change(true);
   assert.equal(field.value, 460);
+});
+
+test('QQ setup uses its own saved bot and a changed recipient invalidates the account check',async()=>{
+  const f=fixture();
+  await f.settings.openRole('example','1','models');
+  const controls=f.model().controls;
+  assert.equal(controls.find(row=>row.kind==='grid').blocks[0].value,'bot');
+  const actions=controls.at(-1);
+  assert.equal(actions.blocks.length,1);
+  await actions.blocks[0].run();
+  assert.equal(actions.blocks.length,2);
+  const player=controls.at(-3).blocks[0];
+  player.change('other');assert.equal(actions.blocks.length,1);
+  player.change('');assert.equal(actions.blocks.length,0);
 });
