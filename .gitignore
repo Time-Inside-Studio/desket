@@ -6,6 +6,7 @@
 !/.prettierignore
 !/.prettierrc.json
 !/README.md
+!/README.en.md
 !/AGENTS.md
 !/开发启动.cmd
 !/bun.lock

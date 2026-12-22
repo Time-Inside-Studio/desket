@@ -323,7 +323,7 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
     return PUBLIC_DOCS.has(document) || [...PUBLIC_DOCS].some(allowed=>allowed.startsWith(document+'/'));
   }
   const top = file.split('/')[0];
-  if (!['src', 'assets', 'node_modules', 'package.json', 'README.md'].includes(top)) return false;
+  if (!['src', 'assets', 'node_modules', 'package.json', 'README.md', 'README.en.md'].includes(top)) return false;
   if ((engineOnly||roleFree) && file.startsWith('assets/')) return /^(?:assets\/ui(?:\/|$)|assets\/icon\.(?:ico|png)$|assets\/release\.json$)/.test(file);
   return true;
 }

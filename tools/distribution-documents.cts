@@ -4,7 +4,10 @@ const { AUTHOR_DOCS }: { AUTHOR_DOCS: Set<string> } = require('./package-privacy
 
 function verifyDocuments(root: string, authorKit = false) {
   const files = new Set([...AUTHOR_DOCS].map(file => authorKit ? file : `docs/${file}`));
-  if (!authorKit) files.add('README.md');
+  if (!authorKit) {
+    files.add('README.md');
+    if (fs.existsSync(path.join(root, 'README.en.md'))) files.add('README.en.md');
+  }
   const guides = new Map<string, string>();
   const examples = new Set<string>();
   for (const file of files) {

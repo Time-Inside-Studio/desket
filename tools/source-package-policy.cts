@@ -44,7 +44,7 @@ const fixtures={
 };
 const legacyRuntimeFiles=new Set(Object.keys(require('./runtime-sources.json')).map(file=>'src/'+file.slice('dist/runtime/'.length)));
 const roots=new Set(['src','tools','test','cmd','internal','sidecar']);
-const files=new Set(['package.json','bun.lock','go.mod','go.sum','rsbuild.config.ts','tsconfig.json','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','AGENTS.md','.gitignore','SOURCE-MANIFEST.json','开发启动.cmd']);
+const files=new Set(['package.json','bun.lock','go.mod','go.sum','rsbuild.config.ts','tsconfig.json','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','README.en.md','AGENTS.md','.gitignore','SOURCE-MANIFEST.json','开发启动.cmd']);
 const publicSourcePaths=new Set([
   'src/renderer/shared/locales/backup',
   ...['index','en','zh-CN','zh-HK','zh-TW'].map(name=>'src/renderer/shared/locales/backup/'+name+'.ts'),
