@@ -240,16 +240,7 @@ export function PocketSync() {
     [t(($) => $['platform-extra-pocket-services']), scopeGroups.services],
   ] as const;
 
-  // Deduplicate logical devices by memberPin when both inbound/outbound records exist.
-  const visiblePeers: PeerInfo[] = [];
-  const seenPins = new Set<string>();
-  for (const peer of status?.peers ?? []) {
-    if (peer.memberPin) {
-      if (seenPins.has(peer.memberPin)) continue;
-      seenPins.add(peer.memberPin);
-    }
-    visiblePeers.push(peer);
-  }
+  const visiblePeers = status?.peers ?? [];
 
   const addressPicker = hosts.length > 1 && (
     <details className="grid w-full gap-control rounded-control border border-border/70 px-panel py-control">
@@ -321,7 +312,7 @@ export function PocketSync() {
     </div>
   );
 
-  const onlineCount = visiblePeers.filter(p => p.connected).length;
+  const onlineCount = status?.onlineCount ?? 0;
 
   return (
     <Card className="settings-editor min-w-0 gap-panel rounded-panel p-inset">

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
+declare const DESKET_MAC_DEBUG: boolean;
 const MAX_BYTES = 16 * 1024 * 1024;
 
 export function createSafeStorage(appPath: string, packaged = false) {
@@ -9,7 +10,7 @@ export function createSafeStorage(appPath: string, packaged = false) {
   try {
     const require = createRequire(join(appPath, 'package.json'));
     const koffi = require(packaged ? './dist/vendor/koffi/src/koffi/index.cjs' : 'koffi');
-    if (process.platform === 'darwin') return macStorage(koffi);
+    if (process.platform === 'darwin') return macStorage(koffi, typeof DESKET_MAC_DEBUG !== 'undefined' && DESKET_MAC_DEBUG);
     const crypt = koffi.load('Crypt32.dll');
     const kernel = koffi.load('Kernel32.dll');
     const blob = koffi.struct({ size: 'uint32_t', data: 'void *' });
@@ -80,12 +81,12 @@ class KeychainError extends Error {
   readonly code = 'ERR_DESKET_KEYCHAIN';
 }
 
-export function macStorage(koffi: any) {
+export function macStorage(koffi: any, debug = false) {
   const security = koffi.load('/System/Library/Frameworks/Security.framework/Security');
   const find = security.func('int SecKeychainFindGenericPassword(void *, uint32_t, str, uint32_t, str, _Out_ uint32_t *, _Out_ void **, void *)');
   const add = security.func('int SecKeychainAddGenericPassword(void *, uint32_t, str, uint32_t, str, uint32_t, const void *, void *)');
   const free = security.func('int SecKeychainItemFreeContent(void *, void *)');
-  const service = 'Desket Go Safe Storage';
+  const service = debug ? 'Desket Debug Go Safe Storage' : 'Desket Go Safe Storage';
   const account = 'Desket';
   const attributes = [null, Buffer.byteLength(service), service, Buffer.byteLength(account), account];
   const ITEM_NOT_FOUND = -25300;

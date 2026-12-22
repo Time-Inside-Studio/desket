@@ -19,10 +19,11 @@ type Hooks = {
     stop(peerId?: string): void;
   };
   write?: (apply: () => void, scope: Scope) => Promise<void>;
+  onDiagnostic?: (stage: string, member: string, failures: number, systemCode?: string) => void;
   onStatusChange?: () => void;
 };
 type Peer = {
-  member?: string; id: string; deviceHash: string; label: string; phoneAddresses: string[];
+  platform?: string; member?: string; id: string; deviceHash: string; label: string; phoneAddresses: string[];
   remote?: { endpoint: string; cert: string; fingerprint: string; token: string; bases: Record<string, unknown> };
   scopes: string[]; automatic: boolean; needsReview: boolean;
 };
@@ -67,6 +68,12 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const mesh = group.createGroup(network.port === 0);
   const memberPin = (peer: Peer) => peer.remote?.fingerprint ?? peer.member;
   const packet = () => mesh.packet(identity, fingerprint, boundEndpoints());
+  const trace = (stage: string, pin: string, failures = 0, error?: NodeJS.ErrnoException) => {
+    const systemCode = error?.code && /^(?:EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPERM|EACCES)$/.test(error.code)
+      ? error.code : undefined;
+    try { hooks.onDiagnostic?.(stage, digest(pin).toString('hex').slice(0, 8), failures, systemCode); } catch {}
+  };
+  const wakeAt = new Map<string, number>();
   const joining = new Set<string>();
   const nearbyRoutes = new Map<string, string[]>();
   const unlinkedSince = new Map<string, number>();
@@ -91,12 +98,18 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   function rememberGroup(input, peer: Peer) {
     if (!input || !identity || peer.needsReview || !peer.automatic) return;
     if (memberPin(peer) && input.self !== memberPin(peer)) throw Error('设备身份已变化');
+    const previous = new Map(identity.mesh?.peers.map(row => [row.pin, row.endpoints]));
     if (mesh.accept(identity, fingerprint, input, memberPin(peer), true)) {
       peer.member = input.self;
       const removed = identity.mesh!.removed;
       const peers = identity.peers.filter(item => !removed.includes(memberPin(item) ?? ''));
       if (!peers.includes(peer)) throw Error('设备已移出组');
       saveDirectory({ ...identity, peers, selected: peers.some(p => p.id === identity!.selected) ? identity.selected : peers[0].id });
+      for (const row of identity.mesh!.peers) {
+        if (row.pin === input.self || !previous.has(row.pin)) continue;
+        const fresh = row.endpoints.filter(value => !previous.get(row.pin)!.includes(value));
+        if (fresh.length) rediscovered(row.pin, fresh);
+      }
       changed();
     } else if (!peer.member && !peer.remote && identity.mesh?.peers.some(row => row.pin === input.self)) {
       peer.member = input.self;
@@ -109,11 +122,16 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     const now = Date.now();
     let pendingFallback = false;
     for (const {pin, endpoints} of identity.mesh.peers) {
-      if (joining.has(pin) || identity.peers.some(peer => memberPin(peer) === pin)) {
+      const existing = identity.peers.find(item => item.remote?.fingerprint === pin) ??
+        identity.peers.find(item => item.member === pin);
+      const wake = existing && !existing.remote && !wsSockets.get(existing.id)?.size &&
+        now - (lastSeen.get(existing.id) ?? 0) > 30000 && now >= (wakeAt.get(pin) ?? 0);
+      if (joining.has(pin) || (existing && !wake)) {
         unlinkedSince.delete(pin);
         continue;
       }
-      if (pin <= fingerprint) {
+      if (wake) wakeAt.set(pin, now + 60000);
+      if (!wake && pin <= fingerprint) {
         const first = unlinkedSince.get(pin) ?? now;
         unlinkedSince.set(pin, first);
         // Allow the lower-pin peer 5s to initiate first; fall back to bidirectional connect if it didn't.
@@ -126,18 +144,26 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const epoch = generation;
       void (async () => {
         try {
-          for (const endpoint of new Set([...(nearbyRoutes.get(pin) ?? []), ...endpoints])) {
+          let firstError;
+          for (const endpoint of group.candidates('', nearbyRoutes.get(pin) ?? [], endpoints, network.port === 0)) {
             try {
               const url = new URL('https://' + endpoint);
               const cert = await desktop.certificate(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port), pin);
               const allowed = () => epoch === generation && automatic && !needsReview && identity?.mesh?.peers.some(row => row.pin === pin) &&
-                !identity.peers.some(peer => memberPin(peer) === pin);
+                (wake ? enabled(existing!) && !wsSockets.get(existing!.id)?.size : !identity.peers.some(peer => memberPin(peer) === pin));
               if (!allowed()) return;
               const remote = { endpoint, cert, token: fingerprint, fingerprint: pin, bases: {} };
               const connection = desktop.client(remote);
-              const { nonce } = await connection.post('challenge');
+              const { nonce, wake: supported } = await connection.post('challenge');
               if (!allowed()) return;
-              const result = await connection.post('member', mesh.response(identity, fingerprint, pin, nonce));
+              if (wake && !supported) return;
+              const proof = mesh.response(identity, fingerprint, pin, nonce);
+              if (wake) {
+                await connection.post('wake', { ...proof, endpoints: boundEndpoints().slice(0, 4) });
+                trace('wake', pin);
+                return;
+              }
+              const result = await connection.post('member', proof);
               if (!allowed() || !/^[A-Za-z0-9_-]{43}$/.test(result.token)) return;
               remote.token = result.token;
               const peer = { id: randomUUID(), remote, label: 'Desket · ' + pin.slice(0, 6), deviceHash: digest(secret()).toString('hex'),
@@ -149,9 +175,11 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
               schedule(peer, 50);
               emitStatus();
               return;
-            } catch { /* Retry the next pinned endpoint. */ }
+            } catch (error) { firstError ??= error; }
           }
-          scheduleMeshRetry();
+          if (epoch !== generation) return;
+          trace(wake ? 'wake-failed' : 'join-failed', pin, 0, firstError);
+          if (!wake) scheduleMeshRetry();
         } finally { joining.delete(pin); }
       })();
     }
@@ -181,7 +209,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   }
   let bound: string[] = [];
   let pin = '', fingerprint = '', attempts = 0;
-  let retire: (() => void) | undefined;
+  let retire: { (): void; refresh?(): void } | undefined;
   let stopDiscovery: (() => void) | undefined;
   const nearby = new Map<string, string>();
   type Listener = { port: number; stop(force: boolean): Promise<void> };
@@ -297,6 +325,11 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     watch?: AbortController;
     ws?: { send(data: Record<string, unknown>): void; close(): void };
     wsOpen?: boolean;
+    wsEndpoint?: string;
+    socketFailures?: number;
+    retryAt?: number;
+    routeOffset?: number;
+    nextAt?: number;
     timer?: ReturnType<typeof setTimeout>;
     running?: boolean;
     dirty?: boolean;
@@ -306,21 +339,65 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const reports = new Map<string, { issue?: string; conflicts: object[]; platform?: string; otherMembers?: number; lastSyncAt?: number }>();
   function cancelJob(id: string) {
     const job = jobs.get(id);
+    job?.controller.abort();
     job?.ws?.close();
     job?.watch?.abort();
-    job?.controller.abort();
     clearTimeout(job?.timer);
     jobs.delete(id);
   }
+  const retryDelay = (count: number) => [1000, 3000, 8000, 15000, 30000, 60000][Math.max(0, Math.min(count - 1, 5))];
   function schedule(peer: Peer, delay = 50) {
     if (!peer.remote || !peer.automatic || peer.needsReview || !enabled(peer)) { cancelJob(peer.id); return; }
     const job: Job = jobs.get(peer.id) ?? { controller: new AbortController(), failures: 0 };
     jobs.set(peer.id, job);
     if (job.running) { job.dirty = true; return; }
+    const due = Date.now() + delay;
+    if (job.timer && job.nextAt && job.nextAt <= due) return;
+    job.nextAt = due;
     job.watch?.abort();
     clearTimeout(job.timer);
     job.timer = setTimeout(() => void exchange(peer, job), delay);
     job.timer.unref?.();
+  }
+  function watchSocket(peer: Peer, job: Job) {
+    const link = peer.remote!;
+    const signal = job.controller.signal;
+    if (!job.ws || job.wsEndpoint !== link.endpoint) {
+      const previous = job.ws;
+      job.ws = undefined;
+      job.wsOpen = false;
+      previous?.close();
+      job.wsEndpoint = link.endpoint;
+      const socket = desktop.openSocket(link, {
+        onOpen() {
+          if (signal.aborted || job.ws !== socket) return;
+          job.wsOpen = true;
+          job.socketFailures = 0;
+          job.retryAt = undefined;
+          trace('live', link.fingerprint);
+          lastSeen.set(peer.id, Date.now());
+          emitStatus();
+        },
+        onEvent(event) {
+          if (signal.aborted || job.ws !== socket) return;
+          lastSeen.set(peer.id, Date.now());
+          if (event.type === 'change') schedule(peer, 50);
+        },
+        onClose() {
+          if (signal.aborted || job.ws !== socket) return;
+          lastSeen.delete(peer.id);
+          job.wsOpen = false;
+          job.ws = undefined;
+          emitStatus();
+          job.socketFailures = (job.socketFailures ?? 0) + 1;
+          const delay = retryDelay(job.socketFailures);
+          job.retryAt = Date.now() + delay;
+          trace('disconnected', link.fingerprint, job.socketFailures);
+          if (!job.running) schedule(peer, delay);
+        },
+      }, signal);
+      job.ws = socket;
+    }
   }
   async function exchange(peer: Peer, job: Job, choice?: object) {
     const signal = job.controller.signal;
@@ -328,32 +405,52 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       signal.throwIfAborted();
       if (!enabled(peer) || peer.needsReview) throw Error('设备授权已变化');
     };
+    job.timer = undefined;
+    job.nextAt = undefined;
     job.running = true;
     job.dirty = false;
+    let exchangingData = false;
     emitStatus();
     try {
       verify();
-      const remote = desktop.client(peer.remote, signal);
-      const greet = () => remote.post('hello', { platform: 'PC', mesh: packet() });
-      let hello;
-      try { hello = await greet(); } catch (error) {
-        const link = peer.remote!;
-        const cached = identity?.mesh?.peers.find(row => row.pin === link.fingerprint)?.endpoints ?? [];
-        for (const endpoint of new Set([...(nearbyRoutes.get(link.fingerprint) ?? []), ...cached])) {
-          if (endpoint === link.endpoint) continue;
-          try {
-            hello = await desktop.client({ ...link, endpoint }, signal).post('hello', { platform: 'PC', mesh: packet() });
-            verify();
-            link.endpoint = endpoint;
-            saveDirectory(identity!);
-            break;
-          } catch { /* Only a pinned TLS session may replace a saved route. */ }
+      const link = peer.remote!;
+      const cached = identity?.mesh?.peers.find(row => row.pin === link.fingerprint)?.endpoints ?? [];
+      const endpoints = group.candidates(link.endpoint, nearbyRoutes.get(link.fingerprint) ?? [], cached, network.port === 0);
+      // Bound each attempt even when old addresses time out. Rotate the tail so every
+      // cached route gets a turn, always trying the saved and freshest routes first.
+      const tail = endpoints.slice(3);
+      const offset = (job.routeOffset ?? 0) % (tail.length || 1);
+      const batch = [...endpoints.slice(0, 3), ...tail.slice(offset), ...tail.slice(0, offset)].slice(0, 6);
+      let remote, hello, firstError;
+      for (const endpoint of batch) {
+        verify();
+        const candidate = desktop.client({ ...link, endpoint }, signal);
+        try {
+          hello = await candidate.post('hello', { platform: 'PC', mesh: packet() });
+        } catch (error) {
+          firstError ??= error;
+          if (job.dirty) break;
+          continue;
         }
-        if (!hello) throw error;
+        verify();
+        job.routeOffset = 0;
+        remote = candidate;
+        const moved = link.endpoint !== endpoint;
+        link.endpoint = endpoint;
+        if (rememberPlatform(peer, hello.platform) || moved) saveDirectory(identity!);
+        if (moved) trace('route-changed', link.fingerprint);
+        break;
       }
-      verify();
+      if (!remote || !hello) {
+        verify();
+        job.routeOffset = offset + 3;
+        refreshDiscovery();
+        throw firstError ?? Error('无可用设备地址');
+      }
+      lastSeen.set(peer.id, Date.now());
       if (!hello.needsReview && hello.automatic) rememberGroup(hello.mesh, peer);
       if (hello.needsReview || !hello.automatic) throw Error('请在对方设备确认同步范围并开启自动接收');
+      if (peer.automatic && hello.capabilities?.includes('ws')) watchSocket(peer, job);
       job.turns = hello.capabilities?.includes('turns') && hello.scopes.includes('messages');
       const local = {
         async post(route, data) {
@@ -368,7 +465,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           return hooks.resources!.handleFile!(request, peer.scopes, peer.id);
         },
       };
-      const previousBases = JSON.stringify(peer.remote.bases);
+      const previousBases = JSON.stringify(link.bases);
+      exchangingData = true;
       const report = await desktop.reconcile(local, remote, peer, settings.library.view().items, hello, choice);
       verify();
       const now = Date.now();
@@ -377,73 +475,58 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         ...report,
         platform: ['PC', 'iOS', 'Android'].includes(hello.platform) ? hello.platform : undefined,
         otherMembers: Number.isSafeInteger(hello.otherMembers) && hello.otherMembers > 0 ? hello.otherMembers : 0,
-        lastSyncAt: now,
+        lastSyncAt: report.issue ? reports.get(peer.id)?.lastSyncAt : now,
       });
-      if (previousBases !== JSON.stringify(peer.remote.bases)) saveDirectory(identity!);
-      if (report.issue) throw Error(report.issue);
+      if (previousBases !== JSON.stringify(link.bases)) saveDirectory(identity!);
+      exchangingData = false;
+      if (report.issue) trace('sync-failed', link.fingerprint);
       job.failures = 0;
-      message = (reports.get(peer.id)?.platform || peer.label) + ' 已同步';
+      message = report.issue ?? (peer.platform || peer.label) + ' 已同步';
       emitStatus();
-      if (!job.dirty && peer.automatic) {
+      if (peer.automatic && (!job.dirty || hello.capabilities?.includes('ws'))) {
         if (hello.capabilities?.includes('ws')) {
           job.running = false;
-          if (!job.wsOpen) {
-            job.ws?.close();
-            job.ws = desktop.openSocket(peer.remote!, {
-              onOpen() {
-                if (signal.aborted) return;
-                job.wsOpen = true;
-                lastSeen.set(peer.id, Date.now());
-                emitStatus();
-              },
-              onEvent(event) {
-                if (signal.aborted) return;
-                lastSeen.set(peer.id, Date.now());
-                if (event.type === 'change') schedule(peer, 50);
-              },
-              onClose() {
-                job.wsOpen = false;
-                job.ws = undefined;
-                emitStatus();
-                if (!signal.aborted && !job.running) schedule(peer, 3000);
-              },
-            }, signal);
-          }
+          const wait = job.dirty ? 50 : report.issue ? 30000 : 300000;
+          schedule(peer, job.retryAt ? Math.max(50, Math.min(wait, job.retryAt - Date.now())) : wait);
           emitStatus();
           return;
         }
-        if (hello.cursor) {
-          job.running = false;
-          const watch = new AbortController();
-          job.watch = watch;
-          const subscription = desktop.client(peer.remote, watch.signal);
-          const refreshAt = Date.now() + 300000;
-          try {
-            while (!watch.signal.aborted) {
-              const start = Date.now();
-              const event = await subscription.post('changes', { cursor: hello.cursor });
-              if (watch.signal.aborted) return;
-              if (event.cursor !== hello.cursor || Date.now() > refreshAt) { schedule(peer, 50); return; }
-              if (Date.now() - start < 2000) { schedule(peer, 30000); return; }
-            }
-          } catch (error) {
+        job.running = false;
+        emitStatus();
+        if (!hello.cursor) { schedule(peer, 30000); return; }
+        const watch = new AbortController();
+        job.watch = watch;
+        const subscription = desktop.client(peer.remote, watch.signal);
+        const refreshAt = Date.now() + 300000;
+        try {
+          while (!watch.signal.aborted) {
+            const start = Date.now();
+            const event = await subscription.post('changes', { cursor: hello.cursor });
             if (watch.signal.aborted) return;
-            throw error;
+            if (event.cursor !== hello.cursor || Date.now() > refreshAt) { schedule(peer, 50); return; }
+            if (Date.now() - start < 2000) { schedule(peer, 30000); return; }
           }
-          return;
+        } catch (error) {
+          if (watch.signal.aborted) return;
+          throw error;
         }
+        return;
       }
     } catch (error) {
       if (signal.aborted) return;
       job.turns = false;
       const prev = reports.get(peer.id);
-      reports.set(peer.id, { ...prev, conflicts: prev?.conflicts ?? [], issue: error.message });
-      message = peer.label + ' · ' + error.message;
+      const issue = !exchangingData && process.platform === 'darwin' && ['EHOSTUNREACH', 'EACCES', 'EPERM'].includes(error.code)
+        ? '无法访问设备，请检查网络和 macOS「隐私与安全性 → 本地网络」中的 Desket 权限' : error.message;
+      reports.set(peer.id, { ...prev, conflicts: prev?.conflicts ?? [], issue });
+      message = peer.label + ' · ' + issue;
       job.failures++;
+      const stage = /403|授权|证书|TLS|CERT/.test(error.message) ? 'auth-failed' : exchangingData ? 'sync-failed' : 'connect-failed';
+      trace(stage, memberPin(peer) ?? peer.id, job.failures, error);
     }
     job.running = false;
     emitStatus();
-    if (!signal.aborted) schedule(peer, job.dirty ? 50 : Math.min(300000, 5000 * 2 ** Math.min(job.failures, 6)));
+    if (!signal.aborted) schedule(peer, job.dirty ? 50 : retryDelay(job.failures));
   }
   function changed(kind?: string, source?: string) {
     if (kind) scopeUpdatedAt.set(kind, Date.now());
@@ -463,7 +546,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       if (job?.wsOpen && job.ws) {
         try { job.ws.send(kind ? { type: 'change', cursor: nextCursor, kind } : { type: 'change', cursor: nextCursor }); } catch {}
       }
-      if (peer.remote) schedule(peer, 50);
+      if (peer.remote && !job?.failures) schedule(peer, 50);
       waiting.get(peer.id)?.forEach(finish => finish());
     }
   }
@@ -497,6 +580,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     generation++;
     mesh.clear();
     nearbyRoutes.clear();
+    wakeAt.clear();
+    unlinkedSince.clear();
+    discoveredAt.clear();
+    discoveryRefreshAt = 0;
     stopDiscovery?.();
     nearby.clear();
     for (const id of jobs.keys()) cancelJob(id);
@@ -536,6 +623,33 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     return bound.map(ip => formatEndpoint(ip, listeners.get(ip)!.port));
   }
 
+  function rememberPlatform(peer: Peer, platform: unknown) {
+    if (typeof platform !== 'string' || !['PC','Android','iOS'].includes(platform) || peer.platform === platform) return false;
+    peer.platform = platform;
+    return true;
+  }
+  const discoveredAt = new Map<string, number>();
+  let discoveryRefreshAt = 0;
+  function refreshDiscovery() {
+    if (Date.now() < discoveryRefreshAt) return;
+    discoveryRefreshAt = Date.now() + 10000;
+    try { retire?.refresh?.(); } catch {}
+  }
+  function rediscovered(pin: string, hints: string[]) {
+    const peer = identity?.peers.find(item => item.remote?.fingerprint === pin);
+    const routes = group.candidates('', hints, [], network.port === 0).filter(value => hints.includes(value));
+    if (routes.length) nearbyRoutes.set(pin, routes);
+    if (Date.now() < (discoveredAt.get(pin) ?? 0)) return;
+    discoveredAt.set(pin, Date.now() + 2000);
+    if (peer?.remote && !jobs.get(peer.id)?.wsOpen) {
+      trace('rediscovered', pin);
+      schedule(peer);
+    } else if (!peer) {
+      wakeAt.delete(pin);
+      connectGroup();
+    }
+  }
+
   function mergePhoneAddresses(peer: Peer, raw: unknown) {
     if (!Array.isArray(raw)) return;
     const next = [...new Set(raw.filter(ip => typeof ip === 'string' && routable(ip)))].slice(0, 24);
@@ -545,12 +659,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     }
   }
 
-  function status() {
-    if (listener && expiresAt && Date.now() >= expiresAt) stop();
-    if (refreshBindings) refreshBindings(network.addresses());
-    const pending = [...requests.values()][0];
-    const paired = !!json(settings.root, file)?.sealed;
-    const available = listener ? bound : network.addresses();
+  function members() {
     const now = Date.now();
     const peerList = directory?.peers.map(peer => {
       const { id, label, needsReview: review, remote } = peer;
@@ -559,10 +668,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const inboundWs = (wsSockets.get(id)?.size ?? 0) > 0;
       const outboundWs = !!job?.wsOpen;
       const realtime = inboundWs || outboundWs;
-      const seenAt = lastSeen.get(id) ?? report?.lastSyncAt ?? 0;
-      const connected = !!listener && (realtime || (seenAt > 0 && now - seenAt < 180_000 && !report?.issue));
-      const platform = report?.platform || (label.startsWith('iOS') ? 'iOS' : label.startsWith('Android') ? 'Android' : label.startsWith('PC') || remote ? 'PC' : 'Pocket');
-      const name = remote && report?.platform ? report.platform + ' · ' + remote.fingerprint.slice(0, 6) : label;
+      const seenAt = lastSeen.get(id) ?? 0;
+      const connected = !!listener && (realtime || (seenAt > 0 && now - seenAt < 90_000 && !job?.failures));
+      const platform = peer.platform || report?.platform || (label.startsWith('iOS') ? 'iOS' : label.startsWith('Android') ? 'Android' : label.startsWith('PC') ? 'PC' : 'Pocket');
+      const name = remote && peer.platform ? peer.platform + ' · ' + remote.fingerprint.slice(0, 6) : label;
       return {
         id,
         label: name,
@@ -572,13 +681,33 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         connected,
         realtime,
         syncing: !!job?.running,
-        lastSyncAt: report?.lastSyncAt ?? (seenAt || undefined),
+        lastSyncAt: report?.lastSyncAt,
         lastError: report?.issue,
         memberPin: memberPin(peer),
         otherMembers: report?.otherMembers,
         conflicts: report?.conflicts.length,
       };
     }) ?? [];
+    const unique = new Map<string, typeof peerList[number]>();
+    for (const row of peerList) {
+      const key = row.memberPin || row.id;
+      const other = unique.get(key);
+      if (!other) { unique.set(key, row); continue; }
+      // Old installations can have separate incoming and outgoing grants.
+      const preferred = row.realtime || (!other.connected && row.connected) ? row : other;
+      unique.set(key, { ...preferred, pending: row.pending || other.pending, syncing: row.syncing || other.syncing,
+        lastSyncAt: Math.max(row.lastSyncAt ?? 0, other.lastSyncAt ?? 0) || undefined });
+    }
+    return [...unique.values()];
+  }
+
+  function status() {
+    if (listener && expiresAt && Date.now() >= expiresAt) stop();
+    if (refreshBindings) refreshBindings(network.addresses());
+    const pending = [...requests.values()][0];
+    const paired = !!json(settings.root, file)?.sealed;
+    const available = listener ? bound : network.addresses();
+    const peerList = members();
     const onlineCount = peerList.filter(p => p.connected).length;
     const realtime = peerList.some(p => p.realtime);
     const syncing = peerList.some(p => p.syncing);
@@ -685,11 +814,18 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
 
   async function handle(route: string, input: Record<string, unknown>, token: string, outbound?: Peer) {
     if (!identity || !listener || (expiresAt && Date.now() >= expiresAt)) return { error: '会话已结束' };
-    if (route === 'challenge' || route === 'member') {
+    if (route === 'challenge' || route === 'member' || route === 'wake') {
       if (needsReview || !automatic || !identity.mesh) throw Error('设备组暂不可用');
       const answer = mesh.answer(identity.mesh, fingerprint, token, route, input);
       if (answer) return answer;
-      const existing = identity.peers.find(item => memberPin(item) === token);
+      const existing = identity.peers.find(item => item.remote?.fingerprint === token) ??
+        identity.peers.find(item => item.member === token);
+      if (route === 'wake') {
+        if (!existing?.remote || !existing.automatic || existing.needsReview) throw Error('设备未获授权');
+        const hints = Array.isArray(input.endpoints) ? input.endpoints.slice(0, 4) : [];
+        rediscovered(token, hints);
+        return { ok: true };
+      }
       if (existing?.remote) throw Error('设备已加入');
       const device = secret();
       const peer = { id: existing?.id ?? randomUUID(), member: token, deviceHash: digest(device).toString('hex'), label: 'Desket · ' + token.slice(0, 6),
@@ -742,6 +878,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         const prev = reports.get(peer.id);
         reports.set(peer.id, { ...prev, conflicts: prev?.conflicts ?? [], platform: String(input.platform), lastSyncAt: Date.now() });
       }
+      if (!outbound && rememberPlatform(peer, input.platform)) saveDirectory(identity!);
       if (!outbound) rememberGroup(input.mesh, peer);
       mergePhoneAddresses(peer, input.addresses);
       if (peer.id === identity.selected && pairingPhase === 'connecting') {
@@ -896,7 +1033,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       websocket: {
         open(ws) {
           const data = ws.data as { peerId?: string; gen?: number };
-          if (!data?.peerId || data.gen !== generation || !identity?.peers.some(p => p.id === data.peerId)) {
+          const peer = identity?.peers.find(item => item.id === data?.peerId);
+          if (!data?.peerId || data.gen !== generation || !peer) {
             ws.close();
             return;
           }
@@ -904,6 +1042,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           if (!set) { set = new Set(); wsSockets.set(data.peerId, set); }
           set.add(ws);
           lastSeen.set(data.peerId, Date.now());
+          trace('inbound', memberPin(peer) ?? data.peerId);
           emitStatus();
         },
         message(ws, raw) {
@@ -922,13 +1061,14 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           } catch { /* ignore invalid ws payload */ }
         },
         close(ws) {
-          const data = ws.data as { peerId?: string };
-          if (!data?.peerId) return;
+          const data = ws.data as { peerId?: string; gen?: number };
+          if (!data?.peerId || data.gen !== generation) return;
           const set = wsSockets.get(data.peerId);
           if (set) {
             set.delete(ws);
             if (!set.size) wsSockets.delete(data.peerId);
           }
+          if (!set?.size && !jobs.get(data.peerId)?.wsOpen) lastSeen.delete(data.peerId);
           emitStatus();
         },
       },
@@ -972,7 +1112,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
             return respond({ error: detail.slice(0, 180) }, 400);
           }
         }
-        const route = /^\/desket\/v1\/(challenge|member|pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|groups|messages|care)$/.exec(pathname)?.[1];
+        const route = /^\/desket\/v1\/(challenge|member|wake|pair|pin|hello|changes|read|revision|push|apply|status|cancel|resources|credentials|groups|messages|care)$/.exec(pathname)?.[1];
         if (!route || request.method !== 'POST' || request.headers.get('content-type') !== 'application/json') {
           return respond({ error: '无效的设备请求' }, 403);
         }
@@ -982,7 +1122,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
             if (pin && ++attempts >= 5) { pin = ''; message = '临时码已暂停，请扫码或重新开启配对'; }
             return respond({ error: '临时码无效' }, 403);
           }
-        } else if (!['challenge', 'member'].includes(route) && !(route === 'pair' ? allowed(auth, inviteHash) : authenticate(auth))) return respond({ error: '设备未获授权' }, 403);
+        } else if (!['challenge', 'member', 'wake'].includes(route) && !(route === 'pair' ? allowed(auth, inviteHash) : authenticate(auth))) return respond({ error: '设备未获授权' }, 403);
         try {
           const input = await readBoundedJson(request);
           if (current !== generation || !input || typeof input !== 'object' || Array.isArray(input)) throw Error();
@@ -1020,6 +1160,9 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const active = [...listeners.keys()];
       if (!active.length) { stop(); return; }
       if (active.join() === bound.join()) return;
+      nearbyRoutes.clear();
+      discoveredAt.clear();
+      wakeAt.clear();
       bound = active;
       address = bound[0];
       listener = listeners.get(address)!;
@@ -1033,15 +1176,15 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
             const salt = name.split('-')[1];
             for (const row of identity?.mesh?.peers ?? []) {
               if (group.alias(row.pin, salt) !== name) continue;
-              nearbyRoutes.set(row.pin, endpoints);
-              const peer = identity?.peers.find(item => item.remote?.fingerprint === row.pin);
-              if (peer?.remote && !endpoints.includes(peer.remote.endpoint)) schedule(peer);
-              connectGroup();
+              rediscovered(row.pin, endpoints);
             }
           });
         } catch { /* Cached addresses work without multicast. */ }
       }
-      if (identity) { persist(); changed(); }
+      if (identity) {
+        for (const job of jobs.values()) job.failures = 0;
+        persist(); changed();
+      }
     }
     refreshBindings = updateBindings;
     updateBindings(available);
@@ -1238,37 +1381,11 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   function summary() {
     const paired = !!json(settings.root, file)?.sealed;
     if (!paired) return { configured: false, running: false, onlineCount: 0, totalCount: 0, realtime: false, syncing: false, paused, needsReview: false, hasPending: false, peers: [] };
-    const peerList = directory?.peers ?? [];
-    const now = Date.now();
-    let onlineCount = 0, realtime = false, syncing = false;
-    const seenPins = new Set<string>();
-    const peers: { id: string; label: string; platform: string; connected: boolean; realtime: boolean; syncing: boolean; pending: boolean; lastSyncAt?: number }[] = [];
-    for (const peer of peerList) {
-      const pin = memberPin(peer);
-      if (pin) {
-        if (seenPins.has(pin)) continue;
-        seenPins.add(pin);
-      }
-      const job = jobs.get(peer.id);
-      const report = reports.get(peer.id);
-      const isWs = (wsSockets.get(peer.id)?.size ?? 0) > 0 || !!job?.wsOpen;
-      const seenAt = lastSeen.get(peer.id) ?? report?.lastSyncAt ?? 0;
-      const connected = !!listener && (isWs || (seenAt > 0 && now - seenAt < 180_000 && !report?.issue));
-      if (isWs) realtime = true;
-      if (job?.running) syncing = true;
-      if (connected) onlineCount++;
-      const platform = report?.platform || (peer.label.startsWith('iOS') ? 'iOS' : peer.label.startsWith('Android') ? 'Android' : peer.label.startsWith('PC') || peer.remote ? 'PC' : 'Pocket');
-      peers.push({
-        id: peer.id,
-        label: peer.label,
-        platform,
-        connected,
-        realtime: isWs,
-        syncing: !!job?.running,
-        pending: requests.has(peer.id),
-        lastSyncAt: report?.lastSyncAt ?? (seenAt || undefined),
-      });
-    }
+    const peers = members().map(({ id, label, platform, connected, realtime, syncing, pending, lastSyncAt }) =>
+      ({ id, label, platform, connected, realtime, syncing, pending, lastSyncAt }));
+    const onlineCount = peers.filter(peer => peer.connected).length;
+    const realtime = peers.some(peer => peer.realtime);
+    const syncing = peers.some(peer => peer.syncing);
     return {
       configured: true,
       running: !!listener,

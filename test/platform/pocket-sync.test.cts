@@ -514,6 +514,9 @@ test('group handshake rejects unknown members, wrong signer, replay and revoked 
   const signed=group.response(b.data,b.pin,a.pin,challenge());
   assert.equal(verify(signed),null);
   assert.throws(()=>verify(signed));
+  const wake=group.response(b.data,b.pin,a.pin,challenge());
+  assert.equal(group.answer(roster,a.pin,b.pin,'wake',wake),null);
+  assert.throws(()=>group.answer(roster,a.pin,b.pin,'wake',wake));
   const revoked=group.response(b.data,b.pin,a.pin,challenge());
   roster.removed.push(b.pin);
   assert.throws(()=>verify(revoked));
@@ -556,4 +559,136 @@ test('previously connected members converge on a single group, ungrouped devices
   const fresh: { mesh?: { id: string; peers: unknown[]; removed: string[] } } = {};
   assert.equal(mesh.accept(fresh, d, packet, c, false, true), true);
   assert.equal(fresh.mesh?.id, a);
+});
+
+test('a peer changing ports uses the authenticated replacement for every request in the first exchange', async t => {
+  const server = fixture(t), pc = fixture(t);
+  for (const node of [server,pc]) await node.sync.command('pocket-options',{automatic:true,scopes:['model']});
+  const first = await server.sync.command('pocket-invite',{});
+  await pc.sync.command('pocket-connect',{invite:first.invite});
+  const wait = async (predicate) => {
+    for (let n=0; n<100; n++) {
+      if (predicate()) return;
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+    assert.fail('timed out waiting for the real-time session');
+  };
+  await wait(()=>pc.sync.summary().realtime);
+  pc.sync.stop(); server.sync.stop();
+  const fresh = await server.sync.command('pocket-start',{});
+  assert.notEqual(first.port,fresh.port);
+  const file=path.join(pc.root,'pocket-pairing.json');
+  const state=JSON.parse(pc.repo.safe.decryptString(Buffer.from(JSON.parse(fs.readFileSync(file)).sealed,'base64')));
+  const old='127.0.0.1:'+first.port, current='127.0.0.1:'+fresh.port;
+  state.mesh.peers[0].endpoints=[old,current];
+  fs.writeFileSync(file,JSON.stringify({sealed:pc.repo.safe.encryptString(JSON.stringify(state)).toString('base64')}));
+  const client=require('../../dist/runtime/platform/pocket-client.cjs');
+  const original=client.client, calls=[];
+  t.after(()=>{client.client=original;});
+  client.client=(info,signal)=>{
+    const endpoint=info.endpoint, link=original(info,signal), post=link.post;
+    link.post=(route,...args)=>{calls.push({route,endpoint});return post(route,...args);};
+    return link;
+  };
+  const restarted=createPocketSync(pc.repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0});
+  t.after(()=>restarted.stop());
+  await restarted.resume();
+  await wait(()=>restarted.summary().realtime && calls.some(x=>x.route==='read'));
+  assert.deepEqual(calls.filter(x=>x.endpoint===old).map(x=>x.route),['hello']);
+  assert.equal(calls.find(x=>x.route==='read').endpoint,current);
+  assert.equal((await restarted.command('pocket-status',{})).peers[0].platform,'PC');
+});
+
+test('route hints retain alternate mobile ports and reject arbitrary ports', () => {
+  const {candidates,createGroup}=require('../../dist/runtime/platform/pocket-group.cjs');
+  assert.deepEqual(candidates('10.0.0.2:39761',[],['10.0.0.2:1234']),['10.0.0.2:39761','10.0.0.2:39763']);
+  assert.deepEqual(candidates('10.0.0.2:45678',[],['10.0.0.2:1234']),['10.0.0.2:45678']);
+  assert.deepEqual(candidates('[fd12::5]:39763',[],[]),['[fd12::5]:39763','[fd12::5]:39761']);
+  const group=createGroup(false), pc='a'.repeat(43), relay='b'.repeat(43), phone='c'.repeat(43);
+  const stale=Array.from({length:8},(_,i)=>'10.0.0.'+(i+1)+':39761');
+  const identity={mesh:{id:pc,peers:[{pin:phone,endpoints:stale}],removed:[]}};
+  const packet={id:pc,self:relay,endpoints:[],peers:[{pin:phone,endpoints:['10.0.0.9:39763']}],removed:[]};
+  assert.ok(group.accept(identity,pc,packet,relay,true));
+  assert.ok(identity.mesh.peers[0].endpoints.includes('10.0.0.9:39763'));
+  assert.equal(identity.mesh.peers[0].endpoints.length,8);
+  assert.equal(group.accept(identity,pc,packet,relay,true),false);
+  assert.equal(group.packet(identity,pc,[]).peers[0].endpoints.length,4);
+  const direct = {id:pc,self:phone,endpoints:['10.0.0.9:39763']};
+  group.accept(identity,pc,direct,phone,true);
+  assert.equal(identity.mesh.peers[0].endpoints[0],direct.endpoints[0]);
+  assert.equal(group.accept(identity,pc,packet,relay,true),false);
+  assert.equal(group.accept(identity,pc,direct,phone,true),false);
+});
+
+test('an incoming-only member can wake its caller after a port change without replacing credentials', async t => {
+  const phone=fixture(t), pc=fixture(t);
+  const wait=async f=>{for(let n=0;n<120;n++){if(f())return;await new Promise(resolve=>setTimeout(resolve,30));}assert.fail('session did not recover');};
+  const first=await phone.sync.command('pocket-invite',{});
+  await pc.sync.command('pocket-connect',{invite:first.invite});
+  await wait(()=>phone.sync.summary().realtime && pc.sync.summary().realtime);
+  const read=({root,repo})=>JSON.parse(repo.safe.decryptString(Buffer.from(JSON.parse(fs.readFileSync(path.join(root,'pocket-pairing.json'))).sealed,'base64')));
+  const before=read(pc).peers[0].remote.token;
+  phone.sync.stop();
+  await wait(()=>!pc.sync.summary().realtime);
+  assert.equal(pc.sync.summary().onlineCount,0);
+  const events=[];
+  const incoming=createPocketSync(phone.repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0},
+    {onDiagnostic:(stage,member)=>events.push({stage,member})});
+  t.after(()=>incoming.stop());
+  const fresh=await incoming.command('pocket-start',{});
+  assert.notEqual(first.port,fresh.port);
+  await wait(()=>incoming.summary().realtime && pc.sync.summary().realtime);
+  assert.ok(events.some(e=>e.stage==='wake'));
+  assert.ok(events.every(e=>/^[a-f0-9]{8}$/.test(e.member)));
+  const after=read(pc);
+  assert.equal(after.peers.length,1);
+  assert.ok(after.peers[0].remote.token===before);
+  assert.equal(after.peers[0].remote.endpoint,'127.0.0.1:'+fresh.port);
+  assert.equal(read(phone).peers.length,1);
+  assert.equal(read(phone).peers[0].remote,undefined);
+});
+
+test('a scope error leaves the connection live and the device platform survives a restart', async t => {
+  const phone=fixture(t), pc=fixture(t);
+  const first=await phone.sync.command('pocket-invite',{});
+  await pc.sync.command('pocket-connect',{invite:first.invite});
+  for(let n=0;n<100;n++) {
+    if(pc.sync.summary().realtime && (await pc.sync.command('pocket-status',{})).peers[0].lastError) break;
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.equal(pc.sync.summary().realtime,true);
+  const status=await pc.sync.command('pocket-status',{});
+  assert.ok(status.peers[0].lastError);
+  assert.equal(status.onlineCount,pc.sync.summary().onlineCount);
+  assert.equal(status.totalCount,pc.sync.summary().totalCount);
+  pc.sync.stop();phone.sync.stop();
+  const restored=createPocketSync(pc.repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0});
+  t.after(()=>restored.stop());
+  const offline=await restored.command('pocket-start',{});
+  assert.equal(offline.peers[0].platform,'PC');
+  assert.equal(offline.peers[0].connected,false);
+});
+
+test('connection diagnostics preserve a network error code without logging private addresses or messages', async t => {
+  const phone = fixture(t), pc = fixture(t);
+  const { invite } = await phone.sync.command('pocket-invite', {});
+  await pc.sync.command('pocket-connect', { invite });
+  pc.sync.stop();
+  phone.sync.stop();
+  const client = require('../../dist/runtime/platform/pocket-client.cjs');
+  const original = client.client;
+  const events = [];
+  client.client = () => ({ post: async () => { throw Object.assign(Error('private endpoint'), { code: 'EHOSTUNREACH' }); } });
+  const restarted = createPocketSync(pc.repo, () => {}, { addresses: () => ['127.0.0.1'], local: () => true, port: 0 },
+    { onDiagnostic: (...args) => events.push(args) });
+  t.after(() => { restarted.stop(); client.client = original; });
+  await restarted.resume();
+  for (let i = 0; i < 100 && !events.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  const event = events.find(([stage]) => stage === 'connect-failed');
+  assert.ok(event);
+  assert.match(event[1], /^[a-f0-9]{8}$/);
+  assert.deepEqual(event, ['connect-failed', event[1], 1, 'EHOSTUNREACH']);
+  const status = await restarted.command('pocket-status', {});
+  assert.equal(status.onlineCount, 0);
+  if (process.platform === 'darwin') assert.match(status.peers[0].lastError, /本地网络/);
 });

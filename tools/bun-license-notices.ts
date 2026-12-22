@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -9,6 +10,7 @@ export const MIN_BUN_VERSION = '1.4.4';
 const pinnedReleases = [
   {
     version: '1.4.4',
+    noticeFile: './licenses/bun-1.4.4.LICENSE.md',
     revision: '38afee6c84fcf48c0edb2466aa4b27d287a59c30',
     webkitRevision: 'd6375c72affe0f70222cdcb45012b10f0bf3a9d5',
     noticeSha256: '362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd',
@@ -76,12 +78,17 @@ export async function bunLicenseNotices(version: string, revision: string, fetch
   const pinned = pinnedReleases.find(entry => entry.version === version && entry.revision === revision);
   const source = `https://github.com/oven-sh/bun/tree/${revision}`;
   const noticeUrl = `https://raw.githubusercontent.com/oven-sh/bun/${revision}/LICENSE.md`;
-  const response = await fetcher(noticeUrl, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw Error(`Unable to retrieve the upstream Bun notice: HTTP ${response.status}`);
-  const notice = Buffer.from(await response.arrayBuffer());
-  if (!notice.length) throw Error('The upstream Bun license notice is empty');
+  let notice: Buffer;
+  if (pinned) {
+    notice = readFileSync(new URL(pinned.noticeFile, import.meta.url));
+    validateNotice(notice, pinned.noticeSha256);
+  } else {
+    const response = await fetcher(noticeUrl, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw Error(`Unable to retrieve the upstream Bun notice: HTTP ${response.status}`);
+    notice = Buffer.from(await response.arrayBuffer());
+    if (!notice.length) throw Error('The upstream Bun license notice is empty');
+  }
   const noticeSha256 = createHash('sha256').update(notice).digest('hex');
-  if (pinned) validateNotice(notice, pinned.noticeSha256);
   const webkitRevision = pinned?.webkitRevision ?? null;
   const staticLibraries = staticLibraryChecklist(notice, { version, revision, noticeSha256, webkitRevision });
   return {

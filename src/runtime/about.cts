@@ -3,6 +3,9 @@ const Product=require('./product.cjs'),ROOT=Product.ROOT,pkg=require('../../pack
 const DEPENDENCIES=[
   ['ai','Vercel AI SDK','模型调用与流式回复','https://github.com/vercel/ai'],
   ['@ai-sdk/openai-compatible','OpenAI Compatible Provider','兼容 OpenAI 协议的模型接口适配','https://github.com/vercel/ai'],
+  ['bonjour-service','Bonjour Service','局域网设备发现','https://github.com/onlxltd/bonjour-service'],
+  ['qrcode.react','QRCode React','显示设备配对二维码','https://github.com/zpao/qrcode.react'],
+  ['selfsigned','Selfsigned','生成设备同步证书','https://github.com/jfromaniello/selfsigned'],
   ['ajv','Ajv','JSON 数据与资源格式校验','https://github.com/ajv-validator/ajv'],
   ['zod','Zod','模型输出与结构化数据校验','https://github.com/colinhacks/zod'],
   ['i18next','i18next','界面多语言翻译','https://github.com/i18next/i18next'],

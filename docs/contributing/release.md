@@ -25,7 +25,7 @@ bun run build:mygo:installer
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
-便携包构建要求使用 Bun `>= 1.4.4`，按当前 Bun 提交下载上游许可说明；若命中已登记版本（如 `1.4.4`）会核对固定的 SHA-256 与 WebKit 提交，较新版本则实时计算 SHA-256 并标记未审核。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
+便携包构建要求使用 Bun `>= 1.4.4`，当版本和提交同时匹配已登记的发行版（如 `1.4.4`）时，构建脚本从 `tools/licenses/` 读取上游许可原文并校验固定的 SHA-256，文件缺失或校验失败会终止打包。其他版本或提交仍需从 GitHub 下载对应的许可说明，计算 SHA-256 并标记为未审核。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
 
 ### 正式发布许可审核
 
@@ -72,9 +72,13 @@ macOS 菜单栏和 Windows 通知区域的 Desket 图标可重新打开管理窗
 
 ## macOS 发布准备
 
-`tools/package-mygo.ts` 在 macOS 构建 `Desket.app`，入口为 `Contents/MacOS/desket`，业务进程为同目录的 `runtime`。图标使用 `Contents/Resources/Desket.icns`。宿主使用系统 WebView，凭据存储通过 `sidecar/safe-storage.ts` 接入钥匙串。
+`tools/package-mygo.ts` 在 macOS 构建 `Desket.app`，入口为 `Contents/MacOS/desket`，业务进程为同目录的 `runtime`。应用数据和图标位于 `Contents/Resources`，用户资料保持在原目录。宿主使用系统 WebView，凭据存储通过 `sidecar/safe-storage.ts` 接入钥匙串。
 
-在装有 uv（提供 `uvx`）的 macOS 上运行 `bun run build:mygo:dmg`，会构建并验证应用，再通过 dmgbuild 1.6.5 生成磁盘映像并校验。默认产物为 `dist/mygo-release/darwin-<arch>/Desket.app` 和同目录的 `Desket-<version>-<arch>.dmg`。只需要应用时运行 `bun run build:mygo:portable`。两条命令会替换同一输出目录。DMG 构建不包含开发者签名或公证。
+正式版应用标识为 `app.desket.desktop`，运行时为 `app.desket.desktop.runtime`。升级时先退出旧版。正式版继续使用 `~/Library/Application Support/Desket/profile-v5` 及原钥匙串服务 `Desket Go Safe Storage`。更改签名标识后，macOS 可能重新请求局域网或钥匙串访问权限。
+
+运行 `bun run build:mygo:dmg --debug` 或 `bun run build:mygo:portable --debug` 可构建独立的 `Desket Debug.app`。默认输出目录为 `dist/mygo-release/darwin-<arch>-debug`，应用和运行时标识分别为 `app.desket.desktop.debug` 和 `app.desket.desktop.debug.runtime`。调试版使用 `~/Library/Application Support/Desket Debug/profile-v5` 和钥匙串服务 `Desket Debug Go Safe Storage`，需单独配对。两种构建沿用相同的 Bonjour 服务与同步协议。
+
+在装有 uv（提供 `uvx`）的 macOS 上运行 `bun run build:mygo:dmg`，会构建并验证应用，再通过 dmgbuild 1.6.5 生成磁盘映像并校验。默认产物为 `dist/mygo-release/darwin-<arch>/Desket.app` 和同目录的 `Desket-<version>-<arch>.dmg`。只需要应用时运行 `bun run build:mygo:portable`。两条命令会替换同一输出目录。打包工具会分别签名原生组件、运行时和应用，再严格验证整包。默认使用本机临时签名。要在多次调试构建之间保持稳定的本地网络权限身份，构建时可设置 `DESKET_MAC_SIGN_IDENTITY` 为本机钥匙串中的 Apple Development 签名身份。开发签名仅供本地测试，正式分发仍需 Developer ID 签名和公证。
 
 Windows 安装器与 DMG 的底图共用 `tools/branding/landscape.svg` 和 `tempgroup.svg`。安装器截取全景中央 232 点，DMG 使用整幅全景和 1× / 2× 背景，Finder 布局在 `tools/branding/dmg.py`。常规打包直接使用已生成的文件。更改画稿时，在 macOS 仓库根目录依次执行：
 

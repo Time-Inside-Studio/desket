@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 const { buildMetadata } = require('./build-version.cts');
 
 const root = resolve(import.meta.dirname, '..');
+const macDebug = process.platform === 'darwin' && process.argv.includes('--debug');
 const frontendDev = process.argv.includes('--frontend-dev');
 const target = resolve(root, process.env.DESKET_BUILD_DIR || (frontendDev ? 'dist/mygo-dev' : 'dist/mygo'));
 const dist = join(target, 'dist');
@@ -45,10 +46,12 @@ await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target], {}
 if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
 await run([
   process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
+  '--define', 'DESKET_MAC_DEBUG=' + macDebug,
   '--outfile', join(target, 'runtime' + suffix), 'sidecar/main.ts',
 ], {}, 'Bun runtime');
 const linkerFlags = process.platform === 'win32' ? ['-H=windowsgui'] : [];
 if (!frontendDev) linkerFlags.push('-X github.com/egoist/mygo.production=1');
+if (macDebug) linkerFlags.push("-X 'main.appName=Desket Debug'");
 const goBuildArgs = ['go', 'build', `-ldflags=${linkerFlags.join(' ')}`, '-o', join(target, 'desket' + suffix), './cmd/desket-go'];
 await run(goBuildArgs, {}, 'Go host');
 if (process.platform === 'win32') {

@@ -25,5 +25,11 @@ test('Desket Bound Code v2 packs LAN and Tailscale IPv4 endpoints in ten rings w
   }
   assert.equal(offset, 840);
   assert.throws(() => boundCodeBytes('invalid'));
-  assert.throws(() => boundCodeBytes(`[fd7a:115c:a1e0::1]:39761#${fingerprint}.${token}`));
+  // IPv6-only invitations signal discovery by fingerprint with zero IPv4 bytes.
+  const discovery = boundCodeBytes(`[fd7a:115c:a1e0::1]:39761#${fingerprint}.${token}`);
+  assert.deepEqual(discovery.subarray(1, 9), new Uint8Array(8));
+  assert.deepEqual(discovery.subarray(9, 75), bytes.subarray(9, 75));
+  for (const invalid of ['junk:39761', '[:::]:39761', '[::1]:65536', '256.0.0.0:39761']) {
+    assert.throws(() => boundCodeBytes(`${invalid}#${fingerprint}.${token}`));
+  }
 });

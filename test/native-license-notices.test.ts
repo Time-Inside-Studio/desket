@@ -35,8 +35,6 @@ test('Bun notice verification enforces minimum version, verifies pinned releases
   await assert.rejects(bunLicenseNotices('0.0.0', 'unknown'), /minimum supported version 1\.4\.4/);
   await assert.rejects(bunLicenseNotices('1.4.2', '744846f844374847c902b5e7fd59b4342a51ef99'), /minimum supported version 1\.4\.4/);
   await assert.rejects(bunLicenseNotices('1.4.5', 'unknown'), /invalid revision/);
-  const response = new Response('changed', { status: 200 });
-  await assert.rejects(bunLicenseNotices('1.4.4', '38afee6c84fcf48c0edb2466aa4b27d287a59c30', async () => response), /does not match/);
   const sampleNotice = `## Linked libraries\n\nBun statically links these libraries:\n\n| Library | License |\n|---------|---------|\n| [\`sample\`](https://example.com/source) | [MIT](https://example.com/license) |\n\n## Build\n\n- \`bun sync-webkit-source\`\n- \`bun run build:local\`\n`;
   const newerRevision = '1234567890abcdef1234567890abcdef12345678';
   const dynamicResult = await bunLicenseNotices('1.4.5', newerRevision, async () => new Response(sampleNotice, { status: 200 }));
@@ -46,6 +44,18 @@ test('Bun notice verification enforces minimum version, verifies pinned releases
   assert.equal(dynamicResult.metadata.noticeSha256, createHash('sha256').update(sampleNotice).digest('hex'));
   assert.equal(dynamicResult.staticLibraries.version, '1.4.5');
   assert.equal(dynamicResult.staticLibraries.components.length, 1);
+});
+
+test('the reviewed Bun revision builds offline and other revisions cannot reuse its notice', async () => {
+  const offline = async () => { throw Error('network disabled'); };
+  const revision = '38afee6c84fcf48c0edb2466aa4b27d287a59c30';
+  const result = await bunLicenseNotices('1.4.4', revision, offline);
+  assert.equal(result.metadata.reviewed, true);
+  assert.equal(result.metadata.noticeSha256, '362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd');
+  assert.equal(result.staticLibraries.components.length, 54);
+  assert.throws(() => validateNotice(result.notice.subarray(1), result.metadata.noticeSha256), /does not match/);
+  await assert.rejects(bunLicenseNotices('1.4.4', 'a'.repeat(40), offline), /network disabled/);
+  await assert.rejects(bunLicenseNotices('1.4.5', revision, offline), /network disabled/);
 });
 
 test('Bun static-library inventory carries repeatable source and relink review fields', () => {

@@ -534,6 +534,20 @@ test.if(process.platform === 'win32')('Windows protection round-trips credential
   expect(() => storage.decryptString(Buffer.from('invalid blob'))).toThrow();
 });
 
+test('macOS debug and release use separate Keychain services', () => {
+  const services: string[] = [];
+  const security = {
+    func: () => (_context: unknown, _length: number, service: string) => {
+      services.push(service);
+      return -25293; // Fail the lookup before any key is created.
+    },
+  };
+  const koffi = { load: () => security };
+  expect(() => macStorage(koffi).prepareEncryption()).toThrow(/-25293/);
+  expect(() => macStorage(koffi, true).prepareEncryption()).toThrow(/-25293/);
+  expect(services).toEqual(['Desket Go Safe Storage', 'Desket Debug Go Safe Storage']);
+});
+
 test('macOS reopens the same Keychain key after restart and retries denied reads without replacing it', () => {
   let key: Buffer | undefined;
   let denied = false, writes = 0, releases = 0;

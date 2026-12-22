@@ -3,19 +3,29 @@ const { routable } = require('./pocket-discovery.cjs');
 const valid = pin => typeof pin === 'string' && /^[A-Za-z0-9_-]{43}$/.test(pin);
 const hash = bytes => createHash('sha256').update(bytes).digest();
 const proof = (id, from, to, nonce) => Buffer.from(['desket-group-v1', id, from, to, nonce].join('|'));
-function endpoint(value, loopback) {
+function endpoint(value, loopback, paired = false) {
   if (typeof value !== 'string' || value.length > 96) return false;
   const match = /^(?:\[([0-9a-f:]+)\]|([0-9.]+)):(\d{1,5})$/i.exec(value);
-  return !!match && (loopback && match[2] === '127.0.0.1' || routable(match[1] || match[2]) && [39761, 39763].includes(+match[3]));
+  if (!match || +match[3] < 1 || +match[3] > 65535) return false;
+  if (loopback && match[2] === '127.0.0.1') return true;
+  return routable(match[1] || match[2]) && (paired || [39761, 39763].includes(+match[3]));
 }
 
 // Candidates are learned only through pinned, authenticated member channels.
 // Service discovery can update an address but never add a member.
+function candidates(saved: string, nearby: string[], cached: string[], loopback = false) {
+  const known = [...new Set([saved, ...nearby, ...cached])].filter(value => endpoint(value, loopback, value === saved));
+  // Both mobile listeners can move to the alternate port. Keep IPv6 brackets intact.
+  const alternatives = known.flatMap(value => /:(39761|39763)$/.test(value)
+    ? [value.slice(0, -5) + (value.endsWith('39761') ? '39763' : '39761')] : []);
+  return [...new Set([...known.slice(0, 1), ...nearby.filter(value => known.includes(value)), ...alternatives.slice(0, 1), ...known, ...alternatives])].slice(0, 24);
+}
+
 function createGroup(loopback: boolean) {
   const challenges = new Map<string, { nonce: string; until: number }>();
   function packet(identity, self, endpoints) {
     const mesh = identity.mesh;
-    return { id: mesh?.id ?? '', self, endpoints: endpoints.slice(0, 4), peers: mesh?.peers ?? [], removed: mesh?.removed ?? [] };
+    return { id: mesh?.id ?? '', self, endpoints: endpoints.slice(0, 4), peers: mesh?.peers.map(({pin, endpoints}) => ({pin, endpoints: endpoints.slice(0, 4)})) ?? [], removed: mesh?.removed ?? [] };
   }
   function accept(identity, self, input, expected?: string, established = false, joining = false) {
     if (!input || !valid(input.self) || input.self === self || expected && expected !== input.self) return false;
@@ -39,17 +49,15 @@ function createGroup(loopback: boolean) {
     const rows = [{pin: input.self, endpoints: input.endpoints}, ...(!joining && Array.isArray(input.peers) ? input.peers.slice(0, 32) : [])];
     for (const row of rows) {
       if (!valid(row?.pin) || row.pin === self || mesh.removed.includes(row.pin) || !Array.isArray(row.endpoints)) continue;
-      const endpoints = row.endpoints.filter(item => endpoint(item, loopback)).slice(0, 4);
+      const endpoints = [...new Set(row.endpoints.filter(item => endpoint(item, loopback)))].slice(0, 4);
       const old = mesh.peers.find(item => item.pin === row.pin);
       if (old) {
         if (endpoints.length) {
           if (row.pin === input.self || !old.endpoints.length) {
-            old.endpoints = endpoints;
+            old.endpoints = [...new Set([...endpoints, ...old.endpoints])].slice(0, 8);
           } else {
             const unseen = endpoints.filter(item => !old.endpoints.includes(item));
-            if (unseen.length && old.endpoints.length < 8) {
-              old.endpoints = [...old.endpoints, ...unseen].slice(0, 8);
-            }
+            if (unseen.length) old.endpoints = [...old.endpoints.slice(0, 4), ...unseen, ...old.endpoints.slice(4)].slice(0, 8);
           }
         }
       } else if (mesh.peers.length < 32) mesh.peers.push({pin: row.pin, endpoints});
@@ -62,7 +70,7 @@ function createGroup(loopback: boolean) {
     if (route === 'challenge') {
       const nonce = randomBytes(32).toString('base64url');
       challenges.set(from, { nonce, until: Date.now() + 30000 });
-      return { nonce };
+      return { nonce, wake: true };
     }
     const challenge = challenges.get(from);
     challenges.delete(from);
@@ -91,12 +99,17 @@ function presence(pin, port, found) {
   const name = alias(pin);
   const service = mdns.publish({ name, host: name + '.local', type: 'desket-sync', port });
   service.on('error', () => {});
-  const browser = mdns.find({ type: 'desket-sync' }, result => {
+  const report = result => {
     if (/^dk-[0-9a-f]{16}-[0-9a-f]{16}$/.test(result.name) && result.name !== name && [39761,39763].includes(result.port)) {
-      const endpoints = (result.addresses ?? []).map(ip => (ip.includes(':') ? `[${ip}]` : ip) + ':' + result.port).filter(value => endpoint(value, false));
+      const ips = [...new Set([...(result.addresses ?? []), result.referer?.address].filter(Boolean))];
+      const endpoints = ips.map(ip => (ip.includes(':') ? `[${ip}]` : ip) + ':' + result.port).filter(value => endpoint(value, false));
       if (endpoints.length) found(result.name, endpoints.slice(0, 4));
     }
-  });
-  return () => { browser.stop(); mdns.unpublishAll(() => mdns.destroy()); };
+  };
+  const browser = mdns.find({ type: 'desket-sync' }, report);
+  browser.on('srv-update', report);
+  const stop = () => { browser.stop(); mdns.unpublishAll(() => mdns.destroy()); };
+  stop.refresh = () => browser.update();
+  return stop;
 }
-module.exports = { createGroup, alias, presence };
+module.exports = { createGroup, alias, presence, candidates };

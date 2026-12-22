@@ -44,9 +44,9 @@ function isTailscaleIpv4(ip: number[]) {
     !(second === 100 && (third === 0 || third === 100)) && !(second === 115 && (third === 92 || third === 93));
 }
 
-function parseEndpointPort(value: string): number | null {
-  const match = /:(\d{1,5})$/.exec(value);
-  if (!match) return null;
+function parseIpv6Port(value: string): number | null {
+  const match = /^\[[0-9a-f:]+\]:(\d{1,5})$/i.exec(value);
+  if (!match || !URL.canParse('https://' + value)) return null;
   const port = Number(match[1]);
   return port >= 1 && port <= 65535 ? port : null;
 }
@@ -56,7 +56,7 @@ export function boundCodeBytes(invite: string) {
   if (!match) throw Error('Invalid Desket Bound Code');
   const rawEndpoints = match[1].split(',').map((item) => item.trim()).filter(Boolean);
   const ipv4Endpoints = rawEndpoints.map(parseIpv4Endpoint).filter((item): item is { ip: number[]; port: number } => item !== null);
-  const fallbackPort = rawEndpoints.map(parseEndpointPort).find((p): p is number => p !== null);
+  const fallbackPort = rawEndpoints.map(parseIpv6Port).find((p): p is number => p !== null);
   const primary = ipv4Endpoints[0] ?? (fallbackPort ? { ip: [0, 0, 0, 0], port: fallbackPort } : null);
   if (!primary) throw Error('Invalid Desket Bound Code endpoint');
 

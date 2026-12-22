@@ -90,6 +90,22 @@ func TestProfileRootRequiresV5MarkerInExistingData(t *testing.T) {
 	}
 }
 
+func TestAppBundleUsesSealedResources(t *testing.T) {
+	contents := filepath.Join(t.TempDir(), "Desket.app", "Contents")
+	resources := filepath.Join(contents, "Resources")
+	if err := os.MkdirAll(resources, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(resources, "desket-portable.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(contents, "MacOS", "desket")
+	root, packaged, err := applicationRoot("", executable)
+	if err != nil || !packaged || root != resources {
+		t.Fatalf("bundle root = %q, packaged = %t, err = %v", root, packaged, err)
+	}
+}
+
 func TestPortableRootIsLocatedBesideExecutable(t *testing.T) {
 	delivery := t.TempDir()
 	executable := filepath.Join(delivery, "desket")

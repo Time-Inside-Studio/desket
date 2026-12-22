@@ -17,12 +17,16 @@ const platformSlug = process.platform === 'win32' ? 'windows' : process.platform
 const rawArgs = process.argv.slice(2);
 const forceFlag = rawArgs.includes('--force') || rawArgs.includes('-f');
 const dmg = rawArgs.includes('--dmg');
-const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f' && arg !== '--dmg');
-const defaultOutput = join(root, 'dist', 'mygo-release', `${platformSlug}-${process.arch}`);
+const debug = rawArgs.includes('--debug');
+const appName = debug ? 'Desket Debug' : 'Desket';
+const bundleID = debug ? 'app.desket.desktop.debug' : 'app.desket.desktop';
+const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f' && arg !== '--dmg' && arg !== '--debug');
+const defaultOutput = join(root, 'dist', 'mygo-release', `${platformSlug}-${process.arch}${debug ? '-debug' : ''}`);
 const usingDefaultTarget = !positionalArgs[0];
 const target = resolve(positionalArgs[0] || defaultOutput);
 const allowOverwrite = usingDefaultTarget || forceFlag;
 const mac = process.platform === 'darwin';
+if (debug && !mac) throw Error('The separate debug app is only supported on macOS.');
 if (dmg && !mac) throw Error('Build the Desket disk image on macOS.');
 
 async function run(args: string[], cwd: string, env = process.env) {
@@ -61,8 +65,9 @@ try {
   const binaries = join(temp, 'build');
   const dependencies = join(temp, 'dependencies');
   const delivery = join(temp, 'delivery');
-  const stage = mac ? join(delivery, 'Desket.app', 'Contents', 'MacOS') : delivery;
-  await run([process.execPath, 'tools/build-mygo.ts'], root, { ...process.env, DESKET_BUILD_DIR: binaries });
+  const app = join(delivery, appName + '.app');
+  const stage = mac ? join(app, 'Contents', 'MacOS') : delivery;
+  await run([process.execPath, 'tools/build-mygo.ts', ...(debug ? ['--debug'] : [])], root, { ...process.env, DESKET_BUILD_DIR: binaries });
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
   for (const name of ['assets', 'docs', 'src', 'tools', 'README.md']) {
@@ -111,8 +116,8 @@ try {
     cpSync(join(root, 'assets/icon.icns'), join(resources, 'Desket.icns'));
     writeFileSync(join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.desket.desktop</string>
-<key>CFBundleName</key><string>Desket</string>
+<key>CFBundleIdentifier</key><string>${bundleID}</string>
+<key>CFBundleName</key><string>${appName}</string>
 <key>NSBonjourServices</key><array><string>_desket-sync._tcp</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>用于发现设备组成员并在局域网内同步数据。</string>
 <key>CFBundleIconFile</key><string>Desket.icns</string>
@@ -124,10 +129,27 @@ try {
   privacy.scanDirectory(delivery, stage);
   verifyDocuments(stage);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
+  if (mac) {
+    // macOS uses the responsible app's signing identity for local network privacy.
+    // Keep only executables in MacOS, seal data as resources and sign inside out.
+    const resources = join(app, 'Contents', 'Resources');
+    for (const name of readdirSync(stage)) {
+      if (name !== 'desket' && name !== 'runtime') renameSync(join(stage, name), join(resources, name));
+    }
+    const identity = process.env.DESKET_MAC_SIGN_IDENTITY?.trim() || '-';
+    const sign = ['codesign', '--force', '--sign', identity, '--timestamp=none'];
+    const vendor = join(resources, 'dist', 'vendor');
+    for (const file of readdirSync(vendor, { recursive: true, encoding: 'utf8' })) {
+      if (file.endsWith('.node') || file.endsWith('.dylib')) await run([...sign, join(vendor, file)], root);
+    }
+    await run([...sign, '--identifier', bundleID + '.runtime', join(stage, 'runtime')], root);
+    await run([...sign, app], root);
+    await run(['codesign', '--verify', '--deep', '--strict', app], root);
+  }
   if (dmg) {
-    const image = join(delivery, `Desket-${version}-${process.arch}.dmg`);
+    const image = join(delivery, `${appName.replace(' ', '-')}-${version}-${process.arch}.dmg`);
     await run(['uvx', 'dmgbuild@1.6.5', '-s', 'tools/branding/dmg.py',
-      '-D', 'app=' + join(delivery, 'Desket.app'), 'Desket', image], root);
+      '-D', 'app=' + app, appName, image], root);
     await run(['hdiutil', 'verify', image], root);
   }
   if (process.platform === 'win32') {

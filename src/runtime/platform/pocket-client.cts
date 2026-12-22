@@ -201,7 +201,7 @@ function client(remote, signal?: AbortSignal) {
   function request(route: string, options: { method?: string; headers?: Record<string, string>; body?: string | Buffer | ReadableStream<Uint8Array> | null }): Promise<Response> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(signal.reason ?? Error('已取消')); return; }
-      const timeoutMs = route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : 10000;
+      const timeoutMs = route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : route === 'hello' ? 3000 : 10000;
       let settled = false;
       const done = (err?: Error, res?: Response) => {
         if (settled) return;

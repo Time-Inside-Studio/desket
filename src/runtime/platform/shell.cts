@@ -334,6 +334,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         },
       }:undefined,
       onStatusChange(){notifyChanged();},
+      onDiagnostic(stage, member, failures, systemCode){
+        diagnostics?.event('pocket.connection',{module:'platform',category:'state',level:stage.endsWith('failed')?'warn':'info',
+          details:{stage,reason:'member-'+member,count:failures,systemCode}});
+      },
       async write(apply,scope){
         if(settings.busy||closingPocket)throw Error('电脑正在处理设置');
         settings.busy=true;

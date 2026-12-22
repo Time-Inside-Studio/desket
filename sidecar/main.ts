@@ -10,7 +10,10 @@ import { isHostEvent } from '../src/shared/contracts/host-events';
 
 Reflect.set(globalThis, 'console', new Console({ stdout: process.stderr, stderr: process.stderr }));
 if (process.argv[2] === 'package') {
-  const appRoot = dirname(process.execPath);
+  const adjacent = dirname(process.execPath);
+  const resources = join(adjacent, '..', 'Resources');
+  const appRoot = process.platform === 'darwin' && adjacent.endsWith('/Contents/MacOS') &&
+    existsSync(join(resources, 'desket-portable.json')) ? resources : adjacent;
   Reflect.set(globalThis, Symbol.for('desket.runtimeRoot'), appRoot);
   const load = createRequire(join(appRoot, 'package.json'));
   const cli = load(join(appRoot, 'dist/runtime/platform/package-cli.cjs'));

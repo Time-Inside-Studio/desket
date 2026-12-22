@@ -56,6 +56,9 @@ func main() {
 
 var packaged bool
 
+// The macOS debug build sets this at link time to keep its profile separate.
+var appName = "Desket"
+
 func packageArgument(args []string) string {
 	if len(args) == 2 && args[0] == "--open-petpkg" && len(args[1]) < 4096 && filepath.IsAbs(args[1]) && len(filepath.VolumeName(args[1])) == 2 && strings.EqualFold(filepath.Ext(args[1]), ".petpkg") {
 		return args[1]
@@ -69,7 +72,7 @@ func run() (resultErr error) {
 	var diagnostic *diagnostics.Logger
 	diagnosticRoot := ""
 	if config, err := os.UserConfigDir(); err == nil && idErr == nil {
-		diagnosticRoot = filepath.Join(config, "Desket", "diagnostics-startup")
+		diagnosticRoot = filepath.Join(config, appName, "diagnostics-startup")
 		diagnostic, _ = diagnostics.New(diagnosticRoot, runID)
 	}
 	diagnostic.Event("host.started", "host", "info", "started", "system", map[string]any{"kind": runtime.GOOS, "source": runtime.GOARCH}, nil, nil)
@@ -136,7 +139,7 @@ func run() (resultErr error) {
 			if err != nil {
 				return err
 			}
-			profileRoot = filepath.Join(config, "Desket", "profile-v5")
+			profileRoot = filepath.Join(config, appName, "profile-v5")
 		}
 	}
 	if diagnostic != nil {
@@ -146,7 +149,7 @@ func run() (resultErr error) {
 		stage = "diagnostic-export"
 		return diagnostics.Export(profileRoot, diagnosticRoot, *exportDiagnostics, *diagnosticRun, runID)
 	}
-	mygo.App.SetName("Desket")
+	mygo.App.SetName(appName)
 	singleInstance := runtime.GOOS == "windows" && packaged && *profile == ""
 	if singleInstance && !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -612,6 +615,12 @@ func checkProfileRoot(root string) error {
 func applicationRoot(override, executable string) (root string, packaged bool, err error) {
 	if override == "" {
 		adjacent := filepath.Dir(executable)
+		if filepath.Base(adjacent) == "MacOS" && filepath.Base(filepath.Dir(adjacent)) == "Contents" {
+			resources := filepath.Join(filepath.Dir(adjacent), "Resources")
+			if info, err := os.Stat(filepath.Join(resources, "desket-portable.json")); err == nil && info.Mode().IsRegular() {
+				return resources, true, nil
+			}
+		}
 		if info, err := os.Stat(filepath.Join(adjacent, "desket-portable.json")); err == nil && info.Mode().IsRegular() {
 			return adjacent, true, nil
 		}
