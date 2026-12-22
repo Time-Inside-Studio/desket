@@ -434,6 +434,7 @@ export function SettingsBody({
   generalControls?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const settingsText = useSettingsText();
   const model = (mode === 'platform' ? platform : role).useSnapshot();
   const body = useRef<HTMLDivElement>(null);
   const active = model.tabs.find((tab) => tab.selected)?.id;
@@ -492,7 +493,7 @@ export function SettingsBody({
             <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
               <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
               <Button type="submit" disabled={model.busy}>
-                {t(($) => $['core-settings-ui-save-section'])}
+                {model.saveLabel ? uiLabel(settingsText, model.saveLabel) : t(($) => $['core-settings-ui-save-section'])}
               </Button>
             </Toolbar>
           </form>

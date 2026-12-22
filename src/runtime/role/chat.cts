@@ -84,6 +84,7 @@ function createChat({
     };
   }
   const inbox = {
+    sessionId: () => !live.quitting && ensureSessionStore().active().id,
     subscribe(listener) {
       live.chatListener = () => listener(chatState());
       return () => { live.chatListener = null; };

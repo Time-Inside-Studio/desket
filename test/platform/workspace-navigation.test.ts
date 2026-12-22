@@ -70,7 +70,7 @@ test('shortcut reference groups the four character actions separately from windo
     assert.doesNotMatch(registered, /core-shortcuts-/);
     if (language === 'zh-CN') {
       assert.match(html, /等待角色启动/);
-      assert.match(registered, /从托盘或菜单栏选择「隐藏所有角色窗口」/);
+      assert.match(registered, /从托盘或菜单栏选择「隐藏角色与聊天窗口」/);
       assert.match(registered, /检查中/);
       assert.match(registered, />可用</);
     }

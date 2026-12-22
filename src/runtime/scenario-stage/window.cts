@@ -9,7 +9,7 @@ const {placementsWithLayout, stageAssets, stageDisplayActors, createSceneMedia} 
 const {sceneLayout, sceneWindowSize, availableSceneMarks, sceneryLayerIds} = require('../scene-positions.cjs');
 
 const channel = 'stage-chat:command';
-function createStage({service, library, directory, onAck, root, appearance = () => 'light'}) {
+function createStage({service, library, directory, onAck, root, appearance = () => 'light', hidden = () => false}) {
   let mediaSession, stageMedia, current;
 
   function owns(sessionId) {
@@ -48,6 +48,7 @@ function createStage({service, library, directory, onAck, root, appearance = () 
       title:entry.title, appearance:appearance(), adjustableVoice:true, completeVoice:true,
       layout:entry.readLayout?.()};
     if (name === 'ready' && !entry.ready) {
+      if (hidden()) return entry.fail(Error('舞台已收起'));
       entry.ready = true;
       service.active.stageActors = entry.actors;
       service.active.stageMarks = actor => entry.readLayout ? availableSceneMarks(entry.readLayout(), actor) : [];
@@ -127,7 +128,7 @@ function createStage({service, library, directory, onAck, root, appearance = () 
     try {
       ticket?.check();
       await Promise.all([loaded.promise, window.loadFile(rendererPage('scenario-stage/index.html')).then(()=>{
-        if(!window.isDestroyed()&&!entry.ready)window.show();
+        if(!hidden()&&!window.isDestroyed()&&!entry.ready)window.show();
       })]);
       return entry;
     } catch (error) {
@@ -149,9 +150,15 @@ function createStage({service, library, directory, onAck, root, appearance = () 
   }
 
   return {open, sync, owns,
+    window: () => current?.window,
+    pauseForHide() {
+      if (!current) return;
+      if (!current.ready) current.fail(Error('舞台已收起'));
+      else if (service.active?.id === current.id && service.active.batch) service.stopScenarioTurn();
+    },
     visible:sessionId => owns(sessionId) && current.ready && !current.window.isDestroyed() && current.window.isVisible() && !current.window.isMinimized(),
     focus() {
-      if (!current?.ready) throw Error('演出舞台正在打开');
+      if (hidden() || !current?.ready) throw Error('演出舞台正在打开');
       if (current.window.isMinimized()) current.window.restore();
       current.window.focus();
       return {ok:true};

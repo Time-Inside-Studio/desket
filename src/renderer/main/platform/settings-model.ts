@@ -127,6 +127,7 @@ export type Model = {
   tabs: Tab[];
   busy: boolean;
   save?: () => void;
+  saveLabel?: UiLabel;
   assets?: { characterId: string; version: string; name: string };
   grouping?: Block[];
 };

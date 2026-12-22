@@ -18,6 +18,9 @@ function createInbox({
   controller,
   activity,
   navigate,
+  openChatSettings,
+  chatsHidden = () => false,
+  chatVisibility,
   native,
   onClosed,
 }) {
@@ -58,7 +61,15 @@ function createInbox({
   }
   async function select(characterId, groupId) {
     if (selected?.sending) await selected.sending.catch(() => {});
-    if (groupId !== chat().service.active?.id) chat().stopInbox();
+    const active = chat().service.active?.id;
+    if (groupId !== active && chat().inboxActive?.()) {
+      const answer = await dialog.showMessageBox(window, {
+        type: 'question', message: native($ => $['native-end-group-switch']),
+        buttons: [native($ => $['native-confirm-continue']), native($ => $['native-confirm-cancel'])], cancelId: 1,
+      });
+      if (answer.response !== 0 || chatsHidden() || active !== chat().service.active?.id) return { cancelled: true };
+    }
+    if (groupId !== active) chat().stopInbox();
     await release();
     if (!characterId) return null;
     const roster = chat().directory.rows('window', null, { avatars: false, fresh: true });
@@ -118,6 +129,7 @@ function createInbox({
   }
   const groupActions = new Set([
     'view',
+    'scenario-stage-focus',
     'start',
     'stop',
     'insert',
@@ -138,7 +150,7 @@ function createInbox({
         message?: string;
         token?: string;
         name?: string;
-        value?: { ids?: string[]; topic?: string };
+        value?: { id?: string; ids?: string[]; topic?: string };
       } = {},
     ) => {
       if (
@@ -159,7 +171,9 @@ function createInbox({
           return;
         }
         if (name === 'settings') {
-          navigate({ page: 'settings', section: 'links' });
+          const origin = selected;
+          if (!origin || input.token !== origin.token) return;
+          openChatSettings(window, () => selected === origin && settings.liveRoles.get(origin.instanceId) === origin.live && origin.live.inbox.sessionId());
           return;
         }
         if (name === 'confirm') {
@@ -172,6 +186,7 @@ function createInbox({
           return result.response === 0;
         }
         if (name === 'group' && groupActions.has(input.name)) {
+          if (input.name === 'scenario-stage-focus' && (!input.value?.id || chat().service.active?.id !== input.value.id)) return { ok: false };
           const params =
             input.name === 'start'
               ? { surface: 'window', ids: input.value.ids, topic: input.value.topic }
@@ -247,7 +262,13 @@ function createInbox({
         throw error;
       });
     }
+    const source = window;
     await loading;
+    if (window !== source || source.isDestroyed()) return { cancelled:true };
+    if (chatsHidden()) {
+      chatVisibility.deferShow(source);
+      return { deferred:true };
+    }
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();

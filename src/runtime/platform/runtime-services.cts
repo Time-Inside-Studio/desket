@@ -34,10 +34,19 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     if(!failures.length)return;
     try{onVisibilityFailure({hidden,failures});}catch{}
   }
+  let chatVisibility;
+  function attachChatVisibility(adapter) { chatVisibility = adapter; }
   function changeWindows(target){
     visibilityTask=visibilityTask.catch(()=>{}).then(async()=>{
       const hiding=target===null?!windowsHidden:target;if(hiding===windowsHidden)return {hidden:windowsHidden};windowsHidden=hiding;onChange();
-      const failures=[];const targets=[...roles];for(const [id,role] of targets){
+      const failures=[];
+      if (chatVisibility) {
+        try {
+          const errors = hiding ? chatVisibility.hide() : chatVisibility.restore();
+          if (errors.length) failures.push({ instanceId: 'Desket', count: errors.length });
+        } catch { failures.push({ instanceId: 'Desket', count: 1 }); }
+      }
+      const targets=[...roles];for(const [id,role] of targets){
         if(roles.get(id)!==role)continue;
         if(role.paused)continue;
         try{
@@ -108,7 +117,7 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     function release(){if(audioLease!==lease)return;audioLease=null;let failure;for(const [wc,muted]of saved)try{const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(muted);}catch(error){failure||=error;}if(audio?.owner===id)audio=null;if(failure)throw failure;}
     return release;
   }
-  return Object.freeze({register,focus,shortcutStatus,toggleWindows,setWindowsHidden:value=>changeWindows(!!value),windowsHidden:()=>windowsHidden,setQuiet,allowQuiet,quiet:()=>quiet,reserveAudio,reserveStoryAudio:id=>reserveAudio(id,{external:true}),inspect:()=>({roles:roles.size,windows:owners.size,handlers:routes.size,listeners:events.size,shortcuts:shortcuts.size,connections:connections.size,systemListeners:[...subscriptions.values()].reduce((n,m)=>n+m.size,0),audioOwner:audio?.owner||null,worldAudioOwner:audioLease?.id||null,focused})});
+  return Object.freeze({register,focus,shortcutStatus,attachChatVisibility,toggleWindows,setWindowsHidden:value=>changeWindows(!!value),windowsHidden:()=>windowsHidden,setQuiet,allowQuiet,quiet:()=>quiet,reserveAudio,reserveStoryAudio:id=>reserveAudio(id,{external:true}),inspect:()=>({roles:roles.size,windows:owners.size,handlers:routes.size,listeners:events.size,shortcuts:shortcuts.size,connections:connections.size,systemListeners:[...subscriptions.values()].reduce((n,m)=>n+m.size,0),audioOwner:audio?.owner||null,worldAudioOwner:audioLease?.id||null,focused})});
 }
 function releaseRoleResources(roleRoutes,requestBudget,instanceId){try{roleRoutes?.release();}finally{requestBudget.release(instanceId);}}
 module.exports={createRuntimeServices,releaseRoleResources};

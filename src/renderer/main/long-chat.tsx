@@ -260,7 +260,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               </h1>
               {roleName && (
                 <span className="hidden truncate text-micro font-normal text-muted-foreground sm:inline">
-                  {t(($) => $['core-chat-title'])}
+                  {activeSessionTitle || t(($) => $['core-chat-title'])}
                 </span>
               )}
             </div>

@@ -1,4 +1,14 @@
 const catalog = {
+  'settings-return-unavailable': '原聊天已切换或收起，请从聊天窗口继续。',
+  'settings-return-chat': '返回聊天 ↗',
+  'settings-chat-origin-changed': '已保存。原会话已切换或收起，请自行打开聊天窗口。',
+  'settings-save-chat': '保存并启用文字聊天',
+  'settings-save-return-chat': '启用并返回聊天 ↗',
+  'settings-chat-missing': '请选择服务并填写聊天模型名称。',
+  'settings-chat-effect': '所有角色共用此聊天模型。跟随聊天的记忆总结和角色表现也会使用它，单独设置的模型保持不变。保存不会发送消息。',
+  'settings-chat-service-saved': '服务已保存。选取或填写模型名称，即可启用文字聊天。',
+  'settings-save-service': '保存服务',
+  'settings-shared-address': '此服务正在使用中。更改地址或密钥会影响左侧列出的所有使用者。',
   'settings-entry-disabled-tag': '[停用]',
   'settings-settings-saved-locally': '设置已保存在本机。',
   'settings-follow-current-location': '跟随当前位置',
@@ -53,7 +63,7 @@ const catalog = {
     '该设置入口已撤销，请在插件重新启用。',
   'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch':
     '保存后，跟随全局设置的角色会立即更新窗口和声音。单独设置的项目保持不变。启动偏好下次启动时生效。',
-  'settings-configure-model-apis-here-for-all-characters-to-share': '所有角色共用这里的设置。先保存 API 服务，再到「模型设置」选择聊天模型。',
+  'settings-configure-model-apis-here-for-all-characters-to-share': '所有角色共用这里的设置。保存 API 服务后，在「文字聊天」选一个模型即可开始聊天。',
   'settings-api-service': 'API 服务',
   'settings-ai-usage': 'AI 使用情况',
   'settings-model-purposes': '模型设置',

@@ -1329,6 +1329,7 @@ function createRoleRuntime({
       live,
     });
     const { revealPanel, openPanel, advanceBath, applyWindowAppearance } = require('./role-panels.cjs').createPanels({
+      chatSessionId: () => inbox.sessionId(),
       roleInteraction,
       runtimeServices,
       roleWindowVisibility,

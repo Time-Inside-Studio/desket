@@ -31,7 +31,7 @@ function attach(deps){
   })});
  const acknowledge=id=>{if(id&&pending?.id===id)pending.done();return {ok:true};};
  const nativeText=(selector,values)=>host.nativeUi?host.nativeUi(selector,values):require('../platform/native-dialog-i18n.cjs').text('zh-CN',selector,values);
- const stage=createStage({service,library:deps.library,directory,onAck:acknowledge,root,appearance:host.appearance});
+ const stage=createStage({service,library:deps.library,directory,onAck:acknowledge,root,appearance:host.appearance,hidden:host.chatsHidden});
  const status=()=>({autonomous:store.data.settings.autonomous,active:!!service.active,sessionId:service.active?.id||null,message:service.status().message});
  const stopInbox=()=>{if(inboxActive())service.stop('已离开文字聊天');inboxSession=null;};
  const stopText=()=>{surfaceVisible=false;if(!inboxActive()&&service.active?.row.surface==='window'&&!stage.owns(service.active.id))service.stop('已离开文字聊天');};
@@ -52,6 +52,7 @@ function attach(deps){
   ticket?.check();
   if(command==='visibility'){if(input.visible!==true)throw Error('无效的聊天可见性');surfaceVisible=true;return {ok:true};}
   if(command==='view')return view(input);
+  if(host.chatsHidden?.() && (command==='scenario-stage-focus'||(command==='start' && (source || input.backdropId!==undefined))))return {error:nativeText($=>$['native-chats-hidden'])};
   if(command==='scenario-stage-focus')return stage.focus();
   if(command==='scenario-backdrop'){
    const catalog=catalogForGroups(rosterForScenes().map(role=>role.collectionId));
@@ -68,6 +69,10 @@ function attach(deps){
    const backdropCatalog=catalogForGroups(sharedGroup?[sharedGroup]:[]);
    const result=await service.start({surface:input.surface,ids,byInstance:input.surface==='desktop',topic:input.topic,backdropId:input.backdropId,backdropCatalog});
    inboxSession=source?result.sessionId:null;
+   if(host.chatsHidden?.() && (source || input.backdropId!==undefined)) {
+    if(service.active?.id===result.sessionId)service.stop('已离开文字聊天');
+    throw Error(nativeText($=>$['native-chats-hidden']));
+   }
    if(input.backdropId!==undefined){
     const session=service.active;
     if(session?.id!==result.sessionId)throw Error('情景聊天已经结束');
@@ -102,7 +107,11 @@ function attach(deps){
  const pause=()=>service.pause(),resume=()=>service.resume();powerMonitor.on('lock-screen',pause);powerMonitor.on('suspend',pause);powerMonitor.on('unlock-screen',resume);powerMonitor.on('resume',resume);
  
  app.once('will-quit',()=>{service.close();stage.close();clearInterval(pulse);clearTimeout(changeTimer);powerMonitor.removeListener('lock-screen',pause);powerMonitor.removeListener('suspend',pause);powerMonitor.removeListener('unlock-screen',resume);powerMonitor.removeListener('resume',resume);});
- const api={service,store,directory,memory,view,command,stopText,stopInbox,pause,resume,status,cancelSummary:()=>service.summaryTask?.controller.abort()};
+ function hideChats(){
+  if(stage.owns(service.active?.id))stage.pauseForHide();
+  else if(inboxActive())stopInbox();
+ }
+ const api={service,store,directory,memory,view,command,inboxActive,stageWindow:stage.window,hideChats,stopText,stopInbox,pause,resume,status,cancelSummary:()=>service.summaryTask?.controller.abort()};
  host.setMultiChat(api);
  return api;
 }

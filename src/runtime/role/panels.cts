@@ -8,6 +8,7 @@ function createPanels({
   app,
   platformHost,
   refreshHome,
+  chatSessionId,
   broadcast,
   BrowserWindow,
   roleTitle,
@@ -73,6 +74,11 @@ function createPanels({
 
   function openPanel(tab = 'companion') {
     if (live.quitting) return;
+    if (tab === 'chat-setup') {
+      const source = live.longChat;
+      platformHost.openChatSettings(source, () => live.longChat === source && chatSessionId());
+      return;
+    }
     if (tab === 'settings') {
       platformHost.navigate({ page: 'settings' });
       return;

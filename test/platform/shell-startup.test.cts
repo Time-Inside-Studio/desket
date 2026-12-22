@@ -43,7 +43,7 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
     if(id==='../../src/desktop/platform-window.json')return require('../../src/desktop/platform-window.json');
     if(id==='./platform/ui-contributions.cjs')return require('../../dist/runtime/platform/ui-contributions.cjs');
     if(id==='./platform/probe-capture.cjs')return {captureProbe};
-    if(id.startsWith('./platform/')||id==='./model-usage.cjs')return require('../../dist/runtime/'+id.slice(2));
+    if(id.startsWith('./platform/')||id==='./role-window-visibility.cjs'||id==='./model-usage.cjs')return require('../../dist/runtime/'+id.slice(2));
     return require(id);
   };
   mockRequire.cache={};
@@ -460,7 +460,7 @@ test('platform quit barrier survives partial role disposal and coalesces duplica
     constructor(){super();window=this;this.webContents={setWindowOpenHandler(){},on(){},send(){},executeJavaScript:async()=>true};}
     async loadFile(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
-  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')||id==='./model-usage.cjs'?require('../../dist/runtime/'+id.slice(2)):require(id);
+  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')||id==='./role-window-visibility.cjs'||id==='./model-usage.cjs'?require('../../dist/runtime/'+id.slice(2)):require(id);
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv:[]},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};vm.runInNewContext(source,context);
   const pack={schemaVersion:1,characterId:'test.b03',packageVersion:'1.0.0'},profile={schemaVersion:1,characterId:pack.characterId,profileId:randomUUID()};
   context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[]}),resolve:()=>({manifest:pack}),select(){}},plugins:{ready:Promise.resolve(),ui:()=>({revision:0,items:[{kind:'action',command:'launch'}]}),get:()=>true,dispose:async()=>{pluginDisposals++;}},launch:()=>host=createLegacyHost({binding:{pack,profile,instance:{...pack,profileId:profile.profileId,instanceId:randomUUID(),worldId:randomUUID()}},leases:new ProfileLeases(),create:scope=>{

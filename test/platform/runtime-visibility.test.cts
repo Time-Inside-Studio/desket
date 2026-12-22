@@ -107,3 +107,24 @@ test('tray targets the selected journal and scene without exposing a hidden desk
   hidden=true;
   for(const id of ['quick-chat','chat-window','journal','locate','appearance'])assert.equal(item(id).enabled,false);
 });
+
+test('independent chat visibility is serialized even without a running character',async()=>{
+  const events=[],services=createRuntimeServices({ipcMain:new EventEmitter()});
+  services.attachChatVisibility({hide(){events.push('hide');return [];},restore(){events.push('restore');return [];}});
+  await Promise.all([services.setWindowsHidden(true),services.setWindowsHidden(true),services.toggleWindows()]);
+  assert.deepEqual(events,['hide','restore']);
+});
+
+test('chat settings return is single use and never brings back a stale or hidden chat',()=>{
+  const {createChatReturn}=require('../../dist/runtime/platform/chat-return.cjs');
+  let token,session='a',hidden=false,focused=0;
+  const source=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isVisible:()=>true,isMinimized:()=>false,focus:()=>focused++});
+  const route=createChatReturn({navigate:target=>token=target.section.split(':')[1],hidden:()=>hidden});
+  const open=()=>route.open(source,()=>session);
+  open();const stale=token;open();assert.equal(route.finish(stale),false);
+  assert.equal(route.finish(token),true);assert.equal(route.finish(token),false);
+  open();session='b';assert.equal(route.finish(token),false);
+  for(const event of ['closed','minimize','hide']){open();source.emit(event);assert.equal(route.finish(token),false);}
+  open();hidden=true;assert.equal(route.finish(token),false);
+  assert.equal(focused,1);assert.equal(source.listenerCount('hide'),0);
+});

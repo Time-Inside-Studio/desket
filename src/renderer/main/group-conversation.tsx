@@ -24,15 +24,21 @@ export function GroupConversation({
   roles,
   id,
   onSelect,
+  drafts,
 }: {
+  drafts: Map<string, { text: string; members: string[] }>;
   key?: string;
   roles: InboxRole[];
   id: string;
   onSelect: (id: string) => void;
 }) {
   const { t } = useTranslation(['group-chat', 'translation']);
-  const [members, setMembers] = useState<string[]>([]);
-  const [text, setText] = useState('');
+  const [members, setMembers] = useState<string[]>(() => drafts.get(id)?.members ?? []);
+  const [text, setText] = useState(() => drafts.get(id)?.text ?? '');
+  useLayoutEffect(() => {
+    if (text || members.length) drafts.set(id, { text, members });
+    else drafts.delete(id);
+  }, [drafts, id, text, members]);
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -101,10 +107,14 @@ export function GroupConversation({
     try {
       const result = await group(name, value);
       if (result?.error) throw Error(result.error);
+      if (name === 'start' || name === 'delete' || name === 'insert') {
+        const draft = drafts.get(id);
+        if (draft?.text === text && draft.members === members) drafts.delete(id);
+      }
       if (name === 'start') onSelect(result.sessionId);
       if (name === 'delete') onSelect('');
       if (name === 'insert') {
-        setText('');
+        setText(current => current === text ? '' : current);
         stickBottom.current = true;
       }
       if (name === 'summary') setMemoryOpen(true);
@@ -167,6 +177,11 @@ export function GroupConversation({
         </div>
         {id && (
           <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-tight">
+            {active?.stageWindow && (
+              <Button size="compact" variant="outline" disabled={pending} onClick={() => void act('scenario-stage-focus', { id })}>
+                {t(($) => $['group-chat-focus-stage'])} ↗
+              </Button>
+            )}
             {canInsert && (
               <Button
                 type="button"

@@ -13,10 +13,18 @@ function fixture(connections=[]){
   const ui={revision:1,items:[{id:'desktop',label:'桌面',kind:'settings',scope:'platform',section:'desktop',block:'desktop'},{id:'voice',label:'短语音',kind:'settings',scope:'platform',section:'sound',block:'voice'}]};
   let choice=2,fail=false,revision='first',defaults={height:390,voiceVolume:45},saves=0;
   let general={silentMode:'off',backgroundMode:'off',backgroundScope:'home',windowBackdrop:'off',characterId:'',collectionId:'',imageId:''};
-  const messages=[],api={async settings(command,input){
+  const calls=[];
+  const messages=[],api={async command(command,input){calls.push({command,input});return {returned:true};},async settings(command,input){
+    if(command==='connection-save'){
+      connections.push({...input.connection,id:'created',references:[]});return api.settings('platform');
+    }
+    if(command==='api-save'){
+      calls.push({command,input});if(fail)return {error:'save failed'};
+      return api.settings('platform');
+    }
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
-    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{},presentation:{},image:{}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{mode:'disabled'},presentation:{},image:{enabled:false}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
     if(command==='general-save'){general={...general,...input.general};saves++;return {revision,general};}
     if(command==='defaults'){try{UI.guard(ui,command,input);if(fail)throw Error('模拟保存失败');assert.equal(input.revision,revision);saves++;defaults={...defaults,...input.patch};revision='saved'+saves;return api.settings('platform');}catch(e){return {error:e.message};}}
     throw Error(command);
@@ -25,7 +33,7 @@ function fixture(connections=[]){
   const window={platform:api,interfaceLanguage:{onChange(callback){languageChanged=callback;}},renderPlatformSettings(mode,next){assert.equal(mode,'platform');model=next;}},document={getElementById:id=>nodes.get(id)};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console});
   window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{},library:()=>({items:[{characterId:'test.role',name:'Role',presentation:{collectionId:'test.series'}}]})});
-  return {settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
+  return {calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
 }
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
@@ -122,7 +130,7 @@ test('chat setup and the memory shortcut open the requested model without changi
   await f.settings.openPlatform('links');
   const choose = f.model().content.find(item => item.kind === 'callout').blocks.find(item => item.type === 'action');
   await choose.run();
-  assert.equal(f.model().controls[0].blocks[0].id, 'purpose-chat');
+  assert.equal(f.model().controls[0].id, 'purpose-chat');
   await f.settings.openPlatform('memory-model');
   assert.equal(f.model().controls[0].blocks[0].id, 'purpose-memory');
   await f.settings.openPlatform('links');
@@ -140,4 +148,25 @@ test('editing an AI service does not populate the QQ bot form', async () => {
   assert.equal(f.input('name').value, '');
   assert.equal(f.input('baseUrl').value, '');
   assert.ok(f.input('adapter'));
+});
+
+test('chat setup keeps the new service on retry, preserves other models and only returns after explicit save', async () => {
+  const f = fixture();
+  await f.settings.openPlatform('chat-setup:origin');
+  f.input('baseUrl').change('https://example.test');
+  await f.model().save();
+  assert.equal(f.input('chat-connection').value,'created');
+  await f.model().save();
+  assert.equal(f.calls.length,0);
+  f.input('chat-model').change(' example ');
+  f.setFail(true);
+  await f.model().save();
+  assert.equal(f.input('chat-model').value,' example ');
+  f.setFail(false);
+  await f.model().save();
+  assert.deepEqual(f.calls.map(item=>item.command),['api-save','api-save','return-to-chat']);
+  const {chat,memory,image} = f.calls[1].input.models;
+  assert.equal(chat.model,'example');assert.equal(chat.enabled,true);
+  assert.equal(memory.mode,'disabled');assert.equal(image.enabled,false);
+  assert.equal(f.calls[2].input.token,'origin');
 });

@@ -28,6 +28,8 @@ import { extensionCards } from './settings-bridge/extensions';
   let navigate, status, runtime, launch, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let memoryFirst = false;
+  let chatReturn = '', chatService = '', serviceSaved = false;
+  const chatCompatible = service => ['chat','responses'].includes(service.type);
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
   let current = null, baseline = '', busy = false;
@@ -60,10 +62,10 @@ import { extensionCards } from './settings-bridge/extensions';
       publish();
     }
   }
-  async function save() {
+  async function save(explicit = false) {
     if (!current) return true;
     try {
-      const warning=await current.save(current.read());
+      const warning=await current.save(current.read(), explicit);
       status(warning||tr((($) => $['settings-settings-saved-locally'])),!!warning);
       return true;
     } catch (error) {
@@ -89,7 +91,7 @@ import { extensionCards } from './settings-bridge/extensions';
     formRevision = ui.revision;
     current = {read, save:persist};
     baseline = JSON.stringify(read());
-    Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(save)});
+    Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(() => save(true))});
   }
   function common(scope) {
     const schema=scope==='role'?role.schema.common:platform.schema;
@@ -134,6 +136,8 @@ import { extensionCards } from './settings-bridge/extensions';
   const legacyRoleSections = { character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
   function resetConnectionEditor(showMemory = false) {
     connectionEdit = null;
+    chatService = chatReturn = candidateId = '';
+    serviceSaved = false;
     memoryFirst = showMemory;
     linksPane = showMemory ? 'purposes' : 'services';
   }
@@ -142,6 +146,11 @@ import { extensionCards } from './settings-bridge/extensions';
     if (mode === 'platform') {
       resetConnectionEditor(requested === 'memory-model');
       if (memoryFirst) requested = 'links';
+      if (requested?.startsWith('chat-setup:')) {
+        chatReturn = requested.slice('chat-setup:'.length);
+        requested = 'links';
+        if (platform.connections.some(chatCompatible)) linksPane = 'chat';
+      }
       if (requested === 'sound') requested = 'desktop';
     }
     if (modeName === 'role' && requested && legacyRoleSections[requested]) requested = legacyRoleSections[requested];
@@ -283,6 +292,7 @@ import { extensionCards } from './settings-bridge/extensions';
     if (section !== 'links') return [];
     const apiCount = platform.connections.filter(c => c.type !== 'qq').length;
     const steps = [
+      {id:'chat', title:($) => $['settings-text-chat'], badge:''},
       {id:'services', title:(($) => $['settings-api-service']), badge: apiCount ? String(apiCount) : ''},
       {id:'purposes', title:(($) => $['settings-model-purposes']), badge:''},
       {id:'extensions', title:(($) => $['settings-model-and-memory-enhancements']), badge:''},
@@ -291,10 +301,19 @@ import { extensionCards } from './settings-bridge/extensions';
       heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share']), 'links'),
       group('stepper', [
         ...steps.map(step => button(step.title, () => switchLinksPane(step.id), {
+          id: 'ai-tab-' + step.id,
           primary: linksPane === step.id,
           badge: step.badge,
         })),
         button(($) => $['settings-ai-usage'], () => navigate('usage')),
+        ...(chatReturn ? [button($ => $['settings-return-chat'], () => run(async () => {
+          const token = chatReturn;
+          if (!await leave()) return;
+          chatReturn = '';
+          render();
+          const result = await api.command('return-to-chat', {token});
+          if (!result?.returned) status(tr($ => $['settings-return-unavailable']), true);
+        }))] : []),
       ]),
     ];
   }
@@ -368,7 +387,7 @@ import { extensionCards } from './settings-bridge/extensions';
     if (isApi && items.some(item => ['chat', 'responses'].includes(item.type)) && !chat?.connectionId) {
       leftContent.unshift(group('callout', [
         note(($) => $['settings-chat-needs-model'], {style:'help'}),
-        button(($) => $['settings-choose-chat-model'], () => switchLinksPane('purposes'), {primary:true}),
+        button(($) => $['settings-choose-chat-model'], () => switchLinksPane('chat'), {primary:true}),
       ]));
     }
     const formControls = [
@@ -377,14 +396,22 @@ import { extensionCards } from './settings-bridge/extensions';
         (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
         isApi ? 'links' : 'bot',
       ),
+      ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
       group('grid', Object.values(fields)),
     ];
     editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields)}), async connection => {
+      const before = new Set(platform.connections.map(item => item.id));
       platform = await call('connection-save', {revision:platform.revision, connection});
       connectionEdit = null;
+      if (chatCompatible(connection) && (chatReturn || !chat?.connectionId)) {
+        chatService = connection.id || platform.connections.find(item => !before.has(item.id))?.id || '';
+        linksPane = 'chat';
+        serviceSaved = true;
+      }
       render();
-    }, {header: linksHeader(), layout: 'split'});
+    }, {header: linksHeader(), layout: 'split',
+      saveLabel: isApi && !source.id && (chatReturn || !chat?.connectionId) ? ($) => $['settings-save-service'] : undefined});
   }
 
   function extensions() {
@@ -433,6 +460,7 @@ import { extensionCards } from './settings-bridge/extensions';
 
   function purposes() {
     const apiSettings = platform.api;
+    const simple = linksPane === 'chat';
     const candidate = apiSettings.candidates.find(item => item.id === candidateId);
     const content = [];
     if (!apiSettings.configured && apiSettings.candidates.length) {
@@ -447,14 +475,14 @@ import { extensionCards } from './settings-bridge/extensions';
       ]));
     }
     const services=[...platform.connections,...(candidate?.services||[])], base=candidate?.models||apiSettings.models;
-    const apiServices = services.filter(service => service.type !== 'qq');
+    const apiServices = services.filter(service => simple ? chatCompatible(service) : service.type !== 'qq');
     if (!apiServices.length) {
       content.push(group('callout', [
         note(($) => $['settings-purpose-needs-service'], {style:'help'}),
         button(($) => $['settings-add-api-service'], () => switchLinksPane('services'), {primary:true}),
       ]));
     }
-    if (!apiServices.length && !apiSettings.configured && !candidate) {
+    if (!apiServices.length && (simple || !apiSettings.configured && !candidate)) {
       Object.assign(pages.platform, {header: linksHeader(), content});
       return;
     }
@@ -466,6 +494,7 @@ import { extensionCards } from './settings-bridge/extensions';
     };
     const models={}, purposeCards=[];
     for (const [purpose,title] of Object.entries({chat: (($) => $['settings-text-chat']),presentation: (($) => $['settings-character-presentation']),memory: (($) => $['settings-memory-summary']),image: (($) => $['settings-image-generation'])})) {
+      if (simple && purpose !== 'chat') continue;
       const saved=base[purpose];
       const types=purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:['chat','responses'];
       const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
@@ -487,7 +516,7 @@ import { extensionCards } from './settings-bridge/extensions';
       const modeField = modeOptions[purpose]
         ? field(purpose+'-mode',{label:($) => $['settings-purpose-mode'],type:'select',options:modeOptions[purpose]},defaultMode,{onChange(){publish();}})
         : null;
-      const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},saved.connectionId||'',{
+      const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},(simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : ''),{
         onChange(){serviceVersion++;resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-service-changed-search-for-models-again']));publish();},
       });
       const enabled=field(purpose+'-enabled',{label:(($) => $['settings-enable-this-purpose']),type:'boolean'},saved.enabled);
@@ -509,7 +538,7 @@ import { extensionCards } from './settings-bridge/extensions';
       };
       if (purpose!=='image') {
         const commands=[['models-list',(($) => $['settings-find-available-models'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
-        customFields.push(group('actions',commands.map(([command,label]) => button(label,()=>run(async()=>{
+        customFields.push(group('actions',(simple ? commands.slice(0,1) : commands).map(([command,label]) => button(label,()=>run(async()=>{
           const connectionId=connection.value,request=current,version=serviceVersion;
           if (command==='models-list'&&!connectionId) {setUiNote(feedback,(($) => $['settings-please-select-an-api-service-first']));throw Error(tr(feedback.text));}
           if (command!=='models-list'&&(dirty()||!platform.api.configured)) {setUiNote(feedback,(($) => $['settings-save-the-global-purpose-configuration-before-testing-the-api']));throw Error(tr(feedback.text));}
@@ -535,7 +564,7 @@ import { extensionCards } from './settings-bridge/extensions';
           }
         })))),resultFields,feedback);
       }
-      if (vision) customFields.push(vision);
+      if (vision && !simple) customFields.push(vision);
       const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, prompt], {
         title: ($) => $['settings-advanced-parameters'],
         formatSummary: t => [
@@ -547,7 +576,11 @@ import { extensionCards } from './settings-bridge/extensions';
         ].filter(Boolean).join(' · '),
       });
       const blocks=block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[];
-      if (modeField) {
+      if (simple) {
+        if (serviceSaved) blocks.push(note(($) => $['settings-chat-service-saved'], {style:'help'}));
+        blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}));
+        models.chat = () => ({...saved, enabled:true, connectionId:connection.value || null, model:model.value.trim()});
+      } else if (modeField) {
         blocks.push(modeField, group('collapsible', [...customFields, advancedDrawer], {
           title: ($) => $['settings-purpose-custom-model'],
           summary: defaultMode === 'custom' && saved.model ? saved.model : (($) => $['settings-purpose-custom-only']),
@@ -567,15 +600,24 @@ import { extensionCards } from './settings-bridge/extensions';
         icon: purpose,
         title,
         subtitle: purposeMeta[purpose],
-        ...(modeField ? {} : {headerToggle: enabled}),
+        ...(modeField || simple ? {} : {headerToggle: enabled}),
         localizeTitle: true,
       }));
     }
     if (memoryFirst) purposeCards.sort((a, b) => Number(b.icon === 'memory') - Number(a.icon === 'memory'));
-    editor(content,[group('purpose-grid', purposeCards)],()=>Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()])),async models => {
-      platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
-      candidateId='';render();
-    },{header:linksHeader()});
+    if (simple) content.push(group('actions', [button(($) => $['settings-add-api-service'], () => switchLinksPane('services'))]));
+    editor(content,simple ? purposeCards : [group('purpose-grid', purposeCards)],
+      ()=>({...base,...Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()]))}),
+      async (models, explicit) => {
+        if (simple && (!models.chat.model || !models.chat.connectionId)) throw Error(tr(($) => $['settings-chat-missing']));
+        const token = explicit && simple && chatReturn;
+        platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
+        candidateId=chatService=chatReturn='';serviceSaved=false;render();
+        if (token) {
+          const result = await api.command('return-to-chat',{token}).catch(()=>null);
+          if (!result?.returned) return tr(($) => $['settings-chat-origin-changed']);
+        }
+      },{header:linksHeader(),saveLabel:simple ? (chatReturn ? ($) => $['settings-save-return-chat'] : ($) => $['settings-save-chat']) : undefined});
   }
 
   function updateRoleIdentity(language) {
@@ -819,7 +861,7 @@ import { extensionCards } from './settings-bridge/extensions';
 
   function qqSettings(){
     const saved=role.meta.models.qq;
-    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId||'',{onChange:()=>{refreshTarget();}});
+    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},(simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : ''),{onChange:()=>{refreshTarget();}});
     const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled);
     const official=()=>role.connections.find(item=>item.id===connection.value)?.adapter==='qq-official';
     const target=field('qq-target-id',{label:(($) => $['settings-bot-target-id'])},role.meta.qq.targetId);

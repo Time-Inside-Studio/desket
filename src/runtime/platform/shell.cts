@@ -29,6 +29,17 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   let probeLogger;
   const show=()=>{exiting=false;if(!window||window.isDestroyed())return;if(window.isMinimized())window.restore();window.show();window.focus();};
   const navigate=target=>{show();if(window&&!window.isDestroyed())window.webContents.send('platform:navigate',target);};
+  const chatsHidden = () => runtimeServices?.windowsHidden?.() === true;
+  const chatVisibility = require('./role-window-visibility.cjs').createRoleWindowVisibility();
+  runtimeServices?.attachChatVisibility?.({
+    hide() {
+      const errors = chatVisibility.hide([inbox?.get(), multiChat?.stageWindow?.()]);
+      multiChat?.hideChats?.();
+      return errors;
+    },
+    restore: chatVisibility.restore,
+  });
+  const chatReturn = require('./platform/chat-return.cjs').createChatReturn({navigate, hidden:()=>runtimeServices?.windowsHidden?.()});
   const leaveGraph=()=>!window||window.isDestroyed()?true:window.webContents.executeJavaScript('window.RelationGraph?.leave() ?? true');
   if(!smoke&&!singleInstanceOwned&&!app.requestSingleInstanceLock()){app.quit();return {show};}
   if(smoke&&!app.isReady?.())app.disableHardwareAcceleration();
@@ -125,7 +136,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const activity=require('./platform/activity-gate.cjs').createActivityGate();
   inbox=require('./platform/inbox.cjs').createInbox({
     BrowserWindow,ipcMain,dialog,app,root:ROOT,rendererPage,appearance:()=>currentAppearance,colors:windowColors,caption,
-    settings,launch:selection=>{checkPackageActivation();return launchChat(selection);},chat:()=>multiChat,controller,activity,navigate,native,
+    settings,launch:selection=>{checkPackageActivation();return launchChat(selection);},chat:()=>multiChat,controller,activity,navigate,native,openChatSettings:chatReturn.open,chatsHidden,chatVisibility,
     onClosed:async()=>{
       const keepInTray=await trayAvailable();
       if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
@@ -192,7 +203,16 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     try{
       await plugins?.ready;
       ticket.check();
-      if(command==='open-inbox')return inbox.show();
+      if(command==='return-to-chat')return {returned:chatReturn.finish(input.token)};
+      if(command==='open-inbox') {
+        if (chatsHidden()) {
+          const answer = await dialog.showMessageBox(window, {type:'question',message:nativeUi($=>$['native-restore-windows-prompt']),
+            buttons:[nativeUi($=>$['native-tray-restore-all']),nativeUi($=>$['native-confirm-cancel'])],cancelId:1});
+          if (answer.response !== 0) return { cancelled:true };
+          await runtimeServices.setWindowsHidden(false);
+        }
+        return inbox.show();
+      }
       if(command==='multi-chat')return openMultiChat();
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='immersive-background')return {url:General.background(settings,characterLibrary)};
@@ -784,5 +804,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     void dialog.showMessageBox({type:'warning',message,detail}).catch(()=>{});
   }
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {show,navigate,chatsHidden,openChatSettings:chatReturn.open,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

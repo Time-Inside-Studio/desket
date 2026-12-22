@@ -9,6 +9,7 @@ async function bindLongChat(api, signal) {
     revision = -1,
     epoch = 0,
     renderKey = '',
+    switching = false,
     pending = '',
     optimistic = null,
     error = '';
@@ -129,6 +130,8 @@ async function bindLongChat(api, signal) {
     if (completionSuffix && (input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length)) clearCompletion();
   });
   const pack = await api.characterPack();
+  const drafts = api.drafts || new Map();
+  const draftKey = id => JSON.stringify([pack.characterId, pack.version ?? pack.packageVersion ?? '', id]);
   if (signal.aborted) return;
   window.renderLongChatPack?.(pack);
   void api.currentRoleTheme?.().then(window.renderLongChatTheme).catch(() => {});
@@ -247,8 +250,10 @@ async function bindLongChat(api, signal) {
     $('#latest').hidden = bottom;
   }
 
+  const setupRequired = ($) => $['core-chat-setup-required'];
   async function render(next) {
     if (signal.aborted) return;
+    if (next.ai.baseUrl && next.ai.model && error === setupRequired) error = '';
     state = next;
     const i = window.desketI18n;
     if (clearRevision !== state.chatClearRevision) {
@@ -292,7 +297,12 @@ async function bindLongChat(api, signal) {
     draw();
   }
 
-  function restoreDraftIfEmpty(draft) {
+  function restoreDraftIfEmpty(draft, sessionId) {
+    if (sessionId && (sessionState.activeSessionId !== sessionId || signal.aborted)) {
+      const key = draftKey(sessionId);
+      if (!drafts.has(key)) drafts.set(key, { dialogue: draft.dialogue, action: draft.action });
+      return;
+    }
     if (!signal.aborted && !input.value && !actionInput.value) {
       input.value = draft.dialogue;
       actionInput.value = draft.action;
@@ -304,7 +314,7 @@ async function bindLongChat(api, signal) {
   $('#form').onsubmit = async (e) => {
     e.preventDefault();
     const draft = DesketChatInput.capture($('#form'));
-    if ((!draft.dialogue.trim() && !draft.action.trim()) || state.busy || pending) return;
+    if ((!draft.dialogue.trim() && !draft.action.trim()) || switching || state.busy || pending) return;
     let normalized;
     try {
       normalized = DesketChatInput.normalize(draft.payload);
@@ -314,13 +324,15 @@ async function bindLongChat(api, signal) {
       return;
     }
     if (!state.ai.baseUrl || !state.ai.model) {
-      error = window.desketI18n?.t(($) => $['core-chat-setup-required']) || '先在偏好设置中填写接口和模型。';
+      error = setupRequired;
       render(state);
       return;
     }
     error = '';
     clearSuggestions();
     clearCompletion();
+    const sendingSession = sessionState.activeSessionId;
+    drafts.delete(draftKey(sendingSession));
     pending = 'sending';
     optimistic = { id: 'sending-' + Date.now(), text: normalized.text, draft: '' };
     DesketChatInput.clear($('#form'), draft);
@@ -331,11 +343,11 @@ async function bindLongChat(api, signal) {
       const r = await api.chat(draft.payload);
       if (r.error) {
         error = r.error;
-        restoreDraftIfEmpty(draft);
+        restoreDraftIfEmpty(draft, sendingSession);
       }
     } catch {
       error = window.desketI18n?.t(($) => $['core-chat-disconnected']) || '连接中断，请稍后重试。';
-      restoreDraftIfEmpty(draft);
+      restoreDraftIfEmpty(draft, sendingSession);
     } finally {
       pending = '';
       optimistic = null;
@@ -367,7 +379,7 @@ async function bindLongChat(api, signal) {
   $('#cancel').onclick = () => api.cancelChat();
   $('#close')?.addEventListener('click', () => api.closeLongChat());
   $('#records').onclick = () => api.openPanel('chat');
-  $('#settings').onclick = () => api.openPanel('settings');
+  $('#settings').onclick = () => { storeDraft(); api.openPanel('chat-setup'); };
   $('#latest').onclick = () => {
     $('#conversation').scrollTop = $('#conversation').scrollHeight;
     $('#latest').hidden = true;
@@ -382,17 +394,17 @@ async function bindLongChat(api, signal) {
   window.desketI18n?.on('languageChanged', languageChanged);
   signal.addEventListener('abort', () => window.desketI18n?.off('languageChanged', languageChanged));
   function storeDraft() {
-    if (!api.drafts || !sessionState.activeSessionId) return;
-    const key = pack.characterId + ':' + sessionState.activeSessionId;
-    if (hasDraft()) api.drafts.set(key, { dialogue: input.value, action: actionInput.value });
-    else api.drafts.delete(key);
+    if (!sessionState.activeSessionId) return;
+    const key = draftKey(sessionState.activeSessionId);
+    if (hasDraft()) drafts.set(key, { dialogue: input.value, action: actionInput.value });
+    else drafts.delete(key);
   }
   signal.addEventListener('abort', storeDraft);
   function syncSessionControls(list) {
     if (signal.aborted || !list || !Array.isArray(list.sessions)) return;
-    if (api.drafts && sessionState.activeSessionId !== list.activeSessionId) {
+    if (sessionState.activeSessionId !== list.activeSessionId) {
       storeDraft();
-      const saved = api.drafts.get(pack.characterId + ':' + list.activeSessionId);
+      const saved = drafts.get(draftKey(list.activeSessionId));
       if (sessionState.activeSessionId || !hasDraft()) {
         input.value = saved?.dialogue || '';
         actionInput.value = saved?.action || '';
@@ -418,11 +430,13 @@ async function bindLongChat(api, signal) {
         }
       },
       onSwitch: async (id) => {
-        if (!id || id === sessionState.activeSessionId || !api.sessionSwitch) return;
+        if (switching || pending || state.busy || !id || id === sessionState.activeSessionId || !api.sessionSwitch) return;
+        switching = true;
         try {
           clearSuggestions();
           clearCompletion();
           const res = await api.sessionSwitch(id);
+          if (signal.aborted) return;
           if (res?.list) syncSessionControls(res.list);
           if (Array.isArray(res?.rows)) {
             rows = res.rows;
@@ -434,14 +448,18 @@ async function bindLongChat(api, signal) {
         } catch {
           error = ($) => $['core-chat-session-switch-error'];
           render(state);
+        } finally {
+          switching = false;
         }
       },
       onCreate: async () => {
-        if (!api.sessionCreate) return;
+        if (switching || pending || state.busy || !api.sessionCreate) return;
+        switching = true;
         try {
           clearSuggestions();
           clearCompletion();
           const res = await api.sessionCreate({});
+          if (signal.aborted) return;
           if (res?.list) syncSessionControls(res.list);
           rows = [];
           renderKey = '';
@@ -451,17 +469,21 @@ async function bindLongChat(api, signal) {
         } catch {
           error = ($) => $['core-chat-session-create-error'];
           render(state);
+        } finally {
+          switching = false;
         }
       },
       onDelete: async (id) => {
-        if (!id || sessionState.sessions.length <= 1 || !api.sessionDelete) return;
+        if (switching || pending || state.busy || !id || sessionState.sessions.length <= 1 || !api.sessionDelete) return;
+        switching = true;
         try {
           clearSuggestions();
           clearCompletion();
           const res = await api.sessionDelete(id);
+          if (signal.aborted) return;
           if (res?.list) syncSessionControls(res.list);
           else await refreshSessions();
-          api.drafts?.delete(pack.characterId + ':' + id);
+          drafts.delete(draftKey(id));
           if (Array.isArray(res?.rows)) {
             rows = res.rows;
             revision = res.revision ?? revision;
@@ -472,6 +494,8 @@ async function bindLongChat(api, signal) {
         } catch {
           error = ($) => $['core-chat-session-delete-error'];
           render(state);
+        } finally {
+          switching = false;
         }
       },
       onTitle: async (sessionId) => {

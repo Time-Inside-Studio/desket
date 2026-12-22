@@ -138,7 +138,8 @@ test('bundled settings save extension drafts with their revision and service sel
   await settings.openPlatform('links');
   const stepper = model.header?.find((block) => block.type === 'group' && block.kind === 'stepper');
   assert.ok(stepper && stepper.type === 'group');
-  const extensionStep = stepper.blocks[2];
+  const extensionStep = stepper.blocks.find(block => block.type === 'action' && block.id === 'ai-tab-extensions');
+  assert.ok(extensionStep);
   assert.equal(extensionStep.type, 'action');
   await (extensionStep.run as () => Promise<void>)();
   const findField = (blocks: Block[], id: string): Field | undefined => {

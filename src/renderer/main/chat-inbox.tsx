@@ -14,6 +14,7 @@ import { GroupConversation } from './group-conversation';
 import type { ChatParticipant } from './platform/group-chat/types';
 
 export type InboxRole = ChatParticipant & {
+  version?: string;
   avatar?: string;
   preview?: string;
   time?: number;
@@ -79,7 +80,7 @@ function directClient(role: InboxRole, token: string, drafts: Drafts, setSending
       }),
     confirm: (message: string) => command('confirm', { message }),
     closeLongChat: () => command('close'),
-    openPanel: () => command('settings'),
+    openPanel: () => command('settings', { token }),
   };
 }
 export type DirectClient = ReturnType<typeof directClient>;
@@ -107,8 +108,8 @@ function formatConversationTime(time: number | undefined, locale: string, yester
   return new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' }).format(date);
 }
 
-function draftPreviewFor(drafts: Drafts, characterId: string) {
-  const prefix = characterId + ':';
+function draftPreviewFor(drafts: Drafts, role: InboxRole) {
+  const prefix = JSON.stringify([role.characterId, role.version ?? '']).slice(0, -1) + ',';
   for (const [key, value] of drafts) {
     if (!key.startsWith(prefix)) continue;
     const text = value.dialogue.trim() || value.action.trim();
@@ -129,6 +130,7 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
   const [filter, setFilter] = useState<FilterKind>('all');
   const [draftTick, setDraftTick] = useState(0);
   const drafts = useRef<Drafts>(new Map());
+  const groupDrafts = useRef(new Map<string, { text: string; members: string[] }>());
   const sequence = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const title = t(($) => $['core-nav-chat']);
@@ -195,14 +197,15 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
     const request = ++sequence.current;
     setOpening(true);
     setError('');
-    setTarget(next);
-    setClient(undefined);
     try {
       const selected = await window.inbox.command(
         'select',
         next.kind === 'direct' ? { characterId: next.role.characterId } : { groupId: next.id },
       );
-      if (request !== sequence.current || next.kind !== 'direct') return;
+      if (request !== sequence.current || selected?.cancelled) return;
+      setTarget(next);
+      setDraftTick(tick => tick + 1);
+      if (next.kind !== 'direct') { setClient(undefined); return; }
       chatMessages.publish({ rows: [], name: next.role.name, busy: false });
       window.renderLongChatPack(next.role);
       window.renderLongChatSessions({ activeSessionId: '', sessions: [] });
@@ -221,7 +224,7 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
     void draftTick;
     return [
       ...directory.roles.map((role) => {
-        const draftText = draftPreviewFor(drafts.current, role.characterId);
+        const draftText = draftPreviewFor(drafts.current, role);
         return {
           key: 'direct:' + role.characterId,
           kind: 'direct' as const,
@@ -249,8 +252,8 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
           name: group.topic,
           searchText: `${group.topic} ${group.names.join(' ')} ${group.preview || ''}`.toLowerCase(),
           time: group.time,
-          preview: group.preview || group.names.join('、'),
-          hasDraft: false,
+          preview: groupDrafts.current.get(group.id)?.text.trim() || group.preview || group.names.join('、'),
+          hasDraft: !!groupDrafts.current.get(group.id)?.text.trim(),
           online: false,
           liveGroup: !!group.active || group.status === 'active',
           avatar: undefined,
@@ -462,11 +465,12 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
       <main className="chat-inbox-main relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
         {client ? (
           renderChat(client)
-        ) : target?.kind === 'group' && !opening ? (
+        ) : target?.kind === 'group' && !opening && !error ? (
           <GroupConversation
             key={target.id}
             roles={directory.roles}
             id={target.id}
+            drafts={groupDrafts.current}
             onSelect={(id) => setTarget((current) => (current === target ? { kind: 'group', id } : current))}
           />
         ) : (
