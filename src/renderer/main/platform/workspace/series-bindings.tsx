@@ -86,6 +86,7 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
         setChoices({});
       }
     });
+  if (data && !data.relations.length && !error) return null;
   return (
     <ThemeCard className="series-bindings settings-section-card mt-panel shadow-raised">
       <CardHeader>
@@ -100,8 +101,6 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
           <Notice tone="error">{error}</Notice>
         ) : !data ? (
           <PageSkeleton label={t(($) => $['core-series-loading'])} />
-        ) : data.relations.length === 0 ? (
-          <p>{t(($) => $['core-series-empty'])}</p>
         ) : (
           data.relations.map((relation) => (
             <ActionRow className="my-0 border-t border-border py-control" key={relation.id} data-series-relation={relation.id}>

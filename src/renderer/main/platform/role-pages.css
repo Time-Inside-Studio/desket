@@ -41,17 +41,6 @@
   letter-spacing: normal;
   overflow-wrap: anywhere;
 }
-.role-workspace .role-heading .settings-role-grouping {
-  grid-column: 1 / -1;
-  width: 100%;
-  max-width: none;
-  margin: var(--ui-unit) 0 0;
-  padding: var(--ui-unit) 0 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-}
 .role-settings-content .series-bindings {
   gap: var(--ui-row-padding);
   margin-top: var(--ui-field-padding);
@@ -96,4 +85,9 @@
 @container (max-width: 470px) {
   #page-archive .archive-premise { grid-template-columns: minmax(0, 1fr); }
   #page-archive .ba-relation-map { --branch-indent: 16px; }
+}
+
+@container (max-width: 660px) {
+  .role-workspace .role-heading { grid-template-columns: minmax(0, 1fr); }
+  .role-heading button { height: auto; white-space: normal; overflow-wrap: anywhere; }
 }

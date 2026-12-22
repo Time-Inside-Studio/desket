@@ -1,4 +1,13 @@
 const catalog = {
+  'panel-daily-description': '选一个动作，看看角色怎么回应。',
+  'panel-daily-unavailable': '这个角色包未提供的互动',
+  'panel-daily-paused': '养成已暂停。角色仍会回应，饱腹、精力和清洁度保持不变。',
+  'panel-daily-busy': '等角色回应完',
+  'panel-daily-full': '已经吃饱了',
+  'panel-daily-tired': '精力不足，先休息',
+  'panel-daily-sleeping': '等角色醒来',
+  'panel-daily-wait': '{{seconds}} 秒后可用',
+  'panel-open-in-main': '在主窗口打开{{target}}',
   'panel-interface-translation': '界面多语言翻译',
   'panel-view-full-trace': '查看完整链路',
   'panel-companionship-with': '{{name}}的相处方式',

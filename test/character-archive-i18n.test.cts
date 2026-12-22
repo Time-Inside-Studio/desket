@@ -22,13 +22,26 @@ test('archive language changes retain the active detail, document and search',as
   const document={addEventListener(){},removeEventListener(){},getElementById:()=>null};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/runtime/character-archive-panel.js'),'utf8'),{window,document,CSS:{escape:value=>value},getComputedStyle:()=>({position:'absolute'}),matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){}});
   const panel=window.CharacterArchivePanel.create({root,api});panel.init({toast(){},tab(){}});panel.activate(true);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(nav.categories.some(([id])=>id==='settings'),false);
   nav.select('files');await content.rows[0].select();assert.equal(documentReads,1);assert.equal(detail.document.text,'原文 {{name}} $&');
   get('#ba-search').value='作者';get('#ba-search').oninput();await i18n.changeLanguage('en');
   assert.equal(get('[data-archive-title], .ba-header h1').textContent,'Display name');assert.match(get('#ba-status').textContent,/Full archive search/);
   assert.equal(get('#ba-search').value,'作者');assert.equal(detail.item.title,'作者文档');assert.equal(detail.document.text,'原文 {{name}} $&');assert.equal(documentReads,1);
   assert.match(nav.warnings,/Could not read profile/);assert.equal(get('#ba-premise-text').textContent,'作者相处设定');
+  const restore=panel.location();
   catalog.effective={name:'个人自定义名字',details:[],relationships:[],warnings:[]};nav.switchMode('effective');assert.equal(get('[data-archive-title], .ba-header h1').textContent,'个人自定义名字');
   nav.switchMode('original');assert.equal(get('[data-archive-title], .ba-header h1').textContent,'Display name');panel.dispose();
+  const reopened=window.CharacterArchivePanel.create({root,api:{...api,openGraph:undefined},restore});
+  reopened.init({toast(){},tab(){}});
+  reopened.activate(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(nav.openGraph,undefined);
+  assert.equal(nav.mode,'original');
+  assert.equal(nav.category,'files');
+  assert.equal(get('#ba-search').value,restore.search);
+  assert.equal(detail.item.id,restore.selected);
+  assert.equal(documentReads,2);
+  reopened.dispose();
 });
 
 test('flat archive catalogs have matching semantic keys, placeholders and selector fallback',async()=>{

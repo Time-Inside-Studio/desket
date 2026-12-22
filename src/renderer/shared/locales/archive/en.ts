@@ -3,7 +3,7 @@ const archive = {
   'archive-view-original': 'Original character package text',
   'archive-view-label': 'Profile view',
   'archive-reload': 'Reload',
-  'archive-open-relationship-graph': 'Open full relationship graph',
+  'archive-open-relationship-graph': 'View relationship graph',
   'archive-categories-label': 'Character archive categories',
   'archive-read-inside-page': 'Read archive material in this page',
   'archive-source-action-label': 'Open character package source files',

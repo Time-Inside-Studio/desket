@@ -48,7 +48,7 @@ type Navigation = {
   select: (category: string) => void;
   switchMode: (mode: string) => void;
   reload: SelectAction;
-  openGraph: SelectAction;
+  openGraph?: SelectAction;
   warnings: string;
 };
 export const archiveView = {
@@ -76,9 +76,11 @@ export function ArchiveNavigation() {
           <Button type="button" size="compact" variant="ghost" onClick={data.reload}>
             {t(($) => $['archive-reload'])}
           </Button>
-          <Button type="button" size="compact" variant="ghost" onClick={data.openGraph}>
-            {t(($) => $['archive-open-relationship-graph'])}
-          </Button>
+          {data.openGraph && (
+            <Button type="button" size="compact" variant="ghost" onClick={data.openGraph}>
+              {t(($) => $['archive-open-relationship-graph'])}
+            </Button>
+          )}
         </Toolbar>
       )}
       {data && (

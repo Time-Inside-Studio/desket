@@ -1,6 +1,6 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
 (()=>{
-  function create({root,api}){
+  function create({root,api,restore}){
   const $=id=>root.querySelector('#'+id);
   const categories=[['profile',($)=>$['archive-category-profile']],['relations',($)=>$['archive-category-relationships']],['history',($)=>$['archive-category-history']],['topics',($)=>$['archive-category-topics']],['settings',($)=>$['archive-category-settings']],['files',($)=>$['archive-category-files']]];
   let clickHandler;
@@ -106,9 +106,9 @@
     }
   }
   function navigation(){
-    presentation().nav({mode:view,category,categories:categories.map(([id,title])=>[id,t(title)]),select:show,switchMode(mode){
+    presentation().nav({mode:view,category,categories:categories.filter(([id])=>id!=='settings'||!api.platformManaged).map(([id,title])=>[id,t(title)]),select:show,switchMode(mode){
       view=mode;closeDetail();if(data){makeEntries();showIdentity();updateWarnings();}draw();
-    },reload:()=>load(true),openGraph:()=>Promise.resolve(api.openGraph?.()).catch(error=>notify(window.archiveError(error.message),true)),warnings});
+    },reload:()=>load(true),openGraph:api.openGraph ? ()=>Promise.resolve(api.openGraph()).catch(error=>notify(window.archiveError(error.message),true)) : undefined,warnings});
   }
   function draw(){
     const settings=category==='settings';$('ba-settings').hidden=!settings;$('ba-browser').hidden=settings;navigation();
@@ -135,13 +135,26 @@
     root.setAttribute('aria-busy','true');
     try{const result=await api.archive('catalog');if(epoch!==generation)return;if(result.error)throw Error(result.error);data=result;if(!data.effective)view='original';makeEntries();premise(result.premise.instruction||(($)=>$['archive-no-default-relationship']),!result.premise.instruction);
       showIdentity();
-      updateWarnings();draw();window.__characterArchiveReady=true;root.dataset.archiveReady='true';}
+      updateWarnings();
+      const previous=restore;
+      restore=null;
+      if(previous && categories.some(([id])=>id===previous.category && id!=='settings')) {
+        category=previous.category;
+        if(previous.mode==='original') {view='original';makeEntries();showIdentity();updateWarnings();}
+        $('ba-search').value=previous.search;
+      }
+      draw();
+      if(previous?.search)$('ba-search').oninput();
+      const selected=previous?.selected && entries.find(item=>item.id===previous.selected);
+      if(selected)void select(selected,false);
+      window.__characterArchiveReady=true;root.dataset.archiveReady='true';}
     catch(error){if(epoch!==generation)return;status(error.message||(($)=>$['archive-error-archive-read']));presentation().content({rows:[],failed:()=>load(true)});}
     finally{if(epoch===generation){loading=false;root.setAttribute('aria-busy','false');}}
   }
 
   function show(id){if(id==='settings'&&!api.platformManaged&&data?.identity.characterId!=='example-work.bunji'){navigate('settings');document.getElementById('character-options')?.scrollIntoView({block:'start'});return;}if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'character'});return;}category=categories.some(([key])=>key===id)?id:'profile';closeDetail();draw();}
   return {
+    location(){return {category,mode:view,search:$('ba-search').value,selected:currentDetail?.item.id};},
     init({toast,tab}){
       if(initialized)return;initialized=true;notify=toast;navigate=tab;
       archiveTitle().textContent=t(($)=>$['archive-category-profile']);

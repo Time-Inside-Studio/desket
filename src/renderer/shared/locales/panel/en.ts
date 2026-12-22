@@ -1,4 +1,13 @@
 const catalog = {
+  'panel-daily-description': 'Choose an action to see how your character responds.',
+  'panel-daily-unavailable': 'Interactions unavailable in this character pack',
+  'panel-daily-paused': 'Care is paused. Your character can still respond, but fullness, energy and cleanliness stay the same.',
+  'panel-daily-busy': 'Waiting for a reply',
+  'panel-daily-full': 'Already full',
+  'panel-daily-tired': 'Needs rest',
+  'panel-daily-sleeping': 'Asleep',
+  'panel-daily-wait': 'Ready in {{seconds}}s',
+  'panel-open-in-main': 'Open {{target}} in the main window',
   'panel-interface-translation': 'Interface translation',
   'panel-view-full-trace': 'View trace',
   'panel-companionship-with': 'Companionship with {{name}}',

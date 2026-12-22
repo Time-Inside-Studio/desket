@@ -1,3 +1,4 @@
+import { DailyActions } from './daily-actions';
 import { PageHeader } from '../../../shared/ui/page-layout';
 import { useCompanionText } from '../../../shared/companion-text';
 import { usePanelText } from '../../../shared/panel-text';
@@ -54,77 +55,7 @@ export function Overview({ generic }: { generic: boolean }) {
           </article>
         </div>
       </div>
-      <details
-        id={'daily-actions'}
-        className="daily-drawer my-panel rounded-panel border border-border bg-card text-card-foreground shadow-raised"
-      >
-        <summary>
-          <span>
-            <b>{__companionText(($) => $['companion-daily-interaction'])}</b>
-            <small>{__companionText(($) => $['companion-have-something-to-eat-or-take-a-break-together'])}</small>
-          </span>
-          <span
-            className={'drawer-indicator'}
-            data-expand-label={__companionText(($) => $['companion-expand'])}
-            data-collapse-label={__companionText(($) => $['companion-collapse'])}
-            aria-hidden={'true'}
-          />
-        </summary>
-        <div className="drawer-content px-panel pb-panel">
-          <div className="action-grid grid gap-control border-t border-border pt-field">
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'pet'}>
-              {__companionText(($) => $['companion-pat-head'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'feed'}>
-              {__companionText(($) => $['companion-eat-together'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'play'}>
-              {__companionText(($) => $['companion-move-around'])}
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto min-h-field-control whitespace-normal"
-              data-action={'hug'}
-              id={'hug-action'}
-            >
-              {__companionText(($) => $['companion-hug'])}
-            </Button>
-            <span id={'hug-status'} className="help" role={'status'} />
-            <Button
-              variant="outline"
-              className="h-auto min-h-field-control whitespace-normal"
-              data-action={'voice'}
-              id={'voice-action'}
-            >
-              {__companionText(($) => $['companion-short-voice'])}
-            </Button>
-            <span id={'voice-status'} className="help" role={'status'} />
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'wine'}>
-              {__companionText(($) => $['companion-drink-alcohol'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'drink'}>
-              {__companionText(($) => $['companion-have-a-drink'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'groom'}>
-              {__companionText(($) => $['companion-brush-fur'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'massage'}>
-              {__companionText(($) => $['companion-massage-muscles'])}
-            </Button>
-            <Button variant="outline" className="h-auto min-h-field-control whitespace-normal" data-action={'bath'}>
-              {__companionText(($) => $['companion-take-a-bath'])}
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto min-h-field-control whitespace-normal"
-              data-action={'rest'}
-              id={'rest-action'}
-            >
-              {__companionText(($) => $['companion-take-a-break'])}
-            </Button>
-          </div>
-        </div>
-      </details>
+      <DailyActions />
       <div className="recent-heading flex items-center justify-between gap-control text-heading">
         <h2>{__companionText(($) => $['companion-recent-interactions'])}</h2>
         <Button variant="ghost" id={'all-events'}>

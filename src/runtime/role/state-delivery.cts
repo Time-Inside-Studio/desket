@@ -1,3 +1,22 @@
+// Only publish availability. Dialogue and its selection cursor stay with the role.
+function dailyActionStatus(daily, care, state, now: number) {
+  const defaults = ['pet', 'feed', 'play'];
+  const actions = [...defaults, 'wine', 'drink', 'groom', 'massage', 'bath'];
+  const { enabled, cooldowns } = care.status(state, daily.cooldowns, now);
+  const result: Record<string, { readyAt?: number; reason?: string }> = {};
+  for (const action of actions) {
+    const custom = Object.hasOwn(daily.cooldowns, action);
+    if (!custom && !defaults.includes(action)) continue;
+    if (custom && !daily.actions[action]?.length) continue;
+    const wait = enabled ? cooldowns[action] : 0;
+    const readyAt = wait > 0 ? now + wait : undefined;
+    // A cooldown can expire while the notebook is open. Check energy/fullness at that boundary too.
+    const reason = enabled && care.ready(state, action, readyAt ?? now, daily.cooldowns);
+    result[action] = { ...(readyAt && { readyAt }), ...(reason && { reason }) };
+  }
+  return result;
+}
+
 function createStateDelivery({
   live,
   roleCare,
@@ -39,6 +58,7 @@ function createStateDelivery({
       worldSilent: live.worldSilent,
       worldInteraction: live.worldRole?.view() || null,
       careEnabled: roleCare.enabled,
+      dailyActions: live.panel && !live.panel.isDestroyed() ? dailyActionStatus(Daily, roleCare, live.state, clock()) : undefined,
       careOwner: roleCare.owner,
       characterPack: characterPack.summary(),
       settings:
@@ -156,4 +176,4 @@ function createStateDelivery({
   }
   return { broadcast, refreshHome, snapshot, sendState };
 }
-module.exports = { createStateDelivery };
+module.exports = { createStateDelivery, dailyActionStatus };

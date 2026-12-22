@@ -11,6 +11,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { usePanelText } from '../../../shared/panel-text';
 import { useCompanionText } from '../../../shared/companion-text';
 import { Button } from '../../../shared/ui/button';
 import { ScrollArea } from '../../../shared/ui/scroll-area';
@@ -26,15 +27,19 @@ type Props = {
 export function PanelNavigation({ platformManaged, hasArchive, name, latinName, avatar }: Props) {
   const { t, i18n } = useTranslation();
   const text = useCompanionText();
+  const panel = usePanelText();
+  const destination = (target: string) => platformManaged
+    ? panel(($) => $['panel-open-in-main'], { target })
+    : undefined;
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
 
   const items = [
     { tab: 'companion', icon: House, label: t(($) => $['core-panel-overview']) },
     { tab: 'interaction', icon: Activity, label: text(($) => $['companion-solo-scene-interaction']) },
-    { tab: 'library', icon: Hand, label: text(($) => $['companion-touch-and-edge-dialogue']) },
     { tab: 'chat', icon: MessageCircle, label: text(($) => $['companion-chat-history']) },
     { tab: 'memory', icon: BrainCircuit, label: text(($) => $['companion-memory-summary']), id: 'memory-nav' },
+    { tab: 'library', icon: Hand, label: text(($) => $['companion-touch-and-edge-dialogue']) },
   ];
 
   useLayoutEffect(() => {
@@ -155,12 +160,15 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
           <ScrollText aria-hidden="true" />
           <span>{text(($) => $['companion-model-log'])}</span>
         </Button>
-        <Button variant="ghost" className="nav-item" data-tab="bunji" hidden={!hasArchive}>
+        <Button variant="ghost" className="nav-item" data-tab="bunji" hidden={!hasArchive}
+          aria-label={destination(text(($) => $['companion-character-archive']))}
+          title={destination(text(($) => $['companion-character-archive']))}>
           <Archive aria-hidden="true" />
           <span>{text(($) => $['companion-character-archive'])}</span>
           {platformManaged && <ArrowUpRight className="panel-external-icon" aria-hidden="true" />}
         </Button>
-        <Button variant="ghost" className="nav-item" data-tab="settings">
+        <Button variant="ghost" className="nav-item" data-tab="settings"
+          aria-label={destination(t(($) => $['core-nav-role']))} title={destination(t(($) => $['core-nav-role']))}>
           <Settings aria-hidden="true" />
           <span>{platformManaged ? t(($) => $['core-nav-role']) : text(($) => $['companion-preferences'])}</span>
           {platformManaged && <ArrowUpRight className="panel-external-icon" aria-hidden="true" />}

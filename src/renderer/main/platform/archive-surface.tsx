@@ -9,7 +9,8 @@ import { useArchiveTranslation } from '../../shared/archive-text';
 window.renderCharacterArchive = archivePresentation;
 
 // The same scoped browser is used in role notebooks and this management surface.
-export function ArchiveSurface({ target, active, navigate, notify }: any) {
+export function ArchiveSurface({ target, active, navigate, notify, canOpenGraph, restoring }: any) {
+  const previous = useRef<{ characterId: string; version: string; location: unknown } | null>(null);
   const { t } = useArchiveTranslation();
   const host = useRef<HTMLDivElement>(null),
     callbacks = useRef({ navigate, notify });
@@ -17,7 +18,10 @@ export function ArchiveSurface({ target, active, navigate, notify }: any) {
   useEffect(() => {
     if (!active || !target || !host.current) return;
     const identity = { characterId: target.characterId, version: target.version };
+    const saved = previous.current;
+    const matches = saved?.characterId === target.characterId && saved?.version === target.version;
     const panel = window.CharacterArchivePanel.create({
+      restore: restoring && matches ? saved.location : undefined,
       root: host.current,
       api: {
         platformManaged: true,
@@ -26,13 +30,16 @@ export function ArchiveSurface({ target, active, navigate, notify }: any) {
         archiveOpen: (id: string, action: string, options: any) =>
           window.platform.archive(action, { ...identity, id, ...options }),
         openManagement: (next: any) => callbacks.current.navigate('role', { ...identity, section: next.section }),
-        openGraph: () => callbacks.current.navigate('graph', { ...identity }),
+        openGraph: canOpenGraph ? () => callbacks.current.navigate('graph', { ...identity }) : undefined,
       },
     });
     panel.init({ toast: (...args: any[]) => callbacks.current.notify(...args), tab: () => {} });
     panel.activate(true);
-    return () => panel.dispose();
-  }, [active, target?.characterId, target?.version]);
+    return () => {
+      previous.current = { ...identity, location: panel.location() };
+      panel.dispose();
+    };
+  }, [active, target?.characterId, target?.version, canOpenGraph, restoring]);
   return (
     <div
       ref={host}

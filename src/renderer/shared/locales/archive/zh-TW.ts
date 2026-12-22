@@ -3,7 +3,7 @@ const archive = {
   'archive-view-original': '角色包原文',
   'archive-view-label': '檔案資料檢視',
   'archive-reload': '重新讀取',
-  'archive-open-relationship-graph': '開啟完整人際網',
+  'archive-open-relationship-graph': '查看人物關係網',
   'archive-categories-label': '角色檔案分類',
   'archive-read-inside-page': '請在頁內閱讀歸檔資料',
   'archive-source-action-label': '操作角色包原始檔',

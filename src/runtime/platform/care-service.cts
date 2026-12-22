@@ -44,7 +44,7 @@ function createCareHandle(getService: () => CareRuntime | null | undefined, {epo
   const handle={get enabled(){return !!resolve();},get owner(){return resolve()?.owner||null;},
     status(s: CareState,cooldowns: Record<string, number>={},now=clock()){
       return {enabled:handle.enabled,owner:handle.owner,hunger:s.hunger,energy:s.energy,cleanliness:s.cleanliness,careMode:s.settings.careMode,
-        cooldowns:Object.fromEntries(Object.entries({...cooldowns,feed:60000,pet:10000,play:60000}).map(([key,ms])=>[key,Math.max(0,ms-(now-(s.interactions[key]??-Infinity)))]))};
+        cooldowns:Object.fromEntries(Object.entries({feed:60000,pet:10000,play:60000,...cooldowns}).map(([key,ms])=>[key,Math.max(0,ms-(now-(s.interactions[key]??-Infinity)))]))};
     },
     advance(s: CareState,now: number,offline: boolean,sleep: CareHandleOptions['sleeping']){const service=resolve();if(service){s.lastUpdated=Math.max(s.lastUpdated,Math.min(now,anchor));service.advance(s,now,offline,sleep);}else s.lastUpdated=now;return s;},
     ready:(...args: unknown[])=>resolve()?.ready(...args)||'',

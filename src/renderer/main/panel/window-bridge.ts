@@ -1,3 +1,4 @@
+import { dailyActions } from './components/daily-actions';
 import { createWindowView } from '../../shared/window-view';
 import { companionRecords } from '../companion-records';
 import { attachPromptEditor } from '../prompt-editor';
@@ -39,6 +40,7 @@ window.DesketLibraryView = dialogueLibraryView;
 window.renderPanelJournal = journalView.publishSync;
 window.renderRecentEvents = recentEvents.publish;
 window.characterSettingsLists = characterSettingsLists;
+window.renderDailyActions = dailyActions.publish;
 window.renderInteractionParts = interactionParts.publish;
 window.renderPanelAbout = aboutView.publish;
 window.renderModelLogs = modelLogs.publish;
@@ -55,6 +57,7 @@ window.renderCurrentRoleTheme = roleTheme.publish;
 
 declare global {
   interface Window {
+    renderDailyActions: typeof dailyActions.publish;
     renderGenericCharacterPreferences: typeof publishGenericCharacter;
     renderCurrentRoleTheme: typeof roleTheme.publish;
   }

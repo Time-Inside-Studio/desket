@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
 import { settingsPages } from './breadcrumbs';
-import { RoleGrouping, SettingsBody, SettingsTabs, settingsView } from './settings-form';
+import { SettingsBody, SettingsTabs, settingsView } from './settings-form';
 
 window.renderPlatformSettings = settingsView.publish;
 export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ labels, onNavigate, page, onSelectTab, generalControls, children }: {
@@ -26,11 +27,14 @@ export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ label
 });
 export const RoleSettingsSurface = memo(function RoleSettingsSurface({
   renderAssets,
+  onArchive,
   identityControls,
 }: {
+  onArchive?: () => void;
   renderAssets?: React.ComponentProps<typeof SettingsBody>['renderAssets'];
   identityControls?: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="legacy-settings role-workspace">
       <header className="platform-surface role-heading gap-x-panel gap-y-control m-0 p-inset min-w-0 rounded-panel border border-border bg-card text-card-foreground items-center justify-between">
@@ -38,15 +42,17 @@ export const RoleSettingsSurface = memo(function RoleSettingsSurface({
           <h2 id="role-name" />
           <p id="role-identity" />
         </div>
-        <div className="flex shrink-0 items-center gap-control">
+        <div className="flex min-w-0 flex-wrap items-center gap-control">
+          {onArchive && <Button variant="outline" type="button" onClick={onArchive} data-return-focus="role-archive">
+            {t(($) => $['core-nav-archive'])}
+          </Button>}
           <Button id="role-open-panel" variant="outline" type="button" hidden>
-            打开角色面板
+            {t(($) => $['core-platform-open-role-panel'])}
           </Button>
           <Button id="role-launch" type="button">
-            启动角色
+            {t(($) => $['core-common-launch'])}
           </Button>
         </div>
-        <RoleGrouping />
       </header>
       <p className="settings-intro mb-panel text-caption leading-[1.9] text-muted-foreground" id="role-setting-note" />
       <div className="grid min-w-0 items-start gap-panel min-[881px]:grid-cols-[148px_minmax(0,1fr)]">

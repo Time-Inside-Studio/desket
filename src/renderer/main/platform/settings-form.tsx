@@ -408,7 +408,7 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
   );
 }
 
-export function RoleGrouping() {
+function RoleGrouping() {
   const model = role.useSnapshot();
   return (
     <div
@@ -498,6 +498,7 @@ export function SettingsBody({
           </form>
         )}
       </div>
+      {mode === 'role' && active === 'assets' && <RoleGrouping />}
       {model.assets && renderAssets?.(model.assets)}
       {active === 'persona' && identityControls}
       {mode === 'platform' && active === 'general' && generalControls}

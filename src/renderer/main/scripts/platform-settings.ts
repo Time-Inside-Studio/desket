@@ -105,7 +105,13 @@ import { extensionCards } from './settings-bridge/extensions';
   }
   const roleDesktop=contributions=>contributions.items.some(item=>item.kind==='settings'&&item.scope==='role'&&['desktop','voice','sound'].includes(item.block));
   function roleTabs(contributions=ui) {
-    return [['desktop',(($) => $['settings-desktop-and-sound'])],['persona',(($) => $['settings-companionship-and-routine'])],['worldbook',(($) => $['settings-worldbook'])],['assets',(($) => $['settings-personal-assets'])],['models',(($) => $['settings-qq-companion'])]]
+    return [
+      ['persona', ($) => $['settings-companionship-and-routine']],
+      ['desktop', ($) => $['settings-desktop-and-sound']],
+      ['assets', ($) => $['settings-personal-assets']],
+      ['worldbook', ($) => $['settings-worldbook']],
+      ['models', ($) => $['settings-qq-companion']],
+    ]
       .filter(([id]) => id !== 'desktop' || roleDesktop(contributions));
   }
   function tabs(entries) {
@@ -574,8 +580,16 @@ import { extensionCards } from './settings-bridge/extensions';
 
   function updateRoleIdentity(language) {
     const running = runtime(role.characterId);
-    const state=running?.characterId===role.characterId&&running?.phase==='running'?(($) => $['settings-running']):(($) => $['settings-not-running']);
-    element('role-identity').textContent = tr((($) => $['settings-resource-version']),{version:role.version,state:tr(state,undefined,language)},language);
+    const active = running?.characterId === role.characterId && running.version === role.version && running.phase === 'running';
+    const state = active ? ($) => $['settings-running'] : ($) => $['settings-not-running'];
+    element('role-identity').textContent = tr(($) => $['settings-resource-version'], {version: role.version, state: tr(state, undefined, language)}, language);
+    const translate = window.desketI18n?.getFixedT(language || window.desketI18n.language);
+    element('role-launch').textContent = translate?.(active ? ($) => $['core-platform-show-role'] : ($) => $['core-common-launch']) || (active ? '显示角色' : '启动角色');
+    const panelButton = element('role-open-panel');
+    if (panelButton) {
+      panelButton.hidden = !active;
+      panelButton.textContent = translate?.(($) => $['core-platform-open-role-panel']) || '打开角色手记 ↗';
+    }
   }
   function roleDisplayName(language=window.desketI18n?.language) {
     return role.presentation?.localized?.[language]?.name || role.name;
@@ -584,14 +598,8 @@ import { extensionCards } from './settings-bridge/extensions';
     const name=roleDisplayName(language);
     const translate=window.desketI18n?.getFixedT(language||window.desketI18n.language);
     element('role-name').textContent=name;
-    element('role-setting-note').textContent=translate?.(($) => $['core-platform-role-note'],{name})||'角色设置仅作用于 '+name+'。集合共享世界书的修改对同集合角色生效。';
-    const running=runtime(role.characterId),active=running?.characterId===role.characterId&&running?.version===role.version&&running?.phase==='running';
-    element('role-launch').textContent=translate?.(active?(($) => $['core-platform-show-role']):(($) => $['core-common-launch']))||(active?'显示角色':'启动角色');
-    const panelButton=element('role-open-panel');
-    if(panelButton){
-      panelButton.hidden=!active;
-      panelButton.textContent=translate?.(($) => $['core-platform-open-role-panel'])||'打开角色面板';
-    }
+    const shared = section === 'worldbook' && role.collectionWorldbook?.available;
+    element('role-setting-note').textContent = translate?.(shared ? ($) => $['core-platform-shared-note'] : ($) => $['core-platform-role-note'], {name}) || '';
   }
   function renderRole() {
     updateRoleIdentity();
@@ -668,24 +676,40 @@ import { extensionCards } from './settings-bridge/extensions';
     }),{compact:true})];
   }
   function desktopSettings(){
-    const fields=[], controls=[];
+    const fields=[], desktop=[], sound=[];
     for(const [key,spec] of Object.entries(role.schema.common)){
       if(!common('role').includes(key))continue;
       const unsupported=!role.capabilities.voice&&['voiceSound','voiceVolume'].includes(key);
       const input=field(key,spec,role.effective[key],{help:unsupported?(($) => $['settings-this-character-has-no-short-voice-assets']):undefined});
-      const override=field('override-'+key,{label:(($) => $['settings-override']),type:'boolean'},role.sources[key]==='role',{
-        onChange(value){input.disabled=!value||unsupported;publish();},
+      let personal = input.value;
+      const override = field('override-'+key, {label: ($) => $['settings-override'], type:'boolean'}, role.sources[key] === 'role', {
+        onChange(enabled) { applyOverride(enabled); publish(); },
       });
-      input.disabled=!override.value||unsupported;
+      function applyOverride(enabled) {
+        if (!enabled && !input.disabled) personal = input.value;
+        setField(input, enabled ? personal : role.defaults[key]);
+        input.disabled = !enabled || unsupported;
+        override.disabled = unsupported && role.sources[key] !== 'role';
+      }
+      applyOverride(override.value);
+      const controls = spec.group === 'sound' ? sound : desktop;
       const value=role.defaults[key],label=typeof value==='boolean'?(value?'开启':'关闭'):spec.options?.[value]||value;
       controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
-      fields.push([key,override,input]);
+      fields.push({key,override,input,applyOverride});
     }
     return {controls:[
-      heading((($) => $['settings-desktop-and-sound']),(($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults']),'desktop'),
-      group('grid',controls),
-      button((($) => $['settings-follow-platform-defaults-for-all']),()=>{for(const [,override,input] of fields){setField(override,false);input.disabled=true;}publish();},{compact:true}),
-    ],read:()=>Object.fromEntries(fields.filter(([,override])=>override.value).map(([key,,input])=>[key,input.value]))};
+      heading(desktop.length ? ($) => $['settings-desktop-defaults'] : ($) => $['settings-sound-defaults'], ($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults'], desktop.length ? 'desktop' : 'sound'),
+      ...(desktop.length ? [group('grid',desktop)] : []),
+      ...(desktop.length && sound.length ? [heading(($) => $['settings-sound-defaults'], undefined, 'sound')] : []),
+      ...(sound.length ? [group('grid',sound)] : []),
+      button(($) => $['settings-follow-platform-defaults-for-all'], () => {
+        for (const {override,applyOverride} of fields) {
+          setField(override, false);
+          applyOverride(false);
+        }
+        publish();
+      }, {compact:true}),
+    ],read:()=>Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value]))};
   }
 
   function behaviorSettings(){
@@ -709,7 +733,10 @@ import { extensionCards } from './settings-bridge/extensions';
     if(canEditRelationship) controls.push(group('grid',Object.values(character)));
     else controls.push(dynamicNote(t=>t((($) => $['settings-saved-relationship-form-of-address']),{relationship:role.meta.character.relationship||t((($) => $['settings-not-provided'])),address:role.meta.character.address||t((($) => $['settings-not-provided']))})));
     const persona=mapped({persona:{label:(($) => $['settings-speech-style']),type:'textarea',max:3000},notes:{label:(($) => $['settings-relationship-notes']),type:'textarea',max:1200}},role.meta.persona,'persona-');
-    controls.push(...Object.values(persona));
+    controls.push(group('collapsible', Object.values(persona), {
+      title: ($) => $['settings-style-notes'],
+      defaultOpen: Object.values(persona).some(field => !!field.value),
+    }));
     let story=()=>role.meta.story;
     if(role.capabilities.bunji){
       const groups=field('story-groups',{label:(($) => $['settings-confirmed-story-message-groups-one-per-line']),type:'textarea',max:2400},(role.meta.story.unlockedGroups||[]).join('\n'));

@@ -135,7 +135,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [view, setView] = useState<WorkspaceView | null>(null),
     [page, setPage] = useState('home'),
     [versions, setVersions] = useState<Record<string, string>>({}),
-    [archiveTarget, setArchiveTarget] = useState<RoleTarget | null>(null),
+    [archiveTarget, setArchiveTarget] = useState<(RoleTarget & { restoring: boolean }) | null>(null),
     [roleTarget, setRoleTarget] = useState<RoleTarget | null>(null),
     [diagnosticTrace, setDiagnosticTrace] = useState(''),
     [diagnosticIncident, setDiagnosticIncident] = useState(''),
@@ -363,7 +363,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
     if (page === 'graph' && name !== 'graph') setGraphRoute(null);
     if (name === 'archive') {
-      setArchiveTarget({ characterId: target.characterId, version: target.version });
+      setArchiveTarget({ characterId: target.characterId, version: target.version, restoring: breadcrumbIndex !== undefined });
     }
     if (name === 'diagnostics') {
       setDiagnosticTrace(target?.traceId || '');
@@ -486,7 +486,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           onSettings={() => navigate('role', {
             characterId: item.characterId,
             version: available ? version : selection(rows),
-            section: 'assets',
+            section: 'persona',
           }).catch((error) => notify(error.message, true))}
           onArchive={() => navigate('archive', { characterId: item.characterId, version }).catch((error) => notify(error.message, true))}
           onLaunch={() => launch(item.characterId, version, launchKey)}
@@ -833,6 +833,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           <ThemeScope theme={effectiveTheme(roleTheme)} className="role-theme">
             <ThemeWarning>{roleTheme.warning}</ThemeWarning>
             <RoleSettingsSurface
+              onArchive={roleTarget && view?.items.some((item) => item.characterId === roleTarget.characterId &&
+                item.version === roleTarget.version && item.features?.archive)
+                ? () => void navigate('archive', roleTarget).catch((error) => notify(error.message, true))
+                : undefined}
               renderAssets={(owner) => (
                 <RoleAssets owner={owner} notify={notify} onImport={() => requestImport()}
                   onVersion={(version: string) => navigate('role', { characterId: owner.characterId, version, section: 'assets' })
@@ -847,7 +851,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           id="page-archive"
           hidden={page !== 'archive'}
         >
-          <ArchiveSurface target={archiveTarget} active={page === 'archive'} navigate={navigate} notify={notify} />
+          <ArchiveSurface target={archiveTarget} active={page === 'archive'} navigate={navigate} notify={notify}
+            restoring={archiveTarget?.restoring}
+            canOpenGraph={view?.ui?.items.some(item => item.kind === 'navigation' && item.page === 'graph')} />
         </section>
         <PluginsPage active={page === 'plugins'} plugins={plugins} setPlugins={setPlugins} error={pluginError}
           recordView={pluginView} setRecordView={setPluginView} busy={busy} act={act} label={pageNames.plugins} />

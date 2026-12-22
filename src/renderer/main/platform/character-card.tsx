@@ -35,7 +35,7 @@ type Props = {
 export function CharacterCard({ rows, item, version, available, active, busy, canLaunch, pending, history, onVersionChange, onSettings, onArchive, onLaunch }: Props) {
   const { t, i18n } = useTranslation();
   const launchLabel = active ? t(($) => $['core-platform-show-role']) : t(($) => $['core-card-launch']);
-  const settingsLabel = t(($) => $['core-platform-personal-assets']);
+  const settingsLabel = t(($) => $['core-nav-role']);
   const archiveLabel = t(($) => $['core-nav-archive']);
   const description = localizedRoleDescription(item, i18n.language);
   return (
