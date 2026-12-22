@@ -1,4 +1,7 @@
 const catalog = {
+  'group-chat-auto-check-failed': 'Could not load automatic chat settings. Please try again.',
+  'group-chat-auto-ask': 'Enable automatic chat?',
+  'group-chat-auto-preview': 'Current desktop characters allowed to join include {{names}}. At least {{minutes}} minutes apart, 2–3 visible, idle characters on the same screen may chat. Model charges may apply.',
   'group-chat-current': 'Current conversation',
   'group-chat-history': 'Conversation history',
   'group-chat-empty': 'No conversation yet',

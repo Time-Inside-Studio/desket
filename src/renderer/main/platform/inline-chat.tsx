@@ -7,6 +7,7 @@ import { registerGroupChatResources } from '../../shared/locales/group-chat';
 import { ArchiveRestore, Download, MessageCircle, Send, Square, Trash2 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
 import { Collapsible } from '../../shared/ui/collapsible';
+import { MultiSelect } from '../../shared/ui/multi-select';
 import { Input } from '../../shared/ui/input';
 import { ActionRow } from '../../shared/ui/page-layout';
 import { NativeSwitch } from '../../shared/ui/switch';
@@ -15,7 +16,7 @@ import { localizedGroupChatReason } from '../../shared/group-chat-display.mts';
 import { ChatLines } from './group-chat/messages';
 import { ChatModePicker, ChatRoleGroup, ChatRoleOption } from './group-chat/choices';
 import { MemoryCandidate } from './group-chat/memory';
-import type { ChatBackdrop, ChatSurface, InlineChatProps } from './group-chat/types';
+import type { ChatSnapshot, ChatBackdrop, ChatSurface, InlineChatProps } from './group-chat/types';
 import { useGroupChatActions } from './group-chat/actions';
 import { chat } from './group-chat/chat-api';
 import { useGroupChatSnapshot } from './group-chat/subscriptions';
@@ -169,6 +170,33 @@ export function InlineChat({
   const unsafeRecord = mutating || !!snapshot?.unsaved,
     shown = current || snapshot?.latest;
   const autoSettings = snapshot?.settings;
+  const [checkingAuto,setCheckingAuto] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const autoRequest = useRef(0);
+  useLayoutEffect(() => {
+    setCheckingAuto(false);
+    setCheckFailed(false);
+    return () => { autoRequest.current++; };
+  }, [pageVisible, manageable]);
+  const describeAuto = (view:ChatSnapshot) => groupT($ => $['group-chat-auto-preview'], {
+    names:view.desktopRoles.filter(role => !view.settings.excluded.includes(role.characterId))
+      .map(role=>characterName(role.characterId,role.name)).join(' · ') || groupT($ => $['group-chat-no-roles']),
+    minutes:view.settings.intervalMinutes,
+  });
+  async function enableAuto() {
+    const request = ++autoRequest.current;
+    setCheckingAuto(true);
+    setCheckFailed(false);
+    try {
+      const current = await chat('view');
+      if (request !== autoRequest.current || document.hidden || !pageVisible) return;
+      if (confirm(describeAuto(current) + ' ' + groupT($ => $['group-chat-auto-ask']))) await act('settings',{autonomous:true});
+    } catch {
+      if (request === autoRequest.current) setCheckFailed(true);
+    } finally {
+      if (request === autoRequest.current) setCheckingAuto(false);
+    }
+  }
   const statusText = current
     ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} · ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` · ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
     : reason(snapshot?.latest?.reason) || groupT(($) => $['group-chat-not-started']);
@@ -195,13 +223,14 @@ export function InlineChat({
           <NativeSwitch
             id="chat-automatic"
             checked={autoSettings?.autonomous ?? !!status?.autonomous}
-            disabled={locked || !status}
-            onChange={(event) => void act('settings', { autonomous: event.target.checked })}
+            disabled={locked || !status || checkingAuto}
+            onChange={event => event.target.checked ? void enableAuto() : void act('settings',{autonomous:false})}
           />
           {groupT(($) => $['group-chat-automatic'])}
         </label>
       </ActionRow>
       {children}
+      {checkFailed && <p role="alert" className="text-caption text-destructive">{groupT($ => $['group-chat-auto-check-failed'])}</p>}
       {snapshot?.fault && (
         <p className="inline-chat-error text-caption text-destructive [overflow-wrap:anywhere]" role="alert">
           {snapshot.fault}
@@ -505,25 +534,11 @@ export function InlineChat({
                 }}
               />
             </label>
-            <ChatRoleGroup>
-              <legend>{groupT(($) => $['group-chat-exclude'])}</legend>
-              {desktop.map((role) => (
-                <ChatRoleOption key={role.characterId}>
-                  <Input
-                    type="checkbox"
-                    disabled={locked}
-                    checked={autoSettings.excluded.includes(role.characterId)}
-                    onChange={(event) => {
-                      const ids = new Set(autoSettings.excluded);
-                      if (event.target.checked) ids.add(role.characterId);
-                      else ids.delete(role.characterId);
-                      void act('settings', { excluded: [...ids] });
-                    }}
-                  />
-                  {characterName(role.characterId, role.name)}
-                </ChatRoleOption>
-              ))}
-            </ChatRoleGroup>
+            <label htmlFor="auto-exclude" className="text-caption font-medium">{groupT($ => $['group-chat-exclude'])}</label>
+            <MultiSelect visible={pageVisible} id="auto-exclude" label={groupT($ => $['group-chat-exclude'])}
+              options={desktop.map(role => ({value:role.characterId,label:characterName(role.characterId,role.name)}))}
+              value={autoSettings.excluded} disabled={locked} onChange={excluded => void act('settings',{excluded})} />
+            <p role="status" className="text-caption text-muted-foreground">{describeAuto(snapshot)}</p>
           </div>
         )}
       </Collapsible>

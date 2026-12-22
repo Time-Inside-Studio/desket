@@ -5,7 +5,7 @@ import {
   BookOpen,
   Bot,
   Brain,
-  ChevronRight,
+  Loader2,
   Clock,
   Database,
   Heart,
@@ -33,6 +33,7 @@ import { useSettingsText } from '../../shared/settings-text';
 import type { ReactNode } from 'react';
 import { createWindowView } from '../../shared/window-view';
 import { Action, Button } from '../../shared/ui/button';
+import { Collapsible } from '../../shared/ui/collapsible';
 import { Badge } from '../../shared/ui/badge';
 import { Toolbar } from '../../shared/ui/page-layout';
 import { FormControl, FormField } from './settings-fields';
@@ -52,6 +53,7 @@ const noteClasses = {
   'settings-intro': 'settings-intro mb-panel text-caption leading-[1.9] text-muted-foreground',
   help: 'help mt-tight mb-control text-caption leading-relaxed text-muted-foreground',
   source: 'source',
+  impact: 'my-control rounded-control border border-border bg-muted/50 px-field py-row text-caption leading-relaxed [overflow-wrap:anywhere]',
 };
 
 const groups = {
@@ -192,7 +194,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
             type="button"
             data-contribution-id={block.contributionId}
             aria-pressed={block.selected}
-            variant={block.compact ? 'ghost' : block.primary ? 'default' : 'outline'}
+            variant={block.destructive ? 'destructive' : block.compact ? 'ghost' : block.primary ? 'default' : 'outline'}
             size="sm"
             disabled={busy || block.disabled}
             onClick={block.run}
@@ -274,27 +276,10 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
         if (block.kind === 'collapsible') {
           const summary = block.formatSummary?.(text) ?? (block.summary ? uiLabel(text, block.summary) : '');
           return (
-            <details
-              key={key}
-              id={block.id}
-              open={block.defaultOpen}
-              className="settings-collapsible"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-field py-compact text-body font-medium text-muted-foreground select-none hover:text-foreground">
-                <span className="inline-flex min-w-0 items-center gap-compact">
-                  <ChevronRight className="settings-collapsible-chevron size-3.5 shrink-0 transition-transform duration-150" />
-                  <span className="truncate">
-                    {uiLabel(text, block.title ?? (($) => $['settings-advanced-parameters']))}
-                  </span>
-                </span>
-                {summary && (
-                  <span className="shrink-0 truncate text-caption font-normal text-muted-foreground/80">
-                    {summary}
-                  </span>
-                )}
-              </summary>
-              <div className="pt-tight">{children}</div>
-            </details>
+            <Collapsible key={key} id={block.id} open={block.defaultOpen} className="settings-collapsible"
+              label={uiLabel(text, block.title ?? ($ => $['settings-advanced-parameters']))} summary={summary}>
+              {children}
+            </Collapsible>
           );
         }
         if (block.kind === 'fieldset')
@@ -491,8 +476,9 @@ export function SettingsBody({
               ),
             )}
             <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
-              <small>{t(($) => $['core-settings-ui-save-hint'])}</small>
-              <Button type="submit" disabled={model.busy}>
+              <small role="status">{t(model.busy ? $ => $['core-settings-busy'] : $ => $['core-settings-ui-save-hint'])}</small>
+              <Button type="submit" disabled={model.busy} aria-busy={model.busy}>
+                {model.busy && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}
                 {model.saveLabel ? uiLabel(settingsText, model.saveLabel) : t(($) => $['core-settings-ui-save-section'])}
               </Button>
             </Toolbar>

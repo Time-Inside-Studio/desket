@@ -1,4 +1,13 @@
 const catalog = {
+  'core-settings-busy': 'Working…',
+  'core-session-history-available': '{{total}} recent messages are available for replies in this conversation. Resetting context clears this selection and keeps chat history.',
+  'core-choice-clear': 'Clear selection',
+  'core-choice-count': '{{total}} selected',
+  'core-choice-full': 'Limit of {{limit}} reached',
+  'core-choice-no-match': 'No matches. Try a different search.',
+  'core-choice-search': 'Search options',
+  'core-choice-pick': 'Select…',
+  'core-choice-empty': 'No options available',
   'core-plugin-stop-all': 'Disabling {{name}} saves and stops all running characters. This feature will be unavailable. {{description}} Continue?',
   'core-plugin-impact': 'Disabling {{name}} will turn off the following feature. {{description}} Continue?',
   'core-plugin-details': 'Version and dependencies',

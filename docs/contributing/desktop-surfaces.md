@@ -10,8 +10,8 @@
 
 | 静态发现 | 实机怎么查 | 处理建议 |
 | --- | --- | --- |
-| [角色设置](../../src/renderer/main/scripts/platform-settings.ts)的「打开角色面板」发送 `open-content` 和 `companion`，[宿主](../../src/runtime/platform/shell.cts)该分支只接受 `memory/library/bunji/chat/logs` | 启动后从同版本角色设置点开，和右键进入手记比较，再切到另一角色重试 | 优先补入口到宿主的契约测试，明确允许的概览目标，保留实例与版本校验 |
-| [聊天中心](../../src/runtime/platform/inbox.cts)与[角色长聊](../../src/runtime/role/chat.cts)均用 `long-chat.html`，只有后者列入角色窗口清单 | 两窗同时打开，分别最小化再隐藏，逐个检查内容、焦点和恢复状态 | 核对聊天中心、多人舞台和主窗口内嵌聊天是否需要额外处理 |
+| [角色设置](../../src/renderer/main/scripts/platform-settings.ts)的「打开角色手记」发送 `open-content` 和 `companion`，[宿主](../../src/runtime/platform/shell.cts)已接受此入口 | 启动后从同版本角色设置打开，与右键进入手记比较 | 两处都进入同一角色的手记。切换版本后重新核对入口 |
+| [聊天中心](../../src/runtime/platform/inbox.cts)与[角色长聊](../../src/runtime/role/chat.cts)均用 `long-chat.html`，快速隐藏分别处理两类窗口 | 两窗同时打开，分别最小化再隐藏，逐个检查内容、焦点和恢复状态 | 两窗都应收起，主窗口仍可见。中心文字群聊结束，恢复窗口时不会自动重新开始 |
 | [多人舞台](../../src/runtime/scenario-stage/window.cts)最小化时可能停止当前轮，关闭时结束活动场次 | 在演出中分别最小化、隐藏、关闭，回发起页看能否继续 | 明示停止一轮和结束本场的差别，快速隐藏单独验证 |
 | [背景资料保存](../../src/renderer/main/scripts/platform-settings.ts)先存集合作品资料，再存个人资料 | 同时修改两者，模拟第二次保存失败，重开检查 | 显示「作品资料已保存，个人修改待重试」，只重试失败部分 |
 | [文件查找](../../src/runtime/file-search-window.cts)有构建和窗口定义，未找到常规启动调用 | 检查支持环境、发布构建和插件实际入口 | 标为待确认，避免推荐无法打开的工具 |

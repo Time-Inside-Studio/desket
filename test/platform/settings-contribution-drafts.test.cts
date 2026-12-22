@@ -7,7 +7,7 @@ function findField(blocks,name){
     if(block.type==='group'){const field=findField(block.blocks,name);if(field)return field;}
   }
 }
-function fixture(connections=[]){
+function fixture(connections=[],runningDefaults=[]){
   const nodes=new Map(['role-back','page-settings','page-role'].map(id=>[id,{}]));nodes.get('page-role').hidden=true;
   let model;
   const ui={revision:1,items:[{id:'desktop',label:'桌面',kind:'settings',scope:'platform',section:'desktop',block:'desktop'},{id:'voice',label:'短语音',kind:'settings',scope:'platform',section:'sound',block:'voice'}]};
@@ -24,7 +24,7 @@ function fixture(connections=[]){
     }
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
-    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{mode:'disabled'},presentation:{},image:{enabled:false}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='platform')return {revision,general,runningDefaults,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{mode:'disabled'},presentation:{},image:{enabled:false}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
     if(command==='general-save'){general={...general,...input.general};saves++;return {revision,general};}
     if(command==='defaults'){try{UI.guard(ui,command,input);if(fail)throw Error('模拟保存失败');assert.equal(input.revision,revision);saves++;defaults={...defaults,...input.patch};revision='saved'+saves;return api.settings('platform');}catch(e){return {error:e.message};}}
     throw Error(command);
@@ -169,4 +169,21 @@ test('chat setup keeps the new service on retry, preserves other models and only
   assert.equal(chat.model,'example');assert.equal(chat.enabled,true);
   assert.equal(memory.mode,'disabled');assert.equal(image.enabled,false);
   assert.equal(f.calls[2].input.token,'origin');
+});
+
+test('global drafts distinguish running roles with overrides and preview number changes before saving',async()=>{
+  const f=fixture([], [{characterId:'test.role',overrides:[]},{characterId:'private-id',overrides:['height']},{overrides:null}]);
+  await f.settings.openPlatform('desktop');
+  const height=f.input('height');
+  const translate=(key,values)=>key(new Proxy({}, {get:(_,name)=>name}))+JSON.stringify(values||{});
+  height.change(430);
+  const preview=height.impact(translate);
+  assert.match(preview,/settings-uses-default.*Role/);
+  assert.match(preview,/settings-keeps-own/);
+  assert.match(preview,/settings-default-unknown/);
+  assert.doesNotMatch(preview,/private-id/);
+  assert.match(preview,/390.*430/);
+  assert.equal(f.defaults().height,390);
+  await f.model().save();
+  assert.doesNotMatch(f.input('height').impact(translate),/settings-unsaved-number/);
 });

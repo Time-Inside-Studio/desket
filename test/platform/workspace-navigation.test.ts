@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import { nextBreadcrumbs } from '../../src/renderer/main/platform/breadcrumbs';
 import { Shortcuts } from '../../src/renderer/main/platform/shortcuts';
 import { MorePage } from '../../src/renderer/main/platform/workspace/more-page';
+import { MultiSelect, choiceList } from '../../src/renderer/shared/ui/multi-select';
 import { Input } from '../../src/renderer/shared/ui/input';
 import { NativeSwitch } from '../../src/renderer/shared/ui/switch';
 
@@ -84,4 +85,28 @@ test('restore preview counts only files from selected groups', async()=>{
   const files=[{group:'state',overwrite:true,path:'a'},{group:'journal',overwrite:true,path:'b'},{group:'state',overwrite:false,path:'c'}] as const;
   assert.deepEqual(restoreSelection([...files],['state']),{included:[files[0],files[2]],overwrite:1,added:1,skipped:1});
   assert.equal(restoreSelection([...files],[]).included.length,0);
+});
+
+test('choice search keeps the complete selection and lets a full list be reduced', () => {
+  const options = [{value:'a',label:'Alpha'}, {value:'b',label:'Beta'}, {value:'c',label:'Gamma', disabled:true}];
+  const filtered = choiceList(options, ['a'], ' BET ', 1);
+  assert.deepEqual(filtered.selected, [options[0]]);
+  assert.deepEqual(filtered.rows, [{...options[1], checked:false, blocked:true}]);
+  assert.equal(choiceList(options, ['a'], 'missing', 1).rows.length, 0);
+  assert.equal(choiceList(options, ['a'], '', 1).rows[0].blocked, false);
+  assert.equal(choiceList(options, [], '', 1).rows[2].blocked, true);
+});
+
+test('choice triggers announce selections and localize empty lists in every language', async () => {
+  const i18n = await createI18n(['core']);
+  for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
+    await i18n.changeLanguage(language);
+    const render = (options: {label:string; value:string}[]) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
+      React.createElement(MultiSelect, {options, label:'Participants', value:['a'], limit:4, onChange:()=>{}})));
+    const html = render([{value:'a', label:'Alpha'}]);
+    assert.match(html, /aria-label="Participants · Alpha"/);
+    assert.ok(html.includes('1 / 4'));
+    assert.match(render([]), /disabled/);
+    assert.doesNotMatch(render([]), /core-choice-/);
+  }
 });

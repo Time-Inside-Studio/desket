@@ -39,3 +39,17 @@ test('chat commands validate before cancellation and synchronize rows, history a
   const removed = handlers.get('session:delete')({}, 'next');
   assert.deepEqual(removed.rows, ['message:default']); assert.equal(removed.revision, 5);
 });
+
+test('session sidebar counts only eligible messages from the active timeline without returning their contents', () => {
+  const handlers = new Map();
+  const sessions = [{id:'other'}, {id:'current',storyKey:'example'}];
+  const store = {
+    list: () => ({ activeSessionId:'current', sessions }),
+    historyForContext(id, limit, key) {
+      assert.deepEqual([id,limit,key],['current',12,'example']);
+      return [{content:'private example'}];
+    },
+  };
+  registerChatCommands({ handle:(name,handler)=>handlers.set(name,handler), store:()=>store });
+  assert.deepEqual(handlers.get('session:list')(), {activeSessionId:'current',sessions,contextMessages:1});
+});

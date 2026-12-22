@@ -1,4 +1,7 @@
 const catalog = {
+  'group-chat-auto-check-failed': '無法讀取閒聊設定，請重試。',
+  'group-chat-auto-ask': '開啟自動閒聊嗎？',
+  'group-chat-auto-preview': '目前未排除的桌寵有 {{names}}。每隔至少 {{minutes}} 分鐘，可能從同螢幕可見且空閒的角色中選 2–3 位自動聊天。會呼叫模型，可能產生費用。',
   'group-chat-current': '目前對話',
   'group-chat-history': '歷史對話',
   'group-chat-empty': '還沒有對話',

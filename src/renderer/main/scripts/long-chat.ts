@@ -415,6 +415,7 @@ async function bindLongChat(api, signal) {
     sessionState = list;
     window.renderLongChatSessions?.({
       activeSessionId: list.activeSessionId,
+      contextMessages: list.contextMessages,
       sessions: list.sessions,
       storyChoices: list.storyChoices,
       storyError: list.storyError,

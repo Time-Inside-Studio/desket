@@ -458,7 +458,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(controller.view().instances.some(r=>r.characterId===input.characterId&&r.leaseHeld))throw Error('请先停止此角色，再改变其作品归属。');
         const result=content.assign(input);if(window&&!window.isDestroyed())window.webContents.send('platform:changed');return result;
       }
-      if(command==='platform')return {...settings.platform(),displays:displays(),general:General.read(settings),vibrancySupported,platform:process.platform,collections:characterLibrary.collections?.({refresh:false}).filter(item=>item.active).map(item=>({id:item.collectionId,name:item.name}))||[]};
+      if(command==='platform')return {...settings.platform(),runningDefaults:[...(settings.liveRoles?.values()||[])].flatMap(role=>{
+        if(role.textOnly)return [];
+        const overrides=role.config?.()?.view?.meta?.overrides;
+        return [{characterId:role.characterId,version:role.version,overrides:overrides?Object.keys(overrides):null}];
+      }),displays:displays(),general:General.read(settings),vibrancySupported,platform:process.platform,collections:characterLibrary.collections?.({refresh:false}).filter(item=>item.active).map(item=>({id:item.collectionId,name:item.name}))||[]};
       if(command==='background-import'){
         const chosen=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PNG, JPEG, WebP',extensions:['png','jpg','jpeg','webp']}]});
         ticket.check();

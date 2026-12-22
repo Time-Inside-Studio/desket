@@ -4,9 +4,9 @@ import { ActionRow } from '../../../shared/ui/page-layout';
 import { Button } from '../../../shared/ui/button';
 import { CardContent, CardHeader, CardTitle } from '../../../shared/ui/card';
 import { Collapsible } from '../../../shared/ui/collapsible';
-import { Input } from '../../../shared/ui/input';
+import { MultiSelect } from '../../../shared/ui/multi-select';
 import { command } from '../api';
-import { ChatRoleGroup, ChatRoleOption } from '../group-chat/choices';
+
 import { InlineChat } from '../inline-chat';
 import { ThemeCard } from '../theme';
 
@@ -64,21 +64,12 @@ export function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setC
     <ThemeCard id="world-interactions">
       <CardHeader><CardTitle>{t(($) => $['core-world-title'])}</CardTitle></CardHeader>
       <CardContent>
-        <ChatRoleGroup>
-          <legend>
-            {t(($) => $['core-world-participants'])}{' '}
-            <span className="small muted text-caption">{t(($) => $['core-world-selected'], { count: selected.length })}</span>
-          </legend>
-          {rows.map((row) => (
-            <ChatRoleOption key={row.instanceId}>
-              <Input type="checkbox" aria-label={t(($) => $['core-world-invite'], { name: name(row.instanceId) })}
-                checked={selected.includes(row.instanceId)} disabled={blocked || (!selected.includes(row.instanceId) && selected.length >= 4)}
-                onChange={(event) => setChosen(event.target.checked ? [...selected, row.instanceId] : selected.filter((id) => id !== row.instanceId))} />
-              {name(row.instanceId)}
-            </ChatRoleOption>
-          ))}
-          {!rows.length && <span className="small muted text-caption">{t(($) => $['core-world-empty'])}</span>}
-        </ChatRoleGroup>
+        <div className="grid min-w-0 items-center gap-control sm:grid-cols-[auto_minmax(0,1fr)]">
+          <label className="text-caption font-medium" htmlFor="world-participants">{t($ => $['core-world-participants'])}</label>
+          <MultiSelect visible={pageVisible} id="world-participants" label={t($ => $['core-world-participants'])} disabled={blocked}
+            empty={t($ => $['core-world-empty'])} limit={4} value={selected} onChange={setChosen}
+            options={rows.map(row => ({value:row.instanceId,label:name(row.instanceId)}))} />
+        </div>
         <InlineChat pageVisible={pageVisible} open={chatOpen} setOpen={setChatOpen} manageable={!busy && view.canManage && !!view.multiChat}
           status={view.multiChat} selected={selected} roleName={name}
           characterName={(id: string, fallback: string) => view.items.find((item) => item.characterId === id)?.name || fallback} actions={actions}>

@@ -19,6 +19,7 @@ function fixture() {
   const window = {
     platform: { settings: async (name, input) => {
       if (name === 'ui') return ui;
+      if (name === 'worldbook-preview') return require('../../dist/runtime/worldbook.cjs').select(input.book,input.text);
       if (name === 'qq-test') return {self:'companion'};
       if (name === 'role') return role;
       if (name === 'role-groups') return { groups: [] };
@@ -84,4 +85,47 @@ test('QQ setup uses its own saved bot and a changed recipient invalidates the ac
   const player=controls.at(-3).blocks[0];
   player.change('other');assert.equal(actions.blocks.length,1);
   player.change('');assert.equal(actions.blocks.length,0);
+});
+
+test('personal worldbook example uses draft keywords and drops stale hits after edits',async()=>{
+  const f=fixture();
+  f.ui.items.push({kind:'settings',scope:'role',block:'worldbook'});
+  const book=require('../../dist/runtime/worldbook.cjs').empty('example');
+  book.entries.push({id:'park',title:'Park',content:'Example path',enabled:true,priority:0,always:false,keywords:['park']});
+  f.role.worldbook={book};
+  await f.settings.openRole('example','1','worldbook');
+  const control=id=>f.model().controls.find(block=>block.id===id);
+  const keywords=control('personal-worldbook-entries').blocks[0].blocks.find(field=>field.id==='wb-park-keywords');
+  keywords.change('garden');
+  control('try-personal-keyword').run();
+  assert.equal(control('worldbook-preview-text').value,'garden');
+  await control('collection-book-preview').run();
+  const selection=control('collection-book-selection');
+  assert.match(control('collection-book-context').text,/Example path/);
+  assert.match(selection.blocks[0].format((_,params)=>params?.title || 'local'),/garden/);
+  keywords.change('lake');
+  assert.equal(selection.blocks.length,0);
+  assert.equal(control('collection-book-context').text,'');
+  const pending=control('collection-book-preview').run();
+  control('worldbook-preview-text').change('lake');
+  await pending;
+  assert.equal(selection.blocks.length,0);
+});
+
+test('proactive schedule responds to draft quiet hours and invalid intervals without a model call',async()=>{
+  const f=fixture();
+  f.ui.items.push({kind:'settings',scope:'role',block:'proactive'});
+  f.role.meta.proactive={enabled:true,channel:'qq',quietStart:22,quietEnd:8,maxUnanswered:2,minHours:2,maxHours:4};
+  f.role.proactiveSchema=Object.fromEntries(Object.entries(f.role.meta.proactive).map(([key,value])=>[key,{type:typeof value}]));
+  await f.settings.openRole('example','1','persona');
+  const input=id=>f.model().controls.flatMap(row=>row.blocks||[]).find(row=>row.id==='proactive-'+id);
+  const plan=()=>f.model().controls.find(block=>block.id==='proactive-plan').format((key,data)=>key(new Proxy({}, {get:(_,name)=>name}))+(data?.channel||''));
+  assert.match(plan(),/planQQ/);
+  input('quietEnd').change(22);
+  assert.match(plan(),/quiet/);
+  input('quietEnd').change(8);
+  input('minHours').change(5);
+  assert.match(plan(),/invalid/);
+  input('enabled').change(false);
+  assert.match(plan(),/off/);
 });

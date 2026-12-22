@@ -102,8 +102,10 @@ async function run(h){
   // Place through the production world adapters, leaving room for real bubbles.
   let x=80;for(const r of directory.rows('desktop')){const live=h.world.read(r.instanceId),area=live.area;h.world.roles.get(r.instanceId).adapter.apply({x:area.x+x,y:area.y+area.height-live.bounds.height},{source:'test'});x+=Math.max(300,live.shape.width+80);}
   await click('input[name="inline-chat-mode"][value="desktop"]');
-  await until(()=>js("document.querySelectorAll('#world-interactions input[aria-label^=邀请]').length===2"),'running role checkboxes');
-  await js("for(const box of document.querySelectorAll('#world-interactions input[aria-label^=邀请]')){if(!box.checked)box.click();}void 0");
+  await click('#world-participants');
+  await until(()=>js("document.querySelectorAll('[data-slot=choice-menu] input[type=checkbox]').length===2"),'running role checkboxes');
+  for(const _ of running)await js("document.querySelector('[data-slot=choice-menu] input[type=checkbox]:not(:checked)')?.click();void 0");
+  await click('#world-participants');
   await until(()=>js("!!document.querySelector('#chat-start:enabled')"),'shared desktop selection');
   check('same two checked roles enable both greeting and desktop chat',await js("!!document.querySelector('#world-greet:enabled')&&!!document.querySelector('#chat-start:enabled')"));
   await click('#chat-start');await until(()=>service.active?.stage==='presenting','real desktop bubble');

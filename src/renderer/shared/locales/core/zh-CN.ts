@@ -1,4 +1,13 @@
 const catalog = {
+  'core-settings-busy': '正在处理…',
+  'core-session-history-available': '本次会话有 {{total}} 条近期消息可供回复时参考。重置上下文会清空参考范围，保留聊天记录。',
+  'core-choice-clear': '清空选择',
+  'core-choice-count': '已选 {{total}} 项',
+  'core-choice-full': '最多选择 {{limit}} 项',
+  'core-choice-no-match': '没有匹配项，请换个关键词。',
+  'core-choice-search': '搜索选项',
+  'core-choice-pick': '选择…',
+  'core-choice-empty': '暂无选项',
   'core-plugin-stop-all': '停用「{{name}}」会先保存并停止全部运行角色。以下功能将停用。{{description}} 继续吗？',
   'core-plugin-impact': '停用「{{name}}」后将无法使用以下功能。 {{description}} 要继续吗？',
   'core-plugin-details': '版本与依赖',

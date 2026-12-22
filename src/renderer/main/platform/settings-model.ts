@@ -23,6 +23,7 @@ export type Field = {
   className?: string;
   disabled?: boolean;
   help?: UiLabel;
+  impact?: (text: SettingsTranslator) => string;
   attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
   change: (value: string | boolean) => void;
 };
@@ -55,7 +56,7 @@ export type Block =
       type: 'note';
       text: UiLabel;
       id?: string;
-      style?: 'help' | 'settings-intro' | 'source';
+      style?: 'help' | 'settings-intro' | 'source' | 'impact';
       pre?: boolean;
       live?: boolean;
       localized?: boolean;
@@ -105,6 +106,7 @@ export type Block =
       label: UiLabel;
       id?: string;
       contributionId?: string;
+      destructive?: boolean;
       selected?: boolean;
       disabled?: boolean;
       primary?: boolean;

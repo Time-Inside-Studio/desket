@@ -84,8 +84,8 @@ import { extensionCards } from './settings-bridge/extensions';
     localized:role?.presentation?.localized,
     isRole:mode==='role',
   }));
-  function mapped(specs, source, prefix = '') {
-    return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, field(prefix+key, spec, source[key])]));
+  function mapped(specs, source, prefix = '', onChange = undefined) {
+    return Object.fromEntries(Object.entries(specs).map(([key, spec]) => [key, field(prefix+key, spec, source[key], onChange ? {onChange} : {})]));
   }
   function editor(content, controls, read, persist, extra = {}) {
     formRevision = ui.revision;
@@ -184,7 +184,24 @@ import { extensionCards } from './settings-bridge/extensions';
       return;
     }
     const keys = common('platform');
-    const fields = mapped(Object.fromEntries(keys.map(key => [key, platform.schema[key]])), platform.defaults);
+    const fields = mapped(Object.fromEntries(keys.map(key => [key, platform.schema[key]])), platform.defaults, '', publish);
+    const affected = platform.runningDefaults || [];
+    const items = library?.()?.items || [];
+    const name = t => role => items.find(item=>item.characterId===role.characterId && item.version===role.version)?.name
+      || t($=>$['settings-role-number'], {index:affected.indexOf(role)+1});
+    for (const key of keys) {
+      const input = fields[key];
+      const before = platform.defaults[key];
+      const following = affected.filter(role => role.overrides && !role.overrides.includes(key));
+      const own = affected.filter(role => role.overrides?.includes(key));
+      fields[key].impact = t => [
+        input.input==='number' && before!==undefined && before!==input.value && Number.isFinite(input.value)
+          && t($=>$['settings-unsaved-number'],{before,after:input.value}),
+        following.length && t($=>$['settings-uses-default'],{names:following.map(name(t)).join(' · ')}),
+        own.length && t($=>$['settings-keeps-own'],{names:own.map(name(t)).join(' · ')}),
+        affected.length>following.length+own.length && t($=>$['settings-default-unknown']),
+      ].filter(Boolean).join(' ');
+    }
     const desktop = keys.filter(key => platform.schema[key].group !== 'sound').map(key => fields[key]);
     const sound = keys.filter(key => platform.schema[key].group === 'sound').map(key => fields[key]);
     const appearanceMode = desktop.length ? field('appearance-mode',{
@@ -193,6 +210,7 @@ import { extensionCards } from './settings-bridge/extensions';
     },platform.appearanceMode,{help:(($) => $['settings-appearance-mode-help'])}) : null;
     const description = ($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'];
     editor([], [
+      ...(affected.length ? [uiNote($=>$['settings-open-roles'])] : []),
       ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop'), group('grid', [...desktop, appearanceMode])] : []),
       ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound'), group('grid', sound)] : []),
     ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
@@ -321,14 +339,15 @@ import { extensionCards } from './settings-bridge/extensions';
     const isApi = section === 'links';
     const items = platform.connections.filter(connection => isApi ? connection.type !== 'qq' : connection.type === 'qq');
     const cards = items.map(connection => {
+      const references = connection.references ?? [];
       const urlText = connection.type === 'qq' && connection.adapter === 'qq-official'
         ? 'AppID · ' + connection.appId
         : connection.baseUrl;
       const meta = [
         {format:t=>t(connection.hasKey ? (($) => $['settings-credentials-configured']) : (($) => $['settings-no-access-credentials-configured']))},
         ...(connection.sessionOnly ? [{format:t=>t(($) => $['settings-this-session-only'])}] : []),
-        {format:t=>connection.references.length
-          ? t((($) => $['settings-used-by']), {names:connection.references.map(ref => ref.name).join('、')})
+        {format:t=>references.length
+          ? t((($) => $['settings-used-by']), {names:references.map(ref => ref.name).join('、')})
           : t((($) => $['settings-not-used-yet']))},
       ];
       return group('card', [
@@ -336,12 +355,12 @@ import { extensionCards } from './settings-bridge/extensions';
           button((($) => $['settings-edit']), () => run(async () => {if (await leave()) {connectionEdit = connection; render();}})),
           button((($) => $['settings-delete']), () => run(async () => {
             if (!await leave()) return;
-            if (connection.references.length) throw Error(tr((($) => $['settings-this-connection-is-still-used-by']),{names:connection.references.map(ref=>ref.name).join('、')}));
+            if (references.length) throw Error(tr((($) => $['settings-this-connection-is-still-used-by']),{names:references.map(ref=>ref.name).join('、')}));
             if (!await ask(tr((($) => $['settings-delete-the-connection']),{name:connection.name}))) return;
             platform = await call('connection-delete', {id:connection.id, revision:platform.revision});
             connectionEdit = null;
             render();
-          }), {compact:true}),
+          }), {destructive:true,disabled:!!references.length}),
         ]),
       ], {
         id: 'connection-' + connection.id,
@@ -519,8 +538,8 @@ import { extensionCards } from './settings-bridge/extensions';
       const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},(simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : ''),{
         onChange(){serviceVersion++;resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-service-changed-search-for-models-again']));publish();},
       });
-      const enabled=field(purpose+'-enabled',{label:(($) => $['settings-enable-this-purpose']),type:'boolean'},saved.enabled);
-      const model=field(purpose+'-model',{label:(($) => $['settings-model-name'])},saved.model);
+      const enabled=field(purpose+'-enabled',{label:(($) => $['settings-enable-this-purpose']),type:'boolean'},saved.enabled,{onChange:publish});
+      const model=field(purpose+'-model',{label:(($) => $['settings-model-name'])},saved.model,{onChange:publish});
       const maxOutputTokens=field(purpose+'-tokens',{label:(($) => $['settings-maximum-output-tokens']),type:'number',min:1},saved.maxOutputTokens);
       const timeoutMs=field(purpose+'-timeout',{label:(($) => $['settings-timeout-milliseconds']),type:'number',min:1000,max:600000},saved.timeoutMs);
       const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
@@ -581,7 +600,14 @@ import { extensionCards } from './settings-bridge/extensions';
         blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}));
         models.chat = () => ({...saved, enabled:true, connectionId:connection.value || null, model:model.value.trim()});
       } else if (modeField) {
-        blocks.push(modeField, group('collapsible', [...customFields, advancedDrawer], {
+        const routing = dynamicNote(t=>{
+          if(modeField.value==='disabled')return t($=>$['settings-routing-off']);
+          const own=modeField.value==='custom';
+          const target=own?models[purpose]():models.chat();
+          if(!target?.enabled||!target.connectionId||!target.model?.trim())return t(own?$=>$['settings-routing-incomplete']:$=>$['settings-routing-chat-incomplete']);
+          return t(own?$=>$['settings-routing-own']:$=>$['settings-routing-chat'],{model:target.model});
+        },{live:true,style:'impact'});
+        blocks.push(modeField, routing, group('collapsible', [...customFields, advancedDrawer], {
           title: ($) => $['settings-purpose-custom-model'],
           summary: defaultMode === 'custom' && saved.model ? saved.model : (($) => $['settings-purpose-custom-only']),
           defaultOpen: defaultMode === 'custom',
@@ -849,7 +875,14 @@ import { extensionCards } from './settings-bridge/extensions';
   }
 
   function proactiveSettings(){
-    const fields=mapped(role.proactiveSchema,role.meta.proactive,'proactive-');
+    const fields=mapped(role.proactiveSchema,role.meta.proactive,'proactive-',publish);
+    const schedule=dynamicNote(t=>{
+      const data=values(fields);
+      if(!data.enabled)return t($=>$['settings-proactive-off']);
+      if(data.quietStart===data.quietEnd)return t($=>$['settings-proactive-quiet']);
+      if(data.minHours>data.maxHours)return t($=>$['settings-proactive-invalid']);
+      return t($=>$['settings-proactive-plan'],{...data,channel:data.channel==='qq'?'QQ':t($=>$['settings-desktop-companion'])});
+    },{style:'impact',live:true,id:'proactive-plan'});
     const output=uiNote((($) => $['settings-launch-the-character-to-view-the-schedule-pause-reason-and-delivery-status']),{id:'proactive-status'});
     async function inspect(generate){
       if(dirty())throw Error(tr((($) => $['settings-save-proactive-care-settings-first'])));
@@ -859,7 +892,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     return {controls:[
       heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response']),'bell'),
-      group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
+      schedule,group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
       button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
       button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
     ],read:()=>({proactive:values(fields)})};
@@ -916,21 +949,22 @@ import { extensionCards } from './settings-bridge/extensions';
     let bookReader,collection;
     if(has('worldbook')){
       let book=structuredClone(role.worldbook.book);
-      const enabled=field('worldbook-enabled',{label:(($) => $['settings-enable-worldbook']),type:'boolean'},book.enabled);
-      const budget=field('worldbook-budget',{label:(($) => $['settings-worldbook-limit-per-turn-characters']),type:'number',min:200,max:6000},book.budget);
+      const enabled=field('worldbook-enabled',{label:(($) => $['settings-enable-worldbook']),type:'boolean'},book.enabled,{onChange:invalidatePreview});
+      const budget=field('worldbook-budget',{label:(($) => $['settings-worldbook-limit-per-turn-characters']),type:'number',min:200,max:6000},book.budget,{onChange:invalidatePreview});
       const entries=group('plain',[],{id:'personal-worldbook-entries'});
       const rows=[];
       function append(row){
         const inputs=mapped({
           title:{label:(($) => $['settings-entry-title'])},content:{label:(($) => $['settings-text']),type:'textarea',max:6000},keywords:{label:(($) => $['settings-keywords-one-per-line']),type:'textarea',max:2700},
           enabled:{label:(($) => $['settings-enable-entry']),type:'boolean'},always:{label:(($) => $['settings-always-active']),type:'boolean'},priority:{label:(($) => $['settings-priority']),type:'number',min:-100,max:100},
-        },{...row,keywords:row.keywords.join('\n')},'wb-'+row.id+'-');
+        },{...row,keywords:row.keywords.join('\n')},'wb-'+row.id+'-',invalidatePreview);
         const block=group('fieldset',[...Object.values(inputs),button((($) => $['settings-delete-entry']),()=>{
           entries.blocks=entries.blocks.filter(item=>item!==block);
           const index=rows.findIndex(item=>item.row.id===row.id);
           if(index>=0)rows.splice(index,1);
+          resetPreview();
           publish();
-        },{compact:true})],{id:'wb-'+row.id});
+        },{destructive:true})],{id:'wb-'+row.id});
         rows.push({row,inputs});entries.blocks.push(block);
       }
       book.entries.forEach(append);
@@ -939,13 +973,16 @@ import { extensionCards } from './settings-bridge/extensions';
       const summary=note('',{id:'collection-book-summary',style:'help'});
       const selection=group('plain',[],{id:'collection-book-selection'});
       const output=note('',{id:'collection-book-context',pre:true});
+      function invalidatePreview(){
+        if(summary.format||selection.blocks.length||output.format||output.text){resetPreview();publish();}
+      }
       function resetPreview(){summary.text='';summary.format=undefined;selection.blocks=[];output.text='';output.format=undefined;}
       if(shared){
         collection=window.CollectionWorldbookPanel.create({initial:role.collectionWorldbook,field,note,dynamicNote,group,button,call,run,ask,status,identity,refresh:async()=>{await reloadRole();render();},dirty,publish,resetPreview});
         controls.push(collection.view);
       }
       controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving']),'book'),enabled,budget,entries,
-        button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:tr($=>$['settings-new-entry']),content:'',keywords:[],enabled:true,always:false,priority:0});publish();}),
+        button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:tr($=>$['settings-new-entry']),content:'',keywords:[],enabled:true,always:false,priority:0});resetPreview();publish();}),
         group('actions', [['worldbook-import',(($) => $['settings-import-worldbook'])],['worldbook-export',(($) => $['settings-export-saved-worldbook'])]].map(([command,label])=>button(label,()=>run(async()=>{
           if(command==='worldbook-export'&&dirty())throw Error(tr((($) => $['settings-save-current-changes-before-exporting'])));
           const result=await call(command,roleIdentity());
@@ -956,11 +993,19 @@ import { extensionCards } from './settings-bridge/extensions';
           setField(enabled,result.book.enabled);setField(budget,result.book.budget);
           rows.length=0;entries.blocks=[];result.book.entries.forEach(append);resetPreview();publish();status(tr((($) => $['settings-imported-as-a-draft-review-and-save-this-section'])));
         })))));
-      const query=field('worldbook-preview-text',{label:shared?(($) => $['settings-preview-input-uses-saved-collection-entries-and-the-personal-draft']):(($) => $['settings-preview-input-uses-the-personal-worldbook-draft']),type:'textarea',max:12000},'');
-      controls.unshift(heading($=>$['settings-try-book'],$=>$['settings-try-book-help'],'book'),query,button(shared?(($) => $['settings-preview-collection-and-personal-worldbooks']):(($) => $['settings-preview-personal-worldbook']),()=>run(async()=>{
-        const result=await call(shared?'collection-book-preview':'worldbook-preview',{...roleIdentity(),book:bookReader(),text:query.value,spoilers:role.collectionWorldbook?.workspace?.spoilers===true});
+      const query=field('worldbook-preview-text',{label:shared?(($) => $['settings-preview-input-uses-saved-collection-entries-and-the-personal-draft']):(($) => $['settings-preview-input-uses-the-personal-worldbook-draft']),type:'textarea',max:12000},'',{onChange:invalidatePreview});
+      const example=button($=>$['settings-try-keyword'],()=>{
+        const keyword=bookReader().entries.find(row=>row.enabled&&!row.always&&row.keywords.length)?.keywords[0];
+        if(!keyword)return status(tr($=>$['settings-need-keyword']),true);
+        resetPreview();setField(query,keyword);publish();
+      },{id:'try-personal-keyword',compact:true});
+      controls.unshift(heading($=>$['settings-try-book'],$=>$['settings-try-book-help'],'book'),query,example,button(shared?(($) => $['settings-preview-collection-and-personal-worldbooks']):(($) => $['settings-preview-personal-worldbook']),()=>run(async()=>{
+        const draft=bookReader(),text=query.value,request=current;
+        resetPreview();publish();
+        const result=await call(shared?'collection-book-preview':'worldbook-preview',{...roleIdentity(),book:draft,text,spoilers:role.collectionWorldbook?.workspace?.spoilers===true});
+        if(request!==current||query.value!==text||JSON.stringify(draft)!==JSON.stringify(bookReader()))return;
         summary.format=t=>(result.snapshotId?t((($) => $['settings-pinned-snapshot']),{id:result.snapshotId}):'')+t((($) => $['settings-characters']),{used:result.used,budget:result.budget,warnings:(result.warnings||[]).join(' ')});
-        selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:row.title,state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));
+        selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:[t(!shared||row.tier==='personal'?$=>$['settings-row-personal']:$=>$['settings-row-shared']),row.title,row.matched?.join('、')].filter(Boolean).join(' · '),state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));
         output.text=result.text||'';output.format=result.text?undefined:t=>t((($) => $['settings-no-worldbook-entries-were-used-this-turn']));status(tr((($) => $['settings-local-request-fragment-generated-preview-again-after-saving-a-new-version'])));
       }),{id:'collection-book-preview',compact:true}),summary,selection,output);
     }

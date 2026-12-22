@@ -10,7 +10,7 @@ type ChatStore = {
   remove(id: string): unknown;
   active(): { id: string };
   readMessages(id?: string): unknown[];
-  historyForContext(id?: string, turns?: number): unknown[];
+  historyForContext(id?: string, turns?: number, storyKey?: string): unknown[];
 };
 type ChatCommands = {
   currentStory?(): { choices: { key: string; label: string }[] } | null;
@@ -29,14 +29,19 @@ type ChatCommands = {
 function registerChatCommands(options: ChatCommands) {
   const { handle, store, readRows, revision, windowSender, cancelPending, setRows, setHistory, advanceRevision, broadcast } = options;
   function listSessions() {
-    const list = store().list();
+    const current = store();
+    const list = current.list() as {activeSessionId?:string; sessions?:{id:string;storyKey?:string}[]};
+    const session = list.sessions?.find(row => row.id === list.activeSessionId);
+    // Count eligible history only. Never send its content as sidebar metadata.
+    const contextMessages = session ? current.historyForContext(session.id, 12, session.storyKey).length : undefined;
+    const summary = contextMessages === undefined ? list : {...list, contextMessages};
     try {
       const story = options.currentStory?.();
-      if (story) return { ...list, storyChoices: story.choices };
+      if (story) return { ...summary, storyChoices: story.choices };
     } catch {
-      return { ...list, storyError: true };
+      return { ...summary, storyError: true };
     }
-    return list;
+    return summary;
   }
   handle('long-chat:session', event => {
     if (!windowSender() || event.sender !== windowSender()) throw Error('无效窗口');

@@ -41,6 +41,7 @@ type SessionItem = {
   messageCount?: number;
 };
 type SessionSidebarModel = {
+  contextMessages?: number;
   storyChoices?: StoryChoice[];
   storyError?: boolean;
   onStory?: (key: string | null) => void;
@@ -371,6 +372,9 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             </Button>
           </div>
           <ScrollArea className="min-h-0 flex-1 px-compact py-compact">
+            {sessionModel.contextMessages !== undefined && <p className="mb-control px-control text-caption leading-relaxed text-muted-foreground">
+              {t($ => $['core-session-history-available'],{total:sessionModel.contextMessages})}
+            </p>}
             <div id="session-list" className="flex flex-col gap-control">
               {groupSessions(sessionModel.sessions).map(({ group, items }) => (
                 <div key={group} className="flex flex-col gap-0.5">

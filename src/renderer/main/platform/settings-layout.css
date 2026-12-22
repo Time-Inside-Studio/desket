@@ -55,14 +55,6 @@
   @apply mt-control rounded-none border-0 border-t border-dashed border-border/65 bg-transparent p-0 pt-control;
 }
 
-.settings-body .settings-collapsible > summary::-webkit-details-marker {
-  display: none;
-}
-
-.settings-body .settings-collapsible[open] > summary .settings-collapsible-chevron {
-  transform: rotate(90deg);
-}
-
 .settings-body .settings-split .settings-editor .settings-field-group {
   @apply grid-cols-1;
 }

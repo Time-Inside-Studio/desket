@@ -1,4 +1,13 @@
 const catalog = {
+  'core-settings-busy': '正在處理…',
+  'core-session-history-available': '此對話有 {{total}} 則近期訊息可供回覆時參考。重設上下文會清空參考範圍，保留聊天記錄。',
+  'core-choice-clear': '清空選擇',
+  'core-choice-count': '已選 {{total}} 項',
+  'core-choice-full': '最多選擇 {{limit}} 項',
+  'core-choice-no-match': '沒有相符項目，請換個關鍵字。',
+  'core-choice-search': '搜尋選項',
+  'core-choice-pick': '選擇…',
+  'core-choice-empty': '暫無選項',
   'core-plugin-stop-all': '停用「{{name}}」會先儲存並停止全部執行中的角色。以下功能將停用。{{description}} 繼續嗎？',
   'core-plugin-impact': '停用「{{name}}」後將無法使用以下功能。{{description}} 要繼續嗎？',
   'core-plugin-details': '版本與依賴',

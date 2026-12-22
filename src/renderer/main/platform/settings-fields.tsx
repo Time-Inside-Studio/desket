@@ -1,9 +1,10 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { settingsFields, settingsOptions, translateKnown } from '../../shared/dynamic-selectors';
 import { localizedOption } from '../../shared/i18n';
 import { useSettingsText } from '../../shared/settings-text';
 import { Input } from '../../shared/ui/input';
+import { MultiSelect } from '../../shared/ui/multi-select';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { FieldCopy } from '../../shared/ui/field';
 import { Label } from '../../shared/ui/label';
@@ -29,6 +30,7 @@ function FormSelect({
   const { t, i18n } = useTranslation();
   const text = useSettingsText();
   const [selected, setSelected] = useState(value);
+  const native = useRef<HTMLSelectElement>(null);
   const options = Object.entries(field.options ?? {}).map(([key, label]) => ({
     key,
     text: field.formatOption
@@ -46,6 +48,8 @@ function FormSelect({
   const decode = (v: string) => (v === EMPTY_SELECT_SENTINEL ? '' : v);
   const handleSelect = (nextEncoded: string) => {
     const next = decode(nextEncoded);
+    // Live previews read the attached control before React commits this selection.
+    if (native.current) native.current.value = next;
     setSelected(next);
     field.change(next);
   };
@@ -58,7 +62,7 @@ function FormSelect({
         tabIndex={-1}
         aria-hidden="true"
         disabled={field.disabled}
-        ref={field.attach}
+        ref={node => { native.current = node; field.attach?.(node); }}
         value={selected}
         onChange={(event) => {
           const next = event.currentTarget.value;
@@ -72,6 +76,9 @@ function FormSelect({
           </option>
         ))}
       </NativeSelect>
+      {options.length >= 10 ? <MultiSelect single id={id} label={translateKnown(t, settingsFields, field.id, field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label))} descriptionId={descriptionId}
+        disabled={field.disabled} value={[selected]} onChange={([next]) => handleSelect(encode(next))}
+        options={options.map(item => ({value:item.key,label:item.text}))} /> :
       <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
         <SelectTrigger
           id={id}
@@ -87,7 +94,7 @@ function FormSelect({
             </SelectItem>
           ))}
         </SelectContent>
-      </Select>
+      </Select>}
     </div>
   );
 }
@@ -148,7 +155,8 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
   const id = field.elementId ?? uid;
   const sourceId = uid + '-source';
   const helpId = uid + '-help';
-  const descriptionId = [inherited && sourceId, field.help && helpId].filter(Boolean).join(' ') || undefined;
+  const impact = field.impact?.(text);
+  const descriptionId = [inherited && sourceId, (field.help || impact) && helpId].filter(Boolean).join(' ') || undefined;
 
   return (
     <div
@@ -161,7 +169,7 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
           <p id={sourceId}>
             {inherited.sourceValue === undefined
               ? inherited.source
-              : text(($) => $['settings-platform-default'], {
+              : text(inherited.override.value ? $ => $['settings-use-global-again'] : $ => $['settings-following-global'], {
                   value: inherited.sourceValue.selector
                     ? text(inherited.sourceValue.selector)
                     : translateKnown(
@@ -173,7 +181,7 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
                 })}
           </p>
         )}
-        {field.help && <p id={helpId}>{uiLabel(text, field.help)}</p>}
+        {(field.help || impact) && <p id={helpId} className="[overflow-wrap:anywhere]">{field.help && uiLabel(text, field.help)} {impact}</p>}
       </FieldCopy>
       <div className="settings-field-control flex min-w-0 flex-wrap items-center justify-end gap-x-field gap-y-compact">
         {inherited && (
