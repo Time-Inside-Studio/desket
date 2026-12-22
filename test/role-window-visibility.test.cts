@@ -2,8 +2,62 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {createRoleWindowVisibility}=require('../dist/runtime/role-window-visibility.cjs');
 
 function window(visible,minimized=false){
-  return {visible,minimized,destroyed:false,isVisible(){return this.visible;},isMinimized(){return this.minimized;},isDestroyed(){return this.destroyed;},hide(){this.visible=false;},showInactive(){this.visible=true;this.minimized=false;},minimize(){this.minimized=true;}};
+  return {visible,minimized,destroyed:false,isVisible(){return this.visible;},isMinimized(){return this.minimized;},isDestroyed(){return this.destroyed;},hide(){this.visible=false;},showInactive(){this.visible=true;this.minimized=false;},showMinimizedInactive(){this.visible=true;this.minimized=true;}};
 }
+
+test('only a minimized show is allowed after hiding an iconic chat, even after a deferred reveal',()=>{
+  const batch=createRoleWindowVisibility(),chat=window(true,true),calls=[];
+  for(const method of ['hide','showInactive','showMinimizedInactive','minimize','focus','restore']){
+    chat[method]=()=>calls.push(method);
+  }
+  assert.deepEqual(batch.hide([chat,chat]),[]);
+  assert.deepEqual(calls,['hide']);
+  batch.deferShow(chat);
+  assert.deepEqual(batch.restore(),[]);
+  assert.deepEqual(calls,['hide','showMinimizedInactive']);
+});
+
+test('a hidden minimized chat and one closed while hidden both stay hidden',()=>{
+  const batch=createRoleWindowVisibility(),hidden=window(false,true),closed=window(true,true);
+  batch.hide([hidden,closed]);batch.forget(closed);batch.restore();
+  assert.equal(hidden.visible,false);assert.equal(closed.visible,false);
+});
+
+test('closing from the chat cancels both a late page load and a pending batch restore',async()=>{
+  const {EventEmitter}=require('node:events');
+  const {createChat}=require('../dist/runtime/role-chat.cjs');
+  const {registerWindowCommands}=require('../dist/runtime/role-window-commands.cjs');
+  const batch=createRoleWindowVisibility(),live={chatSession:[],longChat:null},listeners=new Map();
+  let loaded,failed,shows=0,notices=0;
+  class ChatWindow extends EventEmitter {
+    constructor(){super();Object.assign(this,window(false),{webContents:{}});}
+    loadFile(){return new Promise((resolve,reject)=>{loaded=resolve;failed=reject;});}
+    close(){this.emit('close',{preventDefault(){}});}
+    destroy(){this.emit('closed');}
+  }
+  const {openLongChat}=createChat({live,roleWindowVisibility:batch,BrowserWindow:ChatWindow,
+    notify:()=>notices++,nativeUi:()=>'',
+    revealPanel:w=>{shows++;w.visible=true;},roleTitle:()=>'',ROOT:'.',prefs:()=>({}),
+    secureWindow(){},applyWindowAppearance(){},rendererPage:name=>name});
+  registerWindowCommands({live,listen:(name,fn)=>listeners.set(name,fn),handle(){},registerSessions(){}});
+  openLongChat();openLongChat();assert.equal(shows,0);
+  failed(Error('unavailable'));await Promise.resolve();assert.equal(notices,1);assert.equal(live.longChat,null);
+  openLongChat();const chat=live.longChat;
+  const close=()=>listeners.get('long-chat:close')({sender:chat.webContents});
+  close();loaded();await Promise.resolve();assert.equal(shows,0);
+  openLongChat();assert.equal(shows,1);assert.equal(chat.visible,true);
+  batch.hide([chat]);close();batch.restore();assert.equal(chat.visible,false);
+});
+
+test('a close after the first show prevents the delayed retry from reopening a chat',async()=>{
+  const {createPanels}=require('../dist/runtime/role-panels.cjs');
+  let wanted=true,shows=0,focuses=0;
+  const chat={...window(false),show:()=>shows++,focus:()=>focuses++};
+  const {revealPanel}=createPanels({live:{},runtimeServices:{windowsHidden:()=>false}});
+  revealPanel(chat,()=>wanted);wanted=false;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(shows,1);assert.equal(focuses,1);
+});
 
 test('a visibility batch restores only the original surviving windows',()=>{
   const visibility=createRoleWindowVisibility(),pet=window(true),chat=window(true,true),hidden=window(false),closed=window(true);

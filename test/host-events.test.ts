@@ -19,6 +19,7 @@ test('native host events accept their wire payloads and reject malformed values'
     'display.update': { cursor: { x: 2, y: 3 }, displays: null, idle: 0, primaryDisplayId: 1 },
     'power.event': { event: 'suspend' },
     'shortcut.event': { accelerator: 'Ctrl+Alt+H' },
+    'shortcut.registered': { accelerator: 'Ctrl+Alt+H', registration: 1 },
     'shortcut.rejected': { accelerator: 'Ctrl+Alt+H' },
     'tray.event': { id: 1, event: 'activate', action: 0 },
     'app.shutdown': null,
@@ -28,6 +29,8 @@ test('native host events accept their wire payloads and reject malformed values'
   for (const [method, value] of Object.entries(valid)) assert.equal(isHostEvent(method, value), true, method);
   for (const [method, value] of [
     ['app.activate', { packagePath: 'relative.petpkg' }],
+    ['shortcut.registered', { accelerator: 'Ctrl+Alt+H' }],
+    ['shortcut.rejected', { accelerator: 'Ctrl+Alt+H', registration: -1 }],
     ['app.activate', { packagePath: 'C:\\role.zip' }],
     ['pet.action-receipt', { id: 1, token: '' }],
     ['pet.pointer', { id: 1, phase: 'release', pointer: { ScreenX: '2', ScreenY: 3 } }],

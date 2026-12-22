@@ -294,6 +294,12 @@ export function createDesktopHost(host: Host, config: Config) {
     }
     show() { this.visible = true; this.command('show'); this.nativeSpeech?.setVisible(true); }
     showInactive() { this.visible = true; this.command('showInactive'); this.nativeSpeech?.setVisible(true); }
+    showMinimizedInactive() {
+      this.visible = true;
+      this.minimized = true;
+      this.nativeSpeech?.setVisible(false);
+      this.command('showMinimizedInactive');
+    }
     hide() {
       this.visible = false;
       this.nativeSpeech?.setVisible(false);
@@ -466,12 +472,19 @@ export function createDesktopHost(host: Host, config: Config) {
     },
   };
   const safeStorage = createSafeStorage(config.appPath, app.isPackaged);
-  const shortcuts = new Map<string, () => void>();
+  const shortcuts = new Map<string, { registration: number; callback: () => void }>();
+  let nextRegistration = 0;
   const globalShortcut = {
     register(accelerator: string, callback: () => void) {
       if (shortcuts.has(accelerator)) return false;
-      shortcuts.set(accelerator, callback);
-      host.send('shortcut.register', { accelerator });
+      const registration = ++nextRegistration;
+      shortcuts.set(accelerator, { registration, callback });
+      try {
+        host.send('shortcut.register', { accelerator, registration });
+      } catch (error) {
+        shortcuts.delete(accelerator);
+        throw error;
+      }
       return true;
     },
     unregister(accelerator: string) {
@@ -569,10 +582,15 @@ export function createDesktopHost(host: Host, config: Config) {
       return;
     }
     if (method === 'power.event') { if (typeof payload.idle === 'number') idleTime = payload.idle; if (payload.event) powerMonitor.emit(payload.event); return; }
-    if (method === 'shortcut.event') { shortcuts.get(payload.accelerator)?.(); return; }
-    if (method === 'shortcut.rejected') {
-      shortcuts.delete(payload.accelerator);
-      app.emit('desket:shortcut-rejected', payload.accelerator);
+    if (method === 'shortcut.event' || method === 'shortcut.rejected' || method === 'shortcut.registered') {
+      const entry = shortcuts.get(payload.accelerator);
+      if (!entry || (payload.registration !== undefined && payload.registration !== entry.registration)) return;
+      if (method === 'shortcut.event') entry.callback();
+      else if (method === 'shortcut.registered') app.emit('desket:shortcut-registered', payload.accelerator);
+      else {
+        shortcuts.delete(payload.accelerator);
+        app.emit('desket:shortcut-rejected', payload.accelerator);
+      }
       return;
     }
     if (method === 'tray.event') {

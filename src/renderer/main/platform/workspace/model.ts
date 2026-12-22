@@ -1,4 +1,5 @@
 import type { PageLocation } from '../breadcrumbs';
+import type { ShortcutStatuses } from '../../../../shared/contracts/desktop-shortcuts';
 import type { Instance, RosterView } from '../roster';
 import type { LibraryView, LaunchHistory } from './library-model';
 import type { WorldInteractionsProps } from './world-interactions';
@@ -34,6 +35,7 @@ export type WorkspaceView = LibraryView &
   Omit<RosterView, 'items'> &
   Pick<WorldInteractionsProps['view'], 'world' | 'multiChat' | 'pluginInteractions'> & {
     activeId?: string;
+    shortcutStatus?: ShortcutStatuses;
     pocketSync?: PocketSyncSummary;
     version: string;
     buildId?: string;

@@ -28,8 +28,9 @@ export type HostEventPayloads = {
   'window.event': WindowEvent;
   'display.update': { cursor?: Point; idle?: number; displays?: Display[] | null; primaryDisplayId?: number };
   'power.event': { event?: typeof powerEvents[number]; idle?: number };
-  'shortcut.event': { accelerator: string };
-  'shortcut.rejected': { accelerator: string };
+  'shortcut.event': { accelerator: string; registration?: number };
+  'shortcut.rejected': { accelerator: string; registration?: number };
+  'shortcut.registered': { accelerator: string; registration: number };
   'tray.event': { id: number; event: 'select' | 'activate'; action: number };
   'app.shutdown': null | undefined | Record<string, never>;
   'app.activate': { packagePath: string };
@@ -92,7 +93,10 @@ export function isHostEvent(method: string, value: unknown): boolean | undefined
   if (method === 'power.event') return record(value) &&
     (value.event === undefined || typeof value.event === 'string' && powerEvents.includes(value.event as typeof powerEvents[number])) &&
     (value.idle === undefined || finite(value.idle) && value.idle >= 0);
-  if (method === 'shortcut.event' || method === 'shortcut.rejected') return record(value) && text(value.accelerator);
+  if (method === 'shortcut.event' || method === 'shortcut.rejected' || method === 'shortcut.registered') {
+    return record(value) && text(value.accelerator) &&
+      (id(value.registration) || (method !== 'shortcut.registered' && value.registration === undefined));
+  }
   if (method === 'tray.event') return record(value) && id(value.id) &&
     (value.event === 'select' || value.event === 'activate') && Number.isSafeInteger(value.action);
   if (method === 'window.event') {

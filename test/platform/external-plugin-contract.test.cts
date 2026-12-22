@@ -10,13 +10,14 @@ test('v2 external contract does not relax or reinterpret legacy manifests',()=>{
   assert.equal(Object.isFrozen(C.schemas.manifest),true);assert.equal(Object.isFrozen(C.validateManifest(m).data),true);
 });
 test('host, SDK and plugin versions are independently validated',()=>{
-  const m=manifest();assert.equal(C.compatibility(m,{hostVersion:'0.3.0-preview.8'}),true);
-  assert.throws(()=>C.compatibility(m,{hostVersion:'0.4.0'}),{code:'HOST_INCOMPATIBLE'});
-  assert.throws(()=>C.compatibility(m,{hostVersion:'0.3.0-preview.8',sdkVersion:'1.0.0'}),{code:'SDK_INCOMPATIBLE'});
+  const m=manifest(),host={hostVersion:'0.3.0-preview.8',platform:'win32',arch:'x64'};
+  assert.equal(C.compatibility(m,host),true);
+  assert.throws(()=>C.compatibility(m,{...host,hostVersion:'0.4.0'}),{code:'HOST_INCOMPATIBLE'});
+  assert.throws(()=>C.compatibility(m,{...host,sdkVersion:'1.0.0'}),{code:'SDK_INCOMPATIBLE'});
   assert.throws(()=>C.validateManifest({...m,sdkApi:{minVersion:'0.2.0',maxExclusiveVersion:'0.1.0'}}),{code:'INVALID_RANGE'});
-  assert.equal(C.compatibility({...m,version:'8.0.0'},{hostVersion:'0.3.0-preview.8'}),true);
-  assert.throws(()=>C.compatibility(m,{hostVersion:'0.3.0-preview.8',platform:'linux'}),{code:'PLATFORM_INCOMPATIBLE'});
-  assert.throws(()=>C.compatibility({...m,arch:'arm64'},{hostVersion:'0.3.0-preview.8',arch:'x64'}),{code:'ARCH_INCOMPATIBLE'});
+  assert.equal(C.compatibility({...m,version:'8.0.0'},host),true);
+  assert.throws(()=>C.compatibility(m,{...host,platform:'linux'}),{code:'PLATFORM_INCOMPATIBLE'});
+  assert.throws(()=>C.compatibility({...m,arch:'arm64'},host),{code:'ARCH_INCOMPATIBLE'});
 });
 test('dependency identity, bounded graph inputs and data compatibility are checked before execution',()=>{
   const m=manifest(),d={id:'example.lib',range:{minVersion:'1.0.0',maxExclusiveVersion:'2.0.0'},optional:false};

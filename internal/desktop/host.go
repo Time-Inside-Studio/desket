@@ -210,16 +210,24 @@ func (h *Host) ResourceWindowID(ctx context.Context) int {
 	return 0
 }
 
-func (h *Host) ShortcutCommand(method, accelerator string) error {
+func (h *Host) ShortcutCommand(method, accelerator string, registration int) error {
 	switch method {
 	case "shortcut.register":
+		payload := map[string]any{"accelerator": accelerator}
+		if registration > 0 {
+			payload["registration"] = registration
+		}
 		err := mygo.GlobalShortcut.Register(accelerator, func() {
 			if h.notify != nil {
-				h.notify("shortcut.event", map[string]string{"accelerator": accelerator})
+				h.notify("shortcut.event", payload)
 			}
 		})
-		if err != nil && h.notify != nil {
-			h.notify("shortcut.rejected", map[string]string{"accelerator": accelerator})
+		if h.notify != nil {
+			if err != nil {
+				h.notify("shortcut.rejected", payload)
+			} else if registration > 0 {
+				h.notify("shortcut.registered", payload)
+			}
 		}
 		return err
 	case "shortcut.unregister":
@@ -861,6 +869,8 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		case <-timer.C:
 			return nil, errors.New("window navigation timed out")
 		}
+	case "showMinimizedInactive":
+		return nil, showMinimizedInactive(w, func() { h.event(id, "show") })
 	case "show", "showInactive", "hide":
 		h.mu.RLock()
 		toolbar := h.toolbars[id]
@@ -882,7 +892,7 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 			if petWindow != nil {
 				petWindow.EndWardrobePreview()
 			}
-			w.Hide()
+			hideWindow(w, func() { h.event(id, "hide") })
 		}
 	case "setAudioMuted", "setVisibleOnAllWorkspaces":
 		var enabled bool

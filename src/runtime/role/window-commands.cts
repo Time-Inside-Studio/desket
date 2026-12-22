@@ -35,7 +35,9 @@ function registerWindowCommands({
     }
     openLongChat();
   });
-  listen('long-chat:close', () => live.longChat?.hide());
+  listen('long-chat:close', (event) => {
+    if (event.sender === live.longChat?.webContents) live.longChat.close();
+  });
   registerSessions(handle, () => live.longChat?.webContents);
   handle('home:refresh', () => {
     refreshHome();

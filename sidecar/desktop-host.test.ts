@@ -344,6 +344,26 @@ test('closing a native window observes runtime cancellation and removes its web 
   expect(messages.filter(item => item.args.method === 'destroy')).toHaveLength(1);
 });
 
+test('a minimized role chat restores in one native command without taking focus', async () => {
+  const { desktopHost, messages } = fixture();
+  const other = new desktopHost.BrowserWindow();
+  const chat = new desktopHost.BrowserWindow({ show: true });
+  await desktopHost.dispatch('window.event', { id: chat.id, event: 'minimize' });
+  await desktopHost.dispatch('window.event', { id: other.id, event: 'focus' });
+  const { createRoleWindowVisibility } = require(join(appPath, 'dist/runtime/role-window-visibility.cjs'));
+  const batch = createRoleWindowVisibility();
+  const commands = () => messages.filter(m => m.method === 'window.command').map(m => m.args.method);
+  expect(batch.hide([chat])).toEqual([]);
+  expect(commands()).toEqual(['hide']);
+  await desktopHost.dispatch('window.event', { id: chat.id, event: 'hide' });
+  expect(batch.restore()).toEqual([]);
+  expect(commands()).toEqual(['hide', 'showMinimizedInactive']);
+  await desktopHost.dispatch('window.event', { id: chat.id, event: 'show' });
+  expect(chat.isVisible()).toBe(true);
+  expect(chat.isMinimized()).toBe(true);
+  expect(other.isFocused()).toBe(true);
+});
+
 test('window focus follows native events and clears when the window leaves the screen', async () => {
   const { desktopHost } = fixture();
   const a = new desktopHost.BrowserWindow({ show: false });
@@ -496,6 +516,28 @@ test('web contents audio state and idle state reach existing runtime callers', a
   await desktopHost.dispatch('display.update', { idle: 42 });
   expect(playing).toBe(true);
   expect(desktopHost.powerMonitor.getSystemIdleTime()).toBe(42);
+});
+
+test('native shortcut replies and presses cannot affect a later registration of the same key', async () => {
+  const { desktopHost, messages } = fixture();
+  const accelerator = 'Control+Alt+H';
+  const events: string[] = [];
+  desktopHost.app.on('desket:shortcut-registered', () => events.push('ready'));
+  desktopHost.app.on('desket:shortcut-rejected', () => events.push('failed'));
+  const register = () => {
+    desktopHost.globalShortcut.register(accelerator, () => events.push('pressed'));
+    return messages.at(-1)?.args;
+  };
+  const stale = register();
+  desktopHost.globalShortcut.unregister(accelerator);
+  const current = register();
+  for (const method of ['shortcut.registered', 'shortcut.rejected', 'shortcut.event']) {
+    await desktopHost.dispatch(method, stale);
+  }
+  expect(events).toEqual([]);
+  await desktopHost.dispatch('shortcut.registered', current);
+  await desktopHost.dispatch('shortcut.event', current);
+  expect(events).toEqual(['ready', 'pressed']);
 });
 
 test('global shortcuts clear rejected and released callbacks', async () => {

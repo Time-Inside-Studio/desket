@@ -128,14 +128,33 @@ test('desktop menus use the active language and preserve role and action identit
   };
   const desktopMenu=()=>createMenus({...context,live:context}).desktopMenu();
   const menu=desktopMenu(),find=label=>menu.find(item=>item.label===label);
-  assert.ok(find('Open chat window'));assert.equal(find('Change expression').submenu[0].label,'作者表情');
+  assert.ok(find('Open chat window ↗'));assert.equal(find('Change expression').submenu[0].label,'作者表情');
   const pose=find('Pose').submenu[0];assert.equal(pose.label,'Standing');pose.click();assert.equal(actions[0].pose,'standing');
   const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
   const hide=find(Native.text(locale,'native-tray-hide-pet'));assert.ok(hide);hide.click();assert.equal(actions[2],'hide');
-  find('Save and exit').click();assert.deepEqual(actions[3],['stop','self']);
+  find('Save and stop character').click();assert.deepEqual(actions[3],['stop','self']);
   let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
   const wardrobe=desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
   context.platformSettings.appearanceMode=()=> 'classic';assert.ok(desktopMenu().find(item=>item.label==='Change outfit').submenu);
   locale='zh-TW';assert.ok(desktopMenu().some(item=>item.label==='切換衣服'));
   assert.equal(context.characterPack.manifest.name,'原角色');assert.equal(poseNames.standing,'作者姿态');
+  const {buildTrayTemplate}=require('../dist/runtime/platform/tray-menu.cjs');
+  const row={characterId:'self',instanceId:'selected',phase:'running',visible:true,leaseHeld:true,version:'1'};
+  const tray=()=>buildTrayTemplate({
+    controller:{view:()=>({instances:[row],items:[],canManage:true})},
+    Language:{nativeText:Native.text},nativeUi:selector=>Native.text(locale,selector),currentLanguage:()=>locale,
+  }).find(item=>item.submenu?.some(entry=>entry.id==='role:selected:journal')).submenu;
+  for(locale of ['zh-CN','zh-TW','zh-HK','en']){
+    const pet=desktopMenu(),role=tray();
+    for(const id of ['quick-chat','chat-window','journal','settings','hide','stop','appearance']){
+      const local=pet.find(entry=>entry.id===id),remote=role.find(entry=>entry.id==='role:selected:'+id);
+      assert.ok(local.label);assert.equal(local.label,remote.label);assert.equal(local.enabled,remote.enabled);
+    }
+    const controls=items=>items.find(item=>item.label===Native.text(locale,'native-tray-window-controls')).submenu;
+    const toggles=items=>controls(items).map(({label,checked})=>[label,checked]);
+    assert.deepEqual(toggles(pet),toggles(role));
+    controls(pet)[0].click();assert.deepEqual(actions.at(-1),{alwaysOnTop:true});
+    assert.ok(pet.find(item=>item.label===Native.text(locale,'native-movement')).submenu.length);
+    assert.ok(pet.find(item=>item.label===Native.text(locale,'native-actions')).submenu.length);
+  }
 });

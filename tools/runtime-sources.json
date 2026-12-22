@@ -170,6 +170,7 @@
   "dist/runtime/role-transaction.cjs": "src/runtime/role/transaction.cts",
   "dist/runtime/role-edge.cjs": "src/runtime/role/edge.cts",
   "dist/runtime/role-motion.cjs": "src/runtime/role/motion.cts",
+  "dist/runtime/platform/role-menu.cjs": "src/runtime/platform/role-menu.cts",
   "dist/runtime/platform/tray-menu.cjs": "src/runtime/platform/tray-menu.cts",
   "dist/runtime/memory-backends.cjs": "src/runtime/memory-backends.cts",
   "dist/runtime/memory-concepts.cjs": "src/shared/core/memory-concepts.ts",

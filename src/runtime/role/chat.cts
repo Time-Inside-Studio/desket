@@ -6,8 +6,10 @@ function createChat({
   sendChat,
   roleDialogue,
   notify,
+  nativeUi,
   broadcast,
   revealPanel,
+  roleWindowVisibility,
   BrowserWindow,
   roleTitle,
   ROOT,
@@ -106,10 +108,17 @@ function createChat({
     },
   };
 
+  let loadingChat, wantedChat;
+  function showChat(w) {
+    const wanted = () => !live.quitting && live.longChat === w && wantedChat === w;
+    if (wanted() && !w.isDestroyed()) revealPanel(w, wanted);
+  }
   function openLongChat() {
+    if (live.quitting) return;
     ensureChatSession();
     if (live.longChat && !live.longChat.isDestroyed()) {
-      revealPanel(live.longChat);
+      wantedChat = live.longChat;
+      if (loadingChat !== wantedChat) showChat(wantedChat);
       return;
     }
     const appearance = platformHost?.appearance?.() || 'light',
@@ -130,16 +139,37 @@ function createChat({
       webPreferences: prefs(),
     });
     live.longChat = w;
+    loadingChat = wantedChat = w;
     secureWindow(w);
     applyWindowAppearance(w, appearance);
     w.on('close', (e) => {
       if (!live.quitting) {
         e.preventDefault();
+        if (wantedChat === w) wantedChat = null;
+        roleWindowVisibility.forget(w);
         w.hide();
       }
     });
-    w.on('closed', () => (live.longChat = null));
-    w.loadFile(rendererPage('long-chat.html')).then(() => revealPanel(w));
+    w.on('closed', () => {
+      if (loadingChat === w) loadingChat = null;
+      if (wantedChat === w) wantedChat = null;
+      if (live.longChat === w) live.longChat = null;
+    });
+    w.loadFile(rendererPage('long-chat.html')).then(
+      () => {
+        if (loadingChat !== w) return;
+        loadingChat = null;
+        showChat(w);
+      },
+      () => {
+        if (loadingChat !== w || live.quitting || w.isDestroyed()) return;
+        const report = wantedChat === w && !roleWindowVisibility.active();
+        loadingChat = wantedChat = null;
+        live.longChat = null;
+        w.destroy();
+        if (report) notify(nativeUi(($) => $['native-chat-open-failed']));
+      },
+    );
   }
 
   return { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox };

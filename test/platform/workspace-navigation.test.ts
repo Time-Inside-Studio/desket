@@ -63,5 +63,16 @@ test('shortcut reference groups the four character actions separately from windo
       assert.ok(html.includes(key));
     }
     assert.doesNotMatch(html, /core-shortcuts-/);
+    const registered = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(Shortcuts, {
+      status: { 'Control+Alt+H': 'unavailable', 'Control+Alt+C': 'pending', 'Control+Alt+F': 'ready', 'Control+Alt+R': 'ready' },
+    })));
+    assert.equal(registered.match(/role="status"/g)?.length, 1);
+    assert.doesNotMatch(registered, /core-shortcuts-/);
+    if (language === 'zh-CN') {
+      assert.match(html, /等待角色启动/);
+      assert.match(registered, /从托盘或菜单栏选择「隐藏所有角色窗口」/);
+      assert.match(registered, /检查中/);
+      assert.match(registered, />可用</);
+    }
   }
 });

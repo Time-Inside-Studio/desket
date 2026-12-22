@@ -24,11 +24,14 @@ func hostRequest(host *desktop.Host, method string, raw json.RawMessage) (any, e
 	case "menu.popup":
 		return host.PopupMenu(raw)
 	case "shortcut.register", "shortcut.unregister", "shortcut.unregisterAll":
-		var data struct{ Accelerator string }
+		var data struct {
+			Accelerator  string
+			Registration int
+		}
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
-		return nil, host.ShortcutCommand(method, data.Accelerator)
+		return nil, host.ShortcutCommand(method, data.Accelerator, data.Registration)
 	case "tray.create", "tray.setToolTip", "tray.setContextMenu", "tray.destroy":
 		return nil, host.TrayCommand(method, raw)
 	case "tray.isRegistered":

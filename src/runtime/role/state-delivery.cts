@@ -19,6 +19,7 @@ function dailyActionStatus(daily, care, state, now: number) {
 
 function createStateDelivery({
   live,
+  nativeUi,
   roleCare,
   characterPack,
   activeAppearance,
@@ -95,7 +96,9 @@ function createStateDelivery({
       build: require('../../assets/release.json').build,
       systemNotice: live.systemNotice,
       recoveryNotice: live.state.recoveryNotice || '',
-      shortcutErrors: live.shortcutErrors,
+      shortcutErrors: live.shortcutErrors?.map(key => nativeUi(($) => $['native-shortcut-failed'], {
+        shortcut: key.replace('Control', 'Ctrl'),
+      })),
       displays: screen
         .getAllDisplays()
         .map((d) => ({

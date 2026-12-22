@@ -22,6 +22,7 @@
     "src/runtime/resource-path.cts",
     "src/runtime/platform/builtin-plugins.cts",
     "src/runtime/platform/world-power.cts",
+    "src/runtime/platform/role-menu.cts",
     "src/runtime/platform/tray-menu.cts",
     "src/runtime/platform/care-service.cts",
     "src/runtime/platform/settings-files.cts",

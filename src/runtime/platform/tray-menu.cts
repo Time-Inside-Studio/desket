@@ -119,21 +119,32 @@ function buildTrayTemplate({
   const roleItems = (row: ActiveRole) => {
     const ready = row.phase === 'running' && canManage,
       prefix = 'role:' + row.instanceId + ':';
-    const settings: Array<[WindowSetting, Selector]> = [
-      ['alwaysOnTop', ($) => $['native-always-top']],
-      ['lockPosition', ($) => $['native-lock-position']],
-      ['lockSize', ($) => $['native-lock-size']],
-      ['focusMode', ($) => $['native-focus-mode-ctrl-alt-f']],
-      ['clickThrough', ($) => $['native-click-through-disable-from-tray']],
-    ];
-    const toggles = settings.map(([key, label]) => ({
-      id: prefix + key + ':' + !row[key],
-      label: tr(label),
-      type: 'checkbox',
-      checked: !!row[key],
-      enabled: ready,
-      click: () => run(row, 'settings', { [key]: !row[key] }),
-    }));
+    const scene = row.surface === 'scene';
+    const menu = require('./role-menu.cjs').roleMenu({
+      prefix, text: tr, settings: row, ready, visible: row.visible,
+      canStop: view.canManage, retry: row.phase === 'save-failed',
+      actions: {
+        quickChat: () => runSimple(row, 'chat'),
+        chatWindow: () => run(row, 'chatWindow'),
+        journal: () => run(row, 'journal'),
+        appearance: () => run(row, 'normalAppearance'),
+        configure: () => navigate({ page: 'role', characterId: row.characterId, version: row.version }),
+        toggle: () => runSimple(row, row.visible ? 'hide' : 'show'),
+        change: (patch: Partial<Record<WindowSetting, boolean>>) => run(row, 'settings', patch),
+        stop: () => {
+          void controller
+            .stop({ instanceId: row.instanceId })
+            .then((result) => {
+              updateTray();
+              if (result?.error) show();
+            })
+            .catch(() => {
+              updateTray();
+              show();
+            });
+        },
+      },
+    });
     return [
       ...(row.focusMode || row.clickThrough
         ? [
@@ -149,31 +160,16 @@ function buildTrayTemplate({
             },
           ]
         : []),
-      {
-        id: prefix + (row.visible ? 'hide' : 'show'),
-        label: tr(row.visible ? ($) => $['native-tray-hide-pet'] : ($) => $['native-tray-show-pet']),
-        enabled: ready,
-        click: () => runSimple(row, row.visible ? 'hide' : 'show'),
-      },
+      ...menu.chat,
+      menu.journal,
+      { type: 'separator' },
+      menu.controls,
       {
         id: prefix + 'locate',
         label: tr(($) => $['native-tray-locate']),
-        enabled: ready,
-        click: () => run(row, 'locate'),
+        enabled: ready && (scene || row.visible),
+        click: () => scene ? runSimple(row, 'show') : run(row, 'locate'),
       },
-      {
-        id: prefix + 'quick-chat',
-        label: tr(($) => $['native-tray-quick-chat']),
-        enabled: ready,
-        click: () => runSimple(row, 'chat'),
-      },
-      {
-        id: prefix + 'chat-window',
-        label: tr(($) => $['native-tray-chat-window']),
-        enabled: ready,
-        click: () => run(row, 'chatWindow'),
-      },
-      { label: tr(($) => $['native-tray-window-controls']), enabled: ready, submenu: toggles },
       ...(row.pendingOutfit
         ? [
             {
@@ -190,28 +186,11 @@ function buildTrayTemplate({
             },
           ]
         : []),
-      {
-        id: prefix + 'settings',
-        label: tr(($) => $['native-tray-settings']),
-        click: () => navigate({ page: 'role', characterId: row.characterId, version: row.version }),
-      },
-      {
-        id: prefix + 'stop',
-        label: tr(row.phase === 'save-failed' ? ($) => $['native-tray-retry-stop'] : ($) => $['native-tray-stop']),
-        enabled: view.canManage,
-        click: () => {
-          void controller
-            .stop({ instanceId: row.instanceId })
-            .then((result) => {
-              updateTray();
-              if (result?.error) show();
-            })
-            .catch(() => {
-              updateTray();
-              show();
-            });
-        },
-      },
+      menu.appearance,
+      menu.settings,
+      { type: 'separator' },
+      ...(scene ? [] : [menu.visibility]),
+      menu.stop,
     ];
   };
   const roles = active.map((row) => ({

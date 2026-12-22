@@ -21,6 +21,7 @@ function createMenus({
   hugUnavailable,
   openMini,
   openLongChat,
+  normalAppearance,
   worldCoordinator,
   platformHost,
   notify,
@@ -117,24 +118,27 @@ function createMenus({
     const text = nativeTextFor(),
       unavailable = hugUnavailable(),
       locale = interfaceLocale();
-    return [
-      { label: text(($) => $['native-tray-quick-chat']), click: openMini },
-      { label: text(($) => $['native-tray-chat-window']), click: openLongChat },
-      ...(worldCoordinator?.roles.size > 1
-        ? [
-            {
-              label: text(($) => $['native-tray-multi-chat']),
-              click: () => {
-                void platformHost
-                  .openMultiChat()
-                  .catch((error) =>
-                    notify(require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message, text)),
-                  );
-              },
-            },
-          ]
-        : []),
-      { type: 'separator' },
+    const menu = require('./platform/role-menu.cjs').roleMenu({
+      text, settings: live.state.settings, ready: !live.quitting, visible: true, canStop: !live.quitting,
+      actions: {
+        quickChat: openMini,
+        chatWindow: openLongChat,
+        journal: () => openPanel('companion'),
+        configure: () => platformHost.navigate({
+          page: 'role',
+          characterId: characterPack.manifest.characterId,
+          version: settingsVersion,
+        }),
+        appearance: normalAppearance,
+        toggle: hidePet,
+        change: setSettings,
+        stop: async () => {
+          const result = await platformHost.stopInstance(lifecycle.context.instance.instanceId);
+          if (result?.error) platformHost.show();
+        },
+      },
+    });
+    const interactions = [
       { label: text(($) => $['native-feed']), enabled: roleInteraction.enabled, click: () => doAction('feed') },
 
       {
@@ -164,33 +168,8 @@ function createMenus({
         click: () => openScene('crown'),
       },
       { label: text(($) => $['native-touch-edge-dialogue']), click: () => openPanel('library') },
-      ...(live.worldRole ? worldActionMenu(text) : []),
-      { type: 'separator' },
-      appearanceEntry(
-        text(($) => $['native-change-outfit']),
-        'outfit',
-        clothesMenu(text, !live.pet?.nativeFrames),
-      ),
-      appearanceEntry(
-        text(($) => $['native-change-expression']),
-        'expression',
-        expressionMenu(live.state.settings, currentPose(), setSettings, expressionNames().data, text),
-      ),
-      appearanceEntry(
-        text(($) => $['native-pose']),
-        'pose',
-        poseMenu(text, locale),
-      ),
-      ...(typeof live.wardrobeController !== 'undefined' && live.wardrobeController?.view().pending
-        ? [
-            { label: text(($) => $['native-wardrobe-pending']), click: () => requestWardrobe('outfit') },
-            {
-              label: text(($) => $['native-wardrobe-cancel-pending']),
-              click: () => live.wardrobeController.cancelPending(),
-            },
-          ]
-        : []),
-      { type: 'separator' },
+    ];
+    const movement = [
       {
         label: text(($) => $['native-desktop-walk']),
         type: 'checkbox',
@@ -212,43 +191,60 @@ function createMenus({
           broadcast();
         },
       },
+    ];
+    return [
+      ...menu.chat,
+      menu.journal,
+      ...(worldCoordinator?.roles.size > 1
+        ? [
+            {
+              label: text(($) => $['native-tray-multi-chat']),
+              click: () => {
+                void platformHost
+                  .openMultiChat()
+                  .catch((error) =>
+                    notify(require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message, text)),
+                  );
+              },
+            },
+          ]
+        : []),
       { type: 'separator' },
-      ...(
-        [
-          ['alwaysOnTop', ($) => $['native-always-top']],
-          ['lockPosition', ($) => $['native-lock-position']],
-          ['lockSize', ($) => $['native-lock-size']],
-          ['clickThrough', ($) => $['native-click-through-disable-from-tray']],
-          ['focusMode', ($) => $['native-focus-mode-ctrl-alt-f']],
-        ] as const
-      ).map(([key, label]) => ({
-        label: text(label),
-        type: 'checkbox',
-        checked: !!live.state.settings[key],
-        click: () => setSettings({ [key]: !live.state.settings[key] }),
-      })),
+      { label: text(($) => $['native-actions']), submenu: interactions },
+      ...(live.worldRole ? worldActionMenu(text) : []),
       { type: 'separator' },
-      { label: text(($) => $['native-companion-journal']), click: () => openPanel('companion') },
-      {
-        label: text(($) => $['native-current-character-settings']),
-        click: () =>
-          platformHost.navigate({
-            page: 'role',
-            characterId: characterPack.manifest.characterId,
-            version: settingsVersion,
-            section: 'character',
-          }),
-      },
+      appearanceEntry(
+        text(($) => $['native-change-outfit']),
+        'outfit',
+        clothesMenu(text, !live.pet?.nativeFrames),
+      ),
+      appearanceEntry(
+        text(($) => $['native-change-expression']),
+        'expression',
+        expressionMenu(live.state.settings, currentPose(), setSettings, expressionNames().data, text),
+      ),
+      appearanceEntry(
+        text(($) => $['native-pose']),
+        'pose',
+        poseMenu(text, locale),
+      ),
+      menu.appearance,
+      ...(typeof live.wardrobeController !== 'undefined' && live.wardrobeController?.view().pending
+        ? [
+            { label: text(($) => $['native-wardrobe-pending']), click: () => requestWardrobe('outfit') },
+            {
+              label: text(($) => $['native-wardrobe-cancel-pending']),
+              click: () => live.wardrobeController.cancelPending(),
+            },
+          ]
+        : []),
       { type: 'separator' },
-      { label: text(($) => $['native-tray-hide-pet']), click: hidePet },
-      {
-        label: text(($) => $['native-pet-save-exit']),
-        enabled: !live.quitting,
-        click: async () => {
-          const result = await platformHost.stopInstance(lifecycle.context.instance.instanceId);
-          if (result?.error) platformHost.show();
-        },
-      },
+      { label: text(($) => $['native-movement']), submenu: movement },
+      menu.controls,
+      menu.settings,
+      { type: 'separator' },
+      menu.visibility,
+      menu.stop,
     ];
   }
   function worldActionMenu(text = nativeTextFor()) {

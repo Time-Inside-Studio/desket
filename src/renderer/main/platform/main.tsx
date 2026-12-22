@@ -816,7 +816,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             generalControls={<ThemeAccentSettings />}
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
-            {page === 'shortcuts' && <Shortcuts />}
+            {page === 'shortcuts' && <Shortcuts status={view?.shortcutStatus} />}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && (
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>

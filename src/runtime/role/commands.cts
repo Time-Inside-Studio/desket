@@ -20,6 +20,8 @@ function createCommands({
   openMini,
   setSettings,
   openLongChat,
+  normalAppearance,
+  openPanel,
   recoverEdgePeek,
   place,
   movePet,
@@ -89,7 +91,9 @@ function createCommands({
           if (value?.show) showPet();
           return result;
         }
-        if (name === 'chatWindow') return openLongChat();
+        if (name === 'chatWindow') return requestVisibleRole(openLongChat);
+        if (name === 'journal') return requestVisibleRole(() => openPanel('companion'));
+        if (name === 'normalAppearance') return normalAppearance();
         if (name === 'wardrobe') return live.wardrobeController?.open(value || 'outfit');
         if (name === 'cancelPending') return { ok: !!live.wardrobeController?.cancelPending() };
         if (name === 'locate') {

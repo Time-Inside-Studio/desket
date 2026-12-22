@@ -10,7 +10,23 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     if(now-previous.time>=10000){diagnostics.event('interaction.handler.failed',{module:'interaction',category:'error',level:'error',status:'failed',scope:{...entry.scope,instanceId:owner},details:{channel:name,count:previous.count},error});previous.time=now;previous.count=0;}
     listenerFailures.set(key,previous);
   }
-  app?.on('desket:shortcut-rejected', key => {shortcuts.delete(key);for(const role of roles.values())if(!role.paused)role.actions?.shortcutRejected?.(key);});
+  function shortcutStatus() {
+    const active = [...roles.values()].filter(role => !role.paused && role.actions);
+    return Object.fromEntries(Object.values(roleShortcuts).map((key: string) => [key,
+      active.some(role => role.actions[key]) ? shortcuts.get(key) || 'unavailable' : 'idle',
+    ]));
+  }
+  app?.on('desket:shortcut-registered', key => {
+    if (!shortcuts.has(key)) return;
+    shortcuts.set(key, 'ready');
+    for (const role of roles.values()) if (!role.paused) role.actions?.shortcutRegistered?.(key);
+    onChange();
+  });
+  app?.on('desket:shortcut-rejected', key => {
+    if (!shortcuts.delete(key)) return;
+    for (const role of roles.values()) if (!role.paused) role.actions?.shortcutRejected?.(key);
+    onChange();
+  });
   function focus(id){if(!roles.has(id)||roles.get(id).paused||focused===id)return;focused=id;onFocus(id);onChange();}
   function setQuiet(value){quiet=!!value;const next=quiet;for(const [id,role] of roles)if(!role.paused&&role.actions?.quietChanged)Promise.resolve().then(()=>role.run(()=>role.actions.quietChanged(next))).catch(error=>reportFailure(id,role,'quiet',error));onChange();return quiet;}
   function allowQuiet(expected,value){if(quiet===expected)setQuiet(value);return quiet;}
@@ -77,7 +93,7 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     return {ipc,focus:()=>focus(id),pause(){role.paused=true;},
       window(window){const wc=window.webContents;if(owners.has(wc.id))throw Error('window-already-owned');owners.set(wc.id,id);role.windows.add(wc.id);window.on('focus',()=>focus(id));wc.once('destroyed',()=>{owners.delete(wc.id);role.windows.delete(wc.id);});},
       subscribe(emitter,name,fn){let names=subscriptions.get(emitter);if(!names){names=new Map();subscriptions.set(emitter,names);}let entry=names.get(name);if(!entry){const subscribers=new Map(),listener=(...args)=>{for(const [id,handlers]of subscribers)for(const handler of handlers)Promise.resolve().then(()=>!roles.get(id)?.paused&&roles.get(id)?.run(()=>handler(...args))).catch(()=>{});};entry={subscribers,listener};names.set(name,entry);emitter.on(name,listener);}if(!entry.subscribers.has(id))entry.subscribers.set(id,new Set());entry.subscribers.get(id).add(fn);const cancel=()=>{entry.subscribers.get(id)?.delete(fn);if(!entry.subscribers.get(id)?.size)entry.subscribers.delete(id);if(!entry.subscribers.size){emitter.removeListener(name,entry.listener);names.delete(name);if(!names.size)subscriptions.delete(emitter);}};role.subscriptions.push(cancel);return cancel;},
-      actions(actions){role.actions=actions;if(windowsHidden&&actions.hideAll){visibilityTask=visibilityTask.catch(()=>{}).then(async()=>{if(!windowsHidden||roles.get(id)!==role||role.paused)return;try{const result=await role.run(actions.hideAll);if(Array.isArray(result)&&result.length){for(const error of result)reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:result.length}],true);}}catch(error){reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:1}],true);}});}for(const key of Object.keys(actions).filter(k=>k.startsWith('Control+')))if(!shortcuts.has(key)){let accepted=false;try{accepted=globalShortcut.register(key,()=>{if(key===roleShortcuts.visibility){void toggleWindows();return;}const target=roles.get(focused),action=target?.actions?.[key];if(action&&!target.paused)Promise.resolve().then(()=>target.run(action)).catch(()=>{});});}catch(error){reportFailure(id,role,'shortcut',error);}if(accepted)shortcuts.set(key,true);else actions.shortcutRejected?.(key);}onChange();},
+      actions(actions){role.actions=actions;if(windowsHidden&&actions.hideAll){visibilityTask=visibilityTask.catch(()=>{}).then(async()=>{if(!windowsHidden||roles.get(id)!==role||role.paused)return;try{const result=await role.run(actions.hideAll);if(Array.isArray(result)&&result.length){for(const error of result)reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:result.length}],true);}}catch(error){reportFailure(id,role,'visibility',error);reportVisibility([{instanceId:id,count:1}],true);}});}for(const key of Object.keys(actions).filter(k=>k.startsWith('Control+')))if(!shortcuts.has(key)){let accepted=false;try{accepted=globalShortcut.register(key,()=>{if(key===roleShortcuts.visibility){void toggleWindows();return;}const target=roles.get(focused),action=target?.actions?.[key];if(action&&!target.paused)Promise.resolve().then(()=>target.run(action)).catch(()=>{});});}catch(error){reportFailure(id,role,'shortcut',error);}if(accepted)shortcuts.set(key,'pending');else actions.shortcutRejected?.(key);}onChange();},
       connection(key){const existing=connections.get(key);if(existing&&existing!==id)throw Error('此QQ连接已由另一位运行角色使用，请先停止该连接的角色');connections.set(key,id);return ()=>{if(connections.get(key)===id)connections.delete(key);};},
       muteExcept(wcId){const contents=webContents();if(audioLease&&audioLease.id!==id||!audioLease&&audio&&focused!==id&&audio.owner!==id){contents.fromId(wcId)?.setAudioMuted(true);return;}audio={owner:id,wcId};for(const wc of owners.keys()){const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(wc!==wcId);}},
       audioEnded(wcId){if(audio?.wcId===wcId)audio=null;},
@@ -92,7 +108,7 @@ function createRuntimeServices({ipcMain,globalShortcut,app,onFocus=(_id?: string
     function release(){if(audioLease!==lease)return;audioLease=null;let failure;for(const [wc,muted]of saved)try{const window=contents.fromId(wc);if(window&&!window.isDestroyed())window.setAudioMuted(muted);}catch(error){failure||=error;}if(audio?.owner===id)audio=null;if(failure)throw failure;}
     return release;
   }
-  return Object.freeze({register,focus,toggleWindows,setWindowsHidden:value=>changeWindows(!!value),windowsHidden:()=>windowsHidden,setQuiet,allowQuiet,quiet:()=>quiet,reserveAudio,reserveStoryAudio:id=>reserveAudio(id,{external:true}),inspect:()=>({roles:roles.size,windows:owners.size,handlers:routes.size,listeners:events.size,shortcuts:shortcuts.size,connections:connections.size,systemListeners:[...subscriptions.values()].reduce((n,m)=>n+m.size,0),audioOwner:audio?.owner||null,worldAudioOwner:audioLease?.id||null,focused})});
+  return Object.freeze({register,focus,shortcutStatus,toggleWindows,setWindowsHidden:value=>changeWindows(!!value),windowsHidden:()=>windowsHidden,setQuiet,allowQuiet,quiet:()=>quiet,reserveAudio,reserveStoryAudio:id=>reserveAudio(id,{external:true}),inspect:()=>({roles:roles.size,windows:owners.size,handlers:routes.size,listeners:events.size,shortcuts:shortcuts.size,connections:connections.size,systemListeners:[...subscriptions.values()].reduce((n,m)=>n+m.size,0),audioOwner:audio?.owner||null,worldAudioOwner:audioLease?.id||null,focused})});
 }
 function releaseRoleResources(roleRoutes,requestBudget,instanceId){try{roleRoutes?.release();}finally{requestBudget.release(instanceId);}}
 module.exports={createRuntimeServices,releaseRoleResources};

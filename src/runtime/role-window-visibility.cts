@@ -8,15 +8,16 @@ function createRoleWindowVisibility({restoreAllowed=(_window:unknown)=>true}={})
     for(const window of windows){
       try{
         if(!valid(window)||snapshot.has(window))continue;
-        const entry={visible:window.isVisible(),minimized:window.isMinimized()};
-        snapshot.set(window,entry);
-        if(entry.visible||entry.minimized)window.hide();
+        // A closed-to-hide chat can still report minimized. Only restore windows we hid.
+        if(!window.isVisible())continue;
+        snapshot.set(window,{minimized:window.isMinimized()});
+        window.hide();
       }catch(error){failures.push(error);}
     }
     return failures;
   }
   function deferShow(window){
-    if(snapshot&&valid(window))snapshot.set(window,{visible:true,minimized:false});
+    if(snapshot&&valid(window)&&!snapshot.has(window))snapshot.set(window,{minimized:false});
   }
   function restore(){
     const saved=snapshot;snapshot=null;
@@ -24,12 +25,13 @@ function createRoleWindowVisibility({restoreAllowed=(_window:unknown)=>true}={})
     const failures=[];
     for(const [window,entry] of saved){
       try{
-        if(!valid(window)||!restoreAllowed(window)||!entry.visible&&!entry.minimized)continue;
-        window.showInactive();if(entry.minimized)window.minimize();
+        if(!valid(window)||!restoreAllowed(window))continue;
+        if(entry.minimized)window.showMinimizedInactive();
+        else window.showInactive();
       }catch(error){failures.push(error);}
     }
     return failures;
   }
-  return {hide,deferShow,restore,active:()=>snapshot!==null};
+  return {hide,deferShow,forget:window=>snapshot?.delete(window),restore,active:()=>snapshot!==null};
 }
 module.exports={createRoleWindowVisibility};

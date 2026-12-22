@@ -120,12 +120,15 @@ function subscribeEvents({
     [roleShortcuts.focus]: () => setSettings({ focusMode: !live.state.settings.focusMode }),
     [roleShortcuts.appearance]: normalAppearance,
   };
-  const shortcutRejected = (shortcut) => {
-    const message = shortcut.replace('Control', 'Ctrl') + ' 已被其他程序占用，可通过托盘操作。';
-    if (!live.shortcutErrors.includes(message)) {
-      live.shortcutErrors.push(message);
-      broadcast();
-    }
+  const shortcutRejected = (key) => {
+    if (live.shortcutErrors.includes(key)) return;
+    live.shortcutErrors.push(key);
+    broadcast();
+  };
+  const shortcutRegistered = (key) => {
+    if (!live.shortcutErrors.includes(key)) return;
+    live.shortcutErrors = live.shortcutErrors.filter(shortcut => shortcut !== key);
+    broadcast();
   };
   roleRoutes.actions({
     ...shortcutActions,
@@ -135,6 +138,7 @@ function subscribeEvents({
     hideAll: hideRoleWindows,
     showAll: restoreRoleWindows,
     shortcutRejected,
+    shortcutRegistered,
     quietChanged: (value) => {
       if (value) {
         live.companion?.proactiveService()?.cancel(live.companion, '桌面免打扰');

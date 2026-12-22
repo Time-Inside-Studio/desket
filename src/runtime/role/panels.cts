@@ -22,8 +22,8 @@ function createPanels({
   function advanceBath(...args) {
     return roleInteraction.advanceBath(...args);
   }
-  function revealPanel(window) {
-    if (window.isDestroyed()) return;
+  function revealPanel(window, wanted = () => true) {
+    if (live.quitting || window.isDestroyed()) return;
     if (runtimeServices.windowsHidden()) {
       roleWindowVisibility.hide(windows());
       roleWindowVisibility.deferShow(window);
@@ -39,6 +39,8 @@ function createPanels({
         !live.quitting &&
         !runtimeServices.windowsHidden() &&
         !window.isDestroyed() &&
+        wanted() &&
+        !window.isMinimized() &&
         !window.isVisible() &&
         (window !== live.sceneWindow || live.sceneRestore?.wanted)
       ) {

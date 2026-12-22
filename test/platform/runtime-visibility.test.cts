@@ -15,6 +15,21 @@ test('visibility commands serialize when another role starts during a hide',asyn
   a.release();b.release();
 });
 
+test('shortcut status follows native confirmation, failed registration, retry and the last role closing',()=>{
+  const app=new EventEmitter(),key='Control+Alt+H',changes=[];
+  const services=createRuntimeServices({ipcMain:new EventEmitter(),app,globalShortcut:{register:()=>true,unregister(){}},
+    onChange:()=>changes.push(services.shortcutStatus()[key])});
+  assert.equal(services.shortcutStatus()[key],'idle');
+  const first=services.register('a');first.actions({[key]:()=>{}});
+  assert.equal(changes.at(-1),'pending');
+  app.emit('desket:shortcut-rejected',key);assert.equal(changes.at(-1),'unavailable');
+  const second=services.register('b');second.actions({[key]:()=>{}});
+  assert.equal(changes.at(-1),'pending');
+  app.emit('desket:shortcut-registered',key);assert.equal(changes.at(-1),'ready');
+  first.release();assert.equal(changes.at(-1),'ready');
+  second.release();assert.equal(changes.at(-1),'idle');
+});
+
 test('an asynchronous shortcut registration rejection reaches running roles',()=>{
   const ipc=new EventEmitter(),app=new EventEmitter(),rejected=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
   const services=createRuntimeServices({ipcMain:ipc,app,globalShortcut:{register:()=>true,unregister(){}}});
@@ -68,4 +83,27 @@ test('visibility feedback names the affected character in the current language',
   const context={controller:{view:()=>({instances:[{instanceId:'role-a',characterId:'character',version:'1'}],items:[{characterId:'character',version:'1',presentation:{localized:{en:{name:'Alice'}}}}]})},currentLanguage:()=> 'en',nativeUi:(selector,values)=>Native.text('en',selector,values),dialog:{showMessageBox:options=>(dialogOptions=options,Promise.resolve())}};
   vm.runInNewContext(source.slice(start,end),context);context.visibilityFailure({failures:[{instanceId:'role-a',count:1}]});
   assert.match(dialogOptions.message,/could not be updated/);assert.match(dialogOptions.detail,/Alice/);
+});
+
+test('tray targets the selected journal and scene without exposing a hidden desktop or mutating the scene',async()=>{
+  const {buildTrayTemplate}=require('../../dist/runtime/platform/tray-menu.cjs');
+  const Native=require('../../dist/runtime/platform/native-dialog-i18n.cjs');
+  const calls=[],row={characterId:'example',instanceId:'instance',phase:'running',visible:false,leaseHeld:true,version:'1'};
+  const controller={
+    view:()=>({instances:[row],items:[],canManage:true}),
+    command:input=>calls.push([input.instanceId,input.command]),
+    show:input=>calls.push([input.instanceId,'show']),
+  };
+  let hidden=false;
+  const menu=()=>buildTrayTemplate({controller,Language:{nativeText:Native.text},nativeUi:key=>Native.text('en',key),
+    currentLanguage:()=> 'en',runtimeServices:{windowsHidden:()=>hidden,quiet:()=>false}})
+    .find(item=>item.submenu?.some(entry=>entry.id==='role:instance:journal')).submenu;
+  const item=id=>menu().find(entry=>entry.id==='role:instance:'+id);
+  assert.equal(item('locate').enabled,false);assert.equal(item('show').enabled,true);
+  item('journal').click();item('appearance').click();
+  row.surface='scene';assert.equal(item('show'),undefined);assert.equal(item('hide'),undefined);
+  item('locate').click();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[['instance','journal'],['instance','normalAppearance'],['instance','show']]);
+  hidden=true;
+  for(const id of ['quick-chat','chat-window','journal','locate','appearance'])assert.equal(item(id).enabled,false);
 });
