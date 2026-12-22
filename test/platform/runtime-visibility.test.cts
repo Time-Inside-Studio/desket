@@ -128,3 +128,23 @@ test('chat settings return is single use and never brings back a stale or hidden
   open();hidden=true;assert.equal(route.finish(token),false);
   assert.equal(focused,1);assert.equal(source.listenerCount('hide'),0);
 });
+
+test('notebook returns are bound to the original panel and cannot consume a chat return',()=>{
+  const {createChatReturn}=require('../../dist/runtime/platform/chat-return.cjs');
+  let target,focused=0;
+  const panel=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isVisible:()=>true,isMinimized:()=>false,focus:()=>focused++});
+  const route=createChatReturn({navigate:next=>target=next,hidden:()=>false});
+  let owner=panel;
+  const open=()=>{route.openNotebook(panel,()=>owner);return target.section.split(':')[1];};
+  const token=open();
+  assert.match(target.section,/^memory-model:/);
+  assert.equal(route.finish(token),false);
+  assert.equal(route.finish(token,'notebook'),true);
+  assert.equal(route.finish(token,'notebook'),false);
+  const stale=open();owner={};
+  assert.equal(route.finish(stale,'notebook'),false);
+  const closed=open();panel.emit('closed');
+  assert.equal(route.finish(closed,'notebook'),false);
+  assert.equal(focused,1);
+  assert.equal(panel.listenerCount('hide'),0);
+});

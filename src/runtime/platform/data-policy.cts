@@ -18,6 +18,7 @@ const inventory=freeze([
   {paths:['platform-profiles.json'],category:'persistent',backup:'core-metadata-only'},
   {paths:['desket.db','desket.db-wal','desket.db-shm','desket.db-journal'],category:'persistent',backup:'profile-database'},
   {paths:['toolbar-layout.json'],category:'persistent',backup:'per-character-state-including-regional-badge-offsets'},
+  {paths:['platform-settings.operation-guide.json'],category:'persistent',backup:'local-platform-only-excluded-from-individual-role-backups'},
   {paths:['platform-settings.json','platform-credentials/','profile-settings.json','companion-qq-official-secret.bin'],category:'persistent',backup:'role-preferences-only-no-connection-transfer'},
   {paths:['desket.db#graph_relation_overrides','desket.db#graph_profile_overrides','desket.db#collection_workspaces','collection-worldbooks/'],category:'persistent',owner:'platform-repository',backup:'profile-database-or-explicit-collection-backup'},
   {paths:['multi-chat-workspace.json','multi-chat-workspace.json.*','multi-chat-before-restore-*.json','multi-chat-backup.json'],category:'persistent',owner:'isolated-multi-chat-mvp',contents:['shared-chat','confirmed-memory-receipts','autonomy-interval','sidebar-font-and-collapse','encrypted-chat-connections'],backup:'explicit-shared-chat-backup-no-connections-no-individual-role-transfer'},

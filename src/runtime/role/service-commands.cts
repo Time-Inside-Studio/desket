@@ -104,6 +104,11 @@ function registerServiceCommands({
     const page = ['home', 'library', 'settings', 'role', 'graph', 'archive', 'diagnostics'].includes(target.page)
       ? target.page
       : 'role';
+    if (page === 'settings' && target.section === 'memory-model' && live.panel?.webContents === e.sender) {
+      const panel = live.panel;
+      platformHost.openNotebookSettings(panel, () => !live.quitting && live.panel === panel && panel.webContents);
+      return { ok: true };
+    }
     platformHost.navigate({
       page,
       characterId: characterPack.manifest.characterId,

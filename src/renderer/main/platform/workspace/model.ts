@@ -36,6 +36,7 @@ export type WorkspaceView = LibraryView &
   Pick<WorldInteractionsProps['view'], 'world' | 'multiChat' | 'pluginInteractions'> & {
     activeId?: string;
     shortcutStatus?: ShortcutStatuses;
+    guidesPaused?: boolean;
     pocketSync?: PocketSyncSummary;
     version: string;
     buildId?: string;

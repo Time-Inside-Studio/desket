@@ -66,6 +66,7 @@ type SnapshotPreview = {
 };
 
 export default function Packages({
+  initialTab,
   notify,
   onImport,
   onDefaultVersion,
@@ -74,6 +75,7 @@ export default function Packages({
   characterName,
   openAllDiagnostics,
 }: {
+  initialTab?: string;
   notify: (text: string, error?: boolean) => void;
   onImport: (origin: HTMLElement) => void;
   onDefaultVersion?: (id: string, version: string) => void;
@@ -87,7 +89,7 @@ export default function Packages({
   const { view, busy, loadError, act } = usePackageInventory(notify);
   const [filter, setFilter] = useState(''),
     [query, setQuery] = useState(''),
-    [tab, setTab] = useState('installed'),
+    [tab, setTab] = useState(initialTab === 'get' || initialTab === 'author' ? initialTab : 'installed'),
     [publisher, setPublisher] = useState<PublisherPreview | null>(null),
     [versions, setVersions] = useState<Record<string, string>>({}),
     [selected, setSelected] = useState<string[]>([]),

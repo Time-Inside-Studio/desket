@@ -27,8 +27,8 @@ import { extensionCards } from './settings-bridge/extensions';
   const pages = {platform:empty(), role:empty()};
   let navigate, status, runtime, launch, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
-  let memoryFirst = false;
-  let chatReturn = '', chatService = '', serviceSaved = false;
+  let memoryFirst = false, notebookReturn = '';
+  let chatReturn = '', chatService = '', serviceSaved = false, guidedChat = false;
   const chatCompatible = service => ['chat','responses'].includes(service.type);
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
@@ -136,18 +136,22 @@ import { extensionCards } from './settings-bridge/extensions';
   const legacyRoleSections = { character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
   function resetConnectionEditor(showMemory = false) {
     connectionEdit = null;
-    chatService = chatReturn = candidateId = '';
+    notebookReturn = chatService = chatReturn = candidateId = '';
     serviceSaved = false;
+    guidedChat = false;
     memoryFirst = showMemory;
     linksPane = showMemory ? 'purposes' : 'services';
   }
   function start(modeName, requested) {
     mode = modeName;
     if (mode === 'platform') {
-      resetConnectionEditor(requested === 'memory-model');
+      const fromNotebook = requested?.startsWith('memory-model:');
+      resetConnectionEditor(requested === 'memory-model' || fromNotebook);
+      if (fromNotebook) notebookReturn = requested.slice('memory-model:'.length);
       if (memoryFirst) requested = 'links';
-      if (requested?.startsWith('chat-setup:')) {
-        chatReturn = requested.slice('chat-setup:'.length);
+      if (requested === 'chat-setup' || requested?.startsWith('chat-setup:')) {
+        guidedChat = requested === 'chat-setup';
+        chatReturn = guidedChat ? '' : requested.slice('chat-setup:'.length);
         requested = 'links';
         if (platform.connections.some(chatCompatible)) linksPane = 'chat';
       }
@@ -167,8 +171,19 @@ import { extensionCards } from './settings-bridge/extensions';
     const choices = mode === 'platform' ? platformTabs() : roleTabs();
     if (!choices.some(([id]) => id === section)) section = choices[0][0];
     pages[mode] = {...empty(), epoch:++epoch, tabs:tabs(choices)};
-    if (mode === 'platform') renderPlatform();
-    else renderRole();
+    if (mode === 'platform') {
+      renderPlatform();
+      if (section === 'links' && ['services','chat'].includes(linksPane)) {
+        const services = platform.connections.filter(chatCompatible);
+        const model = platform.api?.models?.chat;
+        const saved = !!(model?.enabled && model.model?.trim() && services.some(item => item.id === model.connectionId));
+        if (!saved || guidedChat || chatReturn) pages.platform.chatGuide = {
+          current: !services.length ? 0 : saved && !serviceSaved ? 2 : 1,
+          fromChat: !!chatReturn,
+          backHome: guidedChat ? () => navigate('home') : undefined,
+        };
+      }
+    } else renderRole();
     publish();
   }
 
@@ -300,7 +315,7 @@ import { extensionCards } from './settings-bridge/extensions';
   function switchLinksPane(nextPane) {
     return run(async () => {
       if (!await leave()) return;
-      memoryFirst = false;
+      memoryFirst = !!notebookReturn;
       linksPane = nextPane;
       connectionEdit = null;
       render();
@@ -317,6 +332,7 @@ import { extensionCards } from './settings-bridge/extensions';
     ];
     return [
       heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share']), 'links'),
+      ...(notebookReturn ? [uiNote($ => $['settings-guide-notebook-origin'], {style:'help'})] : []),
       group('stepper', [
         ...steps.map(step => button(step.title, () => switchLinksPane(step.id), {
           id: 'ai-tab-' + step.id,
@@ -324,13 +340,13 @@ import { extensionCards } from './settings-bridge/extensions';
           badge: step.badge,
         })),
         button(($) => $['settings-ai-usage'], () => navigate('usage')),
-        ...(chatReturn ? [button($ => $['settings-return-chat'], () => run(async () => {
-          const token = chatReturn;
+        ...(chatReturn || notebookReturn ? [button(notebookReturn ? $ => $['settings-guide-return-notebook'] : $ => $['settings-return-chat'], () => run(async () => {
+          const notebook = !!notebookReturn, token = notebookReturn || chatReturn;
           if (!await leave()) return;
-          chatReturn = '';
+          notebookReturn = chatReturn = '';
           render();
-          const result = await api.command('return-to-chat', {token});
-          if (!result?.returned) status(tr($ => $['settings-return-unavailable']), true);
+          const result = await api.command(notebook ? 'return-to-notebook' : 'return-to-chat', {token});
+          if (!result?.returned) status(tr(notebook ? $ => $['settings-guide-notebook-away'] : $ => $['settings-return-unavailable']), true);
         }))] : []),
       ]),
     ];
@@ -423,14 +439,14 @@ import { extensionCards } from './settings-bridge/extensions';
       const before = new Set(platform.connections.map(item => item.id));
       platform = await call('connection-save', {revision:platform.revision, connection});
       connectionEdit = null;
-      if (chatCompatible(connection) && (chatReturn || !chat?.connectionId)) {
+      if (chatCompatible(connection) && (guidedChat || chatReturn || !chat?.connectionId)) {
         chatService = connection.id || platform.connections.find(item => !before.has(item.id))?.id || '';
         linksPane = 'chat';
         serviceSaved = true;
       }
       render();
     }, {header: linksHeader(), layout: 'split',
-      saveLabel: isApi && !source.id && (chatReturn || !chat?.connectionId) ? ($) => $['settings-save-service'] : undefined});
+      saveLabel: isApi && !source.id && (guidedChat || chatReturn || !chat?.connectionId) ? ($) => $['settings-save-service'] : undefined});
   }
 
   function extensions() {
@@ -636,14 +652,17 @@ import { extensionCards } from './settings-bridge/extensions';
       ()=>({...base,...Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()]))}),
       async (models, explicit) => {
         if (simple && (!models.chat.model || !models.chat.connectionId)) throw Error(tr(($) => $['settings-chat-missing']));
-        const token = explicit && simple && chatReturn;
+        const notebook = !simple && !!notebookReturn;
+        const token = explicit && (notebook ? notebookReturn : simple && chatReturn);
         platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
-        candidateId=chatService=chatReturn='';serviceSaved=false;render();
+        if (token) notebookReturn = chatReturn = '';
+        else if (simple && notebookReturn && explicit) linksPane = 'purposes';
+        candidateId=chatService='';serviceSaved=false;render();
         if (token) {
-          const result = await api.command('return-to-chat',{token}).catch(()=>null);
-          if (!result?.returned) return tr(($) => $['settings-chat-origin-changed']);
+          const result = await api.command(notebook ? 'return-to-notebook' : 'return-to-chat',{token}).catch(()=>null);
+          if (!result?.returned) return tr(notebook ? $ => $['settings-guide-notebook-saved'] : $ => $['settings-chat-origin-changed']);
         }
-      },{header:linksHeader(),saveLabel:simple ? (chatReturn ? ($) => $['settings-save-return-chat'] : ($) => $['settings-save-chat']) : undefined});
+      },{header:linksHeader(),saveLabel:simple ? (chatReturn ? ($) => $['settings-save-return-chat'] : ($) => $['settings-save-chat']) : notebookReturn ? $ => $['settings-guide-save-return-notebook'] : undefined});
   }
 
   function updateRoleIdentity(language) {
@@ -750,6 +769,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }),{compact:true})];
   }
   function desktopSettings(){
+    pages.role.soundGuide = !!role.capabilities.voice && common('role').includes('voiceVolume');
     const fields=[], desktop=[], sound=[];
     for(const [key,spec] of Object.entries(role.schema.common)){
       if(!common('role').includes(key))continue;

@@ -26,6 +26,7 @@
     "src/runtime/platform/tray-menu.cts",
     "src/runtime/platform/care-service.cts",
     "src/runtime/platform/settings-files.cts",
+    "src/runtime/platform/operation-guide.cts",
     "src/runtime/platform/application-data.cts",
     "src/runtime/platform/chat-repository.cts",
     "src/runtime/platform/desktop-adapter.cts",

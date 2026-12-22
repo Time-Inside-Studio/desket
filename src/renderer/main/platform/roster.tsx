@@ -19,6 +19,10 @@ export type Instance = {
   version: string;
   phase: string;
   visible?: boolean;
+  minimized?: boolean;
+  focusMode?: boolean;
+  lockPosition?: boolean;
+  clickThrough?: boolean;
   surface?: string;
   leaseHeld: boolean;
   error?: string;

@@ -203,6 +203,13 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     try{
       await plugins?.ready;
       ticket.check();
+      if(command==='guide-chat-status'){
+        const {data}=settings.core();
+        const chat=data.api?.models?.chat;
+        return {available:!plugins||!!plugins.get('character.dialogue','dialogue'),configured:!!(chat?.enabled&&chat.model?.trim()&&data.connections.some(item=>item.id===chat.connectionId&&['chat','responses'].includes(item.type)))};
+      }
+      if(command==='operation-guide')return require('./platform/operation-guide.cjs').operate(settings.root,input);
+      if(command==='return-to-notebook')return {returned:chatReturn.finish(input.token,'notebook')};
       if(command==='return-to-chat')return {returned:chatReturn.finish(input.token)};
       if(command==='open-inbox') {
         if (chatsHidden()) {
@@ -221,7 +228,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         app.packageOpens?.clear();
         return {paths};
       }
-      if(command==='view')return {shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
+      if(command==='view')return {guidesPaused:chatsHidden(),shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
       if(command==='portrait'){
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
@@ -294,6 +301,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         }finally{activatingImport=false;}
       }
       if(command.startsWith('character-editor:')){
+        if(command==='character-editor:guide')return require('./platform/operation-guide.cjs').operate(settings.root,input,true);
         if(command==='character-editor:confirm')return confirmEditor(input.message);
         const result=await runEditor(command,input,()=>ticket.check());
         ticket.check();
@@ -808,5 +816,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     void dialog.showMessageBox({type:'warning',message,detail}).catch(()=>{});
   }
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,chatsHidden,openChatSettings:chatReturn.open,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {show,navigate,chatsHidden,openChatSettings:chatReturn.open,openNotebookSettings:chatReturn.openNotebook,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

@@ -31,9 +31,9 @@ const nativeMessages: {
 } = require('./native-dialog-i18n.cjs');
 
 const formCommands = new Set(['confirm', 'unsaved', 'defaults', 'appearance-mode', 'general-save', 'background-import', 'connection-save', 'api-save', 'extensions-save', 'role-save', 'worldbook-save', 'collection-book-save']);
-const reads = new Set(['ui', 'plugins', 'view', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'quit', 'status', 'pocket-status', 'model-usage']);
+const reads = new Set(['ui', 'plugins', 'view', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'quit', 'status', 'pocket-status', 'model-usage', 'guide-chat-status']);
 const graphReads = new Set(['initialize', 'group', 'view', 'canon-page', 'evidence']);
-const passiveCommands = new Set(['view', 'ui', 'status', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'ack', 'visibility', 'initialize', 'group', 'canon-page', 'evidence', 'diagnostic-log', 'pocket-status', 'model-usage']);
+const passiveCommands = new Set(['view', 'ui', 'status', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'inspect-settings-probe', 'ack', 'visibility', 'initialize', 'group', 'canon-page', 'evidence', 'diagnostic-log', 'pocket-status', 'model-usage', 'guide-chat-status']);
 const diagnosticModules: Record<PlatformChannel, string> = {
   'platform:library': 'instance', 'platform:packages': 'package', 'platform:settings': 'settings',
   'platform:chat': 'chat', 'platform:archive': 'storage', 'platform:graph': 'graph',
@@ -66,12 +66,13 @@ function createPlatformCommandRouter(options: RouterOptions) {
         stopChatText();
         return { ok: true };
       }
+      const readingGuide = (command === 'operation-guide' || command === 'character-editor:guide') && input.action === 'read';
       const execute = async () => {
         let ticket: Ticket | undefined;
         try {
           if (closed) return stopped();
           ticket = activity.enter({
-            read: reads.has(command) || channel === 'platform:graph' && graphReads.has(command) || channel === 'platform:chat' && command === 'ack',
+            read: readingGuide || reads.has(command) || channel === 'platform:graph' && graphReads.has(command) || channel === 'platform:chat' && command === 'ack',
             form: channel === 'platform:settings' && formCommands.has(command) || channel === 'platform:graph' && command === 'write',
           });
           return nativeMessages.translateErrorResult(await handler(event, command, input, ticket), translate);
@@ -83,7 +84,7 @@ function createPlatformCommandRouter(options: RouterOptions) {
             ...(details.code ? { code: details.code, details: details.details } : {}) };
         } finally { ticket?.close(); }
       };
-      if (!diagnostics || passiveCommands.has(command)) return execute();
+      if (!diagnostics || readingGuide || passiveCommands.has(command)) return execute();
       const token = typeof input.token === 'string' ? input.token : undefined;
       const remembered = channel === 'platform:packages' && command === 'install' && token ? traces.get(token) : undefined;
       if (remembered && remembered.expires < Date.now()) traces.delete(token!);

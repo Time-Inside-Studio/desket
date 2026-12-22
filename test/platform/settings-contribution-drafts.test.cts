@@ -187,3 +187,30 @@ test('global drafts distinguish running roles with overrides and preview number 
   await f.model().save();
   assert.doesNotMatch(f.input('height').impact(translate),/settings-unsaved-number/);
 });
+
+test('home chat guide goes straight to an existing service and never consumes a window return token',async()=>{
+  const f=fixture([{id:'service',type:'chat',name:'Example',baseUrl:'https://example.test',references:[]}]);
+  await f.settings.openPlatform('chat-setup');
+  assert.equal(f.model().chatGuide.current,1);
+  assert.equal(f.model().chatGuide.fromChat,false);
+  assert.equal(typeof f.model().chatGuide.backHome,'function');
+  assert.equal(f.input('chat-connection').value,'service');
+  f.input('chat-model').change('demo');
+  await f.model().save();
+  assert.deepEqual(f.calls.map(item=>item.command),['api-save']);
+});
+
+test('notebook model setup preserves the origin through failed saves and returns exactly once',async()=>{
+  const f=fixture([{id:'service',type:'chat',name:'Example',baseUrl:'https://example.test',references:[]}]);
+  await f.settings.openPlatform('memory-model:note');
+  assert.equal(f.model().controls[0].blocks[0].id,'purpose-memory');
+  assert.equal(f.model().saveLabel(new Proxy({}, {get:(_,key)=>key})),'settings-guide-save-return-notebook');
+  f.setFail(true);
+  await f.model().save();
+  assert.deepEqual(f.calls.map(item=>item.command),['api-save']);
+  f.setFail(false);
+  await f.model().save();
+  assert.equal(f.calls.at(-1).command,'return-to-notebook');
+  assert.equal(f.calls.at(-1).input.token,'note');
+  assert.equal(f.model().saveLabel,undefined);
+});

@@ -1,3 +1,4 @@
+import { TaskGuide } from './guidance';
 import { Fragment, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -423,6 +424,7 @@ export function SettingsBody({
   const model = (mode === 'platform' ? platform : role).useSnapshot();
   const body = useRef<HTMLDivElement>(null);
   const active = model.tabs.find((tab) => tab.selected)?.id;
+  const guide = model.chatGuide;
   useLayoutEffect(() => {
     const panel = body.current;
     if (panel?.getClientRects().length && active) {
@@ -438,6 +440,16 @@ export function SettingsBody({
       key={model.epoch}
     >
       {model.header && model.header.length > 0 && <Blocks blocks={model.header} busy={model.busy} />}
+      {guide && <div className="mb-field grid min-w-0 gap-control">
+        {guide.fromChat && <p className="text-caption text-muted-foreground">{t($ => $['core-guide-origin'])}</p>}
+        <TaskGuide task="models" steps={[t($ => $['core-guide-service']), t($ => $['core-guide-model'])]} current={guide.current}>
+          <p>{guide.current === 0 ? t($ => $['core-guide-serviceHint']) : guide.current === 1 ? t($ => $['core-guide-modelHint']) : t($ => $['core-guide-saved'])}</p>
+        </TaskGuide>
+        {guide.backHome && <div><Button type="button" size="sm" variant="outline" disabled={model.busy} onClick={guide.backHome}>
+          {t($ => $['core-guide-back'])}
+        </Button></div>}
+      </div>}
+      {model.soundGuide && <TaskGuide task="sound">{t($ => $['core-guide-sound'])}</TaskGuide>}
       <div
         className={cn(
           model.layout === 'split' &&

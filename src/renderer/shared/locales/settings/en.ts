@@ -1,4 +1,9 @@
 const catalog = {
+  'settings-guide-return-notebook': 'Return to notebook ↗',
+  'settings-guide-save-return-notebook': 'Save and return to notebook ↗',
+  'settings-guide-notebook-away': 'The original notebook is closed or hidden. Open it again when needed.',
+  'settings-guide-notebook-saved': 'Saved. The original notebook was closed or hidden. Reopen it when needed.',
+  'settings-guide-notebook-origin': 'Opened from a notebook. All characters share this memory model. Use the chat model or select a separate one.',
   'settings-role-number': 'Character {{index}}',
   'settings-unsaved-number': 'Saving changes this value from {{before}} to {{after}}.',
   'settings-open-roles': 'These roles reflect the state when you opened settings.',

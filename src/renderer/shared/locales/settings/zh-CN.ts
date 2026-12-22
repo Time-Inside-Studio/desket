@@ -1,4 +1,9 @@
 const catalog = {
+  'settings-guide-return-notebook': '返回角色手记 ↗',
+  'settings-guide-save-return-notebook': '保存并返回手记 ↗',
+  'settings-guide-notebook-away': '原手记已关闭或收起。需要时请重新打开手记。',
+  'settings-guide-notebook-saved': '已保存。原手记已关闭或收起，请自行重新打开。',
+  'settings-guide-notebook-origin': '从角色手记进入。记忆总结模型由所有角色共用。可以跟随聊天模型，也可以单独选择。',
   'settings-role-number': '角色 {{index}}',
   'settings-unsaved-number': '保存后从 {{before}} 改为 {{after}}。',
   'settings-open-roles': '以下角色按打开设置时的状态列出。',

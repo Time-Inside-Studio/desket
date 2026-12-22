@@ -1,3 +1,5 @@
+import { TaskGuide } from './guidance';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { useWindowAppearance } from '../../shared/window-appearance';
@@ -78,6 +80,8 @@ function releaseArtwork(cache: Map<string, Artwork>, keep = new Map<string, Artw
 export function CharacterEditor({ call }: { call: Call }) {
   useWindowAppearance();
   const labels = useEditorText();
+  const { t } = useTranslation();
+  const [exported, setExported] = useState(false);
   const request = (command: string, input?: Record<string, unknown>) => call('character-editor:' + command, input);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [form, setForm] = useState<Details | null>(null);
@@ -136,6 +140,7 @@ export function CharacterEditor({ call }: { call: Call }) {
   }
 
   function openDraft(next: Draft) {
+    setExported(false);
     setReveal(false);
     changePose(next.poses.find((item) => item.id === next.defaultPose) || next.poses[0], next.defaultOutfit);
     setDraft(next);
@@ -313,6 +318,7 @@ export function CharacterEditor({ call }: { call: Call }) {
       const values = { ...form, name: form.name.trim(), version: form.version.trim() };
       const next = await request(command, { token, ...values, keyToken: signing?.token, keyId, preset });
       if (!next.cancelled) {
+        setExported(command === 'export');
         setForm(values);
         setDraft((previous) => ({ ...previous, ...values, dirty: false }));
         setMessage((command === 'export' ? labels.exported : labels.saved) + ' · ' + next.fileName + (next.archiveBytes ? ` · ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
@@ -557,6 +563,10 @@ export function CharacterEditor({ call }: { call: Call }) {
           </Button>
         </form>
       )}
+      {!error && !properties && <TaskGuide task="editor" current={!draft ? 0 : exported && !dirty ? 3 : dirty || !form?.version.trim() ? 1 : 2}
+        steps={[t($ => $['core-guide-create']), t($ => $['core-guide-edit']), t($ => $['core-guide-export'])]}>
+        {draft && (!exported || dirty) && <p>{t($ => $['core-guide-editHint'])}</p>}
+      </TaskGuide>}
       {(error || message) && (
         <p className={error ? 'character-editor-error bg-destructive-soft px-inset py-compact text-destructive wrap-anywhere' : 'character-editor-result bg-success-soft px-inset py-compact text-success wrap-anywhere'} role={error ? 'alert' : 'status'}>
           {error || message}

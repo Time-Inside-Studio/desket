@@ -1,3 +1,4 @@
+import { TaskGuide } from './guidance';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleCheck, LoaderCircle, Package, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -226,6 +227,8 @@ export function PackageImport({
             {installed ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
           </DialogDescription>
         </DialogHeader>
+        <TaskGuide task="import" steps={[t($ => $['core-guide-file']), t($ => $['core-guide-check']), t($ => $['core-guide-activate'])]}
+          current={installed ? 2 : paths?.length ? 1 : 0} />
         {!installed && busy && (
           <p role="status" className="flex items-center gap-control">
             <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />

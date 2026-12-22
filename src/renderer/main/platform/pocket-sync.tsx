@@ -1,3 +1,5 @@
+import { TaskGuide } from './guidance';
+import { pairingStep } from './workspace/guide-plan';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BoundCodePairing, type PairingPhase } from './bound-code-pairing';
@@ -322,6 +324,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
   );
 
   const onlineCount = status?.onlineCount ?? 0;
+  const step = status ? pairingStep(status, !!draft) : null;
 
   return (
     <Card className="settings-editor min-w-0 gap-panel rounded-panel p-inset">
@@ -342,6 +345,10 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
         )}
       </div>
 
+      {step !== null && !dialog && !removingPeer && <TaskGuide task="sync" current={step}
+        steps={[t($ => $['core-guide-pair']), t($ => $['core-guide-approve']), t($ => $['core-guide-scope'])]}>
+        <p>{step === 0 ? t($ => $['core-guide-pairHint']) : step === 1 ? t(status?.pending ? $ => $['core-guide-approveHint'] : $ => $['core-guide-pairWait']) : t($ => $['core-guide-scopeHint'])}</p>
+      </TaskGuide>}
       {!status && error ? (
         <Button variant="outline" disabled={busy} onClick={() => void run('pocket-status')}>
           {t(($) => $['platform-extra-pocket-refresh'])}

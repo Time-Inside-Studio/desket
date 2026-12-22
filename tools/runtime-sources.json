@@ -23,6 +23,8 @@
   "dist/runtime/platform/character-backup-controller.cjs": "src/runtime/platform/character-backup-controller.cts",
   "dist/runtime/platform/character-backup-contract.cjs": "src/shared/contracts/character-backup.ts",
   "dist/runtime/platform/diagnostics-controller.cjs": "src/runtime/platform/diagnostics-controller.cts",
+  "dist/runtime/platform/operation-guide.cjs": "src/runtime/platform/operation-guide.cts",
+  "dist/runtime/platform/operation-guide-contract.cjs": "src/shared/contracts/operation-guide.ts",
   "dist/runtime/platform/chat-return.cjs": "src/runtime/platform/chat-return.cts",
   "dist/runtime/platform/inbox.cjs": "src/runtime/platform/inbox.cts",
   "dist/runtime/platform/editor-window.cjs": "src/runtime/platform/editor-window.cts",
