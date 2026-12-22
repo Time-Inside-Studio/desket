@@ -476,7 +476,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               <Save />
               {labels.save}
             </Button>
-            <Button size="sm" title={labels.projectHint} disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
+            <Button data-guide-target="export" size="sm" title={labels.projectHint} disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
               <Download />
               {labels.export}
             </Button>
@@ -563,10 +563,13 @@ export function CharacterEditor({ call }: { call: Call }) {
           </Button>
         </form>
       )}
-      {!error && !properties && <TaskGuide task="editor" current={!draft ? 0 : exported && !dirty ? 3 : dirty || !form?.version.trim() ? 1 : 2}
-        steps={[t($ => $['core-guide-create']), t($ => $['core-guide-edit']), t($ => $['core-guide-export'])]}>
-        {draft && (!exported || dirty) && <p>{t($ => $['core-guide-editHint'])}</p>}
-      </TaskGuide>}
+      {!error && !properties && !busy && (!exported || dirty) && (
+        <TaskGuide task="editor"
+          target={newForm ? '.character-editor-new input' : !draft ? '.character-editor-files button' : dirty || !form?.version.trim() ? '[data-guide-target=version]' : '[data-guide-target=export]'}
+          title={t(newForm || !draft ? $ => $['core-guide-create'] : dirty || !form?.version.trim() ? $ => $['core-guide-edit'] : $ => $['core-guide-export'])}>
+          {t(newForm || !draft ? $ => $['core-guide-createHint'] : $ => $['core-guide-editHint'])}
+        </TaskGuide>
+      )}
       {(error || message) && (
         <p className={error ? 'character-editor-error bg-destructive-soft px-inset py-compact text-destructive wrap-anywhere' : 'character-editor-result bg-success-soft px-inset py-compact text-success wrap-anywhere'} role={error ? 'alert' : 'status'}>
           {error || message}
@@ -794,7 +797,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               {(['name', 'version', 'description'] as const).map((key) => (
                 <Field key={key} className="my-0" label={labels[key]}>
                   <Input
-                    value={form[key]}
+                    data-guide-target={key} value={form[key]}
                     disabled={busy}
                     onChange={(event) => setForm({ ...form, [key]: event.target.value })}
                   />

@@ -57,7 +57,7 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
       </div>
       <Toolbar className="continue-actions justify-end">
         {recentInstance ? (
-          <Button variant="secondary" disabled={busy} onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}>
+          <Button data-guide-target="home-chat" variant="secondary" disabled={busy} onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}>
             {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
             {translateKnown(t, rosterSelectors, 'chat', 'chat')}
           </Button>

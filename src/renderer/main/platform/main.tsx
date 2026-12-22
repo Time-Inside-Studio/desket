@@ -506,7 +506,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const fresh = !!view && freshWorkspace(view);
   const paused = view?.guidesPaused || view?.instances.some(row => row.focusMode);
   const goal = paused || view?.error || view?.historyError ? null : activeGoal(guide.preferences, fresh);
-  const guidedImport = !!goal && !view?.items.length && !!view?.canManage;
   useEffect(() => {
     if (fresh && guide.preferences?.home === 'new') guide.update({ action: 'choose', goal: 'desktop' });
   }, [fresh, guide.preferences?.home]);
@@ -623,7 +622,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       version={view?.version}
       windowBackdrop={windowBackdrop}
       breadcrumbs={breadcrumbNode}
-      onNavigate={(next) => next === 'inbox' ? command('open-inbox') : navigate(next)}
+      onNavigate={(next) => {
+        if (next === 'inbox') return command('open-inbox');
+        if (next === 'settings' && page === 'home' && goal === 'chat' && recentInstance) {
+          return navigate('settings', { section: 'chat-setup' });
+        }
+        return navigate(next);
+      }}
       onError={notify}
     >
       {showImmersiveBackground && windowBackdrop === 'off' && <ImmersiveBackground key={backgroundKey} />}
@@ -677,11 +682,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
             {activated.some(role => view?.items.some(item => item.characterId === role.characterId && item.version === role.version)) && (
-              <TaskGuide task="import">
-                <div className="flex flex-wrap items-center justify-between gap-control">
-                  {t($ => $['package-ui-updated'])}
-                  <Button size="sm" variant="outline" onClick={() => void navigate('library')}>{t($ => $['core-home-browse'])}</Button>
-                </div>
+              <TaskGuide task="import" target="[data-page=library]" title={t($ => $['core-home-browse'])}>
+                {t($ => $['package-ui-updated'])}
               </TaskGuide>
             )}
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
@@ -719,13 +721,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           {view && page === 'home' && (
             <>
-              {goal && <HomeGuide goal={goal} name={recent?.name} busy={busy} choosePackage={guidedImport ? origin => requestImport(undefined, origin) : undefined}
+              {goal && !importRequest && !windowDragging && <HomeGuide goal={goal} name={recent?.name}
                 hasCharacter={!!groups.length} instance={recentInstance} canStart={view.canStart && view.canLaunch !== false}
                 navigate={(next, target) => void navigate(next, target).catch(error => notify(error.message, true))} />}
-              {!guidedImport && <HomeHero firstRole={firstRole} busy={busy} canImport={canImport} canStart={!!view.canStart}
+              <HomeHero firstRole={firstRole} busy={busy} canImport={canImport} canStart={!!view.canStart}
                 canLaunch={view.canLaunch !== false} recent={recent} recentInstance={recentInstance}
                 hasHistory={!!history.length} pendingAction={pendingAction} requestImport={requestImport}
-                navigate={navigate} launch={launch} act={act} />}
+                navigate={navigate} launch={launch} act={act} />
               {!firstRole && !!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
               {!firstRole && <HomeHistory history={history} items={view.items} cards={cards} navigate={navigate} />}
             </>
@@ -830,7 +832,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             ) : null}
           </ThemeScope>
           {page === 'runtime' && !paused && !chatOpen && view?.instances.some(row => row.phase === 'running' && row.visible && row.surface !== 'scene' && !row.clickThrough && !row.lockPosition) && (
-            <TaskGuide task="desktop">{t($ => $['core-guide-desktopHint'])}</TaskGuide>
+            <TaskGuide task="desktop" target="#page-runtime [data-guide-target=locate]" title={t($ => $['core-roster-locate'])}>{t($ => $['core-guide-desktopHint'])}</TaskGuide>
           )}
           {view && <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />}
           {view && (

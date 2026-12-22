@@ -440,16 +440,20 @@ export function SettingsBody({
       key={model.epoch}
     >
       {model.header && model.header.length > 0 && <Blocks blocks={model.header} busy={model.busy} />}
-      {guide && <div className="mb-field grid min-w-0 gap-control">
-        {guide.fromChat && <p className="text-caption text-muted-foreground">{t($ => $['core-guide-origin'])}</p>}
-        <TaskGuide task="models" steps={[t($ => $['core-guide-service']), t($ => $['core-guide-model'])]} current={guide.current}>
+      {guide && <>
+        <TaskGuide task="models"
+          target={guide.current === 0 ? '#global-settings-body [name=baseUrl]'
+            : guide.current === 2 && guide.backHome ? '#guide-return-home'
+            : guide.services ? '#ai-tab-chat' : '#global-settings-body [name=chat-model]'}
+          title={t(guide.current === 0 ? $ => $['core-guide-service'] : guide.current === 1 ? $ => $['core-guide-model'] : $ => $['core-guide-talk'])}>
           <p>{guide.current === 0 ? t($ => $['core-guide-serviceHint']) : guide.current === 1 ? t($ => $['core-guide-modelHint']) : t($ => $['core-guide-saved'])}</p>
         </TaskGuide>
-        {guide.backHome && <div><Button type="button" size="sm" variant="outline" disabled={model.busy} onClick={guide.backHome}>
+        {guide.fromChat && <p className="mb-field text-caption text-muted-foreground">{t($ => $['core-guide-origin'])}</p>}
+        {guide.backHome && <div className="mb-field"><Button id="guide-return-home" type="button" size="sm" variant="outline" disabled={model.busy} onClick={guide.backHome}>
           {t($ => $['core-guide-back'])}
         </Button></div>}
-      </div>}
-      {model.soundGuide && <TaskGuide task="sound">{t($ => $['core-guide-sound'])}</TaskGuide>}
+      </>}
+      {model.soundGuide && <TaskGuide task="sound" target="#role-settings-body [data-guide-target=voiceVolume]" title={t($ => $['core-guide-volume'])}>{t($ => $['core-guide-sound'])}</TaskGuide>}
       <div
         className={cn(
           model.layout === 'split' &&

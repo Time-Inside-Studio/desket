@@ -123,7 +123,7 @@ export type Model = {
   epoch: number;
   formEpoch: number;
   header?: Block[];
-  chatGuide?: { current: number; fromChat: boolean; backHome?: () => void };
+  chatGuide?: { current: number; services: boolean; fromChat: boolean; backHome?: () => void };
   soundGuide?: boolean;
   layout?: 'default' | 'split';
   content: Block[];

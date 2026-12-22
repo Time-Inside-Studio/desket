@@ -9,7 +9,7 @@ import {
   type GuideTask,
 } from '../../../shared/contracts/operation-guide';
 import { Button } from '../../shared/ui/button';
-import { GuideHint, GuideSteps } from '../../shared/ui/guide';
+import { Spotlight } from '../../shared/ui/guide';
 import { command, packageCommand } from './api';
 
 interface Guidance {
@@ -59,22 +59,27 @@ export function GuideProvider({ editor = false, children }: { editor?: boolean; 
 
 export function TaskGuide({
   task,
-  steps,
-  current = 0,
+  target,
+  title,
   children,
 }: {
   task: GuideTask;
-  steps?: string[];
-  current?: number;
-  children?: ReactNode;
+  target: string;
+  title: string;
+  children: ReactNode;
 }) {
   const { preferences, update } = useGuidance();
   if (!preferences || preferences.home === 'skipped' || preferences.dismissed.includes(task)) return null;
   return (
-    <GuideHint id={task} onDismiss={() => update({ action: 'dismiss', task })}>
-      {steps && <GuideSteps steps={steps} current={current} />}
+    <Spotlight
+      key={target}
+      id={task}
+      target={target}
+      title={title}
+      onDismiss={() => update({ action: 'dismiss', task })}
+    >
       {children}
-    </GuideHint>
+    </Spotlight>
   );
 }
 

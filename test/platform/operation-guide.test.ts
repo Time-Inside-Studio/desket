@@ -13,7 +13,8 @@ import {
   pairingStep,
 } from '../../src/renderer/main/platform/workspace/guide-plan';
 import { HomeGuide } from '../../src/renderer/main/platform/workspace/home-guide';
-import { GuideSteps } from '../../src/renderer/shared/ui/guide';
+import { guidePosition } from '../../src/renderer/shared/ui/guide-position';
+import { HomeHero } from '../../src/renderer/main/platform/workspace/home-hero';
 import { initialGuide } from '../../src/shared/contracts/operation-guide';
 
 const { operate } = require('../../dist/runtime/platform/operation-guide.cjs');
@@ -86,26 +87,56 @@ test('pairing never counts a pending approval or a draft as saved sync permissio
   assert.equal(pairingStep({ ...status, paired: true }, false), null);
 });
 
-test('every language renders one accessible next step and keeps a direct import path', async () => {
+test('the spotlight stays on screen without covering its target', () => {
+  const bubble = { width: 320, height: 220 };
+  const viewport = { width: 640, height: 480 };
+  const target = { left: 545, top: 15, width: 80, height: 36 };
+  const below = guidePosition(target, bubble, viewport)!;
+  assert.equal(below.side, 'bottom');
+  assert.ok(below.card.left + bubble.width <= viewport.width);
+  assert.ok(below.card.top > below.ring.top + below.ring.height);
+  assert.equal(below.arrow + below.card.left, target.left + target.width / 2);
+  const above = guidePosition({ ...target, top: 410 }, bubble, viewport)!;
+  assert.equal(above.side, 'top');
+  assert.ok(above.card.top + bubble.height < above.ring.top);
+  const side = guidePosition({ ...target, top: 200 }, bubble, viewport)!;
+  assert.equal(side.side, 'left');
+  assert.ok(side.card.left + bubble.width < side.ring.left);
+  const narrow = guidePosition(
+    { ...target, left: 80, top: 200 },
+    { ...bubble, height: 600 },
+    { width: 344, height: 400 },
+  )!;
+  assert.ok(narrow.card.maxHeight < 200);
+  assert.equal(guidePosition({ ...target, width: 0 }, bubble, viewport), null);
+  assert.equal(guidePosition({ ...target, top: 510 }, bubble, viewport), null);
+});
+
+test('every language keeps one real import control and no inline guide during startup', async () => {
   const i18n = await createI18n(['core']);
   for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
     await i18n.changeLanguage(language);
-    const render = (child) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, child));
-    const html = render(
-      React.createElement(HomeGuide, {
-        goal: 'chat',
-        hasCharacter: false,
-        busy: false,
-        canStart: true,
-        navigate: () => {},
-        choosePackage: () => {},
-      }),
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(HomeGuide, { goal: 'chat', hasCharacter: false, canStart: true, navigate: () => {} }),
+        React.createElement(HomeHero, {
+          firstRole: true,
+          canImport: true,
+          busy: false,
+          canStart: true,
+          canLaunch: true,
+          hasHistory: false,
+          pendingAction: '',
+          requestImport: () => {},
+          navigate: async () => {},
+          launch: async () => {},
+          act: async () => {},
+        }),
+      ),
     );
-    assert.equal(html.match(/aria-current="step"/g)?.length, 1);
-    assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
     assert.equal(html.match(/id="browse"/g)?.length, 1);
-    assert.doesNotMatch(html, /core-guide-|undefined/);
-    const complete = render(React.createElement(GuideSteps, { steps: ['a', 'b'], current: 2 }));
-    assert.doesNotMatch(complete, /aria-current|core-guide-/);
+    assert.doesNotMatch(html, /aria-current="step"|core-guide-|undefined/);
   }
 });

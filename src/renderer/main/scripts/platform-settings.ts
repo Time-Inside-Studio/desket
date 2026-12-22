@@ -179,7 +179,7 @@ import { extensionCards } from './settings-bridge/extensions';
         const saved = !!(model?.enabled && model.model?.trim() && services.some(item => item.id === model.connectionId));
         if (!saved || guidedChat || chatReturn) pages.platform.chatGuide = {
           current: !services.length ? 0 : saved && !serviceSaved ? 2 : 1,
-          fromChat: !!chatReturn,
+          services: linksPane === 'services', fromChat: !!chatReturn,
           backHome: guidedChat ? () => navigate('home') : undefined,
         };
       }

@@ -126,7 +126,8 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
               {pendingAction === visibilityKey ? <Loader2 className="animate-spin" /> : hidden ? <Eye /> : <EyeOff />}
               {hidden ? t(($) => $['core-roster-show']) : t(($) => $['core-roster-hide'])}
             </Button>
-            <Button size="icon-compact" variant="ghost" title={t(($) => $['core-roster-locate'])}
+            <Button data-guide-target={running && !hidden && !row.clickThrough && !row.lockPosition ? 'locate' : undefined}
+              size="icon-compact" variant="ghost" title={t(($) => $['core-roster-locate'])}
               aria-label={t(($) => $['core-roster-locate'])} disabled={busy || !running || hidden}
               onClick={() => act(() => command('locate', { instanceId: row.instanceId }), false, locateKey)}>
               {pendingAction === locateKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}

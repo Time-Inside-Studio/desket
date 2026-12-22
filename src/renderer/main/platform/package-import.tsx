@@ -33,11 +33,11 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
   return (
     <div className="grid min-w-0 gap-field text-body [overflow-wrap:anywhere]">
       <p className="text-caption text-muted-foreground">{t($ => $['package-ui-import-impact'],{added:plan.packages.length-duplicates-updates,updates,duplicates})}</p>
-      <div className="flex items-center gap-control font-medium">
+      <div data-guide-target={plan.packages.length > 1 ? 'review' : undefined} className="flex items-center gap-control font-medium">
         <Package className="size-4 text-primary" aria-hidden="true" />
         {t(($) => $['package-ui-summary'], { count: plan.packages.length, size: packageSize(bytes) })}
       </div>
-      <ul className="divide-y divide-border rounded-panel border border-border bg-card">
+      <ul data-guide-target={plan.packages.length === 1 ? 'review' : undefined} className="divide-y divide-border rounded-panel border border-border bg-card">
         {plan.packages.map(({ contentHash, manifest, trust, duplicate, update, installedVersion, files, bytes }) => (
           <li key={contentHash} className="grid gap-compact p-inset">
             <div className="flex flex-wrap items-center justify-between gap-control">
@@ -97,6 +97,7 @@ export function PackageImport({
   viewPackages?: () => void;
 }) {
   const { t } = useTranslation();
+  const [reviewVisible, setReviewVisible] = useState(true);
   const [paths, setPaths] = useState(request.paths);
   const [plan, setPlan] = useState<PackagePreviewPlan | null>(null);
   const [phase, setPhase] = useState<'selecting' | 'checking' | 'review' | 'installing' | 'done' | 'activating'>('selecting');
@@ -227,8 +228,17 @@ export function PackageImport({
             {installed ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
           </DialogDescription>
         </DialogHeader>
-        <TaskGuide task="import" steps={[t($ => $['core-guide-file']), t($ => $['core-guide-check']), t($ => $['core-guide-activate'])]}
-          current={installed ? 2 : paths?.length ? 1 : 0} />
+        {!busy && !error && (installed || (plan && reviewVisible)) && (
+          <TaskGuide task="import" target={installed ? '#packages-enable-all' : '#packages-preview [data-guide-target=review]'}
+            title={t(installed ? $ => $['core-guide-activate'] : $ => $['core-guide-check'])}>
+            {installed ? t($ => $['package-ui-installed-message']) : <>
+              <p>{t($ => $['core-guide-reviewHint'])}</p>
+              <Button type="button" size="sm" className="justify-self-end" onClick={() => setReviewVisible(false)}>
+                {t($ => $['core-guide-reviewPlan'])}
+              </Button>
+            </>}
+          </TaskGuide>
+        )}
         {!installed && busy && (
           <p role="status" className="flex items-center gap-control">
             <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" aria-hidden="true" />

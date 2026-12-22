@@ -265,7 +265,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
 
   const scopeEditor = (
     <fieldset disabled={busy} className="grid min-w-0 gap-field rounded-panel border border-border p-panel">
-      <div className="flex items-center justify-between gap-control">
+      <div data-guide-target="scope" className="flex items-center justify-between gap-control">
         <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
         <label className="flex cursor-pointer items-center gap-control text-body">
           <Input type="checkbox" checked={scopes.length === syncScopes.length}
@@ -334,7 +334,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
           <p className="settings-intro text-muted-foreground">{t(($) => $['platform-extra-pocket-intro'])}</p>
         </div>
         {status && (
-          <Toolbar className="shrink-0">
+          <Toolbar data-guide-target="pair" className="shrink-0">
             <Button disabled={busy || status.needsReview || !address} onClick={() => void run('pocket-invite', { address })}>
               <Plus />{t(($) => $['platform-extra-pocket-add'])}
             </Button>
@@ -345,8 +345,9 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
         )}
       </div>
 
-      {step !== null && !dialog && !removingPeer && <TaskGuide task="sync" current={step}
-        steps={[t($ => $['core-guide-pair']), t($ => $['core-guide-approve']), t($ => $['core-guide-scope'])]}>
+      {step !== null && !dialog && !removingPeer && <TaskGuide task="sync"
+        target={step === 2 ? '[data-guide-target=scope]' : status?.pending ? '[data-guide-target=pending]' : '[data-guide-target=pair]'}
+        title={t(step === 0 ? $ => $['core-guide-pair'] : step === 1 ? $ => $['core-guide-approve'] : $ => $['core-guide-scope'])}>
         <p>{step === 0 ? t($ => $['core-guide-pairHint']) : step === 1 ? t(status?.pending ? $ => $['core-guide-approveHint'] : $ => $['core-guide-pairWait']) : t($ => $['core-guide-scopeHint'])}</p>
       </TaskGuide>}
       {!status && error ? (
@@ -359,7 +360,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
       {status && !address && <Notice tone="warning">{t(($) => $['platform-extra-pocket-no-address'])}</Notice>}
 
       {status?.pending && (
-        <div className="space-y-control rounded-panel border border-border bg-secondary/35 p-panel">
+        <div data-guide-target="pending" className="space-y-control rounded-panel border border-border bg-secondary/35 p-panel">
           <h3>{t(($) => $['platform-extra-pocket-pending'])}</h3>
           <p className="whitespace-pre-wrap break-words text-body">{status.pending.summary}</p>
           <Toolbar>
