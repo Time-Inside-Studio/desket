@@ -49,7 +49,7 @@ function guard(ui,command,input){
     if(input.section==='behavior'&&Object.keys(patch).some(k=>k!=='careMode'))requireBlock('routine');
     if(input.section==='character'&&patch.appearance)requireBlock('appearance');
     if(input.section==='content'){if(patch.content)requireBlock('scene');if(patch.book)requireBlock('worldbook');if(Object.hasOwn(patch,'automaticMemory'))requireBlock('memory');return {contentMemoryEnabled:has(ui,'memory')};}
-    if(input.section==='models'){if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → 链接”保存全局 API，角色 API 设置入口已撤销');return {modelPurposes:['qq']};}
+    if(input.section==='models'){if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → AI 聊天”保存全局 API，角色 API 设置入口已撤销');return {modelPurposes:['qq']};}
   }
   if(command==='proactive-preview')requireBlock('proactive');
   if(command.startsWith('worldbook-')||command.startsWith('collection-book-'))requireBlock('worldbook');

@@ -298,7 +298,7 @@ module.exports = {
   "native-error-start-character-data-sentence": "Start this character and selected version before opening interaction data.",
   "native-invalid-data-page": "Invalid data page",
   "native-start-character-testing-binding-qq": "Start this character before testing or binding QQ.",
-  "native-error-model-connection-required": "Save the connection and model for this purpose in Settings → Connections first",
+  "native-error-model-connection-required": "Save the connection and model for this purpose in Settings → AI chat first",
   "native-error-presentation-mode": "Invalid character presentation mode.",
   "native-error-memory-mode": "Invalid memory summary mode.",
   "native-error-enabled-model-required": "Select an API service and enter a model before enabling this purpose.",

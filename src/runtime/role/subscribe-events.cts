@@ -113,11 +113,12 @@ function subscribeEvents({
   subscribe(powerMonitor, 'lock-screen', () => lifecycle.activity('lock', true));
   subscribe(powerMonitor, 'resume', () => lifecycle.activity('sleep', false));
   subscribe(powerMonitor, 'unlock-screen', () => lifecycle.activity('lock', false));
+  const { roleShortcuts } = require('./desktop-shortcuts.cjs');
   const shortcutActions = {
-    'Control+Alt+H': togglePet,
-    'Control+Alt+C': openMini,
-    'Control+Alt+F': () => setSettings({ focusMode: !live.state.settings.focusMode }),
-    'Control+Alt+R': normalAppearance,
+    [roleShortcuts.visibility]: togglePet,
+    [roleShortcuts.quickChat]: openMini,
+    [roleShortcuts.focus]: () => setSettings({ focusMode: !live.state.settings.focusMode }),
+    [roleShortcuts.appearance]: normalAppearance,
   };
   const shortcutRejected = (shortcut) => {
     const message = shortcut.replace('Control', 'Ctrl') + ' 已被其他程序占用，可通过托盘操作。';

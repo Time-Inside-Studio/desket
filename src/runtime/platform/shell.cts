@@ -221,6 +221,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='exit-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){if(controller.view().runtime.leaseHeld)throw Error('角色仍持有写入租约');setImmediate(()=>app.quit());return {ok:true};}
       if(command==='hide-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){setTimeout(()=>window.close(),10);return {ok:true};}
       if(command==='start'||command==='restore'){if(settings?.busy)throw Error('正在保存设置，请稍后再启动角色');if(plugins){UI.assertRevision(plugins.ui(),input.uiRevision);if(!plugins.get('character.runtime','desktop')||!plugins.ui().items.some(i=>i.kind==='action'&&i.command==='launch'&&(!input.actionId||i.id===input.actionId)))throw Error('请先在插件启用“桌面陪伴”及其依赖');}return command==='restore'?await controller.restore():await controller.start(input);}
+      if(command==='locate')return await controller.command({instanceId:input.instanceId,command:'locate'});
       if(['show','hide','chat'].includes(command))return await controller[command](input);
       if(command==='select'){controller.focus(input.instanceId);return {ok:true};}
       if(command==='budget')return requestBudget?.view();
@@ -495,7 +496,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='open-content'){
         if(live?.textOnly||live?.characterId!==input.characterId||input.version&&live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料。');
-        if(!['memory','library','bunji','chat','logs'].includes(input.tab))throw Error('资料页面无效');live.open(input.tab);return {ok:true};
+        if(!['companion','memory','library','bunji','chat','logs'].includes(input.tab))throw Error('资料页面无效');live.open(input.tab);return {ok:true};
       }
       if(command==='care-preview'){
         const role=settings.role(input.characterId,input.version);
@@ -538,7 +539,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       else if(command==='worldbook-save')result=settings.worldbook(input);
       else if(command==='models-list'||command==='model-test'||command==='vision-test'){
-        const revision=settings.core().revision,row=command==='models-list'&&Object.hasOwn(input,'connectionId')?settings.resolveApiService(input.purpose,input.connectionId):settings.resolveApi(input.purpose);if(!row.baseUrl)throw Error('请先在“设置 → 链接”保存用途连接与模型');
+        const revision=settings.core().revision,row=command==='models-list'&&Object.hasOwn(input,'connectionId')?settings.resolveApiService(input.purpose,input.connectionId):settings.resolveApi(input.purpose);if(!row.baseUrl)throw Error('请先在“设置 → AI 聊天”保存用途连接与模型');
         if(command!=='models-list'&&input.confirmed!==true)throw Error('请先确认接口测试可能产生费用');
         const controller=new AbortController(),timeout=requestBudget?null:setTimeout(()=>controller.abort(),60000);
         try{

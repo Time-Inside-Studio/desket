@@ -1,3 +1,4 @@
+import { navigationShortcut } from '../../../shared/contracts/desktop-shortcuts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PointerEvent, ReactNode } from 'react';
@@ -7,6 +8,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Blocks,
+  LayoutGrid,
   Bug,
   Ellipsis,
   Globe,
@@ -76,6 +78,7 @@ const icons = {
   home: House,
   inbox: MessageCircle,
   library: Library,
+  more: LayoutGrid,
   graph: Network,
   runtime: Activity,
   plugins: Blocks,
@@ -395,8 +398,8 @@ export function PlatformWindow({
             aria-label={toggleLabel}
             aria-controls="platform-navigation"
             aria-expanded={side}
-            aria-keyshortcuts="Control+Shift+S"
-            title={toggleLabel + ' (Ctrl+Shift+S)'}
+            aria-keyshortcuts={navigationShortcut}
+            title={toggleLabel + ' (' + navigationShortcut.replace('Control', 'Ctrl') + ')'}
             onClick={toggleNavigation}
           >
             <PanelLeft aria-hidden="true" />
@@ -647,7 +650,7 @@ export function PlatformWindow({
                           {libraryCount}
                         </span>
                       )}
-                      {item.page === 'pocket' && syncDot && (
+                      {item.page === 'more' && syncDot && (
                         <span
                           className={
                             'ms-auto size-2 shrink-0 rounded-full ' +

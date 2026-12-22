@@ -4,6 +4,8 @@
 
 [模块划分](#项目边界) · [前端与国际化](#前端与国际化) · [诊断事件](#记录诊断事件) · [检查与测试](#检查与测试) · [打包发布](release.md)
 
+规划界面改动时，可查阅仓库内的桌面端体验重组提案（`docs/contributing/desktop-experience-plan.md`）、页面与窗口清单（`docs/contributing/desktop-surfaces.md`）和引导组件与效果表达（`docs/contributing/desktop-guidance.md`）。
+
 ## 准备与启动
 
 安装 Go 1.27.3 或更新版本、Bun 1.4.4、Git LFS 和系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。完整测试还会用到 Node.js 24 做语法检查。

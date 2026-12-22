@@ -71,7 +71,7 @@ test('switching to global APIs preserves QQ settings, encrypted references and b
 });
 test('old role API writes are rejected, while QQ-only edits remain available',t=>{
   const {repo}=fixture(t),a=repo.role('test.alpha','bundled');
-  assert.throws(()=>repo.saveRole({...a,section:'models',patch:{models:{chat:a.meta.models.chat}}}),/链接/);
+  assert.throws(()=>repo.saveRole({...a,section:'models',patch:{models:{chat:a.meta.models.chat}}}),/设置 → AI 聊天/);
   const next=repo.saveRole({...a,section:'models',patch:{models:{qq:a.meta.models.qq},qq:a.meta.qq}});assert.deepEqual(next.meta.models.chat,a.meta.models.chat);
 });
 test('vision verification is global, target-bound and invalidated by model or credential changes',t=>{

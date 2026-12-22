@@ -8,7 +8,7 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
   return (
     <input
       type={type}
-      data-slot="input"
+      data-slot={type === 'checkbox' && props.role !== 'switch' ? 'checkbox' : 'input'}
       className={cn(
         nativeControl
           ? 'shrink-0 accent-primary disabled:opacity-50'

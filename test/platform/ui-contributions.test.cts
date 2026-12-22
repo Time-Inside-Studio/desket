@@ -35,4 +35,4 @@ test('unauthorized dynamic registration, invalid scopes and callback injection a
   for(const value of [{id:'x',label:'x',kind:'settings',scope:'platform',block:'worldbook',section:'content'},{id:'x',label:'x',kind:'action',scope:'platform',command:'library'},{id:'x',label:'x',kind:'navigation',scope:'platform',page:'plugins'}])assert.throws(()=>UI.validate(value));
 });
 
-test('global API settings and probes are available with all business plugins stopped',()=>{const ui={revision:1,items:[]};for(const command of ['api-save','models-list','model-test','vision-test'])assert.doesNotThrow(()=>UI.guard(ui,command,{purpose:'chat'}));assert.throws(()=>UI.guard(ui,'role-save',{section:'models',patch:{models:{chat:{}}}}),/链接/);});
+test('global API settings and probes are available with all business plugins stopped',()=>{const ui={revision:1,items:[]};for(const command of ['api-save','models-list','model-test','vision-test'])assert.doesNotThrow(()=>UI.guard(ui,command,{purpose:'chat'}));assert.throws(()=>UI.guard(ui,'role-save',{section:'models',patch:{models:{chat:{}}}}),/设置 → AI 聊天/);});

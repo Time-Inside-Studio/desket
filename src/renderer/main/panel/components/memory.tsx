@@ -15,7 +15,7 @@ export function Memory() {
         <ScrollArea className="settings-jump memory-jump" viewport={{ className: 'overscroll-contain' }}>
           <nav aria-label={__companionText(($) => $['companion-memory-and-event-categories'])}>
             <span className={'settings-nav-caption'}>{__companionText(($) => $['companion-chat-memory'])}</span>
-            <a href={'#memory-model-options'} aria-current={'location'}>
+            <a href={'#memory-options'} aria-current={'location'}>
               {__companionText(($) => $['companion-summary-model-and-automatic-organization'])}
             </a>
             <a href={'#memory-section'}>{__companionText(($) => $['companion-local-memory'])}</a>

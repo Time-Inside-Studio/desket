@@ -187,7 +187,7 @@ export function CompanionMemory() {
             <Button
               variant="ghost"
               type="button"
-              onClick={() => integration.openManagement({ page: 'settings', section: 'links' })}
+              onClick={() => integration.openManagement({ page: 'settings', section: 'memory-model' })}
             >
               {__companionText(($) => $['companion-configure-global-memory-api'])}
             </Button>

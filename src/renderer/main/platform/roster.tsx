@@ -1,4 +1,4 @@
-import { ArrowRight, Check, EyeOff, History, Library, Loader2, LocateFixed, MessageCircle, Power, RefreshCw, Settings } from 'lucide-react';
+import { ArrowRight, Check, Eye, EyeOff, History, Library, Loader2, LocateFixed, MessageCircle, Power, RefreshCw, Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { roster as rosterSelectors, status as statusSelectors, translateKnown } from '../../shared/dynamic-selectors';
 import { Badge } from '../../shared/ui/badge';
@@ -18,6 +18,8 @@ export type Instance = {
   characterId: string;
   version: string;
   phase: string;
+  visible?: boolean;
+  surface?: string;
   leaseHeld: boolean;
   error?: string;
   syncError?: string;
@@ -40,12 +42,18 @@ type Props = { view: RosterView; navigate: Navigate } & (
   | { summary?: false; busy: boolean; pendingAction: string; act: Act }
 );
 
-function RosterStatus({ phase, queued }: { phase: string; queued: boolean }) {
+function RosterStatus({ row, queued }: { row: Instance; queued: boolean }) {
+  const { phase, surface, visible } = row;
   const { t } = useTranslation();
   return (
-    <Badge variant={queued || phase !== 'running' ? 'secondary' : 'success'}>
-      {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, phase, phase)}
-    </Badge>
+    <span className="inline-flex flex-wrap gap-control">
+      <Badge variant={queued || phase !== 'running' ? 'secondary' : 'success'}>
+        {queued ? t(($) => $['core-status-queued']) : translateKnown(t, statusSelectors, phase, phase)}
+      </Badge>
+      {phase === 'running' && (surface === 'scene' || visible === false) && (
+        <Badge variant="secondary">{surface === 'scene' ? t(($) => $['core-roster-scene']) : t(($) => $['core-roster-hidden'])}</Badge>
+      )}
+    </span>
   );
 }
 
@@ -57,8 +65,11 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
   const running = row.phase === 'running';
   const selectKey = `roster:select:${row.instanceId}`;
   const chatKey = `roster:chat:${row.instanceId}`;
-  const showKey = `roster:show:${row.instanceId}`;
-  const hideKey = `roster:hide:${row.instanceId}`;
+  const scene = row.surface === 'scene';
+  const hidden = !scene && row.visible === false;
+  const visibilityAction = hidden ? 'show' : 'hide';
+  const visibilityKey = 'roster:' + visibilityAction + ':' + row.instanceId;
+  const locateKey = 'roster:locate:' + row.instanceId;
   const syncKey = `roster:resync:${row.instanceId}`;
   const stopKey = `roster:stop:${row.instanceId}`;
   const stopLabel = row.phase === 'starting'
@@ -80,7 +91,7 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
         {item && <Portrait item={item} />}
         <div className="flex min-w-0 flex-wrap items-center gap-control">
           <strong className="truncate">{item?.name || row.characterId}</strong>
-          <RosterStatus phase={row.phase} queued={queued} />
+          <RosterStatus row={row} queued={queued} />
           {current && <Badge>{t(($) => $['core-roster-current'])}</Badge>}
         </div>
       </div>
@@ -98,16 +109,26 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
           {pendingAction === chatKey ? <Loader2 className="animate-spin" /> : <MessageCircle />}
           {translateKnown(t, rosterSelectors, 'chat', 'chat')}
         </Button>
-        <Button size="compact" variant="outline" disabled={busy || !running}
-          onClick={() => act(() => command('show', { instanceId: row.instanceId }), false, showKey)}>
-          {pendingAction === showKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
-          {translateKnown(t, rosterSelectors, 'locate', 'show')}
-        </Button>
-        <Button size="icon-compact" variant="ghost" title={translateKnown(t, rosterSelectors, 'hide', 'hide')}
-          aria-label={translateKnown(t, rosterSelectors, 'hide', 'hide')} disabled={busy || !running}
-          onClick={() => act(() => command('hide', { instanceId: row.instanceId }), false, hideKey)}>
-          {pendingAction === hideKey ? <Loader2 className="animate-spin" /> : <EyeOff />}
-        </Button>
+        {scene ? (
+          <Button size="compact" variant="outline" disabled={busy || !running}
+            onClick={() => act(() => command('show', { instanceId: row.instanceId }), false, locateKey)}>
+            {pendingAction === locateKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
+            {t(($) => $['core-roster-locate'])}
+          </Button>
+        ) : (
+          <>
+            <Button size="compact" variant="outline" disabled={busy || !running}
+              onClick={() => act(() => command(visibilityAction, { instanceId: row.instanceId }), false, visibilityKey)}>
+              {pendingAction === visibilityKey ? <Loader2 className="animate-spin" /> : hidden ? <Eye /> : <EyeOff />}
+              {hidden ? t(($) => $['core-roster-show']) : t(($) => $['core-roster-hide'])}
+            </Button>
+            <Button size="icon-compact" variant="ghost" title={t(($) => $['core-roster-locate'])}
+              aria-label={t(($) => $['core-roster-locate'])} disabled={busy || !running || hidden}
+              onClick={() => act(() => command('locate', { instanceId: row.instanceId }), false, locateKey)}>
+              {pendingAction === locateKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
+            </Button>
+          </>
+        )}
         <Button size="icon-compact" variant="ghost" title={t(($) => $['core-common-settings'])}
           aria-label={t(($) => $['core-common-settings'])} disabled={busy || !item}
           onClick={() => navigate('role', { characterId: row.characterId, version: row.version })}>
@@ -152,7 +173,7 @@ export function Roster(props: Props) {
               return (
                 <li className="flex flex-wrap items-center justify-between gap-control px-panel py-row" key={row.instanceId}>
                   <span className="min-w-0 break-words text-body font-medium">{role?.name || row.characterId}</span>
-                  <RosterStatus phase={row.phase} queued={queued} />
+                  <RosterStatus row={row} queued={queued} />
                 </li>
               );
             })}

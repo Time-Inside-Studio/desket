@@ -79,6 +79,7 @@
   "dist/runtime/daily.cjs": "src/runtime/daily.cts",
   "dist/runtime/data-backup.cjs": "src/runtime/data-backup.cts",
   "dist/runtime/desktop-interaction.js": "src/shared/domain/desktop-interaction.cts",
+  "dist/runtime/desktop-shortcuts.cjs": "src/shared/contracts/desktop-shortcuts.ts",
   "dist/runtime/desktop-visibility.cjs": "src/runtime/desktop-visibility.cts",
   "dist/runtime/development-paths.cjs": "src/runtime/development-paths.cts",
   "dist/runtime/dialogue-factory.cjs": "src/shared/core/local-dialogue.ts",

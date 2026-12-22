@@ -51,7 +51,7 @@ export function ChatRoleGroup(props: ComponentProps<'fieldset'>) {
 export function ChatRoleOption(props: ComponentProps<'label'>) {
   return (
     <label
-      className="inline-flex max-w-full flex-wrap items-center gap-tight rounded-control border border-border px-control py-tight [overflow-wrap:anywhere] transition-colors duration-(--motion-control) ease-(--motion-ease) has-checked:bg-accent"
+      className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-control rounded-control border border-border bg-card px-row py-compact text-body [overflow-wrap:anywhere] transition-colors duration-(--motion-control) ease-(--motion-ease) hover:bg-accent has-checked:border-primary/40 has-checked:bg-selection has-disabled:cursor-not-allowed has-disabled:opacity-60"
       {...props}
     />
   );

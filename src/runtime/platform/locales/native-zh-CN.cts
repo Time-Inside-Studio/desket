@@ -298,7 +298,7 @@ module.exports = {
   "native-error-start-character-data-sentence": "请先启动这个角色及所选版本，再打开互动资料。",
   "native-invalid-data-page": "资料页面无效",
   "native-start-character-testing-binding-qq": "请先启动这个角色，再测试或绑定 QQ。",
-  "native-error-model-connection-required": "请先在“设置 → 链接”保存用途连接与模型",
+  "native-error-model-connection-required": "请先在“设置 → AI 聊天”保存用途连接与模型",
   "native-error-presentation-mode": "角色表现模式无效。",
   "native-error-memory-mode": "记忆总结模式无效。",
   "native-error-enabled-model-required": "启用前请选择 API 服务并填写模型。",

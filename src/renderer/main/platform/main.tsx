@@ -19,10 +19,12 @@ import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
 import { ThemeAccentSettings } from './theme-accent-settings';
+import { MorePage } from './workspace/more-page';
 import { PocketSync } from './pocket-sync';
+import { Shortcuts } from './shortcuts';
 import { GlobalUsage } from './global-usage';
 import type { RecordView } from './record-view';
-import { Breadcrumbs, nextBreadcrumbs, settingsPages, type PageLocation } from './breadcrumbs';
+import { Breadcrumbs, nextBreadcrumbs, morePages, settingsPages, type PageLocation } from './breadcrumbs';
 import { notify } from './notifications';
 import type { GraphRoute } from '../relationship-graph';
 import { PlatformWindow } from './window-navigation';
@@ -100,6 +102,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     () => ({
       home: t(($) => $['core-nav-home']),
       library: t(($) => $['core-nav-library']),
+      more: t(($) => $['core-nav-more']),
       graph: t(($) => $['core-nav-graph']),
       runtime: t(($) => $['core-nav-runtime']),
       role: t(($) => $['core-nav-role']),
@@ -109,6 +112,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       plugins: t(($) => $['core-nav-plugins']),
       about: t(($) => $['core-nav-about']),
       packages: t(($) => $['core-nav-packages']),
+      shortcuts: t(($) => $['core-nav-shortcuts']),
       diagnostics: t(($) => $['core-nav-diagnostics']),
       archive: t(($) => $['core-nav-archive']),
       ...(window.platform.devMemory ? { devtools: 'DevTools' } : {}),
@@ -349,7 +353,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       window.PlatformSettings.clear();
       setGraphRoute(route);
     } else if (name === 'settings' || (settingsPages.includes(name) && v)) {
-      if (!(await window.PlatformSettings.openPlatform(name === 'settings' ? target?.section : undefined, isCurrent)) || !isCurrent()) return false;
+      const section = name === 'usage' ? 'links' : target?.section;
+      if (!(await window.PlatformSettings.openPlatform(section, isCurrent)) || !isCurrent()) return false;
     } else if (name === 'role') {
       if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
       setRoleTarget({ characterId: target.characterId, version: target.version });
@@ -518,7 +523,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }, 150);
     return () => clearInterval(timer);
   }, [pendingFiles, canImport, busy, opening, importRequest]);
-  const showBreadcrumbs = !opening && (['role', 'archive', ...settingsPages].includes(page) || (page === 'graph' && breadcrumbs.length > 2));
+  const showBreadcrumbs = !opening && (
+    ['role', 'archive', ...settingsPages, ...morePages].includes(page) ||
+    (page === 'settings' && breadcrumbs.length > 2)
+  );
   const effectiveTheme = ({ theme }: ReturnType<typeof useRoleTheme>) => (theme?.id === brokenTheme ? null : theme);
   const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {
     if (entry === 'graph') return pageNames.graph;
@@ -543,7 +551,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     { page: 'inbox', label: t(($) => $['core-nav-chat']) },
     { page: 'library', label: t(($) => $['core-nav-library']) },
     ...(view?.ui?.items || [])
-      .filter((item) => item.kind === 'navigation' && item.page)
+      .filter((item) => item.kind === 'navigation' && item.page && !morePages.includes(item.page))
       .map((item) => ({ ...item, label: pageNames[item.page] || item.label })),
     ...(canOpenRuntime && !view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime')
       ? [{ page: 'runtime', label: t(($) => $['core-nav-runtime']) }]
@@ -551,13 +559,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   ];
   const manageNav = [
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
-    { page: 'plugins', label: t(($) => $['core-nav-plugins']) },
-    { page: 'pocket', label: pageNames.pocket },
+    { page: 'more', label: pageNames.more },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
   ];
-  const navigationPage = settingsPages.includes(presentedPage) ? 'settings' : ['role', 'archive'].includes(presentedPage)
-    ? (opening ? page : breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page))?.page) || 'library'
-    : presentedPage;
+  let navigationPage = presentedPage;
+  if (morePages.includes(presentedPage)) navigationPage = 'more';
+  else if (settingsPages.includes(presentedPage)) navigationPage = 'settings';
+  else if (['role', 'archive'].includes(presentedPage)) {
+    const parent = breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page));
+    navigationPage = opening ? page : parent?.page || 'library';
+  }
   const showImmersiveBackground = backgroundMode !== 'off' && (backgroundScope === 'all' || presentedPage === 'home');
   const breadcrumbNode = showBreadcrumbs ? (
     <Breadcrumbs
@@ -632,6 +643,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
           </React.Suspense>
         )}
+        {page === 'more' && (
+          <MorePage
+            graph={view?.ui?.items.find((item) => item.kind === 'navigation' && item.page === 'graph')}
+            navigate={(next) => void navigate(next).catch((error) => notify(error.message, true))}
+          />
+        )}
         {page === 'pocket' && <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]"><PocketSync /></section>}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
@@ -686,7 +703,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           id="page-runtime"
           hidden={page !== 'runtime'}
         >
-          <ThemeScope theme={effectiveTheme(runtimeTheme)} className="runtime-theme">
+          <ThemeScope theme={effectiveTheme(runtimeTheme)} className="runtime-theme empty:hidden">
             <ThemeWarning>{runtimeTheme.warning}</ThemeWarning>
             {effectiveTheme(runtimeTheme)?.runtime ? (
               <RuntimeComposition
@@ -715,7 +732,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                       ].includes(runtime.phase)),
                 }}
               />
-            ) : (
+            ) : runtime.error || !['idle', 'running'].includes(runtime.phase) ? (
               <ThemeCard className="platform-surface runtime-summary min-w-0 gap-x-panel gap-y-control rounded-panel border border-border bg-card p-inset text-card-foreground">
                 <div className="platform-record-copy min-w-0">
                   <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-control">
@@ -773,7 +790,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                   )}
                 </ActionRow>
               </ThemeCard>
-            )}
+            ) : null}
           </ThemeScope>
           {view && <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />}
           {view && (
@@ -799,6 +816,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             generalControls={<ThemeAccentSettings />}
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
+            {page === 'shortcuts' && <Shortcuts />}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && (
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>

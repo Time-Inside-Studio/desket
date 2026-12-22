@@ -196,3 +196,50 @@
 @media (prefers-reduced-motion: reduce) {
   [data-slot='collapsible']::details-content { transition: none; }
 }
+
+/* Keep native form submission, keyboard handling and the indeterminate property. */
+input[data-slot='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+  background-color: var(--card);
+  box-shadow: var(--shadow-control);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color var(--motion-control), border-color var(--motion-control);
+}
+input[data-slot='checkbox']:enabled:hover { border-color: var(--primary); }
+input[data-slot='checkbox']:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+input[data-slot='checkbox']:disabled { opacity: .5; cursor: not-allowed; }
+input[data-slot='checkbox']:is(:checked, :indeterminate) {
+  border-color: var(--primary-fill, var(--primary));
+  background: var(--primary-fill, var(--primary));
+  color: var(--primary-fill-foreground, var(--primary-foreground));
+}
+input[data-slot='checkbox']:checked::before {
+  content: '';
+  width: .34rem;
+  height: .62rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+input[data-slot='checkbox']:indeterminate::before {
+  content: '';
+  width: .58rem;
+  height: 2px;
+  border: 0;
+  border-radius: 1px;
+  background: currentColor;
+  transform: none;
+}
+@media (forced-colors: active) {
+  input[data-slot='checkbox'] { appearance: auto; box-shadow: none; }
+  input[data-slot='checkbox']::before { display: none; }
+}

@@ -48,7 +48,7 @@ export type WorkspaceView = LibraryView &
     error?: string;
     errors?: { error: string }[];
     shutdown?: { phase: string; error?: string };
-    ui: { items: { kind: string; page?: string; label?: string }[] };
+    ui: { items: { id?: string; kind: string; page?: string; label?: string }[] };
     vibrancySupported?: boolean;
     general?: {
       windowBackdrop?: 'off' | 'frosted' | 'mica';

@@ -13,8 +13,8 @@ test('roster summary and controls share translated running and queued states', a
   const i18n = require('i18next').createInstance();
   await i18n.init({ resources, lng: 'en', fallbackLng: 'zh-CN', interpolation: { escapeValue: false } });
   const view = { instances: [
-    { instanceId: 'one', characterId: 'example.one', version: '1', phase: 'running', leaseHeld: true },
-    { instanceId: 'two', characterId: 'example.two', version: '2', phase: 'running', leaseHeld: true, syncError: 'sync-failed' },
+    { instanceId: 'one', visible: true, characterId: 'example.one', version: '1', phase: 'running', leaseHeld: true },
+    { instanceId: 'two', visible: false, characterId: 'example.two', version: '2', phase: 'running', leaseHeld: true, syncError: 'sync-failed' },
   ], items: [{ characterId: 'example.one', version: '1', name: 'First' }, { characterId: 'example.two', version: '2', name: 'Second' }],
   budget: { queued: [{ owner: 'two' }] }, selectedInstanceId: 'one', capacity: 4, canManage: true, lastRoster: [], ui: { revision: 1 } };
   const render = props => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(compiled.exports.Roster, props)));
@@ -31,6 +31,10 @@ test('roster summary and controls share translated running and queued states', a
     assert.match(full, /data-instance-id="one"/);
     assert.match(full, /data-instance-id="two"/);
     assert.match(full, /sync-failed/);
+    const [first, second] = full.split('data-instance-id="two"');
+    assert.ok(first.includes(labels['core-roster-hide']));
+    assert.ok(second.includes(labels['core-roster-show']));
+    assert.ok(second.includes(labels['core-roster-hidden']));
     assert.ok(!summary.includes('sync-failed'));
   }
 });

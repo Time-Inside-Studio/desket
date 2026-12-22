@@ -2,7 +2,7 @@
 const C=require('../collection-worldbook.cjs');
 const Transport=require('../model-transport.cjs'),Content=require('../model-content.cjs');
 
-function route(settings,purpose){const r=settings.resolveApi(purpose);if(!r.enabled||!r.baseUrl?.trim()||!r.model?.trim())throw Error('请在平台设置 → 链接中配置并启用'+({chat:'文字聊天',presentation:'角色表现',memory:'记忆总结'}[purpose]));Transport.endpoint(r.baseUrl);return structuredClone(r);}
+function route(settings,purpose){const r=settings.resolveApi(purpose);if(!r.enabled||!r.baseUrl?.trim()||!r.model?.trim())throw Error('请在平台设置 → AI 聊天中配置并启用'+({chat:'文字聊天',presentation:'角色表现',memory:'记忆总结'}[purpose]));Transport.endpoint(r.baseUrl);return structuredClone(r);}
 function build({settings,library,role,participants,session,backdrop}){
  const config=route(settings,'chat'),resolved=settings.resolve(role.characterId,role.version),pack=library.resolve(role.characterId,role.version),profile=pack.read('profile'),persona=pack.read('persona');
  if(resolved.view.profileId!==role.profileId)throw Error('角色档案身份已经改变');

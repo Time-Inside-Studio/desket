@@ -71,7 +71,7 @@ test('plugin-owned offline diagnostics drain, while a stopped role cannot recrea
 test('revoked settings preserve the independent memory, image and QQ purposes',()=>{
   const ui={revision:1,items:[{id:'memory',kind:'settings',scope:'role',section:'models',block:'memory'}]};
   const p=UI.guard(ui,'role-save',{section:'models',patch:{models:{qq:{}}}});assert.deepEqual(p.modelPurposes,['qq']);
-  for(const purpose of ['chat','presentation'])assert.throws(()=>UI.guard(ui,'role-save',{section:'models',patch:{models:{[purpose]:{}}}}),/链接/);
+  for(const purpose of ['chat','presentation'])assert.throws(()=>UI.guard(ui,'role-save',{section:'models',patch:{models:{[purpose]:{}}}}),/设置 → AI 聊天/);
 });
 test('configuration changes cancel an owned diagnostic and suppress its late result',async t=>{
   const {h}=await fixture(t),done=deferred();let signal;

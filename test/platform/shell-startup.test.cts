@@ -49,14 +49,17 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
   mockRequire.cache={};
   const argv=smoke?['--platform-startup-probe']:[];
   if(frontendDev)argv.push('--frontend-dev');
-  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};
+  const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv,platform,versions:process.versions},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};
   vm.runInNewContext(source,context);
-  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{_memoryEngine:memoryEngine,core:()=>({data:structuredClone(settingsData)}),writeCore:data=>Object.assign(settingsData,data),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-shell-'));
+  app.once('will-quit',()=>fs.rmSync(root,{recursive:true,force:true}));
+  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{root,_memoryEngine:memoryEngine,core:()=>({data:structuredClone(settingsData)}),writeCore:data=>Object.assign(settingsData,data),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs,ipcMain,choices,settingsData};
   }
   const code=await exited;
+  fs.rmSync(root,{recursive:true,force:true});
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
@@ -469,4 +472,26 @@ test('platform quit barrier survives partial role disposal and coalesces duplica
   assert.equal(host.view().phase,'dispose-failed');assert.equal(host.view().writable,true);assert.equal(allowed,0);assert.equal(pluginDisposals,0);assert.equal(saves,1);assert.equal(successfulRelease,1);
   releaseFault=false;app.quit();app.quit();for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
   assert.equal(host.view().writable,false);assert.equal(saves,1);assert.equal(successfulRelease,1);assert.equal(pluginDisposals,1);assert.equal(allowed,1);
+});
+
+test('locate targets the requested running character even when another character has focus', async t => {
+  const commands = [];
+  const packageService = { onChange() {}, restore() {}, registry: { state: { records: [] } } };
+  const { app, windows, handlers } = await runShell({
+    smoke: false, packageService,
+    launch: ({ characterId }) => ({
+      context: { profile: { profileId: characterId } },
+      ready: Promise.resolve({ phase: 'ready' }),
+      view: () => ({ phase: 'ready', writable: true }),
+      command(name) { commands.push([characterId, name]); return { ok: true }; },
+    }),
+  });
+  t.after(() => app.emit('will-quit'));
+  const sender = windows[0].webContents;
+  const invoke = (name, input) => handlers.get('platform:library')({sender, senderFrame: sender.mainFrame}, name, input);
+  const first = await invoke('start', { characterId: 'example.first', version: '1' });
+  const second = await invoke('start', { characterId: 'example.second', version: '1' });
+  assert.ok(first.ok && second.ok);
+  assert.equal((await invoke('locate', { instanceId: first.instanceId })).ok, true);
+  assert.deepEqual(commands, [['example.first', 'locate']]);
 });

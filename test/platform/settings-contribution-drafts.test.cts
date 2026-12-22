@@ -16,7 +16,7 @@ function fixture(connections=[]){
   const messages=[],api={async settings(command,input){
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
-    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
+    if(command==='platform')return {revision,general,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{},presentation:{},image:{}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
     if(command==='general-save'){general={...general,...input.general};saves++;return {revision,general};}
     if(command==='defaults'){try{UI.guard(ui,command,input);if(fail)throw Error('模拟保存失败');assert.equal(input.revision,revision);saves++;defaults={...defaults,...input.patch};revision='saved'+saves;return api.settings('platform');}catch(e){return {error:e.message};}}
     throw Error(command);
@@ -81,4 +81,63 @@ test('connection status renders in each language while preserving user names and
   const text=language=>i18n.getFixedT(language);
   assert.match(status.format(text('en')),/Used by:/);assert.ok(status.format(text('en')).includes(name));f.changeLanguage('zh-TW');assert.match(status.format(text('zh-TW')),/使用位置/);assert.ok(status.format(text('zh-TW')).includes(name));
   assert.equal(f.input('name'),form);assert.equal(form.value,'未保存服务');assert.equal(f.settings.hasUnsavedChanges(),true);
+});
+
+test('desktop and sound share one draft and save, including the old sound route', async () => {
+  const f = fixture();
+  await f.settings.openPlatform('sound');
+  assert.deepEqual(Array.from(f.tabs(), tab => tab.id), ['general', 'desktop', 'links', 'connections']);
+  assert.equal(f.tabs().find(tab => tab.selected).id, 'desktop');
+  f.input('height').change(410);
+  f.input('voiceVolume').change(26);
+  await f.model().save();
+  assert.equal(f.saves(), 1);
+  assert.deepEqual(f.defaults(), { height: 410, voiceVolume: 26 });
+  assert.equal(f.settings.hasUnsavedChanges(), false);
+});
+
+test('sound alone stays editable without desktop fields or the wardrobe setting', async () => {
+  const f = fixture();
+  f.ui.items = f.ui.items.filter(item => item.block === 'voice');
+  await f.settings.openPlatform('desktop');
+  assert.equal(f.input('height'), undefined);
+  assert.equal(f.input('appearance-mode'), undefined);
+  f.input('voiceVolume').change(35);
+  await f.model().save();
+  assert.deepEqual(f.defaults(), { height: 390, voiceVolume: 35 });
+});
+
+test('the empty model page leads to service setup without offering an unusable save', async () => {
+  const f = fixture();
+  await f.settings.openPlatform('memory-model');
+  assert.equal(f.model().save, undefined);
+  const action = f.model().content.find(item => item.kind === 'callout').blocks.find(item => item.type === 'action');
+  await action.run();
+  assert.ok(f.input('baseUrl'));
+  assert.equal(f.settings.hasUnsavedChanges(), false);
+});
+
+test('chat setup and the memory shortcut open the requested model without changing saved data', async () => {
+  const f = fixture([{id:'service',type:'chat',name:'Example',baseUrl:'https://example.test',references:[]}]);
+  await f.settings.openPlatform('links');
+  const choose = f.model().content.find(item => item.kind === 'callout').blocks.find(item => item.type === 'action');
+  await choose.run();
+  assert.equal(f.model().controls[0].blocks[0].id, 'purpose-chat');
+  await f.settings.openPlatform('memory-model');
+  assert.equal(f.model().controls[0].blocks[0].id, 'purpose-memory');
+  await f.settings.openPlatform('links');
+  assert.ok(f.input('baseUrl'));
+  assert.equal(f.saves(), 0);
+});
+
+test('editing an AI service does not populate the QQ bot form', async () => {
+  const f = fixture([{id:'service',type:'chat',name:'Example',baseUrl:'https://example.test',references:[]}]);
+  await f.settings.openPlatform('links');
+  const card = f.model().content.find(item => item.kind === 'connections').blocks[0];
+  await card.blocks[0].blocks[0].run();
+  assert.equal(f.input('name').value, 'Example');
+  await f.tabs().find(tab => tab.id === 'connections').activate();
+  assert.equal(f.input('name').value, '');
+  assert.equal(f.input('baseUrl').value, '');
+  assert.ok(f.input('adapter'));
 });

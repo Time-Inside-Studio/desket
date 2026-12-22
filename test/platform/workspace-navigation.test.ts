@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nextProvider } from 'react-i18next';
+import { nextBreadcrumbs } from '../../src/renderer/main/platform/breadcrumbs';
+import { Shortcuts } from '../../src/renderer/main/platform/shortcuts';
+import { MorePage } from '../../src/renderer/main/platform/workspace/more-page';
+import { Input } from '../../src/renderer/shared/ui/input';
+import { NativeSwitch } from '../../src/renderer/shared/ui/switch';
+
+const { createI18n } = require('../flat-i18n-helper.cts');
+
+test('secondary pages have a return path and a graph opened from the archive preserves its source', () => {
+  const home = { page: 'home' };
+  for (const page of ['plugins', 'pocket', 'graph']) {
+    assert.deepEqual(nextBreadcrumbs([home], { page }), [home, { page: 'more' }, { page }]);
+  }
+  const archive = { page: 'archive', target: { characterId: 'example', version: '1' } };
+  const role = { page: 'role', target: { ...archive.target, section: 'models' } };
+  const bots = { page: 'settings', target: { section: 'connections' } };
+  assert.deepEqual(nextBreadcrumbs([home, archive, role], bots), [home, archive, role, bots]);
+  const graph = { page: 'graph', target: archive.target };
+  assert.deepEqual(nextBreadcrumbs([home, archive], graph), [home, archive, graph]);
+  assert.deepEqual(nextBreadcrumbs([home], { page: 'usage' }), [
+    home, { page: 'settings', target: { section: 'links' } }, { page: 'usage' },
+  ]);
+});
+
+test('More only offers relationships when that contribution is present', async () => {
+  const i18n = await createI18n(['core', 'platform-extra']);
+  const render = (enabled: boolean) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
+    React.createElement(MorePage, {
+      navigate: () => {},
+      graph: enabled ? { id: 'test.graph', page: 'graph', kind: 'navigation' } : undefined,
+    }),
+  ));
+  const basic = render(false);
+  assert.match(basic, /data-page="plugins"/);
+  assert.match(basic, /data-page="pocket"/);
+  assert.doesNotMatch(basic, /data-page="graph"/);
+  assert.match(render(true), /data-contribution-id="test.graph"/);
+});
+
+test('multi-choice fields keep native form semantics without restyling switches', () => {
+  const choice = renderToStaticMarkup(React.createElement(Input, { type: 'checkbox', name: 'choices', defaultChecked: true }));
+  assert.match(choice, /<input /);
+  assert.match(choice, /data-slot="checkbox"/);
+  assert.match(choice, /checked=""/);
+  assert.match(choice, /name="choices"/);
+  const toggle = renderToStaticMarkup(React.createElement(NativeSwitch, { disabled: true }));
+  assert.match(toggle, /role="switch"/);
+  assert.doesNotMatch(toggle, /data-slot="checkbox"/);
+});
+
+test('shortcut reference groups the four character actions separately from window navigation', async () => {
+  const i18n = await createI18n(['core']);
+  for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
+    await i18n.changeLanguage(language);
+    const html = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(Shortcuts)));
+    assert.equal(html.match(/<section/g)?.length, 3);
+    for (const key of ['Control+Alt+H', 'Control+Alt+C', 'Control+Alt+F', 'Control+Alt+R', 'Control+Shift+S']) {
+      assert.ok(html.includes(key));
+    }
+    assert.doesNotMatch(html, /core-shortcuts-/);
+  }
+});

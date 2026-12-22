@@ -68,7 +68,7 @@ function registerServiceCommands({
     )
       return { error: '仅可记住所选用户消息。' };
     if (['route:save', 'image:save'].includes(command))
-      return { error: '请在“设置 → 链接”保存全局 API 配置，旧角色 API 入口已撤销。' };
+      return { error: '请在“设置 → AI 聊天”保存全局 API 配置，旧角色 API 入口已撤销。' };
     if (command === 'bot:media')
       try {
         return await sendBotMedia();
@@ -116,7 +116,7 @@ function registerServiceCommands({
     });
     return { ok: true };
   });
-  handle('ai:save', () => ({ error: '请在“设置 → 链接”保存全局聊天 API，旧角色 API 入口已撤销。' }));
+  handle('ai:save', () => ({ error: '请在“设置 → AI 聊天”保存全局聊天 API，旧角色 API 入口已撤销。' }));
   handle('scene:layout', (event, key, layout) => {
     if (event.sender !== live.sceneWindow?.webContents || typeof key !== 'string' || !/^[a-z0-9.:-]{1,320}$/u.test(key))
       throw Error('无效场景布局');

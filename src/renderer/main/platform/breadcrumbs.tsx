@@ -7,15 +7,22 @@ export type PageLocation = {
   target?: { characterId?: string; version?: string; section?: string };
 };
 
-export const settingsPages = ['usage', 'diagnostics', 'about'];
+export const morePages = ['graph', 'pocket', 'plugins'];
+export const settingsPages = ['usage', 'shortcuts', 'diagnostics', 'about'];
 
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
   if (settingsPages.includes(destination.page)) {
-    const settings = trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
+    const settings = destination.page === 'usage'
+      ? { page: 'settings', target: { section: 'links' } }
+      : trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
     return [{ page: 'home' }, settings, destination];
   }
+  if (destination.page === 'settings' && destination.target?.section === 'connections' && trail.at(-1)?.page === 'role') {
+    return [...trail, destination];
+  }
   if (destination.page === 'graph' && trail.at(-1)?.page === 'archive') return [...trail, destination];
+  if (morePages.includes(destination.page)) return [{ page: 'home' }, { page: 'more' }, destination];
   if (destination.page !== 'role' && destination.page !== 'archive') return [{ page: 'home' }, destination];
 
   const previous = trail.findIndex(

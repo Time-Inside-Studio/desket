@@ -252,7 +252,7 @@ class SettingsRepository{
       }
       if(patch.story)meta.story=ctx.story(patch.story);
     }else if(section==='models'){
-      if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → 链接”保存全局 API，角色 API 设置入口已撤销');
+      if(Object.keys(patch.models||{}).some(p=>p!=='qq'))throw Error('请从“设置 → AI 聊天”保存全局 API，角色 API 设置入口已撤销');
       const priorConnectionId=meta.models.qq.connectionId;for(const purpose of ['qq']){
         const row=patch.models?.[purpose];if(!row)throw Error('缺少用途配置');const c=core.data.connections.find(c=>c.id===row.connectionId);
         if(row.connectionId&&!c)throw Error('所选连接不存在');

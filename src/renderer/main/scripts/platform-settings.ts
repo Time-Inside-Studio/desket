@@ -27,6 +27,7 @@ import { extensionCards } from './settings-bridge/extensions';
   const pages = {platform:empty(), role:empty()};
   let navigate, status, runtime, launch, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
+  let memoryFirst = false;
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
   let current = null, baseline = '', busy = false;
@@ -95,8 +96,12 @@ import { extensionCards } from './settings-bridge/extensions';
     return Object.keys(schema).filter(key => has(schema[key].group === 'sound' ? (key === 'sceneSound' ? 'sound' : 'voice') : 'desktop', scope));
   }
   function platformTabs() {
-    return [['general',($) => $['settings-general']],['desktop',(($) => $['settings-desktop-defaults'])],['sound',(($) => $['settings-sound-defaults'])],['links',(($) => $['settings-connections'])],['connections',(($) => $['settings-bot-connections'])]]
-      .filter(([id]) => ['general','links','connections'].includes(id) || common('platform').some(key => (platform.schema[key].group === 'sound') === (id === 'sound')));
+    return [
+      ['general', ($) => $['settings-general']],
+      ...(common('platform').length ? [['desktop', ($) => $['settings-desktop-and-sound']]] : []),
+      ['links', ($) => $['settings-connections']],
+      ['connections', ($) => $['settings-bot-connections']],
+    ];
   }
   const roleDesktop=contributions=>contributions.items.some(item=>item.kind==='settings'&&item.scope==='role'&&['desktop','voice','sound'].includes(item.block));
   function roleTabs(contributions=ui) {
@@ -115,13 +120,24 @@ import { extensionCards } from './settings-bridge/extensions';
         role=await call('role',{...roleIdentity(),section:selected});
       }
       ui=contributions;
+      if (mode === 'platform') resetConnectionEditor();
       section=selected;
       render();
     })}));
   }
   const legacyRoleSections = { character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
+  function resetConnectionEditor(showMemory = false) {
+    connectionEdit = null;
+    memoryFirst = showMemory;
+    linksPane = showMemory ? 'purposes' : 'services';
+  }
   function start(modeName, requested) {
     mode = modeName;
+    if (mode === 'platform') {
+      resetConnectionEditor(requested === 'memory-model');
+      if (memoryFirst) requested = 'links';
+      if (requested === 'sound') requested = 'desktop';
+    }
     if (modeName === 'role' && requested && legacyRoleSections[requested]) requested = legacyRoleSections[requested];
     const choices = mode === 'platform' ? platformTabs() : roleTabs();
     section = requested || choices[0][0];
@@ -152,20 +168,18 @@ import { extensionCards } from './settings-bridge/extensions';
       else purposes();
       return;
     }
-    const fields = mapped(Object.fromEntries(Object.entries(platform.schema)
-      .filter(([key, spec]) => common('platform').includes(key) && (section === 'sound') === (spec.group === 'sound'))), platform.defaults);
-    const appearanceMode = section === 'desktop' ? field('appearance-mode',{
+    const keys = common('platform');
+    const fields = mapped(Object.fromEntries(keys.map(key => [key, platform.schema[key]])), platform.defaults);
+    const desktop = keys.filter(key => platform.schema[key].group !== 'sound').map(key => fields[key]);
+    const sound = keys.filter(key => platform.schema[key].group === 'sound').map(key => fields[key]);
+    const appearanceMode = desktop.length ? field('appearance-mode',{
       label:(($) => $['settings-appearance-mode']),type:'select',
       options:{classic:(($) => $['settings-appearance-mode-classic']),wardrobe:(($) => $['settings-appearance-mode-wardrobe'])},
     },platform.appearanceMode,{help:(($) => $['settings-appearance-mode-help'])}) : null;
+    const description = ($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'];
     editor([], [
-      heading(
-        section === 'sound' ? (($) => $['settings-sound-defaults']) : (($) => $['settings-desktop-defaults']),
-        (($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch']),
-        section === 'sound' ? 'sound' : 'desktop',
-      ),
-      group('grid', Object.values(fields)),
-      ...(appearanceMode ? [heading((($) => $['settings-appearance-mode']), undefined, 'appearance'),appearanceMode] : []),
+      ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop'), group('grid', [...desktop, appearanceMode])] : []),
+      ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound'), group('grid', sound)] : []),
     ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
       const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
@@ -253,6 +267,7 @@ import { extensionCards } from './settings-bridge/extensions';
   function switchLinksPane(nextPane) {
     return run(async () => {
       if (!await leave()) return;
+      memoryFirst = false;
       linksPane = nextPane;
       connectionEdit = null;
       render();
@@ -268,10 +283,13 @@ import { extensionCards } from './settings-bridge/extensions';
     ];
     return [
       heading((($) => $['settings-connections']), (($) => $['settings-configure-model-apis-here-for-all-characters-to-share']), 'links'),
-      group('stepper', steps.map(step => button(step.title, () => switchLinksPane(step.id), {
-        primary: linksPane === step.id,
-        badge: step.badge,
-      }))),
+      group('stepper', [
+        ...steps.map(step => button(step.title, () => switchLinksPane(step.id), {
+          primary: linksPane === step.id,
+          badge: step.badge,
+        })),
+        button(($) => $['settings-ai-usage'], () => navigate('usage')),
+      ]),
     ];
   }
   function connections() {
@@ -340,6 +358,13 @@ import { extensionCards } from './settings-bridge/extensions';
     const leftContent = cards.length
       ? [group('connections', cards)]
       : [note(isApi ? (($) => $['settings-services-empty']) : (($) => $['settings-bots-empty']), {style:'help'})];
+    const chat = platform.api?.models?.chat;
+    if (isApi && items.some(item => ['chat', 'responses'].includes(item.type)) && !chat?.connectionId) {
+      leftContent.unshift(group('callout', [
+        note(($) => $['settings-chat-needs-model'], {style:'help'}),
+        button(($) => $['settings-choose-chat-model'], () => switchLinksPane('purposes'), {primary:true}),
+      ]));
+    }
     const formControls = [
       heading(
         source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),
@@ -422,6 +447,10 @@ import { extensionCards } from './settings-bridge/extensions';
         note(($) => $['settings-purpose-needs-service'], {style:'help'}),
         button(($) => $['settings-add-api-service'], () => switchLinksPane('services'), {primary:true}),
       ]));
+    }
+    if (!apiServices.length && !apiSettings.configured && !candidate) {
+      Object.assign(pages.platform, {header: linksHeader(), content});
+      return;
     }
     const purposeMeta = {
       chat: ($) => $['settings-purpose-chat-help'],
@@ -536,6 +565,7 @@ import { extensionCards } from './settings-bridge/extensions';
         localizeTitle: true,
       }));
     }
+    if (memoryFirst) purposeCards.sort((a, b) => Number(b.icon === 'memory') - Number(a.icon === 'memory'));
     editor(content,[group('purpose-grid', purposeCards)],()=>Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()])),async models => {
       platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
       candidateId='';render();
@@ -793,7 +823,7 @@ import { extensionCards } from './settings-bridge/extensions';
     refreshTarget(false);
     return {controls:[
       heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot'),
-      button((($) => $['settings-open-global-api-connections']),()=>navigate('settings',{section:'links'}),{compact:true}), group('grid',[connection,enabled]),
+      button((($) => $['settings-manage-qq-bots']),()=>navigate('settings',{section:'connections'}),{compact:true}), group('grid',[connection,enabled]),
       heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again']),'chat'),targets,buttons,
     ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }

@@ -79,7 +79,7 @@ function methods({json,read:_read}){return {
   },
   resolveApi(purpose,{data}=this.core()){
     if(!PURPOSES.includes(purpose))throw Error('API 用途无效');
-    if(!data.api)throw Error('请先在“设置 → 链接”保存全局 API 配置');
+    if(!data.api)throw Error('请先在“设置 → AI 聊天”保存全局 API 配置');
     const row=data.api.models[purpose],c=data.connections.find(c=>c.id===row.connectionId);
     if(purpose==='memory'&&row.mode==='inherit'){const chatRow=data.api.models.chat,chatConn=data.connections.find(x=>x.id===chatRow.connectionId);return {...row,connectionId:chatRow.connectionId,model:chatRow.model,enabled:!!(chatRow.enabled&&chatConn&&chatRow.model.trim()),baseUrl:chatConn?.baseUrl||'',provider:chatConn?.type==='jev'?'jev':chatConn?.type==='responses'?'responses':'chat',key:chatConn?this.secret(chatConn):''};}
     const key=c?this.secret(c):'';

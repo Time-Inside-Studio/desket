@@ -34,13 +34,13 @@ const catalog = {
   'companion-spend-a-normal-day-together': 'Spend a normal day together',
   'companion-scroll-main-navigation-left': 'Scroll main navigation left',
   'companion-companion-notes': 'Companion Notes',
-  'companion-solo-scene-interaction': 'Solo scene interaction',
+  'companion-solo-scene-interaction': 'Appearance & interaction',
   'companion-play-story': 'Play story',
   'companion-touch-and-edge-dialogue': 'Touch and edge dialogue',
   'companion-chat-history': 'Chat history',
   'companion-asset-workshop': 'Asset workshop',
   'companion-preferences': 'Preferences',
-  'companion-memory-summary': 'Memory summary',
+  'companion-memory-summary': 'Memories & reminders',
   'companion-character-archive': 'Character archive',
   'companion-log': 'Log',
   'companion-about': 'About',
@@ -620,7 +620,7 @@ const catalog = {
   'companion-memory-summary-and-local-memory': 'Memory summary and local memory',
   'companion-summary-model-automatic-processing-and-saved-memories':
     'Summary model, automatic processing and saved memories',
-  'companion-configure-global-memory-api': 'Configure global memory API ↗',
+  'companion-configure-global-memory-api': 'Set up memory in the main window ↗',
   'companion-automatically-process-every-six-successful-conversation-turns-memory-model-required':
     'Automatically process every six successful conversation turns (memory model required)',
   'companion-only-information-explicitly-stated-by-the-user-is-extracted-up-to-six-memories-1200-characters-are-recalled-the-limit-is-1000-entries-or-4-mb-pinned-memories-and-those-linked-to-active-reminders-are-not-automatically-discarded-date-candidates-require-confirmation-disabling-automatic-memory-keeps-existing-data-manual-saving-does-not-call-a-model-remember-beside-a-message-in-the-long-chat-and-automatic-processing-require-the-memory-model-and-may-incur-charges':

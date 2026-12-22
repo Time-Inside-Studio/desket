@@ -247,11 +247,11 @@ export function PocketSync() {
       <summary className="cursor-pointer text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-address'])}</summary>
       <div className="mt-control grid max-h-40 gap-control overflow-auto py-1 text-caption">
         <label className="flex items-center gap-control">
-          <input type="checkbox" checked={!chosen.length} onChange={event => choose(event.target.checked ? [] : shown)} />
+          <Input type="checkbox" checked={!chosen.length} onChange={event => choose(event.target.checked ? [] : shown)} />
           {t(($) => $['platform-extra-pocket-auto-address'])}
         </label>
         {hosts.map(host => <label key={host} className="flex items-center gap-control">
-          <input type="checkbox" checked={shown.includes(host)} disabled={shown.includes(host) ? shown.length === 1 : shown.length >= 4}
+          <Input type="checkbox" checked={shown.includes(host)} disabled={shown.includes(host) ? shown.length === 1 : shown.length >= 4}
             onChange={event => choose(event.target.checked ? [...shown, host] : shown.filter(item => item !== host))} />
           {status?.tailscale.includes(host) ? 'Tailscale · ' : ''}{host}
         </label>)}
@@ -265,6 +265,7 @@ export function PocketSync() {
         <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
         <label className="flex cursor-pointer items-center gap-control text-body">
           <Input type="checkbox" checked={scopes.length === syncScopes.length}
+            ref={(element) => { if (element) element.indeterminate = scopes.length > 0 && scopes.length < syncScopes.length; }}
             onChange={event => updateOptions(event.target.checked ? [...syncScopes] : [])} />
           {t(($) => $['platform-extra-pocket-all'])}
         </label>
@@ -288,7 +289,7 @@ export function PocketSync() {
             </summary>
             <div className="grid gap-field py-control ps-panel sm:grid-cols-2">
               {kinds.map(kind => (
-                <label key={kind} className="flex cursor-pointer items-center gap-control">
+                <label key={kind} className="flex min-h-8 cursor-pointer items-center gap-control rounded-control px-control text-body hover:bg-accent has-focus-visible:bg-accent">
                   <Input type="checkbox" checked={scopes.includes(kind)} onChange={event =>
                     updateOptions(event.target.checked ? [...scopes, kind] : scopes.filter(item => item !== kind))} />
                   {scopeLabels[kind]}

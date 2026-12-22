@@ -19,7 +19,7 @@ Running a character requires a Desket resource package (v4 `.petpkg`). To create
 1. **Launch Desket**. On Windows, open it from the Start menu (installer) or run `desket.exe` (portable). On macOS, open `Desket.app`. To run from source, see [Development](#development).
 2. **Import packages**. Drag `.petpkg` files into the main window, or go to **Packages → Import package**. Review the name, version, and dependency preview, then click **Install**. Character and collection packages can be imported together.
 3. **Launch a character**. Open **Characters**, select an installed character, and click **Launch character**. Once on the desktop, drag to reposition and right-click for interactions, wardrobe, and character menus.
-4. **Configure online chat (optional)**. Built-in lines and wardrobe switching work offline. For free-form chat, save a model API base URL and key under **Settings → Connections**, then assign the chat model under **Model purposes**. Right-click the character to open quick chat.
+4. **Configure online chat (optional)**. Built-in lines and wardrobe switching work offline. For free-form chat, save a model API base URL and key under **Settings → AI chat**, then assign the chat model under **Model settings**. Right-click the character to open quick chat.
 
 Closing the main window keeps Desket available in the system tray (or macOS menu bar) to reopen the window, manage running characters, or quit. See the [User Guide](docs/user-guide.md) (Chinese) for multi-character chat, relationship graphs, and device sync, and [Logging & Troubleshooting](docs/logging.md) (Chinese) for diagnostics.
 
