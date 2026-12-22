@@ -36,6 +36,11 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
       try{return [pack.file(asset.file)];}catch{return [];}
     }))].sort();
   }
+  function needsFixedPose(draft,original,selected){
+    const pose=draft.fixPose?draft.previewPose:original.pose;
+    const states=draft.patch.outfitSubstates?.[selected.outfit];
+    return !!selected.outfit && (!appearance.composition.poses[pose]?.bodies?.[selected.outfit] || (states && !Object.hasOwn(states,pose)));
+  }
   function refresh(){
     if(disposed||!window||window.isDestroyed())return;
     const view=model.view(),draft=view.draft;if(!draft||suppressed||!window.isVisible()&&!hiddenWanted)return;
@@ -67,12 +72,15 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     });
     const preview=frame(selected,draft.previewPose)||null;
     const outfit=composition.outfitNames[selected.outfit]||selected.outfit,face=selected.expression==='auto'?names.auto:expression.names[selected.expression]||selected.expression;
-    const needsPose=!draft.fixPose&&!!selected.outfit&&!appearance.composition.poses[original.pose]?.bodies?.[selected.outfit];
-    const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:'');
+    const needsPose=needsFixedPose(draft,original,selected);
+    const unavailable=({pose:names.noPose,expression:names.noFace,headwear:names.noItem})[draft.tab]||names.unavailable;
+    const hint=draft.tab==='expression'&&appearance.composition.poses[draft.previewPose]?.back?names.faceOnly:
+      draft.tab==='pose'&&!draft.fixPose?names.poseOnly:original.focusMode?names.focus:names.previewHint;
+    const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:hint||'');
     window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face,draft.fixPose?names.fixedPose:names.keepBehavior].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
-      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable:names.unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,fixPose:names.fixPose,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
-      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:draft.fixPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:draft.dirty||view.pending?.status==='needs-review',saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
+      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,fixPose:names.fixPose,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
+      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:draft.fixPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
   }
   function invalidateAccess(force=false){
     if(!window||window.isDestroyed())return;
@@ -127,7 +135,11 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
       if(Object.keys(row.patch).length)model.edit(row.patch);
       if(row.previewPose&&row.previewPose!==model.view().draft.previewPose)model.pose(row.previewPose);
     }else if(action.command==='fix')model.pose(view.draft.previewPose,action.value==='true');
-    else if(action.command==='apply')model.confirm({replace:!!view.pending});
+    else if(action.command==='apply'){
+      const original=current();
+      if(view.applying||needsFixedPose(view.draft,original,validate(view.draft.patch,original)))return refresh();
+      model.confirm({replace:!!view.pending});
+    }
     else if(action.command==='cancel-pending')model.cancelPending();
     else if(action.command==='retry-preview'){signature='';frameCache.clear();refresh();}
     else if(action.command==='retry-save')model.reportOutcome(retrySave());

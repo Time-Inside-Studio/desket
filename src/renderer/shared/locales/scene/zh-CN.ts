@@ -1,4 +1,6 @@
 const catalog = {
+  'scene-outfit-scope': '选择后在情景中更换。想保持这套搭配，请到「锁定外观」勾选要保留的部分。',
+  'scene-changing-outfit': '正在换装…',
   'scene-substate-normal': '常态',
   'scene-surface-dry': '干燥',
   'scene-body-label': '身体',

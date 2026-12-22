@@ -61,6 +61,9 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 		}
 		previous, progress := peek.current, peek.progress
 		done := peek.drag(point)
+		if !done && previous == peek.current && progress == peek.progress {
+			return
+		}
 		if p.hasVisiblePeer() {
 			_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
 			if peekBlocked(peek.visible(), others) {
@@ -264,6 +267,7 @@ func (p *Window) restoreLocalPeek() {
 }
 
 func (p *Window) stopPeekTimer() {
+	p.peekEpoch++
 	if p.peekTimer != nil {
 		p.peekTimer.Stop()
 		p.peekTimer = nil
@@ -275,9 +279,11 @@ func (p *Window) schedulePeek() {
 	if peek == nil || peek.started.IsZero() {
 		return
 	}
+	p.peekEpoch++
+	epoch := p.peekEpoch
 	p.peekTimer = time.AfterFunc(16*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
-			if p.localPeek != peek || p.native.IsDestroyed() {
+			if epoch != p.peekEpoch || p.localPeek != peek || p.native.IsDestroyed() {
 				return
 			}
 			peek.advance(time.Now())
@@ -285,10 +291,12 @@ func (p *Window) schedulePeek() {
 				p.restoreLocalPeek()
 				return
 			}
-			_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
-			if peekBlocked(peek.visible(), others) {
-				p.restoreLocalPeek()
-				return
+			if p.hasVisiblePeer() {
+				_, others := p.peerBodies(peek.area, mygo.Screen.Displays())
+				if peekBlocked(peek.visible(), others) {
+					p.restoreLocalPeek()
+					return
+				}
 			}
 			p.applyLocalPeek()
 			p.schedulePeek()

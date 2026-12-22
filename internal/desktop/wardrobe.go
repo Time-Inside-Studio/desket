@@ -567,7 +567,11 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 							ui.Box(c).Height(1).Grow(1).Background(theme.Border)
 						})
 					}
-					tile := ui.ButtonBase(c.Key(card.ID)).Label(card.Label).Column().Height(168).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
+					name := card.Label
+					if !card.Enabled {
+						name += " · " + label("unavailable")
+					}
+					tile := ui.ButtonBase(c.Key(card.ID)).Label(name).Column().Height(168).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
 					box := tile.Bounds()
 					if box.H == 0 && index < columns*2 || box.H > 0 && box.Y+box.H >= viewport.Y && box.Y <= viewport.Y+viewport.H {
 						visible = append(visible, card)
@@ -584,13 +588,13 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					tile.Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
 					tile.Children(func() {
 						ui.Box(c).Height(112).Center().Children(func() {
-							if bitmap := bitmaps[card.ID]; bitmap != nil {
+							if bitmap := bitmaps[card.ID]; card.Enabled && bitmap != nil {
 								picture := ui.Image(c.Key(generation), bitmap).Size(imageWidth, 112).Fit(ui.Contain).PassThrough()
 								if !c.Preferences().ReduceMotion {
 									picture.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 160 * time.Millisecond}})
 								}
 							} else if !card.Enabled {
-								ui.Text(c, label("unavailable")).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
+								ui.Text(c, "—").TextColor(theme.TextMuted)
 							} else if failed[card.ID] {
 								ui.Text(c, label("retryPreview")).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 							} else {
@@ -599,7 +603,9 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 						})
 						ui.Text(c, card.Label).FontSize(nativeCaptionSize).SingleLine()
 						status := ""
-						if failed[card.ID] && card.Enabled && bitmaps[card.ID] != nil {
+						if !card.Enabled {
+							status = label("unavailable")
+						} else if failed[card.ID] && bitmaps[card.ID] != nil {
 							status = label("retryPreview")
 						} else if card.Applied {
 							status = label("applied")

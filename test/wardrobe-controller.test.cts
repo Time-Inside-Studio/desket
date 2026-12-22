@@ -12,13 +12,19 @@ test('native wardrobe shares a draft across tabs and keeps confirmed work after 
   const companion={id:4,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:30,y:30,width:200,height:300}),nativeFrames:{candidate:(value,pose)=>({outfit:value.outfit,pose,previewCrop,layers:[{path:'C:/assets/body.png'}]})}};
   const appearance={composition:{assets:{body:{file:'body.png'},private:{file:'private.png',restricted:true}},poses:{standing:{bodies:{work:{},casual:{}},headwear:{}}}}};
   const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
-  const names={title:'Appearance',close:'Close wardrobe',outfit:'Outfit',headwear:'Hat',pose:'Pose',expression:'Expression',auto:'Auto',front:'Front',eyes:'Eyes',mouth:'Mouth',blush:'Blush',keepBehavior:'Free',fixedPose:'Fixed',confirmDiscard:async()=>true};
+  const names={title:'Appearance',busy:'Wait',poseNeeded:'Fix pose',pending:'Queued',close:'Close wardrobe',outfit:'Outfit',headwear:'Hat',pose:'Pose',expression:'Expression',auto:'Auto',front:'Front',eyes:'Eyes',mouth:'Mouth',blush:'Blush',keepBehavior:'Free',fixedPose:'Fixed',confirmDiscard:async()=>true};
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1200,height:800}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>'C:/assets/'+file},instanceId:'role-a',appearance,composition,rules:{},expression:{names:{smile:'Smile'}},edits:()=>({revision:1}),current:()=>settings,validate:(patch,base)=>({...base,...patch}),blocked:()=>busy,apply:async patch=>(applied.push(patch),{ok:true}),secure(){},labels:()=>names,locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback'),diagnostics:{event:(_code,detail)=>logs.push(detail)}});
   await controller.open('outfit');const window=controller.window();assert.equal(window.options.desketWardrobeOwner,4);assert.equal(window.options.desketInstanceId,'role-a');
   assert.equal(window.sent.at(-1).value.labels.close,'Close wardrobe');
+  assert.equal(window.sent.at(-1).value.message,'Wait');
   assert.equal(window.sent.at(-1).value.previewCrop,undefined);
   assert.deepEqual(window.sent.at(-1).value.files,['C:/assets/body.png','C:/assets/private.png']);
   controller.command(window.webContents,{command:'select',value:'outfit:casual'});
+  settings.pose='unsupported';controller.refresh();
+  assert.equal(window.sent.at(-1).value.message,'Fix pose');
+  assert.equal(window.sent.at(-1).value.dirty,false);
+  controller.command(window.webContents,{command:'apply'});assert.equal(controller.view().pending,null);
+  settings.pose='standing';controller.refresh();
   controller.hide();assert.equal(window.visible,false);controller.show();assert.equal(window.visible,true);assert.equal(controller.view().draft.patch.outfit,'casual');
   controller.command(window.webContents,{command:'tab',value:'expression'});
   const faceView=window.sent.at(-1).value;
@@ -27,6 +33,7 @@ test('native wardrobe shares a draft across tabs and keeps confirmed work after 
   assert.deepEqual(faceView.cards.find(card=>card.id==='expression:smile').crop,previewCrop);
   controller.command(window.webContents,{command:'select',value:'expression:smile'});
   controller.command(window.webContents,{command:'apply'});
+  assert.equal(window.sent.at(-1).value.message,'Queued');
   assert.deepEqual(controller.view().pending.patch,{outfit:'casual',mode:'original',expression:'smile'});
   await controller.close();assert.equal(window.visible,false);assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');settings.adultMode=false;controller.invalidateAccess();assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');busy=false;await controller.check();
   assert.deepEqual(applied,[{outfit:'casual',mode:'original',expression:'smile'}]);assert.deepEqual(logs.map(row=>row.details.stage),['open','apply']);assert.doesNotMatch(JSON.stringify(logs),/casual|smile|assets/);controller.dispose();

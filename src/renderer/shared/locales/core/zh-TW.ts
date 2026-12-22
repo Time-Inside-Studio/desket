@@ -1,4 +1,5 @@
 const catalog = {
+  'core-appearance-changing': '正在換裝',
   'core-chat-assist-title-regenerate': '重新產生對話標題',
   'core-chat-assist-title': '自動總結對話標題',
   'core-chat-assist-suggest': '回覆推薦',

@@ -103,6 +103,7 @@ export function AppearanceTransition() {
       aria-label={t(($) => $['core-appearance-ui-controls'])}
       className="pointer-events-auto fixed z-[10000] bottom-field left-1/2 -translate-x-1/2 flex-nowrap rounded-panel border border-border bg-popover p-control text-popover-foreground shadow-floating"
     >
+      <span className="text-caption text-muted-foreground" role="status">{t($ => $['core-appearance-changing'])}</span>
       <Button
         type="button"
         size="compact"

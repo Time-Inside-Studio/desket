@@ -59,6 +59,7 @@ function Scene() {
           >
             <div className="grid gap-field">
               <AppearanceOverview summaryOnly />
+              <p className="text-caption text-muted-foreground">{__sceneText($ => $['scene-outfit-scope'])}</p>
               <Tabs defaultValue="outfit" className="scene-wardrobe-tabs">
                 <TabsList>
                   <TabsTrigger value="outfit">{__sceneText(($) => $['scene-outfit'])}</TabsTrigger>

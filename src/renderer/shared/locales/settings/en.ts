@@ -64,8 +64,6 @@ const catalog = {
     'This settings entry has been removed. Re-enable its plugin to use it.',
   'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch':
     'Window and sound changes apply immediately to characters using these defaults. Individual settings stay unchanged. Startup preferences apply on the next launch.',
-  'settings-configure-model-apis-here-for-all-characters-to-share':
-    'These settings apply to all characters. Save an API service, then choose a chat model in Model settings.',
   'settings-api-service': 'API service',
   'settings-ai-usage': 'AI usage',
   'settings-model-purposes': 'Model settings',

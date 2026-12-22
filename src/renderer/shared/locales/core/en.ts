@@ -1,4 +1,5 @@
 const catalog = {
+  'core-appearance-changing': 'Changing outfit',
   'core-chat-assist-title-regenerate': 'Regenerate conversation title',
   'core-chat-assist-title': 'Automatically summarize conversation titles',
   'core-chat-assist-suggest': 'Suggested replies',

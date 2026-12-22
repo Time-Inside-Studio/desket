@@ -43,6 +43,8 @@
 .appearance-popover .appearance-locks [type='checkbox'] { margin: 0; }
 
 #appearance-error:empty { display: none; }
+#figure[data-transition='covered'] { opacity: 1; animation: none; transition: none; }
 .appearance-arrive { animation: appearance-arrive var(--motion-control) var(--motion-ease); }
 @keyframes appearance-arrive { from { opacity: .65; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .appearance-arrive { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #figure[data-transition='covered'] { opacity: 1; animation: none; transition: none; }
+.appearance-arrive { animation: none; } }

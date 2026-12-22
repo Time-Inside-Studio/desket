@@ -132,6 +132,8 @@ type Window struct {
 	menuPeek               *Peek
 	menuEmergeDone         bool
 	peekTimer              *time.Timer
+	peekEpoch              uint64
+	peekFrame              *peekRaster
 	resize                 *wheelResize
 	lastWheel              time.Time
 }
@@ -962,6 +964,7 @@ func (p *Window) DraggingLocally() bool {
 func (p *Window) refreshInputRegion() {
 	if p.image == nil || p.hidden {
 		p.regionValid = false
+		p.peekFrame = nil
 		p.setInputRegion([]mygo.Rectangle{})
 		return
 	}
@@ -999,6 +1002,12 @@ func inputRegionGeometry(x, y, width, height float64, mirror bool) [5]uint64 {
 }
 
 func (p *Window) projectInputRegion(picture image.Image, x, y, width, height float64, mirror bool) []mygo.Rectangle {
+	if f := p.peekFrame; f != nil && f.picture == picture && f.width == p.width && f.height == p.height {
+		if f.region == nil {
+			f.region = inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
+		}
+		return f.region
+	}
 	if p.effectivePeek() != nil {
 		return inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
 	}
@@ -1208,13 +1217,37 @@ func (p *Window) partsAt(index int) []spritePart {
 	return p.faceParts[0]
 }
 
+// Only the most recent transformed frame is retained. A move parallel to
+// the edge often changes the window position but not its local pixels.
+type peekRaster struct {
+	moving          bool
+	source, picture image.Image
+	width, height   int
+	mirror          bool
+	transform       Peek
+	region          []mygo.Rectangle
+}
+
 func (p *Window) placement() (image.Image, float64, float64, float64, float64, bool) {
-	if p.effectivePeek() == nil {
+	peek := p.effectivePeek()
+	if peek == nil {
+		p.peekFrame = nil
 		picture := p.currentImage()
 		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
 		return picture, x, y, width, height, p.mirror
 	}
-	return drawPeek(p.image, p.width, p.height, *p.effectivePeek(), p.mirror), 0, 0, float64(p.width), float64(p.height), false
+	key := *peek
+	key.NativeEmerge = nil
+	clip := key.Clip
+	left, top := max(0, clip.X), max(0, clip.Y)
+	key.Clip = hitCanvas{X: left, Y: top, Width: max(0, min(float64(p.width), clip.X+clip.Width)-left), Height: max(0, min(float64(p.height), clip.Y+clip.Height)-top)}
+	moving := p.gesture != nil && p.gesture.active || p.localPeek != nil && !p.localPeek.started.IsZero()
+	f := p.peekFrame
+	if f == nil || f.moving != moving || f.source != p.image || f.width != p.width || f.height != p.height || f.mirror != p.mirror || f.transform != key {
+		f = &peekRaster{source: p.image, width: p.width, height: p.height, mirror: p.mirror, transform: key, moving: moving, picture: rasterPeek(p.image, p.width, p.height, key, p.mirror, moving)}
+		p.peekFrame = f
+	}
+	return f.picture, 0, 0, float64(p.width), float64(p.height), false
 }
 
 func (p *Window) currentImage() image.Image {
@@ -1263,6 +1296,9 @@ func displaySpriteRect(bounds image.Rectangle, width, height int, motion SpriteM
 }
 
 func drawPeek(source image.Image, width, height int, peek Peek, mirrored bool) image.Image {
+	return rasterPeek(source, width, height, peek, mirrored, false)
+}
+func rasterPeek(source image.Image, width, height int, peek Peek, mirrored, moving bool) image.Image {
 	output := image.NewRGBA(image.Rect(0, 0, width, height))
 	clip := image.Rect(int(math.Floor(peek.Clip.X)), int(math.Floor(peek.Clip.Y)),
 		int(math.Ceil(peek.Clip.X+peek.Clip.Width)), int(math.Ceil(peek.Clip.Y+peek.Clip.Height))).Intersect(output.Bounds())
@@ -1286,7 +1322,12 @@ func drawPeek(source image.Image, width, height int, peek Peek, mirrored bool) i
 		cos * flip * sx, -sin * sy, peek.TX + cos*flip*x - sin*y,
 		sin * flip * sx, cos * sy, peek.TY + sin*flip*x + cos*y,
 	}
-	draw.BiLinear.Transform(output.SubImage(clip).(*image.RGBA), transform, source, bounds, draw.Over, nil)
+	// Use bounded sampling while moving and resample at full quality on release.
+	var sampler draw.Interpolator = draw.BiLinear
+	if moving {
+		sampler = draw.ApproxBiLinear
+	}
+	sampler.Transform(output.SubImage(clip).(*image.RGBA), transform, source, bounds, draw.Src, nil)
 	return output
 }
 

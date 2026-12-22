@@ -1,4 +1,6 @@
 const catalog = {
+  'scene-outfit-scope': 'Changes apply in this scene. To keep part of an outfit, select it under Lock appearance.',
+  'scene-changing-outfit': 'Changing outfit…',
   'scene-substate-normal': 'Normal',
   'scene-surface-dry': 'Dry',
   'scene-body-label': 'Body',
