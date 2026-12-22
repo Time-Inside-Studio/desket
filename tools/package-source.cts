@@ -7,6 +7,12 @@ const privacy=require('./package-privacy.cts'),policy=require('./source-package-
 const root=path.resolve(__dirname,'..');
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 function run(args){const r=spawnSync('python',args,{stdio:'inherit',windowsHide:true});if(r.error||r.status!==0)throw Error('Source ZIP operation failed');}
+// Earlier v1 archives used flat documentation paths. Validate their contents
+// against the current policy while keeping the original manifest paths.
+const legacyGuides = new Map([
+  ['docs/source-sharing.md', 'docs/contributing/README.md'],
+  ['docs/mygo-release.md', 'docs/contributing/release.md'],
+]);
 function verify(file){
   return new Promise((resolve,reject)=>{
     require('yauzl').open(file,{lazyEntries:true,validateEntrySizes:true},(error,zip)=>{
@@ -25,7 +31,8 @@ function verify(file){
           if(error)return fail(error);
           const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('error',fail);
           stream.on('end',()=>{try{
-            const bytes=Buffer.concat(chunks);policy.assertClean(relative,bytes);
+            const bytes=Buffer.concat(chunks);
+            policy.assertClean(legacyGuides.get(relative) ?? relative, bytes);
             if(policy.reviewedFixture(relative))reviewedSyntheticFixtures++;
             if(relative==='SOURCE-MANIFEST.json')manifest=JSON.parse(bytes.toString('utf8'));
             actual.set(relative,{sha256:hash(bytes),size:bytes.length});zip.readEntry();
@@ -37,7 +44,10 @@ function verify(file){
         for(const [file,expected]of Object.entries(manifest.files)){
           const row=actual.get(file);if(!row||row.sha256!==expected.sha256||row.size!==expected.size)throw Error('Source manifest mismatch: '+file);
         }
-        for(const file of ['package.json','bun.lock','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','src/runtime/desktop.cts','tools/runtime-sources.json','tools/build-mygo.ts','docs/source-sharing.md'])if(!actual.has(file))throw Error('Missing source entry: '+file);
+        for(const file of ['package.json','bun.lock','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','src/runtime/desktop.cts','tools/runtime-sources.json','tools/build-mygo.ts'])if(!actual.has(file))throw Error('Missing source entry: '+file);
+        if (!actual.has('docs/contributing/README.md') && !actual.has('docs/source-sharing.md')) {
+          throw Error('Missing source entry: docs/contributing/README.md');
+        }
         closed=true;resolve({ok:true,files:actual.size,reviewedSyntheticFixtures});
       }catch(error){fail(error);}});
       zip.readEntry();

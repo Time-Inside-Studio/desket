@@ -6,6 +6,7 @@
 !/.prettierignore
 !/.prettierrc.json
 !/README.md
+!/AGENTS.md
 !/开发启动.cmd
 !/bun.lock
 !/package.json
@@ -54,8 +55,7 @@
 !/docs/package-plugin-sdk.md
 !/docs/package-schemas-v3.json
 !/docs/package-schemas-v4.json
-!/docs/mygo-release.md
-!/docs/source-sharing.md
+!/docs/contributing/
 !/docs/package-sdk/
 /docs/package-sdk/*
 !/docs/package-sdk/pet-sdk.d.ts

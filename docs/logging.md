@@ -62,22 +62,3 @@ Desket 在本机记录应用运行、业务操作和故障处理过程。平台�
 ```
 
 该命令读取指定资料目录的历史系统日志及匹配的宿主启动日志，生成包含事件、环境和摘要的诊断包。指定 `--diagnostic-run <运行编号>` 可以选择一个运行会话。输出路径使用绝对路径，并指向一个新文件。
-
-## 开发约定
-
-使用平台诊断服务的 `operation()` 包围完整业务操作，使用 `event()` 记录关键阶段、判断和恢复结果。操作上下文通过 `traceId`、`spanId` 和 `parentSpanId` 关联；角色与资源包标识使用结构化作用域传递。
-
-```js
-await diagnostics.operation('package', 'install', async () => {
-  diagnostics.event('package.preflight.completed', {
-    module: 'package',
-    category: 'business',
-    details: { generation, count },
-  });
-  return installPackage();
-}, { packageId, packageVersion });
-```
-
-事件编码使用稳定的英文标识，用户可见说明在界面中本地化。新增字段时同时更新日志服务和诊断包的字段白名单，选择适当的脱敏方式，并覆盖失败、取消及恢复测试。业务返回错误、抛出异常和部分成功分别记录真实结果；事务提交后的清理失败保留已经提交的阶段证据。
-
-日志服务的健康计数和历史读取与业务数据库分离。高频事件采用状态变化、聚合和限频记录；异步任务与插件事件携带所属实例或资源包标识。

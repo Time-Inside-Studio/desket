@@ -97,7 +97,7 @@
 
 ## 必需入口与素材绑定
 
-在「资源 → 制作包 → 角色编辑器」中，选择一张站姿 PNG 可新建静态角色。编辑器也可打开角色目录、角色 `.petpkg`、制包工程或已安装的标准角色包。打开已有版本时会创建独立草稿，并建议下一补丁版本。
+在「资源包 → 制作包 → 角色编辑器」中，选择一张站姿 PNG 可新建静态角色。编辑器也可打开角色目录、角色 `.petpkg`、制包工程或已安装的标准角色包。打开已有版本时会创建独立草稿，并建议下一补丁版本。
 
 编辑器在独立窗口中打开。关闭窗口后，本次运行期间会保留草稿、当前姿态、服装和所选帧。选中素材缩略图时，画布定格显示对应状态。身体底图使用姿态画布尺寸或原底图尺寸，眼睛和嘴型支持全画布 PNG 和局部透明 PNG。可将图片直接拖到对应的素材格。
 
@@ -231,7 +231,7 @@
 
 同一角色的新版本沿用 `characterId` 和发布者，提升 `packageVersion` 及外层清单的 `version`。用户在资源库导入并选择版本；运行实例释放资源后切换。已安装版本可按依赖关系管理，角色设置和个人记录保存在独立资料目录。
 
-`appearanceRules.resetOutfitOnStart` 可显式控制角色启动时的默认衣装策略。默认人设更新时，平台根据上次包默认值区分作者默认值与个人修改。`previousDefaultPersonas` 最多声明 50 条已发布的作者默认人设，每条最多 3000 字。程序发布与资源包升级步骤分别见[桌面发布](mygo-release.md)和[资源管理](package-management.md)。
+`appearanceRules.resetOutfitOnStart` 可显式控制角色启动时的默认衣装策略。默认人设更新时，平台根据上次包默认值区分作者默认值与个人修改。`previousDefaultPersonas` 最多声明 50 条已发布的作者默认人设，每条最多 3000 字。程序发布与资源包升级步骤分别见[桌面发布](contributing/release.md)和[资源管理](package-management.md)。
 
 ## 作品人物统一身份
 
@@ -416,4 +416,4 @@ bun tools/manage-packages.cts check-appearance --directory=角色目录
 bun tools/manage-packages.cts sample-appearance --directory=角色目录 --pose=standing --time=150
 ```
 
-`sample-appearance` 还支持 `--outfit`、`--preset` 和 `--action`，输出指定时刻的帧 JSON。编辑器能力及接入边界见[开发与架构](source-sharing.md#角色外观与编辑器)。
+`sample-appearance` 还支持 `--outfit`、`--preset` 和 `--action`，输出指定时刻的帧 JSON。编辑器能力及接入边界见[开发与架构](contributing/README.md#角色外观与编辑器)。

@@ -1,6 +1,6 @@
 # 公共制包样例
 
-全部源文件采用同目录 LICENSE 的 MIT 许可。角色、图片、静音 WAV 和双色 GIF 是最小合同夹具，仅演示格式与生命周期。替换为自己的原创资源后再制作正式内容。
+这些工程采用同目录 LICENSE 的 MIT 许可。示例角色使用单像素图片，适合验证导入和启动。想在桌面看见角色，可以从[一张立绘开始](../package-management.md#用立绘做第一个角色包)，或替换示例素材并调整图层尺寸。
 
 | 目录 | 内容 | 导入顺序与使用方式 |
 | --- | --- | --- |
@@ -18,10 +18,10 @@
 | interaction | example.interaction，SDK 0.5 共同问候 | 授权角色范围后，在共同互动中手动选择 2–4 个角色并触发 |
 | provider-client | example.transform-client，依赖转换提供方 | 安装并授权启用后，从插件卡片调用转换 |
 
-每个目录的 `manifest.json` 是作者输入清单，`payload/` 是纯内容目录。在桌面“制作包”选择 payload，把同级 manifest 的内容填入“完整清单”，检查后生成新 `.petpkg`。外部包元数据会由制包器添加索引与格式字段，不要把同级 manifest 再复制进 payload。
+每个目录的 `manifest.json` 是作者输入清单，`payload/` 是纯内容目录。在桌面“制作包”选择 payload，把同级 manifest 的内容填入“完整清单”，检查后生成新 `.petpkg`。外部包元数据会由制包器添加索引与格式字段。把 manifest 保存在 payload 同级目录。
 
-使用源码 CLI 时，在样例目录之外创建作者本地工程 JSON：`format` 为 `pet-package-manager-project`，`version` 为 1，`source` 指向对应 payload，`manifest` 取样例清单。执行 `bun tools/manage-packages.cts pack --project=工程.json --output=新文件.petpkg`。插件还需 `--key=目录外私钥 --key-id=自选密钥ID`；具体参数和公钥描述格式见[插件 SDK](../package-plugin-sdk.md)。工程、私钥与本地信任不得放进公开内容。
+使用源码 CLI 时，在样例目录之外创建作者本地工程 JSON：`format` 为 `pet-package-manager-project`，`version` 为 1，`source` 指向对应 payload，`manifest` 取样例清单。执行 `bun tools/manage-packages.cts pack --project=工程.json --output=新文件.petpkg`。插件还需 `--key=目录外私钥 --key-id=自选密钥ID`；具体参数和公钥描述格式见[插件 SDK](../package-plugin-sdk.md)。工程、私钥与本地信任保存在发布目录之外。
 
-公共 v4 JSON Schema 位于上级 `package-schemas-v4.json`。角色／扩展沿用 character-pack v2；主题沿用 pet-ui-theme v1；更新沿用独立受信 v1 合同。不同版本的合同不能凭改名互换。
+公共 v4 JSON Schema 位于上级 `package-schemas-v4.json`。角色／扩展沿用 character-pack v2；主题沿用 pet-ui-theme v1；更新沿用独立受信 v1 合同。版本升级按对应的格式规范转换内容。
 
-桌面程序构建和分发见[桌面发布与性能](../mygo-release.md)。资源包示例使用独立的作者身份与许可，安装时由接收端审核发布者和权限。
+桌面程序构建和分发见[桌面发布与性能](../contributing/release.md)。资源包示例使用独立的作者身份与许可，安装时由接收端审核发布者和权限。

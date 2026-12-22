@@ -7,10 +7,13 @@ const { verifyDocuments } = require('../tools/distribution-documents.cts');
 const { AUTHOR_DOCS, included } = require('../tools/package-privacy.cts');
 const policy = require('../tools/source-package-policy.cts');
 
-test('the public index reaches all 11 guides and 13 editable examples', () => {
+test('the public index reaches all distributed guides and 13 editable examples', () => {
   const root = path.resolve(__dirname, '..');
-  assert.deepEqual(verifyDocuments(root), { documents: 11, authorFiles: AUTHOR_DOCS.size, examples: 13 });
-  assert.equal(verifyDocuments(path.join(root, 'docs'), true).documents, 10);
+  const guides = [...AUTHOR_DOCS].filter(file => file.endsWith('.md'));
+  assert.ok(guides.includes('contributing/README.md'));
+  assert.ok(guides.includes('contributing/release.md'));
+  assert.deepEqual(verifyDocuments(root), { documents: guides.length + 1, authorFiles: AUTHOR_DOCS.size, examples: 13 });
+  assert.equal(verifyDocuments(path.join(root, 'docs'), true).documents, guides.length);
   for (const file of ['docs/desket-refactor-plan.md', 'docs/main-window-design.md']) {
     assert.equal(included(file, { currentRuntime: true, roleFree: true }), false);
     assert.equal(policy.included(file), false);

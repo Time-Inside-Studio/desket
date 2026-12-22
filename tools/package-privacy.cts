@@ -77,9 +77,9 @@ const SMOKE_CREDENTIALS = new Set([
 ]);
 
 const PUBLIC_DOCS = new Set([
-  'source-sharing.md',
+  'contributing/README.md',
   'logging.md',
-  'mygo-release.md',
+  'contributing/release.md',
   'user-guide.md',
   'package-management.md',
   'package-skills/desket-guide/SKILL.md',
@@ -173,8 +173,8 @@ const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('pac
   'user-guide.md',
   'logging.md',
   'character-pack-format.md',
-  'source-sharing.md',
-  'mygo-release.md',
+  'contributing/README.md',
+  'contributing/release.md',
 ].includes(file)));
 // Reviewed documentation screenshots; changed bytes require a fresh review.
 const PUBLIC_DOC_ASSETS = new Map([

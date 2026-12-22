@@ -1,59 +1,65 @@
+<div align="center">
+
+<img src="assets/icon.png" width="104" alt="Desket">
+
 # Desket
 
-Desket 是一个现代化桌宠平台。
+**把喜欢的游戏角色带到 Windows 和 macOS 桌面。**
 
-可以导入独立角色包，在桌面同时运行多个角色，使用本地互动、聊天、角色档案和人物关系网。模型和 Bot 连接在平台设置中配置。
+从一张立绘开始做桌宠，给角色换装、聊天，或让同一作品里的角色一起出场。
 
-## 安装与使用
+[使用快速上手](#使用快速上手) · [制作游戏资源包](#制作游戏资源包) · [开发快速上手](#开发快速上手)
 
-Go 版便携目录在 Windows 上通过 `desket.exe` 启动，在 macOS 上通过 `Desket.app` 启动。角色包与素材独立分发。
+</div>
 
-- [使用手册](docs/user-guide.md)：首次启动、模型、机器人、多人聊天与角色档案。
-- [日志与故障排查](docs/logging.md)：系统诊断、模型日志和诊断包。
-- [资源导入与创作](docs/package-management.md)：资源包管理、离线制包、信任和恢复。
-- [角色、集合与外观格式](docs/character-pack-format.md)和[插件 SDK](docs/package-plugin-sdk.md)：创作规范与接口。
-- [开发与架构](docs/source-sharing.md)、[桌面发布与性能](docs/mygo-release.md)：开发环境、模块边界与分发。
-- [公开示例](docs/package-examples/README.md)、[创作技能](docs/package-skills/desket-pack/SKILL.md)与[制包参考](docs/package-skills/desket-pack/references/authoring.md)：离线创作与样例工程。
+## 使用快速上手
 
-## 从源码运行
+准备一份 Desket 角色包（`.petpkg`）。手头有角色立绘时，可以先[制作自己的角色包](#制作游戏资源包)。
 
-桌面迁移版使用 Go 1.27.3 或更新版本、Bun 1.4.4，以及系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。通过 Git 克隆时，使用 Git LFS 获取仓库登记的字体和合成媒体。
+1. **打开 Desket**。Windows 安装后从开始菜单启动，便携版运行 `desket.exe`。macOS 打开 `Desket.app`。源码用户从[开发快速上手](#开发快速上手)启动。
+2. **导入角色**。将 `.petpkg` 拖入主窗口，或在「资源包」点「导入包文件」。核对角色名和版本，点「确认安装」。
+3. **启动陪伴**。在「角色库」选中角色，点「启动角色」。角色出现在桌面后，拖动调整位置，右键打开日常互动和衣柜。
+4. **按需开启在线聊天**。在「设置 → 链接」保存模型服务地址和密钥，在「用途配置」选择文字聊天模型并保存。右键角色打开「快速聊天」。
 
-角色包、附加素材和外部连接组件按各自来源准备。
+关掉主窗口后，可以从托盘找回角色或退出平台。查看[使用手册](docs/user-guide.md)了解多人聊天、人物关系和设备同步。遇到问题时，按[日志与故障排查](docs/logging.md)导出诊断信息。
 
-在项目根目录构建并运行桌面迁移版。
+## 制作游戏资源包
+
+先做一个能在桌面上互动的角色，再添加同伴、背景和故事。下面用虚构游戏《雾港》的灯塔守夜人米拉做例子。
+
+### 从一张立绘做出角色
+
+准备一张你有权使用的透明背景站姿 PNG。角色编辑器可以直接把这张图做成静态桌宠。
+
+1. 打开「资源包 → 制作包 → 角色编辑器」，在「新建角色」填写「米拉」。角色 ID 可以留空自动生成，也可以填 `harbor.mira`。
+2. 点「选择站姿 PNG」，在「合成预览」里把「脚底锚点」放到鞋底，把「气泡锚点」放在头部附近。
+3. 在「默认人设」写下角色的身份和说话方式，例如「米拉负责守灯塔，习惯先报天气，再问来客从哪里来」。
+4. 点「另存可编辑工程」保留素材和工程文件，再点「导出 .petpkg」。把导出的包拖回主窗口，安装并启动米拉，检查站位和气泡位置。
+
+### 把一款游戏做成一组角色
+
+| 你想加的内容 | 下一步 |
+| --- | --- |
+| 雨衣、帽子和眨眼动作 | 在角色编辑器复制服装、添加图层或替换眼睛帧。查看[立绘与动画](docs/character-pack-format.md#必需入口与素材绑定) |
+| 第二个角色和共同场景 | 为每个角色保留独立 ID，按[双角色制包示例](docs/package-management.md#给同一款游戏做两个角色和一个集合)把米拉和诺亚加入同一个集合，再添加[共享场景](docs/character-pack-format.md#共享场景) |
+| 地名、阵营和剧情进度 | 把共享设定写进[集合世界书](docs/character-pack-format.md#集合世界书)，按[时间线](docs/story/story-timeline.md)安排剧情节点 |
+
+也可以在「资源包 → 制作包」点「复制 AI 制包指令」，粘贴到能读写本地文件、执行命令的 AI 助手，再说明已有素材和目标。生成后按[资源包制作与管理](docs/package-management.md)检查并导入。
+
+[可编辑示例](docs/package-examples/README.md) · [制包参考](docs/package-skills/desket-pack/references/authoring.md) · [插件 SDK](docs/package-plugin-sdk.md)
+
+## 开发快速上手
+
+准备 Git LFS、Go 1.27.3 或更高版本、Bun 1.4.4 和系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。源码和运行所需的共享模块都在本仓库里。
 
 ```sh
+git clone https://github.com/Time-Inside-Studio/desket.git
+cd desket
+git lfs pull
 bun install --frozen-lockfile --ignore-scripts
 bun run dev
 ```
 
-`bun run dev` 构建 Go 宿主和 Bun 业务进程，再启动带热更新的 Rsbuild 前端。React 和样式改动由 Rsbuild 热更新，旧版窗口脚本改动会刷新页面。Go 和 Bun 业务改动通过重新运行 `bun run dev` 生效。
+看到「我的空间」后即可导入角色。开发资料默认保存在 `output/platform-dev-data-mygo-v5`。修改 React 组件或样式后可直接查看效果，修改 Go 或 Bun 业务代码后重新运行 `bun run dev`。
 
-`bun run build:mygo` 在 `dist/mygo` 生成静态前端、Go 宿主和 Bun 业务进程，`bun run start` 启动该构建。开发资料默认位于 `output/platform-dev-data-mygo-v5`，也可通过 `bun run start --profile-root <绝对路径>` 指定独立的空目录或新版资料目录。新版从默认设置和空白用户记录开始，旧资源通过资源包导入。
-
-桌宠的悬浮快捷菜单由 MyGo 原生绘制，徽章可使用集合主题或角色包内的图片，展开后的按钮使用应用统一样式。桌宠右键菜单使用系统原生样式。台词气泡和快捷输入框使用系统 WebView，支持文字排版、输入法、动态高度和流式状态同步。
-
-桌宠右键提供快速聊天、独立聊天、日常互动、外观、桌面行为和窗口控制。托盘集中管理角色阵容、窗口和平台设置；开启鼠标穿透或专注模式后，可从托盘的角色菜单恢复鼠标交互。「隐藏桌宠」收起该角色的桌面附属窗口，独立聊天和角色概览继续保留；托盘的「隐藏所有角色窗口」和 `Ctrl+Alt+H` 共用恢复记录，再次操作会还原先前的窗口状态。托盘中的桌面免打扰暂停自动散步、桌面主动提示和自动共同互动，手动聊天与远端消息继续运行。
-
-右键的「切换衣服」「切换表情」和「姿态」默认打开原生衣柜 Beta 的对应标签，衣服、配件和表情共用一份角色草稿。选择候选项后可按住「试穿」，松开即可回到角色的实时画面；确认后整套应用，默认沿用当前活动方式，也可在姿态标签选择固定姿态。角色忙碌时可选择稍后应用，在右键或托盘撤销；待应用搭配保留至该角色本次运行结束。平台设置的桌面交互区域提供「传统模式」和「衣柜模式 Beta」全局切换。
-
-`Ctrl+Alt+C` 打开焦点角色的快速聊天，在穿透或专注状态下打开独立聊天；`Ctrl+Alt+F` 切换焦点角色的专注状态，`Ctrl+Alt+R` 恢复普通外观。
-
-`bun run test:mygo` 运行 Bun 兼容层和 Go 宿主的单元测试。
-
-`bun run test:wardrobe` 构建桌面版，并运行原生窗口、右键入口、衣柜草稿和角色生命周期的自动自测；测试范围见[桌面发布说明](docs/mygo-release.md)。
-
-## 分别打包
-
-| 版本 | 命令 | 默认输出 |
-| --- | --- | --- |
-| Go + Bun 桌面版 | `bun run build:mygo:portable` | `dist/mygo-release/windows-<arch>`（或 `darwin-<arch>`） |
-| Windows 安装版 | `bun run build:mygo:installer` | `dist/mygo-release/Desket-<版本>-<arch>-Setup.exe` |
-| Windows 一键发布 | `bun run build:mygo:release` | 依次构建上述便携目录与 Setup.exe |
-
-Go 便携版面向当前系统和架构，在临时目录构建并检查 Bun 入口、示例角色导入、首帧输出和 QuickJS worker 启动。命令支持追加一个新目录作为发布目标。便携版默认将配置保存在系统用户配置目录下的 `Desket/profile-v5`。
-
-Windows 安装版使用 NSIS。构建时可通过 `MAKENSIS` 指定编译器路径。发布流程、档案保留策略和启动测量见[桌面发布说明](docs/mygo-release.md)。
-
-Go + Bun 版使用 `dist/mygo`、`dist/runtime` 和 `dist/renderer` 构建。
+提交前运行 `bun run check`。模块划分、测试和分发分别见[开发指南](docs/contributing/README.md)与[打包发布](docs/contributing/release.md)。

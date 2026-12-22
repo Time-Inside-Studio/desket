@@ -1,19 +1,29 @@
-# 开发与架构
+# Desket 桌面开发指南
 
-Desket 使用 Go 宿主、Bun 业务进程和 React 多窗口界面。应用源码、开发工具、测试与公开示例保存在同一仓库。角色作品及运行资料按各自来源管理。
+从一个独立的开发资料目录启动桌宠，再根据改动选择界面、角色运行时或系统宿主的验证入口。
+
+[模块划分](#项目边界) · [前端与国际化](#前端与国际化) · [诊断事件](#记录诊断事件) · [检查与测试](#检查与测试) · [打包发布](release.md)
 
 ## 准备与启动
 
-准备 Go 1.27.3 或更新版本、Bun 1.4.4、Node.js 24 和系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。Git LFS 提供仓库登记的字体与合成媒体。
+安装 Go 1.27.3 或更新版本、Bun 1.4.4、Git LFS 和系统 WebView。Windows 使用 WebView2 Runtime，macOS 使用 WKWebView。完整测试还会用到 Node.js 24 做语法检查。
 
-```powershell
+在仓库根目录拉取字体和示例素材，安装锁定的依赖并启动开发窗口。
+
+```sh
+git lfs pull
 bun install --frozen-lockfile --ignore-scripts
 bun run dev
 ```
 
-`bun run dev` 启动热更新前端与桌面宿主。`bun run build:mygo` 构建静态前端、Go 宿主和 Bun 业务进程；`bun run start` 启动构建。开发资料默认位于 `output/platform-dev-data-mygo-v5`，自选目录使用 `bun run start --profile-root <绝对路径>`。
+用「资源包」导入一个测试角色，启动后检查交互、保存和再次打开。开发资料位于 `output/platform-dev-data-mygo-v5`。测试其他存档时，可先执行 `bun run build:mygo`，再用 `bun run start --profile-root <绝对路径>` 指定独立目录。
 
-源码开发与桌面发行版使用独立的 v5 资料目录。资料目录版本标记与 SQLite 内部 schema 版本分别管理。新的用户记录、默认设置和资源登记在首次启动时创建；旧作品通过资源包接入。
+## 设计与维护约定
+
+- **明确所有者。** Go 宿主管理原生窗口和进程，Bun 服务管理业务实例和存储，React 视图订阅状态并发出操作。通过有类型的消息传递数据，在接收端校验来源与载荷。
+- **按角色释放资源。** 把计时器、订阅、异步任务和资源租约绑定到实例。停止时先排空任务并保存，再释放窗口和租约。切换后按实例身份丢弃迟到回调。
+- **从配置读取差异。** 服务地址、角色身份、显示文案和主题值分别来自设置、资源清单、语言资源和主题变量。用合成数据验证多角色并发和失败恢复。
+- **从用户操作验证。** 检查窄窗口、键盘焦点、高缩放、明暗主题和四种界面语言。用可重试的错误提示保留操作上下文。
 
 ## 项目边界
 
@@ -39,10 +49,6 @@ bun run dev
 **共享业务实现。** `state.cts` 将角色资料、时钟和存档接到 Core 的状态、养成、作息和互动规则。`plugins/dialogue-transaction.cts` 用 `runDialogue` 管理整轮对话；`ai-factory.cts` 用 `generateDialogue` 组装模型输入、消费流式回复并校验结果。`session-store.cts` 将桌面 `ChatRepository` 注入共享会话实现。记忆召回和个人世界书的规则从快照编译，桌面保留索引和本地存储。`test/platform/dialogue-core.test.cts` 验证桌面入口至会话提交、播报和取消的实际调用链。
 
 **单角色业务边界。** `role/runtime.cts` 用 `createRoleDialogue` 组装角色证据、心情、本地台词与触摸。`createDialogueTurn` 和 `createAppearanceTurn` 负责换装请求、预检结果与交付复核；`composition.cts`、`interaction.cts` 将 Core 的外观选择与部位规则接到桌面资源、绘制和按钮。`test/platform/role-core.test.cts` 使用公开包对照两种装配方式。模型切换、台词轮换、记忆提取与混合排序、集合世界书、提醒和主动关心从快照编译。桌面负责插件生命周期、系统凭据、网络、索引、存储与渠道投递。
-
-共享源码在 `desket-core/src/` 维护，阶段记录位于该项目的 `docs/progress.md`。桌面主仓直接编译随仓库分发的 `src/shared/core/` 快照，`bun run check` 通过 `core:verify` 离线校验模块摘要。新增模块在 `tools/core-snapshot.ts` 登记，桌面运行时输出由 `tools/runtime-sources.json` 管理。
-
-**升级 Core。** 默认上游为同级 `desket-core`，`--source=路径` 指向其他本地副本。以已有标签 `v0.2.0` 为例，执行 `bun run core:sync --ref=v0.2.0`，再运行 `bun run core:check`、`bun run check` 和 `bun run test:mygo`。审阅并一同提交源码快照与 `snapshot.json` 中的版本、提交号和 SHA-256。后续同步与对照默认读取锁定提交。联调时 `core:sync --worktree` 切换至开发快照，`core:check --worktree` 对照工作区；发布时通过 `--ref` 选定提交。
 
 **追踪一次角色启动。** `desktop.cts` 将实例身份、资料绑定和生命周期交给 `role/runtime.cts`。每个实例拥有自己的 `live` 状态和外观任务表。`restore-profile.cts` 恢复角色状态，`connect-services.cts` 连接陪伴服务，`create-window.cts` 建立窗口与事件处理器，`subscribe-events.cts` 管理显示器、电源和快捷键订阅。`render-commands.cts` 在首帧到达后确认就绪。`commands.cts` 负责实例命令与分步停止。
 
@@ -98,11 +104,38 @@ Go 与 Bun 通过标准输入输出交换 JSON RPC，两端校验请求、响应
 
 ## 角色外观与编辑器
 
-角色外观的字段、图层组合、动画采样和 CLI 示例见[角色外观与动画设计](character-pack-format.md#角色外观与动画设计)。v3 校验器与帧求值器已经提供；桌宠、单人情景、多人舞台和编辑器的统一接入按各端的实际完成情况推进。
+角色外观的字段、图层组合、动画采样和 CLI 示例见[角色外观与动画设计](../character-pack-format.md#角色外观与动画设计)。v3 校验器与帧求值器已经提供；桌宠、单人情景、多人舞台和编辑器的统一接入按各端的实际完成情况推进。
 
 当前编辑器提供姿态与服装、配件组合、图层位置和顺序、脚底与台词锚点、动作预览，以及工程保存和资源包导出。v3 外观求值器提供素材 ID、图层顺序、变换、透明度、锚点和触摸区域；相关编辑与窗口接入按各端的实际完成情况推进。公开角色示例用于核对编辑、制包、安装和再次加载。
 
+## 记录诊断事件
+
+使用平台诊断服务的 `operation()` 包围完整业务操作，使用 `event()` 记录关键阶段、判断和恢复结果。操作上下文通过 `traceId`、`spanId` 和 `parentSpanId` 关联；角色与资源包标识使用结构化作用域传递。
+
+```js
+await diagnostics.operation('package', 'install', async () => {
+  diagnostics.event('package.preflight.completed', {
+    module: 'package',
+    category: 'business',
+    details: { generation, count },
+  });
+  return installPackage();
+}, { packageId, packageVersion });
+```
+
+事件编码使用稳定的英文标识，用户可见说明在界面中本地化。新增字段时同时更新日志服务和诊断包的字段白名单，选择适当的脱敏方式，并覆盖失败、取消及恢复测试。业务返回错误、抛出异常和部分成功分别记录真实结果；事务提交后的清理失败保留已经提交的阶段证据。
+
+日志服务的健康计数和历史读取与业务数据库分离。高频事件采用状态变化、聚合和限频记录；异步任务与插件事件携带所属实例或资源包标识。
+
 ## 检查与测试
+
+调整 README、使用手册或开发文档时，先运行下列检查。新增随安装包分发的文档时，在 `tools/package-privacy.cts` 登记路径，核对从首页到每篇文档的相对链接。
+
+```sh
+bun tools/build-host.cts
+bun test ./test/author-docs.test.cts ./test/distribution-documents.test.cts
+bun test ./test/source-package.test.cts
+```
 
 `bun run verify:project` 顺序执行类型与静态检查、宿主与 Sidecar 测试、业务构建与测试。每轮在 `output/verification/` 下创建独立时间戳目录。`verification.json` 记录公开源码清单的内容摘要、运行环境、各命令退出码、测试结果与跳过原因对应的测试名。核对报告时以 `unchanged` 和 `passed` 均为 `true`、源码摘要匹配为准。`test/appearance-adaptation.test.cts` 的三组扩展用例按独立素材的可用性运行。各项检查也可单独执行：
 
@@ -114,13 +147,13 @@ bun tools/run-tests.cts --list
 bun tools/run-tests.cts test/platform/package-cli.test.cts
 ```
 
-`check` 执行 TypeScript 类型检查与 Oxlint，Sidecar 生产代码、共享代码以及 `tsconfig.runtime.json` 列出的应用数据、聊天和资源登记仓储、命令路由、诊断控制、边缘姿态、创作窗口与角色启动模块使用各自的严格类型配置；保留兼容包装的历史脚本逐项补充类型。`test:mygo` 覆盖 Bun 桥接与 Go 宿主；`test` 先构建宿主和前端，再运行发现的业务测试。部分历史测试依赖独立角色素材、历史夹具或桌面环境；测试报告列出这些依赖与实际结果。语法检查使用 Node 的 `--check`，其余 JavaScript 和 TypeScript 工具使用 Bun。
+`check` 依次校验本地快照、TypeScript 类型与 Oxlint 规则，Sidecar 生产代码、共享代码以及 `tsconfig.runtime.json` 列出的应用数据、聊天和资源登记仓储、命令路由、诊断控制、边缘姿态、创作窗口与角色启动模块使用各自的严格类型配置；保留兼容包装的历史脚本逐项补充类型。`test:mygo` 覆盖 Bun 桥接与 Go 宿主；`test` 先构建宿主和前端，再运行发现的业务测试。部分历史测试依赖独立角色素材、历史夹具或桌面环境；测试报告列出这些依赖与实际结果。语法检查使用 Node 的 `--check`，其余 JavaScript 和 TypeScript 工具使用 Bun。
 
 资源作者可运行 `bun tools/build-host.cts` 后使用 `bun tools/manage-packages.cts help`，或使用发行版的 `runtime package help`。`bun tools/prepare-package-author-kit.cts output/author-kit` 在新目录生成公开资料和经校验的示例包。
 
 ## 构建与源码分发
 
-桌面便携包、Windows 安装包、启动性能与发布检查见[桌面发布与性能](mygo-release.md)。资源格式、签名、插件接口和示例从[资源制作与管理](package-management.md)进入。
+桌面便携包、Windows 安装包、启动性能与发布检查见[桌面发布与性能](release.md)。资源格式、签名、插件接口和示例从[资源制作与管理](../package-management.md)进入。
 
 源码分发需要 Python 3.11 或更新版本，使用新输出目录生成并复核归档：
 
@@ -129,4 +162,14 @@ bun tools/package-source.cts --source --out=output/source-delivery
 bun tools/package-source.cts --verify="源码归档的完整路径"
 ```
 
-`SOURCE-MANIFEST.json` 记录文件 SHA-256 和字节数；分发包旁的摘要用于核对传输完整性。JS 依赖许可随构建产物提供，运行时组件的分发审核见[桌面发布与性能](mygo-release.md)。
+`SOURCE-MANIFEST.json` 记录文件 SHA-256 和字节数；分发包旁的摘要用于核对传输完整性。JS 依赖许可随构建产物提供，运行时组件的分发审核见[桌面发布与性能](release.md)。
+
+## 升级共享源码快照
+
+桌面构建直接编译 `src/shared/core/`。`bun run core:verify` 只读取本仓库的文件和 `snapshot.json`。以下步骤适用于主动升级共享规则的维护者。
+
+1. 准备同级 `desket-core` 源码库，或通过 `--source=路径` 指定本地副本。选择要引入的提交或标签。
+2. 运行 `bun run core:sync --ref=提交号`。新增模块时，核对 `tools/core-snapshot.ts` 和 `tools/runtime-sources.json` 的模块清单。
+3. 运行 `bun run core:check`、`bun run check` 和 `bun run test:mygo`，将源码与包含提交号和各文件摘要的清单一起提交。
+
+联调时使用 `core:sync --worktree` 和 `core:check --worktree` 读取工作区，发布前通过 `--ref` 固定来源。

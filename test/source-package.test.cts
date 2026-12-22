@@ -36,7 +36,7 @@ test('source ZIP verifies with a complete manifest and excludes the local artwor
   });
   const required = [
     'package.json', 'bun.lock', 'tsconfig.sidecar.json', 'tsconfig.shared.json', 'tsconfig.runtime.json', 'src/runtime/desktop.cts',
-    'tools/runtime-sources.json', 'tools/build-mygo.ts', 'docs/source-sharing.md',
+    'tools/runtime-sources.json', 'tools/build-mygo.ts', 'docs/contributing/README.md',
   ];
   async function archive(name, paths) {
     const file = path.join(temporary, name);
@@ -54,6 +54,9 @@ test('source ZIP verifies with a complete manifest and excludes the local artwor
     return file;
   }
   assert.equal((await verify(await archive('source.zip', required))).ok, true);
+  const legacy = [...required.slice(0, -1), 'docs/source-sharing.md', 'docs/mygo-release.md'];
+  assert.equal((await verify(await archive('legacy.zip', legacy))).ok, true);
+  await assert.rejects(verify(await archive('missing-guide.zip', required.slice(0, -1))), /Missing source entry/);
   assert.equal((await verify(await archive('reviewed.zip', [...required, 'test/package-privacy.test.cts']))).reviewedSyntheticFixtures, 1);
   await assert.rejects(verify(await archive('with-artwork.zip', [...required, '示例角色图包/fixture.png'])),
     /Non-public source path/);

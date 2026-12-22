@@ -1,6 +1,57 @@
 # 资源、制包与本地投递
 
-平台的“资源”集中处理角色、集合、素材和功能插件。导入先读取与校验，再显示安装预览；确认安装会保存不可变内容和精确依赖。安装后按需启用，插件启用前核对发布者公钥指纹及授权。
+平台的“资源包”集中处理角色、集合、素材和功能插件。导入先读取与校验，再显示安装预览；确认安装会保存不可变内容和精确依赖。安装后按需启用，插件启用前核对发布者公钥指纹及授权。
+
+## 用立绘做第一个角色包
+
+准备一张透明背景的站姿 PNG。以下示例用《雾港》里的米拉演示从图片到桌面角色的过程。
+
+1. 在「资源包 → 制作包」打开「角色编辑器」，填写角色名称「米拉」和角色 ID `harbor.mira`，点「选择站姿 PNG」。后续更新沿用同一个 ID，方便已有存档识别角色。
+2. 在「合成预览」切换待机和说话，调整「脚底锚点」与「气泡锚点」。把身份、说话语气和日常习惯填进「默认人设」。
+3. 点「另存可编辑工程」，一起保留工程文件和素材目录。点「导出 .petpkg」生成可安装的角色包。
+4. 将包拖进主窗口，确认安装，从「角色库」启动角色。检查脚底、台词气泡和触摸位置。调整后提高「输出版本」，再导出新包。
+
+为同一款游戏增加第二个角色时，可以创建一个集合，列出两个角色的 ID，再添加[共享场景](character-pack-format.md#共享场景)和[人物关系](character-pack-format.md#人物关系)。想从现成工程开始，可以参考[角色和集合示例](package-examples/README.md)。
+
+### 给同一款游戏做两个角色和一个集合
+
+如果你已经有两张立绘，可以一次准备好角色与集合的对应关系。以《雾港》为例，米拉和诺亚各有一个角色包，共用一个集合包。三个工程分别保留自己的版本和素材。
+
+在 Windows 便携版目录打开 PowerShell。把两张 PNG 放在用户目录下新建的 `雾港` 文件夹里，分别命名为 `mira.png` 和 `noa.png`。下面先定位制包工具，再切换到作品目录。
+
+```powershell
+$runtime = (Resolve-Path .\runtime.exe).Path
+Set-Location (Join-Path $env:USERPROFILE 雾港)
+& $runtime package init-character --directory=mira --id=harbor.mira `
+  --name=米拉 --image=mira.png --collection=game.harbor
+& $runtime package init-character --directory=noa --id=harbor.noa `
+  --name=诺亚 --image=noa.png --collection=game.harbor
+& $runtime package init-collection --directory=harbor --id=game.harbor `
+  --name=雾港 '--members=harbor.mira,harbor.noa'
+```
+
+每个工程里都有 `project.json` 和 `payload/`。用 `check-pair` 检查两个角色是否都属于《雾港》。报错时按提示检查对应工程。
+
+```powershell
+foreach ($actor in 'mira', 'noa') {
+  & $runtime package check-pair --character="$actor/project.json" `
+    --collection=harbor/project.json
+  if ($LASTEXITCODE) { break }
+}
+```
+
+两次检查都通过后，执行以下导出命令。
+
+```powershell
+foreach ($item in 'mira', 'noa', 'harbor') {
+  & $runtime package pack --project="$item/project.json" --output="$item.petpkg"
+  if ($LASTEXITCODE) { break }
+  & $runtime package verify --archive="$item.petpkg"
+  if ($LASTEXITCODE) { break }
+}
+```
+
+把 `mira.petpkg`、`noa.petpkg` 和 `harbor.petpkg` 一起拖进主窗口，确认安装并启用集合。在角色库检查两位角色的作品归属。接下来可以在集合工程添加[共享场景](character-pack-format.md#共享场景)和[人物关系](character-pack-format.md#人物关系)。
 
 ## 导入和状态
 
@@ -17,7 +68,7 @@
 
 同一包身份、版本和发布者必须对应相同内容。作者修改内容后应增加版本号。依赖支持版本范围、可选项、发布者及摘要约束；平台保存实际选定版本和摘要。依赖缺失、冲突、循环或已安装包的反向引用阻断更改时，先按预览处理对应依赖。
 
-媒体升级后，已有场景与音乐选择继续读取原版本的确切内容；素材选择界面显示当前启用版本。旧版本仍被角色保存的场景或音乐引用时，不能卸载该版本，也不能停用整个素材包。请先在角色设置中更换或清除对应选择。旧角色扩展也可作为精确依赖，迁移会核对原始文件并保持依赖锁。
+媒体升级后，已有场景与音乐选择继续读取原版本的确切内容；素材选择界面显示当前启用版本。若要卸载旧版本或停用素材包，请先在角色设置中更换或清除仍引用该版本的场景和音乐。旧角色扩展也可作为精确依赖，迁移会核对原始文件并保持依赖锁。
 
 ## 制作角色、素材和插件
 
@@ -42,9 +93,9 @@
 ### 让 AI 助手引导制作
 
 1. 打开「资源包 → 制作包」，点击「复制 AI 制包指令」。剪贴板内容含本机引导文件路径和制包命令前缀。
-2. 在能读取安装目录、写入作品目录并执行本地命令的 Agent 或 harness 中开启对话，粘贴指令。助手每轮询问一个问题。可以直接补充「我有立绘，想做角色卡」或「给这份旧包加世界书」。
+2. 在能读取安装目录、写入作品目录并执行本地命令的 AI 助手中开启对话，粘贴指令。助手每轮询问一个问题。可以直接补充「我有立绘，想做角色卡」或「给这份旧包加世界书」。
 3. 按需提供素材路径、原作资料或已有包。助手按照[引导制包技能](package-skills/desket-guide/SKILL.md)选用专项技能，在独立目录生成工程和归档。支持读取 Markdown 的助手可直接沿相对链接读取技能。
-4. 将验过的 .petpkg 拖入 Desket。配套的角色包和集合包可一起导入，预览后安装并启用。日常角色卡随角色包生效，世界书由所属集合共享，原作时间线由集合与角色共同提供。
+4. 将校验通过的 `.petpkg` 拖入 Desket。配套的角色包和集合包可一起导入，预览后安装并启用。日常角色卡随角色包生效，世界书由所属集合共享，原作时间线由集合与角色共同提供。
 
 自动化工具可在安装目录调用下列命令。返回的 prompt 可直接作为首条用户消息，skill 是引导文件绝对路径，cli 是命令前缀参数数组。Windows 以外的平台使用同目录的 runtime。
 
@@ -91,7 +142,7 @@ bun tools/manage-packages.cts verify --archive=作者输出/example.petpkg
 
 ### 工程结构
 
-工程 JSON 的结构如下。`source` 相对工程文件解析，输出和私钥放在内容目录外。工程属于作者本地资料，不放进 payload。
+工程 JSON 的结构如下。`source` 相对工程文件解析，输出和私钥放在内容目录外。工程保存在 payload 目录之外。
 
 ```json
 {
@@ -159,7 +210,7 @@ bun tools/review-dialogue.ts output/remake 原作数据/Message.csv output/dialo
 
 ## 桌面程序发布
 
-桌面程序通过便携目录或 Windows 安装包分发。构建、安装与版本核对步骤见[桌面发布与性能](mygo-release.md)。资源包和应用程序分别管理版本与安装状态。
+桌面程序通过便携目录或 Windows 安装包分发。构建、安装与版本核对步骤见[桌面发布与性能](contributing/release.md)。资源包和应用程序分别管理版本与安装状态。
 
 ## 本地受控投递
 

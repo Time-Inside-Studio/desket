@@ -21,7 +21,8 @@ const fixtures={
   'test/model-transport.test.cts':{sha256:'7f0482970e0410891e61506b8f3a0721bfe827d4f6441fbf024475cfff838cdc',rules:['url-credential']},
   'test/mood-plan.test.cts':{sha256:'2c195d8eb13acf0b51bc646f1c74b23513a56ab72f21d02f70e1fdc0be2ff358',rules:['credential-literal']},
   'test/package-privacy.test.cts':{
-    sha256:'b3680eab30e97403d0d17d81ed3bec2c0aebffd66961625978e5095bfbaa1120',
+    sha256:'2cc7cd2ba3496ce77fc2935d61a04a296600d642dd4cdfd71eeeebb5fa6e1b11',
+    previousSha256:'b3680eab30e97403d0d17d81ed3bec2c0aebffd66961625978e5095bfbaa1120',
     rules:['private-extended-memory','personal-path','private-key','url-credential','credential-literal'],
   },
   'test/platform/a06-context-closure.test.cts':{sha256:'322808b638f8da08e1118cf471fb76240fb1d40226f243de078808f3bc4dd658',rules:['credential-literal']},
@@ -43,7 +44,7 @@ const fixtures={
 };
 const legacyRuntimeFiles=new Set(Object.keys(require('./runtime-sources.json')).map(file=>'src/'+file.slice('dist/runtime/'.length)));
 const roots=new Set(['src','tools','test','cmd','internal','sidecar']);
-const files=new Set(['package.json','bun.lock','go.mod','go.sum','rsbuild.config.ts','tsconfig.json','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','.gitignore','SOURCE-MANIFEST.json','开发启动.cmd']);
+const files=new Set(['package.json','bun.lock','go.mod','go.sum','rsbuild.config.ts','tsconfig.json','tsconfig.sidecar.json','tsconfig.shared.json','tsconfig.runtime.json','.oxlintrc.json','.prettierrc.json','.prettierignore','README.md','AGENTS.md','.gitignore','SOURCE-MANIFEST.json','开发启动.cmd']);
 const publicSourcePaths=new Set([
   'src/renderer/shared/locales/backup',
   ...['index','en','zh-CN','zh-HK','zh-TW'].map(name=>'src/renderer/shared/locales/backup/'+name+'.ts'),
@@ -65,7 +66,7 @@ function assertClean(file,bytes){
   const problems=privacy.findings(file,bytes).filter(rule=>rule!=='private-file'||!publicSourcePaths.has(file)),review=fixtures[file];
   if(review){
     const hash=crypto.createHash('sha256').update(bytes).digest('hex');
-    if(hash!==review.sha256)throw Error('Reviewed test fixture changed: '+file);
+    if(hash!==review.sha256 && hash!==review.previousSha256)throw Error('Reviewed test fixture changed: '+file);
     if(problems.some(rule=>!review.rules.includes(rule)))throw Error('Unexpected privacy finding in fixture: '+file);
   }else if(problems.length)throw Error('Source privacy check failed: '+file+' ['+problems.join(', ')+']');
 }

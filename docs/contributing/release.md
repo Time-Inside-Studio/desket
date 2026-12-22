@@ -1,5 +1,7 @@
 # Desket 桌面发布与性能
 
+先按[开发指南](README.md#准备与启动)准备桌面环境。按目标平台选择 [Windows 安装包](#windows-安装包)或 [macOS 磁盘映像](#macos-发布准备)，构建后用独立资料目录验证启动和资源导入。
+
 ## 平台图标与文件属性
 
 `assets/icon.png` 保留透明底，用于管理界面、Windows 托盘、安装器品牌栏和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。macOS 菜单栏使用内嵌的单色模板图标 `internal/desktop/menubar.png`，由系统按外观自动着色。
@@ -19,7 +21,7 @@ bun run build:mygo:installer
 
 `build:mygo:portable` 与 `build:mygo:installer` 仍支持显式传入目标路径（显式路径默认防误覆盖，传入 `--force` 可覆盖）。便携构建随目标系统和架构发布，JS 依赖、第三方许可声明、QuickJS WASM 和 Koffi 原生模块位于 `dist/vendor`。
 
-安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具与 Windows PowerShell，不再依赖 NSIS 或外部资源编译器。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件（`art.ps1` 生成资源包通用图标与类型角标），按 `tools/setup/Cargo.lock` 编译纯 Rust 原生安装/卸载程序，并将全部文件以 Zstd 整块流式压缩后附加为 PE Overlay（尾部 72 字节 `DSKTPK01` 索引与 SHA-256 校验，兼容 Authenticode 代码签名）。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
+安装版使用与便携目录相同架构的 Windows 构建环境（x64 或 ARM64），需要 Go、Rust stable MSVC 工具链、Visual Studio C++ 生成工具与 Windows PowerShell。安装包构建器从 `desket-portable.json` 核对版本、架构和资源包打开能力，按 `tools/petpkg-thumbnail/Cargo.lock` 编译原生缩略图组件（`art.ps1` 生成资源包通用图标与类型角标），按 `tools/setup/Cargo.lock` 编译纯 Rust 原生安装/卸载程序，并将全部文件以 Zstd 整块流式压缩后附加为 PE Overlay（尾部 72 字节 `DSKTPK01` 索引与 SHA-256 校验，兼容 Authenticode 代码签名）。组件随附的依赖声明位于安装目录的 `thumbnail-notices.json`。
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
