@@ -14,8 +14,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/image/draw"
-	"golang.org/x/image/math/f64"
 )
 
 // Options configures the initial native pet window. New must run on the UI thread.
@@ -133,7 +131,12 @@ type Window struct {
 	menuEmergeDone         bool
 	peekTimer              *time.Timer
 	peekEpoch              uint64
-	peekFrame              *peekRaster
+	peekRegion             *peekRegionCache
+	dockSide               string
+	dockTension            float64
+	dockArea               mygo.Rectangle
+	popSpring              *popSpring
+	reduceMotion           bool
 	resize                 *wheelResize
 	lastWheel              time.Time
 }
@@ -964,19 +967,28 @@ func (p *Window) DraggingLocally() bool {
 func (p *Window) refreshInputRegion() {
 	if p.image == nil || p.hidden {
 		p.regionValid = false
-		p.peekFrame = nil
+		p.peekRegion = nil
 		p.setInputRegion([]mygo.Rectangle{})
 		return
 	}
-	picture, x, y, width, height, mirror := p.placement()
-	if p.bitmapImage != picture && (p.effectivePeek() != nil || picture == p.image) {
-		p.bitmap.Update(bitmapSource(picture))
-		p.bitmapImage = picture
+	if p.bitmap != nil && p.bitmapImage != p.image {
+		p.bitmap.Update(bitmapSource(p.image))
+		p.bitmapImage = p.image
 	}
-	p.setInputRegion(p.projectInputRegion(picture, x, y, width, height, mirror))
-	p.regionImage = picture
-	p.regionGeometry = inputRegionGeometry(x, y, width, height, mirror)
-	p.regionValid = true
+	if peek := p.effectivePeek(); peek != nil {
+		p.setInputRegion(p.cachedPeekRegion(*peek))
+		p.regionImage = p.image
+		p.regionGeometry = [5]uint64{}
+		p.regionValid = false
+	} else {
+		p.peekRegion = nil
+		picture := p.currentImage()
+		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
+		p.setInputRegion(p.projectInputRegion(picture, x, y, width, height, p.mirror))
+		p.regionImage = picture
+		p.regionGeometry = inputRegionGeometry(x, y, width, height, p.mirror)
+		p.regionValid = true
+	}
 	if p.onHit != nil {
 		hit := sampleHit(p.image, p.width, p.height, p.frame)
 		if hit != p.lastHit {
@@ -1002,15 +1014,6 @@ func inputRegionGeometry(x, y, width, height float64, mirror bool) [5]uint64 {
 }
 
 func (p *Window) projectInputRegion(picture image.Image, x, y, width, height float64, mirror bool) []mygo.Rectangle {
-	if f := p.peekFrame; f != nil && f.picture == picture && f.width == p.width && f.height == p.height {
-		if f.region == nil {
-			f.region = inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
-		}
-		return f.region
-	}
-	if p.effectivePeek() != nil {
-		return inputRegionAt(picture, p.width, p.height, x, y, width, height, mirror)
-	}
 	if p.contours == nil {
 		p.contours = make(map[image.Image]*alphaContour)
 	}
@@ -1111,12 +1114,16 @@ func (p *Window) view(c *ui.Context) {
 			})
 			return
 		}
+		p.reduceMotion = c.Preferences().ReduceMotion
+		if p.localPeek != nil {
+			p.localPeek.reduceMotion = p.reduceMotion
+		}
 		peek := p.effectivePeek() != nil
 		opacity := float32(1)
 		if fade := p.fade; fade != nil {
 			const duration = 180 * time.Millisecond
 			progress := float32(time.Since(fade.start)) / float32(duration)
-			if progress >= 1 || peek || c.Preferences().ReduceMotion {
+			if progress >= 1 || peek || p.reduceMotion {
 				p.fade = nil
 			} else {
 				opacity = progress * progress * (3 - 2*progress)
@@ -1140,20 +1147,103 @@ func (p *Window) view(c *ui.Context) {
 	}
 }
 
+func (p *Window) renderPeekAt(now time.Time) (*Peek, float64, bool) {
+	if p.localPeek != nil {
+		t := p.localPeek.transformAt(now)
+		b, a := p.native.Bounds(), p.localPeek.area
+		t.TX, t.TY = t.TX-float64(b.X), t.TY-float64(b.Y)
+		t.Clip = hitCanvas{X: float64(a.X - b.X), Y: float64(a.Y - b.Y), Width: float64(a.Width), Height: float64(a.Height)}
+		return &t, p.localPeek.springScaleAt(now), p.localPeek.animating(now)
+	}
+	if p.menuPeek != nil && p.frame.Peek != nil && p.frame.Peek.NativeEmerge != nil {
+		return p.menuPeek, 1, !p.menuEmergeDone
+	}
+	return p.frame.Peek, 1, false
+}
+
 func (p *Window) drawSprite(c *ui.Context, picture image.Image, bitmap *ui.Bitmap, peek bool, opacity float32, animate bool) {
 	ui.Box(c).Absolute().Left(0).Top(0).Size(float32(p.width), float32(p.height)).Opacity(opacity).PassThrough().Draw(func(painter *ui.Painter, _ ui.Rect) {
+		now := painter.Now()
 		motion := p.spriteMotion()
 		paintIndex := p.faceIndex
-		if !peek && p.frame.NativeAnimation != nil {
-			var active bool
-			motion, active = p.player.sample(painter.Now())
-			motion = p.localSpriteMotion(motion)
-			if animate {
-				faceIndex := p.player.mouthFrame(painter.Now())
-				if p.player.blinking(painter.Now()) {
+		if peek {
+			if animate && p.localPeek != nil && p.frame.NativeAnimation != nil {
+				faceIndex := p.player.mouthFrame(now)
+				if p.player.blinking(now) {
 					faceIndex += 3
 				} else if faceIndex == 0 {
-					faceIndex = p.player.gazeFrame(painter.Now())
+					faceIndex = p.player.gazeFrame(now)
+				}
+				paintIndex = faceIndex
+				if faceIndex > 0 && faceIndex < len(p.faceImages) && p.faceImages[faceIndex] != nil {
+					picture = p.faceImages[faceIndex]
+					if p.faceBitmaps[faceIndex] != nil {
+						bitmap = p.faceBitmaps[faceIndex]
+					}
+				}
+			}
+			activePeek, springScale, peekAnimating := p.renderPeekAt(now)
+			if activePeek == nil {
+				return
+			}
+			clip := activePeek.Clip
+			clipLeft := max(0, clip.X)
+			clipTop := max(0, clip.Y)
+			clipW := max(0, min(float64(p.width), clip.X+clip.Width)-clipLeft)
+			clipH := max(0, min(float64(p.height), clip.Y+clip.Height)-clipTop)
+			if clipW > 0 && clipH > 0 {
+				x, y, width, height := spriteRect(picture.Bounds(), p.width, p.height)
+				clipRect := ui.Rect{X: float32(clipLeft), Y: float32(clipTop), W: float32(clipW), H: float32(clipH)}
+				painter.Clip(clipRect, 0, func() {
+					painter.Transform(peekUiTransform(*activePeek, springScale), 0, 0, func() {
+						parts := p.partsAt(paintIndex)
+						if animate && len(parts) > 0 {
+							paintSpriteParts(painter, parts, picture.Bounds(), x, y, width, height, p.mirror)
+						} else {
+							paintSpriteImage(painter, bitmap, picture, x, y, width, height, p.mirror)
+						}
+					})
+				})
+			}
+			if p.localPeek != nil && !p.localPeek.returning {
+				intensity, detentReady := p.localPeek.indicatorState(now)
+				paintEdgeIndicator(painter, p.width, p.height, p.localPeek.side, activePeek.Clip, intensity, detentReady, p.reduceMotion)
+			}
+			if animate {
+				if peekAnimating {
+					if p.localPeek != nil {
+						painter.AnimationFrame()
+					} else if p.menuEmerge != nil && !p.menuEmergeDone {
+						animation := NativeAnimation{PerformanceMode: p.frame.PerformanceMode, Animating: true}
+						if interval := frameInterval(animation); interval == 0 {
+							painter.AnimationFrame()
+						} else {
+							painter.After(nextContinuousSample(p.menuEmerge.started, now, interval))
+						}
+					}
+				} else if p.localPeek != nil && p.frame.NativeAnimation != nil {
+					if due := p.player.nextFaceChange(now, len(p.frame.BlinkLayers) > 0, len(p.frame.MouthLayers) > 0, len(p.frame.GazeLayers) > 0); due > 0 {
+						painter.After(due)
+					}
+				}
+				p.pendingDraw = drawnSprite{generation: p.drawGeneration, motion: motion, faceIndex: paintIndex}
+				select {
+				case p.drawReady <- struct{}{}:
+				default:
+				}
+			}
+			return
+		}
+		if p.frame.NativeAnimation != nil {
+			var active bool
+			motion, active = p.player.sample(now)
+			motion = p.localSpriteMotion(motion)
+			if animate {
+				faceIndex := p.player.mouthFrame(now)
+				if p.player.blinking(now) {
+					faceIndex += 3
+				} else if faceIndex == 0 {
+					faceIndex = p.player.gazeFrame(now)
 				}
 				paintIndex = faceIndex
 				picture, bitmap = p.imageAt(faceIndex), p.bitmapAt(faceIndex)
@@ -1167,11 +1257,11 @@ func (p *Window) drawSprite(c *ui.Context, picture image.Image, bitmap *ui.Bitma
 				if interval := frameInterval(animation); interval == 0 {
 					painter.AnimationFrame()
 				} else {
-					interval = nextContinuousSample(p.player.started, painter.Now(), interval)
-					if due := p.player.nextFaceChange(painter.Now(), len(p.frame.BlinkLayers) > 0, len(p.frame.MouthLayers) > 0, len(p.frame.GazeLayers) > 0); due > 0 && due < interval {
+					interval = nextContinuousSample(p.player.started, now, interval)
+					if due := p.player.nextFaceChange(now, len(p.frame.BlinkLayers) > 0, len(p.frame.MouthLayers) > 0, len(p.frame.GazeLayers) > 0); due > 0 && due < interval {
 						interval = due
 					}
-					if due := p.player.nextTrackChange(painter.Now()); due > 0 && due < interval {
+					if due := p.player.nextTrackChange(now); due > 0 && due < interval {
 						interval = due
 					}
 					painter.After(interval)
@@ -1179,33 +1269,46 @@ func (p *Window) drawSprite(c *ui.Context, picture image.Image, bitmap *ui.Bitma
 			}
 		}
 		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, motion)
-		if peek {
-			x, y, width, height = 0, 0, float64(p.width), float64(p.height)
-		}
-		if peek {
-			paintSprite(painter, bitmap, x, y, width, height, false)
-			if animate {
-				if p.localPeek == nil && p.menuEmerge != nil && !p.menuEmergeDone {
-					animation := NativeAnimation{PerformanceMode: p.frame.PerformanceMode, Animating: true}
-					if interval := frameInterval(animation); interval == 0 {
-						painter.AnimationFrame()
-					} else {
-						painter.After(nextContinuousSample(p.menuEmerge.started, painter.Now(), interval))
-					}
-				}
-				p.pendingDraw = drawnSprite{generation: p.drawGeneration, motion: motion, faceIndex: p.faceIndex}
-				select {
-				case p.drawReady <- struct{}{}:
-				default:
-				}
-			}
-		} else {
+		paintBody := func() {
 			parts := p.partsAt(paintIndex)
 			if animate && p.fade == nil && len(parts) > 0 {
 				paintSpriteParts(painter, parts, picture.Bounds(), x, y, width, height, p.mirror)
 			} else {
 				paintSpriteImage(painter, bitmap, picture, x, y, width, height, p.mirror)
 			}
+		}
+		if dx, dy, scale, active := p.popSpring.sample(now); active {
+			cx, cy := float32(x+width/2), float32(y+height/2)
+			s := float32(scale)
+			t := ui.Scaling(s, s).Then(ui.Translation(float32(dx), float32(dy)))
+			painter.Transform(t, cx, cy, paintBody)
+			if animate {
+				painter.AnimationFrame()
+			}
+		} else {
+			if p.popSpring != nil && !active {
+				p.popSpring = nil
+			}
+			dragging := p.gesture != nil && p.gesture.active
+			if dragging && p.dockTension > 0 && p.dockSide != "" && !p.reduceMotion && (p.dockSide == "left" || p.dockSide == "right") {
+				// Subtle anticipation lean into the border before the dock snap commits.
+				tilt := float32(4.2 * p.dockTension)
+				if p.dockSide == "right" {
+					tilt = -tilt
+				}
+				cx, cy := float32(x+width/2), float32(y+height*0.62)
+				painter.Transform(ui.Rotation(tilt), cx, cy, paintBody)
+			} else {
+				paintBody()
+			}
+		}
+		if p.gesture != nil && p.gesture.active && p.dockTension > 0 && p.dockSide != "" && p.dockArea.Width > 0 && p.dockArea.Height > 0 {
+			b := p.native.Bounds()
+			screenClip := hitCanvas{
+				X: float64(p.dockArea.X - b.X), Y: float64(p.dockArea.Y - b.Y),
+				Width: float64(p.dockArea.Width), Height: float64(p.dockArea.Height),
+			}
+			paintEdgeIndicator(painter, p.width, p.height, p.dockSide, screenClip, p.dockTension*0.85, p.dockTension >= 0.72, p.reduceMotion)
 		}
 	})
 }
@@ -1217,37 +1320,35 @@ func (p *Window) partsAt(index int) []spritePart {
 	return p.faceParts[0]
 }
 
-// Only the most recent transformed frame is retained. A move parallel to
-// the edge often changes the window position but not its local pixels.
-type peekRaster struct {
-	moving          bool
-	source, picture image.Image
-	width, height   int
-	mirror          bool
-	transform       Peek
-	region          []mygo.Rectangle
+// Only the most recent transformed input region is retained. Moving parallel
+// to the edge often shifts the window without changing its local clip/region.
+type peekRegionCache struct {
+	source        image.Image
+	width, height int
+	mirror        bool
+	transform     Peek
+	region        []mygo.Rectangle
 }
 
-func (p *Window) placement() (image.Image, float64, float64, float64, float64, bool) {
-	peek := p.effectivePeek()
-	if peek == nil {
-		p.peekFrame = nil
-		picture := p.currentImage()
-		x, y, width, height := displaySpriteRect(picture.Bounds(), p.width, p.height, p.spriteMotion())
-		return picture, x, y, width, height, p.mirror
-	}
-	key := *peek
+func (p *Window) cachedPeekRegion(peek Peek) []mygo.Rectangle {
+	key := peek
 	key.NativeEmerge = nil
 	clip := key.Clip
 	left, top := max(0, clip.X), max(0, clip.Y)
-	key.Clip = hitCanvas{X: left, Y: top, Width: max(0, min(float64(p.width), clip.X+clip.Width)-left), Height: max(0, min(float64(p.height), clip.Y+clip.Height)-top)}
-	moving := p.gesture != nil && p.gesture.active || p.localPeek != nil && !p.localPeek.started.IsZero()
-	f := p.peekFrame
-	if f == nil || f.moving != moving || f.source != p.image || f.width != p.width || f.height != p.height || f.mirror != p.mirror || f.transform != key {
-		f = &peekRaster{source: p.image, width: p.width, height: p.height, mirror: p.mirror, transform: key, moving: moving, picture: rasterPeek(p.image, p.width, p.height, key, p.mirror, moving)}
-		p.peekFrame = f
+	key.Clip = hitCanvas{
+		X: left, Y: top,
+		Width:  max(0, min(float64(p.width), clip.X+clip.Width)-left),
+		Height: max(0, min(float64(p.height), clip.Y+clip.Height)-top),
 	}
-	return f.picture, 0, 0, float64(p.width), float64(p.height), false
+	f := p.peekRegion
+	if f == nil || f.source != p.image || f.width != p.width || f.height != p.height || f.mirror != p.mirror || f.transform != key {
+		f = &peekRegionCache{
+			source: p.image, width: p.width, height: p.height, mirror: p.mirror, transform: key,
+			region: projectPeekRegion(p.image, p.width, p.height, key, p.mirror),
+		}
+		p.peekRegion = f
+	}
+	return f.region
 }
 
 func (p *Window) currentImage() image.Image {
@@ -1295,40 +1396,92 @@ func displaySpriteRect(bounds image.Rectangle, width, height int, motion SpriteM
 	return x, y, nextW, nextH
 }
 
-func drawPeek(source image.Image, width, height int, peek Peek, mirrored bool) image.Image {
-	return rasterPeek(source, width, height, peek, mirrored, false)
-}
-func rasterPeek(source image.Image, width, height int, peek Peek, mirrored, moving bool) image.Image {
-	output := image.NewRGBA(image.Rect(0, 0, width, height))
-	clip := image.Rect(int(math.Floor(peek.Clip.X)), int(math.Floor(peek.Clip.Y)),
-		int(math.Ceil(peek.Clip.X+peek.Clip.Width)), int(math.Ceil(peek.Clip.Y+peek.Clip.Height))).Intersect(output.Bounds())
-	if clip.Empty() {
-		return output
+// projectPeekRegion computes the exact clipped, rotated hit-test rectangles in
+// window DIPs by inverting the GPU peek transform without allocating an RGBA buffer.
+func projectPeekRegion(source image.Image, width, height int, peek Peek, mirrored bool) []mygo.Rectangle {
+	rects := make([]mygo.Rectangle, 0, min(height, 64))
+	if source == nil || width <= 0 || height <= 0 {
+		return rects
 	}
 	bounds := source.Bounds()
-	x, y, w, h := spriteRect(bounds, width, height)
-	sx, sy := w/float64(bounds.Dx()), h/float64(bounds.Dy())
-	if mirrored {
-		x, sx = x+w, -sx
+	bw, bh := bounds.Dx(), bounds.Dy()
+	if bw <= 0 || bh <= 0 {
+		return rects
 	}
-	x -= sx*float64(bounds.Min.X) + peek.PX
-	y -= sy*float64(bounds.Min.Y) + peek.PY
+	x, y, w, h := spriteRect(bounds, width, height)
+	scaleX, scaleY := w/float64(bw), h/float64(bh)
+	if scaleX <= 0 || scaleY <= 0 {
+		return rects
+	}
 	flip := 1.0
 	if peek.FlipX {
 		flip = -1
 	}
 	sin, cos := math.Sincos(peek.Angle)
-	transform := f64.Aff3{
-		cos * flip * sx, -sin * sy, peek.TX + cos*flip*x - sin*y,
-		sin * flip * sx, cos * sy, peek.TY + sin*flip*x + cos*y,
+	// Restrict scan to the intersection of the transformed sprite AABB and clip.
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, cx := range [2]float64{x, x + w} {
+		for _, cy := range [2]float64{y, y + h} {
+			dx := (cx - peek.PX) * flip
+			dy := cy - peek.PY
+			px := peek.TX + dx*cos - dy*sin
+			py := peek.TY + dx*sin + dy*cos
+			minX, minY = min(minX, px), min(minY, py)
+			maxX, maxY = max(maxX, px), max(maxY, py)
+		}
 	}
-	// Use bounded sampling while moving and resample at full quality on release.
-	var sampler draw.Interpolator = draw.BiLinear
-	if moving {
-		sampler = draw.ApproxBiLinear
+	firstX := max(0, max(int(math.Floor(peek.Clip.X)), int(math.Floor(minX))))
+	lastX := min(width, min(int(math.Ceil(peek.Clip.X+peek.Clip.Width)), int(math.Ceil(maxX))))
+	firstY := max(0, max(int(math.Floor(peek.Clip.Y)), int(math.Floor(minY))))
+	lastY := min(height, min(int(math.Ceil(peek.Clip.Y+peek.Clip.Height)), int(math.Ceil(maxY))))
+	if firstX >= lastX || firstY >= lastY {
+		return rects
 	}
-	sampler.Transform(output.SubImage(clip).(*image.RGBA), transform, source, bounds, draw.Src, nil)
-	return output
+	// Precompute inverse affine step per pixel so the inner loop is pure adds.
+	// lx = (dx*cos + dy*sin)*flip + PX,  ly = (-dx*sin + dy*cos) + PY
+	stepXX := cos * flip / scaleX
+	stepXY := -sin / scaleY
+	baseX := float64(firstX) + 0.5 - peek.TX
+	row := make([]mygo.Rectangle, 0, 8)
+	previousStart, previousCount := 0, 0
+	for py := firstY; py < lastY; py++ {
+		dy := float64(py) + 0.5 - peek.TY
+		sx := ((baseX*cos+dy*sin)*flip + peek.PX - x) / scaleX
+		sy := ((-baseX*sin+dy*cos) + peek.PY - y) / scaleY
+		row = row[:0]
+		start := -1
+		for px := firstX; px <= lastX; px++ {
+			visible := false
+			if px < lastX && sx >= 0 && sy >= 0 && sx < float64(bw) && sy < float64(bh) {
+				ix, iy := int(sx), int(sy)
+				if mirrored {
+					ix = bw - 1 - ix
+				}
+				visible = alphaAt(source, bounds.Min.X+ix, bounds.Min.Y+iy) > 20*257
+			}
+			if visible && start < 0 {
+				start = px
+			}
+			if !visible && start >= 0 {
+				row = append(row, mygo.Rectangle{X: start, Y: py, Width: px - start, Height: 1})
+				start = -1
+			}
+			sx += stepXX
+			sy += stepXY
+		}
+		previous := rects[previousStart : previousStart+previousCount]
+		if slices.EqualFunc(previous, row, func(a, b mygo.Rectangle) bool {
+			return a.X == b.X && a.Width == b.Width && a.Y+a.Height == py
+		}) {
+			for i := range previous {
+				previous[i].Height++
+			}
+		} else {
+			previousStart, previousCount = len(rects), len(row)
+			rects = append(rects, row...)
+		}
+	}
+	return rects
 }
 
 func spriteRect(bounds image.Rectangle, width, height int) (x, y, w, h float64) {

@@ -60,8 +60,7 @@ func (p *Window) release(point Pointer) {
 	if !point.Canceled {
 		p.movePointer(point)
 	}
-	if peek := p.localPeek; !point.Canceled && peek != nil && peek.grab != nil &&
-		peek.progress < peek.grab.progress {
+	if peek := p.localPeek; !point.Canceled && peek != nil && peek.grab != nil && peek.shouldRelease() {
 		peek.returnFromGrab()
 	}
 	p.gesture = nil
@@ -72,6 +71,7 @@ func (p *Window) release(point Pointer) {
 		point.Event, point.Pose = d.edge.event, d.edge.pose
 	}
 	p.edgeMotion = SpriteMotion{}
+	p.dockSide, p.dockTension, p.dockArea = "", 0, mygo.Rectangle{}
 	if p.localPeek != nil {
 		p.localPeek.endGrab()
 		p.stopPeekTimer()

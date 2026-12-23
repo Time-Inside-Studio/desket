@@ -48,6 +48,7 @@ func (p *Window) peerBodies(area mygo.Rectangle, displays []mygo.Display) ([]*Wi
 
 func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 	if peek := p.localPeek; peek != nil {
+		now := time.Now()
 		if peek.grab == nil && d.peekStart != nil {
 			if peek.followEntry(d.peekStart, point) {
 				return
@@ -57,10 +58,10 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 				return
 			}
 			p.stopPeekTimer()
-			peek.beginGrab(start)
+			peek.beginGrabAt(start, now)
 		}
 		previous, progress := peek.current, peek.progress
-		done := peek.drag(point)
+		done := peek.dragAt(point, now)
 		if !done && previous == peek.current && progress == peek.progress {
 			return
 		}
@@ -170,11 +171,27 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 			{"bottom", measured.Y - bounded.Y, shape.Height, cursor.Y >= area.Y+area.Height-1},
 		}
 		for _, candidate := range sides {
-			if !peekIntent(candidate.pressure, candidate.depth, candidate.atLimit) ||
-				candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) {
+			if candidate.side == "bottom" && (!strings.HasSuffix(d.edge.pose, "sitting") || !strings.HasSuffix(p.frame.Pose, "sitting") || d.edge.hasBottom && point.ScreenY-d.edge.bottomAt <= edgePress) {
+				continue
+			}
+			tension := peekTension(candidate.pressure, candidate.depth)
+			if candidate.atLimit && candidate.pressure >= 1 {
+				tension = max(tension, clamp(float64(candidate.pressure)/float64(dragThreshold), 0, 1))
+			}
+			d.edge.updateDockTension(candidate.side, tension)
+			if !peekIntent(candidate.pressure, candidate.depth, candidate.atLimit) {
 				continue
 			}
 			peek := newEdgePeek(candidate.side, p.input.PeekMode, p.input.CharacterID, d.edge.pose, next, area, shape, p.lastAnchors.Points, float64(point.ScreenY), time.Now())
+			peek.reduceMotion = p.reduceMotion
+			if p.reduceMotion {
+				peek.duration = peekReducedDuration
+			}
+			if candidate.side == "bottom" {
+				peek.initialSquash = p.edgeMotion.SquashY
+			} else {
+				peek.initialSquash = p.edgeMotion.SquashX
+			}
 			for step := 0; step <= 20; step++ {
 				sample := *peek
 				sample.advance(peek.started.Add(peek.duration * time.Duration(step) / 20))
@@ -183,11 +200,21 @@ func (p *Window) moveLocalDrag(d *dragGesture, point Pointer) {
 				}
 			}
 			p.localPeek, p.edgeMotion = peek, SpriteMotion{}
+			p.dockSide, p.dockTension, p.dockArea = "", 0, mygo.Rectangle{}
 			d.peekStart = &point
 			p.applyLocalPeek()
 			p.schedulePeek()
-			break
+			return
 		}
+	}
+	if d.edge.dockSide != p.dockSide || math.Abs(d.edge.dockTension-p.dockTension) > 0.005 || (d.edge.dockTension > 0 && p.dockArea != area) {
+		p.dockSide, p.dockTension = d.edge.dockSide, d.edge.dockTension
+		if p.dockTension > 0 {
+			p.dockArea = area
+		} else {
+			p.dockArea = mygo.Rectangle{}
+		}
+		p.native.Invalidate()
 	}
 }
 
@@ -256,11 +283,18 @@ func (p *Window) restoreLocalPeek() {
 	if p.localPeek == nil {
 		return
 	}
+	side := p.localPeek.side
 	b := p.localPeek.restored()
 	p.stopPeekTimer()
 	p.native.SetBounds(b)
 	p.localPeek = nil
 	p.edgeMotion = SpriteMotion{}
+	p.dockSide, p.dockTension, p.dockArea = "", 0, mygo.Rectangle{}
+	if !p.reduceMotion {
+		p.popSpring = &popSpring{side: side, started: time.Now(), duration: peekReleaseDuration, amplitude: 7, reduceMotion: false}
+	} else {
+		p.popSpring = nil
+	}
 	p.refreshInputRegion()
 	p.native.Invalidate()
 	p.onPointer("unpeek", Pointer{Bounds: &b})

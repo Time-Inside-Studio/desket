@@ -9,11 +9,68 @@ import (
 	"github.com/egoist/mygo"
 )
 
-const edgePress = 18
+const (
+	edgePress = 18
+
+	// Peek drag detent and spring tuning (screen DIPs / seconds / radians).
+	peekSnapThreshold         = 0.36                   // Pull ratio required to commit undocking on release.
+	peekFlickVelocity         = 420.0                  // Inward velocity (px/s) that commits undocking immediately.
+	peekDockDuration          = 280 * time.Millisecond // Default entry settle duration with overshoot.
+	peekSnapBackDuration      = 240 * time.Millisecond // Duration when snapping back after a short tug.
+	peekReleaseDuration       = 220 * time.Millisecond // Duration when popping out past the detent threshold.
+	peekReducedDuration       = 120 * time.Millisecond // Short non-bouncy settle when ReduceMotion is enabled.
+	peekOvershootAngle        = 0.06                   // Peak angle wobble (rad ≈ 3.4°) on dock / snap-back.
+	peekPopBouncePx           = 10.0                   // Peak inward rebound distance (DIPs) on settle.
+	peekMaxSquash             = 0.055                  // Subtle normal-axis squash/stretch peak at impact.
+	peekFeedbackPulseDuration = 260 * time.Millisecond // Threshold-crossing indicator pulse duration.
+)
+
+func peekIntentThreshold(depth float64) float64 {
+	return clamp(depth*.45, 32, 80)
+}
 
 func peekIntent(pressure int, depth float64, atLimit bool) bool {
 	// A grip close to the leading edge can run out of pointer travel first.
-	return float64(pressure) >= clamp(depth*.45, 32, 80) || atLimit && pressure >= dragThreshold
+	return float64(pressure) >= peekIntentThreshold(depth) || atLimit && pressure >= dragThreshold
+}
+
+func peekTension(pressure int, depth float64) float64 {
+	if pressure <= edgePress {
+		return 0
+	}
+	span := max(1.0, peekIntentThreshold(depth)-edgePress)
+	return clamp(float64(pressure-edgePress)/span, 0, 1)
+}
+
+// springEase is an under-damped spring curve (ζ ≈ 0.72) that starts at exact 0,
+// overshoots by ~6% around t≈0.32, and settles cleanly to exact 1 at t=1.
+func springEase(t float64) float64 {
+	t = clamp(t, 0, 1)
+	if t == 0 || t == 1 {
+		return t
+	}
+	raw := 1 - math.Exp(-7.2*t)*math.Cos(7.8*t)
+	end := 1 - math.Exp(-7.2)*math.Cos(7.8)
+	return raw + (1-end)*t*t
+}
+
+// springPulse starts at 0 (t=0), overshoots once around arrival, rebounds
+// lightly, and ends at exact 0 (t=1) so interrupted transitions never jump.
+func springPulse(t float64) float64 {
+	t = clamp(t, 0, 1)
+	decay := 1 - t
+	return math.Sin(t*math.Pi*2.5) * decay * decay
+}
+
+// rubberBandPull applies magnetic resistance below peekSnapThreshold and ramps
+// cleanly to 1.0 past the detent so crossing the threshold feels decisive.
+func rubberBandPull(raw float64) float64 {
+	raw = clamp(raw, 0, 1)
+	if raw <= peekSnapThreshold {
+		return raw * (0.62 + 0.38*(raw/peekSnapThreshold))
+	}
+	rest := (raw - peekSnapThreshold) / (1 - peekSnapThreshold)
+	return peekSnapThreshold + (1-peekSnapThreshold)*(1-math.Pow(1-rest, 1.35))
 }
 
 type edgeDrag struct {
@@ -21,6 +78,8 @@ type edgeDrag struct {
 	lift, bottomAt     int
 	changed, hasBottom bool
 	latched            [4]bool
+	dockSide           string
+	dockTension        float64
 }
 
 func (e *edgeDrag) step(point Pointer, requested, bounded mygo.Rectangle, policy InputPolicy) (pose string, motion SpriteMotion) {
@@ -43,6 +102,7 @@ func (e *edgeDrag) step(point Pointer, requested, bounded mygo.Rectangle, policy
 		e.pose, e.event, e.changed = pose, event, true
 		e.lift, e.bottomAt, e.hasBottom = point.ScreenY, point.ScreenY, true
 	}
+	e.dockSide, e.dockTension = "", 0
 	for i, side := range [...]string{"bottom", "left", "right", "top"} {
 		p := pressure[i]
 		if p < 10 {
@@ -74,6 +134,12 @@ func (e *edgeDrag) step(point Pointer, requested, bounded mygo.Rectangle, policy
 		}
 	}
 	return
+}
+
+func (e *edgeDrag) updateDockTension(side string, tension float64) {
+	if tension > e.dockTension {
+		e.dockSide, e.dockTension = side, clamp(tension, 0, 1)
+	}
 }
 
 func externalEdge(side string, display mygo.Display, displays []mygo.Display, cursor mygo.Point, restricted bool) bool {
@@ -116,6 +182,12 @@ type edgePeek struct {
 	duration                 time.Duration
 	fromProgress, toProgress float64
 	returning                bool
+	bounceScale              float64
+	bouncePhase              float64
+	initialSquash            float64
+	reduceMotion             bool
+	feedbackAt               time.Time
+	feedbackKind             string
 	grab                     *peekGrab
 	reported                 bool
 	lastReportedVis          mygo.Rectangle
@@ -125,24 +197,65 @@ type peekGrab struct {
 	point                     Pointer
 	local                     Point
 	angle, progress, distance float64
+	rawPull                   float64
+	crossedDetent             bool
+	lastInward                int
+	lastTime                  time.Time
+	velocity                  float64
+}
+
+type popSpring struct {
+	side         string
+	started      time.Time
+	duration     time.Duration
+	amplitude    float64
+	reduceMotion bool
+}
+
+func (s *popSpring) sample(now time.Time) (dx, dy, scale float64, active bool) {
+	if s == nil || s.started.IsZero() || s.reduceMotion {
+		return 0, 0, 1, false
+	}
+	t := clamp(float64(now.Sub(s.started))/float64(s.duration), 0, 1)
+	if t >= 1 {
+		return 0, 0, 1, false
+	}
+	pulse := springPulse(t)
+	shift := s.amplitude * pulse
+	switch s.side {
+	case "left":
+		dx = shift
+	case "right":
+		dx = -shift
+	case "bottom":
+		dy = -shift
+	}
+	scale = 1 + 0.04*pulse
+	return dx, dy, scale, true
 }
 
 func newEdgePeek(side, mode, character, pose string, origin, area mygo.Rectangle, shape hitCanvas, anchors map[string]Point, anchorY float64, now time.Time) *edgePeek {
-	p := &edgePeek{side: side, mode: mode, origin: origin, area: area, shape: shape, started: now, duration: 260 * time.Millisecond, toProgress: 1}
+	p := &edgePeek{
+		side: side, mode: mode, origin: origin, area: area, shape: shape,
+		started: now, duration: peekDockDuration, toProgress: 1,
+		bounceScale: 1, feedbackAt: now, feedbackKind: "dock",
+	}
 	head := .23
 	if strings.HasSuffix(pose, "sitting") {
 		head = .32
 	}
 	switch {
 	case strings.HasSuffix(character, "tojiro"):
-		p.duration = 200 * time.Millisecond
+		p.duration = 220 * time.Millisecond
+		p.bounceScale = 1.25
 		if head == .32 {
 			head = .28
 		} else {
 			head = .20
 		}
 	case strings.HasSuffix(character, "kumade"):
-		p.duration = 320 * time.Millisecond
+		p.duration = 340 * time.Millisecond
+		p.bounceScale = 0.75
 	}
 	minimumVisible := shape.Height * 0.18
 	if side == "bottom" {
@@ -188,22 +301,147 @@ func (p *edgePeek) advance(now time.Time) {
 	t := clamp(float64(now.Sub(p.started))/float64(p.duration), 0, 1)
 	if t == 1 {
 		p.current, p.progress = p.target, p.toProgress
+		p.bouncePhase = 0
+		p.initialSquash = 0
 		p.started = time.Time{}
 		return
 	}
 	ease := 1 - math.Pow(1-t, 3)
 	p.progress = p.fromProgress + (p.toProgress-p.fromProgress)*ease
 	p.current = Point{X: p.source.X + (p.target.X-p.source.X)*ease, Y: p.source.Y + (p.target.Y-p.source.Y)*ease}
+	if p.reduceMotion {
+		p.bouncePhase = 0
+		return
+	}
+	p.bouncePhase = springPulse(t)
+}
+
+func (p *edgePeek) animating(now time.Time) bool {
+	if !p.started.IsZero() {
+		return true
+	}
+	return !p.feedbackAt.IsZero() && now.Sub(p.feedbackAt) < peekFeedbackPulseDuration
+}
+
+func (p *edgePeek) bounceDelta(phase float64) (dx, dy, angleDelta, squash float64) {
+	if phase == 0 || p.reduceMotion {
+		return 0, 0, 0, 0
+	}
+	scale := p.bounceScale
+	if scale <= 0 {
+		scale = 1
+	}
+	dist := peekPopBouncePx * scale
+	dir := 1.0
+	if p.returning {
+		// On pull-out, recoil gently inward (away from the screen edge).
+		dir = -1.0
+		dist *= 0.65
+	}
+	shift := dist * phase * dir
+	switch p.side {
+	case "left":
+		dx = -shift
+		angleDelta = peekOvershootAngle * scale * phase * dir
+	case "right":
+		dx = shift
+		angleDelta = -peekOvershootAngle * scale * phase * dir
+	case "bottom":
+		dy = shift
+	}
+	squash = (peekMaxSquash*scale + p.initialSquash*0.5) * math.Abs(phase)
+	return dx, dy, angleDelta, min(0.08, squash)
 }
 
 func (p *edgePeek) flip() bool { return p.side == "right" && p.mode == "upward" }
 
 func (p *edgePeek) transform() Peek {
-	angle := p.angle * p.progress
-	if p.grab != nil && p.grab.progress > 0 {
-		angle = p.grab.angle * p.progress / p.grab.progress
+	return p.transformWithPhase(p.bouncePhase)
+}
+
+func (p *edgePeek) transformAt(now time.Time) Peek {
+	if p.started.IsZero() {
+		return p.transformWithPhase(0)
 	}
-	return Peek{TX: p.current.X, TY: p.current.Y, PX: p.pivot.X, PY: p.pivot.Y, Angle: angle, FlipX: p.flip()}
+	t := clamp(float64(now.Sub(p.started))/float64(p.duration), 0, 1)
+	if t == 1 {
+		return Peek{TX: p.target.X, TY: p.target.Y, PX: p.pivot.X, PY: p.pivot.Y, Angle: p.angleForProgress(p.toProgress), FlipX: p.flip()}
+	}
+	if p.reduceMotion {
+		ease := 1 - math.Pow(1-t, 3)
+		progress := p.fromProgress + (p.toProgress-p.fromProgress)*ease
+		return Peek{
+			TX:    p.source.X + (p.target.X-p.source.X)*ease,
+			TY:    p.source.Y + (p.target.Y-p.source.Y)*ease,
+			PX:    p.pivot.X,
+			PY:    p.pivot.Y,
+			Angle: p.angleForProgress(progress),
+			FlipX: p.flip(),
+		}
+	}
+	ease := springEase(t)
+	progress := p.fromProgress + (p.toProgress-p.fromProgress)*ease
+	dx, dy, angleDelta, _ := p.bounceDelta(springPulse(t))
+	return Peek{
+		TX:    p.source.X + (p.target.X-p.source.X)*ease + dx,
+		TY:    p.source.Y + (p.target.Y-p.source.Y)*ease + dy,
+		PX:    p.pivot.X,
+		PY:    p.pivot.Y,
+		Angle: p.angleForProgress(progress) + angleDelta*0.4,
+		FlipX: p.flip(),
+	}
+}
+
+func (p *edgePeek) angleForProgress(progress float64) float64 {
+	if p.grab != nil && p.grab.progress > 0 {
+		return p.grab.angle * progress / p.grab.progress
+	}
+	return p.angle * progress
+}
+
+func (p *edgePeek) transformWithPhase(phase float64) Peek {
+	dx, dy, angleDelta, _ := p.bounceDelta(phase)
+	return Peek{
+		TX:    p.current.X + dx,
+		TY:    p.current.Y + dy,
+		PX:    p.pivot.X,
+		PY:    p.pivot.Y,
+		Angle: p.angleForProgress(p.progress) + angleDelta,
+		FlipX: p.flip(),
+	}
+}
+
+func (p *edgePeek) springScaleAt(now time.Time) float64 {
+	if p.started.IsZero() || p.reduceMotion {
+		return 1
+	}
+	t := clamp(float64(now.Sub(p.started))/float64(p.duration), 0, 1)
+	if t >= 1 {
+		return 1
+	}
+	_, _, _, squash := p.bounceDelta(springPulse(t))
+	return 1 + squash*0.55
+}
+
+func (p *edgePeek) indicatorState(now time.Time) (intensity float64, detentReady bool) {
+	if p.returning {
+		return 0, false
+	}
+	if p.grab != nil {
+		detentReady = p.grab.crossedDetent || p.grab.rawPull >= peekSnapThreshold
+		intensity = 0.35 + 0.55*clamp(p.grab.rawPull/peekSnapThreshold, 0, 1)
+	}
+	if !p.feedbackAt.IsZero() && p.feedbackKind != "release" {
+		elapsed := now.Sub(p.feedbackAt)
+		if elapsed >= 0 && elapsed < peekFeedbackPulseDuration {
+			u := 1 - float64(elapsed)/float64(peekFeedbackPulseDuration)
+			intensity = max(intensity, 0.85*u*u)
+			if p.feedbackKind == "detent-release" {
+				detentReady = true
+			}
+		}
+	}
+	return clamp(intensity, 0, 1), detentReady
 }
 
 func (p *edgePeek) visible() hitCanvas {
@@ -271,7 +509,12 @@ func (p *edgePeek) followEntry(start *Pointer, point Pointer) bool {
 }
 
 func (p *edgePeek) beginGrab(point Pointer) {
+	p.beginGrabAt(point, time.Now())
+}
+
+func (p *edgePeek) beginGrabAt(point Pointer, now time.Time) {
 	p.returning = false
+	p.bouncePhase = 0
 	p.started = time.Time{}
 	t := p.transform()
 	dx, dy := float64(point.ScreenX)-t.TX, float64(point.ScreenY)-t.TY
@@ -284,10 +527,18 @@ func (p *edgePeek) beginGrab(point Pointer) {
 	if p.side == "bottom" {
 		distance = max(40, t.TY-(float64(p.area.Y+p.area.Height)-p.shape.Height+p.head/2))
 	}
-	p.grab = &peekGrab{point: point, local: Point{X: lx, Y: -dx*sin + dy*cos}, angle: t.Angle, progress: p.progress, distance: distance}
+	p.grab = &peekGrab{
+		point: point, local: Point{X: lx, Y: -dx*sin + dy*cos},
+		angle: t.Angle, progress: p.progress, distance: distance,
+		lastTime: now,
+	}
 }
 
 func (p *edgePeek) drag(point Pointer) bool {
+	return p.dragAt(point, time.Now())
+}
+
+func (p *edgePeek) dragAt(point Pointer, now time.Time) bool {
 	g := p.grab
 	if g == nil {
 		return false
@@ -302,8 +553,33 @@ func (p *edgePeek) drag(point Pointer) bool {
 			point.ScreenX = g.point.ScreenX
 		}
 	}
+	if !g.lastTime.IsZero() {
+		dt := now.Sub(g.lastTime).Seconds()
+		if dt > 0.002 && dt < 0.25 {
+			inst := float64(inward-g.lastInward) / dt
+			g.velocity = g.velocity*0.55 + inst*0.45
+		} else if dt >= 0.25 {
+			g.velocity = 0
+		}
+	}
+	g.lastInward, g.lastTime = inward, now
+	raw := clamp(float64(inward)/g.distance, 0, 1)
+	wasCrossed := g.crossedDetent
+	g.rawPull = raw
+	g.crossedDetent = raw >= peekSnapThreshold
+	if g.crossedDetent && !wasCrossed {
+		p.feedbackAt, p.feedbackKind = now, "detent-release"
+	} else if !g.crossedDetent && wasCrossed {
+		p.feedbackAt, p.feedbackKind = now, "detent-hold"
+	}
+	pull := rubberBandPull(raw)
+	if raw == 0 {
+		pull = 0
+	} else if raw >= 1 {
+		pull = 1
+	}
 	x, y := float64(point.ScreenX), float64(point.ScreenY)
-	amount := 1 - clamp(float64(inward)/g.distance, 0, 1)
+	amount := 1 - pull
 	p.progress = g.progress * amount
 	sin, cos := math.Sincos(g.angle * amount)
 	lx, ly := g.local.X, g.local.Y
@@ -317,6 +593,18 @@ func (p *edgePeek) drag(point Pointer) bool {
 		p.current.Y = clamp(p.current.Y, float64(p.area.Y)+p.head/2, float64(p.area.Y+p.area.Height)-p.shape.Height+p.head/2+(p.shape.Height-p.head)*p.progress)
 	}
 	return p.progress <= 0
+}
+
+// shouldRelease reports whether releasing the current grab should commit to
+// popping the pet off the edge (past the detent threshold or flicked inward).
+func (p *edgePeek) shouldRelease() bool {
+	if p.grab == nil {
+		return false
+	}
+	if p.grab.rawPull >= peekSnapThreshold {
+		return true
+	}
+	return p.grab.rawPull > 0.04 && p.grab.velocity >= peekFlickVelocity
 }
 
 func (p *edgePeek) inwardDistance(from, to Pointer) int {
@@ -334,6 +622,7 @@ func (p *edgePeek) endGrab() {
 	if p.grab == nil {
 		return
 	}
+	rawPull := p.grab.rawPull
 	p.grab = nil
 	if p.side == "bottom" {
 		p.docked.X = p.current.X
@@ -342,12 +631,21 @@ func (p *edgePeek) endGrab() {
 	}
 	p.source, p.fromProgress = p.current, p.progress
 	p.target = p.docked
-	p.toProgress = 1
+	p.toProgress, p.returning = 1, false
+	p.bouncePhase = 0
 	if p.progress == 1 {
 		p.current = p.docked
 		return
 	}
-	p.duration, p.started = 180*time.Millisecond, time.Now()
+	now := time.Now()
+	p.bounceScale = clamp(0.45+rawPull*1.4, 0.45, 1.15)
+	p.feedbackAt, p.feedbackKind = now, "snap-back"
+	if p.reduceMotion {
+		p.duration = peekReducedDuration
+	} else {
+		p.duration = peekSnapBackDuration
+	}
+	p.started = now
 }
 
 func (p *edgePeek) returnFromGrab() {
@@ -356,5 +654,14 @@ func (p *edgePeek) returnFromGrab() {
 	p.source, p.fromProgress = p.current, p.progress
 	p.target = Point{X: float64(b.X) + p.pivot.X, Y: float64(b.Y) + p.pivot.Y}
 	p.toProgress, p.returning = 0, true
-	p.duration, p.started = 160*time.Millisecond, time.Now()
+	p.bouncePhase = 0
+	p.bounceScale = 1
+	now := time.Now()
+	p.feedbackAt, p.feedbackKind = now, "release"
+	if p.reduceMotion {
+		p.duration = peekReducedDuration
+	} else {
+		p.duration = peekReleaseDuration
+	}
+	p.started = now
 }

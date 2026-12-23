@@ -11,7 +11,7 @@ import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Badge } from '../../shared/ui/badge';
-import { ActionRow, Notice, PageHeader } from '../../shared/ui/page-layout';
+import { ActionRow, Notice } from '../../shared/ui/page-layout';
 import { ThemeScope, ThemeWarning, ActionButton, ThemeCard, useRoleTheme, RuntimeComposition } from './theme';
 import { CharacterCard } from './character-card';
 import { Roster } from './roster';
@@ -77,25 +77,35 @@ function Workspace({
   children,
   viewportRef,
   backdrop,
+  heading,
+  actions,
 }: {
   children: React.ReactNode;
   viewportRef: React.Ref<HTMLDivElement>;
   backdrop?: React.ReactNode;
+  heading: React.ReactNode;
+  actions?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   return (
-    <ScrollArea
-      className="workspace-scroll [grid-area:2/1/-1/-1]"
-      backdrop={backdrop}
-      viewport={{
-        ref: viewportRef,
-        role: 'region',
-        'aria-label': t(($) => $['core-platform-current-page']),
-        onScroll: ({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0),
-      }}
-    >
-      <main className="workspace-content mx-auto max-w-[1640px] px-(--workspace-gutter) pb-8">{children}</main>
-    </ScrollArea>
+    <div className="workspace-pane relative [grid-area:2/1/-1/-1] flex min-h-0 min-w-0 flex-col overflow-hidden">
+      {backdrop}
+      <header className="topbar mx-auto flex w-full max-w-[1640px] shrink-0 items-center justify-between gap-control px-(--workspace-gutter) py-panel">
+        {heading}
+        {actions}
+      </header>
+      <ScrollArea
+        className="workspace-scroll flex-1"
+        viewport={{
+          ref: viewportRef,
+          role: 'region',
+          'aria-label': t(($) => $['core-platform-current-page']),
+          onScroll: ({ currentTarget }) => currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0),
+        }}
+      >
+        <main className="workspace-content mx-auto max-w-[1640px] px-(--workspace-gutter) pb-8">{children}</main>
+      </ScrollArea>
+    </div>
   );
 }
 
@@ -125,13 +135,15 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const guide = useGuidance();
   const [chatOpen, setChatOpen] = useState(false);
   const [startupError, setStartupError] = useState('');
-  const [opening, setOpening] = useState('');
+  const [openingTrail, setOpeningTrail] = useState<PageLocation[] | null>(null);
+  const opening = openingTrail?.at(-1)?.page ?? '';
   const [pluginError, setPluginError] = useState('');
   const [navigationMetric, setNavigationMetric] = useState<{ page: string; started: number } | null>(null);
   const [devToolsOpened, setDevToolsOpened] = useState(false);
   const [pluginView, setPluginView] = useState<RecordView>('list');
   const [packageView, setPackageView] = useState<RecordView>('list');
   const [breadcrumbs, setBreadcrumbs] = useState<PageLocation[]>([{ page: 'home' }]);
+  const presentedTrail = openingTrail ?? breadcrumbs;
   const [graphRoute, setGraphRoute] = useState<GraphRoute | null>(null);
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
@@ -149,7 +161,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const current = useRef<WorkspaceView | null>(null);
   const refreshSerial = useRef(0);
   const pageViewport = useRef<HTMLDivElement>(null);
-  const workspaceHeader = useRef<HTMLElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const leaveRequest = useRef<Promise<boolean> | null>(null);
   const syncDraft = useRef(false);
@@ -209,17 +220,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     );
     return () => { visible = false; };
   }, [page]);
-
-  useLayoutEffect(() => {
-    const header = workspaceHeader.current;
-    if (!header) return;
-    const resize = () =>
-      header.parentElement?.style.setProperty('--workspace-header-height', header.offsetHeight + 'px');
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
 
   const lastRefreshError = useRef('');
   async function refresh() {
@@ -325,7 +325,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       })();
       if (!(await leaveRequest.current) || !isCurrent()) return false;
 
-      setOpening(['settings', 'role', 'graph'].includes(name) ? name : '');
       const result = await openPage(name, target, breadcrumbIndex, isCurrent);
       if (result && isCurrent()) setNavigationMetric({ page: name, started });
       return result;
@@ -335,13 +334,21 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     } finally {
       if (isCurrent()) {
         leaveRequest.current = null;
-        setOpening('');
+        setOpeningTrail(null);
       }
     }
   }
   async function openPage(name: string, target: WorkspaceTarget | undefined, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
     const v = current.current;
     const previousSection = page === 'role' || page === 'settings' ? window.PlatformSettings.currentSection() : undefined;
+    const last = breadcrumbs.at(-1);
+    const currentTrail = previousSection && last?.page === page
+      ? [...breadcrumbs.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
+      : breadcrumbs;
+    const nextTrail = breadcrumbIndex === undefined
+      ? nextBreadcrumbs(currentTrail, { page: name, target })
+      : presentedTrail.slice(0, breadcrumbIndex + 1);
+    setOpeningTrail(['settings', 'role', 'graph'].includes(name) ? nextTrail : null);
     if (name === 'graph') {
       // The graph service keeps one session, so the latest destination must open last.
       await graphOpening.current?.catch(() => {});
@@ -376,16 +383,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       setDiagnosticTrace(target?.traceId || '');
       setDiagnosticIncident(target?.incidentId || '');
     }
-    setBreadcrumbs((trail) => {
-      const destination = { page: name, target };
-      if (breadcrumbIndex !== undefined) return [...trail.slice(0, breadcrumbIndex), destination];
-      const last = trail.at(-1);
-      const currentTrail =
-        previousSection && last?.page === page
-          ? [...trail.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
-          : trail;
-      return nextBreadcrumbs(currentTrail, destination);
-    });
+    setBreadcrumbs(nextTrail);
     destination.current = { restore: breadcrumbIndex !== undefined, chat: name === 'runtime' && target?.section === 'chat' };
     setPage(name);
     setActivated([]);
@@ -544,22 +542,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }, 150);
     return () => clearInterval(timer);
   }, [pendingFiles, canImport, busy, opening, importRequest]);
-  const showBreadcrumbs = !opening && (
-    ['role', 'archive', ...settingsPages, ...morePages].includes(page) ||
-    (page === 'settings' && breadcrumbs.length > 2)
-  );
   const effectiveTheme = ({ theme }: ReturnType<typeof useRoleTheme>) => (theme?.id === brokenTheme ? null : theme);
-  const breadcrumbLabels = breadcrumbs.map(({ page: entry, target }, index) => {
-    if (entry === 'graph') return pageNames.graph;
-    const item = view?.items.find(
-      (role) => role.characterId === target?.characterId && role.version === target?.version,
-    );
-    return index === breadcrumbs.length - 1
-      ? item?.name || pageNames[entry]
-      : item
-        ? `${item.name} / ${pageNames[entry]}`
-        : pageNames[entry];
-  });
   const resourceError = (id: string) => {
     setBrokenTheme(id);
     notify(
@@ -592,19 +575,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   let navigationPage = presentedPage;
   if (settingsPages.includes(presentedPage)) navigationPage = 'settings';
   else if (['role', 'archive'].includes(presentedPage)) {
-    const parent = breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page));
-    navigationPage = opening ? page : parent?.page || 'library';
+    const parent = presentedTrail.findLast((entry) => ['home', 'library', 'runtime'].includes(entry.page));
+    navigationPage = parent?.page || 'library';
   }
   const showImmersiveBackground = backgroundMode !== 'off' && (backgroundScope === 'all' || presentedPage === 'home');
-  const breadcrumbNode = showBreadcrumbs ? (
-    <Breadcrumbs
-      entries={breadcrumbLabels}
-      onNavigate={(index) => {
-        const entry = breadcrumbs[index];
-        navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
-      }}
-    />
-  ) : undefined;
   return (
     <PlatformWindow
       groups={[
@@ -626,7 +600,6 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       pocketSync={view?.pocketSync}
       version={view?.version}
       windowBackdrop={windowBackdrop}
-      breadcrumbs={breadcrumbNode}
       onNavigate={(next) => {
         if (next === 'inbox') return command('open-inbox');
         if (next === 'settings' && page === 'home' && goal === 'chat' && recentInstance) {
@@ -640,20 +613,26 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       <Workspace
         viewportRef={pageViewport}
         backdrop={showImmersiveBackground && windowBackdrop !== 'off' ? <ImmersiveBackground key={backgroundKey} /> : undefined}
+        heading={
+          <Breadcrumbs
+            entries={presentedTrail}
+            labels={pageNames}
+            characters={view?.items}
+            headingRef={pageTitle}
+            onNavigate={(index) => {
+              const entry = presentedTrail[index];
+              navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
+            }}
+          />
+        }
+        actions={presentedPage === 'home' && !goal && !paused && view && !view.error && !view.historyError ? (
+          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={replay}>{t($ => $['core-guide-review'])}</Button>
+        ) : presentedPage === 'runtime' && !!view?.multiChat && (
+          <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
+            <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
+          </Button>
+        )}
       >
-        <PageHeader
-          className="topbar mb-panel gap-y-control pt-panel pb-control"
-          ref={workspaceHeader}
-          title={pageNames[presentedPage]}
-          headingProps={{ id: 'page-title', ref: pageTitle, tabIndex: -1 }}
-          actions={presentedPage === 'home' && !goal && !paused && view && !view.error && !view.historyError ? (
-            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={replay}>{t($ => $['core-guide-review'])}</Button>
-          ) : presentedPage === 'runtime' && !!view?.multiChat && (
-            <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
-              <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
-            </Button>
-          )}
-        />
         {view?.shutdown?.phase === 'blocked' && (
           <Button id="retry-quit" onClick={() => act(() => command('quit'))}>
             {t(($) => $['platform-extra-retry-quit'])}

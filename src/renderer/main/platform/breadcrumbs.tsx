@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
 
@@ -47,25 +48,55 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
   return [...trail, destination];
 }
 
-export function Breadcrumbs({ entries, onNavigate }: { entries: string[]; onNavigate: (index: number) => void }) {
+type BreadcrumbsProps = {
+  entries: PageLocation[];
+  labels: Record<string, string>;
+  characters?: { characterId: string; version: string; name: string }[];
+  headingRef?: Ref<HTMLHeadingElement>;
+  onNavigate: (index: number) => void;
+};
+
+export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigate }: BreadcrumbsProps) {
   const { t } = useTranslation();
-  if (entries.length < 2) return null;
-  return (
-    <nav
-      className="platform-breadcrumbs max-w-full min-w-0 text-muted-foreground"
-      aria-label={t(($) => $['core-view-breadcrumb'])}
+  const current = entries.at(-1);
+  if (!current) return null;
+
+  // The archive and settings can refer to the same character. Show its name once.
+  const owner = entries.findLast(({ page }) => page === 'role' || page === 'archive');
+  const name = owner && characters?.find((item) =>
+    item.characterId === owner.target?.characterId && item.version === owner.target?.version,
+  )?.name;
+  const label = (entry: PageLocation) => entry === owner && name ? labels[entry.page] + ' · ' + name : labels[entry.page];
+  const title = (
+    <h1
+      id="page-title"
+      ref={headingRef}
+      tabIndex={-1}
+      aria-current={entries.length > 1 ? 'page' : undefined}
+      className="truncate text-foreground"
+      title={label(current)}
     >
-      <ol className="flex min-w-0 items-center gap-tight">
-        {entries.map((label, index) => (
-          <li key={index} className="flex min-w-0 items-center gap-tight">
-            {index > 0 && <ChevronRight className="size-3 shrink-0" aria-hidden="true" />}
-            {index === entries.length - 1 ? (
-              <span aria-current="page" title={label}>
-                {label}
-              </span>
-            ) : (
-              <Button type="button" variant="ghost" size="sm" title={label} onClick={() => onNavigate(index)}>
-                {label}
+      {label(current)}
+    </h1>
+  );
+  if (entries.length === 1) return title;
+
+  return (
+    <nav className="platform-breadcrumbs -ms-compact min-w-0 text-muted-foreground" aria-label={t(($) => $['core-view-breadcrumb'])}>
+      <ol className="flex items-center gap-tight">
+        {entries.map((entry, index) => (
+          <li key={entry.page} className="flex min-w-0 items-center gap-tight last:gap-control">
+            {index > 0 && <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
+            {entry === current ? title : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="block min-w-0 max-w-56 shrink truncate px-compact text-body text-muted-foreground hover:text-foreground"
+                title={label(entry)}
+                onClick={() => onNavigate(index)}
+              >
+                {label(entry)}
               </Button>
             )}
           </li>

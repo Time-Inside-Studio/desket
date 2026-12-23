@@ -151,7 +151,6 @@ export function PlatformWindow({
   pocketSync,
   version,
   windowBackdrop = 'off',
-  breadcrumbs,
   onNavigate,
   onError,
   children,
@@ -163,7 +162,6 @@ export function PlatformWindow({
   pocketSync?: PocketSyncSummary;
   version: string | undefined;
   windowBackdrop?: 'off' | 'frosted' | 'mica';
-  breadcrumbs?: ReactNode;
   onNavigate: (page: string) => Promise<unknown>;
   onError: (message: string, error: boolean) => void;
   children: ReactNode;
@@ -279,7 +277,7 @@ export function PlatformWindow({
     }
     pendingLayout.current = next;
     const transition = document.startViewTransition({
-      types: ['platform-navigation'],
+      types: ['platform-navigation', next === 'side' ? 'expand-sidebar' : 'collapse-sidebar'],
       update: () => {
         if (layoutTransition.current === transition) flushSync(changeLayout);
       },
@@ -396,14 +394,12 @@ export function PlatformWindow({
   const toggleLabel = side
     ? t(($) => $['core-platform-collapse-sidebar'])
     : t(($) => $['core-platform-expand-sidebar']);
-  const hasBreadcrumbs = Boolean(breadcrumbs);
   return (
     <ThemeScope
       ref={shell}
       theme={null}
       className="app-shell grid h-dvh grid-cols-[var(--sidebar-size)_minmax(0,1fr)] grid-rows-[var(--caption-height)_minmax(0,1fr)] overflow-hidden"
       data-navigation={side ? 'side' : 'top'}
-      data-breadcrumbs={hasBreadcrumbs ? 'true' : undefined}
     >
       <PlatformTitleBar>
         <div className="platform-titlebar-brand flex min-w-0 shrink-0 items-center gap-control">
@@ -431,7 +427,6 @@ export function PlatformWindow({
           <PlatformBrand />
         </div>
         <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
-          {side && breadcrumbs && <div className="platform-titlebar-breadcrumbs min-w-0">{breadcrumbs}</div>}
           <div className="platform-caption-actions ms-auto flex shrink-0 items-center gap-tight">
             {pocketSync?.configured && (
               <PopoverPrimitive.Root open={syncPopoverOpen} onOpenChange={setSyncPopoverOpen}>
@@ -641,11 +636,6 @@ export function PlatformWindow({
           </div>
         </div>
       </PlatformTitleBar>
-      {!side && breadcrumbs && (
-        <div className="platform-breadcrumb-bar flex min-w-0 items-center border-y border-border bg-background">
-          {breadcrumbs}
-        </div>
-      )}
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
       <div ref={navContainer} className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
         <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} vertical={side} viewport={{ tabIndex: undefined }}>

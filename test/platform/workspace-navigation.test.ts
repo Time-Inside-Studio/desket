@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
-import { nextBreadcrumbs } from '../../src/renderer/main/platform/breadcrumbs';
+import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from '../../src/renderer/main/platform/breadcrumbs';
 import { Shortcuts } from '../../src/renderer/main/platform/shortcuts';
 import { MorePage } from '../../src/renderer/main/platform/workspace/more-page';
 import { MultiSelect, choiceList } from '../../src/renderer/shared/ui/multi-select';
@@ -11,6 +11,42 @@ import { Input } from '../../src/renderer/shared/ui/input';
 import { NativeSwitch } from '../../src/renderer/shared/ui/switch';
 
 const { createI18n } = require('../flat-i18n-helper.cts');
+
+test('workspace paths use the current page as their only heading and link every ancestor', async () => {
+  const i18n = await createI18n(['core']);
+  const home = { page: 'home' };
+  const library = { page: 'library' };
+  const target = { characterId: 'example', version: '2' };
+  const archive = { page: 'archive', target };
+  const role = { page: 'role', target };
+  for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
+    await i18n.changeLanguage(language);
+    const labels = Object.fromEntries(['home', 'library', 'archive', 'role', 'graph'].map(page => [page, i18n.t('core-nav-' + page)]));
+    const render = (entries: PageLocation[]) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
+      React.createElement(Breadcrumbs, {
+        entries, labels, onNavigate: () => {},
+        characters: [{ ...target, version: '1', name: 'Previous' }, { ...target, name: 'Example' }],
+      }),
+    ));
+    const root = render([home]);
+    assert.ok(root.includes('>' + labels.home + '</h1>'));
+    assert.doesNotMatch(root, /<nav|<button/);
+    const primary = render(nextBreadcrumbs([home], library));
+    assert.ok(primary.includes('aria-label="' + i18n.t('core-view-breadcrumb') + '"'));
+    assert.ok(primary.includes('>' + labels.home + '</button>'));
+    assert.ok(primary.includes('>' + labels.library + '</h1>'));
+    const nested = render([home, library, archive, role]);
+    assert.equal(nested.match(/<button /g)?.length, 3);
+    assert.equal(nested.match(/<h1 /g)?.length, 1);
+    assert.match(nested, /<h1 [^>]*aria-current="page"/);
+    assert.ok(nested.includes('>' + labels.archive + '</button>'));
+    assert.ok(nested.includes('>' + labels.role + ' · Example</h1>'));
+    assert.doesNotMatch(nested, /Previous/);
+    const graph = render(nextBreadcrumbs([home, library, archive], { page: 'graph', target }));
+    assert.ok(graph.includes('>' + labels.archive + ' · Example</button>'));
+    assert.ok(graph.includes('>' + labels.graph + '</h1>'));
+  }
+});
 
 test('secondary pages have a return path and a graph opened from the archive preserves its source', () => {
   const home = { page: 'home' };

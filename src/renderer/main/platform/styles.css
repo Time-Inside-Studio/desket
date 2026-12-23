@@ -88,13 +88,8 @@
 }
 
 :root[data-window-backdrop] .platform-window-bar,
-:root[data-window-backdrop] .platform-navigation,
-:root[data-window-backdrop] .platform-breadcrumb-bar {
+:root[data-window-backdrop] .platform-navigation {
   background: transparent;
-}
-
-:root[data-window-backdrop] .platform-breadcrumb-bar {
-  border-block-color: transparent;
 }
 
 :root[data-window-backdrop] [data-navigation='side'] .platform-navigation {
@@ -130,18 +125,18 @@
   background: light-dark(rgb(0 0 0 / .085), rgb(255 255 255 / .11));
 }
 
-:root[data-window-backdrop] .workspace-scroll {
+:root[data-window-backdrop] .workspace-pane {
   isolation: isolate;
   background: color-mix(in srgb, var(--background) 93%, transparent);
   border-block-start: 1px solid light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .08));
 }
 
-:root[data-window-backdrop][data-platform-appearance='dark'] .workspace-scroll {
+:root[data-window-backdrop][data-platform-appearance='dark'] .workspace-pane {
   background: color-mix(in srgb, var(--background) 89%, transparent);
 }
 
-:root[data-window-backdrop] [data-navigation='side'] .workspace-scroll {
-  border-inline-start: 1px solid light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .08));
+:root[data-window-backdrop] [data-navigation='side'] .workspace-pane {
+  box-shadow: inset 1px 0 light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .08));
   border-start-start-radius: var(--panel-radius);
 }
 
@@ -169,12 +164,11 @@
   pointer-events: none;
 }
 
-.workspace-scroll > .immersive-background {
-  z-index: 0;
+.workspace-pane > .immersive-background {
   background: color-mix(in srgb, var(--background) 93%, transparent);
 }
 
-[data-platform-appearance='dark'] .workspace-scroll > .immersive-background {
+[data-platform-appearance='dark'] .workspace-pane > .immersive-background {
   background: color-mix(in srgb, var(--background) 89%, transparent);
 }
 
@@ -233,12 +227,8 @@
   );
 }
 
-.app-shell:has(> .immersive-background) > :is(.platform-window-bar, .platform-navigation, .platform-breadcrumb-bar) {
+.app-shell:has(> .immersive-background) > :is(.platform-window-bar, .platform-navigation) {
   background: transparent;
-}
-
-.app-shell:has(> .immersive-background) > .platform-breadcrumb-bar {
-  border-block-color: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .09));
 }
 
 .app-shell:has(> .immersive-background) > .platform-navigation {
@@ -311,8 +301,7 @@
   :root[data-window-backdrop] { background: var(--background); }
   :root[data-window-backdrop] .platform-window-bar,
   :root[data-window-backdrop] .platform-navigation,
-  :root[data-window-backdrop] .platform-breadcrumb-bar,
-  :root[data-window-backdrop] .workspace-scroll {
+  :root[data-window-backdrop] .workspace-pane {
     background: var(--background);
     border-color: var(--border);
     border-radius: 0;

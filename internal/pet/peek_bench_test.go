@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Exercise the CPU work between pointer input and uploading the bitmap. Two
-// consecutive events per position simulate high-frequency pointer samples.
+// Exercise the CPU work for projecting the clipped hit-test region during a
+// peek drag without allocating a transformed bitmap or uploading to the GPU.
 func BenchmarkPeekDrag(b *testing.B) {
 	sprite := image.NewRGBA(image.Rect(0, 0, 560, 840))
 	for i := range sprite.Pix {
@@ -21,8 +21,7 @@ func BenchmarkPeekDrag(b *testing.B) {
 	for i := range b.N {
 		p.frame.Peek.Angle = float64(i/2%40) * 0.01
 		start := time.Now()
-		picture, x, y, w, h, flip := p.placement()
-		p.projectInputRegion(picture, x, y, w, h, flip)
+		p.cachedPeekRegion(*p.frame.Peek)
 		samples = append(samples, time.Since(start))
 	}
 	b.StopTimer()
@@ -31,26 +30,21 @@ func BenchmarkPeekDrag(b *testing.B) {
 	b.ReportMetric(float64(samples[len(samples)-1].Microseconds()), "max-us")
 }
 
-func TestPeekRasterOnlyReusesIdenticalPixels(t *testing.T) {
+func TestPeekRegionCacheOnlyReusesIdenticalTransforms(t *testing.T) {
 	p := Window{width: 160, height: 240, image: image.NewRGBA(image.Rect(0, 0, 120, 152)), gesture: &dragGesture{active: true}}
 	p.frame.Peek = &Peek{TX: 5, Clip: hitCanvas{Width: 500, Height: 500}}
-	sample := func() image.Image { pic, _, _, _, _, _ := p.placement(); return pic }
+	sample := func() *peekRegionCache { p.cachedPeekRegion(*p.frame.Peek); return p.peekRegion }
 	a := sample()
 	p.frame.Peek.Clip.Width = 480
 	if sample() != a {
-		t.Fatal("identical local image was redrawn")
+		t.Fatal("identical clamped region was recomputed")
 	}
-	for _, change := range []func(){func() { p.frame.Peek.TX++ }, func() { p.frame.Peek.Clip.Width = 80 }, func() { p.mirror = true }, func() { p.image = image.NewRGBA(p.image.Bounds()) }, func() { p.gesture = nil }} {
+	for _, change := range []func(){func() { p.frame.Peek.TX++ }, func() { p.frame.Peek.Clip.Width = 80 }, func() { p.mirror = true }, func() { p.image = image.NewRGBA(p.image.Bounds()) }} {
 		change()
 		next := sample()
 		if next == a {
-			t.Fatal("stale frame reused")
+			t.Fatal("stale region cache reused")
 		}
 		a = next
-	}
-	p.frame.Peek = nil
-	sample()
-	if p.peekFrame != nil {
-		t.Fatal("retained peek after restoring")
 	}
 }

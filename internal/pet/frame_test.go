@@ -57,8 +57,7 @@ func TestPeekClipsSpriteAndItsInputRegion(t *testing.T) {
 	sprite := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	sprite.SetRGBA(0, 0, color.RGBA{R: 255, A: 255})
 	peek := Peek{TX: 10, TY: 30, PX: 8, PY: 64, Clip: hitCanvas{X: 20, Y: 40, Width: 15, Height: 12}}
-	picture := drawPeek(sprite, 100, 200, peek, false)
-	region := inputRegionAt(picture, 100, 200, 0, 0, 100, 200, false)
+	region := projectPeekRegion(sprite, 100, 200, peek, false)
 	if len(region) != 1 || region[0].X != 20 || region[0].Y != 40 || region[0].Width != 15 || region[0].Height != 12 {
 		t.Fatalf("expected a single rectangle with the clipped pixels, got %v", region)
 	}

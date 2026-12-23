@@ -21,11 +21,8 @@
   padding-bottom: var(--panel-gap);
 }
 
-.workspace-scroll:has(#page-graph) .topbar {
-  flex: none;
-  margin-bottom: var(--control-gap);
-  padding-top: var(--ui-row-padding);
-  padding-bottom: 2px;
+.workspace-pane:has(#page-graph) .topbar {
+  padding-block: var(--ui-row-padding);
 }
 
 .relationship-graph {
