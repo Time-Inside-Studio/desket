@@ -1,9 +1,9 @@
 import plugin from 'tailwindcss/plugin';
 import { accentProperties, deriveThemePalettePair } from './theme-palette';
 
-// Unified default theme color across PC, Android, and iOS (Desket Indigo).
-export const defaultThemeLightAccent = '#4849CD';
-export const defaultThemeDarkAccent = '#A6ACFF';
+// Unified default theme color across PC, Android, and iOS (Warm Charcoal).
+export const defaultThemeLightAccent = '#3B322C';
+export const defaultThemeDarkAccent = '#DDD2C4';
 
 export default plugin(({ addBase }) => {
   const palette = deriveThemePalettePair(defaultThemeLightAccent, defaultThemeDarkAccent);

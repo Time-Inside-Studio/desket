@@ -211,17 +211,12 @@ export function ThemeAccentSettings() {
       id="theme-accent-settings"
       className="settings-section-card mt-panel min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
     >
-      <div className="mb-field flex flex-wrap items-start justify-between gap-control">
+      <div className="mb-field flex flex-wrap items-center justify-between gap-control">
         <div className="settings-section-heading">
           <h3 className="flex items-center gap-compact font-semibold tracking-tight">
             <Palette className="size-4 shrink-0 text-primary" />
             {isEn ? 'Theme Accent Color' : '主题色'}
           </h3>
-          <p className="max-w-[68ch] text-caption leading-relaxed text-muted-foreground">
-            {isEn
-              ? 'Choose a curated light/dark palette or pick your own accent color. Changes apply immediately.'
-              : '选择内置的深浅配色方案，或自定义取色（支持算法自动推算另一模式颜色，或手动分别设定）。修改会立即生效'}
-          </p>
         </div>
         {!isDefault && (
           <Button

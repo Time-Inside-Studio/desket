@@ -104,7 +104,7 @@ test('choice triggers announce selections and localize empty lists in every lang
     const render = (options: {label:string; value:string}[]) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
       React.createElement(MultiSelect, {options, label:'Participants', value:['a'], limit:4, onChange:()=>{}})));
     const html = render([{value:'a', label:'Alpha'}]);
-    assert.match(html, /aria-label="Participants · Alpha"/);
+    assert.match(html, /aria-label="Participants \/ Alpha"/);
     assert.ok(html.includes('1 / 4'));
     assert.match(render([]), /disabled/);
     assert.doesNotMatch(render([]), /core-choice-/);

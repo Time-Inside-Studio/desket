@@ -260,7 +260,7 @@ export function deriveCounterpartAccent(accent: unknown, targetMode: 'light' | '
       return hex(candidate).toUpperCase();
     }
   }
-  return dark ? '#A6ACFF' : '#4849CD';
+  return dark ? '#DDD2C4' : '#3B322C';
 }
 
 export function deriveThemePalettePair(lightAccent: unknown, darkAccent: unknown) {

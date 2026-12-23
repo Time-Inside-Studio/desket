@@ -31,15 +31,31 @@ export interface ThemeAccentPair {
 }
 
 export const themeAccentKey = 'desket.platform.themeAccent';
-export const defaultThemeAccentLight = '#4849CD';
-export const defaultThemeAccentDark = '#A6ACFF';
+export const defaultThemeAccentLight = '#3B322C';
+export const defaultThemeAccentDark = '#DDD2C4';
 
 export const THEME_ACCENT_PRESETS: readonly ThemeAccentPreset[] = [
   {
     id: 'default',
-    label: 'Desket 靛蓝',
-    labelEn: 'Desket Indigo',
-    source: 'Desket 默认',
+    label: '暖碳石墨',
+    labelEn: 'Warm Charcoal',
+    source: 'Desket',
+    light: '#3B322C',
+    dark: '#DDD2C4',
+  },
+  {
+    id: 'desket-caramel',
+    label: '暖棕',
+    labelEn: 'Caramel',
+    source: 'Desket',
+    light: '#9B5722',
+    dark: '#E4A972',
+  },
+  {
+    id: 'desket-indigo',
+    label: '靛蓝',
+    labelEn: 'Indigo',
+    source: 'Desket',
     light: '#4849CD',
     dark: '#A6ACFF',
   },

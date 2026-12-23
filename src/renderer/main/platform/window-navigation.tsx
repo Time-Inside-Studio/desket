@@ -668,7 +668,7 @@ export function PlatformWindow({
                   const Icon = icons[item.page as keyof typeof icons] || Blocks;
                   const children = item.children;
                   const hasActiveChild = Boolean(children?.some((child) => child.page === page));
-                  const expanded = Boolean(expandedItems[item.page] || hasActiveChild);
+                  const expanded = Boolean(expandedItems[item.page]);
                   const dotClass =
                     'ms-auto size-2 shrink-0 rounded-full ' +
                     (syncDot === 'realtime'
@@ -686,6 +686,7 @@ export function PlatformWindow({
                           variant="ghost"
                           className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
                           aria-expanded={expanded}
+                          aria-current={!expanded && hasActiveChild ? 'page' : undefined}
                           data-page={item.page}
                           onClick={() =>
                             setExpandedItems((previous) => ({ ...previous, [item.page]: !expanded }))
@@ -699,36 +700,45 @@ export function PlatformWindow({
                           <ChevronRight
                             className={
                               (item.page === 'more' && syncDot && !expanded ? 'ms-tight' : 'ms-auto') +
-                              ' size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ' +
+                              ' size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none ' +
                               (expanded ? 'rotate-90' : '')
                             }
                             aria-hidden="true"
                           />
                         </Button>
-                        {expanded && (
-                          <div className="grid min-w-0 gap-[2px] ps-4 pt-[2px]">
-                            {children.map((child) => {
-                              const ChildIcon = icons[child.page as keyof typeof icons] || Blocks;
-                              return (
-                                <Button
-                                  key={child.id || child.page}
-                                  variant="ghost"
-                                  className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
-                                  aria-current={page === child.page ? 'page' : undefined}
-                                  data-page={child.page}
-                                  data-contribution-id={child.id}
-                                  onClick={() => onNavigate(child.page).catch((error) => onError(error.message, true))}
-                                >
-                                  <ChildIcon aria-hidden="true" />
-                                  <span>{child.label}</span>
-                                  {child.page === 'pocket' && syncDot && (
-                                    <span className={dotClass} aria-hidden="true" />
-                                  )}
-                                </Button>
-                              );
-                            })}
+                        <div
+                          className={
+                            'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ' +
+                            (expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')
+                          }
+                          aria-hidden={!expanded}
+                          inert={!expanded}
+                        >
+                          <div className="min-h-0 overflow-hidden">
+                            <div className="grid min-w-0 gap-[2px] ps-4 pt-[2px]">
+                              {children.map((child) => {
+                                const ChildIcon = icons[child.page as keyof typeof icons] || Blocks;
+                                return (
+                                  <Button
+                                    key={child.id || child.page}
+                                    variant="ghost"
+                                    className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
+                                    aria-current={expanded && page === child.page ? 'page' : undefined}
+                                    data-page={child.page}
+                                    data-contribution-id={child.id}
+                                    onClick={() => onNavigate(child.page).catch((error) => onError(error.message, true))}
+                                  >
+                                    <ChildIcon aria-hidden="true" />
+                                    <span>{child.label}</span>
+                                    {child.page === 'pocket' && syncDot && (
+                                      <span className={dotClass} aria-hidden="true" />
+                                    )}
+                                  </Button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
                     );
                   }
