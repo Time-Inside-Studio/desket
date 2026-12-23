@@ -100,3 +100,30 @@ test('desktop sendChat cancellation leaves no stored or spoken reply', async () 
   assert.equal(harness.role.chatController, null);
   assert.equal(harness.pending.at(-1), null);
 });
+
+test('isolated sendChat skips lookup, injection and capture even for pinned memories', async () => {
+  const { role, requests } = fixture(async () => '你好');
+  role.sessionStore.active().memoryPolicy = 'isolated';
+  role.companion.memories = () => [{ text: '其他会话', pinned: true }];
+  let calls = 0;
+  role.companion.prepareMemories = async () => { calls++; return []; };
+  role.companion.afterChat = () => { calls++; };
+  assert.equal((await sendChat(role, '你好')).ok, true);
+  assert.equal(calls, 0);
+  assert.deepEqual(requests[0].config.memories, []);
+});
+
+test('memory commands commit after transcript persistence with local-only context', async () => {
+  const { role, stored, requests } = fixture(() => assert.fail('unexpected model request'));
+  let saved = 0;
+  Object.assign(role.companion, { localMemory: () => ({ message: '已记住', commit() { saved++; } }) });
+  const reply = await sendChat(role, '记住：我喜欢红茶');
+  assert.equal(reply.localOnly, true);
+  assert.equal(saved, 1);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(stored[0].options.contextTexts, [null, null]);
+  role.sessionStore.append = () => { throw Error('disk'); };
+  const failure = await sendChat(role, '记住：我喜欢绿茶');
+  assert.match(failure.error, /写入失败/);
+  assert.equal(saved, 1);
+});

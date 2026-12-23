@@ -2,6 +2,7 @@ export type ChatPayload = string | { dialogue: string; action: string };
 export type ChatSnapshot = { dialogue: string; action: string; payload: ChatPayload };
 export type ChatInputCore = {
   limit: number;
+  memoryIntent: (text: string) => { action: string; text: string } | undefined;
   instruction: string;
   normalize: (value: unknown) => { text: string; dialogue: string; action: string; structured: boolean };
 };

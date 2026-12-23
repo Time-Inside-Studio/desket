@@ -62,7 +62,7 @@ function profileData(repo, target, incoming?, request?) {
     }
     const store = live?.pocketStore() ?? new Companion.Store(join(dataRoot, 'companion.json'), { database, profile });
     if (store.fatal) throw Error(store.error);
-    if (!incoming) return portable(kind, { rows: store.data[kind] });
+    if (!incoming) return portable(kind, { rows: store.data[kind], deletedIds: store.data.deletedIds });
     if (database) {
       database.ensureChatProfile({ ...profile, name: context.pack.manifest.name });
       const collision = kind === 'memories'
@@ -71,7 +71,9 @@ function profileData(repo, target, incoming?, request?) {
       if (collision.get(kind === 'memories' ? profile.profileId : characterId, JSON.stringify(incoming.rows.map(item => item.id))))
         throw Error('资料标识与其他角色冲突');
     }
+    if (kind === 'memories') live?.cancelMemory?.();
     store.change(data => restore(kind, incoming, data, Companion.hash));
+    if (kind === 'memories') live?.refreshMemories?.();
   } finally { context.dispose(); }
 }
 

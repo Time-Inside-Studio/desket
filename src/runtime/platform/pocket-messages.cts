@@ -2,10 +2,11 @@ const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 const { Journal } = require('../journal.cjs');
 const { SessionStore, safeId, MAX_SESSIONS, MEMORY_POLICIES } = require('../session-store.cjs');
-const { createSessionRules } = require('./chat-session-contract.cjs');
+const { createSessionRules, isSessionCreateInput } = require('./chat-session-contract.cjs');
 
 const windowSize = 500;
 const portable = `json_extract(payload_json, '$.channel') IN ('desktop','pocket')
+  AND NOT coalesce(json_extract(payload_json, '$.localMemory'), 0)
   AND role IN ('user','assistant') AND json_extract(payload_json, '$.kind') IS NULL
   AND NOT coalesce(json_extract(payload_json, '$.incomplete'), 0)`;
 
@@ -44,17 +45,20 @@ function read(database, store, input, revision) {
     }
     next++;
   }
-  const { memoryPolicy } = JSON.parse(target.metadata_json);
+  const { memoryPolicy, timelineId, timelineOrder } = JSON.parse(target.metadata_json);
   const firstUser = database.db.query(`SELECT (${portable}) AS allowed FROM messages
     WHERE session_key=? AND role='user' ORDER BY position LIMIT 1`).get(target.session_key);
   const title = firstUser?.allowed ? target.title : rows.find(row => row.role === 'user')?.text.slice(0, 24) ?? '';
-  const info = rows.length ? { id, title, createdAt: target.created_at, memoryPolicy } : null;
+  const info = rows.length ? { id, title, createdAt: target.created_at, memoryPolicy,
+    ...(timelineId && timelineId !== 'default' ? { timelineId } : {}),
+    ...(timelineOrder != null ? { timelineOrder } : {}) } : null;
   return { revision, info, ids, rows: page, next: next < rows.length ? next : null };
 }
 
 function append(database, store, input) {
   const { id, info, rows } = input;
-  if (info?.id !== id || typeof info.title !== 'string' || info.title.length > 80 || !Number.isSafeInteger(info.createdAt) ||
+  const options = { title: info?.title, memoryPolicy: info?.memoryPolicy, timelineId: info?.timelineId, timelineOrder: info?.timelineOrder };
+  if (!isSessionCreateInput(options) || info?.id !== id || typeof info.title !== 'string' || info.title.length > 80 || !Number.isSafeInteger(info.createdAt) ||
       !MEMORY_POLICIES.includes(info.memoryPolicy) || !Array.isArray(rows) || !rows.length || rows.length > 20 || rows.length % 2) {
     throw Error('手机会话格式无效');
   }
@@ -67,7 +71,7 @@ function append(database, store, input) {
     if (!target) {
       const count = store.list().sessions.length;
       if (count >= MAX_SESSIONS) throw Error('电脑会话数量已达上限');
-      const session = rules.create(count, { title: info.title, memoryPolicy: info.memoryPolicy });
+      const session = rules.create(count, options);
       store.insertSession({ ...session, createdAt: info.createdAt });
       target = store.requireSession(id);
     }

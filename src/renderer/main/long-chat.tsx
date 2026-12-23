@@ -33,6 +33,7 @@ import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 import { StoryTimeline, type StoryChoice } from './story-timeline';
 
 type SessionItem = {
+  memoryPolicy?: string;
   storyKey?: string;
   id: string;
   title: string;
@@ -49,8 +50,9 @@ type SessionSidebarModel = {
   activeSessionId: string;
   sessions: SessionItem[];
   onSwitch?: (id: string) => void;
-  onCreate?: () => void;
-  onDelete?: (id: string) => void;
+  onCreate?: (temporary?: boolean) => void;
+  onPolicy?: (memoryPolicy: string) => void;
+  onDelete?: (id: string, forget: boolean) => void;
   onTitle?: (id: string) => void;
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
@@ -159,6 +161,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const sessionModel = longChatSessions.useSnapshot();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(true);
+  const [forgetRelated, setForgetRelated] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   useEffect(() => {
     if (!sidebarOpen) {
@@ -385,6 +388,29 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             </Button>
           </div>
           <ScrollArea className="min-h-0 flex-1 px-compact py-compact">
+            <div className="grid gap-control px-control pb-row text-caption">
+              <label className="flex items-center justify-between gap-control">
+                {t($ => $['core-memory-range'])}
+                <select className="rounded-control border bg-card p-control" value={activeSession?.memoryPolicy || 'timeline'}
+                  onChange={event => sessionModel.onPolicy?.(event.target.value)}>
+                  <option value="timeline">{t($ => $['core-memory-timeline'])}</option>
+                  <option value="isolated">{t($ => $['core-memory-isolated'])}</option>
+                  <option value="global">{t($ => $['core-memory-global'])}</option>
+                </select>
+              </label>
+              <p className="text-muted-foreground">{t($ => $['core-memory-help'])}</p>
+              <Button type="button" size="compact" variant="outline" onClick={() => {
+                sessionModel.onCreate?.(true);
+                setSidebarOpen(false);
+              }}>{t($ => $['core-memory-temporary'])}</Button>
+              {confirmDeleteId && <div role="status">
+                <p>{t($ => $['core-memory-purge'])}</p>
+                <label className="flex gap-control">
+                  <input type="checkbox" checked={forgetRelated} onChange={event => setForgetRelated(event.target.checked)} />
+                  {t($ => $['core-memory-delete'])}
+                </label>
+              </div>}
+            </div>
             {sessionModel.contextMessages !== undefined && <p className="mb-control px-control text-caption leading-relaxed text-muted-foreground">
               {t($ => $['core-session-history-available'],{total:sessionModel.contextMessages})}
             </p>}
@@ -486,11 +512,12 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 }}
                                 onClick={() => {
                                   if (!confirming) {
+                                    setForgetRelated(false);
                                     setConfirmDeleteId(item.id);
                                     return;
                                   }
                                   setConfirmDeleteId(null);
-                                  sessionModel.onDelete?.(item.id);
+                                  sessionModel.onDelete?.(item.id, forgetRelated);
                                 }}
                               >
                                 {confirming ? confirmDeleteLabel : <Trash2 className="size-3.5" aria-hidden="true" />}

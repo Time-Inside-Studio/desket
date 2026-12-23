@@ -692,3 +692,12 @@ test('connection diagnostics preserve a network error code without logging priva
   assert.equal(status.onlineCount, 0);
   if (process.platform === 'darwin') assert.match(status.peers[0].lastError, /本地网络/);
 });
+
+test('concurrent memory edits respect deletion on either device', () => {
+  const {mergeSnapshot} = require('../../dist/runtime/platform/pocket-client.cjs');
+  const left = {rows:[{id:'a'}, {id:'c'}], deletedIds:['b']};
+  const right = {rows:[{id:'b'}], deletedIds:['a']};
+  for (const [local, remote] of [[left,right],[right,left]]) {
+    assert.deepEqual(mergeSnapshot('memories',local,remote),{rows:[{id:'c'}],deletedIds:['a','b']});
+  }
+});

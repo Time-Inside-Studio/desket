@@ -58,8 +58,15 @@ class Store{
     }
     return result;
   }
-  retrieve(query){return this.searchIndex.search(query);}
-  explain(query){return this.searchIndex.explain(query);}
+  retrieve(query,session){
+    if(this.data.useMemories===false)return [];
+    const rows=require('./memory-recall-facts.cjs').visible(this.data.memories,session);
+    return rows.length===this.data.memories.length?this.searchIndex.search(query):new MemorySearch(rows).search(query);
+  }
+  explain(query,session){
+    const rows=this.data.useMemories===false ? [] : require('./memory-recall-facts.cjs').visible(this.data.memories,session);
+    return new MemorySearch(rows).explain(query);
+  }
 }
 function putMemory(data,input,now=Date.now()){
   return MemoryRules.putMemory(data,input,{hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},now);

@@ -315,7 +315,8 @@ function empty(kind, value) {
     case 'model': return !value.baseUrl && !value.model && !value.memoryModel && !value.enabled;
     case 'preferences': return Object.values(value).every(v => !v);
     case 'worldbook': return !value.entries.length && value.enabled && value.budget === 2400;
-    case 'memories': case 'events': case 'summaries': return value.rows.length === 0;
+    case 'memories': return !value.rows.length && !value.deletedIds?.length;
+    case 'events': case 'summaries': return value.rows.length === 0;
     case 'care': return !value.at;
     default: return false;
   }
@@ -343,7 +344,7 @@ function fieldHashes(value) {
 }
 function itemTime(row: any): number {
   if (!row || typeof row !== 'object') return 0;
-  for (const key of ['updatedAt', 'updated_at', 'at', 'time', 'createdAt', 'created_at']) {
+  for (const key of ['updatedAt', 'updated_at', 'updated', 'at', 'time', 'createdAt', 'created_at', 'created']) {
     const raw = row[key];
     if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
     if (typeof raw === 'string' && raw) {
@@ -410,6 +411,13 @@ function mergeSnapshot(kind, left, right, previous, initial = false, leftTime = 
       else result[key] = next;
     }
   }
+  if (kind === 'memories') {
+    const deleted = new Set([...(left.deletedIds ?? []), ...(right.deletedIds ?? [])]);
+    if (deleted.size) result.deletedIds = [...deleted].sort();
+    for (let index = rows.length - 1; index >= 0; index--) {
+      if (deleted.has(rows[index].id)) rows.splice(index, 1);
+    }
+  }
   const limit = kind === 'events' ? 200 : 1000;
   const trimmed = rows.length > limit
     ? rows.slice().sort((x, y) => itemTime(y) - itemTime(x)).slice(0, limit)
@@ -441,7 +449,8 @@ async function snapshot(local, remote, scope, bases, conflicts, choice) {
   }
   const pull = base ? base.local === here.revision || base.hash === stamp(a) : empty(kind, a);
   const push = base ? base.remote === there.revision || base.hash === stamp(b) : empty(kind, b);
-  let value = pull !== push ? (pull ? b : a) : mergeSnapshot(kind, a, b, base?.fields, !base, Number(here.updatedAt) || 0, Number(there.updatedAt) || 0);
+  const reconcileDeletes = kind === 'memories' && (pull ? a : b).deletedIds?.length;
+  let value = !reconcileDeletes && pull !== push ? (pull ? b : a) : mergeSnapshot(kind, a, b, base?.fields, !base, Number(here.updatedAt) || 0, Number(there.updatedAt) || 0);
   if (!value) {
     if (choice?.key !== key || choice.local !== here.revision || choice.remote !== there.revision) {
       conflicts.push({ key, scope, local: here.revision, remote: there.revision });

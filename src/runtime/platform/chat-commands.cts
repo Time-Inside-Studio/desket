@@ -20,6 +20,7 @@ type ChatCommands = {
   revision(): number;
   windowSender(): unknown;
   cancelPending(): void;
+  clearSessionMemories?(id: string, removeSaved: boolean): void;
   setRows(rows: unknown[]): void;
   setHistory(history: unknown[]): void;
   advanceRevision(): number;
@@ -83,15 +84,27 @@ function registerChatCommands(options: ChatCommands) {
   handle('session:update', (_event, input = {}) => {
     if (!chatContract.isSessionUpdateInput(input)) throw Error('chat-invalid-request');
     const { id, patch, ...fields } = input, current = store();
-    const active = current.update(id, patch ?? fields);
+    const changes = patch ?? fields;
+    if (changes.memoryPolicy) {
+      cancelPending();
+      if (changes.memoryPolicy === 'isolated') options.clearSessionMemories?.(id, false);
+    }
+    const active = current.update(id, changes);
     broadcast();
     return { active, list: listSessions() };
   });
   handle('session:delete', (_event, input) => {
-    if (!chatContract.isSessionId(input)) throw Error('chat-invalid-request');
+    const request = input as {id?: string; forget?: boolean};
+    const id = typeof input === 'string' ? input : request?.id;
+    if (!chatContract.isSessionId(id)) throw Error('chat-invalid-request');
     cancelPending();
     const current = store();
-    current.remove(input);
+    if (options.clearSessionMemories) {
+      const list = current.list() as {sessions: {id:string}[]};
+      if (list.sessions.length < 2 || !list.sessions.some(session => session.id === id)) throw Error('chat-invalid-request');
+      options.clearSessionMemories(id, request?.forget === true);
+    }
+    current.remove(id);
     const list = listSessions(), active = current.active(), rows = current.readMessages(active.id);
     setRows(rows);
     setHistory(current.historyForContext(active.id, 12));

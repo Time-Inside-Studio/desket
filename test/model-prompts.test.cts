@@ -84,6 +84,7 @@ test('empty, reasoning-only, unfinished and invalid envelopes fail once; failed 
     respond(envelope(content,'length'));const before=calls.length;await assert.rejects(AI.replyTurn({config,text:'你好'}));assert.equal(calls.length,before+1);
   }
   await c.command('route:save',{role:'memory',...config,prompt:'记忆偏好'});
+  await c.command('memory:settings',{allowOnline:true});
   c.change(d=>d.pending.push({id:'one',text:'我喜欢温水',time:Date.now()}));
   respond(envelope('<think>PRIVATE_ONLY</think>'));await assert.rejects(c.extract());assert.equal(c.store.data.pending.length,1);assert.equal(c.store.data.memoryPaused,true);assert.equal(c.store.data.memories.length,0);
   respond(envelope('{"memories":[]}'));await c.command('memory:retry');assert.equal(c.store.data.pending.length,0);assert.equal(c.store.data.memoryPaused,false);

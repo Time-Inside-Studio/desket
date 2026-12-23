@@ -90,7 +90,7 @@ contextBridge.exposeInMainWorld('desket', {
   sessionCreate: (input: SessionCreateInput) => ipcRenderer.invoke('session:create', input),
   sessionSwitch: (id: string) => ipcRenderer.invoke('session:switch', id),
   sessionUpdate: (input: SessionUpdateInput) => ipcRenderer.invoke('session:update', input),
-  sessionDelete: (id: string) => ipcRenderer.invoke('session:delete', id),
+  sessionDelete: (id: string | { id: string; forget: boolean }) => ipcRenderer.invoke('session:delete', id),
   refreshHome: () => ipcRenderer.invoke('home:refresh'),
   bathNext: (id) => ipcRenderer.invoke('bath:next', id),
   closeBath: () => ipcRenderer.send('bath:close'),

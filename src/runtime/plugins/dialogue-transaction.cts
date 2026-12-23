@@ -8,7 +8,7 @@ function aiConfig(role, text = '', extra = {}) {
     ai: role.state.ai, character: role.state.character, profile: role.characterProfile,
     connection: role.managedConfig?.connections.chat, session: role.sessionStore?.active?.(),
     scene: effective(role.state, role.activeAppearance(), role.platform.now()).scene,
-    memories: role.companion?.memories(text) || [],
+    memories: role.companion?.memories(text, role.sessionStore?.active?.()) || [],
     books: role.platformPlugins ? role.platformPlugins.context('core.worldbook', payload) : payload,
   }, extra);
 }
@@ -101,6 +101,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation, sceneDialogue: options.scene?.text,
         scenarioBackdrop: options.scene?.backdrop, sceneMarks: options.scene?.marks, ...(input ? { currentInput: input } : {}),
       }),
+      localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
+        role.chatSession.findLast(row => row.role === 'user')?.id) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
         semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: require('../qq-image.cjs').normalize }) : undefined,
@@ -132,9 +134,10 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         role.speak({ ...assistant, ...(event.sceneMark ? { sceneMark: event.sceneMark } : {}), moodDiagnostic: event.diagnostic,
           animation: 'talk', source: 'chat', channel, canon: event.canon, sourceIds: event.canon?.sourceIds || [] }, delivery);
       },
-      remember(user, assistant, plan, extract) {
+      remember(user, assistant, plan, extract, source) {
         role.companion.commitMood(plan);
-        role.companion.afterChat(user, assistant, user.text, extract, false);
+        const origin = require('../core-memory-runtime.cjs').origin(source);
+        role.companion.afterChat({ ...user, origin }, assistant, user.text, extract, false);
       },
       memoryFailed: () => role.notify('对话已完成，但记忆保存失败；请检查磁盘空间。'),
       interrupted: appendVisible, discard: () => session?.pending.clear(),
@@ -162,7 +165,7 @@ async function backgroundReply(role, text, signal, { proactive = false, maxOutpu
       const { query, history, extra } = backgroundContext(text, role.state.history, proactive, maxOutputTokens);
       const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
       const config = aiConfig(role, query, extra);
-      config.memories = await role.companion.prepareMemories(query, combined);
+      config.memories = await role.companion.prepareMemories(query, combined, role.sessionStore?.active?.());
       return role.AI.reply({ config, key: role.key, history, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
         usageFeature: proactive ? 'care' : 'background',
         stats: { ...effective(role.state, role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled },

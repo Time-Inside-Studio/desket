@@ -60,6 +60,10 @@ function createChat({
         live.chatEpoch++;
         live.chatController?.abort();
       },
+      clearSessionMemories(id, removeSaved) {
+        const messages = ensureSessionStore().readMessages(id, { limit: 0 });
+        live.companion.clearSessionMemories(id, messages.map(row => row.id), removeSaved);
+      },
       setRows: (rows) => {
         live.chatSession = rows;
       },
@@ -76,9 +80,9 @@ function createChat({
   registerSessions((name, handler) => sessionHandlers.set(name, handler), () => sender);
   function chatState() {
     const { model, baseUrl } = live.state.ai;
-    const { memoryEnabled, memoryOwner } = live.companion.summary();
+    const { memoryEnabled, memoryOwner, memoryNotice, memoryOnline } = live.companion.summary();
     return {
-      ai: { model, baseUrl }, companion: { memoryEnabled, memoryOwner }, dialogueEnabled: roleDialogue.enabled,
+      ai: { model, baseUrl }, companion: { memoryEnabled, memoryOwner, memoryNotice, memoryOnline }, dialogueEnabled: roleDialogue.enabled,
       busy: !!live.chatController, chatPending: live.chatPending, chatRevision: live.chatRevision,
       chatClearRevision: live.chatClearRevision,
     };
@@ -100,6 +104,7 @@ function createChat({
           if (live.activeChatChannel === 'desktop') live.chatController?.abort();
           return;
         case 'chat-assist': return chatAssist.run(input);
+        case 'memory:undo': return live.companion.command(name, input);
         case 'memory:remember':
           if (!ensureChatSession().some(row => !row.storyKey && row.role === 'user' && row.id === input?.sourceId && row.text === input?.text))
             throw Error('仅可记住所选用户消息。');

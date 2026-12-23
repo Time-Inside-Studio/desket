@@ -27,6 +27,8 @@ type Messages = {
   busy: boolean;
   pending?: PendingMessage;
   memoryOwner?: string;
+  memoryNotice?: { id: string; review: boolean; updated: boolean };
+  undoMemory?: (id: string, owner?: string) => Promise<void>;
   memoryEnabled?: boolean;
   remember?: (message: Message, owner?: string) => Promise<void>;
 };
@@ -130,7 +132,7 @@ export function LongChatMessages({
 } = {}) {
   const { t, i18n } = useTranslation();
   const current = chatMessages.useSnapshot();
-  const { rows, name, busy, pending, memoryOwner, memoryEnabled, remember } = messages ?? current;
+  const { rows, name, busy, pending, memoryOwner, memoryEnabled, memoryNotice, undoMemory, remember } = messages ?? current;
   const yesterdayLabel = t(($) => $['core-chat-session-yesterday']);
 
   const entries: Message[] =
@@ -290,6 +292,14 @@ export function LongChatMessages({
             </Fragment>
           );
         })}
+        {memoryNotice && undoMemory && memoryEnabled && !busy && (
+          <div className="flex items-center justify-center gap-control text-caption text-muted-foreground" role="status">
+            {memoryNotice.review ? t($ => $['core-memory-review']) : memoryNotice.updated ? t($ => $['core-memory-updated']) : t($ => $['core-memory-added'])}
+            <Button type="button" variant="ghost" size="compact" onClick={() => void undoMemory(memoryNotice.id, memoryOwner)}>
+              {t($ => $['core-memory-undo'])}
+            </Button>
+          </div>
+        )}
         {!rows.length && !busy && (
           <EmptyState className="empty mx-auto mt-16 max-w-[320px] gap-row border-0 bg-transparent p-0">
             {imMode && avatar ? (

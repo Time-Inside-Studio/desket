@@ -6,7 +6,12 @@ const Recall=require('./memory-recall-facts.cjs');
 const {embed,Qdrant}=require('./memory-backends.cjs');
 const hash=value=>crypto.createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex');
 const clone=v=>structuredClone(v),FILE='memory-catalog-v1.json';
-function content(m){return hash([m.text,m.topics,m.sources,m.importance,!!m.pinned]);}
+function content(m){
+  const fields=[m.text,m.topics,m.sources,m.importance,!!m.pinned];
+  if(m.origin || m.review || m.expiresAt || m.supersedes) fields.push(m.origin,m.review,m.expiresAt,m.supersedes);
+  if(m.retired) fields.push(true);
+  return hash(fields);
+}
 function keyFor(role,id){return role+':'+id;}
 function pointId(key){const h=hash(key);return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32);}
 function valid(data){
@@ -27,18 +32,18 @@ class MemoryEngine{
   read(){const {readSafe}=require('./platform/settings-repository.cjs');const raw=readSafe(this.root,path.join(this.root,FILE));return {data:raw?valid(JSON.parse(raw)):{format:'pet-memory-catalog',version:1,profileId:hash(this.root),seq:0,sources:{},records:[],links:[],tombstones:[],outbox:[]},revision:hash(raw||'')};}
   change(fn){if(this.closed)throw Error('记忆服务已关闭');const {data,revision}=this.read(),result=fn(data);data.seq++;valid(data);require('./platform/settings-repository.cjs').atomic(this.root,path.join(this.root,FILE),data,revision);return result;}
   options(){return this.settings.resolvedExtensions();}
-  snapshotValid(role,store,snapshot){const current=new Map(this.eligible(role,store).map(m=>[m.key,m.revision]));return snapshot.every(m=>current.get(m.key)===m.revision);}
+  snapshotValid(role,store,snapshot,session){const current=new Map(this.eligible(role,store,undefined,session).map(m=>[m.key,m.revision]));return snapshot.every(m=>current.get(m.key)===m.revision);}
   register(role,store){this.contexts.set(role,store);return ()=>{if(this.contexts.get(role)===store)this.contexts.delete(role);};}
   sourceValid(row,data){
-    if(row.imported===true)return content(row)===row.revision;
+    if(row.imported===true)return Recall.visible([row]).length>0 && content(row)===row.revision;
     const source=data.sources[row.key];
     if(!source||source.revision!==row.revision)return false;
     const matches=memory=>memory.id===source.id&&content(memory)===row.revision;
     const live=this.contexts.get(source.role);
-    if(live)return live.data.memories.some(matches);
+    if(live)return Recall.visible(live.data.memories).some(matches);
     const location=this.settings.profiles?.findPrimary(source.role);
     if(!location||!this.settings.database)return false;
-    try{return this.settings.database.listMemories(location.profile.profileId).some(matches);}catch{return false;}
+    try{return Recall.visible(this.settings.database.listMemories(location.profile.profileId)).some(matches);}catch{return false;}
   }
   overview(){const {data}=this.read();return {seq:data.seq,records:data.records.map(r=>({key:r.key,text:r.text,scope:r.scope,ownerRoleId:r.ownerRoleId})),pending:data.outbox.length,status:{...this.status}};}
   authorize(key,scope,seq){if(!['profile','roles'].includes(scope?.kind)||scope.kind==='roles'&&(!Array.isArray(scope.roleIds)||scope.roleIds.length>24||scope.roleIds.some(r=>typeof r!=='string'||r.length>100)))throw Error('共享授权范围无效');this.change(d=>{if(d.seq!==seq)throw Error('共享目录已改变，请重新载入');const row=d.records.find(r=>r.key===key);if(!row||d.tombstones.includes(key))throw Error('共享记录已失效');row.scope=clone(scope);this.enqueue(d,key,'delete');});}
@@ -51,13 +56,14 @@ class MemoryEngine{
   eraseIn(d,key){if(!d.tombstones.includes(key))d.tombstones.push(key);d.records=d.records.filter(r=>r.key!==key);d.links=d.links.filter(r=>r.key!==key);delete d.sources[key];this.enqueue(d,key,'delete');}
   forget(role,id){const key=keyFor(role,id);this.change(d=>this.eraseIn(d,key));this.removeCache(key);}
   removeCache(key){for(const [file,v]of this.vectorCache)if(file.includes(path.sep+hash(key)+path.sep)){this.vectorBytes-=v.byteLength;this.vectorCache.delete(file);}const root=path.join(this.root,'memory-index-v1'),{safePath}=require('./platform/settings-repository.cjs');safePath(this.root,root);if(!fs.existsSync(root))return;for(const model of fs.readdirSync(root)){if(!/^[a-f0-9]{64}$/.test(model))continue;const target=path.resolve(root,model,hash(key));safePath(this.root,target);if(fs.existsSync(target))fs.rmSync(target,{recursive:true,force:true});}}
-  eligible(role,store,data=this.read().data){
-    const rows=store.data.memories.filter(m=>!data.tombstones.includes(keyFor(role,m.id))).map(m=>{const shared=data.records.find(r=>r.key===keyFor(role,m.id));return {...clone(m),key:keyFor(role,m.id),revision:content(m),readers:shared?.scope.kind==='profile'?['*']:[role,...shared?.scope.roleIds||[]],scope:{kind:'private'}};});
-    for(const m of data.records)if(!data.tombstones.includes(m.key)&&this.sourceValid(m,data)&&(m.scope.kind==='profile'||m.scope.roleIds.includes(role))&&!rows.some(r=>r.key===m.key))rows.push({...clone(m),id:m.key,readers:m.scope.kind==='profile'?['*']:m.scope.roleIds});return rows;
+  eligible(role,store,data=this.read().data,session={}){
+    if(session.memoryPolicy==='isolated')return [];
+    const rows=Recall.visible(store.data.memories,session).filter(m=>!data.tombstones.includes(keyFor(role,m.id))).map(m=>{const shared=data.records.find(r=>r.key===keyFor(role,m.id));return {...clone(m),key:keyFor(role,m.id),revision:content(m),readers:shared?.scope.kind==='profile'?['*']:[role,...shared?.scope.roleIds||[]],scope:{kind:'private'}};});
+    for(const m of data.records)if(m.ownerRoleId!==role&&!data.tombstones.includes(m.key)&&this.sourceValid(m,data)&&(m.scope.kind==='profile'||m.scope.roleIds.includes(role))&&!rows.some(r=>r.key===m.key))rows.push({...clone(m),id:m.key,readers:m.scope.kind==='profile'?['*']:m.scope.roleIds});return rows;
   }
   share(role,store,id,scope){
     if(!scope||!['profile','roles','private'].includes(scope.kind)||scope.kind==='roles'&&(!Array.isArray(scope.roleIds)||!scope.roleIds.length||scope.roleIds.length>24||scope.roleIds.some(s=>typeof s!=='string'||s.length>100)))throw Error('共享范围无效');
-    const m=store.data.memories.find(m=>m.id===id),key=keyFor(role,id);if(!m)throw Error('记忆不存在');this.sync(role,store);
+    const m=store.data.memories.find(m=>m.id===id),key=keyFor(role,id);if(!m || m.review)throw Error('请选择已确认的记忆');this.sync(role,store);
     this.change(d=>{if(d.tombstones.includes(key))throw Error('此来源已遗忘');d.records=d.records.filter(r=>r.key!==key);if(scope.kind!=='private')d.records.push({...clone(m),key,revision:content(m),ownerRoleId:role,scope:clone(scope)});this.enqueue(d,key,'delete');});
   }
   link(role,store,{memoryId,subject,predicate,object,removeId}){
@@ -77,12 +83,13 @@ class MemoryEngine{
     for(let i=0;i<missing.length;i+=16){if(signal?.aborted)throw Error('记忆请求已取消');const batch=missing.slice(i,i+16),vectors=await embed(config,batch.map(r=>r.text),signal);if(signal?.aborted||this.closed)throw Error('记忆请求已取消');const current=this.read().data;batch.forEach((r,j)=>{if(!current.tombstones.includes(r.key)){this.saveVector(model,r,vectors[j]);result.set(r.key,vectors[j]);}});this.status.index='已编码 '+Math.min(i+16,missing.length)+' / '+missing.length;}if(missing.length)this.pruneCache();return {model,result};}
   score(query,rows,signal){if(!this.worker){this.worker=new Worker(path.join(__dirname,'memory-vector-worker.cjs'));this.worker.on('message',({id,scores})=>{const task=this.pending.get(id);if(task){this.pending.delete(id);task.resolve(scores);}});this.worker.on('error',()=>{for(const p of this.pending.values())p.reject(Error('向量检索线程失败'));this.pending.clear();this.worker=null;});this.worker.unref();}
     const id=++this.serial;return new Promise((resolve,reject)=>{const abort=()=>{this.pending.delete(id);signal?.removeEventListener('abort',abort);reject(Error('记忆请求已取消'));};const failed=error=>{signal?.removeEventListener('abort',abort);reject(error);};this.pending.set(id,{resolve:value=>{signal?.removeEventListener('abort',abort);resolve(value);},reject:failed});signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted){abort();return;}this.worker.postMessage({id,query,rows});});}
-  async search(role,store,query,{signal,timelineOrder=null,memoryPolicy='timeline'}={}){
+  async search(role,store,query,{signal,timelineOrder=null,memoryPolicy='timeline',session={memoryPolicy,timelineOrder}}={}){
     if(this.closed||signal?.aborted)throw Error('记忆请求已取消');
     signal=AbortSignal.any([this.controller.signal,...[signal].filter(Boolean)]);
     this.sync(role,store);
     const snapshot=this.read().data;
-    const rows=Recall.timeline(this.eligible(role,store,snapshot),memoryPolicy,timelineOrder);
+    if(session.memoryPolicy==='isolated' || store.data.useMemories===false)return {items:[],snapshot:[],limits:Recall.limits,eligible:0,characters:0,omitted:{count:0,characters:0}};
+    const rows=this.eligible(role,store,snapshot,session);
     const index=new MemorySearch(rows.map(row=>({...row,id:row.key})));
     const fusion=Recall.createRecallFusion(rows,query,snapshot.links,index.explain(query).items,hash);
     const options=this.options();let model,vectors,qvec;
@@ -97,7 +104,7 @@ class MemoryEngine{
       fusion.external(await backend.search(qvec,{profileId:snapshot.profileId,roleId:role,ids:rows.map(row=>pointId(row.key))},signal));this.status.backend='已连接';
     }catch(error){if(signal?.aborted)throw error;this.status.backend=error.message;this.schedule();}
     if(signal?.aborted||this.closed)throw Error('记忆请求已取消');
-    return {...fusion.finish(this.eligible(role,store)),fallback:options.embedding.enabled&&this.status.embedding!=='可用'?'embedding-unavailable':null,status:{...this.status}};
+    return {...fusion.finish(this.eligible(role,store,undefined,session)),fallback:options.embedding.enabled&&this.status.embedding!=='可用'?'embedding-unavailable':null,status:{...this.status}};
   }
   remote(options,model){const identity=hash([options.backend,model]);if(this.remoteId!==identity){this.backend=new Qdrant(options.backend,model);this.remoteId=identity;}return this.backend;}
   destination(options,model){const d={connectionId:options.backend.connectionId||null,baseUrl:options.backend.baseUrl,collection:options.backend.collection,model,dimensions:options.embedding.dimensions},id=hash(d);if(!this.read().data.destinations?.[id])this.change(data=>{data.destinations??={};data.destinations[id]=d;for(const key of new Set([...Object.keys(data.sources),...data.records.map(r=>r.key)]))if(!data.tombstones.includes(key))this.enqueue(data,key,'upsert');});return id;}

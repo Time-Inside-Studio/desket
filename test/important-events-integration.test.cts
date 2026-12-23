@@ -57,6 +57,7 @@ test('birthday API flow requires confirmation, prepares once, delivers once and 
     })};
   const c=new Companion(options);
   await c.command('route:save',{role:'memory',provider:'chat',baseUrl:api.baseUrl,model:'memory-test',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
   await c.command('memory:remember',{text:'我的生日是11月1日。'});
   assert.equal(c.store.data.events.length,1);
   const candidate=c.view().eventItems[0];

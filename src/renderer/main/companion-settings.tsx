@@ -179,13 +179,19 @@ export function CompanionMemory() {
       <SettingsDetails
         id="memory-options"
         open
-        heading={__companionText(($) => $['companion-memory-summary-and-local-memory'])}
+        heading={__companionText(($) => $['companion-journal'])}
         description={__companionText(($) => $['companion-summary-model-automatic-processing-and-saved-memories'])}
       >
         <div className="settings-content">
           <p id="memory-summary-status" className="help" role="status" aria-live="polite" />
           <p className="help section-operation-status" role="status" aria-live="polite" />
           <section id="memory-section" className={settingsSubcardClassName}>
+            <Label><NativeSwitch id="memory-use" /> {__companionText($ => $['companion-journal-use'])}</Label>
+            <Label><NativeSwitch id="memory-online" /> {__companionText($ => $['companion-journal-online'])}</Label>
+            <p className="help" id="memory-target" />
+            <Label><NativeSwitch id="memory-auto" /> {__companionText($ => $['companion-journal-automatic'])}</Label>
+            <Label><NativeSwitch id="memory-notices" /> {__companionText($ => $['companion-journal-notices'])}</Label>
+            <p className="help">{__companionText($ => $['companion-journal-guide'])}</p>
             <h2>{__companionText(($) => $['companion-local-memory'])}</h2>
             <div className="my-field flex flex-wrap items-center gap-control">
               <SearchInput
@@ -200,27 +206,18 @@ export function CompanionMemory() {
                 aria-label={__companionText(($) => $['companion-local-memory'])}
               >
                 <option value="all">{__companionText(($) => $['companion-all-memories'])}</option>
+                <option value="about">{__companionText($ => $['companion-journal-about'])}</option>
+                <option value="recent">{__companionText($ => $['companion-journal-recent'])}</option>
+                <option value="together">{__companionText($ => $['companion-journal-together'])}</option>
+                <option value="relationship">{__companionText($ => $['companion-journal-relationship'])}</option>
+                <option value="review">{__companionText($ => $['companion-journal-review'])}</option>
+                <option value="history">{__companionText($ => $['companion-journal-history'])}</option>
                 <option value="pinned">{__companionText(($) => $['companion-pin'])}</option>
                 <option value="constraint">{__companionText(($) => $['companion-dietary-restrictions'])}</option>
                 <option value="conflict">{__companionText(($) => $['companion-possible-conflict'])}</option>
               </WindowSelect>
             </div>
             <MemoryRecords />
-            <Label>
-              <NativeSwitch id="memory-auto" disabled={!!integration.platformManaged} />{' '}
-              {__companionText(
-                ($) =>
-                  $['companion-automatically-process-every-six-successful-conversation-turns-memory-model-required'],
-              )}
-            </Label>
-            <p className="help">
-              {__companionText(
-                ($) =>
-                  $[
-                    'companion-only-information-explicitly-stated-by-the-user-is-extracted-up-to-six-memories-1200-characters-are-recalled-the-limit-is-1000-entries-or-4-mb-pinned-memories-and-those-linked-to-active-reminders-are-not-automatically-discarded-date-candidates-require-confirmation-disabling-automatic-memory-keeps-existing-data-manual-saving-does-not-call-a-model-remember-beside-a-message-in-the-long-chat-and-automatic-processing-require-the-memory-model-and-may-incur-charges'
-                  ],
-              )}
-            </p>
             <form id="memory-add" className="mb-field">
               <Label>
                 {__companionText(($) => $['companion-manual-memory'])}

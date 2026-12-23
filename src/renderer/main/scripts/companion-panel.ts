@@ -100,11 +100,22 @@
       actions.push({label:tr((($) => $['companion-retry-external-synchronization'])),action:action(()=>run('memory:sync',{memoryOwner}))});
       notes.push(...advanced.received.map(row=>'['+tr((($) => $['companion-shared-by']),{owner:row.ownerRoleId})+'] '+row.text));
     }
-    const selected=d.memoryItems.filter(memory=>(memory.text+' '+memory.sources.join(' ')).includes(search.value.trim())&&(filter.value==='all'||filter.value==='pinned'&&memory.pinned||filter.value==='constraint'&&memory.constraint||filter.value==='conflict'&&memory.conflict));
+    const query=search.value.trim().normalize('NFKC').toLowerCase().split(/\s+/);
+    const selected=d.memoryItems.filter(memory=>{
+      const content=[memory.text,memory.source,...memory.topics,...memory.sources].join(' ').normalize('NFKC').toLowerCase();
+      return query.every(term=>content.includes(term)) && (filter.value==='all' || filter.value===memory.group ||
+        filter.value==='pinned' && memory.pinned || filter.value==='constraint' && memory.constraint || filter.value==='conflict' && memory.conflict);
+    });
+    const groups={
+      about:$=>$['companion-journal-about'],recent:$=>$['companion-journal-recent'],together:$=>$['companion-journal-together'],
+      relationship:$=>$['companion-journal-relationship'],review:$=>$['companion-journal-review'],history:$=>$['companion-journal-history'],
+    };
     const pages=Math.max(1,Math.ceil(selected.length/50));memoryPage=Math.min(memoryPage,pages-1);
     const records=[...selected].reverse().slice(memoryPage*50,(memoryPage+1)*50).map(memory=>({
-      id:memory.id,text:memory.text,pinned:memory.pinned,advanced:memoryAdvanced(d,memory),
-      meta:[memory.conflict?tr((($) => $['companion-may-conflict-with-another-memory-please-review'])):'',memory.categoryName?recall(memory.categoryName):'',memory.pinned?tr((($) => $['companion-pinned'])):'',tr((($) => $['companion-importance-mentions-updated-source']),{importance:memory.importance,mentions:memory.mentions,date:new Date(memory.updated).toLocaleDateString(window.desketI18n?.language||'zh-CN'),source:memory.sources.join(', ')})].filter(Boolean).join(' / '),
+      id:memory.id,text:memory.text,pinned:memory.pinned,review:memory.review,advanced:memory.review?undefined:memoryAdvanced(d,memory),
+      meta:[tr(groups[memory.group]),memory.categoryName?recall(memory.categoryName):'',memory.conflict?tr($=>$['companion-may-conflict-with-another-memory-please-review']):'',
+        memory.source || tr(memory.sources.includes('manual')?($=>$['companion-journal-manual']):($=>$['companion-journal-chat'])),
+        new Date(memory.created).toLocaleString(window.desketI18n?.language||'zh-CN')].filter(Boolean).join(' · '),
       save:text=>action(()=>run('memory:save',{id:memory.id,text,memoryOwner}))(),
       pin:action(()=>run('memory:save',{id:memory.id,pinned:!memory.pinned,memoryOwner})),
       forget:action(async()=>{if(await api.confirm(tr((($) => $['companion-delete-this-memory-and-record-a-forget-marker-to-prevent-automatic-reimport']))))await run('memory:delete',{id:memory.id,memoryOwner});}),
@@ -141,16 +152,31 @@
   function paint(d){if(previewIdentity&&previewIdentity!==identity(d))clearPreview(tr((($) => $['companion-the-memory-or-character-changed-please-preview-again'])));view=d;const memoryForm=$('#memory-add');if(!memoryForm.elements.text.value)memoryForm.dataset.memoryOwner=d.memoryOwner||'';const eventForm=$('#event-add');if(!eventForm.elements.title.value&&!eventForm.elements.id.value)eventForm.dataset.reminderOwner=d.reminderOwner||'';revision=d.revision;const u=d.usage.dialogue;$('#companion-usage').textContent=tr((($) => $['companion-character-dialogue-current-tasks']),{usage:u?usage(u):tr((($) => $['companion-no-calls-yet'])),jobs:d.busy.join('、')||tr((($) => $['companion-none']))});$('#memory-auto').checked=d.automaticMemory;
     for(const form of [...routes.querySelectorAll('form'),...$('#memory-routes').querySelectorAll('form')]){const role=form.dataset.role,r=d.routes[role],u=d.usage[role];if(role==='memory'&&!form.routeDirty)form.dataset.memoryOwner=d.memoryOwner||'';if(!form.routeDirty&&form.getAttribute('aria-busy')!=='true'&&!form.contains(document.activeElement)){for(const key of ['provider','baseUrl','model'])form.elements[key].value=r[key];form.elements.enabled.checked=r.enabled;form.promptEditor.set(r.prompt);if(role==='presentation'){form.elements.maxOutputTokens.value=r.maxOutputTokens??10000;form.elements.timeoutSeconds.value=(r.timeoutMs??12000)/1000;}}form.querySelector('.route-state').textContent=[tr(r.hasKey?(r.keyPersisted?(($) => $['companion-key-saved-in-encrypted-storage']):(($) => $['companion-key-is-available-only-for-this-process'])):(($) => $['companion-no-key-optional-for-a-local-service'])),u?usage(u):'',u?.lastError&&role==='presentation'?tr((($) => $['companion-local-presentation-is-used-if-planning-fails-and-may-be-conservative'])):''].filter(Boolean).join(' ');}
     $('#memory-summary-status').textContent=d.memoryEnabled===false?tr((($) => $['companion-the-memory-plugin-is-disabled-saved-memories-and-pending-messages-are-retained-extraction-and-retrieval-are-paused-enable-the-plugin-to-resume'])):d.memoryPaused?tr((($) => $['companion-automatic-summarization-is-paused-check-the-summary-model-settings-then-select-retry-paused-summarization']),{error:d.usage.memory?.lastError?tr((($) => $['companion-latest-error']),{error:d.usage.memory.lastError}):''}):tr(!d.routes.memory.enabled?(($) => $['companion-the-memory-summary-model-is-disabled-configure-and-save-the-model-above-then-enable-automatic-summarization-below']):d.automaticMemory?(($) => $['companion-automatic-summarization-is-on-and-runs-after-every-six-successful-dialogue-turns']):(($) => $['companion-the-memory-summary-model-is-enabled-automatic-summarization-is-off']));
+    $('#memory-use').checked=d.useMemories!==false;
+    $('#memory-notices').checked=d.memoryNotices!==false;
+    $('#memory-online').checked=d.memoryOnline;
+    const route=d.routes.memory;
+    const ready=d.onlineChat!==false && route.enabled && route.model && route.baseUrl;
+    $('#memory-target').textContent=ready?tr($=>$['companion-journal-permission'],{service:route.baseUrl,model:route.model}):tr($=>$['companion-journal-offline']);
+    if(!d.memoryOnline && d.memoryEnabled!==false)$('#memory-summary-status').textContent='';
     $('#memory-retry').hidden=!d.memoryPaused;
     paintMemories(d);
     paintEvents(d);
     eventStatus.textContent=d.remindersEnabled===false?tr((($) => $['companion-the-reminder-plugin-is-disabled-events-and-records-are-retained-enable-the-plugin-to-resume'])):'';
     for(const control of $('#event-add').querySelectorAll('input,select,button:not([data-slot=select-trigger])'))control.disabled=d.remindersEnabled===false;
-    for(const control of memoryHost.querySelectorAll('textarea,input,select,button:not([data-slot=select-trigger])')){if(control===search||control===filter||control.closest('#memory-items'))continue;control.disabled=d.memoryEnabled===false||control.id==='memory-auto'&&api.platformManaged; }
+    for(const control of memoryHost.querySelectorAll('textarea,input,select,button:not([data-slot=select-trigger])')){if(control===search||control===filter||control.closest('#memory-items'))continue;control.disabled=d.memoryEnabled===false||control.id==='memory-online'&&!ready; }
     if(d.error)notice(d.error);
   }
   async function refresh(){if(loading)return;loading=true;try{paint(await run('view'));}finally{loading=false;}}
-  $('#memory-auto').onchange=async e=>{try{await run('memory:settings',{enabled:e.target.checked});await refresh();}catch(e){notice(e.message);}};
+  for(const [id,field] of Object.entries({'memory-auto':'enabled','memory-use':'useMemories','memory-online':'allowOnline','memory-notices':'notices'})){
+    const control=$('#'+id);
+    control.onchange=async()=>{
+      control.disabled=true;
+      try{await run('memory:settings',{[field]:control.checked});}
+      catch(error){notice(error.message);}
+      finally{await refresh();}
+    };
+  }
   $('#memory-add').onsubmit=async e=>{e.preventDefault();try{await run('memory:save',{text:e.target.elements.text.value,memoryOwner:e.target.dataset.memoryOwner||''});e.target.reset();await refresh();notice(tr((($) => $['companion-saved-locally-no-model-request-was-made'])));}catch(e){notice(e.message);}};
   $('#memory-add').onreset=()=>queueMicrotask(()=>{$('#memory-add').dataset.memoryOwner=view?.memoryOwner||'';});
   $('#memory-retry').onclick=async()=>{if(!await api.confirm(tr((($) => $['companion-retry-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue']))))return;try{await run('memory:retry');await refresh();}catch(e){notice(e.message);}};

@@ -48,7 +48,16 @@ function createSettings({
         d.proactiveConfig = next.proactive;
         const image = next.connections.image;
         d.image = { baseUrl: image.enabled ? image.baseUrl : '', model: image.model };
-        d.automaticMemory = next.automaticMemory;
+        if (d.platformAutomaticMemory !== next.automaticMemory) d.automaticMemory = next.automaticMemory;
+        d.platformAutomaticMemory = next.automaticMemory;
+        if (!d.automaticMemory || !d.routes.memory.enabled || !chat.enabled ||
+            d.memoryConsent !== require('./companion-store.cjs').hash(JSON.stringify([d.routes.memory.baseUrl, d.routes.memory.model]))) {
+          d.pending = [];
+          d.memoryPaused = false;
+          if (!chat.enabled || !d.routes.memory.enabled || d.routes.memory.baseUrl !== live.companion.store.data.routes.memory.baseUrl ||
+              d.routes.memory.model !== live.companion.store.data.routes.memory.model) delete d.memoryConsent;
+        }
+        d.onlineChat = !!chat.enabled;
         const q = next.connections.qq,
           adapter = require('./bot-adapters.cjs').create(q.adapter);
         d.qq = adapter.config(
@@ -106,6 +115,7 @@ function createSettings({
     )
       live.companion?.proactiveService()?.cancel(live.companion, '设置已改变，旧候选已取消');
     if (
+      previous?.connections.chat.enabled !== next.connections.chat.enabled ||
       JSON.stringify(previous?.connections.memory) !== JSON.stringify(next.connections.memory) ||
       previous?.automaticMemory !== next.automaticMemory
     )

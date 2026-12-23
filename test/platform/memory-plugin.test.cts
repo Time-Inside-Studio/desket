@@ -17,7 +17,8 @@ async function fixture(t){
 function extraction(t,f){
   const result=deferred(),started=deferred(),original=f.c.moodRoutes.extract;let signal;
   f.c.moodRoutes.extract=(_config,_key,_rows,s)=>{signal=s;started.resolve();return result.promise;};t.after(()=>{f.c.moodRoutes.extract=original;});
-  f.c.change(d=>{d.routes.memory.enabled=true;d.automaticMemory=true;d.pending=[{id:'source',text:'我喜欢温水',time:Date.now()}];});
+  f.c.change(d=>{Object.assign(d.routes.memory,{enabled:true,baseUrl:'https://example.test',model:'journal'});d.automaticMemory=true;d.pending=[{id:'source',text:'我喜欢温水',time:Date.now()}];});
+  f.c.change(data=>{data.memoryConsent=f.c.memoryTarget();});
   return {result,started,signal:()=>signal};
 }
 function previewInput(c,query='推荐饮料'){const v=c.view();return {query,memoryOwner:v.memoryOwner,memoryContext:v.memoryContext,revision:v.revision};}
@@ -58,8 +59,15 @@ test('memory plugin owns save recall edit pin forget; disable preserves old data
   await assert.rejects(f.command('memory:save',{text:'拒绝写入'}),/停用/);await assert.rejects(f.c.extract('拒绝提取'),/停用/);
   await f.toggle(true);assert.notEqual(f.c.summary().memoryOwner,old);assert.equal(f.c.memories('热茶')[0].id,m.id);
   await assert.rejects(f.c.command('memory:delete',{id:m.id,memoryOwner:old}),/入口已改变/);
-  await f.command('memory:delete',{id:m.id});await f.command('memory:save',{text:'我喜欢喝热茶'});assert.equal(f.c.store.data.memories.length,0);assert.equal(f.c.store.data.forgotten.length,2);
-  const reopened=new Companion({root:f.dir,safe});assert.equal(reopened.store.data.forgotten.length,2);assert.deepEqual(reopened.store.data.memories,[]);reopened.stop();await reopened.drain();
+  await f.command('memory:delete',{id:m.id});
+  assert.equal(f.c.store.data.memories.length,0);
+  assert.deepEqual(f.c.store.data.deletedIds,[m.id]);
+  await f.command('memory:save',{text:'我喜欢喝热茶'});
+  const reopened=new Companion({root:f.dir,safe});
+  assert.equal(reopened.store.data.memories[0].text,'我喜欢喝热茶');
+  assert.notEqual(reopened.store.data.memories[0].id,m.id);
+  assert.deepEqual(reopened.store.data.deletedIds,[m.id]);
+  reopened.stop();await reopened.drain();
 });
 test('disable aborts and drains a noncooperative extraction without late memory events pause usage or pending writes',async t=>{
   const f=await fixture(t),mock=extraction(t,f),work=f.c.extract();await mock.started.promise;const before=structuredClone(f.c.store.data);let closed=false;
@@ -91,4 +99,32 @@ test('one provider separates synthetic profiles and failed persistence preserves
   await f.command('memory:save',{text:'甲的资料'});await other.command('memory:save',{text:'乙的资料',memoryOwner:other.summary().memoryOwner});assert.equal(f.c.store.data.memories[0].text,'甲的资料');assert.equal(other.store.data.memories[0].text,'乙的资料');
   const before=structuredClone(f.c.store.data),change=f.c.store.change;f.c.store.change=()=>{throw Error('模拟写入失败');};try{await assert.rejects(f.command('memory:delete',{id:before.memories[0].id}),/写入失败/);assert.deepEqual(f.c.store.data,before);}finally{f.c.store.change=change;}
   await f.toggle(false);assert.deepEqual(other.memories('资料'),[]);await f.toggle(true);assert.equal(other.memories('乙的资料')[0].text,'乙的资料');
+});
+
+test('production sessions require consent for the exact service and support local undo', async t => {
+  const { c, command } = await fixture(t);
+  const session = { id: 'home', timelineId: 'default', timelineOrder: null, createdAt: 1, memoryPolicy: 'timeline' };
+  c.memorySession = () => session;
+  c.change(data => {
+    data.onlineChat = true;
+    Object.assign(data.routes.memory, { enabled: true, baseUrl: 'https://example.test', model: 'journal' });
+  });
+  await assert.rejects(c.extract('你好'), /允许在线整理/);
+  await command('memory:settings', { allowOnline: true });
+  assert.equal(c.view().memoryOnline, true);
+  c.change(data => { data.routes.memory.model = 'second'; });
+  assert.equal(c.view().memoryOnline, false);
+  await assert.rejects(c.extract('你好'), /允许在线整理/);
+  const prepared = c.localMemory({ id: 'user', time: 10, text: '记住：我们一起看过雪' }, session);
+  assert.equal(c.store.data.memories.length, 0);
+  prepared.commit();
+  const { id } = c.memoryNotice();
+  assert.equal(c.store.data.memories[0].kind, 'experience');
+  session.memoryPolicy = 'isolated';
+  assert.deepEqual((await command('memory:preview', previewInput(c, '看过雪'))).items, []);
+  assert.equal(c.memoryNotice(), undefined);
+  session.memoryPolicy = 'timeline';
+  await command('memory:undo', { id });
+  assert.deepEqual(c.store.data.memories, []);
+  assert.deepEqual(c.store.data.deletedIds, [id]);
 });

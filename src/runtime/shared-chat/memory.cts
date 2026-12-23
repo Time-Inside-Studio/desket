@@ -5,7 +5,7 @@ const Companion=require('../companion-store.cjs'),{hash}=require('./store.cjs');
 function writer({source,text,names}){return data=>{
  const content=('共同互动（'+names.map(n=>n.slice(0,20)).join('、')+'）：'+text).slice(0,600);
  const prior=data.memories.find(m=>m.sources.includes(source));if(prior){if(prior.text!==content)throw Error('本条摘要已写入其他内容；请查看目标角色记忆，并重试原摘要');return {id:prior.id,duplicate:true,text:prior.text};}
- const saved=Companion.putMemory(data,{text:content,sources:[source,'共同互动；用户确认；非原作事实'],topics:['共同互动'],pinned:true,importance:50});
+ const saved=Companion.putMemory(data,{text:content,sources:[source,'共同互动；用户确认；非原作事实'],topics:['共同互动'],kind:'experience',pinned:true,importance:50});
  if(!saved)throw Error('相关内容已被遗忘，未重新添加');return {id:saved.id,text:saved.text};
 };}
 class Memory{

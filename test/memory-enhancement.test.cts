@@ -24,10 +24,10 @@ test('fallback exposes its status and uses the same conservative classification 
   assert.equal(index.explain('吃什么').fallback,'index-unavailable');assert.equal(index.explain('吃什么').items.some(m=>m.id==='other'),false);
   index.sync([]);assert.equal(index.explain('推荐饮料').fallback,null);assert.equal(index.explain('推荐饮料').items.length,0);
 });
-test('retrieval facts do not change persisted concept merge or forgetting identities',()=>{
+test('retrieval concepts preserve distinct preferences and precise forgetting identities',()=>{
   assert.equal(StorageFacts.describe('用户不讨厌咖啡').category,'avoid');assert.equal(Facts.describe('用户不讨厌咖啡').constraint,false);
-  const d=Store.defaults(),first=Store.putMemory(d,{text:'用户不能喝咖啡'});assert.equal(Store.putMemory(d,{text:'用户不能喝拿铁'}).id,first.id);
-  Store.forget(d,first.id);assert.equal(Store.putMemory(d,{text:'用户不能喝美式'}),null);
+  const d=Store.defaults(),first=Store.putMemory(d,{text:'用户不能喝咖啡'});assert.notEqual(Store.putMemory(d,{text:'用户不能喝拿铁'}).id,first.id);
+  Store.forget(d,first.id);assert.ok(Store.putMemory(d,{text:'用户不能喝美式'}));
   // New retrieval synonyms intentionally do not expand the old storage suppression key.
   assert.deepEqual(StorageFacts.describe('用户不能喝牛乳').keys,[]);assert.equal(Facts.describe('用户不能喝牛乳').constraint,true);
 });

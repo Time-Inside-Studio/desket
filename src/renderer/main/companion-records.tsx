@@ -15,6 +15,7 @@ type Memory = {
   id: string;
   text: string;
   meta: string;
+  review?: boolean;
   pinned: boolean;
   advanced?: {
     scope?: Share;
@@ -171,7 +172,7 @@ function MemoryRow({ record, disabled }: { record: Memory; disabled: boolean }) 
       <p className="help">{record.meta}</p>
       {record.advanced && <MemoryAdvanced advanced={record.advanced} disabled={disabled} />}
       <RecordAction
-        label={__companionText(($) => $['companion-save-edits'])}
+        label={record.review ? __companionText($ => $['companion-journal-confirm']) : __companionText(($) => $['companion-save-edits'])}
         disabled={disabled}
         action={() => record.save(text)}
       />

@@ -18,24 +18,48 @@ function createMemoryRuntime({signal}={}){
     const finish=()=>{tasks.delete(task);c?.pendingJobs.delete(task);if(c?.stopped)contexts.delete(c);};task.then(finish,finish);return task;
   }
   const service=Object.freeze({owner:crypto.randomUUID(),
-    prepare(c,text,externalSignal){return track(c,async()=>{assert(c);if(!c.memoryEngine)return service.retrieve(c,text);c.memoryEngine.resume();const revision=c.store.revision,epoch=c.memoryEpoch;const result=await c.memoryEngine.search(c.roleId,c.store,text,{signal:externalSignal});if(!live(c)||c.store.revision!==revision||c.memoryEpoch!==epoch)throw Error('记忆或角色已改变，请重试。');const rows=result.items.map(m=>({id:m.id,text:m.text}));Object.defineProperty(rows,'_validate',{value:()=>live(c)&&c.memoryEngine.snapshotValid(c.roleId,c.store,result.snapshot)});return rows;});},
-    retrieve(c,text){return live(c)?c.store.retrieve(text).map(m=>({id:m.id,text:m.text})):[];},
+    prepare(c,text,externalSignal,session){return track(c,async()=>{assert(c);if(!c.memoryEngine)return service.retrieve(c,text,session);c.memoryEngine.resume();const revision=c.store.revision,epoch=c.memoryEpoch;const result=await c.memoryEngine.search(c.roleId,c.store,text,{signal:externalSignal,session});if(!live(c)||c.store.revision!==revision||c.memoryEpoch!==epoch)throw Error('记忆或角色已改变，请重试。');const rows=result.items.map(m=>({id:m.id,text:m.text}));Object.defineProperty(rows,'_validate',{value:()=>live(c)&&c.memoryEpoch===epoch&&c.store.data.useMemories!==false&&c.memoryEngine.snapshotValid(c.roleId,c.store,result.snapshot,session)});return rows;});},
+    retrieve(c,text,session=c.memorySession?.()){return live(c)?c.store.retrieve(text,session).map(m=>({id:m.id,text:m.text})):[];},
     afterChat(c,user,successful){
       if(!live(c))return;contexts.add(c);const used=service.retrieve(c,user.text).map(m=>m.id);
-      c.change(d=>MemoryRules.recordChat(d,user,used,successful,Date.now));
+      const permitted=MemoryRules.onlineAllowed(c.store.data,c.memoryTarget());
+      c.change(d=>MemoryRules.recordChat(d,user,used,successful && permitted,Date.now));
+      if(!permitted)return;
       if(MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
     },
     extract(c,explicit,sourceId){
       return track(c,async()=>{
-        assert(c);const config={...c.store.data.routes.memory};
-        return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),config,rows:()=>MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now),
+        assert(c);
+        const session=c.memorySession?.();
+        if(explicit && session?.memoryPolicy==='isolated')throw Error('独立会话已暂停记忆');
+        if(!MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()))throw Error('请在角色手记中允许在线整理');
+        const config={...c.store.data.routes.memory};
+        return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),config,rows:()=>{
+            const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now);
+            if(explicit)rows[0].origin=MemoryRules.origin(session);
+            return rows;
+          },
           request:(route,sourceRows)=>c.job('memory',jobSignal=>c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal)),
-          live:()=>live(c),epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
-          apply:(result,sourceRows)=>c.change(data=>MemoryRules.applyExtraction(data,result||[],sourceRows,!!explicit,{hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,(event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false))),
+          live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()),epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
+          apply:(result,sourceRows)=>c.change(data=>{
+            const changes=MemoryRules.applyExtraction(data,result||[],sourceRows,!!explicit,
+              {hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,
+              (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false));
+            if(changes.length)c.lastMemoryId=changes.at(-1);
+          }),
           pause:()=>c.change(data=>data.memoryPaused=true),sync:()=>c.memoryEngine?.sync(c.roleId,c.store)});
       });
     },
-    async command(c,command,input={}){return MemoryRules.memoryCommand(c,command,input,{owner:service.owner,signal,assert:value=>assert(c,value),live:()=>live(c),track:run=>track(c,run),extract:(text,sourceId)=>service.extract(c,text,sourceId),prepare:Models.prepare,anySignal:(jobSignal,pluginSignal)=>AbortSignal.any([jobSignal,...[pluginSignal].filter(Boolean)]),memory:{hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},now:Date.now});},
+    async command(c,command,input={}){
+      if(command==='memory:undo'){
+        assert(c,input);
+        if(!input.id || c.memoryNotice()?.id!==input.id)throw Error('记忆已更新，请在角色手记中查看');
+      }
+      if(command==='memory:save' || command==='memory:settings' && input.notices===false){
+        assert(c,input);
+        c.lastMemoryId=undefined;
+      }
+      return MemoryRules.memoryCommand(c,command,input,{owner:service.owner,consentTarget:c.memoryTarget(),signal,assert:value=>assert(c,value),live:()=>live(c),track:run=>track(c,run),extract:(text,sourceId)=>service.extract(c,text,sourceId),prepare:Models.prepare,anySignal:(jobSignal,pluginSignal)=>AbortSignal.any([jobSignal,...[pluginSignal].filter(Boolean)]),memory:{hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},now:Date.now});},
     probe(run){
       if(!active||signal?.aborted)return Promise.reject(Error('记忆插件已停用'));
       const controller=new AbortController();probes.add(controller);

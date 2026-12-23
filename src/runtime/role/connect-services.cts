@@ -45,6 +45,8 @@ async function connectServices({
 }) {
   live.companion = new Companion({
     memoryEngine: platformSettings?.memoryEngine(),
+    memorySession: () => lifecycle.platform.openSessions().active(),
+    memorySources: () => new Map(lifecycle.platform.openSessions().list().sessions.map(row => [row.id, row.title])),
     roleId: characterPack.manifest.characterId,
     getDialogue: () => roleDialogue,
     getProactive: platformPlugins ? () => platformPlugins.get('character.proactive', 'proactive') : undefined,
@@ -118,6 +120,12 @@ async function connectServices({
       careRules: S,
       refreshCare: broadcast,
       pocketStore: () => live.companion.store,
+      cancelMemory: () => live.companion.cancel('memory', 'mutation'),
+      refreshMemories: () => {
+        live.companion.lastMemoryId = undefined;
+        live.companion.memoryEngine?.sync(live.companion.roleId, live.companion.store);
+        broadcast();
+      },
       handlesCare: () => !live.textOnly && !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
         live.companion.proactiveModelReady() && !live.quitting && !live.suspended),
       checkChatWrite() {

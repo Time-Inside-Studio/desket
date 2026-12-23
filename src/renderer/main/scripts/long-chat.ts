@@ -231,6 +231,9 @@ async function bindLongChat(api, signal) {
       isBusy,
       state.companion?.memoryOwner,
       state.companion?.memoryEnabled,
+      state.companion?.memoryNotice,
+      state.companion?.memoryOnline,
+      sessionState.sessions.find(row => row.id === sessionState.activeSessionId)?.memoryPolicy,
     ]);
     if (key === renderKey) return;
     renderKey = key;
@@ -243,8 +246,15 @@ async function bindLongChat(api, signal) {
       busy: isBusy,
       pending: activePending || undefined,
       memoryOwner: state.companion?.memoryOwner,
-      memoryEnabled: state.companion?.memoryEnabled,
-      remember,
+      memoryEnabled: state.companion?.memoryEnabled && !sessionState.sessions.some(row => row.id === sessionState.activeSessionId && row.memoryPolicy === 'isolated'),
+      memoryNotice: state.companion?.memoryNotice,
+      undoMemory: async (id, memoryOwner) => {
+        try {
+          const result = await api.companion('memory:undo', { id, memoryOwner });
+          if (result.error) throw Error(result.error);
+        } catch (failure) { error = failure.message; render(state); }
+      },
+      remember: state.companion?.memoryOnline ? remember : undefined,
     });
     log.scrollTop = bottom ? log.scrollHeight : top;
     $('#latest').hidden = bottom;
@@ -323,7 +333,10 @@ async function bindLongChat(api, signal) {
       render(state);
       return;
     }
-    if (!state.ai.baseUrl || !state.ai.model) {
+    const current = sessionState.sessions.find(row => row.id === sessionState.activeSessionId);
+    const local = state.companion?.memoryEnabled && current?.memoryPolicy !== 'isolated' && !current?.storyKey &&
+      !normalized.structured && DesketChatInput.memoryIntent(normalized.text);
+    if (!local && (!state.ai.baseUrl || !state.ai.model)) {
       error = setupRequired;
       render(state);
       return;
@@ -453,13 +466,25 @@ async function bindLongChat(api, signal) {
           switching = false;
         }
       },
-      onCreate: async () => {
+      onPolicy: async (memoryPolicy) => {
+        if (switching || pending || state.busy) return;
+        switching = true;
+        try {
+          const res = await api.sessionUpdate({ id: list.activeSessionId, patch: { memoryPolicy } });
+          if (!signal.aborted) syncSessionControls(res.list);
+          draw();
+        } catch (failure) {
+          error = failure.message;
+          render(state);
+        } finally { switching = false; }
+      },
+      onCreate: async (temporary = false) => {
         if (switching || pending || state.busy || !api.sessionCreate) return;
         switching = true;
         try {
           clearSuggestions();
           clearCompletion();
-          const res = await api.sessionCreate({});
+          const res = await api.sessionCreate(temporary ? { memoryPolicy: 'isolated' } : {});
           if (signal.aborted) return;
           if (res?.list) syncSessionControls(res.list);
           rows = [];
@@ -474,13 +499,13 @@ async function bindLongChat(api, signal) {
           switching = false;
         }
       },
-      onDelete: async (id) => {
+      onDelete: async (id, forget) => {
         if (switching || pending || state.busy || !id || sessionState.sessions.length <= 1 || !api.sessionDelete) return;
         switching = true;
         try {
           clearSuggestions();
           clearCompletion();
-          const res = await api.sessionDelete(id);
+          const res = await api.sessionDelete(forget ? { id, forget } : id);
           if (signal.aborted) return;
           if (res?.list) syncSessionControls(res.list);
           else await refreshSessions();

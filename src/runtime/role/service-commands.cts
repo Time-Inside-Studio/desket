@@ -58,7 +58,7 @@ function registerServiceCommands({
     if (live.clearingChat && command !== 'view') return { error: '正在清理聊天记录，请稍候。' };
     if (
       e.sender !== live.panel?.webContents &&
-      !(e.sender === live.longChat?.webContents && ['memory:remember', 'chat-assist'].includes(command))
+      !(e.sender === live.longChat?.webContents && ['memory:remember', 'memory:undo', 'chat-assist'].includes(command))
     )
       return { error: '请在偏好设置中操作。' };
     if (

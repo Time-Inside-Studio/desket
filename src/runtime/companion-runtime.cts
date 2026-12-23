@@ -7,7 +7,7 @@ const ModelLog=require('./model-log.cjs');
 const {AppearanceRequests}=require('./appearance-requests.cjs');
 const CompanionRules=require('./core-companion-runtime.cjs');
 class Companion{
-  constructor({root,secretRoot=root,safe,reply,onChange=()=>{},onPresentation=()=>{},deliver=()=>{},available=()=>true,expressionLabels=()=>undefined,mood=Mood,characterState,substates,logger=ModelLog,getReminders,getMemory,getDialogue,getProactive,proactiveGenerate,proactiveModelReady,proactiveBlocked,deliverProactive,memoryEngine,roleId,database,profile}){
+  constructor({root,secretRoot=root,safe,reply,onChange=()=>{},onPresentation=()=>{},deliver=()=>{},available=()=>true,expressionLabels=()=>undefined,mood=Mood,characterState,substates,logger=ModelLog,getReminders,getMemory,getDialogue,getProactive,proactiveGenerate,proactiveModelReady,proactiveBlocked,deliverProactive,memoryEngine,roleId,database,profile,memorySession,memorySources}){
     if(!mood||['context','reconcile','complete','validate'].some(key=>typeof mood[key]!=='function'))throw new TypeError('陪伴服务缺少心情上下文');
     if(substates!==undefined&&(!substates||typeof substates.visualRequest!=='function'))throw new TypeError('陪伴服务缺少显式子状态服务');
     this.proactiveManaged=typeof getProactive==='function';this.getProactive=getProactive;this.proactiveGenerate=proactiveGenerate;this.proactiveModelReady=proactiveModelReady;this.proactiveBlocked=proactiveBlocked;this.deliverProactive=deliverProactive;
@@ -22,6 +22,8 @@ class Companion{
     this.expressionLabels=expressionLabels;
     this.appearanceRequests=new AppearanceRequests();
     this.store=new Store(path.join(root,'companion.json'),{database,profile});this.secrets=new Models.Secrets(secretRoot,safe);this.reply=reply;this.onChange=onChange;this.onPresentation=onPresentation;this.deliver=deliver;this.available=available;this.jobs=new Map();this.pendingJobs=new Set();this.epoch=0;this.memoryEpoch=0;this.presentationEpoch=0;this.eventBusy=false;
+    this.memorySession=memorySession;
+    this.memorySources=memorySources;
     this.memoryEngine=memoryEngine;this.roleId=roleId;this.releaseMemory=memoryEngine?.register(roleId,this.store);
   }
   change(fn){if(this.stopped)return;const result=this.store.change(fn);this.onChange();return result;}
@@ -29,8 +31,22 @@ class Companion{
   proactiveService(){return this.proactiveManaged?this.getProactive():null;}
   noteUser(now=Date.now()){const service=this.proactiveService();if(service)service.noteUser(this,now);else this.change(d=>CompanionRules.noteUser(d,now));}
   memoryService(){return this.memoryManaged?this.getMemory():this.fallbackMemory;}
-  summary(){const d=this.store.data,reminders=this.reminderService(),memory=this.memoryService(),proactive=this.proactiveService();return CompanionRules.summary({memoryContext:this.memoryContext,proactive:proactive&&{owner:proactive.owner,status:()=>proactive.status(this)},memory,reminders,revision:this.store.revision,error:this.store.error,memories:d.memories.length,events:d.events.length,memoryPaused:d.memoryPaused,busy:[...this.jobs.keys()],qqEnabled:d.qq.enabled,qqStatus:this.qq?.summary()});}
-  view(){const d=CompanionRules.viewData(clone(this.store.data),role=>({hasKey:!!this.secrets.get(role),keyPersisted:this.secrets.persisted.has(role)}));return {...d,...this.summary(),memoryContext:this.memoryContext,memoryItems:require('./memory-recall-facts.cjs').items(d.memories),eventItems:d.events,...(this.memoryEngine?{memoryAdvanced:this.memoryEngine.view(this.roleId,this.store)}:{})};}
+  memoryTarget(){
+    const route=this.store.data.routes.memory;
+    return this.store.data.onlineChat!==false && route.enabled && route.model && route.baseUrl ? require('./companion-store.cjs').hash(JSON.stringify([route.baseUrl,route.model])) : '';
+  }
+  memoryNotice(){
+    const d=this.store.data;
+    if(!this.lastMemoryId || d.memoryNotices===false || !this.memoryService())return;
+    const session=this.memorySession?.();
+    if(session?.memoryPolicy==='isolated')return;
+    const row=d.memories.find(item=>item.id===this.lastMemoryId);
+    if(row && (!row.origin || row.origin.sessionId===session?.id))return {id:row.id,review:!!row.review,updated:!!row.supersedes};
+  }
+  summary(){const d=this.store.data,reminders=this.reminderService(),memory=this.memoryService(),proactive=this.proactiveService();return {memoryNotice:this.memoryNotice(),memoryOnline:require('./core-memory-runtime.cjs').onlineAllowed(d,this.memoryTarget()),...CompanionRules.summary({memoryContext:this.memoryContext,proactive:proactive&&{owner:proactive.owner,status:()=>proactive.status(this)},memory,reminders,revision:this.store.revision,error:this.store.error,memories:d.memories.length,events:d.events.length,memoryPaused:d.memoryPaused,busy:[...this.jobs.keys()],qqEnabled:d.qq.enabled,qqStatus:this.qq?.summary()})};}
+  view(){
+    const sources=this.store.data.memories.some(row=>row.origin) ? this.memorySources?.() : undefined;
+    const d=CompanionRules.viewData(clone(this.store.data),role=>({hasKey:!!this.secrets.get(role),keyPersisted:this.secrets.persisted.has(role)}));return {...d,...this.summary(),memoryContext:this.memoryContext,memoryItems:require('./memory-recall-facts.cjs').journalEntries(d.memories).map(row=>({...row,source:sources?.get(row.origin?.sessionId)})),eventItems:d.events,...(this.memoryEngine?{memoryAdvanced:this.memoryEngine.view(this.roleId,this.store)}:{})};}
   cancel(role,reason='manual'){CompanionRules.cancel(this,role,reason);}
   clearPendingChat(){CompanionRules.clearPendingChat(this);}
   stop(){this.releaseMemory?.();this.stopped=true;this.epoch++;this.proactiveService()?.cancel(this,'角色已停止');this.reminderService()?.cancel?.(this);for(const controller of this.jobs.values())controller.abort();this.qq?.stop();if(this.fallbackReminders)void this.fallbackReminders.close();if(this.fallbackMemory)void this.fallbackMemory.close();}
@@ -44,8 +60,37 @@ class Companion{
       canRecord:controller=>CompanionRules.canRecordUsage(role,{dialogue,dialogueOwner,aborted:controller.signal.aborted,proactiveManaged:this.proactiveManaged,proactiveEpoch,currentProactiveEpoch:this.proactiveEpoch,proactive,currentProactive:()=>this.proactiveService(),proactiveSendAborted:()=>proactive?.sendSignal(this)?.aborted,stopped:this.stopped,memory,currentMemory:()=>this.memoryService(),memoryEpoch,currentMemoryEpoch:this.memoryEpoch,memoryCancelReason:this.memoryCancelReason}),
       record:result=>this.change(d=>CompanionRules.recordUsage(d,role,result))},run);
   }
-  memories(text){return this.memoryService()?.retrieve(this,text)||[];}
-  async prepareMemories(text,signal){const memory=this.memoryService();return memory?.prepare?memory.prepare(this,text,signal):this.memories(text);}
+  memories(text,session=this.memorySession?.()){return this.memoryService()?.retrieve(this,text,session)||[];}
+  localMemory(user,session,lastUserId){
+    const rules=require('./core-memory-runtime.cjs');
+    if(!this.memoryService() || !rules.memoryIntent(user.text))return;
+    const next=clone(this.store.data);
+    const result=rules.localCommand(next,user,session,{
+      hash:require('./companion-store.cjs').hash,
+      randomId:require('node:crypto').randomUUID,
+      byteLength:Buffer.byteLength,
+    },lastUserId);
+    if(!result)return;
+    return {message:result.message,commit:()=>{
+      if(!result.changed)return;
+      this.cancel('memory','mutation');
+      this.lastMemoryId=result.id;
+      this.change(data=>{
+        for(const key of ['memories','events','pending','forgotten','deletedIds'])data[key]=next[key];
+      });
+      this.memoryEngine?.sync(this.roleId,this.store);
+    }};
+  }
+  clearSessionMemories(id,ids,removeSaved){
+    this.cancel('memory','mutation');
+    this.change(data=>require('./core-memory-runtime.cjs').clearSession(data,id,ids,removeSaved,require('./companion-store.cjs')));
+    this.memoryEngine?.sync(this.roleId,this.store);
+  }
+  async prepareMemories(text,signal,session=this.memorySession?.()){
+    if(session?.memoryPolicy==='isolated' || this.store.data.useMemories===false)return [];
+    const memory=this.memoryService();
+    return memory?.prepare?memory.prepare(this,text,signal,session):this.memories(text,session);
+  }
   async planTurn(options,signal){const run=s=>require('./plugins/dialogue-turn.cjs').planTurn.call(this,options,s);return this.getDialogue?this.getDialogue().run(run,signal):run(signal);}
   async generateTurn(options,generate){
     const run=signal=>this.logger.scope(()=>this.generateScopedTurn({...options,signal:signal||options.signal},generate));

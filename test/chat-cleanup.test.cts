@@ -33,7 +33,8 @@ test('regular state and companion backups cannot restore cleaned chat or pending
 });
 test('clear pending cancels in-flight extraction without importing old messages or pausing empty queue',async t=>{
   const dir=await root(t),c=new Companion({root:dir,safe:{isEncryptionAvailable:()=>false}});
-  c.change(d=>{d.pending=[{id:'old',text:'旧内容',time:Date.now()}];d.routes.memory.enabled=true;d.qqInbox=[{id:'queued',text:'旧私聊',status:'pending'}];d.outbox=[{id:'reply',text:'旧回复',kind:'reply',status:'pending',expires:Date.now()+10000},{id:'event',text:'事件提醒',kind:'event',status:'pending',expires:Date.now()+10000}];});
+  c.change(d=>{d.pending=[{id:'old',text:'旧内容',time:Date.now()}];Object.assign(d.routes.memory,{enabled:true,baseUrl:'https://example.test',model:'journal'});d.qqInbox=[{id:'queued',text:'旧私聊',status:'pending'}];d.outbox=[{id:'reply',text:'旧回复',kind:'reply',status:'pending',expires:Date.now()+10000},{id:'event',text:'事件提醒',kind:'event',status:'pending',expires:Date.now()+10000}];});
+  await c.command('memory:settings',{allowOnline:true});
   c.job=(_role,run)=>new Promise((resolve,reject)=>setTimeout(()=>reject(Error('cancelled')),30));
   const task=c.extract();c.clearPendingChat();await assert.rejects(task);assert.deepEqual(c.store.data.pending,[]);assert.equal(c.store.data.memoryPaused,false);assert.equal(c.store.data.memories.length,0);
   assert.equal(c.store.data.qqInbox[0].status,'expired');assert.equal(c.store.data.outbox[0].status,'expired');assert.equal(c.store.data.outbox[1].status,'pending');
