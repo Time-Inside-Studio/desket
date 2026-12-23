@@ -270,3 +270,8 @@
 
 .topbar h1 { margin: 0; font-size: var(--ui-title); font-weight: 650; line-height: 1.3; }
 .topbar h1:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 2px; }
+
+/* Give long character names the space left over after the page labels. */
+.platform-breadcrumbs li:last-child { flex-shrink: 0; max-width: 60%; }
+.platform-breadcrumbs li[data-with-character] { flex: 1 0 min(24%, 8em); max-width: max-content; }
+.platform-breadcrumbs li[data-with-character]:last-child { flex-basis: min(40%, 14em); }

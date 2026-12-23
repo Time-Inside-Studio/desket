@@ -90,7 +90,7 @@ function Workspace({
   return (
     <div className="workspace-pane relative [grid-area:2/1/-1/-1] flex min-h-0 min-w-0 flex-col overflow-hidden">
       {backdrop}
-      <header className="topbar mx-auto flex w-full max-w-[1640px] shrink-0 items-center justify-between gap-control px-(--workspace-gutter) py-panel">
+      <header className="topbar mx-auto flex w-full max-w-[1640px] shrink-0 items-center justify-between gap-control px-(--workspace-gutter) py-field">
         {heading}
         {actions}
       </header>
@@ -348,7 +348,10 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     const nextTrail = breadcrumbIndex === undefined
       ? nextBreadcrumbs(currentTrail, { page: name, target })
       : presentedTrail.slice(0, breadcrumbIndex + 1);
-    setOpeningTrail(['settings', 'role', 'graph'].includes(name) ? nextTrail : null);
+    const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
+    // Hiding the current page resets its scroll position. Restore it if opening is cancelled or fails.
+    if (showPlaceholder && name !== page) destination.current = { restore: true, chat: false };
+    setOpeningTrail(showPlaceholder ? nextTrail : null);
     if (name === 'graph') {
       // The graph service keeps one session, so the latest destination must open last.
       await graphOpening.current?.catch(() => {});

@@ -199,8 +199,11 @@ export function PlatformWindow({
     setExpandedItems((previous) => (previous[parent.page] ? previous : { ...previous, [parent.page]: true }));
   }, [groups, page]);
   const toggle = useRef<HTMLButtonElement>(null);
-  const layoutTransition = useRef<ViewTransition | null>(null);
-  const pendingLayout = useRef<Layout | null>(null);
+  const layoutTransition = useRef<{
+    transition: ViewTransition;
+    target: Layout;
+    reverse: (() => void) | null;
+  } | null>(null);
   const appearanceButton = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
   const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
@@ -261,34 +264,40 @@ export function PlatformWindow({
     }
   }, []);
 
-  const toggleNavigation = useCallback(() => {
-    const layout = pendingLayout.current ?? (side ? 'side' : 'top');
-    const next = layout === 'side' ? 'top' : 'side';
+  const toggleNavigation = useCallback(function toggleNavigation() {
+    const active = layoutTransition.current;
+    if (active) {
+      // Cancel two clicks before the update. Once moving, finish the slide before reversing it.
+      if (active.target !== (side ? 'side' : 'top')) {
+        layoutTransition.current = null;
+        active.transition.skipTransition();
+      } else {
+        active.reverse = active.reverse ? null : toggleNavigation;
+      }
+      return;
+    }
+    const next = side ? 'top' : 'side';
     const changeLayout = () => save({ ...preferences, layout: next });
-    // Skipping a transition still runs its update. Only commit the latest request.
-    layoutTransition.current?.skipTransition();
     if (document.hidden || !document.startViewTransition ||
         !CSS.supports('selector(:active-view-transition-type(platform-navigation))') ||
         matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      layoutTransition.current = null;
-      pendingLayout.current = null;
       flushSync(changeLayout);
       return;
     }
-    pendingLayout.current = next;
     const transition = document.startViewTransition({
       types: ['platform-navigation', next === 'side' ? 'expand-sidebar' : 'collapse-sidebar'],
       update: () => {
-        if (layoutTransition.current === transition) flushSync(changeLayout);
+        if (layoutTransition.current?.transition === transition && shell.current) flushSync(changeLayout);
       },
     });
-    layoutTransition.current = transition;
+    layoutTransition.current = { transition, target: next, reverse: null };
     // WebKit rejects ready when a second toggle or a hidden window skips the animation.
     void transition.ready.catch(() => {});
     const clear = () => {
-      if (layoutTransition.current !== transition) return;
+      const motion = layoutTransition.current;
+      if (motion?.transition !== transition) return;
       layoutTransition.current = null;
-      pendingLayout.current = null;
+      if (shell.current) motion.reverse?.();
     };
     void transition.finished.then(clear, clear);
   }, [preferences, save, side]);
@@ -676,7 +685,7 @@ export function PlatformWindow({
                           variant="ghost"
                           className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
                           aria-expanded={expanded}
-                          aria-current={!expanded && hasActiveChild ? 'page' : undefined}
+                          aria-current={page === item.page || (!expanded && hasActiveChild) ? 'page' : undefined}
                           data-page={item.page}
                           onClick={() =>
                             setExpandedItems((previous) => ({ ...previous, [item.page]: !expanded }))

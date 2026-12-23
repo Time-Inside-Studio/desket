@@ -309,6 +309,10 @@
   :root[data-window-backdrop] [data-navigation='side'] .platform-navigation {
     border-inline-end-color: var(--border);
   }
+  :root[data-window-backdrop] [data-navigation='side'] .workspace-pane {
+    border-radius: 0;
+    box-shadow: none;
+  }
   :root[data-window-backdrop] [data-navigation='side'] .platform-navigation::before {
     opacity: 1;
   }

@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
+import type { LibraryItem } from './workspace/library-model';
 
 export type PageLocation = {
   page: string;
@@ -51,7 +52,7 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
 type BreadcrumbsProps = {
   entries: PageLocation[];
   labels: Record<string, string>;
-  characters?: { characterId: string; version: string; name: string }[];
+  characters?: Pick<LibraryItem, 'characterId' | 'version' | 'name'>[];
   headingRef?: Ref<HTMLHeadingElement>;
   onNavigate: (index: number) => void;
 };
@@ -73,7 +74,7 @@ export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigat
       ref={headingRef}
       tabIndex={-1}
       aria-current={entries.length > 1 ? 'page' : undefined}
-      className="truncate text-foreground"
+      className="min-h-small-control content-center truncate text-foreground"
       title={label(current)}
     >
       {label(current)}
@@ -82,10 +83,14 @@ export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigat
   if (entries.length === 1) return title;
 
   return (
-    <nav className="platform-breadcrumbs -ms-compact min-w-0 text-muted-foreground" aria-label={t(($) => $['core-view-breadcrumb'])}>
+    <nav className="platform-breadcrumbs -ms-compact min-w-0 flex-1 text-muted-foreground" aria-label={t(($) => $['core-view-breadcrumb'])}>
       <ol className="flex items-center gap-tight">
         {entries.map((entry, index) => (
-          <li key={entry.page} className="flex min-w-0 items-center gap-tight last:gap-control">
+          <li
+            key={entry.page}
+            className="flex min-w-0 items-center gap-tight last:gap-control"
+            data-with-character={entry === owner && name ? '' : undefined}
+          >
             {index > 0 && <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
             {entry === current ? title : (
               <Button
