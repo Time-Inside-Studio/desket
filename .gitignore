@@ -251,3 +251,4 @@ Cookies*
 /src/edge-emerge-motion.js.*.tmp
 /src/**/*.cjs.*.tmp
 !/src/vendor/**/*.cjs
+.DS_Store
