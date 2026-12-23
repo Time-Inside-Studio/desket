@@ -56,6 +56,7 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   let petWindowId = 0;
   let panelWindowId = 0;
   let createdSessionId = '';
+  let packageToken = '';
   let panelRequested = false;
   let rendered = false;
   let started = false;
@@ -173,7 +174,17 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
       }
       if (!method && id === 2) {
         assert.ok(result?.token, error || result?.error || 'Role preview did not return an import token');
-        invoke(3, 'platform:packages', 'install', { token: result.token });
+        assert.ok(Array.isArray(result.packages) && result.packages.length, 'Role preview did not return packages');
+        packageToken = result.token;
+        if (result.packages.some((entry: { trust: { status: string } }) => entry.trust.status !== 'trusted')) {
+          invoke(32, 'platform:packages', 'review-install', { token: packageToken });
+        } else {
+          invoke(3, 'platform:packages', 'install', { token: packageToken });
+        }
+      }
+      if (!method && id === 32) {
+        assert.ok(result?.approval, error || result?.error || 'Role review did not return an approval');
+        invoke(3, 'platform:packages', 'install', { token: packageToken, approval: result.approval });
       }
       if (!method && id === 3) {
         assert.ok(result?.ok, error || result?.error || 'Role installation failed');

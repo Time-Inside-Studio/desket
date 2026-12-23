@@ -40,7 +40,7 @@ const fixtures={
   'test/state.test.cts':{sha256:'e39a43d4b74f1a1fc997e9ba8630c0cf741e5590a67b89d6bbd86ddf2f4d05bb',rules:['credential-literal']},
   'test/worldbook.test.cts':{sha256:'c645b7b9e748514f770203552e1c2ba304f05e7011d8b28e748ba8d056ba6903',rules:['credential-literal']},
   'tools/verify_log_panel.cts':{sha256:'2408957260ac3ecf28685a526fc8d604115932b2e0100de580d833274e3d6f2f',rules:['credential-literal']},
-  'tools/verify-mygo-runtime.ts':{sha256:'95d4a65d67cbb6808cdf4fa693564531124173c34b45d2bf98ac5242a4aef831',rules:['credential-literal']},
+  'tools/verify-mygo-runtime.ts':{sha256:'6f92d4888ad6e4084ed56b8df2f36ae9922a57be6032b17bf828b13de189e184',previousSha256:'95d4a65d67cbb6808cdf4fa693564531124173c34b45d2bf98ac5242a4aef831',rules:['credential-literal']},
 };
 const legacyRuntimeFiles=new Set(Object.keys(require('./runtime-sources.json')).map(file=>'src/'+file.slice('dist/runtime/'.length)));
 const roots=new Set(['src','tools','test','cmd','internal','sidecar']);
