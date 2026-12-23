@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createZstdCompress, constants as zlibConstants } from 'node:zlib';
 import { licenseFiles } from './native-license-notices';
+import { signWindowsFiles } from './windows-sign';
 
 if (process.platform !== 'win32') throw Error('Build the Windows installer on Windows.');
 const rawArgs = process.argv.slice(2);
@@ -209,6 +210,7 @@ try {
     { cwd: thumbDir, stdio: 'inherit', windowsHide: true },
   );
   const dllPath = join(thumbTargetDir, triple, 'release', 'desket_thumbnail.dll');
+  signWindowsFiles([dllPath]);
   const thumbHash = createHash('sha256').update(readFileSync(dllPath)).digest('hex').slice(0, 16);
   const thumbDllName = `desket-thumbnail-${thumbHash}.dll`;
   const thumbNotices = collectCrateNotices(thumbDir);
@@ -265,6 +267,9 @@ try {
     ],
     { cwd: resolve(import.meta.dirname, '..'), stdio: 'inherit', windowsHide: true },
   );
+  // Sign uninstall.exe before compressing it into the overlay. DesketSetup.exe
+  // is signed after the PE overlay and footer are appended.
+  signWindowsFiles([brandedUninstall], { warnIfUnsigned: false });
 
   // 4. Collect payload files deterministically and compress as one solid Zstd stream
   const archiveFiles: ArchiveSourceFile[] = [];
@@ -347,6 +352,7 @@ try {
   writeFileSync(assembled, manifestBytes, { flag: 'a' });
   await appendFile(assembled, compressedPath);
   writeFileSync(assembled, footer, { flag: 'a' });
+  signWindowsFiles([assembled], { warnIfUnsigned: false });
 
   if (existsSync(target)) rmSync(target, { force: true });
   copyFileSync(assembled, target, constants.COPYFILE_EXCL);

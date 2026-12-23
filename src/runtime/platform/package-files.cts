@@ -48,9 +48,16 @@ async function inventory(root, {type = 'character', signal, onDiagnostic} = {}) 
 }
 async function copyIndexed(source, dest, rows, {signal, write = fs.writeSync, onDiagnostic} = {}) {
   directory(dest);
+  const ensured = new Set([path.resolve(dest)]);
+  const ensureDir = dir => {
+    const resolved = path.resolve(dir);
+    if (ensured.has(resolved)) return;
+    directory(resolved);
+    ensured.add(resolved);
+  };
   for (const row of rows) {
     try { cancelled(signal); const name = C.relative(row.path).slice(8), from = path.join(source, name), to = path.join(dest, name);
-    C.need(contained(source, from) && contained(dest, to), 'pkg-path'); safe(from); directory(path.dirname(to));
+    C.need(contained(source, from) && contained(dest, to), 'pkg-path'); safe(from); ensureDir(path.dirname(to));
     const {fd, stat} = F.openRead(from); const out = fs.openSync(to, 'wx'), h = crypto.createHash('sha256'); let n = 0;
     try { for await (const b of F.readChunks(fd)) { cancelled(signal); n += b.length; C.need(n <= row.bytes, 'pkg-source-changed'); h.update(b);let offset=0;while(offset<b.length){const count=write(out,b,offset,b.length-offset);C.need(Number.isInteger(count)&&count>0&&count<=b.length-offset,'pkg-io-write');offset+=count;} }
       C.need(n === row.bytes && h.digest('hex') === row.sha256 && F.identity(stat) === F.identity(fs.fstatSync(fd)) && F.identity(stat) === F.identity(fs.lstatSync(from)), 'pkg-source-changed'); fs.fsyncSync(out);

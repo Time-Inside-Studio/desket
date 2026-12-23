@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { signWindowsFiles } from './windows-sign';
 
 const { buildMetadata } = require('./build-version.cts');
 
@@ -59,5 +60,6 @@ if (process.platform === 'win32') {
     'go', 'run', './tools/windows-brand', '-package', join(target, 'package.json'),
     join(target, 'desket.exe'), join(target, 'runtime.exe'),
   ], {}, 'Windows executable resources');
+  signWindowsFiles([join(target, 'desket.exe'), join(target, 'runtime.exe')]);
 }
 if (frontendDev) console.log(`[dev] build total: ${Math.round(performance.now() - buildStarted)} ms`);

@@ -8,6 +8,14 @@
 
 Windows 构建脚本通过 `tools/windows-brand` 在签名前写入图标和文件属性。`desket.exe`、`runtime.exe`、`DesketSetup.exe`、`uninstall.exe` 的文件描述分别为 Desket、Desket Runtime、Desket Installer、Desket Uninstaller。产品名和公司名取自构建目录 `package.json` 的 `productName` 和 `author.name`。产品版本保留完整构建版本，文件版本使用四段数字，例如 `0.1.0-dev-4c5face` 对应 `0.1.0.0`。安装器沿用便携版的图标和版本，发布文件名可以附带版本和架构。
 
+Windows 正式构建需通过 `tools/windows-sign.ts` 配置 Authenticode 代码签名，避免未签名且低信誉的 `runtime.exe` 在解压或安装资源包时触发杀毒软件或勒索软件防护误报。构建脚本在未配置签名环境变量时会输出提示并生成未签名产物；配置以下任一方式后，会按 `desket.exe`、`runtime.exe` → `desket-thumbnail-*.dll`（计算哈希并打包前）→ `uninstall.exe`（压缩前）→ `DesketSetup.exe`（附加 PE Overlay 和 72 字节尾部索引后）的顺序调用 `signtool`：
+
+- `DESKET_WIN_SIGN_PFX`：`.pfx`/`.p12` 证书路径（可选配合 `DESKET_WIN_SIGN_PASSWORD`，勿提交或写入日志）
+- `DESKET_WIN_SIGN_SHA1`：Windows 证书存储中的 40 位十六进制指纹（适用于硬件令牌 / HSM）
+- `DESKET_WIN_SIGN_ARGS`：传递给 `signtool sign` 的自定义 JSON 字符串数组（适用于云端签名 / Trusted Signing）
+
+可选环境变量：`DESKET_WIN_SIGN_TOOL`（`signtool.exe` 路径，默认从 `PATH` 查找）、`DESKET_WIN_SIGN_TIMESTAMP_URL`（RFC 3161 时间戳地址，默认 `http://timestamp.digicert.com`，设为 `""` 可禁用）、`DESKET_WIN_SIGN_DESCRIPTION`（签名描述）。
+
 ## Windows 安装包
 
 ```powershell

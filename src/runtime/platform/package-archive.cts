@@ -73,8 +73,15 @@ async function verify(file, options = {}) {
 async function extract(file, target, options = {}) {
   C.need(!P.fs.existsSync(target), 'pkg-stage-exists'); P.directory(target);
   try {
+    const ensured = new Set([path.resolve(target)]);
+    const ensureDir = dir => {
+      const resolved = path.resolve(dir);
+      if (ensured.has(resolved)) return;
+      P.directory(resolved);
+      ensured.add(resolved);
+    };
     const result = await verify(file, {...options, onFile: async (row, chunks) => {
-      const dest = path.join(target, row.path); C.need(P.contained(target, dest), 'pkg-path'); P.directory(path.dirname(dest));
+      const dest = path.join(target, row.path); C.need(P.contained(target, dest), 'pkg-path'); ensureDir(path.dirname(dest));
       const fd = P.fs.openSync(dest, 'wx'); try { for await (const b of chunks) P.fs.writeSync(fd, b); P.fs.fsyncSync(fd); } finally { P.fs.closeSync(fd); }
     }});
     for (const [name, data] of Object.entries(result.raw)) P.writeNew(path.join(target, name), data);
