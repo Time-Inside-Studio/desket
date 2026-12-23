@@ -1,0 +1,2333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desket PC · 交互导航图</title>
+<style>
+  :root {
+    --paper: #f6f7f2;
+    --ink: #172f2d;
+    --teal: #006d60;
+    --line: #d6dfd7;
+    --muted: #546764;
+    --leaf: #d7f1df;
+    --white: #fff;
+    --mono: 'IBM Plex Mono', Consolas, monospace;
+    font: 15px/1.7 'DM Sans', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    scroll-padding-top: 100px;
+  }
+  * { box-sizing: border-box }
+  body, h1, h2, h3, p { margin: 0 }
+  a { text-decoration: none; color: var(--teal) }
+  a:hover { text-decoration: underline; text-underline-offset: 4px }
+  :focus-visible { outline: 3px solid #cd7200; outline-offset: 3px }
+  button, input, select { color: inherit; font: inherit }
+  button, summary, select { cursor: pointer }
+  header { background: #123b38; color: white; position: sticky; top: 0; z-index: 5 }
+  .bar, main, footer { width: min(1180px, 92%); margin: auto }
+  .bar, nav, .identity, .filters, .trail, .flow, .pills, .split, .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+  .bar { min-height: 68px; gap: 32px }
+  .identity { color: white; font-size: 21px; font-weight: 720; letter-spacing: -.5px }
+  .identity span { font: 13px var(--mono); color: #b0d8c7; border: 1px solid #6e9388; padding: 3px 6px; border-radius: 5px }
+  nav { gap: 24px }
+  nav a { color: #c0d6d1; font-weight: 550; padding: 20px 0 17px; border-bottom: 3px solid transparent }
+  nav a[aria-current], nav a:hover { color: white; border-color: #cbef89; text-decoration: none }
+  .search { margin-left: auto; display: flex; align-items: center; gap: 8px; background: #ffffff12; border: 1px solid #52736d; padding: 6px 12px; border-radius: 7px }
+  .search input { background: transparent; border: 0; width: 212px; min-width: 0; color: white; font-size: 14px; color-scheme: dark }
+  .search input::placeholder { color: #c2d6d2 }
+  kbd { font: 13px var(--mono); padding: 1px 5px; border: 1px solid #85a49c; border-radius: 4px }
+  main { min-height: 78vh; padding: 36px 0 54px }
+  .split { justify-content: space-between; align-items: baseline }
+  h1 { font-size: clamp(28px,3.6vw,42px); line-height: 1.3; letter-spacing: -.04em }
+  h2 { font-size: 20px; margin-top: 30px; line-height: 1.5 }
+  h3 { font-size: 16px }
+  .intro { max-width: 850px; margin-top: 8px; color: var(--muted) }
+  small, .meta, footer, .legend { color: var(--muted); font-size: 13px }
+  .meta { font-variant-numeric: tabular-nums }
+  .map { margin: 24px 0 22px; padding: 24px clamp(15px,3vw,40px) 30px; border: 1px solid var(--line); border-radius: 14px; background: radial-gradient(#dfe7dd .8px,transparent .9px) 0 0 / 14px 14px, #fcfdf9 }
+  .start { display: inline-flex; align-items: center; gap: 20px; padding: 10px 18px; color: white; background: #123b38; border-radius: 8px; font-size: 18px; font-weight: 650 }
+  .start span { font-size: 13px; color: #d3f3a1; font-weight: 450 }
+  .legend { gap: 18px; align-self: center }
+  .legend span::before, .type::before { content: ''; display: inline-block; vertical-align: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); margin-right: 7px }
+  .legend span:last-child::before, .outside::before { background: #cb7133 }
+  .branch { margin-left: 22px; position: relative; padding: 14px 0 0 32px; display: grid; grid-template-columns: 86px minmax(0,1fr); align-items: start }
+  .branch::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid #97b2a5 }
+  .branch:last-child::before { height: 39px }
+  .branch::after { content: ''; position: absolute; top: 39px; left: 0; width: 22px; border-top: 1px solid #97b2a5 }
+  .branch h2 { margin: 11px 0 0; font-size: 16px }
+  .track { display: grid; grid-template-columns: 190px 42px minmax(0,1fr); align-items: center; min-height: 50px }
+  .node { display: flex; justify-content: space-between; align-items: center; gap: 4px; background: white; border: 1px solid #b9cec5; border-radius: 7px; padding: 8px 12px; color: var(--ink); font-weight: 600; box-shadow: 0 2px 0 #1a524808 }
+  .node span { font-size: 12px; font-weight: 400; color: var(--muted) }
+  .node:first-child:hover, .pill:hover, .flow a:hover { text-decoration: none; background: #dff3dc; border-color: var(--teal) }
+  .bridge { height: 1px; background: #97b2a5; margin-right: 8px; position: relative }
+  .bridge::after { content: ''; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; border-top: 1px solid #739788; border-right: 1px solid #739788; transform: rotate(45deg) }
+  .pills { gap: 6px; padding: 4px 0 }
+  .pill, .flow a { background: #e7f1eb; color: #16594d; padding: 4px 10px; border: 1px solid transparent; font-size: 14px; border-radius: 5px }
+  .external { background: #fbebdc; color: #8f441b }
+  .trail { margin-bottom: 18px; font-size: 14px; color: var(--muted) }
+  .trail a { font-weight: 550 }
+  .type { color: var(--muted); font-size: 14px }
+  .detail { display: grid; grid-template-columns: minmax(0,1fr) 266px; gap: 30px }
+  aside { margin-top: 32px; align-self: start; border-left: 1px solid var(--line); padding-left: 22px }
+  aside a { display: block; padding: 9px 0; font-size: 14px; border-bottom: 1px solid var(--line) }
+  aside small { display: block; font-size: 12px }
+  aside h3:not(:first-child) { margin-top: 26px }
+  .files h3 { margin-top: 24px }
+  .files a { font: 12px/1.6 var(--mono); overflow-wrap: anywhere }
+  .sheet { margin-top: 11px; border-radius: 10px; background: white; border: 1px solid var(--line); overflow: hidden }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 14px }
+  th, td { text-align: left; padding: 13px 16px; vertical-align: top; overflow-wrap: anywhere }
+  th { background: #e8eee8; color: var(--muted); font-size: 13px; font-weight: 550 }
+  td { border-top: 1px solid #e6ebe5 }
+  td:first-child { font-weight: 600 }
+  td:nth-child(2) { color: #415451 }
+  td a { font-weight: 550 }
+  tr:hover { background: #f0f7e7 }
+  tr.located, tr:target { background: #e1f3c9; box-shadow: inset 3px 0 var(--teal) }
+  h2.located { color: var(--teal) }
+  .filters { margin-top: 20px }
+  select, button { background: white; border: 1px solid #bfcec6; border-radius: 6px; padding: 6px 12px; max-width: 100%; font-size: 14px }
+  .filters button:hover { background: var(--leaf) }
+  .task { padding: 20px 0; border-bottom: 1px solid var(--line); break-inside: avoid }
+  .task h2 { margin: 0 0 10px }
+  .task p { color: var(--muted); margin: 8px 0 0 }
+  .flow { gap: 6px; color: #60857a }
+  .flow a { background: white; border-color: #c8d7cd; padding: 6px 12px }
+  .review { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+  .review article { background: white; border: 1px solid var(--line); border-radius: 10px; padding: 22px; break-inside: avoid }
+  .review h2 { margin: 0 0 10px }
+  .review p { margin-bottom: 12px; font-size: 14px }
+  .proposal { border-left: 3px solid #5b977f; padding-left: 12px; color: #235447 }
+  details { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px }
+  summary { font-weight: 600; color: var(--teal) }
+  details p { font-size: 14px; margin-top: 8px; color: var(--muted) }
+  footer { border-top: 1px solid var(--line); padding: 18px 0 32px }
+  [hidden] { display: none !important }
+  @media (max-width: 970px) {
+    .bar { gap: 6px 20px; padding-top: 10px }
+    nav { order: 3; width: 100% }
+    nav a { padding: 5px 0 10px }
+    .detail { grid-template-columns: 1fr; gap: 0 }
+    aside { border-left: 0; padding-left: 0 }
+    .track { grid-template-columns: 170px 30px minmax(0,1fr); padding: 4px 0 }
+    .branch { grid-template-columns: 68px minmax(0,1fr) }
+    :root { scroll-padding-top: 128px }
+  }
+  @media (max-width: 680px) {
+    nav { gap: 0; justify-content: space-between; font-size: 14px }
+    .search { width: 55%; padding: 5px 8px }
+    .search input { width: 100% }
+    kbd, .bridge { display: none }
+    main { padding-top: 22px }
+    .branch { display: block; margin-left: 9px; padding-left: 23px }
+    .branch::after { width: 13px }
+    .branch h2 { margin: 12px 0 }
+    .track { display: block; margin-bottom: 8px }
+    .track .pills { margin: 3px 0 0 14px }
+    .review { grid-template-columns: 1fr }
+    table, tbody, tr, td { display: block }
+    thead { display: none }
+    tr { padding: 12px 14px; border-top: 1px solid var(--line) }
+    td { border: 0; padding: 2px 0 }
+    td:empty { display: none }
+  }
+  @media print {
+    header, .filters, footer a, .files { display: none }
+    main { width: 100%; padding: 0 }
+    .detail { display: block }
+    h2, .split { break-after: avoid }
+    tr, .track { break-inside: avoid }
+    .sheet { overflow: visible }
+    .map { background: white }
+    .start, .start span { background: white; color: black }
+  }
+  .route-link { display: inline-flex; gap: 8px; align-items: center; margin-top: 15px; font-weight: 600 }
+  .route-layout { display: grid; grid-template-columns: 218px minmax(0,1fr); gap: 26px; margin-top: 22px; align-items: start }
+  .directory { position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow: auto; padding: 0 12px 0 0; scrollbar-width: thin; border-right: 1px solid var(--line) }
+  .directory details { margin: 1px 0; padding: 0; border: 0 }
+  .directory a, .directory summary { display: block; padding: 5px 9px; border-radius: 5px; color: var(--ink); font-size: 14px; font-weight: 550; overflow-wrap: anywhere }
+  .directory summary { display: list-item }
+  .directory details a { margin-left: 12px; color: var(--muted); font-weight: 450; padding-left: 16px }
+  .directory [aria-current] { background: var(--leaf); color: var(--teal); font-weight: 700 }
+  .directory a:hover, .directory summary:hover { background: #e7ede6; text-decoration: none }
+  .view-tabs { display: flex; margin-bottom: 9px; border-bottom: 1px solid var(--line); gap: 6px }
+  .view-tabs a { flex: 1; text-align: center; border-radius: 0; padding: 8px 0 }
+  .view-tabs [aria-current] { background: transparent; border-bottom: 3px solid var(--teal) }
+  .routes h2 { margin-top: 0; overflow-wrap: anywhere }
+  .routes .sheet { margin: 12px 0 24px }
+  .routes small { display: block; font-size: 12px; font-weight: 450; line-height: 1.55; margin: 3px 0; overflow-wrap: anywhere }
+  .routes .meta { display: block; margin-top: 6px; overflow-wrap: anywhere }
+  .routes .filters { margin: 12px 0 }
+  .routes .rewrite { color: #11604a; font-weight: 600; text-align: left; padding: 0; background: transparent; border: 0; max-width: 100%; overflow-wrap: anywhere }
+  .rewrite:hover { text-decoration: underline }
+  .rewrite::after { content: ' ✎'; font-weight: normal; color: #70827b }
+  .routes .change { color: #8e4b20 }
+  .routes .edited { background: #eff9e8 }
+  .plan-outline { background: white; padding: 16px 20px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 24px }
+  .plan-group { display: grid; grid-template-columns: minmax(90px, 18%) minmax(0,1fr); align-items: baseline; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+  .plan-group:last-child { border-bottom: 0 }
+  .plan-outline h2:not(:first-child) { margin-top: 24px }
+  .plan-group a { white-space: normal; max-width: 100% }
+  .routes th, .routes td { padding: 11px 13px }
+  .routes .source-title { margin-top: 18px; font-size: 15px; color: var(--muted); font-weight: 550 }
+  .route-head h1 { font-size: 32px }
+  .route-head button, dialog button[type=submit] { background: var(--teal); color: white; border-color: var(--teal); padding: 7px 14px }
+  .route-head { gap: 6px 16px }
+  .route-head .meta { margin-right: 10px }
+  .route-help { margin: 10px 0 0; font-size: 14px; color: var(--muted) }
+  dialog { background: var(--white); color: var(--ink); width: min(92vw, 520px); border: 0; border-radius: 14px; padding: 24px; box-shadow: 0 25px 80px #102f2a30 }
+  dialog::backdrop { background: #0b282678 }
+  dialog h2 { margin: 0 0 6px }
+  dialog label { font-weight: 550; font-size: 14px; display: block; margin-top: 14px }
+  dialog input, dialog textarea { display: block; width: 100%; border-radius: 6px; border: 1px solid #afc4ba; margin-top: 4px; padding: 7px 10px; background: #f8faf6; font: inherit; color: var(--ink); font-weight: normal }
+  dialog .filters { justify-content: flex-end }
+  dialog .filters button:first-child { margin-right: auto }
+  @media (max-width: 1080px) {
+    nav { gap: 12px }
+    .directory { position: static; max-height: 68vh }
+    .route-layout { grid-template-columns: 180px minmax(0,1fr); gap: 14px }
+  }
+  @media (max-width: 780px) {
+    .route-layout { display: block }
+    .directory { max-height: 190px; margin-bottom: 18px; border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: 9px }
+    .routes td { padding: 4px 7px }
+    .route-head h1 { font-size: 26px }
+    nav { flex-wrap: wrap; gap: 4px 9px; font-size: 13px }
+  }
+  @media (max-width: 680px) {
+    .routes td:last-child::before { content: '拟用文案　'; font-size: 12px; color: var(--muted) }
+    .routes td:nth-child(2)::before { content: '当前去向　'; font-size: 12px; color: var(--muted) }
+  }
+  @media print {
+    .directory, .route-head button, .routes .split button, .route-help { display: none }
+    .route-layout { display: block }
+    .rewrite::after { content: '' }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="identity" href="#map">Desket <span>PC</span></a>
+    <nav aria-label="文档导航">
+      <a href="#map">导航图</a><a href="#routes">菜单与跳转</a><a href="#flows">任务动线</a><a href="#all">操作清单</a><a href="#review">规范化建议</a>
+    </nav>
+    <label class="search"><input id="query" type="search" aria-label="搜索按钮、页面或结果" placeholder="搜索按钮、页面或结果"><kbd>/</kbd></label>
+  </div>
+</header>
+<main id="content"></main>
+<footer class="split"><span>Desket PC · 简体中文界面 · 源码基线 ffee7f3</span><a href="#map">回到导航图 ↑</a></footer>
+<script>
+'use strict';
+// 每个分区按界面位置列出 [控件或手势, 触发条件及反馈, 可继续查看的目标]。
+const pages = {};
+function page(id, title, surface, parent, back, sources, sections) {
+  pages[id] = { id, title, surface, parent, back, sources, sections };
+}
+const main = 'src/renderer/main/';
+const platform = main + 'platform/';
+const workspace = platform + 'workspace/';
+const scripts = main + 'scripts/';
+const panel = main + 'panel/components/';
+const workshop = 'src/renderer/workshop/';
+const runtime = 'src/runtime/';
+const role = runtime + 'role/';
+const host = runtime + 'platform/';
+const settings = scripts + 'platform-settings.ts';
+
+page('root', '主面板', '起点', '', '主面板打开时默认显示「我的空间」。一级导航切换工作区，独立窗口由系统窗口控件管理。',
+  [platform+'main.tsx', platform+'window-navigation.tsx', platform+'breadcrumbs.tsx', host+'shell.cts'], {
+  '空间': [
+    ['我的空间', '首次添加、继续陪伴或管理最近启动的角色。', 'home'],
+    ['聊天 ↗', '打开联系人和群聊目录，主面板保留原页。', 'inbox'],
+    ['角色库', '按作品查找角色，选择版本和启动方式。', 'library'],
+    ['人物关系网', '关系网插件提供入口。直接进入时从作品与人物目录开始。', 'graph'],
+    ['桌面陪伴', '桌面功能、运行实例或多人聊天服务可用时出现，管理阵容与共同互动。', 'runtime'],
+  ],
+  '管理': [
+    ['资源包', '安装、制作、授权与维护本地包。', 'packages'],
+    ['插件', '查看平台功能依赖，启停模块。', 'plugins'],
+    ['设备同步', '配对、选择共享范围、处理设备更新。', 'sync'],
+    ['设置', '配置平台默认值、服务连接，查看用量和诊断。', 'settings'],
+  ],
+  '开发': [['DevTools', '提供开发内存采样能力时出现。', 'dev']],
+  '标题栏与导航': [
+    ['收起侧栏 / 展开侧栏 · Ctrl+Shift+S', '侧栏与顶部导航互换，弹窗开启时快捷键暂停。初次按窗口宽度选择，手动选择后记住布局。'],
+    ['侧栏边缘拖动 / ← →', '调整宽度，Shift 加大步幅。向内拖过折叠阈值切到顶部导航。'],
+    ['更多导航 · …', '顶部空间紧张时按原分组选择任一一级入口。'],
+    ['界面语言', '简体中文、香港繁体、台湾繁体、English，即时切换。'],
+    ['外观', '跟随系统 / 浅色 / 深色，立即应用。主题色位于设置的通用页。'],
+    ['页面路径 › 上级名称', '角色设置、档案、从档案进入的关系网和设置附页可回上级。回跳尝试恢复滚动与焦点。相同角色同版本的重复页折回已有层级。'],
+    ['最小化 / 最大化或还原', '通过系统标题栏管理当前窗口。'],
+    ['关闭 ×', '按设置退出或收至托盘。询问框可选退出平台、最小化到托盘或菜单栏、取消，并可记住选择。', 'tray'],
+  ],
+  '跨页入口与异常': [
+    ['拖入 .petpkg / 通过系统打开资源包', '拖入主面板，或从文件关联进入。管理可用后弹出安装预览。', 'import'],
+    ['通知 · 查看详情', '携带问题编号的通知定位到诊断事件。关闭通知只收起提示。', 'logs'],
+    ['重试 / 重试保存并退出程序', '启动读取失败时刷新平台数据，退出受阻时再次发起全平台退出。'],
+  ],
+});
+page('home', '我的空间', '主面板', 'root', '启动和显示角色后仍停在首页。最近启动与运行摘要随状态更新。',
+  [workspace+'home-hero.tsx', workspace+'home-history.tsx', platform+'main.tsx', platform+'roster.tsx'], {
+  '首次与回访': [
+    ['选择资源包', '角色库和启动历史都为空且允许管理时，选择第一个角色包。', 'import'],
+    ['前往角色库', '有角色待选、上次版本失效或当前仅能浏览时转到角色列表。', 'library'],
+    ['继续陪伴', '有最近角色且尚待启动时，按上次版本启动。受容量和桌面能力限制。', 'pet'],
+    ['显示到桌面', '存在运行实例时，优先显示当前角色。', 'pet'],
+    ['聊天', '当前角色运行时，向该实例请求快速聊天。', 'quick'],
+  ],
+  '运行中的角色': [['桌面陪伴 →', '摘要展示姓名和状态，从标题右侧进入完整阵容。', 'runtime']],
+  '最近启动': [
+    ['全部角色 / 前往角色库选择版本', '展开完整角色库，或重新选择可用的资源版本。', 'library'],
+    ['最近角色卡 · 齿轮 / 档案 / 启动', '最多六张，沿用历史版本，卡片上的版本选择器锁定。', 'card'],
+  ],
+});
+page('library', '角色库', '主面板', 'root', '从角色详情可沿页面路径回到角色库。搜索结果随作品和关键字更新。',
+  [workspace+'library-page.tsx', workspace+'library-toolbar.tsx', workspace+'collection.tsx', platform+'scene.tsx'], {
+  '筛选与空态': [
+    ['作品分组 / 全部作品', '限定作品范围，显示已安装角色数。'],
+    ['搜索角色 / 清除筛选', '按名称或角色 ID 匹配。结果为空时可同时重置作品与搜索词。'],
+    ['选择资源包', '空库时打开文件选择。角色与素材库停用时页面提示可到插件恢复。', 'import'],
+  ],
+  '作品': [
+    ['作品场景中的角色', '主题提供可点击角色图层时，点击命中区域启动或显示对应版本。', 'pet'],
+    ['角色卡 · 版本 / 齿轮 / 档案 / 启动', '每个角色一张卡，卡内操作指向所选版本。', 'card'],
+    ['管理作品分类 › 添加分类', '展开后输入作品或系列名称，创建分类。已有角色可在角色设置页首保存分组。'],
+  ],
+});
+page('card', '角色卡', '页内组件', 'library', '点卡上的具体控件。回到原列表时结合角色名和版本确认操作对象。',
+  [platform+'character-card.tsx', platform+'main.tsx'], {
+  '卡片操作': [
+    ['资源版本', '在角色库切换本次选择。运行版本和历史卡锁定，默认版本由资源包页管理。'],
+    ['个人资产与设置 · 齿轮', '携带角色和版本进入角色设置，直接展示外观与素材下的个人资产。', 'assets'],
+    ['角色档案 · 文件图标', '版本可用且角色包提供档案功能时显示。', 'archive'],
+    ['启动 / 显示到桌面', '空闲时新建实例，已运行时显示该实例。同角色需先停止现有版本再换版启动。', 'pet'],
+  ],
+});
+page('runtime', '桌面陪伴', '主面板', 'root', '选中行决定当前角色。阵容行右侧始终操作该行实例，共同互动另有一组参与者勾选框。',
+  [platform+'main.tsx', platform+'roster.tsx', platform+'theme.tsx', workspace+'world-interactions.tsx'], {
+  '页首与当前角色': [
+    ['多人聊天', '多人服务就绪后出现，展开本页「一起聊天」。', 'multi'],
+    ['显示到桌面', '当前实例运行中时可用。', 'pet'],
+    ['取消启动 / 保存并停止此角色 / 重试保存并停止此角色', '按钮随启动、运行、保存或释放异常切换，仅操作当前实例。'],
+    ['重新打开平台', '启动失败时尝试准备退出并重启平台。'],
+    ['主题自定义按钮', '主题可提供显示、停止、启动、个人资产和角色库入口。目标由当前角色及主题声明决定。'],
+  ],
+  '运行阵容': [
+    ['前往角色库', '阵容为空时选角。', 'library'],
+    ['恢复上次阵容', '按历史阵容批量启动，逐角色展示恢复结果。', 'pet'],
+    ['容量', '选 1–8 个位置，5–8 标为实验，选择即提交。'],
+    ['点击行 / 选中', '将目标行设为当前角色，更新上方摘要和焦点相关操作。'],
+    ['聊天', '给该行角色发起快速聊天。', 'quick'],
+    ['定位 / 隐藏', '定位走显示指令，隐藏收起该桌宠和附属窗口，保留运行实例。', 'pet'],
+    ['设置', '按该行版本进入角色设置首个可用分区。', 'role'],
+    ['重试同步', '行内有设置同步错误时，再次向运行实例同步配置。'],
+    ['取消启动 / 保存并停止 / 重试停止', '按行处理生命周期，完成后释放位置。'],
+  ],
+  '角色共同互动': [
+    ['参与角色 › 邀请角色', '勾选 2–4 位运行角色，供共同动作和桌面聊天使用。'],
+    ['靠近并问候 / 一起活动 / 插件互动项', '满足人数及空闲条件后按所选角色开始互动，显示进度。'],
+    ['结束互动 / 近期互动', '停止指定互动，展开查看最近三次记录。'],
+    ['一起聊天 / 收起聊天', '展开或收起多人会话区域。停止本场使用「停止聊天」。', 'multi'],
+    ['自动闲聊 / 自动闲聊设置', '切换自动调度，展开设置调整间隔和排除名单。与聊天面板分别展开。', 'multi'],
+    ['记录与设置', '独立展开共同记录、备份和记忆管理。', 'multi'],
+  ],
+});
+
+page('inbox', '聊天', '独立窗口', 'root', '选择联系人在右侧切换内容。切离当前群聊或关闭窗口会停止从此窗口发起的活动群聊。',
+  [main+'chat-inbox.tsx',host+'inbox.cts'], {
+  '会话目录': [
+    ['搜索联系人或群聊 · Ctrl/Cmd+K 或 F', '搜索姓名、预览或草稿，Enter 打开第一项。清除搜索或 Esc 清空关键词。'],
+    ['全部 / 私聊 / 群聊 / 清除筛选', '筛选会话。空结果可复位筛选。'],
+    ['联系人行', '打开该角色的文字会话，已有桌面实例可复用，离线角色也可文字聊天。', 'direct'],
+    ['发起群聊 · 加人图标 / 空白区按钮', '至少两位已安装角色时可选成员。', 'group'],
+    ['群聊行', '继续当前场次或查看结束的记录。', 'group'],
+    ['角色库', '空白区提供返回主面板选角的入口。', 'library'],
+  ],
+});
+page('direct', '私聊与会话', '聊天内页', 'inbox', '聊天目录内的私聊和桌宠的独立对话窗口复用这组控件。切换联系人或会话前先完成本轮回复，或使用取消等待。',
+  [main+'long-chat.tsx', main+'long-chat-messages.tsx', scripts+'long-chat.ts', main+'story-timeline.tsx',panel+'chat-assist-settings.tsx',main+'chat-inbox.tsx',host+'inbox.cts'], {
+  '标题栏与会话抽屉': [
+    ['展开会话列表 / 收起会话列表', '按今天、昨天、更早分组。点击会话行切换上下文，点遮罩收起。'],
+    ['新建', '为该角色新建会话并切到新会话。'],
+    ['重新生成会话标题', '完成一轮问答后，刷新图标调用模型生成该会话标题。'],
+    ['删除会话 › 确认删除', '有两个及以上会话时显示。首次点击进入确认态，再次点击删除本机会话。'],
+    ['原作时间线 › 全部 / 角色线', '有时间线时可筛选、拖动或查看更早事件 / 查看后续事件。点击剧情节点绑定当前会话，日常陪伴解除节点。'],
+    ['对话辅助设置', '分别开关自动总结会话标题、回复推荐和输入补全。每项可填模型名称、全局提示词及当前角色提示词，点保存对话辅助设置。'],
+  ],
+  '消息与输入': [
+    ['复制 / 记住', '复制该条正文。可记忆的消息经确认交给记忆整理，在角色面板查看结果。'],
+    ['有新消息 · 回到最新 / 关闭通知', '跳至末尾或收起状态提示。'],
+    ['动作 / 对话 › 发送', '展开动作输入。可单发动作、文字或组合发送，Enter 发送，Shift+Enter 换行。'],
+    ['回复推荐', '启用后空草稿显示候选，点击直接发送。'],
+    ['输入补全 · 点提示 / Tab', '把补全文字加入草稿，再按发送。'],
+    ['取消等待', '中止当前生成，回到可输入状态。'],
+    ['设置接口 · 聊天目录内', '模型待配置时从私聊打开平台设置的链接分区。', 'links'],
+  ],
+});
+page('long', '对话窗口', '独立窗口', 'pet', '窗口绑定运行角色。关闭窗口或按 Esc 收起，再次打开复用原会话。',
+  [role+'chat.cts',main+'long-chat.tsx',scripts+'long-chat.ts',main+'chat-wardrobe-picker.tsx','src/renderer/shared/scripts/chat-wardrobe.cts',role+'panels.cts',role+'resource-commands.cts'], {
+  '运行角色专属入口': [
+    ['会话列表 / 时间线 / 对话辅助 / 消息 / 输入', '与聊天目录中的私聊共用交互，可同时看到角色表现。', 'direct'],
+    ['对话记录', '从标题栏打开当前角色面板，定位到历史记录。', 'journal'],
+    ['选择衣装（@） / 输入 @', '支持的角色按当前姿态筛选候选。选项将衣装名插入对话草稿，发送后参与本轮交流。'],
+    ['设置接口', '此窗口通过角色窗口指令打开平台设置首页，再选链接。', 'settings'],
+  ],
+});
+page('quick', '快速聊天与气泡', '桌面浮层', 'pet', '普通状态打开桌宠旁的输入条。角色处于专注或鼠标穿透时转到对话窗口，处于单人情景时聚焦场景输入。',
+  [role+'floats.cts',role+'window-commands.cts','internal/desktop/conversation.go',role+'panels.cts',role+'visibility.cts'], {
+  '输入条': [
+    ['动作 ▾ / ▴', '展开或收起动作草稿，和对话一起提交。'],
+    ['发送 / Enter / Ctrl 或 Cmd+Enter', '输入对话或动作后发送，回复展示为气泡。'],
+    ['取消', '等待回复时替代发送按钮，中止生成。'],
+    ['收起输入条 × / Esc', '收起并保留草稿，窄布局可用键盘收起。'],
+    ['对话窗口 ↗', '宽度足够时显示为文字或箭头。收起输入条并打开当前角色的独立窗口。', 'long'],
+    ['设置', '模型待配置时通过角色窗口指令进入平台设置。', 'settings'],
+    ['场景内请求快速聊天', '情景窗口已打开时转到该窗口输入框。', 'scene'],
+  ],
+  '台词气泡': [
+    ['点气泡 / Enter / 空格', '依次补全当前句、推进下一句、收起末句。Esc 关闭整轮，长文本可滚动。'],
+    ['回复', '交互可用时在当前桌宠旁打开快速输入条。'],
+  ],
+});
+page('group', '发起群聊', '聊天内页', 'inbox', '聊天窗口的群聊以文字为主。切换到其他场次前先核对当前聊天状态。结束后从目录再次点该场。',
+  [main+'group-conversation.tsx',platform+'group-chat/memory.tsx',host+'inbox.cts'], {
+  '创建与进行中': [
+    ['已安装角色 › 选择 / 移除成员', '从可用角色中选 2–4 位，点击选中成员可移除。'],
+    ['话题 › 开始聊天', '输入话题创建群聊，进入进行中视图并加入目录。'],
+    ['我也说一句… › 发送', '插话排队，最多三条待发，当前一句结束后接入。'],
+    ['重试这轮 / 停止聊天', '重试中断轮次，或从标题栏、输入区结束本场。'],
+  ],
+  '本场记录': [
+    ['整理可记住的内容 › 记忆候选', '有对白的已结束场次可生成候选，展开后修改正文、勾选目标角色，确认写入所选角色。'],
+    ['删除本场 › 确认', '移除本场记录，已确认的角色记忆保留。'],
+  ],
+});
+page('multi', '一起聊天', '页内展开', 'runtime', '收起回到角色共同互动区。开始与停止控制场次，收起控制界面。桌面聊天复用外层的参与角色。',
+  [platform+'inline-chat.tsx', platform+'group-chat/choices.tsx',platform+'group-chat/memory.tsx',runtime+'shared-chat/host.cts'], {
+  '聊天方式': [
+    ['桌面聊天 › 话题 › 开始聊天', '先在外层勾选 2–4 位同屏、可见、空闲的运行角色，桌面气泡和动作呈现发言。', 'pet'],
+    ['纯文字聊天 › 已安装角色 › 话题 › 开始聊天', '在内层选 2–4 位可用角色，直接在本页查看文字。'],
+    ['多人情景聊天 › 角色 › 背景 › 场景描述 › 进入场景', '集合提供场景后，按场景座位数和指定演员选择至少两位同集合角色及背景，进入演出窗口。', 'stage'],
+    ['回到演出舞台', '舞台已运行时重新聚焦舞台。', 'stage'],
+  ],
+  '进行中': [
+    ['我也说一句… › 发送', '手动会话允许插话，最多三条排队。'],
+    ['重试这句 / 重试这轮 / 停止聊天', '暂停时重试对应发言，停止后转入共同记录。'],
+  ],
+  '独立折叠区': [
+    ['自动闲聊设置 › 间隔 / 排除角色', '修改 1–180 分钟间隔和排除名单，自动调度结合桌面空闲状态和托盘免打扰。'],
+  ],
+  '记录与设置': [
+    ['共同记录 › 选择场次', '查看历史对白、成员和场次状态。'],
+    ['核对并绑定本机档案', '恢复的记录和本机档案身份有差异时，核对后关联本机角色。'],
+    ['整理可记住的内容 / 取消整理', '按场次生成记忆候选，处理中可取消。'],
+    ['记忆候选 › 确认写入所选角色', '修改文字并逐个选目标，按角色显示写入状态。'],
+    ['备份 / 恢复', '导出共同聊天文件，或确认后选文件恢复共同记录、候选及偏好。恢复后重新核对自动闲聊。'],
+    ['删除本场 / 清空记录', '确认后分别移除一场或全部共同记录，角色已确认记忆保留。'],
+    ['重试保存', '共同记录写入受阻时再次保存。'],
+  ],
+});
+page('stage', '多人情景舞台', '独立窗口', 'multi', '退出场景结束舞台，回到桌面陪伴查看共同记录。舞台与单人情景共用图层操作。',
+  [workshop+'scenario-stage.tsx',workshop+'scenario-stage-view.tsx',workshop+'scripts/scenario-stage/stage.ts',runtime+'scenario-stage/window.cts'], {
+  '场景对白': [
+    ['和大家说 / 点名角色 / 角色姿态', '选择发言对象，为可调角色切换姿态。'],
+    ['快速聊天 / 收起输入条 › 说话内容 / 动作 › 发送', '展开侧边输入区，对选定角色或全员发言。'],
+    ['自动接话 / 让他们聊几句 / 停止接话 / 重试', '控制角色轮流接话与中断恢复。'],
+    ['下一句', '推进当前字幕和后续对白。'],
+    ['继续 / 读完并返回剧情列表', '脚本场景用「继续」推进预设对白，读完后点击结束本次剧情，返回剧情列表。'],
+  ],
+  '情景互动菜单': [
+    ['固定全景 / 拟声 / 拟声音量 / 试听', '切换镜头、声音及音量，可试听点名角色的拟声。'],
+    ['本场对白记录 / 退出场景', '展开当前对白或退出舞台。'],
+    ['恢复场景站位 / 图层', '复位角色站位，或逐层编辑。', 'layers'],
+  ],
+});
+
+page('pet', '桌宠与右键菜单', '桌面实例', 'card', '右键菜单按角色生效。隐藏后可从托盘找回。保存并退出会停止这位角色，平台仍可管理其他伙伴。',
+  [role+'menus.cts',role+'toolbar-commands.cts',role+'window-commands.cts','internal/pet/window_input.go','internal/desktop/host.go','internal/desktop/toolbar.go'], {
+  '立绘与徽章': [
+    ['单击身体部位', '命中可交互区域时触发本地回应，显示台词气泡。'],
+    ['双击同一部位', '在支持的状态下带着部位进入单人情景。', 'scene'],
+    ['拖动 / 滚轮', '移动或缩放桌宠，受位置锁、大小锁及活动范围约束。'],
+    ['悬停 › 点击徽章', '展开桌宠操作，再点收起。右击徽章或桌宠打开系统菜单。'],
+    ['徽章 › 喂食 / 休息或叫醒 / 隐藏', '执行本地动作或收起桌宠，再收起快捷菜单。'],
+    ['徽章 › 快速聊天', '展开状态点击，切换到浮动输入。', 'quick'],
+  ],
+  '右键 · 聊天与互动': [
+    ['快速聊天 · Ctrl+Alt+C', '按焦点角色状态选择输入条、长聊或情景输入。', 'quick'],
+    ['打开聊天窗口', '直接进入当前角色的长聊。', 'long'],
+    ['多人聊天', '有多位世界角色时，唤起主面板的桌面陪伴并展开聊天。', 'multi'],
+    ['喂食 / 拥抱 / 短语音 / 休息一会儿或叫醒他', '按本地互动能力和当前状态启用。短语音还要求声音开启且音量大于零。'],
+    ['情景互动', '本地互动和场景能力可用时，从头顶互动进入。', 'scene'],
+    ['点击与边缘台词', '直达角色面板内的台词编辑页。', 'lines'],
+    ['与其他角色互动 › 打招呼 / 骑 › 角色名', '选择另一位角色执行双人动作，骑乘中可选解除骑乘。'],
+  ],
+  '右键 · 外观与窗口': [
+    ['切换衣服 / 切换表情 / 姿态', '按全局换装模式及原生预览能力打开对应衣柜页或传统子菜单。', 'wardrobe'],
+    ['搭配等待角色空闲后应用 / 撤销待应用搭配', '有待应用搭配时可重进衣柜或取消排队。', 'wardrobe'],
+    ['桌面散步 / 从边缘冒头 / 侧边探头角度', '切换散步，支持时触发边缘动作，角度可选水平或轻斜。'],
+    ['回到屏幕内／解除头顶承托 / 回到主屏幕', '分别恢复到屏内或移动至主屏幕工作区。'],
+    ['窗口置顶 / 锁定位置 / 锁定大小', '立即切换当前实例的窗口行为。'],
+    ['鼠标穿透 / 专注模式 · Ctrl+Alt+F', '专注快捷键切换焦点角色。穿透或专注后通过托盘恢复交互。', 'tray'],
+    ['Ctrl+Alt+R', '恢复焦点角色的普通外观。'],
+  ],
+  '右键 · 管理与退出': [
+    ['当前角色', '打开当前角色面板的概览。', 'panel'],
+    ['当前角色设置', '回主面板的角色设置，直接选中人设与陪伴。', 'persona'],
+    ['隐藏桌宠', '收起该角色的桌面附属窗口，独立聊天与概览继续保留。', 'tray'],
+    ['保存并退出', '保存并停止本实例。失败时唤出平台处理。'],
+  ],
+});
+page('tray', '托盘与快捷键', '系统菜单', 'root', '主面板收至系统托盘或菜单栏后可从这里恢复。角色子菜单按名称和运行状态区分实例。',
+  [host+'tray-menu.cts',host+'shell.cts',host+'runtime-services.cts',role+'commands.cts'], {
+  '平台级': [
+    ['打开 Desket / 双击托盘', '显示或聚焦已有主面板，继续原工作区。', 'root'],
+    ['隐藏所有角色窗口 / 恢复角色窗口 · Ctrl+Alt+H', '共用一份显示状态记录，恢复时按此前可见性还原。'],
+    ['桌面免打扰', '暂停自动散步、主动提示和自动共同互动，手动聊天可继续。'],
+    ['多人聊天', '有多个占用运行位置的实例时出现，回到桌面陪伴的聊天区。', 'multi'],
+    ['启动角色 › 角色名', '从可启动名单按默认或随附版本启动。', 'pet'],
+    ['恢复上次阵容', '有历史阵容且容量可用时执行，部分失败回桌面陪伴核对。', 'runtime'],
+    ['角色库', '返回主面板的角色列表。', 'library'],
+    ['平台设置', '返回全局设置。', 'settings'],
+    ['退出平台', '尝试保存并停止全部角色，受阻时显示主面板继续处理。'],
+  ],
+  '角色名 › 实例菜单': [
+    ['恢复鼠标交互 / 显示并恢复鼠标交互', '穿透或专注时提供恢复入口，隐藏状态可一并显示。', 'pet'],
+    ['隐藏桌宠 / 显示桌宠 / 定位角色', '改变单个桌宠的可见性或定位该角色。', 'pet'],
+    ['快速聊天', '进入实例的快速聊天分支。', 'quick'],
+    ['打开聊天窗口', '直接打开角色长聊。', 'long'],
+    ['窗口控制 › 窗口置顶 / 锁定位置 / 锁定大小 / 专注模式 / 鼠标穿透', '逐项切换，勾选状态反映当前设置。'],
+    ['搭配等待角色空闲后应用 / 撤销待应用搭配', '查看或撤销排队搭配。', 'wardrobe'],
+    ['角色设置', '带角色版本打开首个可用分区。', 'role'],
+    ['保存并停止 / 重试保存并停止', '释放该角色的运行位置，遇到保存错误可在原菜单重试。'],
+  ],
+});
+page('wardrobe', '衣柜与传统菜单', '原生窗口', 'pet', '主面板「设置 › 桌面默认 › 换装模式」决定常用入口。衣柜各标签共享一套草稿，临时搭配按运行实例保存。',
+  [role+'wardrobe.cts',role+'create-window.cts',runtime+'appearance-menu.cts',runtime+'wardrobe-controller.cts','src/shared/core/wardrobe-catalog.ts','internal/desktop/wardrobe.go'], {
+  '衣柜模式 Beta': [
+    ['衣柜 / 头饰 / 姿态 / 表情', '切换标签，选择卡片更新搭配草稿。衣柜按资源提供着装状态、特殊状态组合和鞋履。腰饰在「头饰」内选择。'],
+    ['保持当前活动方式 / 应用后固定姿态', '姿态页决定应用后是否继续散步。仅适用于预览姿态的搭配需固定对应姿态。'],
+    ['自动 / 预设 / 眼睛 / 嘴型 / 脸红 / 切到正面预览', '编辑表情组合，在正面检查面部素材。'],
+    ['按住试穿 / 按住空格 / 松开', '按住按钮，或在卡片上按住空格，在桌宠位置临时预览。松开回到实时画面。'],
+    ['应用 / 稍后应用 / 替换待应用搭配', '空闲时整套应用，忙碌时排队或替换上次请求。'],
+    ['撤销待应用搭配', '有搭配排队时显示。衣柜、桌宠右键和托盘的角色子菜单均可取消排队。'],
+    ['取消 / 关闭衣柜 › 放弃草稿或继续编辑', '有改动时决定丢弃还是回到草稿。'],
+    ['点击重试预览 / 重试保存 / 刷新画面', '分别恢复候选预览、搭配保存和画面同步。'],
+    ['重试 / 本次使用传统菜单', '打开失败时重开衣柜或临时改用菜单。'],
+    ['更多外观设置', '在「衣柜」标签下显示，进入当前角色面板的单人场景互动页。', 'interaction'],
+  ],
+  '传统模式': [
+    ['切换衣服 › 衣装 › 姿态 › 穿着或子状态', '选中后直接应用。角色资源决定身体组合、头饰、安全帽、腰饰、鞋款等菜单项。'],
+    ['切换表情 › 自动表情 / 预设 / 眼睛 / 嘴巴 / 脸红', '切换自动表现或直接修改自选组合。'],
+    ['姿态 › 姿态名 / 休息或叫醒', '固定可用姿态或切换睡眠状态。'],
+  ],
+});
+page('scene', '情景互动', '独立窗口', 'pet', '回到桌面或按 Esc 退出情景。编辑图层或展开菜单时先收起当前控件。',
+  [workshop+'scene.tsx','src/renderer/shared/appearance-view.tsx',workshop+'scripts/scene.ts',workshop+'scene-backdrops.tsx',workshop+'scene-controls.tsx'], {
+  '场景': [
+    ['点击立绘 / Enter / 空格', '按部位触发互动，立绘获焦时键盘触发头顶部位。图层编辑中点击可选择图层。'],
+    ['外观与锁定 › 衣服 / 穿着 / 子状态 / 姿态 / 地点', '切换可用组合、锁定外观，按角色能力设置身体随情景变化和安全帽。'],
+    ['锁定衣服 / 锁定姿态 / 锁定身体 / 锁定地点', '逐项锁定，或选恢复身体常态、解除全部锁定。换装过渡中可点立即完成或取消换装。'],
+    ['聊天背景 › 跟随角色地点 / 背景项', '选择场景背景来源。'],
+    ['恢复场景站位 / 图层', '复位角色位置，或进入图层面板。', 'layers'],
+    ['回到桌面', '退出情景窗口，回到桌面角色。', 'pet'],
+  ],
+  '情景长聊': [
+    ['快速聊天 / 收起输入条 / 动作', '展开侧边输入区，切换动作草稿。'],
+    ['发送 / 取消等待 / 下一句', 'Enter 发送，Shift+Enter 换行。可取消本轮请求或推进字幕，对话写入手记。'],
+    ['设置接口', '唤起主面板设置，继续选择链接。', 'settings'],
+  ],
+});
+page('layers', '图层与点位', '场景工具', 'scene', '收起图层面板后回到所在场景。保存状态显示在图层面板中。',
+  [workshop+'scene-layers.tsx',workshop+'scene-layer-canvas.tsx',workshop+'scene-drag.ts'], {
+  '图层顺序与画布': [
+    ['选中图层 / 显示或隐藏 / 锁定或解锁', '在画布或列表选层，逐层切换可见和编辑状态。'],
+    ['拖动排序 / 上移一层 / 下移一层 / Alt+↑↓', '调整叠放顺序，列表上方在前。'],
+    ['当前层或全部图层 › 锁定位置 / 锁定缩放', '分别限制单层或所有图层的移动和缩放。'],
+    ['拖动 / 等比缩放 / 水平、垂直、缩放百分比 / 重置此层', '对可编辑图层调整位置、大小或还原。'],
+    ['撤销 Ctrl+Z / 重做 Ctrl+Shift+Z / 重试', '回退或恢复编辑，保存失败时再次提交。'],
+  ],
+  '保存与调用点位': [
+    ['点位名称 › 保存点位 / 覆盖点位', '记录该层的位置、缩放和前后顺序。'],
+    ['前往 / 删除点位', '应用已存位置或移除指定点位。'],
+  ],
+});
+
+page('panel', '当前角色 · 概览', '独立窗口', 'pet', '运行角色可从右键「当前角色」或角色设置页首进入。左侧导航切换本窗口内容，带箭头的管理项唤回主面板。',
+  [panel+'navigation.tsx',panel+'overview.tsx',scripts+'panel.ts',role+'panels.cts'], {
+  '角色导航': [
+    ['概览 / 向左或向右滚动主导航', '点概览刷新相处状态。导航溢出时用箭头查看其余栏目。'],
+    ['单人场景互动', '先看外观组合与部位预览，点部位可进入情景窗口。', 'interaction'],
+    ['点击与边缘台词', '调整本地回应或每日生成计划。', 'lines'],
+    ['对话记录', '按类型、日期回看手记。', 'journal'],
+    ['记忆总结', '管理本地记忆、共享和提醒。', 'memory'],
+    ['模型日志', '查看该角色的生成记录及费用估算。', 'modelLog'],
+    ['角色档案 ↗', '角色声明档案能力时，打开主面板的对应版本档案。', 'archive'],
+    ['角色设置 ↗', '回主面板，优先定位基础与桌面。', 'role'],
+  ],
+  '概览正文': [
+    ['日常互动 › 展开 / 收起', '显示或折叠动作区。平台托管时喂食和休息在桌宠徽章与右键菜单。'],
+    ['摸摸头 / 活动一下 / 拥抱 / 短语音', '触发角色回应。拥抱受角色状态限制，短语音受资源、音量和开关限制。'],
+    ['喝酒 / 喝饮料 / 梳毛 / 按摩肌肉', '执行对应日常动作，更新状态或互动反馈。'],
+    ['洗澡', '提供洗澡场景的角色才显示，进入分步互动。', 'bath'],
+    ['最近的相处 › 全部记录', '切换到对话记录，并预选相处事件。', 'journal'],
+  ],
+});
+page('interaction', '单人场景互动', '角色面板', 'panel', '此页用于准备角色和部位。应用外观后再触发部位互动，回看原效果可取消预览。',
+  [panel+'interaction.tsx', main+'interaction-parts.tsx',scripts+'panel.ts','src/renderer/shared/appearance-view.tsx',role+'window-commands.cts'], {
+  '组合外观': [
+    ['调整外观与锁定 / 展开外观与锁定', '选择衣服、姿态、穿着、子状态、地点及身体随情景变化。'],
+    ['锁定衣服 / 锁定姿态 / 锁定身体 / 锁定地点', '按项控制自动变化，恢复身体常态或解除全部锁定。'],
+    ['高级搭配 / 安全帽 / 头饰 / 腰部配件 / 鞋款变体', '根据当前衣装、姿态和素材开放组合。'],
+    ['切换表情 / 自选眼睛、嘴巴、脸红', '自动、预设或自选组合进入外观草稿。'],
+    ['眼睛预览 / 嘴形预览 / 预览脸红 / 清除临时预览', '仅检查当前立绘的表情素材。'],
+    ['取消预览 / 应用外观', '分别回退草稿或保存并更新桌宠，失败时留在预览。'],
+    ['角色显示区域 / 沿桌面慢慢散步 / 坐着聊聊', '调节高度、散步或切换坐姿保持清醒。锁定大小时高度控件受限。'],
+  ],
+  '互动预览': [
+    ['点击立绘 / 头部、身体、四肢与尾部按钮', '选择部位进入情景互动。立绘获焦后 Enter 或空格选择头顶。', 'scene'],
+    ['查看台词库状态与互动说明', '展开查看台词来源、状态和用法。'],
+    ['设置各部位点击参数与台词库 →', '切至同一角色的台词编辑页。', 'lines'],
+  ],
+});
+page('bath', '洗澡', '独立窗口', 'panel', '点回到桌面或按 Esc 退出。完成最后一步时结算洁净度。',
+  [workshop+'bath.tsx',workshop+'scripts/bath.ts'], {
+  '分步互动': [
+    ['开始搓洗 › 冲洗干净 › 吹干结束', '同一主按钮按步骤变化，完成后显示回到桌面。'],
+    ['场景声音', '切换当前阶段的环境音。'],
+    ['回到桌面 / Esc', '结束窗口，提前退出按进入前的洁净度处理。', 'pet'],
+  ],
+});
+page('lines', '点击与边缘台词', '角色面板', 'panel', '手写台词按互动项保存。每日计划和候选处理各有提交按钮，完成后回桌宠触发对应动作。',
+  [panel+'dialogue-library.tsx', main+'dialogue-library-view.tsx',scripts+'library-panel.ts'], {
+  '日常台词编辑': [
+    ['互动分类 › 姿态／衣装组合 › 部位或事件', '身体点击按组合编辑，屏幕边缘事件由所有衣装共用。'],
+    ['台词如何使用？ / 轮换台词', '展开说明，逐行输入回应。'],
+    ['保存本项台词 / 恢复本项默认', '仅更新当前选项的本地台词。'],
+  ],
+  '每日互动台词库': [
+    ['管理 › 启用每日生成 / 生成范围 / 每日条数', '按组合和部位勾选并设置数量，查看预估。'],
+    ['保存每日设置 / 生成今日候选或继续失败批次 / 刷新', '先保存范围，再调用模型生成或续跑，刷新查看进度。'],
+    ['当天候选 / 已保留台词 › 组合 / 部位或事件 / 类别', '按来源与分类筛选，上一页 / 下一页翻页。'],
+    ['逐条勾选 / 全选本页 › 保留为日常 / 保留为特别 · 仅一次', '将候选写入长期语库，特别台词按触发状态使用。'],
+    ['丢弃候选 / 删除已保留', '按所选来源移除已勾选的条目。'],
+    ['编辑台词 › 保存修改 / 取消', '编辑正文和分类，保留已有触发状态。'],
+  ],
+});
+page('journal', '对话记录', '角色面板', 'panel', '在角色面板侧栏切回概览，或继续在桌面聊天。清理历史和重置上下文影响范围各异。',
+  [panel+'journal.tsx', main+'panel-journal.tsx',scripts+'panel.ts',role+'chat-commands.cts'], {
+  '回看': [
+    ['全部 / 聊天 / 互动 / 相处事件 / 日期', '筛选本地记录，概览的全部记录会预选相处事件。'],
+    ['聊天视图 / 表格视图', '在气泡与表格之间切换呈现方式。'],
+    ['有新记录 · 查看最新 / 加载更早记录', '刷新最新段或向前读取历史。'],
+    ['复制全文', '在表格或聊天气泡中复制该条记录的完整文本。'],
+    ['去桌面聊聊', '向当前角色请求快速聊天。', 'quick'],
+  ],
+  '管理': [
+    ['重置对话上下文', '清空近期上下文，保留本地手记。'],
+    ['清理聊天记录 › 确认', '清理该角色的聊天和近期上下文，保留互动、记忆与重要事件。'],
+  ],
+});
+page('memory', '记忆总结', '角色面板', 'panel', '本地记忆位于默认展开的正文内。新增提醒时，滚到正文下方，点击「重要事件与备忘」标题展开表单。侧栏同名目录会打开世界书。',
+  [panel+'memory.tsx',scripts+'panel.ts',settings,main+'companion-settings.tsx',main+'companion-records.tsx',scripts+'companion-panel.ts','src/renderer/shared/settings-surfaces.tsx',role+'resource-commands.cts'], {
+  '侧边目录与配置': [
+    ['总结模型与自动整理 / 配置全局记忆 API ↗', '打开全局链接，再选用途配置 › 记忆总结。自动整理开关在托管面板展示当前状态。', 'links'],
+    ['本地记忆 / 重要事件与备忘 · 目录项', '两项都传入旧分区 content，当前映射到角色设置的世界书。对应编辑表单位于本页正文。', 'book'],
+  ],
+  '本地记忆正文': [
+    ['手动记忆 › 本地保存并置顶', '输入文字后直接存入当前角色。'],
+    ['重试暂停的整理 / 取消整理', '确认重试模型整理或中止当前请求。'],
+    ['召回预览 › 预览召回 / 清空预览', '输入测试语句，检查关联或置顶记忆，清空结果。'],
+    ['搜索 / 全部记忆、置顶、忌口与限制、可能冲突 / 上一页、下一页', '查找记忆正文及来源。'],
+    ['保存编辑 / 置顶或取消置顶 / 遗忘', '编辑单条，或确认删除并写入遗忘标记。'],
+    ['共享与关系关联 › 保存共享范围', '可选仅此角色、此资料目录内全部角色或指定角色 ID。'],
+    ['添加有来源关联 / 移除关联', '填写实体、关系、关联事实后维护该记忆的关系。'],
+    ['重建／续建向量索引 / 取消索引重建 / 重试外部同步', '向量和外部记忆能力可用时维护检索状态。'],
+  ],
+  '重要事件与备忘正文': [
+    ['事件名称 / 北京时间 / 祝福与提醒提前量 / 提醒渠道', '选择桌面或已绑定 QQ，切换每年重复、提前生成祝福和启用提醒。'],
+    ['确认并保存事件 / 清空编辑', '提交当前提醒或重置表单。'],
+    ['编辑 / 查看并确认 / 删除', '回填已有或待确认事件，删除时一并处理缓存。'],
+  ],
+});
+page('modelLog', '模型日志', '角色面板', 'panel', '日志正文按角色查看，带追踪编号的记录可跨窗定位到平台诊断。',
+  [panel+'diagnostics.tsx',main+'diagnostics-view.tsx',scripts+'log-panel.ts',role+'resource-commands.cts'], {
+  '调用记录': [
+    ['记录详细等级 › 关闭 / 基础 / 详细', '选择后设置后续本地模型记录的详细程度。'],
+    ['查看 / 刷新 / 复制当前筛选日志', '按状态或生成环节筛选，刷新并复制匹配记录。'],
+    ['清空日志', '确认后清理本地模型日志，聊天和配置保留。'],
+    ['调用与 token 汇总 › 日期 › 保存估算单价', '按日期查看，填写模型 ID、输入和输出单价及币种保存估算。'],
+    ['展开调用 › 复制这条日志', '查看请求、状态和回复详情，复制单条。'],
+    ['查看完整链路', '有追踪编号时打开平台日志与诊断，按该编号定位。', 'logs'],
+  ],
+});
+
+page('role', '角色设置', '主面板详情', 'card', '页面路径回到来源页。卡片齿轮优先选外观与素材，桌宠右键优先选人设与陪伴，阵容和托盘取首个可用分区。',
+  [platform+'settings-surface.tsx',platform+'settings-form.tsx',settings,host+'settings-schema.cts','src/renderer/shared/dynamic-selectors.ts'], {
+  '角色与版本': [
+    ['角色所属作品分组 › 保存分组', '单独提交归类，更新角色库的作品归属。分类从角色库底部创建。'],
+    ['启动角色 / 显示到桌面', '确认当前分区草稿后，先切到桌面陪伴再启动或显示此版本。', 'runtime'],
+    ['打开角色面板', '同一角色和版本运行时出现，打开概览。', 'panel'],
+  ],
+  '分区导航': [
+    ['基础与桌面', '正文标题为「桌面与声音」，插件提供桌面或声音配置时可用。'],
+    ['人设与陪伴', '编辑相处方式、作息、养成、主动关心及身份。', 'persona'],
+    ['世界书', '编辑集合和角色知识条目。', 'book'],
+    ['外观与素材', '查看个人资产，配置外观、场景与音乐。', 'assets'],
+    ['外部连接', '正文标题为「QQ 陪伴」，使用平台机器人连接。', 'qq'],
+  ],
+  '基础与桌面': [
+    ['单独设置', '逐项开启角色覆盖。可调整高度、鼠标大小、动画性能、探头、置顶、锁定、工具栏、显示器、活动范围、穿透、专注、启动面板、语音与场景声音。'],
+    ['全部恢复跟随平台', '清除本分区的角色覆盖草稿，保存后各项跟随平台默认。'],
+    ['保存此分区', '提交当前角色配置。离开有改动的分区时选择保存并继续、放弃修改或取消。'],
+  ],
+});
+page('persona', '人设与陪伴', '角色设置分区', 'role', '编辑后保存此分区。系列身份独立保存，角色和版本由页首标识。',
+  [settings,workspace+'series-bindings.tsx',host+'settings-schema.cts','src/shared/core/proactive-config.ts'], {
+  '相处方式与作息': [
+    ['称呼 / 关系 / 口癖与称呼习惯 / 相处补充', '关系偏好编辑可用时修改，和默认关系对照。'],
+    ['说话方式 / 相处笔记 / 已确认的剧情消息组 / 当前酒后状态', '填写个人偏好，剧情相关项按角色提供。'],
+    ['陪伴方式 / 养成强度 / 偶尔主动说话 / 到时间自动休息', '选固定姿态或自由活动，设置养成和入睡、起床时间。'],
+    ['查看养成状态', '运行时读取饱腹、精力、洁净及动作冷却。'],
+  ],
+  'AI 主动关心': [
+    ['允许 AI 主动关心 / 发送渠道 / 间隔与免打扰 / 连续未回复上限 / 输出上限 › 保存此分区', '设定该角色的主动消息计划及投递渠道。'],
+    ['检查条件与任务状态', '检查计划时间、尝试次数和暂停原因。'],
+    ['生成一条预览', '保存后确认调用聊天模型，在本页查看预览。'],
+  ],
+  '系列身份绑定': [
+    ['选择其他已安装角色 › 保存绑定 / 解除手动绑定', '根据角色包声明逐人核对身份，保存或解除关联。'],
+  ],
+});
+page('assets', '外观与素材', '角色设置分区', 'role', '上半区以「保存此分区」提交，个人资产的版本和扩展开关各自生效。可通过角色设置侧栏进入其他分区。',
+  [platform+'assets.tsx',settings,platform+'main.tsx'], {
+  '外观与表现': [
+    ['私人素材选项 / 自动判断身体与子状态', '按角色能力配置启动偏好，日常换装从桌宠右键操作。'],
+    ['可用场景与音乐 › 角色默认场景 / 各地点素材 / 情景背景音乐', '从个人与作品资源选择，保存后重新打开场景使用。'],
+  ],
+  '页首与侧栏': [['角色设置分区 / 打开角色面板 / 启动角色', '与其余角色设置分区共用页首，点击侧栏切换内容。', 'role']],
+  '个人资产': [
+    ['角色资源版本', '切换角色设置正在查看的版本，重新读取资产。'],
+    ['全部 / 角色资源 / 扩展素材 / 图片与音乐 / 作品共享', '按所属角色及作品过滤资产列表。'],
+    ['查看文件 / 重试', '展开文件路径列表，读取失败时重试。'],
+    ['启用扩展 / 停用扩展', '点击保存扩展开关，下次启动角色时使用。'],
+    ['导入资源', '复用标准资源包安装弹窗。', 'import'],
+  ],
+});
+page('book', '世界书', '角色设置分区', 'role', '保存此分区后供下轮请求使用。集合变更影响同集合的角色，个人条目按当前角色保存。',
+  [settings,scripts+'collection-worldbook-panel.ts'], {
+  '集合共享世界书': [
+    ['集合显示名称 / 启用集合世界书 / 对话允许采用剧情条目', '按集合设置名称、采用状态和剧情授权。切换剧情条目显示独立控制编辑器可见范围。'],
+    ['新增集合个人扩展 / 编辑条目', '填写标题、正文、适用范围、采用方式、关键词、优先级和剧情属性。'],
+    ['启用此条 / 停用此条 / 删除扩展 / 撤销个人覆盖', '将单条改动放入分区草稿。'],
+    ['查看来源位置 / 已复核，沿用修改', '核对基础版本变化后的条目，确认保留个人修改。'],
+    ['导出集合备份 / 从集合备份恢复', '先处理分区草稿，再对整个集合作备份或恢复。'],
+  ],
+  '角色个人世界书': [
+    ['启用世界书 / 本轮世界书额度', '设定个人开关和每轮集合、个人条目共用的额度。'],
+    ['＋ 添加条目 / 删除条目', '编辑标题、正文、关键词、启用、常驻和优先级。'],
+    ['导入世界书 / 导出已保存的世界书', '导入作为草稿，导出读取已保存内容。'],
+    ['本轮输入预览 › 预览个人世界书 / 预览集合与个人世界书', '以个人草稿和集合已保存版本计算命中，显示采用原因与实际补充片段。'],
+  ],
+});
+page('qq', '外部连接 · QQ 陪伴', '角色设置分区', 'role', '先在管理 › 设置 › 机器人连接保存服务，再在这里选连接。运行中的角色处理消息。',
+  [settings,host+'settings-repository.cts'], {
+  '角色绑定': [
+    ['前往全局 API 链接', '实际进入全局模型链接。添加 QQ 服务需在设置侧栏另选「机器人连接」。', 'links'],
+    ['平台连接 / 允许此角色使用 QQ', 'OneBot 填绑定玩家 QQ，官方 Bot 选择单聊、群聊、频道或频道私信并填目标 ID。'],
+    ['保存此分区 › 测试 QQ 登录账号', '保存目标后启动角色，发起测试并读取登录账号。'],
+    ['确认绑定这两个账号', '核对测试结果和目标，再确认绑定。连接或目标变更后重新测试。'],
+    ['用媒体文件回复', '官方 Bot 单聊和群聊提供文件选择，成功后提示已发送。'],
+  ],
+});
+page('archive', '角色档案', '主面板详情', 'card', '从档案打开关系网时保留档案层级，点面包屑可回到该版本。单条资料可就地收起。',
+  [platform+'archive-surface.tsx',main+'character-archive-view.tsx',scripts+'character-archive-panel.ts'], {
+  '档案工具栏': [
+    ['调整相处方式 / 分类 › 相处设置', '从工具栏或分类带着当前角色和版本进入人设与陪伴。', 'persona'],
+    ['当前有效资料 / 角色包原文', '在含本地修改的有效视图与包内原始资料之间切换。'],
+    ['检索档案 / 重新读取', '按人物、设定、正文关键词或来源 ID 检索。重新读取刷新本地档案。'],
+    ['打开完整人际网', '带角色定位到关系网，依赖关系网插件。', 'graph'],
+  ],
+  '条目与来源': [
+    ['角色档案 / 人际关系 / 履历与世界观 / 研究专题 / 资料文件', '分类随角色包内容呈现。选中人物或条目展开详情，再点当前项或关闭详情收起。'],
+    ['关联事实 / 原文出处 / 来源条目', '跳到关联资料，展开原文和条件，读取失败可收起重试。'],
+    ['资料文件 › 打开源文件修改 / 在文件夹中定位', '支持的正文可页内阅读，开放文件操作时调起系统程序或目录。'],
+  ],
+});
+page('graph', '人物关系网', '主面板', 'root', '主导航进入时用一级导航离开。从档案进入时可沿页面路径回到档案。离开编辑器时可保存后继续、放弃修改或取消。',
+  [main+'relationship-graph.tsx',main+'graph-directory.tsx',main+'graph-details.tsx',main+'graph-editors.tsx',scripts+'relationship-graph.ts'], {
+  '范围与查找': [
+    ['展开或收起人物目录 / 作品或分类 / 查找人物 / 清除搜索', '按姓名和身份匹配目录，选择已安装角色或资料人物。'],
+    ['目录 ↑ / ↓', '选中上一个或下一个人物。到达列表首尾时循环选择。'],
+    ['收录范围说明 / 显示剧透资料 / 刷新资料', '查看覆盖范围、切换敏感资料可见性或重新读取。'],
+    ['关系类别 › 全部或分类', '过滤关系和图中连线，详情中点显示全部恢复范围。'],
+  ],
+  '画布': [
+    ['人物节点 / 关系连线 / 聚焦此人', '选择对象看详情，选关联人物继续探索。点击画布空白或全景清除聚焦，双击二维节点进入三维局部。'],
+    ['悬停关系连线', '预览两人的关系提示，移开指针收起。'],
+    ['2D 平面 / 3D 空间', '全景浏览或在选中人物后查看三维局部关系，图形能力受限时可用目录和二维视图。'],
+    ['拖动节点或画布 / 放大 / 缩小 / 适应画布 / 关系名称', '调整布局、视角和边标签。'],
+    ['重新布局 / 取消布局', '重新计算位置，计算期间可中断。'],
+    ['更多画布操作 › 重置分类视图 / 保存视图／重试', '重置当前分类的位置和视角或保存，失败时可重试保存视图。'],
+  ],
+  '人物与来源详情': [
+    ['资料 / 人物关系 / 背景资料 / 关系两端人名', '切换详情内容，通过人名、关系项或返回人物继续浏览。'],
+    ['开启剧透查看 / 查看包内原文与来源', '展示被折叠资料，进入证据面板。'],
+    ['读取原作引文与条件 / 读取后续20条 / 返回详情 / 关闭详情面板', '分页读取来源，退回对象或收起面板。'],
+  ],
+  '本地编辑': [
+    ['设置人物关系 / 添加关系 / 编辑两人关系', '搜索人物 A 和 B，可交换人物。填写关系名、双向态度、备注与剧透标记，保存关系。'],
+    ['恢复原作／删除本地新增', '核对后清除所选人物对的本地修订。'],
+    ['编辑资料 › 添加资料 / 移除此条 / 在当前详情隐藏此条', '修订显示名、别名、简介、分类和资料。保存资料或恢复包内资料。'],
+    ['待复核编辑 › 复制内容 / 清除待复核关系或人物编辑', '查看版本变化后的本地修改，复制或确认清理对应项。'],
+  ],
+});
+
+page('settings', '设置', '主面板', 'root', '普通分区在同一页切换。全局用量、日志与诊断、关于有独立页面路径，可回设置或直接点其他分区。',
+  [platform+'settings-surface.tsx',platform+'settings-form.tsx',settings,host+'settings-schema.cts',platform+'theme-accent-settings.tsx',workspace+'about-page.tsx'], {
+  '设置分类': [
+    ['通用', '默认打开。配置启动、关闭和界面外观。'],
+    ['桌面默认 / 声音默认', '根据插件贡献显示，供角色继承。'],
+    ['链接', '模型 API、用途和记忆增强。', 'links'],
+    ['机器人连接', '在平台层添加供多个角色选择的机器人服务。', 'bots'],
+    ['全局用量', '汇总所有角色的请求明细。', 'usage'],
+    ['日志与诊断', '查事件、定位故障和导出诊断包。', 'logs'],
+    ['关于', '只读查看应用版本、构建号、Desket Core 与 Bun 版本。'],
+    ['保存此分区', '提交当前分区。带草稿离开时选保存并继续、放弃修改或取消。'],
+  ],
+  '通用': [
+    ['静默模式 › 关闭 / 最近启动 / 选择一个角色', '设置启动方式。指定角色时选择随应用启动的角色。'],
+    ['关闭主面板时', '选择每次询问、最小化到系统托盘或菜单栏、退出 Desket。'],
+    ['窗口毛玻璃', '按操作系统支持选择关闭、系统毛玻璃、亚克力或云母质感。'],
+    ['沉浸背景 › 作用范围 / 选择集合 / 选择图片', '选最近启动、角色集合、手动导入图片或关闭。设置仅我的空间或全部页面。'],
+    ['主题色 › 预设 / 自定义 / 恢复默认', '即时应用。自定义支持取色或 Hex，算法自动推算另一模式、手动分别设置、切换浅色或深色基准。'],
+  ],
+  '桌面默认与声音默认': [
+    ['角色高度 / 特殊鼠标大小 / 动画性能 / 侧边探头角度', '设置角色呈现、性能与边缘动作。'],
+    ['保持置顶 / 锁定位置 / 锁定大小 / 悬停显示工具栏', '设置默认窗口交互。'],
+    ['活动显示器 / 活动范围 / 鼠标穿透 / 专注模式 / 启动时打开陪伴面板', '设置放置、输入和启动偏好。启动项在下次启动使用。'],
+    ['换装模式 › 传统模式 / 衣柜模式 Beta', '保存后影响全部角色的右键换装入口。'],
+    ['播放角色短语音 / 短语音音量 / 场景声音', '保存后由跟随平台的运行角色采用。'],
+  ],
+});
+page('links', '链接', '设置分区', 'settings', '初次进入显示 API 服务。同一主窗口内再次进入可沿用上次子页。服务、用途、增强分别保存。',
+  [settings,scripts+'settings-bridge/extensions.ts',platform+'settings-form.tsx',host+'shell.cts'], {
+  'API 服务': [
+    ['添加 API 服务 › 服务协议 / 连接名称 / 接口基础地址 / API 密钥', '选择 Chat Completions、OpenAI Responses、Jev 专用协议或图像接口，保存此分区后可用于用途配置。'],
+    ['编辑 / 新建另一条连接 / 清除访问凭据', '加载选中连接或返回新建表单。勾选清除后保存，地址更改时重新核对凭据。'],
+    ['删除 › 确认', '核对使用位置和关联角色，处理引用后删除连接。'],
+  ],
+  '用途配置': [
+    ['全局初始方案 / 添加 API 服务', '有旧方案时可选继承或全新配置。缺少服务时返回 API 服务。'],
+    ['文字聊天 › 启用此用途 / API 服务 / 模型名称 / 图片理解', '指定主力对话模型和多模态策略。'],
+    ['角色表现 › 运行方式', '随对话同步输出、独立规划模型或仅本地规则。独立模式展开自定义模型配置。'],
+    ['记忆总结 › 运行方式', '跟随主力对话模型、独立模型或关闭记忆总结。'],
+    ['生图 › 生图接口与模型', '选择图像接口、模型和启用状态。'],
+    ['检索可用模型 › 可用模型', '选已保存服务后检索，点击结果填入名称，保存此分区生效。'],
+    ['高级参数', '按用途调整最高输出 token、超时、补充提示词。'],
+    ['测试接口 / 验证图片理解', '先保存用途再确认发送测试。文字聊天另提供图片能力验证，结果显示在对应卡片。'],
+  ],
+  '模型与记忆增强': [
+    ['流式输出对话 / 启用自动故障切换 / 备用切换详细参数', '设置备用服务、模型、输出上限、超时策略、视觉能力及流式输出。'],
+    ['启用向量召回 › 向量模型连接参数', '设置向量服务、协议、模型、版本和维度。'],
+    ['启用 Qdrant 同步与检索 › Qdrant 集合配置', '选择服务、填写专用集合，保存此分区。'],
+    ['导出共享记忆与删除账本 / 恢复共享记忆备份', '按平台共享库操作。恢复合并删除账本并关闭外部同步。'],
+    ['上一页 / 下一页 › 共享范围 › 应用此条授权', '选择全目录或指定角色，确认后单条更新。指定列表留空可撤销授权。'],
+  ],
+});
+page('bots', '机器人连接', '设置分区', 'settings', '保存后经「角色库 › 齿轮 › 外部连接」选择服务、配置目标、测试并绑定。',
+  [settings,platform+'settings-form.tsx'], {
+  '连接列表与表单': [
+    ['添加机器人连接 / 新建另一条连接', '填写名称并选择协议，协议决定后续字段。'],
+    ['OneBot v11', '填写接口基础地址、桥接访问令牌、事件签名密钥、桌宠账号和本机事件端口。'],
+    ['QQ 官方 Bot', '填写 AppID、AppSecret 后保存服务。'],
+    ['编辑 / 清除访问凭据 / 清除事件签名密钥 / 保存此分区', '已有凭据可保留、替换或明确清除，点击保存提交连接。'],
+    ['删除 › 确认', '核对引用和使用位置后移除连接。'],
+  ],
+});
+page('usage', '全局用量', '设置附页', 'settings', '点页面路径回设置，按角色看单条日志可从角色面板进入模型日志。',
+  [platform+'global-usage.tsx'], {
+  '汇总与请求明细': [
+    ['刷新状态', '重新读取服务、模型、请求次数、耗时及 token 用量。'],
+    ['← 上一页 / → 下一页', '逐页查看角色、功能、状态和模型请求明细。'],
+  ],
+});
+page('logs', '日志与诊断', '设置附页', 'settings', '通知、模型日志和资源包导入日志都可进入这里。页面路径固定经过设置，事件详情关闭后回列表。',
+  [platform+'diagnostics.tsx',platform+'diagnostics-text.ts',platform+'notifications.tsx',platform+'breadcrumbs.tsx'], {
+  '近期问题与事件时间线': [
+    ['近期问题条目 / 上次运行 › 查看记录', '按问题编号或历史运行会话定位。'],
+    ['刷新 / 详细记录 30 分钟 / 关闭详细记录', '重新读取事件或切换临时详细记录。'],
+    ['查找', '输入问题编号、追踪编号或事件代码定位对应记录。'],
+    ['运行会话 / 日志等级 / 业务模块 / 起止时间', '缩小时间线的显示范围。'],
+    ['标识类型 › 角色、包或实例 ID › 筛选 / 清除筛选', '按对象过滤，或重置条件。'],
+    ['返回全部事件 / 复制问题信息', '退出当前定位或复制问题摘要。'],
+    ['事件行 › 查看完整链路 / 关闭', '弹窗查看详情。有追踪编号时可回列表限定整条调用链。'],
+    ['加载更早记录 / 清理历史日志', '向前翻查或按提示清理历史会话目录。'],
+  ],
+  '导出': [['导出诊断包 › 检查诊断包 › 返回 / 选择位置并导出', '预览将要分享的事件，核对后调用系统保存窗口。']],
+});
+page('dev', 'DevTools', '开发入口', 'root', '具备内存采样能力的构建显示此入口。用主导航回到业务页。',
+  [platform+'dev-tools.tsx'], {
+  '内存监控': [
+    ['暂停采样 / 继续采样 / 刷新', '暂停更新、恢复采样或手动刷新进程内存。'],
+    ['设为基线 / 分析堆内存', '用当前采样作对照，按需读取堆分析。'],
+  ],
+});
+page('sync', '设备同步', '主面板', 'root', '配对对话框关闭后回设备页。后续操作面向当前选中的信任设备，双方共同授权的内容参与同步。',
+  [platform+'pocket-sync.tsx',platform+'bound-code-pairing.tsx'], {
+  '作为邀请方': [
+    ['开启同步 › 确认网络 › 查看配对码', '首次打开向导，选择可用电脑地址，启动服务并展示临时邀请。已有配对时可直接开启。'],
+    ['切换为兼容二维码 / 显示 Desket Bound Code', '等待扫码时切换编码展示，或用识别码和八位配对码。关闭后可再次查看。'],
+    ['完成配对', '对方接入后检查自动同步和范围，确认双方共同选择。'],
+    ['信任设备 › 添加设备', '已有配对时生成另一份邀请，继续配对流程。'],
+  ],
+  '连接另一台电脑': [
+    ['查找附近电脑 › 选择附近电脑 › 8 位配对码', '选择发现的设备，核对识别信息并输入配对码。'],
+    ['粘贴对方的完整邀请 › 连接另一台电脑', '也可用完整邀请发起连接，随后核对共享范围。'],
+    ['立即同步 / 保留本机 / 采用对方', '主动连接的设备在运行状态可立即交换，冲突时逐项选版本。'],
+    ['其他设备发来了更新 › 确认替换 / 拒绝', '核对待处理的更新，允许替换或拒绝请求。'],
+  ],
+  '已配对管理': [
+    ['信任设备 / 同步所有已确认设备的共享资料', '切换当前设置对象或切换多设备共享。先处理待确认的修改。'],
+    ['后台自动同步 / 同步哪些内容 › 保存或取消', '分别选择相处偏好、个人世界书、长期记忆、重要事件、会话摘要、养成、衣柜、多人文字、对话、模型连接、角色包、集合包、模型密钥。'],
+    ['高级设置 › 连接地址 / 复制邀请串 / 刷新状态', '检查可用连接地址，有邀请时可选中并复制完整邀请。'],
+    ['关闭同步', '停止服务并保留配对记录。'],
+    ['解除配对 › 取消 / 解除配对', '确认后移除所选设备和配对凭据。'],
+  ],
+});
+
+const packages = platform+'package-management/';
+page('packages', '资源包', '主面板', 'root', '初始显示已安装。顶部工具栏跨分类共用。切换版本选择查看对象，启用或设为默认后才变更使用版本。',
+  [platform+'packages.tsx',packages+'record.tsx',packages+'diagnostics.tsx',packages+'permissions.tsx',packages+'plugin-settings.tsx'], {
+  '工具栏与分类': [
+    ['导入包文件', '选择一个或多个本地包，查看安装计划。', 'import'],
+    ['导入日志 › 刷新 / 复制日志 / 关闭', '在弹窗检查本次运行最近 40 条导入和校验记录。'],
+    ['导入日志 › 查看全部日志', '关闭弹窗并切到设置下的日志与诊断。', 'logs'],
+    ['投递包到文件夹', '选择本地资源并投递，接收端再次确认安装。'],
+    ['已安装', '查看本机包，操作单个版本或批量管理。'],
+    ['制作包', '从工程制包，或打开角色编辑器。', 'author'],
+    ['发布者与授权', '导入公钥、核对指纹及撤销信任。', 'trust'],
+    ['迁移与维护', '管理插件数据、配置清单和空间。', 'maintenance'],
+  ],
+  '已安装': [
+    ['包类型筛选 / 搜索名称或包 ID / 清除筛选', '过滤列表，修改筛选条件时清空批量选择。'],
+    ['刷新状态 / 卡片或列表', '读取本机安装状态，切换展示方式。'],
+    ['资源版本 / 勾选单项 / 全选', '版本下拉切换当前记录，全选作用于筛选后展示的记录。'],
+    ['设为默认资源版本 / 启用此版本 / 批量启用', '按角色或其他包类型提交目标版本，检查依赖、占用及授权。批量失败时按条显示原因。'],
+    ['停用 / 批量停用', '运行占用释放后可停用指定版本。'],
+    ['卸载 › 取消 / 确认卸载', '已停用且空闲的版本可单个或批量核对后卸载。'],
+    ['校验已安装内容 / 依赖与诊断 › 复制内容', '重新校验完整性或展开详情弹窗核对依赖和错误，复制后关闭。'],
+  ],
+  '功能插件包': [
+    ['审核权限 › 保存所选授权 / 取消', '核对必需与可选权限、网络来源、任务、角色范围和存储范围。授权变更后手动启用。'],
+    ['撤销授权', '撤回当前版本的授权，重新运行前需审核。'],
+    ['设置 › 插件声明的表单 › 保存插件设置 / 取消', '运行中可进入插件设置，按字段规则校验保存。'],
+    ['插件命令 / 菜单 › 动态标题', '运行中执行插件声明的命令，结果由平台通知展示。'],
+  ],
+});
+page('import', '安装资源包', '共用弹窗', 'packages', '关闭或取消返回发起位置，导入期间主面板暂停切页。安装、启用和启动角色是三个分别触发的动作。',
+  [platform+'package-import.tsx',platform+'main.tsx',packages+'preview.ts'], {
+  '选择与预览': [
+    ['选择资源包 / 拖入文件 / 系统打开', '收集 .petpkg 文件，检查签名、权限、包类型和安装状态。'],
+    ['查看包与依赖版本', '展开安装计划，区分新增、并行、更新及复用。'],
+    ['重新检查 / 选择资源包 / 取消', '沿用原文件重检、重选文件或回到来源。'],
+    ['确认安装', '按已核对计划安装。失败回到检查页，成功展示安装完成。'],
+  ],
+  '安装完成': [
+    ['全部启用', '启用这批包，同角色多版本采用其中最新版本。成功更新角色选择并关闭弹窗。'],
+    ['关闭', '回发起页，可稍后在资源包中管理版本。'],
+    ['查看已安装资源包', '由资源包页以外的入口发起时可用，关闭弹窗并打开资源包页。', 'packages'],
+  ],
+});
+page('author', '制作包', '资源包分类', 'packages', '检查工程通过后生成文件，生成后可投递。回资源包工具栏执行导入安装。',
+  [packages+'author.tsx',packages+'artwork-preset.tsx',platform+'packages.tsx'], {
+  '工程': [
+    ['角色编辑器 ↗', '打开单独的角色素材与合成编辑窗口。', 'editor'],
+    ['复制 AI 制包指令', '复制制包说明到剪贴板。'],
+    ['包类型 › 打开制包工程', '切换类型重置对应清单与检查结果，选择工程目录。'],
+    ['制包字段 / 素材用途 / 目标范围 / 内容清单', '填写包与发布者 ID、名称、版本、许可和宿主，按类型选择角色或作品以及包内路径。'],
+    ['完整清单、依赖与插件权限', '展开清单 JSON 继续编辑元数据。'],
+    ['选择签名私钥 / 签名密钥 ID / 导出时的图片质量', '按包选择签名信息，适用时可选均衡、无损或原始画质。'],
+    ['检查工程 › 生成包 › 投递此包', '检查通过后生成并回读校验，成功后出现投递入口。'],
+  ],
+});
+page('editor', '角色编辑器', '独立窗口', 'author', '另存工程供继续编辑，导出包供安装。切换角色有草稿时确认去留，关闭窗口回到制作包。',
+  [platform+'character-editor.tsx',platform+'character-editor-properties.tsx',platform+'character-editor-canvas.tsx',platform+'character-editor-tile.tsx',platform+'character-editor-text.ts'], {
+  '打开与创建': [
+    ['新建角色 › 名称、ID › 选择站姿 PNG', '用立绘创建草稿，ID 可自动生成。'],
+    ['打开包文件 / 打开工程 / 已安装角色版本 › 打开', '分别从包、编辑工程或选定的本地版本开始。'],
+  ],
+  '预览与图层': [
+    ['姿态 / 服装 / 复制服装 / 添加坐姿', '切换要预览的组合，复制已有服装或补充坐姿。'],
+    ['待机 / 说话 / 咀嚼 / 睡眠 / 动作属性', '切换合成预览动作及编辑说明。'],
+    ['脚底锚点 / 气泡锚点 / 选中图层 › 拖动', '指定位置编辑对象，移动后可撤销移动、重做移动。方向键微调，Shift 加大步幅。点 × 或按 Esc 回合成预览。'],
+    ['放大 / 缩小 / 适应画布', '调整画布视野。'],
+    ['预览受限素材 / 选择 PNG / 拖入 PNG / 替换 / 佩戴开关', '按槽位处理身体、鞋、眼睛、说话与咀嚼嘴型、头饰和腰饰。'],
+    ['添加图层 / 属性 › 应用或取消', '配置名称、描述、稳定 ID、类型、叠放顺序、受限、默认佩戴和适用服装。'],
+    ['移除图层绑定 › 确认', '解除当前姿态关联，工程保留原始素材。'],
+  ],
+  '输出': [
+    ['角色名称 / 输出版本 / 角色简介 / 默认人设', '编辑发行信息和角色默认资料。'],
+    ['另存可编辑工程', '选择位置保存工作副本。'],
+    ['图片质量 / 选择签名密钥 / 签名密钥 ID › 导出 .petpkg', '生成可从主面板导入的发行包。'],
+  ],
+});
+page('trust', '发布者与授权', '资源包分类', 'packages', '信任按发布者管理。功能插件具体权限在「已安装」对应包的「审核权限」中处理。',
+  [platform+'packages.tsx',packages+'permissions.tsx'], {
+  '发布者公钥': [
+    ['导入公钥并预览指纹 › 确认信任 / 取消', '选择公钥，核对发布者指纹，确认后加入可信列表。'],
+    ['撤销发布者 › 确认', '停止该发布者插件并撤销后续运行信任。'],
+  ],
+});
+page('maintenance', '迁移与维护', '资源包分类', 'packages', '每个预览和确认操作对应独立数据范围。确认或取消后回到维护页。',
+  [platform+'packages.tsx',packages+'backup.tsx',packages+'owner.tsx'], {
+  '插件私有数据': [
+    ['选择插件版本 › 导出备份', '针对选中版本保存插件私有数据。'],
+    ['预览恢复 › 勾选已核对 › 确认恢复 / 取消', '对照插件、发布者、数据版本与状态，恢复数据后另行启用。'],
+    ['检查恢复候选 › 核对并重试 › 确认重试', '恢复中断时检查保留候选，勾选核对来源后再次提交。'],
+    ['旧插件数据归属 › 选择插件包并核对 › 确认关联', '选原签名包，核对发布者、密钥、摘要与旧版本，勾选确认后建立数据归属。'],
+  ],
+  '配置清单与空间回收': [
+    ['导出包配置清单 / 预览配置恢复', '保存启用清单或读取清单，核对缺少的资源、授权和更新要求。'],
+    ['恢复此项启用', '对已有且可恢复的包逐项应用。'],
+    ['预览未引用内容回收 › 确认回收 / 取消', '预览清单，确认后回收对应资源。'],
+  ],
+});
+page('plugins', '插件', '主面板', 'root', '平台插件控制模块可见性。外部功能插件包的版本、授权和菜单在资源包 › 已安装。',
+  [workspace+'plugins-page.tsx',host+'ui-contributions.cts',platform+'main.tsx',host+'shell.cts'], {
+  '平台功能': [
+    ['卡片 / 列表', '切换展示，核对依赖、使用情况和状态。'],
+    ['启用插件 / 重试启用', '启用后刷新可用入口。已启用但启动失败时可重试。'],
+    ['停用插件 / 重试停用', '插件在用时先保存并停止全部运行角色。关系网入口撤销时回到我的空间，设置按可用分区重新选择。'],
+  ],
+});
+
+// 分支展示常用下游操作，方括号第二项可以指定起始分区。
+const branches = [
+  ['空间', [
+    ['home', '默认页', ['import', 'library', 'card', 'quick', 'runtime']],
+    ['inbox', '独立窗口', ['direct', 'group', 'library']],
+    ['library', '', ['card', 'assets', 'archive', 'pet']],
+    ['graph', '插件提供', [['graph', 0], ['graph', 1], ['graph', 2], ['graph', 3]]],
+    ['runtime', '按能力显示', [['runtime', 1], ['role', '角色设置'], 'quick', 'multi', 'stage']],
+  ]],
+  ['管理', [
+    ['packages', '', ['import', ['packages', 1], 'author', 'trust', 'maintenance']],
+    ['plugins', '', [['plugins', '启用插件 / 重试启用', '0-1'], ['plugins', '停用插件 / 重试停用', '0-2']]],
+    ['sync', '', [['sync', 0], ['sync', 1], ['sync', 2]]],
+    ['settings', '', [['settings', 1], ['settings', '桌面与声音默认', 2], 'links', 'bots', 'usage', 'logs', ['settings', '关于', '0-6']]],
+  ]],
+  ['开发', [['dev', '按构建显示', [['dev', 0]]]]],
+];
+const extended = [
+  ['角色卡', [
+    ['role', '齿轮进入', [['role', '基础与桌面', 2], 'persona', 'book', 'assets', 'qq']],
+    ['archive', '按角色显示', ['persona', 'graph']],
+  ]],
+  ['桌面', [
+    ['pet', '启动后', ['quick','long','wardrobe','scene','panel','tray']],
+    ['panel', '运行中', ['interaction','lines','journal','memory','modelLog','bath']],
+    ['tray', '系统菜单', ['root','pet','long','multi','role']],
+  ]],
+  ['工具', [
+    ['scene', '单人', ['layers','quick']],
+    ['stage', '多人', ['layers', ['stage', '本场对白记录', 1]]],
+    ['author', '资源包', ['editor',['author', '检查与生成']]],
+  ]],
+];
+const journeys = [
+  ['第一次把角色放到桌面', [['home','我的空间'],['import','选择资源包'],['import','确认安装'],['import','全部启用'],['library','角色库'],['card','启动'],['pet','桌宠']], '安装成功后还要选择是否启用。回访用户可从首页点「继续陪伴」，已运行时同一位置变成「显示到桌面」。'],
+  ['从模型配置到第一次私聊', [['settings','设置'],['links','链接 › API 服务'],['links','保存此分区'],['links','用途配置 › 文字聊天'],['links','检索并选择模型'],['links','保存并测试接口'],['inbox','聊天 › 联系人'],['direct','发送']], '已有可用服务时直接从聊天进入。私聊的「设置接口」能回链接，测试接口使用已保存的用途。'],
+  ['从桌面短聊切换到历史记录', [['home','首页 › 聊天'],['quick','快速聊天'],['long','对话窗口 ↗'],['journal','对话记录'],['quick','去桌面聊聊']], '前提是角色正在运行。若正在专注，首步落到长聊。若正在单人情景，首步聚焦场景输入。'],
+  ['改角色称呼和作息', [['library','角色库'],['card','齿轮'],['assets','外观与素材'],['persona','人设与陪伴'],['persona','保存此分区']], '已在桌面时，右键「当前角色设置」可直达人设与陪伴。只改当前版本对应的角色资料。'],
+  ['核对人物资料并编辑关系', [['card','角色卡 › 角色档案'],['archive','当前有效资料'],['graph','打开完整人际网'],['graph','编辑两人关系'],['graph','保存关系'],['archive','页面路径回档案 › 重新读取']], '可切到角色包原文作对照，图中的本地修订和系列人物绑定分别管理。'],
+  ['给两位伙伴发起文字群聊', [['inbox','聊天'],['group','发起群聊'],['group','选 2–4 位成员'],['group','话题 › 开始聊天'],['group','停止或结束'],['group','整理记忆 › 确认写入']], '从桌面陪伴也能选择纯文字聊天。共同记录的备份和恢复集中在桌面陪伴的「记录与设置」。'],
+  ['组织桌面互动或进入多人舞台', [['runtime','桌面陪伴'],['multi','一起聊天'],['multi','多人情景聊天'],['multi','选择角色与背景'],['stage','进入场景'],['stage','退出场景'],['multi','记录与设置']], '舞台按集合和座位筛人。改用桌面聊天时，在外层勾选同屏运行角色。只做动作可直接点「靠近并问候」。'],
+  ['试穿、排队与撤销', [['pet','桌宠右键'],['wardrobe','切换衣服'],['wardrobe','选搭配 › 按住试穿'],['wardrobe','稍后应用'],['tray','托盘 › 角色名'],['tray','撤销待应用搭配']], '空闲时可直接应用。要切换换装入口，在设置 › 桌面默认选择换装模式。'],
+  ['找回隐藏或穿透的角色', [['tray','托盘'],['tray','恢复角色窗口'],['tray','角色名'],['tray','显示并恢复鼠标交互'],['pet','定位角色']], '按状态选用对应步骤。全局隐藏用 Ctrl+Alt+H 恢复，单个实例由角色子菜单处理，停止的实例需要重新启动。'],
+  ['编辑台词并验证部位反应', [['pet','右键 › 当前角色'],['interaction','单人场景互动'],['lines','设置各部位点击参数与台词库'],['lines','选择组合与部位 › 保存本项台词'],['pet','单击对应部位']], '点击面板预览的部位会请求进入情景。验证桌面单击回应时，直接在桌面立绘操作。'],
+  ['新增提醒并检查记忆', [['pet','右键 › 当前角色'],['memory','记忆总结'],['memory','在正文展开「重要事件与备忘」'],['memory','填写事件与提醒时间'],['memory','确认并保存事件']], '在正文核对下一次提醒。左侧同名目录目前会打开角色世界书，见规范化建议。'],
+  ['接入 QQ 陪伴', [['settings','设置'],['bots','机器人连接 › 保存'],['library','角色库'],['card','齿轮'],['qq','外部连接 › 保存目标'],['role','启动角色'],['qq','回外部连接 › 测试账号'],['qq','确认绑定']], '先配置平台服务，再按角色配置目标。角色已运行时可以直接测试。'],
+  ['从电脑发起设备配对', [['sync','设备同步'],['sync','开启同步'],['sync','确认网络 › 查看配对码'],['sync','对方扫码或输入临时码'],['sync','核对范围 › 完成配对']], '后续选中信任设备，修改范围后点保存。关闭同步保留关系，解除配对需再次确认。'],
+  ['制作、安装并切换角色版本', [['packages','资源包'],['author','制作包'],['editor','角色编辑器 › 导出 .petpkg'],['import','导入包文件 › 确认安装'],['packages','已安装 › 设为默认资源版本'],['library','角色库核对']], '准备切换正在使用的版本时，先到运行阵容保存并停止对应角色。'],
+  ['从模型错误追踪到诊断包', [['panel','当前角色'],['modelLog','模型日志 › 展开调用'],['logs','查看完整链路'],['logs','导出诊断包'],['logs','选择位置并导出']], '带编号的通知也可点「查看详情」。从资源包进入「导入日志 › 查看全部日志」可查安装链路。'],
+];
+const proposals = [
+  ['校正记忆目录的跳转', '侧栏的「本地记忆」和「重要事件与备忘」都会打开世界书。点击正文中的「重要事件与备忘」标题才会展开事件表单。', '让两项目录分别展开对应表单、滚动到标题并移入焦点。保留「配置全局记忆 API」作为跨窗入口。', ['memory','book','links']],
+  ['让设置接口直接到达配置项', '聊天目录的私聊直达链接。快速聊天的「设置」、独立长聊和单人情景的「设置接口」进入平台设置首页。', '统一进入链接，按是否已有服务选 API 服务或用途配置。完成配置后恢复来源窗口、角色和草稿。', ['direct','quick','long','scene','links']],
+  ['让聊天入口预告窗口类型', '主导航「聊天」打开联系人目录，首页与运行行的「聊天」走快速输入，专注或穿透时又转到独立对话窗口。', '采用「聊天」「快速聊天」「打开对话窗口」三种命名，给跨窗入口统一标记，在专注和情景状态下提示实际落点。', ['inbox','quick','long','runtime']],
+  ['把模型连接和机器人绑定接起来', '角色设置的「外部连接」展示 QQ 陪伴，页面内的「前往全局 API 链接」进入模型链接。QQ 服务在另一个分区「机器人连接」。', '给空服务状态增加「添加机器人连接」直达入口，保存后带回原角色并选中新连接。', ['qq','links','bots']],
+  ['统一角色设置的入口名称与落点', '齿轮进入外观与素材，右键进入人设与陪伴，阵容和托盘进入首个可用分区。基础与桌面正文称桌面与声音。', '在按钮提示中写明意图，给通用「角色设置」约定统一落点。核对页签、页内标题和返回后的角色版本。', ['card','pet','role','persona','assets']],
+  ['区分窗口可见性和运行状态', '单个隐藏、全部隐藏、专注和停止对应四条恢复路径。右键「保存并退出」与托盘「退出平台」作用范围不同。', '单实例统一使用「保存并停止角色」，全局退出显式说明涉及全部角色。恢复操作显示目标和预期结果。', ['pet','tray','runtime']],
+  ['明确多人选择范围', '共同互动在外层勾选运行角色，纯文字和情景在内层重新选人。聊天目录还提供独立群聊入口。', '在模式名旁写明参与条件和已选人数，切换模式时显示可沿用成员和受限原因。让两个入口都能发现共同记录。', ['runtime','multi','group','stage']],
+  ['统一版本与提交反馈', '卡片版本用于本次启动，个人资产版本用于查看和编辑，资源包的设为默认才更新默认版本。主题色立即生效，角色覆盖按分区保存。', '在相邻控件上区分本次选择、默认版本和运行版本。每个编辑区标明即时生效、保存生效或下次启动生效。', ['card','assets','packages','settings']],
+  ['检查跨窗返回和同名按钮的范围', '档案进入关系网会保留档案路径。角色日志跳转全局诊断后，面包屑指向设置。备份也分布在集合、共享记忆、共同聊天和插件各页。', '跨窗跳转携带来源和目标对象。恢复确认给出对象、范围和结束后的返回位置，逐项验证取消路径。', ['archive','graph','logs','book','links','multi','maintenance']],
+];
+
+// 一级、二级按当前菜单与页面入口记录。更深的目录、子菜单、弹窗入口在位置列展开。
+// 每行依次为页面标识、当前一级、当前二级、拟定一级、拟定二级、对应的说明节点。
+const screens = [
+  ['root','主面板','', '主面板','全局操作'],
+  ['home','我的空间','', '首页','最近陪伴'],
+  ['inbox','聊天','', '聊天','会话列表'],
+  ['direct','聊天','私聊', '聊天','私聊'],
+  ['group','聊天','群聊', '聊天','群聊'],
+  ['library','角色库','', '角色','我的角色'],
+  ['card','角色库','角色卡', '角色','我的角色'],
+  ['archive','角色库','角色档案', '角色','角色资料'],
+  ['graph','人物关系网','', '角色','人物关系'],
+  ['role','角色设置','基础与桌面', '角色设置','桌面与声音'],
+  ['persona','角色设置','人设与陪伴', '角色设置','相处与作息'],
+  ['book','角色设置','世界书', '角色设置','背景知识'],
+  ['assets','角色设置','外观与素材', '角色设置','外观与素材'],
+  ['qq','角色设置','外部连接', '角色设置','QQ 聊天'],
+  ['runtime','桌面陪伴','', '桌面陪伴','正在运行'],
+  ['multi','桌面陪伴','一起聊天', '桌面陪伴','多人聊天'],
+  ['pet','桌宠','右键菜单', '桌宠','快捷操作'],
+  ['tray','系统托盘','', '系统托盘','平台与角色'],
+  ['quick','桌宠','快速聊天', '桌宠','快速聊天'],
+  ['long','桌宠','打开聊天窗口', '桌宠','完整对话'],
+  ['wardrobe','桌宠','切换衣服', '桌宠','换装'],
+  ['panel','当前角色','概览', '角色面板','日常互动'],
+  ['interaction','当前角色','单人场景互动', '角色面板','外观与互动'],
+  ['lines','当前角色','点击与边缘台词', '角色面板','互动台词'],
+  ['journal','当前角色','对话记录', '角色面板','聊天与互动记录'],
+  ['memory','当前角色','记忆总结', '角色面板','记忆与提醒'],
+  ['modelLog','当前角色','模型日志', '角色面板','AI 调用记录'],
+  ['bath','当前角色','洗澡', '角色面板','洗澡'],
+  ['scene','桌宠','情景互动', '场景','单人互动'],
+  ['stage','桌面陪伴','多人情景聊天', '场景','多人聊天'],
+  ['layers','情景互动','图层', '场景','图层与位置'],
+  ['packages','资源包','已安装', '资源与插件','已安装资源'],
+  ['import','资源包','导入包文件', '资源与插件','安装资源包'],
+  ['author','资源包','制作包', '资源与插件','制作资源包'],
+  ['editor','资源包','制作包 › 角色编辑器', '资源与插件','角色编辑器'],
+  ['trust','资源包','发布者与授权', '资源与插件','可信发布者'],
+  ['maintenance','资源包','迁移与维护', '资源与插件','备份与清理'],
+  ['plugins','插件','', '资源与插件','功能插件'],
+  ['sync','设备同步','', '设置','设备与同步'],
+  ['settings','设置','通用', '设置','启动与外观'],
+  ['desktop','设置','桌面默认', '设置','桌宠默认行为','settings'],
+  ['sound','设置','声音默认', '设置','默认声音','settings'],
+  ['links','设置','链接', '设置','AI 服务与模型'],
+  ['bots','设置','机器人连接', '设置','QQ 机器人连接'],
+  ['usage','设置','全局用量', '设置','AI 用量'],
+  ['logs','设置','日志与诊断', '设置','问题排查'],
+  ['about','设置','关于', '设置','关于 Desket','settings'],
+  ['dev','DevTools','', '开发工具','内存监控'],
+].map(([id, first, second, top, sub, node = id]) => ({id, first, second, top, sub, node}));
+const screenById = Object.fromEntries(screens.map(screen => [screen.id, screen]));
+const routes = [];
+// 控件原名或〔描述〕、建议文案、实际去向、出现条件与后续、建议改道。
+function area(source, position, entries) {
+  for (const [label, copy, to, note = '', redirect = ''] of entries) {
+    routes.push({source, position, label, copy, to, note, redirect});
+  }
+}
+const mainNav = [
+  ['我的空间','首页','home','默认打开，展示最近角色和运行摘要。'],
+  ['聊天','聊天','inbox','打开独立聊天窗口，主面板保留原页。'],
+  ['角色库','角色','library','按作品选角色、版本和启动方式。'],
+  ['人物关系网','人物关系','graph','关系网插件提供。直接进入时从人物目录开始。','归入「角色」。'],
+  ['桌面陪伴','桌面陪伴','runtime','有桌面能力、运行实例或多人服务时显示。'],
+  ['资源包','资源与插件','packages','进入资源管理，可切换分类。'],
+  ['插件','功能插件','plugins','管理平台功能模块。','归入「资源与插件」。'],
+  ['设备同步','设备与同步','sync','打开设备配对与同步范围。','归入「设置」。'],
+  ['设置','设置','settings','默认进入通用。'],
+  ['DevTools','开发工具','dev','提供开发内存采样的构建显示。'],
+];
+area('root','主导航 › 空间', mainNav.slice(0,5));
+area('root','主导航 › 管理', mainNav.slice(5,9));
+area('root','主导航 › 开发', mainNav.slice(9));
+area('root','标题栏',[
+  ['收起侧栏','改用顶部导航','布局 · 顶部导航','Ctrl+Shift+S。'],
+  ['展开侧栏','改用侧边导航','布局 · 侧栏','Ctrl+Shift+S。'],
+  ['更多导航','全部页面','菜单 · 空间、管理、开发','顶部宽度不足时显示。沿用主导航的分组和可见范围。'],
+  ['界面语言','语言','菜单 · 语言选择','选择后即时切换语言。'],
+  ['外观','明暗模式','菜单 · 跟随系统、浅色、深色','改变界面明暗。主题色在通用设置。'],
+  ['〔页面路径中的上级〕','返回{页面名}','返回 · 指定层级','角色详情、从档案进入的关系网和设置附页显示。保留角色和版本。'],
+  ['〔关闭窗口 ×〕','关闭主面板','弹窗 · 关闭方式','选择「每次询问」时显示。另两种设置直接收至托盘或退出。'],
+]);
+area('root','顶部导航 › 更多导航',mainNav);
+area('root','关闭主面板 › 每次询问',[
+  ['最小化到系统托盘','收至托盘，继续陪伴','tray','桌宠继续运行。macOS 显示「最小化到菜单栏」。'],
+  ['退出平台','保存并退出 Desket','结束 · 退出全部角色和平台','记住选择后，下次关闭沿用。'],
+  ['取消','返回主面板','返回 · 原页面'],
+]);
+area('root','通知与系统入口',[
+  ['查看详情','查看问题详情','logs','带问题编号的通知。进入日志并定位事件。'],
+  ['〔拖入资源包〕','拖入安装','import','管理可用时进入预览。'],
+  ['〔系统打开资源包〕','在 Desket 中安装','import','从文件关联进入，等待当前操作结束。'],
+  ['重试','重新加载主面板','返回 · 主面板','启动读取失败。'],
+  ['重试保存并退出程序','重试保存并退出','结束 · 退出平台','上次退出时保存失败。'],
+]);
+const choosePackage = ['选择资源包','从文件安装角色','import','打开文件选择器。选好后预览安装内容，取消返回原页。'];
+const openQuick = '普通状态在桌宠旁输入。专注或鼠标穿透优先打开对话窗口。其余情况下，已进入单人情景就聚焦场景输入。';
+area('home','首页主卡',[
+  ['选择资源包','从文件安装角色','import','首次使用，角色库和启动历史为空且可以管理。选择文件后预览。'],
+  ['前往角色库','浏览角色','library','开始选角、上次版本失效或当前仅能浏览时显示。'],
+  ['继续陪伴','启动{角色名}','pet','最近角色尚待启动，沿用上次版本。首页保留。'],
+  ['显示到桌面','显示{角色名}','pet','角色已运行，找回原窗口。'],
+  ['聊天','快速聊天','quick',openQuick],
+]);
+area('home','运行中的角色', [['桌面陪伴','管理运行中的角色','runtime','摘要右侧箭头打开完整阵容。']]);
+area('home','最近启动',[
+  ['全部角色','查看全部角色','library'],
+  ['前往角色库选择版本','重新选择版本','library','历史版本失效时显示。'],
+]);
+const cardButtons = [
+  ['个人资产与设置','外观与素材','assets','齿轮图标。携带此卡的角色和版本，打开个人资产。'],
+  ['角色档案','查看角色资料','archive','文件图标。版本可用且角色包提供档案时显示。'],
+  ['启动','启动桌宠','pet','角色尚待启动，受运行容量和版本限制。'],
+  ['显示到桌面','显示桌宠','pet','角色正在运行，显示对应实例。'],
+];
+area('home','最近启动 › 角色卡（历史版本固定）',cardButtons);
+area('library','筛选与空态',[
+  ['〔作品分组名〕','{作品名}','本页 · 该作品的角色','按作品过滤，部分作品有可互动背景。'],
+  ['全部作品','全部作品','本页 · 全部角色'],
+  ['清除筛选','显示全部角色','本页 · 全部角色','同时清除作品与关键词。'],
+  choosePackage,
+  ['〔作品场景中的人物〕','启动或显示{角色名}','pet','主题提供可点击人物图层时可用。'],
+]);
+area('library','角色卡',cardButtons);
+area('card','角色库或最近启动',cardButtons);
+area('card','版本选择器',[['{角色名}的资源版本','本次使用的版本','本页 · 当前卡片','仅角色库中可选，运行中锁定。更改默认版本请到资源包。']]);
+area('library','页面底部',[
+  ['管理作品分类','管理作品分组','展开 · 作品分组表单'],
+  ['添加分类','创建分组','本页 · 分组列表','输入名称后创建。到角色设置页首为角色分组。'],
+]);
+area('runtime','页首与当前角色',[
+  ['多人聊天','打开多人聊天','multi','多人服务就绪时可用。'],
+  ['显示到桌面','显示当前桌宠','pet'],
+  ['取消启动','取消启动','返回 · 运行阵容','角色正在启动。'],
+  ['保存并停止此角色','保存并停止当前角色','返回 · 运行阵容','只处理当前选中的实例。'],
+  ['重试保存并停止此角色','重试保存并停止','返回 · 运行阵容','保存或释放失败。'],
+  ['重新打开平台','重新启动 Desket','root','平台恢复失败时显示。'],
+]);
+area('runtime','自定义主题 › 按主题声明显示',[
+  ['〔角色资产按钮〕','外观与素材','assets','按当前角色解析版本。'],
+  ['〔角色库按钮〕','浏览角色','library'],
+  ['〔启动按钮〕','启动桌宠','pet'],['〔显示按钮〕','显示桌宠','pet'],
+  ['〔停止按钮〕','保存并停止角色','返回 · 运行阵容'],
+]);
+area('runtime','运行阵容',[
+  ['前往角色库','选择角色','library','空阵容。'],
+  ['恢复上次阵容','重新启动上次的角色','pet','按上次阵容逐个启动并反馈。'],
+  ['〔角色行〕','查看{角色名}','本页 · 当前角色摘要','点击行或选中按钮改变当前角色。'],
+  ['选中','设为当前角色','本页 · 当前角色摘要'],
+  ['聊天','快速聊天','quick',openQuick],
+  ['定位','显示并定位','pet','定位该行角色。'],
+  ['隐藏','隐藏桌宠','返回 · 运行阵容','角色保持运行，可点定位或用托盘恢复。'],
+  ['设置','角色设置','role','定位该行版本的首个可用分区，基础与桌面缺席时进入人设与陪伴。'],
+  ['取消启动','取消启动','返回 · 运行阵容','启动过程中。'],
+  ['保存并停止','保存并停止角色','返回 · 运行阵容','操作当前行。'],
+  ['重试停止','重试保存并停止','返回 · 运行阵容','上次停止失败。'],
+]);
+area('runtime','角色共同互动',[
+  ['靠近并问候','让角色互相问候','pet','先勾选运行角色。'],['一起活动','一起活动','pet','参加者需满足动作条件。'],
+  ['〔插件互动项〕','{动作名}','本页 · 插件指定动作','按插件声明、角色状态和选中人数提供。'],
+  ['一起聊天','展开多人聊天','multi'],['一起聊天','收起多人聊天','返回 · 共同互动','聊天区已展开时再次点击同一入口。'],
+  ['自动闲聊设置','设置自动闲聊','multi','展开间隔和排除角色。'],
+  ['记录与设置','查看共同聊天记录','multi','展开场次、备份和记忆操作。'],
+]);
+
+area('inbox','左侧 › 搜索与筛选',[
+  ['全部','全部会话','本页 · 所有会话'],['私聊','私聊','本页 · 联系人列表','只筛选，点联系人进入私聊。'],
+  ['群聊','群聊','本页 · 群聊列表','只筛选，点场次打开历史。'],
+  ['清除搜索','清空关键词','本页 · 当前分类'],['清除筛选','查看全部会话','本页 · 全部会话','搜索无结果时显示。'],
+]);
+area('inbox','左侧 › 会话列表',[
+  ['〔联系人行〕','{角色名}','direct','打开该角色最近会话，角色可在桌面离线。'],
+  ['〔群聊行〕','{群聊标题}','group','查看所选群聊，进行中可继续参与。'],
+  ['发起群聊','新建群聊','group','加人图标。至少两位角色，发送中暂时锁定。'],
+]);
+area('inbox','右侧 › 空白区',[
+  ['发起群聊','新建群聊','group','有两位以上角色且尚未选中会话时显示。'],
+  ['角色库','去角色库添加角色','library','会话目录为空时显示，唤回主面板。'],
+]);
+const configureChat = '直达「设置 › AI 服务与模型 › 用途配置 › 文字聊天」，保存后回到来源。';
+for (const id of ['direct','long']) {
+  area(id,'标题栏',[
+    ['展开会话列表','查看会话','展开 · 会话列表'],['收起会话列表','收起会话','返回 · 当前聊天'],
+    ['原作时间线','查看原作剧情','展开 · 原作时间线','有剧情节点时显示。再次点击收起。'],
+    ['对话辅助设置','设置聊天辅助','弹窗 · 标题、推荐回复、输入补全','可分别设置模型和提示词。'],
+  ]);
+  area(id,'会话列表',[
+    ['新建','新建会话','本页 · 空白会话'],['〔会话标题〕','{会话标题}','本页 · 选中的会话','按今天、昨天、更早分组。'],
+    ['删除会话','删除会话','本页 · 二次确认','有多个会话时出现，再点确认。'],['确认删除','确认删除会话','返回 · 剩余会话','删除本机会话。'],
+  ]);
+  area(id,'原作时间线',[
+    ['全部','全部剧情','本页 · 全部事件'],['{角色名}线','只看{角色名}','本页 · 该角色相关事件'],
+    ['查看更早事件','更早的剧情','本页 · 时间线向前滚动'],['查看后续事件','后续剧情','本页 · 时间线向后滚动'],
+    ['〔剧情节点〕','从这里聊天','本页 · 当前会话绑定该剧情','会改变聊天背景信息。'],['日常陪伴','回到日常聊天','本页 · 解除剧情绑定'],
+  ]);
+  area(id,'聊天内容与输入区',[
+    ['记住','记住这条消息','弹窗 · 确认记忆','可整理的消息才显示，结果在角色面板查看。'],
+    ['有新消息 · 回到最新','回到最新消息','本页 · 消息末尾'],['动作','添加动作','展开 · 动作输入','再次点击收起。'],
+    ['设置接口','配置聊天模型',id === 'direct' ? 'links' : 'settings','缺少可用模型时显示。',configureChat],
+  ]);
+  area(id,'对话辅助设置',[
+    ['保存对话辅助设置','保存聊天辅助设置','本页 · 弹窗内保存结果'],['〔关闭弹窗〕','返回聊天','返回 · 当前会话'],
+  ]);
+}
+area('long','运行中的角色',[
+  ['对话记录','查看全部记录','journal','在当前角色面板打开记录。'],['选择衣装','选择衣装','展开 · 衣装候选','衣服与 @ 图标，角色支持换装时可用。'],
+  ['〔输入 @〕','选择衣装','展开 · 衣装候选','根据当前姿态过滤。'],['〔衣装名称〕','插入{衣装名}','返回 · 输入草稿','选中后插入文本，发送后参与本轮交流。'],
+  ['〔关闭窗口或 Esc〕','收起对话窗口','返回 · 桌面','再次打开复用原会话。'],
+]);
+area('quick','输入条',[
+  ['动作','添加动作','展开 · 动作输入'],['对话窗口 ↗','打开完整对话','long','较窄时显示箭头。收起输入条并打开该角色的独立窗口。'],
+  ['设置','配置聊天模型','settings','模型需要配置时可用。',configureChat],['收起输入条','收起聊天','返回 · 桌宠','关闭图标或 Esc，保留草稿。'],
+]);
+area('quick','台词气泡',[
+  ['回复','快速回复','quick',openQuick],['〔点击气泡〕','下一句','本页 · 补全、推进或收起','Enter 或空格也可操作。'],
+  ['〔Esc〕','关闭本轮气泡','返回 · 桌宠'],
+]);
+const summaryActions = [
+  ['整理可记住的内容','提取本场记忆','本页 · 生成记忆候选','结束后可用。先核对内容和接收角色。'],
+  ['确认写入所选角色','保存到所选角色的记忆','本页 · 已写入角色','仅影响勾选角色。'],
+  ['删除本场','删除本场记录','弹窗 · 确认删除本场','结束后可用，已确认的角色记忆保留。'],
+];
+area('group','创建群聊',[
+  ['〔角色头像〕','选择{角色名}','本页 · 已选成员','选 2–4 位，可移除后重选。'],
+  ['开始聊天','开始群聊','本页 · 当前群聊','确认成员和话题后进入。'],
+]);
+area('group','会话与记录',[
+  ['有新消息 · 回到最新','回到最新消息','本页 · 消息末尾'],['重试这轮','重新生成本轮','本页 · 群聊进行中'],
+  ['停止聊天','结束本场群聊','本页 · 本场记录','标题栏或输入区出现。'],
+  ['记忆候选','查看待保存的记忆','展开 · 记忆候选','再次点击收起。'],...summaryActions,
+]);
+area('multi','聊天方式',[
+  ['桌面聊天','让桌宠在桌面聊天','本页 · 桌面聊天表单','沿用外层勾选的同屏角色。'],
+  ['纯文字聊天','文字群聊','本页 · 已安装角色选择','在本区重新选择成员。'],
+  ['多人情景聊天','场景群聊','本页 · 选角色和背景','需要有场景的角色集合包。'],
+  ['收起聊天','收起多人聊天','runtime','折叠内嵌区域。'],
+]);
+area('multi','桌面聊天',[['开始聊天','开始桌面聊天','pet','对白在参与角色旁展示。']]);
+area('multi','纯文字聊天',[['开始聊天','开始文字群聊','本页 · 文字对话','从这里发起的文字聊天在本区进行。']]);
+area('multi','多人情景聊天',[
+  ['背景','选择场景背景','本页 · 场景预览'],['进入场景','进入多人场景','stage','座位、集合和角色满足要求时可用。'],
+  ['回到演出舞台','返回多人场景','stage','舞台已打开时聚焦原窗口。'],
+]);
+area('multi','聊天进行中',[
+  ['停止聊天','结束本场聊天','本页 · 本场记录'],['重试这句','重试这句话','本页 · 继续接话'],['重试这轮','重试本轮对话','本页 · 继续本轮'],
+]);
+area('multi','记录与设置',[
+  ['〔场次〕','查看{场次}','本页 · 该场共同记录'],['核对并绑定本机档案','关联本机角色档案','弹窗 · 确认重新关联','历史资料身份与本机有差异时显示。'],
+  ...summaryActions,['取消整理','停止提取记忆','返回 · 当前记录'],
+  ['备份','备份共同记录','系统 · 选择备份位置'],['恢复','从备份恢复共同记录','弹窗 · 确认恢复，再选择备份'],
+  ['清空记录','清空全部共同记录','弹窗 · 确认清空','涉及全部场次，保留已确认记忆。'],
+]);
+const roleNav = [
+  ['基础与桌面','桌面与声音','role','正文为「桌面与声音」。需要桌面或声音配置能力。'],
+  ['人设与陪伴','相处与作息','persona','称呼、关系、作息、养成、主动关心与身份。'],
+  ['世界书','背景知识','book','管理角色和作品的背景资料，也称世界书。'],
+  ['外观与素材','外观与素材','assets','包含个人资产、场景和音乐。'],
+  ['外部连接','QQ 聊天','qq','正文为「QQ 陪伴」。'],
+];
+const leaveForm = [
+  ['保存并继续','保存并前往下一页','继续 · 原定目标','当前分区保存成功后继续。'],
+  ['放弃修改','放弃修改并离开','继续 · 原定目标','丢弃当前分区草稿。'],
+  ['取消','继续编辑','返回 · 当前分区','保留当前草稿。'],
+];
+for (const [,copy,id] of roleNav) {
+  area(id,'角色设置 › 分区导航',roleNav.filter(item => item[2] !== id));
+  area(id,'角色设置 › 页首与页面路径',[
+    ['〔上级页面名〕','返回{来源页}','返回 · 来源页面','按实际面包屑回到首页、角色库、档案或桌面陪伴等来源。'],
+    ['启动角色','启动桌宠','runtime','有启动能力时显示。进入桌面陪伴，再启动当前版本。'],
+    ['显示到桌面','显示桌宠','runtime','此版本已运行，切到桌面陪伴并显示窗口。'],
+    ['打开角色面板','打开角色面板','panel','仅此角色和版本运行时显示。打开概览。'],
+  ]);
+  area(id,'角色设置 › 修改后离开',leaveForm);
+  area(id,'角色设置 › 表单',[['保存此分区','保存'+copy,'本页 · 当前分区','按角色与版本提交本区配置。']]);
+}
+area('role','桌面与声音',[['单独设置','为此角色单独设置','展开 · 当前配置可编辑','逐项覆盖平台默认值。'],['全部恢复跟随平台','全部使用默认设置','本页 · 还原覆盖草稿','保存后生效。']]);
+area('persona','养成与主动关心',[
+  ['查看养成状态（不调用模型）','查看养成状态','本页 · 养成数值与动作冷却','角色运行时可查询。'],
+  ['检查条件与任务状态（不调用模型）','查看主动关心计划','本页 · 当前条件和计划时间'],
+  ['生成一条预览（调用模型，不发送）','用 AI 生成预览','弹窗 · 确认调用模型','先保存设置。确认后调用一次模型，消息仅供预览。'],
+]);
+area('persona','系列身份绑定',[
+  ['保存绑定','关联到所选角色','本页 · 绑定结果'],['解除手动绑定','解除手动关联','本页 · 默认绑定结果'],
+]);
+area('assets','个人资产',[
+  ['角色资源版本','选择要查看的版本','assets','按所选版本重新打开本页。'],
+  ...['全部','角色资源','扩展素材','图片与音乐','作品共享'].map(label => [label,label,'本页 · '+label+'列表']),
+  ['查看文件（{数量}）','查看文件列表','展开 · 资源文件清单'],['重试','重新加载个人资产','本页 · 个人资产','读取失败时显示。'],
+  ['导入资源','安装资源包','import','在主面板打开导入预览。'],
+]);
+area('book','集合共享世界书',[
+  ['新增集合个人扩展','为作品添加个人条目','本页 · 新增作品条目'],['查看来源位置','查看资料出处','展开 · 来源位置'],
+  ['删除扩展','删除个人条目','本页 · 集合条目列表'],['撤销个人覆盖','恢复作品原文','本页 · 集合条目列表'],
+  ['导出集合备份','备份作品背景知识','系统 · 保存备份'],['从集合备份恢复','恢复作品背景知识','系统 · 选择集合备份','作用于同一集合。'],
+]);
+area('book','角色个人世界书',[
+  ['＋ 添加条目','添加背景条目','本页 · 新条目表单'],['删除条目','移除这条背景资料','本页 · 个人条目草稿'],
+  ['导入世界书','导入角色背景资料','系统 · 选择文件并核对'],['导出已保存的世界书','导出角色背景资料','系统 · 保存文件','按已保存版本导出。'],
+  ['预览个人世界书','预览这次会用到的角色资料','本页 · 个人资料匹配结果'],['预览集合与个人世界书','预览作品和角色资料','本页 · 合并匹配结果'],
+]);
+area('qq','QQ 陪伴',[
+  ['前往全局 API 链接','查看 AI 服务','links','打开模型连接配置。','另增「添加 QQ 机器人连接」直达设置 › QQ 机器人连接，保存后回填。'],
+  ['测试 QQ 登录账号','检查 QQ 登录账号','本页 · 显示待核对的账号','先保存，角色运行后测试。'],
+  ['确认绑定这两个账号','核对 QQ 账号','弹窗 · 确认两个账号的绑定关系','先测试并读取登录账号。'],['用媒体文件回复','选择媒体文件并回复','系统 · 选择媒体文件','官方机器人单聊或群聊可用。'],
+]);
+
+area('book','集合共享世界书 › 条目',[
+  ['切换剧情条目显示','显示或隐藏剧情条目','本页 · 更新条目列表','先保存当前编辑。对话中是否采用剧情另有开关。'],
+  ['集合世界书条目','选择作品条目','本页 · 选中条目的编辑区'],
+]);
+area('archive','标题与工具栏',[
+  ['〔上级页面名〕','返回{来源页}','返回 · 进入档案的页面'],
+  ['调整相处方式','编辑相处方式','persona','保留当前角色和版本。'],
+  ['当前有效资料（与人际网共用）','查看当前资料','本页 · 包含个人修改的资料'],
+  ['角色包原文','查看原始资料','本页 · 包内原文'],
+  ['重新读取','重新加载档案','本页 · 刷新资料','加载失败时正文也提供此入口。'],
+  ['打开完整人际网','查看人物关系图','graph','带当前角色定位人物，保留档案返回路径。'],
+]);
+area('archive','角色档案分类',[
+  ['角色档案','人物简介','本页 · 人物资料'],['人际关系','人物关系','本页 · 角色关系分支'],
+  ['履历与世界观','经历与背景','本页 · 经历条目'],['研究专题','专题资料','本页 · 专题列表'],
+  ['相处设置','编辑相处方式','persona','按档案提供的分类显示。'],['资料文件','原始文件','本页 · 文档列表'],
+]);
+area('archive','条目与来源',[
+  ['〔人物名〕','查看{人物名}','展开 · 人物详情','含关系图中心人物和分支。'],['〔资料条目〕','{条目标题}','展开 · 资料详情','再点一次收起。'],
+  ['〔关联事实〕','查看相关资料','本页 · 对应资料详情'],['原文出处（点击展开）','查看原文出处','展开 · 原文与条件'],
+  ['〔来源条目〕','查看来源条目','本页 · 对应来源'],['〔文件名〕','阅读{文件名}','本页 · 文档阅读区'],
+  ['打开源文件修改','用系统应用打开文件','系统 · 默认编辑器','开放源文件操作时显示。'],['在文件夹中定位','打开文件所在位置','系统 · 文件管理器'],['关闭详情','收起资料','返回 · 分类列表'],
+]);
+area('graph','目录和工具栏',[
+  ['〔页面路径 › 角色档案〕','返回角色资料','archive','从档案进入时显示。'],['展开或收起人物目录','人物目录','展开 · 人物目录','再次点击关闭。'],
+  ['作品 / 分类','切换作品','本页 · 当前分类人物图'],['〔人物名〕','查看{人物名}','本页 · 人物详情','↑ ↓ 切换。'],
+  ['收录范围说明','查看资料范围','展开 · 收录说明'],['待复核编辑 {数量}','检查待确认的修改','弹窗 · 待复核的本地编辑'],
+  ['设置人物关系','编辑人物关系','弹窗 · 选择两个人物'],['刷新资料','重新加载资料','本页 · 人物关系图'],
+  ['〔关系类别〕','{关系类别}','本页 · 过滤关系连线'],['全部','全部关系','本页 · 显示全部关系'],
+]);
+area('graph','画布与视图',[
+  ['〔人物节点〕','查看人物','本页 · 人物详情'],['〔双击二维人物〕','查看立体关系图','本页 · 3D 局部关系'],['〔关系连线〕','查看两人关系','本页 · 关系详情','悬停显示预览。'],
+  ['2D 平面','平面关系图','本页 · 二维视图'],['3D 空间','立体关系图','本页 · 三维局部','选中人物且支持三维显示。'],
+  ['全景','查看全图','本页 · 清除聚焦'],['〔画布空白〕','取消聚焦','本页 · 清除聚焦'],['适应画布','显示全部人物','本页 · 调整镜头'],
+  ['更多画布操作','更多视图操作','菜单 · 重置分类视图、保存视图'],
+  ['重置分类视图','重置当前视图','本页 · 默认视图'],['保存视图／重试','保存当前视图','本页 · 视图保存状态'],
+]);
+area('graph','详情面板',[
+  ...['资料','人物关系','背景资料'].map(label => [label,label,'本页 · '+label]),
+  ['聚焦此人','围绕此人查看','本页 · 以选中人物为中心'],['〔关系两端人名〕','查看{人物名}','本页 · 对应人物详情'],
+  ['〔关系条目〕','查看关系详情','本页 · 两人关系'],['显示全部','显示全部关系','本页 · 所有关联人物'],
+  ['开启剧透查看','显示剧情资料','本页 · 展开含剧透内容'],['全部包内资料（含已隐藏条目）','查看完整包内资料','展开 · 资料清单'],
+  ['查看包内原文与来源','查看原文和出处','本页 · 资料来源'],['读取原作引文与条件','加载原文与条件','展开 · 原文列表'],
+  ['读取后续20条','再加载 20 条','本页 · 后续原文'],['返回详情','返回资料详情','返回 · 选中对象'],['关闭详情面板','关闭详情','返回 · 关系图'],
+  ['添加关系','添加人物关系','弹窗 · 关系编辑'],['编辑两人关系','编辑这段关系','弹窗 · 关系编辑'],['编辑资料','编辑人物资料','弹窗 · 人物资料编辑'],
+]);
+area('graph','本地编辑与离开',[
+  ['〔人物 A 或 B 的搜索结果〕','选择{人物名}','本页 · 更新关系两端'],['交换人物','交换两人位置','本页 · 交换编辑对象'],
+  ['保存关系','保存人物关系','本页 · 更新本地关系'],['恢复原作／删除本地新增','还原这段关系','本页 · 移除关系修改'],
+  ['＋ 添加资料','添加个人资料','展开 · 新资料表单'],['移除此条','移除这条资料','本页 · 资料草稿'],['保存资料','保存人物资料','本页 · 更新个人资料'],
+  ['恢复包内资料','恢复原始资料','本页 · 包内人物资料'],['保存后继续','保存并离开','继续 · 原定目标'],['放弃修改','放弃修改并离开','继续 · 原定目标'],['取消','继续编辑','返回 · 当前编辑器'],
+]);
+const chatWindows = [
+  ['快速聊天','快速聊天','quick',openQuick],['打开聊天窗口','打开完整对话','long','独立对话窗口，绑定该运行角色。'],
+];
+const wardrobePending = [
+  ['搭配等待角色空闲后应用','查看待应用搭配','wardrobe','有排队的搭配时重新打开衣柜。'],
+  ['撤销待应用搭配','取消排队换装','本页 · 清除待应用搭配'],
+];
+const windowOptions = [
+  ['窗口置顶','始终显示在最上层','本页 · 改变当前窗口层级'],['锁定位置','锁定位置','本页 · 固定桌宠位置'],['锁定大小','锁定大小','本页 · 固定桌宠尺寸'],
+  ['鼠标穿透（托盘可关闭）','让鼠标穿过桌宠','本页 · 切换鼠标穿透','开启后可从托盘恢复鼠标交互。'],
+  ['专注模式','专注模式','本页 · 切换专注状态','Ctrl+Alt+F。开启后快速聊天改开对话窗口。'],
+];
+area('pet','桌面立绘与工具栏',[
+  ['〔右键立绘〕','桌宠菜单','菜单 · 右键操作'],['〔双击同一部位〕','进入部位互动','scene','受角色互动能力与状态限制。'],
+  ['〔点击徽章〕','桌宠操作','展开 · 桌宠工具栏'],chatWindows[0],['隐藏','隐藏桌宠','返回 · 桌面','通过系统托盘找回。'],
+]);
+area('pet','右键 › 聊天与互动',[
+  ...chatWindows,['多人聊天','打开多人聊天','multi','满足多人互动条件时显示，唤回主面板。'],
+  ['情景互动','进入单人场景','scene','本地互动及情景功能启用时进入头部互动。'],
+  ['点击与边缘台词','编辑互动台词','lines'],['与其他角色互动','与其他桌宠互动','菜单 · 打招呼、骑、解除骑乘','有共同互动能力时显示。'],
+]);
+area('pet','右键 › 与其他角色互动',[
+  ['打招呼','向谁打招呼','菜单 · 可问候的角色'],['骑','选择骑乘对象','菜单 · 可骑乘的角色'],['解除骑乘','结束骑乘','返回 · 桌面','骑乘中出现。'],
+  ['打招呼 › {角色名}','向{角色名}打招呼','本页 · 桌面问候'],['骑 › {角色名}','骑乘{角色名}','本页 · 开始骑乘'],
+]);
+const wardrobeModes = '设置 › 桌面默认 › 换装模式选择衣柜且支持预览时开独立窗口，传统模式展开同名子菜单。';
+area('pet','右键 › 外观',[
+  ['切换衣服','换衣服','wardrobe','打开衣柜标签。'+wardrobeModes],['切换表情','换表情','wardrobe','打开表情标签。'+wardrobeModes],['姿态','换姿态','wardrobe','打开姿态标签。'+wardrobeModes],...wardrobePending,
+]);
+area('pet','右键 › 活动与窗口',[
+  ['从边缘冒头','从屏幕边缘探头','本页 · 探头动作','角色和位置支持时出现。'],['侧边探头角度','设置探头角度','菜单 · 水平、轻斜探头'],
+  ['回到屏幕内／解除头顶承托','移回屏幕内','返回 · 可见桌面区域'],['回到主屏幕','移到主屏幕','返回 · 主显示器'],...windowOptions,
+]);
+area('pet','右键 › 管理与退出',[
+  ['当前角色','打开角色面板','panel'],['当前角色设置','编辑相处与作息','persona','旧分区 character 映射到人设与陪伴。'],
+  ['隐藏桌宠','隐藏这位桌宠','返回 · 桌面','保持运行。可用托盘恢复。'],['保存并退出','保存并停止此角色','结束 · 停止当前角色','平台继续运行。'],
+]);
+area('tray','托盘 › 平台操作',[
+  ['打开 Desket','打开主面板','root'],['〔双击托盘图标〕','打开主面板','root'],
+  ['隐藏所有角色窗口','隐藏所有桌宠','返回 · 桌面','Ctrl+Alt+H。'],['恢复角色窗口','恢复所有桌宠','pet','全局隐藏后显示。'],
+  ['多人聊天','打开多人聊天','multi','至少两个活动实例时显示。'],['〔运行角色名〕','{角色名}','菜单 · 角色操作'],
+  ['启动角色','选择要启动的角色','菜单 · 可启动的角色'],['启动角色 › {角色名}','启动{角色名}','pet'],
+  ['恢复上次阵容','重新启动上次的角色','pet','按历史阵容启动。恢复失败进入桌面陪伴。'],['角色库','浏览角色','library'],['平台设置','打开全局设置','settings'],
+  ['退出平台','保存并退出 Desket','结束 · 停止全部角色并退出'],
+]);
+area('tray','托盘 › {角色名}',[
+  ['恢复鼠标交互','恢复鼠标操作','pet','穿透状态。'],['显示并恢复鼠标交互','显示桌宠并恢复鼠标操作','pet','隐藏且穿透。'],
+  ['显示桌宠','显示这位桌宠','pet'],['隐藏桌宠','隐藏这位桌宠','返回 · 桌面'],['定位角色','显示并定位','pet'],...chatWindows,
+  ['窗口控制','窗口选项','菜单 · 置顶、锁定、专注、穿透'],...wardrobePending,
+  ['角色设置','打开角色设置','role','进入本版本首个可用分区。'],['保存并停止','保存并停止此角色','结束 · 当前角色'],['重试保存并停止','重试保存并停止','结束 · 当前角色','上次保存失败。'],
+]);
+area('tray','托盘 › {角色名} › 窗口控制',windowOptions);
+area('wardrobe','衣柜模式 › 顶部标签',[
+  ['衣柜','服装','本页 · 服装与穿着状态'],['头饰','头饰与腰饰','本页 · 配件选择'],['姿态','姿态','本页 · 姿态和固定方式'],['表情','表情','本页 · 面部组合'],
+]);
+area('wardrobe','衣柜模式 › 预览与退出',[
+  ['更多外观设置','打开外观与互动','interaction','仅衣柜标签显示。'],['切到正面预览','正面预览','本页 · 正面表情'],
+  ['取消','取消换装','返回 · 桌面','有修改时先确认草稿。'],['关闭衣柜','关闭衣柜','返回 · 桌面','有修改时先确认草稿。'],
+  ['放弃草稿','放弃搭配并关闭','返回 · 桌面'],['继续编辑','继续搭配','返回 · 衣柜草稿'],
+  ['重试','重新打开衣柜','wardrobe','打开失败。'],['本次使用传统菜单','改用换装菜单','菜单 · 对应传统菜单','只影响本次操作。'],
+]);
+area('wardrobe','传统模式 › 切换衣服',[
+  ['〔衣装名〕','{衣装名}','菜单 · 可用姿态'],['〔姿态名〕','{姿态名}','菜单 · 穿着或子状态'],['〔穿着或子状态〕','{状态名}','返回 · 应用并固定姿态'],
+  ['身体状态与个人搭配','身体状态与搭配','菜单 · 可用状态组合'],['头饰','选择头饰','菜单 · 可用头饰'],
+]);
+area('wardrobe','传统模式 › 切换表情',[
+  ['自动表情（模型选择）','自动选择表情','返回 · 桌宠'],['表情组合','预设表情','菜单 · 可用预设'],['眼睛','眼睛','菜单 · 眼睛选项'],['嘴巴','嘴型','菜单 · 嘴型选项'],
+]);
+area('wardrobe','传统模式 › 姿态', [['〔姿态名〕','{姿态名}','返回 · 固定所选姿态']]);
+
+const panelNav = [
+  ['概览','日常互动','panel','打开概览并刷新角色状态。'],['单人场景互动','外观与互动','interaction','先进入预览，点击部位再打开场景。'],
+  ['点击与边缘台词','互动台词','lines'],['对话记录','聊天与互动记录','journal'],['记忆总结','记忆与提醒','memory'],['模型日志','AI 调用记录','modelLog'],
+  ['角色档案','查看角色资料 ↗','archive','有档案时显示，唤回主面板。'],['角色设置','打开角色设置 ↗','role','唤回主面板，优先进入基础与桌面。'],
+];
+for (const [, , id] of panelNav.slice(0,6)) {
+  area(id,'角色面板 › 主导航', panelNav.filter(item => item[2] !== id || id === 'panel'));
+  area(id,'角色面板 › 导航溢出',[
+    ['向左滚动主导航','查看前面的栏目','本页 · 前一屏目录'],['向右滚动主导航','查看后面的栏目','本页 · 后一屏目录'],
+  ]);
+}
+area('panel','概览正文',[
+  ['展开','展开日常互动','展开 · 动作列表'],['收起','收起日常互动','返回 · 概览'],
+  ['洗澡','开始洗澡','bath','角色提供洗澡场景时可用。'],['全部记录','查看全部相处事件','journal','进入后预选「相处事件」。'],
+]);
+area('interaction','组合外观',[
+  ['调整外观与锁定','编辑外观','展开 · 外观与锁定','展开后滚动到对应区域。'],
+  ['外观与锁定','调整外观与锁定','展开 · 服饰、姿态、地点及锁定项'],['高级搭配','更多配件','菜单 · 本套衣服的状态组合'],
+  ['切换表情','设置表情','菜单 · 表情组合'],['取消预览','放弃预览','返回 · 当前外观'],['应用外观','应用这套外观','本页 · 已保存的外观'],
+]);
+area('interaction','互动预览',[
+  ['〔点击立绘部位〕','与这个部位互动','scene','先应用外观草稿。开启本地互动后可用。'],['〔立绘回车〕','摸摸头','scene','键盘触发头部互动。'],
+  ['〔部位按钮〕','{部位名}互动','scene','按角色可用部位提供。'],['查看台词库状态与互动说明','查看互动说明','展开 · 台词状态与操作提示'],
+  ['设置各部位点击参数与台词库 →','编辑互动台词','lines'],
+]);
+area('bath','洗澡步骤',[
+  ['开始搓洗','开始搓洗','本页 · 搓洗阶段'],['冲洗干净','冲洗','本页 · 冲洗阶段'],['吹干结束','吹干并结束','本页 · 洗澡完成'],['回到桌面','返回桌面','pet','也可按 Esc。'],
+]);
+area('lines','日常台词编辑',[
+  ['身体部位点击 · 按衣装设置','点击部位时说的话','本页 · 选择姿态、衣装与部位'],
+  ['屏幕边缘互动 · 所有衣装通用','在屏幕边缘说的话','本页 · 选择边缘事件'],
+  ['姿态／衣装组合','选择姿态与衣装','本页 · 对应部位列表'],['点击部位／屏幕事件','选择部位或事件','本页 · 对应台词'],
+  ['台词如何使用？','查看台词规则','展开 · 台词使用说明'],['恢复本项默认','恢复此项默认台词','本页 · 当前条目'],
+]);
+area('lines','每日互动台词库',[
+  ['〔姿态与衣装组合名〕','展开{搭配名}的生成规则','展开 · 各部位的生成数量','勾选组合后可以调整条数。'],
+  ['管理','设置每日生成','展开 · 部位、生成范围与条数'],['当天候选','今天生成的台词','本页 · 候选列表'],['已保留台词','已保存的台词','本页 · 已保留列表'],
+  ['上一页','上一页','本页 · 上一页台词'],['下一页','下一页','本页 · 下一页台词'],['编辑台词','编辑台词','展开 · 单条编辑'],
+  ['保存修改','保存台词','返回 · 台词列表'],['取消','取消编辑','返回 · 台词列表'],
+]);
+area('journal','记录类型与视图',[
+  ...['全部','聊天','互动','相处事件'].map(label=>[label,label,'本页 · '+label+'记录']),
+  ['日期','按日期查看','系统 · 日期选择'],['聊天视图','聊天气泡','本页 · 气泡记录'],['表格视图','表格','本页 · 明细表格'],
+  ['有新记录 · 查看最新','查看最新记录','本页 · 最新记录'],['加载更早记录','加载更早记录','本页 · 历史记录'],
+  ['去桌面聊聊','快速聊天','quick',openQuick],['清理聊天记录','删除聊天记录','弹窗 · 确认清理','会一起清理近期上下文和模型调试日志。'],
+]);
+area('memory','左侧目录 › 聊天记忆',[
+  ['总结模型与自动整理','设置记忆模型 ↗','links','打开主面板，继续选用途配置。','直达用途配置 › 记忆总结。'],
+  ['本地记忆','查看本地记忆','book','托管模式转到角色设置的世界书。当前可滚动本页正文查看。','改为定位本页「本地记忆」，聚焦搜索框。'],
+]);
+area('memory','左侧目录 › 日程与提醒',[
+  ['重要事件与备忘','纪念日与提醒','book','托管模式转到角色设置的世界书。实际编辑入口在正文的同名折叠区。','改为展开并定位本页事件列表和新建表单。'],
+]);
+area('memory','正文 › 可展开的标题',[
+  ['记忆总结与本地记忆','管理聊天记忆','展开 · 本地记忆表单与列表','默认展开，再点标题可以收起。'],
+  ['重要事件与备忘','纪念日与提醒','展开 · 新建提醒和已有事件','默认收起。点击正文标题即可展开。'],
+  ['重试暂停的整理','继续整理记忆','弹窗 · 确认重新请求记忆模型','自动整理暂停后提供。'],
+]);
+area('memory','正文 › 记忆与事件',[
+  ['配置全局记忆 API ↗','设置记忆模型 ↗','links','打开主面板的链接分区。','直达用途配置 › 记忆总结。'],
+  ['预览召回','查看会想起哪些事','本页 · 匹配记忆结果'],['清空预览','清空预览','返回 · 召回预览输入区'],
+  ...['全部记忆','置顶','忌口与限制','可能冲突'].map(label=>[label,label,'本页 · 筛选记忆列表']),
+  ['上一页','上一页','本页 · 上一页记忆'],['下一页','下一页','本页 · 下一页记忆'],
+  ['共享与关系关联','共享范围与关联资料','展开 · 当前记忆的共享和关联设置'],['遗忘','删除这条记忆','弹窗 · 确认遗忘'],
+  ['编辑','编辑提醒','本页 · 已有事件表单'],['查看并确认','核对提醒','本页 · 待确认事件表单'],['删除','删除提醒','弹窗 · 确认删除事件与缓存'],
+  ['确认并保存事件','保存提醒','本页 · 事件列表'],['清空编辑','重填事件','返回 · 空白事件表单'],
+]);
+area('modelLog','调用明细',[
+  ['查看','按类型查看','本页 · 过滤日志'],['调用与 token 汇总 · 最近30天','查看近 30 天 AI 用量','展开 · 日期和模型用量'],
+  ['〔调用记录行〕','查看本次调用','展开 · 调用详情'],['查看完整链路','查看相关日志 ↗','logs','记录带追踪编号时显示。主面板定位此调用。'],['清空日志','清空此角色的日志','弹窗 · 确认清理调用记录'],
+]);
+for (const id of ['scene','stage']) {
+  area(id,'场景 › 画面操作',[
+    ['图层','编辑图层','layers','共用工具，收起后仍在本场景。'],
+  ]);
+  area(id,'场景 › 聊天',[
+    ['快速聊天','展开聊天输入框','展开 · 场景输入区'],['收起输入条','收起聊天','返回 · 场景画面'],
+    ['下一句','下一句','本页 · 下一条对白'],
+  ]);
+}
+area('scene','单人情景 › 外观与锁定',[
+  ['衣服','服装搭配','本页 · 衣服、穿着与子状态'],['姿态','姿态与地点','本页 · 姿态和地点'],['锁定外观','外观锁定','本页 · 衣服、姿态、身体和地点锁定项'],
+]);
+area('scene','单人情景',[
+  ['外观与锁定','调整外观与锁定','菜单 · 衣服、姿态、锁定外观'],['恢复场景站位','重置角色位置','本页 · 初始站位'],['动作','添加动作','展开 · 动作输入'],
+  ['聊天背景','选择聊天背景','菜单 · 跟随角色地点或选择背景'],['设置接口','配置聊天模型','settings','模型需要配置时显示。',configureChat],
+  ['回到桌面','退出场景','pet','Esc 优先收起已展开的控件。'],
+]);
+area('stage','多人舞台',[
+  ['情景互动','场景设置与记录','菜单 · 镜头、声音、站位、记录与退出'],
+  ['点名角色','选择发言对象','菜单 · 场内角色'],['和大家说','对所有人说','本页 · 全员对话'],['〔角色名〕','对{角色名}说','本页 · 指定发言对象'],
+  ['继续','继续剧情','本页 · 下一段剧情','脚本场景中显示。'],['读完并返回剧情列表','结束并返回剧情列表','返回 · 剧情列表','脚本结束时显示。'],
+]);
+area('stage','多人舞台 › 情景互动',[
+  ['〔角色姿态按钮〕','切换{角色名}姿态','本页 · 变更对应角色姿态'],['恢复场景站位','重置角色位置','本页 · 初始站位'],
+  ['本场对白记录','查看本场对话','展开 · 本场对白'],['退出场景','结束多人场景','返回 · 桌面','在桌面陪伴的记录与设置回看。'],
+]);
+area('layers','图层顺序与点位',[
+  ['〔图层名称〕','编辑{图层名}','本页 · 当前图层'],['〔点击画布内的图层〕','选中图层','本页 · 对应图层的编辑区域','图层面板展开时可用。'],
+  ['保存与调用点位','常用位置','展开 · 已保存的位置'],['前往','移到此位置','本页 · 选中点位'],['收起图层面板','收起图层','返回 · 来源场景','单人或多人共用。'],
+]);
+
+const packageNav = [
+  ['已安装','已安装资源','packages'],['制作包','制作资源包','author'],['发布者与授权','可信发布者','trust'],['迁移与维护','备份与清理','maintenance'],
+];
+for (const [, , id] of packageNav) {
+  area(id,'资源包 › 分类',packageNav.filter(item => item[2] !== id));
+  area(id,'资源包 › 工具栏',[
+    ['导入包文件','安装资源包','import','打开系统文件选择器，选中后预览安装。'],
+    ['导入日志','查看导入记录','弹窗 · 导入日志'],['投递包到文件夹','将资源包复制到文件夹','系统 · 选择包和接收位置','接收端仍需确认安装。'],
+  ]);
+  area(id,'导入日志弹窗',[
+    ['查看全部日志','查看全部日志','logs','进入设置下的日志与诊断。'],['〔关闭弹窗〕','返回资源包','返回 · 原分类'],
+  ]);
+}
+const switchLayout = [['卡片','卡片视图','布局 · 卡片'],['列表','列表视图','布局 · 列表']];
+area('packages','已安装 › 列表与批量操作',[
+  ...switchLayout,['包类型筛选','按资源类型筛选','本页 · 分类列表'],['清除筛选','显示所有资源包','本页 · 完整列表'],
+  ['卸载','卸载所选资源包','弹窗 · 核对所选版本','可批量处理已停用且空闲的版本。'],
+]);
+area('packages','已安装 › 单个包',[
+  ['{名称}的资源版本','查看其他版本','本页 · 所选版本的状态和操作'],
+  ['设为默认资源版本','设为默认版本','本页 · 更新默认版本','与角色卡上的本次版本选择分开。'],
+  ['卸载','卸载此版本','弹窗 · 核对单个版本'],['依赖与诊断','查看依赖和问题','弹窗 · 依赖与诊断'],
+  ['审核权限','查看并授权','弹窗 · 插件权限','按版本核对必需与可选权限。'],['设置：{标题}','设置{功能名}','弹窗 · 插件设置','插件运行时按声明生成。'],
+  ['菜单：{标题}','{操作名}','本页 · 执行插件命令并通知结果','插件运行时按声明生成。'],['〔插件命令〕','{操作名}','本页 · 插件执行结果'],
+]);
+area('packages','卸载确认', [['取消','保留资源包','返回 · 已安装'],['确认卸载','确认卸载所选版本','返回 · 刷新已安装列表']]);
+area('packages','插件权限', [['保存所选授权','保存权限','返回 · 已安装','授权后可启用插件。'],['取消','取消授权修改','返回 · 已安装']]);
+area('packages','插件设置', [['保存插件设置','保存插件设置','返回 · 已安装'],['取消','取消编辑','返回 · 已安装']]);
+area('packages','依赖与诊断', [['〔关闭弹窗〕','关闭详情','返回 · 已安装']]);
+area('import','安装预览',[
+  ['查看包与依赖版本（{数量}）','查看安装清单','展开 · 当前包和依赖版本'],['重新检查','重新检查文件','本页 · 重新预览','沿用原文件。'],
+  ['选择资源包','重新选择文件','系统 · 重新选择资源包'],['取消','取消安装','返回 · 发起页'],['确认安装','安装所选资源包','本页 · 安装完成','失败时回到检查状态。'],
+]);
+area('import','安装完成',[
+  ['全部启用','启用刚安装的资源','返回 · 发起页','涉及运行角色时，可能先提示保存并停止所有角色。成功后关闭弹窗。'],
+  ['保存并停止后更新','停止全部角色并更新','继续 · 启用资源','确认影响全部运行角色。'],['取消','稍后启用','返回 · 安装结果'],
+  ['关闭','关闭','返回 · 发起页','以后可从已安装列表启用。'],['查看已安装资源包','查看已安装资源','packages','从其他页面发起安装时可见。'],
+]);
+area('author','制作标准包',[
+  ['角色编辑器','打开角色编辑器 ↗','editor','打开独立窗口。'],['包类型','选择资源包类型','本页 · 对应制包表单','切换会重置清单和检查结果。'],
+  ['打开制包工程','选择工程文件夹','系统 · 选择工程目录'],['完整清单、依赖与插件权限','编辑清单、依赖和权限','展开 · 清单 JSON'],
+  ['选择签名私钥','选择签名文件','系统 · 选择密钥文件'],['检查工程','检查工程','本页 · 检查结果'],['生成包','生成资源包','系统 · 选择输出位置','检查通过后可生成。'],
+  ['投递此包','复制到接收文件夹','系统 · 选择接收位置','生成成功后可用。'],
+]);
+area('editor','文件工具栏',[
+  ['〔将图片拖到新建表单〕','用这张图片创建角色','本页 · 新角色草稿','先填写有效的角色名称和可选 ID。'],
+  ['新建角色','创建角色','展开 · 名称和角色 ID'],['选择站姿 PNG','选择站姿图片','系统 · 选择 PNG 并创建草稿'],
+  ['打开包文件','从资源包打开','系统 · 选择资源包'],['打开工程','打开角色工程','系统 · 选择工程'],['打开','编辑所选版本','本页 · 载入已安装角色','先选已安装角色版本。切换有草稿时会要求确认。'],
+]);
+area('editor','预览画布与属性',[
+  ['姿态','切换姿态','本页 · 姿态预览'],['服装','切换服装','本页 · 服装预览'],['复制服装','复制为新服装','展开 · 新服装属性'],
+  ['添加坐姿','添加坐姿素材','系统 · 选择坐姿图片','当前工程支持时显示。'],
+  ...['待机','说话','咀嚼','睡眠'].map(label => [label,'预览'+label,'本页 · '+label+'动画','按角色提供的动作名称显示。']),
+  ['脚底锚点','调整落脚位置','本页 · 脚底锚点编辑'],['气泡锚点','调整气泡位置','本页 · 气泡锚点编辑'],
+  ['〔图层缩略图〕','编辑{图层名}','本页 · 指定图层'],['合成预览','查看整体效果','返回 · 合成预览'],
+  ['添加图层','新建图层','展开 · 图层设置'],
+  ...['姿态','服装','动作状态','图层'].map(label=>[label+' · 属性','编辑'+label+'属性','展开 · '+label+'设置','滑杆图标。选中对应对象后可用。']),
+  ['选择 PNG','添加 PNG 图片','系统 · 选择 PNG','点击空的素材位置。'],['替换','替换图片','系统 · 选择替换文件'],['〔拖入 PNG〕','替换图片','本页 · 对应图层预览'],
+  ['移除图层绑定','移除此处的图层','弹窗 · 确认解除绑定','原图保留在工程中。'],['应用','应用修改','返回 · 角色预览'],['取消','取消编辑','返回 · 角色预览'],
+]);
+area('editor','签名与输出',[
+  ['包签名 · 选填','为资源包签名（选填）','展开 · 密钥与签名设置'],
+  ['选择签名密钥','选择签名文件','系统 · 选择密钥文件'],['另存可编辑工程','另存为工程','系统 · 选择工程保存位置'],['导出 .petpkg','导出角色包','系统 · 保存 .petpkg'],
+  ['〔关闭窗口〕','关闭编辑器','返回 · 制作包','草稿有修改时确认去留。'],
+]);
+area('trust','发布者公钥',[
+  ['导入公钥并预览指纹','选择公钥并核对指纹','系统 · 选择公钥后打开信任确认'],['确认信任','信任此发布者','返回 · 发布者列表'],['取消','取消添加','返回 · 发布者列表'],
+  ['撤销发布者','撤销信任','弹窗 · 确认撤销','会停止该发布者的插件。'],
+]);
+area('maintenance','插件私有数据',[
+  ['导出备份','备份所选插件数据','系统 · 选择备份位置','先选插件版本。'],['预览恢复','从备份恢复插件数据','系统 · 选备份后核对来源'],
+  ['确认恢复','恢复插件数据','返回 · 插件备份区','核对来源和插件信息后可用。'],['取消','取消恢复','返回 · 插件备份区'],
+  ['检查恢复候选','查找中断的恢复任务','本页 · 恢复候选列表'],['核对并重试','查看恢复任务','弹窗 · 核对插件与备份来源'],
+  ['确认重试','重新恢复数据','返回 · 恢复任务列表'],['取消','取消重试','返回 · 恢复任务列表'],
+]);
+area('maintenance','旧插件数据归属',[
+  ['选择插件包并核对','查找原插件包','系统 · 选择原签名包后核对'],['确认关联','将数据关联到此发布者','返回 · 旧数据归属'],['取消','取消关联','返回 · 旧数据归属'],
+]);
+area('maintenance','配置清单与空间回收',[
+  ['导出包配置清单','导出资源配置','系统 · 选择清单保存位置'],['预览配置恢复','从清单恢复配置','系统 · 选择清单后查看恢复计划'],
+  ['恢复此项启用','重新启用此包','本页 · 更新单个包状态'],['预览未引用内容回收','检查可清理的文件','弹窗 · 核对回收清单'],
+  ['确认回收','清理所列文件','返回 · 空间回收结果'],['取消','保留文件','返回 · 迁移与维护'],
+]);
+area('plugins','平台功能',[
+  ...switchLayout,['启用插件','启用此功能','本页 · 刷新可用入口'],['重试启用','重试启用','本页 · 刷新功能状态'],
+  ['停用插件','停用此功能','本页 · 更新导航与设置分区','插件在用时，平台先保存并停止全部运行角色。移除关系网能力时该页回到我的空间。','在用时标明「停止全部角色并停用」，先让用户核对受影响的角色。'],
+  ['重试停用','重试停用','本页 · 刷新功能状态'],
+]);
+area('sync','配对与邀请',[
+  ['开启同步','开启设备同步','弹窗 · 确认网络','首次配对进入向导，已有配对时直接启动同步。'],['添加设备','配对新设备','本页 · 生成新邀请','已有配对后可邀请另一台设备。'],
+  ['查看配对码','显示配对码','弹窗 · 配对设备','存在有效邀请或待核对设备时可用。'],['确认网络','确认并生成配对码','本页 · 等待扫码或输入配对码'],
+  ['切换为兼容二维码','显示兼容二维码','本页 · 兼容二维码'],['显示 Desket Bound Code','显示 Desket 配对图案','本页 · 专用配对图案'],
+  ['完成配对','保存同步范围并完成','返回 · 已配对设备','核对对方识别码与共享范围后提交。'],['关闭','关闭配对窗口','返回 · 设备同步','完成前的网络或配对码步骤显示。'],
+]);
+area('sync','连接另一台电脑',[
+  ['查找附近电脑','搜索附近电脑','本页 · 可发现的电脑'],['选择附近电脑','选择电脑','本页 · 输入 8 位配对码'],
+  ['连接另一台电脑','连接这台电脑','本页 · 等待对方确认','可使用发现的电脑与配对码，或粘贴完整邀请。'],
+]);
+area('sync','信任设备 › 当前设备',[
+  ['信任设备 · 当前设置对象','选择要管理的设备','本页 · 该设备的同步范围'],['立即同步','立即同步','本页 · 同步结果或冲突选择'],
+  ['保留本机','保留这台电脑的资料','本页 · 解决此项冲突'],['采用对方','使用对方的资料','本页 · 接收对方版本'],
+  ['确认替换','确认用新资料替换','本页 · 接受更新'],['拒绝','拒绝本次更新','返回 · 当前设备'],
+  ['保存','保存同步范围','本页 · 当前设备'],['取消','取消范围修改','返回 · 已保存的同步范围'],
+  ['高级设置','连接与手动邀请','展开 · 地址、邀请串与状态'],['关闭同步','暂停同步','本页 · 保留配对关系'],
+  ['解除配对','解除设备配对','弹窗 · 确认解除当前设备'],
+]);
+area('sync','解除配对确认', [['取消','保留配对','返回 · 当前设备'],['解除配对','确认解除配对','返回 · 设备列表','移除所选设备及配对凭据。']]);
+
+const settingsNav = [
+  ['通用','启动与外观','settings','设置首页。'],['桌面默认','桌宠默认行为','desktop','有桌面配置时显示。'],['声音默认','默认声音','sound','有声音配置时显示。'],
+  ['链接','AI 服务与模型','links','首次进入 API 服务，之后沿用当前窗口上次子页。'],['机器人连接','QQ 机器人连接','bots','供各角色共用的机器人服务。'],
+  ['全局用量','AI 用量','usage'],['日志与诊断','问题排查','logs'],['关于','关于 Desket','about','显示应用版本、构建号、Core 和 Bun 版本。'],
+];
+for (const [,copy,id] of settingsNav) {
+  area(id,'设置 › 分区导航', settingsNav.filter(item => item[2] !== id));
+  if (['usage','logs','about'].includes(id)) {
+    area(id,'页面路径',[['设置','返回设置','settings','附页路径回到设置。']]);
+  } else {
+    area(id,'设置 › 修改后离开',leaveForm);
+    area(id,'设置 › 表单',[['保存此分区','保存'+copy,'本页 · 当前分区','链接中的三个子页分别保存。']]);
+  }
+}
+area('settings','通用 › 启动与背景',[
+  ['选择一个角色','启动时指定角色','展开 · 随应用启动的角色','在静默模式中选择。'],['关闭主面板时','设置关闭行为','菜单 · 每次询问、收至托盘或退出'],
+  ['选择一个角色集合','使用作品背景','展开 · 角色集合'],['手动导入图片','使用本地图片','展开 · 图片选择'],['选择图片','选择背景图片','系统 · 选择图片文件'],
+  ['自定义取色','自定义主题色','本页 · 选择颜色','主题色即刻生效。'],['恢复默认','恢复默认主题色','本页 · 默认主题色'],
+]);
+area('desktop','桌面默认 › 换装模式',[
+  ['传统模式','使用右键子菜单','本页 · 换装模式草稿','保存后，右键换装展开子菜单。'],['衣柜模式 Beta','打开衣柜试穿（测试版）','本页 · 换装模式草稿','保存后，支持预览的桌宠打开衣柜窗口。'],
+]);
+area('links','链接 › 三级导航',[
+  ['API 服务','连接 AI 服务','本页 · 服务列表和连接表单'],['用途配置','为各功能选择模型','本页 · 聊天、角色表现、记忆与生图'],['模型与记忆增强','高级功能与记忆管理','本页 · 备用模型、记忆检索与备份'],
+]);
+for (const id of ['links','bots']) {
+  const type = id === 'links' ? 'AI 服务' : '机器人';
+  area(id, id === 'links' ? 'API 服务 › 连接列表' : '机器人连接 › 连接列表',[
+    ['编辑','编辑'+type+'连接','本页 · 所选连接表单','切换前处理尚待保存的内容。'],
+    ['新建另一条连接','添加'+type+'连接','本页 · 空白连接表单','编辑现有连接时可见。'],
+    ['删除','删除此连接','弹窗 · 确认删除连接','已有引用时提示使用位置，先解除引用。'],
+    ['服务协议','选择服务类型','本页 · 切换协议对应的字段'],
+  ]);
+}
+area('links','用途配置',[
+  ['全局初始方案','选择初始配置','本页 · 使用旧角色配置或全新配置','首次设置且存在可迁移配置。'],
+  ['添加 API 服务','先连接 AI 服务','本页 · API 服务','可用服务为空时显示。'],
+]);
+for (const purpose of ['文字聊天','角色表现','记忆总结','生图']) {
+  const position = '用途配置 › ' + purpose;
+  if (purpose === '记忆总结' || purpose === '角色表现') {
+    area('links',position,[['自定义模型配置','设置独立模型','展开 · 独立模型参数','选择独立模型时生效。']]);
+  }
+  if (purpose === '生图') {
+    area('links',position,[['生图接口与模型','设置图片生成服务','展开 · 图片模型参数']]);
+  } else {
+    area('links',position,[
+      ['检索可用模型','获取模型列表','本页 · 可用模型选择器','先选择已保存的服务。'],
+      ['测试接口','测试'+purpose+'模型','弹窗 · 确认发送测试请求','先保存此用途，测试可能计费。'],
+    ]);
+  }
+  area('links',position,[['高级参数','调整输出上限和提示词','展开 · 输出上限、超时、补充提示词']]);
+}
+area('links','用途配置 › 文字聊天',[['验证图片理解','测试图片识别','弹窗 · 确认发送测试请求','保存后可测试。']]);
+area('links','模型与记忆增强',[
+  ['备用切换详细参数','设置备用模型','展开 · 备用服务与模型'],['向量模型连接参数','设置记忆检索模型','展开 · 向量模型连接'],
+  ['Qdrant 集合配置','设置外部记忆库','展开 · Qdrant 集合'],
+  ['导出共享记忆与删除账本','备份共享记忆和删除记录','系统 · 保存备份'],['恢复共享记忆备份','恢复共享记忆','系统 · 选择备份','恢复前需停止所有角色。'],
+  ['上一页','上一页','本页 · 上一页共享记录'],['下一页','下一页','本页 · 下一页共享记录'],['共享范围','选择共享角色','本页 · 全部或指定角色'],
+]);
+area('bots','服务协议',[
+  ['OneBot v11','OneBot v11 连接','本页 · 桥接服务参数'],['QQ 官方 Bot','QQ 官方机器人','本页 · 官方机器人参数','保存服务后到角色设置 › 外部连接进行绑定。','保存后增加「为角色绑定 QQ」入口。'],
+]);
+area('usage','请求明细', [['←','上一页','本页 · 上一页请求'],['→','下一页','本页 · 下一页请求']]);
+area('logs','问题与时间线',[
+  ['〔近期问题条目〕','查看这个问题','本页 · 对应问题的事件'],['查看记录','查看上次运行记录','本页 · 上次运行事件'],
+  ['查找','查找编号','本页 · 匹配的问题、调用链或事件'],['筛选','应用筛选','本页 · 符合条件的事件'],['清除筛选','清除筛选','本页 · 全部事件'],
+  ['返回全部事件','查看全部事件','返回 · 完整时间线'],['〔事件行〕','查看事件详情','弹窗 · 事件详情'],['加载更早记录','查看更早的日志','本页 · 历史事件'],
+  ['清理历史日志','清理历史日志','弹窗 · 确认清理已结束会话的日志'],
+]);
+area('logs','事件详情',[
+  ['查看完整链路','查看这次调用的全部事件','返回 · 按追踪编号筛选的时间线','有追踪编号时显示。'],['〔关闭弹窗〕','返回事件列表','返回 · 事件列表'],
+]);
+area('logs','诊断包',[
+  ['导出诊断包','预览诊断包','弹窗 · 检查诊断包'],['返回','返回日志','返回 · 事件列表'],['选择位置并导出','选择保存位置并导出','系统 · 选择诊断包保存位置','完成后回到日志列表。'],
+]);
+area('dev','内存监控',[
+  ['分析堆内存','查看堆内存详情','本页 · 堆分析结果'],['设为基线','用当前数据作对照','本页 · 采样对比'],
+]);
+area('settings','主题色 › 自定义取色',[
+  ['算法自动推算另一模式','自动匹配另一种颜色','本页 · 以一种模式推算另一种'],['手动分别设置','分别设置浅色和深色','本页 · 显示两个颜色选择器'],
+  ['浅色基准','按浅色模式配色','本页 · 修改浅色基准'],['深色基准','按深色模式配色','本页 · 修改深色基准'],
+]);
+
+// 页面路径按来源回退。角色档案与角色设置均可从多个上级打开。
+for (const id of ['role','persona','book','assets','qq','archive','graph','usage','logs','about']) {
+  area(id,'页面路径 › 起点',[['我的空间','返回首页','home','路径包含首页时可用。关系网从档案进入时保留上级。']]);
+}
+for (const id of ['role','persona','book','assets','qq','archive','graph']) {
+  area(id,'页面路径 › 来源存在时',[
+    ['角色库','返回角色库','library','从角色库进入或回退到默认的角色库路径。'],
+    ['桌面陪伴','返回桌面陪伴','runtime','从运行阵容的设置进入。'],
+  ]);
+}
+area('graph','编辑 › 待复核',[
+  ['清除待复核关系','移除这条旧关系','弹窗 · 确认清理旧关系'],['〔清除人物修改〕','移除旧人物资料','弹窗 · 确认清理旧资料'],
+  ['〔关闭弹窗〕','返回人物关系图','返回 · 关系图'],
+]);
+area('graph','编辑 › 人物资料',[
+  ['〔修订包内条目〕','编辑这条资料','展开 · 原文和个人修改'],['〔关闭编辑器〕','返回人物关系图','返回 · 关系图','有改动时进入保存确认。'],
+]);
+
+area('runtime','共同互动 › 历史',[['近期互动','查看近期互动','展开 · 近期互动记录']]);
+area('tray','全局快捷键',[
+  ['〔Ctrl+Alt+C〕','快速聊天','quick',openQuick],['〔Ctrl+Alt+H〕','隐藏或恢复全部桌宠','本页 · 按此前可见性切换'],
+  ['〔Ctrl+Alt+F〕','切换专注模式','本页 · 焦点角色的专注状态'],['〔Ctrl+Alt+R〕','恢复普通外观','本页 · 焦点角色的普通外观'],
+]);
+area('quick','所有角色窗口已隐藏 › 恢复确认',[
+  ['恢复角色窗口','恢复桌宠并聊天','继续 · 恢复窗口后重新发起聊天','根据专注、穿透与场景状态选择输入窗口。'],['取消','保持隐藏','返回 · 发起位置'],
+]);
+area('wardrobe','衣柜打开失败',[['取消','取消换装','返回 · 桌面']]);
+area('links','模型与记忆增强 › 共享范围',[['应用此条授权','确认共享范围','弹窗 · 核对读取权限','调整单条记忆的可见范围。']]);
+area('memory','本地记忆 › 共享和检索',[
+  ['保存共享范围','保存共享范围','弹窗 · 确认共享','选择其他角色可读时提示。选仅此角色直接保存。'],
+  ['重建／续建向量索引','更新记忆检索索引','弹窗 · 确认发送记忆到编码服务','向量检索可用时显示。'],
+]);
+area('journal','清理聊天记录 › 确认',[
+  ['清理聊天记录','确认删除聊天记录','返回 · 刷新记录列表','同步清理近期上下文、模型调试日志及常规自动备份中的聊天内容。'],
+  ['取消','保留聊天记录','返回 · 当前记录'],
+]);
+// 同一确认框在不同任务中使用，拟用文案说明本次作用对象。
+for (const [id,position,action,result] of [
+  ['direct','记住','提交给记忆模型','当前私聊'],['group','删除本场','删除本场记录','会话目录'],
+  ['links','删除 AI 连接','删除此连接','API 服务列表'],['bots','删除机器人连接','删除此连接','机器人连接列表'],
+  ['links','更新记忆授权','更新此条授权','共享记忆列表'],['links','验证图片理解','发送图片测试','图片识别结果'],
+  ...['文字聊天','角色表现','记忆总结'].map(name=>['links',name+' › 测试接口','发送测试请求',name+'测试结果']),
+  ['qq','绑定账号','确认绑定这两个账号','QQ 绑定结果'],['persona','生成一条预览','调用模型生成预览','主动关心预览'],
+  ['book','从集合备份恢复','替换作品背景资料','集合共享世界书'],['book','导入世界书','载入为待保存草稿','角色个人世界书草稿'],
+]) {
+  area(id,position+' › 确认框',[
+    ['继续',action,'继续 · '+result],['取消','取消','返回 · '+position],
+  ]);
+}
+for (const [id,position,action] of [
+  ['long','记住','提交给记忆模型'],['memory','重试暂停的整理','继续整理记忆'],['memory','保存共享范围','确认共享'],
+  ['memory','遗忘','删除这条记忆'],['memory','删除事件','删除事件和缓存'],['memory','重建索引','发送并更新索引'],['modelLog','清空日志','清空角色日志'],
+]) {
+  area(id,position+' › 角色确认框',[
+    ['是',action,'继续 · '+action],['否','取消','返回 · '+position],
+  ]);
+}
+const storageKey = 'desket.pc-menu-drafts.v1';
+let edits = {};
+let canPersist = true;
+try {
+  const stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) edits = stored;
+} catch {
+  canPersist = false;
+}
+function escapeText(value) {
+  return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+function currentPath(screen) {
+  return [screen.first,screen.second].filter(Boolean).join(' › ');
+}
+function plannedPage(screen) {
+  const edit = edits[screen.id];
+  return [edit?.top || screen.top, edit?.sub || screen.sub];
+}
+function routeKey(row) {
+  return [row.source,row.position,row.label,row.to].join('|');
+}
+function sharedMenu(row) {
+  return ['角色设置 › 分区导航','设置 › 分区导航','角色面板 › 主导航','资源包 › 分类'].includes(row.position);
+}
+function menuOwner(row) {
+  if (row.position.startsWith('主导航 › ') || row.position === '顶部导航 › 更多导航' || sharedMenu(row)) {
+    return screenById[row.to];
+  }
+  return screenById[row.source];
+}
+function routeOrder(row) {
+  if (sharedMenu(row)) return 2;
+  if (row.position.includes('页面路径') || row.position.endsWith('修改后离开') || row.position.endsWith('导航溢出')) return 1;
+  return 0;
+}
+function planOverview() {
+  const sections = new Map();
+  function add(top,sub) {
+    if (!sections.has(top)) sections.set(top,new Set());
+    sections.get(top).add(sub);
+  }
+  for (const screen of screens) add(...plannedPage(screen));
+  for (const row of routes) {
+    const draft = routeDraft(row);
+    add(draft.top,draft.sub);
+  }
+  const mainMenu = ['首页','聊天','角色','桌面陪伴','资源与插件','设置'];
+  const other = [...sections.keys()].filter(title=>!mainMenu.includes(title));
+  function section(title) {
+    if (!sections.has(title)) return '';
+    const children = [...sections.get(title)].map(sub=>`<a class="pill" href="${routeURL({plan:JSON.stringify([title,sub])})}">${escapeText(sub)}</a>`);
+    return `<div class="plan-group"><strong>${escapeText(title)}</strong><div class="pills">${children.join('')}</div></div>`;
+  }
+  return `<section class="plan-outline"><h2>主面板一级与二级菜单</h2>
+    <p class="route-help">人物关系归入角色，插件与资源包放在一起，设备同步归入设置。点二级名称查看原入口和新文案。</p>
+    ${mainMenu.map(section).join('')}
+    <h2>窗口、角色详情与其他入口</h2>
+    <p class="route-help">选中角色后再显示角色设置。桌宠、托盘、角色面板、场景各用自己的菜单。开发工具按构建显示。这里也列出手动添加的分组。</p>
+    ${other.map(section).join('')}</section>`;
+}
+function routeDraft(row) {
+  const [top,sub] = plannedPage(menuOwner(row));
+  const entry = edits[routeKey(row)];
+  return {
+    top: entry?.top || top, sub: entry?.sub || sub,
+    copy: entry?.copy || row.copy, redirect: entry?.redirect ?? row.redirect,
+  };
+}
+function alternatives(row) {
+  if (row.note === openQuick) return ['long','scene'];
+  if (row.to === 'role' && ['runtime','tray','panel','interaction','lines','memory','modelLog','journal'].includes(row.source)) return ['persona'];
+  if (row.source === 'tray' && row.label === '恢复上次阵容') return ['runtime'];
+  return [];
+}
+function destination(row) {
+  return screenById[row.to] ? currentPath(screenById[row.to]) : row.to;
+}
+function routeKind(row) {
+  if (screenById[row.to]) return 'page';
+  if (/^(弹窗|系统|菜单|展开)/.test(row.to)) return 'open';
+  if (/^(返回|结束|继续)/.test(row.to)) return 'back';
+  return 'local';
+}
+function routeURL(options = {}) {
+  const params = new URLSearchParams();
+  for (const [key,value] of Object.entries(options)) if (value) params.set(key,value);
+  return '#routes' + (params.size ? '?' + params : '');
+}
+function pageRoute(id, label) {
+  return `<a href="${routeURL({from:id})}">${escapeText(label || currentPath(screenById[id]))}</a>`;
+}
+function exportRoutes(items) {
+  const rows = [['当前一级或窗口','当前二级或入口','页面内位置','原文或操作描述','当前去向','其他状态去向','条件与结果','拟定一级','拟定二级','拟用文案','建议改道或说明','来源页返回方式','实现文件']];
+  for (const row of items) {
+    const screen = screenById[row.source];
+    const page = pages[screen.node];
+    const draft = routeDraft(row);
+    rows.push([screen.first,screen.second,row.position,row.label,destination(row),alternatives(row).map(id=>currentPath(screenById[id])).join(' / '),row.note,draft.top,draft.sub,draft.copy,draft.redirect,page.back,page.sources.join(' | ')]);
+  }
+  function csvField(value) {
+    const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+    return '"' + safe.replaceAll('"','""') + '"';
+  }
+  const csv = rows.map(row => row.map(csvField).join(',')).join('\r\n');
+  const file = new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = 'Desket-PC-菜单与跳转-' + items.length + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function editPlan(screen,row) {
+  const key = row ? routeKey(row) : screen.id;
+  const [top,sub] = plannedPage(row ? menuOwner(row) : screen);
+  const draft = row ? routeDraft(row) : {top,sub};
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-labelledby','planTitle');
+  dialog.innerHTML = `<form>
+    <h2 id="planTitle">${row ? '修改这一个入口' : '调整整页菜单'}</h2>
+    <p class="meta">${escapeText(currentPath(screen))}${row ? ' › '+escapeText(row.position)+' › '+escapeText(row.label) : ' · 同页入口跟随调整，单独指定的位置优先。'}</p>
+    <label>拟定一级<input name="top" required maxlength="60" list="existingTop" value="${escapeText(draft.top)}"></label>
+    <datalist id="existingTop">${[...new Set(routes.map(item=>routeDraft(item).top))].map(name=>`<option value="${escapeText(name)}"></option>`).join('')}</datalist>
+    <label>拟定二级<input name="sub" required maxlength="60" value="${escapeText(draft.sub)}"></label>
+    ${row ? `<label>拟用文案<input name="copy" required maxlength="120" value="${escapeText(draft.copy)}"></label>
+    <label>建议改道或说明<textarea name="redirect" rows="3" maxlength="500">${escapeText(draft.redirect)}</textarea></label>` : ''}
+    <div class="filters"><button type="button" id="restorePlan">恢复建议</button><button type="button" id="cancelPlan">取消</button><button type="submit">保存草稿</button></div>
+  </form>`;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector('form');
+  dialog.onclose = () => dialog.remove();
+  function finish() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(edits));
+      canPersist = true;
+    } catch {
+      canPersist = false;
+    }
+    dialog.close();
+    const params = new URLSearchParams(location.hash.split('?')[1]);
+    if (params.has('plan')) {
+      const updated = row ? routeDraft(row) : null;
+      params.set('plan',JSON.stringify(updated ? [updated.top,updated.sub] : plannedPage(screen)));
+      history.replaceState(null,'','#routes?'+params);
+    }
+    showRoutes(params);
+  }
+  form.querySelector('#cancelPlan').onclick = () => dialog.close();
+  form.querySelector('#restorePlan').onclick = () => { delete edits[key]; finish(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    const defaults = row ? {top,sub,copy:row.copy,redirect:row.redirect} : {top:screen.top,sub:screen.sub};
+    const changes = {};
+    for (const [field,value] of Object.entries(fields)) {
+      if (field !== 'redirect' && !value.trim()) {
+        form.elements.namedItem(field).focus();
+        return;
+      }
+      if (value.trim() !== defaults[field]) changes[field] = value.trim();
+    }
+    if (Object.keys(changes).length) edits[key] = changes;
+    else delete edits[key];
+    finish();
+  };
+  dialog.showModal();
+}
+function routeDirectory(planned, selected) {
+  const groups = new Map();
+  function insert(first, second, key) {
+    if (!groups.has(first)) groups.set(first,new Map());
+    groups.get(first).set(key, second);
+  }
+  if (planned) {
+    for (const screen of screens) {
+      const [top,sub] = plannedPage(screen);
+      insert(top,sub,JSON.stringify([top,sub]));
+    }
+    for (const row of routes) {
+      const {top,sub} = routeDraft(row);
+      insert(top,sub,JSON.stringify([top,sub]));
+    }
+  } else {
+    for (const screen of screens) insert(screen.first,screen.second,screen.id);
+  }
+  function item(key,label) {
+    const url = planned ? routeURL({plan:key}) : routeURL({from:key});
+    return `<a href="${url}" ${selected === key ? 'aria-current="page"' : ''}>${escapeText(label)}</a>`;
+  }
+  const directory = [...groups].map(([title,entries])=>{
+    const [[firstKey,firstLabel]] = entries;
+    if (!firstLabel && entries.size === 1) return item(firstKey,title);
+    return `<details ${entries.has(selected) || planned ? 'open' : ''}><summary>${escapeText(title)}</summary>${[...entries].map(([key,label])=>item(key,label || '总览')).join('')}</details>`;
+  });
+  return `<div class="view-tabs"><a href="#routes" ${planned ? '' : 'aria-current="page"'}>现有结构</a><a href="#routes?plan=all" ${planned ? 'aria-current="page"' : ''}>重组草案</a></div>
+    ${planned ? item('all','所有拟定菜单') : item('all','全部入口')}${directory.join('')}`;
+}
+function routeTable(items) {
+  const rows = items.map(row => {
+    const draft = routeDraft(row);
+    const target = screenById[row.to] ? pageRoute(row.to) : escapeText(row.to);
+    const other = alternatives(row);
+    const more = other.length ? `<small>条件分支　${other.map(id=>pageRoute(id)).join(' / ')}</small>` : '';
+    return `<tr><td><small>${escapeText(row.position)}</small>${escapeText(row.label)}</td>
+      <td>${target}<small>${escapeText(row.note)}</small>${more}</td>
+      <td class="${edits[routeKey(row)] ? 'edited' : ''}"><button class="rewrite" data-entry="${routes.indexOf(row)}">${escapeText(draft.copy)}</button>
+        <small>${escapeText(draft.top)} › ${escapeText(draft.sub)}</small><small class="change">${escapeText(draft.redirect)}</small></td></tr>`;
+  }).join('');
+  return `<div class="sheet"><table><thead><tr><th style="width:28%">位置与当前按钮</th><th style="width:40%">当前去向与条件</th><th>拟用文案与新位置</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function showRoutes(params) {
+  const planned = params.has('plan');
+  const selected = planned ? params.get('plan') : params.get('from') || 'root';
+  const screen = !planned && Object.hasOwn(screenById,selected) ? screenById[selected] : null;
+  const isIncoming = params.has('incoming') && !!screen;
+  const kind = params.get('kind') || '';
+  const keywords = query.value.trim().toLowerCase().split(/\s+/);
+  const matches = routes.filter(row => {
+    const draft = routeDraft(row);
+    if (screen && !isIncoming && row.source !== screen.id) return false;
+    if (isIncoming && screen.id === 'card') {
+      if (!['home','library'].includes(row.source) || !row.position.includes('角色卡')) return false;
+    } else if (isIncoming && row.to !== screen.id && !alternatives(row).includes(screen.id)) return false;
+    if (planned && selected !== 'all' && JSON.stringify([draft.top,draft.sub]) !== selected) return false;
+    if (kind === 'edited' && !edits[routeKey(row)] && !edits[menuOwner(row).id]) return false;
+    if (kind === 'nav' && menuOwner(row).id === row.source) return false;
+    if (kind === 'redirect' && !draft.redirect) return false;
+    if (['page','open','back','local'].includes(kind) && kind !== routeKind(row)) return false;
+    const index = [currentPath(screenById[row.source]),row.position,row.label,destination(row),row.note,...Object.values(draft)].join(' ').toLowerCase();
+    return keywords.every(word => index.includes(word));
+  });
+  const page = screen && pages[screen.node];
+  const kinds = [['','全部类型'],['nav','一级与二级导航'],['page','页面与窗口'],['open','展开、菜单与弹窗'],['local','页内切换'],['back','返回与结束'],['redirect','建议改道'],['edited','已编辑']];
+  const plannedTitle = planned && routes.map(routeDraft).find(item=>JSON.stringify([item.top,item.sub]) === selected);
+  const heading = plannedTitle ? escapeText(plannedTitle.top+' › '+plannedTitle.sub) : '全部入口';
+  const clearURL = routeURL({from:params.get('from'),incoming:params.get('incoming'),plan:params.get('plan')});
+  const pageInfo = screen ? `<div class="split"><h2>${escapeText(currentPath(screen))}</h2><button id="changePage">调整整页菜单</button></div>
+    <span class="meta">拟定位置　${escapeText(plannedPage(screen).join(' › '))}　·　${link(screen.node,'查看操作、返回与源码')}</span>
+    <p class="route-help">${escapeText(page.back)}</p>` : `<h2>${heading}</h2>`;
+  const tables = screens.map(source => {
+    const group = matches.filter(row=>row.source===source.id).sort((a,b)=>routeOrder(a)-routeOrder(b));
+    if (!group.length) return '';
+    const title = !isIncoming && screen ? '' : `<h3 class="source-title">来源　${pageRoute(source.id)}</h3>`;
+    return title + routeTable(group);
+  }).join('');
+  const note = canPersist ? '草稿保存在当前浏览器。' : '当前浏览器仅在本次打开期间保留草稿，请导出 CSV。';
+  const directory = content.querySelector('.directory');
+  const scroll = directory?.scrollTop || 0;
+  content.innerHTML = `<div class="split route-head"><h1>菜单与跳转</h1><div><span class="meta">${screens.length} 个页面与分区 · ${routes.length} 条入口</span><button id="exportAll">导出全部 CSV</button></div></div>
+    <p class="route-help">按一级入口与二级页面查找。点铅笔修改按钮，切到「重组草案」预览新位置。${note}</p>
+    <div class="route-layout"><div class="directory" aria-label="页面目录">${routeDirectory(planned,selected)}</div>
+    <section class="routes">${planned && selected === 'all' ? planOverview() : ''}${pageInfo}
+    <div class="filters">${screen ? `<a href="${routeURL({from:screen.id,incoming:isIncoming?'':'1'})}">${isIncoming ? '查看本页按钮' : screen.id === 'card' ? '查看哪些页面使用角色卡' : '反查入口'}</a>` : ''}
+      <select aria-label="筛选入口类型" id="routeKind">${kinds.map(([key,title])=>`<option value="${key}" ${kind===key?'selected':''}>${title}</option>`).join('')}</select>
+      <span class="meta" role="status">${isIncoming ? '到达本页' : '匹配'} ${matches.length} 条</span>
+      <button id="exportMatches" ${matches.length ? '' : 'disabled'}>导出当前结果</button>${query.value || kind ? '<a href="'+clearURL+'">清除筛选</a>' : ''}</div>
+    <small>〔 〕表示图标、手势或操作描述。{ } 表示动态名称。共用菜单按页面展开，全局导航见${pageRoute('root','主面板')}。拟定位置按菜单指向的页面或按钮所在页标注。</small>
+    ${tables || '<p class="intro">当前筛选为 0 条。可换个关键词或查看全部入口。</p>'}</section></div>`;
+  const rail = content.querySelector('.directory');
+  rail.scrollTop = scroll;
+  const active = rail.querySelector(':scope > a[aria-current="page"], details a[aria-current="page"]');
+  if (active && (active.offsetTop < rail.scrollTop || active.offsetTop > rail.scrollTop + rail.clientHeight - 40)) {
+    rail.scrollTop = Math.max(0,active.offsetTop - rail.clientHeight / 2);
+  }
+  document.getElementById('exportAll').onclick = () => exportRoutes(routes);
+  document.getElementById('exportMatches').onclick = () => exportRoutes(matches);
+  document.getElementById('routeKind').onchange = event => {
+    if (event.target.value) params.set('kind',event.target.value);
+    else params.delete('kind');
+    history.replaceState(null,'','#routes?'+params);
+    showRoutes(params);
+  };
+  if (screen) document.getElementById('changePage').onclick = () => editPlan(screen);
+  content.querySelector('.routes').addEventListener('click',event=>{
+    const button = event.target.closest('[data-entry]');
+    if (!button) return;
+    const row = routes[Number(button.dataset.entry)];
+    editPlan(screenById[row.source],row);
+  });
+}
+
+const content = document.getElementById('content');
+const query = document.getElementById('query');
+const nodes = Object.values(pages);
+const controls = nodes.flatMap(page => Object.entries(page.sections).flatMap(([section, items], group) =>
+  items.map(([name, effect, target], index) => ({
+    page, section, group, name, effect, target, anchor: page.id + '-' + group + '-' + index,
+  }))
+));
+const external = page => ['独立窗口','桌面实例','桌面浮层','原生窗口','系统菜单'].includes(page.surface);
+const link = (id, label = pages[id].title) => `<a href="#${id}">${label}</a>`;
+function pill(item) {
+  const [id, text, group] = Array.isArray(item) ? item : [item];
+  const page = pages[id];
+  const section = typeof text === 'number' ? text : group;
+  const title = typeof text === 'number' ? Object.keys(page.sections)[text] : text || page.title;
+  const href = section == null ? id : id + '-' + section;
+  return `<a class="pill ${external(page) ? 'external' : ''}" href="#${href}">${title}${external(page) ? ' ↗' : ''}</a>`;
+}
+function tree(root, groups) {
+  const drawn = groups.map(([name, tracks]) => `
+    <section class="branch">
+      <h2>${name}</h2>
+      <div>${tracks.map(([id,note,items]) => `
+        <div class="track">
+          <a class="node" href="#${id}">${pages[id].title}<span>${note}</span></a>
+          <span class="bridge"></span><div class="pills">${items.map(pill).join('')}</div>
+        </div>`).join('')}
+      </div>
+    </section>`).join('');
+  return `<div class="map">
+    <div class="split">${root}<div class="legend"><span>页面与分区</span><span>独立窗口或桌面入口</span></div></div>
+    ${drawn}</div>`;
+}
+function overview() {
+  return `<div class="split"><h1>PC 端交互导航图</h1><span class="meta">${nodes.length} 个导航节点　/　${controls.length} 组操作</span></div>
+    <p class="intro">从主面板选择入口，沿分支查看常用去向。点击节点可查按钮、出现条件、操作结果和进入该处的路径。</p>
+    <a class="route-link" href="#routes">逐页查看 ${routes.length} 条入口，调整菜单和按钮文案 →</a>
+    ${tree('<a class="start" href="#root">主面板 <span>标题栏与全局操作 →</span></a>', branches)}
+    <h2>角色与桌面的延伸路径</h2>
+    <p class="intro">角色卡连接资料和设置，启动角色后增加桌宠、当前角色面板及托盘操作。</p>
+    ${tree('<a class="start" href="#card">角色卡 <span>选版本与启动 →</span></a>', extended)}
+    <details open><summary>范围与读图方式</summary>
+      <p>依据 Desket PC（ffee7f3）平台托管模式的页面、脚本、原生事件和简体中文文案静态梳理。覆盖 Windows 桌面流程，标注菜单栏等平台差异。各页附工作区源码链接。独立 Story 工坊、手机端内部页面和第三方插件自定义内容以交接点为界。</p>
+      <p>图中箭头表示可继续探索的路径，含经由子分区的操作。节点包括页面、独立窗口、弹窗和复用组件。操作数量按表格行计算，同位置同类选项合并，动态角色、版本、素材与插件命令按模板记录。实际可见性取决于安装内容、构建能力和运行状态。</p>
+      <p>文档路径展示功能归属，应用中的回退规则见节点说明。浏览器后退可沿阅读路径返回。${link('all','操作清单')}支持筛选和浏览器打印，${link('review','规范化建议')}列出跨模块复核点。</p>
+    </details>`;
+}
+function table(rows, inventory = false) {
+  const contents = rows.map(row => {
+    const target = row.target ? link(row.target, pages[row.target].title + ' →') : '';
+    const name = inventory ? link(row.anchor, row.name) : row.name;
+    return `<tr id="${inventory ? 'list-' : ''}${row.anchor}">
+      <td>${name}</td><td>${row.effect}</td><td>${target}</td></tr>`;
+  }).join('');
+  return `<div class="sheet"><table><thead><tr>
+    <th style="width:32%">按钮、选项或手势</th><th>条件与结果</th><th style="width:21%">关联节点</th>
+    </tr></thead><tbody>${contents}</tbody></table></div>`;
+}
+function detail(page) {
+  const trail = [page.title];
+  for (let id = page.parent; id; id = pages[id].parent) trail.unshift(link(id));
+  const groups = Object.keys(page.sections).map((title, group) => {
+    const rows = controls.filter(row => row.page === page && row.group === group);
+    return `<section><h2 id="${page.id}-${group}">${title}</h2>${table(rows)}</section>`;
+  });
+  const sources = page.sources.map(path =>
+    `<a href="../${path}" title="${path}" target="_blank" rel="noopener">${path.split('/').at(-1)} ↗</a>`).join('');
+  const entries = controls.filter(row => row.target === page.id).map(row =>
+    `<a href="#${row.anchor}">${row.page.title}<small>${row.name}</small></a>`);
+  const topics = Object.keys(page.sections).map((title, index) => link(page.id+'-'+index,title));
+  return `<div class="trail">${link('map','导航图')} › ${trail.join(' › ')}</div>
+    <div class="split"><h1>${page.title}</h1><span class="type ${external(page) ? 'outside' : ''}">${page.surface}</span></div>
+    <p class="intro">${page.back}</p>
+    <a class="route-link" href="#routes?from=${page.id}">逐一查看按钮去向与拟用文案 →</a>
+    <div class="detail"><div>${groups.join('')}</div>
+      <aside><h3>本页分区</h3>${topics.join('')}
+        <h3>从哪里进入</h3>${entries.join('')}
+        <div class="files"><h3>实现位置</h3>${sources}</div>
+      </aside>
+    </div>`;
+}
+function flows() {
+  return `<h1>任务动线</h1><p class="intro">每条路径按操作顺序排列。点步骤查看所在页面的条件和返回方式。</p>` +
+    journeys.map(([title, steps, note]) => `<article class="task"><h2>${title}</h2>
+      <div class="flow">${steps.map(([id,label]) => link(id,label)).join(' → ')}</div><p>${note}</p></article>`).join('');
+}
+function review() {
+  return `<h1>规范化建议</h1><p class="intro">以下按用户任务对照当前行为与建议验收方式。点击下方入口可复核对应操作和代码。</p>
+    <div class="review">${proposals.map(([title, current, suggestion, ids]) => `
+      <article><h2>${title}</h2><p>${current}</p><p class="proposal">${suggestion}</p>
+      <div class="pills">${ids.map(pill).join('')}</div></article>`).join('')}</div>
+    <details><summary>可达性复核 · 旧版与条件入口</summary>
+      <p>平台托管的角色面板将偏好设置交给主面板，独立版偏好内的资料备份、旧版接口表单和资源切换组件属于旧入口。概览的喂食和休息在托管模式下转由桌宠菜单提供。复核位置见 ${link('panel','当前角色')}。</p>
+      <p>仓库另有 <a href="../src/renderer/main/file-search.tsx">查找文件</a> 窗口实现，可选择 es.exe、指定目录或索引范围、输入关键词、搜索和定位。其桌面启动入口待接入核对，独立列在此处。</p>
+    </details>`;
+}
+function inventory(params) {
+  const options = nodes.map(page => `<option value="${page.id}">${page.title}</option>`).join('');
+  content.innerHTML = `<h1>操作清单</h1><p class="intro">搜索框支持用空格组合关键词。点击操作名称定位原分区，点击关联节点继续查看下一步。</p>
+    <div class="filters"><select id="scope" aria-label="所在节点"><option value="">全部节点</option>${options}</select>
+    <select id="type" aria-label="关联类型"><option value="">全部操作</option><option value="next">有关联节点</option><option value="local">本地操作与说明</option></select>
+    <button id="clear">清除筛选</button><span class="meta" role="status" id="count"></span></div><div id="results"></div>`;
+  for (const key of ['scope','type']) {
+    const field = document.getElementById(key);
+    field.value = params.get(key) || '';
+    field.onchange = refreshList;
+  }
+  document.getElementById('clear').onclick = () => {
+    query.value = '';
+    document.getElementById('scope').value = '';
+    document.getElementById('type').value = '';
+    refreshList();
+  };
+  refreshList();
+}
+function refreshList() {
+  const scope = document.getElementById('scope').value;
+  const type = document.getElementById('type').value;
+  const params = new URLSearchParams();
+  if (scope) params.set('scope',scope);
+  if (type) params.set('type',type);
+  if (query.value) params.set('q',query.value);
+  history.replaceState(null,'','#all' + (params.size ? '?' + params : ''));
+  const keywords = query.value.trim().toLowerCase().split(/\s+/);
+  const matches = controls.filter(row => {
+    if (scope && row.page.id !== scope) return false;
+    if (type && (type === 'next') !== Boolean(row.target)) return false;
+    const index = [row.page.title,row.page.surface,row.section,row.name,row.effect,pages[row.target]?.title].join(' ').toLowerCase();
+    return keywords.every(word => index.includes(word));
+  });
+  document.getElementById('count').textContent = matches.length + ' / ' + controls.length + ' 组操作';
+  const sections = [];
+  for (const page of nodes) {
+    const rows = matches.filter(row => row.page === page);
+    if (!rows.length) continue;
+    for (const section of Object.keys(page.sections)) {
+      const group = rows.filter(row => row.section === section);
+      if (group.length) sections.push(`<h2>${link(page.id)} › ${section}</h2>` + table(group,true));
+    }
+  }
+  document.getElementById('results').innerHTML = sections.join('') || '<p class="intro">当前条件匹配 0 项，可缩短关键词或清除筛选。</p>';
+}
+function render() {
+  const [route, search] = location.hash.slice(1).split('?');
+  const params = new URLSearchParams(search);
+  const id = route.split('-')[0];
+  const page = Object.hasOwn(pages,id) ? pages[id] : null;
+  const tab = ['flows','review','all','routes'].includes(route) ? route : 'map';
+  query.value = tab === 'all' || tab === 'routes' ? params.get('q') || '' : '';
+  query.placeholder = tab === 'routes' ? '搜索所有菜单、原文或新文案' : '搜索按钮、页面或结果';
+  document.querySelectorAll('nav a').forEach(a => {
+    if (a.hash === '#' + tab) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  });
+  if (tab === 'all') inventory(params);
+  else if (tab === 'routes') showRoutes(params);
+  else if (page) content.innerHTML = detail(page);
+  else if (tab === 'flows') content.innerHTML = flows();
+  else if (tab === 'review') content.innerHTML = review();
+  else content.innerHTML = overview();
+  document.title = content.querySelector('h1').textContent + ' · Desket PC';
+  const target = page && route !== id ? document.getElementById(route) : null;
+  if (target) {
+    target.classList.add('located');
+    target.scrollIntoView({block:'center'});
+  } else {
+    window.scrollTo(0,0);
+  }
+}
+function searchOperations() {
+  if (document.getElementById('routeKind')) {
+    const params = new URLSearchParams(location.hash.split('?')[1]);
+    const searching = params.has('q');
+    const hash = routeURL({from:'all',q:query.value});
+    if (searching) history.replaceState(null,'',hash);
+    else history.pushState(null,'',hash);
+    render();
+  } else if (document.getElementById('scope')) {
+    refreshList();
+    window.scrollTo(0,0);
+  } else {
+    history.pushState(null,'','#all?q=' + encodeURIComponent(query.value));
+    render();
+  }
+}
+query.addEventListener('compositionend', searchOperations);
+query.addEventListener('input', event => {
+  if (!event.isComposing) searchOperations();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === '/' && !event.target.closest('input,textarea,select,dialog') && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    query.focus();
+    query.select();
+  }
+});
+window.addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>

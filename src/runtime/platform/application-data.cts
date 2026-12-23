@@ -9,6 +9,7 @@ type PackageOptions = {
   hostVersion: string;
   settings?: Settings | null;
   builtinRoot?: string;
+  publisherSource?: import('./package-publishers.cjs').PublisherSource;
   empty?: boolean;
   worldId?: string | null;
   diagnostics?: unknown;

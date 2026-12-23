@@ -77,7 +77,7 @@ export default function Packages({
 }: {
   initialTab?: string;
   notify: (text: string, error?: boolean) => void;
-  onImport: (origin: HTMLElement) => void;
+  onImport: (origin: HTMLElement, paths?: string[]) => void;
   onDefaultVersion?: (id: string, version: string) => void;
   recordView: RecordView;
   onRecordViewChange: (view: RecordView) => void;
@@ -87,6 +87,7 @@ export default function Packages({
   const { t } = useTranslation();
   const editor = useEditorText();
   const { view, busy, loadError, act } = usePackageInventory(notify);
+  const [keyAcknowledged, setKeyAcknowledged] = useState(false);
   const [filter, setFilter] = useState(''),
     [query, setQuery] = useState(''),
     [tab, setTab] = useState(initialTab === 'get' || initialTab === 'author' ? initialTab : 'installed'),
@@ -158,6 +159,18 @@ export default function Packages({
         <Button id="packages-import" disabled={busy || view?.readOnly} onClick={(event) => onImport(event.currentTarget)}>
           {t(($) => $['package-ui-import-file'])}
         </Button>
+        {!!view?.pendingCount && <>
+          <Button variant="outline" disabled={busy || view.readOnly} onClick={event => {
+            const origin = event.currentTarget;
+            void act(async () => {
+              const { paths } = await call('pending-imports');
+              if (paths.length) onImport(origin, paths);
+            });
+          }}>{t($ => $['package-ui-pending-sync'], { count: view.pendingCount })}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => void act(async () => { await call('discard-pending'); })}>
+            {t($ => $['package-ui-discard-sync'])}
+          </Button>
+        </>}
         {tab === 'maintenance' && <Button variant="outline" onClick={diagnostics.open}>
           {t(($) => $['package-ui-log'])}
         </Button>}
@@ -438,7 +451,10 @@ export default function Packages({
                 onClick={() =>
                   act(async () => {
                     const r = await call('publisher-preview');
-                    if (!r.cancelled) setPublisher(r);
+                    if (!r.cancelled) {
+                      setKeyAcknowledged(false);
+                      setPublisher(r);
+                    }
                   })
                 }
               >
@@ -493,12 +509,16 @@ export default function Packages({
           <code className="package-fingerprint select-text [overflow-wrap:anywhere] whitespace-normal">
             {publisher?.fingerprint}
           </code>
+          <label className="flex items-center gap-control text-body">
+            <input type="checkbox" checked={keyAcknowledged} onChange={event => setKeyAcknowledged(event.target.checked)} />
+            {t($ => $['package-ui-review-ack'])}
+          </label>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setPublisher(null)}>
               {t(($) => $['core-common-cancel'])}
             </Button>
             <Button
-              disabled={busy}
+              disabled={busy || !keyAcknowledged}
               onClick={() =>
                 act(async () => {
                   await call('publisher-trust', { token: publisher.token });

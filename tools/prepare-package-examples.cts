@@ -6,6 +6,9 @@ function write(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});fs.
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64');
 function manifest(id,name,kind){return {packageType:kind==='character'?'character':'asset-extension',packageId:'example.'+id,publisherId:'example.author',version:'1.0.0',name,license:'MIT',host:'>=0.3.0-0 <0.4.0',contentKind:kind,
  ...(kind==='character'?{contentManifest:'payload/character-pack.json',dependencies:[]}:{target:{characterId:'example.companion',compatibleMajor:1},dependencies:[{packageType:'character',packageId:'example.companion',range:'1.0.0',optional:false}]})};}
+function writeSchema() {
+ write(path.join(root,'../package-schemas-v4.json'),{format:'pet-package-public-schemas',version:4,schemas:C.schemas});
+}
 function prepare(){
  const character=path.join(root,'character'),payload=path.join(character,'payload');if(fs.existsSync(payload))throw Error('Public character sample already exists; review existing files instead of overwriting');
  write(path.join(root,'media/payload/scene.png'),png);
@@ -20,7 +23,11 @@ function prepare(){
  write(path.join(root,'animation/payload/rules.json'),{outfitNames:{blink:'双色循环'}});write(path.join(root,'animation/manifest.json'),{...manifest('animation','GIF图层动画示例','animation'),contentManifest:'payload/character-pack.json'});
  write(path.join(root,'theme/payload/theme.json'),{format:'pet-ui-theme',version:1,hostVersion:1,id:'example.theme',name:'示例界面主题',credit:'Public MIT example',scope:{characterId:'example.companion'},tokens:{accent:'#22c55e'},assets:{},components:{button:'default',card:'notice',surface:'paper'},runtime:{component:'Stack',children:[{component:'Title',binding:'role.name'},{component:'Text',text:'这是独立主题样例。'},{component:'Action',text:'启动伙伴',action:'launch'}]}});
  write(path.join(root,'theme/manifest.json'),{...manifest('theme','独立主题示例','theme'),contentManifest:'payload/theme.json'});
- write(path.join(root,'../package-schemas-v4.json'),{format:'pet-package-public-schemas',version:4,schemas:C.schemas});
+ writeSchema();
  return ['character','media','animation','theme'];
 }
-module.exports={prepare};if(require.main===module)console.log(JSON.stringify({prepared:prepare()}));
+module.exports={prepare};
+if (require.main === module) {
+ if (process.argv.includes('--schema-only')) writeSchema();
+ else console.log(JSON.stringify({prepared:prepare()}));
+}

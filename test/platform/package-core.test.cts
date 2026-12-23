@@ -67,6 +67,63 @@ test('signed plugin verifies trusted publisher and rejects unknown keys and tamp
   assert.equal(v.trust.status,'trusted'); v.raw['files.json'] = Buffer.from('[]'); assert.throws(()=>C.metadata(v.raw,{trustedKeys}));
   await assert.rejects(Archive.verify(output,{trustedKeys,revokedKeyIds:new Set(['test.key'])}),/pkg-untrusted-publisher/);
 });
+test('signed previews verify the actual key and require approval before persisting trust', async t => {
+  const root = fixture(t);
+  const source = path.join(root, 'source');
+  fs.mkdirSync(source);
+  fs.writeFileSync(path.join(source, 'character-pack.json'), '{}');
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const output = path.join(root, 'signed.petpkg');
+  const keyId = 'test.signer';
+  const signing = {keyId, privateKey: pair.privateKey.export({format:'pem', type:'pkcs8'})};
+  await Author.pack({source, manifest: manifest(), output, signing});
+  const {PackageRegistry} = require('../../dist/runtime/platform/package-registry.cjs');
+  const {PackagePluginHost} = require('../../dist/runtime/platform/package-plugin-host.cjs');
+  const registry = new PackageRegistry(root, {hostVersion: '0.3.0-preview.8'});
+  const host = new PackagePluginHost(registry);
+  t.after(() => host.close());
+  const plan = await registry.preview([output], new Map());
+  const {trust} = plan.packages[0];
+  assert.equal(trust.status, 'signed');
+  assert.equal(trust.fingerprint, C.digest(pair.publicKey.export({type:'spki', format:'der'})));
+  assert.equal(registry.options.trustedKeys.size, 0);
+  await assert.rejects(registry.install(plan.token), /pkg-review-required/);
+  const {token} = await registry.preview([output], new Map());
+  const {approval} = registry.requestApproval(token);
+  await registry.install(token, approval, keys => host.acceptPublishers(keys));
+  await registry.verifyObject(registry.state.records[0]);
+  const verified = await Archive.verify(output, registry.options);
+  assert.equal(verified.trust.status, 'trusted');
+  const sig = C.parse(verified.raw['signature.json']);
+  delete sig.publicKey;
+  verified.raw['signature.json'] = C.bytes(sig);
+  assert.equal(C.metadata(verified.raw, {reviewKeys:new Map()}).trust.status, 'missing-key');
+  assert.equal(C.metadata(verified.raw, registry.options).trust.status, 'trusted');
+  sig.signature = Buffer.alloc(64).toString('base64');
+  verified.raw['signature.json'] = C.bytes(sig);
+  assert.throws(() => C.metadata(verified.raw, registry.options), /pkg-signature/);
+  await host.revokePublisher(keyId);
+  await assert.rejects(registry.preview([output], new Map()), /pkg-untrusted-publisher/);
+});
+
+test('a signed publisher directory checks root, revision and expiration', () => {
+  const {publisherDirectory} = require('../../dist/runtime/platform/package-publishers.cjs');
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const publicKey = pair.publicKey.export({type:'spki', format:'pem'});
+  const data = {format:'desket-publisher-directory', version:1, revision:2, expiresAt:Date.now()+60000,
+    keys:[{publisherId:'test.author', keyId:'test.key', publicKey, scopes:['content']}], revoked:['test.old']};
+  const payload = C.bytes(data);
+  const signature = crypto.sign(null, payload, pair.privateKey).toString('base64');
+  const source = {roots:new Map([['test.root', publicKey]]), minimumRevision:2, read:() => ({keyId:'test.root', payload, signature})};
+  const result = publisherDirectory(source);
+  assert.deepEqual(result.trustedKeys.get('test.key').scopes, ['content']);
+  assert.ok(result.revokedKeyIds.has('test.old'));
+  assert.throws(() => publisherDirectory({...source, minimumRevision:3}));
+  assert.throws(() => publisherDirectory({...source, roots:new Map()}));
+  payload[0] ^= 1;
+  assert.throws(() => publisherDirectory(source));
+});
+
 test('author rejects private user data and executable content in pure content packs', async t => {
   const root=fixture(t),source=path.join(root,'source');fs.mkdirSync(source);fs.writeFileSync(path.join(source,'character-pack.json'),'{}');fs.writeFileSync(path.join(source,'state.json'),'{}');
   await assert.rejects(Author.plan({source,manifest:manifest()}),/pkg-private-file/);fs.unlinkSync(path.join(source,'state.json'));fs.writeFileSync(path.join(source,'main.js'),'void 0;');

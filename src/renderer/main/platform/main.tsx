@@ -690,7 +690,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               <Packages initialTab={breadcrumbs.at(-1)?.target?.section}
                 notify={notify}
                 onDefaultVersion={(id, version) => setVersions((previous) => ({ ...previous, [id]: version }))}
-                onImport={(origin) => requestImport(undefined, origin)}
+                onImport={(origin, paths) => requestImport(paths, origin)}
                 openAllDiagnostics={() => {
                   void navigate('diagnostics');
                 }}

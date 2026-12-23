@@ -43,6 +43,7 @@ export type PackageRuntime = {
 };
 
 export type PackageInventoryView = {
+  pendingCount?: number;
   generation: number;
   targets: string[];
   storageScopes?: { target: string; label: string }[];

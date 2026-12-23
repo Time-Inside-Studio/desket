@@ -1,4 +1,9 @@
 const catalog = {
+  'package-errors-pkg-signature': '签名校验失败，请向发布者重新获取资源包。',
+  'package-errors-pkg-public-key': '请选择有效的 Ed25519 公钥。',
+  'package-errors-pkg-key-conflict': '该密钥 ID 已绑定其他公钥。',
+  'package-errors-pkg-review-required': '请先核对资源包并确认安装风险。',
+  'package-errors-pkg-plugin-signature-required': '功能插件需要有效签名。',
   'package-errors-pkg-in-use': '请先保存并停止使用此包的角色或剧情。',
   'package-errors-pkg-dependency-missing': '缺少依赖，请一并选择对应版本的依赖包。',
   'package-errors-pkg-dependency-conflict': '这批包的依赖版本有冲突，请核对版本要求或分批安装。',

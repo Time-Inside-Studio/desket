@@ -1,4 +1,9 @@
 const catalog = {
+  'package-errors-pkg-signature': 'Signature verification failed. Obtain the package again from the publisher.',
+  'package-errors-pkg-public-key': 'Choose a valid Ed25519 public key.',
+  'package-errors-pkg-key-conflict': 'This key ID is already linked to a different public key.',
+  'package-errors-pkg-review-required': 'Review the package and confirm the risks first.',
+  'package-errors-pkg-plugin-signature-required': 'Plugins require a valid signature.',
   'package-errors-pkg-in-use': 'Save and stop characters or stories using this package first.',
   'package-errors-pkg-dependency-missing': 'A dependency is missing. Select the matching dependency package too.',
   'package-errors-pkg-dependency-conflict': 'Dependency versions conflict. Check version requirements or install in separate batches.',

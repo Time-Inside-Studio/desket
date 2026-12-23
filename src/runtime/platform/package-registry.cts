@@ -154,13 +154,13 @@ class PackageRegistry {
     return {generation: this.state.generation, readOnly: !!this.error||!!this.readOnly, error: this.error, records: this.state.records.map(r => ({...structuredClone(r),
       installed: true, activation: this.state.active[C.key(r.manifest)] === r.contentHash ? 'active' : 'inactive', inUse: this.inUse(r)}))};
   }
-  async preview(files) {
+  async preview(files, reviewKeys) {
     this.ready(); C.need(Array.isArray(files) && files.length > 0 && files.length <= 64, 'pkg-input'); this.load();
     this.record('package.preview.started',{count:files.length,generation:this.state.generation});
     const incoming = [];
     for (const file of files) {
       let result,detectedManifest;
-      try{result = typeof file==='object'&&file?.folder ? await require('./package-legacy.cjs').inspectFolder(file.folder,file) : await A.verify(path.resolve(file), {...this.options,validated:verified=>{detectedManifest=verified.manifest;this.record('package.metadata.verified',{bytes:verified.bytes},undefined,detectedManifest);},onDiagnostic:(details,error)=>this.record('package.resource.failed',details,error,detectedManifest)});C.compatible(result.manifest, this.options);}
+      try{result = typeof file==='object'&&file?.folder ? await require('./package-legacy.cjs').inspectFolder(file.folder,file) : await A.verify(path.resolve(file), {...this.options,reviewKeys,validated:verified=>{detectedManifest=verified.manifest;this.record('package.metadata.verified',{bytes:verified.bytes},undefined,detectedManifest);},onDiagnostic:(details,error)=>this.record('package.resource.failed',details,error,detectedManifest)});C.compatible(result.manifest, this.options);}
       catch(error){this.record('package.inspect.failed',{stage:'verify'},error,detectedManifest||result?.manifest);throw error;}
       this.record('package.inspect.completed',{bytes:result.bytes,count:result.files},undefined,result.manifest);
       const existing = this.state.records.filter(r => C.key(r.manifest) === C.key(result.manifest));
@@ -184,6 +184,10 @@ class PackageRegistry {
     let solved;try{solved=solveImport(roots,candidates,this.options);}catch(error){this.record('package.dependencies.failed',{stage:'dependencies'},error);throw error;}
     this.record('package.dependencies.resolved',{count:solved.locks.length});
     const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks,byRoot:solved.byRoot, expires:Date.now()+10*60000};
+    if (reviewKeys) {
+      plan.reviewKeys = new Map(reviewKeys);
+      plan.needsReview = incoming.some(item => item.trust.status !== 'trusted');
+    }
     this.previews.clear(); this.previews.set(token, plan);
     const packages=incoming.map(record=>{
       const {manifest,trust,contentHash,archiveHash,files,bytes}=record;
@@ -194,8 +198,33 @@ class PackageRegistry {
     });
     return {token, generation:plan.generation, disk:disk(this.root,packages.filter(item=>!item.duplicate)), packages, locks:solved.locks, omitted:solved.omitted};
   }
-  async install(token) {
+  requestApproval(token) {
+    const plan = this.previews.get(token);
+    C.need(plan?.needsReview && plan.expires >= Date.now(), 'pkg-preview-expired');
+    C.need(plan.incoming.every(item => item.trust.status !== 'missing-key'), 'pkg-untrusted-publisher');
+    plan.approval = crypto.randomUUID();
+    return {approval: plan.approval};
+  }
+  async install(token, approval, acceptPublishers) {
     this.ready(); const plan = this.previews.get(token); this.previews.delete(token); C.need(plan && plan.expires >= Date.now(), 'pkg-preview-expired');
+    if (plan.needsReview) C.need(plan.approval && approval === plan.approval, 'pkg-review-required');
+    const publishers = new Map();
+    for (const item of plan.incoming) {
+      if (item.trust.status === 'missing-key') throw C.fault('pkg-untrusted-publisher');
+      if (item.trust.status !== 'signed') continue;
+      const {keyId, publisherId, fingerprint} = item.trust;
+      const key = plan.reviewKeys.get(keyId);
+      C.need(key?.publisherId === publisherId && C.publisherKey(key.publicKey).fingerprint === fingerprint, 'pkg-key-conflict');
+      publishers.set(keyId, {keyId, ...key});
+      item.trust = {status: 'trusted', publisherId, keyId};
+    }
+    const verification = {...this.options, trustedKeys: new Map([...this.options.trustedKeys, ...publishers])};
+    const publishTrust = () => {
+      for (const item of plan.incoming) {
+        if (item.trust.status === 'trusted') A.decode(item.raw, verification);
+      }
+      return publishers.size ? acceptPublishers([...publishers.values()]) : undefined;
+    };
     this.record('package.install.started',{count:plan.incoming.length,generation:plan.generation});
     return this.withAsyncLock(async()=>{
       this.recover(); this.load(); C.need(this.state.generation === plan.generation, 'pkg-revision-conflict');
@@ -217,7 +246,10 @@ class PackageRegistry {
         next.records.push(record);added.push(r);
       }
       if(plan.delivery){const previous=next.deliveries.find(d=>d.id===plan.delivery.id);C.need(!previous||previous.archiveHash===plan.delivery.archiveHash&&previous.contentHash===plan.delivery.contentHash,'pkg-delivery-id-conflict');if(!previous)next.deliveries.push({...plan.delivery,receivedAt:new Date().toISOString()});}
-      if (!added.length && (!plan.delivery||this.state.deliveries.some(d=>d.id===plan.delivery.id))) return {ok:true,duplicate:true,generation:next.generation};
+      if (!added.length && (!plan.delivery||this.state.deliveries.some(d=>d.id===plan.delivery.id))) {
+        publishTrust();
+        return {ok:true,duplicate:true,generation:next.generation};
+      }
       // Each package owns only its actual transitive dependency closure. Other
       // roots in the same batch are not invented reverse dependencies.
       const candidatesByHash=new Map(plan.candidates.map(record=>[record.contentHash,record]));
@@ -234,7 +266,7 @@ class PackageRegistry {
           try{
           if(r.sourceKind==='folder'){
             P.directory(stage);await P.copyIndexed(r.source,path.join(stage,'payload'),r.index,{onDiagnostic});for(const [name,raw] of Object.entries(r.raw))P.writeNew(path.join(stage,name),raw);
-          }else{const verified=await A.extract(r.source,stage,{...this.options,onDiagnostic});C.need(verified.contentHash===r.contentHash && verified.archiveHash===r.archiveHash,'pkg-source-changed');}
+          }else{const verified=await A.extract(r.source,stage,{...verification,onDiagnostic});C.need(verified.contentHash===r.contentHash && verified.archiveHash===r.archiveHash,'pkg-source-changed');}
           this.record('package.staging.completed',{stage:'extract'},undefined,r.manifest);
           }catch(error){this.record('package.staging.failed',{stage:'extract'},error,r.manifest);throw error;}
         }
@@ -243,6 +275,9 @@ class PackageRegistry {
           const stage=path.join(tx,'staging',r.contentHash),dest=this.objectRoot(r.contentHash);
           if(P.fs.existsSync(dest)){await this.verifyObject(r);P.removeOwned(path.dirname(stage),stage);}else{P.directory(path.dirname(dest));P.fs.renameSync(stage,dest);}
         }
+      }, () => {
+        const undo = publishTrust();
+        return () => { if (this.state !== next) undo?.(); };
       });
     });
   }
@@ -310,8 +345,8 @@ class PackageRegistry {
 }
 function snapshot(root,options={}){
  const registry=Object.create(PackageRegistry.prototype);registry.root=path.resolve(root,'package-manager');registry.databaseFile=path.resolve(root,'desket.db');registry.readOnly=true;registry.error=null;
- registry.options={hostVersion:require('../../../package.json').version,sdkVersion:['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'],trustedKeys:new Map(),revokedKeyIds:new Set(),...options};registry.inUse=()=>[];registry.available=()=>[];
- try{const trustFile=path.join(registry.root,'trust.json');if(P.fs.existsSync(trustFile)){const trust=C.parse(P.read(trustFile));C.need(trust.format==='pet-package-manager-trust'&&Array.isArray(trust.keys)&&Array.isArray(trust.revoked),'pkg-trust-damaged');for(const key of trust.keys)registry.options.trustedKeys.set(key.keyId,key);registry.options.revokedKeyIds=new Set(trust.revoked);}registry.load();}catch(error){registry.error=error.code||'pkg-registry-io';registry.state=empty();}
+ registry.options={hostVersion:require('../../../package.json').version,sdkVersion:['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'],...require('./package-publishers.cjs').publisherDirectory(options.publisherSource),...options};registry.inUse=()=>[];registry.available=()=>[];
+ try{const trustFile=path.join(registry.root,'trust.json');if(P.fs.existsSync(trustFile)){const trust=C.parse(P.read(trustFile));C.need(trust.format==='pet-package-manager-trust'&&Array.isArray(trust.keys)&&Array.isArray(trust.revoked),'pkg-trust-damaged');for(const key of trust.keys)if(!registry.options.trustedKeys.has(key.keyId))registry.options.trustedKeys.set(key.keyId,key);for(const id of trust.revoked)registry.options.revokedKeyIds.add(id);}registry.load();}catch(error){registry.error=error.code||'pkg-registry-io';registry.state=empty();}
  return registry;
 }
 module.exports={PackageRegistry,validate,empty,snapshot};

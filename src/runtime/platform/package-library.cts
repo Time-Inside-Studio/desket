@@ -24,7 +24,7 @@ class ManagedCharacterLibrary extends CharacterLibrary{
  versionRoot(id,version){const record=this.manager&&this.managed(id,version);return record?path.join(this.manager.objectRoot(record.contentHash),'payload'):super.versionRoot(id,version);}
  checkMetadata(record){
   const root=this.manager.objectRoot(record.contentHash),raw={};for(const name of ['manifest.json','files.json','signature.json'])if(P.fs.existsSync(path.join(root,name)))raw[name]=P.read(path.join(root,name));
-  const checked=C.metadata(raw,this.manager.options);C.need(checked.contentHash===record.contentHash&&C.canonical(checked.manifest)===C.canonical(record.manifest)&&C.canonical(checked.index)===C.canonical(record.index),'pkg-object-changed');
+  const checked=C.metadata(raw,this.manager.options);C.need(C.canonical(checked.trust)===C.canonical(record.trust)&&checked.contentHash===record.contentHash&&C.canonical(checked.manifest)===C.canonical(record.manifest)&&C.canonical(checked.index)===C.canonical(record.index),'pkg-object-changed');
   return root;
  }
  check(record){

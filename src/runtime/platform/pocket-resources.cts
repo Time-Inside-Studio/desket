@@ -51,6 +51,8 @@ type UploadEntry = {
   ready: boolean;
   writing: boolean;
   lastUsed: number;
+  archiveHash?: string;
+  trusted?: boolean;
   manifest?: { packageType: string; packageId: string; version: string };
 };
 
@@ -310,7 +312,9 @@ function createPocketResources({ packageService }: { packageService: any }) {
           const actualSha = await sha256File(item.file);
           demand(actualSha === item.sha256, '上传文件校验失败');
         }
-        const checked = await archive.verify(item.file, packageService.registry.options);
+        const checked = await archive.verify(item.file, { ...packageService.registry.options, reviewKeys: new Map() });
+        item.trusted = checked.trust.status === 'trusted';
+        item.archiveHash = checked.archiveHash;
         demand(
           checked.manifest.packageType === item.type &&
             allowed(checked.manifest.packageType, enabled) &&
@@ -348,7 +352,10 @@ function createPocketResources({ packageService }: { packageService: any }) {
           seen.add(key);
           return true;
         });
-        if (incoming.length) {
+        const pending = incoming.some(item => !item.trusted);
+        if (pending) {
+          await packageService.queueImports(incoming);
+        } else if (incoming.length) {
           const preview = await packageService.preview(incoming.map((item) => item.file));
           demand(!closed, '资源同步已关闭');
           await packageService.install(preview.token);
@@ -363,7 +370,7 @@ function createPocketResources({ packageService }: { packageService: any }) {
           fs.rmSync(item.file, { force: true });
           uploads.delete(item.id);
         }
-        return { added: incoming.length };
+        return { added: pending ? 0 : incoming.length, pending: pending ? incoming.length : 0 };
       }
       throw new Error('未知资源同步操作');
     } finally {

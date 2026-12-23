@@ -24,10 +24,28 @@ class PackagePluginHost{
   C.need(key&&ID.test(key.keyId)&&ID.test(key.publisherId)&&typeof key.publicKey==='string'&&!key.publicKey.includes('PRIVATE KEY'),'pkg-public-key');
   let publicKey;try{publicKey=crypto.createPublicKey(key.publicKey);C.need(publicKey.asymmetricKeyType==='ed25519','pkg-public-key');}catch{throw C.fault('pkg-public-key');}
   const old=this.registry.options.trustedKeys.get(key.keyId),oldKey=old&&(old.publicKey?.type==='public'?old.publicKey:crypto.createPublicKey(old.publicKey));C.need(!old||old.publisherId===key.publisherId&&oldKey.export({format:'der',type:'spki'}).equals(publicKey.export({format:'der',type:'spki'})),'pkg-key-conflict');
+  if (old) return;
   this.registry.options.trustedKeys.set(key.keyId,{publisherId:key.publisherId,publicKey:publicKey.export({format:'pem',type:'spki'})});
  }
- saveTrust(){const keys=[...this.registry.options.trustedKeys].map(([keyId,key])=>({keyId,publisherId:key.publisherId,publicKey:typeof key.publicKey==='string'?key.publicKey:key.publicKey.export({format:'pem',type:'spki'})}));P.atomic(this.trustFile,C.bytes({format:'pet-package-manager-trust',version:1,keys,revoked:[...this.registry.options.revokedKeyIds]}));}
+ saveTrust(){const keys=[...this.registry.options.trustedKeys].filter(([,key]) => !key.expiresAt).map(([keyId,key])=>({keyId,publisherId:key.publisherId,publicKey:typeof key.publicKey==='string'?key.publicKey:key.publicKey.export({format:'pem',type:'spki'})}));P.atomic(this.trustFile,C.bytes({format:'pet-package-manager-trust',version:1,keys,revoked:[...this.registry.options.revokedKeyIds]}));}
  addPublisher(key){const previous=new Map(this.registry.options.trustedKeys);try{this.acceptKey(key);C.need(!this.registry.options.revokedKeyIds.has(key.keyId),'pkg-publisher-revoked');this.saveTrust();}catch(error){this.registry.options.trustedKeys=previous;throw error;}return {ok:true,keyId:key.keyId};}
+ acceptPublishers(keys) {
+  const previous = new Map(this.registry.options.trustedKeys);
+  try {
+   for (const key of keys) {
+    C.need(!this.registry.options.revokedKeyIds.has(key.keyId), 'pkg-publisher-revoked');
+    this.acceptKey(key);
+   }
+   this.saveTrust();
+  } catch (error) {
+   this.registry.options.trustedKeys = previous;
+   throw error;
+  }
+  return () => {
+   this.registry.options.trustedKeys = previous;
+   this.saveTrust();
+  };
+ }
  async revokePublisher(keyId){
   C.need(this.registry.options.trustedKeys.has(keyId),'pkg-publisher-missing');this.registry.options.revokedKeyIds.add(keyId);
   let saveError;try{this.saveTrust();}catch(error){saveError=error;}
@@ -56,6 +74,8 @@ class PackagePluginHost{
  authority(record){
   C.need(!this.closed&&!this.revoked.has(record.contentHash)&&!this.grantChanging.has(record.contentHash),'pkg-permission-denied');
   C.need(record.trust.status==='trusted'&&this.registry.options.trustedKeys.has(record.trust.keyId)&&!this.registry.options.revokedKeyIds.has(record.trust.keyId),'pkg-untrusted-publisher');
+  const signer = this.registry.options.trustedKeys.get(record.trust.keyId);
+  C.need((!signer.expiresAt || signer.expiresAt > Date.now()) && (!signer.scopes || signer.scopes.includes('plugin')), 'pkg-untrusted-publisher');
   const grant=this.grants.get(record.contentHash);C.need(grant,'pkg-permission-required');C.need(grant.permissions.every(id=>record.manifest.permissions.some(p=>p.id===id)),'pkg-grants-damaged');
   for(const p of record.manifest.permissions)C.need(!p.required||grant.permissions.includes(p.id),'pkg-permission-required');return grant;
  }

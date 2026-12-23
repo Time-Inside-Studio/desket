@@ -37,7 +37,8 @@ const schemas = {
   ['packageFormatVersion', 'packageType', 'packageId', 'publisherId', 'version', 'name', 'license', 'host', 'fileIndex', 'dependencies', 'contentKind']),
   index: {type: 'array', minItems: 1, maxItems: LIMITS.files,
     items: object({path: text(LIMITS.path), bytes: {type: 'integer', minimum: 0, maximum: 1024 ** 3}, sha256: hash})},
-  signature: object({schemaVersion: {const: 1}, algorithm: {const: 'ed25519'}, keyId: id, signature: {type: 'string', pattern: '^[A-Za-z0-9+/]{86}==$'}})
+  signature: object({schemaVersion: {const: 1}, algorithm: {const: 'ed25519'}, keyId: id, publicKey: text(512),
+    signature: {type: 'string', pattern: '^[A-Za-z0-9+/]{86}==$'}}, ['schemaVersion', 'algorithm', 'keyId', 'signature'])
 };
 const validate = createLazyValidators(schemas, () => {
   const Ajv = require('ajv');
@@ -132,18 +133,53 @@ function signedBytes(raw) {
   for (const name of ['manifest.json', 'files.json']) { const data = raw[name], size = Buffer.alloc(8); need(Buffer.isBuffer(data), 'pkg-metadata'); size.writeBigUInt64BE(BigInt(data.length)); parts.push(size, data); }
   return Buffer.concat(parts);
 }
-function metadata(raw, {trustedKeys = new Map(), revokedKeyIds = new Set()} = {}) {
+function publisherKey(publicKey) {
+  try {
+    if (typeof publicKey === 'string') need(publicKey.trim().startsWith('-----BEGIN PUBLIC KEY-----'), 'pkg-public-key');
+    const key = typeof publicKey === 'string' ? crypto.createPublicKey(publicKey) : publicKey;
+    const der = key.export({format: 'der', type: 'spki'});
+    need(key.type === 'public' && key.asymmetricKeyType === 'ed25519', 'pkg-public-key');
+    const pem = key.export({format: 'pem', type: 'spki'});
+    if (typeof publicKey === 'string') need(publicKey.replaceAll('\r', '').trim() === pem.trim(), 'pkg-public-key');
+    return {publicKey: pem, fingerprint: digest(der)};
+  } catch { throw fault('pkg-public-key'); }
+}
+function packageSignature(raw, manifest, options) {
+  const {publisherId, packageType} = manifest;
+  const sig = parse(raw['signature.json']);
+  need(validate.signature(sig), 'pkg-signature');
+  const {keyId} = sig;
+  need(!options.revokedKeyIds?.has(keyId), 'pkg-untrusted-publisher');
+  const trusted = options.trustedKeys?.get(keyId);
+  const supplied = options.reviewKeys?.get(keyId);
+  const known = trusted || supplied;
+  const scope = packageType === 'function-plugin' ? 'plugin' : 'content';
+  if (known) {
+    need(known.publisherId === publisherId, 'pkg-untrusted-publisher');
+    need(!known.scopes || known.scopes.includes(scope), 'pkg-untrusted-publisher');
+    need(!known.expiresAt || Date.now() < known.expiresAt, 'pkg-untrusted-publisher');
+  }
+  const signature = Buffer.from(sig.signature, 'base64');
+  need(signature.toString('base64') === sig.signature, 'pkg-signature');
+  if (!trusted) need(options.reviewKeys, 'pkg-untrusted-publisher');
+  if (!known && !sig.publicKey) return {status: 'missing-key', publisherId, keyId};
+  const key = publisherKey(known?.publicKey ?? sig.publicKey);
+  if (sig.publicKey) need(publisherKey(sig.publicKey).fingerprint === key.fingerprint, 'pkg-key-conflict');
+  for (const revokedId of options.revokedKeyIds || []) {
+    const revoked = options.trustedKeys?.get(revokedId);
+    if (revoked) need(publisherKey(revoked.publicKey).fingerprint !== key.fingerprint, 'pkg-untrusted-publisher');
+  }
+  need(crypto.verify(null, signedBytes(raw), key.publicKey, signature), 'pkg-signature');
+  if (trusted) return {status: 'trusted', publisherId, keyId};
+  options.reviewKeys.set(keyId, {publisherId, publicKey: key.publicKey});
+  return {status: 'signed', publisherId, keyId, fingerprint: key.fingerprint};
+}
+function metadata(raw, options = {}) {
   const m = manifest(parse(raw['manifest.json'])), rows = parse(raw['files.json']), count = index(rows, m.packageType);
   need(digest(raw['files.json']) === m.fileIndex.sha256, 'pkg-index-hash');
   for (const name of ['entrypoint', 'contentManifest']) if (m[name]) need(rows.some(r => r.path === m[name]), 'pkg-entrypoint-missing');
-  let trust = {status: 'local-unsigned', publisherId: m.publisherId};
-  if (raw['signature.json']) {
-    const sig = parse(raw['signature.json']); need(validate.signature(sig), 'pkg-signature');
-    const trusted = trustedKeys.get(sig.keyId); need(trusted?.publisherId === m.publisherId && !revokedKeyIds.has(sig.keyId), 'pkg-untrusted-publisher');
-    let ok = false; try { ok = crypto.verify(null, signedBytes(raw), trusted.publicKey, Buffer.from(sig.signature, 'base64')); } catch {}
-    need(ok, 'pkg-signature'); trust = {status: 'trusted', publisherId: m.publisherId, keyId: sig.keyId};
-  }
-  need(m.packageType !== 'function-plugin' || trust.status === 'trusted', 'pkg-plugin-signature-required');
+  const trust = raw['signature.json'] ? packageSignature(raw, m, options) : {status: 'local-unsigned', publisherId: m.publisherId};
+  need(m.packageType !== 'function-plugin' || raw['signature.json'], 'pkg-plugin-signature-required');
   return {manifest: m, index: rows, ...count, trust, contentHash: digest(signedBytes(raw))};
 }
 function compatible(m, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], platform = process.platform, arch = process.arch}) {
@@ -162,4 +198,4 @@ function compatible(m, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.
   if(m.contributions?.some(c=>c.kind==='interaction')||m.permissions?.some(p=>p.id==='interaction.handle'))need(supported.some(v=>semver.gte(v,'0.5.0')&&semver.satisfies(v,m.sdk,{includePrerelease:true})),'pkg-sdk-incompatible');
   need((!m.platform || m.platform === platform) && (!m.arch || m.arch === 'any' || m.arch === arch), 'pkg-platform-incompatible');
 }
-module.exports = {TYPES, LIMITS, schemas, fault, need, digest, canonical, bytes, parse, relative, key, versionKey, settingValue, manifest, index, metadata, signedBytes, compatible};
+module.exports = {TYPES, LIMITS, schemas, fault, need, digest, canonical, bytes, parse, relative, key, versionKey, settingValue, manifest, index, metadata, signedBytes, publisherKey, compatible};

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { SignatureBadge } from './signature';
 import { Badge } from '../../../shared/ui/badge';
 import { Button } from '../../../shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../shared/ui/card';
@@ -109,7 +110,7 @@ export function PackageRecordCard({
             record.availability,
             states[record.availability] || record.availability,
           )}{' '}
-          · {record.trust.status === 'trusted' ? t(($) => $['package-ui-signed']) : t(($) => $['package-ui-unsigned'])}
+          · <SignatureBadge status={['publisher-revoked', 'verification-failed'].includes(record.availability) ? 'invalid' : record.trust.status} />
           {record.inUse.length
             ? ' · ' +
               t(($) => $['package-ui-in-use'], { names: record.inUse.map(({ instanceId }) => instanceId).join('、') })

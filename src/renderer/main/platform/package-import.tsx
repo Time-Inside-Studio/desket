@@ -1,6 +1,7 @@
 import { TaskGuide } from './guidance';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, CircleCheck, LoaderCircle, Package, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CircleCheck, LoaderCircle, Package } from 'lucide-react';
+import { SignatureBadge } from './package-management/signature';
 import { useTranslation } from 'react-i18next';
 import { packageTypes, translateKnown } from '../../shared/dynamic-selectors';
 import { registerPackageUIResources } from '../../shared/locales/package-ui';
@@ -59,12 +60,10 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
             <div className="flex flex-wrap items-center gap-x-field gap-y-tight text-caption text-muted-foreground">
               <span>{translateKnown(t, packageTypes, manifest.packageType, manifest.packageType)}</span>
               <span>{t(($) => $['package-ui-files'], { count: files })} · {packageSize(bytes)}</span>
-              {trust.status === 'trusted' ? (
-                <span className="inline-flex items-center gap-tight text-success">
-                  <ShieldCheck className="size-3.5" aria-hidden="true" />{t(($) => $['package-ui-verified'])}
-                </span>
-              ) : <span>{t(($) => $['package-ui-local'])}</span>}
+              <SignatureBadge status={trust.status} />
             </div>
+            <p className="text-caption">{trust.publisherId}{trust.keyId && ' · ' + trust.keyId}</p>
+            {trust.fingerprint && <code className="select-text break-all text-caption">SHA-256 · {trust.fingerprint}</code>}
             {manifest.permissions?.map(({ id, purpose }) => (
               <p className="border-s-2 border-primary ps-2 text-caption" key={id}>
                 {t(($) => $['package-ui-declared-permission'], { id, purpose })}
@@ -102,6 +101,12 @@ export function PackageImport({
   const [plan, setPlan] = useState<PackagePreviewPlan | null>(null);
   const [phase, setPhase] = useState<'selecting' | 'checking' | 'review' | 'installing' | 'done' | 'activating'>('selecting');
   const [error, setError] = useState('');
+  const [approval, setApproval] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
+  const keys = useRef<string[]>([]);
+  const missing = plan?.packages.find(item => item.trust.status === 'missing-key');
+  const signed = plan?.packages.some(item => item.trust.status === 'signed');
+  const unsigned = plan?.packages.some(item => ['local-unsigned', 'legacy-unverified'].includes(item.trust.status));
   const started = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
   const installed = phase === 'done' || phase === 'activating';
@@ -109,6 +114,8 @@ export function PackageImport({
 
   async function preview(files?: string[]) {
     setError('');
+    setApproval('');
+    setAcknowledged(false);
     setPlan(null);
     if (!files) setPhase('selecting');
     try {
@@ -119,7 +126,7 @@ export function PackageImport({
       }
       setPaths(source.paths);
       setPhase('checking');
-      setPlan(await previewPackages(source));
+      setPlan(await previewPackages({ ...source, keyTokens: keys.current }));
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -133,14 +140,32 @@ export function PackageImport({
   }, [request]);
 
   useEffect(() => {
-    if (phase === 'done') title.current?.focus();
-  }, [phase]);
+    if (phase === 'done' || approval) title.current?.focus();
+  }, [phase, approval]);
 
   async function install() {
     if (!plan || busy || error) return;
     setPhase('installing');
     try {
-      await installPackagePreview(plan.token);
+      if (missing) {
+        const key = await packageCommand('publisher-preview');
+        if (!key.cancelled) {
+          if (key.keyId !== missing.trust.keyId || key.publisherId !== missing.trust.publisherId) throw Error(t($ => $['package-ui-key-mismatch']));
+          const tokens = [...keys.current, key.token];
+          const next = await previewPackages({ paths: paths!, keyTokens: tokens });
+          keys.current = tokens;
+          setPlan(next);
+        }
+        setPhase('review');
+        return;
+      }
+      if ((unsigned || signed) && !approval) {
+        const result = await packageCommand('review-install', { token: plan.token });
+        setApproval(result.approval);
+        setPhase('review');
+        return;
+      }
+      await installPackagePreview(plan.token, approval || undefined);
       setPhase('done');
     } catch (failure) {
       setError((failure as Error).message);
@@ -196,8 +221,9 @@ export function PackageImport({
                 {paths ? t(($) => $['package-ui-recheck']) : t(($) => $['core-home-choose-package'])}
               </Button>
             ) : (
-              <Button id="packages-install" disabled={busy || !plan} onClick={() => void install()}>
-                {t(($) => $['package-ui-confirm-install'])}
+              <Button id="packages-install" disabled={busy || !plan || (!!approval && !acknowledged)} onClick={() => void install()}>
+                {missing ? t($ => $['package-ui-choose-key']) : approval ? t(signed ? $ => $['package-ui-trust-install'] : $ => $['package-ui-install-once'])
+                  : t($ => $['package-ui-confirm-install'])}
               </Button>
             )}
           </DialogFooter>
@@ -221,14 +247,14 @@ export function PackageImport({
       >
         <DialogHeader className="pe-7">
           <DialogTitle ref={title} tabIndex={-1}>
-            {installed ? t(($) => $['package-ui-complete']) : t(($) => $['package-ui-preview-title'])}
+            {installed ? t(($) => $['package-ui-complete']) : approval ? t($ => $['package-ui-review-trust']) : t(($) => $['package-ui-preview-title'])}
           </DialogTitle>
           <DialogDescription className="flex items-center gap-control">
             {installed && <CircleCheck className="size-5 shrink-0 text-success" aria-hidden="true" />}
-            {installed ? t(($) => $['package-ui-installed-message']) : t(($) => $['package-ui-preview-hint'])}
+            {installed ? t(($) => $['package-ui-installed-message']) : approval ? t($ => $['package-ui-review-impact']) : t(($) => $['package-ui-preview-hint'])}
           </DialogDescription>
         </DialogHeader>
-        {!busy && !error && (installed || (plan && reviewVisible)) && (
+        {!busy && !error && !approval && (installed || (plan && reviewVisible)) && (
           <TaskGuide task="import" target={installed ? '#packages-enable-all' : '#packages-preview [data-guide-target=review]'}
             title={t(installed ? $ => $['core-guide-activate'] : $ => $['core-guide-check'])}>
             {installed ? t($ => $['package-ui-installed-message']) : <>
@@ -252,7 +278,17 @@ export function PackageImport({
             {error}
           </p>
         )}
-        {phase === 'review' && plan && !error && <InstallationPlan plan={plan} />}
+        {phase === 'review' && plan && !error && <>
+          {approval && <div role="alert" className="grid gap-control rounded-panel border border-border bg-muted p-inset text-body">
+            {signed && <p>{t($ => $['package-ui-review-signed'])}</p>}
+            {unsigned && <p>{t($ => $['package-ui-review-unsigned'])}</p>}
+          </div>}
+          <InstallationPlan plan={plan} />
+          {approval && <label className="flex items-center gap-control text-body font-medium">
+            <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
+            {t($ => $['package-ui-review-ack'])}
+          </label>}
+        </>}
       </DialogContent>
     </Dialog>
   );

@@ -48,8 +48,8 @@ export async function previewPackages(input: PackagePreviewRequest): Promise<Pac
   return result;
 }
 
-export async function installPackagePreview(token: string): Promise<void> {
-  await packageCommand('install', { token });
+export async function installPackagePreview(token: string, approval?: string): Promise<void> {
+  await packageCommand('install', { token, approval });
 }
 export const labels: any = {
   idle: '尚未启动',

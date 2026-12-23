@@ -129,14 +129,25 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    return service.operation(async()=>{C.need(service.plugins,'pkg-plugin-unavailable');const plan=await require('./package-plugin-owner-recovery.cjs').preview(service.registry,service.plugins,files[0]);guard();const {name,packageId,publisherId,keyId,keyFingerprint,version,dataVersion,contentHash}=plan;return {name,packageId,publisherId,keyId,keyFingerprint,version,dataVersion,contentHash,token:remember('plugin-owner',plan)};});
   }
   if(command==='plugin-owner-confirm')return service.operation(async()=>{C.need(input.ack===true,'pkg-input');const plan=selection(input.token,'plugin-owner');selected.delete(input.token);C.need(service.plugins,'pkg-plugin-unavailable');guard();return require('./package-plugin-owner-recovery.cjs').confirm(service.registry,service.plugins,plan,guard);});
+  if(command==='pending-imports')return {paths:service.pendingImports()};
+  if(command==='discard-pending')return service.operation(()=>{
+   for(const file of service.pendingImports()) P.fs.rmSync(file, {force:true});
+   return {ok:true};
+  });
   if(command==='preview'||command==='select-import-files'){
    if(command==='preview'&&input.paths!==undefined)C.need(require('./package-preview-contract.cjs').isPackagePreviewRequest(input),'pkg-input');
    const files=(command==='preview'?input.paths:undefined)||await choose(($) => $['native-choose-package-files-dependencies-may-selected-together'],['openFile','multiSelections'],archives);if(!files)return {cancelled:true};
    C.need(Array.isArray(files)&&files.length&&files.every(packageFile),'pkg-input');
    if(command==='select-import-files')return {paths:files};
-   return service.preview(files);
+   const keys = new Map();
+   for (const token of input.keyTokens || []) {
+    const key = selection(token, 'publisher');
+    keys.set(key.keyId, key);
+   }
+   return service.preview(files, keys);
   }
-  if(command==='install')return service.install(input.token);
+  if(command==='review-install')return service.registry.requestApproval(input.token);
+  if(command==='install')return service.install(input.token, input.approval);
   if(command==='verify')return service.verify(input.hash);
   if(['activate','deactivate','uninstall'].includes(command))return service[command](input.hash,input.generation);
   if(command==='grant')return service.operation(()=>{C.need(service.plugins,'pkg-plugin-unavailable');const view=service.view();C.need(Array.isArray(input.targets||[])&&(input.targets||[]).every(t=>view.targets.includes(t))&&Array.isArray(input.storageTargets||[])&&(input.storageTargets||[]).every(t=>view.storageScopes.some(s=>s.target===t)),'pkg-target-denied');return service.plugins.grant(input.hash,input);});

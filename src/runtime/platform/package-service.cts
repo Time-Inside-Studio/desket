@@ -6,10 +6,10 @@ const {PackageRegistry}=require('./package-registry.cjs');
 const {PackagePluginHost}=require('./package-plugin-host.cjs');
 const {createLifecycle}=require('./package-lifecycle.cjs');
 class PackageService{
- constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,diagnostics,database}){
+ constructor({root,hostVersion,settings,builtinRoot,empty=false,worldId=null,diagnostics,database,publisherSource}){
   this.root=path.resolve(root);this.hostVersion=hostVersion;this.settings=settings;this.worldId=worldId;this.scopeRun=require('node:crypto').randomUUID();this.runtimeView=()=>({instances:[]});this.listeners=new Set();this.busy=false;this.database=database;
   if(!database||path.resolve(database.file)!==path.join(this.root,'desket.db'))throw Error('The package service requires the application database');
-  this.registry=new PackageRegistry(root,{database:this.database,hostVersion,inUse:r=>this.usage(r),diagnostics});
+  this.registry=new PackageRegistry(root,{...require('./package-publishers.cjs').publisherDirectory(publisherSource),database:this.database,hostVersion,inUse:r=>this.usage(r),diagnostics});
   this.libraryOptions=empty?{builtinRoot:null}:builtinRoot?{builtinRoot}:undefined;
   this.registry.available=()=>this.library.externalCandidates();this.registry.validateContent=(...args)=>this.validateContent(...args);
   this.lifecycle=createLifecycle(this.registry,{validate:(r,_old,plan)=>this.validateContent(r,this.registry.objectRoot(r.contentHash),plan),beforeChange:(action,r)=>this.checkContentReferences(action,r)});
@@ -75,6 +75,39 @@ class PackageService{
   }
  }
  async operation(action){C.need(!this.busy,'pkg-busy');this.busy=true;try{const result=await action();this.changed();return result;}finally{this.busy=false;}}
+ pendingImports() {
+  const directory = path.join(this.registry.root, 'pending-review');
+  if (!P.fs.existsSync(directory)) return [];
+  P.safe(directory, {directory:true});
+  return P.fs.readdirSync(directory).filter(name => /^[0-9a-f]{64}\.petpkg$/.test(name)).sort().map(name => path.join(directory, name));
+ }
+ async queueImports(items) {
+  return this.operation(async () => {
+   const directory = P.directory(path.join(this.registry.root, 'pending-review'));
+   const pending = this.pendingImports();
+   const added = [];
+   let size = pending.reduce((total, file) => total + P.fs.statSync(file).size, 0);
+   try {
+    for (const item of items) {
+     C.need(/^[0-9a-f]{64}$/.test(item.archiveHash), 'pkg-archive');
+     const target = path.join(directory, item.archiveHash + '.petpkg');
+     if (P.fs.existsSync(target)) continue;
+     size += item.size;
+     C.need(pending.length + added.length < 64 && size <= 512 * 1024 ** 2, 'pkg-registry-capacity');
+     const temporary = target + '.partial';
+     try {
+      await P.fs.promises.copyFile(item.file, temporary);
+      C.need(await P.hash(temporary) === item.archiveHash, 'pkg-source-changed');
+      P.fs.renameSync(temporary, target);
+      added.push(target);
+     } finally { P.fs.rmSync(temporary, {force:true}); }
+    }
+   } catch (error) {
+    for (const file of added) P.fs.rmSync(file, {force:true});
+    throw error;
+   }
+  });
+ }
  view(){
   const state=this.registry.view(),plugin=this.plugins?.view()||{publishers:[],grants:[],runtime:[],errors:[{reason:this.pluginError}]};
   const items=state.records.map(record=>{const m=record.manifest;let availability='ready',activation=record.activation;
@@ -84,11 +117,13 @@ class PackageService{
     activation=runtime?.running?'running':record.activation==='active'?'stopped':'inactive';
    }
    const diagnostic=this.registry.health?.get(record.contentHash);if(diagnostic)availability='verification-failed';
+   const key = this.registry.options.trustedKeys.get(record.trust.keyId);
+   if (record.trust.status === 'trusted' && (!key || this.registry.options.revokedKeyIds.has(record.trust.keyId) || key.expiresAt <= Date.now())) availability='publisher-revoked';
    return {...record,availability,activation,...(diagnostic?{diagnostic}:{})};
   });
   const legacy=Object.entries(this.library.legacyRegistry.packages).flatMap(([id,p])=>p.versions.map(version=>({packageId:id,version,packageType:p.type==='character'?'character':'asset-extension',migrated:state.records.some(r=>r.manifest.packageType===(p.type==='character'?'character':'asset-extension')&&r.manifest.packageId===id&&r.manifest.version===version)})));
   const legacyMedia=(this.settings?.core().data.assets||[]).map(asset=>({id:asset.id,name:asset.name,scope:asset.scope,migrated:state.records.some(r=>r.legacyMediaId===asset.id)}));
-  return {...state,records:items,legacy,legacyMedia,plugin,busy:this.busy,types:C.TYPES,targets:['platform',...new Set(this.library.view().items.map(r=>'character:'+r.characterId))],storageScopes:this.scopeCatalogue().map(({target,label})=>({target,label}))};
+  return {...state,pendingCount:this.pendingImports().length,records:items,legacy,legacyMedia,plugin,busy:this.busy,types:C.TYPES,targets:['platform',...new Set(this.library.view().items.map(r=>'character:'+r.characterId))],storageScopes:this.scopeCatalogue().map(({target,label})=>({target,label}))};
  }
  async migrateMedia(id){return this.operation(async()=>{
   C.need(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id),'pkg-media-id');
@@ -107,9 +142,9 @@ class PackageService{
   const backup=path.join(this.registry.root,'migration-backups');P.directory(backup);P.writeNew(path.join(backup,require('node:crypto').randomUUID()+'.json'),C.bytes({format:'pet-package-manager-migration',version:1,legacyRegistry:library.legacyRegistry}));
   const plan=await this.registry.preview([{folder:source}]);const result=await this.registry.install(plan.token);library.refresh();return {...result,originalRetained:true};
  });}
- async preview(paths) {
+ async preview(paths, reviewKeys) {
   return this.operation(async () => {
-   const plan = await this.registry.preview(paths);
+   const plan = await this.registry.preview(paths, reviewKeys);
    // One import may contain multiple versions of the same character.
    const selected = new Map();
    for (const {manifest, contentHash, installedVersion} of plan.packages) {
@@ -118,14 +153,21 @@ class PackageService{
      selected.set(key, {contentHash, version: manifest.version, replacesVersion: !!installedVersion && installedVersion !== manifest.version});
     }
    }
-   this.lastImport = {token: plan.token, selected};
+   const pending = this.pendingImports().filter(file => paths.includes(file));
+   this.lastImport = {token: plan.token, selected, pending};
    return plan;
   });
  }
- async install(token) {
+ async install(token, approval) {
   return this.operation(async () => {
-   const result = await this.registry.install(token);
-   if (this.lastImport?.token === token) this.lastImport.generation = result.generation;
+   const result = await this.registry.install(token, approval, keys => {
+    C.need(this.plugins, 'pkg-plugin-unavailable');
+    return this.plugins.acceptPublishers(keys);
+   });
+   if (this.lastImport?.token === token) {
+    this.lastImport.generation = result.generation;
+    for (const file of this.lastImport.pending) P.fs.rmSync(file, {force:true});
+   }
    return result;
   });
  }

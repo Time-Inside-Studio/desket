@@ -7,6 +7,16 @@ function createPocketResources(options) {
   return {...resource, handle:(route, input, enabled) => resource.handle(route, {categories:enabled, ...input}, enabled)};
 }
 
+async function approvePending(service) {
+  const paths = service.pendingImports();
+  assert.equal(paths.length, 1);
+  const plan = await service.preview(paths, new Map());
+  assert.equal(plan.packages[0].trust.status, 'local-unsigned');
+  const {approval} = service.registry.requestApproval(plan.token);
+  await service.install(plan.token, approval);
+  assert.deepEqual(service.pendingImports(), []);
+}
+
 test('resource inventory is scoped and plugins cannot be uploaded', async () => {
   const registry = {state:{records:[
     {manifest:{packageType:'character',packageId:'test.role',version:'1.0.0'},contentHash:'a'.repeat(64)},
@@ -55,7 +65,11 @@ test('a real installed character exports and imports through bounded chunks', as
   }
   await sender.handle('resources',{op:'release',id:download.id},enabled);
   await receiver.handle('resources',{op:'finish',id:upload.id},enabled);
-  assert.equal((await receiver.handle('resources',{op:'commit'},enabled)).added,1);
+  const result = await receiver.handle('resources',{op:'commit'},enabled);
+  assert.equal(result.added, 0);
+  assert.equal(result.pending, 1);
+  assert.equal(second.packageService.registry.state.records.length, 0);
+  await approvePending(second.packageService);
   assert.equal(second.packageService.registry.state.records[0].contentHash,item.hash);
   assert.equal(second.packageService.library.view().items[0].characterId,'test.companion');
 });
@@ -221,7 +235,9 @@ test('binary streaming supports HTTP Range download resume and offset-based uplo
 
   await postJson(s2, {op:'finish', id:up1.id});
   const committed = await postJson(s2, {op:'commit'});
-  assert.equal(committed.added, 1);
+  assert.equal(committed.added, 0);
+  assert.equal(committed.pending, 1);
+  await approvePending(second.packageService);
   assert.equal(second.packageService.registry.state.records[0].contentHash, listed.item.hash);
 
   const extra = path.join(root, 'extra');
@@ -232,16 +248,18 @@ test('binary streaming supports HTTP Range download resume and offset-based uplo
   const options = {scopes:['characters'],automatic:true};
   await syncSender.command('pocket-options',options);
   await syncReceiver.command('pocket-options',options);
-  for (let i = 0; i < 60 && second.packageService.registry.state.records.length < 2; i++) {
+  for (let i = 0; i < 60 && !second.packageService.pendingImports().length; i++) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
+  await approvePending(second.packageService);
   assert.equal(second.packageService.registry.state.records.length, 2, (await syncReceiver.command('pocket-status',{})).message);
   const back = path.join(root, 'back');
   require('../../tools/create-character-pack.cts').createStaticPack({root:back, image, characterId:'test.back', name:'回传伙伴'});
   await second.packageService.install((await second.packageService.preview([{folder:back}])).token);
   syncReceiver.changed('characters');
-  for (let i = 0; i < 60 && first.packageService.registry.state.records.length < 3; i++) {
+  for (let i = 0; i < 60 && !first.packageService.pendingImports().length; i++) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
+  await approvePending(first.packageService);
   assert.equal(first.packageService.registry.state.records.length, 3, (await syncReceiver.command('pocket-status',{})).message);
 });

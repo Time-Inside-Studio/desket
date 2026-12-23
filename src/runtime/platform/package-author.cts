@@ -38,6 +38,7 @@ async function pack({source, manifest, output, signing, signal, validateContent}
     C.need(typeof signing.keyId === 'string' && signing.privateKey, 'pkg-signing');
     const privateKey = crypto.createPrivateKey(signing.privateKey), publicKey = crypto.createPublicKey(privateKey);
     raw['signature.json'] = C.bytes({schemaVersion: 1, algorithm: 'ed25519', keyId: signing.keyId,
+      publicKey: C.publisherKey(publicKey).publicKey,
       signature: crypto.sign(null, C.signedBytes(raw), privateKey).toString('base64')});
     trustedKeys.set(signing.keyId, {publisherId: prepared.manifest.publisherId, publicKey});
   }

@@ -21,6 +21,7 @@
     "src/runtime/reply-interaction.cts",
     "src/runtime/resource-path.cts",
     "src/runtime/platform/builtin-plugins.cts",
+    "src/runtime/platform/package-publishers.cts",
     "src/runtime/platform/world-power.cts",
     "src/runtime/platform/role-menu.cts",
     "src/runtime/platform/tray-menu.cts",

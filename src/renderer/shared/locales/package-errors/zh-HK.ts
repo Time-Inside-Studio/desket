@@ -1,4 +1,9 @@
 const catalog = {
+  'package-errors-pkg-signature': '簽名校驗失敗，請向發佈者重新取得資源包。',
+  'package-errors-pkg-public-key': '請選擇有效的 Ed25519 公鑰。',
+  'package-errors-pkg-key-conflict': '該密鑰 ID 已綁定其他公鑰。',
+  'package-errors-pkg-review-required': '請先核對資源包並確認安裝風險。',
+  'package-errors-pkg-plugin-signature-required': '功能插件需要有效簽名。',
   'package-errors-pkg-in-use': '請先儲存並停止使用此包的角色或劇情。',
   'package-errors-pkg-dependency-missing': '缺少依賴，請一併選擇對應版本的依賴包。',
   'package-errors-pkg-dependency-conflict': '這批資源包的依賴版本有衝突，請核對版本要求或分批安裝。',
