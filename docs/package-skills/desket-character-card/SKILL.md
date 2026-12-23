@@ -5,7 +5,7 @@ description: 从原作对白、剧情和设定资料制作 Desket 角色的 prof
 
 # 提取角色卡
 
-以桌面仓库 docs 或作者套件 sources 为资料根。读取 character-pack-format.md 的角色入口与事实条件、story/character-state.md 和 story-examples/romance-branches/story-states.json。
+读取 [角色入口、事实与阶段状态规范](references/character-state.md) 与 [剧情卡样例](references/story-states-example.json)，并参照 [最小角色示例](../../package-examples/character/payload/character-pack.json)。
 
 1. 对齐包 characterId、作品 entityId、代入人物 playerId 和事实主体 subjectIds。按路线、节点、说话人、对象和情绪场景整理对白。对照原句标出称呼、敬语、句末、停顿、反问和主动性。
 2. 用跨场景的稳定身份填写 profile.identity.summary、persona 的角色指令和剧情卡 base。日常 persona 依示例补齐 defaultPersona、legacyPersona、roleInstruction、evidenceInstruction、responseInstruction。明确数值事实写入 facts，并通过 sourceIds 关联 evidence 原文。

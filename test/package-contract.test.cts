@@ -115,3 +115,60 @@ test('both renderer groups ship their registered windows and verify their bytes'
  assert.ok(require('../tools/package-privacy.cts').included(workshopStyle));
  assert.throws(()=>verify(file=>file===workshopStyle?Buffer.from('changed'):read(file),exists),/Changed scene UI artifact/);
 });
+
+
+test('PC binary delivery excludes tools, raw sources, OS junk, contributor docs and browser-only runtime scripts', () => {
+  const privacy = require('../tools/package-privacy.cts');
+  const winOpts = { engineOnly: true, currentRuntime: true, roleFree: true, platform: 'win32' };
+  const macOpts = { engineOnly: true, currentRuntime: true, roleFree: true, platform: 'darwin' };
+  for (const file of [
+    'tools',
+    'tools/package-privacy.cts',
+    'tools/runtime-sources.json',
+    'README.md',
+    'README.en.md',
+    'docs/contributing/README.md',
+    'docs/contributing/release.md',
+    'docs/user-guide.md',
+    'docs/logging.md',
+    'docs/character-pack-format.md',
+    'docs/package-management.md',
+    'docs/package-plugin-sdk.md',
+    'docs/package-sdk/pet-sdk.d.ts',
+    'docs/story/story-timeline.md',
+    'docs/package-examples/README.md',
+    'docs/package-examples/counter/manifest.json',
+    'src/desktop/pet-preload.ts',
+    'src/platform/profile-writer.ts',
+    'src/scene-surface.css',
+    'src/types/global.d.ts',
+    'assets/ui/.DS_Store',
+    'assets/ui/licenses/Thumbs.db',
+    'dist/runtime/panel.js',
+    'dist/runtime/mesh-rig.js',
+  ]) {
+    assert.equal(privacy.included(file, winOpts), false, `win32 should exclude ${file}`);
+    assert.equal(privacy.included(file, macOpts), false, `darwin should exclude ${file}`);
+  }
+  assert.equal(privacy.included('assets/icon.ico', winOpts), true);
+  assert.equal(privacy.included('assets/icon.ico', macOpts), false);
+  for (const file of [
+    'dist/runtime/platform/package-privacy.cjs',
+    'dist/runtime/composition.js',
+    'dist/runtime/playback.js',
+    'dist/renderer/platform/platform-ui-manifest.json',
+    'dist/renderer/windows/main/manifest.json',
+    'src/desktop/platform-window.json',
+    'src/desktop/renderer-pages.json',
+    'src/renderer/main/platform/components/shadcn-LICENSE.txt',
+    'docs/package-skills/desket-guide/SKILL.md',
+    'docs/package-skills/desket-timeline/references/story-timeline.md',
+    'docs/package-schemas-v4.json',
+    'docs/package-examples/character/manifest.json',
+    'docs/package-examples/collection/manifest.json',
+    'docs/package-examples/LICENSE',
+  ]) {
+    assert.equal(privacy.included(file, winOpts), true, `win32 should include ${file}`);
+    assert.equal(privacy.included(file, macOpts), true, `darwin should include ${file}`);
+  }
+});

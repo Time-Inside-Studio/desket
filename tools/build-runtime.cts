@@ -76,6 +76,17 @@ function buildRuntime(appRoot = root) {
   for (const name of browserTools) {
     modules.push({ destination: 'dist/tools/' + name + '.js', code: compile('tools/' + name + '.ts') });
   }
+  const privacyBundle = require('esbuild').buildSync({
+    absWorkingDir: root,
+    entryPoints: ['tools/package-privacy.cts'],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node24',
+    write: false,
+    logLevel: 'silent',
+  });
+  modules.push({ destination: 'dist/runtime/platform/package-privacy.cjs', code: privacyBundle.outputFiles[0].text });
 
   for (const { destination, code } of modules) {
     const output = path.join(appRoot, destination);

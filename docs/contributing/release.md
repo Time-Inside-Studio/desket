@@ -2,6 +2,21 @@
 
 先按[开发指南](README.md#准备与启动)准备桌面环境。按目标平台选择 [Windows 安装包](#windows-安装包)或 [macOS 磁盘映像](#macos-发布准备)，构建后用独立资料目录验证启动和资源导入。
 
+## PC 端打包范围
+
+PC 端发布产物（Windows 便携版/安装版与 macOS `.app`/`.dmg`）仅打包运行、合规与离线 AI 制包必需的文件，规则集中由 `tools/package-privacy.cts`、`tools/package-mygo.ts` 与 `tools/distribution-documents.cts` 校验：
+
+- **纳入打包**：
+  - 主程序与平台壳：`desket(.exe)`、`runtime(.exe)`、`desket-portable.json`；Windows 安装版另含 `uninstall.exe`、`desket-thumbnail-<hash>.dll`、`thumbnail-notices.json`、`assets/icon.ico`；macOS `.app` 另含 `Contents/Info.plist` 与 `Contents/Resources/Desket.icns`。
+  - 编译后的宿主、运行时与前端产物：`dist/host/*.cjs`、`dist/runtime/`（含编译并入的 `dist/runtime/platform/package-privacy.cjs` 及运行时直接依赖的共享 `.js`）、`dist/renderer/{platform,relationship-graph,scene-ui,windows}/`（含各产物完整性清单 `*-manifest.json` 与前端许可声明 `*.LICENSE.txt`/`*-NOTICES.txt`）。
+  - 第三方依赖与合规文件：`dist/vendor/`（`desket-host.cjs`、`quickjs.wasm`、仅当前平台/架构的 `koffi`、生产依赖打包文件、`notices.json`、`native-notices.json`、`bun-license.md`、`bun-runtime.json`、`bun-static-components.json`）。
+  - 运行配置与基础静态资源：仅保留元信息的精简 `package.json`（`name`、`productName`、`version`、`description`、`author`、`desketBuildId`）、`src/desktop/{platform-window,renderer-pages}.json`、`src/renderer/main/platform/components/shadcn-LICENSE.txt`、`assets/release.json`、`assets/icon.png`、`assets/ui/{fonts/*,ui-frame.svg,licenses/mygo-0.9.2/LICENSE}`。
+  - 精简 AI 制包套件：`docs/package-skills/**`（含各自 `references/`，离线自包含）、`docs/package-schemas-v4.json`、`docs/package-examples/{character,collection}/**` 及 `docs/package-examples/LICENSE`。
+- **明确不打包**：
+  - 整个 `tools/` 目录与未编译源码（`cmd/`、`internal/`、`sidecar/`、`test/`、`node_modules/`、`output/`、`.git/` 及 `src/` 下其余 `.ts`/`.cts`/`.d.ts`/`.css` 源文件）。
+  - 线上/仓库文档与扩展样例：`README*.md`、`docs/contributing/**`、`docs/user-guide.md`、`docs/logging.md`、`docs/character-pack-format.md`、`docs/package-management.md`、`docs/package-plugin-sdk.md`、`docs/package-sdk/`、`docs/story/`、`docs/story-examples/` 及其余 11 个插件/扩展示例。
+  - 纯前端依赖在 `dist/vendor/` 中的重复副本（如 `qrcode.react`）、仅浏览器使用且已输出至 `dist/renderer/windows/` 的 `dist/runtime/*.js` 重复脚本、跨平台错配图标（如 macOS 中的 `assets/icon.ico`）、系统元数据文件（`.DS_Store`、`Thumbs.db`、`Desktop.ini`）以及任何用户隐私/本地档案/预置角色素材。
+
 ## 平台图标与文件属性
 
 `assets/icon.png` 保留透明底，用于管理界面、Windows 托盘、安装器品牌栏和默认桌宠徽章。`assets/icon.ico` 用于 Windows 主程序和安装器。`runtime.exe` 单独使用线稿版 `assets/runtime.ico`，源图为 `assets/runtime.png`，内嵌尺寸为 16、24、32、48、64、128 和 256 像素。`go generate ./cmd/desket-go` 同步直接使用 `go build` 时的图标资源。`assets/icon.icns` 用于 macOS 应用包。macOS 菜单栏使用内嵌的单色模板图标 `internal/desktop/menubar.png`，由系统按外观自动着色。

@@ -5,7 +5,7 @@ description: 将已核对的原作事件组织成可供 Desket 单人聊天穿�
 
 # 制作原作时间线
 
-以桌面仓库 docs 或作者套件 sources 为资料根，读取 story/story-timeline.md 与 story/story-conditions.md，参照 story-examples/romance-branches/timeline.json。已有工程以其中的集合、实体、时间线与节点 ID 为准。
+读取 [原作时间线规范](references/story-timeline.md) 与 [事件认知与条件规范](references/story-conditions.md)，参照 [时间线样例](references/timeline-example.json)。已有工程以其中的集合、实体、时间线与节点 ID 为准。
 
 1. 确认代入人物 playerId、角色成员和各路线名称。默认在关系确认、相识、分歧、秘密揭晓等能改变对话的边界设节点。节点对应事件完成后的状态，关键转折前也留出可选位置。
 2. 写单根 parentId 树，把共同经历放在分歧前。沿一条路线回溯到根核对全部选项。路线汇合后若过去经历有别，为每条路径分别保留后续节点。order 只负责显示。

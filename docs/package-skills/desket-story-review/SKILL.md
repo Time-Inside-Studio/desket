@@ -5,7 +5,7 @@ description: 审核 Desket 时间线、角色卡与世界书的跨包引用、�
 
 # 原作还原度复核
 
-读取桌面仓库 docs 或作者套件 sources 下的 story/story-timeline.md。按每对时间线与剧情卡执行以下核对。
+读取 [原作时间线规范](../desket-timeline/references/story-timeline.md) 与 [事件认知与条件规范](../desket-timeline/references/story-conditions.md)。按每对时间线与剧情卡执行以下核对。
 
 1. 对照集合成员、角色清单、代入人物和来源索引。安装版执行 runtime package check-pair --character=角色工程/project.json --collection=集合工程/project.json 获取节点表，追加 --node=节点ID --query=问题 预览单轮。源码工作区也可执行 bun tools/check-story.ts 时间线文件 角色状态文件 节点ID 问题。分别记录 eventIds、entryIds 和解析出的 context。
 2. 从原始证据独立列出每个关键节点应知的事实、保密对象、关系、称呼与目标。在相识前后、秘密揭晓前后、两条同序分支和旧设定失效边界，重复同一问题。追踪意外命中的条目至来源和父路径。

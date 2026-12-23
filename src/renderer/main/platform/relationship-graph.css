@@ -21,10 +21,6 @@
   padding-bottom: var(--panel-gap);
 }
 
-.workspace-pane:has(#page-graph) .topbar {
-  padding-block: var(--ui-row-padding);
-}
-
 .relationship-graph {
   flex: 1 1 0%;
   min-height: 0;

@@ -13,7 +13,7 @@ description: 制作、修改、检查和导出 Desket 角色包、角色集合�
 
 ## 制作与交付
 
-作品含原作时间线时，按资料目录中的 story/story-timeline.md 核对集合 timeline 与角色 storyStates 两个入口。逐对核对集合成员、人物身份、代入人物和节点引用。安装版可运行 `runtime package check-pair --character=角色工程/project.json --collection=集合工程/project.json`。将跨包核对结果和各包独立验包结果一同交付。
+作品含原作时间线时，按 [原作时间线规范](../desket-timeline/references/story-timeline.md) 核对集合 timeline 与角色 storyStates 两个入口。逐对核对集合成员、人物身份、代入人物和节点引用。安装版可运行 `runtime package check-pair --character=角色工程/project.json --collection=集合工程/project.json`。将跨包核对结果和各包独立验包结果一同交付。
 
 1. 识别起点。有作者工程时读取 `source` 和 `manifest`。有 `.petpkg` 时用 `unpack` 创建独立工程。有 `manifest.json` 和 `payload/` 时在同级创建工程，采用原清单并交给制包器生成 `fileIndex`。有单张立绘时用 `init-character`，有成员表时用 `init-collection`。
 2. 仅将待发布的内容写入工程的素材目录。按姿态、服装、状态核对角色图层，保留已有自定义表情、锚点、台词和语音。把共享主题、场景、对白框、道具和环境音绑定到对应集合。参考文件名、图片内容和画师交稿说明确定绑定，待确认的设计选择列入交付说明。
@@ -21,4 +21,4 @@ description: 制作、修改、检查和导出 Desket 角色包、角色集合�
 4. 用 `pack` 输出新文件，用 `verify` 复核归档。签名时使用用户指定的外部密钥路径、密钥 ID 和公钥描述。对比两次返回的 `contentHash` 与 `archiveHash`。命令报错时按错误码定位并修正工程，保留原始输入和已发布版本。
 5. 汇报工程路径、每个归档和 `.sha256` 路径、包 ID、版本、验包状态、缺项及需要人工确认的视觉对齐。用户明确要求安装、投递或发布时，再执行相应动作。
 
-在本体目录或源码树中按需查阅 `docs/character-pack-format.md`、`docs/package-examples/` 和 `docs/package-schemas-v4.json`。资源扩展依照对应示例核对目标与依赖。
+在随包目录中按需查阅 [v4 Schema](../../package-schemas-v4.json)、[最小角色示例](../../package-examples/character/manifest.json) 与 [最小集合示例](../../package-examples/collection/manifest.json)；更多插件与资源扩展示例见仓库在线文档。

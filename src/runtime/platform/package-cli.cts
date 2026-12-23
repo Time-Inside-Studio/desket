@@ -45,8 +45,13 @@ function parseOptions(command: string, args: string[]): Options {
 function authorGuide(translate = (selector, values) => require('./native-dialog-i18n.cjs').text('zh-CN', selector, values)) {
   const root = path.resolve(__dirname, '../../..');
   const skill = path.join(root, 'docs/package-skills/desket-guide/SKILL.md');
-  const runtime = path.join(root, process.platform === 'win32' ? 'runtime.exe' : 'runtime');
-  const cli = Files.fs.existsSync(runtime) ? [runtime, 'package'] : ['bun', path.join(root, 'tools/manage-packages.cts')];
+  const binary = process.platform === 'win32' ? 'runtime.exe' : 'runtime';
+  const candidates = [path.join(root, binary)];
+  if (process.platform === 'darwin' && path.basename(root) === 'Resources') {
+    candidates.push(path.resolve(root, '../MacOS', binary));
+  }
+  const runtime = candidates.find(candidate => Files.fs.existsSync(candidate));
+  const cli = runtime ? [runtime, 'package'] : ['bun', path.join(root, 'tools/manage-packages.cts')];
   Files.safe(skill);
   Files.safe(cli[0] === 'bun' ? cli[1] : runtime);
   const prompt = translate($ => $['native-package-agent-prompt'], { skill, cli: JSON.stringify(cli) });

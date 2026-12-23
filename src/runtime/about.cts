@@ -10,7 +10,7 @@ const DEPENDENCIES=[
   ['zod','Zod','模型输出与结构化数据校验','https://github.com/colinhacks/zod'],
   ['i18next','i18next','界面多语言翻译','https://github.com/i18next/i18next'],
   ['@tencent-connect/qqbot-nodejs','QQ Bot SDK','QQ 开放平台协议接入','https://github.com/tencent-connect/qqbot-nodejs'],
-['koffi','Koffi','Windows 原生窗口与系统接口调用','https://github.com/Koromix/koffi'],
+  ['koffi','Koffi','系统原生接口与安全存储调用','https://github.com/Koromix/koffi'],
   ['minisearch','MiniSearch','本地记忆与文本检索','https://github.com/lucaong/minisearch'],
   ['yauzl','yauzl','ZIP 资源包读取与校验','https://github.com/thejoshwolfe/yauzl'],
   ['yazl','yazl','可重复的标准资源包与更新包写入','https://github.com/thejoshwolfe/yazl'],
@@ -26,17 +26,40 @@ function license(folder){
   }
   return '';
 }
+function frontendBundles(){
+  const manifestPath=path.join(ROOT,'dist/renderer/platform/platform-ui-manifest.json');
+  const noticesPath=path.join(ROOT,'dist/renderer/platform/platform-ui-NOTICES.txt');
+  if(!fs.existsSync(manifestPath))return null;
+  const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+  const noticeMap=new Map<string,string>();
+  if(fs.existsSync(noticesPath)){
+    for(const block of fs.readFileSync(noticesPath,'utf8').split(/\r?\n\r?\n----------------\r?\n\r?\n/)){
+      const lineEnd=block.indexOf('\n');
+      if(lineEnd<=0)continue;
+      const header=block.slice(0,lineEnd).trim();
+      const space=header.lastIndexOf(' ');
+      if(space<=0)continue;
+      noticeMap.set(header.slice(0,space),block.slice(lineEnd+1).trim());
+    }
+  }
+  return Object.fromEntries((manifest.packages||[]).map((item:{name:string;version:string;license?:string})=>[
+    item.name,
+    {version:item.version,license:item.license||'见许可原文',notice:noticeMap.get(item.name)||''},
+  ]));
+}
 function info({version=pkg.version,versions=process.versions,executable: _executable=process.execPath,platform=process.platform,arch=process.arch}={}){
   const noticesPath=path.join(ROOT,'dist/vendor/notices.json');
   const bundled=fs.existsSync(noticesPath)?JSON.parse(fs.readFileSync(noticesPath,'utf8')):null;
+  const frontend=frontendBundles();
   const bunNotice=path.join(ROOT,'dist/vendor/bun-license.md');
   const components=[
     {id:'bun',name:'Bun',version:versions.bun||'未知',purpose:'桌面应用业务进程',license:'MIT 及所含组件各自许可',source:'https://github.com/oven-sh/bun',notice:fs.existsSync(bunNotice)?fs.readFileSync(bunNotice,'utf8').trim():'https://github.com/oven-sh/bun/blob/bun-v'+(versions.bun||'1.4.4')+'/LICENSE.md'},
     {id:'mygo',name:'mygo',version:'0.9.2',purpose:'原生窗口、系统 WebView 与桌面交互',license:'MIT',source:'https://github.com/egoist/mygo',notice:license(path.join(ROOT,'assets/ui/licenses/mygo-0.9.2'))},
     ...DEPENDENCIES.map(([id,name,purpose,source])=>{
       if(bundled?.[id])return {id,name,purpose,source,...bundled[id]};
+      if(frontend?.[id])return {id,name,purpose,source,...frontend[id]};
       const folder=path.join(ROOT,'node_modules',id),metadata=JSON.parse(fs.readFileSync(path.join(folder,'package.json'),'utf8'));
-      return {id,name,version:metadata.version,purpose,source,license:metadata.license||'见许可原文',notice:license(folder)};
+      return {id,name,purpose,source,license:metadata.license||'见许可原文',notice:license(folder)};
     }),
   ];
   return {name:Product.DISPLAY_NAME,version,build:Product.BUILD,date:Product.RELEASE_DATE,platform:platform==='win32'?'Windows':platform,arch,edition:'免费同人预览版',maker:'项目作者（b站同名）',

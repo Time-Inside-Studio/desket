@@ -6,8 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const runtimeSources = require('./runtime-sources.json');
-const dataPathsSource = path.resolve(__dirname, '../src/shared/contracts/data-paths.ts');
-const dataPaths = require(fs.existsSync(dataPathsSource) ? dataPathsSource : path.resolve(__dirname, '../dist/runtime/platform/data-paths.cjs'));
+const dataPaths = require('../src/shared/contracts/data-paths.ts');
 const rendererFiles = require('../src/desktop/renderer-pages.json');
 const rendererWindows = new Set(['dist/renderer/windows']);
 const rendererTemplates = new Set();
@@ -86,9 +85,16 @@ const PUBLIC_DOCS = new Set([
   'package-skills/desket-pack/SKILL.md',
   'package-skills/desket-pack/references/authoring.md',
   'package-skills/desket-story-extract/SKILL.md',
+  'package-skills/desket-story-extract/references/source-evidence.md',
   'package-skills/desket-timeline/SKILL.md',
+  'package-skills/desket-timeline/references/story-timeline.md',
+  'package-skills/desket-timeline/references/story-conditions.md',
+  'package-skills/desket-timeline/references/timeline-example.json',
   'package-skills/desket-worldbook/SKILL.md',
+  'package-skills/desket-worldbook/references/collection-worldbook.md',
   'package-skills/desket-character-card/SKILL.md',
+  'package-skills/desket-character-card/references/character-state.md',
+  'package-skills/desket-character-card/references/story-states-example.json',
   'package-skills/desket-story-review/SKILL.md',
   'story/source-evidence.md',
   'story/story-timeline.md',
@@ -176,6 +182,15 @@ const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('pac
   'contributing/README.md',
   'contributing/release.md',
 ].includes(file)));
+// Minimal offline authoring kit shipped with desktop binaries: AI skills, v4 schema,
+// and the minimal character + collection example pair.
+const PC_DELIVERY_DOCS = new Set([...PUBLIC_DOCS].filter(file =>
+  file.startsWith('package-skills/') ||
+  file === 'package-schemas-v4.json' ||
+  file === 'package-examples/LICENSE' ||
+  file.startsWith('package-examples/character/') ||
+  file.startsWith('package-examples/collection/')
+));
 // Reviewed documentation screenshots; changed bytes require a fresh review.
 const PUBLIC_DOC_ASSETS = new Map([
   ['guide/images/appearance.png', '01ff1f18b3f3dbd3f0b4a5d8d8fd3f34188b5b623d152487d9ee40d27e8bae47'],
@@ -185,6 +200,38 @@ const PUBLIC_DOC_ASSETS = new Map([
   ['guide/images/quick-chat-save.png', '4e40bc7add3f30e667de77a67ee1646ec7b7fe710abfb29bf3b4b7aecb875e5d'],
   ['guide/images/quick-daily.png', '12d7146a7d7b7dfa83b5683b24cc757b1edda0ac995acb2f0c1dc6b29a3f97d7'],
   ['guide/images/quick-home.png', '5bd4fa67ace0be074e6b830a73a3d8b0c13558db49f444b0583f7f3bf88140e1'],
+]);
+// Browser/shared .js modules under dist/runtime/ that are directly required by Bun/Node runtime.
+const RUNTIME_SHARED_SCRIPTS = new Set([
+  'dist/runtime/anchors.js',
+  'dist/runtime/appearance-playback.js',
+  'dist/runtime/chat-input-core.js',
+  'dist/runtime/composition.js',
+  'dist/runtime/desktop-interaction.js',
+  'dist/runtime/edge-emerge-motion.js',
+  'dist/runtime/edge-motion.js',
+  'dist/runtime/edge-peek.js',
+  'dist/runtime/expression-labels.js',
+  'dist/runtime/expression.js',
+  'dist/runtime/interaction.js',
+  'dist/runtime/model-prompts.js',
+  'dist/runtime/platform-settings.js',
+  'dist/runtime/playback.js',
+  'dist/runtime/presentation.js',
+  'dist/runtime/sentence-output.js',
+  'dist/runtime/voice.js',
+  'dist/runtime/workshop-model.js',
+]);
+const PC_DELIVERY_SRC_FILES = new Set([
+  'src',
+  'src/desktop',
+  'src/desktop/platform-window.json',
+  'src/desktop/renderer-pages.json',
+  'src/renderer',
+  'src/renderer/main',
+  'src/renderer/main/platform',
+  'src/renderer/main/platform/components',
+  'src/renderer/main/platform/components/shadcn-LICENSE.txt',
 ]);
 const normalize = file => file.replaceAll('\\', '/').replace(/^\/+/, '');
 // Reviewed bundled artwork, not a wildcard exemption for workshop/user images.
@@ -220,6 +267,7 @@ function isPrivate(file) {
   if(dataPaths.storyDataPath(storyPath)||dataPaths.extendedMemoryPath(normalized))return true;
   const parts = normalize(file).toLowerCase().split('/');
   const name = parts.at(-1);
+  if (/^(?:\.ds_store|thumbs\.db|desktop\.ini)$/i.test(name)) return true;
   if(parts.some(part=>/^collection-worldbooks(?:[.-].*)?$/.test(part)))return true;
   // Settings backup staging can contain incomplete private JSON after interruption.
   if(/^(?:platform|profile)-settings\.json\.bak\.tmp-[^/]+$/i.test(name))return true;
@@ -282,7 +330,7 @@ const SCENARIO_TRAVEL_FILES = new Set(Object.entries({
   'scenario-travel-20261126':['destinations.cjs','panel.js','verify.cjs'],
 }).flatMap(([folder,files])=>files.map(file=>`mvp/${folder}/${file}`)));
 
-function included(file, {engineOnly = false, currentRuntime = false, roleFree = false} = {}) {
+function included(file, {engineOnly = false, currentRuntime = false, roleFree = false, platform = process.platform} = {}) {
   file = normalize(file);
   if (['tools/migrate-profile-to-sqlite.cts', 'tools/generate-profile-migration.cts'].includes(file)) return false;
   if (isPrivate(file)) return false;
@@ -296,7 +344,12 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
   ))return false;
   if(!dependencyRuntimeFile(file))return false;
   if(['dist','dist/host','dist/host/appearance','dist/host/roles','dist/renderer','dist/renderer/platform','dist/renderer/scene-ui','dist/renderer/relationship-graph','dist/renderer/relationship-graph/async'].includes(file))return true;
-  if(rendererWindows.has(file)||runtimeDirectories.has(file)||Object.hasOwn(runtimeSources,file))return true;
+  if(rendererWindows.has(file)||runtimeDirectories.has(file)||file==='dist/runtime/platform/package-privacy.cjs')return true;
+  if(Object.hasOwn(runtimeSources,file)){
+    if(engineOnly&&currentRuntime&&file.endsWith('.js'))return RUNTIME_SHARED_SCRIPTS.has(file);
+    return true;
+  }
+  if(engineOnly&&currentRuntime&&(file==='src'||file.startsWith('src/')))return PC_DELIVERY_SRC_FILES.has(file);
   if(file==='src/renderer'||file==='src/renderer/main'||file==='src/renderer/main/platform'||file==='src/renderer/main/platform/components'||file==='src/renderer/main/platform/components/shadcn-LICENSE.txt')return true;
   if(file.startsWith('src/renderer/'))return false;
   if(currentRuntime&&rendererTemplates.has(file))return false;
@@ -313,18 +366,25 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
   if(currentRuntime&&/^src\/.*\.cjs$/.test(file)&&!file.startsWith('src/vendor/'))return false;
   if(file==='mvp'||file.startsWith('mvp/'))return !engineOnly && (SCENARIO_TRAVEL_FILES.has(file)
     || [...SCENARIO_TRAVEL_FILES].some(allowed=>allowed.startsWith(file+'/')));
-  // The desktop package author uses exactly the same privacy policy as builds.
-  // Admit only its implementation and immutable public fingerprint lists.
-  if(file==='tools')return true;
-  if(file.startsWith('tools/'))return new Set(['tools/package-privacy.cjs','tools/package-privacy.cts','tools/runtime-sources.json','tools/public-toolbar-badges.json']).has(file);
+  // Desktop binary deliveries use the compiled dist/runtime/platform/package-privacy.cjs
+  // and exclude tools/ completely.
+  if(file==='tools'||file.startsWith('tools/')){
+    if(engineOnly)return false;
+    return file==='tools'||new Set(['tools/package-privacy.cjs','tools/package-privacy.cts','tools/runtime-sources.json','tools/public-toolbar-badges.json']).has(file);
+  }
   if (file === 'docs') return true;
   if (file.startsWith('docs/')) {
     const document=file.slice(5);
-    return PUBLIC_DOCS.has(document) || [...PUBLIC_DOCS].some(allowed=>allowed.startsWith(document+'/'));
+    const allowedDocs = engineOnly ? PC_DELIVERY_DOCS : PUBLIC_DOCS;
+    return allowedDocs.has(document) || [...allowedDocs].some(allowed=>allowed.startsWith(document+'/'));
   }
   const top = file.split('/')[0];
+  if (engineOnly && (top === 'README.md' || top === 'README.en.md')) return false;
   if (!['src', 'assets', 'node_modules', 'package.json', 'README.md', 'README.en.md'].includes(top)) return false;
-  if ((engineOnly||roleFree) && file.startsWith('assets/')) return /^(?:assets\/ui(?:\/|$)|assets\/icon\.(?:ico|png)$|assets\/release\.json$)/.test(file);
+  if ((engineOnly||roleFree) && file.startsWith('assets/')) {
+    if (engineOnly && platform === 'darwin' && file === 'assets/icon.ico') return false;
+    return /^(?:assets\/ui(?:\/|$)|assets\/icon\.(?:ico|png)$|assets\/release\.json$)/.test(file);
+  }
   return true;
 }
 
@@ -498,4 +558,4 @@ function scanDirectory(root, appRoot = root) {
   return {ok: true, files};
 }
 
-module.exports = {PUBLIC_DOCS, AUTHOR_DOCS, PUBLIC_DOC_ASSETS, BUILTIN_ROLE_ASSETS, TITLE_ART, SCENARIO_TRAVEL_FILES, included, isPrivate, sanitize, findings, assertClean, walk, sanitizeStage, scanDirectory};
+module.exports = {PUBLIC_DOCS, AUTHOR_DOCS, PC_DELIVERY_DOCS, PUBLIC_DOC_ASSETS, RUNTIME_SHARED_SCRIPTS, BUILTIN_ROLE_ASSETS, TITLE_ART, SCENARIO_TRAVEL_FILES, included, isPrivate, sanitize, findings, assertClean, walk, sanitizeStage, scanDirectory};

@@ -15,7 +15,6 @@ test('release bundles preserve shared chat and the model transport without node_
     fs.rmSync(resolved,{recursive:true,force:true});
   });
   require('../tools/build-host.cts').build(stage);
-  fs.mkdirSync(path.join(stage,'tools'));
   const privacy=require('../tools/package-privacy.cts');
   privacy.sanitizeStage(stage,root,{engineOnly:true,currentRuntime:true,roleFree:true});
   fs.mkdirSync(path.join(stage,'src/desktop'),{recursive:true});
@@ -44,11 +43,15 @@ test('release bundles preserve shared chat and the model transport without node_
     assert.throws(()=>privacy.scanDirectory(delivery,app),/private-key/);
   });
   assert.equal(fs.existsSync(path.join(stage,'node_modules')),false);
+  assert.equal(fs.existsSync(path.join(stage,'tools')),false);
+  assert.equal(fs.existsSync(path.join(stage,'dist/vendor/qrcode.react.cjs')),false);
+  assert.equal(fs.existsSync(path.join(stage,'dist/runtime/platform/package-privacy.cjs')),true);
   for(const file of ['context','desktop','directory','memory','service','stage-faces','store']){
     assert.equal(fs.existsSync(path.join(stage,'dist/runtime/shared-chat',file+'.cjs')),false);
   }
   Reflect.set(globalThis,Symbol.for('desket.host'),{dialog:{},powerMonitor:{}});
   const load=createRequire(path.join(stage,'package.json'));
+  assert.equal(load('./dist/runtime/platform/package-privacy.cjs').isPrivate('assets/ui/.DS_Store'),true);
   const native=load('./dist/vendor/@koromix/koffi-'+process.platform+'-'+process.arch+'/index.js');
   assert.equal(load('./dist/vendor/koffi/src/koffi/index.cjs').default,native);
   if(process.platform==='darwin'||process.platform==='win32'){

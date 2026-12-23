@@ -82,7 +82,7 @@ work/
 
 对白框 `dialogue.frame` 与姓名牌 `dialogue.nameplate` 成对提供。图像支持 PNG、JPEG、WebP、GIF，音频支持 OGG、WAV、MP3。按 1920 × 1080 舞台检查站位和前景遮挡。固定剧本中的 `speaker` 对应参演角色，`voice` 对应该角色 `presentation.stageVoices` 中的语音 ID。跨包核对成员、站位与语音由作者或 Skill 完成。
 
-独立增量资源采用 `asset-extension`，`contentKind` 按资源选择 `appearance`、`animation`、`media` 或 `theme`，`target` 选择角色 `characterId` 或作品 `groupId`。以发行目录 `docs/package-examples/` 的同类清单为起点。角色包单文件上限 64 MiB，内容总计 1 GiB。集合与资源扩展单文件上限 32 MiB，内容总计 512 MiB。通用索引最多 10000 个文件，包内路径最长 240 个字符。
+独立增量资源采用 `asset-extension`，`contentKind` 按资源选择 `appearance`、`animation`、`media` 或 `theme`，`target` 选择角色 `characterId` 或作品 `groupId`。结构约束见 [v4 Schema](../../../package-schemas-v4.json)，更多插件与资源扩展示例见仓库在线文档。角色包单文件上限 64 MiB，内容总计 1 GiB。集合与资源扩展单文件上限 32 MiB，内容总计 512 MiB。通用索引最多 10000 个文件，包内路径最长 240 个字符。
 
 ## 命令与交付
 

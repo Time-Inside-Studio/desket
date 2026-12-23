@@ -9,7 +9,7 @@ import { bunLicenseNotices } from './bun-license-notices';
 
 const require = createRequire(import.meta.url);
 const { buildVersion } = require('./build-version.cts');
-const { verifyDocuments } = require('./distribution-documents.cts');
+const { verifyPackagedDocuments } = require('./distribution-documents.cts');
 const root = resolve(import.meta.dirname, '..');
 const version = buildVersion(root, require('../package.json').version);
 const suffix = process.platform === 'win32' ? '.exe' : '';
@@ -38,8 +38,10 @@ async function run(args: string[], cwd: string, env = process.env) {
   if (status !== 0) throw Error(`${args[1]} failed with status ${status}`);
 }
 
+const stagePolicyOptions = { engineOnly: true, currentRuntime: true, roleFree: true, platform: process.platform };
+
 function copyPublic(privacy: any, sourceRoot: string, stage: string, relative: string) {
-  if (!privacy.included(relative, { engineOnly: true, currentRuntime: true, roleFree: true })) return;
+  if (!privacy.included(relative, stagePolicyOptions)) return;
   const source = join(sourceRoot, relative);
   const dest = join(stage, relative);
   const stat = lstatSync(source, { throwIfNoEntry: false });
@@ -70,33 +72,32 @@ try {
   await run([process.execPath, 'tools/build-mygo.ts', ...(debug ? ['--debug'] : [])], root, { ...process.env, DESKET_BUILD_DIR: binaries });
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
-  for (const name of ['assets', 'docs', 'src', 'tools', 'README.md', 'README.en.md']) {
+  for (const name of ['assets', 'docs', 'src']) {
     copyPublic(privacy, root, stage, name);
   }
   copyPublic(privacy, binaries, stage, 'package.json');
   const packageMetadata = join(stage, 'package.json');
   const metadata = JSON.parse(readFileSync(packageMetadata, 'utf8'));
-  delete metadata.scripts?.['migrate:sqlite'];
-  delete metadata.scripts?.['generate:profile-migration'];
-  delete metadata.scripts?.['build:mygo:installer'];
-  delete metadata.scripts?.['build:mygo:dmg'];
-  delete metadata.scripts?.['build:mygo:release'];
-  writeFileSync(packageMetadata, JSON.stringify(metadata, null, 2) + '\n', 'utf8');
+  const runtimeMetadata = {
+    name: metadata.name,
+    productName: metadata.productName,
+    version: metadata.version,
+    description: metadata.description,
+    author: metadata.author,
+    desketBuildId: metadata.desketBuildId,
+  };
+  writeFileSync(packageMetadata, JSON.stringify(runtimeMetadata, null, 2) + '\n', 'utf8');
   const releaseFile = join(stage, 'assets/release.json');
   const release = JSON.parse(readFileSync(releaseFile, 'utf8'));
   writeFileSync(releaseFile, JSON.stringify({ ...release, version }, null, 2) + '\n', 'utf8');
   for (const name of ['dist/runtime', 'dist/host', 'dist/renderer']) {
     copyPublic(privacy, binaries, stage, name);
   }
-  const rendererPages = 'src/desktop/renderer-pages.json';
-  mkdirSync(join(stage, 'src/desktop'), { recursive: true });
-  cpSync(join(root, rendererPages), join(stage, rendererPages));
-  cpSync(join(root, 'src/desktop/platform-window.json'), join(stage, 'src/desktop/platform-window.json'));
   mkdirSync(dependencies);
   cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
   cpSync(join(root, 'bun.lock'), join(dependencies, 'bun.lock'));
   await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
-  privacy.sanitizeStage(stage, root, { engineOnly: true, currentRuntime: true, roleFree: true });
+  privacy.sanitizeStage(stage, root, stagePolicyOptions);
   await bundleDependencies(stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
   for (const name of ['desket', 'runtime']) {
     cpSync(join(binaries, name + suffix), join(stage, name + suffix));
@@ -127,7 +128,7 @@ try {
 `, 'utf8');
   }
   privacy.scanDirectory(delivery, stage);
-  verifyDocuments(stage);
+  verifyPackagedDocuments(stage);
   await verifyRuntime(stage, join(stage, 'docs/package-examples/character/payload'));
   if (mac) {
     // macOS uses the responsible app's signing identity for local network privacy.

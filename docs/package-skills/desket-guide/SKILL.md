@@ -42,7 +42,7 @@ init-collection --directory=集合工程 --id=studio.harbor --name=海港 --memb
 
 - 修改旧包时每份归档各解包一次，沿用发布者、标识和资源路径，提升 project.json 的 manifest.version，角色同步修改 character-pack.json 的 packageVersion。按原清单的 entrypoints 定位资料文件。
 - 新角色按初始化工程填写 profile.json、persona.json、behavior.json。独立角色可省略 --collection。试用版可用资料根的 package-examples/character/payload/body.png，明确标注示例外观。
-- 新集合在 collection.json 增补入口，日常世界书设置 "worldbook": "payload/lore.json"，时间线设置 "timeline": "payload/timeline.json"。检查角色 presentation.collectionId、集合 collectionId 和 members[].characterId。剧情卡入口在角色 character-pack.json 的 entrypoints.storyStates，值为 story-states.json。参考 [集合世界书](../../character-pack-format.md#集合世界书)、[时间线示例](../../story-examples/romance-branches/timeline.json) 与 [配套剧情卡](../../story-examples/romance-branches/story-states.json)。
+- 新集合在 collection.json 增补入口，日常世界书设置 "worldbook": "payload/lore.json"，时间线设置 "timeline": "payload/timeline.json"。检查角色 presentation.collectionId、集合 collectionId 和 members[].characterId。剧情卡入口在角色 character-pack.json 的 entrypoints.storyStates，值为 story-states.json。参考 [集合世界书](../desket-worldbook/references/collection-worldbook.md)、[时间线示例](../desket-timeline/references/timeline-example.json) 与 [配套剧情卡](../desket-character-card/references/story-states-example.json)。
 
 ## 校验和交付
 

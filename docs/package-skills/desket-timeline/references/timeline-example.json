@@ -1,0 +1,59 @@
+{
+  "format": "desket-story-timeline",
+  "version": 1,
+  "collectionId": "spring.album",
+  "timelineId": "spring.main",
+  "defaultNodeId": "before",
+  "playerId": "spring.you",
+  "entities": [
+    {"id":"spring.you","name":"阿澈"},
+    {"id":"spring.koharu","name":"小春"}
+  ],
+  "routes": [
+    {"id":"common","name":"共通线"},
+    {"id":"love","name":"恋人线"},
+    {"id":"friend","name":"友情线"}
+  ],
+  "sources": [
+    {"id":"profile","locator":"原创样例 · 小春人物小传"},
+    {"id":"introduction","locator":"原创样例 · 第1场 · 初次见面"},
+    {"id":"join","locator":"原创样例 · 第2场 · 摄影社的朋友"},
+    {"id":"gift","locator":"原创样例 · 第3场 · 摄影社的朋友"},
+    {"id":"umbrella","locator":"原创样例 · 第4场 · 雨中同行"},
+    {"id":"birthday","locator":"原创样例 · 第5场 · 雨中同行"},
+    {"id":"fireworks","locator":"原创样例 · 第6场 · 烟花大会之后"},
+    {"id":"accepted","locator":"原创样例 · 第7场 · 告白成功"},
+    {"id":"date","locator":"原创样例 · 第8场 · 第一次约会"},
+    {"id":"rejected","locator":"原创样例 · 第9场 · 告白之后"},
+    {"id":"exhibit","locator":"原创样例 · 第10场 · 再次合作"}
+  ],
+  "nodes": [
+    {"id":"before","name":"相识之前","parentId":null,"eventIds":[],"routeId":"common","order":100},
+    {"id":"meet","name":"初次见面","parentId":"before","eventIds":["introduction"],"routeId":"common","order":200},
+    {"id":"friends","name":"摄影社的朋友","parentId":"meet","eventIds":["join","gift"],"routeId":"common","order":300},
+    {"id":"rain","name":"雨中同行","parentId":"friends","eventIds":["umbrella","birthday"],"routeId":"common","order":400},
+    {"id":"fireworks","name":"烟花大会之后","parentId":"rain","eventIds":["fireworks"],"routeId":"common","order":500},
+    {"id":"together","name":"告白成功","parentId":"fireworks","eventIds":["accepted"],"routeId":"love","order":600},
+    {"id":"dating","name":"第一次约会","parentId":"together","eventIds":["date"],"routeId":"love","order":700},
+    {"id":"declined","name":"告白之后","parentId":"fireworks","eventIds":["rejected"],"routeId":"friend","order":600},
+    {"id":"exhibit","name":"再次合作","parentId":"declined","eventIds":["exhibit"],"routeId":"friend","order":700}
+  ],
+  "events": [
+    {"id":"introduction","text":"两人在社团招新时交换了名字。","sourceIds":["introduction"],"knowledge":[{"entityId":"spring.you","knownFrom":"meet"},{"entityId":"spring.koharu","knownFrom":"meet"}]},
+    {"id":"join","text":"两人加入摄影社，约好周末外拍。","sourceIds":["join"],"knowledge":[{"entityId":"spring.you","knownFrom":"friends"},{"entityId":"spring.koharu","knownFrom":"friends"}]},
+    {"id":"gift","text":"阿澈提前买了一条蓝色相机背带作为生日礼物。","sourceIds":["gift"],"knowledge":[{"entityId":"spring.you","knownFrom":"friends"},{"entityId":"spring.koharu","knownFrom":"rain"}]},
+    {"id":"umbrella","text":"小春和阿澈共用一把伞走到车站。","sourceIds":["umbrella"],"knowledge":[{"entityId":"spring.you","knownFrom":"rain"},{"entityId":"spring.koharu","knownFrom":"rain"}]},
+    {"id":"birthday","text":"小春拆开了生日礼物，看到了蓝色背带。","sourceIds":["birthday"],"knowledge":[{"entityId":"spring.you","knownFrom":"rain"},{"entityId":"spring.koharu","knownFrom":"rain"}]},
+    {"id":"fireworks","text":"烟花升空时两人短暂牵了手。","sourceIds":["fireworks"],"knowledge":[{"entityId":"spring.you","knownFrom":"fireworks"},{"entityId":"spring.koharu","knownFrom":"fireworks"}]},
+    {"id":"accepted","text":"小春接受了阿澈的告白，两人开始交往。","sourceIds":["accepted"],"knowledge":[{"entityId":"spring.you","knownFrom":"together"},{"entityId":"spring.koharu","knownFrom":"together"}]},
+    {"id":"date","text":"两人第一次约会，去了海边的旧书店。","sourceIds":["date"],"knowledge":[{"entityId":"spring.you","knownFrom":"dating"},{"entityId":"spring.koharu","knownFrom":"dating"}]},
+    {"id":"rejected","text":"小春提出继续做朋友，阿澈表示尊重她的决定。","sourceIds":["rejected"],"knowledge":[{"entityId":"spring.you","knownFrom":"declined"},{"entityId":"spring.koharu","knownFrom":"declined"}]},
+    {"id":"exhibit","text":"两人合作举办了摄影展。","sourceIds":["exhibit"],"knowledge":[{"entityId":"spring.you","knownFrom":"exhibit"},{"entityId":"spring.koharu","knownFrom":"exhibit"}]}
+  ],
+  "entries": [
+    {"id":"old-strap","text":"小春的相机仍挂着灰色旧背带。","sourceIds":["profile"],"visibility":{"knownBy":["spring.koharu"],"untilNode":"rain"}},
+    {"id":"blue-strap","text":"蓝色背带的内侧绣着小春的名字。","keywords":["背带","礼物"],"sourceIds":["birthday"],"visibility":{"knownBy":["spring.koharu"],"requiresEvents":["gift","birthday"]}},
+    {"id":"meetup","text":"下次约会想再逛那间旧书店。","sourceIds":["date"],"visibility":{"knownBy":["spring.koharu"],"routes":["love"],"fromNode":"dating"}},
+    {"id":"secret","text":"阿澈把底片藏在展览册里。","sourceIds":["exhibit"],"visibility":{"knownBy":["spring.you"],"routes":["friend"],"fromNode":"exhibit"}}
+  ]
+}

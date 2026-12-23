@@ -129,8 +129,9 @@ export async function bundleDependencies(stage: string, installed: string, shim:
   writeFileSync(join(vendor, 'notices.json'), JSON.stringify(notices, null, 2) + '\n', 'utf8');
 
   await bundleSharedChat(stage);
-  for (const directory of ['dist/runtime', 'dist/host', 'tools']) {
+  for (const directory of ['dist/runtime', 'dist/host']) {
     const base = join(stage, directory);
+    if (!existsSync(base)) continue;
     for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !/\.(?:cjs|js)$/.test(entry.name)) continue;
       // Go evaluates these scripts inside WebView with its own require shim.

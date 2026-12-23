@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { verifyDocuments } = require('../tools/distribution-documents.cts');
-const { AUTHOR_DOCS, included } = require('../tools/package-privacy.cts');
+const { verifyDocuments, verifyPackagedDocuments } = require('../tools/distribution-documents.cts');
+const { AUTHOR_DOCS, PC_DELIVERY_DOCS, included } = require('../tools/package-privacy.cts');
 const policy = require('../tools/source-package-policy.cts');
 
 test('the public index reaches all distributed guides and 13 editable examples', () => {
@@ -20,7 +20,30 @@ test('the public index reaches all distributed guides and 13 editable examples',
   }
 });
 
-test('source-only and desktop-only privacy checks share the same path rules', context => {
+test('packaged PC delivery verifies self-contained skills, schema and minimal examples without contributor docs', context => {
+  const base = fs.realpathSync(os.tmpdir());
+  const stage = fs.mkdtempSync(path.join(base, 'desket-pc-docs-'));
+  context.after(() => {
+    assert.equal(path.dirname(fs.realpathSync(stage)), base);
+    assert.ok(path.basename(stage).startsWith('desket-pc-docs-'));
+    fs.rmSync(stage, { recursive: true, force: true });
+  });
+  for (const file of PC_DELIVERY_DOCS) {
+    const target = path.join(stage, 'docs', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '../docs', file), target);
+  }
+  const summary = verifyPackagedDocuments(stage);
+  assert.equal(summary.packagedFiles, PC_DELIVERY_DOCS.size);
+  assert.equal(summary.examples, 2);
+  fs.writeFileSync(path.join(stage, 'README.md'), '# Desket', 'utf8');
+  assert.throws(() => verifyPackagedDocuments(stage), /Unexpected file in packaged delivery/);
+  fs.unlinkSync(path.join(stage, 'README.md'));
+  fs.mkdirSync(path.join(stage, 'tools'), { recursive: true });
+  assert.throws(() => verifyPackagedDocuments(stage), /Unexpected file in packaged delivery/);
+});
+
+test('source-only and compiled runtime privacy checks share the same path rules', context => {
   const base = fs.realpathSync(os.tmpdir());
   const stage = fs.mkdtempSync(path.join(base, 'desket-paths-'));
   context.after(() => {
@@ -28,18 +51,18 @@ test('source-only and desktop-only privacy checks share the same path rules', co
     assert.ok(path.basename(stage).startsWith('desket-paths-'));
     fs.rmSync(stage, { recursive: true, force: true });
   });
-  for (const rules of ['src/shared/contracts/data-paths.ts', 'dist/runtime/platform/data-paths.cjs']) {
-    const directory = path.join(stage, rules.split('/')[0]);
-    for (const file of ['tools/package-privacy.cts', 'tools/public-toolbar-badges.json', 'tools/runtime-sources.json', 'src/desktop/renderer-pages.json', rules]) {
-      const target = path.join(directory, file);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(path.join(__dirname, '..', file), target);
+  const compiled = path.join(stage, 'dist/runtime/platform/package-privacy.cjs');
+  fs.mkdirSync(path.dirname(compiled), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../dist/runtime/platform/package-privacy.cjs'), compiled);
+  for (const [label, privacy] of [
+    ['source', require('../tools/package-privacy.cts')],
+    ['compiled-runtime', require(compiled)],
+  ] as const) {
+    for (const file of ['backup/graph-views.json', 'example.petpkg', 'data\\multi-chat\\workspace.json', 'update-state/selection.json', 'assets/ui/.DS_Store']) {
+      assert.equal(privacy.isPrivate(file), true, `${label}: ${file}`);
     }
-    const privacy = require(path.join(directory, 'tools/package-privacy.cts'));
-    for (const file of ['backup/graph-views.json', 'example.petpkg', 'data\\multi-chat\\workspace.json', 'update-state/selection.json']) {
-      assert.equal(privacy.isPrivate(file), true, `${rules}: ${file}`);
-    }
-    assert.equal(privacy.included('docs/user-guide.md'), true);
+    assert.equal(privacy.included('docs/package-skills/desket-guide/SKILL.md', { engineOnly: true, currentRuntime: true, roleFree: true }), true, label);
+    assert.equal(privacy.included('tools/package-privacy.cts', { engineOnly: true, currentRuntime: true, roleFree: true }), false, label);
   }
 });
 
