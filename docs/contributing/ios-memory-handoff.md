@@ -11,19 +11,16 @@ export DESKET_DESKTOP="../desket-public"
 export DESKET_ANDROID="../desket-pocket-android"
 assets="$DESKET_ANDROID/app/src/main/assets"
 cat "$assets/vendor.json"
-shasum -a 256 "$assets/desket-core.js" "$assets/pocket-host.js"
+core_sha=$(plutil -extract coreSha256 raw -o - "$assets/vendor.json")
+printf '%s  %s\n' "$core_sha" "$assets/desket-core.js" | shasum -a 256 -c - || exit 1
+printf '%s  %s\n' 'f5475318ee2859134621cca15fb9d5bc1cbeb1e1031e68abe2aa93f746c3c38b' "$assets/pocket-host.js" | shasum -a 256 -c - || exit 1
 for file in desket-core.js pocket-host.js vendor.json; do
   cp "$assets/$file" "desket-pocket-ios/Runtime/$file"
-  cmp "$assets/$file" "desket-pocket-ios/Runtime/$file"
+  cmp "$assets/$file" "desket-pocket-ios/Runtime/$file" || exit 1
 done
 ```
 
-| 本轮资源 | SHA-256 |
-| --- | --- |
-| `desket-core.js` | `7b387d51f2f5969f7207ae212da8415d190a063dd808e90ef96b31c2ce1c1aa3` |
-| `pocket-host.js` | `f5475318ee2859134621cca15fb9d5bc1cbeb1e1031e68abe2aa93f746c3c38b` |
-
-也可从对应版本的 Android APK 中提取 `assets/` 下这三份文件。`Tests/run.sh` 会逐字节比对 Android 工作区的同名文件。Swift 从 `PocketCore.call` 的结果刷新视图，并沿用现有存档流程。
+Core 打包时生成的内部变量名包含临时目录标识，每次构建以同批次的 `vendor.json` 为摘要来源。也可从对应版本的 Android APK 中提取 `assets/` 下这三份文件。`Tests/run.sh` 会逐字节比对 Android 工作区的同名文件。Swift 从 `PocketCore.call` 的结果刷新视图，并沿用现有存档流程。
 
 ## P0 会话、权限和设备同步
 
