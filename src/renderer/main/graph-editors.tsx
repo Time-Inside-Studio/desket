@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { localizedGraphName } from '../shared/graph-display.mts';
 import { useGraphText } from '../shared/graph-text';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Collapsible } from '../shared/ui/collapsible';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../shared/ui/dialog';
 import { Input, SearchInput } from '../shared/ui/input';
@@ -327,18 +328,18 @@ export const GraphModals = memo(function GraphModals({
                   disabled={relation.saving}
                   onChange={(nextA) => onChangePair(nextA, relation.personB)}
                 />
-                <Button
+                <IconTooltipButton
                   type="button"
                   variant="ghost"
                   size="icon-sm"
                   disabled={relation.saving}
                   className="mb-0.5 shrink-0 text-muted-foreground hover:text-foreground"
-                  title={text(($) => $['graph-swap-people'])}
-                  aria-label={text(($) => $['graph-swap-people'])}
+                  tooltip={text(($) => $['graph-swap-people'])}
+                  ariaLabel={text(($) => $['graph-swap-people'])}
                   onClick={onSwapPair}
                 >
                   <ArrowLeftRight className="size-4" aria-hidden="true" />
-                </Button>
+                </IconTooltipButton>
                 <PersonCombobox
                   label={text(($) => $['graph-person-b'])}
                   value={relation.personB}

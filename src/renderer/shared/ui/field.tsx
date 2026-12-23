@@ -1,11 +1,29 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './utils';
 import { Label } from './label';
+import { InfoTip } from './tooltip';
 
-export function FieldCopy({ htmlFor, label, children }: { htmlFor: string; label: ReactNode; children?: ReactNode }) {
+export function FieldCopy({
+  htmlFor,
+  label,
+  tip,
+  tipLabel,
+  children,
+}: {
+  htmlFor: string;
+  label: ReactNode;
+  tip?: ReactNode;
+  tipLabel?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="min-w-0 [&_p]:mt-tight [&_p]:max-w-[54ch] [&_p]:text-caption [&_p]:leading-relaxed [&_p]:wrap-anywhere [&_p]:text-muted-foreground">
-      <Label className="block text-body leading-normal text-foreground" htmlFor={htmlFor}>{label}</Label>
+      <div className="flex min-w-0 items-center gap-tight">
+        <Label className="block min-w-0 text-body leading-normal text-foreground" htmlFor={htmlFor}>
+          {label}
+        </Label>
+        {tip && <InfoTip label={tipLabel ?? (typeof label === 'string' ? label : '')} content={tip} />}
+      </div>
       {children}
     </div>
   );

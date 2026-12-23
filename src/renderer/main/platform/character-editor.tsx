@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import { Toolbar } from '../../shared/ui/page-layout';
 import { Field } from '../../shared/ui/field';
 import { Input } from '../../shared/ui/input';
@@ -217,7 +218,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           available.set(id, artwork);
           setImages(new Map(available));
         } catch (problem) {
-          if (active) setError(`${palette.layers[id].file} · ${problem.message}`);
+          if (active) setError(`${palette.layers[id].file} / ${problem.message}`);
         }
       }
     }
@@ -321,7 +322,7 @@ export function CharacterEditor({ call }: { call: Call }) {
         setExported(command === 'export');
         setForm(values);
         setDraft((previous) => ({ ...previous, ...values, dirty: false }));
-        setMessage((command === 'export' ? labels.exported : labels.saved) + ' · ' + next.fileName + (next.archiveBytes ? ` · ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
+        setMessage((command === 'export' ? labels.exported : labels.saved) + ' / ' + next.fileName + (next.archiveBytes ? ` / ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
       }
     });
   }
@@ -354,18 +355,18 @@ export function CharacterEditor({ call }: { call: Call }) {
     });
   }
   function propertyButton(target: PropertyTarget) {
-    const title = labels[target] + ' · ' + labels.properties;
+    const title = labels[target] + ' / ' + labels.properties;
     return (
-      <Button
+      <IconTooltipButton
         size="icon-sm"
         variant="ghost"
         disabled={busy || !palette}
-        title={title}
-        aria-label={title}
+        tooltip={title}
+        ariaLabel={title}
         onClick={() => showProperties(target)}
       >
         <SlidersHorizontal />
-      </Button>
+      </IconTooltipButton>
     );
   }
 
@@ -427,7 +428,7 @@ export function CharacterEditor({ call }: { call: Call }) {
         wearable={extra && extra.kind !== 'part' ? {
           worn: worn.includes(key),
           compatible,
-          hint: compatible ? title : labels.compatible + ' · ' + extra.outfits.join(', '),
+          hint: compatible ? title : labels.compatible + ' / ' + extra.outfits.join(', '),
           toggle: () => {
             const enabled = worn.includes(key);
             setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
@@ -466,7 +467,7 @@ export function CharacterEditor({ call }: { call: Call }) {
           {draft && (
             <span className="truncate text-muted-foreground" title={draft.characterId}>
               {dirty ? '● ' : ''}
-              {form.name} · {draft.sourceName}
+              {form.name} / {draft.sourceName}
             </span>
           )}
         </div>
@@ -512,7 +513,7 @@ export function CharacterEditor({ call }: { call: Call }) {
               <option value="">{labels.installed}</option>
               {installed.map((role) => (
                 <option key={role.contentHash} value={role.contentHash}>
-                  {role.name} · {role.version}
+                  {role.name} / {role.version}
                 </option>
               ))}
             </NativeSelect>
@@ -609,7 +610,7 @@ export function CharacterEditor({ call }: { call: Call }) {
                   {activePose?.outfits.map((outfit) => (
                     <option key={outfit.id} value={outfit.id}>
                       {outfit.name}
-                      {outfit.restricted ? ' · ' + labels.restricted : ''}
+                      {outfit.restricted ? ' / ' + labels.restricted : ''}
                     </option>
                   ))}
                 </NativeSelect>
@@ -718,15 +719,15 @@ export function CharacterEditor({ call }: { call: Call }) {
                 {labels.addPart}
               </Button>
               {(slot || anchor) && (
-                <Button
+                <IconTooltipButton
                   variant="ghost"
                   size="icon-sm"
-                  title={labels.preview}
-                  aria-label={labels.preview}
+                  tooltip={labels.preview}
+                  ariaLabel={labels.preview}
                   onClick={() => selectSlot('')}
                 >
                   <X />
-                </Button>
+                </IconTooltipButton>
               )}
             </div>
             <label className="character-editor-reveal mb-row flex cursor-pointer items-center gap-compact text-muted-foreground">
@@ -815,7 +816,7 @@ export function CharacterEditor({ call }: { call: Call }) {
             <ArtworkPreset value={preset} disabled={busy} onChange={setPreset} />
             <details>
               <summary>
-                {labels.sign} · {labels.optional}
+                {labels.sign} / {labels.optional}
               </summary>
               <div className="flex flex-wrap items-end gap-control pt-control">
                 <Button

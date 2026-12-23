@@ -557,7 +557,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     return index === breadcrumbs.length - 1
       ? item?.name || pageNames[entry]
       : item
-        ? `${item.name} · ${pageNames[entry]}`
+        ? `${item.name} / ${pageNames[entry]}`
         : pageNames[entry];
   });
   const resourceError = (id: string) => {
@@ -578,14 +578,19 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       ? [{ page: 'runtime', label: t(($) => $['core-nav-runtime']) }]
       : []),
   ];
+  const graphItem = view?.ui?.items.find((item) => item.kind === 'navigation' && item.page === 'graph');
+  const moreItems = [
+    { page: 'pocket', label: t(($) => $['platform-extra-pocket-title']) },
+    ...(graphItem ? [{ id: graphItem.id, page: 'graph', label: pageNames.graph }] : []),
+    { page: 'plugins', label: pageNames.plugins },
+  ];
   const manageNav = [
     { page: 'packages', label: t(($) => $['core-nav-packages']) },
-    { page: 'more', label: pageNames.more },
+    { page: 'more', label: pageNames.more, children: moreItems },
     { page: 'settings', label: t(($) => $['core-nav-settings']) },
   ];
   let navigationPage = presentedPage;
-  if (morePages.includes(presentedPage)) navigationPage = 'more';
-  else if (settingsPages.includes(presentedPage)) navigationPage = 'settings';
+  if (settingsPages.includes(presentedPage)) navigationPage = 'settings';
   else if (['role', 'archive'].includes(presentedPage)) {
     const parent = breadcrumbs.slice(0, -1).reverse().find((entry) => ['home', 'library', 'runtime'].includes(entry.page));
     navigationPage = opening ? page : parent?.page || 'library';

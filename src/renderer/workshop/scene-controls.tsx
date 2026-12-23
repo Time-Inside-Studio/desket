@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, PanelRightClose, RotateCcw } from 'lucide-react';
-import { Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Skeleton } from '../shared/ui/skeleton';
 import { cn } from '../shared/ui/utils';
@@ -48,17 +48,17 @@ export function ScenePositionReset() {
   const { t } = useTranslation();
   const label = t(($) => $['scene-reset-position']);
   return (
-    <Button
+    <IconTooltipButton
       id="scene-position-reset"
       type="button"
       size="icon-compact"
       variant="outline"
-      aria-label={label}
-      title={label}
+      ariaLabel={label}
+      tooltip={label}
       hidden
     >
       <RotateCcw aria-hidden="true" />
-    </Button>
+    </IconTooltipButton>
   );
 }
 
@@ -86,14 +86,14 @@ export function SceneComposer({ id, inputId, children }: { id: string; inputId: 
   const label = t(open ? ($) => $['core-chat-collapse-input'] : ($) => $['core-toolbar-quick']);
   return (
     <aside id={id} className="scene-side-composer" data-open={open}>
-      <Button
+      <IconTooltipButton
         ref={toggle}
         type="button"
         size="icon-compact"
         variant="outline"
         className="scene-composer-toggle"
-        aria-label={label}
-        title={label}
+        ariaLabel={label}
+        tooltip={label}
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         onClick={() => {
@@ -102,7 +102,7 @@ export function SceneComposer({ id, inputId, children }: { id: string; inputId: 
         }}
       >
         {open ? <PanelRightClose aria-hidden="true" /> : <MessageSquare aria-hidden="true" />}
-      </Button>
+      </IconTooltipButton>
       <div
         id={`${id}-panel`}
         className="scene-composer-panel min-w-0 rounded-s-panel border border-border bg-card px-row py-control text-card-foreground shadow-floating focus-within:border-ring"

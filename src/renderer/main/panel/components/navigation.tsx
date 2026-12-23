@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { usePanelText } from '../../../shared/panel-text';
 import { useCompanionText } from '../../../shared/companion-text';
 import { Button } from '../../../shared/ui/button';
+import { IconTooltipButton } from '../../../shared/ui/tooltip';
 import { ScrollArea } from '../../../shared/ui/scroll-area';
 
 type Props = {
@@ -104,17 +105,18 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
         </div>
       </div>
       <div className="panel-nav-shell">
-        <Button
+        <IconTooltipButton
           variant="ghost"
           size="icon-compact"
           id="panel-nav-prev"
           className="panel-nav-arrow"
           type="button"
-          aria-label={text(($) => $['companion-scroll-main-navigation-left'])}
+          tooltip={text(($) => $['companion-scroll-main-navigation-left'])}
+          ariaLabel={text(($) => $['companion-scroll-main-navigation-left'])}
           hidden
         >
           ‹
-        </Button>
+        </IconTooltipButton>
         <ScrollArea className="panel-nav-scroll min-h-0 flex-1" viewport={{ tabIndex: undefined }}>
           <nav
             ref={navRef}
@@ -143,17 +145,18 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
             ))}
           </nav>
         </ScrollArea>
-        <Button
+        <IconTooltipButton
           variant="ghost"
           size="icon-compact"
           id="panel-nav-next"
           className="panel-nav-arrow"
           type="button"
-          aria-label={text(($) => $['companion-scroll-main-navigation-right'])}
+          tooltip={text(($) => $['companion-scroll-main-navigation-right'])}
+          ariaLabel={text(($) => $['companion-scroll-main-navigation-right'])}
           hidden
         >
           ›
-        </Button>
+        </IconTooltipButton>
       </div>
       <div className="panel-management-links">
         <Button variant="ghost" className="nav-item" data-tab="logs">

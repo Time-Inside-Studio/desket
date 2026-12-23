@@ -78,7 +78,7 @@ export function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setC
               {view.pluginInteractions?.map((item) => (
                 <Button key={item.hash + ':' + item.id} variant="outline" disabled={worldDisabled}
                   onClick={() => act(() => command('world-plugin-start', { hash: item.hash, id: item.id, instanceIds: selected }))}>
-                  {item.title} · {item.packageId}
+                  {item.title} / {item.packageId}
                 </Button>
               ))}
             </ActionRow>
@@ -86,8 +86,8 @@ export function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setC
           {world?.suspended && <p role="status">{t(($) => $['core-world-paused'])}</p>}
           {world?.sessions.filter((session) => session.id !== view.multiChat?.sessionId).map((session) => (
             <div className="roster-row py-panel border-b border-border" key={session.id} data-world-session={session.id}>
-              <strong>{session.instanceIds.map(name).join(' · ')}</strong>
-              <p className="world-phase" aria-live="polite">{session.label} · {session.turn}/{session.total}</p>
+              <strong>{session.instanceIds.map(name).join(' / ')}</strong>
+              <p className="world-phase" aria-live="polite">{session.label} / {session.turn}/{session.total}</p>
               {session.degraded.map((text) => <p className="small muted text-caption" key={text}>{text}</p>)}
               <Button variant="outline" disabled={busy} onClick={() => act(() => command('world-cancel', { sessionId: session.id }))}>
                 {t(($) => $['core-world-end'])}
@@ -107,7 +107,7 @@ export function WorldInteractions({ view, busy, act, pageVisible, chatOpen, setC
               {!world.history.length && <p className="small muted text-caption">{t(($) => $['core-world-no-recent'])}</p>}
               {world.history.slice(0, 3).map((session) => (
                 <p className="small muted text-caption" key={session.id}>
-                  {(session.names || session.instanceIds.map(name)).join(' · ')}：{session.reason}
+                  {(session.names || session.instanceIds.map(name)).join(' / ')}：{session.reason}
                   {session.degraded.length ? '（' + session.degraded.join('；') + '）' : ''}
                 </p>
               ))}

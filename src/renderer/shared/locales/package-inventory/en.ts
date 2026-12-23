@@ -14,7 +14,7 @@ const catalog = {
   'package-inventory-preview-restore': 'Preview configuration restore',
   'package-inventory-preview-gc': 'Preview unreferenced content reclamation',
   'package-inventory-summary': '{{missing}} packages missing; {{actions}} enablement actions can be reviewed.',
-  'package-inventory-import': 'Import: {{id}} · {{version}}',
+  'package-inventory-import': 'Import: {{id}} / {{version}}',
   'package-inventory-needs-authorization-status': 'Local permission still required',
   'package-inventory-needs-updater': 'Requires the application updater',
   'package-inventory-enabled': 'Selected package enabled.',

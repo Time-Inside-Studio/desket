@@ -66,7 +66,7 @@ export function Overview({ generic }: { generic: boolean }) {
       <p className="help" id={'relationship-summary'}>
         {generic
           ? text(($) => $['panel-interactions-follow-this-character-s-profile-and-companionship-preferences'])
-          : '示例角色线结局后 · 主角已毕业，示例角色见过主角母亲，两人已交往并开始同居。'}
+          : '示例角色线结局后 / 主角已毕业，示例角色见过主角母亲，两人已交往并开始同居。'}
       </p>
     </section>
   );

@@ -2,6 +2,7 @@ import { Shirt } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../shared/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../shared/ui/tooltip';
 
 type Wardrobe = {
   open: boolean;
@@ -16,20 +17,24 @@ export function ChatWardrobePicker() {
   if (!wardrobe) return null;
   return (
     <div className="chat-wardrobe flex min-w-0 items-start gap-compact">
-      <Button
-        variant="outline"
-        size="xs"
-        type="button"
-        className="chat-wardrobe-toggle text-micro"
-        aria-label={t(($) => $['core-wardrobe-ui-choose'])}
-        aria-controls="chat-wardrobe-picker"
-        aria-expanded={wardrobe.open}
-        title={t(($) => $['core-wardrobe-ui-choose'])}
-        onClick={wardrobe.toggle}
-      >
-        <Shirt className="size-3" />
-        <span>{'@'}</span>
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="outline"
+            size="xs"
+            type="button"
+            className="chat-wardrobe-toggle text-micro"
+            aria-label={t(($) => $['core-wardrobe-ui-choose'])}
+            aria-controls="chat-wardrobe-picker"
+            aria-expanded={wardrobe.open}
+            onClick={wardrobe.toggle}
+          >
+            <Shirt className="size-3" aria-hidden="true" />
+            <span>{'@'}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t(($) => $['core-wardrobe-ui-choose'])}</TooltipContent>
+      </Tooltip>
       <div
         className="chat-wardrobe-picker flex min-w-0 flex-wrap items-center gap-tight"
         id="chat-wardrobe-picker"

@@ -1,5 +1,5 @@
 const catalog = {
-  'dialogue-screen-edge-interactions-all-outfits': 'Screen-edge interactions · All outfits',
+  'dialogue-screen-edge-interactions-all-outfits': 'Screen-edge interactions / All outfits',
   'dialogue-worksite': 'Worksite',
   'dialogue-worksite-break-room': 'Worksite break room',
   'dialogue-home': 'Home',
@@ -11,7 +11,7 @@ const catalog = {
   'dialogue-generate-for': 'Generate for {{name}}',
   'dialogue-daily-count-for': 'Daily count for {{combo}}, {{part}}',
   'dialogue-select-dialogue-for': 'Select dialogue for {{part}}',
-  'dialogue-special-once-only': 'Special · Once only',
+  'dialogue-special-once-only': 'Special / Once only',
   'dialogue-daily-rotation': 'Daily rotation',
   'dialogue-today-s-model-candidate': "Today's model candidate",
   'dialogue-local-dialogue-library': 'Local dialogue library',
@@ -34,7 +34,7 @@ const catalog = {
   'dialogue-there-are-unsaved-changes': 'There are unsaved changes.',
   'dialogue-dialogue-changes-saved-special-lines-already-triggered-will-not-trigger-again':
     'Dialogue changes saved. Special lines already triggered will not trigger again.',
-  'dialogue-entries-page': '{{total}} entries · Page {{page}} / {{pages}}',
+  'dialogue-entries-page': '{{total}} entries / Page {{page}} / {{pages}}',
   'dialogue-the-dialogue-library-is-temporarily-unavailable': 'The dialogue library is temporarily unavailable.',
   'dialogue-operation-failed-try-again': 'Operation failed. Try again.',
   'dialogue-settings-saved-if-a-plan-already-exists-for-today-new-combinations-and-counts-take-effect-tomorrow':
@@ -51,7 +51,7 @@ const catalog = {
   'dialogue-today-s-plan-created': "Today's plan created",
   'dialogue-awaiting-generation': 'Awaiting generation',
   'dialogue-batches-today-s-candidates-retained':
-    "{{day}} · {{status}} · Batches {{completed}}/{{jobs}} · Today's candidates {{drafts}} · Retained {{retained}}",
+    "{{day}} / {{status}} / Batches {{completed}}/{{jobs}} / Today's candidates {{drafts}} / Retained {{retained}}",
 } as const;
 
 export default catalog;

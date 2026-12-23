@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { Button } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../shared/ui/dialog';
 import { Input } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
@@ -193,17 +194,17 @@ export function EditorProperties({
           )}
           <DialogFooter>
             {target === 'layer' && (extra || slot === 'shoes') && (
-              <Button
+              <IconTooltipButton
                 variant="ghost"
                 size="icon"
-                title={labels.removePart}
-                aria-label={labels.removePart}
+                tooltip={labels.removePart}
+                ariaLabel={labels.removePart}
                 type="button"
                 disabled={busy}
                 onClick={() => onSubmit({ operation: 'detach', slot, id })}
               >
                 <Trash2 />
-              </Button>
+              </IconTooltipButton>
             )}
             <Button variant="outline" type="button" disabled={busy} onClick={onClose}>
               {labels.cancel}

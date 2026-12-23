@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { Maximize, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
-import { Button } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import type { EditorLabels } from './character-editor-translation';
 
 const expression = require('../../../shared/domain/expression.cts') as {
@@ -339,53 +339,53 @@ export function EditorCanvas({
         />
       </div>
       <div className="character-editor-tools flex items-center gap-tight [&_small]:px-compact [&_small]:text-muted-foreground [&_small]:tabular-nums">
-        <Button
+        <IconTooltipButton
           variant="ghost"
           size="icon-sm"
-          title={labels.undo}
-          aria-label={labels.undo}
+          tooltip={labels.undo}
+          ariaLabel={labels.undo}
           disabled={busy || !history.past.length}
           onClick={() => onHistory(true)}
         >
           <Undo2 />
-        </Button>
-        <Button
+        </IconTooltipButton>
+        <IconTooltipButton
           variant="ghost"
           size="icon-sm"
-          title={labels.redo}
-          aria-label={labels.redo}
+          tooltip={labels.redo}
+          ariaLabel={labels.redo}
           disabled={busy || !history.future.length}
           onClick={() => onHistory(false)}
         >
           <Redo2 />
-        </Button>
+        </IconTooltipButton>
         <small className="mr-auto">
           {point && !anchor ? `X ${point.x}   Y ${point.y}` : `${width} × ${height} px`}
         </small>
-        <Button
+        <IconTooltipButton
           variant="ghost"
           size="icon-sm"
-          title={labels.zoomOut}
-          aria-label={labels.zoomOut}
+          tooltip={labels.zoomOut}
+          ariaLabel={labels.zoomOut}
           disabled={zoom <= 0.5}
           onClick={() => magnify(zoom / 2)}
         >
           <Minus />
-        </Button>
+        </IconTooltipButton>
         <small>{zoom * 100}%</small>
-        <Button
+        <IconTooltipButton
           variant="ghost"
           size="icon-sm"
-          title={labels.zoomIn}
-          aria-label={labels.zoomIn}
+          tooltip={labels.zoomIn}
+          ariaLabel={labels.zoomIn}
           disabled={zoom >= 8}
           onClick={() => magnify(zoom * 2)}
         >
           <Plus />
-        </Button>
-        <Button variant="ghost" size="icon-sm" title={labels.fit} aria-label={labels.fit} onClick={() => magnify(1)}>
+        </IconTooltipButton>
+        <IconTooltipButton variant="ghost" size="icon-sm" tooltip={labels.fit} ariaLabel={labels.fit} onClick={() => magnify(1)}>
           <Maximize />
-        </Button>
+        </IconTooltipButton>
       </div>
     </>
   );

@@ -15,7 +15,7 @@ const catalog = {
     "Set this character's form of address, relationship, and companionship preferences. They are saved in this character's profile.",
   'panel-for-example-desktop-companion': 'For example: desktop companion',
   'panel-choose-an-appearance-and-interact-with': 'Choose an appearance and interact with {{name}}.',
-  'panel-desktop-companion': '{{name}} · Desktop companion',
+  'panel-desktop-companion': '{{name}} / Desktop companion',
   'panel-interactions-follow-this-character-s-profile-and-companionship-preferences':
     "Interactions follow this character's profile and companionship preferences.",
   'panel-play-short-voice-sounds-from-this-character-package-in-time-with-speech':
@@ -80,7 +80,7 @@ const catalog = {
   'panel-generating-today-s-candidates': "Generating today's candidates",
   'panel-local-dialogue-library': 'Local dialogue library',
   'panel-today-s-candidates-retained-available-daily-lines-including-shared-edge-interactions-untriggered-special-lines-today-s-candidates-and-retained-local-lines-rotate-together-interaction-does-not-wait-for-generation':
-    "{{status}} · Today's candidates: {{drafts}} / retained: {{retained}} · Available daily lines (including shared edge interactions): {{normal}} / untriggered special lines: {{special}}. Today's candidates and retained local lines rotate together; interaction does not wait for generation.",
+    "{{status}} / Today's candidates: {{drafts}} / retained: {{retained}} / Available daily lines (including shared edge interactions): {{normal}} / untriggered special lines: {{special}}. Today's candidates and retained local lines rotate together; interaction does not wait for generation.",
   'panel-no-model-candidates-or-retained-lines-are-available-interactions-use-built-in-local-responses':
     'No model candidates or retained lines are available. Interactions use built-in local responses.',
   'panel-imported': 'Imported {{name}}.',
@@ -138,7 +138,7 @@ const catalog = {
   'panel-this-story-is-already-imported-with-identical-content-progress-is-unchanged':
     'This story is already imported with identical content. Progress is unchanged.',
   'panel-author-version-nodes-validation-passed':
-    '{{name}}\nAuthor: {{author}}\nVersion: {{version}} · {{nodes}} nodes\n{{description}}\n\nValidation passed. {{question}}',
+    '{{name}}\nAuthor: {{author}}\nVersion: {{version}} / {{nodes}} nodes\n{{description}}\n\nValidation passed. {{question}}',
   'panel-replace-the-story-with-the-same-identifier-and-reset-its-progress':
     'Replace the story with the same identifier and reset its progress?',
   'panel-import-this-story': 'Import this story?',
@@ -155,7 +155,7 @@ const catalog = {
   'panel-version-and-component-information-is-temporarily-unavailable':
     'Version and component information is temporarily unavailable.',
   'panel-estimated-prices-saved-no-model-request-was-made': 'Estimated prices saved; no model request was made.',
-  'panel-entries-updated-locally': '{{filtered}} / {{total}} entries · Updated locally',
+  'panel-entries-updated-locally': '{{filtered}} / {{total}} entries / Updated locally',
   'panel-logs-are-temporarily-unavailable': 'Logs are temporarily unavailable.',
   'panel-copied-to-the-clipboard-review-private-content-before-sharing-for-debugging':
     'Copied to the clipboard. Review private content before sharing for debugging.',
@@ -169,7 +169,7 @@ const catalog = {
     'New logging is disabled. Existing records are retained and can be cleared separately.',
   'panel-basic-logging-is-enabled-new-conversation-text-is-not-recorded':
     'Basic logging is enabled; new conversation text is not recorded.',
-  'panel-nodes': '{{author}} · {{version}} · {{nodes}} nodes',
+  'panel-nodes': '{{author}} / {{version}} / {{nodes}} nodes',
   'panel-completed': 'Completed',
   'panel-in-progress': 'In progress',
   'panel-continue-story': 'Continue story',
@@ -200,7 +200,7 @@ const catalog = {
   'panel-license': '{{name}} license',
   'panel-price-not-set': 'Price not set',
   'panel-calls-failed-canceled-input-output-tokens-calls-with-unknown-usage-estimated-cost-for-known-usage':
-    '{{day}} · {{role}} · {{model}}: {{calls}} calls, {{failed}} failed, {{cancelled}} canceled. {{input}} input / {{output}} output tokens, {{unknown}} calls with unknown usage. Estimated cost for known usage: {{cost}}',
+    '{{day}} / {{role}} / {{model}}: {{calls}} calls, {{failed}} failed, {{cancelled}} canceled. {{input}} input / {{output}} output tokens, {{unknown}} calls with unknown usage. Estimated cost for known usage: {{cost}}',
   'panel-local-processing': 'Local processing',
   'panel-call': 'Call {{id}}',
   'panel-turn': 'Turn {{id}}',
@@ -280,7 +280,7 @@ const catalog = {
   'panel-results-assets-in-the-original-pack-plus-compatible-legacy-assets-private-assets-follow-the-existing-setting-shared-layers-also-appear-in-outfit-filters':
     '{{matches}} results; {{count}} assets in the original pack, plus compatible legacy assets. Private assets follow the existing setting; shared layers also appear in outfit filters.',
   'panel-choose-a-saved-outfit': 'Choose a saved outfit',
-  'panel-states': '{{name}} · {{count}} states',
+  'panel-states': '{{name}} / {{count}} states',
   'panel-discard-unsaved-changes-and-continue': 'Discard unsaved changes and continue?',
   'panel-private-asset': ' (private asset)',
   'panel-opened-select-layers-to-edit-then-save':
@@ -355,7 +355,7 @@ const catalog = {
   'panel-imported-as-an-independent-outfit-locally-imported-images-referenced-by-the-json-must-still-be-present':
     'Imported as an independent outfit. Locally imported images referenced by the JSON must still be present.',
   'panel-workshop-initialization-failed': 'Workshop initialization failed: {{error}}',
-  'panel-internal-id-default-name': 'Internal ID: {{id}} · Default name: {{name}}',
+  'panel-internal-id-default-name': 'Internal ID: {{id}} / Default name: {{name}}',
   'panel-the-preview-uses-the-original-work-outfit-for-checking-only-it-is-not-applied':
     'The preview uses the original work outfit for checking only; it is not applied.',
   'panel-discard-this-unsaved-expression-name': 'Discard this unsaved expression name?',
@@ -412,7 +412,7 @@ const catalog = {
   'panel-qq-disabled-event-listening-and-proactive-tasks-stopped':
     'QQ disabled; event listening and proactive tasks stopped.',
   'panel-connection-credentials-help':
-    'Local event URL: {{url}} · Access token: {{token}} · Signing secret: {{secret}}',
+    'Local event URL: {{url}} / Access token: {{token}} / Signing secret: {{secret}}',
   'panel-saved': 'Saved',
   'panel-not-set': 'Not set',
   'panel-bridge-enabled': 'Bridge enabled',
@@ -452,7 +452,7 @@ const catalog = {
   'panel-worldbook-outside-timeline': 'Outside the current timeline conditions',
   'panel-unsaved-changes-save-to-apply-them-from-the-next-conversation':
     'Unsaved changes. Save to apply them from the next conversation.',
-  'panel-current-character-entries': 'Current character: {{name}} · {{count}} entries',
+  'panel-current-character-entries': 'Current character: {{name}} / {{count}} entries',
   'panel-current-character': 'Current character',
   'panel-reload-and-discard-unsaved-worldbook-changes': 'Reload and discard unsaved worldbook changes?',
   'panel-loaded-edit-and-save-to-apply-changes': 'Loaded. Edit and save to apply changes.',
@@ -474,7 +474,7 @@ const catalog = {
     'Worldbook imported and saved; it applies from the next text conversation.',
   'panel-current-unsaved-draft': 'Current unsaved draft: ',
   'panel-saved-content': 'Saved content: ',
-  'panel-included-characters': '{{count}} included · {{used}} / {{budget}} characters',
+  'panel-included-characters': '{{count}} included / {{used}} / {{budget}} characters',
   'panel-included': 'Included',
   'panel-no-additional-content-for-this-turn': 'No additional content for this turn.',
   'panel-confirmed-not-received-continue-undelivered-portion': 'Confirmed not received; continue undelivered portion',

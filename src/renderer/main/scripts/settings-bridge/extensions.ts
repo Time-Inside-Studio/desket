@@ -4,7 +4,7 @@ import type { SettingsSelector, SettingsTranslate } from '../../../shared/settin
 type Label = string | SettingsSelector;
 type Group = Extract<Block, { type: 'group' }>;
 type Note = Extract<Block, { type: 'note' }>;
-type Definition = { title: Label; help: Label; fields: Record<string, [Label, string?, Record<string, Label>?]> };
+type Definition = { title: Label; help: Label; tip?: Label; fields: Record<string, [Label, string?, Record<string, Label>?]> };
 type SavedExtensions = {
   chat: Record<string, string | number | boolean | null> & {
     failover: boolean;
@@ -48,6 +48,10 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     chat: {
       title: ($) => $['settings-chat-response'],
       help: ($) => $['settings-streaming-help'],
+      tip: ($) =>
+        $[
+          'settings-automatically-fail-over-between-the-primary-model-and-one-backup-both-attempts-may-incur-charges-streaming-first-shows-a-draft-actions-and-final-records-wait-for-final-validation'
+        ],
       fields: {
         streaming: [($) => $['settings-stream-dialogue'], 'boolean'],
         failover: [($) => $['settings-enable-automatic-failover'], 'boolean'],
@@ -67,7 +71,8 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     },
     embedding: {
       title: ($) => $['settings-vector-memory'],
-      help: ($) =>
+      help: ($) => $['settings-vector-memory-short'],
+      tip: ($) =>
         $[
           'settings-when-enabled-memory-text-and-queries-are-sent-to-the-selected-service-encoding-charges-may-apply-the-local-service-needs-to-be-running-first'
         ],
@@ -86,7 +91,8 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
     },
     backend: {
       title: ($) => $['settings-external-memory-backend'],
-      help: ($) =>
+      help: ($) => $['settings-external-memory-short'],
+      tip: ($) =>
         $[
           'settings-qdrant-stores-memory-vectors-and-copies-the-local-application-controls-access-and-validates-them-it-falls-back-locally-when-offline'
         ],
@@ -139,6 +145,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
       icon: 'chat',
       title: definitions.chat.title,
       subtitle: definitions.chat.help,
+      tip: definitions.chat.tip,
     },
   );
   const nlpErrors: Record<string, SettingsSelector> = {
@@ -195,6 +202,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
       icon: 'memory',
       title: definitions.embedding.title,
       subtitle: definitions.embedding.help,
+      tip: definitions.embedding.tip,
       headerToggle: fields.embedding.enabled,
     },
   );
@@ -212,6 +220,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
       icon: 'database',
       title: definitions.backend.title,
       subtitle: definitions.backend.help,
+      tip: definitions.backend.tip,
       headerToggle: fields.backend.enabled,
     },
   );

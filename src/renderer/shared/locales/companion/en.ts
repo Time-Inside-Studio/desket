@@ -77,7 +77,7 @@ const catalog = {
   'companion-record-type': 'Record type',
   'companion-date': 'Date',
   'companion-filter-records-by-date': 'Filter records by date',
-  'companion-new-entries-view-latest': 'New entries · View latest',
+  'companion-new-entries-view-latest': 'New entries / View latest',
   'companion-load-older-records': 'Load older records',
   'companion-chat-on-the-desktop': 'Chat on the desktop',
   'companion-notes-are-stored-locally-chat-sends-only-the-last-six-conversation-turns-reset-conversation-context-keeps-the-notes-clear-chat-history-removes-chats-from-the-notes-and-ordinary-backups-while-keeping-interactions-long-term-memories-and-important-events-historical-upgrade-snapshots-and-qq-bridge-records-are-unaffected':
@@ -137,7 +137,7 @@ const catalog = {
   'companion-walk-slowly-across-the-desktop': 'Walk slowly across the desktop',
   'companion-drag-down-against-the-bottom-edge-to-sit-and-lift-upward-to-stand-continued-dragging-against-the-top-or-sides-produces-a-gentle-rebound-free-movement-resumes-after-about-one-minute-sitting-is-a-pose-and-allows-chat-and-interaction-rest-starts-sleep-screen-edges-follow-the-visible-character-outline-so-transparent-margins-may-leave-the-screen-walking-uses-the-original-artwork-with-a-slight-sway-separate-steps-and-turns-are-not-yet-drawn':
     'Drag down against the bottom edge to sit and lift upward to stand. Continued dragging against the top or sides produces a gentle rebound. Free movement resumes after about one minute. Sitting is a pose and allows chat and interaction; “Rest” starts sleep. Screen edges follow the visible character outline, so transparent margins may leave the screen. Walking uses the original artwork with a slight sway; separate steps and turns are not yet drawn.',
-  'companion-sit-and-chat-stay-awake': 'Sit and chat · Stay awake',
+  'companion-sit-and-chat-stay-awake': 'Sit and chat / Stay awake',
   'companion-bunji-interaction-preview-press-enter-to-interact-with-the-head':
     'ExampleCharacter interaction preview; press Enter to interact with the head',
   'companion-choose-a-body-part': 'Choose a body part',
@@ -148,22 +148,22 @@ const catalog = {
     'Standing and sitting positions are configured separately. Only parts available in the current pose are shown.',
   'companion-read-a-separate-story-choose-branches-and-return-to-it-later':
     'Read a separate story, choose branches and return to it later.',
-  'companion-extra-story-dlc': 'Extra story · DLC',
+  'companion-extra-story-dlc': 'Extra story / DLC',
   'companion-import-an-author-created-story-json-to-experience-a-complete-side-story-with-branching-choices-progress-is-saved-automatically-and-the-everyday-appearance-returns-on-exit':
     'Import an author-created story JSON to experience a complete side story with branching choices. Progress is saved automatically and the everyday appearance returns on exit.',
   'companion-select-dlc-file': 'Select DLC file',
   'companion-export-sample-template': 'Export sample template',
   'companion-refresh-list': 'Refresh list',
   'companion-leave-a-familiar-response-for-each-touch': 'Leave a familiar response for each touch.',
-  'companion-edit-locally-changes-apply-immediately': 'Edit locally · Changes apply immediately',
+  'companion-edit-locally-changes-apply-immediately': 'Edit locally / Changes apply immediately',
   'companion-daily-dialogue-editor': 'Daily dialogue editor',
   'companion-no-api-call': 'No API call',
   'companion-choose-interaction': 'Choose interaction',
   'companion-choose-a-category-then-the-body-part-or-event-to-edit':
     'Choose a category, then the body part or event to edit.',
   'companion-interaction-category': 'Interaction category',
-  'companion-body-touch-per-outfit': 'Body touch · Per outfit',
-  'companion-screen-edge-interaction-shared-by-all-outfits': 'Screen-edge interaction · Shared by all outfits',
+  'companion-body-touch-per-outfit': 'Body touch / Per outfit',
+  'companion-screen-edge-interaction-shared-by-all-outfits': 'Screen-edge interaction / Shared by all outfits',
   'companion-pose-outfit-combination': 'Pose / outfit combination',
   'companion-body-part-screen-event': 'Body part / screen event',
   'companion-how-is-dialogue-used': 'How is dialogue used?',
@@ -173,21 +173,21 @@ const catalog = {
     'Edge events include sitting, standing, continued downward pressure while seated, and pressure against the top, left or right edge. During one continuous drag from standing to sitting, the sitting line remains in use. Releasing and dragging down again uses the seated-pressure line. For other directions, the last newly triggered event applies; the character speaks on release and does not interrupt chat.',
   'companion-rotating-dialogue': 'Rotating dialogue',
   'companion-one-line-per-entry-up-to-30-lines-500-characters-each':
-    'One line per entry · Up to 30 lines · 500 characters each',
+    'One line per entry / Up to 30 lines / 500 characters each',
   'companion-daily-rotating-dialogue': 'Daily rotating dialogue',
   'companion-write-bunji-s-responses-here-one-per-line': 'Write ExampleCharacter’s responses here, one per line…',
   'companion-save-these-lines': 'Save these lines',
   'companion-restore-defaults-for-this-item': 'Restore defaults for this item',
   'companion-daily-interaction-dialogue': 'Daily interaction dialogue',
   'companion-candidates-are-available-for-interaction-save-favorites-to-the-local-library':
-    'Candidates are available for interaction · Save favorites to the local library',
+    'Candidates are available for interaction / Save favorites to the local library',
   'companion-manage': 'Manage',
   'companion-daily-generation-is-off-by-default-once-enabled-and-saved-it-requests-the-configured-chat-model-while-the-app-runs-it-checks-at-local-midnight-on-launch-or-unlock-it-only-catches-up-for-today-and-never-repeats-completed-batches-candidates-use-the-established-premise-of-lovers-living-together-they-can-be-used-immediately-alongside-saved-lines-save-favorites-to-the-local-library-unsaved-candidates-are-cleared-the-next-day-saved-lines-remain-and-special-lines-trigger-only-once-globally-touch-and-edge-interactions-do-not-call-the-api-immediately':
     'Daily generation is off by default. Once enabled and saved, it requests the configured chat model. While the app runs it checks at local midnight; on launch or unlock it only catches up for today and never repeats completed batches. Candidates use the established premise of lovers living together. They can be used immediately alongside saved lines; save favorites to the local library. Unsaved candidates are cleared the next day, saved lines remain, and special lines trigger only once globally. Touch and edge interactions do not call the API immediately.',
   'companion-edge-interactions-use-their-own-generation-settings-and-are-not-repeated-per-outfit-only-body-touches-require-pose-and-outfit-combinations-each-item-allows-0-10-lines-per-day-0-disables-generation-review-request-volume-and-the-token-budget-before-saving-once-today-s-plan-exists-new-quotas-start-tomorrow-and-completed-batches-are-not-rerun-turning-the-switch-off-immediately-stops-unfinished-generation-model-input-is-charged-separately-actual-costs-depend-on-the-provider':
     'Edge interactions use their own generation settings and are not repeated per outfit; only body touches require pose and outfit combinations. Each item allows 0–10 lines per day (0 disables generation). Review request volume and the token budget before saving. Once today’s plan exists, new quotas start tomorrow and completed batches are not rerun. Turning the switch off immediately stops unfinished generation. Model input is charged separately; actual costs depend on the provider.',
   'companion-body-parts-edge-events-generation-scope-and-daily-count':
-    'Body parts / edge events · Generation scope and daily count',
+    'Body parts / edge events / Generation scope and daily count',
   'companion-enable-daily-generation-uses-the-saved-api-and-may-incur-charges':
     'Enable daily generation (uses the saved API and may incur charges)',
   'companion-each-body-part-or-event-allows-0-10-lines-per-day-new-edge-events-default-to-0-and-add-no-automatic-cost-0-disables-generation-the-total-limit-is-200-lines-per-day-each-batch-allows-up-to-6-lines-and-2048-output-tokens-billing-also-includes-the-character-prompt-only-selected-combinations-are-generated-adult-combinations-use-the-existing-setting':
@@ -211,14 +211,14 @@ const catalog = {
   'companion-special-dialogue': 'Special dialogue',
   'companion-select-this-page': 'Select this page',
   'companion-save-as-daily': 'Save as daily',
-  'companion-save-as-special-once-only': 'Save as special · once only',
+  'companion-save-as-special-once-only': 'Save as special / once only',
   'companion-discard-candidates': 'Discard candidates',
   'companion-delete-saved-lines': 'Delete saved lines',
   'companion-previous-page': 'Previous page',
   'companion-next-page': 'Next page',
   'companion-choose-an-outfit-and-pose-then-edit-its-substate-layers-save-or-try-it-on':
     'Choose an outfit and pose, then edit its substate layers. Save or try it on.',
-  'companion-expressions-preview-and-rename-temporary-editor': 'Expressions · Preview and rename (temporary editor)',
+  'companion-expressions-preview-and-rename-temporary-editor': 'Expressions / Preview and rename (temporary editor)',
   'companion-only-display-names-change-asset-ids-and-expression-combinations-stay-the-same-the-model-also-uses-combination-names-so-describe-their-actual-meaning-eye-and-mouth-assets-with-the-same-name-share-names-across-the-two-front-facing-poses-saving-applies-immediately-without-changing-the-current-desktop-appearance-names-remain-if-this-editor-is-closed-later':
     'Only display names change; asset IDs and expression combinations stay the same. The model also uses combination names, so describe their actual meaning. Eye and mouth assets with the same name share names across the two front-facing poses. Saving applies immediately without changing the current desktop appearance; names remain if this editor is closed later.',
   'companion-enlarged-preview-of-the-selected-expression': 'Enlarged preview of the selected expression',
@@ -296,7 +296,7 @@ const catalog = {
   'companion-import-png-as-layer': 'Import PNG as layer',
   'companion-import-png-as-animation-layer': 'Import PNG as animation layer',
   'companion-choose-package-assets-includes-previously-unavailable-assets':
-    'Choose package assets · Includes previously unavailable assets',
+    'Choose package assets / Includes previously unavailable assets',
   'companion-search-assets': 'Search assets',
   'companion-name-outfit-pose-effect': 'Name, outfit, pose, effect…',
   'companion-view-all-assets': 'View all assets',
@@ -387,7 +387,7 @@ const catalog = {
   'companion-open-notes-on-startup': 'Open Notes on startup',
   'companion-occasionally-speak-first': 'Occasionally speak first',
   'companion-shortcuts-ctrl-alt-h-hide-ctrl-alt-c-quick-chat-ctrl-alt-f-focus-ctrl-alt-r-normal-appearance':
-    'Shortcuts: Ctrl+Alt+H Hide · Ctrl+Alt+C Quick chat · Ctrl+Alt+F Focus · Ctrl+Alt+R Normal appearance',
+    'Shortcuts: Ctrl+Alt+H Hide / Ctrl+Alt+C Quick chat / Ctrl+Alt+F Focus / Ctrl+Alt+R Normal appearance',
   'companion-original-voice-clips-and-volume': 'Original voice clips and volume',
   'companion-play-original-voice-clips-while-speaking-or-hugging':
     'Play original voice clips while speaking or hugging',
@@ -453,7 +453,7 @@ const catalog = {
     'Uses the entered URL and key. If the key is blank, the saved key for the same service is used. Searching and testing do not save settings automatically.',
   'companion-character-speech-style-and-relationship-notes-have-moved-to':
     'Character speech style and relationship notes have moved to',
-  'companion-bunji-relationship-settings': 'ExampleCharacter · Relationship settings',
+  'companion-bunji-relationship-settings': 'ExampleCharacter / Relationship settings',
   'companion-api-configuration-and-model-behavior-prompts-are-saved-here':
     '; API configuration and model behavior prompts are saved here.',
   'companion-remove-saved-key': 'Remove saved key',
@@ -488,10 +488,10 @@ const catalog = {
   'companion-the-main-runtime-components-and-direct-dependencies-are-listed-below-their-copyrights-and-licenses-belong-to-their-respective-authors-expand-a-component-for-its-purpose-source-and-license-indirect-dependency-licenses-are-distributed-with-that-component-you-configure-model-services-yourself':
     'The main runtime components and direct dependencies are listed below. Their copyrights and licenses belong to their respective authors. Expand a component for its purpose, source and license; indirect dependency licenses are distributed with that component. You configure model services yourself.',
   'companion-log-detail-level': 'Log detail level',
-  'companion-off-do-not-record-new-logs': 'Off · Do not record new logs',
-  'companion-basic-status-duration-and-expression-diagnostics': 'Basic · Status, duration and expression diagnostics',
+  'companion-off-do-not-record-new-logs': 'Off / Do not record new logs',
+  'companion-basic-status-duration-and-expression-diagnostics': 'Basic / Status, duration and expression diagnostics',
   'companion-detailed-also-includes-length-limited-requests-and-replies':
-    'Detailed · Also includes length-limited requests and replies',
+    'Detailed / Also includes length-limited requests and replies',
   'companion-errors-cancellations-fallback-corrections': 'Errors / cancellations / fallback corrections',
   'companion-dialogue-generation': 'Dialogue generation',
   'companion-mood-model': 'Mood model',
@@ -535,7 +535,7 @@ const catalog = {
     'Enter a sentence to see which current entries it triggers',
   'companion-preview-trigger-results': 'Preview trigger results',
   'companion-actual-supplemental-content': 'Actual supplemental content',
-  'companion-separate-url-and-key-search-only-no-generation': 'Separate URL and key · Search only, no generation',
+  'companion-separate-url-and-key-search-only-no-generation': 'Separate URL and key / Search only, no generation',
   'companion-enter-a-base-url-compatible-with-the-openai-model-list-api-such-as-https-api-example-com-v1-this-page-only-saves-settings-or-reads-the-model-list-it-does-not-generate-images-or-call-chat-apis-a-listed-model-is-not-proof-of-image-generation-support':
     'Enter a base URL compatible with the OpenAI model-list API, such as https://api.example.com/v1. This page only saves settings or reads the model list; it does not generate images or call chat APIs. A listed model is not proof of image-generation support.',
   'companion-leave-it-blank-to-retain-the-saved-key-if-you-change-the-domain-name-you-need-to-re-enter-it':
@@ -673,8 +673,8 @@ const catalog = {
   'companion-open-source-file-for-editing': 'Open source file for editing',
   'companion-locate-in-folder': 'Locate in folder',
   'companion-screen-edge-interaction-independent-settings-for-all-outfits':
-    'Screen-edge interaction · Independent settings for all outfits',
-  'companion-body-touch-settings-per-pose-and-outfit': 'Body touch · Settings per pose and outfit',
+    'Screen-edge interaction / Independent settings for all outfits',
+  'companion-body-touch-settings-per-pose-and-outfit': 'Body touch / Settings per pose and outfit',
   'companion-enable-adult-assets-first': '(Enable adult assets first)',
   'companion-no-saved-dialogue-matches-these-filters': 'No saved dialogue matches these filters.',
   'companion-no-candidates-for-today-select-combinations-and-save-settings-before-generating':
@@ -684,12 +684,12 @@ const catalog = {
   'companion-model-suggestion-check-whether-the-scene-or-character-is-appropriate-you-can-keep-the-original-text':
     'Model suggestion: Check whether the scene or character is appropriate. You can keep the original text.',
   'companion-edit-line-content': 'Edit line content',
-  'companion-special-once-only': 'Special · Once only',
+  'companion-special-once-only': 'Special / Once only',
   'companion-dialogue-category': 'Dialogue category',
   'companion-current-version-information': 'Current version information',
   'companion-the-original-license-text-is-distributed-with-the-component':
     'The original license text is distributed with the component.',
-  'companion-requests-and-token-usage-last-30-days': 'Requests and token usage · Last 30 days',
+  'companion-requests-and-token-usage-last-30-days': 'Requests and token usage / Last 30 days',
   'companion-only-real-requests-made-while-logging-was-enabled-are-counted-usage-is-marked-unknown-when-the-service-does-not-report-it-cost-is-estimated-from-your-price-per-million-tokens-and-covers-known-usage-only-clearing-logs-also-clears-this-summary':
     'Only real requests made while logging was enabled are counted. Usage is marked unknown when the service does not report it. Cost is estimated from your price per million tokens and covers known usage only. Clearing logs also clears this summary.',
   'companion-there-is-no-usage-record-yet': 'There is no usage record yet.',
@@ -735,7 +735,7 @@ const catalog = {
     'Character presentation planning (expressions and states)',
   'companion-memory-summary-memory-extraction': 'Memory summary (memory extraction)',
   'companion-complete-local-journal': 'Complete local journal',
-  'companion-older-entry-time-not-recorded': 'Older entry · Time not recorded',
+  'companion-older-entry-time-not-recorded': 'Older entry / Time not recorded',
   'companion-this-page-is-empty-visit-the-desktop-to-chat-with':
     'This page is empty. Visit the desktop to chat with {{name}}.',
   'companion-head': 'Head',
@@ -805,7 +805,7 @@ const catalog = {
   'companion-may-conflict-with-another-memory-please-review': 'May conflict with another memory; please review',
   'companion-pinned': 'Pinned',
   'companion-importance-mentions-updated-source':
-    'Importance {{importance}} · Mentions {{mentions}} · Updated {{date}} · Source {{source}}',
+    'Importance {{importance}} / Mentions {{mentions}} / Updated {{date}} / Source {{source}}',
   'companion-delete-this-memory-and-record-a-forget-marker-to-prevent-automatic-reimport':
     'Delete this memory and record a forget marker to prevent automatic reimport?',
   'companion-memories-page-50-per-page': '{{count}} memories; page {{page}} / {{pages}} (50 per page).',
@@ -829,7 +829,7 @@ const catalog = {
   'companion-awaiting-confirmation': 'Awaiting confirmation',
   'companion-enabled': 'Enabled',
   'companion-disabled': 'Disabled',
-  'companion-beijing-time': '{{title}} · {{when}} (Beijing time){{annual}} · {{status}}',
+  'companion-beijing-time': '{{title}} / {{when}} (Beijing time){{annual}} / {{status}}',
   'companion-edit': 'Edit',
   'companion-review-and-confirm': 'Review and confirm',
   'companion-delete-this-event-and-its-cached-data': 'Delete this event and its cached data?',

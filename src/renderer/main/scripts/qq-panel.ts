@@ -19,19 +19,19 @@
   $('#qq-disable').onclick=async()=>{try{await run('qq:disable');await refresh();notice((($) => $['panel-qq-disabled-event-listening-and-proactive-tasks-stopped']));}catch(e){notice(e.message);}};
   function renderView(d){const q=d.qq,s=d.qqStatus||{};
     $('#qq-callback').textContent=tr((($) => $['panel-connection-credentials-help']),{url:s.eventUrl||'http://127.0.0.1:3001/onebot/events',token:tr(s.hasToken?(($) => $['panel-saved']):(($) => $['panel-not-set'])),secret:tr(s.hasEventSecret?(($) => $['panel-saved']):(($) => $['panel-not-set']))});
-    $('#qq-summary').textContent=[tr(q.enabled?(($) => $['panel-bridge-enabled']):(($) => $['panel-bridge-disabled'])),s.bound?tr((($) => $['panel-bound-account-player']),{self:q.self,player:q.player}):tr((($) => $['panel-binding-not-confirmed'])),tr(s.listening?(($) => $['panel-event-listener-running']):(($) => $['panel-event-listener-stopped'])),tr(s.connected?(($) => $['panel-latest-connection-check-succeeded']):(($) => $['panel-not-connected-or-not-checked'])),tr((($) => $['panel-proactive-generation-attempts']),{day:d.proactive.day||tr((($) => $['panel-not-started-today'])),count:d.proactive.attempts})].join(' · ')+(s.error?'；'+s.error:'');
+    $('#qq-summary').textContent=[tr(q.enabled?(($) => $['panel-bridge-enabled']):(($) => $['panel-bridge-disabled'])),s.bound?tr((($) => $['panel-bound-account-player']),{self:q.self,player:q.player}):tr((($) => $['panel-binding-not-confirmed'])),tr(s.listening?(($) => $['panel-event-listener-running']):(($) => $['panel-event-listener-stopped'])),tr(s.connected?(($) => $['panel-latest-connection-check-succeeded']):(($) => $['panel-not-connected-or-not-checked'])),tr((($) => $['panel-proactive-generation-attempts']),{day:d.proactive.day||tr((($) => $['panel-not-started-today'])),count:d.proactive.attempts})].join(' / ')+(s.error?'；'+s.error:'');
     window.characterSettingsLists.outbox([...d.outbox].reverse().slice(0,50).map(item=>{
       const retryable=['failed','uncertain'].includes(item.status);
       const kind={reply:(($) => $['panel-private-reply']),event:(($) => $['panel-important-event']),proactive:(($) => $['panel-proactive-check-in'])}[item.kind];
       const state={pending:(($) => $['panel-pending']),sending:(($) => $['panel-sending']),sent:(($) => $['panel-sent']),failed:(($) => $['panel-send-failed']),uncertain:(($) => $['panel-delivery-uncertain-check-first']),expired:(($) => $['panel-expired-binding-changed'])}[item.status];
-      const progress=item.parts?' · '+tr((($) => $['panel-sentences-sent']),{sent:item.partIndex,total:item.parts.length})+(retryable?' · '+tr((($) => $['panel-check-sentence']),{number:item.partIndex+1}):''):'';
+      const progress=item.parts?' / '+tr((($) => $['panel-sentences-sent']),{sent:item.partIndex,total:item.parts.length})+(retryable?' / '+tr((($) => $['panel-check-sentence']),{number:item.partIndex+1}):''):'';
       async function retry(){
         await action(async()=>{if(await api.confirm(tr((($) => $['panel-confirm-that-the-sentence-to-retry-was-not-received-in-qq-successfully-sent-sentences-will-not-be-resent-only-the-undelivered-portion-continues-without-calling-the-model']))))await run('qq:retry',{id:item.id,confirmed:true});});
       }
-      return {id:item.id,title:(kind?tr(kind):item.kind)+' · '+(state?tr(state):item.status)+' · '+tr((($) => $['panel-player']),{player:item.player})+progress,text:item.text+(item.error?'（'+item.error+'）':''),retry:retryable?retry:undefined};
+      return {id:item.id,title:(kind?tr(kind):item.kind)+' / '+(state?tr(state):item.status)+' / '+tr((($) => $['panel-player']),{player:item.player})+progress,text:item.text+(item.error?'（'+item.error+'）':''),retry:retryable?retry:undefined};
     }));
     const states={pending:(($) => $['panel-queued']),generating:(($) => $['panel-generating']),done:(($) => $['panel-reply-generated-see-outgoing-records-for-delivery']),failed:(($) => $['panel-incomplete-start-again-in-qq']),expired:(($) => $['panel-expired'])};
-    window.characterSettingsLists.inbox([...(d.qqInbox||[])].reverse().slice(0,10).map(item=>(states[item.status]?tr(states[item.status]):item.status)+' · '+item.text.slice(0,100)+(item.notice?' · '+item.notice:'')+(item.error?' · '+item.error:'')));
+    window.characterSettingsLists.inbox([...(d.qqInbox||[])].reverse().slice(0,10).map(item=>(states[item.status]?tr(states[item.status]):item.status)+' / '+item.text.slice(0,100)+(item.notice?' / '+item.notice:'')+(item.error?' / '+item.error:'')));
   }
   async function refresh(){if(loading)return;loading=true;try{
     const d=await run('view'),q=d.qq;revision=d.revision;lastView=d;

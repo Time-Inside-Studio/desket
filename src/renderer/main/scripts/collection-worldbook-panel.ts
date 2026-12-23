@@ -20,7 +20,7 @@
     const editor=group('plain',[],{id:'collection-book-editor'});
     const entries=field('collection-book-list',{label:(($) => $['settings-collection-worldbook-entries']),type:'select',options:{}},undefined,{
       elementId:'collection-book-list',
-      formatOption(id,label,t){const row=state.rows.find(item=>item.id===id);return row?(row.disabled?t((($) => $['settings-entry-disabled-tag']))+' ':'')+(row.conflict?t((($) => $['settings-review-needed']))+' ':'')+row.title+' · '+t(origins[row.origin]||(($) => $['settings-personal-extension'])):label;},
+      formatOption(id,label,t){const row=state.rows.find(item=>item.id===id);return row?(row.disabled?t((($) => $['settings-entry-disabled-tag']))+' ':'')+(row.conflict?t((($) => $['settings-review-needed']))+' ':'')+row.title+' / '+t(origins[row.origin]||(($) => $['settings-personal-extension'])):label;},
       onChange(id){
         capture();
         showEntry(state.rows.find(row=>row.id===id));
@@ -81,7 +81,7 @@
       entries.disabled=add.disabled=Boolean(state.recovery);
     }
     function list(){
-      entries.options=Object.fromEntries(state.rows.map(row=>[row.id,(row.disabled?'[停用] ':'')+(row.conflict?'[待复核] ':'')+row.title+' · '+row.origin]));
+      entries.options=Object.fromEntries(state.rows.map(row=>[row.id,(row.disabled?'[停用] ':'')+(row.conflict?'[待复核] ':'')+row.title+' / '+row.origin]));
       entries.value=selected||'';
       entries.revision++;
     }

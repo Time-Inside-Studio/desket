@@ -4,6 +4,7 @@ import { BookmarkPlus, Check, Copy, MessageCircle } from 'lucide-react';
 import { createWindowView } from '../shared/window-view';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { EmptyState } from '../shared/ui/page-layout';
 import { ChatAvatar } from './chat-controls';
 import { cn } from '../shared/ui/utils';
@@ -62,12 +63,12 @@ function CopyButton({ text }: { text: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
-    <Button
+    <IconTooltipButton
       type="button"
       variant="ghost"
       size="icon-xs"
-      title={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
-      aria-label={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
+      tooltip={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
+      ariaLabel={copied ? t(($) => $['core-chat-copied']) : t(($) => $['core-chat-copy'])}
       className="entry-action text-muted-foreground hover:text-foreground"
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => {
@@ -77,7 +78,7 @@ function CopyButton({ text }: { text: string }) {
       }}
     >
       {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-    </Button>
+    </IconTooltipButton>
   );
 }
 

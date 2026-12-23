@@ -258,7 +258,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
         )}
         {built && <p role="status">
           {authorText(($) => $['package-author-built-summary'], { name: built.fileName })}
-          {built.archiveBytes && ` · ${(built.archiveBytes / 1048576).toFixed(1)} MiB`}
+          {built.archiveBytes && ` / ${(built.archiveBytes / 1048576).toFixed(1)} MiB`}
         </p>}
       </CardContent>
     </Card>

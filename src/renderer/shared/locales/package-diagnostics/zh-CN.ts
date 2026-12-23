@@ -1,8 +1,8 @@
 const catalog = {
   'package-diagnostics-title': '导入日志',
-  'package-diagnostics-help': '本次运行最近 40 条包导入与校验记录。',
+  'package-diagnostics-help': '本次运行最近 40 条包导入与校验记录',
   'package-diagnostics-region': '导入记录',
-  'package-diagnostics-empty': '本次运行暂无导入记录。',
+  'package-diagnostics-empty': '本次运行暂无导入记录',
   'package-diagnostics-refresh': '刷新',
   'package-diagnostics-copy': '复制日志',
   'package-diagnostics-duplicate': '已安装',
@@ -23,11 +23,11 @@ const catalog = {
   'package-diagnostics-plugin-host': '插件宿主',
   'package-diagnostics-plugin-failure': '插件运行异常（{{reason}}）',
   'package-diagnostics-latest-error': '{{id}}最近错误：{{error}}',
-  'package-diagnostics-plugin-error-pkg-task-schedule-damaged': '任务排程资料损坏，已停止调度，请保留资料并检查。',
-  'package-diagnostics-plugin-error-pkg-task-schedule-clock': '系统时间无效，已停止任务调度。',
-  'package-diagnostics-plugin-error-pkg-task-schedule-failed': '无法保存或安排任务，请检查资料目录后重新启用插件。',
-  'package-diagnostics-plugin-error-pkg-task-failed': '插件任务执行失败，请检查插件状态。',
-  'package-diagnostics-plugin-error-pkg-plugin-exited': '插件进程意外退出，请重新启用插件。',
+  'package-diagnostics-plugin-error-pkg-task-schedule-damaged': '任务排程资料损坏，已停止调度，请保留资料并检查',
+  'package-diagnostics-plugin-error-pkg-task-schedule-clock': '系统时间无效，已停止任务调度',
+  'package-diagnostics-plugin-error-pkg-task-schedule-failed': '无法保存或安排任务，请检查资料目录后重新启用插件',
+  'package-diagnostics-plugin-error-pkg-task-failed': '插件任务执行失败，请检查插件状态',
+  'package-diagnostics-plugin-error-pkg-plugin-exited': '插件进程意外退出，请重新启用插件',
 } as const;
 
 export default catalog;

@@ -391,7 +391,7 @@ async function stage() {
 
   function renderAddress(line){
     el('address').textContent=tr(line.toPlayer?(($) => $['scene-to-you']):line.speech?(($) => $['scene-companion-chat']):(($) => $['scene-action']));
-    if(line.faces)el('address').textContent+=' · '+tr(({demo:(($) => $['scene-full-turn-expression-demo']),model:(($) => $['scene-model-expression'])})[line.faces.source]||(($) => $['scene-local-expression']));
+    if(line.faces)el('address').textContent+=' / '+tr(({demo:(($) => $['scene-full-turn-expression-demo']),model:(($) => $['scene-model-expression'])})[line.faces.source]||(($) => $['scene-local-expression']));
   }
   function play(line) {
     stopDisplay(completeVoice && !display);

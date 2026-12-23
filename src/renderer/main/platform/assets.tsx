@@ -116,7 +116,7 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
           onChange={(event) => onVersion(event.target.value)}>
           {library.items.filter((row) => row.characterId === owner.characterId).map((row) => (
             <option key={row.version} value={row.version}>
-              {row.packageVersion}{row.builtin ? ' · ' + t(($) => $['role-assets-bundled']) : ''}
+              {row.packageVersion}{row.builtin ? ' / ' + t(($) => $['role-assets-bundled']) : ''}
             </option>
           ))}
         </NativeSelect>
@@ -200,7 +200,7 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
         {!assets.length && <EmptyState>{t(($) => $['role-assets-empty'])}</EmptyState>}
       </div>
       <ActionButton variant="outline" disabled={busy} onClick={onImport}>
-        {t(($) => $['core-platform-import-resources'])} · .petpkg
+        {t(($) => $['core-platform-import-resources'])} / .petpkg
       </ActionButton>
     </ThemeScope>
   );

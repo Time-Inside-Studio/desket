@@ -40,6 +40,7 @@ import { Toolbar } from '../../shared/ui/page-layout';
 import { FormControl, FormField } from './settings-fields';
 import { uiLabel, type Model, type Field, type Block, type SettingsIcon } from './settings-model';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
+import { InfoTip } from '../../shared/ui/tooltip';
 import { cn } from '../../shared/ui/utils';
 
 const empty: Model = { epoch: 0, formEpoch: 0, content: [], tabs: [], busy: false };
@@ -167,6 +168,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
             <h3 className="flex items-center gap-compact font-semibold tracking-tight">
               <SectionIcon icon={block.icon} />
               <span>{uiLabel(text, block.title)}</span>
+              {block.tip && <InfoTip label={uiLabel(text, block.title)} content={uiLabel(text, block.tip)} />}
             </h3>
             {block.help && <p className="max-w-[68ch] leading-relaxed">{uiLabel(text, block.help)}</p>}
           </div>
@@ -260,6 +262,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                     <legend className="float-left m-0 flex items-center gap-compact p-0 text-heading font-semibold tracking-tight text-foreground">
                       <SectionIcon icon={block.icon} />
                       <span>{uiLabel(text, block.title)}</span>
+                      {block.tip && <InfoTip label={uiLabel(text, block.title)} content={uiLabel(text, block.tip)} />}
                     </legend>
                   )}
                   {block.subtitle && (

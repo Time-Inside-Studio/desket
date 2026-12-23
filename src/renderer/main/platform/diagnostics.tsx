@@ -310,8 +310,8 @@ export default function Diagnostics({
     <section className="page platform-enter mx-auto grid min-w-0 max-w-[1180px] grid-cols-1 gap-panel pb-8" id="page-diagnostics">
       <PageToolbar className="justify-start text-caption text-muted-foreground">
         <span className={`size-2 rounded-full ${gaps.length ? 'bg-warning' : 'bg-success'}`} />
-        <span>{text('sessions')} · {overview?.runs.length ?? '–'}</span>
-        <span className="mr-auto">{text('recentIssues')} · {overview?.incidents.length ?? '–'}</span>
+        <span>{text('sessions')} / {overview?.runs.length ?? '–'}</span>
+        <span className="mr-auto">{text('recentIssues')} / {overview?.incidents.length ?? '–'}</span>
         <Button size="sm" onClick={() => void createPreview()} disabled={busy}>
           <Download />
           {text('export')}
@@ -414,7 +414,7 @@ export default function Diagnostics({
               {overview?.runs.map((run) => (
                 <option key={run.runId} value={run.runId}>
                   {date(run.startedAt)}
-                  {run.runId === overview.runId ? ` · ${text('current')}` : ''}
+                  {run.runId === overview.runId ? ` / ${text('current')}` : ''}
                 </option>
               ))}
             </NativeSelect>
@@ -593,7 +593,7 @@ export default function Diagnostics({
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{detail && eventTitle(detail)}</DialogTitle>
-            <DialogDescription>{detail?.module} · {detail && date(detail.utcTime)}</DialogDescription>
+            <DialogDescription>{detail?.module} / {detail && date(detail.utcTime)}</DialogDescription>
           </DialogHeader>
           <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">
             {JSON.stringify(detail, null, 2)}
@@ -622,7 +622,7 @@ export default function Diagnostics({
           </DialogHeader>
           <p className="text-body">
             {text('eventCount', { count: preview?.events.length ?? 0 })}
-            {preview?.gaps.length ? ` · ${preview.gaps.join(', ')}` : ''}
+            {preview?.gaps.length ? ` / ${preview.gaps.join(', ')}` : ''}
           </p>
           <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption">
             {JSON.stringify(preview?.events, null, 2)}

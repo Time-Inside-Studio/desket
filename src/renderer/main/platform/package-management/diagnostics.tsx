@@ -70,17 +70,17 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
                     </Badge>
                   </div>
                   <small className="text-muted-foreground">
-                    {new Date(entry.time).toLocaleString(i18n.language, { hour12: false })} · {entry.durationMs} ms
+                    {new Date(entry.time).toLocaleString(i18n.language, { hour12: false })} / {entry.durationMs} ms
                   </small>
                   {entry.code && (
                     <div className="break-all">
                       <code>{entry.code}</code>
-                      {entry.check && <> · {translateKnown(t, packageChecks, entry.check, checks[entry.check] || entry.check)}</>}
+                      {entry.check && <> / {translateKnown(t, packageChecks, entry.check, checks[entry.check] || entry.check)}</>}
                     </div>
                   )}
                   {entry.packages?.map((pkg) => (
                     <small className="break-all" key={pkg.id + '@' + pkg.version}>
-                      {pkg.id} · {pkg.version}{pkg.duplicate && ' · ' + t(($) => $['package-diagnostics-duplicate'])}
+                      {pkg.id} / {pkg.version}{pkg.duplicate && ' / ' + t(($) => $['package-diagnostics-duplicate'])}
                     </small>
                   ))}
                   {entry.duplicate && <small>{t(($) => $['package-diagnostics-reused'])}</small>}

@@ -246,7 +246,7 @@ function LibraryRow({ row, data, selected }: { row: Row; data: Candidates; selec
           aria-label={text(($) => $['dialogue-select-dialogue-for'], { part })}
           onChange={(event) => data.select(row.id, event.currentTarget.checked)}
         />
-        <span>{`${part} · ${category}${row.consumed ? ' · ' + text(($) => $['dialogue-triggered']) : ''}`}</span>
+        <span>{`${part} / ${category}${row.consumed ? ' / ' + text(($) => $['dialogue-triggered']) : ''}`}</span>
       </Label>
       <p className="library-text whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.8] my-row text-body text-foreground">
         {row.text}

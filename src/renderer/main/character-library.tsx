@@ -143,7 +143,7 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
           const value = JSON.stringify({ characterId: item.characterId, version: item.version });
           return (
             <option key={value} value={value}>
-              {localizedRoleName(item, i18n.language)} · {item.packageVersion}
+              {localizedRoleName(item, i18n.language)} / {item.packageVersion}
               {item.builtin ? `（${t(($) => $['core-package-library-builtin'])}）` : ''}
             </option>
           );
@@ -185,7 +185,7 @@ export function CharacterLibrary({ compact = false }: { compact?: boolean }) {
                   });
                 }}
               />
-              {item.name} · {item.packageVersion}（
+              {item.name} / {item.packageVersion}（
               {localizedRoleName(
                 view.items.find((role) => role.characterId === item.targetCharacterId),
                 i18n.language,

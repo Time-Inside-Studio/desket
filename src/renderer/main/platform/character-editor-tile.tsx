@@ -1,6 +1,7 @@
 import type { DragEventHandler } from 'react';
 import { Eye, EyeOff, Lock, Plus, RefreshCw } from 'lucide-react';
-import { Action, Button } from '../../shared/ui/button';
+import { Action } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import type { EditorLabels } from './character-editor-translation';
 
 type TileProps = {
@@ -46,31 +47,31 @@ export function EditorLayerTile({
         {role && <span className="truncate text-muted-foreground">{role}</span>}
       </Action>
       {wearable && (
-        <Button
+        <IconTooltipButton
           size="icon-xs"
           variant="outline"
           className="character-editor-wear absolute top-tight left-tight aria-pressed:text-guide"
           disabled={busy || !wearable.compatible || hidden}
           aria-pressed={wearable.worn}
-          aria-label={title}
-          title={wearable.hint}
+          ariaLabel={title}
+          tooltip={wearable.hint}
           onClick={wearable.toggle}
         >
           {wearable.worn ? <Eye /> : <EyeOff />}
-        </Button>
+        </IconTooltipButton>
       )}
       {onReplace && (
-        <Button
+        <IconTooltipButton
           className="character-editor-replace absolute top-tight right-tight opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 group-data-[selected=true]/tile:opacity-100"
           size="icon-xs"
           variant="outline"
           disabled={busy}
           onClick={onReplace}
-          title={labels.replace}
-          aria-label={`${labels.replace} · ${title}`}
+          tooltip={labels.replace}
+          ariaLabel={`${labels.replace} / ${title}`}
         >
           <RefreshCw />
-        </Button>
+        </IconTooltipButton>
       )}
     </li>
   );

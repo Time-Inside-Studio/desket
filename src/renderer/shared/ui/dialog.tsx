@@ -8,6 +8,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from './button';
+import { IconTooltipButton } from './tooltip';
 import { ScrollArea } from './scroll-area';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -66,15 +67,16 @@ function DialogContent({
         {footer && <div className="shrink-0 border-t border-border px-section py-inset">{footer}</div>}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button
+            <IconTooltipButton
               type="button"
               variant="ghost"
               size="icon-sm"
               className="absolute top-3 right-3"
-              aria-label={t(($) => $['core-common-close'], { defaultValue: '关闭' })}
+              tooltip={t(($) => $['core-common-close'], { defaultValue: '关闭' })}
+              ariaLabel={t(($) => $['core-common-close'], { defaultValue: '关闭' })}
             >
               <XIcon aria-hidden="true" />
-            </Button>
+            </IconTooltipButton>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

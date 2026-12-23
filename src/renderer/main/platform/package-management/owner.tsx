@@ -39,7 +39,7 @@ export function OwnerConfirmation({ state, busy, act, notify }: {
           <DialogDescription>{t(($) => $['package-security-owner-warning'])}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0">
-          <p>{plan?.name} · {plan?.packageId} · {plan?.version}</p>
+          <p>{plan?.name} / {plan?.packageId} / {plan?.version}</p>
           <p>{t(($) => $['package-security-publisher'], { value: plan?.publisherId })}</p>
           <p>{t(($) => $['package-security-key'], { value: plan?.keyId })}</p>
           <code className="package-fingerprint select-text [overflow-wrap:anywhere] whitespace-normal">{plan?.keyFingerprint}</code>

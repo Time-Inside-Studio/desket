@@ -8,7 +8,7 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
   const rows = [
     [t(($) => $['core-about-version']), version],
     [t(($) => $['core-about-build']), buildId],
-    ['Desket Core', [snapshot.version, commit].filter(Boolean).join(' · ')],
+    ['Desket Core', [snapshot.version, commit].filter(Boolean).join(' / ')],
     ['Bun', bunVersion],
   ];
   return (

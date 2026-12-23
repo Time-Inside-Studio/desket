@@ -23,6 +23,7 @@ import {
 import { graphText, useGraphText } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
 import { NativeSelect } from '../shared/ui/native-select';
@@ -199,17 +200,17 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
       >
         {/* Left: Directory Toggle + Category Picker + Quick Search + Coverage Info */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-control">
-          <Button
+          <IconTooltipButton
             type="button"
             variant={directoryOpen ? 'secondary' : 'ghost'}
             size="icon-compact"
             aria-pressed={directoryOpen}
-            title={text(($) => $['graph-toggle-directory'])}
-            aria-label={text(($) => $['graph-toggle-directory'])}
+            tooltip={text(($) => $['graph-toggle-directory'])}
+            ariaLabel={text(($) => $['graph-toggle-directory'])}
             onClick={() => setDirectoryOpen((prev) => !prev)}
           >
             <PanelLeft className="size-4" aria-hidden="true" />
-          </Button>
+          </IconTooltipButton>
 
           <NativeSelect
             id="group"
@@ -252,19 +253,20 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             }}
           >
             {workbench.search ? (
-              <Button
+              <IconTooltipButton
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 className="absolute right-1 size-5 text-muted-foreground hover:text-foreground"
-                aria-label={text(($) => $['graph-clear-search'])}
+                tooltip={text(($) => $['graph-clear-search'])}
+                ariaLabel={text(($) => $['graph-clear-search'])}
                 onClick={() => {
                   controllerRef.current?.setSearch('');
                   searchRef.current?.focus();
                 }}
               >
                 <X className="size-3" aria-hidden="true" />
-              </Button>
+              </IconTooltipButton>
             ) : (
               <kbd
                 aria-hidden="true"
@@ -278,17 +280,17 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
           {/* Coverage & Status Popover */}
           {workbench.coverage || workbench.statusText ? (
             <div ref={infoPopoverRef} className="relative">
-              <Button
+              <IconTooltipButton
                 type="button"
                 variant={infoOpen ? 'secondary' : 'ghost'}
                 size="icon-compact"
                 aria-expanded={infoOpen}
-                title={text(($) => $['graph-coverage-info'])}
-                aria-label={text(($) => $['graph-coverage-info'])}
+                tooltip={text(($) => $['graph-coverage-info'])}
+                ariaLabel={text(($) => $['graph-coverage-info'])}
                 onClick={() => setInfoOpen((prev) => !prev)}
               >
                 <Info className="size-4 text-muted-foreground" aria-hidden="true" />
-              </Button>
+              </IconTooltipButton>
               {infoOpen ? (
                 <div
                   role="dialog"
@@ -364,17 +366,17 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             <span>{text(($) => $['graph-edit-relationships'])}</span>
           </Button>
 
-          <Button
+          <IconTooltipButton
             type="button"
             variant="ghost"
             size="icon-compact"
             id="reload"
-            title={text(($) => $['graph-refresh-data'])}
-            aria-label={text(($) => $['graph-refresh-data'])}
+            tooltip={text(($) => $['graph-refresh-data'])}
+            ariaLabel={text(($) => $['graph-refresh-data'])}
             onClick={() => controllerRef.current?.reload()}
           >
             <RefreshCw className="size-3.5" aria-hidden="true" />
-          </Button>
+          </IconTooltipButton>
         </div>
       </div>
 
@@ -619,40 +621,40 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
 
               {/* Right Floating Canvas Control Dock */}
               <div className="graph-floating-pill pointer-events-auto flex items-center gap-0.5 rounded-panel p-tight">
-                <Button
+                <IconTooltipButton
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   disabled={workbench.nodeCount === 0}
-                  title={text(($) => $['graph-zoom-in'])}
-                  aria-label={text(($) => $['graph-zoom-in'])}
+                  tooltip={text(($) => $['graph-zoom-in'])}
+                  ariaLabel={text(($) => $['graph-zoom-in'])}
                   onClick={() => controllerRef.current?.zoomIn()}
                 >
                   <Plus aria-hidden="true" />
-                </Button>
-                <Button
+                </IconTooltipButton>
+                <IconTooltipButton
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   disabled={workbench.nodeCount === 0}
-                  title={text(($) => $['graph-zoom-out'])}
-                  aria-label={text(($) => $['graph-zoom-out'])}
+                  tooltip={text(($) => $['graph-zoom-out'])}
+                  ariaLabel={text(($) => $['graph-zoom-out'])}
                   onClick={() => controllerRef.current?.zoomOut()}
                 >
                   <Minus aria-hidden="true" />
-                </Button>
-                <Button
+                </IconTooltipButton>
+                <IconTooltipButton
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   id="reset"
                   disabled={workbench.nodeCount === 0}
-                  title={text(($) => $['graph-fit-view'])}
-                  aria-label={text(($) => $['graph-fit-view'])}
+                  tooltip={text(($) => $['graph-fit-view'])}
+                  ariaLabel={text(($) => $['graph-fit-view'])}
                   onClick={() => controllerRef.current?.resetCamera()}
                 >
                   <Compass aria-hidden="true" />
-                </Button>
+                </IconTooltipButton>
 
                 <Separator orientation="vertical" className="mx-tight h-4" />
 
@@ -686,33 +688,33 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
                     <span>{text(($) => $['graph-cancel-layout'])}</span>
                   </Button>
                 ) : (
-                  <Button
+                  <IconTooltipButton
                     type="button"
                     variant="ghost"
                     size="icon-xs"
                     id="relayout"
                     disabled={workbench.viewMode === '3d' || workbench.nodeCount === 0}
-                    title={text(($) => $['graph-rearrange-layout'])}
-                    aria-label={text(($) => $['graph-rearrange-layout'])}
+                    tooltip={text(($) => $['graph-rearrange-layout'])}
+                    ariaLabel={text(($) => $['graph-rearrange-layout'])}
                     onClick={() => controllerRef.current?.relayout()}
                   >
                     <LayoutGrid aria-hidden="true" />
-                  </Button>
+                  </IconTooltipButton>
                 )}
 
                 {/* Overflow Menu: Reset Category View / Manual Save */}
                 <div ref={moreMenuRef} className="relative">
-                  <Button
+                  <IconTooltipButton
                     type="button"
                     variant={moreOpen ? 'secondary' : 'ghost'}
                     size="icon-xs"
                     aria-expanded={moreOpen}
-                    title={text(($) => $['graph-more-actions'])}
-                    aria-label={text(($) => $['graph-more-actions'])}
+                    tooltip={text(($) => $['graph-more-actions'])}
+                    ariaLabel={text(($) => $['graph-more-actions'])}
                     onClick={() => setMoreOpen((prev) => !prev)}
                   >
                     <MoreHorizontal aria-hidden="true" />
-                  </Button>
+                  </IconTooltipButton>
                   {moreOpen ? (
                     <div
                       role="menu"

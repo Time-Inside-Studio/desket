@@ -9,6 +9,7 @@ import { Startup } from './startup';
 import { CharacterEditor } from './character-editor';
 import { packageCommand } from './api';
 import { initAppI18n } from '../../shared/i18n';
+import { TooltipProvider } from '../../shared/ui/tooltip';
 
 function ConsoleWindow() {
   const [status, setStatus] = useState<'pending' | 'ready' | 'failed'>('pending');
@@ -45,8 +46,10 @@ function ConsoleWindow() {
 void initAppI18n();
 createRoot(document.getElementById('root')!).render(
   <I18nextProvider i18n={i18n}>
-    <GuideProvider editor={location.hash === '#character-editor'}>
-      {location.hash === '#character-editor' ? <CharacterEditor call={packageCommand} /> : <ConsoleWindow />}
-    </GuideProvider>
+    <TooltipProvider delayDuration={250} skipDelayDuration={300}>
+      <GuideProvider editor={location.hash === '#character-editor'}>
+        {location.hash === '#character-editor' ? <CharacterEditor call={packageCommand} /> : <ConsoleWindow />}
+      </GuideProvider>
+    </TooltipProvider>
   </I18nextProvider>,
 );

@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Blocks,
+  ChevronRight,
   LayoutGrid,
   Bug,
   Ellipsis,
@@ -32,6 +33,7 @@ import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import type { PocketSyncSummary } from './workspace/model';
 import { settings as settingsApi } from './api';
 import { ThemeScope } from './theme';
@@ -67,7 +69,8 @@ export function PlatformTitleBar({ children }: { children: ReactNode }) {
   );
 }
 type Preferences = { layout?: Layout; width?: number };
-type NavigationGroup = { id: string; label: string; items: { id?: string; page: string; label: string }[] };
+type NavigationItem = { id?: string; page: string; label: string; children?: NavigationItem[] };
+type NavigationGroup = { id: string; label: string; items: NavigationItem[] };
 
 const storageKey = 'desket.platform.navigation';
 const storageFormat = 'desket-platform-navigation';
@@ -180,6 +183,7 @@ export function PlatformWindow({
   const [navOverflow, setNavOverflow] = useState(false);
   const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
   const [syncTriggering, setSyncTriggering] = useState(false);
+  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const syncDot: 'realtime' | 'syncing' | 'pending' | 'offline' | undefined = pocketSync?.configured
     ? pocketSync.hasPending || pocketSync.needsReview
       ? 'pending'
@@ -189,6 +193,13 @@ export function PlatformWindow({
           ? 'realtime'
           : 'offline'
     : undefined;
+  useEffect(() => {
+    const parent = groups
+      .flatMap((group) => group.items)
+      .find((item) => item.children?.some((child) => child.page === page));
+    if (!parent) return;
+    setExpandedItems((previous) => (previous[parent.page] ? previous : { ...previous, [parent.page]: true }));
+  }, [groups, page]);
   const toggle = useRef<HTMLButtonElement>(null);
   const layoutTransition = useRef<ViewTransition | null>(null);
   const pendingLayout = useRef<Layout | null>(null);
@@ -196,7 +207,14 @@ export function PlatformWindow({
   const highlight = useRef<HTMLSpanElement>(null);
   const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
   const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
-  const itemKeys = groups.flatMap(({ items }) => items.map((item) => item.id ?? item.page)).join('|');
+  const itemKeys = groups
+    .flatMap(({ items }) =>
+      items.flatMap((item) => [
+        item.id ?? item.page,
+        ...(expandedItems[item.page] && item.children ? item.children.map((child) => child.id ?? child.page) : []),
+      ]),
+    )
+    .join('|');
 
   useEffect(() => subscribeThemeAccent(() => setThemeAccent(readThemeAccent())), []);
 
@@ -389,21 +407,27 @@ export function PlatformWindow({
     >
       <PlatformTitleBar>
         <div className="platform-titlebar-brand flex min-w-0 shrink-0 items-center gap-control">
-          <Button
-            ref={toggle}
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="platform-sidebar-toggle"
-            aria-label={toggleLabel}
-            aria-controls="platform-navigation"
-            aria-expanded={side}
-            aria-keyshortcuts={navigationShortcut}
-            title={toggleLabel + ' (' + navigationShortcut.replace('Control', 'Ctrl') + ')'}
-            onClick={toggleNavigation}
-          >
-            <PanelLeft aria-hidden="true" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                ref={toggle}
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="platform-sidebar-toggle"
+                aria-label={toggleLabel}
+                aria-controls="platform-navigation"
+                aria-expanded={side}
+                aria-keyshortcuts={navigationShortcut}
+                onClick={toggleNavigation}
+              >
+                <PanelLeft aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {toggleLabel + ' (' + navigationShortcut.replace('Control', 'Ctrl') + ')'}
+            </TooltipContent>
+          </Tooltip>
           <PlatformBrand />
         </div>
         <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
@@ -411,35 +435,41 @@ export function PlatformWindow({
           <div className="platform-caption-actions ms-auto flex shrink-0 items-center gap-tight">
             {pocketSync?.configured && (
               <PopoverPrimitive.Root open={syncPopoverOpen} onOpenChange={setSyncPopoverOpen}>
-                <PopoverPrimitive.Trigger asChild>
-                  <Button
-                    id="titlebar-pocket-sync"
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="relative"
-                    aria-label={t(($) => $['platform-extra-pocket-title'])}
-                    title={t(($) => $['platform-extra-pocket-home-summary'], {
+                <Tooltip open={syncPopoverOpen ? false : undefined}>
+                  <TooltipTrigger asChild>
+                    <PopoverPrimitive.Trigger asChild>
+                      <Button
+                        id="titlebar-pocket-sync"
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="relative"
+                        aria-label={t(($) => $['platform-extra-pocket-title'])}
+                      >
+                        <Smartphone aria-hidden="true" />
+                        <span
+                          className={
+                            'pointer-events-none absolute top-1.5 end-1.5 size-2 rounded-full ring-2 ring-background ' +
+                            (syncDot === 'realtime'
+                              ? 'bg-emerald-500'
+                              : syncDot === 'syncing'
+                                ? 'animate-pulse bg-sky-500'
+                                : syncDot === 'pending'
+                                  ? 'bg-amber-500'
+                                  : 'bg-muted-foreground/50')
+                          }
+                          aria-hidden="true"
+                        />
+                      </Button>
+                    </PopoverPrimitive.Trigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    {t(($) => $['platform-extra-pocket-home-summary'], {
                       online: pocketSync.onlineCount,
                       total: Math.max(1, pocketSync.totalCount),
                     })}
-                  >
-                    <Smartphone aria-hidden="true" />
-                    <span
-                      className={
-                        'pointer-events-none absolute top-1.5 end-1.5 size-2 rounded-full ring-2 ring-background ' +
-                        (syncDot === 'realtime'
-                          ? 'bg-emerald-500'
-                          : syncDot === 'syncing'
-                            ? 'animate-pulse bg-sky-500'
-                            : syncDot === 'pending'
-                              ? 'bg-amber-500'
-                              : 'bg-muted-foreground/50')
-                      }
-                      aria-hidden="true"
-                    />
-                  </Button>
-                </PopoverPrimitive.Trigger>
+                  </TooltipContent>
+                </Tooltip>
                 <PopoverPrimitive.Portal>
                   <PopoverPrimitive.Content
                     align="end"
@@ -563,18 +593,22 @@ export function PlatformWindow({
                 });
               }}
             >
-              <SelectPrimitive.Trigger asChild>
-                <Button
-                  id="interface-language"
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t(($) => $['core-language-label'])}
-                  title={t(($) => $['core-language-label'])}
-                >
-                  <Globe aria-hidden="true" />
-                </Button>
-              </SelectPrimitive.Trigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <SelectPrimitive.Trigger asChild>
+                    <Button
+                      id="interface-language"
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t(($) => $['core-language-label'])}
+                    >
+                      <Globe aria-hidden="true" />
+                    </Button>
+                  </SelectPrimitive.Trigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t(($) => $['core-language-label'])}</TooltipContent>
+              </Tooltip>
               <SelectContent className="platform-language-options" align="end">
                 <SelectGroup>
                   {SUPPORTED_LANGUAGES.map((language) => (
@@ -586,11 +620,16 @@ export function PlatformWindow({
               </SelectContent>
             </Select>
             <Select value={appearancePreference} onValueChange={chooseAppearance}>
-              <SelectPrimitive.Trigger asChild>
-                <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])} title={t(($) => $['core-platform-appearance'])}>
-                  {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-                </Button>
-              </SelectPrimitive.Trigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <SelectPrimitive.Trigger asChild>
+                    <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])}>
+                      {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+                    </Button>
+                  </SelectPrimitive.Trigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t(($) => $['core-platform-appearance'])}</TooltipContent>
+              </Tooltip>
               <SelectContent className="platform-language-options" align="end">
                 <SelectGroup>
                   <SelectItem value="system">{t(($) => $['core-platform-appearance-system'])}</SelectItem>
@@ -627,12 +666,78 @@ export function PlatformWindow({
                 <p className="nav-label text-micro text-muted-foreground">{label}</p>
                 {items.map((item) => {
                   const Icon = icons[item.page as keyof typeof icons] || Blocks;
+                  const children = item.children;
+                  const hasActiveChild = Boolean(children?.some((child) => child.page === page));
+                  const expanded = Boolean(expandedItems[item.page] || hasActiveChild);
+                  const dotClass =
+                    'ms-auto size-2 shrink-0 rounded-full ' +
+                    (syncDot === 'realtime'
+                      ? 'bg-emerald-500'
+                      : syncDot === 'syncing'
+                        ? 'animate-pulse bg-sky-500'
+                        : syncDot === 'pending'
+                          ? 'bg-amber-500'
+                          : 'bg-muted-foreground/45');
+                  if (children && side) {
+                    return (
+                      <div key={item.id || item.page} className="grid min-w-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
+                          aria-expanded={expanded}
+                          data-page={item.page}
+                          onClick={() =>
+                            setExpandedItems((previous) => ({ ...previous, [item.page]: !expanded }))
+                          }
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>{item.label}</span>
+                          {item.page === 'more' && syncDot && !expanded && (
+                            <span className={dotClass} aria-hidden="true" />
+                          )}
+                          <ChevronRight
+                            className={
+                              (item.page === 'more' && syncDot && !expanded ? 'ms-tight' : 'ms-auto') +
+                              ' size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ' +
+                              (expanded ? 'rotate-90' : '')
+                            }
+                            aria-hidden="true"
+                          />
+                        </Button>
+                        {expanded && (
+                          <div className="grid min-w-0 gap-[2px] ps-4 pt-[2px]">
+                            {children.map((child) => {
+                              const ChildIcon = icons[child.page as keyof typeof icons] || Blocks;
+                              return (
+                                <Button
+                                  key={child.id || child.page}
+                                  variant="ghost"
+                                  className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
+                                  aria-current={page === child.page ? 'page' : undefined}
+                                  data-page={child.page}
+                                  data-contribution-id={child.id}
+                                  onClick={() => onNavigate(child.page).catch((error) => onError(error.message, true))}
+                                >
+                                  <ChildIcon aria-hidden="true" />
+                                  <span>{child.label}</span>
+                                  {child.page === 'pocket' && syncDot && (
+                                    <span className={dotClass} aria-hidden="true" />
+                                  )}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   return (
                     <Button
                       key={item.id || item.page}
                       variant="ghost"
                       className="nav-item relative flex min-w-0 items-center justify-start gap-control px-control py-0 leading-[16px] text-secondary-foreground has-[>svg]:px-control"
-                      aria-current={page === item.page ? 'page' : undefined}
+                      aria-current={page === item.page || hasActiveChild ? 'page' : undefined}
                       data-page={item.page}
                       data-contribution-id={item.id}
                       onClick={() => onNavigate(item.page).catch((error) => onError(error.message, true))}
@@ -651,19 +756,7 @@ export function PlatformWindow({
                         </span>
                       )}
                       {item.page === 'more' && syncDot && (
-                        <span
-                          className={
-                            'ms-auto size-2 shrink-0 rounded-full ' +
-                            (syncDot === 'realtime'
-                              ? 'bg-emerald-500'
-                              : syncDot === 'syncing'
-                                ? 'animate-pulse bg-sky-500'
-                                : syncDot === 'pending'
-                                  ? 'bg-amber-500'
-                                  : 'bg-muted-foreground/45')
-                          }
-                          aria-hidden="true"
-                        />
+                        <span className={dotClass} aria-hidden="true" />
                       )}
                     </Button>
                   );
@@ -674,16 +767,25 @@ export function PlatformWindow({
         </ScrollArea>
         {!side && navOverflow && (
           <Select value={page} onValueChange={(name) => { void onNavigate(name).catch((error) => onError(error.message, true)); }}>
-            <SelectPrimitive.Trigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" className="platform-nav-more" aria-label={t(($) => $['core-platform-more-navigation'])} title={t(($) => $['core-platform-more-navigation'])}>
-                <Ellipsis aria-hidden="true" />
-              </Button>
-            </SelectPrimitive.Trigger>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <SelectPrimitive.Trigger asChild>
+                  <Button type="button" variant="ghost" size="icon-sm" className="platform-nav-more" aria-label={t(($) => $['core-platform-more-navigation'])}>
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </SelectPrimitive.Trigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t(($) => $['core-platform-more-navigation'])}</TooltipContent>
+            </Tooltip>
             <SelectContent className="platform-language-options" align="end">
               {groups.map(({ id, label, items }) => (
                 <SelectGroup key={id}>
                   <SelectLabel>{label}</SelectLabel>
-                  {items.map((item) => <SelectItem key={item.id || item.page} value={item.page}>{item.label}</SelectItem>)}
+                  {items.flatMap((item) =>
+                    item.children
+                      ? item.children.map((child) => <SelectItem key={child.id || child.page} value={child.page}>{child.label}</SelectItem>)
+                      : [<SelectItem key={item.id || item.page} value={item.page}>{item.label}</SelectItem>],
+                  )}
                 </SelectGroup>
               ))}
             </SelectContent>

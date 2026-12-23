@@ -59,11 +59,11 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
             </div>
             <div className="flex flex-wrap items-center gap-x-field gap-y-tight text-caption text-muted-foreground">
               <span>{translateKnown(t, packageTypes, manifest.packageType, manifest.packageType)}</span>
-              <span>{t(($) => $['package-ui-files'], { count: files })} · {packageSize(bytes)}</span>
+              <span>{t(($) => $['package-ui-files'], { count: files })} / {packageSize(bytes)}</span>
               <SignatureBadge status={trust.status} />
             </div>
-            <p className="text-caption">{trust.publisherId}{trust.keyId && ' · ' + trust.keyId}</p>
-            {trust.fingerprint && <code className="select-text break-all text-caption">SHA-256 · {trust.fingerprint}</code>}
+            <p className="text-caption">{trust.publisherId}{trust.keyId && ' / ' + trust.keyId}</p>
+            {trust.fingerprint && <code className="select-text break-all text-caption">SHA-256 / {trust.fingerprint}</code>}
             {manifest.permissions?.map(({ id, purpose }) => (
               <p className="border-s-2 border-primary ps-2 text-caption" key={id}>
                 {t(($) => $['package-ui-declared-permission'], { id, purpose })}
@@ -76,7 +76,7 @@ function InstallationPlan({ plan }: { plan: PackagePreviewPlan }) {
         <details className="text-caption text-muted-foreground">
           <summary className="cursor-pointer">{t(($) => $['package-ui-dependency-plan'], { count: plan.locks.length })}</summary>
           <ul className="mt-control grid gap-tight font-mono">
-            {plan.locks.map(({ packageId, version }, position) => <li key={position}>{packageId} · {version}</li>)}
+            {plan.locks.map(({ packageId, version }, position) => <li key={position}>{packageId} / {version}</li>)}
           </ul>
         </details>
       )}

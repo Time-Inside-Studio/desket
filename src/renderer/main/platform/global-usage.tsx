@@ -25,9 +25,9 @@ export function GlobalUsage() {
     scene: t(($) => $['core-panel-identity-scene']),
     care: t(($) => $['core-settings-tabs-role-proactive']),
     presentation: text(($) => $['settings-character-presentation']),
-    'stage-faces': `${t(($) => $['core-platform-multi-chat'])} · ${text(($) => $['settings-character-presentation'])}`,
+    'stage-faces': `${t(($) => $['core-platform-multi-chat'])} / ${text(($) => $['settings-character-presentation'])}`,
     memory: text(($) => $['settings-memory-summary']),
-    'shared-memory': `${t(($) => $['core-platform-multi-chat'])} · ${text(($) => $['settings-memory-summary'])}`,
+    'shared-memory': `${t(($) => $['core-platform-multi-chat'])} / ${text(($) => $['settings-memory-summary'])}`,
     probe: text(($) => $['settings-test-api']),
     embedding: text(($) => $['settings-vector-memory']),
     image: text(($) => $['settings-image-generation']),
@@ -96,10 +96,10 @@ export function GlobalUsage() {
           </div>
         </header>
         {data.requests.map((row, index) => <div key={index} className="grid gap-tight py-field text-body tabular-nums">
-          <strong>{row.character || '—'} / {features[row.feature] ?? row.feature} / {row.model} · {row.provider}</strong>
-          <p>{new Date(row.time).toLocaleString(i18n.language)} · {row.status === 'success' ? t(($) => $['platform-extra-usage-success']) : row.status === 'cancelled' ? t(($) => $['platform-extra-usage-cancelled']) : t(($) => $['platform-extra-usage-failed'])} · {number.format(row.durationMs)} ms</p>
+          <strong>{row.character || '—'} / {features[row.feature] ?? row.feature} / {row.model} / {row.provider}</strong>
+          <p>{new Date(row.time).toLocaleString(i18n.language)} / {row.status === 'success' ? t(($) => $['platform-extra-usage-success']) : row.status === 'cancelled' ? t(($) => $['platform-extra-usage-cancelled']) : t(($) => $['platform-extra-usage-failed'])} / {number.format(row.durationMs)} ms</p>
           <p className="text-muted-foreground">{t(($) => $['platform-extra-usage-length'], { input: row.inputLength, output: row.outputLength })}
-            {' · '}↑ {row.input ?? '—'} ↓ {row.output ?? '—'} · {row.total ?? '—'} Token</p>
+            {' / '}↑ {row.input ?? '—'} ↓ {row.output ?? '—'} / {row.total ?? '—'} Token</p>
         </div>)}
       </Card>}
     </section>

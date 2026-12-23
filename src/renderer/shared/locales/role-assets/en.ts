@@ -14,12 +14,12 @@ const catalog = {
   'role-assets-media': 'Images and music',
   'role-assets-shared': 'Shared by work',
   'role-assets-role-only': 'Character only',
-  'role-assets-extension-version': 'Character extension · {{version}}',
+  'role-assets-extension-version': 'Character extension / {{version}}',
   'role-assets-music': 'Music',
   'role-assets-image': 'Images / scenes',
   'role-assets-mixed': 'Images and music',
   'role-assets-character-media': 'Character images and sound',
-  'role-assets-count': '{{type}} · {{count}} items',
+  'role-assets-count': '{{type}} / {{count}} items',
   'role-assets-included': 'Included with the character pack',
   'role-assets-imported': 'Imported',
   'role-assets-extension-saved': 'Extension settings saved for the next launch.',
@@ -38,7 +38,7 @@ const catalog = {
   'role-assets-installed': 'Assets installed and ownership saved.',
   'role-assets-identify': 'Identify a character or extension pack',
   'role-assets-specific-to': 'For {{name}}',
-  'role-assets-preview': '{{name}} · {{count}} files · {{scope}}',
+  'role-assets-preview': '{{name}} / {{count}} files / {{scope}}',
 } as const;
 
 export default catalog;

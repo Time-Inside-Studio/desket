@@ -318,9 +318,9 @@ export default function Packages({
                         <span>
                           {r.packageId}
                           {r.requiresAuthorization
-                            ? ' · ' + t(($) => $['package-inventory-needs-authorization-status'])
+                            ? ' / ' + t(($) => $['package-inventory-needs-authorization-status'])
                             : r.requiresRestart
-                              ? ' · ' + t(($) => $['package-inventory-needs-updater'])
+                              ? ' / ' + t(($) => $['package-inventory-needs-updater'])
                               : ''}
                         </span>
                         <Button
@@ -378,7 +378,7 @@ export default function Packages({
                   <Input type="checkbox" disabled={busy} checked={checked.length === rows.length}
                     ref={(element) => { if (element) element.indeterminate = !!checked.length && checked.length < rows.length; }}
                     onChange={(event) => setSelected(event.target.checked ? rows.map((record) => record.contentHash) : [])} />
-                  {t(($) => $['package-ui-select-all'])} · {checked.length}
+                  {t(($) => $['package-ui-select-all'])} / {checked.length}
                 </label>
                 <Button size="sm" variant="outline" disabled={busy || !disabled.length || disabled.some((record) => record.inUse.length)}
                   onClick={() => batch('activate', disabled)}>{t(($) => $['package-ui-enable-selected'])}</Button>
@@ -463,8 +463,8 @@ export default function Packages({
               {view?.plugin.publishers.map((p) => (
                 <ActionRow key={p.keyId}>
                   <span>
-                    {p.publisherId} · {p.keyId}
-                    {p.revoked ? ` · ${t(($) => $['package-security-revoked'])}` : ''}
+                    {p.publisherId} / {p.keyId}
+                    {p.revoked ? ` / ${t(($) => $['package-security-revoked'])}` : ''}
                   </span>
                   <Button
                     variant="outline"
@@ -504,7 +504,7 @@ export default function Packages({
             <DialogDescription>{t(($) => $['package-security-trust-help'])}</DialogDescription>
           </DialogHeader>
           <p>
-            {publisher?.publisherId} · {publisher?.keyId}
+            {publisher?.publisherId} / {publisher?.keyId}
           </p>
           <code className="package-fingerprint select-text [overflow-wrap:anywhere] whitespace-normal">
             {publisher?.fingerprint}

@@ -182,7 +182,7 @@ export function LayerCanvas({ layers, selected, layout, select, preview, finish,
       className="scene-layer-canvas"
       tabIndex={0}
       role="group"
-      aria-label={`${selected.label} · ${text(($) => $['scene-layer-hint'])}`}
+      aria-label={`${selected.label} / ${text(($) => $['scene-layer-hint'])}`}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={(event) => {
@@ -207,7 +207,7 @@ export function LayerCanvas({ layers, selected, layout, select, preview, finish,
           disabled={fixed && !scalable}
           onClick={reset}
         >
-          {selected.label} · {text(($) => $['scene-layer-reset'])}
+          {selected.label} / {text(($) => $['scene-layer-reset'])}
         </Button>
       )}
       <div ref={outline} className="scene-layer-outline" aria-hidden="true" hidden={hidden || outside}>

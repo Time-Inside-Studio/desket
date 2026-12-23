@@ -140,14 +140,14 @@ window.createStageRain = ({actors,command,appearance,drawExpression,text=value=>
     rain.hidden = !state?.region;
     surface.hidden = !state || state.area === 'unavailable' && !state.actors.some(actor => actor.wet);
     if (!state) return;
-    conditions.textContent = `${text(state.weather === 'rain' ? (($) => $['scene-rain']) : (($) => $['scene-no-rain']))} · ${text(areas[state.area] || '')}`;
+    conditions.textContent = `${text(state.weather === 'rain' ? (($) => $['scene-rain']) : (($) => $['scene-no-rain']))} / ${text(areas[state.area] || '')}`;
     if (state.region) {
       const [left,top,right,bottom] = state.region;
       rain.style.clipPath = `inset(${top}% ${100-right}% ${100-bottom}% ${left}%)`;
     }
     for (const item of state.actors) {
       const {label,button,detail} = rows.get(item.id), actor = actors.get(item.id);
-      label.textContent = `${displayName(actor) || item.name} · ${text(item.wet ? (($) => $['scene-wet']) : (($) => $['scene-dry']))}`;
+      label.textContent = `${displayName(actor) || item.name} / ${text(item.wet ? (($) => $['scene-wet']) : (($) => $['scene-dry']))}`;
       button.textContent = text(item.wet ? (($) => $['scene-dry-with-a-towel']) : (($) => $['scene-spend-some-time-in-the-rain']));
       button.disabled = busy || !waiting || item.exposed === item.wet;
       detail.textContent = item.wet && !(item.original || item.legacy || item.manualWet) ? text((($) => $['scene-no-wet-assets-for-this-pose'])) : '';

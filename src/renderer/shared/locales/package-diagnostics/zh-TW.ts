@@ -1,8 +1,8 @@
 const catalog = {
   'package-diagnostics-title': '匯入記錄',
-  'package-diagnostics-help': '本次運行最近 40 條包匯入與驗證記錄。',
+  'package-diagnostics-help': '本次運行最近 40 條包匯入與驗證記錄',
   'package-diagnostics-region': '匯入記錄',
-  'package-diagnostics-empty': '本次運行暫無匯入記錄。',
+  'package-diagnostics-empty': '本次運行暫無匯入記錄',
   'package-diagnostics-refresh': '重新整理',
   'package-diagnostics-copy': '複製日誌',
   'package-diagnostics-duplicate': '已安裝',
@@ -23,11 +23,11 @@ const catalog = {
   'package-diagnostics-plugin-host': '插件主程式',
   'package-diagnostics-plugin-failure': '插件運行異常（{{reason}}）',
   'package-diagnostics-latest-error': '{{id}}最近錯誤：{{error}}',
-  'package-diagnostics-plugin-error-pkg-task-schedule-damaged': '任務排程資料損壞，已停止排程，請保留資料並檢查。',
-  'package-diagnostics-plugin-error-pkg-task-schedule-clock': '系統時間無效，已停止任務排程。',
-  'package-diagnostics-plugin-error-pkg-task-schedule-failed': '無法儲存或安排任務，請檢查資料目錄後重新啟用插件。',
-  'package-diagnostics-plugin-error-pkg-task-failed': '插件任務執行失敗，請檢查插件狀態。',
-  'package-diagnostics-plugin-error-pkg-plugin-exited': '插件程序意外退出，請重新啟用插件。',
+  'package-diagnostics-plugin-error-pkg-task-schedule-damaged': '任務排程資料損壞，已停止排程，請保留資料並檢查',
+  'package-diagnostics-plugin-error-pkg-task-schedule-clock': '系統時間無效，已停止任務排程',
+  'package-diagnostics-plugin-error-pkg-task-schedule-failed': '無法儲存或安排任務，請檢查資料目錄後重新啟用插件',
+  'package-diagnostics-plugin-error-pkg-task-failed': '插件任務執行失敗，請檢查插件狀態',
+  'package-diagnostics-plugin-error-pkg-plugin-exited': '插件程序意外退出，請重新啟用插件',
 } as const;
 
 export default catalog;

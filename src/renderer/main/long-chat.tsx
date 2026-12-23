@@ -21,6 +21,7 @@ import { Action, Button } from '../shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Textarea } from '../shared/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../shared/ui/tooltip';
 import { cn } from '../shared/ui/utils';
 import { ThemeScope } from './platform/theme';
 import { ChatActionPanel, ChatActionToggle, useActionDrawer } from './chat-action-field';
@@ -216,19 +217,23 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
         )}
       >
         <div className="long-chat-identity flex min-w-0 items-center gap-row">
-          <Button
-            variant="ghost"
-            size="icon-compact"
-            id="session-sidebar-toggle"
-            type="button"
-            title={sidebarLabel}
-            aria-label={sidebarLabel}
-            aria-expanded={sidebarOpen}
-            className="text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
-            onClick={() => setSidebarOpen((open) => !open)}
-          >
-            <PanelLeft className="size-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-compact"
+                id="session-sidebar-toggle"
+                type="button"
+                aria-label={sidebarLabel}
+                aria-expanded={sidebarOpen}
+                className="text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
+                onClick={() => setSidebarOpen((open) => !open)}
+              >
+                <PanelLeft className="size-4" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
+          </Tooltip>
           {client ? (
             <ChatAvatar size="sm" name={roleName} avatar={avatar} online={isOnline} />
           ) : (
@@ -269,34 +274,42 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
         </div>
         <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-tight">
           {hasTimeline && (
-            <Button
-              type="button"
-              size="compact"
-              variant="ghost"
-              className="max-w-[min(38vw,15rem)] gap-tight"
-              aria-controls="story-timeline"
-              aria-expanded={timelineOpen}
-              title={storyTitle}
-              aria-label={t(($) => $['core-story-timeline'])}
-              onClick={() => setTimelineOpen((open) => !open)}
-            >
-              <Milestone className="size-3.5 text-primary" />
-              <span className="truncate">{storyTitle}</span>
-              <ChevronDown className={cn('size-3.5', timelineOpen && 'rotate-180')} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="ghost"
+                  className="max-w-[min(38vw,15rem)] gap-tight"
+                  aria-controls="story-timeline"
+                  aria-expanded={timelineOpen}
+                  aria-label={t(($) => $['core-story-timeline'])}
+                  onClick={() => setTimelineOpen((open) => !open)}
+                >
+                  <Milestone className="size-3.5 text-primary" aria-hidden="true" />
+                  <span className="truncate">{storyTitle}</span>
+                  <ChevronDown className={cn('size-3.5', timelineOpen && 'rotate-180')} aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{storyTitle}</TooltipContent>
+            </Tooltip>
           )}
           <Dialog>
-            <DialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-compact"
-                type="button"
-                title={t(($) => $['core-chat-assist-settings'])}
-                aria-label={t(($) => $['core-chat-assist-settings'])}
-              >
-                <Settings className="size-4" />
-              </Button>
-            </DialogTrigger>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-compact"
+                    type="button"
+                    aria-label={t(($) => $['core-chat-assist-settings'])}
+                  >
+                    <Settings className="size-4" aria-hidden="true" />
+                  </Button>
+                </DialogTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t(($) => $['core-chat-assist-settings'])}</TooltipContent>
+            </Tooltip>
             <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()}>
               <DialogHeader>
                 <DialogTitle>{t(($) => $['core-chat-assist-settings'])}</DialogTitle>
@@ -439,44 +452,52 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                             </span>
                           )}
                         </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-compact"
-                          title={t(($) => $['core-chat-assist-title-regenerate'])}
-                          disabled={(item.messageCount ?? 0) < 2 || confirming}
-                          aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
-                          onClick={() => sessionModel.onTitle?.(item.id)}
-                        >
-                          <RefreshCw className="size-3.5" aria-hidden="true" />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-compact"
+                              disabled={(item.messageCount ?? 0) < 2 || confirming}
+                              aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
+                              onClick={() => sessionModel.onTitle?.(item.id)}
+                            >
+                              <RefreshCw className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">{t(($) => $['core-chat-assist-title-regenerate'])}</TooltipContent>
+                        </Tooltip>
                         {canDeleteSession && (
-                          <Button
-                            type="button"
-                            variant={confirming ? 'destructive' : 'ghost'}
-                            size={confirming ? 'compact' : 'icon-compact'}
-                            title={confirming ? undefined : deleteLabel}
-                            aria-label={confirming ? confirmDeleteLabel : deleteLabel}
-                            className={cn(
-                              'min-w-action',
-                              confirming
-                                ? 'px-control text-micro'
-                                : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
-                            )}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' && event.repeat) event.preventDefault();
-                            }}
-                            onClick={() => {
-                              if (!confirming) {
-                                setConfirmDeleteId(item.id);
-                                return;
-                              }
-                              setConfirmDeleteId(null);
-                              sessionModel.onDelete?.(item.id);
-                            }}
-                          >
-                            {confirming ? confirmDeleteLabel : <Trash2 className="size-3.5" aria-hidden="true" />}
-                          </Button>
+                          <Tooltip open={confirming ? false : undefined}>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant={confirming ? 'destructive' : 'ghost'}
+                                size={confirming ? 'compact' : 'icon-compact'}
+                                aria-label={confirming ? confirmDeleteLabel : deleteLabel}
+                                className={cn(
+                                  'min-w-action',
+                                  confirming
+                                    ? 'px-control text-micro'
+                                    : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
+                                )}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                                }}
+                                onClick={() => {
+                                  if (!confirming) {
+                                    setConfirmDeleteId(item.id);
+                                    return;
+                                  }
+                                  setConfirmDeleteId(null);
+                                  sessionModel.onDelete?.(item.id);
+                                }}
+                              >
+                                {confirming ? confirmDeleteLabel : <Trash2 className="size-3.5" aria-hidden="true" />}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">{deleteLabel}</TooltipContent>
+                          </Tooltip>
                         )}
                       </div>
                     );

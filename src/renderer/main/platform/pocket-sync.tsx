@@ -7,6 +7,7 @@ import { Notice, Toolbar } from '../../shared/ui/page-layout';
 import { Card } from '../../shared/ui/card';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 import { Input } from '../../shared/ui/input';
 import { Textarea } from '../../shared/ui/textarea';
@@ -257,7 +258,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
         {hosts.map(host => <label key={host} className="flex items-center gap-control">
           <Input type="checkbox" checked={shown.includes(host)} disabled={shown.includes(host) ? shown.length === 1 : shown.length >= 4}
             onChange={event => choose(event.target.checked ? [...shown, host] : shown.filter(item => item !== host))} />
-          {status?.tailscale.includes(host) ? 'Tailscale · ' : ''}{host}
+          {status?.tailscale.includes(host) ? 'Tailscale / ' : ''}{host}
         </label>)}
       </div>
     </details>
@@ -266,7 +267,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
   const scopeEditor = (
     <fieldset disabled={busy} className="grid min-w-0 gap-field rounded-panel border border-border p-panel">
       <div data-guide-target="scope" className="flex items-center justify-between gap-control">
-        <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} · {scopes.length} / {syncScopes.length}</h3>
+        <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} / {scopes.length} / {syncScopes.length}</h3>
         <label className="flex cursor-pointer items-center gap-control text-body">
           <Input type="checkbox" checked={scopes.length === syncScopes.length}
             ref={(element) => { if (element) element.indeterminate = scopes.length > 0 && scopes.length < syncScopes.length; }}
@@ -310,8 +311,8 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
         <p className="text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-keys'])}</p>
       )}
       <div className="grid gap-control rounded-control bg-muted/50 p-field text-caption [overflow-wrap:anywhere]" role="status">
-        <strong>{visiblePeers.length ? t($ => $['platform-extra-scope-targets'], {names:visiblePeers.map(peer=>peer.label).join(' · ')}) : t($ => $['platform-extra-scope-no-target'])}</strong>
-        <p>{syncScopes.filter(kind=>scopes.includes(kind)).map(kind=>scopeLabels[kind]).join(' · ') || t($ => $['platform-extra-scope-none'])}</p>
+        <strong>{visiblePeers.length ? t($ => $['platform-extra-scope-targets'], {names:visiblePeers.map(peer=>peer.label).join(' / ')}) : t($ => $['platform-extra-scope-no-target'])}</strong>
+        <p>{syncScopes.filter(kind=>scopes.includes(kind)).map(kind=>scopeLabels[kind]).join(' / ') || t($ => $['platform-extra-scope-none'])}</p>
         {draft && <p>{t($ => $['platform-extra-scope-draft'])}</p>}
       </div>
       {(status?.needsReview || draft) && <Toolbar>
@@ -436,16 +437,16 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
                       </p>
                     </div>
                   </div>
-                  <Button
+                  <IconTooltipButton
                     variant="ghost"
                     size="icon-sm"
                     disabled={busy}
-                    title={t(($) => $['platform-extra-pocket-forget'])}
-                    aria-label={`${t(($) => $['platform-extra-pocket-forget'])} ${platformTitle(peer)}`}
+                    tooltip={t(($) => $['platform-extra-pocket-forget'])}
+                    ariaLabel={`${t(($) => $['platform-extra-pocket-forget'])} ${platformTitle(peer)}`}
                     onClick={() => setRemovingPeer(peer)}
                   >
                     <Trash2 size={16} aria-hidden="true" />
-                  </Button>
+                  </IconTooltipButton>
                 </div>
               );
             })}
@@ -465,7 +466,7 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
                 <div className="text-caption text-muted-foreground">
                   <p className="font-medium text-foreground">{t(($) => $['platform-extra-pocket-endpoint'])}</p>
                   {status.addresses.map((item) => (
-                    <p key={item}>{status.tailscale.includes(item) ? 'Tailscale · ' : ''}{formatHostPort(item, status.port ?? 39761)}</p>
+                    <p key={item}>{status.tailscale.includes(item) ? 'Tailscale / ' : ''}{formatHostPort(item, status.port ?? 39761)}</p>
                   ))}
                 </div>
               )}

@@ -111,7 +111,7 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
           <div className="two-col">
             <Label>
               {__companionText(($) => $['companion-current-relationship'])}
-              <Input id={'story-branch'} type={'text'} defaultValue={'恋人 · 同居中（示例角色线结局后）'} readOnly />
+              <Input id={'story-branch'} type={'text'} defaultValue={'恋人 / 同居中（示例角色线结局后）'} readOnly />
             </Label>
             <Label>
               {__companionText(($) => $['companion-currently-intoxicated'])}

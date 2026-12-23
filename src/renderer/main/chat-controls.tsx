@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowDown, Users, X } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Notice } from '../shared/ui/page-layout';
 import { cn } from '../shared/ui/utils';
 
@@ -106,17 +107,18 @@ export function ChatAlert({
       )}
     >
       <span className="min-w-0 flex-1 break-words">{message}</span>
-      <Button
+      <IconTooltipButton
         type="button"
         size="icon-xs"
         variant="ghost"
         data-slot={floating ? 'inbox-action' : 'group-action'}
         onClick={onDismiss}
-        aria-label={t(($) => $['core-common-close-notification'])}
+        tooltip={t(($) => $['core-common-close-notification'])}
+        ariaLabel={t(($) => $['core-common-close-notification'])}
         className="text-inherit"
       >
         <X className="size-3.5" />
-      </Button>
+      </IconTooltipButton>
     </Notice>
   );
 }

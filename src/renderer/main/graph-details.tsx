@@ -19,6 +19,7 @@ import { localizedGraphName } from '../shared/graph-display.mts';
 import { useGraphText } from '../shared/graph-text';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Collapsible } from '../shared/ui/collapsible';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Skeleton } from '../shared/ui/skeleton';
@@ -206,7 +207,7 @@ const CanonIndex = memo(function CanonIndex({
             <Collapsible
               key={item.id}
               className="claim rounded-panel border border-border bg-surface-subtle/80 px-row py-tight text-caption"
-              label={<span className="text-caption font-medium text-foreground">{`${item.id} · ${item.actor}`}</span>}
+              label={<span className="text-caption font-medium text-foreground">{`${item.id} / ${item.actor}`}</span>}
             >
               <div className="flex flex-col gap-control border-t border-border pt-control">
                 <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-foreground select-text">
@@ -290,18 +291,18 @@ const RelatedCard = memo(function RelatedCard({ item, language }: { item: GraphR
           ) : null}
         </div>
       </Action>
-      <Button
+      <IconTooltipButton
         type="button"
         variant="ghost"
         size="icon-sm"
         className="relation-button self-center text-muted-foreground hover:text-foreground"
         data-related={item.id}
-        title={text(($) => $['graph-focus-person'])}
-        aria-label={`${text(($) => $['graph-focus-person'])}: ${displayName}`}
+        tooltip={text(($) => $['graph-focus-person'])}
+        ariaLabel={`${text(($) => $['graph-focus-person'])}: ${displayName}`}
         onClick={item.choose}
       >
         <ArrowRight className="size-3.5" aria-hidden="true" />
-      </Button>
+      </IconTooltipButton>
     </div>
   );
 });
@@ -328,15 +329,16 @@ const EvidenceSubView = memo(function EvidenceSubView({
           <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
           {text(($) => $['graph-sources'])}
         </span>
-        <Button
+        <IconTooltipButton
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={text(($) => $['graph-close-inspector'])}
+          tooltip={text(($) => $['graph-close-inspector'])}
+          ariaLabel={text(($) => $['graph-close-inspector'])}
           onClick={onClose}
         >
           <X aria-hidden="true" />
-        </Button>
+        </IconTooltipButton>
       </header>
 
       <ScrollArea
@@ -466,15 +468,16 @@ export const GraphInspectorPanel = memo(function GraphInspectorPanel({
             <span className="truncate text-caption font-semibold text-muted-foreground">{headerTitle}</span>
           )}
         </div>
-        <Button
+        <IconTooltipButton
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={text(($) => $['graph-close-inspector'])}
+          tooltip={text(($) => $['graph-close-inspector'])}
+          ariaLabel={text(($) => $['graph-close-inspector'])}
           onClick={onClose}
         >
           <X aria-hidden="true" />
-        </Button>
+        </IconTooltipButton>
       </header>
 
       <ScrollArea

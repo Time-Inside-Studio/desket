@@ -220,7 +220,7 @@ export function ThemeAccentSettings() {
           <p className="max-w-[68ch] text-caption leading-relaxed text-muted-foreground">
             {isEn
               ? 'Choose a curated light/dark palette or pick your own accent color. Changes apply immediately.'
-              : '选择内置的深浅配色方案，或自定义取色（支持算法自动推算另一模式颜色，或手动分别设定）。修改会立即生效。'}
+              : '选择内置的深浅配色方案，或自定义取色（支持算法自动推算另一模式颜色，或手动分别设定）。修改会立即生效'}
           </p>
         </div>
         {!isDefault && (

@@ -58,7 +58,7 @@ export function PluginBackupExport({ view, act, busy, notify }: PackageActionPro
               <option value="">{t(($) => $['package-maintenance-choose-version'])}</option>
               {plugins.map((record) => (
                 <option key={record.contentHash} value={record.contentHash}>
-                  {record.manifest.name} · {record.manifest.version}
+                  {record.manifest.name} / {record.manifest.version}
                 </option>
               ))}
             </NativeSelect>
@@ -189,15 +189,15 @@ export function PluginBackupPending({ act, busy, notify }: PackageActionProps) {
           {items?.map((item) => (
             <ActionRow key={item.token}>
               <span>
-                {item.packageId || t(($) => $['package-maintenance-unknown-plugin'])} ·{' '}
-                {item.publisherId || t(($) => $['package-maintenance-unknown-publisher'])} ·{' '}
+                {item.packageId || t(($) => $['package-maintenance-unknown-plugin'])} /{' '}
+                {item.publisherId || t(($) => $['package-maintenance-unknown-publisher'])} /{' '}
                 {translateKnown(
                   t,
                   packageIntegrity,
                   item.integrity,
                   t(($) => $['package-maintenance-unknown-state']),
                 )}{' '}
-                ·{' '}
+                /{' '}
                 {item.referenced
                   ? t(($) => $['package-maintenance-referenced'])
                   : t(($) => $['package-maintenance-unreferenced'])}
@@ -228,7 +228,7 @@ export function PluginBackupPending({ act, busy, notify }: PackageActionProps) {
             <DialogDescription>{t(($) => $['package-maintenance-retry-help'])}</DialogDescription>
           </DialogHeader>
           <p>
-            {selected?.packageId} · {selected?.publisherId}
+            {selected?.packageId} / {selected?.publisherId}
           </p>
           {selected?.resetTaskSchedules ? (
             <p role="status">{t(($) => $['package-maintenance-retry-schedules'])}</p>

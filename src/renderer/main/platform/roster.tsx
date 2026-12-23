@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { roster as rosterSelectors, status as statusSelectors, translateKnown } from '../../shared/dynamic-selectors';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
+import { IconTooltipButton } from '../../shared/ui/tooltip';
 import { CardContent, CardDescription, CardHeader, CardTitle } from '../../shared/ui/card';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { ActionRow } from '../../shared/ui/page-layout';
@@ -126,19 +127,19 @@ function RosterRow({ row, item, queued, current, busy, pendingAction, act, navig
               {pendingAction === visibilityKey ? <Loader2 className="animate-spin" /> : hidden ? <Eye /> : <EyeOff />}
               {hidden ? t(($) => $['core-roster-show']) : t(($) => $['core-roster-hide'])}
             </Button>
-            <Button data-guide-target={running && !hidden && !row.clickThrough && !row.lockPosition ? 'locate' : undefined}
-              size="icon-compact" variant="ghost" title={t(($) => $['core-roster-locate'])}
-              aria-label={t(($) => $['core-roster-locate'])} disabled={busy || !running || hidden}
+            <IconTooltipButton data-guide-target={running && !hidden && !row.clickThrough && !row.lockPosition ? 'locate' : undefined}
+              size="icon-compact" variant="ghost" tooltip={t(($) => $['core-roster-locate'])}
+              ariaLabel={t(($) => $['core-roster-locate'])} disabled={busy || !running || hidden}
               onClick={() => act(() => command('locate', { instanceId: row.instanceId }), false, locateKey)}>
               {pendingAction === locateKey ? <Loader2 className="animate-spin" /> : <LocateFixed />}
-            </Button>
+            </IconTooltipButton>
           </>
         )}
-        <Button size="icon-compact" variant="ghost" title={t(($) => $['core-common-settings'])}
-          aria-label={t(($) => $['core-common-settings'])} disabled={busy || !item}
+        <IconTooltipButton size="icon-compact" variant="ghost" tooltip={t(($) => $['core-common-settings'])}
+          ariaLabel={t(($) => $['core-common-settings'])} disabled={busy || !item}
           onClick={() => navigate('role', { characterId: row.characterId, version: row.version })}>
           <Settings />
-        </Button>
+        </IconTooltipButton>
         {row.syncError && (
           <Button size="compact" disabled={busy} onClick={() => act(() => command('resync', { instanceId: row.instanceId }), false, syncKey)}>
             {pendingAction === syncKey ? <Loader2 className="animate-spin" /> : <RefreshCw />}
@@ -210,7 +211,7 @@ export function Roster(props: Props) {
                 }, false, 'roster:capacity');
               }}>
               {[1, 2, 3, 4, 5, 6, 7, 8].map((capacity) => (
-                <option key={capacity} value={capacity}>{capacity}{capacity > 4 ? ` · ${t(($) => $['core-roster-experimental'])}` : ''}</option>
+                <option key={capacity} value={capacity}>{capacity}{capacity > 4 ? ` / ${t(($) => $['core-roster-experimental'])}` : ''}</option>
               ))}
             </NativeSelect>
           </label>

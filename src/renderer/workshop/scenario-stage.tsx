@@ -2,6 +2,7 @@ import { useSceneText } from '../shared/scene-text';
 import { mountWindow } from '../shared/mount-window';
 import { useWindowAppearance } from '../shared/window-appearance';
 import { Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Collapsible } from '../shared/ui/collapsible';
 import { Input } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
@@ -56,16 +57,16 @@ function ScenarioStage() {
                 <SceneLayerOutline />
                 <SceneDialogue />
                 <Toolbar className="scenario-stage-tools gap-compact">
-                  <Button
+                  <IconTooltipButton
                     type="button"
                     size="icon-compact"
                     variant="outline"
                     popoverTarget="scenario-stage-panel"
-                    aria-label={__sceneText(($) => $['scene-scene-interaction'])}
-                    title={__sceneText(($) => $['scene-scene-interaction'])}
+                    ariaLabel={__sceneText(($) => $['scene-scene-interaction'])}
+                    tooltip={__sceneText(($) => $['scene-scene-interaction'])}
                   >
                     <SlidersHorizontal aria-hidden="true" />
-                  </Button>
+                  </IconTooltipButton>
                   <section id="scenario-stage-panel" className="scene-layers-panel" popover="auto">
                     <ScrollArea className="scene-layers-scroll" viewport={{ tabIndex: -1 }}>
                       <div className="grid gap-row p-field text-caption">

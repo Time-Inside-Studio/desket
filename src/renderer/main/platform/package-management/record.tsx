@@ -75,7 +75,7 @@ export function PackageRecordCard({
               {available.map((version) => (
                 <option key={version.contentHash} value={version.contentHash}>
                   {version.manifest.version}
-                  {isActive(version) ? ` · ${t(($) => $['package-ui-state-active'])}` : ''}
+                  {isActive(version) ? ` / ${t(($) => $['package-ui-state-active'])}` : ''}
                 </option>
               ))}
             </NativeSelect>
@@ -98,7 +98,7 @@ export function PackageRecordCard({
           </Badge>
         </div>
         <CardDescription>
-          {manifest.packageId} · {available.length === 1 && `${manifest.version} · `}
+          {manifest.packageId} / {available.length === 1 && `${manifest.version} / `}
           {manifest.publisherId}
         </CardDescription>
       </CardHeader>
@@ -110,9 +110,9 @@ export function PackageRecordCard({
             record.availability,
             states[record.availability] || record.availability,
           )}{' '}
-          · <SignatureBadge status={['publisher-revoked', 'verification-failed'].includes(record.availability) ? 'invalid' : record.trust.status} />
+          / <SignatureBadge status={['publisher-revoked', 'verification-failed'].includes(record.availability) ? 'invalid' : record.trust.status} />
           {record.inUse.length
-            ? ' · ' +
+            ? ' / ' +
               t(($) => $['package-ui-in-use'], { names: record.inUse.map(({ instanceId }) => instanceId).join('、') })
             : ''}
         </p>

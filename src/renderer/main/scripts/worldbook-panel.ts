@@ -47,7 +47,7 @@
   });
   function renderPreview(){const result=previewResult;if(!result)return;
     $('wb-preview-summary').textContent=tr(previewDirty?(($) => $['panel-current-unsaved-draft']):(($) => $['panel-saved-content']))+tr((($) => $['panel-included-characters']),{count:result.entries.filter(row=>row.included).length,used:result.used,budget:result.budget});
-    window.characterSettingsLists.matches(result.entries.map(row=>row.title+'：'+(row.included?tr((($) => $['panel-included']))+' · ':'')+(reasons[row.reason]?tr(reasons[row.reason]):row.reason)+(row.reason==='keyword'&&row.matched.length?'（'+row.matched.join('、')+'）':'')));
+    window.characterSettingsLists.matches(result.entries.map(row=>row.title+'：'+(row.included?tr((($) => $['panel-included']))+' / ':'')+(reasons[row.reason]?tr(reasons[row.reason]):row.reason)+(row.reason==='keyword'&&row.matched.length?'（'+row.matched.join('、')+'）':'')));
     $('wb-context').textContent=result.text||tr((($) => $['panel-no-additional-content-for-this-turn']));
   }
   $('wb-preview').onclick=()=>task(async()=>{previewResult=await run('preview',{book,text:$('wb-query').value});previewDirty=dirty;renderPreview();});

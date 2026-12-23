@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Coffee } from 'lucide-react';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../shared/ui/tabs';
 
 export type StoryChoice = {
@@ -75,24 +76,26 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, onSele
           <Coffee />
           {daily}
         </Button>
-        <Button
+        <IconTooltipButton
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={t(($) => $['core-story-earlier'])}
+          tooltip={t(($) => $['core-story-earlier'])}
+          ariaLabel={t(($) => $['core-story-earlier'])}
           onClick={() => scroll(-1)}
         >
           <ChevronLeft />
-        </Button>
-        <Button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={t(($) => $['core-story-later'])}
+          tooltip={t(($) => $['core-story-later'])}
+          ariaLabel={t(($) => $['core-story-later'])}
           onClick={() => scroll(1)}
         >
           <ChevronRight />
-        </Button>
+        </IconTooltipButton>
       </div>
       <TabsContent key={tab} value={tab}>
         {unavailable && (

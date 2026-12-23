@@ -164,7 +164,12 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
       id={inherited?.id}
       data-layout={field.input === 'textarea' ? 'stacked' : undefined}
     >
-      <FieldCopy htmlFor={id} label={label}>
+      <FieldCopy
+        htmlFor={id}
+        label={label}
+        tip={field.tip ? uiLabel(text, field.tip) : undefined}
+        tipLabel={label}
+      >
         {inherited && (
           <p id={sourceId}>
             {inherited.sourceValue === undefined

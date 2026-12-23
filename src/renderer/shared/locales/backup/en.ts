@@ -13,14 +13,14 @@ const catalog = {
   'backup-group-worldbook': 'Current character’s worldbook',
   'backup-group-art': 'Workshop, custom appearance, and expression names',
   'backup-group-journal': 'Chat, interaction, and event journal',
-  'backup-inventory': '{{count}} local files available for backup · {{size}} MB.',
+  'backup-inventory': '{{count}} local files available for backup / {{size}} MB.',
   'backup-export': 'Export selected data',
   'backup-preview': 'Choose and preview backup',
   'backup-restore': 'Restore selected groups',
   'backup-cancelled': 'Export cancelled.',
   'backup-exported': 'Backup saved without API keys.',
   'backup-preview-summary':
-    'Backup created {{created}} · {{count}} files · {{size}} MB. Select groups before confirming restore.',
+    'Backup created {{created}} / {{count}} files / {{size}} MB. Select groups before confirming restore.',
   'backup-confirm':
     'Schedule the selected backup groups for the next launch? Matching files will be replaced and the originals retained. Data absent from the backup remains. Save any work in progress first.',
   'backup-restored': '{{count}} files scheduled for restore. Fully quit from the tray and restart the application.',

@@ -34,11 +34,11 @@ const labels = {
   processMemory: ['应用侧进程内存', '應用程式的程序記憶體', 'Application process memory'],
   workingSum: ['应用侧工作集之和', '應用程式工作集總和', 'Application working-set sum'],
   processExplanation: [
-    'Bun 运行时与 Rsbuild 共用一个进程，工作集完整计入。可单独测到的 Rsbuild 产物缓存会单独列出。多进程共享页可能重复计入。',
-    'Bun 執行環境與 Rsbuild 共用一個程序，工作集完整計入。可單獨測量的 Rsbuild 產物快取會另行列出。多個程序共享的記憶體頁可能重複計入。',
+    'Bun 运行时与 Rsbuild 共用一个进程，工作集完整计入。可单独测到的 Rsbuild 产物缓存会单独列出。多进程共享页可能重复计入',
+    'Bun 執行環境與 Rsbuild 共用一個程序，工作集完整計入。可單獨測量的 Rsbuild 產物快取會另行列出。多個程序共享的記憶體頁可能重複計入',
     'Bun runtime and Rsbuild share one process, so its full working set is included. Separately measurable Rsbuild assets are shown below. Shared pages can appear in multiple process working sets.',
   ],
-  osUnavailable: ['系统进程数据暂不可用。', '系統程序資料暫時無法使用。', 'OS process data is temporarily unavailable.'],
+  osUnavailable: ['系统进程数据暂不可用', '系統程序資料暫時無法使用', 'OS process data is temporarily unavailable.'],
   process: ['进程', '程序', 'Process'],
   workingSet: ['工作集', '工作集', 'Working set'],
   privateCommit: ['私有提交', '私人提交', 'Private commit'],
@@ -56,12 +56,12 @@ const labels = {
   rolesWorkers: ['桌宠角色 / 插件 Worker', '桌寵角色 / 外掛 Worker', 'Pet roles / plugin workers'],
   cachedPacks: ['角色包缓存 / 清单条目', '角色包快取 / 清單項目', 'Cached packs / manifest entries'],
   developmentAssets: ['Rsbuild 开发产物', 'Rsbuild 開發產物', 'Rsbuild development assets'],
-  assetDescription: ['构建统计列出的文件大小。', '建置統計列出的檔案大小。', 'File sizes reported by the build.'],
+  assetDescription: ['构建统计列出的文件大小', '建置統計列出的檔案大小', 'File sizes reported by the build.'],
   fileTotals: ['文件数量 / 总大小', '檔案數量 / 總大小', 'Files / total size'],
   windowsAssets: ['窗口与素材', '視窗與素材', 'Windows and assets'],
   windowsExplanation: [
-    'WebView 的 JS 堆读数可能由多个窗口共享。位图用量按 RGBA 像素估算。',
-    '多個視窗可能共用 WebView 的 JS 堆積讀數。點陣圖用量按 RGBA 像素估算。',
+    'WebView 的 JS 堆读数可能由多个窗口共享。位图用量按 RGBA 像素估算',
+    '多個視窗可能共用 WebView 的 JS 堆積讀數。點陣圖用量按 RGBA 像素估算',
     'WebView windows can share a JS heap. Bitmap sizes use an RGBA pixel estimate.',
   ],
   hidden: ['已隐藏', '已隱藏', 'Hidden'],
@@ -79,7 +79,7 @@ const labels = {
   jscEstimate: ['JavaScriptCore 对象大小估算', 'JavaScriptCore 物件大小估算', 'Estimated JavaScriptCore object sizes'],
   jscMemory: ['JavaScriptCore 堆 / 额外内存', 'JavaScriptCore 堆積 / 額外記憶體', 'JavaScriptCore heap / extra memory'],
   objectCount: ['对象总数', '物件總數', 'Object count'],
-  heapUnavailable: ['当前运行引擎暂未返回堆明细。', '目前執行引擎暫未回傳堆積明細。', 'Heap details are unavailable for this engine.'],
+  heapUnavailable: ['当前运行引擎暂未返回堆明细', '目前執行引擎暫未回傳堆積明細', 'Heap details are unavailable for this engine.'],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type DevToolsKey = keyof typeof labels;

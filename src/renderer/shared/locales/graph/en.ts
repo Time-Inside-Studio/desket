@@ -123,8 +123,8 @@ const catalog = {
   'graph-information': 'information',
   'graph-source': 'Source:',
   'graph-character-pack': 'Character pack',
-  'graph-edited': 'Edited ·',
-  'graph-hidden': 'Hidden ·',
+  'graph-edited': 'Edited /',
+  'graph-hidden': 'Hidden /',
   'graph-local-revision': 'Local revision',
   'graph-edit': 'Edit',
   'graph-character-information-saved-for-the-relationship-graph-only':
@@ -155,10 +155,10 @@ const catalog = {
     'Clear this pair’s local relationship and attitudes. Locally added edges are removed when there is no original relationship.',
   'graph-local-relationship-edits-cleared-original-material-preserved':
     'Local relationship edits cleared; original material preserved.',
-  'graph-user-edit-local-information': 'User edit · Local information',
+  'graph-user-edit-local-information': 'User edit / Local information',
   'graph-this-information-retains-uncertain-wording': 'This information retains uncertain wording.',
   'graph-includes-local-edits-for-the-relationship-graph-only':
-    'Includes local edits · For the relationship graph only',
+    'Includes local edits / For the relationship graph only',
   'graph-declared-in-pack': 'Declared in pack',
   'graph-reviewed-mapping': 'Reviewed mapping',
   'graph-manually-linked': 'Manually linked',
@@ -183,8 +183,8 @@ const catalog = {
   'graph-background-and-original-quotations-are-hidden-by-spoiler-settings':
     'Background and original quotations are hidden by spoiler settings.',
   'graph-archived-person-installation-as-a-companion-is-not-required':
-    'Archived person · Installation as a companion is not required',
-  'graph-installed-character': 'Installed character · {{version}}',
+    'Archived person / Installation as a companion is not required',
+  'graph-installed-character': 'Installed character / {{version}}',
   'graph-no-people-in-this-category': 'No people in this category',
   'graph-no-matching-people': 'No matching people',
   'graph-the-2d-graph-could-not-load-use-the-directory-on-the-left-to-read-profiles':
@@ -201,9 +201,9 @@ const catalog = {
   'graph-2d-relationships': '2D relationships',
   'graph-3d-relationships': '3D relationships',
   'graph-drag-to-move-hover-over-a-line-to-preview-select-a-line-for-details':
-    'Drag to move · Hover over a line to preview · Select a line for details',
+    'Drag to move / Hover over a line to preview / Select a line for details',
   'graph-drag-to-rotate-hover-over-a-line-to-preview-select-a-line-for-details':
-    'Drag to rotate · Hover over a line to preview · Select a line for details',
+    'Drag to rotate / Hover over a line to preview / Select a line for details',
   'graph-nodes': 'nodes /',
   'graph-edges': 'edges',
   'graph-filter': 'filter',
@@ -219,12 +219,12 @@ const catalog = {
   'graph-people-directory': 'People directory',
   'graph-relationship-graph-component-failed-to-load': 'Relationship graph component failed to load',
   'graph-edit-information-for': 'Edit information for {{name}}',
-  'graph-message': '{{name}} · {{view}}',
+  'graph-message': '{{name}} / {{view}}',
   'graph-nodes-edges': '{{nodes}} nodes / {{links}} edges',
-  'graph-nodes-edges-filter': '{{nodes}} nodes / {{links}} edges · {{category}} filter',
+  'graph-nodes-edges-filter': '{{nodes}} nodes / {{links}} edges / {{category}} filter',
   'graph-old-revisions-need-review-and-will-be-kept-when-saving-leave-the-editor-to-review-them-from-the-top-of-the-page':
     '{{count}} old revisions need review and will be kept when saving. Leave the editor to review them from the top of the page.',
-  'graph-source-quotation-index-entries': 'Source quotation index · {{count}} entries',
+  'graph-source-quotation-index-entries': 'Source quotation index / {{count}} entries',
   'graph-csv-rows-condition-status': 'CSV rows: {{rows}}. Condition status: {{status}}',
   'graph-only-local-guards-have-been-parsed-calls-and-reachability-await-review':
     'Only local guards have been parsed; calls and reachability await review',

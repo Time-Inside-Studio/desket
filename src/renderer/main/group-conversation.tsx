@@ -4,6 +4,7 @@ import { Bookmark, ChevronDown, Send, Sparkles, Square, Trash2, X } from 'lucide
 import { registerGroupChatResources } from '../shared/locales/group-chat';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Notice, Toolbar } from '../shared/ui/page-layout';
 import { Textarea } from '../shared/ui/textarea';
 import { ScrollArea } from '../shared/ui/scroll-area';
@@ -169,7 +170,7 @@ export function GroupConversation({
             </div>
             {participants.length > 0 && (
               <span className="truncate text-caption leading-tight text-muted-foreground">
-                {t(($) => $['core-chat-members-count'], { ns: 'translation', count: participants.length })} ·{' '}
+                {t(($) => $['core-chat-members-count'], { ns: 'translation', count: participants.length })} /{' '}
                 {participants.map((person) => person.name).join('、')}
               </span>
             )}
@@ -196,21 +197,21 @@ export function GroupConversation({
               </Button>
             )}
             {record && !active && (
-              <Button
+              <IconTooltipButton
                 type="button"
                 variant="ghost"
                 size="icon-compact"
                 className="text-muted-foreground hover:text-destructive"
                 disabled={pending}
-                title={t(($) => $['group-chat-delete'])}
-                aria-label={t(($) => $['group-chat-delete'])}
+                tooltip={t(($) => $['group-chat-delete'])}
+                ariaLabel={t(($) => $['group-chat-delete'])}
                 onClick={async () => {
                   if (await window.inbox.command('confirm', { message: t(($) => $['group-chat-delete-confirm']) }))
                     void act('delete', { id });
                 }}
               >
                 <Trash2 className="size-3.5" />
-              </Button>
+              </IconTooltipButton>
             )}
           </div>
         )}
@@ -226,7 +227,7 @@ export function GroupConversation({
         >
           <Toolbar className="shrink-0 border-b border-border/60 bg-card/60 px-section py-field">
             <span className="text-caption font-semibold text-foreground">
-              {t(($) => $['group-chat-installed'])} · {members.length} / 4
+              {t(($) => $['group-chat-installed'])} / {members.length} / 4
             </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-compact">
               {members.map((memberId, index) => {

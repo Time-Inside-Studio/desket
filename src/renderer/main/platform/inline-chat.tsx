@@ -180,7 +180,7 @@ export function InlineChat({
   }, [pageVisible, manageable]);
   const describeAuto = (view:ChatSnapshot) => groupT($ => $['group-chat-auto-preview'], {
     names:view.desktopRoles.filter(role => !view.settings.excluded.includes(role.characterId))
-      .map(role=>characterName(role.characterId,role.name)).join(' · ') || groupT($ => $['group-chat-no-roles']),
+      .map(role=>characterName(role.characterId,role.name)).join(' / ') || groupT($ => $['group-chat-no-roles']),
     minutes:view.settings.intervalMinutes,
   });
   async function enableAuto() {
@@ -198,7 +198,7 @@ export function InlineChat({
     }
   }
   const statusText = current
-    ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} · ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` · ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
+    ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} / ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` / ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
     : reason(snapshot?.latest?.reason) || groupT(($) => $['group-chat-not-started']);
   const opening = sceneDraft ?? backdrop?.opening ?? '';
   const startTopic = scenario ? opening : topic ?? groupT(($) => $['group-chat-default-topic']);
@@ -569,11 +569,11 @@ export function InlineChat({
                     {(
                       row.participants?.map((person) => localizedCatalogLabel(person, i18n.language)) || row.names || []
                     ).join('、')}{' '}
-                    ·{' '}
+                    /{' '}
                     {row.surface === 'desktop'
                       ? groupT(($) => $['group-chat-desktop-short'])
                       : groupT(($) => $['group-chat-text-short'])}{' '}
-                    · {row.topic} · {translateKnown(t, groupChatStates, row.status, row.status)}
+                    / {row.topic} / {translateKnown(t, groupChatStates, row.status, row.status)}
                   </option>
                 ))}
               </NativeSelect>

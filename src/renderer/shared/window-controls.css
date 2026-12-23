@@ -1,4 +1,12 @@
 :root { color-scheme: light; }
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+[data-slot='scroll-area-viewport'] {
+  overscroll-behavior: contain;
+}
 [hidden] { display: none !important; }
 
 .window-surface {

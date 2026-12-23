@@ -95,7 +95,7 @@ export function AboutVersion() {
         [($) => $['panel-version'], info.version],
         [($) => $['panel-build'], info.build],
         [($) => $['panel-release-date'], info.date],
-        [($) => $['panel-platform'], `${info.platform} · ${info.arch}`],
+        [($) => $['panel-platform'], `${info.platform} / ${info.arch}`],
         [($) => $['panel-edition'], localizedAboutText(info.edition, text)],
         [($) => $['panel-created-by'], info.maker],
       ]
@@ -263,7 +263,7 @@ export function ModelLogList() {
             <summary>
               <span className="model-log-heading flex flex-col gap-compact min-w-0">
                 <b>{names[row.role] ? text(names[row.role]) : row.role}</b>
-                <small>{`${new Date(row.time).toLocaleString(i18n.resolvedLanguage || i18n.language, { hour12: false })} · ${row.model || text(($) => $['panel-local-processing'])}${Number.isFinite(row.durationMs) ? ` · ${row.durationMs} ms` : ''}`}</small>
+                <small>{`${new Date(row.time).toLocaleString(i18n.resolvedLanguage || i18n.language, { hour12: false })} / ${row.model || text(($) => $['panel-local-processing'])}${Number.isFinite(row.durationMs) ? ` / ${row.durationMs} ms` : ''}`}</small>
               </span>
               <Badge
                 variant={row.status === 'error' ? 'destructive' : row.status === 'success' ? 'success' : 'secondary'}
@@ -274,8 +274,8 @@ export function ModelLogList() {
             </summary>
             <p className="help">
               {text(($) => $['panel-call'], { id: row.id.slice(0, 8) })}
-              {row.turn ? ` · ${text(($) => $['panel-turn'], { id: row.turn.slice(0, 8) })}` : ''}
-              {row.service ? ` · ${row.service}` : ''}
+              {row.turn ? ` / ${text(($) => $['panel-turn'], { id: row.turn.slice(0, 8) })}` : ''}
+              {row.service ? ` / ${row.service}` : ''}
             </p>
             {row.error && <p className="model-log-error">{row.error}</p>}
             {usage && (
@@ -292,7 +292,7 @@ export function ModelLogList() {
                   generated: length.generatedChars,
                   returned: length.returnedChars,
                 })}
-                {length.truncated ? ` · ${text(($) => $['panel-truncated'])}` : ''}
+                {length.truncated ? ` / ${text(($) => $['panel-truncated'])}` : ''}
               </p>
             )}
             <ScrollArea

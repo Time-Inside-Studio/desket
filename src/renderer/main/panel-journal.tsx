@@ -6,7 +6,7 @@ import { useCompanionText } from '../shared/companion-text';
 import { createWindowView } from '../shared/window-view';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Badge } from '../shared/ui/badge';
-import { Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 
 export type JournalViewMode = 'chat' | 'table';
 
@@ -30,17 +30,17 @@ const kinds = {
 
 function CopyEntry({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button
+    <IconTooltipButton
       variant="ghost"
       size="icon-xs"
       type="button"
       className="copy-entry shrink-0 text-muted-foreground hover:text-foreground"
-      title={label}
-      aria-label={label}
+      tooltip={label}
+      ariaLabel={label}
       onClick={onClick}
     >
       <Copy className="size-3" />
-    </Button>
+    </IconTooltipButton>
   );
 }
 
@@ -73,7 +73,7 @@ export function PanelJournal({ view = 'chat' }: { view?: JournalViewMode }) {
         : row.role === 'event'
           ? __companionText(($) => $['companion-shared-memories'])
           : journal.name,
-    kindLabel: `${row.context?.channel === 'qq' ? 'QQ · ' : ''}${__companionText(kinds[row.kind])}`,
+    kindLabel: `${row.context?.channel === 'qq' ? 'QQ / ' : ''}${__companionText(kinds[row.kind])}`,
   }));
 
   return (
@@ -211,7 +211,7 @@ export function RecentEvents() {
       {entries.map((event, index) => (
         <p
           key={`${event.time}:${index}`}
-        >{`${new Date(event.time).toLocaleDateString(i18n.language)} · ${event.text}`}</p>
+        >{`${new Date(event.time).toLocaleDateString(i18n.language)} / ${event.text}`}</p>
       ))}
     </div>
   );

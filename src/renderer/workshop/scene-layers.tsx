@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useSceneText } from '../shared/scene-text';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { Collapsible } from '../shared/ui/collapsible';
 import { Field } from '../shared/ui/field';
 import { Input } from '../shared/ui/input';
@@ -387,58 +388,58 @@ export function SceneLayers() {
           {status === 'saving' && text(($) => $['scene-layer-saving'])}
           {status === 'saved' && text(($) => $['scene-layer-saved'])}
         </span>
-        <Button
+        <IconTooltipButton
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={undo}
-          title={undo}
+          ariaLabel={undo}
+          tooltip={undo}
           disabled={!canUndo}
           onClick={() => active?.history(false)}
         >
           <Undo2 />
-        </Button>
-        <Button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={redo}
-          title={redo}
+          ariaLabel={redo}
+          tooltip={redo}
           disabled={!canRedo}
           onClick={() => active?.history(true)}
         >
           <Redo2 />
-        </Button>
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={close} title={close} onClick={closeDock}>
+        </IconTooltipButton>
+        <IconTooltipButton type="button" size="icon-xs" variant="ghost" ariaLabel={close} tooltip={close} onClick={closeDock}>
           <X />
-        </Button>
+        </IconTooltipButton>
       </header>
       <p className="scene-layer-hint">{text(($) => $['scene-layer-hint'])}</p>
       <div className="scene-layer-stack-header">
         <span>{text(($) => $['scene-layer-stack'])}</span>
         <div>
-          <Button
+          <IconTooltipButton
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={forward}
-            title={forward}
+            ariaLabel={forward}
+            tooltip={forward}
             disabled={layerLocked || index <= 0}
             onClick={() => move(-1)}
           >
             <ChevronUp />
-          </Button>
-          <Button
+          </IconTooltipButton>
+          <IconTooltipButton
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={backward}
-            title={backward}
+            ariaLabel={backward}
+            tooltip={backward}
             disabled={layerLocked || index < 0 || index >= layers.length - 1}
             onClick={() => move(1)}
           >
             <ChevronDown />
-          </Button>
+          </IconTooltipButton>
         </div>
       </div>
       <ScrollArea className="scene-layer-stack" viewport={{ tabIndex: -1 }}>
@@ -481,17 +482,17 @@ export function SceneLayers() {
                   setDragged('');
                 }}
               >
-                <Button
+                <IconTooltipButton
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  title={visibility}
-                  aria-label={visibility}
+                  tooltip={visibility}
+                  ariaLabel={visibility}
                   disabled={locked}
                   onClick={() => active?.hide(item.id)}
                 >
                   {hidden ? <EyeOff /> : <Eye />}
-                </Button>
+                </IconTooltipButton>
                 <Action
                   type="button"
                   className="scene-layer-select"
@@ -520,18 +521,18 @@ export function SceneLayers() {
                     {item.label}
                   </span>
                 </Action>
-                <Button
+                <IconTooltipButton
                   type="button"
                   className="scene-layer-lock"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={lock}
+                  ariaLabel={lock}
                   aria-pressed={locked}
-                  title={locked ? unlock : lock}
+                  tooltip={locked ? unlock : lock}
                   onClick={() => active?.toggleLock(item.id)}
                 >
                   {locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-                </Button>
+                </IconTooltipButton>
                 <span
                   className="scene-layer-grip"
                   title={locked ? unlock : text(($) => $['scene-layer-reorder'])}
@@ -730,7 +731,7 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
           className="border-t border-border pt-tight"
           label={
             <>
-              {text(($) => $['scene-layer-marks'])} · {marks.length}/12
+              {text(($) => $['scene-layer-marks'])} / {marks.length}/12
             </>
           }
         >
@@ -784,16 +785,16 @@ function LayerProperties({ layer, layout }: { layer: Layer; layout: SceneLayout 
               >
                 {text(($) => $['scene-layer-use-mark'])}
               </Button>
-              <Button
+              <IconTooltipButton
                 type="button"
                 size="icon-compact"
                 variant="ghost"
-                aria-label={text(($) => $['scene-layer-delete-mark'])}
-                title={text(($) => $['scene-layer-delete-mark'])}
+                ariaLabel={text(($) => $['scene-layer-delete-mark'])}
+                tooltip={text(($) => $['scene-layer-delete-mark'])}
                 onClick={() => active?.mark(id, chosen, true)}
               >
                 <Trash2 />
-              </Button>
+              </IconTooltipButton>
             </div>
           )}
         </Collapsible>

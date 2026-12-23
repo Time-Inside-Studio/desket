@@ -670,11 +670,11 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
       return {
         id: item.editKey,
         text: item.text,
-        source: `${graphText(($) => $['graph-source'])} ${item.characterName || graphText(($) => $['graph-character-pack'])} · ${item.version || ''}`,
+        source: `${graphText(($) => $['graph-source'])} ${item.characterName || graphText(($) => $['graph-character-pack'])} / ${item.version || ''}`,
         conditions: conditionLines(item),
         heading:
           (match?.hidden ? `${graphText(($) => $['graph-hidden'])} ` : match?.text ? `${graphText(($) => $['graph-edited'])} ` : '') +
-          `${item.characterName || graphText(($) => $['graph-character-pack'])} · ${item.title || (KIND_NAMES[item.kind] ? graphText(KIND_NAMES[item.kind]) : item.kind || '')} · ${item.text.slice(0, 34)}`,
+          `${item.characterName || graphText(($) => $['graph-character-pack'])} / ${item.title || (KIND_NAMES[item.kind] ? graphText(KIND_NAMES[item.kind]) : item.kind || '')} / ${item.text.slice(0, 34)}`,
         hidden: {
           value: hidden,
           change(next: boolean) {
@@ -1071,7 +1071,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
       label: edge.label,
       category: (edge.categories || ['other'])
         .map((c) => (CATEGORY_NAMES[c as GraphCategoryKey] ? graphText(CATEGORY_NAMES[c as GraphCategoryKey]) : c))
-        .join(' · '),
+        .join(' / '),
       primaryCategory: primaryCategoryOf(edge, relationFilter),
       lines,
       note: edge.notes ? `${graphText(($) => $['graph-note'])} ${limit ? edge.notes.slice(0, limit) : edge.notes}` : undefined,
@@ -1310,7 +1310,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
     const sources = (item.sources || []).flatMap((id) => {
       const source = graph.sources[id];
       return source
-        ? [{ id, label: `${source.characterName} · ${source.version} · ${source.title}`, show: () => void showSource(id) }]
+        ? [{ id, label: `${source.characterName} / ${source.version} / ${source.title}`, show: () => void showSource(id) }]
         : [];
     });
     const context = [
@@ -1368,7 +1368,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
           buildClaim(
             entry,
             {
-              source: `${displayName(nodeById(entry.source))} → ${displayName(nodeById(entry.target))} · ${graphText(($) => $['graph-source'])} ${entry.characterName || graphText(($) => $['graph-character-pack'])} ${entry.version || ''}`,
+              source: `${displayName(nodeById(entry.source))} → ${displayName(nodeById(entry.target))} / ${graphText(($) => $['graph-source'])} ${entry.characterName || graphText(($) => $['graph-character-pack'])} ${entry.version || ''}`,
               uncertain: entry.uncertain,
             },
             index,
@@ -1507,7 +1507,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
                 local: item.userEdited,
                 source:
                   !item.userEdited && item.characterName
-                    ? `${graphText(($) => $['graph-source'])} ${item.characterName} · ${item.version}`
+                    ? `${graphText(($) => $['graph-source'])} ${item.characterName} / ${item.version}`
                     : undefined,
               },
               index,
@@ -1565,7 +1565,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
 
     const original = node.userEdited
       ? {
-          heading: `${node.original.name} · ${node.original.role}`,
+          heading: `${node.original.name} / ${node.original.role}`,
           claims: node.original.details.map((item, index) => buildClaim(item, {}, index)),
         }
       : undefined;
@@ -1580,7 +1580,7 @@ export function createGraphController(root: HTMLElement, { session, target }, ve
       role: node.roleUiKey ? localizedGraphRole(node.roleUiKey, graphText) : node.role,
       installed: !!node.installed,
       version: node.version || undefined,
-      label: node.installed ? `已安装角色 · ${node.version}` : '资料人物 · 无需安装为桌宠',
+      label: node.installed ? `已安装角色 / ${node.version}` : '资料人物 / 无需安装为桌宠',
       labelKey: node.installed
         ? ($) => $['graph-installed-character']
         : ($) => $['graph-archived-person-installation-as-a-companion-is-not-required'],

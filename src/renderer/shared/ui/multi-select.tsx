@@ -43,7 +43,7 @@ export function MultiSelect({id, label, options, value, limit, single, visible =
     if (!visible) { setOpen(false); setQuery(''); }
   }, [visible]);
   const {rows, full, selected} = choiceList(options, value, query, single ? undefined : limit);
-  const summary = selected.map(item => item.label).join(' · ');
+  const summary = selected.map(item => item.label).join(' / ');
   const placeholder = !options.length ? empty || t($ => $['core-choice-empty']) : t($ => $['core-choice-pick']);
   const toggle = (row: typeof rows[number]) => {
     if (disabled || row.blocked) return;
@@ -57,7 +57,7 @@ export function MultiSelect({id, label, options, value, limit, single, visible =
     <Popover.Root open={open && visible} onOpenChange={next => { setOpen(next); if (!next) setQuery(''); }}>
       <Popover.Trigger asChild>
         <Button type="button" variant="outline" id={id} data-slot="choice-trigger" aria-describedby={descriptionId}
-          disabled={disabled || !options.length} aria-label={[label, summary || placeholder].join(' · ')}
+          disabled={disabled || !options.length} aria-label={[label, summary || placeholder].join(' / ')}
           className="h-auto min-h-field-control w-full min-w-0 justify-start gap-control border-input bg-card px-row py-compact font-normal shadow-none focus-visible:ring-2 focus-visible:ring-ring">
           {!selected.length || single ? <span className={cn('flex-1 truncate text-start', !selected.length && 'text-muted-foreground')}>{summary || placeholder}</span> :
             <span className="flex min-w-0 flex-1 flex-wrap gap-tight">

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MessageCircle, UserRoundPlus, X } from 'lucide-react';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
+import { IconTooltipButton } from '../shared/ui/tooltip';
 import { SearchInput } from '../shared/ui/input';
 import { EmptyState } from '../shared/ui/page-layout';
 import { SegmentedControl } from '../shared/ui/segmented-control';
@@ -291,17 +292,17 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
               <span className="text-micro font-medium tabular-nums text-muted-foreground/80">{allRows.length}</span>
             )}
           </div>
-          <Button
+          <IconTooltipButton
             variant="ghost"
             size="icon-compact"
             className="rounded-panel text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
             disabled={sending || directory.roles.length < 2}
-            title={t(($) => $['core-chat-new-group'])}
-            aria-label={t(($) => $['core-chat-new-group'])}
+            tooltip={t(($) => $['core-chat-new-group'])}
+            ariaLabel={t(($) => $['core-chat-new-group'])}
             onClick={() => void choose({ kind: 'group', id: '' })}
           >
             <UserRoundPlus className="size-4" />
-          </Button>
+          </IconTooltipButton>
         </header>
 
         {allRows.length > 0 && (

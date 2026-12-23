@@ -9,7 +9,7 @@
   });
   const pack=await api.characterPack();
   const roleName=()=>pack.presentation.localized?.[window.desketI18n?.language]?.name||pack.name;
-  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' · '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');const portraitLabel=$('.portrait-label');if(portraitLabel)portraitLabel.textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
+  function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' / '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');const portraitLabel=$('.portrait-label');if(portraitLabel)portraitLabel.textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
   identity();
   const generic=pack.runtime.adapter!=='bunji-v1';
   window.renderGenericCharacterPreferences(generic,pack,!!api.platformManaged);

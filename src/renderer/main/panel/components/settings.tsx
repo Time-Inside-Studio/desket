@@ -321,7 +321,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
           <ImageSettingsPanel />
           <QqSettingsPanel />
           <p className="footnote text-detail text-muted-foreground mt-panel">
-            {'个人使用原型 · 角色美术来自本地示例作品游戏文件'}
+            {'个人使用原型 / 角色美术来自本地示例作品游戏文件'}
           </p>
         </div>
       </div>

@@ -91,7 +91,7 @@ export const BoundCodePairing = memo(function BoundCodePairing({ invite, phase }
           shapeRendering="geometricPrecision"
           className="block aspect-square w-full rounded-full bg-white shadow-floating ring-1 ring-black/8"
           role="img"
-          aria-label={`Desket Bound Code · ${label}`}
+          aria-label={`Desket Bound Code / ${label}`}
         >
           <g transform="translate(196 196)">
             <circle r="178" fill="none" stroke="currentColor" strokeOpacity=".12" strokeWidth="3.6" />
@@ -141,7 +141,7 @@ export const BoundCodePairing = memo(function BoundCodePairing({ invite, phase }
         </div>
       )}
       <div role="status" className="text-center text-body font-medium">
-        {showCompatQr ? t(($) => $['platform-extra-bound-code-qr-label']) : 'Desket Bound Code'} · {label}
+        {showCompatQr ? t(($) => $['platform-extra-bound-code-qr-label']) : 'Desket Bound Code'} / {label}
       </div>
       {waiting && marks && <Button variant="outline" size="sm" onClick={() => setCompatQr(!compatQr)}>
         {compatQr ? t(($) => $['platform-extra-bound-code-show']) : t(($) => $['platform-extra-bound-code-qr'])}

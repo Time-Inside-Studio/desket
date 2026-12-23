@@ -11,6 +11,7 @@ import { Button } from '../shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../shared/ui/card';
 import { Input, SearchInput } from '../shared/ui/input';
 import { Label } from '../shared/ui/label';
+import { TooltipProvider } from '../shared/ui/tooltip';
 
 type SearchOptions = { executable?: string; folder?: string; error?: string };
 type SearchItem = { id: string; name: string; file: string };
@@ -115,7 +116,7 @@ function FileSearch({ api }: { api: SearchApi }) {
   }
 
   return (
-    <main className="grid min-h-dvh content-start bg-background px-section pb-section pt-[max(0px,calc(var(--ui-section-padding)_-_var(--mygo-titlebar-height,0px)))]">
+    <main className="grid h-dvh overflow-y-auto overscroll-contain content-start bg-background px-section pb-section pt-[max(0px,calc(var(--ui-section-padding)_-_var(--mygo-titlebar-height,0px)))]">
       <header className="sticky top-0 z-10 -mx-section flex h-[var(--mygo-titlebar-height,0px)] items-center justify-center overflow-hidden bg-background text-body font-semibold select-none [--app-region:drag]">
         Desket
       </header>
@@ -246,6 +247,8 @@ const api = window.fileSearch;
 void initAppI18n();
 createRoot(document.getElementById('root')!).render(
   <I18nextProvider i18n={i18n}>
-    <FileSearch api={api} />
+    <TooltipProvider delayDuration={250} skipDelayDuration={300}>
+      <FileSearch api={api} />
+    </TooltipProvider>
   </I18nextProvider>,
 );

@@ -2,7 +2,7 @@ import { X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Button } from './button';
+import { IconTooltipButton } from './tooltip';
 import { guidePosition } from './guide-position';
 
 interface SpotlightProps {
@@ -195,15 +195,16 @@ export function Spotlight({ id, target, title, children, onDismiss }: SpotlightP
               <h3 id={description + '-title'} className="font-semibold">
                 {title}
               </h3>
-              <Button
+              <IconTooltipButton
                 type="button"
                 size="icon-compact"
                 variant="ghost"
                 onClick={onDismiss}
-                aria-label={t(($) => $['core-guide-close'])}
+                tooltip={t(($) => $['core-guide-close'])}
+                ariaLabel={t(($) => $['core-guide-close'])}
               >
                 <X aria-hidden="true" />
-              </Button>
+              </IconTooltipButton>
             </div>
             <div id={description} role="status" className="grid min-w-0 gap-field text-muted-foreground">
               {children}

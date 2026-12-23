@@ -138,8 +138,8 @@ export default function DevTools({
         <div>
           <h2 className="text-reading font-semibold">{label('title')}</h2>
           <p className="text-caption text-muted-foreground">
-            {current && `${time(current.sampledAt)} · ${current.elapsedMs} ms`}
-            {reference && ` · ${label('baseline')} ${time(reference.sampledAt)}`}
+            {current && `${time(current.sampledAt)} / ${current.elapsedMs} ms`}
+            {reference && ` / ${label('baseline')} ${time(reference.sampledAt)}`}
           </p>
         </div>
         <Toolbar className="gap-compact">
@@ -164,7 +164,7 @@ export default function DevTools({
           <Surface title={label('processMemory')}>
             <p className="px-field pb-control text-caption text-muted-foreground">
               {label('workingSum')} {format(visibleBytes)}
-              {baselineBytes != null && ` (${change(visibleBytes - baselineBytes)})`} ·{' '}
+              {baselineBytes != null && ` (${change(visibleBytes - baselineBytes)})`} /{' '}
               {label('processExplanation')}
               {!current.processInfo &&
                 ` ${label('osUnavailable')}`}
@@ -343,7 +343,7 @@ export default function DevTools({
         </>
       )}
       {detail && (
-        <Surface title={`${label('heapAnalysis')} · ${time(detail.sampledAt)}`}>
+        <Surface title={`${label('heapAnalysis')} / ${time(detail.sampledAt)}`}>
           {detail.allocations?.length > 0 && (
             <div className="px-field pb-field">
               <h3 className="mb-tight text-caption font-semibold">{label('goAllocations')}</h3>
@@ -377,7 +377,7 @@ export default function DevTools({
                   [label('objectCount'), detail.heap.objectCount],
                   ...detail.heap.types.map(
                     ({ name, count, bytes }) =>
-                      [name, `${format(bytes)} · ${decimal.format(count)}`] as [string, string],
+                      [name, `${format(bytes)} / ${decimal.format(count)}`] as [string, string],
                   ),
                 ]}
               />

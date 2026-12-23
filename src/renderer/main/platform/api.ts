@@ -8,7 +8,7 @@ registerPackageErrorsResources();
 export function withIncident(message: string, incidentId?: string) {
   if (!incidentId) return message;
   const label = i18n.t(($) => $['core-incident-label']);
-  return `${message} · ${label}: ${incidentId}`;
+  return `${message} / ${label}: ${incidentId}`;
 }
 
 export async function command(name: string, input: any = {}) {
@@ -28,7 +28,7 @@ export async function packageCommand(name: string, input: any = {}) {
   if (result?.error) {
     const message = result.code ? translateKnown(i18n.t, packageErrors, result.code, result.error) : result.error;
     const { packageId, version } = result.details ?? {};
-    const context = typeof packageId === 'string' && typeof version === 'string' ? `${packageId} ${version} · ` : '';
+    const context = typeof packageId === 'string' && typeof version === 'string' ? `${packageId} ${version} / ` : '';
     throw Error(withIncident(context + message, result.incidentId));
   }
   return result;

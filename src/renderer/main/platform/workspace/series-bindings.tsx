@@ -108,7 +108,7 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
                 {relation.name} <Badge variant="outline">{status[relation.status] || t(($) => $['core-series-pending'])}</Badge>
                 <span className="small muted text-caption">
                   {' '}→ {relation.targetName || t(($) => $['core-series-no-match'])}
-                  {relation.entityId ? ' · ' + relation.entityId : ''}
+                  {relation.entityId ? ' / ' + relation.entityId : ''}
                 </span>
                 <NativeSelect
                   aria-label={t(($) => $['core-series-identity'], { name: relation.name })}
@@ -119,7 +119,7 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
                   <option value="">{t(($) => $['core-series-choose'])}</option>
                   {data.candidates.map((candidate) => (
                     <option key={candidate.characterId + '|' + candidate.version} value={candidate.characterId + '|' + candidate.version}>
-                      {candidate.name} · {candidate.packageVersion}
+                      {candidate.name} / {candidate.packageVersion}
                     </option>
                   ))}
                 </NativeSelect>

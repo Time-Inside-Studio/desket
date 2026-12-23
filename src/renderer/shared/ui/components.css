@@ -243,3 +243,24 @@ input[data-slot='checkbox']:indeterminate::before {
   input[data-slot='checkbox'] { appearance: auto; box-shadow: none; }
   input[data-slot='checkbox']::before { display: none; }
 }
+
+[data-slot='tooltip-content'][data-state='delayed-open'],
+[data-slot='tooltip-content'][data-state='instant-open'] {
+  animation: desket-tooltip-in var(--motion-control) var(--motion-ease);
+}
+
+[data-slot='tooltip-content'][data-state='closed'] {
+  animation: desket-fade-out var(--motion-exit) var(--motion-ease) both;
+}
+
+@keyframes desket-tooltip-in {
+  from { opacity: 0; scale: .97; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='tooltip-content'],
+  [data-slot='info-tip-popover'] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

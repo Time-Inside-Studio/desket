@@ -26,7 +26,7 @@ const catalog = {
   'group-chat-scene-hint': 'Choose a location, environment, characters, and background.',
   'group-chat-no-collection-scenes': 'Enable a character collection package with scenes to start a scene chat.',
   'group-chat-installed': 'Installed characters',
-  'group-chat-capacity': 'Installed characters · {{count}} / {{capacity}}',
+  'group-chat-capacity': 'Installed characters / {{count}} / {{capacity}}',
   'group-chat-not-running': 'Not running',
   'group-chat-no-roles': 'No characters available',
   'group-chat-loading-roles': 'Loading characters…',

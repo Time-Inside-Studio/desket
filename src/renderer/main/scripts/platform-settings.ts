@@ -18,7 +18,7 @@ import { extensionCards } from './settings-bridge/extensions';
   };
   const setUiNote = (item, text) => {item.text=text;item.localized=true;item.format=undefined;};
   const setDynamicNote = (item, format) => {item.format=format;item.localized=false;};
-  const heading = (title, help, icon) => ({type:'heading', title, help, icon});
+  const heading = (title, help, icon, tip) => ({type:'heading', title, help, icon, tip});
   const group = (kind, blocks, options = {}) => ({type:'group', kind, blocks, ...options});
   const button = (label, run, options = {}) => ({type:'action', label, run, ...options});
   const values = fields => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
@@ -212,8 +212,8 @@ import { extensionCards } from './settings-bridge/extensions';
       fields[key].impact = t => [
         input.input==='number' && before!==undefined && before!==input.value && Number.isFinite(input.value)
           && t($=>$['settings-unsaved-number'],{before,after:input.value}),
-        following.length && t($=>$['settings-uses-default'],{names:following.map(name(t)).join(' · ')}),
-        own.length && t($=>$['settings-keeps-own'],{names:own.map(name(t)).join(' · ')}),
+        following.length && t($=>$['settings-uses-default'],{names:following.map(name(t)).join(' / ')}),
+        own.length && t($=>$['settings-keeps-own'],{names:own.map(name(t)).join(' / ')}),
         affected.length>following.length+own.length && t($=>$['settings-default-unknown']),
       ].filter(Boolean).join(' ');
     }
@@ -222,12 +222,13 @@ import { extensionCards } from './settings-bridge/extensions';
     const appearanceMode = desktop.length ? field('appearance-mode',{
       label:(($) => $['settings-appearance-mode']),type:'select',
       options:{classic:(($) => $['settings-appearance-mode-classic']),wardrobe:(($) => $['settings-appearance-mode-wardrobe'])},
-    },platform.appearanceMode,{help:(($) => $['settings-appearance-mode-help'])}) : null;
-    const description = ($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'];
+    },platform.appearanceMode,{tip:(($) => $['settings-appearance-mode-help'])}) : null;
+    const description = ($) => $['settings-desktop-defaults-short'];
+    const descriptionTip = ($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'];
     editor([], [
       ...(affected.length ? [uiNote($=>$['settings-open-roles'])] : []),
-      ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop'), group('grid', [...desktop, appearanceMode])] : []),
-      ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound'), group('grid', sound)] : []),
+      ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop', descriptionTip), group('grid', [...desktop, appearanceMode])] : []),
+      ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound', desktop.length ? undefined : descriptionTip), group('grid', sound)] : []),
     ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
       const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
@@ -264,7 +265,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }));
     const silent = select('silent-mode', $ => $['settings-silent-mode'],
       {...commonModes, character: $ => $['settings-select-character']}, saved.silentMode,
-      {help: $ => $['settings-silent-help'], onChange:next => update(next, background.value)});
+      {tip: $ => $['settings-silent-help'], onChange:next => update(next, background.value)});
     const closeAction = select('close-action', $ => $['settings-close-action'], {
       ask: $ => $['settings-close-ask'],
       tray: platform.platform === 'darwin' ? $ => $['settings-close-menu'] : $ => $['settings-close-tray'],
@@ -276,10 +277,10 @@ import { extensionCards } from './settings-bridge/extensions';
       : {off: $ => $['settings-off'], frosted: $ => $['settings-window-backdrop-acrylic'], mica: $ => $['settings-window-backdrop-mica']};
     const backdrop = select('window-backdrop', $ => $['settings-window-backdrop'],
       backdropOptions, backdropSupported ? saved.windowBackdrop : 'off',
-      {disabled: !backdropSupported, help: backdropSupported ? $ => $['settings-window-backdrop-help'] : $ => $['settings-window-backdrop-unsupported']});
+      {disabled: !backdropSupported, tip: backdropSupported ? $ => $['settings-window-backdrop-help'] : $ => $['settings-window-backdrop-unsupported']});
     const background = select('immersive-background', $ => $['settings-immersive-background'],
       {...commonModes, collection: $ => $['settings-select-collection'], image: $ => $['settings-manual-image']}, saved.backgroundMode,
-      {help: $ => $['settings-background-help'], onChange:next => update(silent.value, next)});
+      {tip: $ => $['settings-background-help'], onChange:next => update(silent.value, next)});
     const scope = select('background-scope', $ => $['settings-background-scope'],
       {home: $ => $['settings-background-scope-home'], all: $ => $['settings-background-scope-all']}, saved.backgroundScope);
     function controls(silentMode, backgroundMode) {
@@ -309,7 +310,7 @@ import { extensionCards } from './settings-bridge/extensions';
     });
   }
   function protocolLabel(connection) {
-    if (connection.type === 'qq') return connection.adapter === 'qq-official' ? (($) => $['settings-qq-official-bot']) : 'OneBot v11';
+    if (connection.type === 'qq') return connection.adapter === 'qq-official' ? (($) => $['settings-qq-official-bot']) : (($) => $['settings-onebot-v11']);
     return ({chat:'Chat Completions', responses:'OpenAI Responses', jev:($) => $['settings-jev-specific-protocol'], image:($) => $['settings-image-api']})[connection.type] || connection.type.toUpperCase();
   }
   function switchLinksPane(nextPane) {
@@ -357,7 +358,7 @@ import { extensionCards } from './settings-bridge/extensions';
     const cards = items.map(connection => {
       const references = connection.references ?? [];
       const urlText = connection.type === 'qq' && connection.adapter === 'qq-official'
-        ? 'AppID · ' + connection.appId
+        ? 'AppID / ' + connection.appId
         : connection.baseUrl;
       const meta = [
         {format:t=>t(connection.hasKey ? (($) => $['settings-credentials-configured']) : (($) => $['settings-no-access-credentials-configured']))},
@@ -408,8 +409,8 @@ import { extensionCards } from './settings-bridge/extensions';
     if(!isApi){
       delete fields.type;
       fields.adapter=field('adapter',{label:(($) => $['settings-service-protocol']),type:'select',options:{
-        'onebot-v11':'OneBot v11','qq-official':(($) => $['settings-qq-official-bot']),
-      }},source.adapter||'onebot-v11',{onChange:adapter=>{
+        'onebot-v11':(($) => $['settings-onebot-v11']),'qq-official':(($) => $['settings-qq-official-bot']),
+      }},source.adapter||'onebot-v11',{tip:(($) => $['settings-bot-protocol-tip']),onChange:adapter=>{
         const savedBaseline=baseline;
         connectionEdit={...source,name:fields.name.value,adapter};render();
         baseline=savedBaseline;publish();
@@ -428,8 +429,9 @@ import { extensionCards } from './settings-bridge/extensions';
     const formControls = [
       heading(
         source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),
-        (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
+        isApi ? undefined : (($) => $['settings-bot-add-short']),
         isApi ? 'links' : 'bot',
+        (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
       ),
       ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
@@ -486,7 +488,8 @@ import { extensionCards } from './settings-bridge/extensions';
       id: 'ext-card-shared',
       icon: 'share',
       title: (($) => $['settings-shared-memory-backup-and-authorization-title']),
-      subtitle: (($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here']),
+      subtitle: (($) => $['settings-shared-memory-short']),
+      tip: (($) => $['settings-single-character-backups-and-the-platform-shared-library-are-stored-separately-restoring-merges-the-deletion-ledger-and-turns-off-external-sync-permissions-for-restored-records-can-be-managed-here']),
     });
     const controls = [group('purpose-grid', [chatCard, embeddingCard, backendCard, sharedCard])];
     const read = () => ({version:1,...Object.fromEntries(Object.entries(fields).map(([key,group])=>[key,Object.fromEntries(Object.entries(group).map(([name,input])=>[name,name.endsWith('ConnectionId')||name==='connectionId'?input.value||null:input.value]))]))});
@@ -608,7 +611,7 @@ import { extensionCards } from './settings-bridge/extensions';
             seconds: Math.round(saved.timeoutMs / 1000),
           }),
           saved.prompt?.trim() ? t(($) => $['settings-purpose-extra-prompt']) : '',
-        ].filter(Boolean).join(' · '),
+        ].filter(Boolean).join(' / '),
       });
       const blocks=block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[];
       if (simple) {
@@ -792,7 +795,7 @@ import { extensionCards } from './settings-bridge/extensions';
       fields.push({key,override,input,applyOverride});
     }
     return {controls:[
-      heading(desktop.length ? ($) => $['settings-desktop-defaults'] : ($) => $['settings-sound-defaults'], ($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults'], desktop.length ? 'desktop' : 'sound'),
+      heading(desktop.length ? ($) => $['settings-desktop-defaults'] : ($) => $['settings-sound-defaults'], ($) => $['settings-override-short'], desktop.length ? 'desktop' : 'sound', ($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults']),
       ...(desktop.length ? [group('grid',desktop)] : []),
       ...(desktop.length && sound.length ? [heading(($) => $['settings-sound-defaults'], undefined, 'sound')] : []),
       ...(sound.length ? [group('grid',sound)] : []),
@@ -883,7 +886,7 @@ import { extensionCards } from './settings-bridge/extensions';
         scenes[key]=field('scene-binding-'+key,{label,type:'select',options:images},role.meta.content?.scenes?.[key]||'');
       }
       music=field('music-binding',{label:(($) => $['settings-scene-background-music']),type:'select',options:tracks},role.meta.content?.music||'');
-      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes']),'music'),...Object.values(scenes),music);
+      controls.push(heading((($) => $['settings-available-scenes-and-music']),(($) => $['settings-scenes-and-music-short']),'music',(($) => $['settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes'])),...Object.values(scenes),music);
     }
     return {
       controls,
@@ -911,7 +914,7 @@ import { extensionCards } from './settings-bridge/extensions';
       setDynamicNote(output,t=>generate?t((($) => $['settings-preview']),{text:value.text}):t((($) => $['settings-scheduled-attempts-today-3-consecutive-unanswered']),{condition:value.reason||t((($) => $['settings-conditions-met-waiting-for-the-scheduled-time'])),time:value.next?new Date(value.next).toLocaleString(window.desketI18n?.language||'zh-CN'):t((($) => $['settings-not-scheduled'])),attempts:value.attempts||0,unanswered:value.unanswered||0,result:value.lastResult||t((($) => $['settings-not-yet-run']))}));
     }
     return {controls:[
-      heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response']),'bell'),
+      heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-proactive-care-short']),'bell',(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
       schedule,group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
       button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
       button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
@@ -957,9 +960,9 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     refreshTarget(false);
     return {controls:[
-      heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot'),
+      heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot',(($) => $['settings-bot-protocol-tip'])),
       button((($) => $['settings-manage-qq-bots']),()=>navigate('settings',{section:'connections'}),{compact:true}), group('grid',[connection,enabled]),
-      heading((($) => $['settings-qq-behavior']),(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again']),'chat'),targets,step,buttons,
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-bot-behavior-short']),'chat',(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),targets,step,buttons,
     ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
   }
 
@@ -1001,7 +1004,7 @@ import { extensionCards } from './settings-bridge/extensions';
         collection=window.CollectionWorldbookPanel.create({initial:role.collectionWorldbook,field,note,dynamicNote,group,button,call,run,ask,status,identity,refresh:async()=>{await reloadRole();render();},dirty,publish,resetPreview});
         controls.push(collection.view);
       }
-      controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving']),'book'),enabled,budget,entries,
+      controls.push(heading((($) => $['settings-personal-character-worldbook']),(($) => $['settings-personal-worldbook-short']),'book',(($) => $['settings-personal-entries-belong-only-to-this-character-personal-and-collection-entries-share-the-per-turn-limit-changes-apply-on-the-next-chat-turn-after-saving'])),enabled,budget,entries,
         button((($) => $['settings-add-entry']),()=>{append({id:crypto.randomUUID(),title:tr($=>$['settings-new-entry']),content:'',keywords:[],enabled:true,always:false,priority:0});resetPreview();publish();}),
         group('actions', [['worldbook-import',(($) => $['settings-import-worldbook'])],['worldbook-export',(($) => $['settings-export-saved-worldbook'])]].map(([command,label])=>button(label,()=>run(async()=>{
           if(command==='worldbook-export'&&dirty())throw Error(tr((($) => $['settings-save-current-changes-before-exporting'])));
@@ -1025,7 +1028,7 @@ import { extensionCards } from './settings-bridge/extensions';
         const result=await call(shared?'collection-book-preview':'worldbook-preview',{...roleIdentity(),book:draft,text,spoilers:role.collectionWorldbook?.workspace?.spoilers===true});
         if(request!==current||query.value!==text||JSON.stringify(draft)!==JSON.stringify(bookReader()))return;
         summary.format=t=>(result.snapshotId?t((($) => $['settings-pinned-snapshot']),{id:result.snapshotId}):'')+t((($) => $['settings-characters']),{used:result.used,budget:result.budget,warnings:(result.warnings||[]).join(' ')});
-        selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:[t(!shared||row.tier==='personal'?$=>$['settings-row-personal']:$=>$['settings-row-shared']),row.title,row.matched?.join('、')].filter(Boolean).join(' · '),state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));
+        selection.blocks=result.entries.map(row=>dynamicNote(t=>t((($) => $['settings-message']),{title:[t(!shared||row.tier==='personal'?$=>$['settings-row-personal']:$=>$['settings-row-shared']),row.title,row.matched?.join('、')].filter(Boolean).join(' / '),state:t(row.included?(($) => $['settings-included']):(($) => $['settings-skipped'])),reason:window.CollectionWorldbookPanel?.reasons[row.reason]?t(window.CollectionWorldbookPanel.reasons[row.reason]):row.reason}),{style:'help'}));
         output.text=result.text||'';output.format=result.text?undefined:t=>t((($) => $['settings-no-worldbook-entries-were-used-this-turn']));status(tr((($) => $['settings-local-request-fragment-generated-preview-again-after-saving-a-new-version'])));
       }),{id:'collection-book-preview',compact:true}),summary,selection,output);
     }

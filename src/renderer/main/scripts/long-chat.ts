@@ -104,7 +104,7 @@ async function bindLongChat(api, signal) {
         completionPrefix = prefix;
         completionSuffix = result.suffix.slice(0, Math.max(0, input.maxLength - prefix.length));
         if (!completionSuffix) return;
-        completion.textContent = completionSuffix + ' · ' + (window.desketI18n?.t(($) => $['core-chat-assist-accept']) || 'Tab');
+        completion.textContent = completionSuffix + ' / ' + (window.desketI18n?.t(($) => $['core-chat-assist-accept']) || 'Tab');
         completion.hidden = false;
         syncDockSpace();
       } catch {}
@@ -140,7 +140,7 @@ async function bindLongChat(api, signal) {
   function labels() {
     const i = window.desketI18n,
       name = roleName();
-    document.title = name + ' · ' + (i?.t(($) => $['core-chat-title']) || '对话窗口');
+    document.title = name + ' / ' + (i?.t(($) => $['core-chat-title']) || '对话窗口');
     $('#chat-head')?.setAttribute('aria-label', i?.t(($) => $['core-chat-expression'], { name }) || name + '当前的表情');
     input.setAttribute('aria-label', i?.t(($) => $['core-chat-message-label'], { name }) || '对' + name + '说的话');
     renderKey = '';

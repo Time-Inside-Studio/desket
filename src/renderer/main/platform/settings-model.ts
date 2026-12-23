@@ -23,6 +23,7 @@ export type Field = {
   className?: string;
   disabled?: boolean;
   help?: UiLabel;
+  tip?: UiLabel;
   impact?: (text: SettingsTranslator) => string;
   attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
   change: (value: string | boolean) => void;
@@ -62,7 +63,7 @@ export type Block =
       localized?: boolean;
       format?: (text: SettingsTranslator) => string;
     }
-  | { type: 'heading'; title: UiLabel; help?: UiLabel; icon?: SettingsIcon }
+  | { type: 'heading'; title: UiLabel; help?: UiLabel; tip?: UiLabel; icon?: SettingsIcon }
   | {
       type: 'inherited';
       id: string;
@@ -87,6 +88,7 @@ export type Block =
         | 'collapsible';
       title?: UiLabel;
       subtitle?: UiLabel;
+      tip?: UiLabel;
       icon?: SettingsIcon;
       summary?: UiLabel;
       formatSummary?: (text: SettingsTranslator) => string;
