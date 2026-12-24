@@ -746,8 +746,29 @@ test('removing a peer notifies the peer so it leaves and can immediately re-pair
   assert.equal((await status(b)).peers.length, 1);
 });
 
-test('explicit QR re-pairing pardons a previously removed member and propagates back to the group', async t => {
-  const a = fixture(t), b = fixture(t), c = fixture(t);
+test('a group removal keeps an independent legacy pairing active', async t => {
+  const { sync } = fixture(t), other = fixture(t);
+  const legacyToken = await pair(sync);
+  const original = await sync.command('pocket-status', {});
+  const { invite } = await sync.command('pocket-invite', {});
+  const joined = await other.sync.command('pocket-connect', { invite });
+  await other.sync.command('pocket-forget', { id: joined.selected });
+  // The outgoing peer can send the HTTP leave before a real-time socket is open.
+  for (let i = 0; i < 100 && (await sync.command('pocket-status', {})).peers.length > 1; i++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  const remaining = await sync.command('pocket-status', {});
+  assert.deepEqual(remaining.peers.map(peer => peer.id), [original.selected]);
+  assert.equal(remaining.groupId, undefined);
+  assert.equal((await post(remaining, 'hello', {}, legacyToken)).status, 200);
+});
+
+test('explicit QR re-pairing restores a removed device even when its other link was incoming only', async t => {
+  const a = fixture(t), first = fixture(t), second = fixture(t);
+  // The lower fingerprint initiates the mesh connection. C cannot rely on a failed
+  // outgoing request to B to notice its removal from the group.
+  const [left, right] = await Promise.all([first, second].map(node => node.sync.command('pocket-start', {})));
+  const [b, c] = left.fingerprint < right.fingerprint ? [first, second] : [second, first];
   const status = node => node.sync.command('pocket-status', {});
   const wait = async predicate => {
     for (let i = 0; i < 120; i++) {
@@ -768,8 +789,11 @@ test('explicit QR re-pairing pardons a previously removed member and propagates 
   await a.sync.command('pocket-forget', { id: cOnA.id });
   await wait(async () => (await status(b)).peers.length === 1 && (await status(a)).peers.length === 1);
   await wait(async () => (await status(c)).peers.length === 0);
+  assert.equal((await status(c)).paired, false);
+  assert.equal((await status(c)).running, false);
+  assert.equal((await status(b)).peers[0].memberPin, (await status(a)).fingerprint);
 
-  // Re-adding C via explicit QR on A pardons C and propagates to B!
+  // Re-adding C via explicit QR on A propagates to B.
   const { invite } = await a.sync.command('pocket-invite', {});
   await c.sync.command('pocket-connect', { invite });
   await wait(async () => (await status(a)).peers.length === 2 && (await status(b)).peers.length === 2 && (await status(c)).peers.length === 2);

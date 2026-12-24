@@ -252,28 +252,41 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   function emitStatus() {
     try { hooks.onStatusChange?.(); } catch {}
   }
-  function removePeerLocally(targetPeer: Peer, noticeText = '对方设备已将本机移出设备组') {
-    if (!directory) return;
-    const targetId = targetPeer.id;
+  function removePeerLocally(targetPeer: Peer, removedBy?: unknown) {
+    // The HTTP fallback may arrive after the socket notification or a new pairing.
+    if (!directory || !enabled(targetPeer)) return;
     const targetPin = memberPin(targetPeer);
-    const remaining = directory.peers.filter(p => p.id !== targetId && (!targetPin || memberPin(p) !== targetPin));
+    // An explicit removal by an authenticated member ends our membership, including
+    // incoming-only links. A rejected credential alone only invalidates that peer.
+    const groupPins = new Set(directory.mesh?.peers.map(row => row.pin));
+    const leaveGroup = !!targetPin && removedBy === targetPin && groupPins.has(targetPin);
+    const removed = directory.peers.filter(peer => {
+      const pin = memberPin(peer);
+      return peer === targetPeer || (pin && (pin === targetPin || (leaveGroup && groupPins.has(pin))));
+    });
+    const remaining = directory.peers.filter(peer => !removed.includes(peer));
     if (remaining.length) {
-      if (targetPin && directory.mesh) {
-        directory.mesh.peers = directory.mesh.peers.filter(row => row.pin !== targetPin);
-      }
-      reports.delete(targetId);
-      const nextSelected = remaining.some(p => p.id === directory!.selected) ? directory.selected : remaining[0].id;
-      saveDirectory({ ...directory, selected: nextSelected, peers: remaining });
+      const nextMesh = leaveGroup ? undefined : directory.mesh;
+      if (targetPin && nextMesh) nextMesh.peers = nextMesh.peers.filter(row => row.pin !== targetPin);
+      const selected = remaining.some(p => p.id === directory!.selected) ? directory.selected : remaining[0].id;
+      saveDirectory({ ...directory, mesh: nextMesh, selected, peers: remaining });
       require('node:fs').rmSync(file + '.bak', { force: true });
-      requests.delete(targetId);
-      outcomes.delete(targetId);
-      revisions.delete(targetId);
-      lastChange.delete(targetId);
-      if (listener) updateExpiry();
-      message = noticeText;
-      emitStatus();
-      return;
+      for (const { id } of removed) {
+        reports.delete(id);
+        requests.delete(id);
+        outcomes.delete(id);
+        revisions.delete(id);
+        lastChange.delete(id);
+      }
+      updateExpiry();
+    } else {
+      clearPairing();
     }
+    message = '对方设备已将本机移出设备组';
+    emitStatus();
+  }
+
+  function clearPairing() {
     stop();
     directory = undefined;
     reports.clear();
@@ -282,8 +295,6 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     phoneAddresses = [];
     needsReview = false;
     persist();
-    message = noticeText;
-    emitStatus();
   }
 
   async function notifyPeersRemoved(targets: Peer[]) {
@@ -466,7 +477,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           if (signal.aborted || job.ws !== socket) return;
           lastSeen.set(peer.id, Date.now());
           if (event.type === 'removed') {
-            removePeerLocally(peer, '对方设备已将本机移出设备组');
+            removePeerLocally(peer, event.by);
             return;
           }
           if (event.type === 'change') schedule(peer, 50);
@@ -610,7 +621,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       job.turns = false;
       if (error && typeof error === 'object' && 'revoked' in error && (error as { revoked?: boolean }).revoked === true) {
         job.running = false;
-        removePeerLocally(peer, '对方设备已将本机移出设备组');
+        removePeerLocally(peer);
         return;
       }
       const isProtocol400 = !!(error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 400);
@@ -991,8 +1002,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     const { scopes, needsReview } = peer;
     const automatic = outbound || peer.automatic;
     if (route === 'leave') {
-      const target = peer;
-      setTimeout(() => removePeerLocally(target, '对方设备已将本机移出设备组'), 50);
+      setTimeout(() => removePeerLocally(peer, input.pin), 50);
       return { ok: true };
     }
     if (route === 'hello') {
@@ -1179,7 +1189,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
             if (parsed?.type === 'ping') { ws.send(JSON.stringify({ type: 'pong' })); return; }
             if (parsed?.type === 'removed') {
               const peer = identity?.peers.find(item => item.id === data.peerId);
-              if (peer) removePeerLocally(peer, '对方设备已将本机移出设备组');
+              if (peer) removePeerLocally(peer, parsed.by);
               return;
             }
             if (parsed?.type === 'change') {
@@ -1498,14 +1508,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           message = '已将设备移出设备组';
           break;
         }
-        stop();
-        directory = undefined;
-        reports.clear();
-        atomic(settings.root, file, { sealed: null });
-        require('node:fs').rmSync(file + '.bak', { force: true });
-        phoneAddresses = [];
-        needsReview = false;
-        persist();
+        clearPairing();
         emitStatus();
         message = '已退出设备组';
         break;
