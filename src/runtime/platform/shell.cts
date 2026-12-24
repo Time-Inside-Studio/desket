@@ -226,6 +226,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='multi-chat')return openMultiChat();
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='immersive-background')return {url:General.background(settings,characterLibrary)};
+      if(command==='open-external'){
+        if(typeof input.url!=='string')throw Error('无效的链接地址');
+        let parsed:URL;
+        try{parsed=new URL(input.url);}catch{throw Error('无效的链接地址');}
+        if((parsed.protocol!=='https:'&&parsed.protocol!=='http:')||!parsed.host)throw Error('不支持打开此链接');
+        await shell.openExternal(parsed.toString());
+        return {ok:true};
+      }
       if(command==='take-package-opens'){
         const paths=Array.from(app.packageOpens||[]);
         app.packageOpens?.clear();

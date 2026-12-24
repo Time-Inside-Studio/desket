@@ -78,7 +78,7 @@ module.exports = {
       title: "Desket",
       icon: "../assets/icon.png",
       // Sonner and the three graph rendering packages inject fixed stylesheets.
-      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-cGxhdGZvcm0tdWktY29tcG9uZW50cw==' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-0/4q5IwejFb2zgHlQwwtwmGHS8ZbXE1kmz/TkRFlZ7M=' 'sha256-yfc2FhpkFR0EAy3T+zDsaAFGXSP9B3ELNvaJKDzNhkk=' 'sha256-9xjtvxMT1ApHlgn9ohbh2FNfvK5Tqtzy94BjfXBeMSY='; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
+      policy: "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-cGxhdGZvcm0tdWktY29tcG9uZW50cw==' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-0/4q5IwejFb2zgHlQwwtwmGHS8ZbXE1kmz/TkRFlZ7M=' 'sha256-yfc2FhpkFR0EAy3T+zDsaAFGXSP9B3ELNvaJKDzNhkk=' 'sha256-9xjtvxMT1ApHlgn9ohbh2FNfvK5Tqtzy94BjfXBeMSY='; img-src 'self' data: blob: https://www.gravatar.com https://github.com https://avatars.githubusercontent.com; font-src 'self' data:; connect-src 'self' https://www.gravatar.com https://github.com https://avatars.githubusercontent.com",
       mount: "root",
       initialMarkup: '<div class="console-startup" aria-hidden="true"><div class="console-static"></div></div>',
       styles: ["../dist/renderer/platform/platform-ui.css", "character-archive-panel.css"],

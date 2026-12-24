@@ -803,8 +803,7 @@ export function PlatformWindow({
           </Select>
         )}
         {side && (
-          <footer className="platform-sidebar-footer flex flex-wrap justify-between gap-tight border-t border-border px-inset pt-control pb-row text-micro text-muted-foreground">
-            <span>{t(($) => $['core-platform-developer-build'])}</span>
+          <footer className="platform-sidebar-footer flex flex-wrap justify-start gap-tight border-t border-border px-inset pt-control pb-row text-micro text-muted-foreground">
             <small id="app-version">{version}</small>
           </footer>
         )}
