@@ -53,7 +53,7 @@ export function PlatformBrand() {
   return (
     <span className="space-brand inline-flex shrink-0 items-center gap-control whitespace-nowrap text-reading font-[650]">
       <img src="/assets/icon.png" className="size-6 object-contain" width={24} height={24} alt="" />
-      <DesketWordmark className="space-brand-wordmark h-[15px] w-auto text-foreground" />
+      <DesketWordmark className="space-brand-wordmark h-[12px] w-auto translate-y-[0.5px] text-foreground" />
       <span className="sr-only">Desket</span>
     </span>
   );

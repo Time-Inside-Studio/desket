@@ -1,10 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/desket-b1-framed-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/desket-b1-framed-light.png">
-  <img src="docs/assets/logo/desket-b1-framed-light.png" height="72" alt="Desket">
-</picture>
+<img src="docs/assets/logo/desket-b1-framed-bg-light.png" height="80" alt="Desket">
 
 [简体中文](README.md) · English
 
