@@ -19,6 +19,10 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
   const [previous, setPrevious] = useState<AssistPrompts | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
+  const [guideMode, setGuideMode] = useState<'one' | 'two' | ''>('');
+  const [guideUseMain, setGuideUseMain] = useState<'yes' | 'no' | ''>('');
+  const [guidePrimary, setGuidePrimary] = useState('');
+  const [guideSecondary, setGuideSecondary] = useState('');
   const api: AssistApi = client ?? Reflect.get(window, 'desket');
   useEffect(() => {
     let active = true;
@@ -65,8 +69,63 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
       setSaving(false);
     }
   }
+  function applyGuide() {
+    if (!settings || !guideMode) return;
+    const secondary = guideSecondary.trim();
+    const primary = guidePrimary.trim();
+    const useAssist = guideMode === 'two' || guideUseMain === 'yes';
+    if (guideMode === 'one' && !guideUseMain) return;
+    if (guideMode === 'two' && !secondary) return;
+    const assistModel = guideMode === 'two' ? secondary : primary;
+    setSettings({
+      ...settings,
+      title: { ...settings.title, enabled: useAssist, model: assistModel },
+      suggest: { ...settings.suggest, enabled: useAssist, model: assistModel },
+    });
+    setStatus(t(($) => $['core-chat-assist-guide-applied']));
+  }
   return (
     <div className="settings-form border-t border-border p-inset">
+      <section className="mb-panel flex flex-col gap-control rounded-panel border border-border bg-muted/30 p-inset">
+        <h3 className="text-body font-medium">{t(($) => $['core-chat-assist-guide-title'])}</h3>
+        <p className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-guide-detail'])}</p>
+        <Label className="flex flex-col items-stretch gap-tight text-body">
+          {t(($) => $['core-chat-assist-guide-primary'])}
+          <Input value={guidePrimary} onChange={(event) => setGuidePrimary(event.target.value)} maxLength={500} />
+        </Label>
+        <p className="text-body">{t(($) => $['core-chat-assist-guide-one-question'])}</p>
+        <div className="flex flex-wrap gap-control">
+          <Button type="button" variant={guideMode === 'one' ? 'default' : 'outline'} aria-pressed={guideMode === 'one'} onClick={() => setGuideMode('one')}>
+            {t(($) => $['core-chat-assist-guide-yes'])}
+          </Button>
+          <Button type="button" variant={guideMode === 'two' ? 'default' : 'outline'} aria-pressed={guideMode === 'two'} onClick={() => setGuideMode('two')}>
+            {t(($) => $['core-chat-assist-guide-no'])}
+          </Button>
+        </div>
+        {guideMode === 'one' && (
+          <>
+            <p className="text-body">{t(($) => $['core-chat-assist-guide-use-main'])}</p>
+            <div className="flex flex-wrap gap-control">
+              <Button type="button" variant={guideUseMain === 'yes' ? 'default' : 'outline'} aria-pressed={guideUseMain === 'yes'} onClick={() => setGuideUseMain('yes')}>
+                {t(($) => $['core-chat-assist-guide-yes'])}
+              </Button>
+              <Button type="button" variant={guideUseMain === 'no' ? 'default' : 'outline'} aria-pressed={guideUseMain === 'no'} onClick={() => setGuideUseMain('no')}>
+                {t(($) => $['core-chat-assist-guide-no'])}
+              </Button>
+            </div>
+          </>
+        )}
+        {guideMode === 'two' && (
+          <Label className="flex flex-col items-stretch gap-tight text-body">
+            {t(($) => $['core-chat-assist-guide-secondary'])}
+            <Input value={guideSecondary} onChange={(event) => setGuideSecondary(event.target.value)} maxLength={500} />
+            <span className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-guide-secondary-help'])}</span>
+          </Label>
+        )}
+        <Button type="button" disabled={!settings || !guideMode || (guideMode === 'one' && !guideUseMain) || (guideMode === 'two' && !guideSecondary.trim())} onClick={applyGuide}>
+          {t(($) => $['core-chat-assist-guide-apply'])}
+        </Button>
+      </section>
       {settings &&
         prompts &&
         (Object.keys(labels) as AssistKind[]).map((kind) => (

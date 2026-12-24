@@ -67,7 +67,7 @@ function methods({json,read:_read}){return {
     const retain=previous?.visionVerified&&previous.visionTarget===target&&chat.vision==='supported';
     chat.visionVerified=!!retain;chat.visionTarget=target;
     const history=data.api?.migration||{selected:chosen?.id||'new',sources:candidates.map(c=>({id:c.id,sources:c.sources,models:c.models})),confirmedAt:new Date().toISOString()};
-    data.version=2;data.api={models,migration:history};this.writeCore(data,revision);return this.apiView();
+    data.version=2;data.api={models,...(data.api?.providers?{providers:data.api.providers}:{}),migration:history};this.writeCore(data,revision);return this.apiView();
   },
   resolveApiService(purpose,connectionId){
     const types={chat:['chat','responses'],presentation:['chat','responses','jev'],memory:['chat','responses']};

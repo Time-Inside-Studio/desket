@@ -29,6 +29,31 @@ test('model sync supports disabled memory model',t=>{
   preparePocketWrite(repo,{kind:'model'},value,read.revision).apply();
   assert.equal(repo.core().data.api.models.memory.mode,'disabled');assert.equal(repo.core().data.api.models.memory.enabled,false);
 });
+test('model sync imports multiple providers and activates the selected one',t=>{
+  const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'});
+  const value={baseUrl:'https://second.example/v1',model:'second-chat',memoryModel:'second-chat',enabled:true,activeProviderId:'second',providers:[
+    {id:'first',name:'主力服务',baseUrl:'https://first.example/v1',model:'first-chat',memoryModel:'',enabled:false},
+    {id:'second',name:'轻量服务',baseUrl:'https://second.example/v1',model:'second-chat',memoryModel:'second-chat',enabled:true},
+  ]};
+  preparePocketWrite(repo,{kind:'model'},value,read.revision).apply();
+  const data=repo.core().data;
+  assert.equal(data.connections.filter(row=>row.type==='chat').length,2);
+  assert.equal(repo.resolveApi('chat').baseUrl,'https://second.example/v1');
+  assert.equal(repo.resolveApi('chat').model,'second-chat');
+});
+test('desktop export includes multiple chat services without credentials',t=>{
+  const {repo}=fixture(t), API=require('../../dist/runtime/platform/global-api-settings.cjs');
+  const first=repo.saveConnection({name:'主力服务',type:'chat',baseUrl:'https://first.example/v1',key:'first-key'},repo.core().revision).connections.at(-1);
+  const second=repo.saveConnection({name:'轻量服务',type:'chat',baseUrl:'https://second.example/v1',key:'second-key'},repo.core().revision).connections.at(-1);
+  const models=API.defaults();Object.assign(models.chat,{connectionId:second.id,model:'second-chat',enabled:true});
+  repo.saveApi({revision:repo.core().revision,models});
+  const value=readPocketData(repo,{kind:'model'}).value;
+  assert.equal(value.providers.length,2);
+  assert.equal(value.activeProviderId,second.id);
+  assert.equal(JSON.stringify(value).includes('first-key'),false);
+  assert.equal(JSON.stringify(value).includes('second-key'),false);
+  assert.equal(value.providers.find(row=>row.id===first.id).name,'主力服务');
+});
 test('model export and changes keep secrets and prompts scoped to the original service',t=>{
   const {repo}=fixture(t),scope={kind:'model'};
   preparePocketWrite(repo,scope,model,readPocketData(repo,scope).revision).apply();

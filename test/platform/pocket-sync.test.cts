@@ -271,6 +271,39 @@ test('desktop pairing code confirms a pinned nearby endpoint',async t=>{
   await assert.rejects(desktop.connect(address,[],true,state.pin));
 });
 const model={baseUrl:'https://api.example/v1',model:'pocket-chat',memoryModel:'pocket-chat',enabled:true};
+test('model sync reuses a unique saved service and its credential when switching back',t=>{
+  const {repo}=fixture(t), API=require('../../dist/runtime/platform/global-api-settings.cjs');
+  const saveService=(name,baseUrl,key)=>repo.saveConnection({name,type:'chat',baseUrl,key},repo.core().revision).connections.at(-1);
+  const existing=saveService('First',model.baseUrl,'synthetic-first-key');
+  const other=saveService('Second','https://other.example/v1','synthetic-second-key');
+  const models=API.defaults();Object.assign(models.chat,{connectionId:other.id,model:'other-chat',enabled:true});
+  repo.saveApi({revision:repo.core().revision,models});
+  const {preparePocketWrite}=require('../../dist/runtime/platform/pocket-data.cjs');
+  const pending=preparePocketWrite(repo,{kind:'model'},model,repo.core().revision);
+  assert.match(pending.summary,/沿用电脑已保存的访问密钥/);
+  assert.doesNotMatch(pending.summary,/synthetic-first-key/);
+  pending.apply();
+  assert.equal(repo.core().data.connections.length,2);
+  assert.equal(repo.resolveApi('chat').connectionId,existing.id);
+  assert.equal(repo.resolveApi('chat').key,'synthetic-first-key');
+});
+test('model sync asks for a service choice when an address has multiple saved accounts',t=>{
+  const {repo}=fixture(t), API=require('../../dist/runtime/platform/global-api-settings.cjs');
+  const saveService=(name,baseUrl,key)=>repo.saveConnection({name,type:'chat',baseUrl,key},repo.core().revision).connections.at(-1);
+  const first=saveService('First',model.baseUrl,'synthetic-first-key');
+  saveService('Another account',model.baseUrl,'synthetic-another-key');
+  const other=saveService('Other','https://other.example/v1','synthetic-other-key');
+  const models=API.defaults();Object.assign(models.chat,{connectionId:other.id,model:'other-chat',enabled:true});
+  repo.saveApi({revision:repo.core().revision,models});
+  const {preparePocketWrite}=require('../../dist/runtime/platform/pocket-data.cjs');
+  assert.throws(()=>preparePocketWrite(repo,{kind:'model'},model,repo.core().revision),/多个相同地址/);
+  const selected=repo.apiView().models;Object.assign(selected.chat,{connectionId:first.id,model:'first-chat'});
+  repo.saveApi({revision:repo.core().revision,models:selected});
+  preparePocketWrite(repo,{kind:'model'},model,repo.core().revision).apply();
+  assert.equal(repo.resolveApi('chat').connectionId,first.id);
+  assert.equal(repo.resolveApi('chat').key,'synthetic-first-key');
+  assert.equal(repo.core().data.connections.length,3);
+});
 test('paired message exchange respects scope settings, checks revisions and preserves both histories',async t=>{
   const {root,repo,sync}=fixture(t),token=await pair(sync),state=await sync.command('pocket-status',{});
   await sync.command('pocket-options',{scopes:['model'],automatic:true});
