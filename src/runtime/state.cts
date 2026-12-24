@@ -18,7 +18,7 @@ function createStateContext({ characterId, adapter, appearance, persona, appeara
   }
   let borrowed = services && { canon: services.canon, dialogue: services.dialogue, daily: services.daily };
   const composition = Composition.createComposition({ rules: appearanceRules, expression: Expression });
-  const rules = createRoleState({
+  const core = createRoleState({
     characterId, adapter, now, appearance: composition, expressions: Expression.names, art: structuredClone(appearance.composition),
     persona: structuredClone(persona), reset: appearanceRules.resetOutfitOnStart, sleepPolicy, carePolicy: care,
     service(key) {
@@ -26,6 +26,25 @@ function createStateContext({ characterId, adapter, appearance, persona, appeara
       return borrowed[key];
     },
   });
+  // Keep the desktop default in the platform schema, independent of the pinned Core snapshot.
+  const edgePeek = require('./platform/settings-schema.cjs').common.edgePeekMode;
+  const defaultSettings = () => ({ ...core.defaultSettings(), edgePeekMode: edgePeek.value });
+  const rules = {
+    ...core,
+    defaultSettings,
+    validateSettings: (patch, current = defaultSettings()) => core.validateSettings(patch, current),
+    defaults(time = now()) {
+      const state = core.defaults(time);
+      state.settings.edgePeekMode = edgePeek.value;
+      return state;
+    },
+    normalize(value, time = now()) {
+      const state = core.normalize(value, time);
+      const saved = value?.settings?.edgePeekMode;
+      if (typeof saved !== 'string' || !Object.hasOwn(edgePeek.options, saved)) state.settings.edgePeekMode = edgePeek.value;
+      return state;
+    },
+  };
   let disposed = false;
   function load(file, time = now()) {
     function read(location) {

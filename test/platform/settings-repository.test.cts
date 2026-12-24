@@ -33,7 +33,7 @@ test('confirmed runtime appearance survives reopen while behavior remains unchan
 const {CharacterLibrary}=require('../../dist/runtime/character-library.cjs');
 function saveAPI(repo,models){return repo.saveApi({revision:repo.core().revision,candidateId:'new',models:Object.fromEntries(['chat','presentation','memory','image'].map(p=>[p,models[p]]))});}
 function fixture(t){
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'platform-settings-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'platform-settings-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));assert.ok(path.basename(root).startsWith('platform-settings-'));fs.rmSync(root,{recursive:true,force:true});});
   const pack=new CharacterLibrary(root,{builtinRoot:path.resolve(__dirname,'../../docs/package-examples/character/payload')}).builtin;
   const library={view:()=>({items:['test.alpha','test.beta'].map(characterId=>({characterId,version:'bundled',name:characterId}))}),resolve(id){assert.ok(['test.alpha','test.beta'].includes(id));const selected=Object.create(pack);selected.manifest={...pack.manifest,characterId:id,name:id,runtime:{adapter:'layered-v1'}};return selected;}};

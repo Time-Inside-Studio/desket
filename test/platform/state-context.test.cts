@@ -33,6 +33,15 @@ test('explicit A/B creation, normalization and session paths never query active 
     assert.equal(reads,0);
   }finally{Packs.active=active;a.dispose();b.dispose();}
 });
+test('desktop edge peek defaults to horizontal and preserves saved preferences', () => {
+  const context = S.createStateContext(role('a'));
+  try {
+    assert.equal(context.defaults(now).settings.edgePeekMode, 'horizontal');
+    assert.equal(context.validateSettings({}).edgePeekMode, 'horizontal');
+    assert.equal(context.normalize({ settings: {} }, now).settings.edgePeekMode, 'horizontal');
+    assert.equal(context.normalize({ settings: { edgePeekMode: 'upward' } }, now).settings.edgePeekMode, 'upward');
+  } finally { context.dispose(); }
+});
 test('role snapshots and nested returned settings cannot mutate another context or package inputs',()=>{
   const input=role('a'),a=S.createStateContext(input),b=S.createStateContext(input);
   try{
