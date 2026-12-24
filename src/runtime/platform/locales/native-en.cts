@@ -365,7 +365,7 @@ module.exports = {
   "native-error-stop-character-for-collection": "Stop this character before changing its collection.",
   "native-error-start-character-data": "Start this character and selected version before opening interaction data",
   "native-choose-location-outside-application-data-folder": "Choose a location outside the application data folder",
-  "native-tray-open": "Open Desket",
+  "native-tray-open": "Open main panel",
   "native-tray-hide-all": "Hide characters and chats  Ctrl+Alt+H",
   "native-tray-restore-all": "Restore characters and chats  Ctrl+Alt+H",
   "native-visibility-partial": "Some character windows could not be updated",

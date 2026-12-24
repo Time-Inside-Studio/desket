@@ -49,6 +49,10 @@ type Host struct {
 	boundsSeq      map[int]uint64
 	pressedPet     atomic.Int64
 	popupOpen      atomic.Bool
+
+	captureTop        captureTopPolicy // accessed only on the native UI thread
+	captureWatch      captureWatcher
+	captureWatchGuard *atomic.Bool
 }
 
 type bridge struct{ host *Host }
@@ -254,6 +258,7 @@ type options struct {
 	HasShadow          *bool                `json:"hasShadow"`
 	Transparent        bool                 `json:"transparent"`
 	AlwaysOnTop        bool                 `json:"alwaysOnTop"`
+	YieldToCapture     bool                 `json:"desketYieldToCapture"`
 	SkipTaskbar        bool                 `json:"skipTaskbar"`
 	BackgroundColor    string               `json:"backgroundColor"`
 	Vibrancy           string               `json:"vibrancy"`
@@ -290,6 +295,11 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	h.mu.RUnlock()
 	if exists {
 		return fmt.Errorf("window %d already exists", id)
+	}
+	requestedTop := o.AlwaysOnTop
+	if o.YieldToCapture {
+		// Register the requested state on the UI thread before enabling it.
+		o.AlwaysOnTop = false
 	}
 	var w *mygo.Window
 	var nativePet *pet.Window
@@ -508,8 +518,14 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	h.mu.Lock()
 	h.windows[id] = w
 	h.mu.Unlock()
+	if o.YieldToCapture {
+		mygo.RunOnMain(func() { h.captureTop.add(id, requestedTop, w.SetAlwaysOnTop) })
+	}
 	event := func(name string) func() { return func() { h.event(id, name) } }
 	w.OnClosed(func() {
+		if o.YieldToCapture {
+			h.captureTop.remove(id)
+		}
 		h.clearPressedPet(id)
 		h.mu.Lock()
 		wardrobe := h.wardrobes[id]
@@ -918,7 +934,13 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		}
 		page.OpenDevTools()
 	case "moveTop":
-		return nil, moveTop(w)
+		var raiseErr error
+		mygo.RunOnMain(func() {
+			if h.captureTop.canRaise(id) {
+				raiseErr = moveTop(w)
+			}
+		})
+		return nil, raiseErr
 	case "invalidate":
 		w.Invalidate()
 	case "focus":
@@ -1031,7 +1053,11 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		}
 		switch method {
 		case "setAlwaysOnTop":
-			w.SetAlwaysOnTop(v)
+			mygo.RunOnMain(func() {
+				if !h.captureTop.set(id, v) {
+					w.SetAlwaysOnTop(v)
+				}
+			})
 		case "setIgnoreMouseEvents":
 			w.SetIgnoreMouseEvents(v)
 		case "setResizable":

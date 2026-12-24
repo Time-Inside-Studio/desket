@@ -58,7 +58,7 @@ const catalog = {
   'core-guide-desktop': '桌面陪伴',
   'core-guide-chat': '和角色聊天',
   'core-guide-explore': '探索更多',
-  'core-guide-get': '获取资源包',
+  'core-guide-get': '打开资源包',
   'core-guide-install': '添加角色',
   'core-guide-launch': '启动角色',
   'core-guide-interact': '试试互动',

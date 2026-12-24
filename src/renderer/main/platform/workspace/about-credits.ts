@@ -28,19 +28,19 @@ export const ABOUT_REPOSITORIES: readonly AboutRepository[] = [
   },
   {
     id: 'pc',
-    label: 'Desket PC',
+    label: 'Desket (for Windows / macOS)',
     url: 'https://github.com/Time-Inside-Studio/desket',
     display: 'Time-Inside-Studio/desket',
   },
   {
     id: 'pocket-android',
-    label: 'Desket Pocket (Android)',
+    label: 'Desket Pocket (for Android)',
     url: 'https://github.com/Time-Inside-Studio/desket-pocket-android',
     display: 'Time-Inside-Studio/desket-pocket-android',
   },
   {
     id: 'pocket-apple',
-    label: 'Desket Pocket (Apple)',
+    label: 'Desket Pocket (for iOS / iPadOS)',
     url: 'https://github.com/Time-Inside-Studio/desket-pocket-apple',
     display: 'Time-Inside-Studio/desket-pocket-apple',
   },
@@ -109,7 +109,7 @@ const AVATAR_FETCH_TIMEOUT_MS = 6000;
 const MAX_CACHED_DATA_URL_LENGTH = 256 * 1024;
 
 type CachedAvatar = {
-  dataUrl: string;
+  src: string;
   source: 'gravatar' | 'github';
   cachedAt: number;
 };
@@ -117,21 +117,31 @@ type CachedAvatar = {
 const memoryAvatarCache = new Map<string, CachedAvatar>();
 const inflightAvatarRequests = new Map<string, Promise<string | null>>();
 
+function isValidAvatarSrc(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (value.startsWith('data:image/') ||
+      value.startsWith('https://www.gravatar.com/') ||
+      value.startsWith('https://github.com/') ||
+      value.startsWith('https://avatars.githubusercontent.com/'))
+  );
+}
+
 function readCachedAvatar(key: string): CachedAvatar | null {
   const inMemory = memoryAvatarCache.get(key);
   if (inMemory) return inMemory;
   try {
     const raw = window.localStorage.getItem(AVATAR_CACHE_PREFIX + key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedAvatar>;
+    const parsed = JSON.parse(raw) as Partial<CachedAvatar> & { dataUrl?: unknown };
+    const candidateSrc = parsed.src ?? parsed.dataUrl;
     if (
-      typeof parsed.dataUrl === 'string' &&
-      parsed.dataUrl.startsWith('data:image/') &&
+      isValidAvatarSrc(candidateSrc) &&
       (parsed.source === 'gravatar' || parsed.source === 'github') &&
       typeof parsed.cachedAt === 'number'
     ) {
       const entry: CachedAvatar = {
-        dataUrl: parsed.dataUrl,
+        src: candidateSrc,
         source: parsed.source,
         cachedAt: parsed.cachedAt,
       };
@@ -146,7 +156,7 @@ function readCachedAvatar(key: string): CachedAvatar | null {
 
 function writeCachedAvatar(key: string, entry: CachedAvatar): void {
   memoryAvatarCache.set(key, entry);
-  if (entry.dataUrl.length > MAX_CACHED_DATA_URL_LENGTH) return;
+  if (entry.src.startsWith('data:') && entry.src.length > MAX_CACHED_DATA_URL_LENGTH) return;
   try {
     window.localStorage.setItem(AVATAR_CACHE_PREFIX + key, JSON.stringify(entry));
   } catch {
@@ -191,14 +201,14 @@ async function fetchImageAsDataUrl(url: string, signal?: AbortSignal): Promise<s
 }
 
 export function getCachedPersonAvatar(person: AboutPerson): string | null {
-  return readCachedAvatar(person.github)?.dataUrl ?? null;
+  return readCachedAvatar(person.github)?.src ?? null;
 }
 
 export async function resolvePersonAvatar(person: AboutPerson, signal?: AbortSignal): Promise<string | null> {
   const cacheKey = person.github;
   const cached = readCachedAvatar(cacheKey);
   if (cached && Date.now() - cached.cachedAt < AVATAR_CACHE_TTL_MS) {
-    return cached.dataUrl;
+    return cached.src;
   }
 
   const inflight = inflightAvatarRequests.get(cacheKey);
@@ -212,21 +222,18 @@ export async function resolvePersonAvatar(person: AboutPerson, signal?: AbortSig
         const gravatarUrl = `https://www.gravatar.com/avatar/${hash}?s=128&d=404`;
         const gravatarDataUrl = await fetchImageAsDataUrl(gravatarUrl, signal);
         if (gravatarDataUrl) {
-          writeCachedAvatar(cacheKey, { dataUrl: gravatarDataUrl, source: 'gravatar', cachedAt: Date.now() });
+          writeCachedAvatar(cacheKey, { src: gravatarDataUrl, source: 'gravatar', cachedAt: Date.now() });
           return gravatarDataUrl;
         }
       }
 
-      if (signal?.aborted) return cached?.dataUrl ?? null;
+      if (signal?.aborted) return cached?.src ?? null;
 
+      // github.com/<user>.png responds with a 302 lacking Access-Control-Allow-Origin,
+      // so fetch() in WebView fails CORS. Return the URL directly for <img> loading.
       const githubUrl = `https://github.com/${encodeURIComponent(person.github)}.png?size=128`;
-      const githubDataUrl = await fetchImageAsDataUrl(githubUrl, signal);
-      if (githubDataUrl) {
-        writeCachedAvatar(cacheKey, { dataUrl: githubDataUrl, source: 'github', cachedAt: Date.now() });
-        return githubDataUrl;
-      }
-
-      return cached?.dataUrl ?? null;
+      writeCachedAvatar(cacheKey, { src: githubUrl, source: 'github', cachedAt: Date.now() });
+      return githubUrl;
     } finally {
       inflightAvatarRequests.delete(cacheKey);
     }

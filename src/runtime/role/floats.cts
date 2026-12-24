@@ -232,6 +232,7 @@ function createFloats({
       hasShadow: false,
       show: false,
       backgroundColor: '#00000000',
+      desketYieldToCapture: true,
       webPreferences: prefs(),
       ...(nativeToolbar ? { desketNativeToolbar: true, desketToolbarArtwork: nativeToolbar } : {}),
       ...(nativeConversation ? { desketNativeConversation: nativeConversation,

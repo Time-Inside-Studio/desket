@@ -454,6 +454,7 @@ func run() (resultErr error) {
 	if runErr != nil {
 		return runErr
 	}
+	defer host.StopCaptureWatch()
 	if singleInstance {
 		mygo.App.OnSecondInstance(func(args []string, _ string) {
 			notify("app.activate", map[string]string{"packagePath": packageArgument(args)})
@@ -470,6 +471,9 @@ func run() (resultErr error) {
 	var readyStarted atomic.Bool
 	mygo.App.WhenReady(func() {
 		readyStarted.Store(true)
+		host.StartCaptureWatch()
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { host.StopCaptureWatch() })
+		mygo.App.OnQuitCanceled(func() { host.StartCaptureWatch() })
 		mygo.App.OnWindowAllClosed(func() { notify("app.window-all-closed", nil) })
 		mygo.Screen.OnDisplaysChanged(func() { notify("display.update", screenSnapshot(true)) })
 		mygo.Power.OnSuspend(func() { notify("power.event", map[string]string{"event": "suspend"}) })

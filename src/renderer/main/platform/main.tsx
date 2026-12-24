@@ -46,6 +46,19 @@ import { usePageReadiness, useWindowFileDrop, useWorkspaceAction, useWorkspaceBr
 
 registerPlatformExtraResources();
 
+window.addEventListener(
+  'dragstart',
+  (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('[draggable="true"]')) return;
+    if (target.closest('img, picture, svg')) {
+      event.preventDefault();
+    }
+  },
+  true,
+);
+
 const Packages = React.lazy(() => import('./packages'));
 const RelationshipGraph = React.lazy(() => import('../relationship-graph'));
 const DevTools = React.lazy(() => import('./dev-tools'));

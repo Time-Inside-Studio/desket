@@ -85,6 +85,7 @@
 #page-packages .package-records[data-view='list'] > .package-record {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
   gap: 0;
   border: 0;
   border-radius: 0;
@@ -94,6 +95,20 @@
   border-top: 1px solid var(--border);
 }
 .package-record [data-slot='card-description'] { overflow-wrap: anywhere; }
+#page-packages .package-record-identifiers {
+  display: grid;
+  gap: var(--ui-unit);
+  margin: 0;
+  font-size: var(--ui-caption);
+}
+#page-packages .package-record-identifiers > div {
+  display: grid;
+  grid-template-columns: minmax(5.5em, max-content) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ui-compact-gap);
+}
+#page-packages .package-record-identifiers dt { color: var(--muted-foreground); }
+#page-packages .package-record-identifiers dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 #page-packages .package-record { @apply gap-control rounded-panel py-field; }
 #page-packages .package-record > :is([data-slot='card-header'], [data-slot='card-content']) { @apply px-inset; }
 

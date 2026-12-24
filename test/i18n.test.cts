@@ -56,7 +56,7 @@ test('language changes are accepted only from the platform and reach other windo
   assert.deepEqual(handlers.get('language:set')({sender:platform},'en'),{language:'en'});
   assert.deepEqual(messages,[['language:changed','en'],['language:changed','en']]);
   assert.equal(Language.nativeText('en',($)=>$['native-tray-quit']),'Quit Desket');
-  assert.equal(Language.nativeText('unknown',($)=>$['native-tray-quit']),'退出平台');
+  assert.equal(Language.nativeText('unknown',($)=>$['native-tray-quit']),'退出 Desket');
 });
 
 test('localized wardrobe picker displays translated labels while preserving the original command', () => {

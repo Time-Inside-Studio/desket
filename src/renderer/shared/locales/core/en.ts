@@ -58,7 +58,7 @@ const catalog = {
   'core-guide-desktop': 'Desktop companion',
   'core-guide-chat': 'Chat with a character',
   'core-guide-explore': 'Explore',
-  'core-guide-get': 'Find packages',
+  'core-guide-get': 'Open packages',
   'core-guide-install': 'Add a character',
   'core-guide-launch': 'Start a character',
   'core-guide-interact': 'Try an interaction',

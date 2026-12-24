@@ -187,6 +187,8 @@ function createMenus({
       },
     ];
     return [
+      { id: 'platform:open', label: text(($) => $['native-tray-open']), click: () => platformHost.show() },
+      { type: 'separator' },
       ...menu.chat,
       menu.journal,
       ...(worldCoordinator?.roles.size > 1

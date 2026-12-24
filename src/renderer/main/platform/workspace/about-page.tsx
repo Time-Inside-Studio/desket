@@ -48,6 +48,7 @@ function PersonAvatar({ person }: { person: AboutPerson }) {
       <img
         src={src}
         alt={person.name}
+        draggable={false}
         className="size-10 shrink-0 rounded-full border border-border bg-muted object-cover"
         onError={() => setSrc(null)}
       />
@@ -103,7 +104,7 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
     <section id="page-about" className="page platform-enter mx-auto grid w-full max-w-xl content-start gap-panel pb-8">
       <header className="flex items-center gap-panel py-section">
         <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-muted/60 p-2">
-          <img src="/assets/icon.png" className="size-full object-contain" alt="" />
+          <img src="/assets/icon.png" className="size-full object-contain" alt="" draggable={false} />
         </div>
         <div className="grid gap-1">
           <h2 className="leading-none">

@@ -112,6 +112,7 @@ function createWindow({
     hasShadow: false,
     show: false,
     alwaysOnTop: live.state.settings.alwaysOnTop,
+    desketYieldToCapture: true,
     webPreferences: prefs(),
     ...(nativeFrames
       ? {

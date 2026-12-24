@@ -87,7 +87,7 @@ export function HomeGuide({ goal, hasCharacter, name, instance, canStart, naviga
       <p>{message}</p>
       <div className="flex min-w-0 flex-wrap items-center gap-control empty:hidden">
         {stage === 'install' && (
-          <Button size="sm" variant="outline" onClick={() => navigate('packages', { section: 'get' })}>
+          <Button size="sm" variant="outline" onClick={() => navigate('packages')}>
             {t(($) => $['core-guide-get'])}
           </Button>
         )}

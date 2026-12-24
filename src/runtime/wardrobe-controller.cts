@@ -108,7 +108,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     if(window&&!window.isDestroyed()){signature='';if(hidden()){hiddenWanted=true;deferWindow(window);refresh();}else{hiddenWanted=false;suppressed=false;window.show();refresh();window.focus();}return;}
     let candidate;
     try{
-      const placement=bounds();candidate=new BrowserWindow({...placement,title:labels().title,minWidth:Math.min(240,placement.width),minHeight:Math.min(240,placement.height),show:false,alwaysOnTop:!!current().alwaysOnTop,skipTaskbar:true,desketNativeWardrobe:true,desketWardrobeOwner:companion.id,desketInstanceId:instanceId});
+      const placement=bounds();candidate=new BrowserWindow({...placement,title:labels().title,minWidth:Math.min(240,placement.width),minHeight:Math.min(240,placement.height),show:false,alwaysOnTop:!!current().alwaysOnTop,skipTaskbar:true,desketYieldToCapture:true,desketNativeWardrobe:true,desketWardrobeOwner:companion.id,desketInstanceId:instanceId});
       window=candidate;accessSignature='';invalidateAccess();secure(candidate);
     }catch(error){
       if(window===candidate)window=null;if(candidate&&!candidate.isDestroyed())candidate.destroy();

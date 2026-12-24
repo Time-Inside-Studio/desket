@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next';
+import { ChevronDown, Power } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { SignatureBadge } from './signature';
 import { Badge } from '../../../shared/ui/badge';
 import { Button } from '../../../shared/ui/button';
@@ -6,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { NativeSelect } from '../../../shared/ui/native-select';
 import { Input } from '../../../shared/ui/input';
 import { ActionRow } from '../../../shared/ui/page-layout';
+import { IconTooltipButton } from '../../../shared/ui/tooltip';
 import { packageStates, packageTypes, translateKnown } from '../../../shared/dynamic-selectors';
 import { isActive, type PackageManifest, type PackageRecord, type PackageRuntime } from './inventory';
 
@@ -51,6 +54,12 @@ export function PackageRecordCard({
   const { t: translate } = useTranslation();
   const { manifest } = record;
   const active = isActive(record);
+  const name = manifest.packageType === 'character' ? characterName(manifest) : manifest.name;
+  const action = active
+    ? t(($) => $['package-ui-disable-package'], { name })
+    : t(manifest.packageType === 'character' ? ($) => $['package-ui-default'] : ($) => $['package-ui-enable'], { name });
+  const actionHint = record.inUse.length ? t(($) => $['package-ui-in-use-action'], { action }) : action;
+  const menuItem = 'flex min-h-9 cursor-default items-center rounded-control px-row py-compact text-body outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
 
   return (
     <Card className="package-record" data-package-id={manifest.packageId} data-package-version={manifest.version}>
@@ -58,28 +67,12 @@ export function PackageRecordCard({
         <div className="platform-record-title flex min-w-0 flex-wrap items-center gap-control">
           <Input
             type="checkbox"
-            aria-label={`${manifest.name} ${manifest.version}`}
+            aria-label={`${name} ${manifest.version}`}
             disabled={busy}
             checked={selected}
             onChange={(event) => onSelect(record.contentHash, event.target.checked)}
           />
-          <CardTitle>{manifest.packageType === 'character' ? characterName(manifest) : manifest.name}</CardTitle>
-          {available.length > 1 && (
-            <NativeSelect
-              className="h-8 text-caption"
-              disabled={busy}
-              value={record.contentHash}
-              aria-label={translate(($) => $['core-platform-resource-version'], { name: manifest.name })}
-              onChange={(event) => onVersion(record, event.target.value)}
-            >
-              {available.map((version) => (
-                <option key={version.contentHash} value={version.contentHash}>
-                  {version.manifest.version}
-                  {isActive(version) ? ` / ${t(($) => $['package-ui-state-active'])}` : ''}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
+          <CardTitle>{name}</CardTitle>
           <Badge variant="outline">
             {translateKnown(
               translate,
@@ -98,8 +91,29 @@ export function PackageRecordCard({
           </Badge>
         </div>
         <CardDescription>
-          {manifest.packageId} / {available.length === 1 && `${manifest.version} / `}
-          {manifest.publisherId}
+          <dl className="package-record-identifiers">
+            <div><dt>{t(($) => $['package-ui-id-label'])}</dt><dd>{manifest.packageId}</dd></div>
+            <div>
+              <dt>{t(($) => $['package-ui-version-label'])}</dt>
+              <dd>{available.length > 1 ? (
+                <NativeSelect
+                  className="h-8 max-w-full text-caption"
+                  disabled={busy}
+                  value={record.contentHash}
+                  aria-label={translate(($) => $['core-platform-resource-version'], { name })}
+                  onChange={(event) => onVersion(record, event.target.value)}
+                >
+                  {available.map((version) => (
+                    <option key={version.contentHash} value={version.contentHash}>
+                      {version.manifest.version}
+                      {isActive(version) ? ` / ${t(($) => $['package-ui-state-active'])}` : ''}
+                    </option>
+                  ))}
+                </NativeSelect>
+              ) : manifest.version}</dd>
+            </div>
+            <div><dt>{t(($) => $['package-ui-publisher-label'])}</dt><dd>{manifest.publisherId}</dd></div>
+          </dl>
         </CardDescription>
       </CardHeader>
       <CardContent className="package-record-body">
@@ -117,25 +131,41 @@ export function PackageRecordCard({
             : ''}
         </p>
         <ActionRow>
-          <Button disabled={busy || active || record.inUse.length > 0} onClick={() => onChange('activate', record)}>
-            {manifest.packageType === 'character'
-              ? t(($) => $['package-ui-default'])
-              : t(($) => $['package-ui-enable'])}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={busy || !active || record.inUse.length > 0}
-            onClick={() => onChange('deactivate', record)}
+          <IconTooltipButton
+            type="button"
+            variant={active ? 'secondary' : 'outline'}
+            size="icon-sm"
+            className="focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            tooltip={actionHint}
+            disabled={busy}
+            aria-disabled={record.inUse.length > 0}
+            onClick={() => { if (!record.inUse.length) onChange(active ? 'deactivate' : 'activate', record); }}
           >
-            {t(($) => $['package-ui-disable'])}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={busy || active || record.inUse.length > 0}
-            onClick={() => onUninstall(record)}
-          >
-            {t(($) => $['package-ui-uninstall'])}
-          </Button>
+            <Power aria-hidden="true" />
+          </IconTooltipButton>
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={busy}
+                className="focus-visible:ring-2 focus-visible:ring-ring" aria-label={t(($) => $['package-ui-more-for'], { name })}>
+                {t(($) => $['package-ui-more'])}<ChevronDown aria-hidden="true" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="start" sideOffset={5} collisionPadding={10}
+                className="z-50 min-w-40 rounded-panel border border-border bg-popover p-tight text-popover-foreground shadow-floating">
+                <DropdownMenu.Item className={menuItem} onSelect={() => onChange('verify', record)}>
+                  {t(($) => $['package-ui-verify'])}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItem} onSelect={() => onDetails(record)}>
+                  {t(($) => $['package-ui-dependencies'])}
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator className="my-tight h-px bg-border" />
+                <DropdownMenu.Item className={menuItem} disabled={active || record.inUse.length > 0} onSelect={() => onUninstall(record)}>
+                  {t(($) => $['package-ui-uninstall'])}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
           {manifest.packageType === 'function-plugin' && (
             <>
               <Button variant="outline" disabled={busy} onClick={() => onReviewPermissions(record)}>
@@ -167,16 +197,10 @@ export function PackageRecordCard({
               ))}
             </>
           )}
-          <Button variant="outline" disabled={busy} onClick={() => onChange('verify', record)}>
-            {t(($) => $['package-ui-verify'])}
-          </Button>
         </ActionRow>
         {record.diagnostic && (
           <p role="alert">{t(($) => $['package-ui-diagnostic'], { code: record.diagnostic.code })}</p>
         )}
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => onDetails(record)}>
-          {t(($) => $['package-ui-dependencies'])}
-        </Button>
       </CardContent>
     </Card>
   );

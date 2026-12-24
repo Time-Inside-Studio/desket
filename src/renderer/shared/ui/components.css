@@ -264,3 +264,14 @@ input[data-slot='checkbox']:indeterminate::before {
     transition: none !important;
   }
 }
+
+img,
+picture,
+svg {
+  -webkit-user-drag: none;
+}
+
+img,
+picture {
+  user-select: none;
+}

@@ -50,7 +50,7 @@ test('platform IPC translates known errors in the current language and preserves
   const handler=handlers.get('platform:library'),event={trusted:true};
   const returned=await handler(event,'returned');assert.equal(returned.error,'The platform is stopping');assert.equal(returned.code,'STOPPING');assert.equal(returned.details,details);
   locale='zh-TW';const thrown=await handler(event,'thrown');assert.equal(thrown.error,'共同聊天服務尚未就緒');assert.equal(thrown.code,'NOT_READY');assert.equal(thrown.details,details);
-  assert.equal(await handler(event,'unknown'),unknown);assert.equal((await handler({trusted:false},'returned')).error,'請從平臺管理視窗操作。');
+  assert.equal(await handler(event,'unknown'),unknown);assert.equal((await handler({trusted:false},'returned')).error,'請從平臺管理視窗操作');
   assert.equal((await handler(event,'success')).ok,true);assert.equal(closed,4);
 });
 
@@ -62,7 +62,7 @@ test('desktop fixed notices use the active language',async()=>{
   qqCheck();await new Promise(resolve=>setImmediate(resolve));
   locale='zh-HK';qqCheck();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(notices[0],'Could not process the QQ queue. Check disk space.');
-  assert.equal(notices[1],'QQ 隊列處理失敗，請檢查磁盤空間。');
+  assert.equal(notices[1],'QQ 隊列處理失敗，請檢查磁盤空間');
 });
 
 test('package file pickers translate titles and filters without changing selection behavior',async()=>{
@@ -120,7 +120,7 @@ test('desktop menus use the active language and preserve role and action identit
     worldRole:{canRide:()=>true,ride:id=>(actions.push(id),true),view:()=>({seat:null})},
     EdgeEmerge:{supported:()=>false},pet:{isDestroyed:()=>false,getBounds:()=>({})},authorLocal:()=>({}),state:{settings:{edgePeekMode:'horizontal',outfit:'work',pose:'standing'}},
     S:{sleeping:()=>false},platformHosted:true,platformPlugins:{get:()=>({})},roleInteraction:{enabled:true},roleStory:{enabled:true},
-    platformHost:{stopInstance:id=>actions.push(['stop',id])},
+    platformHost:{show:()=>actions.push('open-main'),stopInstance:id=>actions.push(['stop',id])},
     dialogueComposition:{poseNames},art:{poses:{standing:{bodies:{work:{}}}}},app:{getVersion:()=> '1.0'},
     expressionNames:()=>({data:{}}),expressionMenu:()=>[{label:'作者表情'}],clothesMenu:()=>[{label:'作者衣装'}],currentPose:()=> 'standing',
     hugUnavailable:()=>'',setSettings:value=>actions.push(value),doAction:value=>actions.push(value),notify:value=>actions.push(value),
@@ -133,6 +133,7 @@ test('desktop menus use the active language and preserve role and action identit
   const ride=find('Interact with other characters').submenu.find(item=>item.label==='Ride').submenu[0];assert.equal(ride.label,'original-id 1.2');ride.click();assert.equal(actions[1],'peer');
   const hide=find(Native.text(locale,'native-tray-hide-pet'));assert.ok(hide);hide.click();assert.equal(actions[2],'hide');
   find('Save and stop character').click();assert.deepEqual(actions[3],['stop','self']);
+  const main=find('Open main panel');assert.ok(main);main.click();assert.equal(actions[4],'open-main');
   let requested='';context.wardrobeController={open:tab=>requested=tab,view:()=>({})};context.toolbarUI={menuOpen:false};context.pet.nativeFrames={candidate(){}};context.platformSettings={appearanceMode:()=> 'wardrobe'};
   const wardrobe=desktopMenu().find(item=>item.label==='Change outfit');assert.equal(wardrobe.submenu,undefined);wardrobe.click();assert.equal(requested,'outfit');
   context.platformSettings.appearanceMode=()=> 'classic';assert.ok(desktopMenu().find(item=>item.label==='Change outfit').submenu);
@@ -140,12 +141,15 @@ test('desktop menus use the active language and preserve role and action identit
   assert.equal(context.characterPack.manifest.name,'原角色');assert.equal(poseNames.standing,'作者姿态');
   const {buildTrayTemplate}=require('../dist/runtime/platform/tray-menu.cjs');
   const row={characterId:'self',instanceId:'selected',phase:'running',visible:true,leaseHeld:true,version:'1'};
+  let shown=0,quit=0;
   const tray=()=>buildTrayTemplate({
     controller:{view:()=>({instances:[row],items:[],canManage:true})},
     Language:{nativeText:Native.text},nativeUi:selector=>Native.text(locale,selector),currentLanguage:()=>locale,
+    show:()=>shown++,app:{quit:()=>quit++},
   }).find(item=>item.submenu?.some(entry=>entry.id==='role:selected:journal')).submenu;
   for(locale of ['zh-CN','zh-TW','zh-HK','en']){
     const pet=desktopMenu(),role=tray();
+    assert.equal(pet.find(entry=>entry.id==='platform:open').label,Native.text(locale,'native-tray-open'));
     for(const id of ['quick-chat','chat-window','journal','settings','hide','stop','appearance']){
       const local=pet.find(entry=>entry.id===id),remote=role.find(entry=>entry.id==='role:selected:'+id);
       assert.ok(local.label);assert.equal(local.label,remote.label);assert.equal(local.enabled,remote.enabled);
@@ -156,5 +160,15 @@ test('desktop menus use the active language and preserve role and action identit
     controls(pet)[0].click();assert.deepEqual(actions.at(-1),{alwaysOnTop:true});
     assert.ok(pet.find(item=>item.label===Native.text(locale,'native-movement')).submenu.length);
     assert.ok(pet.find(item=>item.label===Native.text(locale,'native-actions')).submenu.length);
+    const top=buildTrayTemplate({
+      controller:{view:()=>({instances:[row],items:[],canManage:true})},
+      Language:{nativeText:Native.text},nativeUi:selector=>Native.text(locale,selector),currentLanguage:()=>locale,
+      show:()=>shown++,app:{quit:()=>quit++},
+    });
+    const open=top.find(item=>item.id==='platform:open'), exit=top.find(item=>item.id==='platform:quit');
+    assert.equal(open.label,Native.text(locale,'native-tray-open'));
+    assert.equal(exit.label,Native.text(locale,'native-tray-quit'));
+    open.click();exit.click();
   }
+  assert.equal(shown,4);assert.equal(quit,4);
 });
