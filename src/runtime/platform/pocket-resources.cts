@@ -56,11 +56,47 @@ type UploadEntry = {
   manifest?: { packageType: string; packageId: string; version: string };
 };
 
+type ObjectEntry = {
+  id: string;
+  hash: string;
+  type: string;
+  dir: string;
+  index: { path: string; sha256: string; bytes: number }[];
+  expectedBySha: Map<string, number>;
+  pathsBySha: Map<string, string[]>;
+  present: Set<string>;
+  lastUsed: number;
+};
+
+function safePayloadPath(raw: unknown): string {
+  demand(typeof raw === 'string' && raw.length > 8 && raw.length <= 512, '资源路径无效');
+  const norm = raw.replaceAll('\\', '/');
+  demand(
+    norm.startsWith('payload/') &&
+      !norm.startsWith('/') &&
+      !norm.includes('\0') &&
+      !norm.split('/').some((seg) => !seg || seg === '.' || seg === '..'),
+    '资源路径无效',
+  );
+  return norm;
+}
+
+function linkOrCopySync(src: string, dst: string) {
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.rmSync(dst, { force: true });
+  try {
+    fs.linkSync(src, dst);
+  } catch {
+    fs.copyFileSync(src, dst);
+  }
+}
+
 function createPocketResources({ packageService }: { packageService: any }) {
   demand(packageService?.registry, '资源库不可用');
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'desket-pocket-'));
   const uploads = new Map<string, UploadEntry>();
   const downloads = new Map<string, DownloadEntry>();
+  const stagedObjects = new Map<string, ObjectEntry>();
   let closed = false;
   let busy = false;
 
@@ -85,6 +121,30 @@ function createPocketResources({ packageService }: { packageService: any }) {
     }
   }
 
+  async function writeArchive(source: string, index: { path: string }[], file: string) {
+    const zip = new yazl.ZipFile();
+    const output = fs.createWriteStream(file, { flags: 'wx' });
+    const done = pipeline(zip.outputStream, output);
+    try {
+      for (const name of ['manifest.json', 'files.json', 'signature.json']) {
+        const item = path.join(source, name);
+        if (fs.existsSync(item)) zip.addFile(item, name);
+      }
+      for (const row of index) {
+        // Use DEFLATE for all entries because yazl emits data descriptors (flag 0x08),
+        // which Java/Android ZipInputStream rejects on STORED (uncompressed) entries.
+        zip.addFile(path.join(source, row.path), row.path, { compress: true });
+      }
+      zip.end();
+      await done;
+    } catch (error) {
+      output.destroy();
+      zip.outputStream.destroy();
+      await done.catch(() => {});
+      throw error;
+    }
+  }
+
   async function exportRecord(record: any): Promise<DownloadEntry> {
     for (const existing of downloads.values()) {
       if (existing.hash === record.contentHash && fs.existsSync(existing.file)) {
@@ -100,20 +160,8 @@ function createPocketResources({ packageService }: { packageService: any }) {
     const id = crypto.randomUUID();
     const file = fileFor(id);
     const source = packageService.registry.objectRoot(record.contentHash);
-    const zip = new yazl.ZipFile();
-    const output = fs.createWriteStream(file, { flags: 'wx' });
-    const done = pipeline(zip.outputStream, output);
     try {
-      for (const name of ['manifest.json', 'files.json', 'signature.json']) {
-        const item = path.join(source, name);
-        if (fs.existsSync(item)) zip.addFile(item, name);
-      }
-      for (const row of record.index) {
-        const compressed = /.(png|webp|jpe?g|gif|mp[34]|ogg|flac|zip|woff2?)$/i.test(row.path);
-        zip.addFile(path.join(source, row.path), row.path, { compress: !compressed });
-      }
-      zip.end();
-      await done;
+      await writeArchive(source, record.index, file);
       const checked = await archive.verify(file, packageService.registry.options);
       demand(checked.contentHash === record.contentHash && checked.archiveBytes <= MAX, '资源包校验失败或大小超限');
       evictOldDownloads(checked.archiveBytes);
@@ -135,12 +183,24 @@ function createPocketResources({ packageService }: { packageService: any }) {
       downloads.set(id, entry);
       return entry;
     } catch (error) {
-      output.destroy();
-      zip.outputStream.destroy();
-      await done.catch(() => {});
       fs.rmSync(file, { force: true });
       throw error;
     }
+  }
+
+  function localBlobMap(enabled: string[]): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const record of records()) {
+      if (!allowed(record.manifest.packageType, enabled)) continue;
+      const objRoot = packageService.registry.objectRoot(record.contentHash);
+      for (const row of record.index || []) {
+        if (SHA256_RE.test(row.sha256) && !map.has(row.sha256)) {
+          const full = path.join(objRoot, row.path);
+          if (fs.existsSync(full)) map.set(row.sha256, full);
+        }
+      }
+    }
+    return map;
   }
 
   async function handle(route: string, input: any, enabled: string[]) {
@@ -152,6 +212,129 @@ function createPocketResources({ packageService }: { packageService: any }) {
       '资源类别无效',
     );
     enabled = enabled.filter((item) => input.categories.includes(item));
+    if (input.op === 'plan') {
+      demand(typeof input.hash === 'string' && SHA256_RE.test(input.hash), '资源标识无效');
+      const record = records().find(
+        (row: any) => row.contentHash === input.hash && allowed(row.manifest.packageType, enabled),
+      );
+      demand(record, '资源不可用');
+      const source = packageService.registry.objectRoot(record.contentHash);
+      const manifestBuf = fs.readFileSync(path.join(source, 'manifest.json'));
+      const filesBuf = fs.readFileSync(path.join(source, 'files.json'));
+      const sigPath = path.join(source, 'signature.json');
+      const signatureBuf = fs.existsSync(sigPath) ? fs.readFileSync(sigPath) : null;
+      return {
+        hash: record.contentHash,
+        type: record.manifest.packageType,
+        manifest: manifestBuf.toString('base64'),
+        files: filesBuf.toString('base64'),
+        ...(signatureBuf ? { signature: signatureBuf.toString('base64') } : {}),
+        items: record.index.map((row: any) => ({ path: row.path, sha256: row.sha256, bytes: row.bytes })),
+      };
+    }
+    if (input.op === 'missing') {
+      demand(typeof input.hash === 'string' && SHA256_RE.test(input.hash), '资源标识无效');
+      demand(typeof input.type === 'string' && allowed(input.type, enabled), '资源类别无效');
+      demand(typeof input.manifest === 'string' && typeof input.files === 'string', '资源清单缺失');
+      const manifestBuf = Buffer.from(input.manifest, 'base64');
+      const filesBuf = Buffer.from(input.files, 'base64');
+      demand(manifestBuf.length <= 1024 * 1024 && filesBuf.length <= 1024 * 1024, '资源清单过大');
+      const raw: Record<string, Buffer> = { 'manifest.json': manifestBuf, 'files.json': filesBuf };
+      if (typeof input.signature === 'string' && input.signature.length > 0) {
+        raw['signature.json'] = Buffer.from(input.signature, 'base64');
+        demand(raw['signature.json'].length <= 1024 * 1024, '签名文件过大');
+      }
+      const checked = archive.decode(raw, { ...packageService.registry.options, reviewKeys: new Map() });
+      demand(checked.contentHash === input.hash, '资源包清单摘要不匹配');
+      demand(checked.manifest.packageType === input.type &&
+        checked.manifest.dependencies.every((dependency: any) => category(dependency.packageType)), '资源包类别或依赖不受支持');
+      const filesJson = checked.index;
+      const index: { path: string; sha256: string; bytes: number }[] = [];
+      const expectedBySha = new Map<string, number>();
+      const pathsBySha = new Map<string, string[]>();
+      const present = new Set<string>();
+      const existingBlobs = localBlobMap(enabled);
+      let totalBytes = 0;
+      for (const row of filesJson) {
+        const rel = safePayloadPath(row?.path);
+        demand(
+          typeof row?.sha256 === 'string' &&
+            SHA256_RE.test(row.sha256) &&
+            Number.isSafeInteger(row?.bytes) &&
+            row.bytes >= 0 &&
+            row.bytes <= MAX,
+          '文件索引无效',
+        );
+        totalBytes += row.bytes;
+        demand(totalBytes <= MAX, '资源包大小超限');
+        index.push({ path: rel, sha256: row.sha256, bytes: row.bytes });
+        const prev = expectedBySha.get(row.sha256);
+        demand(prev === undefined || prev === row.bytes, '文件摘要大小冲突');
+        expectedBySha.set(row.sha256, row.bytes);
+        const list = pathsBySha.get(row.sha256) ?? [];
+        list.push(rel);
+        pathsBySha.set(row.sha256, list);
+      }
+      const id = crypto.randomUUID();
+      const dir = path.join(root, 'obj-' + id);
+      fs.mkdirSync(dir);
+      for (const [name, bytes] of Object.entries(raw)) fs.writeFileSync(path.join(dir, name), bytes);
+      const missing: string[] = [];
+      for (const [sha, list] of pathsBySha) {
+        const localFile = existingBlobs.get(sha);
+        if (localFile) {
+          for (const rel of list) linkOrCopySync(localFile, path.join(dir, rel));
+          present.add(sha);
+        } else {
+          missing.push(sha);
+        }
+      }
+      const entry: ObjectEntry = {
+        id,
+        hash: checked.contentHash,
+        type: input.type,
+        dir,
+        index,
+        expectedBySha,
+        pathsBySha,
+        present,
+        lastUsed: Date.now(),
+      };
+      stagedObjects.set(id, entry);
+      return { id, missing };
+    }
+    if (input.op === 'commit-objects') {
+      const entry = stagedObjects.get(input.id);
+      demand(entry && allowed(entry.type, enabled), '对象传输会话无效');
+      demand(entry.present.size === entry.expectedBySha.size, '仍有未完成的文件对象');
+      stagedObjects.delete(entry.id);
+      try {
+        const manifestJson = JSON.parse(fs.readFileSync(path.join(entry.dir, 'manifest.json'), 'utf8'));
+        const key = identity(manifestJson);
+        const existing = records().find((row: any) => identity(row.manifest) === key);
+        if (existing) {
+          demand(existing.contentHash === entry.hash, '同版本资源内容不同');
+          return { added: 0, pending: 0 };
+        }
+        // Preserve the exact v4 metadata and signature. Folder imports generate legacy metadata.
+        const file = path.join(entry.dir, 'transfer.petpkg');
+        await writeArchive(entry.dir, entry.index, file);
+        demand(!closed, '资源同步已关闭');
+        const preview = await packageService.preview([file], undefined, true);
+        demand(preview.packages[0]?.contentHash === entry.hash, '资源包清单摘要不匹配');
+        demand(!closed, '资源同步已关闭');
+        await packageService.install(preview.token);
+        if (entry.type === 'collection') {
+          const state = packageService.registry.load();
+          const activeKey = `${entry.type}:${manifestJson.packageId}`;
+          const record = state.records.find((row: any) => identity(row.manifest) === key);
+          if (record && !state.active[activeKey]) await packageService.activate(record.contentHash, state.generation);
+        }
+        return { added: 1, pending: 0 };
+      } finally {
+        fs.rmSync(entry.dir, { recursive: true, force: true });
+      }
+    }
     demand(!busy, '资源同步正忙');
     busy = true;
     try {
@@ -352,11 +535,8 @@ function createPocketResources({ packageService }: { packageService: any }) {
           seen.add(key);
           return true;
         });
-        const pending = incoming.some(item => !item.trusted);
-        if (pending) {
-          await packageService.queueImports(incoming);
-        } else if (incoming.length) {
-          const preview = await packageService.preview(incoming.map((item) => item.file));
+        if (incoming.length) {
+          const preview = await packageService.preview(incoming.map((item) => item.file), undefined, true);
           demand(!closed, '资源同步已关闭');
           await packageService.install(preview.token);
           for (const item of incoming.filter((row) => row.type === 'collection')) {
@@ -370,7 +550,7 @@ function createPocketResources({ packageService }: { packageService: any }) {
           fs.rmSync(item.file, { force: true });
           uploads.delete(item.id);
         }
-        return { added: pending ? 0 : incoming.length, pending: pending ? incoming.length : 0 };
+        return { added: incoming.length, pending: 0 };
       }
       throw new Error('未知资源同步操作');
     } finally {
@@ -526,14 +706,151 @@ function createPocketResources({ packageService }: { packageService: any }) {
     return jsonResp({ error: '不支持的传输方法' }, 405);
   }
 
+  async function handleObject(request: Request, enabled: string[]): Promise<Response> {
+    const jsonResp = (body: object, status = 200) =>
+      Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+    if (closed) return jsonResp({ error: '同步会话已关闭' }, 400);
+    const url = new URL(request.url);
+    const sha = url.searchParams.get('sha') ?? '';
+    if (!SHA256_RE.test(sha)) return jsonResp({ error: '对象摘要无效' }, 400);
+
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const pkgHash = url.searchParams.get('hash') ?? '';
+      if (!SHA256_RE.test(pkgHash)) return jsonResp({ error: '资源包标识无效' }, 400);
+      const record = records().find(
+        (row: any) => row.contentHash === pkgHash && allowed(row.manifest.packageType, enabled),
+      );
+      if (!record) return jsonResp({ error: '资源不可用' }, 404);
+      const row = (record.index || []).find((item: any) => item.sha256 === sha);
+      if (!row) return jsonResp({ error: '文件对象不存在' }, 404);
+      const fullPath = path.join(packageService.registry.objectRoot(record.contentHash), row.path);
+      if (!fs.existsSync(fullPath)) return jsonResp({ error: '文件对象缺失' }, 404);
+      const baseHeaders: Record<string, string> = {
+        'Content-Type': 'application/octet-stream',
+        'Accept-Ranges': 'bytes',
+        ETag: `"${sha}"`,
+        'Cache-Control': 'no-store',
+      };
+      if (request.method === 'HEAD') {
+        return new Response(null, { status: 200, headers: { ...baseHeaders, 'Content-Length': String(row.bytes) } });
+      }
+      const rangeHeader = request.headers.get('range');
+      if (rangeHeader) {
+        const match = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader.trim());
+        if (!match) return jsonResp({ error: 'Range 无效' }, 416);
+        const start = Number(match[1]);
+        const end = match[2] ? Math.min(Number(match[2]), row.bytes - 1) : row.bytes - 1;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= row.bytes) {
+          return jsonResp({ error: 'Range 超出范围' }, 416);
+        }
+        return new Response(bunFile(fullPath).slice(start, end + 1), {
+          status: 206,
+          headers: {
+            ...baseHeaders,
+            'Content-Range': `bytes ${start}-${end}/${row.bytes}`,
+            'Content-Length': String(end - start + 1),
+          },
+        });
+      }
+      return new Response(bunFile(fullPath), {
+        status: 200,
+        headers: { ...baseHeaders, 'Content-Length': String(row.bytes) },
+      });
+    }
+
+    if (request.method === 'PUT') {
+      const id = url.searchParams.get('id') ?? '';
+      if (!UUID_RE.test(id)) return jsonResp({ error: '传输标识无效' }, 400);
+      const entry = stagedObjects.get(id);
+      if (!entry || !allowed(entry.type, enabled)) return jsonResp({ error: '对象传输会话已失效' }, 404);
+      const expectedBytes = entry.expectedBySha.get(sha);
+      const targets = entry.pathsBySha.get(sha);
+      if (expectedBytes === undefined || !targets?.length) return jsonResp({ error: '未知的文件对象' }, 400);
+      if (entry.present.has(sha)) return jsonResp({ sha256: sha, bytes: expectedBytes, complete: true }, 200);
+
+      const tmpFile = path.join(entry.dir, `.blob-${sha}-${crypto.randomUUID()}`);
+      fs.mkdirSync(path.dirname(tmpFile), { recursive: true });
+      const hash = crypto.createHash('sha256');
+      let written = 0;
+      let handleFd: any;
+      try {
+        handleFd = await fs.promises.open(tmpFile, 'w');
+        const body = request.body;
+        if (body) {
+          const reader = body.getReader();
+          const buffer = Buffer.allocUnsafe(256 * 1024);
+          let buffered = 0;
+          const flush = async () => {
+            let offset = 0;
+            while (offset < buffered && !closed) {
+              const { bytesWritten } = await handleFd.write(buffer, offset, buffered - offset, null);
+              demand(bytesWritten > 0, '对象写入失败');
+              offset += bytesWritten;
+            }
+            buffered = 0;
+          };
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value || value.byteLength === 0) continue;
+              if (closed || written + value.byteLength > expectedBytes) {
+                await reader.cancel().catch(() => {});
+                return jsonResp({ error: '对象大小超出声明' }, 400);
+              }
+              hash.update(value);
+              written += value.byteLength;
+              let start = 0;
+              while (start < value.byteLength) {
+                const count = Math.min(value.byteLength - start, buffer.length - buffered);
+                buffer.set(value.subarray(start, start + count), buffered);
+                buffered += count;
+                start += count;
+                if (buffered === buffer.length) await flush();
+              }
+            }
+          } finally {
+            reader.releaseLock();
+            await flush();
+          }
+        }
+        await handleFd.close();
+        handleFd = undefined;
+        const actualSha = hash.digest('hex');
+        if (written !== expectedBytes || actualSha !== sha) {
+          fs.rmSync(tmpFile, { force: true });
+          return jsonResp({ error: '对象校验失败' }, 400);
+        }
+        const firstDest = path.join(entry.dir, targets[0]);
+        fs.mkdirSync(path.dirname(firstDest), { recursive: true });
+        fs.rmSync(firstDest, { force: true });
+        fs.renameSync(tmpFile, firstDest);
+        for (const rel of targets.slice(1)) {
+          linkOrCopySync(firstDest, path.join(entry.dir, rel));
+        }
+        entry.present.add(sha);
+        entry.lastUsed = Date.now();
+        return jsonResp({ sha256: sha, bytes: written, complete: true }, 200);
+      } catch {
+        fs.rmSync(tmpFile, { force: true });
+        return jsonResp({ error: '对象上传失败' }, 400);
+      } finally {
+        if (handleFd) await handleFd.close().catch(() => {});
+      }
+    }
+
+    return jsonResp({ error: '不支持的传输方法' }, 405);
+  }
+
   function stop() {
     closed = true;
     fs.rmSync(root, { recursive: true, force: true });
     uploads.clear();
     downloads.clear();
+    stagedObjects.clear();
   }
 
-  return { handle, handleFile, stop };
+  return { handle, handleFile, handleObject, stop };
 }
 
 module.exports = { createPocketResources };

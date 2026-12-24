@@ -2,8 +2,25 @@
 const fs=require('node:fs'),path=require('node:path');
 const REGIONS=['inside','left','right','bottom'];
 
-const BUTTON_WIDTH=80, BUTTON_GAP=6;
+const BUTTON_WIDTH=80, BUTTON_MAX_WIDTH=136, BUTTON_GAP=6;
 const BUTTON_DEPTHS=[78,102,102,78];
+function estimateLabelWidth(text){
+ if(typeof text!=="string"||!text)return 0;
+ let width=0;
+ for(const ch of text)width+=ch.charCodeAt(0)>127?13.5:7.5;
+ return Math.ceil(width);
+}
+function buttonWidthFor(labels){
+ if(!labels||typeof labels!=="object")return BUTTON_WIDTH;
+ const keys=["feed","rest","wake","chat","hide","wardrobe","journal"];
+ let widest=0;
+ for(const key of keys){
+  const labelWidth=estimateLabelWidth(labels[key]);
+  if(labelWidth>widest)widest=labelWidth;
+ }
+ if(!widest)return BUTTON_WIDTH;
+ return clamp(widest+44,BUTTON_WIDTH,BUTTON_MAX_WIDTH);
+}
 const overlap=(a,b,gap=7)=>a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function validate(value,id){
@@ -16,19 +33,20 @@ class Store{
  save(region,p){if(this.error)throw Error(this.error);if(fs.existsSync(this.file)&&fs.lstatSync(this.file).isSymbolicLink())throw Error('徽章布局资料包含链接');const next=structuredClone(this.value);if(p)next.layouts[region]=p;else delete next.layouts[region];validate(next,this.id);fs.mkdirSync(path.dirname(this.file),{recursive:true});const temp=this.file+'.tmp-'+require('node:crypto').randomUUID();let owned=false;try{const fd=fs.openSync(temp,'wx');owned=true;try{fs.writeFileSync(fd,JSON.stringify(next,null,2)+'\n');}finally{fs.closeSync(fd);}fs.renameSync(temp,this.file);owned=false;this.value=next;}finally{if(owned)try{fs.unlinkSync(temp);}catch{}}}
 }
 function regionFor(body,area,edge){if(REGIONS.includes(edge))return edge;const d=[['left',Math.abs(body.x-area.x)],['right',Math.abs(body.x+body.width-area.x-area.width)],['bottom',Math.abs(body.y+body.height-area.y-area.height)]].sort((a,b)=>a[1]-b[1]);return d[0][1]<=24?d[0][0]:'inside';}
-function layout(body,area,{expanded=false,preference,obstacles=[]}={}){
+function layout(body,area,{expanded=false,preference,obstacles=[],buttonWidth=BUTTON_WIDTH,labels}={}){
+ const widthCap=clamp(Math.round(labels?buttonWidthFor(labels):buttonWidth),BUTTON_WIDTH,BUTTON_MAX_WIDTH);
  const safe={x:area.x+12,y:area.y+12,width:Math.max(1,area.width-24),height:Math.max(1,area.height-24)},center={x:body.x+body.width/2,y:body.y+body.height/2};
  const preferred=preference?.side||(body.x-area.x>=area.x+area.width-body.x-body.width?'left':'right');
  function make(side,compact=false){
-  const sign=side==='left'?-1:1,depth=compact?BUTTON_DEPTHS.map(()=>74):BUTTON_DEPTHS,step=compact?44:52;
-  const midpoint=(depth.length-1)/2,reach=Math.max(...depth)+BUTTON_WIDTH/2,half=midpoint*step+18;
+  const sign=side==='left'?-1:1,depth=compact?BUTTON_DEPTHS.map(()=>Math.round(74+(widthCap-BUTTON_WIDTH)/2)):BUTTON_DEPTHS.map(d=>Math.round(d+(widthCap-BUTTON_WIDTH)/2)),step=compact?44:52;
+  const midpoint=(depth.length-1)/2,reach=Math.max(...depth)+widthCap/2,half=midpoint*step+18;
   const lo=side==='left'?safe.x+reach:body.x+body.width+30,hi=side==='left'?body.x-30:safe.x+safe.width-reach;
   if(lo>hi||safe.height<half*2)return null;
   const wantedX=side===preference?.side?center.x+preference.offsetX:side==='left'?body.x-30:body.x+body.width+30;
   const wantedY=preference?center.y+preference.offsetY:body.y+body.height*.64,x=clamp(wantedX,lo,hi);
   const cy=clamp(wantedY,safe.y+half,safe.y+safe.height-half);
   const choices=[cy,...obstacles.flatMap(o=>[o.y-half-8,o.y+o.height+half+8])].filter(y=>y>=safe.y+half&&y<=safe.y+safe.height-half).sort((a,b)=>Math.abs(a-cy)-Math.abs(b-cy));
-  for(const y of choices){const badge={x:Math.round(x-26),y:Math.round(y-26),width:52,height:52},buttons=depth.map((d,i)=>({x:Math.round(x+sign*d-BUTTON_WIDTH/2),y:Math.round(y+(i-midpoint)*step-18),width:BUTTON_WIDTH,height:36})),shown=expanded?[badge,...buttons]:[badge];
+  for(const y of choices){const badge={x:Math.round(x-26),y:Math.round(y-26),width:52,height:52},buttons=depth.map((d,i)=>({x:Math.round(x+sign*d-widthCap/2),y:Math.round(y+(i-midpoint)*step-18),width:widthCap,height:36})),shown=expanded?[badge,...buttons]:[badge];
    if(shown.some(r=>obstacles.some(o=>overlap(r,o))))continue;
    const left=Math.min(...shown.map(r=>r.x))-3,top=Math.min(...shown.map(r=>r.y))-3,right=Math.max(...shown.map(r=>r.x+r.width))+3,bottom=Math.max(...shown.map(r=>r.y+r.height))+3;
    return {bounds:{x:left,y:top,width:right-left,height:bottom-top},badge,buttons,side,compact,center:{x:badge.x+26,y:badge.y+26},body,area,crowded:false};
@@ -70,16 +88,17 @@ class Runtime{
  constructor({screen,refresh,labels}){this.screen=screen;this.refresh=refresh;this.labels=labels;this.expanded=false;this.window=null;this.packet=null;this.geometry=null;this.hovered=false;this.menuOpen=false;}
  attach(w){this.window=w;this.key=this.packet=this.ignored=undefined;w.on('blur',()=>{setTimeout(()=>{if(!w.isDestroyed()&&!w.isFocused()&&!this.menuOpen)this.collapse();},100);});w.on('closed',()=>{this.window=null;this.cancel(false);});}
  // The transparent window keeps the same bounds and badge position while the buttons animate.
- compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:true,obstacles,preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
+ compute(body,area,obstacles,edge,badge,toolbar){this.region=regionFor(body,area,edge);this.geometry=layout(body,area,{expanded:true,obstacles,labels:this.labels?.(),preference:badge||toolbar?{side:(badge||toolbar).x<body.x+body.width/2?'left':'right',offsetX:(badge||toolbar).x-body.x-body.width/2+(badge&&toolbar?toolbar.x-body.x-body.width/2:0),offsetY:(badge||toolbar).y-body.y-body.height/2+(badge&&toolbar?toolbar.y-body.y-body.height:0)}:undefined});return this.geometry.bounds;}
  publish(){
   const w=this.window,g=this.geometry;if(!w||w.isDestroyed()||!g||!w.__ready)return;
   const actual=w.getBounds(),offsetX=w.setInputRegion?0:(g.bounds.width-actual.width)/2;
   const local=r=>({...r,x:r.x-g.bounds.x+offsetX,y:r.y-g.bounds.y});
    const packet={expanded:this.expanded,editing:false,region:this.region,side:g.side,compact:g.compact,crowded:g.crowded,badge:local(g.badge),buttons:g.buttons.map(local),labels:this.labels?.()||{}};
+   if(packet.expanded&&!packet.crowded&&packet.labels.more){packet.more={x:Math.round(packet.badge.x+(packet.badge.width-32)/2),y:Math.round(packet.badge.y+packet.badge.height+6),width:32,height:24};}
   const key=JSON.stringify(packet);this.packet=packet;
   if(key!==this.key){
    this.key=key;
-   w.setInputRegion?.(packet.expanded?[packet.badge,...packet.buttons]:[packet.badge]);
+   w.setInputRegion?.(packet.expanded?[packet.badge,...packet.buttons,...(packet.more?[packet.more]:[])]:[packet.badge]);
    w.webContents.send('toolbar:layout',packet);
   }
  }
@@ -92,7 +111,7 @@ class Runtime{
   this.hovered=false;
   if(!w||w.isDestroyed()||!w.isVisible()||!p)return;
   const b=w.getBounds(),local={x:cursor.x-b.x,y:cursor.y-b.y};
-  this.hovered=contains(p.badge,local)||p.expanded&&p.buttons.some(r=>contains(r,local));
+  this.hovered=contains(p.badge,local)||p.expanded&&(p.buttons.some(r=>contains(r,local))||contains(p.more,local));
   const pass=!this.hovered;
   if(!w.setInputRegion&&pass!==this.ignored){this.ignored=pass;w.setIgnoreMouseEvents(pass,{forward:true});}
  }
@@ -103,7 +122,7 @@ class Runtime{
   }
   const g=this.geometry,origin=this.origin;
   if(!g||!origin)return this.tracking=false;
-  const targets=this.expanded?[g.badge,...g.buttons]:[g.badge];
+  const targets=this.expanded?[g.badge,...g.buttons,...(this.packet?.more?[{x:this.packet.more.x+g.bounds.x,y:this.packet.more.y+g.bounds.y,width:this.packet.more.width,height:this.packet.more.height}]:[])]:[g.badge];
   if(!origin.onPet){
    const x=clamp(g.badge.x+g.badge.width/2,g.body.x,g.body.x+g.body.width);
    const y=clamp(g.badge.y+g.badge.height/2,g.body.y,g.body.y+g.body.height);
@@ -113,4 +132,4 @@ class Runtime{
   return this.tracking;
  }
 }
-module.exports={REGIONS,Store,validate,layout,regionFor,Runtime};
+module.exports={REGIONS,Store,validate,layout,buttonWidthFor,regionFor,Runtime};

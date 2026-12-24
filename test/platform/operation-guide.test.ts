@@ -15,7 +15,7 @@ import {
 import { HomeGuide } from '../../src/renderer/main/platform/workspace/home-guide';
 import { guidePosition } from '../../src/renderer/shared/ui/guide-position';
 import { HomeHero } from '../../src/renderer/main/platform/workspace/home-hero';
-import { initialGuide } from '../../src/shared/contracts/operation-guide';
+import { homeStates, initialGuide, tasks } from '../../src/shared/contracts/operation-guide';
 
 const { operate } = require('../../dist/runtime/platform/operation-guide.cjs');
 const { createI18n } = require('../flat-i18n-helper.cts');
@@ -50,6 +50,36 @@ test('local guide keeps goals, skip and replay isolated by data root and outside
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('DevTools changes one guide flag at a time and can restore first use', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'guide-flags-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  operate(root, { action: 'dismiss', task: 'editor' }, true);
+  for (const home of homeStates) {
+    operate(root, { action: 'dev', flag: 'home', value: home });
+    assert.deepEqual(operate(root, { action: 'read' }), { home, dismissed: ['editor'] });
+  }
+  operate(root, { action: 'dev', flag: 'home', value: 'chat' });
+  for (const flag of tasks) {
+    operate(root, { action: 'dev', flag, value: false });
+    operate(root, { action: 'dev', flag, value: false });
+  }
+  for (const flag of tasks) {
+    operate(root, { action: 'dev', flag, value: true });
+    const saved = operate(root, { action: 'read' });
+    assert.equal(saved.home, 'chat');
+    assert.deepEqual(saved.dismissed.sort(), tasks.filter((task) => task !== flag).sort());
+    operate(root, { action: 'dev', flag, value: false });
+  }
+  const before = operate(root, { action: 'read' });
+  assert.throws(() => operate(root, { action: 'dev', flag: 'home', value: 'invalid' }));
+  assert.throws(() => operate(root, { action: 'dev', flag: 'invalid', value: true }));
+  assert.throws(() => operate(root, { action: 'dev', flag: 'models', value: 'false' }));
+  assert.throws(() => operate(root, { action: 'dev', flag: 'reset' }, true));
+  assert.deepEqual(operate(root, { action: 'read' }), before);
+  operate(root, { action: 'dev', flag: 'reset' });
+  assert.deepEqual(operate(root, { action: 'read' }), initialGuide());
 });
 
 test('empty libraries offer optional help while existing or unavailable libraries keep their normal home', () => {

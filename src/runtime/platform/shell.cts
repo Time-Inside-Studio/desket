@@ -208,7 +208,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const chat=data.api?.models?.chat;
         return {available:!plugins||!!plugins.get('character.dialogue','dialogue'),configured:!!(chat?.enabled&&chat.model?.trim()&&data.connections.some(item=>item.id===chat.connectionId&&['chat','responses'].includes(item.type)))};
       }
-      if(command==='operation-guide')return require('./platform/operation-guide.cjs').operate(settings.root,input);
+      if(command==='operation-guide'){
+        if(input.action==='dev'&&!devTools)throw Error('invalid-guide-action');
+        return require('./platform/operation-guide.cjs').operate(settings.root,input);
+      }
       if(command==='return-to-notebook')return {returned:chatReturn.finish(input.token,'notebook')};
       if(command==='return-to-chat')return {returned:chatReturn.finish(input.token)};
       if(command==='open-inbox') {
@@ -354,6 +357,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       resources:packageService?{
         handle(route, input, scopes, peerId) { return transferFor(peerId).handle(route, input, scopes); },
         handleFile(request, scopes, peerId) { return transferFor(peerId).handleFile(request, scopes); },
+        handleObject(request, scopes, peerId) { return transferFor(peerId).handleObject(request, scopes); },
         stop(peerId) {
           for (const [id, service] of transfers) {
             if (peerId && peerId !== id) continue;

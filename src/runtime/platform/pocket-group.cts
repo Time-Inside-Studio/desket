@@ -23,28 +23,97 @@ function candidates(saved: string, nearby: string[], cached: string[], loopback 
 
 function createGroup(loopback: boolean) {
   const challenges = new Map<string, { nonce: string; until: number }>();
+  function readEpochs(raw: unknown): Record<string, number> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: Record<string, number> = {};
+    for (const [pin, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (Object.keys(out).length >= 128) break;
+      if (valid(pin) && typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1_000_000) {
+        out[pin] = value;
+      }
+    }
+    return out;
+  }
   function packet(identity, self, endpoints) {
     const mesh = identity.mesh;
-    return { id: mesh?.id ?? '', self, endpoints: endpoints.slice(0, 4), peers: mesh?.peers.map(({pin, endpoints}) => ({pin, endpoints: endpoints.slice(0, 4)})) ?? [], removed: mesh?.removed ?? [] };
+    const activePeers = mesh?.peers ?? [];
+    if (!activePeers.length) {
+      return { id: '', self, endpoints: endpoints.slice(0, 4), peers: [], removed: [] };
+    }
+    const epochs = readEpochs(mesh?.epochs);
+    return {
+      id: mesh?.id ?? '',
+      self,
+      endpoints: endpoints.slice(0, 4),
+      peers: activePeers.map(({pin, endpoints}) => ({pin, endpoints: endpoints.slice(0, 4)})),
+      removed: mesh?.removed ?? [],
+      ...(Object.keys(epochs).length ? { epochs } : {}),
+    };
+  }
+  function forget(identity, pin: string) {
+    if (!identity?.mesh || !valid(pin)) return;
+    const epochs = readEpochs(identity.mesh.epochs);
+    for (const item of identity.mesh.removed ?? []) {
+      if (valid(item) && epochs[item] === undefined) epochs[item] = 1;
+    }
+    const current = epochs[pin] ?? 0;
+    epochs[pin] = current % 2 === 1 ? current : current + 1;
+    identity.mesh.epochs = epochs;
+    identity.mesh.removed = Object.entries(epochs).filter(([, ver]) => ver % 2 === 1).map(([item]) => item);
+    identity.mesh.peers = identity.mesh.peers.filter(row => row.pin !== pin);
   }
   function accept(identity, self, input, expected?: string, established = false, joining = false) {
     if (!input || !valid(input.self) || input.self === self || expected && expected !== input.self) return false;
     const original = JSON.stringify(identity.mesh);
     const hasExisting = !!identity.mesh?.id;
+    const otherPeers = (identity.mesh?.peers ?? []).filter(row => row.pin !== input.self);
     const mesh = identity.mesh ?? { id: valid(input.id) ? input.id : self, peers: [], removed: [] };
     if (input.id && mesh.id !== input.id) {
-      // Allow an ungrouped device to adopt the scanner's group during pairing.
-      // Never silently merge two distinct pre-existing groups.
-      if (hasExisting && (!established || !valid(input.id))) throw Error('设备已在其他设备组中');
-      if (!hasExisting && valid(input.id)) mesh.id = input.id;
+      // Allow an ungrouped device (or a device with no other active peers during explicit QR pairing)
+      // to adopt the partner's group ID. Never silently merge two distinct multi-device groups.
+      if (hasExisting && joining && otherPeers.length === 0 && valid(input.id)) {
+        mesh.id = input.id;
+      } else if (hasExisting && (!established || !valid(input.id))) {
+        throw Error('设备已在其他设备组中');
+      } else if (!hasExisting && valid(input.id)) {
+        mesh.id = input.id;
+      }
     }
-    if (mesh.removed.includes(input.self)) throw Error('设备已移出组');
-    const removed = !joining && Array.isArray(input.removed) ? input.removed.filter(valid).slice(0, 128) : [];
-    if (removed.includes(self) || removed.includes(input.self)) throw Error('设备已移出组');
-    const revoked = [...new Set([...mesh.removed, ...removed])];
+    const epochs = readEpochs(mesh.epochs);
+    for (const item of mesh.removed ?? []) {
+      if (valid(item) && epochs[item] === undefined) epochs[item] = 1;
+    }
+    const inputEpochs = readEpochs(input.epochs);
+    if (joining) {
+      // Explicit QR pairing pardons a previously removed peer by advancing its membership epoch to an even number.
+      const sourceEpoch = Math.max(epochs[input.self] ?? 0, inputEpochs[input.self] ?? 0);
+      if (sourceEpoch > 0) {
+        epochs[input.self] = sourceEpoch % 2 === 1 ? sourceEpoch + 1 : sourceEpoch;
+      }
+      const selfEpoch = Math.max(epochs[self] ?? 0, inputEpochs[self] ?? 0);
+      if (selfEpoch > 0) {
+        epochs[self] = selfEpoch % 2 === 1 ? selfEpoch + 1 : selfEpoch;
+      }
+    } else {
+      for (const [pin, ver] of Object.entries(inputEpochs)) {
+        if ((epochs[pin] ?? 0) < ver && (Object.keys(epochs).length < 128 || epochs[pin] !== undefined)) {
+          epochs[pin] = ver;
+        }
+      }
+      const legacyRemoved = Array.isArray(input.removed) ? input.removed.filter(valid).slice(0, 128) : [];
+      for (const pin of legacyRemoved) {
+        if (epochs[pin] === undefined && Object.keys(epochs).length < 128) epochs[pin] = 1;
+      }
+    }
+    const revoked = Object.entries(epochs).filter(([, ver]) => ver % 2 === 1).map(([pin]) => pin);
     if (revoked.length > 128) throw Error('组内移除记录过多');
+    if (!joining && (revoked.includes(self) || revoked.includes(input.self))) {
+      throw Object.assign(Error('设备已移出组'), { revoked: true });
+    }
     if (established && input.id && valid(input.id) && input.id < mesh.id) mesh.id = input.id;
     mesh.removed = revoked;
+    if (Object.keys(epochs).length) mesh.epochs = epochs;
+    else delete mesh.epochs;
     mesh.peers = mesh.peers.filter(row => !mesh.removed.includes(row.pin));
     const rows = [{pin: input.self, endpoints: input.endpoints}, ...(!joining && Array.isArray(input.peers) ? input.peers.slice(0, 32) : [])];
     for (const row of rows) {
@@ -86,7 +155,7 @@ function createGroup(loopback: boolean) {
     return { cert: new X509Certificate(identity.cert).raw.toString('base64'),
       signature: sign('sha256', proof(identity.mesh.id, self, target, nonce), identity.key).toString('base64') };
   }
-  return { packet, accept, answer, response, clear: () => challenges.clear() };
+  return { packet, accept, forget, answer, response, clear: () => challenges.clear() };
 }
 
 function alias(pin, salt = randomBytes(8).toString('hex')) {

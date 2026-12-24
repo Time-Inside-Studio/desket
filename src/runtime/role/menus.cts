@@ -84,22 +84,16 @@ function createMenus({
   }
 
   function poseMenu(text = nativeTextFor(), locale = interfaceLocale()) {
-    return [
-      ...Object.entries(dialogueComposition.poseNames).map(([pose, label]) => ({
-        label: characterPack.manifest.presentation.localized?.[locale]?.labels?.poses?.[pose] || label,
-        type: 'radio',
-        checked: live.state.settings.pose === pose && !S.sleeping(live.state),
-        enabled: !!art.poses[pose]?.bodies[live.state.settings.outfit],
-        click: () => {
-          if (S.sleeping(live.state)) doAction('rest');
-          setSettings({ pose, behaviorMode: 'fixed' });
-        },
-      })),
-      {
-        label: text(S.sleeping(live.state) ? ($) => $['native-wake'] : ($) => $['native-rest']),
-        click: () => doAction('rest'),
+    return Object.entries(dialogueComposition.poseNames).map(([pose, label]) => ({
+      label: characterPack.manifest.presentation.localized?.[locale]?.labels?.poses?.[pose] || label,
+      type: 'radio',
+      checked: live.state.settings.pose === pose && !S.sleeping(live.state),
+      enabled: !!art.poses[pose]?.bodies[live.state.settings.outfit],
+      click: () => {
+        if (S.sleeping(live.state)) doAction('rest');
+        setSettings({ pose, behaviorMode: 'fixed' });
       },
-    ];
+    }));
   }
   function requestWardrobe(tab) {
     if (toolbarUI.menuOpen) {
@@ -244,6 +238,7 @@ function createMenus({
       menu.settings,
       { type: 'separator' },
       menu.visibility,
+      { type: 'separator' },
       menu.stop,
     ];
   }

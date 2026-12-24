@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { Notice, PageToolbar, Toolbar } from '../../shared/ui/page-layout';
 import { Card } from '../../shared/ui/card';
 import { Button } from '../../shared/ui/button';
+import { NativeSwitch } from '../../shared/ui/switch';
 import { registerNamespacedResources } from '../../shared/i18n';
+import { homeStates, tasks } from '../../../shared/contracts/operation-guide';
+import { useGuidance } from './guidance';
 import type { MemorySnapshot } from './dev-memory-types';
 import { devToolsCatalogs, type DevToolsKey } from './dev-tools-text';
 
@@ -21,6 +24,87 @@ function Surface({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="px-field py-control text-body font-semibold">{title}</h2>
       {children}
     </Card>
+  );
+}
+
+function GuideFlags() {
+  const { t } = useTranslation('dev-tools');
+  const { t: core } = useTranslation();
+  const { preferences, failed, update } = useGuidance();
+  const homeLabels = {
+    new: t(($) => $.guideNew),
+    desktop: core(($) => $['core-guide-desktop']),
+    chat: core(($) => $['core-guide-chat']),
+    explore: core(($) => $['core-guide-explore']),
+    complete: t(($) => $.guideComplete),
+    skipped: t(($) => $.guideSkipped),
+  };
+  const taskLabels = {
+    import: t(($) => $.guideImport),
+    models: t(($) => $.guideModels),
+    sync: core(($) => $['platform-extra-pocket-title']),
+    editor: t(($) => $.guideEditor),
+    sound: core(($) => $['core-guide-volume']),
+    desktop: t(($) => $.guideLocate),
+  };
+  const skipped = preferences?.home === 'skipped';
+  return (
+    <Surface title={t(($) => $.guideFlags)}>
+      <div className="grid gap-control px-field pb-field">
+        {failed ? (
+          <Notice tone="error" className="flex flex-wrap items-center justify-between gap-control">
+            {t(($) => $.guideError)}
+            <Button size="compact" variant="outline" onClick={() => update({ action: 'read' })}>
+              {core(($) => $['core-common-retry'])}
+            </Button>
+          </Notice>
+        ) : !preferences ? (
+          <p role="status">{core(($) => $['core-common-loading'])}</p>
+        ) : (
+          <>
+            <Toolbar>
+              <div role="group" aria-label={t(($) => $.guideHome)} className="flex flex-wrap items-center gap-compact">
+                <span className="me-control text-caption text-muted-foreground">{t(($) => $.guideHome)}</span>
+                {homeStates.map((home) => (
+                  <Button
+                    key={home}
+                    size="compact"
+                    variant={preferences.home === home ? 'default' : 'outline'}
+                    aria-pressed={preferences.home === home}
+                    onClick={() => update({ action: 'dev', flag: 'home', value: home })}
+                  >
+                    {homeLabels[home]}
+                  </Button>
+                ))}
+              </div>
+              <Button
+                className="ms-auto"
+                size="compact"
+                variant="secondary"
+                onClick={() => update({ action: 'dev', flag: 'reset' })}
+              >
+                {t(($) => $.guideReset)}
+              </Button>
+            </Toolbar>
+            <div className="grid gap-x-panel @min-[440px]:grid-cols-2 @min-[720px]:grid-cols-3">
+              {tasks.map((task) => (
+                <label key={task} className="flex min-h-field-control w-fit items-center gap-control">
+                  <NativeSwitch
+                    disabled={skipped}
+                    checked={!preferences.dismissed.includes(task)}
+                    onChange={(event) => update({ action: 'dev', flag: task, value: event.currentTarget.checked })}
+                  />
+                  {taskLabels[task]}
+                </label>
+              ))}
+            </div>
+            <p className="text-caption text-muted-foreground" role="status">
+              {skipped ? t(($) => $.guideSkippedHint) : t(($) => $.guideHint)}
+            </p>
+          </>
+        )}
+      </div>
+    </Surface>
   );
 }
 
@@ -134,6 +218,7 @@ export default function DevTools({
 
   return (
     <div className="grid gap-panel text-body">
+      <GuideFlags />
       <PageToolbar>
         <div>
           <h2 className="text-reading font-semibold">{label('title')}</h2>

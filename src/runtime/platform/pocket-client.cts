@@ -201,7 +201,7 @@ function client(remote, signal?: AbortSignal) {
   function request(route: string, options: { method?: string; headers?: Record<string, string>; body?: string | Buffer | ReadableStream<Uint8Array> | null }): Promise<Response> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(signal.reason ?? Error('已取消')); return; }
-      const timeoutMs = route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : route === 'hello' ? 3000 : 10000;
+      const timeoutMs = route.startsWith('resources') ? 600000 : route === 'changes' ? 105000 : route === 'leave' ? 1500 : route === 'hello' ? 3000 : 10000;
       let settled = false;
       const done = (err?: Error, res?: Response) => {
         if (settled) return;
@@ -228,7 +228,7 @@ function client(remote, signal?: AbortSignal) {
           done(Error('设备请求被重定向'));
           return;
         }
-        if ((status < 200 || status >= 300) && status !== 400 && status !== 206) {
+        if ((status < 200 || status >= 300) && status !== 400 && status !== 403 && status !== 206) {
           res.resume();
           done(Error('设备请求失败 HTTP ' + status));
           return;
@@ -280,11 +280,20 @@ function client(remote, signal?: AbortSignal) {
       if (size > 2097152) throw Error('同步响应过大');
       chunks.push(chunk);
     }
-    const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (!res.ok || data.error) throw Error(String(data.error || '同步失败').slice(0, 180));
+    const rawText = Buffer.concat(chunks).toString('utf8');
+    let data: Record<string, any> = {};
+    try { data = JSON.parse(rawText); } catch {}
+    if (!res.ok || data.error) {
+      const msg = String(data.error || (res.status === 403 ? '设备请求失败 HTTP 403' : '同步失败')).slice(0, 180);
+      throw Object.assign(Error(msg), { status: res.status, revoked: data.revoked === true });
+    }
     return data;
   }
-  return { post, file: (id, options) => request('resources/file?id=' + encodeURIComponent(id), options) };
+  return {
+    post,
+    file: (id, options) => request('resources/file?id=' + encodeURIComponent(id), options),
+    object: (query, options) => request('resources/object?' + query, options),
+  };
 }
 
 async function connect(invitation: string, known: string[], loopback: boolean, pin?: string, mesh?: object) {
@@ -513,7 +522,19 @@ async function groups(local, remote) {
   }
 }
 
-async function resources(local, remote, categories, bases) {
+async function runConcurrent<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+  let cursor = 0;
+  const count = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) return;
+      await worker(items[idx]);
+    }
+  }));
+}
+
+async function resources(local, remote, categories, bases, supportsObjects = false) {
   const catalog = JSON.stringify(['resources', ...categories.slice().sort()]);
   const probe = async (side, knownRevision) => side.post('resources', { op: 'list', categories, offset: 0, knownRevision });
   const left = await probe(local, bases[catalog]?.local);
@@ -530,6 +551,47 @@ async function resources(local, remote, categories, bases) {
   };
   const a = await list(local, left), b = await list(remote, right);
   const share = async (source, target, from, to) => {
+    if (supportsObjects && source.object && target.object) {
+      // Each object transfer commits independently. Install characters before dependent collections.
+      for (const [key, item] of [...from].sort((a, b) => a[1].type.localeCompare(b[1].type))) {
+        if (to.has(key)) {
+          if (to.get(key).hash !== item.hash) throw Error('同版本资源内容不同，请核对 ' + item.id);
+          bases[key] = item.hash;
+          continue;
+        }
+        if (bases[key] === item.hash) continue;
+        const plan = await source.post('resources', { op: 'plan', categories, hash: item.hash });
+        const bySha = new Map<string, number>();
+        for (const row of plan.items || []) bySha.set(row.sha256, row.bytes);
+        const prep = await target.post('resources', {
+          op: 'missing',
+          categories,
+          type: item.type,
+          hash: item.hash,
+          manifest: plan.manifest,
+          files: plan.files,
+          ...(plan.signature ? { signature: plan.signature } : {}),
+        });
+        const missing: string[] = prep.missing || [];
+        await runConcurrent(missing, 4, async (sha) => {
+          const bytes = bySha.get(sha);
+          const data = await source.object(`hash=${encodeURIComponent(item.hash)}&sha=${encodeURIComponent(sha)}`, { method: 'GET' });
+          if (data.status !== 200) throw Error('对象读取失败');
+          const sent = await target.object(`id=${encodeURIComponent(prep.id)}&sha=${encodeURIComponent(sha)}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              ...(bytes !== undefined ? { 'Content-Length': String(bytes) } : {}),
+            },
+            body: data.body,
+          });
+          if (!sent.ok || !(await sent.json()).complete) throw Error('对象传输中断');
+        });
+        await target.post('resources', { op: 'commit-objects', categories, id: prep.id });
+        bases[key] = item.hash;
+      }
+      return;
+    }
     const added = [];
     for (const [key, item] of from) {
       if (to.has(key)) {
@@ -570,7 +632,7 @@ async function reconcile(local, remote, peer, items, hello, choice) {
     try { await work(); } catch (error) { issues.push(error.message); }
   }
   const files = enabled.filter(kind => kind === 'characters' || kind === 'collections');
-  if (files.length) await attempt(() => resources(local, remote, files, bases));
+  if (files.length) await attempt(() => resources(local, remote, files, bases, !!hello.capabilities?.includes('objects')));
   if (enabled.includes('model')) await attempt(() => snapshot(local, remote, { kind: 'model' }, bases, conflicts, choice));
   for (const { characterId, version } of items) {
     for (const kind of enabled) {

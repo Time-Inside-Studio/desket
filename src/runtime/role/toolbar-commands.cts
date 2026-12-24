@@ -68,6 +68,13 @@ function registerToolbarCommands({
           throw error;
         }
         return toolbarUI.collapse();
+      case 'wardrobe':
+        toolbarUI.collapse();
+        if (live.wardrobeController) return live.wardrobeController.open('outfit');
+        return openPetMenu(event);
+      case 'journal':
+        toolbarUI.collapse();
+        return openPanel('companion');
       case 'hide':
         toolbarUI.collapse();
         return hidePet();

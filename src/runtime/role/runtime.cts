@@ -502,6 +502,13 @@ function createRoleRuntime({
           wake: text(($) => $['native-toolbar-wake']),
           chat: text(($) => $['native-toolbar-quick']),
           hide: text(($) => $['native-toolbar-hide']),
+          more: text(($) => $['native-toolbar-more']),
+          wardrobe: text(($) => $['native-toolbar-wardrobe']),
+          journal: text(($) => $['native-toolbar-journal']),
+          interactionDisabled: text(($) => $['native-toolbar-interaction-disabled']),
+          statusSleeping: text(($) => $['native-toolbar-status-sleeping']),
+          statusWalking: text(($) => $['native-toolbar-status-walking']),
+          statusFocus: text(($) => $['native-toolbar-status-focus']),
         };
       },
     });

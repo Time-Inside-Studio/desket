@@ -508,8 +508,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const paused = view?.guidesPaused || view?.instances.some(row => row.focusMode);
   const goal = paused || view?.error || view?.historyError ? null : activeGoal(guide.preferences, fresh);
   useEffect(() => {
-    if (fresh && guide.preferences?.home === 'new') guide.update({ action: 'choose', goal: 'desktop' });
-  }, [fresh, guide.preferences?.home]);
+    if (page === 'home' && fresh && guide.preferences?.home === 'new') guide.update({ action: 'choose', goal: 'desktop' });
+  }, [page, fresh, guide.preferences?.home]);
   const replay = async () => {
     if (!await navigate('home')) return;
     guide.update({ action: 'replay' });
@@ -628,9 +628,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             }}
           />
         }
-        actions={presentedPage === 'home' && !goal && !paused && view && !view.error && !view.historyError ? (
-          <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={replay}>{t($ => $['core-guide-review'])}</Button>
-        ) : presentedPage === 'runtime' && !!view?.multiChat && (
+        actions={presentedPage === 'runtime' && !!view?.multiChat && (
           <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
             <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
           </Button>

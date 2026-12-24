@@ -29,6 +29,7 @@ type wardrobeCard struct {
 
 type wardrobeState struct {
 	Session, Tab, Title, Summary, Message string
+	PoseName, PoseEffect                  string
 	Tabs                                  []wardrobeTab
 	Cards                                 []wardrobeCard
 	Preview                               *pet.Frame
@@ -56,8 +57,13 @@ type wardrobeRequest struct {
 	inFlight bool
 }
 
-const wardrobeBitmapLimit = 1 << 20
-const wardrobeThumbnailBytes = 96 * 112 * 4
+const wardrobeThumbWidth = 96
+const wardrobeThumbHeight = 112
+const wardrobeThumbScale = 2
+const wardrobeRenderWidth = wardrobeThumbWidth * wardrobeThumbScale
+const wardrobeRenderHeight = wardrobeThumbHeight * wardrobeThumbScale
+const wardrobeBitmapLimit = 4 << 20
+const wardrobeThumbnailBytes = wardrobeRenderWidth * wardrobeRenderHeight * 4
 const wardrobeFaceID = "@face-preview"
 
 type wardrobeMemory struct {
@@ -191,7 +197,7 @@ func (wardrobe *Wardrobe) Update(raw json.RawMessage) error {
 		}
 		keys[card.ID] = ""
 		if card.Enabled && card.Frame != nil {
-			key, err := pet.WardrobePreviewKey(*card.Frame, 96, 112, card.Crop)
+			key, err := pet.WardrobePreviewKey(*card.Frame, wardrobeRenderWidth, wardrobeRenderHeight, card.Crop)
 			if err == nil {
 				keys[card.ID] = key
 				continue
@@ -431,7 +437,7 @@ func (wardrobe *Wardrobe) renderLoop() {
 				if !valid {
 					continue
 				}
-				picture, err := wardrobe.renderer.Render(*job.card.Frame, 96, 112, job.card.Crop)
+				picture, err := wardrobe.renderer.Render(*job.card.Frame, wardrobeRenderWidth, wardrobeRenderHeight, job.card.Crop)
 				mygo.RunOnMain(func() {
 					if wardrobe.window.IsDestroyed() {
 						return
@@ -504,7 +510,9 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		failed[key] = value
 	}
 	wardrobe.mu.RUnlock()
-	theme := c.Theme()
+	theme := *c.Theme()
+	theme.TooltipDelay = nativeTooltipDelay
+	c.SetTheme(&theme)
 	label := func(key string) string { return state.Labels[key] }
 	width, height := c.Size()
 	showFace := height >= 440 && len(state.Cards) > 0 && state.Cards[0].ID == wardrobeFaceID
@@ -532,7 +540,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 			ui.Box(c).Grow(1).Height(nativeSmallHeight).DragWindow().Justify(ui.Center).Children(func() {
 				ui.Text(c, state.Title).Bold().FontSize(nativeHeadingSize).SingleLine().PassThrough()
 			})
-			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Size(nativeSmallHeight, nativeSmallHeight).Radius(theme.Radius).FocusRing(true).Cursor(ui.CursorPointer)
+			closeButton := ui.ButtonBase(c.Key("close")).Label(label("close")).Tooltip(label("close")).Size(nativeSmallHeight, nativeSmallHeight).Radius(theme.Radius).FocusRing(true).Cursor(ui.CursorPointer)
 			if closeButton.Hovered() {
 				closeButton.Background(theme.SurfaceHover)
 			}
@@ -571,7 +579,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					if !card.Enabled {
 						name += " · " + label("unavailable")
 					}
-					tile := ui.ButtonBase(c.Key(card.ID)).Label(name).Column().Height(168).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
+					tile := ui.ButtonBase(c.Key(card.ID)).Label(name).Column().Height(152).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
 					box := tile.Bounds()
 					if box.H == 0 && index < columns*2 || box.H > 0 && box.Y+box.H >= viewport.Y && box.Y <= viewport.Y+viewport.H {
 						visible = append(visible, card)
@@ -587,6 +595,29 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					}
 					tile.Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
 					tile.Children(func() {
+						status := ""
+						if !card.Enabled {
+							status = label("unavailable")
+						} else if failed[card.ID] && bitmaps[card.ID] != nil {
+							status = label("retryPreview")
+						} else if card.Applied {
+							status = label("applied")
+						} else if card.Selected && state.Tab == "pose" && state.FixPose {
+							status = label("selected")
+						} else if card.Selected {
+							status = label("previewing")
+						}
+						if status != "" {
+							badgeBg := theme.SurfaceHover
+							badgeText := theme.TextMuted
+							if card.Applied || card.Selected {
+								badgeBg = theme.Accent.Alpha(0.18)
+								badgeText = theme.Text
+							}
+							ui.Box(c).Absolute().Right(6).Top(6).Padding(2, 6).Radius(8).Background(badgeBg).PassThrough().Children(func() {
+								ui.Text(c, status).SingleLine().FontSize(nativeDetailSize).TextColor(badgeText).PassThrough()
+							})
+						}
 						ui.Box(c).Height(112).Center().Children(func() {
 							if bitmap := bitmaps[card.ID]; card.Enabled && bitmap != nil {
 								picture := ui.Image(c.Key(generation), bitmap).Size(imageWidth, 112).Fit(ui.Contain).PassThrough()
@@ -602,17 +633,6 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 							}
 						})
 						ui.Text(c, card.Label).FontSize(nativeCaptionSize).SingleLine()
-						status := ""
-						if !card.Enabled {
-							status = label("unavailable")
-						} else if failed[card.ID] && bitmaps[card.ID] != nil {
-							status = label("retryPreview")
-						} else if card.Applied {
-							status = label("applied")
-						} else if card.Selected {
-							status = label("previewing")
-						}
-						ui.Text(c, status).Height(14).SingleLine().FontSize(nativeDetailSize).TextColor(theme.TextMuted)
 					})
 					tile.HandleInput(func(event ui.InputEvent) bool {
 						if event.Key == ui.KeySpace && event.Kind == ui.InputKeyDown && !event.Repeat {
@@ -638,14 +658,28 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 				}
 			})
 		})
-		if state.Tab == "pose" {
-			fixed := state.FixPose
-			ui.Checkbox(c, &fixed, label("fixPose")).OnChange(func() { wardrobe.emit("fix", map[bool]string{true: "true", false: "false"}[fixed]) })
+		if state.Tab == "pose" || state.FixPose {
+			ui.Row(c).Gap(nativeUnit).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, label("pose")).FontSize(nativeBodySize)
+				nativeInfoTip(c.Key("pose-help"), label("poseHelp"), label("poseTip"))
+				ui.Text(c, state.PoseName).Grow(1).MinWidth(0).SingleLine().FontSize(nativeCaptionSize)
+				if state.FixPose {
+					ui.Button(c.Key("undo-pose"), label("undoPose")).OnClick(func() {
+						wardrobe.endTryOn()
+						wardrobe.emit("undo-pose", "")
+					})
+				}
+			})
+			if state.PoseEffect != "" {
+				ui.Text(c, state.PoseEffect).FontSize(nativeCaptionSize)
+			}
 		}
 		if state.Tab == "outfit" {
 			ui.Button(c, label("manage")).OnClick(func() { wardrobe.endTryOn(); wardrobe.emit("manage", "") })
 		}
-		ui.Text(c, state.Summary).FontSize(nativeCaptionSize).SingleLine().ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 140 * time.Millisecond}})
+		if state.Tab != "pose" {
+			ui.Text(c, state.Summary).FontSize(nativeCaptionSize).SingleLine().ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 140 * time.Millisecond}})
+		}
 		if state.Message != "" {
 			ui.Text(c, state.Message).FontSize(nativeMicroSize).TextColor(theme.TextMuted)
 		}
@@ -658,8 +692,12 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		if state.SyncPending {
 			ui.Button(c, label("refresh")).OnClick(func() { wardrobe.emit("refresh", "") })
 		}
-		ui.Row(c).Gap(nativeCompactGap).Children(func() {
-			ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(nativeControlGap).Radius(theme.Radius).Background(theme.Surface).HandleInput(func(event ui.InputEvent) bool {
+		ui.Row(c).Gap(nativeCompactGap).AlignItems(ui.Center).Children(func() {
+			tryBtn := ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(nativeControlGap).Radius(theme.Radius).Background(theme.Surface)
+			if tip := label("previewHint"); tip != "" {
+				tryBtn.Tooltip(tip)
+			}
+			tryBtn.HandleInput(func(event ui.InputEvent) bool {
 				switch {
 				case event.Kind == ui.InputPointerDown && event.Button == 0, event.Kind == ui.InputKeyDown && event.Key == ui.KeySpace && !event.Repeat:
 					wardrobe.beginTryOn()

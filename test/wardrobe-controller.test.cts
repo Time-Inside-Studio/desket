@@ -56,7 +56,7 @@ test('synchronous native window creation failures also offer the classic fallbac
   await controller.open('pose');assert.deepEqual(fallback,[['pose','native window unavailable']]);assert.equal(controller.window(),null);controller.dispose();
 });
 
-test('an outfit that needs another pose shows the fixation guidance before applying',async()=>{
+test('an outfit preview only changes activity after explicitly choosing its suggested pose',async()=>{
   class Window extends EventEmitter{
     constructor(){super();this.visible=false;this.webContents={send:(_channel,value)=>{if(value)this.last=value;}};}
     isDestroyed(){return false;}isVisible(){return this.visible;}show(){this.visible=true;}focus(){}hide(){this.visible=false;}destroy(){}async readyNativeSurface(){}
@@ -67,8 +67,18 @@ test('an outfit that needs another pose shows the fixation guidance before apply
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}}},instanceId:'role',appearance,composition,rules:{},expression:{names:{}},edits:()=>({}),current:()=>({outfit:'work',pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto',poseNeeded:'Choose a fixed pose'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
   await controller.open();const window=controller.window();controller.command(window.webContents,{command:'select',value:'outfit:casual'});
   assert.equal(window.last.message,'Choose a fixed pose');assert.equal(controller.view().draft.previewPose,'sitting');
-  controller.command(window.webContents,{command:'tab',value:'pose'});controller.command(window.webContents,{command:'fix',value:'true'});
-  assert.equal(window.last.message,'');controller.dispose();
+  assert.equal(window.last.dirty,false);
+  assert.equal(window.last.fixPose,false);
+  controller.command(window.webContents,{command:'tab',value:'pose'});
+  controller.command(window.webContents,{command:'select',value:'pose:sitting'});
+  assert.equal(window.last.message,'');
+  assert.equal(window.last.dirty,true);
+  assert.equal(window.last.fixPose,true);
+  controller.command(window.webContents,{command:'undo-pose'});
+  assert.equal(window.last.dirty,false);
+  assert.equal(window.last.fixPose,false);
+  assert.equal(controller.view().draft.patch.outfit,'casual');
+  controller.dispose();
 });
 
 test('repeated open requests reuse a pending native window and preserve the latest tab',async()=>{
@@ -100,5 +110,64 @@ test('wardrobe controller caches candidate frames across selection refreshes and
   assert.equal(candidateCalls,initialCalls);
   controller.command(controller.window().webContents,{command:'retry-preview'});
   assert.equal(candidateCalls,initialCalls+2);
+  controller.dispose();
+});
+
+test('selecting a pose enables apply while busy and front previews leave the choice intact',async()=>{
+  class Window extends EventEmitter {
+    visible=false;
+    last;
+    webContents={send:(_channel,value)=>{if(value)this.last=value;}};
+    isDestroyed(){return false;}isVisible(){return this.visible;}show(){this.visible=true;}
+    focus(){}hide(){this.visible=false;}destroy(){}async readyNativeSurface(){}
+  }
+  let busy=true;
+  const applied=[];
+  const settings={outfit:'work',pose:'front',expression:'auto',behaviorMode:'free'};
+  const companion={id:1,isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:100,height:100}),nativeFrames:{candidate:(_settings,pose)=>({pose})}};
+  const controller=createWardrobeController({
+    BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,
+    pack:{manifest:{presentation:{}}},instanceId:'role',rules:{},edits:()=>({}),expression:{names:{smile:'Smile'}},
+    appearance:{composition:{assets:{},poses:{front:{bodies:{work:{}}},back:{back:true,bodies:{work:{}}}}}},
+    composition:{defaults:{pose:'front'},poseNames:{front:'Front',back:'Back'},outfitNames:{work:'Work'}},
+    current:()=>settings,validate:(patch,base)=>({...base,...patch}),blocked:()=>busy,
+    apply:async patch=>{applied.push(patch);Object.assign(settings,patch);return {ok:true};},secure(){},
+    labels:()=>({title:'Appearance',poseTip:'Pose details',stopWalking:'Stops walking',later:'Apply later',busy:'Busy',pending:'Queued'}),
+    locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback'),
+  });
+  await controller.open('pose');
+  const window=controller.window();
+  const send=(command,value='')=>controller.command(window.webContents,{command,value});
+  assert.equal(window.last.dirty,false);
+  send('select','pose:back');
+  assert.equal(window.last.dirty,true);
+  assert.equal(window.last.busy,true);
+  assert.equal(window.last.labels.apply,'Apply later');
+  assert.equal(window.last.message,'Busy');
+  assert.equal(window.last.labels.poseTip,'Pose details');
+  assert.equal(window.last.poseEffect,'Stops walking');
+  assert.equal(window.last.poseName,'Back');
+  assert.deepEqual(applied,[]);
+  send('undo-pose');
+  assert.equal(window.last.dirty,false);
+  assert.equal(window.last.poseName,'Front');
+  send('select','pose:back');
+  send('tab','expression');
+  send('select','front');
+  assert.equal(window.last.preview.pose,'front');
+  assert.equal(window.last.poseName,'Back');
+  send('tab','pose');
+  assert.equal(window.last.preview.pose,'back');
+  send('apply');
+  assert.equal(window.last.message,'Queued');
+  assert.equal(window.last.dirty,false);
+  assert.equal(window.last.fixPose,false);
+  assert.deepEqual(applied,[]);
+  busy=false;
+  await controller.check();
+  assert.deepEqual(applied,[{pose:'back',behaviorMode:'fixed'}]);
+  send('select','pose:front');
+  assert.equal(window.last.poseEffect,'');
+  assert.equal(window.last.dirty,true);
   controller.dispose();
 });

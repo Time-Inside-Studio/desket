@@ -1,15 +1,19 @@
 export const goals = ['desktop', 'chat', 'explore'] as const;
+export const homeStates = ['new', ...goals, 'complete', 'skipped'] as const;
 export const tasks = ['import', 'models', 'sync', 'editor', 'sound', 'desktop'] as const;
 export type GuideGoal = (typeof goals)[number];
 export type GuideTask = (typeof tasks)[number];
 export type GuidePreferences = {
-  home: 'new' | GuideGoal | 'complete' | 'skipped';
+  home: (typeof homeStates)[number];
   dismissed: GuideTask[];
 };
 export type GuideAction =
   | { action: 'read' | 'skip' | 'replay' | 'finish' }
   | { action: 'choose'; goal: GuideGoal }
-  | { action: 'dismiss'; task: GuideTask };
+  | { action: 'dismiss'; task: GuideTask }
+  | { action: 'dev'; flag: 'reset' }
+  | { action: 'dev'; flag: 'home'; value: GuidePreferences['home'] }
+  | { action: 'dev'; flag: GuideTask; value: boolean };
 
 export function initialGuide(): GuidePreferences {
   return { home: 'new', dismissed: [] };
@@ -32,6 +36,15 @@ export function changeGuide(previous: GuidePreferences, input: GuideAction): Gui
       if (tasks.includes(input.task))
         return { ...previous, dismissed: [...new Set([...previous.dismissed, input.task])] };
       break;
+    case 'dev':
+      if (input.flag === 'reset') return initialGuide();
+      if (input.flag === 'home') {
+        if (homeStates.includes(input.value)) return { ...previous, home: input.value };
+      } else if (tasks.includes(input.flag) && typeof input.value === 'boolean') {
+        if (!input.value) return changeGuide(previous, { action: 'dismiss', task: input.flag });
+        return { ...previous, dismissed: previous.dismissed.filter((task) => task !== input.flag) };
+      }
+      break;
   }
   throw Error('invalid-guide-action');
 }
@@ -39,7 +52,7 @@ export function changeGuide(previous: GuidePreferences, input: GuideAction): Gui
 export function validGuide(value: GuidePreferences): boolean {
   return (
     !!value &&
-    ['new', 'complete', 'skipped', ...goals].includes(value.home) &&
+    homeStates.includes(value.home) &&
     Array.isArray(value.dismissed) &&
     value.dismissed.every((task) => tasks.includes(task))
   );

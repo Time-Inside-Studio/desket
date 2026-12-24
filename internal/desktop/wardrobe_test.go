@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"testing"
+	"time"
 
 	"desket-go/internal/pet"
 	"github.com/egoist/mygo/ui"
@@ -243,5 +244,68 @@ func TestWardrobeClearsPreviewsWhenAccessChanges(t *testing.T) {
 	wardrobe.Invalidate()
 	if len(wardrobe.bitmaps) != 0 || len(wardrobe.requested) != 0 {
 		t.Fatal("invalidating the session should clear previews and requests")
+	}
+}
+
+func TestWardrobePoseTipAndUndo(t *testing.T) {
+	const tip = "Applying keeps this pose. To resume walking, select Free movement under Companion behavior in character settings."
+	for _, width := range []int{240, 360} {
+		wardrobe := &Wardrobe{
+			state: wardrobeState{Tab: "pose", FixPose: true, Dirty: true, Busy: true, PoseName: "Standing facing away", PoseEffect: "Stops walking",
+				Labels: map[string]string{"pose": "Pose", "poseHelp": "About changing poses", "poseTip": tip, "undoPose": "Undo pose", "close": "Close wardrobe", "tryOn": "Hold to try on", "cancel": "Cancel", "apply": "Apply later"}},
+			actions: make(chan wardrobeAction, 4), done: make(chan struct{}),
+		}
+		theme := ui.LightTheme()
+		if width == 360 {
+			theme = ui.DarkTheme()
+		}
+		view := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.WithPreferences(c.Preferences()))
+			wardrobe.view(c)
+		}, width, 460)
+		view.SetPreferences(ui.Preferences{TextScale: 1.25, ReduceMotion: true})
+		view.Frame()
+		apply, found := view.Find("Apply later")
+		if !found || apply.W <= 0 || apply.X+apply.W > float32(width) {
+			t.Fatalf("apply button clipped at %d: %+v", width, apply)
+		}
+		info, found := view.AccessByRole(ui.RoleButton, "About changing poses")
+		if !found || !info.Focusable || info.Description != tip {
+			t.Fatalf("missing accessible pose help: %+v", info)
+		}
+		if _, shown := view.Find(tip); shown {
+			t.Fatal("pose explanation should be hidden by default")
+		}
+		view.Move(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+		view.Advance(200 * time.Millisecond)
+		if _, shown := view.Find(tip); shown {
+			t.Fatal("hover should wait before showing pose help")
+		}
+		view.Advance(60 * time.Millisecond)
+		if box, shown := view.Find(tip); !shown || box.X < 0 || box.X+box.W > float32(width) || box.Y < 0 || box.Y+box.H > 460 {
+			t.Fatalf("tooltip at width %d: %v, %v", width, box, view.Texts())
+		}
+		view.Move(1, 1)
+		view.Key(0, ui.KeyTab)
+		view.Key(0, ui.KeyTab)
+		if _, shown := view.Find(tip); !shown {
+			t.Fatalf("tip not shown on keyboard focus: %v", view.Texts())
+		}
+		view.Key(0, ui.KeyEscape)
+		view.Frame()
+		if _, shown := view.Find(tip); shown || len(wardrobe.actions) != 0 {
+			t.Fatal("Escape should dismiss only the tip")
+		}
+		if err := view.Click("Undo pose"); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case action := <-wardrobe.actions:
+			if action.Command != "undo-pose" {
+				t.Fatalf("unexpected action: %+v", action)
+			}
+		default:
+			t.Fatal("missing undo action")
+		}
 	}
 }

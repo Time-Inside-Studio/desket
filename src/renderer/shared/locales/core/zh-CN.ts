@@ -52,7 +52,6 @@ const catalog = {
   'core-guide-finish': '完成引导',
   'core-guide-close': '关闭这条提示',
   'core-guide-replay': '重新查看操作引导',
-  'core-guide-review': '查看操作引导',
   'core-guide-help': '在「我的空间」重新选择目标，并恢复各页的提示。保留已安装的资源、设置和记录',
   'core-guide-error': '引导偏好暂时无法保存，仍可正常使用',
   'core-guide-goal': '今天想做什么？',

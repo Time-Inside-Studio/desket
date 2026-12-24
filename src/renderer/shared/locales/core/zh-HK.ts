@@ -52,7 +52,6 @@ const catalog = {
   'core-guide-finish': '完成引導',
   'core-guide-close': '關閉這則提示',
   'core-guide-replay': '重新查看操作引導',
-  'core-guide-review': '查看操作引導',
   'core-guide-help': '在「我的空間」重新選擇目標，並恢復各頁的提示。保留已安裝的資源、設定和記錄',
   'core-guide-error': '引導偏好暫時無法儲存，仍可正常使用',
   'core-guide-goal': '今天想做什麼？',

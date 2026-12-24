@@ -416,6 +416,19 @@ test('the character editor reuses its window, isolates commands and allows cance
   assert.equal(dialogs.at(-1)[0],editor);
   assert.equal(dialogs.at(-1)[1].message,'Discard changes?');
 });
+test('only frontend development lets the main window edit guide flags',async t=>{
+  for(const [frontendDev,isPackaged] of [[true,false],[false,false],[true,true]]){
+    const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+    const {app,windows:[main],handlers}=await runShell({smoke:false,frontendDev,isPackaged,packageService});
+    t.after(()=>app.emit('will-quit'));
+    const guide=input=>handlers.get('platform:library')({sender:main.webContents,senderFrame:main.webContents.mainFrame},'operation-guide',input);
+    await guide({action:'dismiss',task:'models'});
+    const result=await guide({action:'dev',flag:'models',value:true});
+    const allowed=frontendDev&&!isPackaged;
+    assert.equal(!!result.error,!allowed);
+    assert.deepEqual((await guide({action:'read'})).dismissed,allowed?[]:['models']);
+  }
+});
 test('only frontend development allows the platform renderer to reload its own page',async()=>{
   const dev=await runShell({frontendDev:true});
   assert.deepEqual(dev.navigation,{reload:false,otherFile:true,external:true});

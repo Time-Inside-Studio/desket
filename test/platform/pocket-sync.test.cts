@@ -547,7 +547,9 @@ test('previously connected members converge on a single group, ungrouped devices
   const {createGroup}=require('../../dist/runtime/platform/pocket-group.cjs');
   const mesh=createGroup(true);
   const a='a'.repeat(43), b='b'.repeat(43), c='c'.repeat(43), d='d'.repeat(43);
-  const left={mesh:{id:b,peers:[],removed:[]}}, right={mesh:{id:a,peers:[],removed:[]}};
+  // An empty group advertises no group ID. Model two groups with active members.
+  const left={mesh:{id:b,peers:[{pin:b,endpoints:[]}],removed:[]}};
+  const right={mesh:{id:a,peers:[{pin:a,endpoints:[]}],removed:[]}};
   const packet=mesh.packet(right,c,['127.0.0.1:39761']);
   assert.throws(()=>mesh.accept(left,d,packet,c));
   assert.equal(left.mesh.id,b);
@@ -700,4 +702,75 @@ test('concurrent memory edits respect deletion on either device', () => {
   for (const [local, remote] of [[left,right],[right,left]]) {
     assert.deepEqual(mergeSnapshot('memories',local,remote),{rows:[{id:'c'}],deletedIds:['a','b']});
   }
+});
+
+test('addresses prioritizes physical LAN adapters ahead of virtual and bridge interfaces', () => {
+  const ipv4 = address => ({ address, family: 'IPv4', internal: false });
+  const list = addresses({
+    bridge100: [ipv4('192.168.64.1')],
+    docker0: [ipv4('172.17.0.1')],
+    'vEthernet (WSL)': [ipv4('172.22.0.1')],
+    en0: [ipv4('192.168.1.42')],
+  });
+  assert.equal(list[0], '192.168.1.42');
+  assert.equal(list.length, 4);
+});
+
+test('removing a peer notifies the peer so it leaves and can immediately re-pair via QR', async t => {
+  const a = fixture(t), b = fixture(t);
+  const status = node => node.sync.command('pocket-status', {});
+  const wait = async predicate => {
+    for (let i = 0; i < 100; i++) {
+      if (await predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.fail('timed out waiting for sync state');
+  };
+  const first = await a.sync.command('pocket-invite', {});
+  await b.sync.command('pocket-connect', { invite: first.invite });
+  await wait(() => b.sync.summary().realtime);
+  assert.equal((await status(a)).peers.length, 1);
+  assert.equal((await status(b)).peers.length, 1);
+
+  // A removes B -> B is notified and automatically clears its pairing.
+  await a.sync.command('pocket-forget', { id: (await status(a)).peers[0].id });
+  await wait(async () => (await status(b)).peers.length === 0);
+  assert.equal((await status(a)).peers.length, 0);
+  assert.equal((await status(b)).peers.length, 0);
+
+  // Immediately re-pairing via a fresh QR succeeds without "already added" or "removed" errors.
+  const second = await a.sync.command('pocket-invite', {});
+  await b.sync.command('pocket-connect', { invite: second.invite });
+  await wait(() => b.sync.summary().realtime);
+  assert.equal((await status(a)).peers.length, 1);
+  assert.equal((await status(b)).peers.length, 1);
+});
+
+test('explicit QR re-pairing pardons a previously removed member and propagates back to the group', async t => {
+  const a = fixture(t), b = fixture(t), c = fixture(t);
+  const status = node => node.sync.command('pocket-status', {});
+  const wait = async predicate => {
+    for (let i = 0; i < 120; i++) {
+      if (await predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    assert.fail('timed out waiting for group convergence');
+  };
+  for (const node of [b, c]) {
+    const { invite } = await a.sync.command('pocket-invite', {});
+    await node.sync.command('pocket-connect', { invite });
+  }
+  await wait(async () => (await status(b)).peers.length === 2 && (await status(c)).peers.length === 2);
+
+  // A removes C; both B and C converge to C being removed.
+  const cPin = (await status(c)).fingerprint;
+  const cOnA = (await status(a)).peers.find(p => p.memberPin === cPin);
+  await a.sync.command('pocket-forget', { id: cOnA.id });
+  await wait(async () => (await status(b)).peers.length === 1 && (await status(a)).peers.length === 1);
+  await wait(async () => (await status(c)).peers.length === 0);
+
+  // Re-adding C via explicit QR on A pardons C and propagates to B!
+  const { invite } = await a.sync.command('pocket-invite', {});
+  await c.sync.command('pocket-connect', { invite });
+  await wait(async () => (await status(a)).peers.length === 2 && (await status(b)).peers.length === 2 && (await status(c)).peers.length === 2);
 });

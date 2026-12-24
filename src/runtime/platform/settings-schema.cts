@@ -3,7 +3,7 @@ const common={
   height:{label:'角色高度',type:'number',min:220,max:600,value:390},
   cursorScale:{label:'特殊鼠标大小（%）',type:'number',min:50,max:200,value:100},
   performanceMode:{label:'动画性能',type:'select',options:{economy:'节能',balanced:'均衡',smooth:'流畅'},value:'balanced'},
-  edgePeekMode:{label:'侧边探头角度',type:'select',options:{horizontal:'水平 0°',upward:'轻斜探头（身体倾斜15°）'},value:'upward'},
+  edgePeekMode:{label:'侧边探头角度',type:'select',options:{horizontal:'水平 0°',upward:'轻斜探头（身体倾斜15°）'},value:'horizontal'},
   alwaysOnTop:{label:'保持置顶',type:'boolean',value:true},
   lockPosition:{label:'锁定位置',type:'boolean',value:false},lockSize:{label:'锁定大小',type:'boolean',value:false},
   toolbarAutoHide:{label:'悬停显示工具栏',type:'boolean',value:true},

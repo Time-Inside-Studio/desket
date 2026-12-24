@@ -154,7 +154,7 @@ class PackageRegistry {
     return {generation: this.state.generation, readOnly: !!this.error||!!this.readOnly, error: this.error, records: this.state.records.map(r => ({...structuredClone(r),
       installed: true, activation: this.state.active[C.key(r.manifest)] === r.contentHash ? 'active' : 'inactive', inUse: this.inUse(r)}))};
   }
-  async preview(files, reviewKeys) {
+  async preview(files, reviewKeys, trustedSync = false) {
     this.ready(); C.need(Array.isArray(files) && files.length > 0 && files.length <= 64, 'pkg-input'); this.load();
     this.record('package.preview.started',{count:files.length,generation:this.state.generation});
     const incoming = [];
@@ -183,8 +183,8 @@ class PackageRegistry {
     this.diagnostics?.event('package.dependencies.candidates',{module:'package',level:'debug',category:'business',details:{count:candidates.length,generation:this.state.generation}});
     let solved;try{solved=solveImport(roots,candidates,this.options);}catch(error){this.record('package.dependencies.failed',{stage:'dependencies'},error);throw error;}
     this.record('package.dependencies.resolved',{count:solved.locks.length});
-    const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks,byRoot:solved.byRoot, expires:Date.now()+10*60000};
-    if (reviewKeys) {
+    const token = crypto.randomUUID(), plan = {generation:this.state.generation, incoming, candidates,migrations,locks:solved.locks,byRoot:solved.byRoot, trustedSync, expires:Date.now()+10*60000};
+    if (reviewKeys && !trustedSync) {
       plan.reviewKeys = new Map(reviewKeys);
       plan.needsReview = incoming.some(item => item.trust.status !== 'trusted');
     }
@@ -209,14 +209,16 @@ class PackageRegistry {
     this.ready(); const plan = this.previews.get(token); this.previews.delete(token); C.need(plan && plan.expires >= Date.now(), 'pkg-preview-expired');
     if (plan.needsReview) C.need(plan.approval && approval === plan.approval, 'pkg-review-required');
     const publishers = new Map();
-    for (const item of plan.incoming) {
-      if (item.trust.status === 'missing-key') throw C.fault('pkg-untrusted-publisher');
-      if (item.trust.status !== 'signed') continue;
-      const {keyId, publisherId, fingerprint} = item.trust;
-      const key = plan.reviewKeys.get(keyId);
-      C.need(key?.publisherId === publisherId && C.publisherKey(key.publicKey).fingerprint === fingerprint, 'pkg-key-conflict');
-      publishers.set(keyId, {keyId, ...key});
-      item.trust = {status: 'trusted', publisherId, keyId};
+    if (!plan.trustedSync) {
+      for (const item of plan.incoming) {
+        if (item.trust.status === 'missing-key') throw C.fault('pkg-untrusted-publisher');
+        if (item.trust.status !== 'signed') continue;
+        const {keyId, publisherId, fingerprint} = item.trust;
+        const key = plan.reviewKeys.get(keyId);
+        C.need(key?.publisherId === publisherId && C.publisherKey(key.publicKey).fingerprint === fingerprint, 'pkg-key-conflict');
+        publishers.set(keyId, {keyId, ...key});
+        item.trust = {status: 'trusted', publisherId, keyId};
+      }
     }
     const verification = {...this.options, trustedKeys: new Map([...this.options.trustedKeys, ...publishers])};
     const publishTrust = () => {

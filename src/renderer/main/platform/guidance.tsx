@@ -27,7 +27,9 @@ export function GuideProvider({ editor = false, children }: { editor?: boolean; 
   const revision = useRef(0);
   const update = (action: GuideAction) => {
     const request = ++revision.current;
-    if (action.action !== 'read') setPreferences((previous) => changeGuide(previous ?? initialGuide(), action));
+    if (action.action !== 'read' && action.action !== 'dev') {
+      setPreferences((previous) => changeGuide(previous ?? initialGuide(), action));
+    }
     queue.current = queue.current.then(async () => {
       try {
         const next = editor
@@ -48,7 +50,7 @@ export function GuideProvider({ editor = false, children }: { editor?: boolean; 
   useEffect(() => {
     const refresh = () => update({ action: 'read' });
     refresh();
-    if (editor) window.addEventListener('focus', refresh);
+    if (editor || window.platform?.devMemory) window.addEventListener('focus', refresh);
     return () => {
       revision.current++;
       window.removeEventListener('focus', refresh);

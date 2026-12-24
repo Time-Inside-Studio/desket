@@ -1,6 +1,27 @@
 import type { AppLanguage } from '../../../shared/contracts/language';
 
 const labels = {
+  guideFlags: ['引导标记', '引導標記', 'Guide flags'],
+  guideHome: ['首页引导', '首頁引導', 'Home guide'],
+  guideNew: ['首次使用', '首次使用', 'First use'],
+  guideComplete: ['已完成', '已完成', 'Completed'],
+  guideSkipped: ['全部跳过', '全部跳過', 'Skip all'],
+  guideReset: ['重置全部引导', '重設全部引導', 'Reset all guides'],
+  guideHint: [
+    '更改会保存到当前资料目录。开启的提示会在对应页面满足条件时显示',
+    '變更會儲存至目前的資料目錄。開啟的提示會在對應頁面符合條件時顯示',
+    'Changes are saved to this profile. Enabled hints appear when their conditions are met.',
+  ],
+  guideSkippedHint: [
+    '已暂停所有提示。选择其他首页状态即可恢复下方开关的设置',
+    '已暫停所有提示。選擇其他首頁狀態即可恢復下方開關的設定',
+    'All hints are paused. Select another home state to resume the hints enabled below.',
+  ],
+  guideError: ['无法确认引导标记，请重新读取', '無法確認引導標記，請重新讀取', 'Could not verify guide flags. Reload to retry.'],
+  guideImport: ['资源包导入', '資源包匯入', 'Package import'],
+  guideModels: ['模型设置', '模型設定', 'Model settings'],
+  guideEditor: ['角色编辑器', '角色編輯器', 'Character editor'],
+  guideLocate: ['定位桌宠', '定位桌寵', 'Locate desktop pet'],
   goHost: ['Go 宿主', 'Go 宿主', 'Go host'],
   runtime: ['业务进程', '業務程序', 'Runtime'],
   webview: ['WebView 主进程', 'WebView 主程序', 'WebView browser'],

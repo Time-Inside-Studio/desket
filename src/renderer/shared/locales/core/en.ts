@@ -52,7 +52,6 @@ const catalog = {
   'core-guide-finish': 'Finish guide',
   'core-guide-close': 'Dismiss this tip',
   'core-guide-replay': 'Show guides again',
-  'core-guide-review': 'View guide',
   'core-guide-help': 'Choose a goal in Home and restore tips across the app. Your packages, settings and history stay intact.',
   'core-guide-error': 'Guide preferences are unavailable. You can still use the app.',
   'core-guide-goal': 'What would you like to do?',

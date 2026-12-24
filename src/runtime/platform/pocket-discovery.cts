@@ -50,28 +50,46 @@ function formatEndpoint(ip: string, port: number): string {
   return isIPv6(ip) ? `[${ip}]:${port}` : `${ip}:${port}`;
 }
 
+const virtualInterfacePattern = /(?:^|\b)(?:docker\d*|veth[\w-]*|br-[\w-]+|bridge\d*|vmnet\d*|vboxnet\d*|virbr\d*|wsl|hyper-v|vethernet|virtual|vmware|vbox|utun\d*|tun\d*|tap\d*|awdl\d*|llw\d*|anpi\d*|zt[\w-]*|radmin|clash|mihomo|sing-box|meta|hamachi|loopback)(?:\b|$)/i;
+const physicalInterfacePattern = /^(?:en0|en1|en\d+|eth\d+|wlan\d+|wlp\w+|enp\w+|wi-fi|wifi|ethernet|以太网|无线局域网)/i;
+
+function lanInterfaceRank(name: string): number {
+  if (virtualInterfacePattern.test(name)) return 3;
+  if (/^(?:en0|wi-fi|wifi|wlan0|以太网|ethernet)$/i.test(name)) return 0;
+  if (physicalInterfacePattern.test(name)) return 1;
+  return 2;
+}
+
 function addresses(interfaces: NodeJS.Dict<import('node:os').NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
-  const lanV4 = new Set<string>();
+  const lanEntries: { ip: string; rank: number; order: number }[] = [];
+  const lanSeen = new Set<string>();
   const tailV4 = new Set<string>();
   const otherV6 = new Set<string>();
   const tailV6 = new Set<string>();
+  let order = 0;
   for (const [name, entries] of Object.entries(interfaces)) {
     if (!entries) continue;
     const tailnet = /^tailscale(?:\d+|\s.*)?$/i.test(name) ||
       entries.some(item => item.family === 'IPv6' && /^fd7a:115c:a1e0:/i.test(item.address));
+    const rank = lanInterfaceRank(name);
     for (const item of entries) {
       if (item.internal) continue;
       const addr = stripZone(item.address);
       if (item.family === 'IPv4') {
-        if (ipv4Lan(addr)) lanV4.add(addr);
-        else if (tailnet && tailscaleIpv4(addr)) tailV4.add(addr);
+        if (ipv4Lan(addr)) {
+          if (!lanSeen.has(addr)) {
+            lanSeen.add(addr);
+            lanEntries.push({ ip: addr, rank, order: order++ });
+          }
+        } else if (tailnet && tailscaleIpv4(addr)) tailV4.add(addr);
       } else if (item.family === 'IPv6' && !item.address.includes('%')) {
         if (tailnet && tailscaleIpv6(addr)) tailV6.add(addr);
         else if (ulaIpv6(addr) || globalIpv6(addr)) otherV6.add(addr);
       }
     }
   }
-  return [...lanV4, ...tailV4, ...otherV6, ...tailV6];
+  lanEntries.sort((a, b) => a.rank - b.rank || a.order - b.order);
+  return [...lanEntries.map(entry => entry.ip), ...tailV4, ...otherV6, ...tailV6];
 }
 
 function local(ip: string, hostname: string): boolean {

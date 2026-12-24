@@ -27,6 +27,7 @@ function wardrobeSections<Card extends { id: string }>(rows: Card[], items: Clot
 function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
   const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
   const frameCache=new Map();
+  let expressionPreview='';
   function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
   const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
   const model=createWardrobeDraft({current,blocked,apply:timedApply,onChange:()=>{refresh();onChange();}});
@@ -47,8 +48,10 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const original=current(),changes=edits(),names=labels(),selected=validate(draft.patch,original);
     const roleLabels=pack.manifest.presentation.localized?.[locale()]?.labels||{};
     const catalog=createWardrobeCatalog({composition,appearance,rules,expression,labels:{...roleLabels,...names.expressionNames},text:key=>names[key]});
-    const rows=catalog.build(draft.tab,selected,original,draft.previewPose,changes);
-    const status=blocked(),key=JSON.stringify([draft,view.pending,view.applying,view.outcome,selected,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
+    if(draft.tab!=='expression')expressionPreview='';
+    const previewPose=expressionPreview||draft.previewPose;
+    const rows=catalog.build(draft.tab,selected,original,previewPose,changes);
+    const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
     if(key===signature)return;signature=key;options=new Map(rows.map(row=>[row.id,row]));
     window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
     const native=pet()?.nativeFrames;
@@ -67,20 +70,21 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     };
     const states=changes?.substates?.[`${draft.previewPose}:${selected.outfit}`]||[];
     const cards=wardrobeSections<typeof rows[number]>(rows,states,names).map(({row,heading})=>{
-      const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||draft.previewPose):null;
+      const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||previewPose):null;
       return {id:row.id,label:row.label,heading,enabled:row.enabled,selected:row.selected,applied:row.applied,frame:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
     });
-    const preview=frame(selected,draft.previewPose)||null;
+    const preview=frame(selected,previewPose)||null;
     const outfit=composition.outfitNames[selected.outfit]||selected.outfit,face=selected.expression==='auto'?names.auto:expression.names[selected.expression]||selected.expression;
     const needsPose=needsFixedPose(draft,original,selected);
     const unavailable=({pose:names.noPose,expression:names.noFace,headwear:names.noItem})[draft.tab]||names.unavailable;
-    const hint=draft.tab==='expression'&&appearance.composition.poses[draft.previewPose]?.back?names.faceOnly:
-      draft.tab==='pose'&&!draft.fixPose?names.poseOnly:original.focusMode?names.focus:names.previewHint;
-    const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:hint||'');
-    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face,draft.fixPose?names.fixedPose:names.keepBehavior].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
+    const poseName=roleLabels.poses?.[draft.previewPose]||composition.poseNames?.[draft.previewPose]||draft.previewPose;
+    const changingPose=draft.fixPose&&draft.dirty;
+    const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:(draft.tab==='expression'&&appearance.composition.poses[previewPose]?.back?names.faceOnly:original.focusMode?names.focus:''));
+    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
-      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,fixPose:names.fixPose,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
-      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:draft.fixPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
+      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,previewHint:names.previewHint,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,pose:names.pose,poseHelp:names.poseHelp,poseTip:names.poseTip,undoPose:names.undoPose,selected:names.selected,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
+      poseName,poseEffect:changingPose&&original.behaviorMode==='free'?names.stopWalking:'',
+      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:changingPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
   }
   function invalidateAccess(force=false){
     if(!window||window.isDestroyed())return;
@@ -91,7 +95,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   function bounds(){
     const companion=pet(),body=companion.getBounds(),display=screen.getDisplayMatching(body),area=display.workArea;
     lastDisplay=JSON.stringify([display.id,area]);
-    const width=Math.max(1,Math.min(360,area.width)),height=Math.max(1,Math.min(460,area.height));
+    const width=Math.max(1,Math.min(480,area.width)),height=Math.max(1,Math.min(620,area.height));
     const right=area.x+area.width-(body.x+body.width),left=body.x-area.x;
     const preferred=right>=width||right>=left?body.x+body.width+8:body.x-width-8;
     return {x:Math.round(Math.max(area.x,Math.min(preferred,area.x+area.width-width))),y:Math.round(Math.max(area.y,Math.min(body.y,area.y+area.height-height))),width,height};
@@ -122,7 +126,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     if(!window||window.isDestroyed())return;
     const draft=model.view().draft;
     if(draft?.dirty&&!await labels().confirmDiscard())return false;
-    model.close();signature='';hiddenWanted=false;invalidateAccess(true);
+    expressionPreview='';model.close();signature='';hiddenWanted=false;invalidateAccess(true);
     window.hide();
     return true;
   }
@@ -132,8 +136,19 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     if(action.command==='tab'&&['outfit','headwear','pose','expression'].includes(action.value))model.open(action.value);
     else if(action.command==='select'){
       const row=options.get(action.value);if(!row?.enabled)return;
+      if(row.id==='front'&&row.previewPose){
+        // Show faces without replacing a back-facing pose selected for application.
+        expressionPreview=row.previewPose;
+        return refresh();
+      }
       if(Object.keys(row.patch).length)model.edit(row.patch);
-      if(row.previewPose&&row.previewPose!==model.view().draft.previewPose)model.pose(row.previewPose);
+      // Only pose cards change activity. Other tabs can suggest a compatible preview.
+      if(row.previewPose&&view.draft.tab==='pose')model.pose(row.previewPose,true);
+      else if(row.previewPose&&row.previewPose!==view.draft.previewPose)model.pose(row.previewPose,false);
+    }else if(action.command==='undo-pose'&&view.draft.fixPose&&view.draft.dirty){
+      const original=current(),selected=validate(view.draft.patch,original);
+      const supported=appearance.composition.poses[original.pose]?.bodies?.[selected.outfit];
+      model.pose(supported?original.pose:view.draft.previewPose,false);
     }else if(action.command==='fix')model.pose(view.draft.previewPose,action.value==='true');
     else if(action.command==='apply'){
       const original=current();

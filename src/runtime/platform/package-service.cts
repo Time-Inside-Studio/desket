@@ -142,9 +142,9 @@ class PackageService{
   const backup=path.join(this.registry.root,'migration-backups');P.directory(backup);P.writeNew(path.join(backup,require('node:crypto').randomUUID()+'.json'),C.bytes({format:'pet-package-manager-migration',version:1,legacyRegistry:library.legacyRegistry}));
   const plan=await this.registry.preview([{folder:source}]);const result=await this.registry.install(plan.token);library.refresh();return {...result,originalRetained:true};
  });}
- async preview(paths, reviewKeys) {
+ async preview(paths, reviewKeys, trustedSync = false) {
   return this.operation(async () => {
-   const plan = await this.registry.preview(paths, reviewKeys);
+   const plan = await this.registry.preview(paths, reviewKeys, trustedSync);
    // One import may contain multiple versions of the same character.
    const selected = new Map();
    for (const {manifest, contentHash, installedVersion} of plan.packages) {
