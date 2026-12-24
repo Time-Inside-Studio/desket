@@ -38,6 +38,7 @@ import type { PocketSyncSummary } from './workspace/model';
 import { settings as settingsApi } from './api';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
+import { DesketWordmark } from '../../shared/ui/brand-mark';
 import { appearanceKey, darkMode, readAppearance } from '../../shared/window-appearance';
 import {
   applyThemeAccentPair,
@@ -52,7 +53,8 @@ export function PlatformBrand() {
   return (
     <span className="space-brand inline-flex shrink-0 items-center gap-control whitespace-nowrap text-reading font-[650]">
       <img src="/assets/icon.png" className="size-6 object-contain" width={24} height={24} alt="" />
-      Desket
+      <DesketWordmark className="space-brand-wordmark h-[15px] w-auto text-foreground" />
+      <span className="sr-only">Desket</span>
     </span>
   );
 }

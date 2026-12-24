@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import snapshot from '../../../../shared/core/snapshot.json';
+import { DesketWordmark } from '../../../shared/ui/brand-mark';
 import type { WorkspaceView } from './model';
 
 export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 'version' | 'buildId' | 'bunVersion'>) {
@@ -14,9 +15,14 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
   return (
     <section id="page-about" className="page platform-enter mx-auto grid w-full max-w-xl content-start gap-panel">
       <header className="flex items-center gap-panel py-section">
-        <img src="/assets/icon.png" className="size-16 object-contain" alt="" />
-        <div>
-          <h2 className="text-display font-semibold tracking-tight">Desket</h2>
+        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-muted/60 p-2">
+          <img src="/assets/icon.png" className="size-full object-contain" alt="" />
+        </div>
+        <div className="grid gap-1">
+          <h2 className="leading-none">
+            <DesketWordmark className="h-7 w-auto text-foreground" />
+            <span className="sr-only">Desket</span>
+          </h2>
           <p className="text-body text-muted-foreground">Time Inside Studio</p>
         </div>
       </header>

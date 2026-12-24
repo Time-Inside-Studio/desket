@@ -107,6 +107,7 @@
 
 @container (width < 116px) {
   .platform-titlebar-brand .space-brand { font-size: 0; gap: 0; }
+  .platform-titlebar-brand .space-brand-wordmark { display: none; }
 }
 
 [data-navigation='side'] .platform-titlebar-workspace {
