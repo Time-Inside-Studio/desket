@@ -7,6 +7,8 @@ import sharp from 'sharp';
 
 process.chdir(import.meta.dirname);
 const svg = (name, width) => sharp(name + '.svg', { density: 288 }).resize(width).png().toBuffer();
+// The installer draws the official light-background wordmark at up to 5x scale.
+writeFileSync('desket-wordmark-light.png', await svg('desket-wordmark-light', 542));
 const paw = '../../assets/icon.png';
 const tile = await svg('tile', 1024);
 const shadow = await sharp(tile).ensureAlpha().linear([0, 0, 0, 0.2], [0, 0, 0, 0]).blur(14).png().toBuffer();

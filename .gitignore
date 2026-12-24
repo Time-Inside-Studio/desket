@@ -233,6 +233,7 @@ Cookies*
 !/docs/assets/logo/*.png
 !/internal/desktop/menubar.png
 !/tools/branding/*.svg
+!/tools/branding/desket-wordmark-light.png
 !/tools/branding/dmg.png
 !/tools/branding/dmg@2x.png
 !/tools/branding/setup.png

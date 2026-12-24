@@ -35,7 +35,7 @@ use windows::{
             },
             DirectWrite::{
                 DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
-                DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_BOLD,
+                DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
                 DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -85,6 +85,7 @@ use windows::{
 use windows_numerics::Vector2 as D2D_POINT_2F;
 
 const ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
+const WORDMARK_PNG: &[u8] = include_bytes!("../../branding/desket-wordmark-light.png");
 
 const LANDSCAPE_PNG: &[u8] = include_bytes!("../../branding/setup.png");
 
@@ -163,8 +164,8 @@ struct Gfx {
     dwrite: IDWriteFactory,
     rt: Option<ID2D1HwndRenderTarget>,
     icon: Option<ID2D1Bitmap>,
+    wordmark: Option<ID2D1Bitmap>,
     landscape: Option<ID2D1Bitmap>,
-    fmt_brand_title: IDWriteTextFormat,
     fmt_heading: IDWriteTextFormat,
     fmt_pill: IDWriteTextFormat,
     fmt_body: IDWriteTextFormat,
@@ -224,14 +225,6 @@ impl Gfx {
             let brand_font = w!("Segoe UI");
 
             Ok(Self {
-                fmt_brand_title: make_fmt(
-                    brand_font,
-                    DWRITE_FONT_WEIGHT_BOLD,
-                    24.0,
-                    DWRITE_TEXT_ALIGNMENT_CENTER,
-                    DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-                    false,
-                )?,
                 fmt_heading: make_fmt(
                     ui_font,
                     DWRITE_FONT_WEIGHT_SEMI_BOLD,
@@ -308,6 +301,7 @@ impl Gfx {
                 dwrite,
                 rt: None,
                 icon: None,
+                wordmark: None,
                 landscape: None,
             })
         }
@@ -338,6 +332,7 @@ impl Gfx {
                 };
                 if let Ok(rt) = self.d2d.CreateHwndRenderTarget(&rt_props, &hwnd_props) {
                     self.icon = load_png_bitmap(&rt, ICON_PNG);
+                    self.wordmark = load_png_bitmap(&rt, WORDMARK_PNG);
                     self.landscape = load_png_bitmap(&rt, LANDSCAPE_PNG);
                     self.rt = Some(rt);
                 }
@@ -348,6 +343,7 @@ impl Gfx {
 
     fn discard_target(&mut self) {
         self.icon = None;
+        self.wordmark = None;
         self.landscape = None;
         self.rt = None;
     }
@@ -1863,13 +1859,20 @@ unsafe fn draw_brand_panel(
         );
     }
 
-    draw_text(
-        rt,
-        "Desket",
-        &gfx.fmt_brand_title,
-        rect(16.0, cy + 78.0, LEFT_PANEL_WIDTH - 16.0, cy + 110.0),
-        Theme::LIGHT.primary,
-    );
+    if let Some(wordmark) = &gfx.wordmark {
+        // Preserve the official SVG's 271 × 112 viewBox and its clear space.
+        let width = 100.0;
+        let height = width * 112.0 / 271.0;
+        let top = cy + 74.0;
+        let dst = rect(cx - width * 0.5, top, cx + width * 0.5, top + height);
+        rt.DrawBitmap(
+            wordmark,
+            Some(&dst),
+            1.0,
+            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+            None,
+        );
+    }
     draw_line(
         rt,
         LEFT_PANEL_WIDTH - 0.5,

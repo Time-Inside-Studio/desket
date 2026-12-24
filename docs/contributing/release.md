@@ -103,7 +103,7 @@ macOS 菜单栏和 Windows 通知区域的 Desket 图标可重新打开管理窗
 
 在装有 uv（提供 `uvx`）的 macOS 上运行 `bun run build:mygo:dmg`，会构建并验证应用，再通过 dmgbuild 1.6.5 生成磁盘映像并校验。默认产物为 `dist/mygo-release/darwin-<arch>/Desket.app` 和同目录的 `Desket-<version>-<arch>.dmg`。只需要应用时运行 `bun run build:mygo:portable`。两条命令会替换同一输出目录。打包工具会分别签名原生组件、运行时和应用，再严格验证整包。默认使用本机临时签名。要在多次调试构建之间保持稳定的本地网络权限身份，构建时可设置 `DESKET_MAC_SIGN_IDENTITY` 为本机钥匙串中的 Apple Development 签名身份。开发签名仅供本地测试，正式分发仍需 Developer ID 签名和公证。
 
-Windows 安装器与 DMG 的底图共用 `tools/branding/landscape.svg` 和制作组 Standard 标志 `tools/branding/studio-standard-light.svg`。安装器截取全景中央 232 点，DMG 使用整幅全景和 1× / 2× 背景，Finder 布局在 `tools/branding/dmg.py`。安装器深浅主题色与 PC 默认主题保持一致；更新默认主题时同步检查安装器配色与两端画稿。常规打包直接使用已生成的文件。更改画稿时，在 macOS 仓库根目录依次执行：
+Windows 安装器品牌栏使用从 `desket-core/brand-kit/svg/wordmark/desket-nobg-light.svg` 同步的官方文字标 `tools/branding/desket-wordmark-light.svg`，生成 PNG 后内嵌到安装器和卸载器。Windows 安装器与 DMG 的底图共用 `tools/branding/landscape.svg` 和制作组 Standard 标志 `tools/branding/studio-standard-light.svg`。安装器截取全景中央 232 点，DMG 使用整幅全景和 1× / 2× 背景，Finder 布局在 `tools/branding/dmg.py`。安装器深浅主题色与 PC 默认主题保持一致；更新默认主题时同步检查安装器配色与两端画稿。常规打包直接使用已生成的文件。更改画稿时，在 macOS 仓库根目录依次执行：
 
 ```sh
 mkdir -p output/branding
