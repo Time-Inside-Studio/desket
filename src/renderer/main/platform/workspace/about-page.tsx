@@ -23,7 +23,7 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
             <DesketWordmark className="h-7 w-auto text-foreground" />
             <span className="sr-only">Desket</span>
           </h2>
-          <p className="text-body text-muted-foreground">Time Inside Studio</p>
+          <p className="text-body text-muted-foreground">临时小组 · Time Inside Studio</p>
         </div>
       </header>
       <dl className="divide-y divide-border rounded-panel border border-border bg-card px-section text-body select-text">

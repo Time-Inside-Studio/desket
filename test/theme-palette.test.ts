@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { defaultThemeDarkAccent, defaultThemeLightAccent } from '../src/renderer/main/platform/default-theme.ts';
 import {
   deriveCounterpartAccent,
   deriveThemePalette,
@@ -38,6 +40,32 @@ function expectReadable(text: string, background: string) {
   const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   assert.ok(ratio >= 4.5, `${text} on ${background} has ${ratio.toFixed(2)}:1 contrast`);
 }
+
+test('Windows installer and uninstaller match the desktop default theme in both appearances', () => {
+  const palette = deriveThemePalettePair(defaultThemeLightAccent, defaultThemeDarkAccent);
+  assert.ok(palette);
+  const source = readFileSync(new URL('../tools/setup/src/theme.rs', import.meta.url), 'utf8');
+  for (const [mode, colors] of [['LIGHT', palette.light], ['DARK', palette.dark]] as const) {
+    const block = source.match(new RegExp(String.raw`pub const ${mode}: Self = Self \{([\s\S]*?)\n    \};`))?.[1];
+    assert.ok(block, `missing ${mode} installer theme`);
+    const color = (name: string) => {
+      const hex = block.match(new RegExp(String.raw`^\s+${name}: Color::rgb\(0x([0-9A-Fa-f]{6})\)`, 'm'))?.[1];
+      assert.ok(hex, `missing ${mode} installer color ${name}`);
+      return `#${hex.toLowerCase()}`;
+    };
+    assert.equal(color('primary'), colors.primary);
+    assert.equal(color('primary'), colors.fill);
+    assert.equal(color('primary_hover'), colors.hover);
+    assert.equal(color('primary_fg'), colors.fillForeground);
+    assert.equal(color('pill_bg'), colors.selection);
+    assert.equal(color('pill_fg'), colors.primary);
+    assert.equal(color('focus_ring'), colors.primary);
+    expectReadable(color('primary_fg'), color('primary_pressed'));
+    expectReadable(color('pill_fg'), color('pill_bg'));
+    expectReadable(color('focus_ring'), color('canvas'));
+    assert.notEqual(color('primary_pressed'), color('primary_hover'));
+  }
+});
 
 test('accent colors stay readable through both modes and button states', () => {
   for (const seed of ['#c5cff8', '#c6fced', '#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff']) {

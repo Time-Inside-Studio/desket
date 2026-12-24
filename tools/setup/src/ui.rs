@@ -19,7 +19,6 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::Instant,
 };
 use windows::{
     core::{w, BOOL, HSTRING, PCWSTR},
@@ -412,7 +411,6 @@ struct AppState {
     focused: Option<ControlId>,
     tracking_mouse: bool,
     hit_boxes: Vec<HitBox>,
-    anim_started: Instant,
     timer_active: bool,
     animations_ok: bool,
     license_scroll: f32,
@@ -476,7 +474,6 @@ impl AppState {
             focused: None,
             tracking_mouse: false,
             hit_boxes: Vec::new(),
-            anim_started: Instant::now(),
             timer_active: false,
             animations_ok: animations_enabled(),
             license_scroll: 0.0,
@@ -515,8 +512,7 @@ impl AppState {
     }
 
     fn ensure_timer(&mut self) {
-        let needs_timer = self.screen == Screen::Working
-            || (self.current_height - self.target_height).abs() > 0.4
+        let needs_timer = (self.current_height - self.target_height).abs() > 0.4
             || (self.display_progress - self.target_progress).abs() > 0.002;
         if needs_timer && !self.timer_active {
             unsafe {
@@ -576,9 +572,6 @@ impl AppState {
             if (self.display_progress - self.target_progress).abs() <= 0.002 {
                 self.display_progress = self.target_progress;
             }
-            changed = true;
-        }
-        if self.screen == Screen::Working && self.animations_ok {
             changed = true;
         }
         if changed {
@@ -932,13 +925,7 @@ impl AppState {
             rt.Clear(Some(&theme.canvas.d2d()));
 
             // 1. Brand panel
-            draw_brand_panel(
-                &rt,
-                &self.gfx,
-                height,
-                self.screen == Screen::Working && self.animations_ok,
-                self.anim_started.elapsed().as_secs_f32(),
-            );
+            draw_brand_panel(&rt, &self.gfx, height);
 
             // 2. Window Chrome (Minimize / Close)
             let min_rect = rect(WIN_WIDTH - 76.0, 6.0, WIN_WIDTH - 42.0, 34.0);
@@ -1838,8 +1825,6 @@ unsafe fn draw_brand_panel(
     rt: &ID2D1HwndRenderTarget,
     gfx: &Gfx,
     height: f32,
-    animate: bool,
-    elapsed_secs: f32,
 ) {
     // Keep the paw on pure white, even when the controls use dark mode.
     let panel = rect(0.0, 0.0, LEFT_PANEL_WIDTH, height);
@@ -1860,16 +1845,14 @@ unsafe fn draw_brand_panel(
 
     let cx = LEFT_PANEL_WIDTH * 0.5;
     let cy = horizon * 0.5 - 12.0;
-    // A small bob replaces the old scanning grid during installation.
-    let lift = if animate { (elapsed_secs * 3.0).sin() * 2.5 } else { 0.0 };
     // Crisp paw icon from embedded PNG
     if let Some(bmp) = &gfx.icon {
         let icon_size = 128.0;
         let dst = rect(
             cx - icon_size * 0.5,
-            cy + lift - icon_size * 0.5,
+            cy - icon_size * 0.5,
             cx + icon_size * 0.5,
-            cy + lift + icon_size * 0.5,
+            cy + icon_size * 0.5,
         );
         rt.DrawBitmap(
             bmp,
@@ -1885,7 +1868,7 @@ unsafe fn draw_brand_panel(
         "Desket",
         &gfx.fmt_brand_title,
         rect(16.0, cy + 78.0, LEFT_PANEL_WIDTH - 16.0, cy + 110.0),
-        Color::rgb(0x172454),
+        Theme::LIGHT.primary,
     );
     draw_line(
         rt,
@@ -1893,7 +1876,7 @@ unsafe fn draw_brand_panel(
         0.0,
         LEFT_PANEL_WIDTH - 0.5,
         horizon,
-        Color::rgb(0xE2E7F1),
+        Theme::LIGHT.card_border,
         1.0,
     );
 }

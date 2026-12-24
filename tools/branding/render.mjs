@@ -55,7 +55,7 @@ writeFileSync('../../internal/desktop/menubar.png', await svg('menubar', 36));
 
 // A single 2x panorama. The setup pane uses its middle 232 points verbatim.
 const scene = await sharp(await svg('landscape', 1360))
-  .composite([{ input: await svg('tempgroup', 180), left: 590, top: 236 }]).png().toBuffer();
+  .composite([{ input: await svg('studio-standard-light', 240), left: 560, top: 210 }]).png().toBuffer();
 await sharp(scene).extract({ left: 448, top: 0, width: 464, height: 308 }).png().toFile('setup.png');
 await sharp({ create: { width: 1360, height: 840, channels: 3, background: 'white' } })
   .composite([{ input: scene, gravity: 'south' }, { input: await svg('arrow', 224), left: 568, top: 292 }])
