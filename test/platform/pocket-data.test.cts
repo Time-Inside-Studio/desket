@@ -40,6 +40,14 @@ test('model sync imports multiple providers and activates the selected one',t=>{
   assert.equal(data.connections.filter(row=>row.type==='chat').length,2);
   assert.equal(repo.resolveApi('chat').baseUrl,'https://second.example/v1');
   assert.equal(repo.resolveApi('chat').model,'second-chat');
+  assert.deepEqual(readPocketData(repo,{kind:'model'}).value,value);
+  const reordered={...value,providers:[...value.providers].reverse()};
+  preparePocketWrite(repo,{kind:'model'},reordered,repo.core().revision).apply();
+  assert.deepEqual(readPocketData(repo,{kind:'model'}).value,reordered);
+  const single={...value,providers:[value.providers[1]]};
+  preparePocketWrite(repo,{kind:'model'},single,repo.core().revision).apply();
+  assert.deepEqual(readPocketData(repo,{kind:'model'}).value,single);
+  assert.equal(repo.core().data.connections.length,1);
 });
 test('desktop export includes multiple chat services without credentials',t=>{
   const {repo}=fixture(t), API=require('../../dist/runtime/platform/global-api-settings.cjs');
@@ -136,4 +144,34 @@ test('preferences and worldbook enforce exact shapes, identity, and revision',t=
 test('model mapping rejects unsupported values and sensitive URL components',t=>{
   const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'});
   for(const value of [{...model,key:'secret'},{...model,baseUrl:'http://api.example/v1'},{...model,baseUrl:'https://user:pass@api.example/v1'},{...model,baseUrl:'https://api.example/v1?token=x'},{...model,baseUrl:'https://api.example/v1#key'}])assert.throws(()=>preparePocketWrite(repo,{kind:'model'},value,read.revision));
+});
+
+test('single provider keeps its portable id and cannot silently move or delete a credential',t=>{
+  const {repo}=fixture(t),scope={kind:'model'};
+  const item={...model,id:'phone',name:'Phone'};
+  const value={...model,providers:[item],activeProviderId:item.id};
+  const write=v=>preparePocketWrite(repo,scope,v,repo.core().revision).apply();
+  write(value);
+  const {data,revision}=repo.core();
+  assert.notEqual(data.api.models.chat.connectionId,item.id);
+  data.connections[0].keyRef=repo.storeSecret('fixture');
+  repo.writeCore(data,revision);
+  const baseUrl='https://new.example/v1';
+  assert.throws(()=>write({...value,baseUrl,providers:[{...item,baseUrl}]}),/密钥/);
+  assert.throws(()=>write({...value,activeProviderId:'other',providers:[{...item,id:'other'}]}),/密钥/);
+  assert.throws(()=>write({...value,providers:[item,item]}),/标识/);
+  assert.throws(()=>write({...model,baseUrl:'',memoryModel:'',enabled:false}),/保留/);
+  assert.deepEqual(readPocketData(repo,scope).value,value);
+});
+
+test('provider merge retains selection, respects row deletions and asks on concurrent edits',()=>{
+  const {mergeSnapshot,fieldHashes}=require('../../dist/runtime/platform/pocket-client.cjs');
+  const a={...model,id:'a',name:'A'},b={...model,id:'b',name:'B'},c={...model,id:'c',name:'C'};
+  const list=(...providers)=>({...model,activeProviderId:'b',providers});
+  const previous=fieldHashes(list(a,b));
+  const merge=(left,right)=>mergeSnapshot('model',left,right,previous);
+  assert.deepEqual(merge(list(b),list(a,b,c)),list(b,c));
+  assert.deepEqual(merge(list(b,c),list(a,b)),list(b,c));
+  assert.equal(merge(list({...a,name:'one'},b),list({...a,name:'two'},b)),undefined);
+  assert.deepEqual(merge({...model,baseUrl:'',enabled:false,memoryModel:''},list(b)),list(b));
 });

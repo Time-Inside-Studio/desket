@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const {pathToFileURL}=require('node:url');
 const {captureProbe}=require('../../dist/runtime/platform/probe-capture.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../../dist/runtime/platform-shell.cjs'),'utf8');
-async function runShell({platform='win32',trayRegistered=false,smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{}}={}){
+async function runShell({platform='win32',trayRegistered=false,smoke=true,loadError=false,captureError=false,frontendDev=false,isPackaged=false,packageService,applicationData,plugins,memoryEngine,diagnostics,savePath,previewLanguage,startupTasks,general,items=[],history=[],launch=()=>{},betaNotice=true}={}){
   const windows=[],handlers=new Map(),choices=[];
   const settingsData={ui:{general}};
   const writes=[],dialogs=[];let captures=0,finish;
@@ -40,6 +40,7 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
     if(id==='node:fs')return {existsSync:()=>true,mkdirSync(){},writeFileSync:(file,value)=>writes.push({file,value})};
     if(id==='./renderer-page.cjs')return require('../../dist/runtime/renderer-page.cjs');
     if(id==='./product.cjs')return require('../../dist/runtime/product.cjs');
+    if(id==='./platform/beta-notice.cjs')return {SHOW_BETA_NOTICE:betaNotice};
     if(id==='../../src/desktop/platform-window.json')return require('../../src/desktop/platform-window.json');
     if(id==='./platform/ui-contributions.cjs')return require('../../dist/runtime/platform/ui-contributions.cjs');
     if(id==='./platform/probe-capture.cjs')return {captureProbe};
@@ -194,7 +195,7 @@ test('silent startup waits for services and launches the last version without sh
   let release;
   const pending=new Promise(resolve=>{release=resolve;});
   const launches=[];
-  const {app,windows}=await runShell({smoke:false,packageService,items,general:{silentMode:'recent'},history:[items[1]],startupTasks:[pending],launch:selection=>{
+  const {app,windows}=await runShell({smoke:false,packageService,items,general:{silentMode:'recent'},history:[items[1]],startupTasks:[pending],betaNotice:false,launch:selection=>{
     launches.push(selection);
     return {context:{profile:{profileId:'test'}},ready:Promise.resolve({phase:'ready'}),view:()=>({phase:'ready',writable:true})};
   }});
@@ -203,6 +204,19 @@ test('silent startup waits for services and launches the last version without sh
   release();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(launches.length,1);assert.equal(launches[0].version,'1');assert.ok(!windows[0].visible);
   app.emit('second-instance');assert.equal(windows[0].visible,true);
+});
+test('beta notice shows the main window during silent startup without stopping role launch',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const items=[{characterId:'test.role',version:'1',current:true}];
+  const launches=[];
+  const {app,windows}=await runShell({smoke:false,packageService,items,general:{silentMode:'recent'},history:items,launch:selection=>{
+    launches.push(selection);
+    return {context:{profile:{profileId:'test'}},ready:Promise.resolve({phase:'ready'}),view:()=>({phase:'ready',writable:true})};
+  }});
+  t.after(()=>app.emit('will-quit'));
+  assert.equal(windows[0].visible,true);
+  assert.equal(launches.length,1);
+  assert.equal(launches[0].version,'1');
 });
 test('silent startup opens the main window for missing history, missing characters and launch failures',async t=>{
   const items=[{characterId:'test.role',version:'1'},{characterId:'test.role',version:'2',current:true}];

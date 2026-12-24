@@ -59,15 +59,22 @@
 .current-role .brand-character { display: flex; align-items: center; gap: var(--ui-row-padding); min-width: 0; }
 .current-role .brand-avatar {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   width: var(--ui-field-height);
+  height: var(--ui-field-height);
   aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--background);
+  background: var(--secondary);
+  color: var(--primary);
+  font-size: var(--ui-body);
+  font-weight: 600;
 }
-.current-role .brand-avatar img { position: absolute; width: 180%; max-width: none; left: 50%; top: 0; transform: translateX(-50%); }
+.current-role .brand-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .current-role .brand-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .current-role .brand-name b { font-size: var(--ui-reading); line-height: 1.3; }
 .current-role .brand-name small { font-size: var(--ui-detail); color: var(--muted-foreground); }

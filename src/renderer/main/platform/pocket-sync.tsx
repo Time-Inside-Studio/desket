@@ -34,6 +34,7 @@ type PeerInfo = {
   lastSyncAt?: number;
   lastError?: string;
   memberPin?: string;
+  modelConflict?: { peerId?: string; key: string; local: string; remote: string };
 };
 
 type PocketStatus = {
@@ -435,6 +436,17 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
                       <p className="truncate text-caption text-muted-foreground">
                         {peer.lastError || timeText || peer.label}
                       </p>
+                      {peer.modelConflict && (
+                        <div className="mt-2 flex flex-wrap items-center gap-control">
+                          <span className="text-caption">{t(($) => $['platform-extra-pocket-model-conflict'])}</span>
+                          {[false, true].map(pull => (
+                            <Button key={String(pull)} size="sm" variant="outline" disabled={busy || peer.syncing || !!draft}
+                              onClick={() => void run('pocket-exchange', { id: peer.modelConflict?.peerId ?? peer.id, choice: { ...peer.modelConflict, pull } })}>
+                              {pull ? t(($) => $['platform-extra-pocket-use-peer']) : t(($) => $['platform-extra-pocket-use-local'])}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <IconTooltipButton

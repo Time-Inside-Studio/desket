@@ -124,11 +124,13 @@ export function LongChatMessages({
   avatar,
   speakerAvatars,
   imMode = false,
+  sessionKey,
 }: {
   messages?: Messages;
   avatar?: string;
   speakerAvatars?: Record<string, string>;
   imMode?: boolean;
+  sessionKey?: string;
 } = {}) {
   const { t, i18n } = useTranslation();
   const current = chatMessages.useSnapshot();
@@ -158,8 +160,9 @@ export function LongChatMessages({
       }}
     >
       <div
+        key={sessionKey || 'default'}
         className={cn(
-          'long-chat-stream mx-auto flex w-full max-w-(--chat-content-width) flex-col',
+          'long-chat-stream long-chat-stream-enter mx-auto flex w-full max-w-(--chat-content-width) flex-col',
           imMode ? 'gap-0.5' : 'gap-field',
         )}
       >
@@ -211,6 +214,7 @@ export function LongChatMessages({
               <div
                 className={cn(
                   'entry-row flex min-w-0 gap-control',
+                  isPending && 'entry-row-enter',
                   row.role,
                   row.role === 'user' ? 'items-end justify-end' : 'items-start justify-start',
                   imMode && (index === 0 || showTimeDivider ? 'mt-0' : sameCluster ? 'mt-tight' : 'mt-field'),
@@ -293,7 +297,10 @@ export function LongChatMessages({
           );
         })}
         {memoryNotice && undoMemory && memoryEnabled && !busy && (
-          <div className="flex items-center justify-center gap-control text-caption text-muted-foreground" role="status">
+          <div
+            className="long-chat-notice-enter flex items-center justify-center gap-control text-caption text-muted-foreground"
+            role="status"
+          >
             {memoryNotice.review ? t($ => $['core-memory-review']) : memoryNotice.updated ? t($ => $['core-memory-updated']) : t($ => $['core-memory-added'])}
             <Button type="button" variant="ghost" size="compact" onClick={() => void undoMemory(memoryNotice.id, memoryOwner)}>
               {t($ => $['core-memory-undo'])}
@@ -301,7 +308,7 @@ export function LongChatMessages({
           </div>
         )}
         {!rows.length && !busy && (
-          <EmptyState className="empty mx-auto mt-16 max-w-[320px] gap-row border-0 bg-transparent p-0">
+          <EmptyState className="empty long-chat-empty-enter mx-auto mt-16 max-w-[320px] gap-row border-0 bg-transparent p-0">
             {imMode && avatar ? (
               <span className="flex size-14 items-center justify-center overflow-hidden rounded-full border border-border bg-card shadow-raised">
                 <img src={avatar} alt="" className="size-full object-cover object-top" />

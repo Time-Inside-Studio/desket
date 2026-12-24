@@ -448,7 +448,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     failures: number;
   };
   const jobs = new Map<string, Job>();
-  const reports = new Map<string, { issue?: string; conflicts: { scope: Scope }[]; platform?: string; otherMembers?: number; lastSyncAt?: number }>();
+  type Conflict = { key: string; scope: Scope; local: string; remote: string; peerId?: string };
+  const reports = new Map<string, { issue?: string; conflicts: Conflict[]; platform?: string; otherMembers?: number; lastSyncAt?: number }>();
   function cancelJob(id: string) {
     const job = jobs.get(id);
     job?.controller.abort();
@@ -639,7 +640,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       exchangingData = false;
       if (report.issue) trace('sync-failed', link.fingerprint);
       job.failures = 0;
-      message = report.issue ?? (peer.platform || peer.label) + ' 已同步';
+      message = report.issue ?? (peer.platform || peer.label) + (report.conflicts.length ? ' 有同步冲突待确认' : ' 已同步');
       emitStatus();
       if (peer.automatic && (!job.dirty || hello.capabilities?.includes('ws'))) {
         if (hello.capabilities?.includes('ws')) {
@@ -907,6 +908,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         memberPin: memberPin(peer),
         otherMembers: report?.otherMembers,
         conflicts: report?.conflicts.length,
+        modelConflict: report?.conflicts.find(row => row.scope.kind === 'model'),
       };
     }) ?? [];
     const unique = new Map<string, typeof peerList[number]>();
@@ -916,7 +918,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       if (!other) { unique.set(key, row); continue; }
       // Old installations can have separate incoming and outgoing grants.
       const preferred = row.realtime || (!other.connected && row.connected) ? row : other;
-      unique.set(key, { ...preferred, pending: row.pending || other.pending, syncing: row.syncing || other.syncing,
+      const conflictPeer = row.modelConflict ? row : other.modelConflict ? other : undefined;
+      unique.set(key, { ...preferred, modelConflict: conflictPeer?.modelConflict && { ...conflictPeer.modelConflict, peerId: conflictPeer.id }, pending: row.pending || other.pending, syncing: row.syncing || other.syncing,
         lastSyncAt: Math.max(row.lastSyncAt ?? 0, other.lastSyncAt ?? 0) || undefined });
     }
     return [...unique.values()];
@@ -1123,7 +1126,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       emitStatus();
       const membership = !needsReview && automatic && identity.mesh ? packet() : undefined;
       const unchanged = membership && input.knownMesh && input.knownMesh === meshRevision(membership);
-      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : scopes, automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions'], platform: 'PC' };
+      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : scopes, automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions', 'modelKeysV1'], platform: 'PC' };
     }
     if (needsReview) return { error: '请先在电脑确认同步范围' };
     let pending = requests.get(peer.id);
@@ -1190,6 +1193,21 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     if (route === 'resources') {
       if (!hooks.resources || !scopes.some(kind => kind === 'characters' || kind === 'collections')) throw Error('请在电脑启用资源同步');
       return hooks.resources.handle(route, input, scopes, peer.id);
+    }
+    if (route === 'modelkeys') {
+      const current = generation, epoch = epochs.get(peer.id);
+      let response: Record<string, unknown> = {};
+      const run = () => {
+        if (!enabled(peer) || generation !== current || epoch !== epochs.get(peer.id) || peer.needsReview || !peer.automatic ||
+          !peer.scopes.includes('model') || !peer.scopes.includes('credentials')) throw Error('模型密钥同步已关闭');
+        try { response = require('./model-keys.cjs').exchange(settings, input); }
+        catch { throw Error('模型服务或密钥已变化，请稍后同步'); }
+      };
+      if (input.op === 'put') {
+        if (hooks.write) await hooks.write(run, { kind: 'model' }); else run();
+        changed('model', peer.id);
+      } else run();
+      return response;
     }
     if (route === 'credentials') {
       if (!scopes.includes('credentials') || pending) throw Error('请在电脑开启凭据同步并处理待确认事项');
@@ -1389,7 +1407,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
             return respond({ error: detail.slice(0, 180) }, 400);
           }
         }
-        const route = /^\/desket\/v1\/(challenge|member|wake|pair|pin|leave|hello|changes|read|revision|revisions|push|apply|status|cancel|resources|credentials|groups|messages|care)$/.exec(pathname)?.[1];
+        const route = /^\/desket\/v1\/(challenge|member|wake|pair|pin|leave|hello|changes|read|revision|revisions|push|apply|status|cancel|resources|modelkeys|credentials|groups|messages|care)$/.exec(pathname)?.[1];
         const contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         if (!route || request.method !== 'POST' || contentType !== 'application/json') {
           return respond({ error: '无效的设备请求' }, 403);

@@ -14,6 +14,7 @@ body {
 
 .long-chat-shell {
   --chat-content-width: 760px;
+  --chat-sidebar-width: 256px;
   --reading-font: var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
   --ui-font: var(--reading-font);
   font: 400 var(--ui-reading)/1.65 var(--reading-font);
@@ -45,13 +46,105 @@ body {
 }
 
 .long-chat-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Collapsible session sidebar: docked in standalone desktop window, overlay on narrow/inbox */
+.long-chat-sidebar-docked {
+  width: var(--chat-sidebar-width);
+  border-color: color-mix(in srgb, var(--border) 80%, transparent);
+  opacity: 1;
+  transition:
+    width var(--motion-enter) var(--motion-settle),
+    opacity var(--motion-control) var(--motion-ease),
+    border-color var(--motion-control) var(--motion-ease);
+}
+
+.long-chat-sidebar-docked[data-open='false'] {
+  width: 0;
+  border-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.long-chat-sidebar-docked .long-chat-sidebar-inner {
+  width: var(--chat-sidebar-width);
+  transition: transform var(--motion-enter) var(--motion-settle);
+}
+
+.long-chat-sidebar-docked[data-open='false'] .long-chat-sidebar-inner {
+  transform: translateX(-14px);
+}
+
+.long-chat-sidebar-overlay {
+  transition:
+    transform var(--motion-enter) var(--motion-settle),
+    opacity var(--motion-control) var(--motion-ease);
+}
+
+.long-chat-sidebar-overlay[data-open='true'] {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.long-chat-sidebar-overlay[data-open='false'] {
+  transform: translateX(-14px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Smooth grid-row disclosures (timeline panel & inline delete confirmation) */
+.story-timeline-shell,
+.long-chat-inline-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--motion-enter) var(--motion-settle),
+    opacity var(--motion-control) var(--motion-ease);
+}
+
+.story-timeline-shell[data-open='true'],
+.long-chat-inline-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.story-timeline-shell[data-open='false'],
+.long-chat-inline-collapse[data-open='false'] {
+  pointer-events: none;
+}
+
+/* Story progress timeline rail */
+.story-rail-wrap::before,
+.story-rail-wrap::after {
+  content: '';
   position: absolute;
-  left: 50%;
-  top: 0;
-  width: 180%;
-  height: auto;
-  max-width: none;
-  transform: translateX(-50%);
+  inset-block: 0;
+  width: 28px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity var(--motion-control) var(--motion-ease);
+}
+
+.story-rail-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--card), transparent);
+}
+
+.story-rail-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--card), transparent);
+}
+
+.story-rail-wrap[data-fade-left='true']::before,
+.story-rail-wrap[data-fade-right='true']::after {
+  opacity: 1;
 }
 
 .story-rail {
@@ -63,31 +156,55 @@ body {
   scrollbar-color: var(--border) transparent;
   touch-action: pan-y;
   cursor: grab;
-  padding-inline: var(--control-gap);
+  padding-inline: var(--ui-field-padding);
+}
+
+.story-rail:active {
+  cursor: grabbing;
 }
 
 .story-point {
   flex: 0 0 auto;
   display: grid;
   justify-items: center;
-  grid-template-rows: 18px 16px 22px;
+  grid-template-rows: 18px 18px 22px;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-width: 112px;
-  max-width: 220px;
-  padding: calc(var(--ui-unit) / 2) 0;
+  max-width: 210px;
+  padding: calc(var(--ui-unit) * 1.25) 0;
+  border-radius: var(--panel-radius);
   background: transparent;
   border: 0;
   color: var(--muted-foreground);
   cursor: inherit;
   outline-offset: -2px;
+  transition:
+    color var(--motion-control) var(--motion-ease),
+    background-color var(--motion-control) var(--motion-ease);
 }
 
-.story-point > span:not(.story-marker) { padding-inline: var(--ui-field-padding); }
-.story-rail:active { cursor: grabbing; }
-.story-point:hover { color: var(--foreground); }
-.story-point[aria-current] { color: var(--primary); }
-.story-point[aria-current] > span:last-child { font-weight: 650; }
+.story-point > span:not(.story-marker) {
+  padding-inline: var(--ui-field-padding);
+}
+
+.story-point:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.story-point[data-passed='true'] {
+  color: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
+}
+
+.story-point[aria-current] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.story-point[aria-current] > span:last-child {
+  font-weight: 650;
+}
 
 .story-marker {
   width: 100%;
@@ -95,11 +212,49 @@ body {
   background: var(--border);
   display: grid;
   place-content: center;
+  transition: background-color var(--motion-control) var(--motion-ease);
 }
 
-.story-point:first-child .story-marker { background: linear-gradient(to right, transparent 50%, var(--border) 50%); }
-.story-point:last-child .story-marker { background: linear-gradient(to left, transparent 50%, var(--border) 50%); }
-.story-point:only-child .story-marker { background: transparent; }
+.story-point[data-passed='true'] .story-marker {
+  background: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.story-point[aria-current] .story-marker {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--primary) 55%, var(--border)) 50%,
+    var(--border) 50%
+  );
+}
+
+.story-point:first-child .story-marker {
+  background: linear-gradient(to right, transparent 50%, var(--border) 50%);
+}
+
+.story-point:first-child[data-passed='true'] .story-marker {
+  background: linear-gradient(to right, transparent 50%, color-mix(in srgb, var(--primary) 45%, var(--border)) 50%);
+}
+
+.story-point:first-child[aria-current] .story-marker {
+  background: linear-gradient(to right, transparent 50%, var(--border) 50%);
+}
+
+.story-point:last-child .story-marker {
+  background: linear-gradient(to left, transparent 50%, var(--border) 50%);
+}
+
+.story-point:last-child[data-passed='true'] .story-marker {
+  background: linear-gradient(to left, transparent 50%, color-mix(in srgb, var(--primary) 45%, var(--border)) 50%);
+}
+
+.story-point:last-child[aria-current] .story-marker {
+  background: linear-gradient(to left, transparent 50%, color-mix(in srgb, var(--primary) 55%, var(--border)) 50%);
+}
+
+.story-point:only-child .story-marker {
+  background: transparent;
+}
+
 .story-marker::after {
   content: '';
   width: 8px;
@@ -107,15 +262,96 @@ body {
   border-radius: 50%;
   background: var(--card);
   border: 2px solid var(--muted-foreground);
+  transition:
+    transform var(--motion-enter) var(--motion-settle),
+    background-color var(--motion-control) var(--motion-ease),
+    border-color var(--motion-control) var(--motion-ease),
+    box-shadow var(--motion-enter) var(--motion-settle);
 }
 
-.story-point:hover .story-marker::after { border-color: var(--primary); }
+.story-point[data-passed='true'] .story-marker::after {
+  background: color-mix(in srgb, var(--primary) 28%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 72%, var(--muted-foreground));
+}
+
+.story-point:hover .story-marker::after {
+  border-color: var(--primary);
+  transform: scale(1.18);
+}
+
 .story-point[aria-current] .story-marker::after {
-  width: 11px;
-  height: 11px;
   background: var(--primary);
   border-color: var(--card);
+  transform: scale(1.32);
   box-shadow: 0 0 0 2px var(--primary);
+}
+
+/* View & component enter transitions */
+.story-rail-enter,
+.story-summary-enter,
+.long-chat-title-enter {
+  animation: long-chat-fade-slide var(--motion-enter) var(--motion-settle) both;
+}
+
+.long-chat-stream-enter {
+  animation: long-chat-stream-in var(--motion-enter) var(--motion-settle) both;
+}
+
+.entry-row-enter {
+  animation: long-chat-message-in var(--motion-enter) var(--motion-settle) both;
+}
+
+.chat-suggestion-chip {
+  animation: long-chat-chip-in var(--motion-enter) var(--motion-settle) both;
+}
+
+.long-chat-notice-enter,
+.long-chat-empty-enter {
+  animation: long-chat-fade-slide var(--motion-enter) var(--motion-settle) both;
+}
+
+@keyframes long-chat-fade-slide {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes long-chat-stream-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes long-chat-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes long-chat-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* Conversation stream */
@@ -211,14 +447,25 @@ body {
 .ui-long-chat .entry-remember,
 .ui-long-chat .entry-action {
   opacity: 0;
+  transform: translateY(2px);
   pointer-events: none;
-  transition: opacity var(--motion-control) var(--motion-ease);
+  transition:
+    opacity var(--motion-control) var(--motion-ease),
+    transform var(--motion-control) var(--motion-ease);
 }
 
 .ui-long-chat .entry-row:is(:hover, :focus-within) .entry-remember,
 .ui-long-chat .entry-row:is(:hover, :focus-within) .entry-action {
   opacity: 1;
+  transform: translateY(0);
   pointer-events: auto;
+}
+
+.ui-long-chat .long-chat-composer {
+  transition:
+    border-color var(--motion-control) var(--motion-ease),
+    box-shadow var(--motion-control) var(--motion-ease),
+    background-color var(--motion-control) var(--motion-ease);
 }
 
 /* Docked desktop IM layout inside unified ChatInbox window */
@@ -262,7 +509,15 @@ body {
 .ui-long-chat .long-chat-latest {
   transition:
     opacity var(--motion-control) var(--motion-ease),
-    transform var(--motion-enter) var(--motion-settle);
+    translate var(--motion-enter) var(--motion-settle),
+    display var(--motion-exit) allow-discrete;
+}
+
+@starting-style {
+  .ui-long-chat .long-chat-latest:not([hidden]) {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
 
 /* Character & collection theme surface adaptations */
@@ -311,5 +566,35 @@ body {
   .ui-long-chat .entry-text {
     font-size: var(--ui-body);
     line-height: 1.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .long-chat-sidebar-docked,
+  .long-chat-sidebar-docked .long-chat-sidebar-inner,
+  .long-chat-sidebar-overlay,
+  .story-timeline-shell,
+  .long-chat-inline-collapse,
+  .story-rail-wrap::before,
+  .story-rail-wrap::after,
+  .story-point,
+  .story-marker,
+  .story-marker::after,
+  .ui-long-chat .entry-remember,
+  .ui-long-chat .entry-action,
+  .ui-long-chat .long-chat-composer,
+  .ui-long-chat .long-chat-latest {
+    transition: none !important;
+  }
+
+  .story-rail-enter,
+  .story-summary-enter,
+  .long-chat-title-enter,
+  .long-chat-stream-enter,
+  .entry-row-enter,
+  .chat-suggestion-chip,
+  .long-chat-notice-enter,
+  .long-chat-empty-enter {
+    animation: none !important;
   }
 }

@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
+  Coffee,
   History,
+  MessageSquareDashed,
   Milestone,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Send,
@@ -20,8 +23,9 @@ import { createWindowView } from '../shared/window-view';
 import { Action, Button } from '../shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
 import { ScrollArea } from '../shared/ui/scroll-area';
+import { Tabs, TabsList, TabsTrigger } from '../shared/ui/tabs';
 import { Textarea } from '../shared/ui/textarea';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../shared/ui/tooltip';
+import { IconTooltipButton, InfoTip, Tooltip, TooltipContent, TooltipTrigger } from '../shared/ui/tooltip';
 import { cn } from '../shared/ui/utils';
 import { ThemeScope } from './platform/theme';
 import { ChatActionPanel, ChatActionToggle, useActionDrawer } from './chat-action-field';
@@ -57,6 +61,15 @@ type SessionSidebarModel = {
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
 
+const SIDEBAR_STORAGE_KEY = 'desket.longChat.sidebarOpen';
+const DOCKED_BREAKPOINT_QUERY = '(min-width: 700px)';
+
+const memoryPolicies = [
+  { value: 'timeline', label: ($) => $['core-memory-timeline'] },
+  { value: 'isolated', label: ($) => $['core-memory-isolated'] },
+  { value: 'global', label: ($) => $['core-memory-global'] },
+] as const satisfies ReadonlyArray<{ value: string; label: (catalog: Record<string, string>) => string }>;
+
 const sessionGroups = ['today', 'yesterday', 'earlier'] as const;
 type SessionGroup = (typeof sessionGroups)[number];
 const sessionGroupLabels = {
@@ -64,6 +77,31 @@ const sessionGroupLabels = {
   yesterday: ($) => $['core-chat-session-yesterday'],
   earlier: ($) => $['core-chat-session-earlier'],
 } satisfies Record<SessionGroup, (catalog: Record<string, string>) => string>;
+
+function readStoredSidebarOpen(): boolean {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (stored === '1') return true;
+    if (stored === '0') return false;
+  } catch {
+    // Ignore storage access failures.
+  }
+  return typeof window !== 'undefined' ? window.matchMedia(DOCKED_BREAKPOINT_QUERY).matches : true;
+}
+
+function useWideViewport() {
+  const [wide, setWide] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(DOCKED_BREAKPOINT_QUERY).matches : true,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(DOCKED_BREAKPOINT_QUERY);
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
 
 function sessionGroup(timestamp?: number): SessionGroup {
   if (!timestamp) return 'today';
@@ -140,11 +178,12 @@ function ChatSuggestions() {
     >
       {suggestions.map(({ text, send }, index) => (
         <Button
-          key={index}
+          key={`${index}:${text}`}
           type="button"
           variant="outline"
           size="compact"
-          className="h-auto max-w-full rounded-full px-field py-tight text-start whitespace-normal text-muted-foreground [overflow-wrap:anywhere]"
+          style={{ animationDelay: `${Math.min(index, 4) * 35}ms` }}
+          className="chat-suggestion-chip h-auto max-w-full rounded-full px-field py-tight text-start whitespace-normal text-muted-foreground transition-[border-color,background-color,color,transform] duration-(--motion-control) ease-(--motion-ease) hover:border-primary/35 hover:text-foreground [overflow-wrap:anywhere]"
           onClick={send}
         >
           {text}
@@ -159,29 +198,71 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const theme = longChatTheme.useSnapshot();
   const pack = longChatPack.useSnapshot();
   const sessionModel = longChatSessions.useSnapshot();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const wideViewport = useWideViewport();
+  const dockedSidebar = !client && wideViewport;
+  const [sidebarOpen, setSidebarOpen] = useState(() => (client ? false : readStoredSidebarOpen()));
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [forgetRelated, setForgetRelated] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const toggleSidebar = () => {
+    setSidebarOpen((open) => {
+      const next = !open;
+      if (!client) {
+        try {
+          localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+        } catch {
+          // Ignore storage write failures.
+        }
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (!sidebarOpen) {
       setConfirmDeleteId(null);
-      return;
     }
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.stopImmediatePropagation();
-        if (confirmDeleteId) setConfirmDeleteId(null);
-        else setSidebarOpen(false);
+      if (event.isComposing) return;
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        setSidebarOpen((open) => {
+          const next = !open;
+          if (!client) {
+            try {
+              localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+            } catch {
+              // Ignore storage write failures.
+            }
+          }
+          return next;
+        });
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (confirmDeleteId) {
+          event.stopImmediatePropagation();
+          setConfirmDeleteId(null);
+        } else if (sidebarOpen && !dockedSidebar) {
+          event.stopImmediatePropagation();
+          setSidebarOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [sidebarOpen, confirmDeleteId]);
+  }, [sidebarOpen, dockedSidebar, confirmDeleteId, client]);
+
   const actionDrawer = useActionDrawer();
   const api: LongChatApi | undefined = Reflect.get(window, 'desket');
   const roleName = pack ? localizedRoleName(pack, i18n.language) : '';
   const avatar = client ? client.role.avatar : resolveAvatar(api, pack?.presentation?.avatar);
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
+  const sidebarShortcut = isMac ? '⌘⇧S' : 'Ctrl+Shift+S';
   const sidebarLabel = sidebarOpen ? t(($) => $['core-chat-session-hide']) : t(($) => $['core-chat-session-show']);
   const deleteLabel = t(($) => $['core-chat-session-delete']);
   const confirmDeleteLabel = t(($) => $['core-chat-session-confirm-delete']);
@@ -190,14 +271,20 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const sessionDate = new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric' });
   const sessionNumber = new Intl.NumberFormat(i18n.language);
   const activeSession = sessionModel.sessions.find((item) => item.id === sessionModel.activeSessionId);
+  const activeMemoryPolicy = activeSession?.memoryPolicy || 'timeline';
   const storyKey = activeSession?.storyKey;
   const choices = sessionModel.storyChoices ?? [];
   const currentStory = choices.find((item) => item.key === storyKey);
   const storyUnavailable = !!sessionModel.storyError || (!!storyKey && !currentStory);
   const hasTimeline = choices.length > 0 || storyUnavailable;
-  const storyTitle =
-    currentStory?.label ||
-    (storyUnavailable ? t(($) => $['core-story-unavailable']) : t(($) => $['core-story-timeline']));
+  const storyButtonLabel =
+    currentStory?.name ||
+    (storyUnavailable ? t(($) => $['core-story-unavailable']) : t(($) => $['core-story-daily']));
+  const storyTooltip = currentStory
+    ? `${t(($) => $['core-story-timeline'])} / ${currentStory.label}`
+    : storyUnavailable
+      ? t(($) => $['core-story-unavailable'])
+      : `${t(($) => $['core-story-timeline'])} / ${t(($) => $['core-story-daily'])}`;
   const activeSessionTitle = activeSession
     ? activeSession.automaticTitle === 'default'
       ? t(($) => $['core-chat-session-default'])
@@ -228,14 +315,24 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                 id="session-sidebar-toggle"
                 type="button"
                 aria-label={sidebarLabel}
+                aria-controls="chat-sidebar"
                 aria-expanded={sidebarOpen}
-                className="text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"
-                onClick={() => setSidebarOpen((open) => !open)}
+                className={cn(
+                  'text-muted-foreground transition-colors duration-(--motion-control) ease-(--motion-ease) hover:text-foreground [-webkit-app-region:no-drag]',
+                  sidebarOpen && dockedSidebar && 'bg-secondary/80 text-foreground',
+                )}
+                onClick={toggleSidebar}
               >
-                <PanelLeft className="size-4" aria-hidden="true" />
+                {sidebarOpen ? (
+                  <PanelLeftClose className="size-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeftOpen className="size-4" aria-hidden="true" />
+                )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
+            <TooltipContent side="bottom">
+              {sidebarLabel} ({sidebarShortcut})
+            </TooltipContent>
           </Tooltip>
           {client ? (
             <ChatAvatar size="sm" name={roleName} avatar={avatar} online={isOnline} />
@@ -268,7 +365,10 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                 {roleName || t(($) => $['core-chat-title'])}
               </h1>
               {roleName && (
-                <span className="hidden truncate text-micro font-normal text-muted-foreground sm:inline">
+                <span
+                  key={activeSession?.id || 'default'}
+                  className="long-chat-title-enter hidden truncate text-micro font-normal text-muted-foreground sm:inline"
+                >
                   {activeSessionTitle || t(($) => $['core-chat-title'])}
                 </span>
               )}
@@ -283,18 +383,32 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                   type="button"
                   size="compact"
                   variant="ghost"
-                  className="max-w-[min(38vw,15rem)] gap-tight"
+                  className={cn(
+                    'max-w-[min(36vw,14rem)] gap-tight rounded-full border border-transparent px-row transition-colors duration-(--motion-control) ease-(--motion-ease)',
+                    timelineOpen && 'border-border/80 bg-secondary/75 text-foreground',
+                    currentStory && !timelineOpen && 'border-primary/25 bg-primary/8 text-primary',
+                  )}
                   aria-controls="story-timeline"
                   aria-expanded={timelineOpen}
                   aria-label={t(($) => $['core-story-timeline'])}
                   onClick={() => setTimelineOpen((open) => !open)}
                 >
-                  <Milestone className="size-3.5 text-primary" aria-hidden="true" />
-                  <span className="truncate">{storyTitle}</span>
-                  <ChevronDown className={cn('size-3.5', timelineOpen && 'rotate-180')} aria-hidden="true" />
+                  {currentStory ? (
+                    <Milestone className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  ) : (
+                    <Coffee className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{storyButtonLabel}</span>
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 shrink-0 transition-transform duration-(--motion-enter) ease-(--motion-settle) motion-reduce:transition-none',
+                      timelineOpen && 'rotate-180',
+                    )}
+                    aria-hidden="true"
+                  />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">{storyTitle}</TooltipContent>
+              <TooltipContent side="bottom">{storyTooltip}</TooltipContent>
             </Tooltip>
           )}
           <Dialog>
@@ -329,297 +443,411 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             hidden={!!client}
             className="text-secondary-foreground hover:text-foreground"
           >
-            <History className="size-3.5" />
+            <History className="size-3.5" aria-hidden="true" />
             <span>{t(($) => $['core-chat-records'])}</span>
           </Button>
         </div>
       </header>
 
-      {hasTimeline && timelineOpen && (
-        <StoryTimeline
-          key={sessionModel.activeSessionId}
-          choices={choices}
-          selected={storyKey}
-          roleName={roleName}
-          unavailable={storyUnavailable}
-          onSelect={sessionModel.onStory}
-        />
-      )}
-
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div
-          aria-hidden={!sidebarOpen}
-          onClick={() => setSidebarOpen(false)}
-          className={cn(
-            'absolute inset-0 z-20 bg-background/25 backdrop-blur-[3px] transition-opacity duration-(--motion-control) ease-(--motion-ease) motion-reduce:transition-none',
-            sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
-          )}
-        />
+        {!dockedSidebar && (
+          <div
+            aria-hidden={!sidebarOpen}
+            onClick={() => setSidebarOpen(false)}
+            className={cn(
+              'absolute inset-0 z-20 bg-background/25 backdrop-blur-[3px] transition-opacity duration-(--motion-control) ease-(--motion-ease) motion-reduce:transition-none',
+              sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
+          />
+        )}
+
         <aside
           id="chat-sidebar"
           aria-label={t(($) => $['core-chat-session-list'])}
           aria-hidden={!sidebarOpen}
           inert={!sidebarOpen}
+          data-mode={dockedSidebar ? 'docked' : 'overlay'}
+          data-open={sidebarOpen}
           className={cn(
-            'absolute inset-y-2.5 left-2.5 z-30 flex w-[248px] max-w-[calc(100%-20px)] flex-col overflow-hidden rounded-surface border border-border/75 bg-popover/78 shadow-floating backdrop-blur-xl backdrop-saturate-150 transition-[transform,opacity] duration-(--motion-enter) ease-(--motion-settle) motion-reduce:transition-none',
-            sidebarOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-3 opacity-0',
+            'long-chat-sidebar flex flex-col overflow-hidden',
+            dockedSidebar
+              ? 'long-chat-sidebar-docked relative z-10 shrink-0 border-r bg-surface-subtle/90'
+              : 'long-chat-sidebar-overlay absolute inset-y-2.5 left-2.5 z-30 w-[256px] max-w-[calc(100%-20px)] rounded-surface border border-border/75 bg-popover/85 shadow-floating backdrop-blur-xl backdrop-saturate-150',
           )}
         >
-          <div className="flex items-center justify-between gap-control border-b border-border/50 px-field py-row">
-            <div className="flex items-baseline gap-compact">
-              <span className="text-body font-semibold text-foreground">{t(($) => $['core-chat-sessions'])}</span>
-              <span className="text-micro tabular-nums text-muted-foreground/80">
-                {sessionNumber.format(sessionModel.sessions.length)}
-              </span>
+          <div className="long-chat-sidebar-inner flex h-full w-[256px] max-w-full flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-compact border-b border-border/60 px-field py-row">
+              <div className="flex min-w-0 items-baseline gap-compact">
+                <span className="truncate text-body font-semibold text-foreground">
+                  {t(($) => $['core-chat-sessions'])}
+                </span>
+                <span className="text-micro tabular-nums text-muted-foreground/80">
+                  {sessionNumber.format(sessionModel.sessions.length)}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-tight">
+                <div className="flex items-center gap-0.5">
+                  <IconTooltipButton
+                    type="button"
+                    variant="ghost"
+                    size="icon-compact"
+                    tooltip={t(($) => $['core-memory-temporary'])}
+                    ariaLabel={t(($) => $['core-memory-temporary'])}
+                    side="bottom"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      sessionModel.onCreate?.(true);
+                      if (!dockedSidebar) setSidebarOpen(false);
+                    }}
+                  >
+                    <MessageSquareDashed className="size-3.5" aria-hidden="true" />
+                  </IconTooltipButton>
+                  <InfoTip
+                    label={t(($) => $['core-memory-temporary'])}
+                    content={t(($) => $['core-memory-temporary-help'])}
+                    side="bottom"
+                  />
+                </div>
+                <Button
+                  id="session-new"
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  className="shrink-0 gap-tight px-control"
+                  onClick={() => {
+                    sessionModel.onCreate?.();
+                    if (!dockedSidebar) setSidebarOpen(false);
+                  }}
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span>{t(($) => $['core-chat-session-new'])}</span>
+                </Button>
+              </div>
             </div>
-            <Button
-              id="session-new"
-              type="button"
-              variant="secondary"
-              size="compact"
-              className="gap-tight px-control"
-              onClick={() => {
-                sessionModel.onCreate?.();
-                setSidebarOpen(false);
-              }}
-            >
-              <Plus className="size-3" />
-              <span>{t(($) => $['core-chat-session-new'])}</span>
-            </Button>
-          </div>
-          <ScrollArea className="min-h-0 flex-1 px-compact py-compact">
-            <div className="grid gap-control px-control pb-row text-caption">
-              <label className="flex items-center justify-between gap-control">
-                {t($ => $['core-memory-range'])}
-                <select className="rounded-control border bg-card p-control" value={activeSession?.memoryPolicy || 'timeline'}
-                  onChange={event => sessionModel.onPolicy?.(event.target.value)}>
-                  <option value="timeline">{t($ => $['core-memory-timeline'])}</option>
-                  <option value="isolated">{t($ => $['core-memory-isolated'])}</option>
-                  <option value="global">{t($ => $['core-memory-global'])}</option>
-                </select>
-              </label>
-              <p className="text-muted-foreground">{t($ => $['core-memory-help'])}</p>
-              <Button type="button" size="compact" variant="outline" onClick={() => {
-                sessionModel.onCreate?.(true);
-                setSidebarOpen(false);
-              }}>{t($ => $['core-memory-temporary'])}</Button>
-              {confirmDeleteId && <div role="status">
-                <p>{t($ => $['core-memory-purge'])}</p>
-                <label className="flex gap-control">
-                  <input type="checkbox" checked={forgetRelated} onChange={event => setForgetRelated(event.target.checked)} />
-                  {t($ => $['core-memory-delete'])}
-                </label>
-              </div>}
-            </div>
-            {sessionModel.contextMessages !== undefined && <p className="mb-control px-control text-caption leading-relaxed text-muted-foreground">
-              {t($ => $['core-session-history-available'],{total:sessionModel.contextMessages})}
-            </p>}
-            <div id="session-list" className="flex flex-col gap-control">
-              {groupSessions(sessionModel.sessions).map(({ group, items }) => (
-                <div key={group} className="flex flex-col gap-0.5">
-                  <div className="px-row pt-tight pb-0.5 text-micro font-medium tracking-wide text-muted-foreground/70">
-                    {t(sessionGroupLabels[group])}
-                  </div>
-                  {items.map((item) => {
-                    const active = item.id === sessionModel.activeSessionId;
-                    const ts = item.updatedAt || item.createdAt;
-                    const timeLabel =
-                      typeof ts === 'number' && Number.isFinite(ts)
-                        ? (group === 'today' ? sessionTime : sessionDate).format(ts)
-                        : '';
-                    const title =
-                      item.automaticTitle === 'default'
-                        ? t(($) => $['core-chat-session-default'])
-                        : typeof item.automaticTitle === 'number'
-                          ? t(($) => $['core-chat-session-numbered'], {
-                              number: sessionNumber.format(item.automaticTitle),
-                            })
-                          : item.title;
-                    const confirming = confirmDeleteId === item.id;
-                    return (
-                      <div
-                        key={item.id}
-                        className={cn(
-                          'flex min-w-0 items-center gap-tight rounded-panel px-tight py-0.5 transition-colors',
-                          active
-                            ? 'bg-secondary/90 text-foreground'
-                            : 'text-muted-foreground hover:bg-muted/55 hover:text-foreground focus-within:bg-muted/55',
-                        )}
-                      >
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="compact"
-                          aria-current={active || undefined}
-                          className={cn(
-                            'min-w-0 flex-1 justify-start gap-control px-tight text-body text-inherit hover:bg-transparent',
-                            !active && 'font-normal',
-                          )}
-                          onClick={() => {
-                            if (confirming) {
-                              setConfirmDeleteId(null);
-                              return;
-                            }
-                            if (!active) sessionModel.onSwitch?.(item.id);
-                            setSidebarOpen(false);
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
+
+            <ScrollArea className="min-h-0 flex-1 px-compact py-compact">
+              <div id="session-list" className="flex flex-col gap-control">
+                {groupSessions(sessionModel.sessions).map(({ group, items }) => (
+                  <div key={group} className="flex flex-col gap-0.5">
+                    <div className="px-row pt-tight pb-0.5 text-micro font-medium tracking-wide text-muted-foreground/75">
+                      {t(sessionGroupLabels[group])}
+                    </div>
+                    {items.map((item) => {
+                      const active = item.id === sessionModel.activeSessionId;
+                      const ts = item.updatedAt || item.createdAt;
+                      const timeLabel =
+                        typeof ts === 'number' && Number.isFinite(ts)
+                          ? (group === 'today' ? sessionTime : sessionDate).format(ts)
+                          : '';
+                      const title =
+                        item.automaticTitle === 'default'
+                          ? t(($) => $['core-chat-session-default'])
+                          : typeof item.automaticTitle === 'number'
+                            ? t(($) => $['core-chat-session-numbered'], {
+                                number: sessionNumber.format(item.automaticTitle),
+                              })
+                            : item.title;
+                      const confirming = confirmDeleteId === item.id;
+                      const isIsolated = item.memoryPolicy === 'isolated';
+                      return (
+                        <div key={item.id} className="flex min-w-0 flex-col">
+                          <div
                             className={cn(
-                              'h-3.5 w-(--selection-indicator) shrink-0 rounded-full',
-                              active ? 'bg-primary' : 'bg-transparent',
+                              'session-item-row group flex min-w-0 items-center gap-0.5 rounded-panel px-tight py-0.5 transition-colors duration-(--motion-control) ease-(--motion-ease)',
+                              active
+                                ? 'bg-card text-foreground shadow-raised'
+                                : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground focus-within:bg-accent/70',
                             )}
-                          />
-                          <span className="min-w-0 flex-1 truncate text-start">{title}</span>
-                          {!confirming && timeLabel && (
-                            <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80">
-                              {timeLabel}
-                            </span>
-                          )}
-                        </Button>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
+                          >
                             <Button
                               type="button"
                               variant="ghost"
-                              size="icon-compact"
-                              disabled={(item.messageCount ?? 0) < 2 || confirming}
-                              aria-label={t(($) => $['core-chat-assist-title-regenerate'])}
-                              onClick={() => sessionModel.onTitle?.(item.id)}
+                              size="compact"
+                              aria-current={active || undefined}
+                              className={cn(
+                                'min-w-0 flex-1 justify-start gap-control px-tight text-body text-inherit hover:bg-transparent',
+                                !active && 'font-normal',
+                              )}
+                              onClick={() => {
+                                if (confirming) {
+                                  setConfirmDeleteId(null);
+                                  return;
+                                }
+                                if (!active) sessionModel.onSwitch?.(item.id);
+                                if (!dockedSidebar) setSidebarOpen(false);
+                              }}
                             >
-                              <RefreshCw className="size-3.5" aria-hidden="true" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">{t(($) => $['core-chat-assist-title-regenerate'])}</TooltipContent>
-                        </Tooltip>
-                        {canDeleteSession && (
-                          <Tooltip open={confirming ? false : undefined}>
-                            <TooltipTrigger asChild>
-                              <Button
-                                type="button"
-                                variant={confirming ? 'destructive' : 'ghost'}
-                                size={confirming ? 'compact' : 'icon-compact'}
-                                aria-label={confirming ? confirmDeleteLabel : deleteLabel}
+                              <span
+                                aria-hidden="true"
                                 className={cn(
-                                  'min-w-action',
-                                  confirming
-                                    ? 'px-control text-micro'
-                                    : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
+                                  'h-3.5 w-(--selection-indicator) shrink-0 rounded-full transition-[background-color,transform,opacity] duration-(--motion-enter) ease-(--motion-settle) motion-reduce:transition-none',
+                                  active ? 'scale-y-100 bg-primary opacity-100' : 'scale-y-50 bg-transparent opacity-0',
                                 )}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter' && event.repeat) event.preventDefault();
-                                }}
-                                onClick={() => {
-                                  if (!confirming) {
+                              />
+                              <span className="min-w-0 flex-1 truncate text-start">{title}</span>
+                              {isIsolated && (
+                                <MessageSquareDashed
+                                  className="size-3 shrink-0 text-muted-foreground/75"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {item.storyKey && (
+                                <Milestone className="size-3 shrink-0 text-primary/80" aria-hidden="true" />
+                              )}
+                              {!confirming && timeLabel && (
+                                <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80">
+                                  {timeLabel}
+                                </span>
+                              )}
+                            </Button>
+                            <div
+                              className={cn(
+                                'flex shrink-0 items-center gap-0.5 transition-opacity duration-(--motion-control) ease-(--motion-ease)',
+                                confirming || active
+                                  ? 'opacity-100'
+                                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                              )}
+                            >
+                              <IconTooltipButton
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                disabled={(item.messageCount ?? 0) < 2 || confirming}
+                                tooltip={t(($) => $['core-chat-assist-title-regenerate'])}
+                                ariaLabel={t(($) => $['core-chat-assist-title-regenerate'])}
+                                side="top"
+                                className="text-muted-foreground hover:text-foreground"
+                                onClick={() => sessionModel.onTitle?.(item.id)}
+                              >
+                                <RefreshCw className="size-3" aria-hidden="true" />
+                              </IconTooltipButton>
+                              {canDeleteSession && (
+                                <IconTooltipButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  tooltip={deleteLabel}
+                                  ariaLabel={deleteLabel}
+                                  side="top"
+                                  className={cn(
+                                    confirming
+                                      ? 'bg-destructive/15 text-destructive'
+                                      : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
+                                  )}
+                                  onClick={() => {
+                                    if (confirming) {
+                                      setConfirmDeleteId(null);
+                                      return;
+                                    }
                                     setForgetRelated(false);
                                     setConfirmDeleteId(item.id);
-                                    return;
-                                  }
-                                  setConfirmDeleteId(null);
-                                  sessionModel.onDelete?.(item.id, forgetRelated);
-                                }}
+                                  }}
+                                >
+                                  <Trash2 className="size-3" aria-hidden="true" />
+                                </IconTooltipButton>
+                              )}
+                            </div>
+                          </div>
+
+                          <div
+                            className="long-chat-inline-collapse"
+                            data-open={confirming}
+                            aria-hidden={!confirming}
+                            inert={!confirming}
+                          >
+                            <div className="min-h-0 overflow-hidden">
+                              <div
+                                role={confirming ? 'status' : undefined}
+                                className="mt-tight mb-compact flex flex-col gap-compact rounded-panel border border-destructive/25 bg-destructive-soft/55 p-row text-caption"
                               >
-                                {confirming ? confirmDeleteLabel : <Trash2 className="size-3.5" aria-hidden="true" />}
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">{deleteLabel}</TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                                <p className="m-0 leading-snug text-foreground">{t(($) => $['core-memory-purge'])}</p>
+                                <label className="flex cursor-pointer items-start gap-compact leading-snug text-muted-foreground">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 shrink-0 accent-primary"
+                                    checked={forgetRelated}
+                                    onChange={(event) => setForgetRelated(event.target.checked)}
+                                  />
+                                  <span>{t(($) => $['core-memory-delete'])}</span>
+                                </label>
+                                <div className="flex items-center justify-end gap-tight pt-0.5">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    {t(($) => $['core-common-cancel'])}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="xs"
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                                    }}
+                                    onClick={() => {
+                                      setConfirmDeleteId(null);
+                                      sessionModel.onDelete?.(item.id, forgetRelated);
+                                    }}
+                                  >
+                                    {confirmDeleteLabel}
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+
+            <div className="flex shrink-0 flex-col gap-compact border-t border-border/60 bg-background/45 px-field py-row">
+              <div className="flex items-center justify-between gap-compact">
+                <span className="text-caption font-medium text-foreground">{t(($) => $['core-memory-range'])}</span>
+                <InfoTip
+                  label={t(($) => $['core-memory-range'])}
+                  content={t(($) => $['core-memory-help'])}
+                  side="top"
+                />
+              </div>
+              <Tabs
+                value={activeMemoryPolicy}
+                onValueChange={(value) => {
+                  if (value !== activeMemoryPolicy) sessionModel.onPolicy?.(value);
+                }}
+                className="w-full gap-0"
+              >
+                <TabsList
+                  aria-label={t(($) => $['core-memory-range'])}
+                  className="grid h-8 w-full grid-cols-3 items-stretch group-data-[orientation=horizontal]/tabs:h-8"
+                >
+                  {memoryPolicies.map((option) => (
+                    <TabsTrigger
+                      key={option.value}
+                      value={option.value}
+                      className="h-full px-compact py-0 text-caption leading-none"
+                    >
+                      {t(option.label)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              {sessionModel.contextMessages !== undefined && (
+                <p className="m-0 text-micro leading-relaxed text-muted-foreground">
+                  {t(($) => $['core-session-history-available'], { total: sessionModel.contextMessages })}
+                </p>
+              )}
             </div>
-          </ScrollArea>
+          </div>
         </aside>
 
-        <div className="long-chat-stage relative flex min-h-0 flex-1 flex-col">
-          <LongChatMessages imMode={!!client} avatar={avatar} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {hasTimeline && (
+            <StoryTimeline
+              key={sessionModel.activeSessionId}
+              choices={choices}
+              selected={storyKey}
+              roleName={roleName}
+              unavailable={storyUnavailable}
+              open={timelineOpen}
+              onSelect={sessionModel.onStory}
+            />
+          )}
 
-          <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
-            <div className="long-chat-dock-inner mx-auto flex w-full max-w-(--chat-content-width) flex-col">
-              <LatestMessagesButton id="latest" className="long-chat-latest mb-row self-center" hidden />
+          <div className="long-chat-stage relative flex min-h-0 flex-1 flex-col">
+            <LongChatMessages
+              sessionKey={sessionModel.activeSessionId}
+              imMode={!!client}
+              avatar={avatar}
+            />
 
-              <div id="current-exchange" className="flex min-w-0 items-end gap-field">
-                {!client && (
-                  <canvas
-                    id="chat-head"
-                    aria-label={t(($) => $['core-chat-expression'], {
-                      name: roleName || t(($) => $['core-chat-character']),
-                    })}
-                    role="img"
-                  />
-                )}
-                <form id="form" className="long-chat-composer min-w-0 flex-1 rounded-surface border border-border">
-                  <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-tight">
-                    <ChatSuggestions />
-                    <div className="chat-field m-0 flex min-w-0 flex-col">
-                      <Textarea
-                        className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-reading shadow-none outline-none"
-                        id="message"
-                        rows={2}
-                        maxLength={2000}
-                        aria-label={
-                          roleName
-                            ? t(($) => $['core-chat-message-label'], { name: roleName })
-                            : t(($) => $['core-chat-dialogue'])
-                        }
-                        placeholder={t(($) => $['core-chat-long-placeholder'])}
-                      />
-                      <Action
-                        id="chat-completion"
-                        type="button"
-                        hidden
-                        className="mt-tight text-left text-caption text-muted-foreground"
-                      />
+            <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
+              <div className="long-chat-dock-inner mx-auto flex w-full max-w-(--chat-content-width) flex-col">
+                <LatestMessagesButton id="latest" className="long-chat-latest mb-row self-center" hidden />
+
+                <div id="current-exchange" className="flex min-w-0 items-end gap-field">
+                  {!client && (
+                    <canvas
+                      id="chat-head"
+                      aria-label={t(($) => $['core-chat-expression'], {
+                        name: roleName || t(($) => $['core-chat-character']),
+                      })}
+                      role="img"
+                    />
+                  )}
+                  <form id="form" className="long-chat-composer min-w-0 flex-1 rounded-surface border border-border">
+                    <div className="chat-fields grid min-w-0 grid-cols-[minmax(0,1fr)] gap-tight">
+                      <ChatSuggestions />
+                      <div className="chat-field m-0 flex min-w-0 flex-col">
+                        <Textarea
+                          className="field-sizing-fixed block w-full border-0 bg-transparent p-0 text-reading shadow-none outline-none"
+                          id="message"
+                          rows={2}
+                          maxLength={2000}
+                          aria-label={
+                            roleName
+                              ? t(($) => $['core-chat-message-label'], { name: roleName })
+                              : t(($) => $['core-chat-dialogue'])
+                          }
+                          placeholder={t(($) => $['core-chat-long-placeholder'])}
+                        />
+                        <Action
+                          id="chat-completion"
+                          type="button"
+                          hidden
+                          className="mt-tight text-left text-caption text-muted-foreground"
+                        />
+                      </div>
+                      <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} />
                     </div>
-                    <ChatActionPanel open={actionDrawer.open} onDraftChange={actionDrawer.syncDraft} />
-                  </div>
 
-                  <div className="input-row mt-control flex min-w-0 flex-wrap items-center justify-between gap-control border-t border-border/60 pt-control">
-                    <div className="flex min-w-0 flex-wrap items-center gap-compact">
-                      <ChatActionToggle
-                        open={actionDrawer.open}
-                        hasDraft={actionDrawer.hasDraft}
-                        onToggle={actionDrawer.toggle}
-                      />
-                      {!client && <ChatWardrobePicker />}
+                    <div className="input-row mt-control flex min-w-0 flex-wrap items-center justify-between gap-control border-t border-border/60 pt-control">
+                      <div className="flex min-w-0 flex-wrap items-center gap-compact">
+                        <ChatActionToggle
+                          open={actionDrawer.open}
+                          hasDraft={actionDrawer.hasDraft}
+                          onToggle={actionDrawer.toggle}
+                        />
+                        {!client && <ChatWardrobePicker />}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-row">
+                        <small className="composer-hint hidden text-micro leading-[1.4] text-muted-foreground sm:inline">
+                          {t(($) => $['core-chat-hint'])}
+                        </small>
+                        <Button id="send" type="submit" size="compact" className="px-field text-body">
+                          <Send className="size-3.5" aria-hidden="true" />
+                          <span>{t(($) => $['core-chat-send'])}</span>
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-row">
-                      <small className="composer-hint hidden text-micro leading-[1.4] text-muted-foreground sm:inline">
-                        {t(($) => $['core-chat-hint'])}
-                      </small>
-                      <Button id="send" type="submit" size="compact" className="px-field text-body">
-                        <Send className="size-3.5" />
-                        <span>{t(($) => $['core-chat-send'])}</span>
+
+                    <div
+                      className="composer-footer mt-control flex flex-wrap items-center justify-end gap-control border-t border-border/60 pt-control"
+                      hidden
+                    >
+                      <span
+                        id="status"
+                        className="min-w-0 flex-1 whitespace-pre-wrap text-caption leading-[1.6] text-muted-foreground"
+                        role="status"
+                      />
+                      <Button variant="outline" size="xs" id="settings" type="button" hidden>
+                        <Settings className="size-3" aria-hidden="true" />
+                        <span>{t(($) => $['core-chat-interface'])}</span>
+                      </Button>
+                      <Button variant="outline" size="xs" id="cancel" type="button" hidden>
+                        <Square className="size-3" aria-hidden="true" />
+                        <span>{t(($) => $['core-chat-cancel-wait'])}</span>
                       </Button>
                     </div>
-                  </div>
-
-                  <div
-                    className="composer-footer mt-control flex flex-wrap items-center justify-end gap-control border-t border-border/60 pt-control"
-                    hidden
-                  >
-                    <span
-                      id="status"
-                      className="min-w-0 flex-1 whitespace-pre-wrap text-caption leading-[1.6] text-muted-foreground"
-                      role="status"
-                    />
-                    <Button variant="outline" size="xs" id="settings" type="button" hidden>
-                      <Settings className="size-3" />
-                      <span>{t(($) => $['core-chat-interface'])}</span>
-                    </Button>
-                    <Button variant="outline" size="xs" id="cancel" type="button" hidden>
-                      <Square className="size-3" />
-                      <span>{t(($) => $['core-chat-cancel-wait'])}</span>
-                    </Button>
-                  </div>
-                </form>
+                  </form>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
       </div>
     </ThemeScope>

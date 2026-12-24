@@ -3,6 +3,7 @@ const {rendererPage}=require('./renderer-page.cjs');
 const {BrowserWindow,ipcMain,dialog,Tray,Menu,nativeImage,shell}=require('desket-host'),path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const Product=require('./product.cjs');
+const {SHOW_BETA_NOTICE}=require('./platform/beta-notice.cjs');
 const platformWindowOptions=require('../../src/desktop/platform-window.json');
 const {createMultiRoleController}=require('./platform/multi-role-controller.cjs');
 const UI=require('./platform/ui-contributions.cjs');
@@ -734,7 +735,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
     applyWindowBackdrop(startupPreferences?.windowBackdrop);
     const silent=startupPreferences&&startupPreferences.silentMode!=='off'&&!app.packageOpens?.size;
-    if(!smoke&&!silent){show();startupMark('window-shown');}
+    if(!smoke&&(!silent||SHOW_BETA_NOTICE)){show();startupMark('window-shown');}
     await Promise.all([pageReady,startupCore]);
     if(exiting||window.isDestroyed())return;
     if(!smoke){

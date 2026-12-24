@@ -90,13 +90,16 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
       <div className="brand">
         <div className="brand-character">
           <span className="brand-avatar">
-            <img
-              src={avatar}
-              alt={name ? t(($) => $['core-panel-identity-avatar'], { name }) : ''}
-              width={612}
-              height={377}
-              draggable={false}
-            />
+            {avatar ? (
+              <img
+                src={avatar}
+                alt={name ? t(($) => $['core-panel-identity-avatar'], { name }) : ''}
+                className="size-full object-cover object-top"
+                draggable={false}
+              />
+            ) : (
+              <span aria-hidden="true">{Array.from(name)[0] || '?'}</span>
+            )}
           </span>
           <span className="brand-name">
             <b>{name || text(($) => $['companion-character'])}</b>

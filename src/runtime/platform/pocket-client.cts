@@ -321,7 +321,7 @@ async function connect(invitation: string, known: string[], loopback: boolean, p
 
 function empty(kind, value) {
   switch (kind) {
-    case 'model': return !value.baseUrl && !value.model && !value.memoryModel && !value.enabled;
+    case 'model': return !value.baseUrl && !value.providers?.some(row => row.baseUrl);
     case 'preferences': return Object.values(value).every(v => !v);
     case 'worldbook': return !value.entries.length && value.enabled && value.budget === 2400;
     case 'memories': return !value.rows.length && !value.deletedIds?.length;
@@ -339,7 +339,7 @@ function stamp(value) {
 function fields(value) {
   const result = new Map<string, any>();
   for (const [key, item] of Object.entries(value)) {
-    if ((key === 'rows' || key === 'entries') && Array.isArray(item)) {
+    if ((key === 'rows' || key === 'entries' || key === 'providers') && Array.isArray(item)) {
       for (const row of item) {
         if (!row.id || result.has(':' + row.id)) throw Error('同步条目标识无效');
         result.set(':' + row.id, row);
@@ -381,6 +381,30 @@ function mergeSnapshot(kind, left, right, previous, initial = false, leftTime = 
     const l = norm(left), r = norm(right);
     if (empty('model', l)) return right;
     if (empty('model', r)) return left;
+    if (l.providers && r.providers) {
+      const a = fields(l), b = fields(r), providers = [];
+      for (const key of [...new Set([...a.keys(), ...b.keys()])].sort()) {
+        if (!key.startsWith(':')) continue;
+        const x = a.get(key), y = b.get(key), old = previous?.[key];
+        let row;
+        if (isDeepStrictEqual(x, y)) row = x;
+        else if (x && stamp(x) === old) row = y;
+        else if (y && stamp(y) === old) row = x;
+        else if (!x || !y) row = x ?? y;
+        else return; // Concurrent edits to the same service require a choice.
+        if (row) providers.push(row);
+      }
+      const ids = [l.activeProviderId, r.activeProviderId].sort();
+      const preferred = ids.find(id => stamp(id) !== previous?.activeProviderId) ?? ids[0];
+      const active = providers.find(row => row.id === preferred) ?? providers[0];
+      if (!active) return;
+      const { id, baseUrl, model, memoryModel, enabled } = active;
+      return { baseUrl, model, memoryModel, enabled, activeProviderId: id, providers };
+    }
+    if (l.providers || r.providers) {
+      if (l.baseUrl !== r.baseUrl) return;
+      return l.providers ? l : r;
+    }
     if (l.baseUrl !== r.baseUrl) {
       const baseUrlHash = previous?.baseUrl;
       if (baseUrlHash && stamp(left.baseUrl) === baseUrlHash) return right;
@@ -458,7 +482,8 @@ async function snapshot(local, remote, scope, bases, conflicts, choice) {
   }
   const pull = base ? base.local === here.revision || base.hash === stamp(a) : empty(kind, a);
   const push = base ? base.remote === there.revision || base.hash === stamp(b) : empty(kind, b);
-  const reconcileDeletes = kind === 'memories' && (pull ? a : b).deletedIds?.length;
+  const reconcileDeletes = kind === 'memories' && (pull ? a : b).deletedIds?.length ||
+    kind === 'model' && (empty(kind, a) !== empty(kind, b) || !!a.providers !== !!b.providers);
   let value = !reconcileDeletes && pull !== push ? (pull ? b : a) : mergeSnapshot(kind, a, b, base?.fields, !base, Number(here.updatedAt) || 0, Number(there.updatedAt) || 0);
   if (!value) {
     if (choice?.key !== key || choice.local !== here.revision || choice.remote !== there.revision) {
@@ -673,6 +698,13 @@ async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<
     ? await unchangedScopes(local, remote, snapshots, bases) : new Set();
   for (const scope of snapshots) {
     if (!unchanged.has(scope)) await attempt(() => snapshot(local, remote, scope, bases, conflicts, choice));
+  }
+  // Key-only edits do not change the model snapshot. Always compare key versions separately.
+  if (enabled.includes('model') && peer.automatic && hello.automatic && !hello.needsReview &&
+      peer.scopes.includes('credentials') && hello.scopes.includes('credentials') && hello.capabilities?.includes('modelKeysV1') &&
+      !conflicts.some(row => row.scope.kind === 'model')) {
+    try { await require('./model-keys.cjs').reconcile(local, remote); }
+    catch { issues.push('模型密钥同步未完成，请稍后重试'); }
   }
   if (enabled.includes('groups')) await attempt(() => groups(local, remote));
   const files = enabled.filter(kind => kind === 'characters' || kind === 'collections');

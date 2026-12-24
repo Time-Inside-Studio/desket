@@ -930,3 +930,78 @@ test('explicit QR re-pairing restores a removed device even when its other link 
   await c.sync.command('pocket-connect', { invite });
   await wait(async () => (await status(a)).peers.length === 2 && (await status(b)).peers.length === 2 && (await status(c)).peers.length === 2);
 });
+
+test('paired services exchange keys only on the dedicated channel and respect version, scope and revocation',async t=>{
+  const {sync,repo}=fixture(t);
+  const state=await sync.command('pocket-start',{address:'127.0.0.1'});
+  const token=await pair(sync,state);
+  const first=repo.saveConnection({name:'One',type:'chat',baseUrl:model.baseUrl,key:'fixture-1'},repo.core().revision).connections[0];
+  const second=repo.saveConnection({name:'Two',type:'chat',baseUrl:model.baseUrl},repo.core().revision).connections[1];
+  const keys=body=>post(state,'modelkeys',body,token);
+  const index=async()=> (await (await keys({op:'index'})).json()).providers;
+  const rows=await index();
+  assert.equal(rows.length,2);
+  assert.equal(rows[1].version,'');
+  assert.equal(JSON.stringify(rows).includes('fixture-1'),false);
+  assert.equal((await post(state,'modelkeys',{op:'index'})).status,403);
+  assert.equal((await keys({...rows[0],op:'get',baseUrl:'https://other.example'})).status,400);
+  assert.equal((await keys({...rows[0],op:'get',id:second.id})).status,400);
+  const get=await (await keys({...rows[0],op:'get'})).json();
+  assert.equal(get.apiKey,'fixture-1');
+  const write={...rows[0],op:'put',expected:'',id:second.id,apiKey:'fixture-2'};
+  assert.equal((await keys(write)).status,200);
+  assert.equal((await keys(write)).status,400);
+  assert.equal(repo.secret(repo.core().data.connections[0]),'fixture-1');
+  assert.equal(repo.secret(repo.core().data.connections[1]),'fixture-2');
+  const snapshot=await (await post(state,'read',{scope:{kind:'model'}},token)).text();
+  assert.equal(snapshot.includes('fixture-'),false);
+  assert.equal(snapshot.includes('modelKeyVersion'),false);
+  assert.equal(JSON.stringify(await sync.command('pocket-status',{})).includes('fixture-'),false);
+  assert.equal((await sync.command('pocket-status',{})).pending,undefined);
+  const version=require('../../dist/runtime/platform/model-keys.cjs').nextVersion(rows[0].version);
+  assert.equal((await keys({op:'put',id:second.id,baseUrl:model.baseUrl,expected:rows[0].version,version,clear:true})).status,200);
+  assert.equal(repo.core().data.connections[1].keyRef,null);
+  assert.equal((await keys({...write,expected:version})).status,400);
+  for(const scopes of [['model'],['credentials']]){
+    await sync.command('pocket-options',{scopes,automatic:true});
+    assert.equal((await keys({...rows[0],op:'get'})).status,400);
+  }
+  await sync.command('pocket-options',{scopes:['model','credentials'],automatic:false});
+  assert.equal((await keys({op:'index'})).status,400);
+  const peer=(await sync.command('pocket-status',{})).peers[0];
+  await sync.command('pocket-forget',{id:peer.id});
+  const reopened=await sync.command('pocket-start',{address:'127.0.0.1'});
+  assert.equal((await post(reopened,'modelkeys',{...rows[0],op:'get'},token)).status,403);
+  assert.equal(repo.core().data.connections[0].id,first.id);
+});
+
+test('automatic key-only edits, rotations and clears propagate without changing the model snapshot',async t=>{
+  const a=fixture(t),b=fixture(t);
+  const options={scopes:['model','credentials'],automatic:true};
+  for(const node of [a,b])await node.sync.command('pocket-options',options);
+  const c=a.repo.saveConnection({name:'One',type:'chat',baseUrl:model.baseUrl,key:'fixture-initial'},a.repo.core().revision).connections[0];
+  const models=require('../../dist/runtime/platform/global-api-settings.cjs').defaults();
+  Object.assign(models.chat,{connectionId:c.id,enabled:true,model:model.model});
+  a.repo.saveApi({revision:a.repo.core().revision,models});
+  const {invite}=await a.sync.command('pocket-invite',{});
+  await b.sync.command('pocket-connect',{invite});
+  const wait=async(node,key)=>{
+    for(let i=0;i<100;i++){
+      const row=node.repo.core().data.connections[0];
+      if(row&&node.repo.secret(row)===key)return;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.fail('key version did not converge');
+  };
+  await wait(b,'fixture-initial');
+  const edit=(node,change)=>{
+    const {data,revision}=node.repo.core();
+    node.repo.saveConnection({...data.connections[0],...change},revision);
+    node.sync.changed('model');
+  };
+  edit(b,{key:'fixture-rotated'});
+  await wait(a,'fixture-rotated');
+  edit(a,{clearKey:true});
+  await wait(b,'');
+  assert.equal(a.repo.core().data.connections[0].modelKeyVersion,b.repo.core().data.connections[0].modelKeyVersion);
+});

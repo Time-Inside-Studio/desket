@@ -1,9 +1,11 @@
-import { NativeSwitch } from '../../../shared/ui/switch';
-import { Label } from '../../../shared/ui/label';
+import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../shared/ui/button';
+import { Spotlight } from '../../../shared/ui/guide';
 import { Input } from '../../../shared/ui/input';
+import { Label } from '../../../shared/ui/label';
+import { NativeSwitch } from '../../../shared/ui/switch';
 import { Textarea } from '../../../shared/ui/textarea';
 
 type AssistKind = 'title' | 'suggest' | 'complete';
@@ -11,6 +13,7 @@ type AssistSettings = Record<AssistKind, { enabled: boolean; model: string }>;
 type AssistPrompts = Record<'global' | 'character', Record<AssistKind, string>>;
 type AssistResponse = { settings?: AssistSettings; prompts?: AssistPrompts; error?: string };
 type AssistApi = { companion: (command: string, input: unknown) => Promise<AssistResponse> };
+type ModelGuideStep = 'primary' | 'mode' | 'use-main' | 'secondary' | 'save';
 
 export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
   const { t } = useTranslation();
@@ -19,8 +22,7 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
   const [previous, setPrevious] = useState<AssistPrompts | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
-  const [guideMode, setGuideMode] = useState<'one' | 'two' | ''>('');
-  const [guideUseMain, setGuideUseMain] = useState<'yes' | 'no' | ''>('');
+  const [guideStep, setGuideStep] = useState<ModelGuideStep | null>(null);
   const [guidePrimary, setGuidePrimary] = useState('');
   const [guideSecondary, setGuideSecondary] = useState('');
   const api: AssistApi = client ?? Reflect.get(window, 'desket');
@@ -62,6 +64,7 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
         }
         window.dispatchEvent(new CustomEvent('chat-assist-saved', { detail: result.settings || settings }));
         setStatus(t(($) => $['core-chat-assist-saved']));
+        if (guideStep === 'save') setGuideStep(null);
       }
     } catch {
       setStatus(t(($) => $['core-chat-assist-error']));
@@ -69,67 +72,60 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
       setSaving(false);
     }
   }
-  function applyGuide() {
-    if (!settings || !guideMode) return;
+  function applyGuide(mode: 'one' | 'two', useMain?: boolean) {
+    if (!settings) return;
     const secondary = guideSecondary.trim();
     const primary = guidePrimary.trim();
-    const useAssist = guideMode === 'two' || guideUseMain === 'yes';
-    if (guideMode === 'one' && !guideUseMain) return;
-    if (guideMode === 'two' && !secondary) return;
-    const assistModel = guideMode === 'two' ? secondary : primary;
+    if (mode === 'two' && !secondary) return;
+    const useAssist = mode === 'two' || !!useMain;
+    const assistModel = mode === 'two' ? secondary : primary;
     setSettings({
       ...settings,
       title: { ...settings.title, enabled: useAssist, model: assistModel },
       suggest: { ...settings.suggest, enabled: useAssist, model: assistModel },
     });
     setStatus(t(($) => $['core-chat-assist-guide-applied']));
+    setGuideStep('save');
   }
+
+  const guideTarget =
+    guideStep === 'secondary'
+      ? '[data-guide-target="assist-title-model"]'
+      : guideStep === 'use-main'
+        ? '[data-guide-target="assist-suggest"]'
+        : guideStep === 'save'
+          ? '[data-guide-target="assist-save"]'
+          : '[data-guide-target="assist-title"]';
+
+  const guideTitle =
+    guideStep === 'primary'
+      ? `${t(($) => $['core-chat-assist-guide-title'])} 1/3`
+      : guideStep === 'mode'
+        ? `${t(($) => $['core-chat-assist-guide-title'])} 2/3`
+        : guideStep === 'use-main' || guideStep === 'secondary'
+          ? `${t(($) => $['core-chat-assist-guide-title'])} 3/3`
+          : t(($) => $['core-chat-assist-guide-title']);
+
   return (
     <div className="settings-form border-t border-border p-inset">
-      <section className="mb-panel flex flex-col gap-control rounded-panel border border-border bg-muted/30 p-inset">
-        <h3 className="text-body font-medium">{t(($) => $['core-chat-assist-guide-title'])}</h3>
-        <p className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-guide-detail'])}</p>
-        <Label className="flex flex-col items-stretch gap-tight text-body">
-          {t(($) => $['core-chat-assist-guide-primary'])}
-          <Input value={guidePrimary} onChange={(event) => setGuidePrimary(event.target.value)} maxLength={500} />
-        </Label>
-        <p className="text-body">{t(($) => $['core-chat-assist-guide-one-question'])}</p>
-        <div className="flex flex-wrap gap-control">
-          <Button type="button" variant={guideMode === 'one' ? 'default' : 'outline'} aria-pressed={guideMode === 'one'} onClick={() => setGuideMode('one')}>
-            {t(($) => $['core-chat-assist-guide-yes'])}
-          </Button>
-          <Button type="button" variant={guideMode === 'two' ? 'default' : 'outline'} aria-pressed={guideMode === 'two'} onClick={() => setGuideMode('two')}>
-            {t(($) => $['core-chat-assist-guide-no'])}
-          </Button>
-        </div>
-        {guideMode === 'one' && (
-          <>
-            <p className="text-body">{t(($) => $['core-chat-assist-guide-use-main'])}</p>
-            <div className="flex flex-wrap gap-control">
-              <Button type="button" variant={guideUseMain === 'yes' ? 'default' : 'outline'} aria-pressed={guideUseMain === 'yes'} onClick={() => setGuideUseMain('yes')}>
-                {t(($) => $['core-chat-assist-guide-yes'])}
-              </Button>
-              <Button type="button" variant={guideUseMain === 'no' ? 'default' : 'outline'} aria-pressed={guideUseMain === 'no'} onClick={() => setGuideUseMain('no')}>
-                {t(($) => $['core-chat-assist-guide-no'])}
-              </Button>
-            </div>
-          </>
-        )}
-        {guideMode === 'two' && (
-          <Label className="flex flex-col items-stretch gap-tight text-body">
-            {t(($) => $['core-chat-assist-guide-secondary'])}
-            <Input value={guideSecondary} onChange={(event) => setGuideSecondary(event.target.value)} maxLength={500} />
-            <span className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-guide-secondary-help'])}</span>
-          </Label>
-        )}
-        <Button type="button" disabled={!settings || !guideMode || (guideMode === 'one' && !guideUseMain) || (guideMode === 'two' && !guideSecondary.trim())} onClick={applyGuide}>
-          {t(($) => $['core-chat-assist-guide-apply'])}
+      <div className="mb-panel flex flex-wrap items-center justify-between gap-control">
+        <p className="m-0 text-caption text-muted-foreground">{t(($) => $['core-chat-assist-guide-detail'])}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!settings}
+          className="gap-tight"
+          onClick={() => setGuideStep('primary')}
+        >
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span>{t(($) => $['core-chat-assist-guide-title'])}</span>
         </Button>
-      </section>
+      </div>
       {settings &&
         prompts &&
         (Object.keys(labels) as AssistKind[]).map((kind) => (
-          <div key={kind} className="mb-panel flex flex-col gap-control">
+          <div key={kind} data-guide-target={`assist-${kind}`} className="mb-panel flex flex-col gap-control">
             <Label className="flex items-center gap-control">
               <NativeSwitch
                 checked={settings[kind].enabled}
@@ -143,6 +139,7 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
               <p className="text-caption text-muted-foreground">{t(($) => $['core-chat-assist-complete-privacy'])}</p>
             )}
             <Input
+              data-guide-target={`assist-${kind}-model`}
               aria-label={`${labels[kind]}: ${t(($) => $['core-chat-assist-model'])}`}
               placeholder={t(($) => $['core-chat-assist-model'])}
               value={settings[kind].model}
@@ -178,12 +175,120 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
           </div>
         ))}
       <p className="mb-panel text-caption text-muted-foreground">{t(($) => $['core-chat-assist-prompt-help'])}</p>
-      <Button type="button" disabled={!settings || !prompts || saving} onClick={save}>
+      <Button
+        data-guide-target="assist-save"
+        type="button"
+        disabled={!settings || !prompts || saving}
+        onClick={save}
+      >
         {t(($) => $['core-chat-assist-save'])}
       </Button>
       <p role="status" className="mt-compact text-caption text-muted-foreground">
         {status}
       </p>
+
+      {guideStep && settings && (
+        <Spotlight
+          key={`${guideStep}:${guideTarget}`}
+          id="chat-assist-model-guide"
+          target={guideTarget}
+          title={guideTitle}
+          onDismiss={() => setGuideStep(null)}
+        >
+          {guideStep === 'primary' && (
+            <>
+              <p className="m-0">{t(($) => $['core-chat-assist-guide-detail'])}</p>
+              <Label className="flex flex-col items-stretch gap-tight text-body text-foreground">
+                {t(($) => $['core-chat-assist-guide-primary'])}
+                <Input
+                  value={guidePrimary}
+                  onChange={(event) => setGuidePrimary(event.target.value)}
+                  maxLength={500}
+                />
+              </Label>
+              <div className="flex justify-end gap-control">
+                <Button type="button" size="sm" onClick={() => setGuideStep('mode')}>
+                  {t(($) => $['core-guide-next'])}
+                </Button>
+              </div>
+            </>
+          )}
+          {guideStep === 'mode' && (
+            <>
+              <p className="m-0 text-foreground">{t(($) => $['core-chat-assist-guide-one-question'])}</p>
+              <div className="flex flex-wrap items-center justify-between gap-control">
+                <Button type="button" size="sm" variant="ghost" onClick={() => setGuideStep('primary')}>
+                  {t(($) => $['core-guide-prev'])}
+                </Button>
+                <div className="flex gap-control">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setGuideStep('secondary')}>
+                    {t(($) => $['core-chat-assist-guide-no'])}
+                  </Button>
+                  <Button type="button" size="sm" onClick={() => setGuideStep('use-main')}>
+                    {t(($) => $['core-chat-assist-guide-yes'])}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+          {guideStep === 'use-main' && (
+            <>
+              <p className="m-0 text-foreground">{t(($) => $['core-chat-assist-guide-use-main'])}</p>
+              <div className="flex flex-wrap items-center justify-between gap-control">
+                <Button type="button" size="sm" variant="ghost" onClick={() => setGuideStep('mode')}>
+                  {t(($) => $['core-guide-prev'])}
+                </Button>
+                <div className="flex gap-control">
+                  <Button type="button" size="sm" variant="outline" onClick={() => applyGuide('one', false)}>
+                    {t(($) => $['core-chat-assist-guide-no'])}
+                  </Button>
+                  <Button type="button" size="sm" onClick={() => applyGuide('one', true)}>
+                    {t(($) => $['core-chat-assist-guide-yes'])}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+          {guideStep === 'secondary' && (
+            <>
+              <Label className="flex flex-col items-stretch gap-tight text-body text-foreground">
+                {t(($) => $['core-chat-assist-guide-secondary'])}
+                <Input
+                  value={guideSecondary}
+                  onChange={(event) => setGuideSecondary(event.target.value)}
+                  maxLength={500}
+                />
+                <span className="text-caption text-muted-foreground">
+                  {t(($) => $['core-chat-assist-guide-secondary-help'])}
+                </span>
+              </Label>
+              <div className="flex flex-wrap items-center justify-between gap-control">
+                <Button type="button" size="sm" variant="ghost" onClick={() => setGuideStep('mode')}>
+                  {t(($) => $['core-guide-prev'])}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!guideSecondary.trim()}
+                  onClick={() => applyGuide('two')}
+                >
+                  {t(($) => $['core-chat-assist-guide-apply'])}
+                </Button>
+              </div>
+            </>
+          )}
+          {guideStep === 'save' && (
+            <>
+              <p className="m-0 text-foreground">{t(($) => $['core-chat-assist-guide-applied'])}</p>
+              <div className="flex justify-end gap-control">
+                <Button type="button" size="sm" variant="outline" onClick={() => setGuideStep(null)}>
+                  {t(($) => $['core-guide-finish'])}
+                </Button>
+              </div>
+            </>
+          )}
+        </Spotlight>
+      )}
     </div>
   );
 }

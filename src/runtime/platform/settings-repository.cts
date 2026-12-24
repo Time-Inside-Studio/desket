@@ -142,6 +142,10 @@ class SettingsRepository{
       if(changed&&old[kind+'Ref']&&!typed&&!clear)throw Error('服务地址已改变，请重新填写或明确清除凭据');
       c[kind+'Ref']=clear?null:typed?this.storeSecret(typed):old?.[kind+'Ref']||null;
     }
+    if(type==='chat'){
+      if(input.key||input.clearKey===true)c.modelKeyVersion=require('./model-keys.cjs').nextVersion(old?.modelKeyVersion);
+      else if(!changed&&old?.modelKeyVersion)c.modelKeyVersion=old.modelKeyVersion;
+    }
     if(old)data.connections[data.connections.indexOf(old)]=c;else data.connections.push(c);
     if(data.api?.models.chat.connectionId===c.id&&(!old||old.baseUrl!==c.baseUrl||old.type!==c.type||old.keyRef!==c.keyRef))Object.assign(data.api.models.chat,{vision:'unknown',visionVerified:false,visionTarget:''});
     this.writeCore(data,current);return this.platform();

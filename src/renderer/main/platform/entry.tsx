@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { I18nextProvider } from 'react-i18next';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import i18n from 'i18next';
+import { SHOW_BETA_NOTICE } from '../../../shared/beta-notice';
 import { GuideProvider } from './guidance';
 import { App } from './main';
 import { BrandIntro, shouldShowBrandIntro } from './brand-intro';
@@ -10,11 +11,15 @@ import { CharacterEditor } from './character-editor';
 import { packageCommand } from './api';
 import { initAppI18n } from '../../shared/i18n';
 import { TooltipProvider } from '../../shared/ui/tooltip';
+import { Button } from '../../shared/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 
 function ConsoleWindow() {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<'pending' | 'ready' | 'failed'>('pending');
   const [visible, setVisible] = useState(false);
   const [showBrandIntro, setShowBrandIntro] = useState(() => shouldShowBrandIntro());
+  const [showBetaNotice, setShowBetaNotice] = useState(SHOW_BETA_NOTICE);
   const reported = useRef(false);
   const ready = useCallback((next: 'ready' | 'failed') => {
     if (next === 'ready' && !reported.current) {
@@ -39,6 +44,17 @@ function ConsoleWindow() {
       <div inert={!visible} className="console-content">
         <App onStartup={ready} />
       </div>
+      <Dialog open={showBetaNotice && visible && !showBrandIntro} onOpenChange={setShowBetaNotice}>
+        <DialogContent
+          showCloseButton={false}
+          footer={<DialogFooter><Button onClick={() => setShowBetaNotice(false)}>{t($ => $['platform-extra-beta-notice-confirm'])}</Button></DialogFooter>}
+        >
+          <DialogHeader>
+            <DialogTitle>{t($ => $['platform-extra-beta-notice-title'])}</DialogTitle>
+            <DialogDescription className="whitespace-pre-line">{t($ => $['platform-extra-beta-notice-description'])}</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
