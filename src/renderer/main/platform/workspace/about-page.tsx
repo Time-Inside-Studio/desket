@@ -127,6 +127,18 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
         )}
       </dl>
 
+      <section className="grid gap-2" aria-labelledby="about-license-heading">
+        <h3 id="about-license-heading" className="px-1 text-micro font-medium text-muted-foreground">
+          {t(($) => $['core-about-license'])}
+        </h3>
+        <div className="grid gap-1 rounded-panel border border-border bg-card px-section py-inset text-body select-text">
+          <div className="font-medium text-foreground">{t(($) => $['core-about-license-name'])}</div>
+          <p className="m-0 text-caption leading-relaxed text-muted-foreground">
+            {t(($) => $['core-about-license-notice'])}
+          </p>
+        </div>
+      </section>
+
       <section className="grid gap-2" aria-labelledby="about-repositories-heading">
         <h3 id="about-repositories-heading" className="px-1 text-micro font-medium text-muted-foreground">
           {t(($) => $['core-about-repositories'])}

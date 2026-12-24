@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
-  "version": "0.1.0-dev",
-  "commit": "e98873104fec70ecc0060947cd40869978066abd",
+  "version": "0.1.1-dev",
+  "commit": "e06a6c0419d89a17d4b01f2521ad7829fbce9b06",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
@@ -74,7 +74,7 @@
     "presentation-ir.ts": "7d238e989a356b0be8638745521f2bd8fd96e6378b135c555d4598c26a7e28f3",
     "presentation-plan.ts": "ae3951da92787e32cc6d2dad04daa26ce608ea8655a190d30170539dfd4a729e",
     "role-interactions.ts": "e985637cf2ff4899b9a0928af99c4add75dfda3f1b7979d1e3b74a17025f8518",
-    "role-settings.ts": "bbaafb5a240da2278a91c376090a3179221fc6f507cf57d77fa730d2ada1d402",
+    "role-settings.ts": "1098d0ab4bd32bf79d1137c752a5307a2572523d89da8e36cbf870b909449b48",
     "role-state.ts": "93f995f332beb59ac8e06e79f71fac0745140aae735f404942aa259f0f0b1f62",
     "routine-policy.ts": "58f9faa24baa3ff933fd63710eedb6d47c64ed15a27ab24935bc648a1f6427a7",
     "runtime.ts": "562cb9cd64c65a01b13c1c7c155c4a15ff1a147f856737dba61d80c6817cbbe8",

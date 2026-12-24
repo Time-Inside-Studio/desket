@@ -4,7 +4,7 @@
     "name": "Time Inside Studio"
   },
   "productName": "Desket",
-  "version": "0.1.1-dev",
+  "version": "0.1.2-dev",
   "description": "Desket - desktop companion",
   "packageManager": "bun@1.4.4",
   "scripts": {
