@@ -379,6 +379,7 @@ function included(file, {engineOnly = false, currentRuntime = false, roleFree = 
     return allowedDocs.has(document) || [...allowedDocs].some(allowed=>allowed.startsWith(document+'/'));
   }
   const top = file.split('/')[0];
+  if (file === 'LICENSE') return true;
   if (engineOnly && (top === 'README.md' || top === 'README.en.md')) return false;
   if (!['src', 'assets', 'node_modules', 'package.json', 'README.md', 'README.en.md'].includes(top)) return false;
   if ((engineOnly||roleFree) && file.startsWith('assets/')) {

@@ -132,7 +132,14 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
           {t(($) => $['core-about-license'])}
         </h3>
         <div className="grid gap-1 rounded-panel border border-border bg-card px-section py-inset text-body select-text">
-          <div className="font-medium text-foreground">{t(($) => $['core-about-license-name'])}</div>
+          <a
+            href="https://github.com/Time-Inside-Studio/desket/blob/master/LICENSE"
+            onClick={handleExternalLink('https://github.com/Time-Inside-Studio/desket/blob/master/LICENSE')}
+            className="inline-flex w-fit items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t(($) => $['core-about-license-name'])}
+            <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </a>
           <p className="m-0 text-caption leading-relaxed text-muted-foreground">
             {t(($) => $['core-about-license-notice'])}
           </p>

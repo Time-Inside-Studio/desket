@@ -33,6 +33,7 @@ function verifyDocuments(root: string, authorKit = false) {
   const files = new Set([...AUTHOR_DOCS].map(file => authorKit ? file : `docs/${file}`));
   if (!authorKit) {
     files.add('README.md');
+    files.add('LICENSE');
     if (fs.existsSync(path.join(root, 'README.en.md'))) files.add('README.en.md');
   }
   const guides = new Map<string, string>();
@@ -56,6 +57,7 @@ function verifyDocuments(root: string, authorKit = false) {
 
 function verifyPackagedDocuments(root: string) {
   const files = new Set([...PC_DELIVERY_DOCS].map(file => `docs/${file}`));
+  files.add('LICENSE');
   const guides = new Map<string, string>();
   const examples = new Set<string>();
   for (const file of files) {

@@ -1,6 +1,6 @@
 const catalog = {
   'platform-extra-beta-notice-title': '測試版說明',
-  'platform-extra-beta-notice-description': '此版本為測試版本，不代表正式發布版本的品質，可能有較多 Bug，歡迎回報使用問題。\n本專案免費開源，如果您付費購買，請立即檢舉其來源！\n正式公開發布前請不要隨意傳播，感謝理解！',
+  'platform-extra-beta-notice-description': '此版本為測試版本，不代表正式發布版本的品質，可能有較多 Bug，歡迎回報使用問題。\n專案原始碼依 MITNC-1.0 授權提供，官方測試版免費提供，建議透過官方管道取得\n分享測試版時請遵循專案授權，並註明測試版本，感謝理解',
   'platform-extra-beta-notice-confirm': '我知道了',
   'platform-extra-scope-leave': '離開將放棄尚未儲存的同步範圍，繼續嗎？',
   'platform-extra-scope-draft': '預覽尚未儲存，自動同步仍使用原設定',

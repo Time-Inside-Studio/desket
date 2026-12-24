@@ -1,6 +1,6 @@
 const catalog = {
   'platform-extra-beta-notice-title': 'Beta version notice',
-  'platform-extra-beta-notice-description': 'This is a beta version and does not represent the quality of the final release. It may contain more bugs than usual; please report any issues you encounter.\nThis project is free and open source. If you paid for it, please report the source immediately!\nPlease do not distribute it before the official public release. Thank you for understanding!',
+  'platform-extra-beta-notice-description': 'This is a beta version and does not represent the quality of the final release. It may contain more bugs than usual; please report any issues you encounter.\nThe source code is available under MITNC-1.0. The official beta build is free to download from official channels.\nPlease follow the project license and identify this as a beta version when sharing. Thank you for understanding!',
   'platform-extra-beta-notice-confirm': 'I understand',
   'platform-extra-scope-leave': 'Leave and discard unsaved sync settings?',
   'platform-extra-scope-draft': 'Unsaved preview. Automatic sync still uses your saved settings.',

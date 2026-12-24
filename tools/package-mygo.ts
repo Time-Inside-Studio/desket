@@ -72,7 +72,7 @@ try {
   await run([process.execPath, 'tools/build-mygo.ts', ...(debug ? ['--debug'] : [])], root, { ...process.env, DESKET_BUILD_DIR: binaries });
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
-  for (const name of ['assets', 'docs', 'src']) {
+  for (const name of ['LICENSE', 'assets', 'docs', 'src']) {
     copyPublic(privacy, root, stage, name);
   }
   copyPublic(privacy, binaries, stage, 'package.json');
@@ -84,6 +84,7 @@ try {
     version: metadata.version,
     description: metadata.description,
     author: metadata.author,
+    license: metadata.license,
     desketBuildId: metadata.desketBuildId,
   };
   writeFileSync(packageMetadata, JSON.stringify(runtimeMetadata, null, 2) + '\n', 'utf8');

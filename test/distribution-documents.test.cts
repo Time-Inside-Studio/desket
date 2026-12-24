@@ -33,6 +33,11 @@ test('packaged PC delivery verifies self-contained skills, schema and minimal ex
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '../docs', file), target);
   }
+  assert.equal(included('LICENSE', { engineOnly: true, currentRuntime: true, roleFree: true }), true);
+  assert.equal(included('LICENSE/unreviewed.txt', { engineOnly: true, currentRuntime: true, roleFree: true }), false);
+  assert.equal(policy.included('LICENSE'), true);
+  assert.throws(() => verifyPackagedDocuments(stage), /LICENSE/);
+  fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(stage, 'LICENSE'));
   const summary = verifyPackagedDocuments(stage);
   assert.equal(summary.packagedFiles, PC_DELIVERY_DOCS.size);
   assert.equal(summary.examples, 2);
@@ -79,6 +84,7 @@ test('staged document checks detect broken anchors, orphan guides and missing ex
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(__dirname, '../docs', file), target);
   }
+  fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(stage, 'LICENSE'));
   const index = path.join(stage, 'README.md');
   fs.writeFileSync(index, '[guide](docs/user-guide.md#missing-heading)', 'utf8');
   assert.throws(() => verifyDocuments(stage), /Broken heading/);
