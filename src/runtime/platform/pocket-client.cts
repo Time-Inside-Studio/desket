@@ -623,27 +623,60 @@ async function resources(local, remote, categories, bases, supportsObjects = fal
   if (left.revision && right.revision) bases[catalog] = { local: left.revision, remote: right.revision };
 }
 
-async function reconcile(local, remote, peer, items, hello, choice) {
-  const enabled = peer.scopes.filter(kind => hello.scopes.includes(kind));
+// Check established snapshot baselines in bounded pages. A miss still uses
+// the normal read/merge path with a fresh local revision before committing.
+const revisionBatchSize = 32;
+async function unchangedScopes(local, remote, scopes, bases) {
+  const unchanged = new Set();
+  const candidates = scopes.filter(scope => {
+    const base = bases[binding(scope)];
+    return base?.local && base.remote;
+  });
+  for (let i = 0; i < candidates.length; i += revisionBatchSize) {
+    const page = candidates.slice(i, i + revisionBatchSize);
+    if (page.length < 2) break;
+    const checks = page.map(scope => ({ scope, revision: bases[binding(scope)].remote }));
+    let result;
+    try { result = await remote.post('revisions', { checks }); }
+    catch { break; } // Keep verified pages and fall back to the normal per-scope path.
+    if (!Array.isArray(result.matches) || result.matches.length !== page.length) continue;
+    for (const [index, scope] of page.entries()) {
+      if (result.matches[index] !== true) continue;
+      try {
+        const here = await local.post('revision', { scope });
+        if (here.revision === bases[binding(scope)].local) unchanged.add(scope);
+      } catch { /* Recheck this scope through snapshot to report its own error. */ }
+    }
+  }
+  return unchanged;
+}
+
+async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<string>) {
+  const enabled = peer.scopes.filter(kind => hello.scopes.includes(kind) && (!kinds || kinds.has(kind)));
   if (hello.activeCharacter) items = items.filter(item => item.characterId === hello.activeCharacter.id && item.version === hello.activeCharacter.version);
   else if (['iOS', 'Android'].includes(hello.platform)) items = [];
   const bases = peer.remote.bases, conflicts = [], issues = [];
   async function attempt(work) {
     try { await work(); } catch (error) { issues.push(error.message); }
   }
-  const files = enabled.filter(kind => kind === 'characters' || kind === 'collections');
-  if (files.length) await attempt(() => resources(local, remote, files, bases, !!hello.capabilities?.includes('objects')));
-  if (enabled.includes('model')) await attempt(() => snapshot(local, remote, { kind: 'model' }, bases, conflicts, choice));
+  const snapshots: object[] = enabled.includes('model') ? [{ kind: 'model' }] : [];
   for (const { characterId, version } of items) {
     for (const kind of enabled) {
       const scope = { kind, characterId, version };
       if (kind === 'messages') await attempt(() => messages(local, remote, scope, bases));
       if (['care', 'preferences', 'worldbook', 'wardrobe', 'memories', 'events', 'summaries'].includes(kind)) {
-        await attempt(() => snapshot(local, remote, scope, bases, conflicts, choice));
+        snapshots.push(scope);
       }
     }
   }
+  const unchanged = hello.capabilities?.includes('revisions') && !choice
+    ? await unchangedScopes(local, remote, snapshots, bases) : new Set();
+  for (const scope of snapshots) {
+    if (!unchanged.has(scope)) await attempt(() => snapshot(local, remote, scope, bases, conflicts, choice));
+  }
   if (enabled.includes('groups')) await attempt(() => groups(local, remote));
+  const files = enabled.filter(kind => kind === 'characters' || kind === 'collections');
+  if (files.length) await attempt(() => resources(local, remote, files, bases, !!hello.capabilities?.includes('objects')));
   return { conflicts, issue: issues[0] };
 }
-module.exports = { certificate, client, connect, openSocket, reconcile, binding, mergeSnapshot, fieldHashes };
+module.exports = { certificate, client, connect, openSocket, reconcile, binding, mergeSnapshot, fieldHashes, revisionBatchSize };

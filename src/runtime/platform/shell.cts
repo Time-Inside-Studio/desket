@@ -330,6 +330,17 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   }
   let readArchive;
   let pocketSync,pocketTimer,closingPocket=false;
+  // Internal callbacks for transient interactions and authenticated nearby links.
+  const deviceEvents = {
+    onEvent: undefined as ((peer: string, topic: string, body: string) => void) | undefined,
+    sendNearby: undefined as ((peer: string, frame: string) => boolean) | undefined,
+    send(peer: string, topic: string, body: string, ttlMs: number) {
+      return pocketSync?.sendEvent(peer, topic, body, ttlMs) ?? false;
+    },
+    receiveNearby(peer: string, frame: Record<string, unknown>) {
+      return pocketSync?.receiveEvent(peer, frame) ?? false;
+    },
+  };
   const transfers = new Map();
   function transferFor(peerId) {
     if (!transfers.has(peerId)) transfers.set(peerId, require('./platform/pocket-resources.cjs').createPocketResources({packageService}));
@@ -357,6 +368,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(plugins&&scope.kind==='worldbook')UI.guard(plugins.ui(),'worldbook-save',{});
       if(plugins&&scope.kind==='preferences')UI.guard(plugins.ui(),'role-save',{section:'character',patch:{character:{address:''}}});
     },undefined,{
+      get onDeviceEvent() { return deviceEvents.onEvent; },
+      get sendNearbyEvent() { return deviceEvents.sendNearby; },
       groups(input){
         const result=require('./platform/pocket-groups.cjs').exchangeGroups(settings,multiChat,input);
         if(result.added)notifyChanged();
@@ -828,5 +841,5 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     void dialog.showMessageBox({type:'warning',message,detail}).catch(()=>{});
   }
   function stopInstance(id){return controller.stop({instanceId:id}).catch(error=>{show();return {error:error.message?require('./platform/native-dialog-i18n.cjs').translateKnownMessage(error.message,nativeUi):nativeUi(($) => $['native-error-character-stop-failed'])};});}
-  return {show,navigate,chatsHidden,openChatSettings:chatReturn.open,openNotebookSettings:chatReturn.openNotebook,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
+  return {deviceEvents,show,navigate,chatsHidden,openChatSettings:chatReturn.open,openNotebookSettings:chatReturn.openNotebook,appearance:()=>currentAppearance,inboxWindow:inbox.get,openMultiChat,setMultiChat:value=>{multiChat=value;if(multiChat?.store)multiChat.store.onGroupFinished=()=>pocketSync?.changed('groups');if(shutdown.view().phase!=='idle')multiChat?.pause();notifyChanged();},enterActivity:options=>activity.enter(options),nativeUi,visibilityFailure,window:()=>window,rendererErrors:()=>errors,changed:notifyChanged,focus:id=>controller.focus(id),stopInstance,controller,cancelQuit:()=>{exiting=false;},closeForQuit,prepareUpdate:()=>shutdown.prepare('update'),shutdownStatus:shutdown.view};
 };

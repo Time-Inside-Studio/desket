@@ -24,13 +24,13 @@ test('only Tailscale adapters expose tailnet endpoints and IPv6 addresses are cl
   assert.equal(local('10.1.2.3','192.168.0.2'),true);
   assert.equal(local('240e:3b0::99','240e:3b0::1234'),true);
 });
-function fixture(t,interfaces=['127.0.0.1']){
+function fixture(t,interfaces=['127.0.0.1'],hooks={}){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pocket-sync-'));
   t.after(()=>{assert.equal(path.dirname(fs.realpathSync(root)),fs.realpathSync(os.tmpdir()));fs.rmSync(root,{recursive:true,force:true});});
   const safeStorage={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from('test-sealed:'+value),decryptString:value=>{const text=value.toString();if(!text.startsWith('test-sealed:'))throw Error('invalid test envelope');return text.slice(12);}};
   const repo=new SettingsRepository(root,{library:{view:()=>({items:[]})},safeStorage});
   const guard=(scope,writing)=>{if(writing&&repo.busy)throw Error('busy');};
-  const sync=createPocketSync(repo,guard,{addresses:()=>[...interfaces],local:ip=>ip==='::1'||ip.startsWith('127.0.0.'),port:0});
+  const sync=createPocketSync(repo,guard,{addresses:()=>[...interfaces],local:ip=>ip==='::1'||ip.startsWith('127.0.0.'),port:0},hooks);
   t.after(async()=>{await sync.command('pocket-stop',{});});
   return {root,repo,sync};
 }
@@ -159,6 +159,105 @@ test('two desktops pair by pinned invitation and synchronize changes in both dir
   write(third.repo,{...model,model:'from-third'});
   third.sync.changed('model');
   await waitFor(b.repo,'from-third');
+});
+
+test('paired WSS sends transient events directly and merges a burst of scope hints', async t => {
+  const { setTimeout: delay } = require('node:timers/promises');
+  const received = [], replies = [], nearby = [], checks = [];
+  const a = fixture(t, undefined, {
+    onDeviceEvent: (...args) => received.push(args),
+    sendNearbyEvent(id, frame) { nearby.push([id, JSON.parse(frame)]); return true; },
+  }).sync;
+  const b = fixture(t, undefined, { onDeviceEvent: (...args) => replies.push(args) }).sync;
+  const options = { scopes: ['model', 'preferences'], automatic: true };
+  await a.command('pocket-options', options);
+  await b.command('pocket-options', options);
+  const { invite } = await a.command('pocket-start', { address: '127.0.0.1' });
+  const { selected: toA } = await b.command('pocket-connect', { invite });
+  const { selected: toB } = await a.command('pocket-status', {});
+  const waitFor = async predicate => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await delay(30);
+    }
+    assert.fail('waiting for live peer');
+  };
+  await waitFor(() => b.sendEvent(toA, 'gesture.wave', '你好', 5000));
+  await waitFor(() => received.length > 0);
+  assert.deepEqual(received, [[toB, 'gesture.wave', '你好']]);
+  await delay(250);
+  const desktop = require('../../dist/runtime/platform/pocket-client.cjs');
+  const reconcile = desktop.reconcile;
+  t.after(() => { desktop.reconcile = reconcile; });
+  desktop.reconcile = (...args) => {
+    checks.push(args[6] ? [...args[6]].sort() : null);
+    return reconcile(...args);
+  };
+  assert.equal(a.sendEvent(toB, 'gesture.reply', 'ok', 5000), true);
+  await waitFor(() => replies.length > 0);
+  assert.deepEqual(replies, [[toA, 'gesture.reply', 'ok']]);
+  assert.equal(nearby.length, 0);
+  assert.equal(a.sendEvent(toB, 'gesture.wave', '界'.repeat(800), 5000), false);
+  assert.equal(a.sendEvent(toB, 'gesture.wave', '', 0), false);
+  assert.equal(a.sendEvent('unknown', 'gesture.wave', '', 5000), false);
+  const frame = { type: 'event', v: 1, stream: crypto.randomUUID(), seq: 1, topic: 'gesture.tap',
+    body: '', sentAt: Date.now(), ttlMs: 5000 };
+  assert.equal(a.receiveEvent(toB, frame), true);
+  assert.equal(a.receiveEvent(toB, frame), false);
+  assert.equal(a.receiveEvent(toB, { ...frame, seq: 2, sentAt: 1 }), false);
+  await delay(150);
+  assert.deepEqual(checks, []);
+  for (let i = 0; i < 10; i++) a.changed('model');
+  a.changed('preferences');
+  await waitFor(() => checks.length > 0);
+  await delay(150);
+  assert.deepEqual(checks, [['model', 'preferences']]);
+  b.stop();
+  await waitFor(() => !a.summary().peers[0].realtime);
+  assert.equal(a.sendEvent(toB, 'gesture.wave', '', 5000), true);
+  assert.equal(nearby[0][0], toB);
+  await a.command('pocket-forget', { id: toB });
+  assert.equal(a.sendEvent(toB, 'gesture.wave', '', 5000), false);
+  assert.equal(a.receiveEvent(toB, { ...frame, seq: 3 }), false);
+});
+
+test('snapshot baselines use bounded pages and retry only unchecked scopes', async () => {
+  const { reconcile, binding, revisionBatchSize } = require('../../dist/runtime/platform/pocket-client.cjs');
+  const items = Array.from({ length: revisionBatchSize + 2 }, (_, i) => ({ characterId: 'test.role' + i, version: '1' }));
+  const scopes = ['preferences'];
+  const bases = Object.fromEntries(items.map(item => [binding({ kind: 'preferences', ...item }), { local: 'here', remote: 'there' }]));
+  const peer = { scopes, remote: { bases } };
+  const local = { post: async () => ({ revision: 'here', value: {} }) };
+  const pages = [], reads = [];
+  const remote = { async post(route, body) {
+    if (route === 'revisions') {
+      pages.push(body.checks.length);
+      if (pages.length === 2) throw Error('unavailable');
+      return { matches: body.checks.map((_, i) => i !== 0) };
+    }
+    reads.push(body.scope.characterId);
+    return { revision: 'there', unchanged: true };
+  } };
+  const report = await reconcile(local, remote, peer, items, { scopes, capabilities: ['revisions'] });
+  assert.equal(report.issue, undefined);
+  assert.deepEqual(pages, [revisionBatchSize, 2]);
+  assert.deepEqual(reads, [items[0], ...items.slice(-2)].map(item => item.characterId));
+  reads.length = 0;
+  await reconcile(local, remote, peer, items, { scopes });
+  assert.equal(pages.length, 2);
+  assert.equal(reads.length, items.length);
+});
+
+test('revision batches are bounded and respect authorized snapshot scopes', async t => {
+  const { sync } = fixture(t), token = await pair(sync);
+  const state = await sync.command('pocket-options', { scopes: ['model'], automatic: true });
+  const scope = { kind: 'model' };
+  const { revision } = await (await post(state, 'revision', { scope }, token)).json();
+  const check = { scope, revision };
+  const query = async checks => (await post(state, 'revisions', { checks }, token)).json();
+  assert.deepEqual(await query([check, { scope, revision: 'stale' }]), { matches: [true, false] });
+  assert.ok((await query(Array(33).fill(check))).error);
+  assert.ok((await query([{ scope: { kind: 'care', characterId: 'test.role', version: '1' }, revision }])).error);
 });
 
 test('desktop pairing code confirms a pinned nearby endpoint',async t=>{
