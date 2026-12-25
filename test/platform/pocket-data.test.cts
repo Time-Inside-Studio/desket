@@ -24,6 +24,16 @@ test('model sync preserves unrelated API uses and old connections',t=>{
   assert.equal(repo.core().data.connections.some(row=>row.id===oldConnection.id),true);assert.equal(repo.core().data.api.models.presentation.prompt,'retained prompt');
   assert.equal(repo.core().data.api.models.memory.mode,'custom');assert.equal(repo.core().data.api.models.memory.model,'beta-memory');
 });
+test('native protocols survive mobile import, desktop resolution and export', t => {
+  const {repo} = fixture(t), scope = {kind:'model'};
+  for (const protocol of ['responses','messages','interactions']) {
+    const value = {...model,activeProviderId:'main',providers:[{...model,id:'main',name:'Demo',protocol}]};
+    preparePocketWrite(repo,scope,value,readPocketData(repo,scope).revision).apply();
+    assert.equal(repo.resolveApi('chat').provider,protocol);
+    assert.equal(repo.resolveApi('memory').provider,protocol);
+    assert.deepEqual(readPocketData(repo,scope).value,value);
+  }
+});
 test('model sync supports disabled memory model',t=>{
   const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'}),value={...model,memoryModel:''};
   preparePocketWrite(repo,{kind:'model'},value,read.revision).apply();

@@ -2,6 +2,7 @@ const crypto=require('node:crypto');
 const {defaults,validate}=require('./global-api-settings.cjs');
 const Worldbook=require('../worldbook.cjs');
 const Profile=require('./pocket-profile.cjs');
+const modelTypes=['chat','responses','messages','interactions'];
 const clone=value=>structuredClone(value);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value,keys,label)=>{
@@ -24,12 +25,12 @@ function modelSnapshot(repo){
   if(!data.api){
     const candidates=repo.apiCandidates?.()||[];
     if(candidates.length)throw Error('当前 PC 使用旧式角色 API 配置，无法安全映射；请先在桌面完成 API 配置确认');
-    if(!data.connections.some(c=>c.type==='chat'&&c.baseUrl))return {revision,value:{baseUrl:'',model:'',memoryModel:'',enabled:false},summary:'模型：当前未配置 → 手机模型配置；将创建独立聊天服务'};
+    if(!data.connections.some(c=>modelTypes.includes(c.type)&&c.baseUrl))return {revision,value:{baseUrl:'',model:'',memoryModel:'',enabled:false},summary:'模型：当前未配置 → 手机模型配置；将创建独立聊天服务'};
   }
   const {chat,memory}=data.api?.models||defaults(),connection=data.connections.find(row=>row.id===chat?.connectionId);
   if(!chat||!memory||chat.connectionId&&!connection)throw Error('当前 PC 全局模型设置不完整，无法安全映射');
   const mode=memory.mode??(memory.enabled?'custom':'disabled');
-  if((connection&&connection.type!=='chat')||(mode==='custom'&&memory.connectionId!==chat.connectionId))throw Error('请在电脑上为聊天和记忆选择同一个 HTTPS Chat Completions 服务');
+  if((connection&&!modelTypes.includes(connection.type))||(mode==='custom'&&memory.connectionId!==chat.connectionId))throw Error('请在电脑上为聊天和记忆选择同一个 HTTPS 模型服务');
   if(chat.enabled&&(!connection||!chat.model))throw Error('当前 PC 聊天模型配置不完整，无法安全映射');
   const memoryModel=mode==='custom'?memory.model:mode==='inherit'&&chat.enabled?chat.model:'';
   const baseValue={baseUrl:connection?.baseUrl||'',model:chat.model,memoryModel,enabled:chat.enabled};
@@ -37,12 +38,12 @@ function modelSnapshot(repo){
   const refs=data.api?.providers||[];
   const order=new Map<string,number>();
   for(const row of refs)order.set(row.connectionId,order.size);
-  const services=data.connections.filter(c=>c.type==='chat'&&c.baseUrl);
+  const services=data.connections.filter(c=>modelTypes.includes(c.type)&&c.baseUrl);
   services.sort((a,b)=>(order.get(a.id)??refs.length)-(order.get(b.id)??refs.length));
   const rows=services.map(c=>{
     const ref=refs[order.get(c.id)??-1];
     const selected=c.id===chat.connectionId;
-    return {id:ref?.id||c.id,name:c.name||'模型服务',baseUrl:c.baseUrl,
+    return {...(c.type==='chat'?{}:{protocol:c.type}),id:ref?.id||c.id,name:c.name||'模型服务',baseUrl:c.baseUrl,
       model:selected?chat.model:ref?.model||'',memoryModel:selected?memoryModel:ref?.memoryModel||'',
       enabled:selected?chat.enabled:ref?.enabled===true};
   });
@@ -54,7 +55,7 @@ function modelSnapshot(repo){
     Object.assign(baseValue,{baseUrl,model,memoryModel,enabled:false});
   }
   // Preserve the old four-field round trip for an unlabelled legacy import.
-  const legacy=rows.length===1&&refs.length===1&&refs[0].id==='';
+  const legacy=!rows[0]?.protocol&&rows.length===1&&refs.length===1&&refs[0].id==='';
   const value=validateModel(active&&rows.length&&!legacy?{...baseValue,activeProviderId:active,providers:rows}:baseValue);
   return {revision,value,summary:modelLabel(value)};
 }
@@ -86,7 +87,8 @@ function validateModel(value){
     if(!value.providers.some(provider=>provider?.id===value.activeProviderId))throw Error('当前模型服务不存在');
     const ids=new Set<string>();
     for(const provider of value.providers){
-      exact(provider,['id','name','baseUrl','model','memoryModel','enabled'],'模型服务');
+      if(provider.protocol!==undefined&&!modelTypes.includes(provider.protocol))throw Error('模型接口类型无效');
+      exact(provider,[...(provider.protocol!==undefined?['protocol']:[]),'id','name','baseUrl','model','memoryModel','enabled'],'模型服务');
       text(provider.id,'模型服务标识',200);text(provider.name,'模型服务名称',80);text(provider.baseUrl,'模型地址',500);
       if(!provider.id.trim()||ids.has(provider.id))throw Error('模型服务标识无效');
       ids.add(provider.id);
@@ -121,12 +123,12 @@ function modelConnection(data,baseUrl,id){
   const ref=id&&refs.find(row=>row.id===id);
   const localId=id&&(ref?.connectionId||id);
   if(id&&!ref&&refs.some(row=>row.connectionId===id&&row.id))throw Error('模型服务标识冲突，请核对配置');
-  const byId=localId&&data.connections.find(row=>row.id===localId&&row.type==='chat');
+  const byId=localId&&data.connections.find(row=>row.id===localId&&modelTypes.includes(row.type));
   if(byId&&byId.baseUrl!==baseUrl&&(byId.keyRef||byId.eventSecretRef))throw Error('服务地址已变更，请先核对本机访问密钥');
   if(byId)return byId;
   // An explicit portable id must never adopt another account's secret, even on the same host.
   if(id)return null;
-  const matches=data.connections.filter(row=>row.type==='chat'&&row.baseUrl===baseUrl);
+  const matches=data.connections.filter(row=>modelTypes.includes(row.type)&&row.baseUrl===baseUrl);
   const selected=matches.find(row=>row.id===data.api?.models.chat.connectionId);
   if(selected)return selected;
   if(matches.length>1)throw Error('电脑上有多个相同地址的聊天服务，请先在模型设置中选择要同步的服务');
@@ -171,12 +173,13 @@ function preparePocketWrite(settings,scope,value,revision){
       let connection=modelConnection(data,provider.baseUrl,provider.id);
       if(connection&&used.has(connection.id))connection=null;
       if(provider.baseUrl&&!connection){
-        connection={id:crypto.randomUUID(),name:provider.name||'手机同步模型',type:'chat',baseUrl:provider.baseUrl,self:'',eventPort:3001,keyRef:null,eventSecretRef:null};
+        connection={id:crypto.randomUUID(),name:provider.name||'手机同步模型',type:provider.protocol||'chat',baseUrl:provider.baseUrl,self:'',eventPort:3001,keyRef:null,eventSecretRef:null};
         data.connections.push(connection);
       }
       if(connection){
         used.add(connection.id);
         if(provider.id){
+          connection.type=provider.protocol||'chat';
           connection.name=provider.name||'模型服务';
           connection.baseUrl=provider.baseUrl;
         }
@@ -198,7 +201,7 @@ function preparePocketWrite(settings,scope,value,revision){
       // Remove only obsolete synchronized services. Never delete a credential or another use.
       const oldIds=new Set((data.api?.providers||[]).map(row=>row.connectionId));
       data.connections=data.connections.filter(c=>{
-        if(!oldIds.has(c.id)||used.has(c.id)||c.type!=='chat')return true;
+        if(!oldIds.has(c.id)||used.has(c.id)||!modelTypes.includes(c.type))return true;
         if(c.keyRef||c.eventSecretRef||Object.values(models).some((m:any)=>m.connectionId===c.id)||
           repo.references(c.id).some(ref=>ref.characterId!=='platform'))throw Error('服务仍在使用或保存了密钥，请先在本机核对');
         return false;
@@ -212,7 +215,7 @@ function prepareCredential(settings,input){
   const {data,revision}=settings.core();
   const connection=data.connections.find(row=>row.id===data.api?.models.chat.connectionId);
   const key=input.apiKey;
-  if(!connection||connection.type!=='chat'||!input.baseUrl||modelSnapshot(settings).value.baseUrl!==input.baseUrl)
+  if(!connection||!modelTypes.includes(connection.type)||!input.baseUrl||modelSnapshot(settings).value.baseUrl!==input.baseUrl)
     throw Error('请先在两端配置相同的 HTTPS 聊天服务');
   if(typeof key!=='string'||!key.trim()||key.length>4000||/[\r\n\0]/.test(key))throw Error('密钥格式无效');
   return {summary:`替换聊天连接「${connection.name}」的模型密钥：${connection.baseUrl}`,apply(){

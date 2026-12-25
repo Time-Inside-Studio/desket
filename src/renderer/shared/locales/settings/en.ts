@@ -112,6 +112,8 @@ const catalog = {
   'settings-delete': 'Delete',
   'settings-the-connection-is-still-used-by-these-characters': 'The connection is still used by these characters:',
   'settings-delete-connection': 'Delete connection"',
+  'settings-model-provider': 'Provider',
+  'settings-model-custom': 'Custom',
   'settings-connection-name': 'Connection name',
   'settings-service-protocol': 'Service protocol',
   'settings-jev-specific-protocol': 'Jev-specific protocol',

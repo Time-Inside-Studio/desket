@@ -7,7 +7,7 @@ const obj=(properties={},required=Object.keys(properties))=>({type:'object',prop
 const arr=(items,maxItems)=>({type:'array',...(items===undefined?{}:{items}),...(maxItems===undefined?{}:{maxItems})});
 const choice=values=>({type:'string',enum:values});
 const integer=(minimum,maximum=Number.MAX_SAFE_INTEGER)=>({type:'integer',minimum,maximum});
-const route=obj({provider:choice(['chat','responses','jev']),enabled:bool,baseUrl:str(),model:str()});
+const route=obj({provider:choice(['chat','responses','messages','interactions','jev']),enabled:bool,baseUrl:str(),model:str()});
 const adapter=choice(['onebot-v11','qq-official']);
 const replyContext=obj({kind:choice(['private','group','guild','dm']),targetId:str(256),messageId:str(256),eventId:str(256),deadline:integer(1)},['kind','targetId','messageId','deadline']);
 const inbox=obj({id:str(),text:str(2000),status:choice(['pending','generating','done','failed','expired']),adapter,replyContext},['id','text','status']);

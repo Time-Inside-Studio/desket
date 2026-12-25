@@ -64,3 +64,23 @@ test('decodePacket produces presentation spans and appearance offsets', () => {
   assert.equal(decoded.appearanceOffset, 4);
   assert.deepEqual(decoded.appearanceOffsets, [4]);
 });
+
+test('dialogue-result strictly rejects unclosed or fenced DESKET packets', () => {
+  const { decode } = require('../dist/runtime/dialogue-result.cjs');
+  const mood = {
+    table: () => [{ id: 'neutral' }, { id: 'amused' }],
+    span: (start, end, emotion) => ({ start, end, emotion }),
+  };
+  assert.throws(
+    () => decode(`${HEAD_START}\n{"mood":"neutral"}\n${BODY_START}\n没写完`, { mood }),
+    /中断/,
+  );
+  assert.throws(
+    () => decode(`\`\`\`\n${HEAD_START}\n{"mood":"neutral"}\n${BODY_START}\n包了围栏${END_MARKER}\n\`\`\``, { mood }),
+    /代码块/,
+  );
+  assert.throws(
+    () => decode(`${HEAD_START}\n{"mood":"neutral"}\n${BODY_START}\n多写了句号${END_MARKER}。`, { mood }),
+    /多余内容/,
+  );
+});

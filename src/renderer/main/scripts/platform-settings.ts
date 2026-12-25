@@ -1,4 +1,5 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
+import { modelProtocols, modelProviders } from '../../../shared/core/model-providers';
 import { createFieldFactory, setField } from './settings-bridge/field';
 import { extensionCards } from './settings-bridge/extensions';
 
@@ -29,7 +30,7 @@ import { extensionCards } from './settings-bridge/extensions';
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let memoryFirst = false, notebookReturn = '';
   let chatReturn = '', chatService = '', serviceSaved = false, guidedChat = false;
-  const chatCompatible = service => ['chat','responses'].includes(service.type);
+  const chatCompatible = service => ['chat','responses','messages','interactions'].includes(service.type);
   let connectionEdit, candidateId = '', proof, sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
   let current = null, baseline = '', busy = false;
@@ -314,7 +315,7 @@ import { extensionCards } from './settings-bridge/extensions';
   }
   function protocolLabel(connection) {
     if (connection.type === 'qq') return connection.adapter === 'qq-official' ? (($) => $['settings-qq-official-bot']) : (($) => $['settings-onebot-v11']);
-    return ({chat:'Chat Completions', responses:'OpenAI Responses', jev:($) => $['settings-jev-specific-protocol'], image:($) => $['settings-image-api']})[connection.type] || connection.type.toUpperCase();
+    return ({...modelProtocols, jev:($) => $['settings-jev-specific-protocol'], image:($) => $['settings-image-api']})[connection.type] || connection.type.toUpperCase();
   }
   function switchLinksPane(nextPane) {
     return run(async () => {
@@ -396,7 +397,7 @@ import { extensionCards } from './settings-bridge/extensions';
     const official=!isApi&&source.adapter==='qq-official';
     const specs = {
       name:{label:(($) => $['settings-connection-name'])},
-      type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{chat:'Chat Completions',responses:'OpenAI Responses',jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
+      type:{label:(($) => $['settings-service-protocol']),type:'select',options:isApi?{...modelProtocols,jev:(($) => $['settings-jev-specific-protocol']),image:(($) => $['settings-image-api'])}:{qq:'QQ / OneBot'}},
       baseUrl:{label:(($) => $['settings-api-base-url'])},
       key:{label:isApi?(($) => $['settings-api-key-label']):official?'AppSecret':(($) => $['settings-bridge-access-token-label']),type:'password'},
       ...(source.id && source.hasKey ? {clearKey:{label:(($) => $['settings-clear-access-credentials']),type:'boolean'}} : {}),
@@ -409,6 +410,26 @@ import { extensionCards } from './settings-bridge/extensions';
       eventPort:{label:(($) => $['settings-qq-local-event-port']),type:'number',min:1024,max:65535},
     });
     const fields = mapped(specs, source);
+    const preset = isApi ? field('providerPreset', {
+      label: $ => $['settings-model-provider'], type:'select',
+      options:Object.fromEntries(modelProviders.map(row=>[row.name,row.name==='custom' ? $ => $['settings-model-custom'] : row.name])),
+    },modelProviders.find(row=>row.baseUrl===source.baseUrl && row.protocol===source.type)?.name || 'custom', {
+      onChange:value=>{
+        const row=modelProviders.find(item=>item.name===value);
+        if(!row)return;
+        setField(fields.key,'');
+        setField(fields.name,row.baseUrl ? row.name : '');
+        setField(fields.baseUrl,row.baseUrl);
+        setField(fields.type,row.protocol);
+        publish();
+      },
+    }) : null;
+    if(preset){
+      for(const input of [fields.baseUrl,fields.type]){
+        const change=input.change;
+        input.change=value=>{change(value);setField(preset,modelProviders.find(row=>row.baseUrl===fields.baseUrl.value && row.protocol===fields.type.value)?.name || 'custom');publish();};
+      }
+    }
     if(!isApi){
       delete fields.type;
       fields.adapter=field('adapter',{label:(($) => $['settings-service-protocol']),type:'select',options:{
@@ -423,7 +444,7 @@ import { extensionCards } from './settings-bridge/extensions';
       ? [group('connections', cards)]
       : [note(isApi ? (($) => $['settings-services-empty']) : (($) => $['settings-bots-empty']), {style:'help'})];
     const chat = platform.api?.models?.chat;
-    if (isApi && items.some(item => ['chat', 'responses'].includes(item.type)) && !chat?.connectionId) {
+    if (isApi && items.some(item => ['chat', 'responses', 'messages', 'interactions'].includes(item.type)) && !chat?.connectionId) {
       leftContent.unshift(group('callout', [
         note(($) => $['settings-chat-needs-model'], {style:'help'}),
         button(($) => $['settings-choose-chat-model'], () => switchLinksPane('chat'), {primary:true}),
@@ -439,7 +460,7 @@ import { extensionCards } from './settings-bridge/extensions';
       ),
       ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
-      group('grid', Object.values(fields)),
+      group('grid', [...(preset?[preset]:[]),...Object.values(fields)]),
     ];
     editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields)}), async connection => {
       const before = new Set(platform.connections.map(item => item.id));
@@ -538,7 +559,7 @@ import { extensionCards } from './settings-bridge/extensions';
     for (const [purpose,title] of Object.entries({chat: (($) => $['settings-text-chat']),presentation: (($) => $['settings-character-presentation']),memory: (($) => $['settings-memory-summary']),image: (($) => $['settings-image-generation'])})) {
       if (simple && purpose !== 'chat') continue;
       const saved=base[purpose];
-      const types=purpose==='presentation'?['chat','responses','jev']:purpose==='image'?['image']:['chat','responses'];
+      const types=purpose==='presentation'?['chat','responses','messages','interactions','jev']:purpose==='image'?['image']:['chat','responses','messages','interactions'];
       const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
       const resultFields=group('plain',[]);
       let serviceVersion=0;

@@ -42,7 +42,7 @@ export function extensionCards({ saved, connections, localNlp, mapped, group, dy
   };
   const chatServices = {
     '': ($: Parameters<SettingsSelector>[0]) => $['settings-not-selected'],
-    ...options(connections.filter((connection) => ['chat', 'responses'].includes(connection.type))),
+    ...options(connections.filter((connection) => ['chat', 'responses', 'messages', 'interactions'].includes(connection.type))),
   };
   const definitions: Record<keyof SavedExtensions, Definition> = {
     chat: {

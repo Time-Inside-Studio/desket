@@ -8,7 +8,7 @@ const Limits=require('./generation-limits.cjs');
 const Content=require('./model-content.cjs');
 const CoreRoutes=require('./core-model-routes.cjs');
 function serviceURL(base){let url;try{url=new URL(base);}catch{throw new Error('接口地址无效');}if(url.username||url.password||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)))throw new Error('远程接口须使用 HTTPS，本机可以使用 HTTP');return url;}
-function endpoint(config){if(config.provider==='responses')return require('./model-transport.cjs').endpoint(config.baseUrl,'responses');if(config.provider!=='jev')return AI.endpoint(config.baseUrl);const url=serviceURL(config.baseUrl);let pathname=url.pathname.replace(/\/+$/,'');if(!pathname.endsWith('/systemone'))pathname+=(pathname.endsWith('/v1')?'':'/v1')+'/systemone';url.pathname=pathname;return url.href;}
+function endpoint(config){if(config.provider!=='jev')return AI.endpoint(config.baseUrl,config.provider);const url=serviceURL(config.baseUrl);let pathname=url.pathname.replace(/\/+$/,'');if(!pathname.endsWith('/systemone'))pathname+=(pathname.endsWith('/v1')?'':'/v1')+'/systemone';url.pathname=pathname;return url.href;}
 function prepare(input,saved={},key=''){
   return CoreRoutes.prepareRoute(input,saved,key,{origin:base=>serviceURL(base).origin,endpoint});
 }
@@ -20,7 +20,7 @@ async function request(url,options){
 }
 async function listModels(config,key,signal,logger=ModelLog){
   const baseUrl=config.provider==='jev'?endpoint(config).replace(/\/systemone$/,''):config.baseUrl;
-  return Probe.listModels({baseUrl,key,signal,logger});
+  return Probe.listModels({baseUrl,provider:config.provider,key,signal,logger});
 }
 const jsonContent=CoreRoutes.jsonContent;
 function moodContent(data,onDiagnostic=()=>{},allowAppearance=false,Mood=LegacyMood,characterState){

@@ -15,27 +15,46 @@ function createAI({ pack, canon, touchDialogue, mood, logger = ModelLog, now = D
     if (typeof persona[key] !== 'string') throw new TypeError('AI 缺少角色人设');
   }
 
+  let searchRejectedFor;
   async function reply(options) {
     const { config, key, signal, timeoutMs = 25000, onAttempt, usageFeature, ...input } = options;
     return logger.track(options.mode === 'touch-library' ? 'touch-library' : 'dialogue',
       { model: config?.model, service: ModelLog.service(config?.baseUrl) }, [key], async trace => {
         const url = endpoint(config.baseUrl, config.provider);
-        const result = await generateDialogue({ ...input, config, onResult(value) {
+        const target = JSON.stringify([url, config.model]);
+        const deadline = now() + timeoutMs;
+        let searching = false;
+        const attempts = [];
+        const scopedTrace = { ...trace, note(detail) {
+          if (!detail.routing) return trace.note(detail);
+          trace.note({ ...detail, routing: { attempts: [...attempts, ...detail.routing.attempts] } });
+          if (detail.actualModel) attempts.push(...detail.routing.attempts);
+        }};
+        const result = await generateDialogue({ ...input,
+          config: searchRejectedFor === target ? { ...config, allowSearch:false } : config, onResult(value) {
           trace.note({ canon: value });
           options.onResult?.(value);
         } }, {
-          now, persona, adapter, canon, mood, touchDialogue, text: require('./reply-text.cjs'),
-          note: detail => trace.note(detail),
+          now, active: () => !signal?.aborted, current: options.current, searchMemory: options.searchMemory, persona, adapter, canon, mood, touchDialogue, text: require('./reply-text.cjs'),
+          note(detail) {
+            if (detail.searchFallback) searchRejectedFor = target;
+            trace.note(detail);
+          },
           selectCollection: (...args) => require('./collection-worldbook.cjs').select(...args),
           decode: (content, onFullText) => require('./dialogue-result.cjs').decode(content, { mood, onFullText }),
           async request(body, onDelta) {
-            trace.request(body);
-            const routing = (!input.mode || input.mode === 'chat') && config.frontendRouting ? config.frontendRouting : null;
+            searching ||= !!body.tools;
+            // Keep tool arguments, private references and provider reasoning out of detailed traces.
+            if (!searching && !config.archive) trace.request(body);
+            const route = (!input.mode || input.mode === 'chat') && config.frontendRouting ? config.frontendRouting : null;
+            const routing = searching ? { ...route, failover:false, streaming: !body.tools && !!route?.streaming } : route;
+            const remaining = deadline - now();
+            if (remaining <= 0) throw Error('等待回复超时');
             const send = routing ? require('./model-routing.cjs').requestChat : chatRequest;
-            const data = await send(url, { routing, provider: config.provider, key, body, signal, timeoutMs, maxBytes: 256000,
+            const data = await send(url, { routing, provider: config.provider, key, body, signal, timeoutMs: remaining, maxBytes: 256000,
               profile: 'chat', character: pack.manifest.characterId || pack.manifest.name, feature: usageFeature || input.mode || 'chat',
-              trace, hasImages: !!input.images?.length, onAttempt, onDelta });
-            trace.response(ModelLog.visible(data));
+              trace: searching ? scopedTrace : trace, hasImages: !!input.images?.length, onAttempt, onDelta });
+            if (!searching) trace.response(ModelLog.visible(data));
             trace.note({ finish: data?.choices?.[0]?.finish_reason, usage: data?.usage });
             return data;
           },

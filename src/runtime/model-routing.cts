@@ -11,6 +11,10 @@ async function requestChat(baseUrl, { routing, body, key, signal, timeoutMs = 25
     trace: (attempts, actualModel) => options.trace?.note({ routing: { attempts }, ...(actualModel ? { actualModel } : {}) }),
     request(candidate, plan, delta) {
       const send = plan.streaming ? streamChatRequest : chatRequest;
+      // A compatible fallback can still follow the JSON instructions without schema support.
+      if ((candidate.provider || 'chat') === 'chat' && plan.body.response_format?.json_schema?.name === 'desket_dialogue') {
+        delete plan.body.response_format;
+      }
       return send(candidate.baseUrl, { ...options, provider: candidate.provider || 'chat', profile: 'chat',
         body: plan.body, key: candidate.key, signal, timeoutMs: plan.timeoutMs, onDelta: delta });
     },

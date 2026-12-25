@@ -112,6 +112,8 @@ const catalog = {
   'settings-delete': '删除',
   'settings-the-connection-is-still-used-by-these-characters': '连接仍被以下角色使用：',
   'settings-delete-connection': '删除连接“',
+  'settings-model-provider': '提供商',
+  'settings-model-custom': '自定义',
   'settings-connection-name': '服务名称',
   'settings-service-protocol': '接口类型',
   'settings-jev-specific-protocol': 'Jev 专用接口',

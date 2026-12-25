@@ -207,7 +207,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='guide-chat-status'){
         const {data}=settings.core();
         const chat=data.api?.models?.chat;
-        return {available:!plugins||!!plugins.get('character.dialogue','dialogue'),configured:!!(chat?.enabled&&chat.model?.trim()&&data.connections.some(item=>item.id===chat.connectionId&&['chat','responses'].includes(item.type)))};
+        return {available:!plugins||!!plugins.get('character.dialogue','dialogue'),configured:!!(chat?.enabled&&chat.model?.trim()&&data.connections.some(item=>item.id===chat.connectionId&&['chat','responses','messages','interactions'].includes(item.type)))};
       }
       if(command==='operation-guide'){
         if(input.action==='dev'&&!devTools)throw Error('invalid-guide-action');
