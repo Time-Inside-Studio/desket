@@ -569,18 +569,20 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         return live.run(()=>live.qq(command==='qq-test'?'qq:test':command==='qq-bind'?'qq:bind':'bot:media',input));
       }
       const globalChange=['defaults','connection-save','connection-delete','api-save','extensions-save','vision-test'].includes(command);
-      const affected=globalChange?[...settings.liveRoles.values()]:['role-save','worldbook-save'].includes(command)&&live?[live]:[];
+      const size=command==='pet-size'?settings.preparePetSize(input):null;
+      const affected=size?[...settings.liveRoles.values()].filter(size.includes):globalChange?[...settings.liveRoles.values()]:['role-save','worldbook-save'].includes(command)&&live?[live]:[];
       const stripPerformance=value=>Object.fromEntries(Object.entries(value||{}).filter(([key])=>key!=='performanceMode').sort(([a],[b])=>a.localeCompare(b)));
       const roleSave=command==='role-save';
       const defaultSettings=command==='defaults'?settings.core().data.defaults:{};
       let performanceOnly=command==='defaults'&&Object.hasOwn(input.patch||{},'performanceMode')&&Object.entries(input.patch).every(([key,value])=>key==='performanceMode'||JSON.stringify(value)===JSON.stringify(defaultSettings[key]));
       if(!roleSave&&!performanceOnly)for(const role of affected)role.validate?.();
       const previous=new Map(affected.map(role=>[role.instanceId,role.config?.()??settings.resolve(role.characterId,role.version)]));
-      const applyLives=async()=>{const failures=[];for(const role of affected){try{const before=previous.get(role.instanceId),next=settings.resolve(role.characterId,role.version);if(performanceOnly&&(before?.settings.performanceMode||'balanced')===(next.settings.performanceMode||'balanced'))continue;await role.run(()=>role.apply(next,before,performanceOnly?{performanceOnly:true}:undefined));requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');}catch(error){diagnostics?.event('settings.apply.failed',{module:'settings',category:'error',level:'error',status:'failed',scope:{instanceId:role.instanceId,characterId:role.characterId,packageVersion:role.version},details:{command,reason:'live-sync-failed'},error});requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);failures.push(role.characterId);}}if(failures.length)throw Error(nativeUi(($) => $['native-notice-settings-resync'],{names:failures.join('、')}));};
+      const applyLives=async()=>{const failures=[];for(const role of affected){try{const before=previous.get(role.instanceId),next=settings.resolve(role.characterId,role.version);if(performanceOnly&&(before?.settings.performanceMode||'balanced')===(next.settings.performanceMode||'balanced'))continue;await role.run(()=>role.apply(next,before,size?{sizeOnly:true}:performanceOnly?{performanceOnly:true}:undefined));requestBudget?.resume(role.instanceId);controller.markSync(role.instanceId,'');}catch(error){diagnostics?.event('settings.apply.failed',{module:'settings',category:'error',level:'error',status:'failed',scope:{instanceId:role.instanceId,characterId:role.characterId,packageVersion:role.version},details:{command,reason:'live-sync-failed'},error});requestBudget?.pause(role.instanceId);role.invalidate?.();controller.markSync(role.instanceId,error.message);failures.push(role.characterId);}}if(failures.length)throw Error(nativeUi(($) => $['native-notice-settings-resync'],{names:failures.join('、')}));};
       let result;
       if(globalChange)await settings._memoryEngine?.quiesce();
       try{
-      if(command==='defaults')result=settings.defaults(input.patch,input.revision,input.appearanceMode);
+      if(size){size.save();result={ok:true};}
+      else if(command==='defaults')result=settings.defaults(input.patch,input.revision,input.appearanceMode);
       else if(command==='connection-save')result=settings.saveConnection(input.connection,input.revision);
       else if(command==='connection-delete')result=settings.deleteConnection(input.id,input.revision);
       else if(command==='api-save'){settings.saveApi(input);result=settings.platform();}
@@ -628,7 +630,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='worldbook-save')pocketSync?.changed('worldbook');
       try{diagnostics?.event('settings.persisted',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,revision:settings.core().revision,activeCount:affected.length}});}catch{}
       try{await applyLives();}catch(error){
-        if(roleSave&&input.changes)return {...result,syncError:error.message};
+        if(size||roleSave&&input.changes)return {...result,syncError:error.message};
         throw error;
       }
       diagnostics?.event('settings.applied',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,count:affected.length}});

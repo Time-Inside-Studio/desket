@@ -1,4 +1,13 @@
 const catalog = {
+  'platform-extra-size-title': '调整桌宠大小',
+  'platform-extra-size-preview': '拖动滑杆预览 {{name}} 的大小',
+  'platform-extra-size-choose': '将这个大小应用到哪里？',
+  'platform-extra-size-all': '所有角色',
+  'platform-extra-size-collection': '该集合所有角色',
+  'platform-extra-size-role': '仅该角色',
+  'platform-extra-size-back': '继续调整',
+  'platform-extra-size-reset': '恢复默认大小',
+  'platform-extra-size-locked': '请先在窗口控制中解除大小锁定',
   'platform-extra-beta-notice-title': '测试版说明',
   'platform-extra-beta-notice-description': '该版本为测试版本，不作为正式发布版本质量呈现，可能会有较多 Bug，欢迎反馈使用问题。\n项目源码按 MITNC-1.0 协议提供，官方测试版免费提供，建议通过官方渠道获取\n分享测试版时请遵循项目许可，并注明测试版本，感谢理解',
   'platform-extra-beta-notice-confirm': '我知道了',

@@ -182,3 +182,59 @@ test('separate collections use their own package worldbooks and personal workspa
  assert.equal(role('beta').collectionWorldbook.revision,beta.collectionWorldbook.revision);
 });
 
+
+test('pet sizes apply to the chosen collection and future members, with newer personal edits winning',t=>{
+  const {repo,save,root,library}=fixture(t);
+  const groups={'test.alpha':'first','test.beta':'second'};
+  const content={groupFor:id=>groups[id],groups:()=>({groups:[]}),available:()=>[]};
+  repo.content=content;
+  const read=id=>repo.role('test.'+id,'bundled','desktop');
+  const resize=(id,scope,height)=>repo.preparePetSize({...read(id),height,scope});
+  save(read('alpha'),'desktop',{height:401,voiceVolume:27});
+  save(read('beta'),'desktop',{height:402});
+  const first=resize('alpha','collection',520);
+  assert.equal(first.includes(read('alpha')),true);
+  assert.equal(first.includes(read('beta')),false);
+  assert.equal(read('alpha').effective.height,401);
+  first.save();
+  assert.equal(read('alpha').effective.height,520);
+  assert.equal(read('alpha').defaults.height,520);
+  assert.equal(read('alpha').collectionSize,true);
+  assert.equal(read('alpha').effective.voiceVolume,27);
+  assert.equal(read('beta').effective.height,402);
+  groups['test.beta']='first';
+  assert.equal(read('beta').effective.height,520);
+  resize('alpha','role',310).save();
+  assert.equal(read('alpha').effective.height,310);
+  assert.equal(read('beta').effective.height,520);
+  const reopened=new SettingsRepository(root,{library});reopened.content=content;
+  assert.equal(reopened.resolve('test.alpha','bundled').settings.height,310);
+  assert.equal(reopened.resolve('test.beta','bundled').settings.height,520);
+  groups['test.beta']='second';
+  resize('alpha','all',470).save();
+  assert.equal(read('alpha').effective.height,470);
+  assert.equal(read('beta').effective.height,470);
+  assert.equal(repo.platform().defaults.height,470);
+  assert.equal(read('alpha').collectionSize,false);
+  repo.runtimePatch('test.beta','bundled',{height:360});
+  assert.equal(read('beta').effective.height,360);
+  save(read('alpha'),'desktop',{height:490});
+  assert.equal(read('alpha').effective.height,490);
+});
+
+test('pet sizes reject ungrouped or forged targets, stale views and invalid heights without changing settings',t=>{
+  const {repo}=fixture(t);
+  repo.content={groupFor:()=> 'ungrouped'};
+  const read=()=>repo.role('test.alpha','bundled','desktop');
+  const input={...read(),scope:'role',height:500};
+  for(const patch of [{scope:'collection'},{scope:'collection',groupId:'other'},{scope:'unknown'},{height:601},{height:219},{height:360.5},{profileId:'other'}]){
+    assert.throws(()=>repo.preparePetSize({...input,...patch}));
+  }
+  assert.equal(read().effective.height,390);
+  repo.preparePetSize(input).save();
+  assert.throws(()=>repo.preparePetSize(input));
+  const stale={...read(),scope:'all',height:440};
+  repo.defaults({voiceVolume:31},repo.platform().revision);
+  assert.throws(()=>repo.preparePetSize(stale));
+  assert.equal(read().effective.height,500);
+});

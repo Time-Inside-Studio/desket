@@ -934,6 +934,7 @@ function createRoleRuntime({
         live,
       });
       require('./role-settings-commands.cjs').registerSettingsCommands({
+        saveHeight: (height) => platformSettings?.runtimePatch(characterPack.manifest.characterId, settingsVersion, { height }),
         handle,
         setSettings,
         listen,

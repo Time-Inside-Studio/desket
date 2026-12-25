@@ -30,7 +30,7 @@ const nativeMessages: {
   translateKnownMessage(message: string, translate: (selector: Selector) => string): string;
 } = require('./native-dialog-i18n.cjs');
 
-const formCommands = new Set(['confirm', 'unsaved', 'defaults', 'appearance-mode', 'general-save', 'background-import', 'connection-save', 'api-save', 'extensions-save', 'role-save', 'worldbook-save', 'collection-book-save']);
+const formCommands = new Set(['confirm', 'unsaved', 'defaults', 'appearance-mode', 'general-save', 'background-import', 'connection-save', 'api-save', 'extensions-save', 'role-save', 'pet-size', 'worldbook-save', 'collection-book-save']);
 const reads = new Set(['ui', 'plugins', 'view', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'open-external', 'inspect-settings-probe', 'quit', 'status', 'pocket-status', 'model-usage', 'guide-chat-status']);
 const graphReads = new Set(['initialize', 'group', 'view', 'canon-page', 'evidence']);
 const passiveCommands = new Set(['view', 'ui', 'status', 'portrait', 'theme', 'collection-theme', 'immersive-background', 'scenario-backdrop', 'open-external', 'inspect-settings-probe', 'ack', 'visibility', 'initialize', 'group', 'canon-page', 'evidence', 'diagnostic-log', 'pocket-status', 'model-usage', 'guide-chat-status']);

@@ -22,6 +22,7 @@ function fixture() {
       if (name === 'worldbook-preview') return require('../../dist/runtime/worldbook.cjs').select(input.book,input.text);
       if (name === 'qq-test') return {self:'companion'};
       if (name === 'role') return role;
+      if (name === 'pet-size') { opened = input; role.effective.height = input.height; return {ok:true}; }
       if (name === 'role-groups') return { groups: [] };
       if (name === 'open-content') { opened = input; return {}; }
       throw Error(name);
@@ -128,4 +129,40 @@ test('proactive schedule responds to draft quiet hours and invalid intervals wit
   assert.match(plan(),/invalid/);
   input('enabled').change(false);
   assert.match(plan(),/off/);
+});
+
+test('the resize shortcut previews without saving and commits the chosen scope for this exact character', async () => {
+  const f = fixture();
+  Object.assign(f.role, {groupId:'first',profileId:'p',revision:'r',platformRevision:'v'});
+  await f.settings.openRole('example','1','pet-size');
+  assert.equal(f.settings.currentSection(), 'desktop');
+  const size = f.model().petSize;
+  assert.equal(size.open, true);
+  assert.equal(size.grouped, true);
+  assert.equal(size.height, 420);
+  assert.equal(f.opened(), undefined);
+  await size.save(510,'collection');
+  assert.deepEqual({...f.opened()}, {characterId:'example',version:'1',profileId:'p',revision:'r',platformRevision:'v',uiRevision:1,groupId:'first',height:510,scope:'collection'});
+  assert.equal(f.model().petSize.open, false);
+  assert.equal(f.model().petSize.height, 510);
+  f.role.groupId='ungrouped';
+  await f.settings.openRole('example','1','desktop');
+  assert.equal(f.model().petSize.grouped,false);
+});
+
+test('applying a saved height preserves the running pose and releases the managed write guard after errors', async () => {
+  const { createSettings } = require('../../dist/runtime/role-settings.cjs');
+  const live = {state:{settings:{pose:'sitting',height:360}},lastAppliedConfig:{settings:{height:360}}};
+  const { applyManagedConfig } = createSettings({live,setSettings(patch){
+    assert.equal(live.applyingManagedSettings,true);
+    if (patch.height===600) return {error:'no space'};
+    Object.assign(live.state.settings,patch);
+  }});
+  const apply = height => applyManagedConfig({settings:{pose:'standing',height}},live.lastAppliedConfig,{sizeOnly:true});
+  await apply(410);
+  assert.deepEqual(live.state.settings,{pose:'sitting',height:410});
+  assert.equal(live.lastAppliedConfig.settings.height,410);
+  await assert.rejects(apply(600),/no space/);
+  assert.equal(live.applyingManagedSettings,false);
+  assert.equal(live.lastAppliedConfig.settings.height,410);
 });

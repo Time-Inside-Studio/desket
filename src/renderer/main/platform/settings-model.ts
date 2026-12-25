@@ -70,7 +70,7 @@ export type Block =
       field: Field;
       override: Field;
       source: string;
-      sourceValue?: { fieldId: string; value: string; label: string; selector?: SettingsSelector };
+      sourceValue?: { fieldId: string; collection?: boolean; value: string; label: string; selector?: SettingsSelector };
     }
   | {
       type: 'group';
@@ -126,6 +126,13 @@ export type Model = {
   formEpoch: number;
   header?: Block[];
   chatGuide?: { current: number; services: boolean; fromChat: boolean; backHome?: () => void };
+  petSize?: {
+    characterId: string; version: string; name: string;
+    min: number; max: number; standard: number; height: number;
+    grouped: boolean; locked: boolean; open: boolean;
+    edit(): void;
+    save(height: number, scope: 'all' | 'collection' | 'role'): Promise<void>;
+  };
   soundGuide?: boolean;
   layout?: 'default' | 'split';
   content: Block[];

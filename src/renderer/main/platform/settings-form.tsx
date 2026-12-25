@@ -1,3 +1,4 @@
+import { PetSize } from './pet-size';
 import { TaskGuide } from './guidance';
 import { Fragment, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -456,6 +457,7 @@ export function SettingsBody({
           {t($ => $['core-guide-back'])}
         </Button></div>}
       </>}
+      {model.petSize && <PetSize model={model.petSize} busy={model.busy} />}
       {model.soundGuide && <TaskGuide task="sound" target="#role-settings-body [data-guide-target=voiceVolume]" title={t($ => $['core-guide-volume'])}>{t($ => $['core-guide-sound'])}</TaskGuide>}
       <div
         className={cn(

@@ -1,4 +1,13 @@
 const catalog = {
+  'platform-extra-size-title': '調整桌寵大小',
+  'platform-extra-size-preview': '拖動滑桿預覽 {{name}} 的大小',
+  'platform-extra-size-choose': '要將這個大小套用到哪裡？',
+  'platform-extra-size-all': '所有角色',
+  'platform-extra-size-collection': '此集合所有角色',
+  'platform-extra-size-role': '僅此角色',
+  'platform-extra-size-back': '繼續調整',
+  'platform-extra-size-reset': '還原預設大小',
+  'platform-extra-size-locked': '請先在視窗控制中解除大小鎖定',
   'platform-extra-beta-notice-title': '測試版說明',
   'platform-extra-beta-notice-description': '此版本為測試版本，不代表正式發布版本的品質，可能有較多 Bug，歡迎回報使用問題。\n專案原始碼依 MITNC-1.0 授權提供，官方測試版免費提供，建議透過官方管道取得\n分享測試版時請遵循專案授權，並註明測試版本，感謝理解',
   'platform-extra-beta-notice-confirm': '我知道了',

@@ -133,7 +133,7 @@ import { extensionCards } from './settings-bridge/extensions';
       render();
     })}));
   }
-  const legacyRoleSections = { character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
+  const legacyRoleSections = { 'pet-size': 'desktop', character: 'persona', behavior: 'persona', series: 'persona', proactive: 'persona', content: 'worldbook' };
   function resetConnectionEditor(showMemory = false) {
     connectionEdit = null;
     notebookReturn = chatService = chatReturn = candidateId = '';
@@ -142,7 +142,7 @@ import { extensionCards } from './settings-bridge/extensions';
     memoryFirst = showMemory;
     linksPane = showMemory ? 'purposes' : 'services';
   }
-  function start(modeName, requested) {
+  function start(modeName, requested, openSize = false) {
     mode = modeName;
     if (mode === 'platform') {
       const fromNotebook = requested?.startsWith('memory-model:');
@@ -164,9 +164,9 @@ import { extensionCards } from './settings-bridge/extensions';
       status(tr((($) => $['settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it'])), true);
       section = choices[0][0];
     }
-    render();
+    render(openSize);
   }
-  function render() {
+  function render(openSize = false) {
     reset();
     const choices = mode === 'platform' ? platformTabs() : roleTabs();
     if (!choices.some(([id]) => id === section)) section = choices[0][0];
@@ -183,7 +183,10 @@ import { extensionCards } from './settings-bridge/extensions';
           backHome: guidedChat ? () => navigate('home') : undefined,
         };
       }
-    } else renderRole();
+    } else {
+      renderRole();
+      if(pages.role.petSize)pages.role.petSize.open=openSize===true;
+    }
     publish();
   }
 
@@ -773,6 +776,29 @@ import { extensionCards } from './settings-bridge/extensions';
     }),{compact:true})];
   }
   function desktopSettings(){
+    if(common('role').includes('height')){
+      const owner=role, revision=ui.revision;
+      const {min,max,value:standard}=owner.schema.common.height;
+      pages.role.petSize={
+        ...roleIdentity(),name:owner.name,min,max,standard,height:owner.effective.height,
+        grouped:!!owner.groupId && owner.groupId!=='ungrouped',locked:!!owner.effective.lockSize,
+        open:false, edit:()=>navigate('role',{...roleIdentity(),section:'pet-size'}),
+        async save(height,scope){
+          if(role!==owner||mode!=='role'||section!=='desktop'||busy)return;
+          busy=true;publish();
+          try{
+            const result=await call('pet-size',{...roleIdentity(),profileId:owner.profileId,revision:owner.revision,
+              platformRevision:owner.platformRevision,uiRevision:revision,groupId:owner.groupId,height,scope});
+            if(role!==owner||mode!=='role'||section!=='desktop')return;
+            const updated=await call('role',{...roleIdentity(),section});
+            if(role!==owner||mode!=='role'||section!=='desktop')return;
+            role=updated;
+            render();
+            status(result.syncError||tr($=>$['settings-settings-saved-locally']),!!result.syncError);
+          }finally{busy=false;publish();}
+        },
+      };
+    }
     pages.role.soundGuide = !!role.capabilities.voice && common('role').includes('voiceVolume');
     const fields=[], desktop=[], sound=[];
     for(const [key,spec] of Object.entries(role.schema.common)){
@@ -792,7 +818,7 @@ import { extensionCards } from './settings-bridge/extensions';
       applyOverride(override.value);
       const controls = spec.group === 'sound' ? sound : desktop;
       const value=role.defaults[key],label=typeof value==='boolean'?(value?'开启':'关闭'):spec.options?.[value]||value;
-      controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
+      controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,collection:key==='height'&&role.collectionSize,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
       fields.push({key,override,input,applyOverride});
     }
     return {controls:[
@@ -1062,7 +1088,7 @@ import { extensionCards } from './settings-bridge/extensions';
     ui=contributions;
     roleGroups=[];
     proof=null;
-    start('role',selected);
+    start('role',selected,requested==='pet-size');
     void call('role-groups',{characterId,version}).then(({groups})=>{
       if(mode==='role'&&role.characterId===characterId&&role.version===version){roleGroups=groups;renderRoleGrouping();publish();}
     }).catch(error=>status(error.message,true));

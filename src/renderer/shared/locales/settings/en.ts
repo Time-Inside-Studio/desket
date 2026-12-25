@@ -20,6 +20,7 @@ const catalog = {
   'settings-proactive-invalid': 'Minimum interval must not exceed maximum interval.',
   'settings-proactive-quiet': 'Quiet hours start and end at the same time. No scheduled messages will be sent.',
   'settings-proactive-off': 'Scheduled messages will be off.',
+  'settings-following-collection': 'Following collection / {{value}}',
   'settings-following-global': 'Following default / {{value}}',
   'settings-use-global-again': 'Turning off the override will use {{value}}',
   'settings-default-unknown': 'Some running characters could not be checked.',

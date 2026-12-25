@@ -81,8 +81,26 @@ function createSettings({
     }
     live.managedConfig = next;
   }
-  async function applyManagedConfig(next, previous, options: { performanceOnly?: boolean } = {}) {
+  async function applyManagedConfig(next, previous, options: { performanceOnly?: boolean; sizeOnly?: boolean } = {}) {
     if (live.quitting || lifecycle?.signal.aborted) throw Error('角色已停止接收设置');
+    if (options.sizeOnly) {
+      const height = next.settings.height;
+      if (live.textOnly) live.state.settings.height = height;
+      else if (height !== live.state.settings.height) {
+        live.applyingManagedSettings = true;
+        try {
+          const result = setSettings({ height }, { explicitResize: true });
+          if (result?.error) throw Error(result.error);
+        } finally {
+          live.applyingManagedSettings = false;
+        }
+      }
+      for (const config of [live.managedConfig, live.lastAppliedConfig]) {
+        if (config) config.settings.height = height;
+      }
+      if (live.saveError) throw Error(live.saveError);
+      return;
+    }
     if (options.performanceOnly) {
       live.state.settings = S.validateSettings({ performanceMode: next.settings.performanceMode }, live.state.settings);
       live.managedConfig = next;

@@ -20,6 +20,7 @@ const catalog = {
   'settings-proactive-invalid': '最短間隔不能超過最長間隔',
   'settings-proactive-quiet': '勿擾的開始和結束時間相同，全天都不會主動傳送訊息',
   'settings-proactive-off': '關閉後，角色不會按計畫主動傳送訊息',
+  'settings-following-collection': '跟隨集合 / {{value}}',
   'settings-following-global': '跟隨全域 / {{value}}',
   'settings-use-global-again': '關閉個別設定後將使用 {{value}}',
   'settings-default-unknown': '部分執行中角色的設定暫時無法讀取',

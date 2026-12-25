@@ -83,7 +83,7 @@ function createAppearanceSettings({
     }
     return setSettings(patch);
   }
-  function setSettings(patch, { forceInput = false } = {}) {
+  function setSettings(patch, { forceInput = false, explicitResize = false } = {}) {
     if (
       Object.keys(patch || {}).length === 1 &&
       Object.hasOwn(patch, 'performanceMode') &&
@@ -230,7 +230,7 @@ function createAppearanceSettings({
       poseHold.clear();
       if (live.drag) endDrag(true);
     }
-    if ((old.lockSize || live.state.settings.lockSize) && patch?.height !== undefined)
+    if (!explicitResize && (old.lockSize || live.state.settings.lockSize) && patch?.height !== undefined)
       live.state.settings.height = old.height;
     if (
       live.state.settings.height !== old.height ||

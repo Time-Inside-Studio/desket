@@ -1,4 +1,13 @@
 const catalog = {
+  'platform-extra-size-title': 'Resize desktop pet',
+  'platform-extra-size-preview': 'Drag the slider to preview the size of {{name}}',
+  'platform-extra-size-choose': 'Where should this size apply?',
+  'platform-extra-size-all': 'All characters',
+  'platform-extra-size-collection': 'All characters in this collection',
+  'platform-extra-size-role': 'Only this character',
+  'platform-extra-size-back': 'Keep adjusting',
+  'platform-extra-size-reset': 'Reset size',
+  'platform-extra-size-locked': 'Unlock size in Window controls first',
   'platform-extra-beta-notice-title': 'Beta version notice',
   'platform-extra-beta-notice-description': 'This is a beta version and does not represent the quality of the final release. It may contain more bugs than usual; please report any issues you encounter.\nThe source code is available under MITNC-1.0. The official beta build is free to download from official channels.\nPlease follow the project license and identify this as a beta version when sharing. Thank you for understanding!',
   'platform-extra-beta-notice-confirm': 'I understand',
