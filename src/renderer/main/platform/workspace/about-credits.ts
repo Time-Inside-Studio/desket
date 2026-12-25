@@ -61,6 +61,13 @@ export const ABOUT_AUTHORS: readonly AboutPerson[] = [
     profileUrl: 'https://github.com/colour93',
     role: '工程化开发',
   },
+  {
+    name: '阿泰',
+    github: 'torahiko',
+    email: 'srkgou@gmail.com',
+    profileUrl: 'https://github.com/torahiko',
+    role: '协助开发',
+  },
 ];
 
 export const ABOUT_SPECIAL_THANKS: readonly AboutPerson[] = [
