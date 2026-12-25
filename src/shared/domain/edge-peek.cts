@@ -6,7 +6,30 @@
   function box(t,source){const points=[[source.x,source.y],[source.x+source.width,source.y],[source.x,source.y+source.height],[source.x+source.width,source.y+source.height]].map(([x,y])=>forward(t,x,y));const xs=points.map(p=>p.x),ys=points.map(p=>p.y);return {x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};}
   function intersect(a,b){const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);return {x,y,width:Math.max(0,Math.min(a.x+a.width,b.x+b.width)-x),height:Math.max(0,Math.min(a.y+a.height,b.y+b.height)-y)};}
   function fitView(t,width){if(t?.side!=='right')return t;const right=t.clip.x+t.clip.width,offset=width-right;if(Math.abs(offset)>2||offset===0)return t;return {...t,tx:t.tx+offset,clip:{...t.clip,x:t.clip.x+offset}};}
-  function external(side,area,displays,restricted=false){if(restricted||side==='bottom')return true;const edge=side==='left'?area.x:area.x+area.width,cx=area.x+area.width/2,cy=area.y+area.height/2;return !displays.some(d=>{const b=d.bounds||d.workArea;if(cx>=b.x&&cx<b.x+b.width&&cy>=b.y&&cy<b.y+b.height)return false;return side==='left'?b.x<edge-1&&b.x+b.width>=edge-1&&b.y<area.y+area.height&&b.y+b.height>area.y:b.x<=edge+1&&b.x+b.width>edge+1&&b.y<area.y+area.height&&b.y+b.height>area.y;});}
+  function physicalBounds(d,minScale){const s=d.scaleFactor>0?d.scaleFactor:1,b=d.bounds||d.workArea;return {x:b.x*minScale,y:b.y*minScale,width:b.width*s,height:b.height*s};}
+  // Mixed-DPI displays keep a gap between their DIP bounds (each display is
+  // anchored at its own scale), so a DIP probe at a real monitor seam falls
+  // into that gap; reconstructing the physical layout keeps the seam crossable.
+  function seamAdjacent(side,area,displays){
+    const cx=area.x+area.width/2,cy=area.y+area.height/2;
+    const source=displays.find(d=>{const b=d.bounds||d.workArea;return cx>=b.x&&cx<b.x+b.width&&cy>=b.y&&cy<b.y+b.height;});
+    if(!source)return false;
+    let minScale=source.scaleFactor>0?source.scaleFactor:1;
+    for(const d of displays){const s=d.scaleFactor>0?d.scaleFactor:1;if(s<minScale)minScale=s;}
+    const a=physicalBounds(source,minScale),tolerance=2;
+    return displays.some(d=>{
+      if(d===source)return false;
+      const b=physicalBounds(d,minScale);
+      switch(side){
+        case 'left':return Math.abs(b.x+b.width-a.x)<=tolerance&&b.y<a.y+a.height&&b.y+b.height>a.y;
+        case 'right':return Math.abs(b.x-(a.x+a.width))<=tolerance&&b.y<a.y+a.height&&b.y+b.height>a.y;
+        case 'top':return Math.abs(b.y+b.height-a.y)<=tolerance&&b.x<a.x+a.width&&b.x+b.width>a.x;
+        case 'bottom':return Math.abs(b.y-(a.y+a.height))<=tolerance&&b.x<a.x+a.width&&b.x+b.width>a.x;
+      }
+      return false;
+    });
+  }
+  function external(side,area,displays,restricted=false){if(restricted||side==='bottom')return true;const edge=side==='left'?area.x:area.x+area.width,cx=area.x+area.width/2,cy=area.y+area.height/2;const adjoining=displays.some(d=>{const b=d.bounds||d.workArea;if(cx>=b.x&&cx<b.x+b.width&&cy>=b.y&&cy<b.y+b.height)return false;return side==='left'?b.x<edge-1&&b.x+b.width>=edge-1&&b.y<area.y+area.height&&b.y+b.height>area.y:b.x<=edge+1&&b.x+b.width>edge+1&&b.y<area.y+area.height&&b.y+b.height>area.y;});return !adjoining&&!seamAdjacent(side,area,displays);}
   class Peek{
     constructor({id,pose,bounds,shape,area,side,mode='horizontal',anchor,anchorPoints,now=Date.now()}){
       this.id=id;this.pose=pose;this.size={width:bounds.width,height:bounds.height};this.source={...shape};this.area={...area};this.side=side;this.mode=mode;this.progress=0;this.started=now;this.autonomous=true;this.grabbed=null;

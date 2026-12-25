@@ -66,7 +66,17 @@ test('bottom peeking keeps a readable head-sized exposed region for asymmetric a
 
 test('switching a held side head uses symmetric 15-degree body tilt and no instantaneous angle jump',()=>{for(const side of ['left','right']){const p=peek(side);p.tick(2000);const previous=p.current.angle;p.setMode('upward',2000);assert.equal(p.current.angle,previous);p.tick(2240);assert.ok(Math.abs(Math.abs(p.current.angle)-Math.PI/12)<1e-9);}});
 test('visible mask hit uses the same inverse transform and excludes hidden source pixels',()=>{const p=peek('left');p.tick(2000);const b=p.window(),t=p.view(b),hit={width:1,height:1,mask:[255],canvas:shape,regions:[]};const visible=p.visible();assert.equal(G.hitTest({x:visible.x+2,y:visible.y+visible.height/2},b,hit,t),true);assert.equal(G.hitTest({x:area.x-2,y:visible.y+10},b,hit,t),false);assert.equal(G.hitTest({x:area.x+250,y:visible.y+10},b,hit,t),false);});
-test('adjoining monitor seams allow crossing while explicit display restriction permits peeking',()=>{const displays=[{bounds:{x:-1200,y:20,width:1200,height:900}},{bounds:{x:0,y:20,width:1000,height:900}}];assert.equal(P.external('right',area,displays),false);assert.equal(P.external('left',area,displays),true);assert.equal(P.external('right',area,displays,true),true);});
+test('adjoining monitor seams allow crossing while explicit display restriction permits peeking',()=>{const displays=[{bounds:{x:-1200,y:20,width:1200,height:900}},{bounds:{x:0,y:20,width:1000,height:900}}];assert.equal(P.external('right',area,displays),false);assert.equal(P.external('left',area,displays),true);assert.equal(P.external('right',area,displays,true),true);});
+test('mixed-DPI monitor seams stay crossable despite the DIP gap',()=>{
+ const left={bounds:{x:0,y:0,width:1920,height:1080},workArea:{x:0,y:0,width:1920,height:1040},scaleFactor:2};
+ const right={bounds:{x:3840,y:0,width:1920,height:1080},workArea:{x:3840,y:0,width:1920,height:1040},scaleFactor:1};
+ const displays=[left,right];
+ assert.equal(P.external('right',left.workArea,displays),false);
+ assert.equal(P.external('left',right.workArea,displays),false);
+ assert.equal(P.external('right',right.workArea,displays),true);
+ assert.equal(P.external('left',left.workArea,displays),true);
+ assert.equal(P.external('right',left.workArea,displays,true),true);
+});
 test('fractional-DPI native width rounding preserves the right edge and source frame',()=>{
  const p=peek('right','upward');p.tick(2000);const b=p.window(),v=p.view(b),width=v.clip.x+v.clip.width-1;
  const fitted=P.fitView(v,width);assert.equal(fitted.clip.x+fitted.clip.width,width);assert.equal(fitted.tx,v.tx-1);assert.deepEqual(fitted.frame,{width:bounds.width,height:bounds.height});

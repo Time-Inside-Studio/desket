@@ -163,7 +163,66 @@ func externalEdge(side string, display mygo.Display, displays []mygo.Display, cu
 			return false
 		}
 	}
-	return true
+	return !physicallyAdjacent(side, display, displays, probe)
+}
+
+// physicallyAdjacent reports whether another display continues the screen in
+// physical pixels across side at the probe's position along the edge.
+// Mixed-DPI displays keep a gap between their DIP bounds (each display is
+// anchored at its own scale), so the DIP probe above falls into that gap at a
+// real monitor seam; reconstructing the physical layout keeps the seam
+// crossable instead of docking the pet against it.
+func physicallyAdjacent(side string, display mygo.Display, displays []mygo.Display, probe mygo.Point) bool {
+	scale := func(d mygo.Display) float64 {
+		if d.ScaleFactor > 0 {
+			return d.ScaleFactor
+		}
+		return 1
+	}
+	minScale := scale(display)
+	for _, d := range displays {
+		minScale = min(minScale, scale(d))
+	}
+	physical := func(d mygo.Display) (x, y, w, h float64) {
+		s := scale(d)
+		return float64(d.Bounds.X) * minScale, float64(d.Bounds.Y) * minScale, float64(d.Bounds.Width) * s, float64(d.Bounds.Height) * s
+	}
+	x, y, w, h := physical(display)
+	// The probe's coordinate along the edge, in physical pixels of display.
+	var along float64
+	if side == "top" || side == "bottom" {
+		along = float64(display.Bounds.X)*minScale + (float64(probe.X)-float64(display.Bounds.X))*scale(display)
+	} else {
+		along = float64(display.Bounds.Y)*minScale + (float64(probe.Y)-float64(display.Bounds.Y))*scale(display)
+	}
+	// DIP origins and sizes round to integers, so physical edges agree only
+	// within a couple of physical pixels.
+	const tolerance = 2
+	for _, d := range displays {
+		if d.ID == display.ID {
+			continue
+		}
+		dx, dy, dw, dh := physical(d)
+		switch side {
+		case "left":
+			if math.Abs(dx+dw-x) <= tolerance && dy <= along && dy+dh > along {
+				return true
+			}
+		case "right":
+			if math.Abs(dx-(x+w)) <= tolerance && dy <= along && dy+dh > along {
+				return true
+			}
+		case "top":
+			if math.Abs(dy+dh-y) <= tolerance && dx <= along && dx+dw > along {
+				return true
+			}
+		case "bottom":
+			if math.Abs(dy-(y+h)) <= tolerance && dx <= along && dx+dw > along {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func displayContains(area mygo.Rectangle, p mygo.Point) bool {

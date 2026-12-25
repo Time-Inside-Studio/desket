@@ -964,7 +964,26 @@ func (p *Window) DraggingLocally() bool {
 	return p.gesture != nil && p.gesture.direct || p.resize != nil || p.localPeek != nil
 }
 
+// syncSize reconciles the cached layout size with the window's current DIP
+// size. Windows can change a window's DPI without resizing it (WM_DPICHANGED
+// while a move keeps the physical rectangle), which changes the DIP canvas
+// without firing OnResize; laying out or painting against the stale size
+// clips the sprite to the window rectangle.
+func (p *Window) syncSize() bool {
+	// Headless view fixtures exercise the draw tree without a native window.
+	if p.native == nil {
+		return false
+	}
+	width, height := p.native.Size()
+	if width == p.width && height == p.height {
+		return false
+	}
+	p.width, p.height = width, height
+	return true
+}
+
 func (p *Window) refreshInputRegion() {
+	p.syncSize()
 	if p.image == nil || p.hidden {
 		p.regionValid = false
 		p.peekRegion = nil
@@ -1051,6 +1070,7 @@ func (p *Window) setInputRegion(region []mygo.Rectangle) {
 }
 
 func (p *Window) view(c *ui.Context) {
+	p.syncSize()
 	theme := *c.Theme()
 	theme.Background = ui.Color{}
 	c.SetTheme(&theme)

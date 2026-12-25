@@ -75,6 +75,34 @@ func TestDragFollowsPointerAcrossDisplays(t *testing.T) {
 	}
 }
 
+func TestExternalEdgeCrossesMixedDPISeam(t *testing.T) {
+	// A 4K display at 200% and a 1080p display at 100%: DIP bounds keep a gap
+	// between the monitors (0..1920 and 3840..5760) while the physical screens
+	// touch at pixel 3840, so the seam must stay crossable.
+	left := mygo.Display{ID: 1, Bounds: mygo.Rectangle{Width: 1920, Height: 1080}, ScaleFactor: 2}
+	right := mygo.Display{ID: 2, Bounds: mygo.Rectangle{X: 3840, Width: 1920, Height: 1080}, ScaleFactor: 1}
+	displays := []mygo.Display{left, right}
+	if externalEdge("right", left, displays, mygo.Point{X: 1900, Y: 500}, false) {
+		t.Fatal("mixed-DPI seam treated as external right edge")
+	}
+	if externalEdge("left", right, displays, mygo.Point{X: 3850, Y: 500}, false) {
+		t.Fatal("mixed-DPI seam treated as external left edge")
+	}
+	if !externalEdge("right", right, displays, mygo.Point{X: 5700, Y: 500}, false) ||
+		!externalEdge("left", left, displays, mygo.Point{X: 10, Y: 500}, false) ||
+		!externalEdge("top", left, displays, mygo.Point{X: 900, Y: 10}, false) {
+		t.Fatal("outer edges must keep edge pressure")
+	}
+	if !externalEdge("right", left, displays, mygo.Point{X: 1900, Y: 500}, true) {
+		t.Fatal("explicit display restriction must keep edge pressure")
+	}
+	// Vertically stacked mixed-DPI displays seam on the horizontal axis.
+	below := mygo.Display{ID: 3, Bounds: mygo.Rectangle{Y: 2160, Width: 1920, Height: 1080}, ScaleFactor: 1}
+	if externalEdge("bottom", left, []mygo.Display{left, below}, mygo.Point{X: 900, Y: 1000}, false) {
+		t.Fatal("mixed-DPI vertical seam treated as external bottom edge")
+	}
+}
+
 func TestDragTargetPreservesDimensionsAcrossNegativeCoordinates(t *testing.T) {
 	initial := mygo.Rectangle{X: -1800, Y: 120, Width: 401, Height: 599}
 	drag := dragGesture{start: Pointer{ScreenX: -1600, ScreenY: 300}, initial: initial, grip: Point{X: 2.5, Y: -1.5}}
