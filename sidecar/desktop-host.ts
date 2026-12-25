@@ -338,6 +338,7 @@ export function createDesktopHost(host: Host, config: Config) {
     setTitle(title: string) { this.title = title; this.command('setTitle', title); }
     setBackgroundColor(color: string) { this.command('setBackgroundColor', color); }
     setVibrancy(vibrancy: string) { this.command('setVibrancy', vibrancy); }
+    setHideOnFullscreen(enabled: boolean) { this.command('setHideOnFullscreen', enabled); }
     setThemeSource(source: 'system' | 'light' | 'dark') { this.command('setThemeSource', source); }
     setTitleBarOverlay(options: any) { this.command('setTitleBarOverlay', options); }
     setWindowButtonsTheme(theme: 'light' | 'dark') { this.command('setWindowButtonsTheme', theme); }

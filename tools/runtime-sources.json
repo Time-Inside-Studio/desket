@@ -204,7 +204,6 @@
   "dist/runtime/mood-plan-factory.cjs": "src/runtime/mood-plan-factory.cts",
   "dist/runtime/mood-plan.cjs": "src/runtime/mood-plan.cts",
   "dist/runtime/motion.cjs": "src/runtime/motion.cts",
-  "dist/runtime/native-window.cjs": "src/runtime/native-window.cts",
   "dist/runtime/onebot.cjs": "src/runtime/onebot.cts",
   "dist/runtime/onebot-v11-adapter.cjs": "src/runtime/onebot-v11-adapter.cts",
   "dist/runtime/panel.js": "src/renderer/main/scripts/panel.ts",

@@ -22,6 +22,7 @@ function read(settings, data = settings?.core?.().data, platform = process.platf
   return {
     closeAction: closeActions.includes(saved?.closeAction) ? saved.closeAction : 'ask',
     silentMode: silentModes.includes(saved?.silentMode) ? saved.silentMode : 'off',
+    hideOnFullscreen: saved?.hideOnFullscreen === true,
     characterId: typeof saved?.characterId === 'string' ? saved.characterId : '',
     backgroundMode: backgroundModes.includes(saved?.backgroundMode) ? saved.backgroundMode : 'recent',
     backgroundScope: backgroundScopes.includes(saved?.backgroundScope) ? saved.backgroundScope : 'home',
@@ -141,11 +142,15 @@ function save(settings, library, { revision, general }, pendingImage) {
   if (general.closeAction !== undefined && !closeActions.includes(general.closeAction)) {
     throw Error('通用设置无效');
   }
+  if (general.hideOnFullscreen !== undefined && typeof general.hideOnFullscreen !== 'boolean') {
+    throw Error('通用设置无效');
+  }
   const previous = read(settings, data);
   const next = {
     ...previous,
     closeAction: general.closeAction ?? previous.closeAction,
     silentMode: general.silentMode,
+    hideOnFullscreen: general.hideOnFullscreen ?? previous.hideOnFullscreen,
     backgroundMode: general.backgroundMode,
     backgroundScope: general.backgroundScope ?? previous.backgroundScope,
     windowBackdrop: general.windowBackdrop ?? previous.windowBackdrop,

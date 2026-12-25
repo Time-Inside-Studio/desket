@@ -38,6 +38,8 @@ function fixture(connections=[],runningDefaults=[]){
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
   assert.equal(f.input('close-action').value,'ask');
+  assert.equal(f.input('hide-on-fullscreen').value,false);
+  f.input('hide-on-fullscreen').change(true);
   f.input('close-action').change('tray');
   assert.equal(f.input('silent-mode').value,'off');assert.equal(f.input('immersive-background').value,'off');assert.equal(f.input('window-backdrop').value,'off');assert.equal(f.input('background-scope'),undefined);
   assert.equal(f.input('startup-character'),undefined);
@@ -47,6 +49,7 @@ test('general settings only save selected sources with their required targets',a
   f.input('startup-character').change('test.role');f.input('background-collection').change('test.series');
   await f.model().save();assert.equal(f.saves(),1);assert.equal(f.settings.hasUnsavedChanges(),false);
   assert.equal(f.input('close-action').value,'tray');
+  assert.equal(f.input('hide-on-fullscreen').value,true);
   assert.equal(f.input('startup-character').value,'test.role');assert.equal(f.input('background-collection').value,'test.series');assert.equal(f.input('window-backdrop').value,'frosted');assert.equal(f.input('background-scope').value,'all');
   f.input('immersive-background').change('image');await f.model().save();assert.equal(f.saves(),1);
   f.input('immersive-background').change('recent');f.input('window-backdrop').change('mica');await f.model().save();assert.equal(f.saves(),2);assert.equal(f.input('window-backdrop').value,'mica');

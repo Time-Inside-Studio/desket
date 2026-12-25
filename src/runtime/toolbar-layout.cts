@@ -72,7 +72,7 @@ function layout(body,area,{expanded=false,preference,obstacles=[],buttonWidth=BU
 }
 // Store/validate above remain solely for legacy backup compatibility. Runtime
 // deliberately never opens or writes the former custom-position file.
-const contains=(r,p)=>r&&p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
+const contains=(r,p)=>!!r&&p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
 
 function toward(point,origin,target){
  const x=target.x+target.width/2-origin.x,y=target.y+target.height/2-origin.y;

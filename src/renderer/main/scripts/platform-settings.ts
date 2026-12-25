@@ -252,6 +252,9 @@ import { extensionCards } from './settings-bridge/extensions';
       if (id) collections.set(id, view.groups?.find(group => group.id === id)?.name || item.presentation.collectionName || id);
     }
     const commonModes = {off: $ => $['settings-off'], recent: $ => $['settings-recent-launch']};
+    const fullscreen = platform.platform === 'win32' && field('hide-on-fullscreen', {
+      type:'boolean', label: $ => $['settings-hide-on-fullscreen'],
+    }, saved.hideOnFullscreen === true, {tip: $ => $['settings-hide-on-fullscreen-help']});
     const select = (id, label, options, initial, extra) => field(id, {type:'select', label, options}, initial, extra);
     const character = select('startup-character', $ => $['settings-startup-character'],
       {'': $ => $['settings-select-an-option'], ...Object.fromEntries(characters)}, saved.characterId);
@@ -289,7 +292,7 @@ import { extensionCards } from './settings-bridge/extensions';
       {home: $ => $['settings-background-scope-home'], all: $ => $['settings-background-scope-all']}, saved.backgroundScope);
     function controls(silentMode, backgroundMode) {
       return [heading($ => $['settings-general'], undefined, 'general'), silent,
-        ...(silentMode === 'character' ? [character] : []), closeAction, backdrop, background,
+        ...(silentMode === 'character' ? [character] : []), closeAction, ...(fullscreen ? [fullscreen] : []), backdrop, background,
         ...(backgroundMode !== 'off' ? [scope] : []),
         ...(backgroundMode === 'collection' ? [collection] : []),
         ...(backgroundMode === 'image' ? [group('actions', [importImage, imageStatus])] : [])];
@@ -300,6 +303,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     editor([], controls(saved.silentMode, saved.backgroundMode), () => ({
       silentMode:silent.value, closeAction:closeAction.value, backgroundMode:background.value, backgroundScope:scope.value, windowBackdrop:backdrop.value,
+      ...(fullscreen ? {hideOnFullscreen:fullscreen.value} : {}),
       ...(silent.value === 'character' ? {characterId:character.value} : {}),
       ...(background.value === 'collection' ? {collectionId:collection.value} : {}),
       ...(background.value === 'image' ? {imageId} : {}),

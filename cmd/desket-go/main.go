@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -472,15 +473,36 @@ func run() (resultErr error) {
 	mygo.App.WhenReady(func() {
 		readyStarted.Store(true)
 		host.StartCaptureWatch()
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { host.StopCaptureWatch() })
-		mygo.App.OnQuitCanceled(func() { host.StartCaptureWatch() })
+		initial := screenSnapshot(true)
+		previous := initial
+		report := func(stage string) {
+			diagnostic.Event("host.display.transition", "host", "info", "observed", "system", map[string]any{"stage": stage}, nil, nil)
+		}
+		update := func() {
+			next := screenSnapshot(true)
+			if previous["primaryDisplayId"] != next["primaryDisplayId"] || !reflect.DeepEqual(previous["displays"], next["displays"]) {
+				previous = next
+				notify("display.update", next)
+				report("layout-updated")
+			}
+		}
+		host.StartDisplayWatch(update, report)
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+			host.StopDisplayWatch()
+			host.StopCaptureWatch()
+		})
+		mygo.App.OnQuitCanceled(func() {
+			host.StartCaptureWatch()
+			host.StartDisplayWatch(update, report)
+		})
 		mygo.App.OnWindowAllClosed(func() { notify("app.window-all-closed", nil) })
-		mygo.Screen.OnDisplaysChanged(func() { notify("display.update", screenSnapshot(true)) })
+		mygo.Screen.OnDisplaysChanged(host.DisplaysChanged)
+		mygo.Power.OnResume(host.DisplaysChanged)
+		mygo.Power.OnUnlockScreen(host.DisplaysChanged)
 		mygo.Power.OnSuspend(func() { notify("power.event", map[string]string{"event": "suspend"}) })
 		mygo.Power.OnResume(func() { notify("power.event", map[string]string{"event": "resume"}) })
 		mygo.Power.OnLockScreen(func() { notify("power.event", map[string]string{"event": "lock-screen"}) })
 		mygo.Power.OnUnlockScreen(func() { notify("power.event", map[string]string{"event": "unlock-screen"}) })
-		initial := screenSnapshot(true)
 		starting := startRuntime(client, initial, diagnostic)
 		observedGo(diagnostic, "runtime-lifecycle", func() {
 			select {

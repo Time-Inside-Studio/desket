@@ -233,6 +233,7 @@ function createFloats({
       show: false,
       backgroundColor: '#00000000',
       desketYieldToCapture: true,
+      desketPetOwner: live.pet.id,
       webPreferences: prefs(),
       ...(nativeToolbar ? { desketNativeToolbar: true, desketToolbarArtwork: nativeToolbar } : {}),
       ...(nativeConversation ? { desketNativeConversation: nativeConversation,

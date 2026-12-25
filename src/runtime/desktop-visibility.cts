@@ -18,18 +18,4 @@ function recoverWindow(window,top){
   }
   return true;
 }
-function createRecovery({readFullscreen,shouldRecover,recover}){
-  let previous=null,disposed=false;
-  return {
-    poll(){
-      if(disposed)return false;
-      let current;try{current=readFullscreen();}catch{current=null;}
-      if(typeof current!=='boolean'){previous=null;return false;}
-      const returned=previous===true&&!current;previous=current;
-      if(!returned||!shouldRecover())return false;
-      recover();return true;
-    },
-    dispose(){disposed=true;previous=null;}
-  };
-}
-module.exports={configureRendering,setTopmost,recoverWindow,createRecovery};
+module.exports={configureRendering,setTopmost,recoverWindow};

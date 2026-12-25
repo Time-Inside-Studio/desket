@@ -53,6 +53,11 @@ type Host struct {
 	captureTop        captureTopPolicy // accessed only on the native UI thread
 	captureWatch      captureWatcher
 	captureWatchGuard *atomic.Bool
+	fullscreen        fullscreenPolicy
+	displayWatch      *displayWatcher
+	displayTimer      *time.Timer
+	displayVersion    uint64
+	displayUpdate     func()
 }
 
 type bridge struct{ host *Host }
@@ -259,6 +264,7 @@ type options struct {
 	Transparent        bool                 `json:"transparent"`
 	AlwaysOnTop        bool                 `json:"alwaysOnTop"`
 	YieldToCapture     bool                 `json:"desketYieldToCapture"`
+	PetOwner           int                  `json:"desketPetOwner"`
 	SkipTaskbar        bool                 `json:"skipTaskbar"`
 	BackgroundColor    string               `json:"backgroundColor"`
 	Vibrancy           string               `json:"vibrancy"`
@@ -517,14 +523,17 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	}
 	h.mu.Lock()
 	h.windows[id] = w
+	toolbar := h.toolbars[id]
 	h.mu.Unlock()
-	if o.YieldToCapture {
-		mygo.RunOnMain(func() { h.captureTop.add(id, requestedTop, w.SetAlwaysOnTop) })
+	managed := o.YieldToCapture || nativePet != nil || toolbar != nil
+	if managed {
+		mygo.RunOnMain(func() { h.manageCompanion(id, o.PetOwner, w, nativePet, toolbar, requestedTop) })
 	}
 	event := func(name string) func() { return func() { h.event(id, name) } }
 	w.OnClosed(func() {
-		if o.YieldToCapture {
+		if managed {
 			h.captureTop.remove(id)
+			delete(h.fullscreen.windows, id)
 		}
 		h.clearPressedPet(id)
 		h.mu.Lock()
@@ -583,8 +592,16 @@ func (h *Host) Create(id int, data json.RawMessage) error {
 	})
 	w.OnFocus(event("focus"))
 	w.OnBlur(event("blur"))
-	w.OnShow(event("show"))
-	w.OnHide(event("hide"))
+	w.OnShow(func() {
+		if item := h.fullscreen.windows[id]; item == nil || !item.restoring {
+			h.event(id, "show")
+		}
+	})
+	w.OnHide(func() {
+		if item := h.fullscreen.windows[id]; item == nil || !item.suppressed {
+			h.event(id, "hide")
+		}
+	})
 	reportBounds := func(name string) func() {
 		return func() {
 			if nativePet != nil && nativePet.DraggingLocally() {
@@ -888,28 +905,31 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 	case "showMinimizedInactive":
 		return nil, showMinimizedInactive(w, func() { h.event(id, "show") })
 	case "show", "showInactive", "hide":
-		h.mu.RLock()
-		toolbar := h.toolbars[id]
-		h.mu.RUnlock()
-		if toolbar != nil {
-			toolbar.setVisible(method != "hide", method == "show")
-			break
-		}
-		switch method {
-		case "show":
-			w.Show()
-		case "showInactive":
-			w.ShowInactive()
-		case "hide":
-			h.clearPressedPet(id)
-			h.mu.RLock()
-			petWindow := h.native[id]
-			h.mu.RUnlock()
-			if petWindow != nil {
-				petWindow.EndWardrobePreview()
+		mygo.RunOnMain(func() {
+			item := h.fullscreen.windows[id]
+			if item != nil {
+				item.wanted = method != "hide"
+				if item.suppressed && item.wanted {
+					return
+				}
+				if item.toolbar != nil {
+					item.toolbar.setVisible(item.wanted, method == "show")
+					return
+				}
 			}
-			hideWindow(w, func() { h.event(id, "hide") })
-		}
+			switch method {
+			case "show":
+				w.Show()
+			case "showInactive":
+				w.ShowInactive()
+			case "hide":
+				h.clearPressedPet(id)
+				if item != nil && item.pet != nil {
+					item.pet.EndWardrobePreview()
+				}
+				hideWindow(w, func() { h.event(id, "hide") })
+			}
+		})
 	case "setAudioMuted", "setVisibleOnAllWorkspaces":
 		var enabled bool
 		if err := arg(0, &enabled); err != nil {
@@ -936,7 +956,8 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 	case "moveTop":
 		var raiseErr error
 		mygo.RunOnMain(func() {
-			if h.captureTop.canRaise(id) {
+			item := h.fullscreen.windows[id]
+			if h.captureTop.canRaise(id) && (item == nil || !item.covered) {
 				raiseErr = moveTop(w)
 			}
 		})
@@ -944,7 +965,11 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 	case "invalidate":
 		w.Invalidate()
 	case "focus":
-		w.Focus()
+		mygo.RunOnMain(func() {
+			if item := h.fullscreen.windows[id]; item == nil || !item.suppressed {
+				w.Focus()
+			}
+		})
 	case "close":
 		w.Close()
 	case "destroy":
@@ -1084,6 +1109,12 @@ func (h *Host) Command(id int, method string, args []json.RawMessage) (any, erro
 		if p != nil {
 			p.RestorePeek()
 		}
+	case "setHideOnFullscreen":
+		var enabled bool
+		if err := arg(0, &enabled); err != nil {
+			return nil, err
+		}
+		mygo.RunOnMain(func() { h.applyFullscreen(h.fullscreen.monitor, enabled) })
 	case "setNativeTheme":
 		var appearance mygo.ThemeSource
 		var palette map[string]string

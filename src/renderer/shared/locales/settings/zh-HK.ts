@@ -48,6 +48,8 @@ const catalog = {
   'settings-follow-current-location': '跟隨當前位置',
   'settings-currently-unavailable': '{{value}}（當前不可用）',
   'settings-general': '通用',
+  'settings-hide-on-fullscreen': '全螢幕時自動隱藏角色',
+  'settings-hide-on-fullscreen-help': '前景應用程式進入全螢幕時，暫時隱藏同一螢幕上的角色、氣泡和工具列，離開全螢幕後自動恢復',
   'settings-close-action': '關閉主面板時',
   'settings-close-ask': '每次詢問',
   'settings-close-tray': '最小化到系統匣',

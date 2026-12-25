@@ -49,6 +49,8 @@ const catalog = {
   'settings-follow-current-location': 'Follow current location',
   'settings-currently-unavailable': '{{value}} (currently unavailable)',
   'settings-general': 'General',
+  'settings-hide-on-fullscreen': 'Hide characters in full screen',
+  'settings-hide-on-fullscreen-help': 'Temporarily hide characters and their controls on the display where the active app is in full screen. Restore them when you leave full screen.',
   'settings-close-action': 'When closing the main window',
   'settings-close-ask': 'Ask every time',
   'settings-close-tray': 'Minimize to system tray',

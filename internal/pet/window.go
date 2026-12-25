@@ -203,10 +203,7 @@ func New(opts Options) (*Window, error) {
 		SkipTaskbar: true, DisableResize: true, DisableShadow: true, Content: ui.View(p.view),
 	})
 	p.refreshInputRegion()
-	p.native.OnResize(func() {
-		p.width, p.height = p.native.Size()
-		p.refreshInputRegion()
-	})
+	p.native.OnResize(p.refreshInputRegion)
 	p.native.OnHide(func() {
 		p.endWardrobePreview()
 		p.drawGeneration++
@@ -974,16 +971,31 @@ func (p *Window) syncSize() bool {
 	if p.native == nil {
 		return false
 	}
-	width, height := p.native.Size()
-	if width == p.width && height == p.height {
+	return p.setCanvasSize(p.native.ContentSize())
+}
+
+func (p *Window) setCanvasSize(width, height int) bool {
+	if width <= 0 || height <= 0 || width == p.width && height == p.height {
 		return false
 	}
 	p.width, p.height = width, height
 	return true
 }
 
+// RefreshDisplay reprojects even unchanged DIP regions after a scale change.
+// The host calls it on the UI thread once the display mode has settled.
+func (p *Window) RefreshDisplay() {
+	p.lastRegion = nil
+	p.refreshInputRegion()
+	p.native.Invalidate()
+}
+
 func (p *Window) refreshInputRegion() {
 	p.syncSize()
+	p.projectCurrentFrame()
+}
+
+func (p *Window) projectCurrentFrame() {
 	if p.image == nil || p.hidden {
 		p.regionValid = false
 		p.peekRegion = nil
@@ -1070,7 +1082,14 @@ func (p *Window) setInputRegion(region []mygo.Rectangle) {
 }
 
 func (p *Window) view(c *ui.Context) {
-	p.syncSize()
+	// During a mode change the child surface can still be smaller than its
+	// parent HWND. Use the canvas that will actually receive this frame.
+	if p.native != nil {
+		width, height := c.Size()
+		if p.setCanvasSize(rounded(float64(width)), rounded(float64(height))) {
+			p.projectCurrentFrame()
+		}
+	}
 	theme := *c.Theme()
 	theme.Background = ui.Color{}
 	c.SetTheme(&theme)

@@ -2,12 +2,9 @@ function subscribeEvents({
   lifecycle,
   owned,
   roleRoutes,
-  DesktopVisibility,
-  NativeWindow,
   screen,
   recoverPetVisibility,
   syncFloats,
-  raiseFloats,
   roleInteraction,
   periodicCheck,
   qqCheck,
@@ -43,25 +40,6 @@ function subscribeEvents({
       : owned
         ? owned.listen(emitter, event, fn)
         : emitter.on(event, fn);
-  const visibilityRecovery = DesktopVisibility.createRecovery({
-    readFullscreen: () => NativeWindow.foregroundFullscreen(screen, live.displays),
-    shouldRecover: () =>
-      !live.quitting &&
-      !live.suspended &&
-      !live.state.settings.focusMode &&
-      !!live.pet &&
-      !live.pet.isDestroyed() &&
-      live.pet.isVisible() &&
-      !live.pet.isMinimized() &&
-      (!live.sceneWindow || live.sceneWindow.isDestroyed()),
-    recover: () => {
-      recoverPetVisibility();
-      syncFloats();
-      raiseFloats();
-    },
-  });
-  owned?.own(() => visibilityRecovery.dispose());
-  interval(() => visibilityRecovery.poll(), 1000);
   roleInteraction.start();
   interval(periodicCheck, 30000);
   qqCheck();
@@ -73,6 +51,7 @@ function subscribeEvents({
       if (live.drag) endDrag(true);
       refreshDisplays();
       fitPet();
+      syncFloats();
       recoverPetVisibility();
       broadcast();
     });

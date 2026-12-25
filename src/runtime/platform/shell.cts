@@ -14,7 +14,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   const modelUsage = require('./model-usage.cjs');
   if(settings?.root)modelUsage.openGlobal(settings.root);
   let currentAppearance='light',vibrancySupported=false;
-  const applyWindowBackdrop=mode=>{if(window&&!window.isDestroyed())window.setVibrancy?.(vibrancySupported?General.nativeVibrancy(mode):'');};
+  function applyGeneralSettings(general) {
+    if (!window || window.isDestroyed()) return;
+    window.setVibrancy?.(vibrancySupported ? General.nativeVibrancy(general?.windowBackdrop) : '');
+    if (process.platform === 'win32') window.setHideOnFullscreen?.(general?.hideOnFullscreen === true);
+  }
   const caption=appearance=>['win32','darwin'].includes(process.platform)?{titleBarStyle:'hidden',titleBarOverlay:{...windowColors[appearance],height:46}}:{};
   const trayAvailable=async()=>['win32','darwin'].includes(process.platform)&&await tray?.isRegistered?.().catch(()=>false);
   const editor=require('./platform/editor-window.cjs').createEditorWindow({
@@ -509,7 +513,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='general-save'){
         const result=General.save(settings,characterLibrary,input,pendingBackground);
-        if(!result.missingBackground){pendingBackground=null;applyWindowBackdrop(result.general?.windowBackdrop);notifyChanged();}
+        if(!result.missingBackground){pendingBackground=null;applyGeneralSettings(result.general);notifyChanged();}
         return result;
       }
       if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
@@ -735,7 +739,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     startupMark('navigation-started');
     const startupPreferences=smoke?null:General.read(settings);
     vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
-    applyWindowBackdrop(startupPreferences?.windowBackdrop);
+    applyGeneralSettings(startupPreferences);
     const silent=startupPreferences&&startupPreferences.silentMode!=='off'&&!app.packageOpens?.size;
     if(!smoke&&(!silent||SHOW_BETA_NOTICE)){show();startupMark('window-shown');}
     await Promise.all([pageReady,startupCore]);

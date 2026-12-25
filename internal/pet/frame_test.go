@@ -11,6 +11,21 @@ import (
 	"testing"
 )
 
+func TestCanvasTracksDisplaySwitchAndKeepsWholeSprite(t *testing.T) {
+	p := &Window{}
+	for _, size := range []image.Point{{672, 715}, {523, 582}, {380, 454}, {672, 715}} {
+		if !p.setCanvasSize(size.X, size.Y) || p.setCanvasSize(0, 0) {
+			t.Fatal("expected a new canvas followed by a skipped empty frame")
+		}
+		for _, pose := range []image.Rectangle{image.Rect(0, 0, 460, 920), image.Rect(0, 0, 790, 510)} {
+			x, y, width, height := displaySpriteRect(pose, p.width, p.height, SpriteMotion{})
+			if x < 0 || y < 0 || x+width > float64(size.X) || rounded(y+height) != size.Y-51 {
+				t.Fatalf("sprite clipped for canvas %v, pose %v", size, pose)
+			}
+		}
+	}
+}
+
 func TestPointerAndAnchorsMatchMirroredSprite(t *testing.T) {
 	sprite := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	sprite.SetRGBA(0, 0, color.RGBA{A: 255})

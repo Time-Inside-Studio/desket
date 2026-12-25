@@ -10,12 +10,15 @@ test('general preferences persist independently and recent backgrounds follow su
   const repo=new SettingsRepository(root,{library});
   assert.equal(General.read(repo).silentMode,'off');assert.equal(General.read(repo).backgroundMode,'recent');assert.equal(General.read(repo).windowBackdrop,General.defaultWindowBackdrop());assert.equal(General.read(repo,undefined,'win32').windowBackdrop,'mica');assert.equal(General.read(repo,undefined,'darwin').windowBackdrop,'frosted');assert.equal(General.read(repo,undefined,'linux').windowBackdrop,'off');assert.equal(General.read(repo).backgroundScope,'home');assert.equal(General.background(repo,library),null);
   const revision=repo.core().revision;
-  const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',backgroundScope:'all',collectionId:'beta',windowBackdrop:'frosted'};
+  assert.equal(General.read(repo).hideOnFullscreen,false);
+  const general={silentMode:'character',characterId:'test.alpha',backgroundMode:'collection',backgroundScope:'all',collectionId:'beta',windowBackdrop:'frosted',hideOnFullscreen:true};
+  assert.throws(()=>General.save(repo,library,{revision,general:{...general,hideOnFullscreen:'false'}}));
   assert.throws(()=>General.save(repo,library,{revision,general:{...general,characterId:''}}));
   assert.throws(()=>General.save(repo,library,{revision,general:{...general,windowBackdrop:'invalid'}}));
   assert.throws(()=>General.save(repo,library,{revision,general:{...general,backgroundScope:'invalid'}}));
   assert.ok(General.save(repo,library,{revision,general:{...general,collectionId:'unknown'}}).missingBackground);
   General.save(repo,library,{revision,general});
+  assert.equal(General.read(new SettingsRepository(root,{library})).hideOnFullscreen,true);
   assert.throws(()=>General.save(repo,library,{revision,general}),/改变/);
   const reopened=new SettingsRepository(root,{library});
   assert.equal(General.read(reopened).characterId,'test.alpha');assert.equal(General.read(reopened).windowBackdrop,'frosted');assert.equal(General.read(reopened).backgroundScope,'all');assert.equal(General.background(reopened,library),'beta');

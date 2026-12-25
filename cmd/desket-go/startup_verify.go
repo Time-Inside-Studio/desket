@@ -86,19 +86,22 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 				if err != nil {
 					return err
 				}
-				// Exercise the tray preference in the isolated verification profile.
+				// Exercise general preferences through the real renderer bridge.
 				saved, err := window.Page().EvalContext(ctx, `(async () => {
-					const { revision, general } = await window.platform.settings('platform');
+					const { revision, general, platform } = await window.platform.settings('platform');
+					const windows = platform === 'win32';
+					if (windows && general.hideOnFullscreen !== false) return false;
 					const result = await window.platform.settings('general-save', {
-						revision, general: { ...general, closeAction: 'tray' },
+						revision, general: { ...general, closeAction: 'tray', ...(windows ? { hideOnFullscreen: true } : {}) },
 					});
-					return result.general?.closeAction === 'tray';
+					if (result.general?.closeAction !== 'tray') return false;
+					return !windows || (await window.platform.settings('platform')).general.hideOnFullscreen === true;
 				})()`)
 				if err != nil {
 					return err
 				}
 				if saved != true {
-					return errors.New("could not set the close action for tray verification")
+					return errors.New("could not verify general preferences")
 				}
 				window.Close()
 				for window.IsVisible() {

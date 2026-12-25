@@ -442,7 +442,6 @@ function createRoleRuntime({
     const { BotRuntime } = require('./bot-runtime.cjs');
     const { chatDelivery, resolveDelivery, readySpeech } = require('./speech-delivery.cjs');
 
-    const NativeWindow = require('./native-window.cjs');
     const { ReplyInteractionGuard } = require('./reply-interaction.cjs');
     const replyInteraction = new ReplyInteractionGuard();
     const DesktopInteraction = require('./desktop-interaction.js');
@@ -1853,12 +1852,9 @@ function createRoleRuntime({
           lifecycle,
           owned,
           roleRoutes,
-          DesktopVisibility,
-          NativeWindow,
           screen,
           recoverPetVisibility,
           syncFloats,
-          raiseFloats,
           roleInteraction,
           periodicCheck,
           qqCheck,

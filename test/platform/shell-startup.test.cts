@@ -34,6 +34,7 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
     }
     showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return !!this.minimized;}
     minimize(){this.minimized=true;}restore(){this.minimized=false;}
+    setHideOnFullscreen(enabled){this.hideOnFullscreen=enabled;}
   }
   const mockRequire=id=>{
     if(id==='desket-host')return {Tray:class extends EventEmitter{async isRegistered(){return trayRegistered;}isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain,dialog:{showErrorBox:(...args)=>dialogs.push(args),showMessageBox:async(parent,options)=>{dialogs.push([parent,options]);return choices.shift()??{response:1};},showSaveDialog:async()=>({canceled:!savePath,filePath:savePath})}};
@@ -54,7 +55,7 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
   vm.runInNewContext(source,context);
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-shell-'));
   app.once('will-quit',()=>fs.rmSync(root,{recursive:true,force:true}));
-  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{root,_memoryEngine:memoryEngine,core:()=>({data:structuredClone(settingsData)}),writeCore:data=>Object.assign(settingsData,data),liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
+  const shell=context.module.exports({app,packageService,applicationData,plugins,diagnostics,previewLanguage,startupTasks,settings:{root,_memoryEngine:memoryEngine,core:()=>({data:structuredClone(settingsData)}),writeCore:data=>Object.assign(settingsData,data),getLive:()=>undefined,liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),launchHistory:()=>history,saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items,extensions:[]}),resolve:characterId=>({manifest:{characterId}}),select(){}},launch,smoke,QA:'isolated-qa',ROOT:'isolated-root'});
   if(packageService){
     await new Promise(resolve=>setImmediate(resolve));
     return {app,windows,handlers,shell,dialogs,ipcMain,choices,settingsData};
@@ -64,6 +65,17 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
   const report=writes.find(entry=>entry.file.endsWith('.json'));
   return {code,writes,dialogs,captures,navigation,report:report&&JSON.parse(report.value)};
 }
+test('Windows applies the general fullscreen preference at launch and after saving',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const general={silentMode:'off',backgroundMode:'off',hideOnFullscreen:true};
+  const {app,windows:[main],handlers}=await runShell({smoke:false,packageService,general});
+  t.after(()=>app.emit('will-quit'));
+  assert.equal(main.hideOnFullscreen,true);
+  const event={sender:main.webContents,senderFrame:main.webContents.mainFrame};
+  const result=await handlers.get('platform:settings')(event,'general-save',{general:{...general,hideOnFullscreen:false}});
+  assert.equal(result.error,undefined);
+  assert.equal(main.hideOnFullscreen,false);
+});
 test('macOS hides the custom management window only while the menu bar can restore it',async t=>{
   for(const trayRegistered of [true,false]){
     const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
