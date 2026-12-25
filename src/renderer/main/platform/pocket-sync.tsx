@@ -17,8 +17,7 @@ import { settings } from './api';
 const scopeGroups = {
   library: ['characters', 'collections'],
   life: ['preferences', 'wardrobe', 'care', 'events'],
-  history: ['messages', 'groups', 'summaries', 'memories', 'worldbook'],
-  services: ['model', 'credentials'],
+  history: ['messages', 'groups', 'summaries', 'memories', 'worldbook', 'model'],
 } as const;
 const syncScopes = Object.values(scopeGroups).flat();
 
@@ -236,14 +235,12 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
     model: t(($) => $['platform-extra-pocket-scope-model']),
     characters: t(($) => $['platform-extra-pocket-scope-characters']),
     collections: t(($) => $['platform-extra-pocket-scope-collections']),
-    credentials: t(($) => $['platform-extra-pocket-scope-credentials']),
   };
 
   const sections = [
     [t(($) => $['platform-extra-pocket-library']), scopeGroups.library],
     [t(($) => $['platform-extra-pocket-life']), scopeGroups.life],
     [t(($) => $['platform-extra-pocket-history']), scopeGroups.history],
-    [t(($) => $['platform-extra-pocket-services']), scopeGroups.services],
   ] as const;
 
   const visiblePeers = status?.peers ?? [];
@@ -308,9 +305,6 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
           </details>
         ))}
       </div>
-      {scopes.includes('credentials') && (
-        <p className="text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-keys'])}</p>
-      )}
       <div className="grid gap-control rounded-control bg-muted/50 p-field text-caption [overflow-wrap:anywhere]" role="status">
         <strong>{visiblePeers.length ? t($ => $['platform-extra-scope-targets'], {names:visiblePeers.map(peer=>peer.label).join(' / ')}) : t($ => $['platform-extra-scope-no-target'])}</strong>
         <p>{syncScopes.filter(kind=>scopes.includes(kind)).map(kind=>scopeLabels[kind]).join(' / ') || t($ => $['platform-extra-scope-none'])}</p>

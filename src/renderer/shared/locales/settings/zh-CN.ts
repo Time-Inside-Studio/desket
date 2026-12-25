@@ -125,6 +125,7 @@ const catalog = {
   'settings-add-bot-connection': '添加 Bot 连接',
   'settings-add-api-service': '添加在线服务',
   'settings-edit-connection': '编辑服务',
+  'settings-model-key-tip': '密钥加密保存在本机。开启自动同步后，支持的聊天服务会随模型配置同步访问密钥。更换地址后，请重新填写或清除原密钥',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     '密钥加密保存在本机。更换地址后，请重新填写或清除原密钥',
   'settings-create-another-connection': '新建另一条连接',

@@ -431,7 +431,8 @@ import { extensionCards } from './settings-bridge/extensions';
         source.id?(($) => $['settings-edit-connection']):isApi?(($) => $['settings-add-api-service']):(($) => $['settings-add-bot-connection']),
         isApi ? undefined : (($) => $['settings-bot-add-short']),
         isApi ? 'links' : 'bot',
-        (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
+        isApi ? (($) => $['settings-model-key-tip'])
+          : (($) => $['settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones']),
       ),
       ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),

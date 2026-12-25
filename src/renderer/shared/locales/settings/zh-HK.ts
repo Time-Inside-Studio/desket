@@ -125,6 +125,7 @@ const catalog = {
   'settings-add-bot-connection': '新增 Bot 連接',
   'settings-add-api-service': '添加 API 服務',
   'settings-edit-connection': '編輯連接',
+  'settings-model-key-tip': '金鑰會加密儲存在本機。開啟自動同步後，支援的聊天服務會隨模型設定同步存取金鑰。更換網址後，請重新填寫或清除原金鑰',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     '金鑰會加密儲存在本機。更換網址後，請重新填寫或清除原金鑰',
   'settings-create-another-connection': '新建另一條連接',

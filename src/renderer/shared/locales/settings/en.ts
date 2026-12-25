@@ -125,6 +125,7 @@ const catalog = {
   'settings-add-bot-connection': 'Add bot connection',
   'settings-add-api-service': 'Add API service',
   'settings-edit-connection': 'Edit connection',
+  'settings-model-key-tip': 'Keys are encrypted on this device. With automatic sync on, keys for supported chat services sync with model settings. When changing the URL, enter a new key or clear the previous one.',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     'Keys are encrypted on this device. When changing the URL, enter a new key or clear the previous one.',
   'settings-create-another-connection': 'Create another connection',

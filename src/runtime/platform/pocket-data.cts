@@ -24,7 +24,7 @@ function modelSnapshot(repo){
   if(!data.api){
     const candidates=repo.apiCandidates?.()||[];
     if(candidates.length)throw Error('当前 PC 使用旧式角色 API 配置，无法安全映射；请先在桌面完成 API 配置确认');
-    if(!data.connections.some(c=>c.type==='chat'&&c.baseUrl))return {revision,value:{baseUrl:'',model:'',memoryModel:'',enabled:false},summary:'模型：当前未配置 → 手机模型配置；将创建独立 Chat Completions 服务，不含凭据'};
+    if(!data.connections.some(c=>c.type==='chat'&&c.baseUrl))return {revision,value:{baseUrl:'',model:'',memoryModel:'',enabled:false},summary:'模型：当前未配置 → 手机模型配置；将创建独立聊天服务'};
   }
   const {chat,memory}=data.api?.models||defaults(),connection=data.connections.find(row=>row.id===chat?.connectionId);
   if(!chat||!memory||chat.connectionId&&!connection)throw Error('当前 PC 全局模型设置不完整，无法安全映射');
@@ -33,7 +33,7 @@ function modelSnapshot(repo){
   if(chat.enabled&&(!connection||!chat.model))throw Error('当前 PC 聊天模型配置不完整，无法安全映射');
   const memoryModel=mode==='custom'?memory.model:mode==='inherit'&&chat.enabled?chat.model:'';
   const baseValue={baseUrl:connection?.baseUrl||'',model:chat.model,memoryModel,enabled:chat.enabled};
-  // Provider ids travel between devices. Connection ids and credentials stay local.
+  // Provider ids travel between devices. Snapshots omit local connection ids and credentials.
   const refs=data.api?.providers||[];
   const order=new Map<string,number>();
   for(const row of refs)order.set(row.connectionId,order.size);
@@ -146,9 +146,8 @@ function preparePocketWrite(settings,scope,value,revision){
   if(target.kind==='model'){
     if(!next.baseUrl&&before.value.baseUrl)throw Error('对方未配置模型服务，已保留本机设置');
     const active=next.providers?.find(row=>row.id===next.activeProviderId)||next;
-    const connection=modelConnection(repo.core().data,active.baseUrl,active.id);
-    const credential=connection&&repo.connectionView(connection).hasKey?'沿用电脑已保存的访问密钥':'同步模型设置后，请检查电脑上的访问密钥';
-    summary=`全局模型：${modelLabel(before.value)} → ${modelLabel(next)}。保留其他用途配置。${credential}。`;
+    modelConnection(repo.core().data,active.baseUrl,active.id);
+    summary=`全局模型：${modelLabel(before.value)} → ${modelLabel(next)}，保留其他用途配置`;
   }
   return {summary,apply(){
     const current=readSnapshot(repo,target);
