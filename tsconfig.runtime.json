@@ -38,6 +38,8 @@
     "src/runtime/platform/character-backup-controller.cts",
     "src/runtime/platform/diagnostics-controller.cts",
     "src/runtime/platform/editor-window.cts",
+    "src/runtime/platform/package-debug.cts",
+    "src/runtime/platform/package-debug-mcp.cts",
     "src/runtime/platform/edge-pose.cts",
     "src/runtime/role-startup.cts"
   ]

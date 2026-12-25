@@ -14,6 +14,7 @@ import { Textarea } from '../../../shared/ui/textarea';
 import { ActionRow } from '../../../shared/ui/page-layout';
 import { initialManifest, type AuthorManifest } from './author-manifest';
 import { ArtworkPreset } from './artwork-preset';
+import { PackageDebug } from './debug';
 
 export function Author({ act, busy, notify, types }: PackageActionProps & { types: Record<string, string> }) {
   const { t } = useTranslation();
@@ -61,6 +62,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
           </Button>
           <span className="text-body text-muted-foreground">{authorText(($) => $['package-author-guide-help'])}</span>
         </ActionRow>
+        <PackageDebug act={act} busy={busy} notify={notify} />
         <ActionRow>
           <label>
             {authorText(($) => $['package-author-type'])}{' '}

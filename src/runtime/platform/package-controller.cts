@@ -5,8 +5,9 @@ const loggedCommands=new Set(['select-import-files','preview','install','verify'
 const integrityChecks=new Set(['installed-metadata','installed-payload','installed-archive']);
 function createPackageController({service,dialog,window:parent,check=()=>{},copyText,translate=(selector,values)=>require('./native-dialog-i18n.cjs').text('zh-CN',selector,values),onClose}){
  const selected=new Map();
- let editor, editorBusy=false;
- onClose?.(()=>editor?.close());
+ let editor, editorBusy=false, debug, debugBridge, debugBusy=false;
+ async function stopDebug(){debugBridge?.close();debugBridge=undefined;const previous=debug;debug=undefined;await previous?.close();}
+ onClose?.(()=>{editor?.close();void stopDebug();});
  const diagnostics=[];
  const remember=(kind,value)=>{const token=crypto.randomUUID();selected.set(token,{kind,value,expires:Date.now()+600000});return token;};
  function selection(token,kind){const found=selected.get(token);C.need(found?.kind===kind&&found.expires>=Date.now(),'pkg-selection-expired');return found.value;}
@@ -87,6 +88,31 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
   const choose=(title,properties,filters)=>pick(title,properties,filters,guard);
   C.need(input&&typeof input==='object'&&!Array.isArray(input),'pkg-input');
   if(command.startsWith('character-editor:'))return editCharacter(command.slice('character-editor:'.length),input,guard);
+  if(command==='debug-open'){
+   C.need(!debugBusy,'pkg-busy');debugBusy=true;
+   let candidate,bridge;
+   try{
+    const files=await choose(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}]);
+    if(!files)return {cancelled:true};
+    const collection=input.collection?(await choose(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}]))?.[0]:undefined;
+    if(input.collection&&!collection)return {cancelled:true};
+    const {PackageDebugSession,modelConfig}=require('./package-debug.cjs');
+    candidate=new PackageDebugSession(modelConfig(input.model));
+    const status=await candidate.call('open_project',{character:files[0],collection});guard();
+    bridge=await require('./package-debug-mcp.cjs').startBridge(candidate.call.bind(candidate));guard();
+    await stopDebug();guard();debug=candidate;debugBridge=bridge;candidate=undefined;bridge=undefined;return status;
+   }finally{bridge?.close();await candidate?.close();debugBusy=false;}
+  }
+  if(command==='debug-status')return debug?debug.call('get_status'):{opened:false};
+  if(command==='debug-close'){await stopDebug();return {opened:false};}
+  if(command==='debug-copy-connection'){
+   C.need(debugBridge,'pkg-input');guard();const {cli}=require('./package-cli.cjs').authorGuide(translate);
+   copyText(JSON.stringify({command:cli[0],args:[...cli.slice(1),'debug-mcp','--endpoint='+debugBridge.endpoint],env:{DESKET_DEBUG_TOKEN:debugBridge.token}},null,2));return {ok:true};
+  }
+  if(command==='debug-call'){
+   C.need(debug&&['reload_project','get_preview','inspect_context','send_message','trigger_interaction','reset_session','set_context','get_trace'].includes(input.name),'pkg-input');
+   return debug.call(input.name,input.args||{});
+  }
   if(command==='diagnostic-log')return {entries:diagnostics.slice()};
   if(command==='copy-diagnostic-log'){
    guard();

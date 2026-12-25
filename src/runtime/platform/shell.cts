@@ -326,7 +326,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       return packageCommands(command,input,ticket);
     });
     const runPackages=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,
+      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,onClose:close=>app.once('will-quit',close),
     });
     const runEditor=require('./platform/package-controller.cjs').createPackageController({
       service:packageService,dialog,window:()=>editor.get(),translate:nativeUi,onClose:close=>app.once('will-quit',close)

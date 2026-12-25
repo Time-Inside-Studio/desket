@@ -272,6 +272,8 @@
   "dist/runtime/platform/package-artwork.cjs": "src/runtime/platform/package-artwork.cts",
   "dist/runtime/platform/package-author.cjs": "src/runtime/platform/package-author.cts",
   "dist/runtime/platform/package-cli.cjs": "src/runtime/platform/package-cli.cts",
+  "dist/runtime/platform/package-debug.cjs": "src/runtime/platform/package-debug.cts",
+  "dist/runtime/platform/package-debug-mcp.cjs": "src/runtime/platform/package-debug-mcp.cts",
   "dist/runtime/platform/package-context.cjs": "src/runtime/platform/package-context.cts",
   "dist/runtime/platform/package-contract.cjs": "src/runtime/platform/package-contract.cts",
   "dist/runtime/platform/package-controller.cjs": "src/runtime/platform/package-controller.cts",

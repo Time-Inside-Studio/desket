@@ -176,6 +176,23 @@ bun tools/manage-packages.cts verify --archive=作者输出/example.petpkg
 
 从[公共制包样例](package-examples/README.md)选择适用的清单与内容目录，插件权限与接口见[插件 SDK](package-plugin-sdk.md)。
 
+## 开发调试
+
+在「资源包 → 制作包 → 开发调试」打开角色工程的 project.json，有共享资料或原作时间线时同时选择合集工程。测试用聊天服务可单独填写服务地址、模型名称、接口类型和访问密钥。打开后可检查对话上下文、发送测试消息、预览当前角色图层和台词、切换剧情节点。工程文件修改后自动重新加载，也可点击「重新加载工程」立即校验。校验失败时保留上一个有效版本，修正工程后继续测试。
+
+选择「复制开发助手连接」获取 MCP 客户端的启动配置。连接与当前开发会话绑定，结束调试时释放。Agent 可以编辑作者工程，调用 reload_project，随后 inspect_context 或 send_message 对比同一轮输入的结果。全部测试使用临时资源快照和独立会话。
+
+命令行同样支持独立调试。以下参数接在 runtime package（源码环境为 bun tools/manage-packages.cts）之后。
+
+~~~text
+debug --project=角色工程/project.json --call=inspect_context --args={"text":"你好"}
+debug-mcp --project=角色工程/project.json --collection=合集工程/project.json
+~~~
+
+MCP 以标准输入输出通信，客户端启动参数可使用 debug-mcp。独立命令行配置通过环境变量 DESKET_DEBUG_MODEL_URL、DESKET_DEBUG_MODEL、DESKET_DEBUG_MODEL_KEY 和 DESKET_DEBUG_MODEL_PROVIDER（chat、responses、messages、interactions）指定。离线上下文检查可省略模型配置。桌面连接使用复制的本地地址和 DESKET_DEBUG_TOKEN。
+
+inspect_context 返回实际组装的提示词、资源修订、证据编号及背景资料选择原因。send_message 另外返回实际生成的回复、模型用量和事实校验结果。get_trace 可按测试记录 ID 读取详情。set_context 可设置剧情节点、场景、外观和照顾数值，trigger_interaction 支持日常动作及触摸部位。reset_session 重置测试状态和会话，close_project 释放独立工程。
+
 ## 资源包重制
 
 以经过验证的 v4 成品包为基础，可用 `unpack` 创建独立作者工程。保持包、角色、集合和发布者身份，修改内容时提升外层清单的 `version`；角色包同步提升 `character-pack.json` 的 `packageVersion`。核对集合成员、场景、主题和素材引用，再使用 `check`、`pack`、`verify` 生成并复核新归档。来源材料和新归档使用独立目录。

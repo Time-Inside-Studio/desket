@@ -24,6 +24,8 @@ const commands = {
   deliver: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   scan: '--directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   test: '--project=FILE [--permissions=LIST --targets=LIST --storage-targets=LIST --dependencies=JSON --command=ID --task=ID --interaction=ID --participants=JSON --args=JSON]',
+  debug: '--project=FILE --call=TOOL [--collection=FILE --args=JSON --context=JSON]',
+  'debug-mcp': '[--project=FILE --collection=FILE --endpoint=URL]',
 };
 
 function parseOptions(command: string, args: string[]): Options {
@@ -192,6 +194,15 @@ async function run(args: string[]) {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') return { usage: 'runtime package <command> [--option=value]', commands };
   const options = parseOptions(command, rest);
+  if (command === 'debug') {
+    const { PackageDebugSession, environmentModel } = require('./package-debug.cjs');
+    const session = new PackageDebugSession(environmentModel());
+    try {
+      await session.call('open_project', { character: options.project, collection: options.collection });
+      if (options.context) await session.call('set_context', JSON.parse(options.context));
+      return await session.call(options.call, options.args ? JSON.parse(options.args) : {});
+    } finally { await session.close(); }
+  }
   if (command === 'guide') return authorGuide();
   if (command === 'check-pair') return checkPair(options);
   if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
@@ -231,6 +242,22 @@ async function run(args: string[]) {
 
 async function main(args: string[]) {
   try {
+    if (args[0] === 'debug-mcp') {
+      const options = parseOptions('debug-mcp', args.slice(1));
+      const { serveMcp, bridgeClient } = require('./package-debug-mcp.cjs');
+      if (options.endpoint) {
+        Contract.need(!options.project && !options.collection, 'pkg-cli-arguments');
+        await serveMcp(bridgeClient(options.endpoint, process.env.DESKET_DEBUG_TOKEN), true);
+      } else {
+        const { PackageDebugSession, environmentModel } = require('./package-debug.cjs');
+        const session = new PackageDebugSession(environmentModel());
+        try {
+          if (options.project) await session.call('open_project', { character: options.project, collection: options.collection });
+          await serveMcp(session.call.bind(session));
+        } finally { await session.close(); }
+      }
+      return 0;
+    }
     const result = await run(args);
     await new Promise<void>(resolve => process.stdout.write(JSON.stringify(result, null, 2) + '\n', () => resolve()));
     return 0;
