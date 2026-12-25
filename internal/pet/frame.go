@@ -224,7 +224,7 @@ func (r *frameRenderer) load(path string) (image.Image, error) {
 	if _, err := file.Seek(0, 0); err != nil {
 		return nil, err
 	}
-	img, _, err := image.Decode(file)
+	img, err := decodePetImage(file)
 	if err != nil {
 		return nil, err
 	}

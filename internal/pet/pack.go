@@ -110,7 +110,7 @@ func LoadPack(root string) (image.Image, error) {
 		if err != nil {
 			return nil, err
 		}
-		img, _, decodeErr := image.Decode(file)
+		img, decodeErr := decodePetImage(file)
 		closeErr := file.Close()
 		if decodeErr != nil {
 			return nil, fmt.Errorf("decode %s: %w", layer.File, decodeErr)
