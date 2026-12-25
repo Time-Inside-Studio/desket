@@ -134,6 +134,7 @@ export type Model = {
     save(height: number, scope: 'all' | 'collection' | 'role'): Promise<void>;
   };
   soundGuide?: boolean;
+  defaultsGuide?: boolean;
   layout?: 'default' | 'split';
   content: Block[];
   controls?: Block[];

@@ -22,6 +22,7 @@ const labels = {
   guideModels: ['模型设置', '模型設定', 'Model settings'],
   guideEditor: ['角色编辑器', '角色編輯器', 'Character editor'],
   guideLocate: ['定位桌宠', '定位桌寵', 'Locate desktop pet'],
+  guideDefaults: ['全局角色设置', '全域角色設定', 'Global character settings'],
   goHost: ['Go 宿主', 'Go 宿主', 'Go host'],
   runtime: ['业务进程', '業務程序', 'Runtime'],
   webview: ['WebView 主进程', 'WebView 主程序', 'WebView browser'],

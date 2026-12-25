@@ -1,6 +1,7 @@
 import { PetSize } from './pet-size';
-import { TaskGuide } from './guidance';
-import { Fragment, useId, useLayoutEffect, useRef } from 'react';
+import { TaskGuide, useGuidance } from './guidance';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Spotlight } from '../../shared/ui/guide';
 import { useTranslation } from 'react-i18next';
 import {
   BellRing,
@@ -380,6 +381,7 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
           type="button"
           size="sm"
           variant="ghost"
+          data-settings-tab={tab.id}
           className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start"
           aria-current={active === tab.id ? 'page' : undefined}
           disabled={busy}
@@ -395,6 +397,47 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
       ))}
       {children}
     </SegmentedControl>
+  );
+}
+
+function DefaultsGuide() {
+  const { t } = useTranslation();
+  const { preferences, update } = useGuidance();
+  const [step, setStep] = useState<0 | 1>(0);
+  if (!preferences || preferences.home === 'skipped' || preferences.dismissed.includes('defaults')) return null;
+  const dismiss = () => update({ action: 'dismiss', task: 'defaults' });
+  const target = step === 0 ? '#global-settings-tabs [data-settings-tab=desktop]' : '#global-settings-body .settings-section-card';
+  const title = step === 0 ? t(($) => $['core-guide-defaults-title']) : t(($) => $['core-guide-defaults-priority-title']);
+  return (
+    <Spotlight key={`defaults:${step}`} id="defaults" target={target} title={title} onDismiss={dismiss}>
+      <p className="m-0">
+        {step === 0 ? t(($) => $['core-guide-defaults-intro']) : t(($) => $['core-guide-defaults-priority-body'])}
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-control border-t border-border pt-control">
+        <span className="text-micro tabular-nums text-muted-foreground">{step + 1} / 2</span>
+        <div className="flex items-center gap-control">
+          {step === 0 ? (
+            <>
+              <Button type="button" size="compact" variant="ghost" onClick={dismiss}>
+                {t(($) => $['core-guide-skip'])}
+              </Button>
+              <Button type="button" size="compact" onClick={() => setStep(1)}>
+                {t(($) => $['core-guide-next'])}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" size="compact" variant="ghost" onClick={() => setStep(0)}>
+                {t(($) => $['core-guide-prev'])}
+              </Button>
+              <Button type="button" size="compact" onClick={dismiss}>
+                {t(($) => $['core-guide-finish'])}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </Spotlight>
   );
 }
 
@@ -459,6 +502,7 @@ export function SettingsBody({
       </>}
       {model.petSize && <PetSize model={model.petSize} busy={model.busy} />}
       {model.soundGuide && <TaskGuide task="sound" target="#role-settings-body [data-guide-target=voiceVolume]" title={t($ => $['core-guide-volume'])}>{t($ => $['core-guide-sound'])}</TaskGuide>}
+      {mode === 'platform' && model.defaultsGuide && <DefaultsGuide />}
       <div
         className={cn(
           model.layout === 'split' &&

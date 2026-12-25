@@ -100,7 +100,7 @@ import { extensionCards } from './settings-bridge/extensions';
   function platformTabs() {
     return [
       ['general', ($) => $['settings-general']],
-      ...(common('platform').length ? [['desktop', ($) => $['settings-desktop-and-sound']]] : []),
+      ...(common('platform').length ? [['desktop', ($) => $['settings-global-character-settings']]] : []),
       ['links', ($) => $['settings-connections']],
       ['connections', ($) => $['settings-bot-connections']],
     ];
@@ -238,7 +238,7 @@ import { extensionCards } from './settings-bridge/extensions';
       if(changedDefaults)platform={...platform,...await call('defaults',{revision:platform.revision,uiRevision:formRevision,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})})};
       else if(changedMode)platform={...platform,...await call('appearance-mode',{revision:platform.revision,uiRevision:formRevision,mode:value.appearanceMode})};
       render();
-    });
+    }, {defaultsGuide: true});
   }
   function generalSettings() {
     const defaultBackdrop = platform.platform === 'win32' ? 'mica' : platform.platform === 'darwin' ? 'frosted' : 'off';
