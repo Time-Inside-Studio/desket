@@ -2,34 +2,70 @@
 
 <img src="docs/assets/logo/desket-b1-framed-bg-light.png" height="80" alt="Desket">
 
-[简体中文](README.md) · English
+Multi-character desktop companion platform for Windows and macOS — open source, local-first, and built for custom packages
 
-Desktop companion platform for Windows and macOS, supporting multi-character desktop pets, wardrobe switching, solo and group chat, shared collection scenes, device sync, and `.petpkg` resource packages.
+[简体中文](README.md) · **English**
 
-[Quick Start](#quick-start) · [Creating Resource Packages](#creating-resource-packages) · [Development](#development) · [Related Repositories](#related-repositories)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1D1815?style=flat-square)](#download)
+[![Stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Bun%20%C2%B7%20React-4A423C?style=flat-square)](#build-from-source)
+[![Package](https://img.shields.io/badge/package-.petpkg%20v4-766D66?style=flat-square)](#creating-resource-packages)
+[![License](https://img.shields.io/badge/license-MITNC--1.0-1D1815?style=flat-square)](LICENSE)
+
+[Features](#features) · [Download](#download) · [Quick Start](#quick-start) · [Creating Resource Packages](#creating-resource-packages) · [Build from Source](#build-from-source)
 
 </div>
 
+## Features
+
+- **Multi-character desktop companionship**: Run multiple characters simultaneously on Windows and macOS with free dragging, edge-peeking, always-on-top controls, click-through, focus mode, system tray / menu bar controls, and global hotkeys.
+- **Visual wardrobe with hold-to-compare**: Preview outfits, accessories, poses, and expressions live on your character, compare before applying, and optionally adapt appearance automatically by scene.
+- **Offline lines & online AI chat**: Built-in lines, interactions, and wardrobe switching work completely offline. Connect any OpenAI-compatible AI chat service for streaming replies, long-term memory, memory journals, worldbooks, story timelines, chat assist, and proactive care.
+- **Group chat & multi-character stage**: Host conversations among 2–4 characters via desktop bubbles, text group chat, or shared collection stages, then distill shared memories afterward.
+- **Bot integrations**: Bridge characters to external chat platforms through the official QQ Bot API or OneBot v11.
+- **Peer-to-peer multi-device sync**: Pair with Desket Pocket on Android and Apple devices using pairing codes to sync packages, chats, memories, and settings directly over LAN or Tailscale with no public cloud server.
+- **Open `.petpkg` v4 ecosystem**: Package characters, collections, asset extensions, and plugins with Ed25519 publisher verification, a built-in Character Editor, and AI-ready authoring skills & CLI.
+
+## Download
+
+Get prebuilt desktop packages from [GitHub Releases](https://github.com/Time-Inside-Studio/desket/releases), or package directly from source following [Build from Source](#build-from-source).
+
+| Platform | Packages | Notes |
+| --- | --- | --- |
+| Windows 10 / 11 | Installer (`DesketSetup.exe`) or portable `.zip`, for x64 and ARM64 | Requires WebView2 Runtime. The installer registers Start menu shortcuts, `.petpkg` file associations, and File Explorer thumbnails. |
+| macOS | App bundle (`Desket.app`) or disk image (`.dmg`), for Apple Silicon and Intel | Uses system WKWebView. Drag to Applications to run. |
+
+**Windows installer and portable builds**
+
+The installer defaults to `%LOCALAPPDATA%\Programs\Desket` and stores user profiles under `Desket/profile-v5` in the system app-data directory (preserved by default when uninstalling). For portable builds, extract and launch `desket.exe`.
+
+**macOS first launch and Accessibility**
+
+Unnotarized builds may be blocked by Gatekeeper on first launch; choose **Open Anyway** under **System Settings → Privacy & Security**. To automatically unpin desktop characters while capturing screenshots with supported tools, grant Desket Accessibility access and restart the app.
+
+**Tray and background behavior**
+
+Closing the main window keeps Desket running in the Windows system tray or macOS menu bar, where you can reopen the window, control active characters, toggle desktop do-not-disturb, or quit.
+
 ## Quick Start
 
-Running a character requires a Desket resource package (v4 `.petpkg`). To create your own character or collection package, see [Creating Resource Packages](#creating-resource-packages).
+Running a character requires a Desket resource package (v4 `.petpkg`). To author your own character or collection package, see [Creating Resource Packages](#creating-resource-packages).
 
-1. **Launch Desket**. On Windows, open it from the Start menu (installer) or run `desket.exe` (portable). On macOS, open `Desket.app`. To run from source, see [Development](#development).
-2. **Import packages**. Drag `.petpkg` files into the main window, or go to **Packages → Import package**. Review the name, version, and dependency preview, then click **Install**. Character and collection packages can be imported together.
-3. **Launch a character**. Open **Characters**, select an installed character, and click **Launch character**. Once on the desktop, drag to reposition and right-click for interactions, wardrobe, and character menus.
-4. **Configure online chat (optional)**. Built-in lines and wardrobe switching work offline. For free-form chat, save a model API base URL and key under **Settings → AI chat**, then assign the chat model under **Model settings**. Right-click the character to open quick chat.
+1. **Launch Desket**: Open from the Start menu (Windows installer), run `desket.exe` (Windows portable), or open `Desket.app` on macOS. To run from source, see [Build from Source](#build-from-source).
+2. **Import packages**: Drag `.petpkg` files into the main window, or open **Packages → Import package**. Review the name, version, publisher signature, and dependencies, then confirm installation. Character and collection packages can be imported together.
+3. **Launch a character**: Open **Characters**, select an installed character, and click **Launch character**. Drag to reposition on the desktop and right-click for interactions, wardrobe, and character menus.
+4. **Configure online chat (optional)**: Local lines and wardrobe switching work offline. For free-form chat, open **Settings → Chat & Intelligence → AI chat service**, save your service URL and API key, assign a chat model, then right-click the character to open quick chat.
 
-Closing the main window keeps Desket available in the system tray (or macOS menu bar) to reopen the window, manage running characters, or quit. See the [User Guide](docs/user-guide.md) (Chinese) for multi-character chat, relationship graphs, and device sync, and [Logging & Troubleshooting](docs/logging.md) (Chinese) for diagnostics.
+See the [User Guide](docs/user-guide.md) (Chinese) for multi-character chat, relationship graphs, and device sync, and [Logging & Troubleshooting](docs/logging.md) (Chinese) for diagnostics.
 
 ## Creating Resource Packages
 
-Desket uses the v4 `.petpkg` format for characters, collections (worldbook, shared scenes, relationships, story timelines, and UI themes), asset extensions, and function plugins. The recommended workflow uses Desket's built-in skills together with the `runtime package` CLI (invoked directly by an AI agent or wrapped via MCP), while manual authoring via the Character Editor or CLI is also supported.
+Desket uses the v4 `.petpkg` format for characters, collections (worldbook, shared scenes, relationships, story timelines, and UI themes), asset extensions, and function plugins. The recommended workflow combines Desket's built-in skills with the `runtime package` CLI (invoked directly by an AI agent or wrapped via MCP), while manual authoring via the Character Editor or CLI is also supported.
 
 ### Using Built-in Skills and Runtime CLI / MCP (Recommended)
 
-Desket ships a set of authoring skills under `docs/package-skills/` alongside the offline `runtime package` CLI. Every `runtime package` command accepts explicit `--option=value` flags and returns structured JSON, making it suitable for direct AI agent tool calls or MCP server wrappers.
+Desket ships offline authoring skills under `docs/package-skills/` alongside the `runtime package` CLI. Every subcommand accepts explicit `--option=value` flags and outputs structured JSON, making it easy to invoke from AI coding assistants or MCP servers.
 
-1. **Get the authoring entry point**. In Desket, open **Packages → Create package** and click **Copy AI authoring prompt**, or run the command below from the installation directory:
+1. **Get the authoring entry point**: In Desket, open **Packages → Create package** and click **Copy AI authoring prompt**, or run the command below from the installation directory:
 
    ```sh
    # macOS / Linux
@@ -39,12 +75,10 @@ Desket ships a set of authoring skills under `docs/package-skills/` alongside th
    .\runtime.exe package guide
    ```
 
-   This prints the local `desket-guide` skill path, the `runtime package` command prefix as a JSON argument array, and a ready-to-use initial prompt.
-2. **Run with an AI agent**. Paste the prompt into an AI assistant with local file access and command execution (or MCP tool integration), and provide your source assets (artwork, scripts/dialogue, project directories, or existing `.petpkg` files). You can also register the skill directories under `docs/package-skills/` directly in your agent client.
-3. **Generate and verify packages**. Following `desket-guide`, the agent loads the required domain skills to build editable projects and runs `runtime package` subcommands (`init-character`, `init-collection`, `unpack`, `check`, `check-pair`, `pack`, `verify`) to validate and build the archives.
-4. **Import and review**. Drag the verified `.petpkg` files into Desket, install them, and verify anchors, layers, and dialogue in the app.
-
-Built-in skills:
+   This prints the local `desket-guide` skill path, the `runtime package` command prefix as a JSON argument array, and a ready-to-use starting prompt.
+2. **Run with an AI agent**: Paste the prompt into an AI assistant with local file and command (or MCP) access, and describe your source assets (artwork, scripts, project directories, or existing `.petpkg` files). You can also register the skill directories under `docs/package-skills/` directly in your agent client.
+3. **Generate and verify packages**: Following `desket-guide`, the agent loads domain skills to assemble editable projects and invokes `runtime package` (`init-character`, `init-collection`, `unpack`, `check`, `check-pair`, `pack`, `verify`) to validate and pack archives.
+4. **Import and review**: Drag verified `.petpkg` files into Desket, install them, and verify anchors, layers, and dialogue in the app.
 
 | Skill | Purpose | Path |
 | --- | --- | --- |
@@ -58,10 +92,8 @@ Built-in skills:
 
 ### Manual Authoring (Character Editor and CLI)
 
-Packages can also be authored without an AI assistant:
-
-- **Character Editor**: Open **Packages → Create package**, launch the character editor, create a character with a stable ID, import a transparent standing PNG, set foot and speech-bubble anchors, configure outfit/expression layers and persona, save the editable project, and export `.petpkg`.
-- **Project files and CLI**: Author `project.json` and `payload/` directly according to the [Pack Format Specification](docs/character-pack-format.md) and [Editable Examples](docs/package-examples/README.md), then validate and pack via `runtime package` (in a source workspace, run `bun tools/build-host.cts` first and invoke `bun tools/manage-packages.cts` with the same subcommands):
+- **Character Editor**: Open **Packages → Create package**, launch the Character Editor, create a character with a stable ID, import a transparent standing PNG, set foot and speech-bubble anchors, configure outfit/expression layers and persona, save the editable project, and export `.petpkg`.
+- **Project files and CLI**: Author `project.json` and `payload/` following the [Pack Format Specification](docs/character-pack-format.md) and [Editable Examples](docs/package-examples/README.md), then validate and pack via `runtime package` (in a source workspace, run `bun tools/build-host.cts` first and invoke `bun tools/manage-packages.cts` with the same subcommands):
 
   ```sh
   # List all subcommands and options
@@ -80,9 +112,9 @@ Packages can also be authored without an AI assistant:
 
 References (Chinese): [Package Management](docs/package-management.md) · [Pack Format](docs/character-pack-format.md) · [Authoring Reference](docs/package-skills/desket-pack/references/authoring.md) · [Editable Examples](docs/package-examples/README.md) · [Plugin SDK](docs/package-plugin-sdk.md).
 
-## Development
+## Build from Source
 
-Prerequisites: Git LFS, Go 1.27.3+, Bun 1.4.4, and the platform WebView (WebView2 Runtime on Windows, WKWebView on macOS). Full test suites also require Node.js 24.
+Requires Git LFS, Go 1.27.3+, Bun 1.4.4, and the platform WebView (WebView2 Runtime on Windows, WKWebView on macOS). Full test suites also require Node.js 24.
 
 ```sh
 git clone https://github.com/Time-Inside-Studio/desket.git
@@ -92,23 +124,27 @@ bun install --frozen-lockfile --ignore-scripts
 bun run dev
 ```
 
-Once **My space** loads, import a test package to verify behavior. Development profile data is stored under `output/platform-dev-data-mygo-v5`. React UI and style edits reload in dev mode; changes to Go or Bun runtime code require restarting `bun run dev`.
+Once **My space** opens, import a test package to verify behavior. Development profile data is stored under `output/platform-dev-data-mygo-v5`. React UI and style edits reload in dev mode; changes to Go or Bun runtime code require restarting `bun run dev`.
 
-Run checks before committing:
+| Task | Command | Notes |
+| --- | --- | --- |
+| Pre-commit checks | `bun run check` | Runs core snapshot verification, strict TypeScript checks, and Oxlint |
+| Windows release build | `bun run build:mygo:release` | Requires Rust MSVC toolchain and Visual Studio C++ Build Tools; outputs to `dist/mygo-release/` |
+| macOS disk image | `bun run build:mygo:dmg` | Requires `uv` (`uvx`) on macOS; produces both `Desket.app` and `.dmg` |
 
-```sh
-bun run check
-```
-
-See the [Contributing Guide](docs/contributing/README.md) and [Release Guide](docs/contributing/release.md) (Chinese) for architecture, tests, and packaging.
+See the [Contributing Guide](docs/contributing/README.md) and [Release Guide](docs/contributing/release.md) (Chinese) for architecture, testing, and packaging details.
 
 ## Related Repositories
 
 | Repository | Description |
 | --- | --- |
-| [desket-core](https://github.com/Time-Inside-Studio/desket-core) | Shared TypeScript core library (role runtime, dialogue, memory, presentation protocol) |
-| [desket-pocket-apple](https://github.com/Time-Inside-Studio/desket-pocket-apple) | Apple client (iPhone / iPad) |
-| [desket-pocket-android](https://github.com/Time-Inside-Studio/desket-pocket-android) | Android client |
+| [desket-core](https://github.com/Time-Inside-Studio/desket-core) | Shared TypeScript core library (role runtime, dialogue, memory, and presentation protocol) |
+| [desket-pocket-android](https://github.com/Time-Inside-Studio/desket-pocket-android) | Native Android client for Desket Pocket |
+| [desket-pocket-apple](https://github.com/Time-Inside-Studio/desket-pocket-apple) | Native Apple client for Desket Pocket (iPhone / iPad) |
+
+## Support
+
+Starring the repository is the easiest way to support the project. For diagnostics and privacy-safe report exports, see [Logging & Troubleshooting](docs/logging.md) (Chinese); report bugs and feature requests on [GitHub Issues](https://github.com/Time-Inside-Studio/desket/issues).
 
 ## License
 
