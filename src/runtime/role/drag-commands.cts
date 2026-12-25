@@ -187,7 +187,6 @@ function registerDragCommands({
         d.awaitingShape = false;
         d.bounds = live.pet.getBounds();
         d.cursor = screen.getCursorScreenPoint();
-        d.edge.liftY = d.cursor.y;
         publishMotion(dragMotion(d, d.bounds));
         if (d.finishAfterShape) endDrag();
         return;

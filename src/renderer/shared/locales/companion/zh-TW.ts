@@ -151,7 +151,7 @@ const catalog = {
   'companion-character-display-area': '角色顯示區域',
   'companion-walk-slowly-across-the-desktop': '沿桌面慢慢散步',
   'companion-drag-down-against-the-bottom-edge-to-sit-and-lift-upward-to-stand-continued-dragging-against-the-top-or-sides-produces-a-gentle-rebound-free-movement-resumes-after-about-one-minute-sitting-is-a-pose-and-allows-chat-and-interaction-rest-starts-sleep-screen-edges-follow-the-visible-character-outline-so-transparent-margins-may-leave-the-screen-walking-uses-the-original-artwork-with-a-slight-sway-separate-steps-and-turns-are-not-yet-drawn':
-    '拖到底部繼續下壓可坐下，向上提起可站立；頂邊與左右邊緣繼續外拖會輕壓回彈。自由活動約一分鐘後恢復。坐姿只是姿態，可以清醒聊天與互動；「休息」才進入睡眠。螢幕邊緣按角色可見輪廓計算，透明留白可移出螢幕。散步使用原作立繪與輕微擺動，獨立邁步、轉身尚未繪製',
+    '拖到底部繼續下壓可坐下，拖動時保持坐姿；頂邊與左右邊緣繼續外拖會輕壓回彈。自由活動約一分鐘後恢復。坐姿只是姿態，可以清醒聊天與互動；「休息」才進入睡眠。螢幕邊緣按角色可見輪廓計算，透明留白可移出螢幕。散步使用原作立繪與輕微擺動，獨立邁步、轉身尚未繪製',
   'companion-sit-and-chat-stay-awake': '坐著聊聊 / 保持清醒',
   'companion-bunji-interaction-preview-press-enter-to-interact-with-the-head': '示例角色部位互動預覽，回車進入頭頂互動',
   'companion-choose-a-body-part': '選擇互動部位',

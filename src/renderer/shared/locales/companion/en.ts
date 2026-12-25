@@ -153,7 +153,7 @@ const catalog = {
   'companion-character-display-area': 'Character display area',
   'companion-walk-slowly-across-the-desktop': 'Walk slowly across the desktop',
   'companion-drag-down-against-the-bottom-edge-to-sit-and-lift-upward-to-stand-continued-dragging-against-the-top-or-sides-produces-a-gentle-rebound-free-movement-resumes-after-about-one-minute-sitting-is-a-pose-and-allows-chat-and-interaction-rest-starts-sleep-screen-edges-follow-the-visible-character-outline-so-transparent-margins-may-leave-the-screen-walking-uses-the-original-artwork-with-a-slight-sway-separate-steps-and-turns-are-not-yet-drawn':
-    'Drag down against the bottom edge to sit and lift upward to stand. Continued dragging against the top or sides produces a gentle rebound. Free movement resumes after about one minute. Sitting is a pose and allows chat and interaction; “Rest” starts sleep. Screen edges follow the visible character outline, so transparent margins may leave the screen. Walking uses the original artwork with a slight sway; separate steps and turns are not yet drawn.',
+    'Drag down against the bottom edge to sit. Dragging keeps the pet seated. Continued dragging against the top or sides produces a gentle rebound. Free movement resumes after about one minute. Sitting is a pose and allows chat and interaction; “Rest” starts sleep. Screen edges follow the visible character outline, so transparent margins may leave the screen. Walking uses the original artwork with a slight sway; separate steps and turns are not yet drawn.',
   'companion-sit-and-chat-stay-awake': 'Sit and chat / Stay awake',
   'companion-bunji-interaction-preview-press-enter-to-interact-with-the-head':
     'ExampleCharacter interaction preview; press Enter to interact with the head',
