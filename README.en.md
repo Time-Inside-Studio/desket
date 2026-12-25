@@ -2,28 +2,33 @@
 
 <img src="docs/assets/logo/desket-b1-framed-bg-light.png" height="80" alt="Desket">
 
-Multi-character desktop companion platform for Windows and macOS — open source, local-first, and built for custom packages
+Desktop pets fused with deep roleplay (RP) for Windows and macOS, with effortless fan-made character packs, seamless multi-device sync, and native low-overhead performance
 
 [简体中文](README.md) · **English**
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1D1815?style=flat-square)](#download)
-[![Stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Bun%20%C2%B7%20React-4A423C?style=flat-square)](#build-from-source)
+[![Stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Bun%20%C2%B7%20React-4A423C?style=flat-square)](#architecture-and-engineering)
 [![Package](https://img.shields.io/badge/package-.petpkg%20v4-766D66?style=flat-square)](#creating-resource-packages)
 [![License](https://img.shields.io/badge/license-MITNC--1.0-1D1815?style=flat-square)](LICENSE)
 
-[Features](#features) · [Download](#download) · [Quick Start](#quick-start) · [Creating Resource Packages](#creating-resource-packages) · [Build from Source](#build-from-source)
+[Experience](#experience) · [Architecture and Engineering](#architecture-and-engineering) · [Download](#download) · [Quick Start](#quick-start) · [Creating Resource Packages](#creating-resource-packages) · [Build from Source](#build-from-source)
 
 </div>
 
-## Features
+## Experience
 
-- **Multi-character desktop companionship**: Run multiple characters simultaneously on Windows and macOS with free dragging, edge-peeking, always-on-top controls, click-through, focus mode, system tray / menu bar controls, and global hotkeys.
-- **Visual wardrobe with hold-to-compare**: Preview outfits, accessories, poses, and expressions live on your character, compare before applying, and optionally adapt appearance automatically by scene.
-- **Offline lines & online AI chat**: Built-in lines, interactions, and wardrobe switching work completely offline. Connect any OpenAI-compatible AI chat service for streaming replies, long-term memory, memory journals, worldbooks, story timelines, chat assist, and proactive care.
-- **Group chat & multi-character stage**: Host conversations among 2–4 characters via desktop bubbles, text group chat, or shared collection stages, then distill shared memories afterward.
-- **Bot integrations**: Bridge characters to external chat platforms through the official QQ Bot API or OneBot v11.
-- **Peer-to-peer multi-device sync**: Pair with Desket Pocket on Android and Apple devices using pairing codes to sync packages, chats, memories, and settings directly over LAN or Tailscale with no public cloud server.
-- **Open `.petpkg` v4 ecosystem**: Package characters, collections, asset extensions, and plugins with Ed25519 publisher verification, a built-in Character Editor, and AI-ready authoring skills & CLI.
+Designed for everyday companions and fan creators, with no coding background required:
+
+- **Desktop pets fused with deep roleplay (RP)**: More than a passive desktop widget, and more than a plain chat window. Run multiple characters on your desktop with free dragging, edge-peeking, always-on-top controls, click-through, focus mode, and a visual wardrobe with hold-to-compare. Built-in lines and interactions work completely offline; connect an AI chat service to unlock long-term memory, memory journals, worldbooks, story timelines, proactive care, 2–4 character desktop/text/stage group chats, and external bot connections.
+- **Low-barrier fan-made character packages**: Bring your favorite characters to desktop and mobile without writing code. Use the built-in visual Character Editor, or copy a single authoring prompt into an AI agent. Paired with Desket's built-in authoring skills and CLI, it scaffolds, validates, and packs artwork, lore, and timelines into `.petpkg` archives.
+- **Seamless cross-device sync**: Pair with Desket Pocket on Android and Apple devices via a pairing code to sync packages, chats, long-term memories, preferences, and outfits peer-to-peer over LAN or private networks. Pick up any conversation on another device with no public cloud relay.
+
+## Architecture and Engineering
+
+For developers interested in performance, system architecture, and extensibility:
+
+- **Low resource footprint with native hosts**: Instead of shipping a full Electron + Chromium runtime, the desktop app pairs a **Go native host and pet renderer (MyGo)** with the **system WebView (WebView2 on Windows, WKWebView on macOS)** and a **lightweight Bun runtime process**, keeping memory and bundle overhead modest compared to pure Electron apps. Companion mobile clients are fully native as well (Kotlin + Jetpack Compose on Android, SwiftUI on Apple).
+- **Unified Core architecture & extensibility**: Desktop and mobile share one platform-agnostic TypeScript engine ([`@desket/core`](https://github.com/Time-Inside-Studio/desket-core), consumed as a verified source snapshot on desktop and an embedded script on mobile). Host Protocol v1, Platform Adapter ports, and Presentation IR / Plan unify instance lifecycle, care state, dialogue orchestration, memory recall, and worldbooks across platforms. The open `.petpkg` v4 format (characters, collections, extensions, plugin SDK), Ed25519 publisher signing, and structured-JSON `runtime package` CLI + Agent Skills make tooling and MCP integration straightforward.
 
 ## Download
 

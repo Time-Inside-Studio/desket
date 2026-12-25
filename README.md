@@ -2,28 +2,33 @@
 
 <img src="docs/assets/logo/desket-b1-framed-bg-light.png" height="80" alt="Desket">
 
-面向 Windows 与 macOS 的多角色桌面陪伴平台，开源、本地优先、支持自由创作资源包
+将传统桌宠与角色扮演（RP）深度融合的桌面陪伴平台，支持低门槛自制同人角色包、多端无感同步与原生低占用
 
 **简体中文** · [English](README.en.md)
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1D1815?style=flat-square)](#获取与安装)
-[![Stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Bun%20%C2%B7%20React-4A423C?style=flat-square)](#从源码构建)
+[![Stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Bun%20%C2%B7%20React-4A423C?style=flat-square)](#架构与工程设计)
 [![Package](https://img.shields.io/badge/package-.petpkg%20v4-766D66?style=flat-square)](#制作资源包)
 [![License](https://img.shields.io/badge/license-MITNC--1.0-1D1815?style=flat-square)](LICENSE)
 
-[功能](#功能) · [获取与安装](#获取与安装) · [快速上手](#快速上手) · [制作资源包](#制作资源包) · [从源码构建](#从源码构建)
+[核心体验](#核心体验) · [架构与工程设计](#架构与工程设计) · [获取与安装](#获取与安装) · [快速上手](#快速上手) · [制作资源包](#制作资源包) · [从源码构建](#从源码构建)
 
 </div>
 
-## 功能
+## 核心体验
 
-- **多角色桌面陪伴**：在 Windows 与 macOS 桌面同时运行多个角色，支持自由拖动、贴边探头、窗口置顶、鼠标穿透、专注模式、系统托盘与全局快捷键。
-- **可视化衣柜与按住对比**：浏览并试穿角色服装、配饰、姿态与表情，按住画面实时对比搭配效果，支持随场景自动调整外观。
-- **离线台词与在线 AI 对话**：内置台词、互动与换装完全离线可用；接入兼容 OpenAI 协议的 AI 聊天服务后，解锁逐字显示回复、长期记忆、角色手记、背景资料（世界书）、故事进度、对话辅助与主动关心。
-- **群聊与多人舞台**：支持 2–4 位角色在桌面气泡、纯文字群聊或合集多人舞台中互动交流，结束后可整理共同记忆。
-- **Bot 连接**：支持通过 QQ 官方与 OneBot v11 通用协议将角色接入外部聊天平台。
-- **点对点多设备同步**：通过配对码与 Android / Apple 端 Desket Pocket 组成设备组，在局域网或 Tailscale 下点对点同步角色包、聊天记录、长期记忆与设置，不经过公共云端服务器。
-- **开放的 `.petpkg` v4 生态**：统一封装角色包、合集包、扩展包与功能插件，内置 Ed25519 来源验证、图形化角色编辑器及 AI 辅助制包 Skill 与 CLI。
+面向日常使用与同人创作，无需了解底层技术即可上手：
+
+- **传统桌宠与角色扮演（RP）深度融合**：不只是桌面上的静态摆件，也不只是纯文字聊天框。支持在桌面同时运行多位角色，自由拖动、贴边探头、窗口置顶、鼠标穿透、专注模式，以及可视化衣柜换装与按住对比；内置台词与互动完全离线可用，接入 AI 聊天服务后进一步解锁长期记忆、角色手记、背景资料、故事进度、主动关心，以及 2–4 人桌面气泡、纯文字群聊与合集多人舞台，还支持通过 Bot 连接接入外部聊天平台。
+- **低门槛自制同人角色包**：不会写代码也能把喜欢的角色带到桌面与手机。应用内提供图形化角色编辑器，更支持「一键复制 AI 制包指令」：只需把立绘、人设、原作文本或已有素材交给 AI 助手，配合内置制包引导与离线命令即可自动建工程、校验并打包为 `.petpkg`。
+- **方便无感的跨设备同步**：与 Android / Apple 端 Desket Pocket 扫码组成设备组，在局域网或私人网络下点对点自动同步角色包、聊天记录、长期记忆、相处设定与衣柜搭配。换台设备打开就能接着聊，数据直连流转，不经过公共云端服务器。
+
+## 架构与工程设计
+
+面向关注性能、底层架构与生态扩展的开发者：
+
+- **原生宿主与相对更低的资源占用**：桌面端没有采用纯 Electron 捆绑完整 Chromium 的方式，而是以 **Go 原生宿主与桌宠渲染（MyGo）+ 系统 WebView（Windows WebView2 / macOS WKWebView）+ Bun 轻量业务进程**协作运行，常驻内存与分发体积相比传统 Electron 应用更为克制；Android（Kotlin + Jetpack Compose）与 Apple（SwiftUI）移动端亦全部为原生实现。
+- **统一的 Core 设计理念与可扩展性**：三端共享同一套平台无关的 TypeScript 核心库 [`@desket/core`](https://github.com/Time-Inside-Studio/desket-core)（桌面以源码快照编译并核验摘要，移动端内置单文件脚本），通过 Host Protocol v1、Platform Adapter 与 Presentation IR / Plan 协议统一角色实例生命周期、状态推进、对话编排、记忆召回与世界书规则；同时开放 `.petpkg` v4 规范（角色包、合集包、扩展包、插件 SDK）、Ed25519 来源验证与结构化 JSON 输出的 `runtime package` CLI + Agent Skill，便于接入 MCP 工具链与二次扩展。
 
 ## 获取与安装
 
