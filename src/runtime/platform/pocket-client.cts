@@ -684,7 +684,7 @@ async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<
   async function attempt(work) {
     try { await work(); } catch (error) { issues.push(error.message); }
   }
-  const snapshots: object[] = enabled.includes('model') ? [{ kind: 'model' }] : [];
+  const snapshots: { kind: string; characterId?: string; version?: string }[] = enabled.includes('model') ? [{ kind: 'model' }] : [];
   for (const { characterId, version } of items) {
     for (const kind of enabled) {
       const scope = { kind, characterId, version };
@@ -697,14 +697,15 @@ async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<
   const unchanged = hello.capabilities?.includes('revisions') && !choice
     ? await unchangedScopes(local, remote, snapshots, bases) : new Set();
   for (const scope of snapshots) {
-    if (!unchanged.has(scope)) await attempt(() => snapshot(local, remote, scope, bases, conflicts, choice));
-  }
-  // Key-only edits do not change the model snapshot. Always compare key versions separately.
-  if (enabled.includes('model') && peer.automatic && hello.automatic && !hello.needsReview &&
-      peer.scopes.includes('credentials') && hello.scopes.includes('credentials') && hello.capabilities?.includes('modelKeysV1') &&
-      !conflicts.some(row => row.scope.kind === 'model')) {
-    try { await require('./model-keys.cjs').reconcile(local, remote); }
-    catch { issues.push('模型密钥同步未完成，请稍后重试'); }
+    await attempt(async () => {
+      if (!unchanged.has(scope)) await snapshot(local, remote, scope, bases, conflicts, choice);
+      // Key-only edits leave the snapshot unchanged. Never exchange keys after a failed model write.
+      if (scope.kind !== 'model' || !peer.automatic || !hello.automatic || hello.needsReview ||
+          !hello.scopes.includes('credentials') || !hello.capabilities?.includes('modelKeysV1') ||
+          conflicts.some(row => row.scope.kind === 'model')) return;
+      try { await require('./model-keys.cjs').reconcile(local, remote); }
+      catch { issues.push('模型配置尚未同步完成，稍后会自动重试'); }
+    });
   }
   if (enabled.includes('groups')) await attempt(() => groups(local, remote));
   const files = enabled.filter(kind => kind === 'characters' || kind === 'collections');

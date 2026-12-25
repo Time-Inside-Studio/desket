@@ -89,7 +89,7 @@ test('legacy pairing keeps the same certificate, grants and token through migrat
       assert.equal(state.fingerprint,original.fingerprint);
       assert.equal(state.peers.length,1);
       const hello=await (await post(state,'hello',{},token)).json();
-      assert.deepEqual(hello.scopes,['model']);
+      assert.deepEqual(hello.scopes,['model','credentials']);
       assert.equal(hello.automatic,true);
       await restarted.command('pocket-options',{scopes:['model'],automatic:true});
     } finally { restarted.stop(); }
@@ -105,12 +105,12 @@ test('group members inherit one policy with independent approvals and revocation
   assert.equal(selected.group,true);
   assert.equal((await post(state,'hello',{},first)).status,200);
   const hello=async token=>(await post(state,'hello',{},token)).json();
-  assert.deepEqual((await hello(second)).scopes,state.scopes);
+  assert.deepEqual((await hello(second)).scopes,[...state.scopes,'credentials']);
   assert.equal((await hello(second)).otherMembers,1);
   await sync.command('pocket-options',{scopes:['model'],automatic:true});
   await sync.command('pocket-select',{id:state.selected,group:true});
-  assert.deepEqual((await hello(first)).scopes,['model']);
-  assert.deepEqual((await hello(second)).scopes,['model']);
+  assert.deepEqual((await hello(first)).scopes,['model','credentials']);
+  assert.deepEqual((await hello(second)).scopes,['model','credentials']);
   const {cursor}=await hello(first);
   const body={scope:{kind:'model'},revision:repo.core().revision,value:model};
   const a=await (await post(state,'push',body,first)).json();
@@ -120,7 +120,7 @@ test('group members inherit one policy with independent approvals and revocation
   await sync.command('pocket-reject',{id:a.id});
   await sync.command('pocket-forget',{id:state.selected});
   assert.equal((await post(state,'hello',{},first)).status,403);
-  assert.deepEqual((await hello(second)).scopes,['model']);
+  assert.deepEqual((await hello(second)).scopes,['model','credentials']);
 });
 test('two desktops pair by pinned invitation and synchronize changes in both directions',async t=>{
   const a=fixture(t), b=fixture(t);
@@ -280,8 +280,7 @@ test('model sync reuses a unique saved service and its credential when switching
   repo.saveApi({revision:repo.core().revision,models});
   const {preparePocketWrite}=require('../../dist/runtime/platform/pocket-data.cjs');
   const pending=preparePocketWrite(repo,{kind:'model'},model,repo.core().revision);
-  assert.match(pending.summary,/沿用电脑已保存的访问密钥/);
-  assert.doesNotMatch(pending.summary,/synthetic-first-key/);
+  assert.doesNotMatch(pending.summary,/密钥|synthetic-/);
   pending.apply();
   assert.equal(repo.core().data.connections.length,2);
   assert.equal(repo.resolveApi('chat').connectionId,existing.id);
@@ -437,8 +436,9 @@ test('discovery PIN expires after failures while QR and persistent scoped sync s
   assert.equal((await sync.command('pocket-status',{})).expiresAt,0);
   const info=await (await post(state,'hello',{addresses:['10.1.2.3','8.8.8.8','100.81.2.3','100.100.100.100','fd7a:115c:a1e0::7','240e:3b0::8','fe80::1']},token)).json();
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'pocket-options.json'),'utf8')).phoneAddresses,['10.1.2.3','100.81.2.3','fd7a:115c:a1e0::7','240e:3b0::8']);
-  assert.deepEqual(info.scopes,state.scopes);
-  assert.equal(info.scopes.length,13);
+  assert.deepEqual(info.scopes,[...state.scopes,'credentials']);
+  assert.equal(state.scopes.length,12);
+  assert.ok(!state.scopes.includes('credentials'));
   const request={scope:{kind:'model'},revision:repo.core().revision,value:model};
   assert.equal((await post(state,'apply',request,token)).status,200);
   assert.equal(repo.core().data.api.models.chat.model,model.model);
@@ -449,7 +449,7 @@ test('discovery PIN expires after failures while QR and persistent scoped sync s
   assert.equal(resumed.running,true);assert.deepEqual(resumed.scopes,['preferences']);
   await sync.command('pocket-stop',{});await sync.resume();assert.equal((await sync.command('pocket-status',{})).running,false);
 });
-test('new model key needs explicit approval on the matching endpoint and stays outside snapshots',async t=>{
+test('legacy manual key push needs explicit approval on the matching endpoint and stays outside snapshots',async t=>{
   const {sync,repo}=fixture(t);
   await sync.command('pocket-options',{scopes:['model','credentials'],automatic:true});
   const state=await sync.command('pocket-start',{address:'127.0.0.1'});
@@ -482,12 +482,12 @@ test('pocket sync rejects anonymous requests and consumes pairing invite once',a
   assert.equal((await post(state,'hello',{},token)).status,200);
   assert.equal((await sync.command('pocket-status',{})).pairingPhase,'connected');
   const hello=await (await post(state,'hello',{},token)).json();
-  assert.deepEqual(hello.scopes,state.scopes);
+  assert.deepEqual(hello.scopes,[...state.scopes,'credentials']);
   assert.equal(hello.automatic,true);
   assert.equal(hello.needsReview,false);
   await sync.command('pocket-options',{scopes:['model'],automatic:true});
   const ready=await (await post(state,'hello',{},token)).json();
-  assert.deepEqual(ready.scopes,['model']);
+  assert.deepEqual(ready.scopes,['model','credentials']);
   assert.notEqual(hello.cursor,ready.cursor);
   const {status}=await post(paired,'pair',{},state.invite.split('#')[1].split('.')[1]);assert.equal(status,403);
   const read=await post(paired,'read',{scope:{kind:'model'}},token);assert.equal(read.status,200);assert.equal(typeof (await read.json()).revision,'string');
@@ -558,8 +558,8 @@ test('different grants in a legacy group require one review and never expand on 
   const {sealed}=JSON.parse(fs.readFileSync(file,'utf8'));
   const legacy=JSON.parse(repo.safe.decryptString(Buffer.from(sealed,'base64')));
   legacy.group=false;
-  legacy.peers[0].scopes=['model','messages'];
-  legacy.peers[1].scopes=['model','care'];
+  legacy.peers[0].scopes=['model','credentials','messages'];
+  legacy.peers[1].scopes=['model','credentials','care'];
   legacy.peers[1].automatic=false;
   fs.writeFileSync(file,JSON.stringify({sealed:repo.safe.encryptString(JSON.stringify(legacy)).toString('base64')}));
   for(const review of [true,false]){
@@ -571,7 +571,7 @@ test('different grants in a legacy group require one review and never expand on 
       assert.deepEqual(state.scopes,['model']);
       for(const token of [first,second]){
         const hello=await (await post(state,'hello',{},token)).json();
-        assert.deepEqual(hello.scopes,review?[]:['model']);
+        assert.deepEqual(hello.scopes,review?[]:['model','credentials']);
       }
       if(review)await restarted.command('pocket-options',{scopes:state.scopes,automatic:false});
     } finally {restarted.stop();}
@@ -962,7 +962,10 @@ test('paired services exchange keys only on the dedicated channel and respect ve
   assert.equal((await keys({op:'put',id:second.id,baseUrl:model.baseUrl,expected:rows[0].version,version,clear:true})).status,200);
   assert.equal(repo.core().data.connections[1].keyRef,null);
   assert.equal((await keys({...write,expected:version})).status,400);
-  for(const scopes of [['model'],['credentials']]){
+  const onlyModel=await sync.command('pocket-options',{scopes:['model'],automatic:true});
+  assert.deepEqual(onlyModel.scopes,['model']);
+  assert.equal((await keys({op:'index'})).status,200);
+  for(const scopes of [[],['credentials']]){
     await sync.command('pocket-options',{scopes,automatic:true});
     assert.equal((await keys({...rows[0],op:'get'})).status,400);
   }
@@ -977,26 +980,28 @@ test('paired services exchange keys only on the dedicated channel and respect ve
 
 test('automatic key-only edits, rotations and clears propagate without changing the model snapshot',async t=>{
   const a=fixture(t),b=fixture(t);
-  const options={scopes:['model','credentials'],automatic:true};
+  const options={scopes:['model'],automatic:true};
   for(const node of [a,b])await node.sync.command('pocket-options',options);
   const c=a.repo.saveConnection({name:'One',type:'chat',baseUrl:model.baseUrl,key:'fixture-initial'},a.repo.core().revision).connections[0];
+  a.repo.saveConnection({name:'Two',type:'chat',baseUrl:model.baseUrl,key:'fixture-inactive'},a.repo.core().revision);
   const models=require('../../dist/runtime/platform/global-api-settings.cjs').defaults();
   Object.assign(models.chat,{connectionId:c.id,enabled:true,model:model.model});
   a.repo.saveApi({revision:a.repo.core().revision,models});
   const {invite}=await a.sync.command('pocket-invite',{});
   await b.sync.command('pocket-connect',{invite});
-  const wait=async(node,key)=>{
+  const wait=async(node,key,name='One')=>{
     for(let i=0;i<100;i++){
-      const row=node.repo.core().data.connections[0];
+      const row=node.repo.core().data.connections.find(item=>item.name===name);
       if(row&&node.repo.secret(row)===key)return;
       await new Promise(resolve=>setTimeout(resolve,50));
     }
     assert.fail('key version did not converge');
   };
   await wait(b,'fixture-initial');
-  const edit=(node,change)=>{
+  await wait(b,'fixture-inactive','Two');
+  const edit=(node,change,name='One')=>{
     const {data,revision}=node.repo.core();
-    node.repo.saveConnection({...data.connections[0],...change},revision);
+    node.repo.saveConnection({...data.connections.find(item=>item.name===name),...change},revision);
     node.sync.changed('model');
   };
   edit(b,{key:'fixture-rotated'});
@@ -1004,4 +1009,46 @@ test('automatic key-only edits, rotations and clears propagate without changing 
   edit(a,{clearKey:true});
   await wait(b,'');
   assert.equal(a.repo.core().data.connections[0].modelKeyVersion,b.repo.core().data.connections[0].modelKeyVersion);
+  await b.sync.command('pocket-options',{...options,automatic:false});
+  edit(a,{key:'fixture-while-paused'},'Two');
+  await b.sync.command('pocket-options',options);
+  await wait(b,'fixture-while-paused','Two');
+  for(const node of [a,b]){
+    const {data}=node.repo.core();
+    const active=data.connections.find(row=>row.id===data.api.models.chat.connectionId);
+    assert.equal(active.name,'One');
+    assert.equal(active.keyRef,null);
+  }
+});
+
+test('key exchange waits for a successful model sync and respects older peers that opted out',async()=>{
+  const {reconcile}=require('../../dist/runtime/platform/pocket-client.cjs');
+  const peer={automatic:true,scopes:['model'],remote:{bases:{}}};
+  const hello={automatic:true,scopes:['model'],capabilities:['modelKeysV1']};
+  const calls=[];
+  const side={async post(route){calls.push(route);return {revision:'one',value:model};}};
+  await reconcile(side,side,peer,[],hello,null);
+  assert.deepEqual(calls,['read','read']);
+  hello.scopes.push('credentials');
+  const failed=await reconcile(side,{async post(){throw Error('unavailable');}},peer,[],hello,null);
+  assert.equal(failed.issue,'unavailable');
+  assert.ok(!calls.includes('modelkeys'));
+});
+
+test('upgrading a group that disabled key sharing requires opting into combined model settings',async t=>{
+  const {root,repo,sync}=fixture(t);
+  const token=await pair(sync);
+  sync.stop();
+  const file=path.join(root,'pocket-pairing.json');
+  const {sealed}=JSON.parse(fs.readFileSync(file,'utf8'));
+  const legacy=JSON.parse(repo.safe.decryptString(Buffer.from(sealed,'base64')));
+  legacy.peers[0].scopes=['messages','model'];
+  fs.writeFileSync(file,JSON.stringify({sealed:repo.safe.encryptString(JSON.stringify(legacy)).toString('base64')}));
+  const restarted=createPocketSync(repo,()=>{},{addresses:()=>['127.0.0.1'],local:()=>true,port:0});
+  t.after(()=>restarted.stop());
+  const state=await restarted.command('pocket-start',{});
+  assert.deepEqual(state.scopes,['messages']);
+  assert.equal((await post(state,'modelkeys',{op:'index'},token)).status,400);
+  await restarted.command('pocket-options',{scopes:['messages','model'],automatic:true});
+  assert.equal((await post(state,'modelkeys',{op:'index'},token)).status,200);
 });

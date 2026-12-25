@@ -11,9 +11,17 @@ const { createDeviceEvents } = require('./pocket-events.cjs');
 const changeWindowMs = 50;
 const fullCheckIntervalMs = 300_000;
 const profileKinds = ['memories', 'events', 'summaries', 'care', 'wardrobe'] as const;
-type Scope = { kind: (typeof profileKinds)[number] | 'model' | 'preferences' | 'worldbook' | 'credentials'; characterId?: string; version?: string };
+type Scope = { kind: (typeof profileKinds)[number] | 'model' | 'preferences' | 'worldbook'; characterId?: string; version?: string };
 const legacyScopes = ['preferences', 'worldbook', 'model'];
-const categories = [...legacyScopes, ...profileKinds, 'groups', 'messages', 'characters', 'collections', 'credentials'];
+const categories = [...legacyScopes, ...profileKinds, 'groups', 'messages', 'characters', 'collections'];
+// Persist and advertise the v1 grant for older clients. A previous opt-out
+// must not silently authorize sending a saved key after an upgrade.
+function modelGrants(scopes: string[]) {
+  return scopes.includes('model') ? [...scopes, 'credentials'] : scopes;
+}
+function savedScopes(grants: string[]) {
+  return categories.filter(kind => grants.includes(kind) && (kind !== 'model' || grants.includes('credentials')));
+}
 type Hooks = {
   onDeviceEvent?: (peerId: string, topic: string, body: string) => void;
   sendNearbyEvent?: (peerId: string, frame: string) => boolean;
@@ -65,7 +73,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const file = join(settings.root, 'pocket-pairing.json');
   const optionsFile = join(settings.root, 'pocket-options.json');
   const saved = json(settings.root, optionsFile);
-  let scopes = Array.isArray(saved?.scopes) ? categories.filter(kind => saved.scopes.includes(kind)) : json(settings.root, file)?.sealed ? [...legacyScopes] : [...categories];
+  let scopes = Array.isArray(saved?.scopes) ? savedScopes(saved.scopes) : json(settings.root, file)?.sealed ? savedScopes(legacyScopes) : [...categories];
   let automatic = saved ? saved.automatic === true : !json(settings.root, file)?.sealed;
   let paused = saved?.paused === true;
   let needsReview = saved?.needsReview === true && !!json(settings.root, file)?.sealed;
@@ -216,7 +224,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     phoneAddresses = peer?.phoneAddresses ?? [];
   }
   function saveDirectory(next: Identity) {
-    const sealed = settings.safe.encryptString(JSON.stringify(next)).toString('base64');
+    const peers = next.peers.map(peer => ({ ...peer, scopes: modelGrants(peer.scopes) }));
+    const sealed = settings.safe.encryptString(JSON.stringify({ ...next, peers })).toString('base64');
     atomic(settings.root, file, { sealed });
     for (const old of directory?.peers ?? []) {
       if (!next.peers.includes(old)) invalidate(old.id);
@@ -235,7 +244,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const listeners = new Map<string, Listener>();
   let refreshBindings: ((available: string[]) => void) | undefined;
   function persist(options = { scopes, automatic, needsReview }) {
-    atomic(settings.root, optionsFile, { ...options, paused, phoneAddresses, desktopAddresses: bound });
+    atomic(settings.root, optionsFile, { ...options, scopes: modelGrants(options.scopes), paused, phoneAddresses, desktopAddresses: bound });
   }
   let listener: Listener | undefined;
   let identity: Identity | undefined;
@@ -983,15 +992,16 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           const id = stored.deviceHash.slice(0, 16);
           stored.selected = id;
           stored.group = false;
-          stored.peers = [{ id, deviceHash: stored.deviceHash, label: 'Pocket · ' + id.slice(0, 6), phoneAddresses, scopes, automatic, needsReview }];
+          stored.peers = [{ id, deviceHash: stored.deviceHash, label: 'Pocket · ' + id.slice(0, 6), phoneAddresses, scopes: modelGrants(scopes), automatic, needsReview }];
           delete stored.deviceHash;
         }
         if (!Array.isArray(stored.peers) || !stored.peers.some((p: Peer) => p.id === stored.selected) ||
             !stored.peers.every((p: Peer) => /^[a-f0-9]{64}$/.test(p.deviceHash) && Array.isArray(p.scopes))) throw Error();
         // Older directories may have deliberately different grants or an inactive member.
-        const shared = categories.filter(kind => stored.peers.every((peer: Peer) => peer.scopes.includes(kind)));
+        const ranges = stored.peers.map((peer: Peer) => savedScopes(peer.scopes));
+        const shared = categories.filter(kind => ranges.every((range: string[]) => range.includes(kind)));
         const auto = stored.peers.every((peer: Peer) => peer.automatic);
-        const review = stored.peers.some((peer: Peer) => peer.needsReview || peer.scopes.length !== shared.length || peer.automatic !== auto)
+        const review = stored.peers.some((peer: Peer, index: number) => peer.needsReview || ranges[index].length !== shared.length || peer.automatic !== auto)
           || (!stored.group && stored.peers.length > 1);
         stored.group = true;
         for (const peer of stored.peers) Object.assign(peer, { scopes: shared, automatic: auto, needsReview: review });
@@ -1126,7 +1136,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       emitStatus();
       const membership = !needsReview && automatic && identity.mesh ? packet() : undefined;
       const unchanged = membership && input.knownMesh && input.knownMesh === meshRevision(membership);
-      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : scopes, automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions', 'modelKeysV1'], platform: 'PC' };
+      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : modelGrants(scopes), automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions', 'modelKeysV1'], platform: 'PC' };
     }
     if (needsReview) return { error: '请先在电脑确认同步范围' };
     let pending = requests.get(peer.id);
@@ -1199,7 +1209,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       let response: Record<string, unknown> = {};
       const run = () => {
         if (!enabled(peer) || generation !== current || epoch !== epochs.get(peer.id) || peer.needsReview || !peer.automatic ||
-          !peer.scopes.includes('model') || !peer.scopes.includes('credentials')) throw Error('模型密钥同步已关闭');
+          !peer.scopes.includes('model')) throw Error('模型配置同步已关闭');
         try { response = require('./model-keys.cjs').exchange(settings, input); }
         catch { throw Error('模型服务或密钥已变化，请稍后同步'); }
       };
@@ -1210,8 +1220,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       return response;
     }
     if (route === 'credentials') {
-      if (!scopes.includes('credentials') || pending) throw Error('请在电脑开启凭据同步并处理待确认事项');
-      pending = { owner: peer.id, id: randomUUID(), scope: { kind: 'credentials' }, ...prepareCredential(settings, input) };
+      if (!scopes.includes('model') || pending) throw Error('请在电脑开启模型配置同步并处理待确认事项');
+      pending = { owner: peer.id, id: randomUUID(), scope: { kind: 'model' }, ...prepareCredential(settings, input) };
       message = '请核对模型地址，确认替换本机连接密钥';
       requests.set(peer.id, pending);
       return { id: pending.id };

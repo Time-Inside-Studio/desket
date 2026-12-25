@@ -128,6 +128,63 @@ test('responses protocol normalizes request payloads and non-streaming output',a
   assert.equal(result.choices[0].message.content,'收到，响应正常。');
   assert.deepEqual(result.usage,{prompt_tokens:12,completion_tokens:5,total_tokens:17});
 });
+test('stream EOF and DONE alone never imply stop, and malformed events cannot be skipped', async t => {
+  const endings = ['', 'data: [DONE]\n\n', 'data: broken\n\ndata: {"choices":[{"finish_reason":"stop"}]}\n\n'];
+  const mock = await server(t, (_, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: {"choices":[{"delta":{"content":"半句"}}]}\n\n' + endings.shift());
+  });
+  const send = () => streamChatRequest(mock.base, { body: body() });
+  assert.equal((await send()).choices[0].finish_reason, null);
+  assert.equal((await send()).choices[0].finish_reason, null);
+  await assert.rejects(send(), { code: 'stream-error' });
+});
+
+test('Claude and Gemini forward only public text and use native authentication', async t => {
+  const mock = await server(t, (call,res) => {
+    res.writeHead(200,{'Content-Type':'text/event-stream'});
+    const events = call.url.endsWith('/messages') ? [
+      {type:'message_start',message:{usage:{input_tokens:3,cache_read_input_tokens:2}}},
+      {type:'content_block_delta',delta:{type:'thinking_delta',thinking:'private'}},
+      {type:'content_block_delta',delta:{type:'text_delta',text:'收到'}},
+      {type:'message_delta',delta:{stop_reason:'end_turn'},usage:{output_tokens:2}},
+      {type:'message_stop'},
+    ] : [
+      {event_type:'step.start',index:0,step:{type:'thought'}},
+      {event_type:'step.delta',index:0,delta:{type:'text',text:'private'}},
+      {event_type:'step.start',index:1,step:{type:'model_output'}},
+      {event_type:'step.delta',index:1,delta:{type:'text',text:'收到'}},
+      {event_type:'interaction.completed',interaction:{status:'completed',usage:{total_input_tokens:5,total_output_tokens:2}}},
+    ];
+    for (const event of events) res.write('data: '+JSON.stringify(event)+'\r\n\r\n');
+    res.end();
+  });
+  for (const provider of ['messages','interactions']) {
+    const deltas = [];
+    const result = await streamChatRequest(mock.base+'/v1/'+provider, {provider,key:'fixture',body:body(),onDelta:d=>deltas.push(d)});
+    const {url,headers,body:request} = mock.calls.at(-1);
+    assert.equal(url,'/v1/'+provider);
+    assert.equal(headers.authorization,undefined);
+    assert.equal(headers[provider==='messages'?'x-api-key':'x-goog-api-key'],'fixture');
+    assert.equal(headers[provider==='messages'?'anthropic-version':'api-revision'],provider==='messages'?'2023-06-01':'2026-05-20');
+    assert.equal(request.system || request.system_instruction,'规则甲\n\n规则乙');
+    assert.equal(request.stream,true);
+    assert.deepEqual(deltas,['收到']);
+    assert.equal(result.choices[0].finish_reason,'stop');
+    assert.equal(result.usage.total_tokens,7);
+  }
+});
+
+test('Responses only reports stop for completed output', () => {
+  const { fromResponsesData } = require('../dist/runtime/model-transport.cjs');
+  const finish = (status, reason) => fromResponsesData({ status, incomplete_details: { reason } }).choices[0].finish_reason;
+  assert.equal(finish('completed'), 'stop');
+  assert.equal(finish('incomplete', 'max_output_tokens'), 'length');
+  assert.equal(finish('incomplete', 'content_filter'), 'content_filter');
+  assert.equal(finish('incomplete', 'unknown'), null);
+  assert.equal(finish(undefined), null);
+});
+
 test('direct SSE streaming works for both chat completions and responses protocols',async t=>{
   const mock=await server(t,(call,res)=>{
     res.writeHead(200,{'Content-Type':'text/event-stream'});

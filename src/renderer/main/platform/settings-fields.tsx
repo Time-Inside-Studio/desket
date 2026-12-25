@@ -174,7 +174,8 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
           <p id={sourceId}>
             {inherited.sourceValue === undefined
               ? inherited.source
-              : text(inherited.override.value ? $ => $['settings-use-global-again'] : $ => $['settings-following-global'], {
+              : text(inherited.override.value ? $ => $['settings-use-global-again']
+                : inherited.sourceValue.collection ? $ => $['settings-following-collection'] : $ => $['settings-following-global'], {
                   value: inherited.sourceValue.selector
                     ? text(inherited.sourceValue.selector)
                     : translateKnown(

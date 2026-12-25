@@ -236,6 +236,13 @@ function createMenus({
         : []),
       { type: 'separator' },
       { label: text(($) => $['native-movement']), submenu: movement },
+      {
+        label: text(($) => $['native-pet-size']),
+        enabled: !live.quitting && !live.state.settings.lockSize,
+        click: () => platformHost.navigate({
+          page: 'role', section: 'pet-size', characterId: characterPack.manifest.characterId, version: settingsVersion,
+        }),
+      },
       menu.controls,
       menu.settings,
       { type: 'separator' },

@@ -144,6 +144,7 @@ module.exports = {
   "native-focus-mode-ctrl-alt-f": "Focus mode  Ctrl+Alt+F",
   "native-click-through-disable-from-tray": "Click-through (disable from tray)",
   "native-lock-position": "Lock position",
+  "native-pet-size": "Resize desktop pet",
   "native-lock-size": "Lock size",
   "native-restore-normal-appearance-ctrl-alt-r": "Restore normal appearance  Ctrl+Alt+R",
   "native-always-top": "Always on top",

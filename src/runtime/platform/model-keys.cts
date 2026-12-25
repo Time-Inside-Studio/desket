@@ -12,7 +12,7 @@ function valid(version) {
 function exchange(repo, request) {
   if (!repo.safe?.isEncryptionAvailable()) throw Error('本机凭据保护服务不可用');
   const { data, revision } = repo.core();
-  const rows = data.connections.filter(c => c.type === 'chat' && c.baseUrl.startsWith('https://') && !repo.connectionView(c).sessionOnly)
+  const rows = data.connections.filter(c => ['chat','responses','messages','interactions'].includes(c.type) && c.baseUrl.startsWith('https://') && !repo.connectionView(c).sessionOnly)
     .map(c => ({ connection: c, id: data.api?.providers?.find(row => row.connectionId === c.id)?.id || c.id,
       baseUrl: c.baseUrl, version: c.modelKeyVersion || (c.keyRef ? '0' : '') }));
   if (request.op === 'index') return { providers: rows.map(({ id, baseUrl, version }) => ({ id, baseUrl, version })) };

@@ -32,10 +32,10 @@ async function request(url,options){
 }
 function requestData(url,options){return require('./platform/request-budget.cjs').request(signal=>
   require('./model-usage.cjs').measure(url,{...options,signal,feature:'probe'},()=>requestDataNow(url,{...options,signal})),options);}
-async function requestDataNow(url,{key,body,signal,timeoutMs=20000,trace}){
+async function requestDataNow(url,{key,provider,body,signal,timeoutMs=20000,trace}){
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
   const headers:Record<string,string>={Accept:'application/json'};
-  if(key)headers.Authorization=`Bearer ${key}`;
+  Object.assign(headers,require('./model-transport.cjs').modelHeaders(provider,key));
   if(body)headers['Content-Type']='application/json';
   try{
     const response=await fetch(url,{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),signal:combined,redirect:'error'});
@@ -74,20 +74,21 @@ async function listModels(options){
   let result;
   try{result=await withBase(options,'/models');}
   catch(error){if([404,405].includes(error.status))throw new Error('该服务未提供兼容的模型列表，请手动填写模型名称，再测试接口。');throw error;}
+  if(options.provider==='interactions' && Array.isArray(result.data?.models))result.data.data=result.data.models.map(item=>({id:item.name?.replace(/^models\//,'')}));
   if(!Array.isArray(result.data?.data))throw new Error('模型列表格式不兼容，请手动填写模型名称，再测试接口。');
   const models=[...new Set(result.data.data.map(item=>item?.id).filter(id=>typeof id==='string'&&id.trim()&&id.length<=500&&!/[\x00-\x1f\x7f]/.test(id)).map(id=>id.trim()))].sort().slice(0,2000);
   if(!models.length)throw new Error('未检索到可用模型，请检查密钥权限，或手动填写模型名称。');
   return {models,baseUrl:result.baseUrl};
 }
 async function withResponsesBase(options,chatBody){
-  const transport=require('./model-transport.cjs'),base=baseOf(options.baseUrl),req=target=>(options.logger??ModelLog).track('probe',{model:chatBody.model,service:ModelLog.service(target)},[options.key],async trace=>{trace.request(chatBody);const data=await transport.streamChatRequest(target,{...options,provider:'responses',body:chatBody,trace});trace.response(ModelLog.visible(data));return data;});
+  const transport=require('./model-transport.cjs'),base=baseOf(options.baseUrl),req=target=>(options.logger??ModelLog).track('probe',{model:chatBody.model,service:ModelLog.service(target)},[options.key],async trace=>{trace.request(chatBody);const data=await transport.streamChatRequest(target,{...options,provider:options.provider,body:chatBody,trace});trace.response(ModelLog.visible(data));return data;});
   try{return {data:await req(base),baseUrl:base};}catch(error){if(![404,405].includes(error.httpStatus??error.status)||new URL(base).pathname!=='/')throw error;return {data:await req(base+'/v1'),baseUrl:base+'/v1'};}
 }
 async function testConnection(options){
   const model=options.model?.trim();if(!model)throw new Error('请先选择或填写模型名称。');
   const start=Date.now();
   const max_tokens=require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),chatBody={model,max_tokens,stream:false,messages:[{role:'user',content:'Reply with OK.'}]};
-  const {data,baseUrl}=options.provider==='responses'?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
+  const {data,baseUrl}=['responses','messages','interactions'].includes(options.provider)?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
   Content.text(data,'接口诊断');
   return {model,baseUrl,latencyMs:Date.now()-start};
 }
@@ -104,7 +105,7 @@ async function testVision(options){
   const model=options.model?.trim();if(!model)throw Error('请先选择或填写模型名称。');
   const start=Date.now(),challenge=visionChallenge();
   const max_tokens=require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),chatBody={model,max_tokens,temperature:0,stream:false,messages:[{role:'user',content:[{type:'text',text:'看图，只输出从左到右两个色块的颜色，用中文逗号隔开。颜色使用红色、蓝色、黄色或绿色。不要解释。'},{type:'image_url',image_url:{url:challenge.url}}]}]};
-  const {data,baseUrl}=options.provider==='responses'?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
+  const {data,baseUrl}=['responses','messages','interactions'].includes(options.provider)?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
   const content=Content.text(data,'图片理解诊断');
   if(typeof content!=='string'||content.replace(/[\s,，。.!！]/g,'')!==challenge.answer.replace('，',''))throw Error('图片理解样例未通过，能力仍未确认；这不等于模型明确不支持图片。请检查接口兼容性。');
   return {model,baseUrl,latencyMs:Date.now()-start,vision:'supported'};

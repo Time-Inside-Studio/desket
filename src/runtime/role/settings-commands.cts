@@ -1,4 +1,5 @@
 function registerSettingsCommands({
+  saveHeight,
   handle,
   setSettings,
   listen,
@@ -20,7 +21,12 @@ function registerSettingsCommands({
   if (globalThis[Symbol.for('desket.host')])
     listen('pet:native-resized', (e, height) => {
       if (!fromPet(e) || !Number.isInteger(height) || height < 220 || height > 600) return;
+      if (live.state.settings.lockSize || live.quitting) return;
+      saveHeight(height);
       live.state.settings = S.validateSettings({ height }, live.state.settings);
+      for (const config of [live.managedConfig, live.lastAppliedConfig]) {
+        if (config) config.settings.height = height;
+      }
       live.mover.reset(live.pet.getBounds().x);
       remember();
       persist();

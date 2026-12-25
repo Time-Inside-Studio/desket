@@ -2,13 +2,23 @@ const { admitDialogue, runDialogue, dialogueConfig, backgroundContext } = requir
 const { effective } = require('../role-context.cjs');
 const { createAppearanceTurn } = require('../core-appearance-turn.cjs');
 
+const { ConversationIndex, contextLimits } = require('../dialogue-context.cjs');
+const archives = new WeakMap();
+function archiveFor(role, session) {
+  if (!role.sessionStore?.historyForContext || session.storyKey || session.memoryPolicy === 'isolated') return;
+  let index = archives.get(role);
+  if (!index) { index = new ConversationIndex(); archives.set(role, index); }
+  index.update(session.id, role.sessionStore.historyForContext(session.id, contextLimits.archive));
+  return index.snapshot();
+}
+
 function aiConfig(role, text = '', extra = {}) {
   const payload = { personal: role.worldbook.snapshot(), collection: role.collectionWorldbook || null };
   return dialogueConfig({
     ai: role.state.ai, character: role.state.character, profile: role.characterProfile,
     connection: role.managedConfig?.connections.chat, session: role.sessionStore?.active?.(),
     scene: effective(role.state, role.activeAppearance(), role.platform.now()).scene,
-    memories: role.companion?.memories(text, role.sessionStore?.active?.()) || [],
+    memories: role.companion?.prepareMemories ? [] : role.companion?.memories(text, role.sessionStore?.active?.()) || [],
     books: role.platformPlugins ? role.platformPlugins.context('core.worldbook', payload) : payload,
   }, extra);
 }
@@ -79,6 +89,19 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const connection = role.managedConfig?.connections.chat;
   const routing = !external && connection?.frontendRouting ? { frontendRouting: connection.frontendRouting } : {};
   const requestKey = role.key;
+  const store = role.companion.store;
+  const initialRevision = role.chatRevision;
+  const initialService = role.state.ai?.baseUrl;
+  const initialModel = role.state.ai?.model;
+  let memoryRevision;
+  function current() {
+    if (signal.aborted || role.chatEpoch !== epoch || (memoryRevision !== undefined && store?.revision !== memoryRevision)) return false;
+    if (!active) return true;
+    if (initialRevision !== role.chatRevision || initialService !== role.state.ai?.baseUrl || initialModel !== role.state.ai?.model) return false;
+    const source = role.sessionStore.active();
+    return source.id === active.id && source.storyKey === active.storyKey && source.memoryPolicy === active.memoryPolicy &&
+      source.timelineOrder === active.timelineOrder && source.timelineId === active.timelineId;
+  }
   let finishTurn, committed;
   try {
     if (active) {
@@ -97,12 +120,13 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         ai: role.state.ai, character: {}, profile: null, connection,
         scene: 'home', memories: [],
       }, { ...routing, storyContext: story.context, memoryPolicy: 'isolated', currentInput: input }) : aiConfig(role, text, {
-        ...routing,
+        ...routing, allowSearch: !!active && !options.media?.length && !input,
         scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation, sceneDialogue: options.scene?.text,
         scenarioBackdrop: options.scene?.backdrop, sceneMarks: options.scene?.marks, ...(input ? { currentInput: input } : {}),
       }),
       localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user')?.id) : undefined,
+      archive: source => active && !story ? archiveFor(role, source) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
         semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: require('../qq-image.cjs').normalize }) : undefined,
@@ -114,6 +138,12 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           ...(input ? { currentInput: input } : {}), ...appearance?.prepare(input, prepared.text) },
         ({ signal, turnPlan, appearancePlan, inlinePresentation, inlineAppearanceContext, onHead }) => role.AI.replyTurn({
           config: { ...config, appearancePlan, inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
+          current,
+          searchMemory: active && role.companion.memories && store?.data?.useMemories !== false ? query => {
+            if (store?.data?.useMemories === false) return [];
+            memoryRevision = store?.revision;
+            return role.companion.memories(query,active).map(item=>item.text);
+          } : undefined,
           key: requestKey, history, text, images: prepared.images, attachmentNotice: prepared.notice, stats, signal,
           usageFeature: external ? 'qq' : options.sceneWindow ? 'scene' : 'chat',
           timeoutMs: config.timeoutMs, turnPlan, onHead, onDelta, onAttempt, onResult,
@@ -124,6 +154,13 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       publish(user, assistant, history, event) {
         committed = [user, assistant];
         if (history) role.state.history = history;
+        if (active && history && !story) setImmediate(() => {
+          if (signal.aborted || role.chatEpoch !== epoch || role.chatController) return;
+          try {
+            const source = role.sessionStore?.active();
+            if (source?.id === active.id) archiveFor(role,source);
+          } catch { archives.delete(role); } // A closed store has no live index.
+        });
         appendVisible(user, assistant);
         appearance?.publish(assistant, event.appearance, delivery);
         role.writeJournal({ ...user, kind: 'chat', context: role.journalContext({ channel }) });

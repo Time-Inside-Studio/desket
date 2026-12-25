@@ -10,15 +10,18 @@ test('contact and 18 DIP overshoot do not trigger, continued downward pressure s
   const sit=step(e,100,479);assert.equal(sit.pose,'sitting');assert.equal(sit.bounds.y+visible.y+visible.height,800);
   assert.equal(step(e,100,550).pose,null);assert.equal(e.event,'edge-sit');
   assert.equal(step(e,100,460,{x:200,y:372}).pose,null);
-  assert.equal(step(e,100,460,{x:200,y:371}).pose,'standing');
+  assert.equal(step(e,100,100,{x:200,y:40}).pose,null);
+  assert.equal(e.pose,'sitting');assert.equal(e.event,'edge-sit');
 });
-test('lift baseline follows additional downward pressure and preserves back orientation',()=>{
-  const e=new EdgeInteraction('back-standing',{x:200,y:400});step(e,100,500);
-  step(e,100,500,{x:200,y:450});assert.equal(step(e,100,460,{x:200,y:422}).pose,null);
-  assert.equal(step(e,100,450,{x:200,y:421}).pose,'back-standing');assert.equal(e.event,'edge-lift');
+test('seated pets retain their pose and orientation while moving up',()=>{
+  for(const prefix of ['','back-']){
+    const e=new EdgeInteraction(prefix+'sitting',{x:200,y:400});
+    const result=step(e,100,100,{x:200,y:40});
+    assert.equal(result.pose,null);assert.equal(result.event,null);assert.equal(e.pose,prefix+'sitting');
+    assert.equal(step(e,100,500,{x:200,y:450}).event,'edge-bottom');
+  }
 });
-test('awake seated pets can be lifted; sleep and unavailable targets never change pose',()=>{
-  assert.equal(step(new EdgeInteraction('sitting',{x:200,y:400}),100,400,{x:200,y:370}).pose,'standing');
+test('sleep and unavailable targets never change pose',()=>{
   for(const extra of [{sleeping:true},{canPose:()=>false}]){
     assert.equal(step(new EdgeInteraction('standing',{x:200,y:400}),100,500,undefined,extra).pose,null);
     assert.equal(step(new EdgeInteraction('sitting',{x:200,y:400}),100,400,{x:200,y:350},extra).pose,null);
@@ -71,17 +74,11 @@ test('seated pressure has its own response only on a new drag after sitting',()=
     step(seated,100,460,{x:200,y:570});assert.equal(step(seated,100,500,{x:200,y:580}).event,'edge-bottom');
   }
 });
-test('lifting and sitting again cannot replace the sit response with bottom pressure',()=>{
-  const e=new EdgeInteraction('sitting',{x:200,y:400});
-  step(e,100,420,{x:200,y:370});assert.equal(e.event,'edge-lift');assert.equal(e.pose,'standing');
-  step(e,100,500,{x:200,y:450});assert.equal(e.event,'edge-sit');
-  step(e,100,570,{x:200,y:520});assert.equal(e.event,'edge-sit');
-});
 test('later side and top events replace an earlier pose event in the same drag',()=>{
   const e=new EdgeInteraction('standing',{x:200,y:400});step(e,100,500);
   step(e,-100,460);assert.equal(e.event,'edge-left');
   step(e,100,-100);assert.equal(e.event,'edge-top');
-  step(e,100,100,{x:200,y:370});assert.equal(e.event,'edge-lift');
+  step(e,100,100,{x:200,y:370});assert.equal(e.event,'edge-top');
   step(e,1000,100,{x:200,y:370});assert.equal(e.event,'edge-right');
 });
 test('free pose holds for one minute and explicit clear restores autonomous behavior',()=>{

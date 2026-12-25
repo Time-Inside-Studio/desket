@@ -46,6 +46,7 @@ function GuideFlags() {
     editor: t(($) => $.guideEditor),
     sound: core(($) => $['core-guide-volume']),
     desktop: t(($) => $.guideLocate),
+    defaults: t(($) => $.guideDefaults),
   };
   const skipped = preferences?.home === 'skipped';
   return (

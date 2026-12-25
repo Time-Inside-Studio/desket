@@ -16,7 +16,7 @@ func (p *Window) press(point Pointer) {
 	p.drawGeneration++
 	p.silentReaction.pause(time.Now())
 	p.finishResize()
-	d := &dragGesture{start: point, bodyPress: point.OnSprite && !p.input.BodyBlocked, edge: edgeDrag{pose: point.Pose, lift: point.ScreenY}}
+	d := &dragGesture{start: point, bodyPress: point.OnSprite && !p.input.BodyBlocked, edge: edgeDrag{pose: point.Pose}}
 	d.direct = (p.localPeek != nil || p.input.DirectDrag && !p.hasVisiblePeer()) && p.frame.Peek == nil && p.lastHit.Pose != ""
 	if d.direct {
 		d.initial = p.native.Bounds()

@@ -144,6 +144,7 @@ module.exports = {
   "native-focus-mode-ctrl-alt-f": "專注模式  Ctrl+Alt+F",
   "native-click-through-disable-from-tray": "滑鼠穿透（托盤可關閉）",
   "native-lock-position": "鎖定位置",
+  "native-pet-size": "調整桌寵大小",
   "native-lock-size": "鎖定大小",
   "native-restore-normal-appearance-ctrl-alt-r": "立即恢復普通外觀  Ctrl+Alt+R",
   "native-always-top": "視窗置頂",

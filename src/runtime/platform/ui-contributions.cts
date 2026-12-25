@@ -36,6 +36,7 @@ function guard(ui,command,input){
   assertRevision(ui,input.uiRevision);
   const requireBlock=(block,scope='role')=>{if(!has(ui,block,scope))throw Error('对应插件已停用，设置或操作入口已撤销；请在插件重新启用');};
   if(command==='defaults')for(const key of Object.keys(input.patch||{})){if(!fields(ui,'platform').includes(key))throw Error('对应插件已停用，设置入口已撤销');}
+  if(command==='pet-size')requireBlock('desktop');
   if(command==='role-save'){
     if(input.changes!==undefined){
       if(!input.changes||typeof input.changes!=='object'||Array.isArray(input.changes))throw Error('设置格式无效');

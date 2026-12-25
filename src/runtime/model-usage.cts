@@ -19,7 +19,7 @@ function price(value){
 function valid(item){return item&&/^\d{4}-\d{2}-\d{2}$/.test(item.day)&&['dialogue','presentation','memory','touch-library','probe'].includes(item.role)&&typeof item.model==='string'&&item.model.length<=500&&typeof item.service==='string'&&item.service.length<=500&&['calls','failed','cancelled','input','output','unknown'].every(k=>Number.isSafeInteger(item[k])&&item[k]>=0);}
 type RequestUsage = {
   time: number; durationMs: number; character: string; feature: string; provider: string; model: string;
-  inputLength: number; outputLength: number; input: number | null; output: number | null; total: number | null;
+  cachedInput?: number; inputLength: number; outputLength: number; input: number | null; output: number | null; total: number | null;
   status: 'success' | 'failed' | 'cancelled';
 };
 const fs = require('node:fs');
@@ -68,8 +68,9 @@ function begin(url, options) {
     const input = usage?.prompt_tokens ?? usage?.input_tokens;
     const output = usage?.completion_tokens ?? usage?.output_tokens;
     const total = usage?.total_tokens;
+    const cached = usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? usage?.input_tokens_details?.cached_tokens;
     try {
-      append({ time, durationMs, provider: new URL(url).host, model: body.model.trim().slice(0, 500),
+      append({ time, durationMs, ...(count(cached) ? {cachedInput:cached} : {}), provider: new URL(url).host, model: body.model.trim().slice(0, 500),
         character: String(options.character || trace?.character || '').slice(0, 500),
         feature: String(options.feature || trace?.feature || options.role || options.profile || 'chat').slice(0, 80),
         inputLength: lengthOf(body.messages ?? body.input ?? body.prompt ?? body.text ?? (body.state && JSON.stringify([body.state, body.questions]))),

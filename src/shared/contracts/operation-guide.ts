@@ -1,6 +1,6 @@
 export const goals = ['desktop', 'chat', 'explore'] as const;
 export const homeStates = ['new', ...goals, 'complete', 'skipped'] as const;
-export const tasks = ['import', 'models', 'sync', 'editor', 'sound', 'desktop'] as const;
+export const tasks = ['import', 'models', 'sync', 'editor', 'sound', 'desktop', 'defaults'] as const;
 export type GuideGoal = (typeof goals)[number];
 export type GuideTask = (typeof tasks)[number];
 export type GuidePreferences = {

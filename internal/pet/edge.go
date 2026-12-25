@@ -75,7 +75,7 @@ func rubberBandPull(raw float64) float64 {
 
 type edgeDrag struct {
 	pose, event        string
-	lift, bottomAt     int
+	bottomAt           int
 	changed, hasBottom bool
 	latched            [4]bool
 	dockSide           string
@@ -90,17 +90,12 @@ func (e *edgeDrag) step(point Pointer, requested, bounded mygo.Rectangle, policy
 	}
 	pressure := [4]int{requested.Y - bounded.Y, bounded.X - requested.X, requested.X - bounded.X, bounded.Y - requested.Y}
 	event := ""
-	if seated {
-		e.lift = max(e.lift, point.ScreenY)
-		if !policy.Sleeping && e.lift-point.ScreenY > 28 && slices.Contains(policy.Poses, prefix+"standing") {
-			pose, event = prefix+"standing", "edge-lift"
-		}
-	} else if !policy.Sleeping && pressure[0] > edgePress && slices.Contains(policy.Poses, prefix+"sitting") {
+	if !seated && !policy.Sleeping && pressure[0] > edgePress && slices.Contains(policy.Poses, prefix+"sitting") {
 		pose, event = prefix+"sitting", "edge-sit"
 	}
 	if pose != "" {
 		e.pose, e.event, e.changed = pose, event, true
-		e.lift, e.bottomAt, e.hasBottom = point.ScreenY, point.ScreenY, true
+		e.bottomAt, e.hasBottom = point.ScreenY, true
 	}
 	e.dockSide, e.dockTension = "", 0
 	for i, side := range [...]string{"bottom", "left", "right", "top"} {
