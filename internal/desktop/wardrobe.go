@@ -692,7 +692,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		if state.SyncPending {
 			ui.Button(c, label("refresh")).OnClick(func() { wardrobe.emit("refresh", "") })
 		}
-		ui.Row(c).Gap(nativeCompactGap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(nativeCompactGap).Wrap().AlignItems(ui.Center).Children(func() {
 			tryBtn := ui.ButtonBase(c.Key("tryon")).Label(label("tryOn")).Focusable().FocusRing(true).Disabled(state.Busy || state.Preview == nil).Padding(nativeControlGap).Radius(theme.Radius).Background(theme.Surface)
 			if tip := label("previewHint"); tip != "" {
 				tryBtn.Tooltip(tip)
