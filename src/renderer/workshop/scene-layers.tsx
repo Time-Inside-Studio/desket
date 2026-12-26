@@ -209,6 +209,22 @@ function installSceneLayers(layers: Layer[], layout: SceneLayout, save: (value: 
     update(id, { ...before, marks });
   }
   const controller = {
+    canPlay(id: string) {
+      return !preview && !editor.read().open && !layer(id).hidden && !locked(id, 'position') && !locked(id, 'scale');
+    },
+    markTarget(id: string, name: string) {
+      const { marks } = layer(id);
+      return Object.hasOwn(marks, name) ? marks[name] : undefined;
+    },
+    current(id: string) {
+      const transform = visibleTransform(id);
+      const marks = layer(id).marks;
+      const mark = Object.entries(marks).find(([, value]) =>
+        Math.abs(value.scale - transform.scale) < 0.0001 &&
+        value.position?.every((part, index) => Math.abs(part - transform.position[index]) < 0.0001),
+      )?.[0];
+      return { transform, ...(mark ? { mark } : {}) };
+    },
     locked,
     transform,
     finishPreview,

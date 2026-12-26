@@ -44,6 +44,7 @@ function registerSettingsCommands({
       const story = Canon.companionStory(patch.story);
       if (JSON.stringify(story) !== JSON.stringify(live.state.story)) {
         live.state.story = story;
+        live.chatPlayback?.controller?.abort();
         live.chatEpoch++;
         live.chatController?.abort();
         resetChatContext();

@@ -117,6 +117,7 @@ function createRoleRuntime({
       key: '',
       keyPersisted: false,
       chatController: null,
+      chatPlayback: { controller: null, done: null, locked: false },
       chatEpoch: 0,
       saveError: '',
       quitting: false,
@@ -249,6 +250,13 @@ function createRoleRuntime({
     function dialoguePorts() {
       return {
         currentStory,
+        chatPlayback: live.chatPlayback,
+        chatChanged: () => platformSettings?.chatChanged?.(),
+        get sceneKey() { return live.sceneRestore?.backdrop?.id || sceneCatalog().forLocation(live.sceneContext?.scene)?.id || 'location:' + live.sceneContext?.scene; },
+        get scenePosition() { return live.sceneRestore?.position; },
+        get chatAvailable() { return !live.worldRole?.busy() && !live.state.settings.focusMode && !live.state.settings.clickThrough; },
+        get suspended() { return live.suspended; },
+        get canFollowup() { return !live.worldRole?.busy() && !live.composerWanted && !live.state.settings.focusMode && !S.sleeping(live.state); },
         reservePocketTurn: id => platformSettings?.reservePocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),
         checkPocketTurn: id => platformSettings?.checkPocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),
         replyInteraction,
@@ -364,6 +372,7 @@ function createRoleRuntime({
         roleDialogue,
         AI,
         onInvalidate() {
+          live.chatPlayback.controller?.abort();
           live.chatEpoch++;
           live.chatController?.abort();
           live.companion?.cancel('dialogue');
@@ -990,6 +999,7 @@ function createRoleRuntime({
         chatAssist,
         AIProbe,
         handle,
+        replyInteraction,
         aiProbes,
         roleDialogue,
         logger,

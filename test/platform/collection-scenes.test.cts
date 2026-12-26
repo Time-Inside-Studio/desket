@@ -96,7 +96,7 @@ test('single chat opens only the current character’s private scenery and keeps
  manifest.entrypoints.scenes='scenes.json';
  fs.writeFileSync(manifestFile,JSON.stringify(manifest));
  const file=path.join(owner,'scenes.json');
- const room={id:'room',location:'home',name:'角色房间',scenery:{background:manifest.presentation.avatar},presentation:{composer:{align:'end'}}};
+ const room={id:'room',context:{actions:['leanIn','kiss'],exits:[]},location:'home',name:'角色房间',scenery:{background:manifest.presentation.avatar},presentation:{composer:{align:'end'}}};
  const document={format:'desket-character-scenes',version:1,characterId,scenes:[room]};
  fs.writeFileSync(file,JSON.stringify(document));
  const pack=new CharacterPack(owner);
@@ -107,6 +107,8 @@ test('single chat opens only the current character’s private scenery and keeps
  const defaults={presentation:{canvas:[1920,1080],composer:{align:'center',edge:'bottom'}},dialogue:{frame:image,nameplate:image},rolePortraits:{[characterId]:{room:[20,15,40,70]}}};
  const single=Backdrops.createCatalog(shared,pack,defaults);
  assert.deepEqual(single.list().map(scene=>scene.id),['example.collection:home','character:example.role:room']);
+ assert.deepEqual(single.forLocation('home').context.actions,['leanIn','kiss']);
+ assert.deepEqual(single.exits(single.forLocation('home')),[]);
  assert.match(single.forLocation('home').scenery.background,/^file:/);
  assert.deepEqual(single.forLocation('home').scenery.dialogue,defaults.dialogue);
  assert.deepEqual(single.forLocation('home').presentation,{canvas:[1920,1080],portrait:[20,15,40,70],composer:{align:'end',edge:'bottom'}});
@@ -115,6 +117,36 @@ test('single chat opens only the current character’s private scenery and keeps
  assert.equal(Backdrops.createCatalog(shared).list().length,2);
  fs.writeFileSync(file,JSON.stringify({...document,scenes:[{...room,scenery:{background:'../other/body.png'}}]}));
  assert.throws(()=>new CharacterPack(owner).validate(),/pkg-collection-scenes/);
+});
+
+test('scene commands bind the current position and exits to the active reply and window',t=>{
+ const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'desket-scene-chat-'));
+ t.after(()=>fs.rmSync(dataDir,{recursive:true,force:true}));
+ const catalog=Backdrops.createCatalog([
+  {collectionId:'set',id:'home',name:'家',context:{actions:['kiss'],exits:[{sceneId:'garden',label:'去花园'}]}},
+  {collectionId:'set',id:'garden',name:'花园',context:{exits:[]}},
+ ]);
+ const handlers=new Map(),event={sender:{}},sceneWindow={webContents:event.sender};
+ const live={sceneWindow,sceneContext:{scene:'home'},sceneRestore:{}};
+ const ports={dataDir,live,AIProbe:{},listen(){},handle:(name,fn)=>handlers.set(name,fn),
+  characterPack:{manifest:{characterId:'actor'}},sceneCatalog:()=>catalog,sceneMedia:{attach:()=>()=>({})},
+  sendChat:(_text,options)=>options.scene,replyInteraction:{current:{owner:sceneWindow,id:'active',source:'chat'}}};
+ require('../../dist/runtime/role-service-commands.cjs').registerServiceCommands(ports);
+ require('../../dist/runtime/role-chat-commands.cjs').registerChatCommands(ports);
+ const position={sceneKey:'set:home',mark:'窗边',position:[.2,0],scale:1.25};
+ assert.equal(handlers.get('scene:context')(event,position).ok,true);
+ const scene=handlers.get('chat:send')(event,'看这里');
+ assert.deepEqual(scene.position,[.2,0]);
+ assert.deepEqual(scene.actions,['kiss']);
+ assert.deepEqual(scene.choices,['set:garden']);
+ const change=replyId=>handlers.get('scene:backdrop')(event,{replyId,sceneId:'set:garden'});
+ assert.throws(()=>change('stale'),/切换/);
+ assert.equal(change('active').name,'花园');
+ assert.equal(handlers.get('scene:context')(event,position).ok,false);
+ const next=handlers.get('chat:send')(event,'到了吗');
+ assert.equal(next.key,'set:garden');
+ assert.deepEqual(next.choices,[]);
+ assert.equal(next.scale,1);
 });
 
 test('drag offsets persist by scene and character and can be reset',t=>{
@@ -225,4 +257,12 @@ test('the stage protocol serves registered media only until its window closes', 
  assert.equal((await handle(new Request('desket-asset://stage/room.png'))).status,404);
  window.emit('closed');
  assert.equal((await handle(new Request(url))).status,404);
+});
+
+test('scene exits resolve within their own collection and filter missing and scripted destinations',()=>{
+ const catalog=Backdrops.createCatalog([
+  {collectionId:'a',id:'hall',context:{exits:['room','missing','stage','hall'].map(sceneId=>({sceneId,label:sceneId}))}},
+  {collectionId:'a',id:'room'},{collectionId:'b',id:'room'},{collectionId:'a',id:'stage',script:[]},
+ ]);
+ assert.deepEqual(catalog.exits(catalog.get('a:hall')),[{sceneId:'a:room',label:'room'}]);
 });

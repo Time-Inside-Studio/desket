@@ -7,7 +7,7 @@ const defaultUpstream = resolve(import.meta.dirname, '../../desket-core');
 const destination = resolve(import.meta.dirname, '../src/shared/core');
 const modules = ['appearance-actor', 'appearance-capabilities', 'appearance-input', 'appearance-meaning', 'appearance-outcome',
   'appearance-recovery', 'appearance-requests', 'appearance-rules', 'appearance-transition', 'chat-wardrobe',
-  'canon-factory', 'canon-facts', 'canon-worldview', 'generic-canon', 'generic-facts', 'group-dialogue', 'persona-style', 'premise-check',
+  'canon-factory', 'canon-facts', 'canon-worldview', 'generic-canon', 'generic-facts', 'group-dialogue', 'dialogue-plan', 'persona-style', 'premise-check',
   'character-state', 'collection-worldbook-model', 'interaction-runtime', 'substate-catalog', 'touch-library',
   'appearance-dialogue', 'appearance-turn', 'memory-concepts', 'model-routes', 'model-routing', 'role-dialogue',
   'appearance-selection', 'interaction-regions', 'wardrobe-catalog', 'wardrobe-draft',

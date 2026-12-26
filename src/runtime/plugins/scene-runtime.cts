@@ -31,6 +31,7 @@ function createSceneRuntime({BrowserWindow,screen,root}){
     window.on('closed',()=>{
       if(c.sceneWindow!==window)return;
       if(c.quitting){c.sceneSession=null;c.sceneWindow=null;c.sceneContext=null;c.sceneRestore=null;return;}
+      c.cancelSceneChat?.();
       c.replyInteraction.clear(window);
       const restore=c.sceneRestore,finished=c.sceneSession,exitPatch=finished?.exit();
       c.sceneSession=null;c.sceneWindow=null;c.sceneContext=null;c.sceneRestore=null;

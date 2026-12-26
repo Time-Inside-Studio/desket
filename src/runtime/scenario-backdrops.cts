@@ -17,6 +17,15 @@ function createCatalog(scenes=[], character, defaults){
  const index=new Map(catalog.map(entry=>[entry.id,entry]));
  return {
   list(){return catalog.map(publicEntry);},
+  exits(current){
+   const exits=current?.context?.exits;
+   if(!exits)return catalog.filter(entry=>entry.id!==current?.id&&!entry.script).map(({id,name})=>({sceneId:id,label:name}));
+   const prefix=current.id.slice(0,current.id.lastIndexOf(':')+1);
+   return exits.map(exit=>({...exit,sceneId:prefix+exit.sceneId})).filter(({sceneId})=>{
+    const entry=index.get(sceneId);
+    return entry&&!entry.script&&sceneId!==current.id;
+   });
+  },
   forLocation(location){return location&&(own.find(scene=>scene.location===location)||shared.find(scene=>scene.location===location))||null;},
   get(id){
    const entry=index.get(id);

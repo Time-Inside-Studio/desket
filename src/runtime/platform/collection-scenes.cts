@@ -101,6 +101,44 @@ function validatePresentation(value) {
   return structuredClone(value);
 }
 
+function validateSceneContext(value) {
+  if (value === undefined) return undefined;
+  object(value, 'collection-scene-context');
+  const allowed = ['description', 'objects', 'exits', 'actions'];
+  if (!Object.keys(value).every(key => allowed.includes(key))) fail('collection-scene-context-fields');
+  const result = {};
+  if (value.description !== undefined) result.description = text(value.description, 1000, 'collection-scene-context-description');
+  if (value.objects !== undefined) {
+    if (!Array.isArray(value.objects) || value.objects.length > 32) fail('collection-scene-context-objects');
+    const seen = new Set();
+    result.objects = value.objects.map(item => {
+      object(item, 'collection-scene-context-object');
+      if (!Object.keys(item).every(key => ['id', 'name', 'description'].includes(key))) fail('collection-scene-context-object-fields');
+      const objectId = id(item.id, 'collection-scene-context-object-id');
+      if (seen.has(objectId)) fail('collection-scene-context-object-duplicate');
+      seen.add(objectId);
+      return { id: objectId, name: text(item.name, 120, 'collection-scene-context-object-name'), ...(item.description === undefined ? {} : { description: text(item.description, 500, 'collection-scene-context-object-description') }) };
+    });
+  }
+  if (value.exits !== undefined) {
+    if (!Array.isArray(value.exits) || value.exits.length > 32) fail('collection-scene-context-exits');
+    const seen = new Set();
+    result.exits = value.exits.map(exit => {
+      object(exit, 'collection-scene-context-exit');
+      if (!Object.keys(exit).every(key => ['sceneId', 'label', 'description'].includes(key))) fail('collection-scene-context-exit-fields');
+      const sceneId = id(exit.sceneId, 'collection-scene-context-exit-id');
+      if (seen.has(sceneId)) fail('collection-scene-context-exit-duplicate');
+      seen.add(sceneId);
+      return { sceneId, label: text(exit.label, 120, 'collection-scene-context-exit-label'), ...(exit.description === undefined ? {} : { description: text(exit.description, 500, 'collection-scene-context-exit-description') }) };
+    });
+  }
+  if (value.actions !== undefined) {
+    if (!Array.isArray(value.actions) || value.actions.length > 32 || !value.actions.every(action => require('../dialogue-plan.cjs').sceneActions.includes(action))) fail('collection-scene-context-actions');
+    result.actions = [...new Set(value.actions)];
+  }
+  return result;
+}
+
 function mergePresentation(defaults, override) {
   if (!defaults || !override) return override || defaults;
   const result = {...defaults, ...override};
@@ -111,7 +149,7 @@ function mergePresentation(defaults, override) {
 
 function validateScene(value, shared) {
   object(value, 'collection-scene');
-  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'presentation', ...(shared ? ['layout', 'script'] : ['location'])];
+  const allowed = ['id', 'group', 'name', 'opening', 'scenery', 'presentation', 'context', ...(shared ? ['layout', 'script'] : ['location'])];
   if (!Object.keys(value).every(key => allowed.includes(key))) fail('collection-scene-fields');
   const result = {
     id: id(value.id, 'collection-scene-id'),
@@ -123,6 +161,7 @@ function validateScene(value, shared) {
   if (!scenery?.background) fail('collection-scene-background');
   result.scenery = scenery;
   if (value.presentation !== undefined) result.presentation = validatePresentation(value.presentation);
+  if (value.context !== undefined) result.context = validateSceneContext(value.context);
   if (value.location !== undefined) result.location = id(value.location, 'character-scene-location');
   if (value.layout !== undefined) {
     object(value.layout, 'collection-scene-layout');

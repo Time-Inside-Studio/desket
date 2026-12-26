@@ -65,6 +65,10 @@ function createScene({
         get roleTitle() {
           return roleTitle;
         },
+        cancelSceneChat() {
+          live.chatPlayback.controller?.abort();
+          if (live.activeChatChannel === 'desktop') live.chatController?.abort();
+        },
         get chatController() {
           return live.chatController;
         },

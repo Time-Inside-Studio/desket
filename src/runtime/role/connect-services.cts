@@ -134,6 +134,7 @@ async function connectServices({
       refreshChat(id, appended) {
         const store = lifecycle.platform.openSessions();
         if (id === store.active().id) {
+          live.chatPlayback?.controller?.abort();
           live.chatSession = store.readMessages();
           live.state.history = store.historyForContext();
           live.companion.proactiveService()?.noteSyncedUser(live.companion, appended);

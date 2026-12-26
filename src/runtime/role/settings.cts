@@ -158,6 +158,7 @@ function createSettings({
       }
       if (JSON.stringify(previous?.story) !== JSON.stringify(next.story)) {
         resetChatContext();
+        live.chatPlayback?.controller?.abort();
         live.chatEpoch++;
         live.chatController?.abort();
       }

@@ -101,6 +101,7 @@ function createVisibility({
     updateRoleStatus();
   }
   function hidePet() {
+    live.chatPlayback?.controller?.abort();
     recoverEdgePeek();
     live.worldRole?.interrupt('角色已隐藏');
     if (!live.pet || live.pet.isDestroyed()) return;
@@ -116,6 +117,7 @@ function createVisibility({
     broadcast();
   }
   function hideRoleWindows() {
+    live.chatPlayback?.controller?.abort();
     if (live.drag) endDrag(true);
     if (live.lastSpeech) cancelLocalPlayback(live.lastSpeech.interactionOwner);
     const failures = roleWindowVisibility.hide(windows());

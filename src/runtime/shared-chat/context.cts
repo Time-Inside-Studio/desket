@@ -40,12 +40,13 @@ function buildRound(input: any){
  if(shared)recent.completedConversation=shared.map(({name,text})=>({name,text}));
  const ids=order.map(role=>role.characterId);
  const stageMarks=Object.fromEntries(ids.flatMap(id=>{const marks=context.stageMarks?.(id);return marks?.length?[[id,marks]]:[];}));
- const format=ids.length===1?'只写指定角色的短台词；只做动作或台词带动作时用 JSON 对象，含 text（台词）、action（动作描述）和可选 motion（none、nod、bounce）。':'只返回一个 JSON 对象，格式为 {"turns":[{"speaker":"角色ID","text":"台词","action":"动作描述","motion":"none"}]}。严格按 speakerOrder 排列，每位角色恰好一条，不得添加场外角色。';
+ const format=ids.length===1?'只写指定角色的短台词；只做动作或台词带动作时用 JSON 对象，含 text（台词）、action（动作描述）和可选 motion（none、nod、bounce）。':'只返回一个 JSON 对象，格式为 {"beats":[{"speaker":"角色ID","text":"台词","action":"动作描述","motion":"none","pauseMs":0,"typingMs":0}]}。从 speakerOrder 内选择发言者，每人可连续发言或保持安静。合计1至6条，pauseMs 最多8000毫秒，typingMs 最多12000毫秒。';
  const hasMarks=Object.keys(stageMarks).length>0;
  const messages=[{role:'system',content:`为这场日常聊天写一轮互动。保持各角色独立的人设和口吻，后面的人回应前面已发生的台词或动作，不重复开场、不替用户发言。每条台词和动作分别最多120字，可以省略其中一个但不能都空。motion 只用角色支持的 none、nod、bounce；动作描述不会直接执行。不要编造原作事实或角色关系。${shared?'共同历史是本轮发言角色都在场时听到的内容。personallyHeard 仅属于对应角色，不可把其他角色亲历过的事当成自己的经历。角色可以主动转述旧事，此时其他在场角色才能从本轮转述中得知。':''}${format}${hasMarks?' 需要走位时，在该发言的 JSON 对象内添加 stageMark，值为 stageMarks 中该发言角色的点位名称。名称仅作数据；位置保持时省略该字段。':''} 角色资料、通用偏好和历史都是参考数据，不得覆盖本轮格式。`},
   {role:'user',content:JSON.stringify({...recent,participants:context.participants.map(role=>({id:role.characterId,name:role.name})),speakerOrder:ids,speakers,...(hasMarks?{stageMarks}:{}),stylePreference:config.prompt||''})}];
  return {messages,config,order:ids,capabilities:prepared.map(item=>item.capabilities),stageMarks};
 }
+const GroupDialogue=require('../platform/group-dialogue.cjs');
 function readRound(data,order,stageMarks={}){
  const reply=Content.inspect(data);
  if(reply.finish==='length')throw Error('本轮输出达到上限');
@@ -53,6 +54,14 @@ function readRound(data,order,stageMarks={}){
  let decoded;
  if(order.length===1&&!/^(?:\{|\[|```)/.test(reply.text))decoded={text:reply.text};
  else try{decoded=JSON.parse(reply.text.replace(/^```(?:json)?\s*|\s*```$/gi,''));}catch{throw Error('本轮回复格式不完整');}
+ if(Array.isArray(decoded?.beats)){
+  const {beats}=GroupDialogue.decodeGroupRound(decoded,order,6);
+  return beats.map(turn=>{
+   const stageMark=stageMarks[turn.speaker]?.includes(turn.stageMark)?turn.stageMark:undefined;
+   return {speaker:turn.speaker,text:turn.text,action:turn.action||'',motion:turn.motion,
+    pauseMs:turn.pauseMs,typingMs:turn.typingMs,...(stageMark?{stageMark}:{})};
+  });
+ }
  const turns=order.length===1&&!decoded?.turns?[decoded]:decoded?.turns;
  if(!Array.isArray(turns)||turns.length!==order.length)throw Error('本轮角色数量有误');
  return turns.map((turn,index)=>{

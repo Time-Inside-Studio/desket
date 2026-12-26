@@ -23,6 +23,7 @@ function registerSpeechCommands({
       e.sender === live.speechWindow?.webContents &&
       id === live.lastSpeech.id
     ) {
+      if (live.lastSpeech.source === 'chat') live.chatPlayback?.controller?.abort();
       discardLineAppearance(live.lastSpeech);
       cancelDesktopInteraction();
       live.speechWindow.__progress = { ...live.speechWindow.__progress, id, ended: true };
@@ -119,6 +120,7 @@ function registerSpeechCommands({
     if (['end', 'close'].includes(page.phase)) cancelDesktopInteraction();
     orientation.attend(clock(), packet.speaking ? 1000 : 0);
     if (live.pet && !live.pet.isDestroyed()) live.pet.webContents.send('speech:page', packet);
+    if (page.phase === 'close' && live.lastSpeech.source === 'chat') live.chatPlayback?.controller?.abort();
     if (replyInteraction.progress('desktop', packet)) broadcast();
   });
 }

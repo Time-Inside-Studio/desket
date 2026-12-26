@@ -363,6 +363,27 @@ test('paired message exchange respects scope settings, checks revisions and pres
     assert.equal(store.readMessages('default').at(-1).text,'mobileassistant');
     const created=await request({...incoming,id:'fresh',info:{...info,id:'fresh'},revision:'',rows:turn('new','pocket')});
     assert.equal(created.added,2);
+    const batch = ['先说','第一句','第二句','第三句'].map((text, sequence) => ({
+      id:'part-'+sequence, turnId:'multi', sequence, text, role:sequence?'assistant':'user', time:500+sequence,
+      delivery:{sceneAction:'kiss'},
+    }));
+    const transfer = {op:'append',id:'fresh',info:{...info,id:'fresh'},revision:created.revision};
+    const prefix = await request({...transfer, rows:batch.slice(0,2)});
+    assert.equal(prefix.added,2);
+    transfer.revision=prefix.revision;
+    assert.match((await request({...transfer,rows:[{...batch[1],id:'another'}]})).error,/顺序/);
+    const suffix = await request({...transfer,rows:batch.slice(2)});
+    assert.equal(suffix.added,2);
+    assert.equal(store.historyForContext('fresh',2).at(-1).content,'第一句\n第二句\n第三句');
+    const follow = {id:'extra',role:'assistant',text:'补充',time:600,turnId:'later',sequence:1,origin:'follow-up'};
+    const last=await request({...transfer,revision:suffix.revision,rows:[follow]});
+    assert.equal(last.added,1);
+    const paired=await request({op:'read',id:'fresh',known:[],revision:last.revision});
+    assert.deepEqual(paired.rows.slice(2).map(row=>row.text),['先说','第一句第二句第三句']);
+    assert.equal((await request({...transfer,revision:last.revision,rows:paired.rows.slice(2)})).added,0);
+    const exported=await request({op:'read',id:'fresh',known:[],revision:last.revision,multiReply:true});
+    assert.deepEqual(exported.rows.at(-1),follow);
+    assert.doesNotMatch(JSON.stringify(exported.rows),/delivery|kiss/);
     assert.equal(store.active().id,active.id);
     const long=Array.from({length:251},(_,index)=>turn(`long-${index}-`,'desktop')).flat();
     store.append(active.id,long.map(row=>({...row,text:'测'.repeat(1900)})));

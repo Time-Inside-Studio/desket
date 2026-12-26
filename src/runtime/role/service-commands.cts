@@ -3,6 +3,7 @@ function registerServiceCommands({
   chatAssist,
   AIProbe,
   handle,
+  replyInteraction,
   aiProbes,
   roleDialogue,
   logger,
@@ -128,26 +129,49 @@ function registerServiceCommands({
     const { sceneLayout, sceneryLayerIds } = require('./scene-positions.cjs');
     return sceneLayout(dataDir, key, [characterPack.manifest.characterId, ...sceneryLayerIds], layout);
   });
+  handle('scene:context', (event, context) => {
+    if (event.sender !== live.sceneWindow?.webContents || !context || typeof context !== 'object' || Array.isArray(context))
+      throw Error('无效场景状态');
+    const { sceneKey, mark, position, scale } = context;
+    const backdrop = live.sceneRestore?.backdrop || sceneCatalog().forLocation(live.sceneContext?.scene);
+    const key = backdrop?.id || 'location:' + live.sceneContext?.scene;
+    if (!live.sceneRestore || sceneKey !== key) return { ok: false };
+    if (typeof mark !== 'string' || mark.length > 40 || /[\u0000-\u001f]/u.test(mark)) throw Error('无效场景点位');
+    if (!Array.isArray(position) || position.length !== 2 || !position.every(value => Number.isFinite(value) && Math.abs(value) <= 1)) throw Error('无效场景位置');
+    if (!Number.isFinite(scale) || scale < 0.25 || scale > 3) throw Error('无效场景缩放');
+    live.sceneRestore.position = { sceneKey, mark, position: [...position], scale };
+    return { ok: true };
+  });
   handle('scene:backdrop', (event, selection) => {
     if (event.sender !== live.sceneWindow?.webContents || !live.sceneRestore) throw Error('请在自由情景窗口选择背景');
     const catalog = sceneCatalog();
     if (selection === undefined) return catalog.list();
     const automatic = typeof selection?.location === 'string';
-    if (!automatic && live.chatController) throw Error('请等待当前回复结束');
+    const requested = typeof selection?.sceneId === 'string';
+    if (requested) {
+      const reply = replyInteraction.current;
+      const current = live.sceneRestore.backdrop || catalog.forLocation(live.sceneContext?.scene);
+      if (reply?.owner !== live.sceneWindow || reply.source !== 'chat' || reply.id !== selection.replyId ||
+          !catalog.exits(current).some(exit => exit.sceneId === selection.sceneId)) throw Error('当前场景无法切换到该地点');
+    } else if (!automatic && live.chatController) throw Error('请等待当前回复结束');
     const backdrop = automatic
       ? catalog.forLocation(selection.location)
       : selection === null
         ? null
-        : catalog.get(selection);
-    if (!automatic) live.sceneRestore.backdrop = backdrop;
-    if (!backdrop) return null;
-    live.sceneRestore.exposeScenery ??= sceneMedia.attach(live.sceneWindow);
-    return {
+        : catalog.get(requested ? selection.sceneId : selection);
+    if (backdrop) live.sceneRestore.exposeScenery ??= sceneMedia.attach(live.sceneWindow);
+    const view = backdrop && {
       id: backdrop.id,
       name: backdrop.name,
       scenery: live.sceneRestore.exposeScenery(backdrop.scenery),
       presentation: backdrop.presentation,
     };
+    if (!automatic) {
+      if (!requested) live.chatPlayback?.controller?.abort();
+      live.sceneRestore.backdrop = backdrop;
+      live.sceneRestore.position = null;
+    }
+    return view;
   });
 }
 module.exports = { registerServiceCommands };

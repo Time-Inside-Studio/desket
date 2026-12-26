@@ -87,6 +87,12 @@
       "location": "home",
       "name": "斗次郎的房间",
       "opening": "斗次郎邀请你进屋坐坐",
+      "context": {
+        "description": "适合坐在沙发上聊天",
+        "objects": [{ "id": "sofa", "name": "沙发" }],
+        "exits": [{ "sceneId": "kitchen", "label": "去厨房" }],
+        "actions": ["approach", "kiss"]
+      },
       "scenery": { "background": "scenes/room.jpg" }
     }
   ]
@@ -94,6 +100,10 @@
 ```
 
 `characterId` 与角色清单一致。`location` 可选，填写后该场景会跟随单人情景地点自动切换。同一角色的每个地点只绑定一项，角色专属场景优先于同地点的集合场景。专属场景的图片和音频路径相对于 `character-pack.json`，`scenery` 与集合场景使用相同的素材字段。多人站位和固定剧本由[集合包](#角色集合包格式)提供。
+
+角色和集合的自由聊天场景都可填写 `context`。用 `description` 描述地点，`objects` 列出物件的 `id`、`name` 和可选的 `description`。`exits` 中的 `sceneId` 指向同一目录下的其他自由聊天场景，`label` 描述去向。省略 `exits` 时可前往当前角色可用的自由聊天场景，空数组表示停留在原场景。
+
+`actions` 支持 `approach`（靠近）、`retreat`（退回）、`leanIn`（探身）、`peek`（侧身探头）和 `kiss`（快速贴近、短暂停留后退回）。省略时开放全部动作，空数组表示仅使用台词和已保存点位。动作使用临时位置，遵循图层锁定和系统的减少动态效果偏好。
 
 ## 必需入口与素材绑定
 
@@ -345,7 +355,7 @@
 
 ### 共享场景
 
-`entrypoints.scenes` 使用 `desket-collection-scenes` v1。每个场景包含 ID、名称和背景，按需声明分组、开场文字、前景 `tables`、道具 `tea` / `food`、音乐 `music`、环境音 `ambient`，以及成对的对白框 `dialogue.frame` 与姓名牌 `dialogue.nameplate`。图片支持 PNG、JPEG、WebP、GIF；音频支持 OGG、WAV、MP3。素材路径从包根起算。
+`entrypoints.scenes` 使用 `desket-collection-scenes` v1。每个场景包含 ID、名称和背景，按需声明分组、开场文字、场景 `context`、前景 `tables`、道具 `tea` / `food`、音乐 `music`、环境音 `ambient`，以及成对的对白框 `dialogue.frame` 与姓名牌 `dialogue.nameplate`。图片支持 PNG、JPEG、WebP、GIF；音频支持 OGG、WAV、MP3。素材路径从包根起算。
 
 ```json
 {

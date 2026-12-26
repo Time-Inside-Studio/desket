@@ -63,6 +63,130 @@ test('desktop sendChat persists, publishes and clears its pending state', async 
   assert.equal(harness.pending.at(-1), null);
 });
 
+function planned(beats, continuation = 'await-user') {
+  const harness = fixture(null);
+  const { spoken } = harness;
+  const { ReplyInteractionGuard } = require('../../dist/runtime/reply-interaction.cjs');
+  const memories = [], finished = [], moods = [];
+  const role = Object.assign(harness.role, {replyInteraction:new ReplyInteractionGuard(), chatPlayback:{done:null, controller:null}});
+  Object.assign(role, {
+    reservePocketTurn: async () => rows => finished.push(rows?.map(row => row.text)),
+    notify: text => { throw Error(text); },
+    speak(message, delivery) {
+      spoken.push({ message, delivery });
+      role.replyInteraction.begin(delivery, message);
+      return { status: 'awaiting-receipt', id: message.id };
+    },
+  });
+  Object.assign(role.companion, {
+    generateTurn: async () => ({
+      text: beats.map(beat => beat.text || '').join(''),
+      plan: { intent: 'respond' }, dialoguePlan: { version: 1, continuation, beats },
+      presentation: [{ start: 0, end: 2, emotion: 'neutral' }, { start: 2, end: 3, emotion: 'happy' }],
+    }),
+    commitMood: plan => moods.push(plan),
+    afterChat: (_, assistant) => memories.push(assistant.text),
+  });
+  return { ...harness, role, memories, finished, moods };
+}
+
+const pair = [{ kind: 'message', text: '甲' }, { kind: 'message', text: '乙丙', pauseMs: 1 }];
+
+test('one turn waits for each playback owner, slices faces and commits memory and sync once', async () => {
+  const { role, stored, spoken, memories, finished, moods } = planned(pair);
+  assert.equal((await sendChat(role, '问')).ok, true);
+  assert.equal(spoken.length, 1);
+  const first = spoken[0].message;
+  assert.equal(role.replyInteraction.finish('other', first.id), false);
+  assert.equal(stored.length, 1);
+  assert.equal(role.replyInteraction.finish('desktop', first.id), true);
+  await role.chatPlayback.done;
+  assert.deepEqual(stored.flatMap(batch => batch.rows.map(row => [row.text,row.sequence,row.turnId])),
+    [['问',0,first.turnId],['甲',1,first.turnId],['乙丙',2,first.turnId]]);
+  assert.deepEqual(spoken[1].message.presentation.map(({ start,end }) => [start,end]), [[0,1],[1,2]]);
+  assert.deepEqual(memories, ['甲\n乙丙']);
+  assert.deepEqual(moods, [{ intent: 'respond' }]);
+  assert.deepEqual(finished, [['问','甲','乙丙']]);
+});
+
+test('a new message interrupts only the pending suffix and remembers the visible prefix', async () => {
+  const { role, stored, memories, finished } = planned(pair);
+  await sendChat(role, '问');
+  role.companion.generateTurn = async () => ({ text: '新回复', plan: { intent: 'respond' }, presentation: [] });
+  assert.equal((await sendChat(role, '再问')).ok, true);
+  assert.deepEqual(stored.flatMap(batch => batch.rows.map(row => row.text)), ['问','甲','再问','新回复']);
+  assert.deepEqual(memories, ['甲','新回复']);
+  assert.deepEqual(finished, [['问','甲'],['再问','新回复']]);
+});
+
+test('scene movement and a silent kiss stay attached to a real line, invalid plans fall back intact', async () => {
+  const { role, spoken, stored } = planned([{kind:'action',sceneMark:'窗边'}, {kind:'message',text:'过来'}, {kind:'action',sceneAction:'kiss'}]);
+  const sceneWindow = { isDestroyed: () => false };
+  Object.assign(role, {sceneWindow});
+  const scene = {key:'room',marks:['窗边'],actions:['kiss']};
+  await sendChat(role, '问', { sceneWindow, scene });
+  assert.deepEqual(spoken[0].message.delivery.before.map(row=>row.sceneMark), ['窗边']);
+  assert.deepEqual(spoken[0].message.delivery.after.map(row=>row.sceneAction), ['kiss']);
+  assert.equal(stored[0].rows.length,2);
+  await sendChat(role, '问', { sceneWindow, scene:{...scene, actions:[]} });
+  assert.equal(spoken[1].message.delivery, undefined);
+  assert.equal(spoken[1].message.text,'过来');
+});
+
+test('text-only and bot chat use the same boundaries without desktop playback', async () => {
+  const {role, spoken, stored} = planned(pair);
+  await sendChat(role, '问', {textOnly:true});
+  await role.chatPlayback.done;
+  assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)), ['问','甲','乙丙']);
+  Object.assign(role,{QQMedia:{prepareMessage:async ({text})=>({text,images:[],notice:''})}});
+  const result=await sendChat(role,'问',{channel:'qq'});
+  assert.deepEqual(result.replies,['甲','乙丙']);
+  assert.deepEqual(spoken,[]);
+});
+
+test('follow-up uses recent history once, respects skip and is cancelled on a new turn', async () => {
+  const {createProactiveRuntime}=require('../../dist/runtime/plugins/proactive-runtime.cjs');
+  for (const answer of ['新的补充', '[SKIP]', '打断', '免打扰', '达到上限']) {
+    const {role, stored, finished} = planned([pair[0]], 'continue');
+    const calls=[];
+    Object.assign(role,{roleDialogue:{enabled:true}, waitForFollowup:async signal=>!signal.aborted});
+    const service=createProactiveRuntime({clock:role.platform.now});
+    const data={proactiveConfig:{enabled:true,channel:'desktop',quietStart:answer==='免打扰'?8:23,quietEnd:8,
+      minHours:2,maxHours:6,maxUnanswered:2,maxOutputTokens:300},proactive:{lastChat:1000,unanswered:0,
+      day:require('../../dist/runtime/core-important-events.cjs').day(1000),attempts:answer==='达到上限'?3:0}};
+    Object.assign(role.companion,{
+      store:{data},jobs:new Map(),pendingJobs:new Set(),change:fn=>fn(data),cancel(){},
+      proactiveModelReady:()=>true,proactiveGenerate:()=>'',proactiveService:()=>service,
+      job:(_kind,run)=>run(new AbortController().signal),
+    });
+    Object.assign(role.AI,{reply:async request=>{calls.push(request);return answer;}});
+    await sendChat(role,'问',{textOnly:true});
+    if (answer==='打断') role.chatPlayback.controller.abort();
+    await role.chatPlayback.done;
+    assert.equal(calls.length,['新的补充','[SKIP]'].includes(answer)?1:0);
+    if (calls.length) assert.deepEqual(calls[0].history.map(row=>row.content),['问','甲']);
+    assert.equal(stored.length,answer==='新的补充'?2:1);
+    if (stored.length===2) {
+      assert.equal(stored[1].rows[0].origin,'follow-up');
+      assert.deepEqual(finished,[['问','甲'],['新的补充']]);
+    }
+  }
+});
+
+test('a failed later write stops delivery and only commits the successful prefix', async () => {
+  const {role, spoken, memories, finished} = planned(pair);
+  const errors=[];
+  Object.assign(role,{notify:message=>errors.push(message)});
+  await sendChat(role,'问');
+  role.sessionStore.append=()=>{throw Error('storage-full');};
+  role.replyInteraction.finish('desktop',spoken[0].message.id);
+  await role.chatPlayback.done;
+  assert.equal(errors.length,1);
+  assert.deepEqual(memories,['甲']);
+  assert.deepEqual(finished,[['问','甲']]);
+  assert.equal(spoken.length,1);
+});
+
 test('text-only chat shares history and bypasses desktop appearance, waking and speech', async () => {
   const { role, stored, spoken } = fixture(async () => '晚安');
   role.S.sleeping = () => true;

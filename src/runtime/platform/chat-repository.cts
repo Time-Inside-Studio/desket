@@ -151,11 +151,25 @@ class ChatRepository implements SessionRepository {
         ORDER BY position DESC LIMIT ?
       `).all(key, after, storyKey, limit);
     }
-    return this.query<{ role: string; content: string }>(`
-      SELECT role, context_text AS content FROM messages
+    // Read enough rows for four replies per turn, then fold only adjacent parts of the same reply.
+    const rows = this.query<{ role: string; content: string; turnId: string | null }>(`
+      SELECT role, context_text AS content, json_extract(payload_json, '$.turnId') AS turnId FROM messages
       WHERE session_key = ? AND position > ? AND context_text IS NOT NULL
       ORDER BY position DESC LIMIT ?
-    `).all(key, after, limit);
+    `).all(key, after, limit * 4);
+    const result: { role: string; content: string }[] = [];
+    let previous: string | null = null;
+    for (const { role, content, turnId } of rows) {
+      if (role === 'assistant' && turnId && previous === turnId) {
+        const reply = result[result.length - 1];
+        reply.content = content + '\n' + reply.content;
+      } else {
+        if (result.length === limit) break;
+        result.push({ role, content });
+      }
+      previous = role === 'assistant' ? turnId : null;
+    }
+    return result;
   }
 }
 

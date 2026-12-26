@@ -61,6 +61,22 @@ test('invalid explicit services and persona fail instead of resolving the active
   const f=fixture('a');for(const key of ['canon','touchDialogue','mood'])assert.throws(()=>createAI({...f.options,[key]:null}),/缺少/);f.data.persona={};assert.throws(()=>createAI(f.options),/缺少/);assert.throws(()=>createTouchDialogue({pack:f.options.pack}),/缺少/);
 });
 
+test('packet and strict responses preserve multi-message plans beside the mood head', async t => {
+  const p = await provider(t), f = fixture('a'), api = createAI(f.options);
+  const plan = { version:1, continuation:'await-user', beats:[{kind:'message',text:'来。'}, {kind:'message',text:'好。',sceneAction:'kiss'}] };
+  const head = {intent:'respond',happiness:1,desktopAction:'none'};
+  const config = {...p.config, inlinePresentation:true,sceneState:{sceneKey:'room'},sceneActions:['kiss']};
+  const text = JSON.stringify({...head,segments:[{mood:'neutral',action:-1,text:'来。好。'}],plan});
+  p.setRespond(()=>({status:'completed',output_text:text}));
+  const native=await api.replyTurn({config:{...config,provider:'responses'},text:'在吗',stats:f.stats});
+  assert.deepEqual(native.head.plan,plan);
+  const content = '<<<DESKET:HEAD>>>\n'+JSON.stringify({...head,mood:'neutral',plan})+'\n<<<DESKET:BODY>>>\n来。好。\n<<<DESKET:END>>>';
+  p.setRespond(()=>({choices:[{finish_reason:'stop',message:{content}}]}));
+  const packet=await api.replyTurn({config,text:'在吗',stats:f.stats});
+  assert.deepEqual(packet.head.plan,plan);
+  assert.equal(packet.text,'来。好。');
+});
+
 test('deep chat sends one bounded batch to the same endpoint and returns only the final reply',async t=>{
   const p=await provider(t),f=fixture('c'),api=createAI(f.options);
   const query='海边';let reads=0;

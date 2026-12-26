@@ -504,7 +504,7 @@ async function snapshot(local, remote, scope, bases, conflicts, choice) {
   bases[key] = { ...common, remote: remoteRevision, local: localRevision };
 }
 
-async function messages(local, remote, scope, bases) {
+async function messages(local, remote, scope, bases, multiReply: boolean) {
   const index = async side => new Map<string, string>((await side.post('messages', { scope, op: 'index' })).sessions.map(row => [row.id, row.revision]));
   const left = await index(local), right = await index(remote);
   for (const id of new Set([...left.keys(), ...right.keys()])) {
@@ -516,14 +516,19 @@ async function messages(local, remote, scope, bases) {
       if (!revision) return current;
       let offset = 0, carry = [];
       do {
-        const page = await source.post('messages', { scope, id, op: 'read', revision, offset, known: [...synced].slice(-500) });
+        const page = await source.post('messages', { scope, id, op: 'read', revision, offset, known: [...synced].slice(-500), ...(multiReply ? {multiReply} : {}) });
         const rows = [...carry, ...page.rows];
-        if (!offset && rows[0]?.role === 'assistant') rows.shift();
-        carry = rows.length % 2 ? [rows.pop()] : [];
-        for (let start = 0; start < rows.length; start += 20) {
-          const result = await target.post('messages', { scope, id, op: 'append', revision: current, info: page.info, rows: rows.slice(start, start + 20) });
+        if (!offset && rows[0]?.role === 'assistant' && !rows[0].turnId) rows.shift();
+        carry = [];
+        if (page.next !== null && rows.at(-1)?.role === 'user' && !rows.at(-1).turnId) carry.push(rows.pop());
+        for (let start = 0; start < rows.length;) {
+          let end = Math.min(start + 20, rows.length);
+          if (end < rows.length && rows[end - 1].role === 'user' && !rows[end - 1].turnId) end--;
+          const batch = rows.slice(start, end);
+          const result = await target.post('messages', { scope, id, op: 'append', revision: current, info: page.info, rows: batch });
           current = result.revision;
-          for (const row of rows.slice(start, start + 20)) synced.add(row.id);
+          for (const row of batch) synced.add(row.id);
+          start = end;
         }
         if (page.next === null) break;
         if (!Number.isInteger(page.next) || page.next <= offset || page.next >= 500) throw Error('对话分页无效');
@@ -688,7 +693,7 @@ async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<
   for (const { characterId, version } of items) {
     for (const kind of enabled) {
       const scope = { kind, characterId, version };
-      if (kind === 'messages') await attempt(() => messages(local, remote, scope, bases));
+      if (kind === 'messages') await attempt(() => messages(local, remote, scope, bases, !!hello.capabilities?.includes('multiReply')));
       if (['care', 'preferences', 'worldbook', 'wardrobe', 'memories', 'events', 'summaries'].includes(kind)) {
         snapshots.push(scope);
       }

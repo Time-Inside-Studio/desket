@@ -50,6 +50,7 @@ function createCommands({
       readyReject(Error('角色已停止'));
       clearTimeout(live.loopTimer);
       clearTimeout(live.toolbarTimer);
+      live.chatPlayback?.controller?.abort();
       live.chatEpoch++;
       live.chatController?.abort();
       for (const controller of aiProbes.values()) controller.abort();

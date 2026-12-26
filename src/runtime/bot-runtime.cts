@@ -562,6 +562,7 @@ class BotRuntime {
             id: result.id || crypto.randomUUID(),
             text: result.text,
             spokenText: result.spokenText,
+            replies: result.replies,
             kind: 'reply',
             sourceId: item.id,
             split: !result.localOnly,
@@ -598,6 +599,7 @@ class BotRuntime {
     id = crypto.randomUUID(),
     text,
     spokenText = text,
+    replies = undefined,
     kind = 'event',
     sourceId = '',
     now = this.now(),
@@ -611,7 +613,15 @@ class BotRuntime {
     if (replyContext && replyContext.deadline <= now) throw Error('机器人回复时限已结束');
     if (this.adapter.id === 'qq-official') split = false;
     const spoken = typeof spokenText === 'string' && text.startsWith(spokenText) ? spokenText : text;
-    const parts = split ? Sentences.split(spoken) : [{ text, start: 0, end: text.length }];
+    let parts = split ? Sentences.split(spoken) : [{ text, start: 0, end: text.length }];
+    if (split && Array.isArray(replies) && replies.join('') === spoken) {
+      let offset = 0;
+      parts = replies.map(line => {
+        const start = offset;
+        offset += line.length;
+        return { text: line, start, end: offset };
+      });
+    }
     if (split && spoken.length < text.length) {
       const suffix = text.slice(spoken.length),
         notice = suffix.trim();

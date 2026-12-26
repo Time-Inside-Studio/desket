@@ -10,10 +10,40 @@ const portable = `json_extract(payload_json, '$.channel') IN ('desktop','pocket'
   AND role IN ('user','assistant') AND json_extract(payload_json, '$.kind') IS NULL
   AND NOT coalesce(json_extract(payload_json, '$.incomplete'), 0)`;
 
-function message(row) {
+type PortableMessage = {
+  id: string; role: string; text: string; time: number; turnId?: string; sequence?: number; origin?: 'follow-up';
+};
+
+function message(row): PortableMessage {
   if (!safeId(row?.id) || !['user', 'assistant'].includes(row.role) || !Number.isSafeInteger(row.time) ||
       row.time < 0 || row.time >= 253402214400000 || typeof row.text !== 'string' || row.text.length > 12000 || !row.text.trim()) throw Error('对话消息格式无效');
-  return { id: row.id, role: row.role, text: row.text, time: row.time };
+  const { id, role, text, time, turnId, sequence } = row;
+  if (turnId === undefined && sequence === undefined) return { id, role, text, time };
+  if (!safeId(turnId) || !Number.isSafeInteger(sequence) || (role === 'user' ? sequence !== 0 : sequence < 1 || sequence > 4))
+    throw Error('对话轮次格式无效');
+  const followup = role === 'assistant' && sequence === 1 && row.origin === 'follow-up';
+  return { id, role, text, time, turnId, sequence, ...(followup ? { origin: 'follow-up' } : {}) };
+}
+
+// Pair-only peers receive one assistant row per user and keep the first reply ID for retries.
+function legacyPairs(rows: PortableMessage[]) {
+  const result: PortableMessage[] = [];
+  let pending: PortableMessage | undefined;
+  let current: string | undefined;
+  for (const row of rows) {
+    if (row.origin === 'follow-up') continue;
+    const { id, role, text, time } = row;
+    if (role === 'user') {
+      pending = { id, role, text, time };
+      current = row.turnId;
+    } else if (row.turnId === current && pending) {
+      result.push(pending, { id, role, text, time });
+      pending = undefined;
+    } else if (current && row.turnId === current) {
+      result[result.length - 1].text += text;
+    }
+  }
+  return result;
 }
 
 function index(database, profileId) {
@@ -30,7 +60,10 @@ function read(database, store, input, revision) {
   const target = store.requireSession(id);
   const records = database.db.query(`SELECT payload_json FROM messages WHERE session_key=? AND ${portable}
     ORDER BY position DESC LIMIT ?`).all(target.session_key, windowSize).reverse();
-  const rows = records.map(row => message(JSON.parse(row.payload_json)));
+  const messages = records.map(row => message(JSON.parse(row.payload_json)));
+  const rows = input.multiReply === true ? messages : legacyPairs(messages);
+  // A bounded window can start in the middle of a reply. Start at the next complete turn.
+  while (rows[0]?.role === 'assistant' && rows[0].origin !== 'follow-up') rows.shift();
   const ids = rows.map(row => row.id);
   if (new Set(ids).size !== ids.length) throw Error('电脑存在重复消息标识，请检查对话记录');
   const skip = new Set(known);
@@ -59,12 +92,20 @@ function append(database, store, input) {
   const { id, info, rows } = input;
   const options = { title: info?.title, memoryPolicy: info?.memoryPolicy, timelineId: info?.timelineId, timelineOrder: info?.timelineOrder };
   if (!isSessionCreateInput(options) || info?.id !== id || typeof info.title !== 'string' || info.title.length > 80 || !Number.isSafeInteger(info.createdAt) ||
-      !MEMORY_POLICIES.includes(info.memoryPolicy) || !Array.isArray(rows) || !rows.length || rows.length > 20 || rows.length % 2) {
+      !MEMORY_POLICIES.includes(info.memoryPolicy) || !Array.isArray(rows) || !rows.length || rows.length > 20) {
     throw Error('手机会话格式无效');
   }
   const incoming = rows.map(message);
-  if (new Set(incoming.map(row => row.id)).size !== rows.length || incoming.some((row, position) =>
-    row.role !== (position % 2 ? 'assistant' : 'user'))) throw Error('手机对话缺少完整的问答');
+  if (new Set(incoming.map(row => row.id)).size !== rows.length) throw Error('手机对话包含重复消息');
+  const turnIds = new Set(incoming.map(row => row.turnId).filter(Boolean));
+  const legacy = [];
+  for (let index = 0; index < incoming.length; index++) {
+    const row = incoming[index];
+    if (row.turnId) continue;
+    const reply = incoming[++index];
+    if (row.role !== 'user' || reply?.role !== 'assistant' || reply.turnId) throw Error('手机对话缺少完整的问答');
+    legacy.push([row.id, reply.id]);
+  }
   const rules = createSessionRules({ now: Date.now, newId: () => id });
   return store.write(() => {
     let target = store.sessionRow(id);
@@ -80,15 +121,36 @@ function append(database, store, input) {
     const seen = new Set();
     for (const item of existing) {
       const original = message(JSON.parse(item.payload_json));
-      if (!item.allowed || JSON.stringify(original) !== JSON.stringify(incoming.find(row => row.id === original.id))) {
+      const candidate = incoming.find(row => row.id === original.id);
+      let comparable = original;
+      if (item.allowed && original.turnId && candidate && !candidate.turnId) {
+        const parts = database.db.query(`SELECT payload_json FROM messages WHERE session_key=? AND ${portable}
+          AND json_extract(payload_json, '$.turnId')=? ORDER BY position`).all(target.session_key, original.turnId);
+        comparable = legacyPairs(parts.map(item => message(JSON.parse(item.payload_json)))).find(row => row.id === original.id);
+      }
+      if (!item.allowed || JSON.stringify(comparable) !== JSON.stringify(candidate)) {
         throw Error('同一条消息在两台设备上内容不同，已保留各自记录');
       }
       seen.add(original.id);
     }
+    for (const [user, reply] of legacy) {
+      if (seen.has(user) !== seen.has(reply)) throw Error('现有对话与手机记录部分重叠，已保留各自记录');
+    }
     const added = incoming.filter(row => !seen.has(row.id));
     if (!added.length) return added;
-    for (let position = 0; position < incoming.length; position += 2) {
-      if (seen.has(incoming[position].id) !== seen.has(incoming[position + 1].id)) throw Error('现有对话与手机记录部分重叠，已保留各自记录');
+    if (turnIds.size) {
+      const previous = database.db.query(`SELECT json_extract(payload_json, '$.turnId') AS turnId,
+        max(json_extract(payload_json, '$.sequence')) AS last FROM messages WHERE session_key=? AND
+        json_extract(payload_json, '$.turnId') IN (SELECT value FROM json_each(?)) GROUP BY turnId`)
+        .all(target.session_key, JSON.stringify([...turnIds]));
+      const latest = new Map<string, number>(previous.map(row => [row.turnId, row.last]));
+      for (const row of added) {
+        if (!row.turnId) continue;
+        const prior = latest.get(row.turnId);
+        const expected = prior === undefined ? (row.origin === 'follow-up' ? 1 : 0) : prior + 1;
+        if (row.sequence !== expected || row.origin === 'follow-up' && prior !== undefined) throw Error('手机对话顺序无效');
+        latest.set(row.turnId, row.sequence);
+      }
     }
     const session = store.list().sessions.find(value => value.id === id);
     store.insertMessages(target.session_key, added.map(row => ({ ...row, channel: 'pocket' })),
@@ -133,4 +195,4 @@ async function syncMessages(settings, input, reserve?: () => object) {
   } finally { context.dispose(); }
 }
 
-module.exports = { syncMessages };
+module.exports = { syncMessages, message, legacyPairs };

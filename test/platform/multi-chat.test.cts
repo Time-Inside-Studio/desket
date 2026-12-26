@@ -81,6 +81,11 @@ test('whole rounds require an exact roster and accept action-only or single-role
  const payload=(content,finish_reason='stop')=>({choices:[{message:{content},finish_reason}]});
  const batch=value=>payload(JSON.stringify({turns:value}));
  assert.deepEqual(readRound(batch(turns),order)[1],{text:'',action:'倒茶',motion:'nod'});
+ const beats=[{speaker:'first',text:'等等',pauseMs:20},{speaker:'first',text:'来了'}];
+ assert.deepEqual(readRound(payload(JSON.stringify({beats})),order).map(row=>row.speaker),['first','first']);
+ assert.throws(()=>readRound(payload(JSON.stringify({beats:[{...beats[0],pauseMs:-1}]})),order),/时间/);
+ assert.throws(()=>readRound(payload(JSON.stringify({beats:[{...beats[0],speaker:'outsider'}]})),order),/发言人/);
+ assert.deepEqual(readRound(payload('```json\n{"action":"倒茶"}\n```'),['first']),[{text:'',action:'倒茶',motion:'none'}]);
  assert.deepEqual(readRound(payload('好。'),['first']),[{text:'好。',action:'',motion:'none'}]);
  assert.deepEqual(readRound(payload('{"text":"好。","action":"nod"}'),['first']),[{text:'好。',action:'',motion:'nod'}]);
  assert.equal(readRound(payload('{"text":"好。","stageMark":"窗边"}'),['first'],{first:['窗边']})[0].stageMark,'窗边');

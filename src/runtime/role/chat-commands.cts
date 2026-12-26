@@ -17,17 +17,33 @@ function registerChatCommands({
   scrubBackups,
   live,
 }) {
+  const clearChatDelivery = () => live.chatPlayback?.controller?.abort();
   handle('chat:send', (event, text) => {
     if (event.sender !== live.sceneWindow?.webContents) return sendChat(text);
-    const backdrop = live.sceneRestore?.backdrop || sceneCatalog().forLocation(live.sceneContext?.scene);
+    const catalog = sceneCatalog();
+    const backdrop = live.sceneRestore?.backdrop || catalog.forLocation(live.sceneContext?.scene);
     const key = backdrop?.id || 'location:' + live.sceneContext?.scene;
     const actor = characterPack.manifest.characterId;
     const { sceneLayout, availableSceneMarks, sceneryLayerIds } = require('./scene-positions.cjs');
-    const marks = availableSceneMarks(sceneLayout(dataDir, key, [actor, ...sceneryLayerIds]), actor);
-    return sendChat(text, { scene: { ...live.sceneContext, backdrop, key, marks }, sceneWindow: live.sceneWindow });
+    const layout = sceneLayout(dataDir, key, [actor, ...sceneryLayerIds]);
+    const layer = layout.layers[actor];
+    const marks = availableSceneMarks(layout, actor);
+    const fixed = layer?.locked || layer?.hidden || layout.locks.position || layout.locks.scale || layer?.locks.position || layer?.locks.scale;
+    const actions = fixed ? [] : backdrop?.context?.actions ?? require('./dialogue-plan.cjs').sceneActions;
+    const exits = catalog.exits(backdrop);
+    const choices = exits.map(exit => exit.sceneId);
+    const saved = live.sceneRestore?.position;
+    const current = saved?.sceneKey === key ? saved : layer?.transform ?? { position: [0, 0], scale: 1 };
+    const scene = {
+      ...live.sceneContext, ...current, key, marks, choices, actions,
+      backdrop: { name: backdrop?.name ?? live.sceneContext?.scene, opening: backdrop?.opening ?? '',
+        context: { ...backdrop?.context, actions, exits } },
+    };
+    return sendChat(text, { scene, sceneWindow: live.sceneWindow });
   });
   listen('chat:cancel', () => {
     if (replyInteraction.exclusive()) return;
+    clearChatDelivery();
     live.chatController?.abort();
     replyInteraction.clear();
     live.sceneSession?.invalidate();
@@ -35,6 +51,7 @@ function registerChatCommands({
     broadcast();
   });
   handle('chat:clear', () => {
+    clearChatDelivery();
     live.chatEpoch++;
     live.chatController?.abort();
     replyInteraction.clear();
@@ -61,6 +78,7 @@ function registerChatCommands({
     const qqPaused = live.companion.qq?.paused;
     if (live.companion.qq) live.companion.qq.paused = true;
     live.chatEpoch++;
+    clearChatDelivery();
     live.chatController?.abort();
     live.sceneSession?.invalidate();
     live.desktopSession?.invalidate();

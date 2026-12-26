@@ -115,7 +115,10 @@ class Service{
    this.releaseDesktop(s);s.failure={order:follow&&!s.following?order.slice(0,1):order,message:error.message};s.stage='waiting';this.notify();return false;
   }
   if(!this.isLive(s)||signal.aborted)return false;
-  const beats=order.map((role,index)=>({id:crypto.randomUUID(),speaker:role.characterId,text:turns[index].text||`（${turns[index].action}）`}));
+  const remaining=s.backdrop?Math.min(order.length,80-s.row.lines.length):(s.row.autonomous?4:8)-s.turn;
+  turns=turns.slice(0,remaining);
+  if(!turns.length)throw Error('本轮缺少发言');
+  const beats=turns.map((turn,index)=>({id:crypto.randomUUID(),speaker:turn.speaker||order[index]?.characterId,text:turn.text||('（'+turn.action+'）')}));
   let faces;
   if(s.stageActors){
    const cast=StageFaces.castOptions(s.stageActors),fallback=StageFaces.localFaces(beats,cast);
@@ -129,11 +132,20 @@ class Service{
     }
    }catch{}
   }
-  for(let index=0;index<order.length;index++){
+  for(let index=0;index<turns.length;index++){
    if(!this.isLive(s)||signal.aborted)return false;
    if(index>0&&follow&&!s.following)break;
    this.check(s);s.batchStep=index;s.turn=s.row.lines.filter(line=>line.kind==='assistant').length;
-   await this.present(s,order[index],turns[index],prepared.capabilities[index],signal,beats[index].id,faces?.[index]);
+   const speaker=order.findIndex(role=>role.characterId===beats[index].speaker);
+   if(speaker<0)throw Error('本轮发言人无效');
+   const delayMs=(turns[index].pauseMs||0)+(turns[index].typingMs||0);
+   if(delayMs){
+    await require('node:timers/promises').setTimeout(delayMs,undefined,{signal});
+    if(!this.isLive(s)||signal.aborted)return false;
+    if(index>0&&follow&&!s.following)break;
+    this.check(s);
+   }
+   await this.present(s,order[speaker],turns[index],prepared.capabilities[speaker],signal,beats[index].id,faces?.[index]);
   }
   return this.isLive(s)&&!signal.aborted;
  }

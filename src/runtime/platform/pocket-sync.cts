@@ -384,20 +384,21 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     const scope = { kind: 'messages', characterId, version };
     const grants = [];
     async function finish(rows?) {
-      await Promise.allSettled(grants.map(async ({ remote, body, peer }) => {
+      await Promise.allSettled(grants.map(async ({ remote, body, peer, multiReply }) => {
         try {
           if (!rows || !enabled(peer)) return;
-          const { syncMessages } = require('./pocket-messages.cjs');
+          const { syncMessages, message, legacyPairs } = require('./pocket-messages.cjs');
           const index = await syncMessages(settings, { scope, op: 'index' });
           const revision = index.sessions.find(item => item.id === id)?.revision;
-          const page = await syncMessages(settings, { scope, op: 'read', revision, id, offset: 0, known: [] });
-          if (!page.info || !rows.every(row => page.ids.includes(row.id))) return;
+          const page = await syncMessages(settings, { scope, op: 'read', revision, id, offset: 0, known: [], multiReply });
+          const outgoing = multiReply ? rows.map(message) : legacyPairs(rows.map(message));
+          if (!page.info || !outgoing.length || !outgoing.every(row => page.ids.includes(row.id))) return;
           const receipt = await remote.post('messages', { ...body, op: 'append', info: page.info,
-            rows: rows.map(({ id, role, text, time }) => ({ id, role, text, time })) });
+            rows: outgoing });
           const key = desktop.binding(scope, id);
           const previous = peer.remote.bases[key];
           if (enabled(peer) && (previous?.remote ?? '') === body.revision) {
-            const known = new Set([...(previous?.ids ?? []), ...rows.map(row => row.id)]);
+            const known = new Set([...(previous?.ids ?? []), ...outgoing.map(row => row.id)]);
             const ids = page.ids.filter(id => known.has(id));
             peer.remote.bases[key] = { local: ids.length === page.ids.length ? revision : '', remote: receipt.revision, ids };
             saveDirectory(identity!);
@@ -425,7 +426,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
           continue;
         }
         if (result.turnId !== body.turnId) throw Error('请重新同步会话');
-        grants.push({ peer, remote, body });
+        grants.push({ peer, remote, body, multiReply: job.multiReply });
       }
       return finish;
     } catch (error) {
@@ -441,6 +442,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     sentMesh?: string;
     receivedMesh?: string;
     turns?: boolean;
+    multiReply?: boolean;
     controller: AbortController;
     watch?: AbortController;
     ws?: { send(data: Record<string, unknown>): void; close(): void };
@@ -607,6 +609,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       else if (!kinds) job.receivedMesh = undefined;
       if (peer.automatic && hello.capabilities?.includes('ws')) watchSocket(peer, job);
       if (socket !== job.ws || !job.wsOpen) kinds = undefined;
+      job.multiReply = hello.capabilities?.includes('multiReply');
       job.turns = hello.capabilities?.includes('turns') && hello.scopes.includes('messages');
       const local = {
         async post(route, data) {
@@ -1136,7 +1139,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       emitStatus();
       const membership = !needsReview && automatic && identity.mesh ? packet() : undefined;
       const unchanged = membership && input.knownMesh && input.knownMesh === meshRevision(membership);
-      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : modelGrants(scopes), automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions', 'modelKeysV1'], platform: 'PC' };
+      return { mesh: unchanged ? undefined : membership, addresses: boundEndpoints(), scopes: needsReview ? [] : modelGrants(scopes), automatic: !needsReview && automatic, needsReview, cursor: revision(peer.id), peerId: peer.id, group: identity.group, otherMembers: identity.peers.length - 1, capabilities: ['ws', 'turns', 'multiReply', 'careSnapshot', 'careAction', 'binary', 'objects', 'revisions', 'modelKeysV1'], platform: 'PC' };
     }
     if (needsReview) return { error: '请先在电脑确认同步范围' };
     let pending = requests.get(peer.id);

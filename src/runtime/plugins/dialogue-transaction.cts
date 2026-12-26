@@ -42,9 +42,70 @@ function appearancePorts(role, session) {
 
 type ChatOptions = {
   textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
-  sceneWindow?: unknown; scene?: { scene?: string; text?: string; key?: string; backdrop?: unknown; marks?: string[] };
+  sceneWindow?: { isDestroyed(): boolean }; scene?: { scene?: string; text?: string; key?: string; sceneKey?: string; mark?: string; position?: [number, number]; scale?: number; backdrop?: unknown; marks?: string[]; choices?: string[]; actions?: string[] };
   media?: unknown[]; semantic?: boolean; omitted?: number;
 };
+
+// Timers belong to one role and are cancelled together with the model request.
+function wait(ms: number, signal: AbortSignal) {
+  if (!ms || signal.aborted) return Promise.resolve(!signal.aborted);
+  return new Promise<boolean>(resolve => {
+    const abort = () => { clearTimeout(timer); resolve(false); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve(true);
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+const followupDelayMs = 12000;
+const defaultMessageGapMs = 650;
+const beatDelay = beat => (beat?.pauseMs || 0) + (beat?.typingMs || 0);
+
+function sceneConfig(scene) {
+  if (!scene) return {};
+  const { key, mark, position, scale, backdrop, marks, choices, actions, pose, outfit, emotion } = scene;
+  return {
+    sceneDialogue: scene.text, scenarioBackdrop: backdrop, sceneMarks: marks, sceneChoices: choices,
+    sceneActions: actions, sceneState: { sceneKey: key, mark, position, scale, pose, outfit, emotion },
+  };
+}
+
+function canFollowup(role, options, sessionId, revision, signal) {
+  return !signal.aborted && !role.quitting && !role.suspended && !role.clearingChat && !role.chatController &&
+    role.canFollowup !== false && !role.replyInteraction.current && !role.replyInteraction.exclusive() &&
+    role.chatRevision === revision && role.sessionStore?.active().id === sessionId &&
+    (options.textOnly || (options.sceneWindow || null) === (role.sceneWindow || null)) &&
+    (!options.scene || role.sceneKey === options.scene.key) && !role.companion.jobs?.has('proactive');
+}
+
+async function runFollowup(role, options, sessionId, revision, signal, publish) {
+  const valid = () => canFollowup(role, options, sessionId, revision, signal);
+  const pause = role.waitForFollowup ?? (signal => wait(followupDelayMs, signal));
+  if (!valid() || !await pause(signal) || !valid()) return;
+  const scene = options.scene && { ...options.scene, ...role.scenePosition };
+  const prompt = '承接刚才的对话，有新的具体内容时自然补充一句，避免重复和催促。话题已经结束或无需补充时只返回 [SKIP]。';
+  const service = role.companion.proactiveService?.();
+  await service?.followup(role.companion, {
+    signal, available: valid,
+    generate: (combined, maxOutputTokens) => backgroundReply(role, prompt, combined, { proactive: true, maxOutputTokens, scene }),
+    async deliver(id, text, combined) {
+      const finish = await role.reservePocketTurn?.(sessionId);
+      let committed;
+      try {
+        if (!valid() || combined.aborted) return { status: 'deferred' };
+        const assistant = {
+          id, time: role.platform.now(), role: 'assistant', turnId: role.platform.newId(), sequence: 1,
+          text, spokenText: text, channel: 'desktop', origin: 'follow-up',
+        };
+        const receipt = publish(assistant);
+        committed = [assistant];
+        return { status: receipt?.status === 'deferred' ? 'deferred' : 'presented' };
+      } finally { await finish?.(committed); }
+    },
+  });
+}
 
 async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const external = options.channel === 'qq', channel = external ? 'qq' : 'desktop';
@@ -53,9 +114,18 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const admitted = admitDialogue(value, { exclusive, name: role.characterPack.manifest.name, clearing: role.clearingChat,
     busy: !!role.chatController, external });
   if (admitted.error) return admitted;
-  const active = external || options.sceneWindow ? null : role.sessionStore?.active();
-  if (active) {
-    try { role.checkPocketTurn?.(active.id); } catch (error) { return { error: error.message }; }
+  const playback = role.chatPlayback ??= {};
+  if (playback.locked && !playback.controller?.signal.aborted) return { error: '请等当前动作完成' };
+  playback.controller?.abort();
+  const previousEpoch = role.chatEpoch;
+  const owner = playback.controller = new AbortController();
+  if (playback.done) await playback.done;
+  if (role.chatEpoch !== previousEpoch || ownedSignal?.aborted || owner.signal.aborted) return { error: '已取消这次对话' };
+  const epoch = ++role.chatEpoch;
+  const target = external ? null : role.sessionStore?.active();
+  const active = options.sceneWindow ? null : target;
+  if (target) {
+    try { role.checkPocketTurn?.(target.id); } catch (error) { return { error: error.message }; }
   }
   let story;
   if (active?.storyKey) {
@@ -80,7 +150,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   if (!options.textOnly && role.S.sleeping(role.state)) role.doAction('sitChat');
   if (!external) role.replyInteraction.clear();
   role.ensureChatSession();
-  const controller = new AbortController(), epoch = role.chatEpoch;
+  const controller = new AbortController();
   role.chatController = controller;
   role.activeChatChannel = channel;
   const signal = ownedSignal ? AbortSignal.any([ownedSignal, controller.signal]) : controller.signal;
@@ -102,13 +172,20 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     return source.id === active.id && source.storyKey === active.storyKey && source.memoryPolicy === active.memoryPolicy &&
       source.timelineOrder === active.timelineOrder && source.timelineId === active.timelineId;
   }
-  let finishTurn, committed;
+  const playbackSignal = AbortSignal.any([signal, owner.signal]);
+  function deliveryDelay(beat) {
+    if (external) return 0;
+    const before = options.sceneWindow ? [] : beat?.before || [];
+    return beatDelay(beat) + before.reduce((total, step) => total + beatDelay(step), 0);
+  }
+  let finishTurn, committed, tail, remember, followup;
   try {
-    if (active) {
-      try { finishTurn = await role.reservePocketTurn?.(active.id); }
+    if (target) {
+      try { finishTurn = await role.reservePocketTurn?.(target.id); }
       catch (error) { return { error: error.message }; }
     }
-    return await runDialogue(admitted.input, {
+    if (target && target.id !== role.sessionStore.active().id || playbackSignal.aborted) return { error: '已取消这次对话' };
+    const result = await runDialogue(admitted.input, {
       story: story?.position,
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
@@ -121,15 +198,16 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         scene: 'home', memories: [],
       }, { ...routing, storyContext: story.context, memoryPolicy: 'isolated', currentInput: input }) : aiConfig(role, text, {
         ...routing, allowSearch: !!active && !options.media?.length && !input,
-        scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation, sceneDialogue: options.scene?.text,
-        scenarioBackdrop: options.scene?.backdrop, sceneMarks: options.scene?.marks, ...(input ? { currentInput: input } : {}),
+        scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation,
+        ...sceneConfig(options.scene),
+        ...(input ? { currentInput: input } : {}),
       }),
       localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user')?.id) : undefined,
       archive: source => active && !story ? archiveFor(role, source) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
-        semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: require('../qq-image.cjs').normalize }) : undefined,
+        semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: (...args) => require('../qq-image.cjs').normalize(...args) }) : undefined,
       validateModel: config => role.AI.endpoint(config.baseUrl),
       generate({ config, history, prepared, signal, onStage, onDelta, onAttempt, onResult }) {
         const stats = { ...effective(role.state, session || role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled };
@@ -151,46 +229,132 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       },
       validatePresentation: (text, presentation) => role.Presentation.validate(text, presentation),
       localPresentation: (reply, text, history) => role.Mood.localPresentation(reply, { text, history, stats: { ...role.state, careEnabled: role.careEnabled } }),
+      beforeFirst: beat => wait(deliveryDelay(beat), playbackSignal),
       publish(user, assistant, history, event) {
-        committed = [user, assistant];
+        this.publishBatch(user, [assistant], history, event);
+      },
+      publishBatch(user, assistants, history, event) {
+        committed = [user, assistants[0]];
         if (history) role.state.history = history;
-        if (active && history && !story) setImmediate(() => {
-          if (signal.aborted || role.chatEpoch !== epoch || role.chatController) return;
-          try {
-            const source = role.sessionStore?.active();
-            if (source?.id === active.id) archiveFor(role,source);
-          } catch { archives.delete(role); } // A closed store has no live index.
-        });
-        appendVisible(user, assistant);
-        appearance?.publish(assistant, event.appearance, delivery);
+        appendVisible(user, assistants[0]);
         role.writeJournal({ ...user, kind: 'chat', context: role.journalContext({ channel }) });
-        if (options.textOnly) {
-          role.writeJournal({ ...assistant, kind: 'chat', context: role.journalContext({ channel, source: 'chat' }) });
-          return;
+        appearance?.publish(assistants[0], event.appearance, delivery);
+        const source = options.externalShared ? null : role.sessionStore?.active();
+        const sessionId = source?.id;
+        const available = () => !playbackSignal.aborted && role.chatEpoch === epoch && !role.quitting && !role.suspended &&
+          (!source || role.sessionStore.active().id === sessionId) &&
+          (!options.sceneWindow || options.sceneWindow === role.sceneWindow && !options.sceneWindow.isDestroyed()) &&
+          (options.textOnly || external || (!role.resolveDelivery || role.resolveDelivery(delivery, role.sceneWindow) !== 'none') &&
+            (options.sceneWindow || role.chatAvailable !== false));
+        function publish(assistant, first = false) {
+          if (!first) {
+            assistant.time = role.platform.now();
+            if (source) role.sessionStore.append(sessionId, [assistant], { contextTexts: [story ? null : assistant.text] });
+            role.chatSession.push(assistant);
+            if (assistant.origin !== 'follow-up') committed.push(assistant);
+            role.chatRevision++;
+            if (!external) role.chatChanged?.();
+            if (source && !story) role.state.history = role.sessionStore.historyForContext?.(sessionId, 12) ??
+              [...role.state.history, { role: 'assistant', content: assistant.text }].slice(-12);
+          }
+          if (options.textOnly || external) {
+            role.writeJournal({ ...assistant, kind: 'chat', context: role.journalContext({ channel, source: 'chat' }) });
+          } else {
+            const beat = assistant.delivery;
+            const scene = options.scene?.key;
+            const receipt = role.speak({ ...assistant,
+              ...(scene ? { sceneKey: scene, sceneAction: beat?.sceneAction, sceneChange: beat?.sceneChange } : {}),
+              ...(beat?.sceneMark ? { sceneMark: { scene, name: beat.sceneMark } } : {}),
+              ...(first ? { moodDiagnostic: event.diagnostic } : {}),
+              animation: 'talk', source: 'chat', channel, canon: event.canon, sourceIds: event.canon?.sourceIds || [],
+            }, delivery);
+            role.broadcast();
+            return receipt;
+          }
+          role.broadcast();
         }
-        role.speak({ ...assistant, ...(event.sceneMark ? { sceneMark: event.sceneMark } : {}), moodDiagnostic: event.diagnostic,
-          animation: 'talk', source: 'chat', channel, canon: event.canon, sourceIds: event.canon?.sourceIds || [] }, delivery);
+        const firstReceipt = publish(assistants[0], true);
+        const proactive = role.companion.store?.data?.proactiveConfig;
+        const service = event.followup && role.companion.proactiveService?.();
+        const follow = service && proactive?.enabled && proactive.channel === 'desktop' && !external && sessionId &&
+          !source?.storyKey && source?.memoryPolicy !== 'isolated';
+        if (assistants.length === 1 && !follow) return;
+        async function play() {
+          let receipt = firstReceipt;
+          for (let i = 1; i <= assistants.length; i++) {
+            const last = i === assistants.length;
+            if (last && !follow) return false;
+            const beat = assistants[i]?.delivery;
+            if (receipt?.status === 'awaiting-receipt' && role.replyInteraction.waitFor &&
+                !await role.replyInteraction.waitFor(receipt.id, playbackSignal)) return false;
+            if (!available() || receipt?.status === 'deferred') return false;
+            if (last) return true;
+            playback.locked = beat?.interruptible === false;
+            const delay = deliveryDelay(beat) || (beat?.before?.length ? 0 : defaultMessageGapMs);
+            if (!external && !await wait(delay, playbackSignal)) return false;
+            if (!available()) return false;
+            playback.locked = false;
+            const assistant = assistants[i];
+            receipt = publish(assistant);
+          }
+          return false;
+        }
+        tail = play().catch(() => {
+          if (!playbackSignal.aborted) role.notify('后续消息发送失败，请检查聊天记录');
+          return false;
+        });
+        if (follow) {
+          const signal = AbortSignal.any([playbackSignal, service.sendSignal(role.companion)]);
+          followup = revision => runFollowup(role, options, sessionId, revision, signal, publish);
+        }
       },
       remember(user, assistant, plan, extract, source) {
         role.companion.commitMood(plan);
-        const origin = require('../core-memory-runtime.cjs').origin(source);
-        role.companion.afterChat({ ...user, origin }, assistant, user.text, extract, false);
+        remember = () => {
+          const origin = require('../core-memory-runtime.cjs').origin(source);
+          const rows = committed.slice(1);
+          const reply = rows.length === 1 ? assistant : { ...assistant, text: rows.map(row => row.text).join('\n'),
+            spokenText: rows.map(row => row.spokenText).join('\n') };
+          role.companion.afterChat({ ...user, origin }, reply, user.text, extract, false);
+        };
       },
       memoryFailed: () => role.notify('对话已完成，但记忆保存失败；请检查磁盘空间。'),
       interrupted: appendVisible, discard: () => session?.pending.clear(),
       fallback: canon => !options.textOnly && role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
     });
+    return result;
   } finally {
-    if (finishTurn) await finishTurn(committed);
-    role.chatController = null;
-    role.activeChatChannel = null;
-    role.chatPending = null;
+    const finalize = async () => {
+      const continueChat = tail && await tail;
+      playback.locked = false;
+      if (remember && role.chatEpoch === epoch && !role.clearingChat && !role.quitting) {
+        try { remember(); } catch { role.notify('记忆保存失败，请检查磁盘空间'); }
+      }
+      const revision = role.chatRevision;
+      if (finishTurn) await finishTurn(committed);
+      if (continueChat && followup && role.chatEpoch === epoch) {
+        await followup(revision).catch(() => {
+          if (role.chatEpoch === epoch && !owner.signal.aborted) role.notify('主动补充消息发送失败');
+        });
+      }
+    };
+    const done = finalize().catch(() => role.notify('聊天记录同步失败'));
+    playback.done = done;
+    void done.then(() => { if (playback.done === done) playback.done = null; });
+    if (!tail || external) await done;
+    if (role.chatController === controller) {
+      role.chatController = null;
+      role.activeChatChannel = null;
+      role.chatPending = null;
+    }
     role.broadcast();
     if (!role.smoke) role.companion.qq?.wake();
   }
 }
 
-async function backgroundReply(role, text, signal, { proactive = false, maxOutputTokens = undefined } = {}) {
+async function backgroundReply(role, text, signal, { proactive = false, maxOutputTokens, scene }: {
+  proactive?: boolean; maxOutputTokens?: number; scene?: ChatOptions['scene'];
+} = {}) {
   if (!role.roleDialogue.enabled) throw Error('角色对话插件已停用');
   if (role.clearingChat || role.chatController || !role.state.ai.baseUrl || !role.state.ai.model) throw Error('聊天正在进行、正在清理记录或尚未配置对话模型');
   const controller = new AbortController();
@@ -199,11 +363,15 @@ async function backgroundReply(role, text, signal, { proactive = false, maxOutpu
   const run = proactive ? execute => execute() : execute => role.companion.job('dialogue', execute);
   try {
     return await run(async () => {
-      const { query, history, extra } = backgroundContext(text, role.state.history, proactive, maxOutputTokens);
+      const context = backgroundContext(text, role.state.history, proactive, maxOutputTokens);
+      const { query, history: preparedHistory, extra } = context;
       const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-      const config = aiConfig(role, query, extra);
+      const config = aiConfig(role, query, {
+        ...extra,
+        ...sceneConfig(scene),
+      });
       config.memories = await role.companion.prepareMemories(query, combined, role.sessionStore?.active?.());
-      return role.AI.reply({ config, key: role.key, history, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
+      return role.AI.reply({ config, key: role.key, history: preparedHistory, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
         usageFeature: proactive ? 'care' : 'background',
         stats: { ...effective(role.state, role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled },
         timeoutMs: role.managedConfig?.connections.chat.timeoutMs, signal: combined });

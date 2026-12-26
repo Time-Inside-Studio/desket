@@ -57,6 +57,7 @@ function createChat({
       revision: () => live.chatRevision,
       windowSender,
       cancelPending: () => {
+        live.chatPlayback?.controller?.abort();
         live.chatEpoch++;
         live.chatController?.abort();
       },
@@ -101,6 +102,7 @@ function createChat({
         case 'state:get': return chatState();
         case 'chat:send': return sendChat(input, { textOnly: true });
         case 'chat:cancel':
+          live.chatPlayback?.controller?.abort();
           if (live.activeChatChannel === 'desktop') live.chatController?.abort();
           return;
         case 'chat-assist': return chatAssist.run(input);

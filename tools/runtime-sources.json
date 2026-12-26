@@ -91,6 +91,7 @@
   "dist/runtime/dialogue-result.cjs": "src/runtime/dialogue-result.cts",
   "dist/runtime/dialogue-stream.cjs": "src/shared/core/dialogue-stream.ts",
   "dist/runtime/dialogue-context.cjs": "src/shared/core/dialogue-context.ts",
+  "dist/runtime/dialogue-plan.cjs": "src/shared/core/dialogue-plan.ts",
   "dist/runtime/dialogue-engine.cjs": "src/shared/core/dialogue-engine.ts",
   "dist/runtime/dialogue.cjs": "src/runtime/dialogue.cts",
   "dist/runtime/edge-emerge-motion.js": "src/runtime/edge-emerge-motion.cts",

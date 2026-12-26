@@ -25,7 +25,7 @@
     return backdropImages.get(location);
   }
   let chosenBackdrop=null,shownBackdrop=null,selectingBackdrop=false;
-  let serial=0,speechKey='',latest=await api.get(),error='',errorKey='',statusKey='',appearanceErrorKey='',appearanceNotice='',pending=false,active=true,hover=false,lastFrame=0,current=null,clock=null,speechVersion=0;
+  let serial=0,speechKey='',latest=await api.get(),error='',errorKey='',statusKey='',appearanceErrorKey='',appearanceNotice='',pending=false,active=true,hover=false,lastFrame=0,current=null,clock=null,speechVersion=0,actionSerial=0;
   const badge=$('#scene-badge'),presentation=latest.characterPack.presentation;
   const bunji=latest.characterPack.characterId==='example-work.bunji';
   window.setScenePresentation($('#scene-canvas'),bubble,$('#composer'),undefined,bunji);
@@ -74,13 +74,25 @@
   }
   const sceneCanvas=$('#scene-canvas'),resetPosition=$('#scene-position-reset');
   const actorId=latest.characterPack.characterId;
-  let positionKey='',position=null,scale=1,portraitBounds=[28,2,44,98],layers;
+  let positionKey='',position=null,scale=1,actionOrigin=null,sceneContextTimer=null,portraitBounds=[28,2,44,98],layers;
   function movePortrait({position:next,scale:nextScale}){
     position=next;
     scale=nextScale;
     window.moveSceneElement(canvas,{position,scale});
     resetPosition.hidden=position.every(value=>value===0)&&scale===1;
     portrait.draw(performance.now());
+  }
+  function syncSceneContext(immediate=false){
+    clearTimeout(sceneContextTimer);
+    const publish=()=>{
+      sceneContextTimer=null;
+      const current=layers?.current?.(actorId);
+      if(!positionKey||!current)return;
+      const request=api.sceneContext?.({sceneKey:positionKey,mark:current.mark||'',position:current.transform.position,scale:current.transform.scale});
+      return request?.catch?.(()=>{});
+    };
+    if(immediate)return publish();
+    sceneContextTimer=setTimeout(publish,120);
   }
   function installLayers(key,layout){
     const scenery=[
@@ -95,15 +107,18 @@
     const background=scenery.filter(layer=>layer.id==='scenery:background');
     const foreground=scenery.filter(layer=>layer.id!=='scenery:background').reverse();
     layers=window.installSceneLayers([...foreground,actor,...background],
-      layout||{locks:{position:false,scale:false},layers:{}},value=>api.sceneLayout(key,value));
+      layout||{locks:{position:false,scale:false},layers:{}},value=>{syncSceneContext();return api.sceneLayout(key,value);});
   }
   const cancelDrag=window.bindSceneDrag({figure:canvas,coordinates:sceneCanvas,position:()=>position,
-    move:next=>movePortrait({position:next||[0,0],scale}),
+    move:next=>{actionOrigin=null;movePortrait({position:next||[0,0],scale});syncSceneContext();},
     save:next=>layers?.transform(actorId,{position:next,scale}),
-    canStart:event=>!!layers&&!layers.locked(actorId,'position')&&!selectingBackdrop&&!appearancePlayer.busy&&portrait.containsPoint(event.clientX,event.clientY),
+    canStart:event=>{
+      if(!layers||layers.locked(actorId,'position')||selectingBackdrop||appearancePlayer.busy||!portrait.containsPoint(event.clientX,event.clientY))return false;
+      stopAction();return true;
+    },
     bounds:()=>{const [x,y,width,height]=portraitBounds;return [(12-x-width/2)/100,(88-x-width/2)/100,-y/100,(100-y-height*.35)/100];},
   });
-  resetPosition.onclick=()=>{cancelDrag();layers?.reset(actorId);};
+  resetPosition.onclick=()=>{stopAction();cancelDrag();actionOrigin=null;layers?.reset(actorId);syncSceneContext(true);};
   const protectedReply=line=>line?.bodyInteraction===true||['chat','local-fallback','appearance-manual'].includes(line?.source);
   const bodyBlocked=()=>!!(pending||latest.busy||latest.bodyInteractionBlocked||protectedReply(current)||queue.some(protectedReply));
   function finishReply(line){if(protectedReply(line)&&line.id)api.replyPlaybackEnd?.(line.id);}
@@ -128,6 +143,7 @@
   appearancePlayer.update(latest);
   api.onAppearanceTask?.(async task=>{let ok=false;try{if(task.mode==='preload')ok=await appearancePlayer.preload(task.events);else if(task.mode==='advance')ok=await appearancePlayer.advance(task.line,task.offset);}catch{}api.appearanceTaskResult({token:task.token,ok});});
   async function readThrough(){
+    stopAction();
     if(appearancePlayer.busy)await appearancePlayer.busy;
     const lines=[current,...queue].filter(Boolean);
     for(const line of lines)if(DesketAppearancePlayback.events(line).some(e=>appearancePlayer.relevant(e)))await appearancePlayer.advance(line,Number.MAX_SAFE_INTEGER,true);
@@ -155,20 +171,123 @@
     const line={...current,expressionPolicy:manifest.characterRules?.appearance?.expressionPolicy,text:sequence.text,spokenText:sequence.text,fullText:source,offset:Math.max(0,offset),playbackVersion:++speechVersion,dialoguePlayback:true};
     clock=new DesketPlayback.Clock(line,clock);voice.start(line);portrait.player.prepare(line);portrait.player.progress(clock.packet('prepare'));
   }
-  function start(line){if(line.sceneMark?.scene===positionKey){cancelDrag();layers?.go(actorId,line.sceneMark.name,false);}current=line;sequence.replace(line.spokenText||line.text,DesketAppearancePlayback.events(line).map(e=>e.offset));showSentence();lastFrame=0;}
+  let performanceDone=Promise.resolve(),cancelPause;
+  function pause(ms){
+    return new Promise(resolve=>{
+      const timer=setTimeout(()=>{cancelPause=null;resolve();},ms);
+      cancelPause=()=>{clearTimeout(timer);cancelPause=null;resolve();};
+    });
+  }
+  function stopAction(){
+    actionSerial++;cancelPause?.();
+    const base=layers?.current(actorId).transform;
+    if(base)movePortrait(base);
+  }
+  function animatePortrait(target,duration,token){
+    const from={position:[...position],scale};
+    const started=performance.now();
+    return new Promise(resolve=>{
+      const frame=now=>{
+        if(token!==actionSerial){resolve(false);return;}
+        if(!layers.canPlay(actorId)||!active||document.hidden){stopAction();resolve(false);return;}
+        const progress=Math.min(1,Math.max(0,(now-started)/duration));
+        const eased=progress*progress*(3-2*progress);
+        movePortrait({position:from.position.map((value,i)=>value+(target.position[i]-value)*eased),
+          scale:from.scale+(target.scale-from.scale)*eased});
+        if(progress<1)requestAnimationFrame(frame);else resolve(true);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  // The canvas scales around its bottom centre. Keep the face in frame as it grows.
+  function closeUp(action,base){
+    const factor={kiss:2.4,approach:1.7,leanIn:1.25,peek:1.45}[action];
+    const nextScale=Math.min(3,base.scale*factor);
+    const stage=sceneCanvas.getBoundingClientRect(),rect=canvas.getBoundingClientRect();
+    const box=portrait.box||rect,head=portrait.anchors?.head;
+    const faceX=head?.x??box.x+box.width*.5;
+    const faceY=head?head.y+box.height*.12:box.y+box.height*.2;
+    const pivot=rect.x+rect.width/2,ratio=nextScale/base.scale;
+    const x=(stage.left+stage.width*(action==='peek' ? .72 : .5)-pivot-(faceX-pivot)*ratio)/stage.width;
+    const y=(stage.top+stage.height*(action==='kiss' ? .43 : .32)-rect.bottom-(faceY-rect.bottom)*ratio)/stage.height;
+    const clamp=value=>Math.max(-1,Math.min(1,value));
+    return {position:[clamp(base.position[0]+x),clamp(base.position[1]+y)],scale:nextScale};
+  }
+  async function playSceneAction(action,token){
+    if(!['approach','retreat','leanIn','peek','kiss'].includes(action)||!layers?.canPlay(actorId)||
+      !position||reduceMotion.matches||!active||document.hidden)return;
+    const base=layers.current(actorId).transform;
+    if(action==='retreat'&&!actionOrigin)return;
+    const target=action==='retreat'?actionOrigin:closeUp(action,base);
+    if(!await animatePortrait(target,action==='kiss'?310:260,token))return;
+    if(action==='kiss'){
+      await pause(180);
+      if(token===actionSerial)await animatePortrait(base,240,token);
+      return;
+    }
+    actionOrigin=action==='retreat'?null:actionOrigin||base;
+    layers.transform(actorId,target,'play');
+    syncSceneContext(true);
+  }
+  async function perform(line,steps,token){
+    for(const step of steps){
+      if(current!==line||token!==actionSerial)return;
+      const delay=(step.pauseMs||0)+(step.typingMs||0);
+      if(delay)await pause(delay);
+      if(current!==line||token!==actionSerial||line.sceneKey!==positionKey)return;
+      if(step.sceneChange){
+        await window.chooseSceneBackdrop({sceneId:step.sceneChange,replyId:line.id});
+        return;
+      }
+      if(step.sceneMark){
+        cancelDrag();
+        const mark=layers?.markTarget(actorId,step.sceneMark);
+        if(mark&&layers.canPlay(actorId)&&!reduceMotion.matches){
+          if(!await animatePortrait(mark,320,token))return;
+        }
+        actionOrigin=null;
+        layers?.go(actorId,step.sceneMark,false);
+        syncSceneContext(true);
+      }
+      await playSceneAction(step.sceneAction,token);
+    }
+  }
+  async function start(line){
+    current=line;
+    const token=++actionSerial;
+    const beat=line.delivery;
+    line.actionToken=token;
+    if(beat?.before)await perform(line,beat.before,token);
+    if(current!==line)return;
+    const cue={sceneChange:line.sceneChange,sceneMark:line.sceneMark?.name,sceneAction:line.sceneAction};
+    if(cue.sceneChange)await perform(line,[cue],token);
+    if(current!==line)return;
+    performanceDone=cue.sceneChange?Promise.resolve():perform(line,[cue],token);
+    sequence.replace(line.spokenText||line.text,DesketAppearancePlayback.events(line).map(e=>e.offset));
+    showSentence();lastFrame=0;
+  }
+  async function completeLine(line){
+    const token=line.actionToken;
+    await performanceDone;
+    if(current!==line)return;
+    if(line.delivery?.after)await perform(line,line.delivery.after,token);
+    if(current!==line)return;
+    finishReply(line);current=null;
+    if(queue.length)void start(queue.shift());
+  }
   function advanceSentence(ms=null){
     if(!(ms===null?sequence.next():sequence.advance(ms)))return false;
     lastFrame=0;
-    if(sequence.done){finishReply(current);clock=null;voice.stop();portrait.player.stop();bubble.hidden=true;current=null;if(queue.length)start(queue.shift());}
+    if(sequence.done){clock=null;voice.stop();portrait.player.stop();bubble.hidden=true;void completeLine(current);}
     else showSentence();
     return true;
   }
   window.__sceneSpeechState=()=>({current:current?.text,face:current?.face,queued:queue.map(line=>line.text),playback:clock?{elapsed:clock.elapsed,offset:clock.offset,holding:clock.holding,remainingHold:clock.remainingHold,stageStarted:clock.stageStarted,speaking:clock.speaking}:null});
-  function receive(line){if(!line?.text||line.system||line.kind==='system')return;if(line.source==='important-event'&&(!sequence.done||!active||document.hidden)){api.reminderDeferred?.(line.id);return;}appearancePlayer.receive(line);if(!sequence.done)queue.push(line);else start(line);}
+  function receive(line){if(!line?.text||line.system||line.kind==='system')return;if(line.source==='important-event'&&(current||!active||document.hidden)){api.reminderDeferred?.(line.id);return;}appearancePlayer.receive(line);if(current)queue.push(line);else void start(line);}
   api.onPresentation?.(update=>{if(current?.id===update.id)current.presentation=update.segments;for(const line of queue)if(line.id===update.id)line.presentation=update.segments;});
   bubble.onpointerenter=()=>{hover=true;voice.stop();};bubble.onpointerleave=()=>hover=false;
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)voice.stop();syncMusic();});
-  api.onActivity(({active:next})=>{active=next;portrait.active=next;if(!next){appearancePlayer.cancel('hidden');petCursor.reset();voice.stop();}syncMusic();lastFrame=0;});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAction();voice.stop();}syncMusic();});
+  api.onActivity(({active:next})=>{active=next;portrait.active=next;if(!next){stopAction();appearancePlayer.cancel('hidden');petCursor.reset();voice.stop();}syncMusic();lastFrame=0;});
   function tick(now){
     const dt=lastFrame?Math.min(100,now-lastFrame):0;lastFrame=now;
     if(!clock&&current&&!sequence.done&&!appearancePlayer.busy)showSentence();
@@ -201,7 +320,7 @@
     syncMusic(state.settings);
     const stale=line=>line?.appearanceFailure&&state.sceneState&&line.appearanceFailure.sessionId===state.sceneState.id&&state.sceneState.revision>line.appearanceFailure.revision&&!state.appearanceDiagnostic;
     for(let i=queue.length-1;i>=0;i--)if(stale(queue[i]))queue.splice(i,1);
-    if(stale(current)){voice.stop();clock=null;portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}
+    if(stale(current)){stopAction();voice.stop();clock=null;portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}
     composer();appearancePlayer.update(state);const ready=appearancePlayer.take(state);if(ready){portrait.rig.serial++;portrait.rig.bundle=ready.rig.bundle;portrait.rig.key=ready.rig.key;portrait.rig.pending=Promise.resolve();ready.rig.dispose();canvas.classList.remove('appearance-arrive');void canvas.offsetWidth;canvas.classList.add('appearance-arrive');}state=DesketAppearancePlayback.view(state,'scene');const c=state.sceneContext;if(!c)return;const id=++serial;window.__sceneReady=false;
     const selected=chosenBackdrop;
     caption(state);
@@ -219,10 +338,12 @@
           backdrop?.scenery?.background?Object.assign(new Image(),{crossOrigin:'anonymous',src:backdrop.scenery.background}).decode().catch(()=>{}):null,
         ]);
         if(id!==serial)return;
+        actionSerial++;cancelPause?.();actionOrigin=null;
         positionKey=nextPositionKey;
         portraitBounds=backdrop?.presentation?.portrait||[28,2,44,98];
         showScenery(backdrop);
         installLayers(nextPositionKey,saved);
+        syncSceneContext(true);
       }else showScenery(backdrop);
       window.setSceneLoading(false);
       caption(state);
@@ -231,7 +352,8 @@
     }catch{if(id===serial){window.setSceneLoading(false);setStatus((($) => $['scene-system-scene-assets-could-not-be-loaded-you-can-still-chat-using-the-input-field']));}}
   }
   window.chooseSceneBackdrop=async value=>{
-    cancelDrag();
+    if(selectingBackdrop)return;
+    stopAction();cancelDrag();
     selectingBackdrop=true;window.setSceneLoading(true);composer();
     try{chosenBackdrop=await api.sceneBackdrop(value||null);await render(latest);}
     catch{setStatus((($) => $['scene-the-background-could-not-be-changed-the-current-background-was-kept']));}
@@ -242,7 +364,7 @@
     try{DesketChatInput.normalize(draft.payload);}catch(e){error=e.message;errorKey='';composer();return;}
     if(!latest.ai.baseUrl||!latest.ai.model){error='';errorKey=(($) => $['scene-configure-a-service-and-model-in-settings-first']);composer();return;}
     error='';errorKey='';appearanceNotice='';appearanceErrorKey='';pending=true;composer();
-    try{await readThrough();const result=await api.chat(draft.payload);if(result.error)error=result.error;else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;DesketChatInput.clear($('#form'),draft);window.syncChatActionDraft?.($('#action').value);}}
+    try{await readThrough();await syncSceneContext(true);const result=await api.chat(draft.payload);if(result.error)error=result.error;else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;DesketChatInput.clear($('#form'),draft);window.syncChatActionDraft?.($('#action').value);}}
     catch{errorKey=(($) => $['scene-connection-interrupted-try-again-later-your-input-was-kept']);}
     finally{pending=false;latest=await api.get();composer();}
   };
@@ -268,16 +390,16 @@
   function revokeInteraction(next){
     const stale=line=>line?.interactionOwner&&line.interactionOwner!==next.interactionOwner;
     for(let i=queue.length-1;i>=0;i--)if(stale(queue[i]))queue.splice(i,1);
-    if(stale(current)){clock=null;voice.stop();portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}
+    if(stale(current)){stopAction();clock=null;voice.stop();portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}
   }
-  api.onUpdate(next=>{revokeInteraction(next);if(latest.appearanceDiagnostic?.status==='held'&&!next.appearanceDiagnostic){appearanceNotice='';appearanceErrorKey='';$('#appearance-error').textContent='';}if(next.chatClearRevision!==latest.chatClearRevision||next.sceneState?.epoch!==latest.sceneState?.epoch){for(let i=queue.length-1;i>=0;i--)if(protectedReply(queue[i])){finishReply(queue[i]);queue.splice(i,1);}if(protectedReply(current)){finishReply(current);clock=null;portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}}latest=next;render(next);});
+  api.onUpdate(next=>{revokeInteraction(next);if(latest.appearanceDiagnostic?.status==='held'&&!next.appearanceDiagnostic){appearanceNotice='';appearanceErrorKey='';$('#appearance-error').textContent='';}if(next.chatClearRevision!==latest.chatClearRevision||next.sceneState?.epoch!==latest.sceneState?.epoch){for(let i=queue.length-1;i>=0;i--)if(protectedReply(queue[i])){finishReply(queue[i]);queue.splice(i,1);}if(protectedReply(current)){stopAction();finishReply(current);clock=null;portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}}latest=next;render(next);});
   api.onMotion(next=>{if(next.pose&&next.pose!==latest.renderPose){latest={...latest,renderPose:next.pose};render(latest);}});
   api.onSpeech(line=>{if(line.channel!=='qq'&&['chat','local-fallback','important-event','proactive','appearance-manual'].includes(line.source))receive(line);});
   api.onAppearanceFlush?.(async token=>{try{await readThrough();}finally{api.appearanceFlushed(token);}});
   api.onComposerFocus(()=>window.dispatchEvent(new Event('scene:focus-composer')));
   window.__sceneAppearanceState=()=>({session:latest.sceneState,busy:!!appearancePlayer.busy});
   window.__sceneBubbleState=()=>({text:sequence.text,index:sequence.index,sentences:[...sequence.sentences],done:sequence.done,queued:queue.length});
-  window.addEventListener('beforeunload',()=>{appearancePlayer.cancel('closed');setSources([]);for(const line of [current,...queue])finishReply(line);voice.dispose();petCursor.dispose();portrait.dispose();});
+  window.addEventListener('beforeunload',()=>{actionSerial++;cancelPause?.();clearTimeout(sceneContextTimer);appearancePlayer.cancel('closed');setSources([]);for(const line of [current,...queue])finishReply(line);voice.dispose();petCursor.dispose();portrait.dispose();});
   requestAnimationFrame(tick);
   try{await render(latest);}finally{window.setSceneLoading(false);}
 })().catch(()=>{window.setSceneLoading(false);document.querySelector('#status').textContent=window.sceneTranslate?.(($) => $['scene-system-the-scene-could-not-be-loaded-close-it-and-try-again'])||'系统提示：情景页面未能加载，请关闭后重试。';});
