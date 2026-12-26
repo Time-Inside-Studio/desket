@@ -96,9 +96,11 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
     if(!files)return {cancelled:true};
     const collection=input.collection?(await choose(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}]))?.[0]:undefined;
     if(input.collection&&!collection)return {cancelled:true};
+    const peerFiles=input.peers?await choose(($)=>$['native-open-package-project'],['openFile','multiSelections'],[{name:($)=>$['native-package-project-json'],extensions:['json']}]):[];
+    if(!peerFiles)return {cancelled:true};C.need(peerFiles.length<=3,'pkg-input');
     const {PackageDebugSession,modelConfig}=require('./package-debug.cjs');
     candidate=new PackageDebugSession(modelConfig(input.model));
-    const status=await candidate.call('open_project',{character:files[0],collection});guard();
+    const status=await candidate.call('open_project',{character:files[0],collection,peers:peerFiles.map(character=>({character,collection}))});guard();
     bridge=await require('./package-debug-mcp.cjs').startBridge(candidate.call.bind(candidate));guard();
     await stopDebug();guard();debug=candidate;debugBridge=bridge;candidate=undefined;bridge=undefined;return status;
    }finally{bridge?.close();await candidate?.close();debugBusy=false;}
@@ -110,8 +112,12 @@ function createPackageController({service,dialog,window:parent,check=()=>{},copy
    copyText(JSON.stringify({command:cli[0],args:[...cli.slice(1),'debug-mcp','--endpoint='+debugBridge.endpoint],env:{DESKET_DEBUG_TOKEN:debugBridge.token}},null,2));return {ok:true};
   }
   if(command==='debug-call'){
-   C.need(debug&&['reload_project','get_preview','inspect_context','send_message','trigger_interaction','reset_session','set_context','get_trace'].includes(input.name),'pkg-input');
+   C.need(debug&&['reload_project','get_preview','inspect_context','send_message','trigger_interaction','reset_session','set_context','get_trace','sample_appearance','list_voices','verify_shared_core','get_voice','group_test'].includes(input.name),'pkg-input');
    return debug.call(input.name,input.args||{});
+  }
+  if(command==='debug-replay-file'){
+   C.need(debug,'pkg-input');const files=await choose(($)=>$['native-open-package-project'],['openFile'],[{name:($)=>$['native-package-project-json'],extensions:['json']}]);
+   if(!files)return {cancelled:true};return debug.call('replay',{suite:C.parse(P.read(files[0],1024*1024))});
   }
   if(command==='diagnostic-log')return {entries:diagnostics.slice()};
   if(command==='copy-diagnostic-log'){

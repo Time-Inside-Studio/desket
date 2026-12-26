@@ -13,15 +13,21 @@ function tool(name: string, description: string, properties: Fields = {}, requir
   return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } };
 }
 const tools = [
-  tool('open_project', 'Open character and optional collection author projects', { character: string, collection: string }, ['character']),
+  tool('open_project', 'Open character and optional collection author projects, with up to three peers', { character: string, collection: string, peers: { type: 'array', maxItems: 3, items: { type: 'object', properties: { character: string, collection: string }, required: ['character'], additionalProperties: false } } }, ['character']),
   tool('get_status', 'Read the current development session and project revision'),
   tool('reload_project', 'Validate the changed project and adopt the next valid resource revision'),
-  tool('set_context', 'Set a story node, appearance, scene, care values and spoiler visibility', { node: { type: ['string', 'null'] }, settings: object, scene: string, hunger: number, energy: number, cleanliness: number, spoilers: { type: 'boolean' } }),
+  tool('set_context', 'Set a story node, appearance, scene, care values, virtual time, history and preferences', { node: { type: ['string', 'null'] }, settings: object, scene: string, hunger: number, energy: number, cleanliness: number, spoilers: { type: 'boolean' }, time: { type: 'integer' }, preferences: object, history: { type: 'array', items: { type: 'object', properties: { role: { enum: ['user','assistant'] }, content: string }, required: ['role','content'] } } }),
   tool('inspect_context', 'Assemble the actual model input and selection trace offline', { text: string }, ['text']),
   tool('send_message', 'Send a real model request using the locally configured development model', { text: string }, ['text']),
   tool('trigger_interaction', 'Run a local care action or touch interaction', { action: string, part: string }),
   tool('get_trace', 'Read a trace within this development session', { id: string }),
   tool('get_preview', 'Read the rendered character layers and latest reply'),
+  tool('sample_appearance', 'Sample the actual expression and layer selection at a test time', { settings: object, elapsed: { type: 'number', minimum: 0, maximum: 60000 }, emotion: string, text: string, sleeping: { type: 'boolean' } }),
+  tool('list_voices', 'List the current character package voice assets'),
+  tool('verify_shared_core', 'Run deterministic shared Core checks for role dialogue, state, interaction and appearance'),
+  tool('get_voice', 'Read a declared default or stage voice asset', { id: string, kind: { enum: ['default','stage'] } }, ['id']),
+  tool('group_test', 'Inspect group prompts or generate one turn for each selected character', { topic: string, text: string, generate: { type: 'boolean' } }, ['topic','text']),
+  tool('replay', 'Replay a version 1 suite against the current project revision and optionally compare a previous report', { suite: object, baseline: object }, ['suite']),
   tool('reset_session', 'Reset temporary chat, context and interaction state'),
   tool('close_project', 'Release the current project and test session'),
 ];

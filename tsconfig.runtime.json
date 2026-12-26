@@ -40,6 +40,8 @@
     "src/runtime/platform/editor-window.cts",
     "src/runtime/platform/package-debug.cts",
     "src/runtime/platform/package-debug-mcp.cts",
+    "src/runtime/platform/package-debug-replay.cts",
+    "src/runtime/platform/package-debug-group.cts",
     "src/runtime/platform/edge-pose.cts",
     "src/runtime/role-startup.cts"
   ]

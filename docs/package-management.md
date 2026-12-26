@@ -193,6 +193,28 @@ MCP 以标准输入输出通信，客户端启动参数可使用 debug-mcp。独
 
 inspect_context 返回实际组装的提示词、资源修订、证据编号及背景资料选择原因。send_message 另外返回实际生成的回复、模型用量和事实校验结果。get_trace 可按测试记录 ID 读取详情。set_context 可设置剧情节点、场景、外观和照顾数值，trigger_interaction 支持日常动作及触摸部位。reset_session 重置测试状态和会话，close_project 释放独立工程。
 
+打开其他角色工程后可进行 2–4 人多人测试。inspect 模式会分别展示每个发言人的角色资料、关系资料、原作证据和世界书命中。generate 模式按发言顺序分别请求模型并保存多人聊天记录。语音资源面板可列出角色包声明的默认语音与舞台语音，点击后直接试听。sample_appearance 以指定服装、表情、文本和采样时间返回实际图层选择，方便核对换装与表现素材。verify_shared_core 运行共享核心的确定性检查，覆盖角色对白服务、状态默认值、触摸互动和外观求值，作为桌面端与其他端接入同一角色包时的快速一致性检查。
+
+回归测试文件使用版本 1 的 JSON 结构，保存于角色工程外部的测试目录。每个用例包含 context、steps 和 expect，步骤可调用 inspect_context、send_message、trigger_interaction、set_context、sample_appearance、list_voices 和 group_test。expect 支持证据编号、世界书条目、剧情事件、回复文本、校验状态、表情、动作结果、图层 ID 和语音 ID。runtime package debug-replay 会按固定时间和独立会话逐例运行，模型请求总数上限为 40，返回每个用例的通过状态、失败字段和与基线报告的步骤差异。
+
+示例测试文件：
+
+~~~json
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "greeting",
+      "context": { "preferences": { "relationship": "熟人" } },
+      "steps": [
+        { "tool": "inspect_context", "args": { "text": "今天过得怎么样？" }, "expect": { "textIncludes": ["今天过得怎么样？"] } },
+        { "tool": "trigger_interaction", "args": { "action": "hello" }, "expect": { "applied": true } }
+      ]
+    }
+  ]
+}
+~~~
+
 ## 资源包重制
 
 以经过验证的 v4 成品包为基础，可用 `unpack` 创建独立作者工程。保持包、角色、集合和发布者身份，修改内容时提升外层清单的 `version`；角色包同步提升 `character-pack.json` 的 `packageVersion`。核对集合成员、场景、主题和素材引用，再使用 `check`、`pack`、`verify` 生成并复核新归档。来源材料和新归档使用独立目录。

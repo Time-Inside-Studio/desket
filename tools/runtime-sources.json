@@ -274,6 +274,8 @@
   "dist/runtime/platform/package-cli.cjs": "src/runtime/platform/package-cli.cts",
   "dist/runtime/platform/package-debug.cjs": "src/runtime/platform/package-debug.cts",
   "dist/runtime/platform/package-debug-mcp.cjs": "src/runtime/platform/package-debug-mcp.cts",
+  "dist/runtime/platform/package-debug-replay.cjs": "src/runtime/platform/package-debug-replay.cts",
+  "dist/runtime/platform/package-debug-group.cjs": "src/runtime/platform/package-debug-group.cts",
   "dist/runtime/platform/package-context.cjs": "src/runtime/platform/package-context.cts",
   "dist/runtime/platform/package-contract.cjs": "src/runtime/platform/package-contract.cts",
   "dist/runtime/platform/package-controller.cjs": "src/runtime/platform/package-controller.cts",

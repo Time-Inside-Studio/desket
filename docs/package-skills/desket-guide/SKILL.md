@@ -46,6 +46,8 @@ init-collection --directory=集合工程 --id=studio.harbor --name=海港 --memb
 
 ## 校验和交付
 
+完成语料初稿后，使用开发调试会话先运行 inspect_context 和 verify_shared_core，再按需运行 sample_appearance、list_voices、group_test。将固定场景整理为版本 1 回归测试文件，用 debug-replay 运行并保存报告。修改工程后重新加载并与基线报告比较，记录资源修订、证据编号、剧情事件、世界书条目、回复文本和表现素材结果。
+
 运行 help 确认 debug 或 debug-mcp 可用后，打开作者工程并使用 inspect_context 检查代表性对话的实际提示词、原作证据与背景资料。具备聊天服务时再运行 send_message 比较人物口吻。修改语料后调用 reload_project，核对返回的资源修订，再重试相同输入。按需通过 set_context 切换剧情节点和角色状态，利用 trigger_interaction 测试本地台词。桌面「资源包 → 制作包 → 开发调试」可复制 MCP 连接配置并实时展示测试回复。每轮记录输入、资源修订、实际结果与原作依据，结束后释放测试会话。
 
 ```text

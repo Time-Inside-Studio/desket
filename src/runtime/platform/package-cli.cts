@@ -24,8 +24,9 @@ const commands = {
   deliver: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   scan: '--directory=DIR [--publisher=PUBLIC_JSON] [--source=UPDATE_JSON]',
   test: '--project=FILE [--permissions=LIST --targets=LIST --storage-targets=LIST --dependencies=JSON --command=ID --task=ID --interaction=ID --participants=JSON --args=JSON]',
-  debug: '--project=FILE --call=TOOL [--collection=FILE --args=JSON --context=JSON]',
-  'debug-mcp': '[--project=FILE --collection=FILE --endpoint=URL]',
+  debug: '--project=FILE --call=TOOL [--collection=FILE --peers=JSON --args=JSON --context=JSON]',
+  'debug-mcp': '[--project=FILE --collection=FILE --peers=JSON --endpoint=URL]',
+  'debug-replay': '--project=FILE --suite=FILE [--collection=FILE --peers=JSON --baseline=FILE]',
 };
 
 function parseOptions(command: string, args: string[]): Options {
@@ -194,11 +195,12 @@ async function run(args: string[]) {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') return { usage: 'runtime package <command> [--option=value]', commands };
   const options = parseOptions(command, rest);
-  if (command === 'debug') {
+  if (command === 'debug' || command === 'debug-replay') {
     const { PackageDebugSession, environmentModel } = require('./package-debug.cjs');
     const session = new PackageDebugSession(environmentModel());
     try {
-      await session.call('open_project', { character: options.project, collection: options.collection });
+      await session.call('open_project', { character: options.project, collection: options.collection, peers: options.peers ? JSON.parse(options.peers) : undefined });
+      if (command === 'debug-replay') return await session.call('replay', { suite: Contract.parse(Files.read(options.suite, 1024 * 1024)), baseline: options.baseline ? Contract.parse(Files.read(options.baseline, 4 * 1024 * 1024)) : undefined });
       if (options.context) await session.call('set_context', JSON.parse(options.context));
       return await session.call(options.call, options.args ? JSON.parse(options.args) : {});
     } finally { await session.close(); }
@@ -246,13 +248,13 @@ async function main(args: string[]) {
       const options = parseOptions('debug-mcp', args.slice(1));
       const { serveMcp, bridgeClient } = require('./package-debug-mcp.cjs');
       if (options.endpoint) {
-        Contract.need(!options.project && !options.collection, 'pkg-cli-arguments');
+        Contract.need(!options.project && !options.collection && !options.peers, 'pkg-cli-arguments');
         await serveMcp(bridgeClient(options.endpoint, process.env.DESKET_DEBUG_TOKEN), true);
       } else {
         const { PackageDebugSession, environmentModel } = require('./package-debug.cjs');
         const session = new PackageDebugSession(environmentModel());
         try {
-          if (options.project) await session.call('open_project', { character: options.project, collection: options.collection });
+          if (options.project) await session.call('open_project', { character: options.project, collection: options.collection, peers: options.peers ? JSON.parse(options.peers) : undefined });
           await serveMcp(session.call.bind(session));
         } finally { await session.close(); }
       }
@@ -260,7 +262,7 @@ async function main(args: string[]) {
     }
     const result = await run(args);
     await new Promise<void>(resolve => process.stdout.write(JSON.stringify(result, null, 2) + '\n', () => resolve()));
-    return 0;
+    return args[0] === 'debug-replay' && result.passed === false ? 1 : 0;
   } catch (error) {
     const code = /^pkg-[a-z0-9-]+$/.test(error.code || '') ? error.code : 'pkg-command-failed';
     const detail = error.details?.option || error.details?.message;
