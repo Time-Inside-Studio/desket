@@ -127,11 +127,11 @@ pub fn render(stream: impl Read + Seek, size: u32) -> Option<RgbaImage> {
             .ok()
             .map(|image| image.into_rgba8())
     })?;
-    let mut tile = RgbaImage::from_pixel(512, 512, Rgba([255, 248, 234, 255]));
+    let mut tile = RgbaImage::from_pixel(512, 512, Rgba([250, 248, 245, 255]));
     let scale = if square {
         512.0 / subject.width() as f64
     } else {
-        (490.0 / subject.width() as f64).min(444.0 / subject.height() as f64)
+        (440.0 / subject.width() as f64).min(400.0 / subject.height() as f64)
     };
     let width = (subject.width() as f64 * scale).round() as u32;
     let height = (subject.height() as f64 * scale).round() as u32;

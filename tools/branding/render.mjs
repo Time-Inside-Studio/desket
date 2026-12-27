@@ -16,7 +16,7 @@ const app = await sharp({ create: { width: 1024, height: 1024, channels: 4, back
   .composite([
     { input: shadow, top: 12, left: 0 },
     { input: tile },
-    { input: await sharp(paw).resize(714).png().toBuffer(), left: 140, top: 133 },
+    { input: await sharp(paw).resize(714).png().toBuffer(), left: 155, top: 155 },
   ]).png().toBuffer();
 
 const temp = mkdtempSync(join(tmpdir(), 'desket-'));
@@ -53,6 +53,25 @@ for (const [i, size] of sizes.entries()) {
   offset += png.length;
 }
 writeFileSync('../../assets/icon.ico', Buffer.concat([directory, ...images]));
+
+// Runtime ICO uses the monochrome lineart mark directly without the app tile.
+const runtimeImages = [];
+const runtimeDirectory = Buffer.alloc(6 + 16 * sizes.length);
+runtimeDirectory.writeUInt16LE(1, 2);
+runtimeDirectory.writeUInt16LE(sizes.length, 4);
+let runtimeOffset = runtimeDirectory.length;
+for (const [i, size] of sizes.entries()) {
+  const png = await sharp('../../assets/runtime.png').resize(size, size).png().toBuffer();
+  const entry = 6 + 16 * i;
+  runtimeDirectory[entry] = runtimeDirectory[entry + 1] = size % 256;
+  runtimeDirectory.writeUInt16LE(1, entry + 4);
+  runtimeDirectory.writeUInt16LE(32, entry + 6);
+  runtimeDirectory.writeUInt32LE(png.length, entry + 8);
+  runtimeDirectory.writeUInt32LE(runtimeOffset, entry + 12);
+  runtimeImages.push(png);
+  runtimeOffset += png.length;
+}
+writeFileSync('../../assets/runtime.ico', Buffer.concat([runtimeDirectory, ...runtimeImages]));
 writeFileSync('../../internal/desktop/menubar.png', await svg('menubar', 36));
 
 // A single 2x panorama. The setup pane uses its middle 232 points verbatim.
