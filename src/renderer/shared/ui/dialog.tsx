@@ -60,6 +60,7 @@ function DialogContent({
             role: 'region',
             'aria-label': t(($) => $['core-common-dialog-content'], { defaultValue: '对话框内容' }),
             className: 'overscroll-contain',
+            tabIndex: -1,
           }}
         >
           <div className="grid min-w-0 gap-panel p-section">{children}</div>

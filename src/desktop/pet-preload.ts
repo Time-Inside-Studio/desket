@@ -170,7 +170,8 @@ contextBridge.exposeInMainWorld('desket', {
   clearHistory: () => ipcRenderer.invoke('chat:clear'),
   deleteChatHistory: () => ipcRenderer.invoke('chat:delete-history'),
   toolbar: (show) => ipcRenderer.send('toolbar:show', show),
-  companion: (command, input) => ipcRenderer.invoke('companion:run', command, input),
+  companion: (command, input) =>
+    input === undefined ? ipcRenderer.invoke('companion:run', command) : ipcRenderer.invoke('companion:run', command, input),
   onPresentation: (callback) => {
     const fn = (_, data) => callback(data);
     ipcRenderer.on('pet:presentation', fn);

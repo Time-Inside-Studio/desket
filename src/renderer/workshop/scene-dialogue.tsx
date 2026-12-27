@@ -24,7 +24,14 @@ export function SceneDialogue({ single = false }: { single?: boolean }) {
       </div>
       {!single && <span id="address" className="scene-dialogue-address" />}
       <div className="scene-dialogue-text">
-        <ScrollArea viewport={{ id: single ? 'scene-line-viewport' : 'subtitle-viewport', role: 'region', 'aria-label': label }}>
+        <ScrollArea
+          viewport={{
+            id: single ? 'scene-line-viewport' : 'subtitle-viewport',
+            role: 'region',
+            'aria-label': label,
+            tabIndex: -1,
+          }}
+        >
           <p id={single ? 'line' : 'subtitle'} className="select-text" />
         </ScrollArea>
       </div>

@@ -63,6 +63,29 @@ test('platform preload omits optional IPC inputs across the JSON bridge', async 
   ]);
 });
 
+test('pet preload omits an optional companion input across the JSON bridge', async () => {
+  let api;
+  const calls = [];
+  const ipcRenderer = {
+    invoke: async (...args) => {
+      calls.push(JSON.parse(JSON.stringify(args)));
+      return {};
+    },
+    on() {},
+    send() {},
+  };
+  const contextBridge = { exposeInMainWorld: (_name, value) => { api = value; } };
+  const source = fs.readFileSync(path.join(__dirname, '../dist/host/pet-preload.cjs'), 'utf8');
+  vm.runInNewContext(source, { require: () => ({ contextBridge, ipcRenderer }) });
+
+  await api.companion('view');
+  await api.companion('memory:save', { text: '测试记忆' });
+  assert.deepEqual(calls, [
+    ['companion:run', 'view'],
+    ['companion:run', 'memory:save', { text: '测试记忆' }],
+  ]);
+});
+
 test('platform preload opens memory sampling behind the development argument', async () => {
   let platform;
   const ipcRenderer = { invoke: async (...args) => args };
