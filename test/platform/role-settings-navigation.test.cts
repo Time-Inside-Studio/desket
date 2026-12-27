@@ -116,7 +116,7 @@ test('personal worldbook example uses draft keywords and drops stale hits after 
 test('proactive schedule responds to draft quiet hours and invalid intervals without a model call',async()=>{
   const f=fixture();
   f.ui.items.push({kind:'settings',scope:'role',block:'proactive'});
-  f.role.meta.proactive={enabled:true,channel:'qq',quietStart:22,quietEnd:8,maxUnanswered:2,minHours:2,maxHours:4};
+  f.role.meta.proactive={messagingEnabled:true,followupEnabled:true,checkInEnabled:false,careEnabled:true,maxOutputTokens:300,channel:'qq',quietStart:22,quietEnd:8,maxUnanswered:2,minHours:2,maxHours:4};
   f.role.proactiveSchema=Object.fromEntries(Object.entries(f.role.meta.proactive).map(([key,value])=>[key,{type:typeof value}]));
   await f.settings.openRole('example','1','persona');
   const input=id=>f.model().controls.flatMap(row=>row.blocks||[]).find(row=>row.id==='proactive-'+id);
@@ -127,7 +127,18 @@ test('proactive schedule responds to draft quiet hours and invalid intervals wit
   input('quietEnd').change(8);
   input('minHours').change(5);
   assert.match(plan(),/invalid/);
-  input('enabled').change(false);
+  input('minHours').change(2);
+  input('careEnabled').change(false);
+  assert.equal(input('minHours').disabled,true);
+  assert.match(plan(),/care-paused/);
+  input('channel').change('desktop');
+  assert.match(plan(),/followup-only/);
+  input('checkInEnabled').change(true);
+  assert.match(plan(),/both-followups/);
+  input('followupEnabled').change(false);
+  assert.match(plan(),/check-in-only/);
+  input('messagingEnabled').change(false);
+  assert.equal(input('careEnabled').disabled,true);
   assert.match(plan(),/off/);
 });
 

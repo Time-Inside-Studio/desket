@@ -29,6 +29,32 @@ class Companion{
   change(fn){if(this.stopped)return;const result=this.store.change(fn);this.onChange();return result;}
   reminderService(){return this.remindersManaged?this.getReminders():this.fallbackReminders;}
   proactiveService(){return this.proactiveManaged?this.getProactive():null;}
+  activeSessionId(){
+    const binding = this.store.data.proactive?.activeSession;
+    if (binding?.mode === 'manual' && binding.id && this.memorySources?.()?.has(binding.id)) return binding.id;
+    return this.memorySession?.()?.id ?? null;
+  }
+  proactiveSessionId(){
+    return this.memorySession ? this.activeSessionId() : undefined;
+  }
+  setActiveSession(id, mode='manual', now=Date.now()){
+    const current = this.memorySession?.();
+    if (mode === 'last-used') id = current?.id;
+    if (!id || !current || (id !== current.id && !this.memorySources?.()?.has(id))) throw Error('会话不存在');
+    this.proactiveService()?.cancel(this, '主动消息目标会话已更新');
+    this.change(data => {
+      if (data.proactive.activeSession?.id !== id) delete data.proactive.pendingReply;
+      data.proactive.activeSession = { id, mode, updatedAt: now };
+    });
+    return id;
+  }
+  noteSessionUsed(id, now=Date.now()){
+    if (this.store.fatal) return;
+    const binding = this.store.data.proactive?.activeSession;
+    if (binding?.mode === 'manual' && this.memorySources?.()?.has(binding.id)) return binding.id;
+    if (binding?.mode === 'last-used' && binding.id === id) return id;
+    return this.setActiveSession(id, 'last-used', now);
+  }
   noteUser(now=Date.now()){const service=this.proactiveService();if(service)service.noteUser(this,now);else this.change(d=>CompanionRules.noteUser(d,now));}
   memoryService(){return this.memoryManaged?this.getMemory():this.fallbackMemory;}
   memoryTarget(){

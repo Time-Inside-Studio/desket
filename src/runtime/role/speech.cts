@@ -97,7 +97,8 @@ function createSpeech({
     });
   }
   async function deliverProactive(item) {
-    const receipt = await deliverReminder({ ...item, source: 'proactive' });
+    const chatOnly = item.replyPlan && (live.textOnly || live.longChat?.isVisible());
+    const receipt = chatOnly ? { status: 'presented' } : await deliverReminder({ ...item, source: 'proactive' });
     if (receipt?.status === 'presented' && !item.signal.aborted && !live.quitting) {
       recordChatRow({
         id: item.id,
@@ -105,10 +106,10 @@ function createSpeech({
         role: 'assistant',
         text: item.text,
         channel: 'desktop',
-        kind: 'event',
+        ...(item.replyPlan ? { turnId: item.id, sequence: 1, origin: 'follow-up' } : { kind: 'event' }),
         context: { channel: 'desktop', source: 'proactive' },
         presentation: Presentation.segments(item.text),
-      });
+      }, item.sessionId);
     }
     return receipt;
   }

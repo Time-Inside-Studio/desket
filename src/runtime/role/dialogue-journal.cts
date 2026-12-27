@@ -41,7 +41,9 @@ function createDialogueJournal({ sceneStats, currentPose, live, recordChatRow, P
     if (live.quitting || live.clearingChat) return;
     writeJournal(row);
     if (row.role === 'assistant' && row.context?.source !== 'qq-reply') {
-      recordChatRow({ ...row, presentation: Presentation.segments(row.text), channel: 'qq' });
+      const task = live.companion?.store?.data?.proactive?.task;
+      const target = row.context?.source === 'qq-proactive' && task?.id === row.id ? task.sessionId : undefined;
+      recordChatRow({ ...row, presentation: Presentation.segments(row.text), channel: 'qq' }, target);
     }
   }
   function notify(text) {

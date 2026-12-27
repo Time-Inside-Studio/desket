@@ -65,7 +65,8 @@ test('packet and strict responses preserve multi-message plans beside the mood h
   const p = await provider(t), f = fixture('a'), api = createAI(f.options);
   const plan = { version:1, continuation:'await-user', beats:[{kind:'message',text:'来。'}, {kind:'message',text:'好。',sceneAction:'kiss'}] };
   const head = {intent:'respond',happiness:1,desktopAction:'none'};
-  const config = {...p.config, inlinePresentation:true,sceneState:{sceneKey:'room'},sceneActions:['kiss']};
+  const config = {...p.config, inlinePresentation:true,sceneState:{sceneKey:'room'},sceneActions:['kiss'],
+    sceneChoices:['sample:garden'],sceneMarks:['窗边']};
   const text = JSON.stringify({...head,segments:[{mood:'neutral',action:-1,text:'来。好。'}],plan});
   p.setRespond(()=>({status:'completed',output_text:text}));
   const native=await api.replyTurn({config:{...config,provider:'responses'},text:'在吗',stats:f.stats});
@@ -73,6 +74,10 @@ test('packet and strict responses preserve multi-message plans beside the mood h
   const content = '<<<DESKET:HEAD>>>\n'+JSON.stringify({...head,mood:'neutral',plan})+'\n<<<DESKET:BODY>>>\n来。好。\n<<<DESKET:END>>>';
   p.setRespond(()=>({choices:[{finish_reason:'stop',message:{content}}]}));
   const packet=await api.replyTurn({config,text:'在吗',stats:f.stats});
+  const controls = p.requests.at(-1).messages.find(row => row.role === 'system' && row.content.includes('"sceneChange":["sample:garden"]'));
+  assert.match(controls.content, /HEAD JSON/);
+  assert.ok(controls.content.includes('"sceneMark":["窗边"]'));
+  assert.ok(controls.content.includes('"sceneAction":["kiss"]'));
   assert.deepEqual(packet.head.plan,plan);
   assert.equal(packet.text,'来。好。');
 });

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
   Coffee,
+  Bell,
   History,
   MessageSquareDashed,
   Milestone,
@@ -52,12 +53,15 @@ type SessionSidebarModel = {
   storyError?: boolean;
   onStory?: (key: string | null) => void;
   activeSessionId: string;
+  activeMessageSessionId?: string | null;
+  activeMessageSessionMode?: 'last-used' | 'manual';
   sessions: SessionItem[];
   onSwitch?: (id: string) => void;
   onCreate?: (temporary?: boolean) => void;
   onPolicy?: (memoryPolicy: string) => void;
   onDelete?: (id: string, forget: boolean) => void;
   onTitle?: (id: string) => void;
+  onActiveMessage?: (id: string | null, mode: 'last-used' | 'manual') => void;
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
 
@@ -534,6 +538,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                     </div>
                     {items.map((item) => {
                       const active = item.id === sessionModel.activeSessionId;
+                      const receivesMessages = item.id === sessionModel.activeMessageSessionId;
+                      const fixedTarget = receivesMessages && sessionModel.activeMessageSessionMode === 'manual';
+                      const targetLabel = fixedTarget
+                        ? t(($) => $['core-chat-session-active-message-clear'])
+                        : t(($) => $['core-chat-session-active-message']);
                       const ts = item.updatedAt || item.createdAt;
                       const timeLabel =
                         typeof ts === 'number' && Number.isFinite(ts)
@@ -603,11 +612,28 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                             <div
                               className={cn(
                                 'flex shrink-0 items-center gap-0.5 transition-opacity duration-(--motion-control) ease-(--motion-ease)',
-                                confirming || active
+                                confirming || active || fixedTarget
                                   ? 'opacity-100'
                                   : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
                               )}
                             >
+                              <IconTooltipButton
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                tooltip={targetLabel}
+                                ariaLabel={targetLabel}
+                                aria-pressed={fixedTarget}
+                                disabled={confirming}
+                                side="top"
+                                className={cn('text-muted-foreground hover:text-foreground', receivesMessages && 'text-primary')}
+                                onClick={() => sessionModel.onActiveMessage?.(
+                                  fixedTarget ? null : item.id,
+                                  fixedTarget ? 'last-used' : 'manual',
+                                )}
+                              >
+                                <Bell className={cn('size-3', fixedTarget && 'fill-current')} aria-hidden="true" />
+                              </IconTooltipButton>
                               <IconTooltipButton
                                 type="button"
                                 variant="ghost"

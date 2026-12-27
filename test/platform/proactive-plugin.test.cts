@@ -10,7 +10,7 @@ async function fixture(t,options={}){
   const host=new PluginHost({repository:repo,plugins:[plugin]});await host.ready;const sent=[],calls=[],root=directory(t);
   const c=new Companion({root,safe,getProactive:()=>host.get('character.proactive','proactive'),proactiveModelReady:()=>true,proactiveBlocked:()=>'',proactiveGenerate:async(signal,config)=>{calls.push(config);return '今天还好吗';},deliverProactive:async item=>{sent.push(item);return {status:'presented'};},...options});
   t.after(async()=>{c.stop();await c.drain();await host.dispose();});
-  return {c,root,host,sent,calls,get now(){return now;},set now(value){now=value;},service:()=>c.proactiveService(),toggle:enabled=>host.toggle('business.proactive',enabled,repo.core().revision),async due(){c.change(d=>{d.proactiveConfig.enabled=true;d.proactive.next=now;});await c.proactiveService().tick(c,now);}};
+  return {c,root,host,sent,calls,get now(){return now;},set now(value){now=value;},service:()=>c.proactiveService(),toggle:enabled=>host.toggle('business.proactive',enabled,repo.core().revision),async due(){c.change(d=>{d.proactiveConfig=Config.config({enabled:true},d.proactiveConfig);d.proactive.next=now;});await c.proactiveService().tick(c,now);}};
 }
 test('production definition registers a real owned provider and removable settings contribution',async()=>{
   const repo={core:()=>({data:{},revision:0})},host=new PluginHost({repository:repo,plugins:[require('../../dist/runtime/plugins/proactive.cjs')]});await host.ready;
@@ -30,6 +30,82 @@ test('desktop receipt counts unanswered once; two unanswered pauses; user input 
   await f.due();await f.due();assert.equal(f.sent.length,2);assert.match(f.service().status(f.c,f.now).reason,/未回复/);
   f.service().noteUser(f.c,f.now);assert.equal(f.c.store.data.proactive.unanswered,0);assert.equal(f.c.store.data.proactive.next,f.now+2*3600000);assert.match(f.service().status(f.c,f.now).reason,/冷却/);
 });
+test('active session follows recent use or keeps a manual target for proactive delivery',async t=>{
+  const sessions = new Map([['first', { id: 'first' }], ['second', { id: 'second' }]]);
+  let current = 'first';
+  const f = await fixture(t, {
+    memorySession: () => sessions.get(current),
+    memorySources: () => new Map([...sessions].map(([id]) => [id, id])),
+  });
+  f.c.change(data => {
+    data.proactiveConfig.messagingEnabled = true;
+    data.proactiveConfig.careEnabled = true;
+    data.proactiveConfig.enabled = true;
+    data.proactive.next = f.now;
+  });
+  f.c.noteSessionUsed('first');
+  f.c.setActiveSession('second', 'manual');
+  current = 'first';
+  assert.equal(f.c.activeSessionId(), 'second');
+  await f.service().tick(f.c, f.now);
+  assert.equal(f.sent[0].sessionId, 'second');
+  sessions.delete('second');
+  f.c.noteSessionUsed(current);
+  assert.equal(f.c.store.data.proactive.activeSession.mode, 'last-used');
+  assert.equal(f.c.activeSessionId(), 'first');
+});
+test('a check-in waits for its own deadline, shares limits and gets a single decision after restart', async t => {
+  const requests = [];
+  const f = await fixture(t, {
+    memorySession: () => ({ id: 'first' }),
+    proactiveGenerate: async (_signal, _config, id, prompt) => {
+      requests.push({ id, prompt });
+      return '休息得怎么样？';
+    },
+  });
+  f.c.change(data => {
+    data.proactiveConfig = Config.config({ messagingEnabled: true, checkInEnabled: true, careEnabled: false });
+  });
+  f.c.noteUser(f.now);
+  f.service().planReply(f.c, 'first', 'check-in-1h', true);
+  assert.equal(f.service().status(f.c).next, f.now + 3600000);
+  f.now += 3599999;
+  await f.service().tick(f.c);
+  assert.equal(requests.length, 0);
+  await f.toggle(false);
+  await f.toggle(true);
+  f.now++;
+  await f.service().tick(f.c);
+  await f.service().tick(f.c);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].prompt, /60分钟/);
+  assert.equal(f.sent[0].sessionId, 'first');
+  assert.equal(f.service().status(f.c).next, 0);
+  assert.equal(f.c.store.data.proactive.unanswered, 1);
+  f.service().planReply(f.c, 'first', 'check-in-30m');
+  f.c.noteUser(f.now);
+  assert.equal(f.service().status(f.c).next, 0);
+});
+
+test('changing the pinned session cancels a pending proactive generation', async t => {
+  const started = deferred(), reply = deferred();
+  const f = await fixture(t, {
+    memorySession: () => ({ id: 'first' }),
+    memorySources: () => new Map([['first', '甲'], ['second', '乙']]),
+    proactiveGenerate: async (_signal, _config, id) => {
+      started.resolve(id);
+      return reply.promise;
+    },
+  });
+  const work = f.due();
+  assert.equal(await started.promise, 'first');
+  f.c.setActiveSession('second');
+  reply.resolve('旧会话的内容');
+  await work;
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.c.store.data.proactive.unanswered, 0);
+});
+
 test('quiet hours, unavailable role and missing model prevent attempts; cross-day budget resets',async t=>{
   const f=await fixture(t);f.now=Events.parse('2026-11-09T23:30');await f.due();assert.equal(f.calls.length,0);f.now=Events.parse('2026-11-10T12:00');f.c.proactiveBlocked=()=> '角色休息';await f.due();assert.equal(f.calls.length,0);
   f.c.proactiveBlocked=()=>'';f.c.proactiveModelReady=()=>false;await f.due();assert.equal(f.calls.length,0);f.c.proactiveModelReady=()=>true;
@@ -72,7 +148,7 @@ test('role shutdown drains noncooperative work without changing a stopped profil
 });
 test('one provider isolates two profiles and keeps the second role available after the first stops',async t=>{
   const f=await fixture(t),other=new Companion({root:directory(t),safe,getProactive:()=>f.service(),proactiveGenerate:async()=> '乙的关心',proactiveModelReady:()=>true,proactiveBlocked:()=>'',deliverProactive:async()=>({status:'presented'})});t.after(async()=>{other.stop();await other.drain();});
-  await f.due();other.change(d=>{d.proactiveConfig.enabled=true;d.proactive.next=f.now;});await f.service().tick(other,f.now);
+  await f.due();other.change(d=>{d.proactiveConfig=Config.config({enabled:true},d.proactiveConfig);d.proactive.next=f.now;});await f.service().tick(other,f.now);
   assert.notEqual(other.store.data.proactive.task.id,f.c.store.data.proactive.task.id);assert.equal(other.store.data.proactive.task.text,'乙的关心');assert.equal(f.c.store.data.proactive.task.text,'今天还好吗');f.c.stop();assert.equal(other.store.data.proactive.unanswered,1);other.noteUser(f.now);assert.equal(other.store.data.proactive.unanswered,0);
 });
 test('a QQ send already on the wire becomes uncertain when its plugin stops',async t=>{

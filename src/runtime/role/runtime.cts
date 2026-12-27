@@ -256,6 +256,9 @@ function createRoleRuntime({
         get scenePosition() { return live.sceneRestore?.position; },
         get chatAvailable() { return !live.worldRole?.busy() && !live.state.settings.focusMode && !live.state.settings.clickThrough; },
         get suspended() { return live.suspended; },
+        get conversationVisible() {
+          return [live.longChat, live.sceneWindow].some(window => window && !window.isDestroyed() && window.isFocused());
+        },
         get canFollowup() { return !live.worldRole?.busy() && !live.composerWanted && !live.state.settings.focusMode && !S.sleeping(live.state); },
         reservePocketTurn: id => platformSettings?.reservePocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),
         checkPocketTurn: id => platformSettings?.checkPocketTurn?.(characterPack.manifest.characterId, settingsVersion, id),

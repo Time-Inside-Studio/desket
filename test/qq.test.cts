@@ -195,7 +195,7 @@ test('proactive plugin gates its own QQ queue while independent replies remain s
 test('managed QQ proactive uses one provider, counts its receipt once and clears on an incoming message',async t=>{
   const f=await fixture(t),{createProactiveRuntime}=require('../dist/runtime/plugins/proactive-runtime.cjs'),service=createProactiveRuntime({clock:()=>f.now,random:()=>0});t.after(()=>service.close());
   f.c.proactiveManaged=true;f.c.getProactive=()=>service;f.c.proactiveModelReady=()=>true;f.c.proactiveBlocked=()=>'';let calls=0;f.c.proactiveGenerate=async()=>{calls++;return '测试关心';};
-  f.c.change(d=>{d.proactiveConfig.enabled=true;d.proactiveConfig.channel='qq';d.proactive.next=f.now;});await f.q.tick(f.now);await idle(f.q);
+  f.c.change(d=>{d.proactiveConfig=require('../dist/runtime/proactive-config.cjs').config({enabled:true,channel:'qq'});d.proactive.next=f.now;});await f.q.tick(f.now);await idle(f.q);
   assert.equal(calls,1);assert.equal(f.c.store.data.proactive.unanswered,1);assert.equal(f.c.store.data.proactive.task.status,'done');
   await f.q.receive(f.event(987));await idle(f.q);assert.equal(f.c.store.data.proactive.unanswered,0);assert.ok(f.c.store.data.proactive.next>f.now);
 });

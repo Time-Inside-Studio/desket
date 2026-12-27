@@ -428,6 +428,8 @@ async function bindLongChat(api, signal) {
     sessionState = list;
     window.renderLongChatSessions?.({
       activeSessionId: list.activeSessionId,
+      activeMessageSessionId: list.activeMessageSessionId,
+      activeMessageSessionMode: list.activeMessageSessionMode,
       contextMessages: list.contextMessages,
       sessions: list.sessions,
       storyChoices: list.storyChoices,
@@ -531,6 +533,15 @@ async function bindLongChat(api, signal) {
           await refreshSessions();
         } catch (failure) {
           error = failure.message || (($) => $['core-chat-assist-error']);
+          render(state);
+        }
+      },
+      onActiveMessage: async (id, mode) => {
+        try {
+          await api.sessionActive?.(id === null ? { mode: 'last-used' } : { id, mode });
+          await refreshSessions();
+        } catch {
+          error = ($) => $['core-chat-session-active-message-error'];
           render(state);
         }
       },

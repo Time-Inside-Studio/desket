@@ -4,7 +4,7 @@ const chatContract: typeof import('../../shared/contracts/chat-session') = requi
 
 type ChatStore = {
   list(): object;
-  create(input: ChatCreateInput): unknown;
+  create(input: ChatCreateInput): { id: string };
   switchTo(id: string): { id: string };
   update(id: string, patch: ChatUpdateFields): unknown;
   remove(id: string): unknown;
@@ -25,6 +25,11 @@ type ChatCommands = {
   setHistory(history: unknown[]): void;
   advanceRevision(): number;
   broadcast(): void;
+  onSessionUsed?(id: string): unknown;
+  onContextChanged?(id: string): void;
+  activeSession?(): unknown;
+  activeSessionMode?(): 'last-used' | 'manual';
+  setActiveSession?(id: string | null, mode: 'last-used' | 'manual'): unknown;
 };
 
 function registerChatCommands(options: ChatCommands) {
@@ -35,7 +40,13 @@ function registerChatCommands(options: ChatCommands) {
     const session = list.sessions?.find(row => row.id === list.activeSessionId);
     // Count eligible history only. Never send its content as sidebar metadata.
     const contextMessages = session ? current.historyForContext(session.id, 12, session.storyKey).length : undefined;
-    const summary = contextMessages === undefined ? list : {...list, contextMessages};
+    const activeMessageSessionId = options.activeSession?.();
+    const activeFields = activeMessageSessionId === undefined
+      ? {}
+      : { activeMessageSessionId, ...(options.activeSessionMode ? { activeMessageSessionMode: options.activeSessionMode() } : {}) };
+    const summary = contextMessages === undefined
+      ? { ...list, ...activeFields }
+      : { ...list, contextMessages, ...activeFields };
     try {
       const story = options.currentStory?.();
       if (story) return { ...summary, storyChoices: story.choices };
@@ -49,6 +60,21 @@ function registerChatCommands(options: ChatCommands) {
     return { rows: readRows(), revision: revision(), sessions: listSessions() };
   });
   handle('session:list', listSessions);
+  handle('session:active', (_event, input = {}) => {
+    const current = store();
+    const request = (input && typeof input === 'object' ? input : {}) as { id?: string | null; mode?: string };
+    if (request.mode !== undefined && request.mode !== 'manual' && request.mode !== 'last-used') throw Error('chat-invalid-request');
+    if (request.mode === 'last-used' || (request.mode === undefined && request.id === null)) {
+      const id = current.active().id;
+      options.setActiveSession?.(id, 'last-used');
+    } else {
+      if (!chatContract.isSessionId(request.id)) throw Error('chat-invalid-request');
+      if (!(current.list() as { sessions?: { id: string }[] }).sessions?.some(row => row.id === request.id)) throw Error('chat-invalid-request');
+      options.setActiveSession?.(request.id, 'manual');
+    }
+    broadcast();
+    return options.activeSession?.() || null;
+  });
   handle('session:story', (_event, input) => {
     const current = store();
     const { id, key } = (input ?? {}) as { id?: string; key?: string | null };
@@ -56,6 +82,7 @@ function registerChatCommands(options: ChatCommands) {
       throw Error('chat-invalid-story');
     }
     cancelPending();
+    options.onContextChanged?.(id);
     current.update(id, { storyKey: key });
     advanceRevision();
     broadcast();
@@ -65,6 +92,7 @@ function registerChatCommands(options: ChatCommands) {
     if (!chatContract.isSessionCreateInput(input)) throw Error('chat-invalid-request');
     cancelPending();
     const current = store(), active = current.create(input);
+    options.onSessionUsed?.(active.id);
     setRows([]);
     setHistory([]);
     advanceRevision();
@@ -75,6 +103,7 @@ function registerChatCommands(options: ChatCommands) {
     if (!chatContract.isSessionId(input)) throw Error('chat-invalid-request');
     cancelPending();
     const current = store(), active = current.switchTo(input), rows = current.readMessages(active.id);
+    options.onSessionUsed?.(active.id);
     setRows(rows);
     setHistory(current.historyForContext(active.id, 12));
     const nextRevision = advanceRevision();
@@ -87,6 +116,7 @@ function registerChatCommands(options: ChatCommands) {
     const changes = patch ?? fields;
     if (changes.memoryPolicy) {
       cancelPending();
+      options.onContextChanged?.(id);
       if (changes.memoryPolicy === 'isolated') options.clearSessionMemories?.(id, false);
     }
     const active = current.update(id, changes);
@@ -105,7 +135,9 @@ function registerChatCommands(options: ChatCommands) {
       options.clearSessionMemories(id, request?.forget === true);
     }
     current.remove(id);
-    const list = listSessions(), active = current.active(), rows = current.readMessages(active.id);
+    const active = current.active(), rows = current.readMessages(active.id);
+    options.onSessionUsed?.(active.id);
+    const list = listSessions();
     setRows(rows);
     setHistory(current.historyForContext(active.id, 12));
     const nextRevision = advanceRevision();

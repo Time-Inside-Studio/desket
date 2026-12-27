@@ -736,7 +736,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     const missing={
       desktop:[['desktop',(($) => $['settings-desktop-companion'])],['voice',(($) => $['settings-local-interaction'])],['sound',(($) => $['settings-scenes-and-music'])]],
-      persona:[['relationship',(($) => $['settings-relationship-preference-editor'])],['routine',(($) => $['settings-activity-and-routine'])],['care',(($) => $['settings-care-and-relationships'])]],
+      persona:[['relationship',(($) => $['settings-relationship-preference-editor'])],['routine',(($) => $['settings-activity-and-routine'])],['care',(($) => $['settings-care-and-relationships'])],['proactive',($) => $['settings-ai-proactive-care']]],
       worldbook:[['worldbook',(($) => $['settings-worldbook'])]],
       assets:[['appearance',(($) => $['settings-character-presentation'])],['scene',(($) => $['settings-scenes-and-music'])]],
     }[section]||[];
@@ -950,11 +950,31 @@ import { extensionCards } from './settings-bridge/extensions';
   }
 
   function proactiveSettings(){
-    const fields=mapped(role.proactiveSchema,role.meta.proactive,'proactive-',publish);
+    const fields=mapped(role.proactiveSchema,role.meta.proactive,'proactive-',()=>{
+      syncAvailability();
+      publish();
+    });
+    const { messagingEnabled, followupEnabled, checkInEnabled, careEnabled, minHours, maxHours, ...common } = fields;
+    messagingEnabled.label = $ => $['settings-ai-proactive-care'];
+    followupEnabled.label = $ => $['settings-followup-toggle'];
+    checkInEnabled.label = $ => $['settings-check-in-toggle'];
+    careEnabled.label = $ => $['settings-routine-care'];
+    function syncAvailability(){
+      careEnabled.disabled = !messagingEnabled.value;
+      followupEnabled.disabled = checkInEnabled.disabled = !messagingEnabled.value || common.channel.value !== 'desktop';
+      for(const field of Object.values(common)) field.disabled = !messagingEnabled.value;
+      minHours.disabled = maxHours.disabled = !messagingEnabled.value || !careEnabled.value;
+    }
+    syncAvailability();
     const schedule=dynamicNote(t=>{
       const data=values(fields);
-      if(!data.enabled)return t($=>$['settings-proactive-off']);
+      if(!data.messagingEnabled)return t($=>$['settings-proactive-off']);
       if(data.quietStart===data.quietEnd)return t($=>$['settings-proactive-quiet']);
+      if(!data.careEnabled){
+        if(data.channel!=='desktop')return t($=>$['settings-qq-care-paused']);
+        if(data.checkInEnabled)return t($=>data.followupEnabled?$['settings-both-followups']:$['settings-check-in-only']);
+        return t($=>data.followupEnabled?$['settings-followup-only']:$['settings-select-message-type']);
+      }
       if(data.minHours>data.maxHours)return t($=>$['settings-proactive-invalid']);
       return t($=>$['settings-proactive-plan'],{...data,channel:data.channel==='qq'?'QQ':t($=>$['settings-desktop-companion'])});
     },{style:'impact',live:true,id:'proactive-plan'});
@@ -967,7 +987,11 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     return {controls:[
       heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-proactive-care-short']),'bell',(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
-      schedule,group('grid',Object.values(fields)),uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
+      group('grid',[messagingEnabled,common.channel]),
+      group('grid',[followupEnabled,checkInEnabled]),
+      group('grid',[careEnabled,minHours,maxHours]),
+      group('grid',[common.quietStart,common.quietEnd,common.maxUnanswered,common.maxOutputTokens]),
+      schedule,uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
       button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
       button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
     ],read:()=>({proactive:values(fields)})};

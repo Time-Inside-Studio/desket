@@ -40,6 +40,32 @@ test('chat commands validate before cancellation and synchronize rows, history a
   assert.deepEqual(removed.rows, ['message:default']); assert.equal(removed.revision, 5);
 });
 
+test('the sidebar pins a proactive target independently of the open chat and restores automatic selection', () => {
+  const handlers = new Map();
+  const sessions = [{ id: 'first' }, { id: 'second' }];
+  const store = {
+    list: () => ({ activeSessionId: 'first', sessions }),
+    active: () => sessions[0],
+    historyForContext: () => [],
+  };
+  let target = 'first', mode = 'last-used';
+  registerChatCommands({
+    handle: (name, handler) => handlers.set(name, handler), store: () => store, broadcast() {},
+    activeSession: () => target, activeSessionMode: () => mode,
+    setActiveSession(id, next) { target = id; mode = next; },
+  });
+  const setTarget = input => handlers.get('session:active')({}, input);
+  assert.equal(setTarget({ mode: 'manual', id: 'second' }), 'second');
+  const list = handlers.get('session:list')();
+  assert.equal(list.activeSessionId, 'first');
+  assert.equal(list.activeMessageSessionId, 'second');
+  assert.equal(list.activeMessageSessionMode, 'manual');
+  assert.throws(() => setTarget({ mode: 'manual', id: 'deleted' }), /chat-invalid-request/);
+  assert.throws(() => setTarget({ mode: 'unknown', id: 'second' }), /chat-invalid-request/);
+  assert.equal(setTarget({ mode: 'last-used' }), 'first');
+  assert.equal(mode, 'last-used');
+});
+
 test('session sidebar counts only eligible messages from the active timeline without returning their contents', () => {
   const handlers = new Map();
   const sessions = [{id:'other'}, {id:'current',storyKey:'example'}];

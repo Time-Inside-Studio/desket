@@ -119,6 +119,27 @@ test('a new message interrupts only the pending suffix and remembers the visible
   assert.deepEqual(finished, [['问','甲'],['再问','新回复']]);
 });
 
+test('packet line breaks and copied action tags preserve movement, message boundaries and expression offsets', async () => {
+  const { role, spoken } = planned([{ ...pair[0], text: '甲[a:0]', sceneAction: 'approach' }, pair[1]]);
+  const generate = role.companion.generateTurn;
+  role.companion.generateTurn = async (options, run) => ({
+    ...await generate(options, run), text: '甲\n乙丙', sceneMark: '窗边',
+    presentation: [{ start: 0, end: 2, emotion: 'neutral' }, { start: 2, end: 4, emotion: 'happy' }],
+  });
+  const sceneWindow = { isDestroyed: () => false };
+  Object.assign(role, { sceneWindow });
+  const scene = { key: 'room', marks: ['窗边'], actions: ['approach'] };
+  await sendChat(role, '问', { sceneWindow, scene });
+  const first = spoken[0].message;
+  assert.equal(first.spokenText, '甲');
+  assert.equal(first.sceneMark.name, '窗边');
+  assert.equal(first.sceneAction, 'approach');
+  role.replyInteraction.finish(spoken[0].delivery, first.id);
+  await role.chatPlayback.done;
+  assert.equal(spoken[1].message.spokenText, '乙丙');
+  assert.deepEqual(spoken[1].message.presentation, [{ start: 0, end: 2, emotion: 'happy' }]);
+});
+
 test('scene movement and a silent kiss stay attached to a real line, invalid plans fall back intact', async () => {
   const { role, spoken, stored } = planned([{kind:'action',sceneMark:'窗边'}, {kind:'message',text:'过来'}, {kind:'action',sceneAction:'kiss'}]);
   const sceneWindow = { isDestroyed: () => false };
@@ -144,17 +165,61 @@ test('text-only and bot chat use the same boundaries without desktop playback', 
   assert.deepEqual(spoken,[]);
 });
 
+test('proactive generation reads the pinned session history, summary and memory policy', async () => {
+  const { backgroundReply } = require('../../dist/runtime/plugins/dialogue-transaction.cjs');
+  const { role } = fixture(async () => '');
+  const target = { id: 'session-2', summary: '目标会话摘要', memoryPolicy: 'timeline' };
+  Object.assign(role, { roleDialogue: { enabled: true } });
+  Object.assign(role.sessionStore, {
+    list: () => ({ sessions: [role.sessionStore.active(), target] }),
+    historyForContext: id => [{ role: 'user', content: id }],
+  });
+  Object.assign(role.companion, { prepareMemories: async (_query, _signal, session) => [session.id] });
+  Object.assign(role.AI, { reply: async request => request });
+  const generate = () => backgroundReply(role, '关心', undefined, { proactive: true, sessionId: target.id });
+  const request = await generate();
+  assert.equal(request.config.sessionSummary, target.summary);
+  assert.deepEqual(request.history.map(row => row.content), [target.id]);
+  assert.deepEqual(request.config.memories, [target.id]);
+  target.memoryPolicy = 'isolated';
+  assert.deepEqual((await generate()).config.memories, []);
+});
+
+test('a check-in is armed only after the last visible message, and can be disabled separately', async () => {
+  const {createProactiveRuntime} = require('../../dist/runtime/plugins/proactive-runtime.cjs');
+  for (const enabled of [true, false]) {
+    const {role, spoken} = planned(pair, 'check-in-1h');
+    const service = createProactiveRuntime({clock: role.platform.now});
+    const data = {proactiveConfig: {messagingEnabled: true, checkInEnabled: enabled, channel: 'desktop'}, proactive: {}};
+    Object.assign(role.companion, {
+      store: {data}, change: fn => fn(data), proactiveSessionId: () => 'session-1', proactiveService: () => service,
+    });
+    await sendChat(role, '问');
+    assert.equal(data.proactive['pendingReply'], undefined);
+    role.replyInteraction.finish('desktop', spoken[0].message.id);
+    if (enabled) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal(spoken.length, 2);
+      assert.equal(data.proactive['pendingReply'], undefined);
+      role.replyInteraction.finish('desktop', spoken[1].message.id);
+    }
+    await role.chatPlayback.done;
+    assert.equal(data.proactive['pendingReply']?.due, enabled ? role.platform.now() + 3600000 : undefined);
+  }
+});
+
 test('follow-up uses recent history once, respects skip and is cancelled on a new turn', async () => {
   const {createProactiveRuntime}=require('../../dist/runtime/plugins/proactive-runtime.cjs');
-  for (const answer of ['新的补充', '[SKIP]', '打断', '免打扰', '达到上限']) {
+  for (const answer of ['新的补充', '[SKIP]', '打断', '免打扰', '达到上限', '关闭总开关', '固定其他会话', '关闭补充']) {
     const {role, stored, finished} = planned([pair[0]], 'continue');
     const calls=[];
     Object.assign(role,{roleDialogue:{enabled:true}, waitForFollowup:async signal=>!signal.aborted});
     const service=createProactiveRuntime({clock:role.platform.now});
-    const data={proactiveConfig:{enabled:true,channel:'desktop',quietStart:answer==='免打扰'?8:23,quietEnd:8,
+    const data={proactiveConfig:{enabled:answer==='关闭总开关',messagingEnabled:answer!=='关闭总开关',followupEnabled:answer!=='关闭补充',careEnabled:false,channel:'desktop',quietStart:answer==='免打扰'?8:23,quietEnd:8,
       minHours:2,maxHours:6,maxUnanswered:2,maxOutputTokens:300},proactive:{lastChat:1000,unanswered:0,
       day:require('../../dist/runtime/core-important-events.cjs').day(1000),attempts:answer==='达到上限'?3:0}};
     Object.assign(role.companion,{
+      activeSessionId:()=>answer==='固定其他会话'?'session-2':'session-1',
       store:{data},jobs:new Map(),pendingJobs:new Set(),change:fn=>fn(data),cancel(){},
       proactiveModelReady:()=>true,proactiveGenerate:()=>'',proactiveService:()=>service,
       job:(_kind,run)=>run(new AbortController().signal),

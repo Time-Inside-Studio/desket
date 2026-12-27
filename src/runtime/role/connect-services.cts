@@ -51,7 +51,7 @@ async function connectServices({
     getDialogue: () => roleDialogue,
     getProactive: platformPlugins ? () => platformPlugins.get('character.proactive', 'proactive') : undefined,
     proactiveModelReady: () => roleDialogue.enabled && !!live.state.ai.baseUrl && !!live.state.ai.model,
-    proactiveBlocked: (channel) =>
+    proactiveBlocked: (channel, replySession) =>
       channel === 'qq' && !live.companion?.qq?.adapter.capabilities.proactive
         ? '当前机器人仅处理消息回复'
         : live.quitting ||
@@ -63,6 +63,9 @@ async function connectServices({
           ? '角色正在休息或互动'
           : live.chatController || live.speechWanted || live.composerWanted
             ? '正在聊天或播放'
+            : replySession && replySession === lifecycle.platform.openSessions().active().id &&
+              (live.textOnly || live.sceneWindow?.isVisible() || live.longChat?.isVisible())
+              ? ''
             : channel === 'desktop' &&
                 (!live.pet?.isVisible() ||
                   [live.panel, live.sceneWindow, live.mini, live.longChat].some(
@@ -70,11 +73,11 @@ async function connectServices({
                   ))
               ? '桌面窗口隐藏或正在操作界面'
               : '',
-    proactiveGenerate: (signal, config) =>
+    proactiveGenerate: (signal, config, sessionId, prompt = require('./core-proactive-runtime.cjs').instruction) =>
       backgroundReply(
-        require('./core-proactive-runtime.cjs').instruction,
+        prompt,
         signal,
-        { proactive: true, maxOutputTokens: config.maxOutputTokens },
+        { proactive: true, sessionId, maxOutputTokens: config.maxOutputTokens },
       ),
     deliverProactive,
     getMemory: platformPlugins ? () => platformPlugins.get('character.memory', 'memory') : undefined,
@@ -105,6 +108,7 @@ async function connectServices({
   });
 
   if (platformSettings) {
+    live.companion.noteSessionUsed(lifecycle.platform.openSessions().active().id);
     hydrateManagedConfig(live.managedConfig);
     live.companion.secrets.get = (role) =>
       live.managedConfig.connections[['qq-events', 'qq-official-secret'].includes(role) ? 'qq' : role]?.[
@@ -126,7 +130,8 @@ async function connectServices({
         live.companion.memoryEngine?.sync(live.companion.roleId, live.companion.store);
         broadcast();
       },
-      handlesCare: () => !live.textOnly && !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.enabled &&
+      handlesCare: () => !live.textOnly && !!(live.companion.proactiveService() && live.companion.store.data.proactiveConfig.messagingEnabled &&
+        live.companion.store.data.proactiveConfig.careEnabled &&
         live.companion.proactiveModelReady() && !live.quitting && !live.suspended),
       checkChatWrite() {
         if (live.quitting || live.chatController || live.clearingChat) throw Error('电脑正在处理对话，请稍后同步');
@@ -137,6 +142,8 @@ async function connectServices({
           live.chatPlayback?.controller?.abort();
           live.chatSession = store.readMessages();
           live.state.history = store.historyForContext();
+        }
+        if (id === live.companion.activeSessionId()) {
           live.companion.proactiveService()?.noteSyncedUser(live.companion, appended);
         }
         live.chatRevision++;

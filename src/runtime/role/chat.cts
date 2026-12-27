@@ -30,17 +30,18 @@ function createChat({
     }
     return live.chatSession;
   }
-  function recordChatRow(row) {
+  function recordChatRow(row, sessionId) {
     const store = ensureSessionStore();
-    const visible = ensureChatSession();
+    const targetId = sessionId || store.active().id;
+    const visible = targetId === store.active().id ? ensureChatSession() : null;
     try {
-      store.append(store.active().id, [row]);
+      store.append(targetId, [row]);
     } catch {
       notify('聊天记录写入失败，请检查磁盘空间和资料目录权限。');
       return;
     }
-    visible.push(row);
-    live.state.history = store.historyForContext();
+    visible?.push(row);
+    if (targetId === store.active().id) live.state.history = store.historyForContext();
     live.chatRevision++;
     broadcast();
   }
@@ -73,6 +74,14 @@ function createChat({
       },
       advanceRevision: () => ++live.chatRevision,
       broadcast,
+      onContextChanged: id => live.companion?.proactiveService()?.discardReply(live.companion, id),
+      onSessionUsed(id) {
+        live.companion?.noteSessionUsed(id);
+        live.companion?.proactiveService()?.markVisible(live.companion, id);
+      },
+      activeSession: () => live.companion?.activeSessionId() || null,
+      activeSessionMode: () => live.companion?.store.data.proactive?.activeSession?.mode || 'last-used',
+      setActiveSession: (id, mode) => live.companion?.setActiveSession(id, mode),
     });
   }
 

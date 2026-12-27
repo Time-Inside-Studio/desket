@@ -12,13 +12,13 @@ function archiveFor(role, session) {
   return index.snapshot();
 }
 
-function aiConfig(role, text = '', extra = {}) {
+function aiConfig(role, text = '', extra = {}, session = role.sessionStore?.active?.()) {
   const payload = { personal: role.worldbook.snapshot(), collection: role.collectionWorldbook || null };
   return dialogueConfig({
     ai: role.state.ai, character: role.state.character, profile: role.characterProfile,
-    connection: role.managedConfig?.connections.chat, session: role.sessionStore?.active?.(),
+    connection: role.managedConfig?.connections.chat, session,
     scene: effective(role.state, role.activeAppearance(), role.platform.now()).scene,
-    memories: role.companion?.prepareMemories ? [] : role.companion?.memories(text, role.sessionStore?.active?.()) || [],
+    memories: role.companion?.prepareMemories ? [] : role.companion?.memories(text, session) || [],
     books: role.platformPlugins ? role.platformPlugins.context('core.worldbook', payload) : payload,
   }, extra);
 }
@@ -59,7 +59,7 @@ function wait(ms: number, signal: AbortSignal) {
   });
 }
 
-const followupDelayMs = 12000;
+const { followupDelayMs, followupInstruction } = require('../core-proactive-runtime.cjs');
 const defaultMessageGapMs = 650;
 const beatDelay = beat => (beat?.pauseMs || 0) + (beat?.typingMs || 0);
 
@@ -76,6 +76,7 @@ function canFollowup(role, options, sessionId, revision, signal) {
   return !signal.aborted && !role.quitting && !role.suspended && !role.clearingChat && !role.chatController &&
     role.canFollowup !== false && !role.replyInteraction.current && !role.replyInteraction.exclusive() &&
     role.chatRevision === revision && role.sessionStore?.active().id === sessionId &&
+    (!role.companion.activeSessionId || role.companion.activeSessionId() === sessionId) &&
     (options.textOnly || (options.sceneWindow || null) === (role.sceneWindow || null)) &&
     (!options.scene || role.sceneKey === options.scene.key) && !role.companion.jobs?.has('proactive');
 }
@@ -85,11 +86,10 @@ async function runFollowup(role, options, sessionId, revision, signal, publish) 
   const pause = role.waitForFollowup ?? (signal => wait(followupDelayMs, signal));
   if (!valid() || !await pause(signal) || !valid()) return;
   const scene = options.scene && { ...options.scene, ...role.scenePosition };
-  const prompt = '承接刚才的对话，有新的具体内容时自然补充一句，避免重复和催促。话题已经结束或无需补充时只返回 [SKIP]。';
   const service = role.companion.proactiveService?.();
   await service?.followup(role.companion, {
-    signal, available: valid,
-    generate: (combined, maxOutputTokens) => backgroundReply(role, prompt, combined, { proactive: true, maxOutputTokens, scene }),
+    signal, sessionId, available: valid,
+    generate: (combined, maxOutputTokens) => backgroundReply(role, followupInstruction, combined, { proactive: true, maxOutputTokens, scene }),
     async deliver(id, text, combined) {
       const finish = await role.reservePocketTurn?.(sessionId);
       let committed;
@@ -142,7 +142,12 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       return { error: '当前剧情节点不可用，请重新选择原作时间线或日常陪伴。' };
     }
   }
-  try { role.companion.noteUser(); } catch {}
+  try {
+    if (target?.id) role.companion.noteSessionUsed?.(target.id);
+    if (!target?.id || !role.companion.activeSessionId || role.companion.activeSessionId() === target.id) {
+      role.companion.noteUser();
+    }
+  } catch {}
   const session = external || options.textOnly ? null : options.sceneWindow && options.sceneWindow === role.sceneWindow
     ? role.sceneSession : !role.sceneWindow ? role.ensureDesktopAppearance() : null;
   const appearance = appearancePorts(role, session);
@@ -275,8 +280,11 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         }
         const firstReceipt = publish(assistants[0], true);
         const proactive = role.companion.store?.data?.proactiveConfig;
-        const service = event.followup && role.companion.proactiveService?.();
-        const follow = service && proactive?.enabled && proactive.channel === 'desktop' && !external && sessionId &&
+        const wantsReply = event.followup ? proactive?.followupEnabled !== false :
+          event.continuation?.startsWith('check-in-') && proactive?.checkInEnabled;
+        const service = wantsReply && role.companion.proactiveService?.();
+        const follow = service && (proactive?.messagingEnabled ?? proactive?.enabled) && proactive.channel === 'desktop' && !external && sessionId &&
+          (!role.companion.activeSessionId || role.companion.activeSessionId() === sessionId) &&
           !source?.storyKey && source?.memoryPolicy !== 'isolated';
         if (assistants.length === 1 && !follow) return;
         async function play() {
@@ -305,7 +313,12 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         });
         if (follow) {
           const signal = AbortSignal.any([playbackSignal, service.sendSignal(role.companion)]);
-          followup = revision => runFollowup(role, options, sessionId, revision, signal, publish);
+          followup = async revision => {
+            if (event.followup) return runFollowup(role, options, sessionId, revision, signal, publish);
+            if (!signal.aborted && role.chatRevision === revision && role.sessionStore.active().id === sessionId) {
+              service.planReply(role.companion, sessionId, event.continuation, role.conversationVisible);
+            }
+          };
         }
       },
       remember(user, assistant, plan, extract, source) {
@@ -352,8 +365,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   }
 }
 
-async function backgroundReply(role, text, signal, { proactive = false, maxOutputTokens, scene }: {
-  proactive?: boolean; maxOutputTokens?: number; scene?: ChatOptions['scene'];
+async function backgroundReply(role, text, signal, { proactive = false, maxOutputTokens, scene, sessionId }: {
+  proactive?: boolean; sessionId?: string; maxOutputTokens?: number; scene?: ChatOptions['scene'];
 } = {}) {
   if (!role.roleDialogue.enabled) throw Error('角色对话插件已停用');
   if (role.clearingChat || role.chatController || !role.state.ai.baseUrl || !role.state.ai.model) throw Error('聊天正在进行、正在清理记录或尚未配置对话模型');
@@ -363,14 +376,17 @@ async function backgroundReply(role, text, signal, { proactive = false, maxOutpu
   const run = proactive ? execute => execute() : execute => role.companion.job('dialogue', execute);
   try {
     return await run(async () => {
-      const context = backgroundContext(text, role.state.history, proactive, maxOutputTokens);
+      const session = sessionId ? role.sessionStore.list().sessions.find(row => row.id === sessionId) : role.sessionStore?.active?.();
+      if (sessionId && !session) throw Error('主动消息会话已改变');
+      const history = sessionId ? role.sessionStore.historyForContext(sessionId, 12, session.storyKey) : role.state.history;
+      const context = backgroundContext(text, history, proactive, maxOutputTokens);
       const { query, history: preparedHistory, extra } = context;
       const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
       const config = aiConfig(role, query, {
         ...extra,
         ...sceneConfig(scene),
-      });
-      config.memories = await role.companion.prepareMemories(query, combined, role.sessionStore?.active?.());
+      }, session);
+      config.memories = session?.memoryPolicy === 'isolated' ? [] : await role.companion.prepareMemories(query, combined, session);
       return role.AI.reply({ config, key: role.key, history: preparedHistory, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
         usageFeature: proactive ? 'care' : 'background',
         stats: { ...effective(role.state, role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled },
