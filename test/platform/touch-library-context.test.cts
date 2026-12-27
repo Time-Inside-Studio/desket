@@ -66,6 +66,14 @@ test('package and public-result mutations leave catalog substate snapshots and l
     assert.deepEqual(api.contextFor(f.stats,'standing',f.config,'home'),before);
   }finally{f.dispose();}
 });
+test('missing dialogue banks expose an editable fallback line',()=>{
+  const f=fixture('a');
+  try{
+    f.options.dialogue={partBank:()=>({})};
+    const api=createTouchLibrary(f.options);
+    assert.deepEqual(new api.TouchLibrary().localBank(f.combo,f.part,f.stats).lines,['……先停一下。']);
+  }finally{f.dispose();}
+});
 test('explicit generated caches restore source metadata and one-shot consumption without cross-context playback',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'platform-touch-context-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const a=fixture('a'),b=fixture('b');try{

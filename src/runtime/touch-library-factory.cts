@@ -1,6 +1,19 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { createTouchLibraryCore } = require('./core-touch-library.cjs');
 
+function normalizeDialogue(dialogue) {
+  return {
+    ...dialogue,
+    partBank(...args) {
+      const bank = dialogue.partBank(...args) || {};
+      return {
+        ...bank,
+        lines: Array.isArray(bank.lines) && bank.lines.length ? bank.lines : [{ text: '……先停一下。' }],
+      };
+    },
+  };
+}
+
 function createTouchLibrary({ pack, canon, dialogue, composition, interaction, substates, presets }) {
   if (!pack || typeof pack.read !== 'function' || !['bunji-v1', 'layered-v1'].includes(pack.manifest?.runtime?.adapter)) throw new TypeError('台词库缺少角色包');
   for (const [service, methods] of [[canon, ['companionStory', 'fingerprint', 'validateResponse']], [dialogue, ['partBank']], [composition, ['restricted', 'wearing', 'activeSubstate']], [interaction, ['availableParts', 'canonicalPart']], [substates, ['current', 'list']]]) {
@@ -10,7 +23,7 @@ function createTouchLibrary({ pack, canon, dialogue, composition, interaction, s
   const core = createTouchLibraryCore({
     manifest: structuredClone(pack.manifest), relationship: structuredClone(pack.read('relationship')),
     art: structuredClone(pack.read('appearance').composition), defaultPresets: structuredClone(presets),
-    partLabels: structuredClone(interaction.labels), composition, canon, dialogue, interaction, substates,
+    partLabels: structuredClone(interaction.labels), composition, canon, dialogue: normalizeDialogue(dialogue), interaction, substates,
     edge: require('./edge-events-factory.cjs').createEdgeEvents({ behavior: pack.read('behavior') }),
     hash: value => crypto.createHash('sha256').update(value).digest('hex'),
     createCancellation: () => new AbortController(),
