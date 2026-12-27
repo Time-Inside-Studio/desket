@@ -92,23 +92,25 @@ function subscribeEvents({
   subscribe(powerMonitor, 'lock-screen', () => lifecycle.activity('lock', true));
   subscribe(powerMonitor, 'resume', () => lifecycle.activity('sleep', false));
   subscribe(powerMonitor, 'unlock-screen', () => lifecycle.activity('lock', false));
-  const { roleShortcuts } = require('./desktop-shortcuts.cjs');
+  const { roleShortcuts, roleShortcutActions } = require('./desktop-shortcuts.cjs');
   const shortcutActions = {
     [roleShortcuts.visibility]: togglePet,
     [roleShortcuts.quickChat]: openMini,
     [roleShortcuts.focus]: () => setSettings({ focusMode: !live.state.settings.focusMode }),
     [roleShortcuts.appearance]: normalAppearance,
   };
-  const shortcutRejected = (key) => {
-    if (live.shortcutErrors.includes(key)) return;
-    live.shortcutErrors.push(key);
+  function updateShortcutLabels() {
+    const bindings = runtimeServices.shortcutBindings();
+    const status = runtimeServices.shortcutStatus();
+    live.shortcutLabels = runtimeServices.shortcutLabels();
+    live.shortcutErrors = roleShortcutActions
+      .filter(action => status[bindings[action]] === 'unavailable')
+      .map(action => live.shortcutLabels[action]);
+  }
+  function shortcutsChanged() {
+    updateShortcutLabels();
     broadcast();
-  };
-  const shortcutRegistered = (key) => {
-    if (!live.shortcutErrors.includes(key)) return;
-    live.shortcutErrors = live.shortcutErrors.filter(shortcut => shortcut !== key);
-    broadcast();
-  };
+  }
   roleRoutes.actions({
     ...shortcutActions,
     visible: () => !!(live.sceneWindow?.isVisible() || live.pet?.isVisible()),
@@ -116,8 +118,11 @@ function subscribeEvents({
     hide: hidePet,
     hideAll: hideRoleWindows,
     showAll: restoreRoleWindows,
-    shortcutRejected,
-    shortcutRegistered,
+    shortcutRejected: shortcutsChanged,
+    shortcutRegistered: () => {
+      if (live.shortcutErrors.length) shortcutsChanged();
+    },
+    shortcutsChanged,
     quietChanged: (value) => {
       if (value) {
         live.companion?.proactiveService()?.cancel(live.companion, '桌面免打扰');
@@ -128,6 +133,7 @@ function subscribeEvents({
       broadcast();
     },
   });
+  updateShortcutLabels();
   if (!runtimeServices.windowsHidden() && roleWindowVisibility.active()) restoreRoleWindows();
   return (suspended, now) => suspended ? suspend() : resume(now);
 }

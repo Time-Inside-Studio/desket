@@ -96,9 +96,8 @@ function createStateDelivery({
       build: require('../../assets/release.json').build,
       systemNotice: live.systemNotice,
       recoveryNotice: live.state.recoveryNotice || '',
-      shortcutErrors: live.shortcutErrors?.map(key => nativeUi(($) => $['native-shortcut-failed'], {
-        shortcut: key.replace('Control', 'Ctrl'),
-      })),
+      shortcutLabels: live.shortcutLabels,
+      shortcutErrors: live.shortcutErrors?.map(shortcut => nativeUi(($) => $['native-shortcut-failed'], { shortcut })),
       displays: screen
         .getAllDisplays()
         .map((d) => ({

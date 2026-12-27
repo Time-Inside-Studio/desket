@@ -59,6 +59,7 @@ interface TrayPorts {
   };
   Language: { DEFAULT: string; nativeText(locale: string, key: Selector): string };
   runtimeServices: {
+    shortcutLabels?(): Record<string, string>;
     windowsHidden(): boolean;
     quiet(): boolean;
     setWindowsHidden(hidden: boolean): unknown;
@@ -100,6 +101,7 @@ function buildTrayTemplate({
   const tr = (key: Selector) => Language.nativeText(locale, key),
     hidden = runtimeServices?.windowsHidden() === true,
     quiet = runtimeServices?.quiet() === true;
+  const shortcuts = runtimeServices?.shortcutLabels?.();
   const active = view.instances.filter((row) => row.leaseHeld),
     canManage = view.canManage && !hidden;
 
@@ -121,7 +123,7 @@ function buildTrayTemplate({
       prefix = 'role:' + row.instanceId + ':';
     const scene = row.surface === 'scene';
     const menu = require('./role-menu.cjs').roleMenu({
-      prefix, text: tr, settings: row, ready, visible: row.visible,
+      prefix, text: tr, shortcuts, settings: row, ready, visible: row.visible,
       canStop: view.canManage, retry: row.phase === 'save-failed',
       actions: {
         quickChat: () => runSimple(row, 'chat'),
@@ -223,7 +225,8 @@ function buildTrayTemplate({
       ? [
           {
             id: 'platform:visibility:' + hidden,
-            label: tr(hidden ? ($) => $['native-tray-restore-all'] : ($) => $['native-tray-hide-all']),
+            label: [tr(hidden ? ($) => $['native-tray-restore-all'] : ($) => $['native-tray-hide-all']), shortcuts?.visibility]
+              .filter(Boolean).join('  '),
             click: () => {
               void runtimeServices.setWindowsHidden(!hidden);
             },

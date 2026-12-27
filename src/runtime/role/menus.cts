@@ -113,7 +113,7 @@ function createMenus({
       unavailable = hugUnavailable(),
       locale = interfaceLocale();
     const menu = require('./platform/role-menu.cjs').roleMenu({
-      text, settings: live.state.settings, ready: !live.quitting, visible: true, canStop: !live.quitting,
+      text, shortcuts: live.shortcutLabels, settings: live.state.settings, ready: !live.quitting, visible: true, canStop: !live.quitting,
       actions: {
         quickChat: openMini,
         chatWindow: openLongChat,

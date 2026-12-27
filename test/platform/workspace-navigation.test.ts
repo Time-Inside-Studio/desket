@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { Breadcrumbs, nextBreadcrumbs, type PageLocation } from '../../src/renderer/main/platform/breadcrumbs';
 import { Shortcuts } from '../../src/renderer/main/platform/shortcuts';
+import { defaultShortcuts, formatShortcut, shortcutFromEvent } from '../../src/shared/contracts/desktop-shortcuts';
 import { MorePage } from '../../src/renderer/main/platform/workspace/more-page';
 import { MultiSelect, choiceList } from '../../src/renderer/shared/ui/multi-select';
 import { Input } from '../../src/renderer/shared/ui/input';
@@ -114,6 +115,23 @@ test('shortcut reference groups the four character actions separately from windo
       assert.match(registered, />可用</);
     }
   }
+});
+
+test('Mac shortcuts distinguish Command from Control and use physical keys for Option combinations', async () => {
+  const i18n = await createI18n(['core']);
+  const bindings = defaultShortcuts(true);
+  const event = { code: 'KeyS', ctrlKey: false, altKey: false, shiftKey: true, metaKey: true };
+  assert.equal(shortcutFromEvent(event), bindings.navigation);
+  assert.equal(formatShortcut(bindings.navigation, true), '⇧⌘S');
+  assert.equal(formatShortcut(bindings.visibility, true), '⌃⌥H');
+  assert.equal(shortcutFromEvent({ ...event, metaKey: false, ctrlKey: true }), defaultShortcuts(false).navigation);
+  bindings.navigation = 'Alt+Meta+7';
+  assert.equal(shortcutFromEvent({ ...event, code: 'Digit7', shiftKey: false, altKey: true }), bindings.navigation);
+  const html = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
+    React.createElement(Shortcuts, { mac: true, bindings })));
+  assert.ok(html.includes('Option+Command+7'));
+  assert.doesNotMatch(html, />(Ctrl|Alt)</);
+  assert.equal(html.match(/aria-haspopup="dialog"/g)?.length, 5);
 });
 
 test('restore preview counts only files from selected groups', async()=>{

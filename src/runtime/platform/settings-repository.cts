@@ -19,6 +19,25 @@ class SettingsRepository{
   registerLive(instanceId,live){if(this.liveRoles.has(instanceId))throw Error('实例设置入口重复');this.liveRoles.set(instanceId,live);if(!live.textOnly)this.live=live;return ()=>{this.liveRoles.delete(instanceId);if(this.live===live)this.live=[...this.liveRoles.values()].filter(row=>!row.textOnly).at(-1)||null;};}
   getLive(characterId,version){return characterId?[...this.liveRoles.values()].find(l=>l.characterId===characterId&&(!version||l.version===version))||null:this.live;}
   multiRole(){return require('./multi-role-config.cjs').validate(this.core().data.multiRole);}
+  shortcutBindings(data = this.core().data) {
+    return require('../desktop-shortcuts.cjs').readShortcuts(data.ui?.shortcuts, process.platform === 'darwin');
+  }
+
+  saveShortcut({ action, accelerator, previous }) {
+    const { validShortcut } = require('../desktop-shortcuts.cjs');
+    const { data, revision } = this.core();
+    const bindings = this.shortcutBindings(data);
+    if (typeof action !== 'string' || !Object.hasOwn(bindings, action) || !validShortcut(accelerator))
+      throw Error('设置格式无效');
+    if (bindings[action] !== previous) throw Error('平台设置已改变，请重新载入');
+    if (accelerator === previous) return bindings;
+    if (Object.values(bindings).includes(accelerator)) throw Error('设置格式无效');
+    bindings[action] = accelerator;
+    data.ui = { ...(object(data.ui) ? data.ui : {}), shortcuts: bindings };
+    this.writeCore(data, revision);
+    return bindings;
+  }
+
   appearanceMode(){
     const value=this.core().data.ui?.appearanceMode;
     return value==='classic'?'classic':'wardrobe';

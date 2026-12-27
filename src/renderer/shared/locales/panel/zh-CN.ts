@@ -1,4 +1,5 @@
 const catalog = {
+  'panel-shortcuts': '{{visibility}} 隐藏或恢复 / {{quickChat}} 快速聊天 / {{focus}} 专注 / {{appearance}} 普通外观',
   'panel-daily-description': '选一个动作，看看角色怎么回应',
   'panel-daily-unavailable': '这个角色包未提供的互动',
   'panel-daily-paused': '养成已暂停。角色仍会回应，饱腹、精力和清洁度保持不变',

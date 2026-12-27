@@ -182,6 +182,7 @@
     });
     for(const k of ['hunger','energy','cleanliness']){$('#'+k).value=state[k];$('#'+k+'-value').textContent=Math.round(state[k])+(state.careEnabled===false?tr((($) => $['panel-paused'])):'');}
     const dk=JSON.stringify([state.displays,window.desketI18n?.language]);if(dk!==displayKey){displayKey=dk;const select=$('#displayId'),selected=select.value,displays=[{id:'auto',label:tr((($) => $['panel-follow-current-location']))},...(state.displays||[])];window.renderWindowOptions('displayId',displays.map(d=>({value:d.id,label:d.label+(d.primary?tr((($) => $['panel-primary-display'])):'')})));if([...select.options].some(option=>option.value===selected))select.value=selected;}
+    $('#desktop-shortcuts').textContent = state.shortcutLabels ? tr($ => $['panel-shortcuts'], state.shortcutLabels) : '';
     $('#desktop-status').textContent=[state.settings.focusMode?tr((($) => $['panel-focus-mode-is-on-companion-activity-is-paused-and-clicks-pass-through'])):'',state.settings.clickThrough?tr((($) => $['panel-full-click-through-is-on-turn-it-off-from-the-tray'])):'',...(state.shortcutErrors||[]),state.recoveryNotice||''].filter(Boolean).join(' ');
     const panelMode=$('#panel-mode');if(panelMode)panelMode.textContent=tr(state.settings.adultMode?(($) => $['panel-adult-assets-enabled']):(($) => $['panel-normal-mode']));
     const library=state.touchLibrary;

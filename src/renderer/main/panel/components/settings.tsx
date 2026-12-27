@@ -188,14 +188,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                 </Label>
               </div>
               <p className="help" id={'desktop-status'} role={'status'} />
-              <p className="settings-tip mt-row text-foreground text-detail">
-                {__companionText(
-                  ($) =>
-                    $[
-                      'companion-shortcuts-ctrl-alt-h-hide-ctrl-alt-c-quick-chat-ctrl-alt-f-focus-ctrl-alt-r-normal-appearance'
-                    ],
-                )}
-              </p>
+              <p className="settings-tip mt-row text-foreground text-detail" id="desktop-shortcuts" />
             </div>
           </SettingsDetails>
           <SettingsDetails

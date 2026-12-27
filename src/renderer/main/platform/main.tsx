@@ -613,6 +613,8 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           : []),
       ]}
       page={navigationPage}
+      mac={view?.platform === 'darwin'}
+      navigationShortcut={view?.shortcutBindings?.navigation}
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
       pocketSync={view?.pocketSync}
@@ -859,7 +861,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
             {page === 'changelog' && <ChangelogPage />}
-            {page === 'shortcuts' && <Shortcuts status={view?.shortcutStatus} />}
+            {page === 'shortcuts' && (
+              <Shortcuts mac={view?.platform === 'darwin'} bindings={view?.shortcutBindings} status={view?.shortcutStatus} />
+            )}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && <div className="min-w-0">
               <GuideHelp onReplay={replay} />

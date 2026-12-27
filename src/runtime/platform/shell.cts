@@ -244,7 +244,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         app.packageOpens?.clear();
         return {paths};
       }
-      if(command==='view')return {guidesPaused:chatsHidden(),shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
+      if(command==='view')return {guidesPaused:chatsHidden(),shortcutBindings:runtimeServices?.shortcutBindings?.(),shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
       if(command==='portrait'){
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
@@ -510,6 +510,11 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         ticket.check();
         pendingBackground=image;
         return {imageId:image.id,name:path.basename(file)};
+      }
+      if(command==='shortcut-save'){
+        const bindings = settings.saveShortcut(input);
+        runtimeServices.setShortcutBindings(bindings);
+        return { ok: true };
       }
       if(command==='general-save'){
         const result=General.save(settings,characterLibrary,input,pendingBackground);

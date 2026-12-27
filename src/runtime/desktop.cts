@@ -53,10 +53,16 @@ function startApplication() {
     const requestBudget = require('./platform/request-budget.cjs').createRequestBudget({
       onChange: () => platformHost?.changed(),
     });
+    const platformSettings = new (require('./platform/settings-repository.cjs').SettingsRepository)(globalDir, {
+      library: characterLibrary,
+      safeStorage,
+      profiles,
+    });
     const runtimeServices = require('./platform/runtime-services.cjs').createRuntimeServices({
       app,
       ipcMain,
       globalShortcut,
+      initialShortcuts: platformSettings.shortcutBindings(),
       onFocus: (id) => {
         const live = platformSettings?.liveRoles.get(id);
         if (live) platformSettings.live = live;
@@ -77,11 +83,6 @@ function startApplication() {
       for (const refresh of speechLayerRefreshers) refresh();
     };
     const powerReady = require('./platform/world-power.cjs').bindWorldPower(app, powerMonitor, worldCoordinator);
-    const platformSettings = new (require('./platform/settings-repository.cjs').SettingsRepository)(globalDir, {
-      library: characterLibrary,
-      safeStorage,
-      profiles,
-    });
     const applicationData = require('./platform/application-data.cjs').createApplicationData({
       root: globalDir,
       hostVersion: app.getVersion(),

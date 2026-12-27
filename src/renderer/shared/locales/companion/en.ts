@@ -403,8 +403,6 @@ const catalog = {
   'companion-click-through': 'Click-through',
   'companion-open-notes-on-startup': 'Open Notes on startup',
   'companion-occasionally-speak-first': 'Occasionally speak first',
-  'companion-shortcuts-ctrl-alt-h-hide-ctrl-alt-c-quick-chat-ctrl-alt-f-focus-ctrl-alt-r-normal-appearance':
-    'Shortcuts: Ctrl+Alt+H Hide / Ctrl+Alt+C Quick chat / Ctrl+Alt+F Focus / Ctrl+Alt+R Normal appearance',
   'companion-original-voice-clips-and-volume': 'Original voice clips and volume',
   'companion-play-original-voice-clips-while-speaking-or-hugging':
     'Play original voice clips while speaking or hugging',

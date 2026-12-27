@@ -390,8 +390,6 @@ const catalog = {
   'companion-click-through': '滑鼠穿透',
   'companion-open-notes-on-startup': '啟動時開啟手記',
   'companion-occasionally-speak-first': '偶爾主動說話',
-  'companion-shortcuts-ctrl-alt-h-hide-ctrl-alt-c-quick-chat-ctrl-alt-f-focus-ctrl-alt-r-normal-appearance':
-    '快捷鍵：Ctrl+Alt+H 隱藏 / Ctrl+Alt+C 輕聊天 / Ctrl+Alt+F 專注 / Ctrl+Alt+R 普通外觀',
   'companion-original-voice-clips-and-volume': '原作短語音與音量',
   'companion-play-original-voice-clips-while-speaking-or-hugging': '說話、擁抱時播放原作短語音',
   'companion-volume': '音量',

@@ -30,6 +30,69 @@ test('shortcut status follows native confirmation, failed registration, retry an
   second.release();assert.equal(changes.at(-1),'idle');
 });
 
+test('editing a shortcut updates focused roles and the tray, survives restart and ignores stale callbacks', async t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const { SettingsRepository } = require('../../dist/runtime/platform/settings-repository.cjs');
+  const { buildTrayTemplate } = require('../../dist/runtime/platform/tray-menu.cjs');
+  const Native = require('../../dist/runtime/platform/native-dialog-i18n.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-shortcuts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const settings = new SettingsRepository(root);
+  const defaults = settings.shortcutBindings();
+  const app = new EventEmitter(), keys = new Map(), events = [];
+  const services = createRuntimeServices({
+    app, ipcMain: new EventEmitter(), initialShortcuts: defaults,
+    globalShortcut: {
+      register(key, callback) {
+        assert.ok(!keys.has(key));
+        keys.set(key, callback);
+        return true;
+      },
+      unregister: key => keys.delete(key),
+    },
+  });
+  const first = services.register('first'), second = services.register('second');
+  first.actions({ [defaults.quickChat]: () => events.push('first') });
+  second.actions({ [defaults.quickChat]: () => events.push('second') });
+  const stale = keys.get(defaults.quickChat);
+  const patch = { action: 'quickChat', previous: defaults.quickChat, accelerator: 'Alt+Meta+K' };
+  for (const accelerator of ['K', 'Shift+K', 'Alt+Alt+K', defaults.visibility, defaults.navigation]) {
+    assert.throws(() => settings.saveShortcut({ ...patch, accelerator }));
+  }
+  const lock = path.join(root, 'platform-settings.json.lock');
+  fs.writeFileSync(lock, '');
+  assert.throws(() => settings.saveShortcut(patch));
+  fs.unlinkSync(lock);
+  assert.deepEqual(settings.shortcutBindings(), defaults);
+  services.setShortcutBindings(settings.saveShortcut(patch));
+  assert.throws(() => settings.saveShortcut(patch));
+  assert.deepEqual(new SettingsRepository(root).shortcutBindings(), services.shortcutBindings());
+  assert.deepEqual([...keys.keys()], [patch.accelerator]);
+  app.emit('desket:shortcut-rejected', defaults.quickChat);
+  assert.equal(services.shortcutStatus()[patch.accelerator], 'pending');
+  app.emit('desket:shortcut-registered', patch.accelerator);
+  assert.equal(services.shortcutStatus()[patch.accelerator], 'ready');
+  second.focus();
+  stale();
+  keys.get(patch.accelerator)();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['second']);
+  const role = { instanceId: 'second', characterId: 'example', phase: 'running', leaseHeld: true };
+  const menu = buildTrayTemplate({
+    controller: { view: () => ({ instances: [role], items: [], canManage: true }) },
+    Language: { nativeText: Native.text }, currentLanguage: () => 'en', runtimeServices: services,
+    nativeUi: selector => Native.text('en', selector),
+  });
+  const quick = menu.flatMap(item => item.submenu || []).find(item => item.id === 'role:second:quick-chat');
+  assert.ok(quick.label.endsWith(services.shortcutLabels().quickChat));
+  services.setShortcutBindings(settings.saveShortcut({ ...patch, previous: patch.accelerator, accelerator: defaults.quickChat }));
+  assert.deepEqual(settings.shortcutBindings(), defaults);
+  assert.deepEqual([...keys.keys()], [defaults.quickChat]);
+  first.release();
+  second.release();
+  assert.equal(keys.size, 0);
+});
+
 test('an asynchronous shortcut registration rejection reaches running roles',()=>{
   const ipc=new EventEmitter(),app=new EventEmitter(),rejected=[];ipc.handle=()=>{};ipc.removeHandler=()=>{};
   const services=createRuntimeServices({ipcMain:ipc,app,globalShortcut:{register:()=>true,unregister(){}}});

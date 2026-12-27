@@ -1,4 +1,4 @@
-import { navigationShortcut } from '../../../shared/contracts/desktop-shortcuts';
+import { defaultShortcuts, formatShortcut, shortcutFromEvent } from '../../../shared/contracts/desktop-shortcuts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PointerEvent, ReactNode } from 'react';
@@ -147,6 +147,8 @@ function nativePalette() {
 
 export function PlatformWindow({
   groups,
+  mac = false,
+  navigationShortcut = defaultShortcuts(mac).navigation,
   page,
   revision,
   libraryCount,
@@ -158,6 +160,8 @@ export function PlatformWindow({
   children,
 }: {
   groups: NavigationGroup[];
+  mac?: boolean;
+  navigationShortcut?: string;
   page: string;
   revision: string | number | undefined;
   libraryCount: number | undefined;
@@ -313,15 +317,14 @@ export function PlatformWindow({
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.code !== 'KeyS' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat)
-        return;
-      event.preventDefault();
+      if (event.repeat || event.isComposing || event.defaultPrevented || shortcutFromEvent(event) !== navigationShortcut) return;
       if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      event.preventDefault();
       toggleNavigation();
     };
     window.addEventListener('keydown', keydown, true);
     return () => window.removeEventListener('keydown', keydown, true);
-  }, [toggleNavigation]);
+  }, [navigationShortcut, toggleNavigation]);
 
   useLayoutEffect(() => {
     const element = shell.current;
@@ -425,14 +428,14 @@ export function PlatformWindow({
                 aria-label={toggleLabel}
                 aria-controls="platform-navigation"
                 aria-expanded={side}
-                aria-keyshortcuts={navigationShortcut}
+                aria-keyshortcuts={navigationShortcut.replace(/(Left|Right|Up|Down)$/, 'Arrow$1')}
                 onClick={toggleNavigation}
               >
                 <PanelLeft aria-hidden="true" />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              {toggleLabel + ' (' + navigationShortcut.replace('Control', 'Ctrl') + ')'}
+              {toggleLabel + ' (' + formatShortcut(navigationShortcut, mac) + ')'}
             </TooltipContent>
           </Tooltip>
           <PlatformBrand />
