@@ -24,9 +24,16 @@ test('settings write preserves an existing colliding temporary file and can retr
 test('one global API configuration is usable without roles and inherited by two roles after reopen',t=>{
   const {root,repo,library,safeStorage,service,save}=fixture(t);assert.equal(repo.profiles.listPrimary().length,0);
   const c=service(),models=API.defaults();for(const p of ['chat','presentation','memory'])Object.assign(models[p],{connectionId:c.id,enabled:true,model:'shared-'+p});
+  models.chat.sampling={temperature:0,top_k:32};
   save(models);assert.equal(repo.profiles.listPrimary().length,0);assert.equal(repo.resolveApi('chat').key,'synthetic-key');
   const reopened=new SettingsRepository(root,{library,safeStorage});
   for(const id of ['test.alpha','test.beta'])assert.equal(reopened.resolve(id,'bundled').connections.chat.model,'shared-chat');
+  for(const id of ['test.alpha','test.beta'])assert.deepEqual(reopened.resolve(id,'bundled').connections.chat.sampling,{temperature:0,top_k:32});
+  const invalid=reopened.apiView().models;invalid.chat.sampling={top_k:1.5};
+  assert.throws(()=>reopened.saveApi({revision:reopened.core().revision,models:invalid}),/top_k/);
+  const reset=reopened.apiView().models;reset.chat.sampling={};
+  reopened.saveApi({revision:reopened.core().revision,models:reset});
+  assert.equal(reopened.resolveApi('chat').sampling,undefined);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root,FILE))).version,2);
   assert.ok(!JSON.stringify(reopened.platform()).includes('synthetic-key'));
 });

@@ -24,6 +24,7 @@ function createSettings({
       model: chat.model,
       prompt: chat.prompt,
       maxOutputTokens: chat.maxOutputTokens,
+      sampling: chat.sampling,
       vision: chat.vision,
       visionVerified: chat.visionVerified,
       visionTarget: chat.visionTarget,

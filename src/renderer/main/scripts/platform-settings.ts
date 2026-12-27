@@ -591,6 +591,14 @@ import { extensionCards } from './settings-bridge/extensions';
       const maxOutputTokens=field(purpose+'-tokens',{label:(($) => $['settings-maximum-output-tokens']),type:'number',min:1},saved.maxOutputTokens);
       const timeoutMs=field(purpose+'-timeout',{label:(($) => $['settings-timeout-milliseconds']),type:'number',min:1000,max:600000},saved.timeoutMs);
       const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
+      const samplingFields = purpose === 'chat' ? [
+        ['temperature', '0–2', ($) => $['settings-sampling-temperature']],
+        ['top_p', '0–1', ($) => $['settings-sampling-top-p']],
+        ['top_k', '1+', ($) => $['settings-sampling-top-k']],
+        ['frequency_penalty', '−2–2', ($) => $['settings-sampling-frequency']],
+        ['presence_penalty', '−2–2', ($) => $['settings-sampling-presence']],
+      ].map(([key, range, tip]) => field('chat-sampling-'+key, {label:key+' ('+range+')'}, String(saved.sampling?.[key] ?? ''), {tip})) : [];
+      const sampling = () => Object.fromEntries(samplingFields.filter(f=>String(f.value).trim()!=='').map(f=>[f.id.slice('chat-sampling-'.length),Number(f.value)]));
       const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{supported:saved.visionVerified?(($) => $['settings-verified-allow-image-understanding']):(($) => $['settings-vision-allow-multimodal']),unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding'])}},saved.vision):null;
       const block=purpose==='chat'?'chat':purpose==='presentation'?'presentationModel':purpose==='memory'?'memory':null;
       const customFields=[connection, model];
@@ -601,6 +609,7 @@ import { extensionCards } from './settings-bridge/extensions';
           ...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),
           ...(currentMode ? {mode:currentMode, enabled:currentMode==='custom'} : {}),
           connectionId:connection.value||null,
+          ...(purpose==='chat'?{sampling:sampling()}:{}),
         };
       };
       if (purpose!=='image') {
@@ -632,7 +641,12 @@ import { extensionCards } from './settings-bridge/extensions';
         })))),resultFields,feedback);
       }
       if (vision && !simple) customFields.push(vision);
-      const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, prompt], {
+      const samplingBlocks = purpose === 'chat' ? [note(($) => $['settings-sampling-help'], {style:'help'}), ...samplingFields,
+        group('actions', [button(($) => $['settings-sampling-reset'], () => {
+          samplingFields.forEach(field=>setField(field,''));
+          publish();
+        })])] : [];
+      const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, prompt, ...samplingBlocks], {
         title: ($) => $['settings-advanced-parameters'],
         formatSummary: t => [
           t(($) => $['settings-purpose-advanced-summary'], {
@@ -645,8 +659,8 @@ import { extensionCards } from './settings-bridge/extensions';
       const blocks=block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[];
       if (simple) {
         if (serviceSaved) blocks.push(note(($) => $['settings-chat-service-saved'], {style:'help'}));
-        blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}));
-        models.chat = () => ({...saved, enabled:true, connectionId:connection.value || null, model:model.value.trim()});
+        blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}), group('collapsible', samplingBlocks, {title:($) => $['settings-advanced-parameters']}));
+        models.chat = () => ({...saved, enabled:true, connectionId:connection.value || null, model:model.value.trim(),sampling:sampling()});
       } else if (modeField) {
         const routing = dynamicNote(t=>{
           if(modeField.value==='disabled')return t($=>$['settings-routing-off']);

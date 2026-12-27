@@ -162,6 +162,8 @@ test('chat setup keeps the new service on retry, preserves other models and only
   await f.model().save();
   assert.equal(f.calls.length,0);
   f.input('chat-model').change(' example ');
+  f.input('chat-sampling-temperature').change('0');
+  f.input('chat-sampling-top_k').change('24');
   f.setFail(true);
   await f.model().save();
   assert.equal(f.input('chat-model').value,' example ');
@@ -170,6 +172,8 @@ test('chat setup keeps the new service on retry, preserves other models and only
   assert.deepEqual(f.calls.map(item=>item.command),['api-save','api-save','return-to-chat']);
   const {chat,memory,image} = f.calls[1].input.models;
   assert.equal(chat.model,'example');assert.equal(chat.enabled,true);
+  assert.equal(chat.sampling.temperature,0);assert.equal(chat.sampling.top_k,24);
+  assert.deepEqual(Object.keys(chat.sampling).sort(),['temperature','top_k']);
   assert.equal(memory.mode,'disabled');assert.equal(image.enabled,false);
   assert.equal(f.calls[2].input.token,'origin');
 });

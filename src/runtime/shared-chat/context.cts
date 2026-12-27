@@ -75,7 +75,7 @@ function readRound(data,order,stageMarks={}){
  });
 }
 async function generateRound(prepared,signal){
- const config=prepared.config,data=await Transport.chatRequest(config.baseUrl,{character:prepared.order.join(', '),feature:'shared-chat',key:config.key,signal,timeoutMs:Math.min(config.timeoutMs,25000),maxBytes:64000,profile:'chat',body:{model:config.model,max_tokens:Math.min(config.maxOutputTokens,prepared.order.length>1?1200:600),temperature:.8,messages:prepared.messages}});
+ const config=prepared.config,data=await Transport.chatRequest(config.baseUrl,{character:prepared.order.join(', '),feature:'shared-chat',provider:config.provider,key:config.key,signal,timeoutMs:Math.min(config.timeoutMs,25000),maxBytes:64000,profile:'chat',body:{model:config.model,max_tokens:Math.min(config.maxOutputTokens,prepared.order.length>1?1200:600),temperature:.8,sampling:config.sampling,messages:prepared.messages}});
  return readRound(data,prepared.order,prepared.stageMarks);
 }
 async function summarize({settings,session,signal}){

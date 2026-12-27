@@ -9,6 +9,18 @@ async function server(t,handler){
 }
 const body=()=>({model:'synthetic',temperature:0.8,max_tokens:512,messages:[{role:'system',content:'规则甲'},{role:'user',content:'你好'},{role:'system',content:'规则乙'}]});
 const envelope=content=>({choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:10,completion_tokens:3,total_tokens:13}});
+test('custom sampling reaches both SDK and streaming chat requests',async t=>{
+  const mock=await server(t,(_call,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(envelope('收到')));});
+  const sampling={temperature:0,top_p:0.8,top_k:40,frequency_penalty:-0.2,presence_penalty:0};
+  const input={...body(),sampling};
+  await chatRequest(mock.base,{body:input});
+  await streamChatRequest(mock.base,{body:input});
+  for(const call of mock.calls){
+    for(const [name,value] of Object.entries(sampling))assert.equal(call.body[name],value);
+    assert.equal(call.body.sampling,undefined);
+  }
+  assert.equal(input.temperature,0.8);
+});
 test('global usage groups responses by host and model and counts trailing stream usage once', async context => {
   const usage = require('../dist/runtime/model-usage.cjs');
   const fs = require('node:fs'), path = require('node:path');

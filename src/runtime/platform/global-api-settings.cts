@@ -19,7 +19,8 @@ function validate(models,connections){
     const customEnabled=p==='presentation'||p==='memory'?mode==='custom':r.enabled;
     if(customEnabled&&(!c||!r.model.trim()))throw Error('启用前请选择连接并填写模型');
     const vision=r.vision??'unknown';if(!['unknown','supported','unsupported'].includes(vision))throw Error('图片理解设置无效');
-    result[p]={connectionId:r.connectionId,model:r.model.trim(),enabled:p==='presentation'||p==='memory'?mode==='custom':r.enabled,maxOutputTokens:r.maxOutputTokens,timeoutMs:r.timeoutMs,prompt:require('../model-prompts.js').validate(r.prompt),vision:p==='chat'?vision:'unknown',visionVerified:p==='chat'&&r.visionVerified===true,visionTarget:p==='chat'&&typeof r.visionTarget==='string'?r.visionTarget:'',...(mode?{mode}:{})};
+    const sampling=p==='chat'?require('../model-wire.cjs').validateModelSampling(r.sampling):{};
+    result[p]={connectionId:r.connectionId,model:r.model.trim(),enabled:p==='presentation'||p==='memory'?mode==='custom':r.enabled,maxOutputTokens:r.maxOutputTokens,timeoutMs:r.timeoutMs,prompt:require('../model-prompts.js').validate(r.prompt),vision:p==='chat'?vision:'unknown',visionVerified:p==='chat'&&r.visionVerified===true,visionTarget:p==='chat'&&typeof r.visionTarget==='string'?r.visionTarget:'',...(mode?{mode}:{}),...(Object.keys(sampling).length?{sampling}:{})};
   }
   return result;
 }

@@ -46,6 +46,7 @@ function requestJSON(url,options={}){
   return metered(url, options, requestJSONNow);
 }
 async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=262144,profile='aux',trace,useSdk=false,onDiagnostic}={}){
+  if (body?.sampling) body=Wire.encodeModelRequest('chat',body,false,url);
   const chat=profile==='chat',timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
   let captured,originalError,attempts=0;
   const aborted=()=>Object.assign(Error(chat?(timeout.aborted?'等待回复超时，本地互动仍可使用。':'已取消这次对话。'):'请求取消或超时'),{code:timeout.aborted?'timeout':'cancel'});
@@ -79,7 +80,8 @@ async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=2621
           const detail=body.messages[i]?.content?.[j]?.image_url?.detail;
           return part.type==='image_url'&&detail?{...part,image_url:{...part.image_url,detail}}:part;
         })}:message);
-        return {...generated,messages,...(body.response_format?{response_format:body.response_format}:{})};
+        const sampling=Object.fromEntries(Object.keys(Wire.samplingLimits).filter(key=>body[key]!==undefined).map(key=>[key,body[key]]));
+        return {...generated,messages,...sampling,...(body.response_format?{response_format:body.response_format}:{})};
       }});
     await core.generateText({model:provider.chatModel(body.model),messages:sdkMessages(body.messages),allowSystemInMessages:true,maxOutputTokens:body.max_tokens,temperature:body.temperature,maxRetries:0,stopWhen:core.isStepCount(1),abortSignal:combined,telemetry:{isEnabled:false}});
     checkAbort();onDiagnostic?.({backend:'sdk',compatibility:false,attempts});return captured.data;
@@ -107,7 +109,7 @@ async function streamNow(url,{key,body,provider='chat',stream=true,signal,timeou
   checkAbort();
   const native=provider!=='chat';
   const decoderStream=native?new Wire.ModelStream(provider):null;
-  const outgoing=native?Wire.encodeModelRequest(provider,body,stream,url):{...body,stream:true,stream_options:{...body.stream_options,include_usage:true}};
+  const outgoing=native?Wire.encodeModelRequest(provider,body,stream,url):{...Wire.encodeModelRequest('chat',body,stream,url),stream:true,stream_options:{...body.stream_options,include_usage:true}};
   let res;
   try{
     res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'text/event-stream, application/json',...modelHeaders(provider,key)},body:JSON.stringify(outgoing),signal:combined,redirect:'error'});
