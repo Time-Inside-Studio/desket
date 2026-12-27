@@ -39,9 +39,11 @@ type wardrobeState struct {
 	AssetRevision                         int
 	AllowRestricted, FixPose, Pending     bool
 	Busy, Dirty, SaveError, SyncPending   bool
+	Scene                                 bool
 }
 
 type wardrobeAction struct {
+	Session string `json:"session,omitempty"`
 	Command string `json:"command"`
 	Value   string `json:"value,omitempty"`
 }
@@ -90,6 +92,7 @@ type Wardrobe struct {
 	visible     int
 	generation  uint64
 	holding     bool
+	heldScene   string
 	holdID      uint64
 	holdStarted time.Time
 	jobs        chan struct{}
@@ -149,8 +152,14 @@ func (wardrobe *Wardrobe) Close() {
 }
 
 func (wardrobe *Wardrobe) emit(command, value string) {
+	wardrobe.mu.RLock()
+	defer wardrobe.mu.RUnlock()
+	wardrobe.enqueue(wardrobe.state.Session, command, value)
+}
+
+func (wardrobe *Wardrobe) enqueue(session, command, value string) {
 	select {
-	case wardrobe.actions <- wardrobeAction{Command: command, Value: value}:
+	case wardrobe.actions <- wardrobeAction{Session: session, Command: command, Value: value}:
 	case <-wardrobe.done:
 	default:
 	}
@@ -459,7 +468,7 @@ func (wardrobe *Wardrobe) renderLoop() {
 
 func (wardrobe *Wardrobe) beginTryOn() {
 	wardrobe.mu.Lock()
-	if wardrobe.state.Busy || wardrobe.state.Preview == nil || wardrobe.pet == nil || wardrobe.holding {
+	if wardrobe.state.Busy || wardrobe.state.Preview == nil || (!wardrobe.state.Scene && wardrobe.pet == nil) || wardrobe.holding {
 		wardrobe.mu.Unlock()
 		return
 	}
@@ -469,6 +478,13 @@ func (wardrobe *Wardrobe) beginTryOn() {
 	wardrobe.holdStarted = time.Now()
 	wardrobe.holdID++
 	id := wardrobe.holdID
+	if wardrobe.state.Scene {
+		// The visible portrait belongs to the scene WebView, not the hidden pet.
+		wardrobe.heldScene = wardrobe.state.Session
+		wardrobe.enqueue(wardrobe.heldScene, "try-on", "")
+		wardrobe.mu.Unlock()
+		return
+	}
 	wardrobe.mu.Unlock()
 	wardrobe.pet.BeginWardrobePreview(&wardrobe.renderer, frame, crop)
 	go func() {
@@ -485,10 +501,15 @@ func (wardrobe *Wardrobe) beginTryOn() {
 func (wardrobe *Wardrobe) endTryOn() bool {
 	wardrobe.mu.Lock()
 	held := wardrobe.holding
+	scene := wardrobe.heldScene
+	if scene != "" {
+		wardrobe.enqueue(scene, "end-try-on", "")
+		wardrobe.heldScene = ""
+	}
 	wardrobe.holding = false
 	wardrobe.holdID++
 	wardrobe.mu.Unlock()
-	if wardrobe.pet != nil {
+	if scene == "" && wardrobe.pet != nil {
 		wardrobe.pet.EndWardrobePreview()
 	}
 	if held {

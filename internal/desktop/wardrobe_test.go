@@ -11,6 +11,27 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestWardrobeSceneTryOnUsesActiveSession(t *testing.T) {
+	wardrobe := &Wardrobe{
+		state:   wardrobeState{Session: "scene-a", Scene: true, Preview: &pet.Frame{}},
+		actions: make(chan wardrobeAction, 4), done: make(chan struct{}),
+	}
+	wardrobe.beginTryOn()
+	wardrobe.beginTryOn()
+	wardrobe.endTryOn()
+	wardrobe.endTryOn()
+	wardrobe.state.Busy = true
+	wardrobe.beginTryOn()
+	if len(wardrobe.actions) != 2 || wardrobe.holding {
+		t.Fatal("expected one scene preview and one release")
+	}
+	for _, command := range []string{"try-on", "end-try-on"} {
+		if action := <-wardrobe.actions; action.Command != command || action.Session != "scene-a" {
+			t.Fatalf("unexpected scene action: %+v", action)
+		}
+	}
+}
+
 func TestWardrobeKeyboardNavigationAndEscape(t *testing.T) {
 	wardrobe := &Wardrobe{
 		state:   wardrobeState{Title: "Appearance", Tab: "outfit", Tabs: []wardrobeTab{{ID: "outfit", Label: "Wardrobe"}, {ID: "expression", Label: "Expression"}}, Labels: map[string]string{"close": "Close wardrobe", "tryOn": "Hold to try on", "cancel": "Cancel", "apply": "Apply"}},

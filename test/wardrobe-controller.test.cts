@@ -1,9 +1,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const {createWardrobeController}=require('../dist/runtime/wardrobe-controller.cjs');
 
-test('native wardrobe shares a draft across tabs and keeps confirmed work after closing',async()=>{
+function wardrobeFixture(){
   class Window extends EventEmitter{
     constructor(options){super();this.options=options;this.visible=false;this.destroyed=false;this.sent=[];this.webContents={send:(channel,value)=>this.sent.push({channel,value})};}
+    setBounds(bounds){this.bounds=bounds;}
     isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}show(){this.visible=true;}showInactive(){this.visible=true;}focus(){}hide(){this.visible=false;}destroy(){this.destroyed=true;this.emit('closed');}async readyNativeSurface(){}
   }
   let busy=true,applied=[];const logs=[];
@@ -14,6 +15,11 @@ test('native wardrobe shares a draft across tabs and keeps confirmed work after 
   const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
   const names={title:'Appearance',busy:'Wait',poseNeeded:'Fix pose',pending:'Queued',close:'Close wardrobe',outfit:'Outfit',headwear:'Hat',pose:'Pose',expression:'Expression',auto:'Auto',front:'Front',eyes:'Eyes',mouth:'Mouth',blush:'Blush',keepBehavior:'Free',fixedPose:'Fixed',confirmDiscard:async()=>true};
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1200,height:800}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>'C:/assets/'+file},instanceId:'role-a',appearance,composition,rules:{},expression:{names:{smile:'Smile'}},edits:()=>({revision:1}),current:()=>settings,validate:(patch,base)=>({...base,...patch}),blocked:()=>busy,apply:async patch=>(applied.push(patch),{ok:true}),secure(){},labels:()=>names,locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback'),diagnostics:{event:(_code,detail)=>logs.push(detail)}});
+  return {controller,settings,names,previewCrop,logs,applied,release:()=>{busy=false;}};
+}
+
+test('native wardrobe shares a draft across tabs and keeps confirmed work after closing',async()=>{
+  const {controller,settings,previewCrop,logs,applied,release}=wardrobeFixture();
   await controller.open('outfit');const window=controller.window();assert.equal(window.options.desketWardrobeOwner,4);assert.equal(window.options.desketInstanceId,'role-a');
   assert.equal(window.sent.at(-1).value.labels.close,'Close wardrobe');
   assert.equal(window.sent.at(-1).value.message,'Wait');
@@ -35,8 +41,54 @@ test('native wardrobe shares a draft across tabs and keeps confirmed work after 
   controller.command(window.webContents,{command:'apply'});
   assert.equal(window.sent.at(-1).value.message,'Queued');
   assert.deepEqual(controller.view().pending.patch,{outfit:'casual',mode:'original',expression:'smile'});
-  await controller.close();assert.equal(window.visible,false);assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');settings.adultMode=false;controller.invalidateAccess();assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');busy=false;await controller.check();
+  await controller.close();assert.equal(window.visible,false);assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');settings.adultMode=false;controller.invalidateAccess();assert.equal(window.sent.at(-1).channel,'wardrobe:invalidate');release();await controller.check();
   assert.deepEqual(applied,[{outfit:'casual',mode:'original',expression:'smile'}]);assert.deepEqual(logs.map(row=>row.details.stage),['open','apply']);assert.doesNotMatch(JSON.stringify(logs),/casual|smile|assets/);controller.dispose();
+});
+
+test('scene reuses native wardrobe cards and isolates previews and queued changes by session',async()=>{
+  const {controller,settings,names,applied,release}=wardrobeFixture();
+  await controller.open('outfit');
+  const window=controller.window();
+  controller.command(window.webContents,{command:'select',value:'outfit:casual'});
+  controller.command(window.webContents,{command:'tab',value:'expression'});
+  const faceView=window.sent.at(-1).value;
+  controller.command(window.webContents,{command:'apply'});
+  const previews=[];
+  const scene={isDestroyed:()=>false,getBounds:()=>({x:550,y:60,width:640,height:450}),webContents:{send:(channel,value)=>{assert.equal(channel,'scene:wardrobe-preview');previews.push(value);}}};
+  controller.setScene(scene);
+  assert.equal(window.visible,false);
+  release();await controller.check();assert.deepEqual(applied,[]);
+  await controller.open('expression');
+  assert.equal(controller.window(),window);
+  const sceneView=window.sent.at(-1).value;
+  assert.equal(sceneView.scene,true);
+  assert.deepEqual(sceneView.tabs,faceView.tabs);
+  assert.deepEqual(sceneView.cards.map(card=>card.id),faceView.cards.map(card=>card.id));
+  assert.notEqual(sceneView.session,faceView.session);
+  const send=(command,value='')=>controller.command(window.webContents,{session:sceneView.session,command,value});
+  controller.command(window.webContents,{session:faceView.session,command:'select',value:'expression:smile'});
+  assert.deepEqual(controller.view().draft.patch,{});
+  send('select','expression:smile');send('try-on');send('end-try-on');
+  assert.equal(previews[0].expression,'smile');assert.equal(previews[0].outfit,'work');
+  assert.equal(previews[0].adultMode,undefined);assert.equal(previews[1],null);
+  assert.equal(settings.expression,'auto');
+  names.confirmDiscard=async()=>false;
+  assert.equal(await controller.prepareClose({leavingScene:true}),false);
+  names.confirmDiscard=async()=>true;
+  send('try-on');controller.setScene(null);controller.show();
+  assert.equal(previews.length,4);assert.equal(previews[3],null);
+  assert.equal(window.visible,true);assert.equal(controller.view().pending.patch.outfit,'casual');
+  send('cancel-pending');assert.ok(controller.view().pending);
+  controller.setScene(scene);
+  await controller.open('expression');
+  const session=window.sent.at(-1).value.session;
+  controller.command(window.webContents,{session,command:'select',value:'expression:smile'});
+  controller.command(window.webContents,{session,command:'apply'});
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.setScene(null);controller.show();await controller.check();
+  assert.equal(controller.view().pending,null);
+  assert.deepEqual(applied,[{expression:'smile'}]);
+  controller.dispose();
 });
 
 test('native window creation failure retains the selected tab for the classic fallback',async()=>{

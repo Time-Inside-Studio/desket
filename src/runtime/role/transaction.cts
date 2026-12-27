@@ -62,6 +62,11 @@ function createTransaction({
       assetRevision = edits.revision;
     session.sync?.(live.state.settings, edits);
     const event = session.prepareManual(crypto.randomUUID(), patch, edits);
+    // Core queues a private copy. Only tag that copy, never accept a renderer flag.
+    if (event && wardrobe && session.surface === 'scene') {
+      const pending = session.pending.get(event.id);
+      if (pending && typeof pending === 'object') Object.assign(pending, { wardrobe: true });
+    }
     broadcast();
     if (!event)
       return {

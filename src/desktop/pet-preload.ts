@@ -120,6 +120,12 @@ contextBridge.exposeInMainWorld('desket', {
   hide: () => ipcRenderer.send('pet:hide'),
   normalAppearance: () => ipcRenderer.invoke('appearance:normal'),
   closeScene: () => ipcRenderer.send('scene:close'),
+  openSceneWardrobe: () => ipcRenderer.invoke('scene:wardrobe'),
+  onSceneWardrobePreview: (callback) => {
+    const receive = (_, preview) => callback(preview);
+    ipcRenderer.on('scene:wardrobe-preview', receive);
+    return () => ipcRenderer.removeListener('scene:wardrobe-preview', receive);
+  },
   sceneLayout: (key: string, layout?: unknown) => ipcRenderer.invoke('scene:layout', key, layout),
   sceneContext: (context: unknown) => ipcRenderer.invoke('scene:context', context),
   sceneBackdrop: (selection) =>

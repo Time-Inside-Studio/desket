@@ -148,6 +148,10 @@ function createScene({
         },
         set sceneWindow(value) {
           live.sceneWindow = value;
+          live.wardrobeController?.setScene(value);
+        },
+        confirmSceneClose() {
+          return live.wardrobeController?.prepareClose({ leavingScene: true }) ?? true;
         },
         get secureWindow() {
           return secureWindow;
