@@ -20,14 +20,23 @@ const copy = (zhCN: string, en: string, zhHK = zhCN, zhTW = zhCN) => ({
 });
 
 /**
- * User-facing summary of commits after the latest repository tag. Keep each item to one short sentence.
+ * User-facing changes grouped by release. Keep each item to one short sentence.
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '当前开发版',
-    range: 'v0.1.2-dev → 当前',
-    date: '2026-12-27',
+    version: '0.1.3-dev',
+    range: 'v0.1.2-dev → v0.1.3-dev',
+    date: '2026-12-28',
     entries: [
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '更新日志，可在设置中查看各版本的变化',
+          'A changelog in Settings to see what changed in each version',
+          '更新日誌，可在設定中查看各版本的變化',
+          '更新日誌，可在設定中查看各版本的變化',
+        ),
+      },
       {
         kind: copy('新增', 'Added'),
         text: copy(
