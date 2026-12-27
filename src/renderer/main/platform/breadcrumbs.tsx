@@ -10,7 +10,7 @@ export type PageLocation = {
 };
 
 export const morePages = ['graph', 'pocket', 'plugins'];
-export const settingsPages = ['usage', 'shortcuts', 'diagnostics', 'about'];
+export const settingsPages = ['usage', 'shortcuts', 'diagnostics', 'changelog', 'about'];
 
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];

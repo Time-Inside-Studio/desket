@@ -171,6 +171,8 @@ const catalog = {
   'core-nav-settings': '设置',
   'core-nav-plugins': '插件',
   'core-nav-about': '关于',
+  'core-nav-changelog': '更新日志',
+  'core-changelog-intro': '按仓库版本整理本端的新增、优化、移除与修复',
   'core-about-version': '应用版本',
   'core-about-build': '构建号',
   'core-about-license': '项目许可',

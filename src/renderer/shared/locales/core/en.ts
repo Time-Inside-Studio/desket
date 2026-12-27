@@ -171,6 +171,8 @@ const catalog = {
   'core-nav-settings': 'Settings',
   'core-nav-plugins': 'Plugins',
   'core-nav-about': 'About',
+  'core-nav-changelog': 'Changelog',
+  'core-changelog-intro': 'A version-based summary of additions, improvements, removals, and fixes for this app.',
   'core-about-version': 'App version',
   'core-about-build': 'Build ID',
   'core-about-license': 'License',

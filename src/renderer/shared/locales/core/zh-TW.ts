@@ -171,6 +171,8 @@ const catalog = {
   'core-nav-settings': '設定',
   'core-nav-plugins': '外掛程式',
   'core-nav-about': '關於',
+  'core-nav-changelog': '更新日誌',
+  'core-changelog-intro': '按倉庫版本整理本端的新增、優化、移除與修復',
   'core-about-version': '應用程式版本',
   'core-about-build': '組建編號',
   'core-about-license': '專案授權',

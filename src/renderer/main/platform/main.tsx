@@ -37,6 +37,7 @@ import { localizeLibrary, selectedVersion, type LibraryItem, type LaunchHistory 
 import { HomeHistory } from './workspace/home-history';
 import { PluginsPage, type PluginData } from './workspace/plugins-page';
 import { AboutPage } from './workspace/about-page';
+import { ChangelogPage } from './workspace/changelog-page';
 import type { WorkspaceView, WorkspaceTarget, RoleTarget } from './workspace/model';
 import { GuideHelp, TaskGuide, useGuidance } from './guidance';
 import { activeGoal, freshWorkspace } from './workspace/guide-plan';
@@ -137,6 +138,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       usage: t(($) => $['platform-extra-usage-title']),
       plugins: t(($) => $['core-nav-plugins']),
       about: t(($) => $['core-nav-about']),
+      changelog: t(($) => $['core-nav-changelog']),
       packages: t(($) => $['core-nav-packages']),
       shortcuts: t(($) => $['core-nav-shortcuts']),
       diagnostics: t(($) => $['core-nav-diagnostics']),
@@ -856,6 +858,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             generalControls={<ThemeAccentSettings />}
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
+            {page === 'changelog' && <ChangelogPage />}
             {page === 'shortcuts' && <Shortcuts status={view?.shortcutStatus} />}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && <div className="min-w-0">
