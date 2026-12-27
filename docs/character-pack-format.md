@@ -140,6 +140,22 @@
 
 可选入口包括 `dialogue`、`canonContext`、`facts`、`layerCatalog`、`presets`、`wardrobe`、`clothing`、`interactionDialogue`、`layeredDialogue`、`relationship`、`canonRules` 和 `archive`。通用角色未提供时使用中性空数据，不继承示例角色台词、关系和事实纠正规则。资源库根据身体、服装和配饰绑定自动补充素材目录；不必为每张新增图手写目录行。复杂服装子状态仍需提供对应的搭配配置。
 
+### 主屏幕小组件的大头像取景框
+
+在 `appearance.json` 的 `composition.poses[姿态 ID]` 中可选填 `avatarCrop`，控制 iOS 主屏幕小组件「大头像」展示的范围。每个姿态独立配置，同一姿态的服装共用取景框。小组件从当前穿搭和表情合成的画面取景，「上半身」和「全身」保持各自的取景方式。清单中的 `presentation.avatar` 仍需保留，供角色库等位置使用
+
+例如，站姿画布为 1000 × 2000 像素，想从左上角 (250, 100) 截取 500 × 500 像素时，在现有 `composition.poses.standing` 对象中加入以下字段，保留原有图层和服装绑定
+
+```json
+{
+  "avatarCrop": { "x": 0.25, "y": 0.05, "width": 0.5, "height": 0.25 }
+}
+```
+
+以镜像前、含透明留白的完整姿态画布左上角为原点，向右、向下为正方向。`x` 和 `width` 除以画布宽度，`y` 和 `height` 除以画布高度。对象仅含这四个数值，均在 0 到 1 之间，宽高大于 0，且 `x + width ≤ 1`、`y + height ≤ 1`。建议以实际像素接近正方形的区域框住头部，给发梢、耳朵和头饰留出空间。运行 `runtime package check --project=角色工程/project.json` 检查范围，再切换穿搭核对构图
+
+省略该字段时，小组件根据五官图层自动取景。缺少可用五官图层时，依次参考头部锚点和姿态内容顶部。旧包无需补填
+
 ### 事实与剧情条件
 
 角色的 `profile.identity.subjectIds` 声明事实资料中代表本人的主体编号。`facts` 入口包含 `facts` 数组及按来源编号索引的 `evidence`。以下示例将一项已核对的人物年龄与原始资料关联：

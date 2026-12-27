@@ -63,6 +63,14 @@ work/
 
 默认服装提供普通模式底图。按整套服装或独立部件控制可见性，分别使用 `appearanceRules.restrictedOutfits` 和 `composition.assets[素材].restricted`。在编辑器切换「预览受限素材」核对两种组合，多人舞台按普通模式选取素材。
 
+### 头像取景框
+
+iOS 主屏幕小组件的「大头像」从当前穿搭和表情合成的立绘取景。默认按五官图层、头部锚点、内容顶部依次自动定位。单张立绘或需要精确构图时，可在 `appearance.json` 的 `composition.poses[姿态 ID]` 中加入 `avatarCrop`。各姿态独立设置，保留清单中的 `presentation.avatar`
+
+1. 在镜像前的完整姿态画布上量取矩形，包含透明边距，以左上角为原点，向右和向下为正方向。为发梢和头饰留白，优先选取像素宽高相近的区域。缺少可靠位置时省略字段
+2. 将左边距和宽度除以画布宽度，将上边距和高度除以画布高度。例如 1000 × 2000 画布上从 (250, 100) 截取 500 × 500 像素，写入 `"avatarCrop": {"x":0.25,"y":0.05,"width":0.5,"height":0.25}`
+3. 只填写上述四个数值，均在 0 到 1 之间，宽高大于 0，`x + width ≤ 1` 且 `y + height ≤ 1`。运行 `check` 后核对同姿态下不同穿搭的头部是否完整。画布尺寸或留白改变时重新核算取景框
+
 ## 集合与扩展
 
 集合使用 `packageType` 和 `contentKind` 均为 `collection`，`contentManifest` 为 `payload/collection.json`。`members` 包含 1–512 个唯一的 `characterId`。`entrypoints` 至少绑定一份文档，初始化默认提供空关系图。集合负责共享关系、世界书、时间线、界面主题、快捷菜单徽章、桌面气泡、场景、前景、道具、对白框、姓名牌、音乐与环境音。集合文档中的资源路径从包根起算，带 `payload/` 前缀。

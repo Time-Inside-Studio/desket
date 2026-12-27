@@ -13,6 +13,18 @@ function readJSON(file,maxBytes=16*1024*1024){
   const stat=fs.statSync(file);if(!stat.isFile()||stat.size>maxBytes)throw Error('Invalid or oversized character JSON: '+path.basename(file));
   return JSON.parse(fs.readFileSync(file,'utf8'));
 }
+function validateAvatarCrops(poses) {
+  const fields = ['x', 'y', 'width', 'height'];
+  for (const [pose, layout] of Object.entries(poses)) {
+    const crop = layout?.avatarCrop;
+    if (crop === undefined) continue;
+    if (!jsonObject(crop) || Object.keys(crop).length !== fields.length ||
+        !fields.every(key => Number.isFinite(crop[key]) && crop[key] >= 0 && crop[key] <= 1) ||
+        crop.width <= 0 || crop.height <= 0 || crop.x + crop.width > 1 || crop.y + crop.height > 1) {
+      throw Error('姿态 ' + pose + ' 的 avatarCrop 需要画布内的归一化矩形，宽高必须大于 0');
+    }
+  }
+}
 function validateManifest(raw){
   require('./validation.cjs').assert('characterManifest',raw,'角色包清单格式无效');
   const required=raw.runtime?.adapter==='layered-v1'?GENERIC_REQUIRED:REQUIRED;
@@ -119,6 +131,7 @@ class CharacterPack{
     }
     const appearance=this.read('appearance'),profile=this.read('profile'),persona=this.read('persona'),relationship=this.read('relationship'),rules=this.read('canonRules');
     if(!jsonObject(appearance.composition)||!jsonObject(appearance.composition.poses)||!jsonObject(appearance.composition.assets))throw Error('Invalid character appearance');
+    validateAvatarCrops(appearance.composition.poses);
     require('./anchors.js').validate(appearance.composition.anchorProfiles);
     for(const pose of this.manifest.capabilities.poses)if(!appearance.composition.poses[pose])throw Error('Missing declared pose: '+pose);
     if(profile.name!==this.manifest.name||!jsonObject(profile.identity))throw Error('Character profile does not match manifest');

@@ -50,6 +50,31 @@ test('author CLI creates, packs, verifies and reopens a static character with an
   assert.equal((await run(['pack', revised, `--output=${next}`])).version, '1.0.1');
 });
 
+test('optional pose avatarCrop survives packaging and rejects invalid normalized rectangles', async context => {
+  const root = workspace(context);
+  const directory = path.join(root, 'actor');
+  const draft = await run(['init-character', '--id=example.actor', '--name=示例', '--directory=' + directory, '--image=' + image]);
+  const project = '--project=' + draft.project;
+  const file = path.join(directory, 'payload/appearance.json');
+  const art = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const crop = { x: 0.25, y: 0.05, width: 0.5, height: 0.25 };
+  for (const invalid of [null, [], { ...crop, width: 0 }, { ...crop, height: -1 }, { ...crop, x: 0.6 },
+    { ...crop, y: 0.9 }, { ...crop, x: false }, { ...crop, y: '0' }, { ...crop, top: 0 }, { ...crop, y: undefined }]) {
+    art.composition.poses.standing.avatarCrop = invalid;
+    fs.writeFileSync(file, JSON.stringify(art));
+    await assert.rejects(run(['check', project]), /avatarCrop/);
+  }
+  art.composition.poses.standing.avatarCrop = crop;
+  fs.writeFileSync(file, JSON.stringify(art));
+  await run(['check', project]);
+  const output = path.join(root, 'actor.petpkg');
+  await run(['pack', project, '--output=' + output]);
+  await run(['verify', '--archive=' + output]);
+  await run(['unpack', '--archive=' + output, '--directory=' + path.join(root, 'edit')]);
+  const reopened = JSON.parse(fs.readFileSync(path.join(root, 'edit/payload/appearance.json'), 'utf8'));
+  assert.deepEqual(reopened.composition.poses.standing.avatarCrop, crop);
+});
+
 test('author handoff copies the local guide and CLI prefix supplied by the host', async () => {
   const { createPackageController } = require('../../dist/runtime/platform/package-controller.cjs');
   const guide = await run(['guide']);
