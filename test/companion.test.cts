@@ -329,3 +329,118 @@ test('MEM-03: persistence failure during extraction apply does not advance lastM
   assert.equal(c.store.data.memories.length,0);
   assert.equal(c.store.data.pending.length,1);
 });
+
+test('MEM-04: end-to-end mock route guards negation flip, review recall isolation, reopen, explicit sensitive remember and manual confirm/edit/reject',async t=>{
+  let mode='truncated-neg';
+  const mock=await server(t,body=>{
+    if(body.model==='dialogue-test'){
+      return {choices:[{message:{content:'收到。'}}]};
+    }
+    const rows=JSON.parse(body.messages[1].content).messages;
+    if(mode==='truncated-neg'){
+      return response({memories:[{sourceId:rows[0].id,text:'用户喜欢咖啡',quote:'喜欢咖啡'}]});
+    }
+    if(mode==='polarity-conflict'){
+      return response({memories:[{sourceId:rows[0].id,text:'用户喜欢咖啡',quote:rows[0].text}]});
+    }
+    if(mode==='review-hearsay'){
+      return response({memories:[{sourceId:rows[0].id,text:'用户喜欢咖啡',quote:'喜欢咖啡'}]});
+    }
+    if(mode==='sensitive-explicit'){
+      return response({memories:[{sourceId:rows[0].id,text:'用户对花生过敏',quote:rows[0].text}]});
+    }
+    if(mode==='same-source-conflict'){
+      return response({memories:[
+        {sourceId:rows[0].id,text:'用户喜欢咖啡',quote:'喜欢咖啡'},
+        {sourceId:rows[0].id,text:'用户不喜欢咖啡',quote:'喜欢咖啡'},
+      ]});
+    }
+    if(mode==='older-retry'){
+      return response({memories:[{sourceId:rows[0].id,text:rows[0].text,quote:rows[0].text}]});
+    }
+    return response({memories:[]});
+  });
+
+  const dir=root(t);
+  const sessionA={id:'sA',timelineId:'t1',timelineOrder:1,createdAt:1,memoryPolicy:'timeline'};
+  const originA={sessionId:'sA',timelineId:'t1',timelineOrder:1,startedAt:1};
+  const c=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'memory-test',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+
+  // 1. Truncated negation -> INVALID, zero write, pending kept with issue=invalid-quote.
+  c.change(d=>{d.pending=[{id:'n1',text:'我不喜欢咖啡',time:10,origin:originA}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.pending[0].issue,'invalid-quote');
+
+  // 2. Full sentence opposite polarity -> CONFLICT, zero write, pending kept with issue=conflict.
+  mode='polarity-conflict';
+  c.change(d=>{d.pending=[{id:'n2',text:'我不喜欢咖啡',time:20,origin:originA}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.pending[0].issue,'conflict');
+
+  // 3. Same-source contradictory conclusions -> CONFLICT, zero write.
+  mode='same-source-conflict';
+  c.change(d=>{d.pending=[{id:'n3',text:'我喜欢咖啡',time:30,origin:originA}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.pending[0].issue,'conflict');
+
+  // 4. Hearsay -> saved as review, invisible across reopen and excluded from next dialogue request.
+  mode='review-hearsay';
+  c.change(d=>{d.pending=[{id:'r1',text:'朋友说我喜欢咖啡',time:40,origin:originA}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,1);
+  assert.equal(c.store.data.memories[0].review,true);
+
+  // Explicit sensitive remember stays review (cannot borrow explicit/pinned to become confirmed).
+  mode='sensitive-explicit';
+  const sensRes=await c.command('memory:remember',{text:'我对花生过敏',sourceId:'sens1'});
+  assert.equal(sensRes.rememberResult.status,'review');
+  const peanut=c.store.data.memories.find(m=>m.text.includes('花生'))!;
+  assert.equal(peanut.review,true);
+  assert.equal(peanut.confirmed,undefined);
+  assert.equal(peanut.pinned,false);
+
+  // Reopen and verify neither review item enters recall or the next dialogue request.
+  c.stop();await c.drain();
+  const reopened=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{reopened.stop();await reopened.drain();});
+  assert.deepEqual(reopened.memories('咖啡 花生'),[]);
+  await createFixtureAI(reopened.mood).reply({
+    config:{baseUrl:mock.baseUrl,model:'dialogue-test',memories:reopened.memories('咖啡 花生')},
+    text:'我想喝咖啡吃花生',
+    stats:{settings:{pose:'standing',outfit:'default'},story:{}},
+  });
+  const dialogueReq=mock.requests.at(-1).body;
+  const systemText=dialogueReq.messages.filter(m=>m.role==='system').map(m=>m.content).join('');
+  assert.equal(systemText.includes('用户喜欢咖啡'),false);
+  assert.equal(systemText.includes('花生过敏'),false);
+
+  // Manual pin does NOT confirm; edit/confirm DOES confirm; reject removes review without touching formal memory.
+  const coffeeRev=reopened.store.data.memories.find(m=>m.text==='用户喜欢咖啡')!;
+  await reopened.command('memory:save',{id:coffeeRev.id,pinned:true});
+  assert.equal(reopened.store.data.memories.find(m=>m.id===coffeeRev.id).review,true);
+  assert.deepEqual(reopened.memories('咖啡'),[]);
+  await reopened.command('memory:save',{id:coffeeRev.id,text:'朋友提到用户喜欢咖啡'});
+  assert.equal(reopened.memories('咖啡').length,1);
+  const peanutRev=reopened.store.data.memories.find(m=>m.text.includes('花生'))!;
+  await reopened.command('memory:delete',{id:peanutRev.id});
+  assert.equal(reopened.memories('咖啡').length,1);
+
+  // Old message retry cannot revoke newer correction "叫我小周".
+  mode='older-retry';
+  reopened.change(d=>{d.pending=[{id:'a2',text:'叫我小周',time:200,origin:originA}];});
+  await reopened.extract();
+  reopened.change(d=>{d.pending=[{id:'a1',text:'叫我小林',time:100,origin:originA}];});
+  await reopened.extract();
+  const addressRecall=reopened.memories('叫我').map(m=>m.text);
+  assert.equal(addressRecall.includes('叫我小周'),true);
+  assert.equal(addressRecall.includes('叫我小林'),false);
+  const lin=reopened.store.data.memories.find(m=>m.text==='叫我小林')!;
+  assert.equal(lin.review,true);
+  assert.equal(lin.supersedes,undefined);
+});

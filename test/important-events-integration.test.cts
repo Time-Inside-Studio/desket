@@ -192,3 +192,30 @@ test('MEM-03: invalid event rejects source before writing memory and 200-event c
   assert.equal(c.store.data.memories.length,1);
   assert.equal(c.store.data.memories[0].text,'上限主记忆');
 });
+
+test('MEM-04: risky candidate with valid event leaves existing formal memory untouched and creates no event',async t=>{
+  const api=await mockApi(t,body=>{
+    const row=JSON.parse(body.messages[1].content).messages[0];
+    return {body:{choices:[{message:{content:JSON.stringify({memories:[{
+      text:'用户喜欢咖啡',quote:'喜欢咖啡',sourceId:row.id,
+      event:{title:'咖啡节',when:'2026-10-01T09:00'}
+    }]})}}]}};
+  });
+  const c=new Companion({root:root(t),safe});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:api.baseUrl,model:'memory-test',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  const origin={sessionId:'s1',timelineId:'t1',timelineOrder:1,startedAt:1};
+  c.change(d=>{
+    d.memories.push({
+      id:'formal-1',origin,fingerprint:'formal-fp',text:'用户喜欢咖啡',
+      topics:[],importance:60,sources:['seed'],pinned:false,created:1,updated:1,mentions:0
+    });
+    d.pending=[{id:'risk-ev',text:'朋友说我喜欢咖啡',time:10,origin}];
+  });
+  const before=structuredClone(c.store.data.memories[0]);
+  await c.extract();
+  assert.equal(c.store.data.memories.length,1);
+  assert.deepEqual(c.store.data.memories[0],before);
+  assert.equal(c.store.data.events.length,0);
+});

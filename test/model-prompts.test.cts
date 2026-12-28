@@ -86,9 +86,21 @@ test('empty, reasoning-only, unfinished and invalid envelopes fail once; failed 
   await c.command('route:save',{role:'memory',...config,prompt:'记忆偏好'});
   await c.command('memory:settings',{allowOnline:true});
   c.change(d=>d.pending.push({id:'one',text:'我喜欢温水',time:Date.now()}));
-  respond(envelope('<think>PRIVATE_ONLY</think>'));await assert.rejects(c.extract());assert.equal(c.store.data.pending.length,1);assert.equal(c.store.data.memoryPaused,true);assert.equal(c.store.data.memories.length,0);
+  respond(envelope('<think>PRIVATE_ONLY</think>'));await assert.rejects(c.extract());assert.equal(c.store.data.pending.length,1);assert.equal(c.store.data.pending[0].issue,'reasoning-only');assert.equal(c.store.data.memoryPaused,false);assert.equal(c.store.data.memories.length,0);
   respond(envelope('{"memories":[]}'));await c.command('memory:retry');assert.equal(c.store.data.pending.length,0);assert.equal(c.store.data.memoryPaused,false);
   respond(envelope('[SKIP]'));assert.equal(await AI.reply({config:{...config,allowSkip:true},text:'主动关心'}),'');
+});
+test('MEM-04: memory prompts require complete verbatim quotes preserving subject, polarity, condition, time, hearsay and correction',()=>{
+  for(const text of [Prompts.presets.memory.general,Prompts.presets.memory.deepseek,Prompts.memoryRules]){
+    assert.match(text,/完整/);
+    assert.match(text,/主体/);
+    assert.match(text,/极性/);
+    assert.match(text,/条件/);
+    assert.match(text,/时间/);
+    assert.match(text,/转述/);
+    assert.match(text,/更正/);
+    assert.match(text,/\{"memories":\[\]\}/);
+  }
 });
 test('content diagnostics omit reasoning and changing the dialogue preference invalidates library context',()=>{
   for(const value of [envelope('<think>PRIVATE</think>'),envelope('<think>PRIVATE'),envelope(null)])assert.doesNotMatch(JSON.stringify(Content.diagnostic(Content.inspect(value))),/PRIVATE/);
