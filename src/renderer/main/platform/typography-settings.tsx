@@ -36,6 +36,7 @@ export function TypographySettings() {
   const mountedRef = useRef(true);
   const inFlightRef = useRef<Promise<void> | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
   const searchInputId = useId();
 
@@ -101,6 +102,7 @@ export function TypographySettings() {
 
   useEffect(() => {
     setActiveIndex(0);
+    if (pickerOpen) searchInputRef.current?.focus();
   }, [searchQuery, pickerOpen]);
 
   useEffect(() => {
@@ -243,36 +245,45 @@ export function TypographySettings() {
 
         {/* Installed System Fonts Selector */}
         {hasSystemApi && (
-          <div className="mt-tight grid gap-control">
-            <div className="flex flex-wrap items-center justify-between gap-control">
-              <span className="text-caption font-medium text-muted-foreground">
-                {t(($) => $['settings-typography-system-heading'])}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-expanded={pickerOpen}
-                aria-controls={pickerOpen ? listboxId : undefined}
-                onClick={handleTogglePicker}
-                onFocus={() => loadSystemFonts()}
+          <div className="mt-tight grid gap-compact">
+            <span className="text-caption font-medium text-muted-foreground">
+              {t(($) => $['settings-typography-system-heading'])}
+            </span>
+            <button
+              type="button"
+              aria-expanded={pickerOpen}
+              aria-controls={pickerOpen ? listboxId : undefined}
+              onClick={handleTogglePicker}
+              onFocus={() => loadSystemFonts()}
+              className={cn(
+                'flex h-field-control w-full min-w-0 cursor-pointer items-center justify-between gap-control rounded-control border bg-card px-field py-control text-start text-body transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                pref.fontMode === 'system' && pref.systemFontFamily
+                  ? 'border-primary bg-selection/50 text-foreground'
+                  : 'border-input text-muted-foreground hover:border-primary/50 hover:text-foreground',
+              )}
+            >
+              <span
+                className="min-w-0 flex-1 truncate font-medium"
+                style={
+                  pref.fontMode === 'system' && pref.systemFontFamily
+                    ? { fontFamily: `${JSON.stringify(pref.systemFontFamily)}, sans-serif` }
+                    : undefined
+                }
               >
-                <span className="max-w-44 truncate">
-                  {pref.fontMode === 'system' && pref.systemFontFamily
-                    ? pref.systemFontFamily
-                    : pickerOpen
-                      ? t(($) => $['settings-typography-system-collapse'])
-                      : t(($) => $['settings-typography-system-expand'])}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
-                    pickerOpen && 'rotate-180',
-                  )}
-                  aria-hidden="true"
-                />
-              </Button>
-            </div>
+                {pref.fontMode === 'system' && pref.systemFontFamily
+                  ? pref.systemFontFamily
+                  : pickerOpen
+                    ? t(($) => $['settings-typography-system-collapse'])
+                    : t(($) => $['settings-typography-system-expand'])}
+              </span>
+              <ChevronDown
+                className={cn(
+                  'size-4 shrink-0 text-muted-foreground opacity-60 transition-transform motion-reduce:transition-none',
+                  pickerOpen && 'rotate-180',
+                )}
+                aria-hidden="true"
+              />
+            </button>
 
             {pickerOpen && (
               <div className="grid gap-control rounded-panel border border-border bg-background/40 p-control">
@@ -282,6 +293,7 @@ export function TypographySettings() {
                     aria-hidden="true"
                   />
                   <Input
+                    ref={searchInputRef}
                     id={searchInputId}
                     type="search"
                     value={searchQuery}
@@ -336,13 +348,14 @@ export function TypographySettings() {
                     ref={listRef}
                     role="listbox"
                     aria-label={t(($) => $['settings-typography-system-heading'])}
-                    className="grid max-h-56 gap-0.5 overflow-y-auto overscroll-contain pe-0.5"
+                    className="grid max-h-72 gap-0.5 overflow-y-auto overscroll-contain pe-0.5"
                   >
                     {filteredFonts.map((fontName, index) => {
                       const selected =
                         pref.fontMode === 'system' &&
                         pref.systemFontFamily.toLowerCase() === fontName.toLowerCase();
                       const active = index === activeIndex;
+                      const previewStyle = { fontFamily: `${JSON.stringify(fontName)}, sans-serif` };
                       return (
                         <button
                           key={fontName}
@@ -353,7 +366,7 @@ export function TypographySettings() {
                           onMouseEnter={() => setActiveIndex(index)}
                           onClick={() => selectSystemFont(fontName)}
                           className={cn(
-                            'flex w-full min-w-0 items-center justify-between gap-control rounded-control px-control py-compact text-start text-body transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                            'flex min-h-action w-full min-w-0 items-center justify-between gap-control rounded-control px-field py-compact text-start text-body transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
                             selected
                               ? 'bg-selection font-medium text-foreground'
                               : active
@@ -361,10 +374,15 @@ export function TypographySettings() {
                                 : 'text-foreground hover:bg-secondary/70',
                           )}
                         >
-                          <span className="truncate" style={{ fontFamily: `${JSON.stringify(fontName)}, sans-serif` }}>
+                          <span className="truncate" style={previewStyle}>
                             {fontName}
                           </span>
-                          {selected && <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />}
+                          <span className="flex shrink-0 items-center gap-control">
+                            <span className="text-caption text-muted-foreground" style={previewStyle} aria-hidden="true">
+                              Aa
+                            </span>
+                            {selected && <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />}
+                          </span>
                         </button>
                       );
                     })}
