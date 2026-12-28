@@ -19,17 +19,55 @@ function createMemoryRuntime({signal}={}){
     tasks.add(task);c?.pendingJobs.add(task);
     const finish=()=>{tasks.delete(task);c?.pendingJobs.delete(task);if(c?.stopped)contexts.delete(c);};task.then(finish,finish);return task;
   }
+  function backfill(c,{retryIssues=false}={}){
+    if(typeof c.readMemorySources!=='function')return null;
+    const refs=c.store.data.pendingRefs;
+    if(!Array.isArray(refs)||!refs.length)return null;
+    if(c.store.data.pending.length>=60)return null;
+    const hasCandidate=retryIssues?refs.length>0:refs.some(ref=>!ref.issue);
+    if(!hasCandidate)return null;
+    const target=c.memoryTarget();
+    if(!MemoryRules.onlineAllowed(c.store.data,target))return null;
+    let readFailed=false;
+    const safeRead=batch=>{
+      try{
+        return c.readMemorySources(batch);
+      }catch(error){
+        readFailed=true;
+        c.lastBackfillError=String(error?.code||'source-read-failed');
+        throw error;
+      }
+    };
+    let result=null;
+    try{
+      c.change(data=>{
+        result=MemoryRules.backfillPendingRefs(data,{consentTarget:target,readSources:safeRead,retryIssues});
+      });
+      c.lastBackfillError='';
+    }catch(error){
+      if(readFailed)return {restored:0,deduped:0,flagged:0,remainingRefs:refs.length,readFailed:true};
+      throw error;
+    }
+    return result;
+  }
+  const canStoreRef=row=>!!(row?.origin&&typeof row.origin.sessionId==='string'&&row.origin.sessionId&&typeof row.origin.timelineId==='string'&&row.origin.timelineId);
   const service=Object.freeze({owner:crypto.randomUUID(),
     prepare(c,text,externalSignal,session){return track(c,async()=>{assert(c);if(!c.memoryEngine)return service.retrieve(c,text,session);c.memoryEngine.resume();const revision=c.store.revision,epoch=c.memoryEpoch;const result=await c.memoryEngine.search(c.roleId,c.store,text,{signal:externalSignal,session});if(!live(c)||c.store.revision!==revision||c.memoryEpoch!==epoch)throw Error('记忆或角色已改变，请重试。');const rows=result.items.map(m=>({id:m.id,text:m.text}));Object.defineProperty(rows,'_validate',{value:()=>live(c)&&c.memoryEpoch===epoch&&c.store.data.useMemories!==false&&c.memoryEngine.snapshotValid(c.roleId,c.store,result.snapshot,session)});return rows;});},
     retrieve(c,text,session=c.memorySession?.()){return live(c)?c.store.retrieve(text,session).map(m=>({id:m.id,text:m.text})):[];},
     afterChat(c,user,successful,batch){
       if(!live(c))return;contexts.add(c);const used=service.retrieve(c,user.text).map(m=>m.id);
-      const permitted=MemoryRules.onlineAllowed(c.store.data,c.memoryTarget());
+      const target=c.memoryTarget();
+      const permitted=MemoryRules.onlineAllowed(c.store.data,target);
+      if(successful&&permitted&&!c.jobs.has('memory')){
+        backfill(c);
+      }
       const seen=seenFor(c);
       const candidates=batch===undefined?[user]:batch;
       const fresh=successful&&permitted?candidates.filter(row=>!seen.has(sourceKey(row))):[];
-      let added=0;
-      c.change(d=>{added=MemoryRules.recordChat(d,user,used,successful && permitted,Date.now,fresh);});
+      let outcome={addedPending:0,addedRefs:0,uncollected:0,overflowed:false,totalUnique:0};
+      const recordOptions=typeof c.readMemorySources==='function'?{consentTarget:target,canStoreRef}:undefined;
+      c.change(d=>{outcome=MemoryRules.recordChatWithOverflow(d,user,used,successful && permitted,Date.now,fresh,recordOptions);});
+      const added=outcome.addedPending+outcome.addedRefs;
       if(added>0){
         for(const row of fresh)seen.add(sourceKey(row));
         while(seen.size>4096)seen.delete(seen.values().next().value);
@@ -51,10 +89,13 @@ function createMemoryRuntime({signal}={}){
         if(!MemoryRules.onlineAllowed(c.store.data,startTarget))throw Error('请在角色手记中允许在线整理');
         const config={...c.store.data.routes.memory};
         const strictByOrigin=typeof c.memorySession==='function';
+        if(!explicit&&!c.store.data.pending.length&&Array.isArray(c.store.data.pendingRefs)&&c.store.data.pendingRefs.length){
+          backfill(c,{retryIssues:options.mode!=='normal'});
+        }
         const mode=explicit?'normal':(options.mode||(c.store.data.pending.some(row=>!!row.issue)?'issue':'normal'));
         const clearPauseOnApply=!explicit && mode==='normal' && !!c.store.data.memoryPaused;
         const useOutcome=typeof c.moodRoutes.extractOutcome==='function' && c.moodRoutes.extract===c.moodRoutes._defaultExtract;
-        return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),explicit:!!explicit,config,rows:()=>{
+        const result=await MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),explicit:!!explicit,config,rows:()=>{
             const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now,strictByOrigin,mode);
             if(explicit&&rows.length)rows[0].origin=MemoryRules.origin(session);
             return rows;
@@ -88,6 +129,11 @@ function createMemoryRuntime({signal}={}){
           pause:()=>c.change(data=>data.memoryPaused=true),
           markFailed:(failedRows,code)=>c.change(data=>MemoryRules.markPendingIssue(data,failedRows,code)),
           sync:()=>c.memoryEngine?.sync(c.roleId,c.store)});
+        if(!explicit&&live(c)&&MemoryRules.onlineAllowed(c.store.data,c.memoryTarget())&&c.memoryTarget()===startTarget){
+          // Post-commit backfill runs independently so a readback error never rolls back the paid batch.
+          backfill(c);
+        }
+        return result;
       });
     },
     async command(c,command,input={}){

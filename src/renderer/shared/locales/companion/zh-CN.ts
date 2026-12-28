@@ -835,6 +835,11 @@ const catalog = {
     '重试一批最多六条用户消息，记忆模型上限2400输出token。可能产生费用，继续？',
   'companion-process-one-batch': '整理一批',
   'companion-pending-memory-count': '待整理 {{count}} 条',
+  'companion-pending-ref-count': '等待补入 {{count}} 条',
+  'companion-uncollected-count': '未能采集 {{count}} 条，可在聊天中输入「记住：…」手动保存',
+  'companion-restore-queued-batch': '恢复排队消息',
+  'companion-restore-queued-batch-confirm':
+    '从等待补入的 {{count}} 条消息中恢复并整理最早一组最多六条用户消息，记忆模型上限2400输出token。可能产生费用，继续？',
   'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     '将从当前待整理的 {{count}} 条中选取最早一组最多六条用户消息进行整理，记忆模型上限2400输出token。可能产生费用，继续？',
   'companion-issue-unverified-source-count': '有 {{count}} 条消息未能核对来源，已保留供重试',

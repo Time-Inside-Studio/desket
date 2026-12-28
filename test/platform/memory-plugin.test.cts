@@ -351,3 +351,64 @@ test('MEM-03: companion panel distinguishes issue state, discards only frozen is
   assert.ok(discardCall);
   assert.deepEqual({ ...discardCall.input }, { memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 12, snapshotHash: 'hash-a' });
 });
+
+test('MEM-05: companion panel shows waiting refs, uncollected count with manual hint, and enables retry/discard when pending is empty', async t => {
+  const vm = require('node:vm');
+  const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
+  const { createI18n } = require('../flat-i18n-helper.cts');
+  const i18n = await createI18n(['companion', 'companionRecall']);
+  await i18n.changeLanguage('zh-CN');
+  const item = (): Record<string, any> => ({ value: '', checked: false, disabled: false, hidden: false, dataset: {}, textContent: '', attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; }, removeAttribute(k) { delete this.attributes[k]; }, querySelectorAll() { return []; }, addEventListener() {}, contains() { return false; }, closest() { return null; }, reset() {}, scrollIntoView() {} });
+  const route = role => { const form = item(), nodes = Object.fromEntries(['.route-probe-status', '.route-results', '.route-model-picker', '.route-models', '.route-test', '.route-cancel', '.route-clear', '.route-state'].map(k => [k, item()])); form.dataset.role = role; form.elements = Object.fromEntries(['provider', 'baseUrl', 'model', 'apiKey', 'enabled', 'appearanceEnabled', 'maxOutputTokens', 'timeoutSeconds'].map(k => [k, item()])); form.querySelector = k => nodes[k]; return form; };
+  const presentation = route('presentation'), memoryRoute = route('memory'), previewForm = item(), previewStatus = item(), submit = item();
+  previewForm.elements = { query: item() }; previewForm.querySelector = () => submit;
+  const preview = item(); preview.querySelector = k => k === 'form' ? previewForm : previewStatus;
+  const memoryForm = item(); memoryForm.elements = { text: item() };
+  const eventForm = item(); eventForm.elements = Object.fromEntries(['id', 'title', 'when', 'advanceHours', 'remindMinutes', 'channel', 'annual', 'generate', 'enabled'].map(k => [k, item()]));
+  const search = item(), filter = item(); filter.value = 'all';
+  const memoryAuto = item(), memorySummary = item(), memoryRetry = Object.assign(item(), { id: 'memory-retry' }), memoryDiscard = Object.assign(item(), { id: 'memory-discard-issues' }), memoryCancel = item(), eventStatus = item(), memoryStatus = item(), mainStatus = item(), usage = item();
+  const routes = item(), memoryRoutes = item(); routes.querySelectorAll = () => [presentation]; memoryRoutes.querySelectorAll = () => [memoryRoute]; routes.querySelector = () => null;
+  const memoryHost = item();
+  const memoryControls = [memoryRetry, memoryDiscard, memoryCancel, memoryAuto, search, filter];
+  const memoryMap = { '#memory-notices': item(), '#memory-online': item(), '#memory-target': item(), '#memory-use': item(), '#memory-preview': preview, '#memory-search': search, '#memory-filter': filter, '#memory-routes': memoryRoutes, '#memory-add': memoryForm, '#memory-auto': memoryAuto, '#memory-summary-status': memorySummary, '#memory-retry': memoryRetry, '#memory-discard-issues': memoryDiscard, '#memory-cancel': memoryCancel, '.section-operation-status': memoryStatus };
+  memoryHost.querySelector = k => memoryMap[k] || null;
+  memoryHost.querySelectorAll = () => memoryControls;
+  const host = item(); host.querySelector = k => ({ '#companion-status': mainStatus, '#companion-routes': routes, '#companion-usage': usage })[k] || null;
+  const eventHost = item(); eventHost.querySelector = k => ({ '#event-add': eventForm, '.section-operation-status': eventStatus })[k] || null;
+  const document = { activeElement: null, getElementById: id => ({ 'companion-options': host, 'memory-options': memoryHost, 'event-options': eventHost, 'presentation-model-options': presentation, 'memory-model-options': memoryRoute })[id] };
+
+  let snapshot: any = {
+    memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 20,
+    memoryEnabled: true, memoryOnline: true, onlineChat: true, remindersEnabled: true,
+    memoryPaused: false, pendingCount: 0, normalPendingCount: 0, pendingRefCount: 3,
+    issueCount: 1, issueRefCount: 1, issueReasons: ['missing'], uncollectedCount: 2,
+    issueBatch: { count: 1, reasons: ['missing'], snapshotHash: 'ref-hash' },
+    automaticMemory: true, usage: { dialogue: null, presentation: null, memory: null },
+    busy: [], routes: { presentation: { hasKey: false }, memory: { enabled: true, model: 'm', baseUrl: 'https://example.test', hasKey: false } },
+    memoryItems: [], eventItems: [], occurrences: {},
+  };
+  const calls: any[] = [];
+  const api = {
+    companion: async (cmd, input) => { calls.push({ cmd, input }); return snapshot; },
+    get: async () => ({ settings: {} }),
+    onUpdate() {},
+    confirm: async () => true,
+  };
+  const window = { desket: api, desketI18n: i18n, companionTranslate: (sel, vals) => i18n.t(sel, vals), companionRecallLabel: createRecallLabelTranslator(sel => i18n.t(sel)), renderCompanionRecords: { preview() {}, memories() {}, events() {} }, renderWindowOptions() {}, attachPromptEditor: () => ({ input: item(), set() {} }) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../dist/runtime/companion-panel.js'), 'utf8'), { window, document, queueMicrotask });
+  await new Promise(r => setImmediate(r));
+  memoryHost.open = true; memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+
+  assert.equal(memoryRetry.hidden, false);
+  assert.equal(memoryRetry.disabled, false);
+  assert.equal(memoryDiscard.hidden, false);
+  assert.equal(memoryDiscard.disabled, false);
+  assert.match(memorySummary.textContent, /等待补入 3 条/);
+  assert.match(memorySummary.textContent, /未能采集 2 条/);
+  assert.match(memorySummary.textContent, /记住/);
+  assert.equal(memorySummary.textContent.endsWith('。'), false);
+
+  calls.length = 0;
+  await memoryRetry.onclick();
+  assert.equal(calls.some(c => c.cmd === 'memory:retry'), true);
+});

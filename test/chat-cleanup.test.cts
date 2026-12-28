@@ -67,6 +67,24 @@ test('clearSessionMemories isolates shared IDs across sessions when keeping or f
   assert.deepEqual(drop.store.data.memories.map(row=>row.text),['B记忆']);
   drop.stop();await drop.drain();
 });
+test('MEM-05: clearPendingChat and clearSessionMemories clear matching pendingRefs and uncollected count',async t=>{
+  const dir=await root(t),originA={sessionId:'sA',timelineId:'t1',timelineOrder:1,startedAt:10},originB={sessionId:'sB',timelineId:'t1',timelineOrder:2,startedAt:20};
+  const c=new Companion({root:dir,safe:{isEncryptionAvailable:()=>false}});
+  c.change(d=>{
+    d.pendingRefs=[
+      {id:'same',time:1,origin:originA,consent:'t'},
+      {id:'same',time:2,origin:originB,consent:'t'},
+    ];
+    d.pendingUncollected=4;
+  });
+  c.clearSessionMemories('sA',['same'],false);
+  assert.deepEqual(c.store.data.pendingRefs.map(r=>r.origin.sessionId),['sB']);
+  assert.equal(c.store.data.pendingUncollected,4);
+  c.clearPendingChat();
+  assert.deepEqual(c.store.data.pendingRefs,[]);
+  assert.equal(c.store.data.pendingUncollected,0);
+  c.stop();await c.drain();
+});
 test('floating windows avoid silhouette and each other across corners, scales and negative monitors',()=>{
   for(const area of [{x:0,y:0,width:1920,height:1040},{x:-1280,y:-180,width:1280,height:900},{x:0,y:0,width:800,height:600}]){
     for(const height of [220,400,540,600])for(const seated of [false,true])for(const edge of ['tl','tr','bl','br','center']){

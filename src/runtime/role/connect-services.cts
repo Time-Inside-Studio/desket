@@ -47,6 +47,22 @@ async function connectServices({
     memoryEngine: platformSettings?.memoryEngine(),
     memorySession: () => lifecycle.platform.openSessions().active(),
     memorySources: () => new Map(lifecycle.platform.openSessions().list().sessions.map(row => [row.id, row.title])),
+    readMemorySources: (refs) => {
+      const store = lifecycle.platform.openSessions();
+      const grouped = new Map();
+      for (const ref of refs) {
+        const sid = ref.origin.sessionId;
+        if (!grouped.has(sid)) grouped.set(sid, []);
+        grouped.get(sid).push(ref.id);
+      }
+      const sessions = {};
+      const rowsBySession = {};
+      for (const [sid, ids] of grouped) {
+        sessions[sid] = store.sessionInfo(sid);
+        rowsBySession[sid] = store.readMessagesByIds(sid, ids);
+      }
+      return { sessions, rowsBySession };
+    },
     roleId: characterPack.manifest.characterId,
     getDialogue: () => roleDialogue,
     getProactive: platformPlugins ? () => platformPlugins.get('character.proactive', 'proactive') : undefined,

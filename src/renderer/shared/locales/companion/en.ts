@@ -876,6 +876,11 @@ const catalog = {
     'Retry up to six user messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
   'companion-process-one-batch': 'Process one batch',
   'companion-pending-memory-count': '{{count}} pending messages',
+  'companion-pending-ref-count': '{{count}} waiting to backfill',
+  'companion-uncollected-count': '{{count}} could not be collected; use “Remember: …” in chat to save manually.',
+  'companion-restore-queued-batch': 'Restore queued messages',
+  'companion-restore-queued-batch-confirm':
+    'Restore and process up to six user messages from the earliest group among {{count}} queued messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
   'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     'Process up to six user messages from the earliest group among {{count}} pending messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
   'companion-issue-unverified-source-count': '{{count}} messages could not be verified against their sources and are kept for retry.',

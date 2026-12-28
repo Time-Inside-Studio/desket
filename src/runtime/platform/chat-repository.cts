@@ -134,6 +134,17 @@ class ChatRepository implements SessionRepository {
     `).all(key, limit);
   }
 
+  readMessagesByIds(key: number, ids: string[]) {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return [];
+    const placeholders = unique.map(() => '?').join(',');
+    return this.query<{ id: string; role: string; payload_json: string; context_text: string | null }>(
+      `SELECT json_extract(payload_json, '$.id') AS id, role, payload_json, context_text
+       FROM messages
+       WHERE session_key = ? AND json_extract(payload_json, '$.id') IN (${placeholders})`,
+    ).all(key, ...unique);
+  }
+
   insertMessages(key: number, entries: { role: string; payload: string; context: string | null }[]) {
     const insert = this.query('INSERT INTO messages(session_key, role, payload_json, context_text) VALUES (?, ?, ?, ?)');
     for (const entry of entries) insert.run(key, entry.role, entry.payload, entry.context);

@@ -122,3 +122,43 @@ test('Worldbook.select deterministically filters entries by timelineOrder', () =
   assert.ok(!atT6.text.includes('初遇'));
   assert.ok(atT6.text.includes('同居后'));
 });
+
+test('MEM-05: readMessagesByIds finds exact targets beyond 200 newer rows, keeps raw text, isolates profiles and surfaces duplicates', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-source-read-'));
+  const database = new ProfileDatabase(path.join(dir, 'desket.db'));
+  const profile = { profileId: 'p1', characterId: 'test.role', name: '角色A' };
+  const other = { profileId: 'p2', characterId: 'test.role', name: '角色B' };
+  try {
+    const store = new SessionStore(database, profile);
+    const otherStore = new SessionStore(database, other);
+    const sid = store.active().id;
+    store.append(sid, [
+      { id: 'old-target', role: 'user', text: '原始文本', time: 10 },
+      { id: 'replaced-target', role: 'user', text: '真正原文', time: 20 },
+      { id: 'dup-target', role: 'user', text: '重复1', time: 30 },
+      { id: 'dup-target', role: 'user', text: '重复2', time: 31 },
+    ], { contextTexts: ['原始文本', '被替换的上下文', '重复1', '重复2'] });
+    // Insert 250 newer messages so readMessages(limit=200) can no longer see the targets.
+    const filler = Array.from({ length: 250 }, (_, i) => ({
+      id: 'new-' + i, role: i % 2 === 0 ? 'user' : 'assistant', text: '填充' + i, time: 100 + i,
+    }));
+    store.append(sid, filler);
+    otherStore.append(otherStore.active().id, [{ id: 'old-target', role: 'user', text: '其他角色', time: 99 }]);
+
+    assert.equal(store.readMessages(sid).some(r => r.id === 'old-target'), false);
+    const found = store.readMessagesByIds(sid, ['old-target', 'replaced-target', 'dup-target', 'absent']);
+    const oldRows = found.filter(r => r.id === 'old-target');
+    assert.equal(oldRows.length, 1);
+    assert.equal(oldRows[0].message.text, '原始文本');
+    assert.equal(oldRows[0].contextText, '原始文本');
+    const replaced = found.filter(r => r.id === 'replaced-target');
+    assert.equal(replaced.length, 1);
+    assert.equal(replaced[0].message.text, '真正原文');
+    assert.equal(replaced[0].contextText, '被替换的上下文');
+    assert.equal(found.filter(r => r.id === 'dup-target').length, 2);
+    assert.equal(found.filter(r => r.id === 'absent').length, 0);
+  } finally {
+    database.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { ChatRepository } = require('./platform/chat-repository.cjs');
-const { SessionStore: CoreSessionStore, isSessionId: safeId, MAX_SESSIONS, MEMORY_POLICIES } = require('./core-session-store.cjs');
+const { SessionStore: CoreSessionStore, view: viewSession, isSessionId: safeId, MAX_SESSIONS, MEMORY_POLICIES } = require('./core-session-store.cjs');
 const defaultHost = { now: () => Date.now(), newId: randomUUID };
 
 class SessionStore extends CoreSessionStore {
@@ -16,6 +16,10 @@ class SessionStore extends CoreSessionStore {
       this.setActive(this.requireSession(activeId).session_key);
     });
     this.exportBatch = (id, after) => repository.exportBatch(this.requireSession(id).session_key, after);
+    this.sessionInfo = (id) => {
+      const row = this.sessionRow(id);
+      return row ? viewSession(row) : null;
+    };
   }
 }
 

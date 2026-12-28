@@ -54,6 +54,8 @@ function createSettings({
         if (!d.automaticMemory || !d.routes.memory.enabled || !chat.enabled ||
             d.memoryConsent !== require('./companion-store.cjs').hash(JSON.stringify([d.routes.memory.baseUrl, d.routes.memory.model]))) {
           d.pending = [];
+          if (d.pendingRefs !== undefined) d.pendingRefs = [];
+          if (d.pendingUncollected !== undefined) d.pendingUncollected = 0;
           d.memoryPaused = false;
           if (!chat.enabled || !d.routes.memory.enabled || d.routes.memory.baseUrl !== live.companion.store.data.routes.memory.baseUrl ||
               d.routes.memory.model !== live.companion.store.data.routes.memory.model) delete d.memoryConsent;

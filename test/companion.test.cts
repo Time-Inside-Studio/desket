@@ -444,3 +444,174 @@ test('MEM-04: end-to-end mock route guards negation flip, review recall isolatio
   assert.equal(lin.review,true);
   assert.equal(lin.supersedes,undefined);
 });
+
+test('MEM-05: desktop validation, overflow refs under 8 MiB, SQLite >200-row backfill, partial read failure, localCommand and view stripping',async t=>{
+  const V=require('../dist/runtime/validation.cjs');
+  const StoreMod=require('../dist/runtime/companion-store.cjs');
+  const {ProfileDatabase}=require('../dist/runtime/platform/profile-database.cjs');
+  const {SessionStore}=require('../dist/runtime/session-store.cjs');
+  const {createSettings}=require('../dist/runtime/role-settings.cjs');
+  const dir=await root(t);
+
+  // 1. Validation: old save without pendingRefs/sourceTime passes; pendingRef with text is rejected; memory with sourceTime passes.
+  const oldCompanion=StoreMod.defaults();
+  delete oldCompanion.pendingRefs;
+  delete oldCompanion.pendingUncollected;
+  assert.equal(V.is('companion',oldCompanion),true);
+  assert.equal(V.is('memory',{id:'m1',text:'t',topics:[],sources:[],importance:50,updated:1,mentions:0,sourceTime:123}),true);
+  assert.equal(V.is('pendingRef',{id:'r1',time:1,origin:{sessionId:'s1',timelineId:'t1',timelineOrder:1,startedAt:1},text:'forbidden'}),false);
+
+  // 2. Real SQLite >200-row backfill, 59+3 / 60+1, byte-size measurement at 60×2000 CJK + 60 refs, view stripping.
+  const database=new ProfileDatabase(path.join(dir,'desket.db'));
+  try{
+  const profile={profileId:'p-mem05',characterId:'test.role',name:'测试角色'};
+  const sessions=new SessionStore(database,profile);
+  const s1=sessions.active();
+  const origin={sessionId:s1.id,timelineId:s1.timelineId,timelineOrder:s1.timelineOrder,startedAt:s1.createdAt};
+  const overflowMsgs=[
+    {id:'ov-1',role:'user',text:'溢出消息一',time:1001},
+    {id:'ov-2',role:'user',text:'溢出消息二',time:1002},
+    {id:'ov-3',role:'user',text:'溢出消息三',time:1003},
+    {id:'ov-4',role:'user',text:'溢出消息四',time:1004},
+    {id:'ov-bad',role:'user',text:'坏替换',time:1005},
+    {id:'ov-forget',role:'user',text:'稍后忘记',time:1006},
+  ];
+  sessions.append(s1.id,overflowMsgs,{
+    contextTexts:['溢出消息一','溢出消息二','溢出消息三','溢出消息四','被替换文本','稍后忘记'],
+  });
+  // Add 250 filler rows so recent-200 cannot reach ov-1..ov-forget.
+  sessions.append(s1.id,Array.from({length:250},(_,i)=>({id:'fill-'+i,role:i%2===0?'user':'assistant',text:'填充'+i,time:2000+i})));
+
+  const makeReadSources=()=>refs=>{
+    const grouped=new Map();
+    for(const ref of refs){
+      const sid=ref.origin.sessionId;
+      if(!grouped.has(sid))grouped.set(sid,[]);
+      grouped.get(sid).push(ref.id);
+    }
+    const foundSessions={},rowsBySession={};
+    for(const [sid,ids] of grouped){
+      const row=sessions.sessionRow(sid);
+      foundSessions[sid]=row?sessions.list().sessions.find(s=>s.id===sid)||null:null;
+      rowsBySession[sid]=sessions.readMessagesByIds(sid,ids);
+    }
+    return {sessions:foundSessions,rowsBySession};
+  };
+
+  const extractedBatches=[];
+  const makeCompanion=()=>{
+    const c=new Companion({
+      root:dir,safe:{isEncryptionAvailable:()=>false},
+      database,profile,
+      memorySession:()=>sessions.active(),
+      memorySources:()=>new Map(sessions.list().sessions.map(s=>[s.id,s.title])),
+      readMemorySources:makeReadSources(),
+    });
+    c.moodRoutes.extract=async(_cfg,_key,rows)=>{
+      extractedBatches.push(rows.map(r=>r.id));
+      return [];
+    };
+    return c;
+  };
+
+  const c=makeCompanion();
+  const target=()=>{c.change(d=>{d.onlineChat=true;Object.assign(d.routes.memory,{enabled:true,baseUrl:'https://example.test',model:'m'});d.automaticMemory=true;});return c.memoryTarget();};
+  const consent=target();
+  c.change(d=>{d.memoryConsent=consent;});
+
+  // Measure worst-case full load: 60 pending rows × 2000 CJK chars + 60 lightweight refs.
+  const longText='字'.repeat(2000);
+  c.change(d=>{
+    d.pending=Array.from({length:60},(_,i)=>({id:'max-p-'+i,text:longText,time:10+i,origin}));
+    d.pendingRefs=Array.from({length:60},(_,i)=>({id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),time:1700000000000+i,origin,consent}));
+  });
+  const fullBytes=require('node:fs').statSync(c.store.file).size;
+  assert.ok(fullBytes>0&&fullBytes<8*1024*1024,`full load ${fullBytes} bytes must stay well under 8 MiB`);
+
+  // View strips both pending and pendingRefs; summary exposes counts only.
+  const view=c.view();
+  assert.equal('pending' in view,false);
+  assert.equal('pendingRefs' in view,false);
+  assert.equal(view.pendingCount,60);
+  assert.equal(view.pendingRefCount,60);
+
+  // Reset to 59 pending + 0 refs, then send 3 eligible messages -> 1 in pending, 2 in pendingRefs.
+  c.change(d=>{
+    d.pending=Array.from({length:59},(_,i)=>({id:'p-'+i,text:'填充'+i,time:10+i,origin}));
+    d.pendingRefs=[];
+    d.pendingUncollected=0;
+  });
+  c.afterChat({id:'ov-3',text:'溢出消息三',time:1003,origin},{id:'a',text:'ok'},'',true,false,[
+    {id:'ov-1',text:'溢出消息一',time:1001,origin},
+    {id:'ov-2',text:'溢出消息二',time:1002,origin},
+    {id:'ov-3',text:'溢出消息三',time:1003,origin},
+  ]);
+  assert.equal(c.store.data.pending.length,60);
+  assert.deepEqual(c.store.data.pendingRefs.map(r=>r.id),['ov-2','ov-3']);
+  assert.equal(c.store.data.pendingRefs.every(r=>!('text' in r)),true);
+  assert.equal(c.store.data.memoryPaused,false);
+
+  // 60 + 3 (including bad & forget) -> all 3 appended to pendingRefs.
+  c.afterChat({id:'ov-forget',text:'稍后忘记',time:1006,origin},{id:'a',text:'ok'},'',true,false,[
+    {id:'ov-4',text:'溢出消息四',time:1004,origin},
+    {id:'ov-bad',text:'坏替换',time:1005,origin},
+    {id:'ov-forget',text:'稍后忘记',time:1006,origin},
+  ]);
+  assert.deepEqual(c.store.data.pendingRefs.map(r=>r.id),['ov-2','ov-3','ov-4','ov-bad','ov-forget']);
+
+  // localMemory "忘记刚才那句话" removes ov-forget from pendingRefs only and commits via whitelist.
+  const forgetCmd=c.localMemory({id:'cmd-f',text:'忘记刚才那句话',time:2000},s1,'ov-forget');
+  assert.ok(forgetCmd);
+  forgetCmd.commit();
+  assert.deepEqual(c.store.data.pendingRefs.map(r=>r.id),['ov-2','ov-3','ov-4','ov-bad']);
+  c.stop();await c.drain();
+
+  // Reopen and extract 1 batch of 6 -> releases 6 slots, backfills ov-2, ov-3, ov-4 and flags ov-bad without blocking!
+  const reopened=makeCompanion();
+  extractedBatches.length=0;
+  await reopened.extract();
+  assert.equal(extractedBatches.length,1);
+  assert.equal(extractedBatches[0].length,6);
+  assert.equal(reopened.store.data.pending.some(r=>r.id==='ov-2'&&r.text==='溢出消息二'),true);
+  assert.equal(reopened.store.data.pending.some(r=>r.id==='ov-3'&&r.text==='溢出消息三'),true);
+  assert.equal(reopened.store.data.pending.some(r=>r.id==='ov-4'&&r.text==='溢出消息四'),true);
+  assert.deepEqual(reopened.store.data.pendingRefs.map(r=>[r.id,r.issue]),[['ov-bad','invalid-source']]);
+
+  // Temporary DB read failure during post-commit backfill must NOT roll back the paid extraction batch.
+  reopened.change(d=>{d.pendingRefs=[{id:'ov-missing',time:9999,origin,consent}];});
+  reopened.readMemorySources=()=>{throw Error('simulated sqlite busy');};
+  const beforeLen=reopened.store.data.pending.length;
+  await reopened.extract();
+  assert.equal(reopened.store.data.pending.length,beforeLen-6);
+  assert.deepEqual(reopened.store.data.pendingRefs.map(r=>r.id),['ov-missing']);
+
+  // Empty pending + healthy pendingRefs can still be recovered via memory:retry (single batch, no auto loop).
+  reopened.readMemorySources=makeReadSources();
+  reopened.change(d=>{d.pending=[];d.pendingRefs=[{id:'ov-2',time:1002,origin,consent}];});
+  extractedBatches.length=0;
+  await reopened.command('memory:retry',{memoryOwner:reopened.summary().memoryOwner,memoryContext:reopened.memoryContext,revision:reopened.store.revision});
+  assert.deepEqual(extractedBatches,[['ov-2']]);
+  assert.deepEqual(reopened.store.data.pendingRefs,[]);
+
+  // role/settings.cts revoking online consent clears pendingRefs and pendingUncollected.
+  reopened.change(d=>{d.pendingRefs=[{id:'ov-3',time:1003,origin,consent}];d.pendingUncollected=5;});
+  const live={state:{settings:{},ai:{},character:{},story:{}},companion:reopened,managedConfig:null};
+  const settingsMgr=createSettings({S:{validateSettings:s=>s,advance:()=>{}},Canon:{companionStory:s=>s},lifecycle:null,persist:()=>{},broadcast:()=>{},roleDialogue:{invalidate:()=>{}},replyInteraction:{exclusive:()=>false},setSettings:()=>{},resetChatContext:()=>{},live});
+  settingsMgr.hydrateManagedConfig({
+    settings:{},character:{},story:{},persona:{},proactive:{},qq:{adapter:'onebot-v11',binding:'',self:''},automaticMemory:false,
+    connections:{
+      chat:{enabled:false,provider:'chat',baseUrl:'',model:'',prompt:'',key:'',connectionId:''},
+      presentation:{enabled:false,provider:'jev',baseUrl:'',model:'',prompt:'',maxOutputTokens:1000,timeoutMs:1000},
+      memory:{enabled:true,provider:'chat',baseUrl:'https://example.test',model:'m',prompt:''},
+      image:{enabled:false,baseUrl:'',model:''},
+      qq:{adapter:'onebot-v11',enabled:false,connectionId:'',baseUrl:'http://127.0.0.1:3000',eventPort:3001,appId:'',key:'',eventSecret:''},
+    },
+    view:{connections:[],worldbook:{}},
+  });
+  assert.deepEqual(reopened.store.data.pendingRefs,[]);
+  assert.equal(reopened.store.data.pendingUncollected,0);
+  reopened.stop();await reopened.drain();
+  }finally{
+    database.close();
+  }
+});
