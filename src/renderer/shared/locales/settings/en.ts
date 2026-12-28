@@ -68,6 +68,8 @@ const catalog = {
   'settings-general': 'General',
   'settings-hide-on-fullscreen': 'Hide characters in full screen',
   'settings-hide-on-fullscreen-help': 'Temporarily hide characters and their controls on the display where the active app is in full screen. Restore them when you leave full screen.',
+  'settings-show-chat-debug-info': 'Show chat debug information',
+  'settings-show-chat-debug-info-help': 'Show token usage below replies. Right-click a message to view its raw data.',
   'settings-close-action': 'When closing the main window',
   'settings-close-ask': 'Ask every time',
   'settings-close-tray': 'Minimize to system tray',

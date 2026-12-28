@@ -95,6 +95,7 @@ function createChat({
       ai: { model, baseUrl }, companion: { memoryEnabled, memoryOwner, memoryNotice, memoryOnline }, dialogueEnabled: roleDialogue.enabled,
       busy: !!live.chatController, chatPending: live.chatPending, chatRevision: live.chatRevision,
       chatClearRevision: live.chatClearRevision,
+      showChatDebugInfo: live.showChatDebugInfo,
     };
   }
   const inbox = {

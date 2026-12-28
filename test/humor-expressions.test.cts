@@ -56,7 +56,8 @@ test('the shared planner and dialogue pipeline delivers comic eyes with two loca
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-humor-')),calls=[];
   const server=http.createServer(async(req,res)=>{let raw='';for await(const part of req)raw+=part;const body=JSON.parse(raw);calls.push(body);
     const result=body.model==='planner'?plan('comic'):reply;
-    res.end(JSON.stringify({choices:[{message:{content:typeof result==='string'?result:JSON.stringify(result)},finish_reason:'stop'}]}));
+    const usage = body.model === 'planner' ? { total_tokens: 5 } : { input_tokens: 124, output_tokens: 32 };
+    res.end(JSON.stringify({usage,choices:[{message:{content:typeof result==='string'?result:JSON.stringify(result)},finish_reason:'stop'}]}));
   });
   await listenLoopback(server);
   const c=new Companion({root,safe:{isEncryptionAvailable:()=>false},mood:Mood});
@@ -65,6 +66,7 @@ test('the shared planner and dialogue pipeline delivers comic eyes with two loca
   await c.command('route:save',{role:'presentation',enabled:true,provider:'chat',model:'planner',baseUrl});
   const result=await c.generateTurn({text:input},({turnPlan,signal})=>AI.replyTurn({config:{provider:'chat',model:'dialogue',baseUrl},key:'',history:[],text:input,turnPlan,signal}));
   assert.equal(calls.length,2);assert.equal(result.text,reply);assert.ok(result.presentation.every(s=>s.emotion==='comic'));
+  assert.deepEqual(result.usage, { prompt_tokens: 124, completion_tokens: 32, total_tokens: 156 });
   const player=new E.Player();player.start({id:'comic',source:'chat',text:result.text,presentation:result.presentation},0);
   assert.equal(player.sample(300).eyes,'eyes-comic');assert.equal(player.sample(900).emotion,'comic');
   assert.ok(calls[1].messages.some(m=>m.content.includes('搞笑笑脸')));

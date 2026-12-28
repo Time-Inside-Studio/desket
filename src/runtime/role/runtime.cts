@@ -164,6 +164,7 @@ function createRoleRuntime({
       longChat: null,
       homeCard: null,
       chatSession: null,
+      showChatDebugInfo: false,
       chatRevision: 0,
       chatPending: null,
       chatClearRevision: 0,

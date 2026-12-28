@@ -108,6 +108,7 @@ async function connectServices({
   });
 
   if (platformSettings) {
+    live.showChatDebugInfo = require('./platform/general-settings.cjs').read(platformSettings).showChatDebugInfo;
     live.companion.noteSessionUsed(lifecycle.platform.openSessions().active().id);
     hydrateManagedConfig(live.managedConfig);
     live.companion.secrets.get = (role) =>
@@ -206,6 +207,11 @@ async function connectServices({
       sharedChat,
       instanceId,
       invalidate: () => roleDialogue.invalidate(),
+      setChatDebugInfo(enabled: boolean) {
+        if (live.showChatDebugInfo === enabled) return;
+        live.showChatDebugInfo = enabled;
+        if (live.longChat || live.chatListener) broadcast();
+      },
     });
     owned?.own(unregister);
   }

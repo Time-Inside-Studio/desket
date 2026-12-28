@@ -67,6 +67,8 @@ const catalog = {
   'settings-general': '通用',
   'settings-hide-on-fullscreen': '全屏时自动隐藏角色',
   'settings-hide-on-fullscreen-help': '前台应用全屏时，暂时隐藏同一显示器上的角色、气泡和工具栏，退出全屏后自动恢复',
+  'settings-show-chat-debug-info': '显示聊天调试信息',
+  'settings-show-chat-debug-info-help': '在角色回复下方显示 Token 用量，右键点击消息可查看原始信息',
   'settings-close-action': '关闭主面板时',
   'settings-close-ask': '每次询问',
   'settings-close-tray': '最小化到系统托盘',

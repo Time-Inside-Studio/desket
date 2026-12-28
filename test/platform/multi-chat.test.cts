@@ -80,6 +80,9 @@ test('whole rounds require an exact roster and accept action-only or single-role
  const turns=[{speaker:'first',text:'喝茶。'},{speaker:'second',action:'倒茶',motion:'nod'},{speaker:'third',text:'谢谢！'}];
  const payload=(content,finish_reason='stop')=>({choices:[{message:{content},finish_reason}]});
  const batch=value=>payload(JSON.stringify({turns:value}));
+ const usage={prompt_tokens:12345,completion_tokens:1234,total_tokens:13579};
+ const round=readRound({...batch(turns),usage},order);
+ assert.deepEqual(round.map(line=>line.usage),[usage,undefined,undefined]);
  assert.deepEqual(readRound(batch(turns),order)[1],{text:'',action:'倒茶',motion:'nod'});
  const beats=[{speaker:'first',text:'等等',pauseMs:20},{speaker:'first',text:'来了'}];
  assert.deepEqual(readRound(payload(JSON.stringify({beats})),order).map(row=>row.speaker),['first','first']);

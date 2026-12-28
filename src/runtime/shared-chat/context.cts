@@ -1,6 +1,7 @@
 'use strict';
 const C=require('../collection-worldbook.cjs');
 const Transport=require('../model-transport.cjs'),Content=require('../model-content.cjs');
+const {responseUsage}=require('../model-dialogue.cjs');
 
 function route(settings,purpose){const r=settings.resolveApi(purpose);if(!r.enabled||!r.baseUrl?.trim()||!r.model?.trim())throw Error('请在平台设置 → AI 聊天中配置并启用'+({chat:'文字聊天',presentation:'角色表现',memory:'记忆总结'}[purpose]));Transport.endpoint(r.baseUrl);return structuredClone(r);}
 function build({settings,library,role,participants,session,backdrop}){
@@ -48,6 +49,12 @@ function buildRound(input: any){
 }
 const GroupDialogue=require('../platform/group-dialogue.cjs');
 function readRound(data,order,stageMarks={}){
+ const turns=decodeTurns(data,order,stageMarks);
+ const usage=responseUsage(data);
+ if(usage && turns.length) turns[0].usage=usage;
+ return turns;
+}
+function decodeTurns(data,order,stageMarks){
  const reply=Content.inspect(data);
  if(reply.finish==='length')throw Error('本轮输出达到上限');
  if(reply.error)throw Error(({refused:'模型拒绝回复','reasoning-only':'模型只返回了思考内容','unfinished-wrapper':'模型只返回了思考内容'})[reply.error]||'模型没有返回可用正文');

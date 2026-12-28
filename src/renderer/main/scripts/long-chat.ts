@@ -233,6 +233,7 @@ async function bindLongChat(api, signal) {
       state.companion?.memoryEnabled,
       state.companion?.memoryNotice,
       state.companion?.memoryOnline,
+      state.showChatDebugInfo,
       sessionState.sessions.find(row => row.id === sessionState.activeSessionId)?.memoryPolicy,
     ]);
     if (key === renderKey) return;
@@ -248,6 +249,7 @@ async function bindLongChat(api, signal) {
       memoryOwner: state.companion?.memoryOwner,
       memoryEnabled: state.companion?.memoryEnabled && !sessionState.sessions.some(row => row.id === sessionState.activeSessionId && row.memoryPolicy === 'isolated'),
       memoryNotice: state.companion?.memoryNotice,
+      showChatDebugInfo: state.showChatDebugInfo,
       undoMemory: async (id, memoryOwner) => {
         try {
           const result = await api.companion('memory:undo', { id, memoryOwner });

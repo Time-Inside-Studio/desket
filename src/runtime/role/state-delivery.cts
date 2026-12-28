@@ -82,6 +82,7 @@ function createStateDelivery({
       homeCard: live.homeCard,
       bathSession: roleInteraction.bathSession,
       chatRevision: live.chatRevision,
+      showChatDebugInfo: live.showChatDebugInfo,
       chatClearRevision: live.chatClearRevision,
       chatPending: live.chatPending,
       sceneContext: live.sceneContext,

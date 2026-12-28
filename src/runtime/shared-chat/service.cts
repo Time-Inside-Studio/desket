@@ -153,7 +153,8 @@ class Service{
    const text=[result.action?`（${result.action}）`:'',result.text].filter(Boolean).join(' ');
    const expressionStatus=s.worldSession&&result.text?'本地表情':'';
    const segments=expressionStatus?Expression.local({name:role.name,capabilities},text):[];
-   const line={id,kind:'assistant',speaker:role.characterId,name:role.name,text,time:this.now()};
+   const line={id,kind:'assistant',speaker:role.characterId,name:role.name,text,time:this.now(),
+    ...(result.usage ? {usage:result.usage} : {})};
    const outfit=s.batchStep===0&&s.sceneAction?.actor===role.characterId?s.sceneAction.outfit:null;
    const stageMark=s.stageMarks?.(role.characterId).includes(result.stageMark)?result.stageMark:undefined;
    s.stage='presenting';s.live={...line,expressionStatus,...(faces?{motion:result.motion,faces}:null),...(outfit?{actorEvents:[{start:0,actor:role.characterId,outfit}]}:null),...(s.backdrop&&result.text?{speech:result.text,toPlayer:!!s.toPlayer&&s.batchStep===0}:null),...(s.backdrop?.script?{cue:{motion:result.motion,emotion:result.emotion,camera:result.camera,stance:result.stance,voice:result.voice}}:null),...(stageMark?{stageMark}:null)};this.notify();

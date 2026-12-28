@@ -352,17 +352,16 @@ export function GroupConversation({
               speakerAvatars={speakerAvatars}
               messages={{
                 name: title,
+                showChatDebugInfo: snapshot?.showChatDebugInfo,
                 busy: isWaitingTurn,
                 pending: isWaitingTurn
                   ? { id: 'group-typing', role: 'assistant', text: '', phase: active.stage }
                   : undefined,
                 rows: [...lines, ...(live ? [live] : [])].map((line) => ({
-                  id: line.id,
-                  text: line.text,
+                  ...line,
                   role: line.kind === 'user' ? 'user' : 'assistant',
                   speaker: line.kind === 'user' ? undefined : line.name,
                   speakerId: line.kind === 'user' ? undefined : line.speaker || line.characterId,
-                  time: line.time,
                 })),
               }}
             />

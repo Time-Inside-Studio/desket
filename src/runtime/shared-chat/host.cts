@@ -42,6 +42,7 @@ function attach(deps){
   const windowRoles=roster?rosterForScenes(current?.id):[];
   const backdrops=roster?catalogForGroups(windowRoles.map(role=>role.collectionId)).list():[];
   return {active:current?{...current.row,participants:present(service.cast(current)),allParticipants:present(current.row.participants),backdrop:current.backdrop&&Backdrops.publicEntry(current.backdrop),stage:current.stage,stageWindow:stage.owns(current.id),turn:current.turn||0,live:current.live,queued:current.queue.length,retry:current.failure?{message:current.failure.message,count:current.failure.order.length}:null}:null,latest:current?null:latest&&{id:latest.id,topic:latest.topic,lines:latest.lines,participants:present(latest.participants),reason:latest.reason},
+   showChatDebugInfo:records && require('../platform/general-settings.cjs').read(settings).showChatDebugInfo,
    settings:{autonomous:store.data.settings.autonomous,intervalMinutes:store.data.settings.intervalMinutes,excluded:store.data.settings.excluded,selected:store.data.settings.selected.window},autonomy:service.status(),
    records:records?rows.map(({id,surface,status,topic,participants})=>({id,surface,status,topic,names:participants.map(person=>person.name),participants:present(participants)})).reverse():[],
    record:record&&{...record,participants:present(record.participants),profileMismatch:record.participants.some(person=>settings.profiles.findPrimary(person.characterId)?.profile.profileId!==person.profileId)},receipts,

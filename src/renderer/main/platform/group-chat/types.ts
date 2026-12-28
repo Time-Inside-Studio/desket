@@ -22,6 +22,7 @@ export type ChatLine = {
   role?: string;
   speech?: boolean;
   time?: number;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
 
 export type MemoryCandidateData = {
@@ -76,6 +77,7 @@ export type ChatSession = {
 };
 
 export type ChatSnapshot = {
+  showChatDebugInfo?: boolean;
   active?: ChatSession;
   latest?: ChatRecord;
   record?: ChatRecord;

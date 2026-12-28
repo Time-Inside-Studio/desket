@@ -29,6 +29,7 @@ function read(settings, data = settings?.core?.().data, platform = process.platf
     collectionId: typeof saved?.collectionId === 'string' ? saved.collectionId : '',
     imageId: typeof saved?.imageId === 'string' && imageIdPattern.test(saved.imageId) ? saved.imageId : '',
     windowBackdrop: backdropModes.includes(saved?.windowBackdrop) ? saved.windowBackdrop : defaultWindowBackdrop(platform),
+    showChatDebugInfo: saved?.showChatDebugInfo === true,
   };
 }
 
@@ -145,6 +146,9 @@ function save(settings, library, { revision, general }, pendingImage) {
   if (general.hideOnFullscreen !== undefined && typeof general.hideOnFullscreen !== 'boolean') {
     throw Error('通用设置无效');
   }
+  if (general.showChatDebugInfo !== undefined && typeof general.showChatDebugInfo !== 'boolean') {
+    throw Error('通用设置无效');
+  }
   const previous = read(settings, data);
   const next = {
     ...previous,
@@ -154,6 +158,7 @@ function save(settings, library, { revision, general }, pendingImage) {
     backgroundMode: general.backgroundMode,
     backgroundScope: general.backgroundScope ?? previous.backgroundScope,
     windowBackdrop: general.windowBackdrop ?? previous.windowBackdrop,
+    showChatDebugInfo: general.showChatDebugInfo ?? previous.showChatDebugInfo,
   };
   if (next.silentMode === 'character') {
     const item = roleFor('character', general.characterId, settings, library);

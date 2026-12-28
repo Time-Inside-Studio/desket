@@ -518,7 +518,12 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='general-save'){
         const result=General.save(settings,characterLibrary,input,pendingBackground);
-        if(!result.missingBackground){pendingBackground=null;applyGeneralSettings(result.general);notifyChanged();}
+        if(!result.missingBackground){
+          pendingBackground=null;
+          applyGeneralSettings(result.general);
+          for (const role of settings.liveRoles.values()) role.setChatDebugInfo?.(result.general.showChatDebugInfo);
+          notifyChanged();
+        }
         return result;
       }
       if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
