@@ -24,6 +24,65 @@ const copy = (zhCN: string, en: string, zhHK = zhCN, zhTW = zhCN) => ({
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.1.4-dev',
+    range: 'v0.1.3-dev → v0.1.4-dev',
+    date: '2026-12-28',
+    entries: [
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('本机和局域网 HTTP 模型服务', 'Local and LAN HTTP model services'),
+      },
+      {
+        kind: copy('优化', 'Improved'),
+        text: copy('角色设置保存与重启提示', 'Role settings persistence and restart prompts'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('会话导入与导出，支持聊天长图、剪贴板和角色备份', 'Session import and export with chat images, clipboard copy, and role backups'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('统一聊天收件箱与单聊、群聊操作', 'Unified chat inbox actions for direct and group chats'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('当前环境设置，方便角色获取陪伴场景信息', 'Current environment settings for richer companion context'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('消息 token 用量展示', 'Token usage display for messages'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('现实环境上下文，支持更贴近当前状态的日常陪伴', 'Reality context for more relevant daily companionship'),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy('自定义桌面快捷键并适配 macOS 按键显示', 'Custom desktop shortcuts with macOS key display support'),
+      },
+      {
+        kind: copy('优化', 'Improved'),
+        text: copy('对话上下文、群聊节奏和插话草稿处理', 'Dialogue context, group pacing, and interruption drafts'),
+      },
+      {
+        kind: copy('优化', 'Improved'),
+        text: copy('情景互动中的衣柜试穿与换装操作', 'Wardrobe try-on and outfit changes in scene interactions'),
+      },
+      {
+        kind: copy('修复', 'Fixed'),
+        text: copy('主动消息重复带入已送达台词的问题', 'Proactive messages repeating lines that were already delivered'),
+      },
+      {
+        kind: copy('修复', 'Fixed'),
+        text: copy('缺失本地台词默认值导致的互动问题', 'Interactions affected by missing default local lines'),
+      },
+      {
+        kind: copy('修复', 'Fixed'),
+        text: copy('Web 焦点框和角色手记调用问题', 'Web focus outlines and role journal actions'),
+      },
+    ],
+  },
+  {
     version: '0.1.3-dev',
     range: 'v0.1.2-dev → v0.1.3-dev',
     date: '2026-12-28',
