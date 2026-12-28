@@ -3,7 +3,7 @@
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
-  font-family: var(--role-theme-font, Geist), 'Microsoft YaHei UI', sans-serif;
+  font-family: var(--ui-font);
 }
 
 .ui-scene .scene-titlebar {

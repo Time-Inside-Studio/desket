@@ -15,8 +15,6 @@ body {
 .long-chat-shell {
   --chat-content-width: 760px;
   --chat-sidebar-width: 256px;
-  --reading-font: var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
-  --ui-font: var(--reading-font);
   font: 400 var(--ui-reading)/1.65 var(--reading-font);
   user-select: none;
 }

@@ -2,7 +2,8 @@
 @font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-500.woff2') format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:Geist;src:url('../../../assets/ui/fonts/geist-600.woff2') format('woff2');font-weight:600 900;font-display:swap}
 :root {
-  --ui-font: var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+  --ui-font: var(--user-ui-font, var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif);
+  --reading-font: var(--ui-font);
   font-family: var(--ui-font);
   font-size: 14px;
   font-synthesis: none;

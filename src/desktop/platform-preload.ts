@@ -4,6 +4,7 @@ import { exposeLanguage } from './language-preload';
 import { exposeWindowAppearance } from './appearance-preload';
 import { observeRendererErrors } from './renderer-diagnostics';
 import { PLATFORM_CHANNELS, type PlatformCommandInput } from '../shared/contracts/platform-command';
+import type { TypographyPreference } from '../renderer/shared/typography';
 
 exposeLanguage(true);
 exposeWindowAppearance();
@@ -42,7 +43,8 @@ contextBridge.exposeInMainWorld('platform', {
     palette: Record<string, string>,
     preference?: 'system' | 'light' | 'dark',
     accentPair?: { light: string; dark: string },
-  ) => ipcRenderer.invoke('platform:appearance', appearance, palette, preference, accentPair),
+    typography?: TypographyPreference,
+  ) => ipcRenderer.invoke('platform:appearance', appearance, palette, preference, accentPair, typography),
   onChatChange: (callback: Listener) => subscribe('platform:chat-changed', callback),
   onNavigate: (callback: (target: unknown) => void) => {
     const handler = (_event: IpcRendererEvent, target: unknown) => callback(target);

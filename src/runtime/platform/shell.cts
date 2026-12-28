@@ -81,13 +81,34 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   Language.registerLanguage({ipcMain,BrowserWindow,store:{get:currentLanguage,set:value=>previewLanguage?previewLanguage.set(value):language().set(value)},trusted,onChange:value=>{app.emit('desket:language-changed',value);updateTray();}});
   const appearanceWindows = new Set();
   let currentAccentPair: { light: string; dark: string } | null = null;
+  let currentTypography: {
+    fontMode: 'preset' | 'system';
+    fontPreset: 'default' | 'system' | 'serif' | 'mono';
+    systemFontFamily: string;
+    fontSize: 'compact' | 'default' | 'comfortable' | 'large' | 'xlarge';
+  } | null = null;
   const hexAccent = /^#[a-f0-9]{6}$/i;
+  const fontPresetIds = new Set(['default', 'system', 'serif', 'mono']);
+  const fontSizeScaleIds = new Set(['compact', 'default', 'comfortable', 'large', 'xlarge']);
+  function isValidTypography(value) {
+    return (
+      !!value &&
+      typeof value === 'object' &&
+      (value.fontMode === 'preset' || value.fontMode === 'system') &&
+      typeof value.fontPreset === 'string' &&
+      fontPresetIds.has(value.fontPreset) &&
+      typeof value.systemFontFamily === 'string' &&
+      value.systemFontFamily.length <= 128 &&
+      typeof value.fontSize === 'string' &&
+      fontSizeScaleIds.has(value.fontSize)
+    );
+  }
   function syncWindowColors(target) {
     if (target === editor.get()) return;
     target.setBackgroundColor(windowColors[currentAppearance].color);
     if (process.platform === 'win32') target.setWindowButtonsTheme?.(currentAppearance);
   }
-  ipcMain.handle('appearance:get', event => {
+  function registerAppearanceWindow(event) {
     const target = BrowserWindow.fromWebContents(event.sender);
     if (!target || target === window || target.isDestroyed() || target.webContents !== event.sender ||
       event.senderFrame !== event.sender.mainFrame) return null;
@@ -96,29 +117,41 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       target.once('closed', () => appearanceWindows.delete(target));
       syncWindowColors(target);
     }
+    return target;
+  }
+  ipcMain.handle('appearance:get', event => {
+    if (!registerAppearanceWindow(event)) return null;
     return currentAppearance;
   });
   ipcMain.handle('accent:get', event => {
-    const target = BrowserWindow.fromWebContents(event.sender);
-    if (!target || target === window || target.isDestroyed() || target.webContents !== event.sender ||
-      event.senderFrame !== event.sender.mainFrame) return null;
-    if (!appearanceWindows.has(target)) {
-      appearanceWindows.add(target);
-      target.once('closed', () => appearanceWindows.delete(target));
-      syncWindowColors(target);
-    }
+    if (!registerAppearanceWindow(event)) return null;
     return currentAccentPair;
+  });
+  ipcMain.handle('typography:get', event => {
+    if (!registerAppearanceWindow(event)) return null;
+    return currentTypography;
   });
   app.once('will-quit', () => {
     ipcMain.removeHandler('appearance:get');
     ipcMain.removeHandler('accent:get');
+    ipcMain.removeHandler('typography:get');
     appearanceWindows.clear();
   });
-  ipcMain.handle('platform:appearance',(event,appearance,palette,preference,accentPair)=>{
+  ipcMain.handle('platform:appearance',(event,appearance,palette,preference,accentPair,typography)=>{
     if(!trusted(event)||(appearance!=='light'&&appearance!=='dark'))return;
     currentAppearance=appearance;
     if (accentPair && typeof accentPair === 'object' && hexAccent.test(accentPair.light) && hexAccent.test(accentPair.dark)) {
       currentAccentPair = { light: accentPair.light.toUpperCase(), dark: accentPair.dark.toUpperCase() };
+    }
+    let typographyUpdated = false;
+    if (isValidTypography(typography)) {
+      currentTypography = {
+        fontMode: typography.fontMode,
+        fontPreset: typography.fontPreset,
+        systemFontFamily: typography.systemFontFamily,
+        fontSize: typography.fontSize,
+      };
+      typographyUpdated = true;
     }
     window.setNativeTheme?.(appearance,palette);
     window.setThemeSource?.(preference==='system'||preference==='light'||preference==='dark'?preference:appearance);
@@ -128,6 +161,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       syncWindowColors(target);
       target.webContents.send('appearance:changed', currentAppearance);
       if (currentAccentPair) target.webContents.send('accent:changed', currentAccentPair);
+      if (typographyUpdated && currentTypography) target.webContents.send('typography:changed', currentTypography);
     }
     inbox?.setAppearance(appearance);
     app.emit('desket:appearance-changed',appearance);

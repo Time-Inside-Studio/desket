@@ -118,7 +118,7 @@ export function ThemeScope({ theme: requested, children, className = '', onResou
         ? {
             ...windowThemeStyle(theme),
             ...(theme.tokens?.font
-              ? { fontFamily: `"pet-theme-${theme.id}", Geist, sans-serif` }
+              ? { fontFamily: `var(--user-ui-font, "pet-theme-${theme.id}", Geist, sans-serif)` }
               : {}),
           }
         : undefined,

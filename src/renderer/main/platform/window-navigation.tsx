@@ -46,6 +46,7 @@ import {
   resolveThemeAccentPair,
   subscribeThemeAccent,
 } from '../../shared/theme-accent';
+import { applyTypography, readTypography, subscribeTypography } from '../../shared/typography';
 
 type Layout = 'side' | 'top';
 type Appearance = 'system' | 'light' | 'dark';
@@ -183,6 +184,7 @@ export function PlatformWindow({
   const [preferences, setPreferences] = useState(readPreferences);
   const [appearancePreference, setAppearancePreference] = useState(readAppearance);
   const [themeAccent, setThemeAccent] = useState(readThemeAccent);
+  const [typography, setTypography] = useState(readTypography);
   const [systemDark, setSystemDark] = useState(() => matchMedia(darkMode).matches);
   const appearance = appearancePreference === 'system' ? (systemDark ? 'dark' : 'light') : appearancePreference;
   const dark = appearance === 'dark';
@@ -231,13 +233,15 @@ export function PlatformWindow({
     .join('|');
 
   useEffect(() => subscribeThemeAccent(() => setThemeAccent(readThemeAccent())), []);
+  useEffect(() => subscribeTypography(() => setTypography(readTypography())), []);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.platformAppearance = appearance;
     const accentPair = resolveThemeAccentPair(themeAccent);
     applyThemeAccentPair(accentPair, appearance);
-    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference, accentPair).catch(() => {});
-  }, [appearance, appearancePreference, themeAccent]);
+    applyTypography(typography);
+    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference, accentPair, typography).catch(() => {});
+  }, [appearance, appearancePreference, themeAccent, typography]);
 
   useLayoutEffect(() => {
     if (windowBackdrop === 'off') delete document.documentElement.dataset.windowBackdrop;

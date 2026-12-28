@@ -1,7 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'desket-host';
+import type { TypographyPreference } from '../renderer/shared/typography';
 
 type Appearance = 'light' | 'dark';
 type AccentPair = { light: string; dark: string };
+
+const FONT_PRESET_IDS = new Set(['default', 'system', 'serif', 'mono']);
+const FONT_SIZE_SCALE_IDS = new Set(['compact', 'default', 'comfortable', 'large', 'xlarge']);
 
 function isAccentPair(value: unknown): value is AccentPair {
   return (
@@ -9,6 +13,20 @@ function isAccentPair(value: unknown): value is AccentPair {
     typeof value === 'object' &&
     typeof (value as AccentPair).light === 'string' &&
     typeof (value as AccentPair).dark === 'string'
+  );
+}
+
+function isTypographyPreference(value: unknown): value is TypographyPreference {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    (candidate.fontMode === 'preset' || candidate.fontMode === 'system') &&
+    typeof candidate.fontPreset === 'string' &&
+    FONT_PRESET_IDS.has(candidate.fontPreset) &&
+    typeof candidate.systemFontFamily === 'string' &&
+    candidate.systemFontFamily.length <= 128 &&
+    typeof candidate.fontSize === 'string' &&
+    FONT_SIZE_SCALE_IDS.has(candidate.fontSize)
   );
 }
 
@@ -29,6 +47,14 @@ export function exposeWindowAppearance() {
       };
       ipcRenderer.on('accent:changed', receive);
       return () => ipcRenderer.removeListener('accent:changed', receive);
+    },
+    panelTypography: (): Promise<TypographyPreference | null> => ipcRenderer.invoke('typography:get'),
+    onPanelTypography(listener: (pref: TypographyPreference) => void) {
+      const receive = (_event: IpcRendererEvent, pref: unknown) => {
+        if (isTypographyPreference(pref)) listener(pref);
+      };
+      ipcRenderer.on('typography:changed', receive);
+      return () => ipcRenderer.removeListener('typography:changed', receive);
     },
   });
 }

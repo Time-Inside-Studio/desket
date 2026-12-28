@@ -6,6 +6,13 @@ import {
   subscribeThemeAccent,
   type ThemeAccentPair,
 } from './theme-accent';
+import {
+  applyTypography,
+  readTypography,
+  sanitizeTypographyPreference,
+  subscribeTypography,
+  type TypographyPreference,
+} from './typography';
 
 type Appearance = 'light' | 'dark';
 type WindowAppearance = {
@@ -13,6 +20,8 @@ type WindowAppearance = {
   onPanelAppearance?: (listener: (mode: Appearance) => void) => () => void;
   panelAccent?: () => Promise<ThemeAccentPair | null>;
   onPanelAccent?: (listener: (pair: ThemeAccentPair) => void) => () => void;
+  panelTypography?: () => Promise<TypographyPreference | null>;
+  onPanelTypography?: (listener: (pref: TypographyPreference) => void) => () => void;
 };
 
 export const appearanceKey = 'desket.platform.appearance';
@@ -34,8 +43,13 @@ export function useWindowAppearance(api: WindowAppearance | null = Reflect.get(w
     return preference === 'system' ? (matchMedia(darkMode).matches ? 'dark' : 'light') : preference;
   });
   const [accentPair, setAccentPair] = useState<ThemeAccentPair>(() => resolveThemeAccentPair(readThemeAccent()));
+  const [typography, setTypography] = useState<TypographyPreference>(() => readTypography());
 
   useLayoutEffect(() => {
+    const fallbackApi = Reflect.get(window, 'windowAppearance') as WindowAppearance | null | undefined;
+    const panelTypography = api?.panelTypography ?? fallbackApi?.panelTypography;
+    const onPanelTypography = api?.onPanelTypography ?? fallbackApi?.onPanelTypography;
+
     // Subscribe first so a late initial reply cannot overwrite a more recent change.
     let pending = true;
     const unsubscribe = api?.onPanelAppearance?.((next) => {
@@ -53,19 +67,32 @@ export function useWindowAppearance(api: WindowAppearance | null = Reflect.get(w
     void api?.panelAccent?.().then((initial) => {
       if (pendingAccent && initial) setAccentPair(initial);
     }).catch(() => {});
+    let pendingTypography = true;
+    const unsubscribeTypography = onPanelTypography?.((next) => {
+      pendingTypography = false;
+      setTypography(sanitizeTypographyPreference(next));
+    });
+    void panelTypography?.().then((initial) => {
+      if (pendingTypography && initial) setTypography(sanitizeTypographyPreference(initial));
+    }).catch(() => {});
     const unsubscribeStorage = subscribeThemeAccent(() => setAccentPair(resolveThemeAccentPair(readThemeAccent())));
+    const unsubscribeTypographyStorage = subscribeTypography(() => setTypography(readTypography()));
     return () => {
       pending = false;
       pendingAccent = false;
+      pendingTypography = false;
       unsubscribe?.();
       unsubscribeAccent?.();
+      unsubscribeTypography?.();
       unsubscribeStorage();
+      unsubscribeTypographyStorage();
     };
   }, [api]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.platformAppearance = appearance;
     applyThemeAccentPair(accentPair, appearance);
-  }, [appearance, accentPair]);
+    applyTypography(typography);
+  }, [appearance, accentPair, typography]);
   return appearance;
 }
