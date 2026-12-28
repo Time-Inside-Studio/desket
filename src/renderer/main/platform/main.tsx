@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSettingsText } from '../../shared/settings-text';
 import {
   status as statusSelectors,
   translateKnown,
@@ -126,6 +127,16 @@ function Workspace({
 
 export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => void }) {
   const { t, i18n } = useTranslation();
+  const settingsText = useSettingsText();
+  const settingsSectionLabels = useMemo(
+    () => ({
+      general: settingsText(($) => $['settings-general']),
+      desktop: t(($) => $['core-settings-tabs-platform-desktop']),
+      links: t(($) => $['core-settings-tabs-platform-links']),
+      connections: t(($) => $['core-settings-tabs-platform-connections']),
+    }),
+    [settingsText, t],
+  );
   const pageNames = useMemo(
     () => ({
       home: t(($) => $['core-nav-home']),
@@ -361,7 +372,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     const currentTrail = previousSection && last?.page === page
       ? [...breadcrumbs.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
       : breadcrumbs;
-    const nextTrail = breadcrumbIndex === undefined
+    let nextTrail = breadcrumbIndex === undefined
       ? nextBreadcrumbs(currentTrail, { page: name, target })
       : presentedTrail.slice(0, breadcrumbIndex + 1);
     const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
@@ -388,6 +399,12 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     } else if (name === 'settings' || (settingsPages.includes(name) && v)) {
       const section = name === 'usage' ? 'links' : target?.section;
       if (!(await window.PlatformSettings.openPlatform(section, isCurrent)) || !isCurrent()) return false;
+      if (name === 'settings') {
+        nextTrail = nextBreadcrumbs(currentTrail, {
+          page: name,
+          target: { section: window.PlatformSettings.currentSection() },
+        });
+      }
     } else if (name === 'role') {
       if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
       setRoleTarget({ characterId: target.characterId, version: target.version });
@@ -654,11 +671,15 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           <Breadcrumbs
             entries={presentedTrail}
             labels={pageNames}
+            sectionLabels={settingsSectionLabels}
             characters={view?.items}
             headingRef={pageTitle}
             onNavigate={(index) => {
               const entry = presentedTrail[index];
-              navigate(entry.page, entry.target, index).catch((error) => notify(error.message, true));
+              const request = entry.page === 'settings' && !entry.target?.section
+                ? navigate('settings', { section: 'general' })
+                : navigate(entry.page, entry.target, index);
+              request.catch((error) => notify(error.message, true));
             }}
           />
         }

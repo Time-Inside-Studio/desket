@@ -57,7 +57,7 @@ test('secondary pages have a return path and a graph opened from the archive pre
   const archive = { page: 'archive', target: { characterId: 'example', version: '1' } };
   const role = { page: 'role', target: { ...archive.target, section: 'models' } };
   const bots = { page: 'settings', target: { section: 'connections' } };
-  assert.deepEqual(nextBreadcrumbs([home, archive, role], bots), [home, archive, role, bots]);
+  assert.deepEqual(nextBreadcrumbs([home, archive, role], bots), [home, archive, role, { page: 'settings' }, bots]);
   const graph = { page: 'graph', target: archive.target };
   assert.deepEqual(nextBreadcrumbs([home, archive], graph), [home, archive, graph]);
   const library = {page:'library'};
@@ -65,6 +65,47 @@ test('secondary pages have a return path and a graph opened from the archive pre
   assert.deepEqual(nextBreadcrumbs([home], { page: 'usage' }), [
     home, { page: 'settings', target: { section: 'links' } }, { page: 'usage' },
   ]);
+});
+
+test('all settings tabs and secondary pages share the three-level settings path', async () => {
+  const i18n = await createI18n(['core', 'settings']);
+  await i18n.changeLanguage('zh-CN');
+  const home = { page: 'home' };
+  const settings = { page: 'settings' };
+  const sectionLabels = {
+    general: '通用',
+    desktop: '全局角色设置',
+    links: 'AI 聊天服务',
+    connections: 'Bot 连接',
+  };
+  const labels = {
+    home: '我的空间',
+    settings: '设置',
+    shortcuts: '快捷键',
+    diagnostics: '日志与诊断',
+    changelog: '更新日志',
+    about: '关于',
+  };
+
+  for (const [section, sectionLabel] of Object.entries(sectionLabels)) {
+    const trail = nextBreadcrumbs([home], { page: 'settings', target: { section } });
+    assert.deepEqual(trail, [home, settings, { page: 'settings', target: { section } }]);
+    const html = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
+      React.createElement(Breadcrumbs, { entries: trail, labels, sectionLabels, onNavigate: () => {} }),
+    ));
+    assert.ok(html.includes('>我的空间</button>'));
+    assert.ok(html.includes('>设置</button>'));
+    assert.ok(html.includes('>' + sectionLabel + '</h1>'));
+    assert.equal(html.match(/<h1 /g)?.length, 1);
+  }
+
+  assert.deepEqual(nextBreadcrumbs([home], { page: 'settings' }), [
+    home, settings, { page: 'settings', target: { section: 'general' } },
+  ]);
+  for (const page of ['shortcuts', 'diagnostics', 'changelog', 'about']) {
+    const trail = nextBreadcrumbs([home, settings], { page });
+    assert.deepEqual(trail, [home, settings, { page }]);
+  }
 });
 
 test('More only offers relationships when that contribution is present', async () => {

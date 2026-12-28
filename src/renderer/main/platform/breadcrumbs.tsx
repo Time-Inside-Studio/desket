@@ -20,8 +20,13 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
       : trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
     return [{ page: 'home' }, settings, destination];
   }
-  if (destination.page === 'settings' && destination.target?.section === 'connections' && trail.at(-1)?.page === 'role') {
-    return [...trail, destination];
+  if (destination.page === 'settings') {
+    const settingsEntry = { page: 'settings' };
+    const leaf = { page: 'settings', target: { section: destination.target?.section ?? 'general' } };
+    if (destination.target?.section === 'connections' && trail.at(-1)?.page === 'role') {
+      return [...trail, settingsEntry, leaf];
+    }
+    return [{ page: 'home' }, settingsEntry, leaf];
   }
   if (destination.page === 'graph' && ['archive','library'].includes(trail.at(-1)?.page ?? '')) return [...trail, destination];
   if (morePages.includes(destination.page)) return [{ page: 'home' }, { page: 'more' }, destination];
@@ -52,12 +57,13 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
 type BreadcrumbsProps = {
   entries: PageLocation[];
   labels: Record<string, string>;
+  sectionLabels?: Record<string, string>;
   characters?: Pick<LibraryItem, 'characterId' | 'version' | 'name'>[];
   headingRef?: Ref<HTMLHeadingElement>;
   onNavigate: (index: number) => void;
 };
 
-export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigate }: BreadcrumbsProps) {
+export function Breadcrumbs({ entries, labels, sectionLabels, characters, headingRef, onNavigate }: BreadcrumbsProps) {
   const { t } = useTranslation();
   const current = entries.at(-1);
   if (!current) return null;
@@ -67,7 +73,12 @@ export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigat
   const name = owner && characters?.find((item) =>
     item.characterId === owner.target?.characterId && item.version === owner.target?.version,
   )?.name;
-  const label = (entry: PageLocation) => entry === owner && name ? labels[entry.page] + ' · ' + name : labels[entry.page];
+  const label = (entry: PageLocation) => {
+    const text = entry === current && entry.page === 'settings' && entry.target?.section
+      ? sectionLabels?.[entry.target.section] ?? labels[entry.page]
+      : labels[entry.page];
+    return entry === owner && name ? text + ' · ' + name : text;
+  };
   const title = (
     <h1
       id="page-title"
@@ -87,7 +98,7 @@ export function Breadcrumbs({ entries, labels, characters, headingRef, onNavigat
       <ol className="flex items-center gap-tight">
         {entries.map((entry, index) => (
           <li
-            key={entry.page}
+            key={`${entry.page}:${entry.target?.section ?? ''}`}
             className="flex min-w-0 items-center gap-tight last:gap-control"
             data-with-character={entry === owner && name ? '' : undefined}
           >

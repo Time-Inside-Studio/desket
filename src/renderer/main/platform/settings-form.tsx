@@ -385,7 +385,7 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
           className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start"
           aria-current={active === tab.id ? 'page' : undefined}
           disabled={busy}
-          onClick={alternateSelected ? () => onSelectTab?.(tab.id) : tab.selected ? undefined : tab.activate}
+          onClick={!alternateSelected && tab.selected ? undefined : onSelectTab ? () => onSelectTab(tab.id) : tab.activate}
         >
           {translateKnown(
             t,
