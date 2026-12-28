@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
   "version": "0.1.4-dev",
-  "commit": "db2a2346fc43b062d468e74f669fdc12aa062857",
+  "commit": "71bf71aec837bbf55ab214205f3fcf77d85ae53e",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
@@ -27,7 +27,7 @@
     "collection-worldbook-model.ts": "94a0247dbf668b0d93b7c7caa656b738c7b686156afc7bd1f64bc27a91d45db2",
     "interaction-runtime.ts": "94adbe0dd165a1d650a38a93d8b67bb3d7410963978ca2c93f4c30930abacf1b",
     "substate-catalog.ts": "e8b76267b07a2568f3669ee26f40ca327c03b512cb98e00e0bd73bd652110f75",
-    "touch-library.ts": "a2be99ceee94e062ce79e92b58498fcf004c57069144eaa5042562c2e1dbbed0",
+    "touch-library.ts": "8d02363a341e2e3ad0842e86d51069fcbad0bad53f04786d89c0c9c8376230c7",
     "appearance-dialogue.ts": "ba76f31585757111597cf210d857d286eebf9c8b4c446f40d6b87f21c48eb7c1",
     "appearance-turn.ts": "d473c620c38223cf65c39b6bb135618e9840952a3ab9a4fa97e71151f7d1ef9a",
     "memory-concepts.ts": "219371ff5698f60e60dc02036505f994e579299b3663be49e7c8ac374652a9bb",
@@ -68,7 +68,7 @@
     "local-dialogue.ts": "290461f7266789e5c329527bf278115366ecf31f5190cd5a8b32d6b21ff6f417",
     "memory-recall.ts": "7931b77a698fd30dfc1849237eb94fc71e8989549218519f74304ea6907b4334",
     "model-content.ts": "69e0baf7114a9414979ae598308ae60dc0e545eb972dae18a737d6dfb527d76c",
-    "model-dialogue.ts": "b35e818014b9dd71b5dad5741bc88c4132b856d461b763ad5bf84db2642596e4",
+    "model-dialogue.ts": "9f617f851fb0c44b2ddc3026402c3f2dc61bec69b684ffcf62e7382f41e907a9",
     "model-providers.ts": "577b25e854f9593c94662b6325ba1035d25700d8f54cf2c85e5432c7a2c1b838",
     "model-wire.ts": "02f751d362699042418132c36f00bd019e7962c600f493f727a419388e6d5377",
     "structured-dialogue.ts": "dd6f75e89d2b576cfc6c181799e9a51d3c5a644b836613f6d1788dd41281ec62",
