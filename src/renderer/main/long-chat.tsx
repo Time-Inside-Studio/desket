@@ -864,6 +864,9 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                         <Settings className="size-3" aria-hidden="true" />
                         <span>{t(($) => $['core-chat-interface'])}</span>
                       </Button>
+                      <Button variant="outline" size="xs" id="retry-reply" type="button" hidden>
+                        {t(($) => $['core-common-retry'])}
+                      </Button>
                       <Button variant="outline" size="xs" id="cancel" type="button" hidden>
                         <Square className="size-3" aria-hidden="true" />
                         <span>{t(($) => $['core-chat-cancel-wait'])}</span>

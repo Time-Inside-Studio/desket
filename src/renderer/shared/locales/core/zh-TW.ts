@@ -1,4 +1,10 @@
 const catalog = {
+  'core-speed-direct': '單聊回覆速度',
+  'core-speed-group': '群聊回覆速度',
+  'core-speed-fast': '快速',
+  'core-speed-normal': '標準',
+  'core-speed-slow': '慢速',
+  'core-speed-help': '慢速會留出更多時間插話。被打斷時，角色可在下一輪參考未發出的回覆草稿，草稿不會寫入聊天記錄',
   'core-memory-undo': '撤銷',
   'core-memory-added': '已記入角色手記',
   'core-memory-updated': '已更新角色手記',

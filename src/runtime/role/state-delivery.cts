@@ -110,7 +110,7 @@ function createStateDelivery({
       sleeping: S.sleeping(live.state),
       dialogueEnabled: roleDialogue.enabled,
       dialogueOwner: roleDialogue.owner,
-      busy: !!live.chatController,
+      busy: !!live.chatController || !!live.chatPlayback?.submission,
       desktopInteraction: desktopInteraction.active,
       hugUnavailable: localizedReason(hugUnavailable()),
       interactionOwner: roleInteraction.owner,

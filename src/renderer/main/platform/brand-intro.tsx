@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import lottie from 'lottie-web/build/player/lottie_light';
+import { DesketWordmark } from '../../shared/ui/brand-mark';
 import brandAnimation from './brand-intro.json';
 
 type IntroPhase = 'playing' | 'holding' | 'exiting' | 'complete';
@@ -41,7 +42,18 @@ type AnimationLayer = {
 };
 
 type AnimationDocument = {
+  op?: number;
   layers: AnimationLayer[];
+};
+
+type IconFlight = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  dx: number;
+  dy: number;
+  scale: number;
 };
 
 const STORAGE_KEY = 'desket.platform.brandIntroSeen';
@@ -50,8 +62,11 @@ const MAX_RENDERED_WIDTH = 460;
 const VIEWPORT_GUTTER = 64;
 const LAYER_SCALE = 0.222814;
 const VERTICAL_SLOPE = 0.1025;
-const HOLD_DURATION_MS = 500;
-const FINAL_FRAME = 149;
+const PLAY_END_FRAME = 118;
+const LOCKUP_REVEAL_FRAME = 84;
+const HOLD_DURATION_MS = 320;
+const EXIT_DURATION_MS = 900;
+const FINAL_FRAME = 114;
 
 export function shouldShowBrandIntro(): boolean {
   try {
@@ -97,6 +112,7 @@ function offsetPathStart(path: AnimatedShapePath, offsetX: number, offsetY: numb
 
 function prepareAnimationForViewport(viewportWidth: number, viewportHeight: number) {
   const animation = structuredClone(brandAnimation) as unknown as AnimationDocument;
+  animation.op = PLAY_END_FRAME;
   const renderedWidth = Math.min(MAX_RENDERED_WIDTH, Math.max(1, viewportWidth - VIEWPORT_GUTTER));
   const fitScale = renderedWidth / COMPOSITION_WIDTH;
   const visibleWidth = viewportWidth / fitScale;
@@ -126,6 +142,26 @@ function prepareAnimationForViewport(viewportWidth: number, viewportHeight: numb
   return animation;
 }
 
+function measureIconFlight(sourceEl: HTMLImageElement | null): IconFlight | null {
+  if (!sourceEl) return null;
+  const targetEl = document.querySelector<HTMLElement>('[data-brand-intro-target="icon"]');
+  if (!targetEl) return null;
+  const from = sourceEl.getBoundingClientRect();
+  const to = targetEl.getBoundingClientRect();
+  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0) {
+    return null;
+  }
+  return {
+    left: from.left,
+    top: from.top,
+    width: from.width,
+    height: from.height,
+    dx: to.left - from.left,
+    dy: to.top - from.top,
+    scale: to.width / from.width,
+  };
+}
+
 export function BrandIntro({
   settled,
   onReveal,
@@ -136,6 +172,8 @@ export function BrandIntro({
   onComplete: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const introIconRef = useRef<HTMLImageElement | null>(null);
+  const flyingIconRef = useRef<HTMLImageElement | null>(null);
   const completedRef = useRef(false);
   const [phase, setPhase] = useState<IntroPhase>('playing');
   const [{ height, reducedMotion, width }] = useState(() => ({
@@ -143,16 +181,25 @@ export function BrandIntro({
     height: window.innerHeight,
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   }));
+  const [lockupVisible, setLockupVisible] = useState(reducedMotion);
+  const [iconFlight, setIconFlight] = useState<IconFlight | null>(null);
   const animationData = useMemo(() => prepareAnimationForViewport(width, height), [height, width]);
 
   const finishIntro = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
+    document.documentElement.removeAttribute('data-brand-intro-flying');
     markBrandIntroSeen();
     setPhase('complete');
     onReveal();
     onComplete();
   }, [onComplete, onReveal]);
+
+  useEffect(() => {
+    return () => {
+      document.documentElement.removeAttribute('data-brand-intro-flying');
+    };
+  }, []);
 
   useEffect(() => {
     let second = 0;
@@ -170,6 +217,7 @@ export function BrandIntro({
     if (!container) return;
 
     const holdFinalFrame = () => {
+      setLockupVisible(true);
       setPhase((current) => (current === 'playing' ? 'holding' : current));
     };
 
@@ -186,11 +234,17 @@ export function BrandIntro({
           hideOnTransparent: true,
         },
       });
+      const onEnterFrame = (event: { currentTime?: number }) => {
+        if ((event.currentTime ?? 0) >= LOCKUP_REVEAL_FRAME) {
+          setLockupVisible(true);
+        }
+      };
       const onLoaded = () => {
         if (!reducedMotion) return;
         animation.goToAndStop(FINAL_FRAME, true);
         holdFinalFrame();
       };
+      animation.addEventListener('enterFrame', onEnterFrame);
       animation.addEventListener('complete', holdFinalFrame);
       animation.addEventListener('DOMLoaded', onLoaded);
       animation.addEventListener('error', finishIntro);
@@ -210,15 +264,40 @@ export function BrandIntro({
     const exitTimer = window.setTimeout(() => {
       markBrandIntroSeen();
       onReveal();
+      if (!reducedMotion) {
+        const flight = measureIconFlight(introIconRef.current);
+        if (flight) {
+          document.documentElement.setAttribute('data-brand-intro-flying', '1');
+          setIconFlight(flight);
+        }
+      }
       setPhase('exiting');
     }, HOLD_DURATION_MS);
 
     return () => window.clearTimeout(exitTimer);
-  }, [onReveal, phase, settled]);
+  }, [onReveal, phase, reducedMotion, settled]);
+
+  useEffect(() => {
+    if (phase !== 'exiting' || !iconFlight) return;
+    const el = flyingIconRef.current;
+    if (!el) return;
+    const anim = el.animate(
+      [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: `translate3d(${iconFlight.dx}px, ${iconFlight.dy}px, 0) scale(${iconFlight.scale})` },
+      ],
+      {
+        duration: EXIT_DURATION_MS,
+        easing: 'cubic-bezier(0.76, 0, 0.24, 1)',
+        fill: 'forwards',
+      },
+    );
+    return () => anim.cancel();
+  }, [iconFlight, phase]);
 
   useEffect(() => {
     if (phase !== 'exiting') return;
-    const fallbackTimer = window.setTimeout(finishIntro, reducedMotion ? 260 : 1050);
+    const fallbackTimer = window.setTimeout(finishIntro, reducedMotion ? 260 : EXIT_DURATION_MS + 150);
     return () => window.clearTimeout(fallbackTimer);
   }, [finishIntro, phase, reducedMotion]);
 
@@ -227,17 +306,48 @@ export function BrandIntro({
   }
 
   return (
-    <div
-      className="brand-intro"
-      data-phase={phase}
-      aria-hidden="true"
-      onAnimationEnd={(event) => {
-        if (event.currentTarget === event.target && phase === 'exiting') {
-          finishIntro();
-        }
-      }}
-    >
-      <div className="brand-intro__animation" ref={containerRef} />
-    </div>
+    <>
+      <div
+        className="brand-intro"
+        data-phase={phase}
+        aria-hidden="true"
+        onAnimationEnd={(event) => {
+          if (event.currentTarget === event.target && phase === 'exiting') {
+            finishIntro();
+          }
+        }}
+      >
+        <div className="brand-intro__stage">
+          <div className="brand-intro__animation" ref={containerRef} />
+          <div className="brand-intro__lockup" data-visible={lockupVisible}>
+            <img
+              ref={introIconRef}
+              src="/assets/icon.png"
+              className="brand-intro__lockup-icon"
+              data-flying={iconFlight !== null}
+              width={36}
+              height={36}
+              alt=""
+            />
+            <DesketWordmark className="brand-intro__lockup-wordmark" />
+          </div>
+        </div>
+      </div>
+      {phase === 'exiting' && iconFlight && (
+        <img
+          ref={flyingIconRef}
+          src="/assets/icon.png"
+          className="brand-intro__flying-icon"
+          style={{
+            left: `${iconFlight.left}px`,
+            top: `${iconFlight.top}px`,
+            width: `${iconFlight.width}px`,
+            height: `${iconFlight.height}px`,
+          }}
+          alt=""
+          aria-hidden="true"
+        />
+      )}
+    </>
   );
 }

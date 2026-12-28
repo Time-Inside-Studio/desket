@@ -133,6 +133,8 @@ function createInbox({
     'start',
     'stop',
     'insert',
+    'resume',
+    'rename',
     'ack',
     'retry-round',
     'summary',
@@ -185,6 +187,35 @@ function createInbox({
           });
           return result.response === 0;
         }
+        if (name === 'purge') {
+          return await serialize(async () => {
+            if (input.groupId) {
+              const row = chat().store.data.sessions.find((item) => item.id === input.groupId);
+              const last = row?.lines.at(-1);
+              if (!row || last?.time !== input.time) throw Error('聊天已更新，请刷新列表后重试');
+              return chat().command('delete', { id: input.groupId }, ticket, window);
+            }
+            const role = chat().directory.rows('window', null, { avatars: false, fresh: true })
+              .find((item) => item.characterId === input.characterId);
+            if (!role || role.profileId !== input.profileId) throw Error('角色列表已更新，请重新选择');
+            const store = new (require('../session-store.cjs').SessionStore)(settings.database, role);
+            const active = store.active();
+            const latest = new ChatRepository(settings.database, role.profileId).latestMessage();
+            if (active.id !== input.sessionId || latest?.time !== input.time) throw Error('聊天已更新，请刷新列表后重试');
+            const messages = store.readMessages(input.sessionId, { limit: 0 });
+            const live = settings.getLive?.(role.characterId, role.version);
+            if (live?.inbox?.clearSessionMemories) live.inbox.clearSessionMemories(input.sessionId, messages.map((row) => row.id), false);
+            else if (!live) {
+              const runtime = launch({ characterId: role.characterId, version: role.version, instanceId: randomUUID() });
+              await runtime.ready;
+              const result = await runtime.stop();
+              if (!result.closed) throw Error('聊天档案保存失败，请重试');
+            }
+            if (store.list().sessions.length === 1) store.create();
+            store.remove(input.sessionId);
+            return { ok: true };
+          });
+        }
         if (name === 'group' && groupActions.has(input.name)) {
           if (input.name === 'scenario-stage-focus' && (!input.value?.id || chat().service.active?.id !== input.value.id)) return { ok: false };
           const params =
@@ -204,12 +235,11 @@ function createInbox({
               require('./request-budget.cjs').foreground(() => live.inbox.command(input.name, input.value)),
             );
           if (input.name !== 'chat:send') return await run();
-          if (current.sending) throw Error('正在等待回复');
-          current.sending = run();
+          const sending = current.sending = run();
           try {
-            return await current.sending;
+            return await sending;
           } finally {
-            current.sending = null;
+            if (current.sending === sending) current.sending = null;
           }
         }
         throw Error('会话已切换');

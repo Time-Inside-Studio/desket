@@ -543,12 +543,19 @@ async function messages(local, remote, scope, bases, multiReply: boolean) {
 }
 
 async function groups(local, remote) {
-  const ids = async side => new Set((await side.post('groups', { op: 'index' })).ids);
-  const a = await ids(local), b = await ids(remote);
+  const [left, right] = await Promise.all([local, remote].map(side => side.post('groups', { op: 'index' })));
+  const a = new Set<string>(left.ids), b = new Set<string>(right.ids);
   for (const id of new Set([...a, ...b])) {
-    if (a.has(id) && b.has(id)) continue;
-    const record = await (a.has(id) ? local : remote).post('groups', { op: 'read', id });
-    await (a.has(id) ? remote : local).post('groups', { op: 'append', record: record.record });
+    if (a.has(id) && b.has(id)) {
+      if (!left.heads || !right.heads || left.heads[id] === right.heads[id]) continue;
+      const { record } = await remote.post('groups', { op: 'read', id });
+      if (record.id !== id) throw Error('共同记录已更新');
+      await local.post('groups', { op: 'append', record });
+    }
+    const [from, to] = a.has(id) ? [local, remote] : [remote, local];
+    const { record } = await from.post('groups', { op: 'read', id });
+    if (record.id !== id) throw Error('共同记录已更新');
+    await to.post('groups', { op: 'append', record });
   }
 }
 

@@ -3,6 +3,9 @@
 const crypto=require('node:crypto');
 const Context=require('./context.cjs'),Expression=require('./expression-plan.cjs');
 const {Desktop}=require('./desktop.cjs');
+const {groupWindow,groupLimits}=require('../platform/group-dialogue.cjs');
+const {collectDelay,replyDelay}=require('../im-chat.cjs');
+const {setTimeout:wait}=require('node:timers/promises');
 const StageFaces=require('./stage-faces.cjs');
 function bounded(task,signal,ms,message){return new Promise((resolve,reject)=>{let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);fn(value);};const abort=()=>finish(reject,Error('共同聊天已取消')),timer=setTimeout(()=>finish(reject,Error(message)),ms);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)return abort();Promise.resolve().then(task).then(v=>finish(resolve,v),e=>finish(reject,e));});}
 class Service{
@@ -35,7 +38,7 @@ class Service{
  }
  async start({surface='window',ids,byInstance=false,topic='今天一起休息一下',autonomous=false,backdropId,backdropCatalog}){
   this.store.check();if(this.closed||this.suspended||this.world.suspended)throw Error('共同聊天暂不可用');if(this.active||this.summaryTask||this.confirming)throw Error('已有共同聊天或记忆操作，请稍候');if(this.unsaved.size)throw Error('请先重试保存内存记录');if(this.store.data.sessions.length>=100)throw Error('已保存100场，请先备份并清理');
-  if(typeof topic!=='string'||!topic.trim()||topic.length>500)throw Error('话题须为1–500字');
+  if(typeof topic!=='string'||topic.length>500||(!topic.trim()&&(surface!=='window'||backdropId!==undefined)))throw Error('话题须为1–500字');
   let backdrop=null;
   let limit=4;
   if(backdropId!==undefined){
@@ -51,13 +54,17 @@ class Service{
   const provider=backdrop?.script?null:this.provider('chat');
   if(!backdrop?.script)Context.route(this.settings,'chat');
   const participants=this.directory.bind(surface,ids,{byInstance,limit});
-  const id=crypto.randomUUID(),now=this.now(),controller=new AbortController(),row={id,surface,autonomous,participants,topic:topic.trim(),started:now,ended:null,status:'active',reason:'',lines:[],candidates:[],...(backdrop?{collectionScene:backdrop.id}:{})};
+  const im=surface==='window'&&!backdrop&&!autonomous;
+  const id=crypto.randomUUID(),now=this.now(),controller=new AbortController(),row={id,surface,autonomous,participants,topic:topic.trim()||participants.map(p=>p.name).join('、').slice(0,500),started:now,ended:null,status:'active',reason:'',lines:[],candidates:[],...(backdrop?{collectionScene:backdrop.id}:{})};
   const s={id,row,controller,provider,stage:backdrop?'waiting':'preparing',deadline:now+(autonomous?180000:600000),queue:[],live:null,worldSession:null,backdrop,
    scenarioSpoken:backdrop&&participants.length>3?new Set():null, scriptIndex:0};
+  if(im&&!topic.trim()){
+   this.store.record({...row,status:'completed',ended:now});this.notify();return {ok:true,sessionId:id};
+  }
   if(surface==='desktop')this.reserveDesktop(s);
   this.active=s;try{this.store.record(row);}catch(e){this.finish(s,'failed',e.message);throw e;}
   for(const p of participants)this.lastUsed.set(p.characterId,now);
-  this.notify();if(!backdrop)s.task=this.run(s).catch(e=>{if(this.active===s)this.finish(s,'failed',e.message);});return {ok:true,sessionId:id};
+  this.notify();if(im)this.scheduleGroup(s);else if(!backdrop)s.task=this.run(s).catch(e=>{if(this.active===s)this.finish(s,'failed',e.message);});return {ok:true,sessionId:id};
  }
  isLive(s){return this.active===s&&!s.controller.signal.aborted&&!this.closed;}
  cast(s){return s.row.participants;}
@@ -87,6 +94,60 @@ class Service{
    order.push(pool[this.randomInt(pool.length)]);
   }
   return order;
+ }
+ // Text groups persist even when nobody is typing. Only this burst owns a model request.
+ scheduleGroup(s){
+  s.burst?.abort();
+  const burst=s.burst=new AbortController();
+  const signal=AbortSignal.any([burst.signal,s.controller.signal]);
+  s.failure=null;s.stage='preparing';s.typing='';s.deadline=this.now()+600000;
+  const active=()=>this.isLive(s)&&!signal.aborted&&s.burst===burst;
+  const run=async()=>{
+   const speed=this.settings.core?.().data.replySpeeds?.group;
+   await wait(collectDelay(speed),undefined,{signal});
+   while(active()&&groupWindow(s.row).remaining){
+    this.check(s);s.stage='generating';s.typing='';this.notify();
+    const order=this.cast(s);
+    const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:order,session:s.row,im:true,unsent:s.unsent});
+    s.unsent=[];
+    const plan=await this.request(s,order[0],token=>this.generate(prepared,token),signal);
+    if(!active())return;
+    s.unsent=plan.beats.map(({speaker,text})=>({speaker,text}));
+    for(const beat of plan.beats){
+     if(!active())return;
+     s.typing=beat.name;s.stage='presenting';this.notify();
+     await wait(replyDelay(beat.delayMs,speed),undefined,{signal});
+     if(!active())return;
+     this.check(s);
+     const line={id:crypto.randomUUID(),kind:'assistant',name:beat.name,speaker:beat.speaker,text:beat.text,time:this.now(),mode:beat.mode};
+     this.remember(s,line);s.unsent.shift();s.typing='';this.save(s.row);this.notify();
+    }
+    if(!plan.continue||!plan.beats.length)break;
+    if(plan.followUpMs){s.stage='waiting';this.notify();await wait(plan.followUpMs,undefined,{signal});}
+   }
+   if(active())this.finish(s,'completed','');
+  };
+  s.task=run().catch(error=>{
+   if(!active())return;
+   s.stage='waiting';s.typing='';s.failure={order:this.cast(s),message:error.message};this.notify();
+  });
+  this.notify();return {ok:true,sessionId:s.id};
+ }
+ sendGroup(id,text,retry=false){
+  const s=this.active;
+  if(s&&(!s.burst||s.id!==id)||this.closed||this.suspended||this.summaryTask||this.confirming)throw Error('请先完成当前操作');
+  if(!retry&&(typeof text!=='string'||!text.trim()||text.length>groupLimits.message))throw Error('请发送 1–500 字的消息');
+  const previous=s?.row||this.store.session(id);
+  if(previous.surface!=='window'||previous.collectionScene||previous.scenarioTravel||previous.autonomous)throw Error('请打开文字群聊');
+  if(previous.lines.length>=groupLimits.history)throw Error('群聊记录已满，请新建群聊');
+  const participants=s?this.cast(s):this.directory.bind('window',previous.participants.map(p=>p.characterId));
+  if(participants.some((p,i)=>p.profileId!==previous.participants[i].profileId||p.version!==previous.participants[i].version))throw Error('请核对群聊成员的版本和档案');
+  if(retry&&(s||!['failed','interrupted','cancelled'].includes(previous.status)))throw Error('群聊已更新');
+  const row={...previous,participants,lines:retry?previous.lines:[...previous.lines,{id:crypto.randomUUID(),kind:'user',name:'你',speaker:'user',text:text.trim(),time:this.now()}],
+   candidates:[],status:'active',ended:null,reason:''};
+  const next=s||{id,controller:new AbortController(),provider:this.provider('chat'),queue:[],live:null};
+  this.store.record(row);next.row=row;this.active=next;
+  return this.scheduleGroup(next);
  }
  async run(s,retry){
   const signal=s.controller.signal;if(s.worldSession)await this.desktop.prepare(s.worldSession,signal);
@@ -236,6 +297,7 @@ class Service{
   const s=this.active;
   if(!s?.failure||s.batch||s.stage!=='waiting')throw Error('没有可重试的回复');
   this.check(s);
+  if(s.burst)return this.scheduleGroup(s);
   const retry=s.failure;
   if(s.row.surface==='desktop')this.reserveDesktop(s);
   s.failure=null;
@@ -255,7 +317,7 @@ class Service{
  save(row){try{this.store.record(row);this.unsaved.delete(row.id);}catch(e){this.unsaved.set(row.id,structuredClone(row));this.error=e.message;throw e;}}
  finish(s,status,reason){if(this.active!==s)return;this.active=null;s.controller.abort();s.live=null;s.row.status=status;s.row.reason=reason;s.row.ended=this.now();s.row.queuedDropped=s.queue.length;try{this.save(s.row);}catch{}this.notify();}
  stop(reason='用户停止'){if(this.active)this.finish(this.active,'cancelled',reason);return {ok:true};}
- insert(text){const s=this.active;if(!s)throw Error('当前没有共同聊天');if(typeof text!=='string'||!text.trim()||text.length>500||s.queue.length>=3)throw Error('插话须为1–500字，最多等待3条');if(s.stage==='waiting'&&s.row.surface==='desktop')this.reserveDesktop(s);s.queue.push(text.trim());if(s.stage==='waiting'){s.failure=null;s.stage='preparing';s.task=this.run(s).catch(error=>this.finish(s,'failed',error.message));}this.notify();return {ok:true};}
+ insert(text){const s=this.active;if(s?.burst)return this.sendGroup(s.id,text);if(!s)throw Error('当前没有共同聊天');if(typeof text!=='string'||!text.trim()||text.length>500||s.queue.length>=3)throw Error('插话须为1–500字，最多等待3条');if(s.stage==='waiting'&&s.row.surface==='desktop')this.reserveDesktop(s);s.queue.push(text.trim());if(s.stage==='waiting'){s.failure=null;s.stage='preparing';s.task=this.run(s).catch(error=>this.finish(s,'failed',error.message));}this.notify();return {ok:true};}
  noteInput(){this.lastInput=this.now();if(this.active?.row.autonomous)this.stop('用户开始操作');}
  pulse(){
   if(this.closed)return;

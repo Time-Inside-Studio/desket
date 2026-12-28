@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, ChevronDown, Send, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { Bookmark, ChevronDown, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { registerGroupChatResources } from '../shared/locales/group-chat';
 import { Badge } from '../shared/ui/badge';
 import { Action, Button } from '../shared/ui/button';
@@ -42,6 +42,7 @@ export function GroupConversation({
   }, [drafts, id, text, members]);
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
   const [pending, setPending] = useState(false);
+  const [renaming, setRenaming] = useState<string>();
   const [error, setError] = useState('');
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
@@ -106,7 +107,7 @@ export function GroupConversation({
     setPending(true);
     setError('');
     try {
-      const result = await group(name, value);
+      const result = await group(name, name === 'insert' ? { ...value, id } : value);
       if (result?.error) throw Error(result.error);
       if (name === 'start' || name === 'delete' || name === 'insert') {
         const draft = drafts.get(id);
@@ -147,9 +148,9 @@ export function GroupConversation({
     avatar: rolesById.get(person.characterId)?.avatar,
   }));
   const title = record?.topic || t(($) => $['core-chat-new-group'], { ns: 'translation' });
-  const canInsert = active?.surface === 'window' && !active.stageWindow;
+  const canInsert = record?.surface === 'window' && !record.autonomous && !record.scenarioTravel && !record.collectionScene && !active?.stageWindow;
   const candidateCount = record?.candidates?.length || 0;
-  const isWaitingTurn = !!active && !live && !active.retry;
+  const isWaitingTurn = !!active && active.stage !== 'waiting' && !live && !active.retry;
 
   return (
     <div className="long-chat-shell flex h-full flex-col overflow-hidden bg-background" data-inbox="true">
@@ -183,17 +184,9 @@ export function GroupConversation({
                 {t(($) => $['group-chat-focus-stage'])} ↗
               </Button>
             )}
-            {canInsert && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="compact"
-                className="gap-tight px-control text-muted-foreground hover:text-destructive"
-                disabled={pending}
-                onClick={() => void act('stop')}
-              >
-                <Square className="size-3" />
-                <span>{t(($) => $['group-chat-stop'])}</span>
+            {canInsert && !active && (
+              <Button type="button" variant="ghost" size="compact" disabled={pending} onClick={() => setRenaming(title)}>
+                {t(($) => $['group-chat-rename'])}
               </Button>
             )}
             {record && !active && (
@@ -217,12 +210,21 @@ export function GroupConversation({
         )}
       </header>
 
+      {renaming !== undefined && <form className="flex gap-control p-field" onSubmit={async event => {
+        event.preventDefault();
+        if (await act('rename', { id, topic: renaming })) setRenaming(undefined);
+      }}>
+        <input className="min-w-0 flex-1 rounded-field border bg-background px-field" maxLength={500}
+          aria-label={t(($) => $['group-chat-rename'])} value={renaming} onChange={event => setRenaming(event.target.value)} />
+        <Button size="compact" disabled={pending || !renaming.trim()} type="submit">{t(($) => $['core-common-save'], { ns: 'translation' })}</Button>
+        <Button size="compact" variant="ghost" type="button" onClick={() => setRenaming(undefined)}>{t(($) => $['core-common-cancel'], { ns: 'translation' })}</Button>
+      </form>}
       {!id ? (
         <form
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
           onSubmit={(event) => {
             event.preventDefault();
-            if (members.length >= 2 && text.trim()) void act('start', { ids: members, topic: text.trim() });
+            if (members.length >= 2) void act('start', { ids: members, topic: text.trim() });
           }}
         >
           <Toolbar className="shrink-0 border-b border-border/60 bg-card/60 px-section py-field">
@@ -318,12 +320,12 @@ export function GroupConversation({
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
                     event.preventDefault();
-                    if (!pending && members.length >= 2 && text.trim()) {
+                    if (!pending && members.length >= 2) {
                       void act('start', { ids: members, topic: text.trim() });
                     }
                   }
                 }}
-                placeholder={t(($) => $['group-chat-topic'])}
+                placeholder={t(($) => $['group-chat-topic-optional'])}
                 aria-label={t(($) => $['group-chat-topic'])}
                 className="min-h-[calc(2lh+var(--panel-gap))] resize-none rounded-surface border-border bg-background px-field py-control text-reading"
               />
@@ -335,7 +337,7 @@ export function GroupConversation({
                   type="submit"
                   size="sm"
                   className="px-panel"
-                  disabled={pending || members.length < 2 || !text.trim()}
+                  disabled={pending || members.length < 2}
                 >
                   <Send className="size-3.5" />
                   <span>{t(($) => $['group-chat-start'])}</span>
@@ -349,6 +351,10 @@ export function GroupConversation({
           <div className="relative flex min-h-0 flex-1 flex-col">
             <LongChatMessages
               imMode
+              quote={canInsert ? { label: t(($) => $['group-chat-quote']), select: (row) => {
+                const prefix = '「' + (row.speaker || t(($) => $['group-chat-you'])) + ' · ' + Array.from(row.text.split('\n').at(-1) || '').slice(0, 48).join('') + '」\n';
+                setText(value => prefix + value);
+              }} : undefined}
               speakerAvatars={speakerAvatars}
               messages={{
                 name: title,
@@ -383,11 +389,20 @@ export function GroupConversation({
               className="chat-im-composer shrink-0 border-t border-border bg-card px-panel py-field"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (text.trim()) void act('insert', { text });
+                if (text.trim() && text.length <= 500) void act('insert', { text });
               }}
             >
               <div className="mx-auto flex max-w-(--chat-content-width) flex-col gap-control">
-                {active.retry && (
+                {!active && record && ['interrupted', 'failed', 'cancelled'].includes(record.status) && (
+                  <Button variant="outline" size="xs" type="button" disabled={pending} onClick={() => void act('resume', { id })}>
+                    {t(($) => $['group-chat-retry-round'])}
+                  </Button>
+                )}
+                {text.endsWith('@') && <div className="flex flex-wrap gap-control">
+                  {participants.map(person => <Button key={person.characterId} variant="outline" size="xs" type="button"
+                    onClick={() => setText(value => value + person.name + ' ')}>@{person.name}</Button>)}
+                </div>}
+                {active?.retry && (
                   <Notice
                     tone="error"
                     className="flex items-center justify-between gap-control px-field py-compact text-caption"
@@ -406,7 +421,7 @@ export function GroupConversation({
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      if (!pending && text.trim() && active.queued < 3) void act('insert', { text });
+                      if (!pending && text.trim() && text.length <= 500 && canInsert) void act('insert', { text });
                     }
                   }}
                   placeholder={t(($) => $['group-chat-insert'])}
@@ -415,15 +430,13 @@ export function GroupConversation({
                 />
                 <div className="flex items-center justify-between gap-control border-t border-border/50 pt-control">
                   <small className="text-caption text-muted-foreground">
-                    {active.queued
-                      ? t(($) => $['group-chat-queued'], { count: active.queued })
-                      : t(($) => $['group-chat-turn'], { count: active.turn + 1 })}
+                    {active?.typing ? t(($) => $['group-chat-typing'], { name: active.typing }) : ''}
                   </small>
                   <div className="flex items-center gap-control">
-                    <Button type="button" variant="outline" size="compact" onClick={() => void act('stop')}>
+                    {active && <Button type="button" variant="outline" size="compact" onClick={() => void act('stop')}>
                       {t(($) => $['group-chat-stop'])}
-                    </Button>
-                    <Button type="submit" size="compact" disabled={pending || !text.trim() || active.queued >= 3}>
+                    </Button>}
+                    <Button type="submit" size="compact" disabled={pending || !text.trim() || text.length > 500}>
                       <Send className="size-3.5" />
                       <span>{t(($) => $['core-chat-send'], { ns: 'translation' })}</span>
                     </Button>
@@ -437,14 +450,14 @@ export function GroupConversation({
             <div className="shrink-0 border-t border-border bg-card/95">
               <div className="mx-auto flex max-w-(--chat-content-width) flex-wrap items-center justify-between gap-control px-panel py-row">
                 <div className="flex min-w-0 items-center gap-control text-caption text-muted-foreground">
-                  <Badge variant="secondary">
+                  {!canInsert && <Badge variant="secondary">
                     {record.status === 'completed'
                       ? t(($) => $['group-chat-state-completed'])
                       : record.status === 'cancelled'
                         ? t(($) => $['group-chat-state-cancelled'])
                         : t(($) => $['group-chat-state-interrupted'])}
-                  </Badge>
-                  {record.reason && <span className="truncate">{record.reason}</span>}
+                  </Badge>}
+                  {!canInsert && record.reason && <span className="truncate">{record.reason}</span>}
                 </div>
                 <div className="flex items-center gap-compact">
                   {!candidateCount && !record.scenarioTravel && (

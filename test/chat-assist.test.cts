@@ -17,7 +17,9 @@ test('global supplements are shared while role supplements remain scoped and sta
   }
   const first = instance(), second = instance();
   const initial = await second.run({ kind: 'settings' });
-  await first.run({ kind: 'save', prompts: { global: { title: '简短' }, character: { title: '猫咪' } } });
+  await first.run({ kind: 'save', speeds: {direct:'slow',group:'fast'}, prompts: { global: { title: '简短' }, character: { title: '猫咪' } } });
+  assert.deepEqual((await second.run({ kind: 'settings' })).speeds, {direct:'slow',group:'fast'});
+  await assert.rejects(second.run({kind:'save', previousSpeeds:initial.speeds}), /其他窗口/);
   assert.equal((await second.run({ kind: 'settings' })).prompts.global.title, '简短');
   assert.equal((await second.run({ kind: 'settings' })).prompts.character.title, '');
   assert.equal((await first.run({ kind: 'settings' })).prompts.character.title, '猫咪');

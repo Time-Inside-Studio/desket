@@ -169,6 +169,9 @@ export function InlineChat({
     mutating = locked || active || !!snapshot?.summary || !!snapshot?.confirming;
   const unsafeRecord = mutating || !!snapshot?.unsaved,
     shown = current || snapshot?.latest;
+  const resume = !current && displayMode === 'window' && shown?.surface === 'window' && !shown.collectionScene &&
+    !shown.autonomous && !shown.scenarioTravel ? shown.id : undefined;
+  const canInsert = !!resume || (active && !current.autonomous);
   const autoSettings = snapshot?.settings;
   const [checkingAuto,setCheckingAuto] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
@@ -198,7 +201,7 @@ export function InlineChat({
     }
   }
   const statusText = current
-    ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} / ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' ? '' : ` / ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
+    ? `${groupT(current.autonomous ? ($) => $['group-chat-automatic'] : scenario ? ($) => $['group-chat-scenario'] : current.surface === 'desktop' ? ($) => $['group-chat-desktop'] : ($) => $['group-chat-text'])} / ${translateKnown(t, groupChatStages, current.stage, current.stage)}${current.stage === 'waiting' || current.surface === 'window' && !scenario ? '' : ` / ${groupT(($) => $['group-chat-turn'], { count: current.turn + 1 })}`}`
     : reason(snapshot?.latest?.reason) || groupT(($) => $['group-chat-not-started']);
   const opening = sceneDraft ?? backdrop?.opening ?? '';
   const startTopic = scenario ? opening : topic ?? groupT(($) => $['group-chat-default-topic']);
@@ -369,7 +372,7 @@ export function InlineChat({
                 className="inline-chat-form mt-control"
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  if (!groupValid || !startTopic.trim() || mutating || (scenario && !backdrop)) return;
+                  if (!groupValid || (displayMode !== 'window' && !startTopic.trim()) || mutating || (scenario && !backdrop)) return;
                   const input =
                     mode === 'desktop'
                       ? { surface: mode, instanceIds: selected, topic: startTopic }
@@ -399,7 +402,7 @@ export function InlineChat({
                   <Button
                     id="chat-start"
                     type="submit"
-                    disabled={mutating || !groupValid || !startTopic.trim() || (scenario && !backdrop)}
+                    disabled={mutating || !groupValid || (displayMode !== 'window' && !startTopic.trim()) || (scenario && !backdrop)}
                   >
                     {scenario ? groupT(($) => $['group-chat-enter-scene']) : groupT(($) => $['group-chat-start'])}
                   </Button>
@@ -462,8 +465,8 @@ export function InlineChat({
                 className="inline-chat-form inline-chat-fields mt-control flex min-w-0 flex-wrap items-center gap-control"
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  if (!insert.trim() || !active || current.autonomous || locked) return;
-                  if (await act('insert', { text: insert })) setInsert('');
+                  if (!insert.trim() || !canInsert || locked) return;
+                  if (await act('insert', { id: resume, text: insert })) setInsert(value => value === insert ? '' : value);
                 }}
               >
                 <Input
@@ -473,14 +476,14 @@ export function InlineChat({
                   placeholder={groupT(($) => $['group-chat-insert'])}
                   maxLength={500}
                   value={insert}
-                  disabled={!active || current.autonomous || !manageable}
+                  disabled={!canInsert || !manageable}
                   onChange={(event) => setInsert(event.target.value)}
                 />
                 <Button
                   id="chat-send"
                   type="submit"
                   variant="outline"
-                  disabled={!active || current.autonomous || locked || !insert.trim() || current.queued >= 3}
+                  disabled={!canInsert || locked || !insert.trim() || (current?.queued ?? 0) >= 3}
                 >
                   <Send size={15} />
                   {t(($) => $['core-chat-send'])}

@@ -37,6 +37,13 @@ function buildRound(input: any){
  const sharedIds=new Set(shared?.map(line=>line.id));
  const speakers=prepared.map(({messages},index)=>({profile:JSON.parse(messages[1].content),references:messages.length===4?messages[2].content:'',
   ...(shared?{personallyHeard:context.session.lines.filter(line=>heard(line,order[index])).slice(-16).filter(line=>!sharedIds.has(line.id)).map(({name,text})=>({name,text}))}:null)}));
+ if(input.im){
+  const members=speakers.map(({profile,references})=>({speaker:{...profile.speaker,characterId:profile.speaker.id,
+   roleInstruction:profile.roleInstruction,responseInstruction:profile.responseInstruction,preferences:profile.customPersona},
+   relations:profile.relations,references}));
+  return {messages:GroupDialogue.groupRoundPrompt(context.session,members,config.prompt,input.unsent),config,
+   order:order.map(role=>role.characterId),record:context.session};
+ }
  const recent=JSON.parse(prepared[0].messages.at(-1).content);
  if(shared)recent.completedConversation=shared.map(({name,text})=>({name,text}));
  const ids=order.map(role=>role.characterId);
@@ -83,6 +90,11 @@ function decodeTurns(data,order,stageMarks){
 }
 async function generateRound(prepared,signal){
  const config=prepared.config,data=await Transport.chatRequest(config.baseUrl,{character:prepared.order.join(', '),feature:'shared-chat',provider:config.provider,key:config.key,signal,timeoutMs:Math.min(config.timeoutMs,25000),maxBytes:64000,profile:'chat',body:{model:config.model,max_tokens:Math.min(config.maxOutputTokens,prepared.order.length>1?1200:600),temperature:.8,sampling:config.sampling,messages:prepared.messages}});
+ if(prepared.record){
+  const reply=Content.inspect(data);
+  if(reply.error||reply.finish==='length')throw Error('群聊回复不完整');
+  return GroupDialogue.groupDelivery(prepared.record,reply.text);
+ }
  return readRound(data,prepared.order,prepared.stageMarks);
 }
 async function summarize({settings,session,signal}){

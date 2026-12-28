@@ -48,7 +48,9 @@ function appearancePorts(role, session) {
   });
 }
 
+const { outgoingMessage, pendingMessage, imTiming, deliveryWait, collectDelay, replyDelay, UnsentReply } = require('../im-chat.cjs');
 type ChatOptions = {
+  im?: boolean; accepted?: any; draftScope?: string; speed?: string;
   textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
   sceneWindow?: { isDestroyed(): boolean }; scene?: { scene?: string; text?: string; key?: string; sceneKey?: string; mark?: string; position?: [number, number]; scale?: number; backdrop?: unknown; marks?: string[]; choices?: string[]; actions?: string[] };
   media?: unknown[]; semantic?: boolean; omitted?: number;
@@ -68,8 +70,7 @@ function wait(ms: number, signal: AbortSignal) {
 }
 
 const { followupDelayMs, followupInstruction } = require('../core-proactive-runtime.cjs');
-const defaultMessageGapMs = 650;
-const beatDelay = beat => (beat?.pauseMs || 0) + (beat?.typingMs || 0);
+const defaultMessageGapMs = imTiming.messageGapMs;
 
 function sceneConfig(scene) {
   if (!scene) return {};
@@ -115,7 +116,61 @@ async function runFollowup(role, options, sessionId, revision, signal, publish) 
   });
 }
 
+// Keep the receipt independent of generation. Only the latest accepted row can own a reply.
+async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
+  const playback = role.chatPlayback ??= {};
+  if (role.clearingChat || role.quitting || role.suspended || (role.chatController && role.activeChatChannel !== 'desktop'))
+    return { error: '当前会话暂不可用' };
+  role.ensureChatSession();
+  const session = role.sessionStore.active();
+  const story = !options.sceneWindow && session.storyKey ? role.currentStory()?.choices.find(choice => choice.key === session.storyKey) : null;
+  if (!options.sceneWindow && session.storyKey && !story) return { error: '当前剧情节点不可用' };
+  role.checkPocketTurn?.(session.id);
+  const speed = role.replySpeed;
+  const draftScope = JSON.stringify([session.id, story?.key, options.scene?.key]);
+  const unsent = playback.unsent ??= new UnsentReply();
+  const retry = value?.retryId;
+  const accepted = retry ? pendingMessage(role.chatSession, retry, story?.key)?.accepted :
+    outgoingMessage(value, role.platform, 'desktop', story && { storyKey: story.key, storyLabel: story.label });
+  if (!accepted) return { error: '会话已更新' };
+  if (!retry) {
+    if (!story && !accepted.action && session.memoryPolicy !== 'isolated' && role.companion.memoryService?.() &&
+        require('../core-memory-runtime.cjs').memoryIntent(accepted.text)) accepted.localMemory = true;
+    role.sessionStore.append(session.id, [accepted], { contextTexts: [story || accepted.localMemory ? null : accepted.text] });
+    if (accepted.localMemory) unsent.clear();
+    else unsent.accept(draftScope, role.chatSession.at(-1)?.id, accepted.id);
+    role.chatSession.push(accepted);
+    if (!story && !accepted.localMemory) role.state.history = [...role.state.history, {role:'user',content:accepted.text}].slice(-12);
+    role.chatRevision++;
+    role.chatChanged?.();
+  }
+  const previous = playback.submission;
+  previous?.controller.abort();
+  if (!playback.locked) playback.controller?.abort();
+  if (role.activeChatChannel === 'desktop') role.chatController?.abort();
+  const controller = new AbortController();
+  const signal = ownedSignal ? AbortSignal.any([controller.signal, ownedSignal]) : controller.signal;
+  const task = async () => {
+    await Promise.all([previous?.task?.catch(() => {}), wait(accepted.localMemory ? 0 : collectDelay(speed), signal)]);
+    while (!signal.aborted && (playback.locked || role.replyInteraction.exclusive())) await wait(50, signal);
+    const latest = pendingMessage(role.chatSession, accepted.id, story?.key);
+    if (signal.aborted || role.quitting || role.suspended || role.sessionStore.active().id !== session.id || !latest)
+      return { accepted: true, superseded: true };
+    const input = latest.input;
+    const result = await sendChat(role, input.structured ? input : input.text, { ...options, im:false, accepted, draftScope, speed }, signal);
+    return signal.aborted ? { accepted:true, superseded:true } : { ...result, accepted:true };
+  };
+  const submission = playback.submission = { controller, task:task() };
+  role.broadcast();
+  try { return await submission.task; }
+  catch (error) { return signal.aborted ? {accepted:true,superseded:true} : {accepted:true,error:error.message}; }
+  finally {
+    if (playback.submission === submission) { playback.submission = null; role.broadcast(); }
+  }
+}
+
 async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
+  if (options.im && options.channel !== 'qq') return submitMessage(role, value, options, ownedSignal);
   const external = options.channel === 'qq', channel = external ? 'qq' : 'desktop';
   const exclusive = role.replyInteraction.exclusive();
   if (!exclusive && !role.clearingChat) role.lastInteraction = role.platform.now();
@@ -167,7 +222,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   role.chatController = controller;
   role.activeChatChannel = channel;
   const signal = ownedSignal ? AbortSignal.any([ownedSignal, controller.signal]) : controller.signal;
-  const appendVisible = (user, assistant) => { role.chatSession.push(user, assistant); role.chatRevision++; };
+  const appendVisible = (user, assistant) => { if (!options.accepted) role.chatSession.push(user); role.chatSession.push(assistant); role.chatRevision++; };
   const input = admitted.input.structured ? { dialogue: admitted.input.dialogue, action: admitted.input.action } : null;
   const connection = role.managedConfig?.connections.chat;
   const routing = !external && connection?.frontendRouting ? { frontendRouting: connection.frontendRouting } : {};
@@ -188,8 +243,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const playbackSignal = AbortSignal.any([signal, owner.signal]);
   function deliveryDelay(beat) {
     if (external) return 0;
-    const before = options.sceneWindow ? [] : beat?.before || [];
-    return beatDelay(beat) + before.reduce((total, step) => total + beatDelay(step), 0);
+    return deliveryWait(options.sceneWindow ? { ...beat, before: [] } : beat);
   }
   let finishTurn, committed, tail, remember, followup;
   try {
@@ -199,13 +253,16 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     }
     if (target && target.id !== role.sessionStore.active().id || playbackSignal.aborted) return { error: '已取消这次对话' };
     const result = await runDialogue(admitted.input, {
-      story: story?.position,
+      story: story?.position, accepted: options.accepted,
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
     }, {
       now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch,
-      sessions: () => role.sessionStore, history: () => story?.history ?? role.state.history,
-      pending(value) { role.chatPending = value; if (value) role.broadcast(); },
+      sessions: () => role.sessionStore, history: () => {
+        const rows = story?.history ?? role.state.history;
+        return options.accepted && !options.accepted.localMemory ? rows.slice(0,-1) : rows;
+      },
+      pending(value) { role.chatPending = options.accepted && value ? { ...value, ...(options.speed === 'slow' ? { draft: '' } : {}), role:'assistant', id:'reply-' + value.id } : value; if (value) role.broadcast(); },
       config: ({ text }) => story ? dialogueConfig({
         ai: role.state.ai, character: {}, profile: null, connection,
         scene: 'home', memories: [],
@@ -216,7 +273,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         ...(input ? { currentInput: input } : {}),
       }),
       localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
-        role.chatSession.findLast(row => row.role === 'user')?.id) : undefined,
+        role.chatSession.findLast(row => row.role === 'user' && row.id !== user.id)?.id) : undefined,
       archive: source => active && !story ? archiveFor(role, source) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
@@ -230,7 +287,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         return role.companion.generateTurn({ config, history, text, stats, hasImages: !!prepared.images.length, signal, onStage,
           ...(input ? { currentInput: input } : {}), ...appearance?.prepare(input, prepared.text) },
         ({ signal, turnPlan, appearancePlan, inlinePresentation, inlineAppearanceContext, onHead }) => role.AI.replyTurn({
-          config: { ...config, realityContext, appearancePlan, inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
+          config: { ...config, realityContext, appearancePlan,
+            unsentReply: options.accepted && playback.unsent.take(options.draftScope, options.accepted.id), inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
           current,
           searchMemory: active && role.companion.memories && store?.data?.useMemories !== false ? query => {
             if (store?.data?.useMemories === false) return [];
@@ -244,7 +302,10 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       },
       validatePresentation: (text, presentation) => role.Presentation.validate(text, presentation),
       localPresentation: (reply, text, history) => role.Mood.localPresentation(reply, { text, history, stats: { ...role.state, careEnabled: role.careEnabled } }),
-      beforeFirst: beat => wait(deliveryDelay(beat), playbackSignal),
+      beforeFirst(beat, assistants) {
+        if (options.accepted) playback.unsent.stage(options.draftScope, options.accepted.id, assistants);
+        return wait(replyDelay(deliveryDelay(beat), options.speed), playbackSignal);
+      },
       publish(user, assistant, history, event) {
         this.publishBatch(user, [assistant], history, event);
       },
@@ -262,6 +323,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           (options.textOnly || external || (!role.resolveDelivery || role.resolveDelivery(delivery, role.sceneWindow) !== 'none') &&
             (options.sceneWindow || role.chatAvailable !== false));
         function publish(assistant, first = false) {
+          if (options.accepted) playback.unsent.stage(options.draftScope, assistant.id, assistants.slice(assistant.sequence));
           if (!first) {
             assistant.time = role.platform.now();
             if (source) role.sessionStore.append(sessionId, [assistant], { contextTexts: [story ? null : assistant.text] });
@@ -307,9 +369,9 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
                 !await role.replyInteraction.waitFor(receipt.id, playbackSignal)) return false;
             if (!available() || receipt?.status === 'deferred') return false;
             if (last) return true;
-            playback.locked = beat?.interruptible === false;
+            playback.locked = !options.accepted && beat?.interruptible === false;
             const delay = deliveryDelay(beat) || (beat?.before?.length ? 0 : defaultMessageGapMs);
-            if (!external && !await wait(delay, playbackSignal)) return false;
+            if (!external && !await wait(replyDelay(delay, options.speed), playbackSignal)) return false;
             if (!available()) return false;
             playback.locked = false;
             const assistant = assistants[i];

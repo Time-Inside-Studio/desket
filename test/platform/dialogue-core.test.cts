@@ -376,3 +376,58 @@ test('memory commands commit after transcript persistence with local-only contex
   assert.match(failure.error, /写入失败/);
   assert.equal(saved, 1);
 });
+
+test('IM persists each send, coalesces fast corrections and discards stale generation', async () => {
+  const prompts = [];
+  let started, release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const firstRequest = new Promise(resolve => { started = resolve; });
+  const { role, stored } = fixture(async request => {
+    prompts.push(request);
+    if (prompts.length === 1) { started(); await blocked; return '旧回复'; }
+    return '周六见';
+  });
+  const send = value => sendChat(role, value, {textOnly:true, im:true});
+  const first = send('在吗');
+  const second = send('周五出发');
+  assert.deepEqual(stored.flatMap(batch => batch.rows.map(row => row.text)), ['在吗','周五出发']);
+  await firstRequest;
+  const third = send('改成周六');
+  release();
+  await Promise.all([first,second,third]);
+  const texts = ['在吗','周五出发','改成周六','周六见'];
+  assert.deepEqual(stored.flatMap(batch => batch.rows.map(row => row.text)),texts);
+  assert.deepEqual(role.chatSession.map(row=>row.text),texts);
+  assert.equal(prompts.length,2);
+  assert.deepEqual(prompts[1].history.map(row => row.content),texts.slice(0,2));
+});
+
+test('IM interjections discard even an undelivered staged suffix and retry the last failed message only',async()=>{
+  const {role,stored} = planned([pair[0], {...pair[1],pauseMs:5000,interruptible:false}]);
+  const send=value=>sendChat(role,value,{im:true,textOnly:true});
+  await send('问');
+  role.companion.generateTurn=async()=>{throw Error('离线')};
+  const failure=await send('再问');
+  assert.ok(failure.error && failure.accepted);
+  const last=role.chatSession.at(-1);
+  assert.deepEqual(role.chatSession.map(row=>row.text),['问','甲','再问']);
+  role.companion.generateTurn=async()=>({text:'好',plan:{intent:'respond'},presentation:[]});
+  assert.equal((await send({retryId:last.id})).ok,true);
+  assert.ok((await send({retryId:last.id})).error);
+  assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)),['问','甲','再问','好']);
+});
+
+
+test('IM keeps only undelivered dialogue as one-use context across rapid corrections', async () => {
+  const { role, stored } = planned([pair[0], {...pair[1], pauseMs:5000}]);
+  const send = value => sendChat(role, value, {im:true,textOnly:true});
+  Object.assign(role, {replySpeed:'fast'});
+  await send('问');
+  const prompts = [];
+  role.companion.generateTurn = fixture(null).role.companion.generateTurn;
+  role.AI.replyTurn = async request => { prompts.push(request.config.unsentReply); return '收到'; };
+  await Promise.all([send('等等'), send('明天')]);
+  await send('好');
+  assert.deepEqual(prompts, [['乙丙'], undefined]);
+  assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)), ['问','甲','等等','明天','收到','好','收到']);
+});

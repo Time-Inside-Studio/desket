@@ -46,7 +46,9 @@ export type ChatRecord = {
   candidates: MemoryCandidateData[];
   reason?: string;
   profileMismatch?: boolean;
+  autonomous?: boolean;
   scenarioTravel?: boolean;
+  collectionScene?: string;
 };
 
 export type ChatBackdrop = {
@@ -64,6 +66,7 @@ export type ChatSession = {
   surface: ChatSurface;
   autonomous?: boolean;
   stage?: string;
+  typing?: string;
   turn: number;
   live?: ChatLine & { expressionStatus?: string };
   lines?: ChatLine[];

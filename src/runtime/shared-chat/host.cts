@@ -41,7 +41,7 @@ function attach(deps){
   const displayCache=new Map(),present=participants=>require('../character-presentation.cjs').projectParticipants(participants,deps.library,displayCache);
   const windowRoles=roster?rosterForScenes(current?.id):[];
   const backdrops=roster?catalogForGroups(windowRoles.map(role=>role.collectionId)).list():[];
-  return {active:current?{...current.row,participants:present(service.cast(current)),allParticipants:present(current.row.participants),backdrop:current.backdrop&&Backdrops.publicEntry(current.backdrop),stage:current.stage,stageWindow:stage.owns(current.id),turn:current.turn||0,live:current.live,queued:current.queue.length,retry:current.failure?{message:current.failure.message,count:current.failure.order.length}:null}:null,latest:current?null:latest&&{id:latest.id,topic:latest.topic,lines:latest.lines,participants:present(latest.participants),reason:latest.reason},
+  return {active:current?{...current.row,participants:present(service.cast(current)),allParticipants:present(current.row.participants),backdrop:current.backdrop&&Backdrops.publicEntry(current.backdrop),stage:current.stage,typing:current.typing,stageWindow:stage.owns(current.id),turn:current.turn||0,live:current.live,queued:current.queue.length,retry:current.failure?{message:current.failure.message,count:current.failure.order.length}:null}:null,latest:current?null:latest&&{id:latest.id,surface:latest.surface,autonomous:latest.autonomous,collectionScene:latest.collectionScene,scenarioTravel:latest.scenarioTravel,topic:latest.topic,lines:latest.lines,participants:present(latest.participants),reason:latest.reason},
    showChatDebugInfo:records && require('../platform/general-settings.cjs').read(settings).showChatDebugInfo,
    settings:{autonomous:store.data.settings.autonomous,intervalMinutes:store.data.settings.intervalMinutes,excluded:store.data.settings.excluded,selected:store.data.settings.selected.window},autonomy:service.status(),
    records:records?rows.map(({id,surface,status,topic,participants})=>({id,surface,status,topic,names:participants.map(person=>person.name),participants:present(participants)})).reverse():[],
@@ -84,6 +84,15 @@ function attach(deps){
   if(stage.owns(service.active?.id)&&command==='retry-round')throw Error('请在演出舞台中继续聊天');
   if(command==='retry-round'){if(!visible())throw Error('请先打开一起聊天');return service.retryRound();}
   if(command!=='preferences')service.noteInput();
+  if(command==='rename'){
+   mustIdle();const row=store.session(input.id);
+   if(row.surface!=='window'||row.collectionScene||row.scenarioTravel||row.autonomous||typeof input.topic!=='string'||!input.topic.trim()||input.topic.length>500)throw Error('请检查群名和群聊类型');
+   store.record({...row,topic:input.topic.trim(),renamedAt:Date.now()});changed();return {ok:true};
+  }
+  if((command==='insert'||command==='resume')&&input.id){
+   if(!visible(source))throw Error('请打开群聊');
+   const result=service.sendGroup(input.id,input.text,command==='resume');inboxSession=source?result.sessionId:null;return result;
+  }
   if(command==='stop')return service.stop();if(command==='insert'){if(service.active?.backdrop)throw Error('请在情景聊天中发送');return service.insert(input.text);}
   if(command==='settings')return service.settingsChange(input);
   if(command==='preferences')return service.settingsChange({selected:{...store.data.settings.selected,window:input.windowSelection}});
@@ -106,7 +115,7 @@ function attach(deps){
  function external(file){const target=path.resolve(file),relative=path.relative(root,target);if(!relative.startsWith('..')&&!path.isAbsolute(relative))throw Error('请选择平台资料目录之外的位置');require('../collection-worldbook.cjs').safe(target);return target;}
  const pulse=setInterval(()=>{try{service.pulse();const signature=JSON.stringify([...directory.rows('desktop',service.active?.id,{avatars:false}),...directory.rows('window',service.active?.id,{avatars:false})]);if(signature!==lastRoster){lastRoster=signature;changed();}}catch(e){service.error=e.message;changed();}},250);pulse.unref();let lastRoster='';
  const pause=()=>service.pause(),resume=()=>service.resume();powerMonitor.on('lock-screen',pause);powerMonitor.on('suspend',pause);powerMonitor.on('unlock-screen',resume);powerMonitor.on('resume',resume);
- 
+
  app.once('will-quit',()=>{service.close();stage.close();clearInterval(pulse);clearTimeout(changeTimer);powerMonitor.removeListener('lock-screen',pause);powerMonitor.removeListener('suspend',pause);powerMonitor.removeListener('unlock-screen',resume);powerMonitor.removeListener('resume',resume);});
  function hideChats(){
   if(stage.owns(service.active?.id))stage.pauseForHide();

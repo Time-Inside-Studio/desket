@@ -28,10 +28,10 @@ async function run(h){
    const single=body.messages.some(message=>message.content.includes('当前情景地点：'));
    const input=body.messages[0].content.includes('为这场日常聊天写一轮互动')?JSON.parse(body.messages.at(-1).content):null;
    const value=summary?{items:['这次共同互动中，大家谈到一起休息。']}:presentation?{expression:'amused'}:single?{segments:[{text:'嗯，我在。',emotion:'neutral'}]}:generic?{text:silent?'':'慢一点，别撞到了。',silent,meaning:'小心避让。'}:{text:longReply?'字'.repeat(100):'一起歇一会儿，慢慢聊。',action:'nod',expression:'neutral'};
-   const actionTrial=input?.completedConversation.at(-1)?.text==='一起喝茶';
+   const actionTrial=(input?.completedConversation??input?.recent)?.at(-1)?.text==='一起喝茶';
    const turns=input?.speakerOrder.map((speaker,index)=>actionTrial&&index===1?{speaker,action:'给大家倒茶'}:{speaker,text:actionTrial&&index===2?'谢谢你倒茶。':value.text,motion:'nod'});
    const content=turns?.length>1?JSON.stringify({turns}):input?value.text:JSON.stringify(value);
-   const truncate=input&&(input.topic.endsWith('模型失败验收')||input.completedConversation.at(-1)?.text==='截断验收')&&!calls.slice(0,-1).some(call=>call.messages.at(-1).content===body.messages.at(-1).content);
+   const truncate=input&&(input.topic.endsWith('模型失败验收')||(input.completedConversation??input.recent).at(-1)?.text==='截断验收')&&!calls.slice(0,-1).some(call=>call.messages.at(-1).content===body.messages.at(-1).content);
    if(slow)await sleep(2500);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:truncate?'length':'stop',message:{content:truncate?content.slice(0,-4):content}}]}));});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/v1';
   const initial=directory.rows('window');check('real library supplies at least three installed roles',initial.length>=3);check('preview starts with no pet instances',controller.view().instances.length===0);
@@ -60,13 +60,13 @@ async function run(h){
   await chat('preferences',{windowSelection:ids});
   await until(()=>js("document.querySelectorAll('#inline-chat input[data-character]:checked').length===3"),'UI installed roster');
   await click('#chat-start');
-  await until(()=>js("!!document.querySelector('#inline-chat [data-live-id]')"),'inline live line');
+  await until(()=>!!service.active?.typing,'inline group typing');
   await js("const input=document.querySelector('#chat-insert');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'今天也要好好休息。');input.dispatchEvent(new Event('input',{bubbles:true}));void 0");
   await until(()=>js("!!document.querySelector('#chat-send:enabled')"),'insert enabled');await click('#chat-send');
   check('unstarted roles chat without creating any pet',controller.view().instances.length===0);
   await until(()=>!service.active,'window 3 person completion',80000);let record=store.data.sessions.at(-1);
   const threeOrders=calls.filter(call=>call.messages[0].content.includes('为这场日常聊天写一轮互动')).map(call=>JSON.parse(call.messages.at(-1).content).speakerOrder);
-  check('three requests produce eight replies in their selected orders',threeOrders.length===3&&record.status==='completed'&&record.lines.filter(l=>l.kind==='assistant').map(l=>l.speaker).join(',')===threeOrders.flat().join(',')&&threeOrders.every(order=>new Set(order).size===order.length));
+  check('interruption replans one group reply',threeOrders.length===2&&record.status==='completed'&&record.lines.filter(l=>l.kind==='assistant').map(l=>l.speaker).join(',')===threeOrders.at(-1).join(',')&&threeOrders.every(order=>new Set(order).size===order.length));
   check('user interjection joins shared context',record.lines.some(l=>l.kind==='user')&&calls.some(c=>c.messages.some(m=>m.content.includes('今天也要好好休息'))));
   check('window presentation model request count is zero',calls.every(c=>c.model!=='local-expression'));
   check('private histories absent from group requests',calls.every(c=>!JSON.stringify(c).includes('private-injected-sentinel')));
@@ -77,7 +77,7 @@ async function run(h){
   check('leaving runtime keeps acknowledged lines and cancels text',store.session(pageSession).status==='cancelled'&&store.session(pageSession).lines.length>0);
   await h.host.openMultiChat();await until(()=>js("!document.querySelector('#page-runtime').hidden&&!!document.querySelector('#chat-start:enabled')"),'text mode reopened');
   await chat('start',{surface:'window',ids:ids.slice(0,2),topic:'隐藏窗口验收'});
-  await until(()=>!!service.active?.live,'unacknowledged line');const hiddenSession=service.active.id;
+  await until(()=>!!service.active?.typing,'pending group line');const hiddenSession=service.active.id;
   window.hide();await until(()=>!service.active,'window hiding stops text mode');
   check('hiding the platform drops unacknowledged text',store.session(hiddenSession).status==='cancelled'&&store.session(hiddenSession).lines.length===0);
   await h.host.openMultiChat();await until(()=>js("!document.hidden&&!!document.querySelector('#chat-start:enabled')"),'platform restored');
@@ -85,7 +85,7 @@ async function run(h){
   const confirm={sessionId:record.id,candidateId:record.candidates[0].id,text:'本次大家一起休息，聊得很轻松。',targets:[ids[0],ids[1]]};let result=await service.confirm(confirm);check('offline profile confirmation succeeds without pet windows',result.results.every(r=>r.ok)&&controller.view().instances.length===0);result=await service.confirm(confirm);check('offline repeated confirmation is idempotent',result.results.every(r=>r.ok)&&database.listMemories(settings.profiles.findPrimary(ids[0]).profile.profileId).length===2);
   const image=await window.webContents.capturePage();fs.writeFileSync(path.join(output,'window-chat.png'),image.toPNG());
   const fourthPreview=await h.library.preview(path.join(h.QA,'fixtures','fourth'));await h.library.install(fourthPreview.token);await until(()=>directory.rows('window').length>=4,'fourth role discovered');const four=directory.rows('window').slice(0,4).map(r=>r.characterId);check('imported fourth package appears dynamically',four.length===4);
-  await service.start({surface:'window',ids:four,topic:'四人顺序验收'});await until(()=>!service.active,'four person completion',80000);const fourRecord=store.data.sessions.at(-1),fourLines=fourRecord.lines.filter(l=>l.kind==='assistant');check('four installed roles complete two rounds without pets',fourRecord.status==='completed'&&fourLines.length===8&&new Set(fourLines.slice(0,4).map(line=>line.speaker)).size===4&&new Set(fourLines.slice(4).map(line=>line.speaker)).size===4&&controller.view().instances.length===0);
+  await service.start({surface:'window',ids:four,topic:'四人顺序验收'});await until(()=>!service.active,'four person completion',80000);const fourRecord=store.data.sessions.at(-1),fourLines=fourRecord.lines.filter(l=>l.kind==='assistant');check('four installed roles fall quiet after one reply plan',fourRecord.status==='completed'&&fourLines.length===4&&new Set(fourLines.map(line=>line.speaker)).size===4&&controller.view().instances.length===0);
   // Use the formal controller to explicitly launch actual role runtimes.
   for(const id of ids.slice(0,2)){const result=await controller.start({characterId:id,version:versions[id]});if(result.error)throw Error(result.error);}
   if(h.genericProbeHost){

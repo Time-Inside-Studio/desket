@@ -4,6 +4,8 @@ const { effective } = require('./role-context.cjs');
 
 function createChatAssist(ports, platformSettings?) {
   const pending = new Map<string, AbortController>();
+  const { replySpeed } = require('./im-chat.cjs');
+  const speeds = value => ({ direct: replySpeed(value?.direct), group: replySpeed(value?.group) });
   const suggestions = new Map<string, { key: string; request: Promise<unknown> }>();
   const settings = () => Assist.settings(ports().companion?.store.data.chatAssist);
   const prompts = () => Assist.prompts({ global: platformSettings?.core().data.chatAssistPrompts,
@@ -12,7 +14,7 @@ function createChatAssist(ports, platformSettings?) {
   async function run(input) {
     const role = ports();
     const { kind, sessionId, prefix } = input || {};
-    if (kind === 'settings') return { settings: settings(), prompts: prompts() };
+    if (kind === 'settings') return { settings: settings(), prompts: prompts(), speeds: speeds(platformSettings?.core().data.replySpeeds) };
     if (kind === 'save') {
       const next = Assist.settings(input.settings);
       const current = prompts();
@@ -20,10 +22,15 @@ function createChatAssist(ports, platformSettings?) {
       if (input.previous && JSON.stringify(Assist.prompts(input.previous)) !== JSON.stringify(current)) {
         throw Error('提示词已在其他窗口修改，请重新打开设置');
       }
-      const changed = JSON.stringify(updated.global) !== JSON.stringify(current.global);
+      const currentSpeeds = speeds(platformSettings?.core().data.replySpeeds);
+      const nextSpeeds = speeds(input.speeds ?? currentSpeeds);
+      if (input.previousSpeeds && JSON.stringify(speeds(input.previousSpeeds)) !== JSON.stringify(currentSpeeds)) {
+        throw Error('回复速度已在其他窗口修改，请重新打开设置');
+      }
+      const changed = JSON.stringify(updated.global) !== JSON.stringify(current.global) || JSON.stringify(nextSpeeds) !== JSON.stringify(currentSpeeds);
       const platform = changed && platformSettings?.core();
       if (changed && !platform) throw Error('全局设置暂不可用');
-      if (platform) platformSettings.writeCore({ ...platform.data, chatAssistPrompts: updated.global }, platform.revision);
+      if (platform) platformSettings.writeCore({ ...platform.data, chatAssistPrompts: updated.global, replySpeeds: nextSpeeds }, platform.revision);
       try {
         role.companion.change(data => { data.chatAssist = next; data.chatAssistPrompts = updated.character; });
       } catch (error) {
@@ -32,7 +39,7 @@ function createChatAssist(ports, platformSettings?) {
       }
       for (const controller of pending.values()) controller.abort();
       suggestions.clear();
-      return { settings: next, prompts: updated };
+      return { settings: next, prompts: updated, speeds: nextSpeeds };
     }
     if (!['title', 'suggest', 'complete'].includes(kind)) throw Error('对话辅助类型无效');
     const config = role.state.ai;

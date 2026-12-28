@@ -330,7 +330,7 @@
   }
   new ResizeObserver(()=>portrait.draw(performance.now())).observe(canvas);
   function composer(){
-    $('#send').disabled=latest.busy||pending||selectingBackdrop;$('#cancel').hidden=!latest.busy;
+    $('#send').disabled=selectingBackdrop;$('#cancel').hidden=!latest.busy;
     window.renderSceneBackdrops({entries:backdrops,value:chosenBackdrop?.id||'',busy:!!(latest.busy||pending||selectingBackdrop)});
     $('#settings').hidden=!!(latest.ai.baseUrl&&latest.ai.model);
     const i=window.desketI18n,localStatus=latest.interactionEnabled===false?(i?.t(($) => $['core-toolbar-interaction-disabled'])||'本地互动插件已停用，请在插件中启用。'):tr((($) => $['scene-you-can-still-interact-with-the-character']));
@@ -390,14 +390,25 @@
     catch{setStatus((($) => $['scene-the-background-could-not-be-changed-the-current-background-was-kept']));}
     finally{selectingBackdrop=false;window.setSceneLoading(false);composer();}
   };
+  let submission=0;
   $('#form').onsubmit=async e=>{
-    e.preventDefault();const draft=DesketChatInput.capture($('#form'));if((!draft.dialogue.trim()&&!draft.action.trim())||latest.busy||pending||selectingBackdrop)return;
+    e.preventDefault();const draft=DesketChatInput.capture($('#form'));if((!draft.dialogue.trim()&&!draft.action.trim())||selectingBackdrop)return;
     try{DesketChatInput.normalize(draft.payload);}catch(e){error=e.message;errorKey='';composer();return;}
     if(!latest.ai.baseUrl||!latest.ai.model){error='';errorKey=(($) => $['scene-configure-a-service-and-model-in-settings-first']);composer();return;}
     error='';errorKey='';appearanceNotice='';appearanceErrorKey='';pending=true;composer();
-    try{await readThrough();await syncSceneContext(true);const result=await api.chat(draft.payload);if(result.error)error=result.error;else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;DesketChatInput.clear($('#form'),draft);window.syncChatActionDraft?.($('#action').value);}}
-    catch{errorKey=(($) => $['scene-connection-interrupted-try-again-later-your-input-was-kept']);}
-    finally{pending=false;latest=await api.get();composer();}
+    const request=++submission;
+    DesketChatInput.clear($('#form'),draft);window.syncChatActionDraft?.($('#action').value);
+    function restore(){
+      if(request!==submission||$('#message').value||$('#action').value)return;
+      $('#message').value=draft.dialogue;$('#action').value=draft.action;window.syncChatActionDraft?.(draft.action);
+    }
+    try{
+      await readThrough();await syncSceneContext(true);const result=await api.chat(draft.payload);
+      if(request!==submission)return;
+      if(result.error){error=result.error;if(!result.accepted)restore();}
+      else{appearanceNotice=result.notice||'';document.querySelector('#appearance-error').textContent=appearanceNotice;}
+    }catch{if(request===submission){restore();errorKey=(($) => $['scene-connection-interrupted-try-again-later-your-input-was-kept']);}}
+    finally{if(request===submission){pending=false;latest=await api.get();composer();}}
   };
   DesketChatInput.wire($('#form'));
   $('#settings').onclick=()=>api.openPanel('settings');$('#cancel').onclick=()=>api.cancelChat();

@@ -1,4 +1,10 @@
 const catalog = {
+  'core-speed-direct': 'Direct reply speed',
+  'core-speed-group': 'Group reply speed',
+  'core-speed-fast': 'Fast',
+  'core-speed-normal': 'Standard',
+  'core-speed-slow': 'Slow',
+  'core-speed-help': 'Slow gives you more time to jump in. Characters can use unsent drafts for the next reply. Drafts stay out of chat history.',
   'core-memory-undo': 'Undo',
   'core-memory-added': 'Saved in journal',
   'core-memory-updated': 'Journal updated',

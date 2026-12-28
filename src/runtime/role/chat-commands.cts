@@ -17,7 +17,7 @@ function registerChatCommands({
   scrubBackups,
   live,
 }) {
-  const clearChatDelivery = () => live.chatPlayback?.controller?.abort();
+  const clearChatDelivery = () => { live.chatPlayback?.unsent?.clear(); live.chatPlayback?.submission?.controller.abort(); live.chatPlayback?.controller?.abort(); };
   handle('chat:send', (event, text) => {
     if (event.sender !== live.sceneWindow?.webContents) return sendChat(text);
     const catalog = sceneCatalog();

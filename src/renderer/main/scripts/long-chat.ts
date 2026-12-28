@@ -11,6 +11,7 @@ async function bindLongChat(api, signal) {
     renderKey = '',
     switching = false,
     pending = '',
+    submission = 0,
     optimistic = null,
     error = '';
   if (signal.aborted) return;
@@ -221,7 +222,7 @@ async function bindLongChat(api, signal) {
 
   function draw() {
     if (signal.aborted) return;
-    const activePending = state.chatPending || optimistic;
+    const activePending = state.chatPending || (state.busy ? {id:'waiting',role:'assistant'} : optimistic);
     const isBusy = !!(state.busy || pending);
     const key = JSON.stringify([
       rows.map((r) => r.id),
@@ -274,7 +275,7 @@ async function bindLongChat(api, signal) {
     }
     avatars?.update(state);
     const isBusy = !!(state.busy || pending);
-    $('#send').disabled = state.dialogueEnabled === false || isBusy;
+    $('#send').disabled = state.dialogueEnabled === false || switching;
     $('#cancel').hidden = !state.busy;
     $('#settings').hidden = !!(state.ai.baseUrl && state.ai.model);
     $('#status').textContent =
@@ -290,7 +291,6 @@ async function bindLongChat(api, signal) {
             ? i?.t(($) => $['core-chat-not-configured']) || '聊天需先设置接口，本地互动仍可用。'
             : '');
     $('#form').classList.toggle('error', !!error);
-    $('.composer-footer').hidden = !$('#status').textContent && $('#settings').hidden && $('#cancel').hidden;
     $('#form').setAttribute('aria-busy', String(isBusy));
     if (revision !== state.chatRevision) {
       const id = ++epoch;
@@ -306,6 +306,11 @@ async function bindLongChat(api, signal) {
       syncSessionControls(data.sessions);
       if (!isBusy) void requestSuggestions();
     }
+    const last = rows.at(-1);
+    const current = sessionState.sessions.find(row => row.id === sessionState.activeSessionId);
+    $('#retry-reply').hidden = isBusy || switching || state.dialogueEnabled === false || last?.role !== 'user' ||
+      last.channel === 'qq' || (last.storyKey || '') !== (current?.storyKey || '');
+    $('.composer-footer').hidden = !$('#status').textContent && $('#settings').hidden && $('#cancel').hidden && $('#retry-reply').hidden;
     draw();
   }
 
@@ -326,7 +331,7 @@ async function bindLongChat(api, signal) {
   $('#form').onsubmit = async (e) => {
     e.preventDefault();
     const draft = DesketChatInput.capture($('#form'));
-    if ((!draft.dialogue.trim() && !draft.action.trim()) || switching || state.busy || pending) return;
+    if ((!draft.dialogue.trim() && !draft.action.trim()) || switching) return;
     let normalized;
     try {
       normalized = DesketChatInput.normalize(draft.payload);
@@ -348,6 +353,7 @@ async function bindLongChat(api, signal) {
     clearCompletion();
     const sendingSession = sessionState.activeSessionId;
     drafts.delete(draftKey(sendingSession));
+    const request = ++submission;
     pending = 'sending';
     optimistic = { id: 'sending-' + Date.now(), text: normalized.text, draft: '' };
     DesketChatInput.clear($('#form'), draft);
@@ -356,16 +362,19 @@ async function bindLongChat(api, signal) {
     render(state);
     try {
       const r = await api.chat(draft.payload);
-      if (r.error) {
+      if (request === submission && r.error) {
         error = r.error;
-        restoreDraftIfEmpty(draft, sendingSession);
+        if (!r.accepted) restoreDraftIfEmpty(draft, sendingSession);
       }
     } catch {
+      if (request !== submission) return;
       error = window.desketI18n?.t(($) => $['core-chat-disconnected']) || '连接中断，请稍后重试。';
       restoreDraftIfEmpty(draft, sendingSession);
     } finally {
-      pending = '';
-      optimistic = null;
+      if (request === submission) {
+        pending = '';
+        optimistic = null;
+      }
       if (!signal.aborted) {
         await render(await api.get());
         await refreshSessions();
@@ -391,6 +400,23 @@ async function bindLongChat(api, signal) {
     playbackActivity();
   });
   document.addEventListener('visibilitychange', playbackActivity, { signal });
+  $('#retry-reply').onclick = async () => {
+    const last = rows.at(-1);
+    if (pending || state.busy || switching || last?.role !== 'user') return;
+    const request = ++submission;
+    pending = 'sending';
+    error = '';
+    render(state);
+    try {
+      const result = await api.chat({ retryId: last.id });
+      if (request === submission && result.error) error = result.error;
+    } catch {
+      if (request === submission) error = ($) => $['core-chat-disconnected'];
+    } finally {
+      if (request === submission) pending = '';
+      if (!signal.aborted) await render(await api.get());
+    }
+  };
   $('#cancel').onclick = () => api.cancelChat();
   $('#close')?.addEventListener('click', () => api.closeLongChat());
   $('#records').onclick = () => api.openPanel('chat');

@@ -50,6 +50,7 @@ declare global {
 type Drafts = Map<string, { dialogue: string; action: string }>;
 
 function directClient(role: InboxRole, token: string, drafts: Drafts, setSending: (value: boolean) => void) {
+  let sends = 0;
   const { command, onState } = window.inbox;
   const call = (name: string, value?: unknown) => command('direct', { token, name, value });
   return {
@@ -61,11 +62,12 @@ function directClient(role: InboxRole, token: string, drafts: Drafts, setSending
     get: () => call('state:get'),
     chatSession: () => call('long-chat:session'),
     async chat(value: unknown) {
+      sends++;
       setSending(true);
       try {
         return await call('chat:send', value);
       } finally {
-        setSending(false);
+        if (--sends === 0) setSending(false);
       }
     },
     cancelChat: () => call('chat:cancel'),

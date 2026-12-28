@@ -254,6 +254,7 @@ function createRoleRuntime({
         currentStory,
         reality,
         chatPlayback: live.chatPlayback,
+        get replySpeed() { return platformSettings?.core?.().data.replySpeeds?.direct; },
         chatChanged: () => platformSettings?.chatChanged?.(),
         get sceneKey() { return live.sceneRestore?.backdrop?.id || sceneCatalog().forLocation(live.sceneContext?.scene)?.id || 'location:' + live.sceneContext?.scene; },
         get scenePosition() { return live.sceneRestore?.position; },
@@ -687,14 +688,21 @@ function createRoleRuntime({
     const appearanceFlushes = new Map();
     const { appearanceTask, appearanceTasks } = require('./role-appearance-tasks.cjs').createAppearanceTasks();
 
+    let titleRequest: { sessionId: string } | undefined;
     async function sendChat(text, options: { channel?: string; [key: string]: unknown } = {}) {
+      let request: typeof titleRequest;
       try {
-        const sessionId = options.channel !== 'qq' && chatAssist.beforeSend();
-        const result = await roleDialogue.sendChat(text, options);
-        if (result.ok && sessionId) void chatAssist.run({ kind: 'title', sessionId }).catch(() => {});
+        if (options.channel !== 'qq') {
+          const sessionId = chatAssist.beforeSend() || titleRequest?.sessionId;
+          if (sessionId && ensureSessionStore().active().id === sessionId) request = titleRequest = { sessionId };
+        }
+        const result = await roleDialogue.sendChat(text, { ...options, im: options.channel !== 'qq' });
+        if (result.ok && request && request === titleRequest) void chatAssist.run({ kind: 'title', sessionId: request.sessionId }).catch(() => {});
         return result;
       } catch (error) {
         return { error: error.message || '角色对话不可用' };
+      } finally {
+        if (request === titleRequest) titleRequest = undefined;
       }
     }
 

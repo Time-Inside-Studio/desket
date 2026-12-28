@@ -58,6 +58,8 @@ function createChat({
       revision: () => live.chatRevision,
       windowSender,
       cancelPending: () => {
+        live.chatPlayback?.unsent?.clear();
+        live.chatPlayback?.submission?.controller.abort();
         live.chatPlayback?.controller?.abort();
         live.chatEpoch++;
         live.chatController?.abort();
@@ -93,7 +95,7 @@ function createChat({
     const { memoryEnabled, memoryOwner, memoryNotice, memoryOnline } = live.companion.summary();
     return {
       ai: { model, baseUrl }, companion: { memoryEnabled, memoryOwner, memoryNotice, memoryOnline }, dialogueEnabled: roleDialogue.enabled,
-      busy: !!live.chatController, chatPending: live.chatPending, chatRevision: live.chatRevision,
+      busy: !!live.chatController || !!live.chatPlayback?.submission, chatPending: live.chatPending, chatRevision: live.chatRevision,
       chatClearRevision: live.chatClearRevision,
       showChatDebugInfo: live.showChatDebugInfo,
     };
@@ -112,6 +114,8 @@ function createChat({
         case 'state:get': return chatState();
         case 'chat:send': return sendChat(input, { textOnly: true });
         case 'chat:cancel':
+          live.chatPlayback?.unsent?.clear();
+          live.chatPlayback?.submission?.controller.abort();
           live.chatPlayback?.controller?.abort();
           if (live.activeChatChannel === 'desktop') live.chatController?.abort();
           return;
@@ -190,6 +194,7 @@ function createChat({
     );
   }
 
+  inbox.clearSessionMemories = (id, ids, removeSaved) => live.companion?.clearSessionMemories(id, ids, removeSaved);
   return { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox };
 }
 module.exports = { createChat };

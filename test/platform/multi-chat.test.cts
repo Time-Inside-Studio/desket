@@ -134,3 +134,101 @@ test('shared context selects the bound profile worldbook and manual relationship
  for(const word of ['allowed-worldbook-content','allowed-manual-relation','allowed-persona','allowed-custom-persona'])assert.ok(text.includes(word),word);for(const word of ['forbidden-conditional','private-history','private-memory'])assert.ok(!text.includes(word),word);
  settings.resolve=()=>({view:{profileId:crypto.randomUUID()},persona:{}});assert.throws(()=>Context.build({settings,library:{resolve:()=>pack},root,role:a,participants:[a,b],session:{topic:'休息',lines:[]}}),/身份/);
 }));
+
+test('persistent text groups replan after input during typing, then reopen without replay',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-im-group-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {service,store}=serviceFixture(root), cast=['a','b'].map(participant);
+ const provider={};service.plugins.get=()=>provider;
+ service.directory.bind=()=>cast;service.directory.valid=()=>true;
+ service.request=(_,role,run)=>run();
+ const context=require('../../dist/runtime/shared-chat/context.cjs');
+ const build=context.buildRound;
+ t.after(()=>{context.buildRound=build;});
+ const drafts=[];
+ context.buildRound=({session,unsent})=>{drafts.push(unsent);return session.lines.map(l=>l.text);};
+ const calls=[];
+ service.generate=async history=>{
+  calls.push(history);
+  const beat={name:'b',speaker:'b',text:'好',delayMs:1};
+  return {beats:calls.length===1?[beat,{...beat,text:'旧回复',delayMs:2000}]:[beat],continue:false};
+ };
+ const {sessionId}=await service.start({ids:['a','b'],topic:''});
+ assert.equal(service.active,null);
+ service.sendGroup(sessionId,'今天见');
+ const ready=Promise.withResolvers();
+ service.changed=()=>{if(service.active?.typing&&service.active.row.lines.length===2)ready.resolve();};
+ await ready.promise;
+ service.insert('等一下');service.insert('改成明天');
+ assert.deepEqual(store.session(sessionId).lines.map(l=>l.text),['今天见','好','等一下','改成明天']);
+ await service.active.task;
+ assert.equal(service.active,null);
+ assert.deepEqual(calls[1],['今天见','好','等一下','改成明天']);
+ assert.deepEqual(drafts[1],[{speaker:'b',text:'旧回复'}]);
+ service.sendGroup(sessionId,'还有人吗');
+ await service.active.task;
+ assert.deepEqual(new Store(root).session(sessionId).lines.map(l=>l.text),['今天见','好','等一下','改成明天','好','还有人吗','好']);
+});
+
+test('delayed group follow-up yields to a new user message without spending another request',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-im-delay-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {service,store}=serviceFixture(root),cast=['a','b'].map(participant);
+ const provider={};service.plugins.get=()=>provider;
+ service.directory.bind=()=>cast;service.directory.valid=()=>true;
+ service.request=(_,role,run)=>run();
+ const context=require('../../dist/runtime/shared-chat/context.cjs');
+ const build=context.buildRound;
+ t.after(()=>{context.buildRound=build;});
+ context.buildRound=({session})=>session.lines.map(l=>l.text);
+ let calls=0;
+ service.generate=async()=>{
+  calls++;
+  return {beats:[{name:'b',speaker:'b',text:calls===1?'我看看':'知道啦',delayMs:1}],continue:calls===1,followUpMs:30000};
+ };
+ const ready=Promise.withResolvers();
+ service.changed=()=>{if(service.active?.stage==='waiting')ready.resolve();};
+ const {sessionId}=await service.start({ids:['a','b'],topic:'散步'});
+ await ready.promise;
+ service.sendGroup(sessionId,'改天吧');
+ await service.active.task;
+ assert.equal(calls,2);
+ assert.deepEqual(store.session(sessionId).lines.map(row=>row.text),['我看看','改天吧','知道啦']);
+});
+
+test('IM group host sends the Core prompt over HTTP and accepts a quiet response after reopening', async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'desket-im-transport-'));
+ const requests=[];
+ const server=require('node:http').createServer(async(req,res)=>{
+  let text='';for await(const chunk of req)text+=chunk;
+  const input=JSON.parse(JSON.parse(text).messages.at(-1).content);
+  requests.push(input);
+  const beats=requests.length===1?[{speaker:'b',text:'周六有空',typingMs:1,quote:input.recent.at(-1).id}]:[];
+  res.setHeader('content-type','application/json');
+  res.end(JSON.stringify({choices:[{message:{role:'assistant',content:JSON.stringify({beats,continue:false})},finish_reason:'stop'}]}));
+ });
+ t.after(()=>{server.close();fs.rmSync(root,{recursive:true,force:true});});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const {service,store}=serviceFixture(root),cast=['a','b'].map(participant),provider={};
+ service.plugins.get=()=>provider;
+ service.directory.bind=()=>cast;service.directory.valid=()=>true;
+ service.budget={scope:(_,signal,run)=>run()};
+ service.library={resolve:()=>({read:key=>({profile:{summary:'测试'},persona:{roleInstruction:'用短句'},appearance:{}}[key])})};
+ service.settings={resolveApi:()=>({enabled:true,baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',model:'mock',maxOutputTokens:1000,timeoutMs:5000}),
+  resolve:id=>({view:{profileId:cast.find(row=>row.characterId===id).profileId},persona:{},history:['private-history']}),
+  content:{groupFor:()=> 'ungrouped'},series:{versions:()=>new Map(),context:()=>({})}};
+ const {sessionId}=await service.start({ids:['a','b'],topic:''});
+ service.sendGroup(sessionId,'@b 周五见？');
+ service.sendGroup(sessionId,'改成周六');
+ await service.active.task;
+ assert.equal(service.active?.failure?.message,undefined);
+ assert.equal(requests.length,1);
+ assert.deepEqual(requests[0].mentioned,['b']);
+ assert.ok(!JSON.stringify(requests[0]).includes('private-history'));
+ assert.equal(store.session(sessionId).lines.at(-1).text,'「你 · 改成周六」\n周六有空');
+ service.sendGroup(sessionId,'好，晚安');
+ await service.active.task;
+ assert.equal(store.session(sessionId).status,'completed');
+ assert.equal(store.session(sessionId).lines.length,4);
+ assert.equal(requests.length,2);
+});

@@ -143,6 +143,15 @@ test('group sync retains local profile binding and limits shared history to comp
   assert.deepEqual(run({op:'read',id:'shared'}).record,record);
   store.record({...store.session('shared'),id:'other',collectionScene:'home'});
   assert.deepEqual(run({op:'index'}).ids,['shared']);
+  assert.equal(run({op:'index'}).heads.shared,'1:line:0:');
+  const profile = store.session('shared').participants[0].profileId;
+  const reply = {...record.lines[0],id:'second',time:400,text:'明天见'};
+  const resumed = {...record,topic:'海边',renamedAt:350,lines:[...record.lines,reply]};
+  assert.ok(run({op:'append',record:resumed}).added);
+  assert.equal(store.session('shared').participants[0].profileId,profile);
+  assert.equal(run({op:'append',record}).added,false);
+  assert.deepEqual(run({op:'read',id:'shared'}).record,resumed);
+  assert.equal(run({op:'index'}).heads.shared,'2:second:350:海边');
 });
 
 test('preferences and worldbook enforce exact shapes, identity, and revision',t=>{
@@ -184,4 +193,26 @@ test('provider merge retains selection, respects row deletions and asks on concu
   assert.deepEqual(merge(list(b,c),list(a,b)),list(b,c));
   assert.equal(merge(list({...a,name:'one'},b),list({...a,name:'two'},b)),undefined);
   assert.deepEqual(merge({...model,baseUrl:'',enabled:false,memoryModel:''},list(b)),list(b));
+});
+
+test('group reconciliation exchanges divergent messages once and tolerates an older peer',async t=>{
+  const {repo,root} = fixture(t);
+  const {Store} = require('../../dist/runtime/shared-chat/store.cjs');
+  const {exchangeGroups} = require('../../dist/runtime/platform/pocket-groups.cjs');
+  const {reconcile} = require('../../dist/runtime/platform/pocket-client.cjs');
+  let reads=0;
+  function endpoint(name){
+    const store=new Store(path.join(root,name));
+    const post=(_,input)=>{ if(input.op==='read')reads++;return exchangeGroups(repo,{store},input); };
+    post('groups',{op:'append',record:{id:'g',topic:'散步',started:10,status:'completed',
+      participants:['test.alpha','test.beta'].map(characterId=>({characterId,name:characterId,version:'bundled'})),
+      lines:[{id:name,kind:'user',text:name,time:20}]}});
+    return {post,store};
+  }
+  const local=endpoint('left'),remote=endpoint('right');
+  const sync=()=>reconcile(local,remote,{scopes:['groups'],remote:{bases:{}}},[],{scopes:['groups']});
+  assert.equal((await sync()).issue,undefined);
+  for(const side of [local,remote])assert.deepEqual(side.store.session('g').lines.map(l=>l.id),['left','right']);
+  reads=0;await sync();assert.equal(reads,0);
+  remote.post=()=>({ids:['g']});await sync();assert.equal(reads,0);
 });

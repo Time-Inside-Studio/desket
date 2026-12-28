@@ -232,12 +232,14 @@ export function LongChatMessages({
   speakerAvatars,
   imMode = false,
   sessionKey,
+  quote,
 }: {
   messages?: Messages;
   avatar?: string;
   speakerAvatars?: Record<string, string>;
   imMode?: boolean;
   sessionKey?: string;
+  quote?: { label: string; select: (row: Message) => void };
 } = {}) {
   const { t, i18n } = useTranslation();
   const current = chatMessages.useSnapshot();
@@ -282,6 +284,10 @@ export function LongChatMessages({
           const showCopy = !isPending && row.text.trim().length > 0;
           const showUsage = !isPending && showChatDebugInfo && row.role === 'assistant';
 
+          const quoteButton = quote && showCopy && (
+            <Button type="button" size="xs" variant="ghost" className="entry-action text-micro text-muted-foreground"
+              onClick={() => quote.select(row)}>{quote.label}</Button>
+          );
           const showTimeDivider =
             imMode &&
             typeof row.time === 'number' &&
@@ -341,6 +347,7 @@ export function LongChatMessages({
                     {showRemember && (
                       <Remember row={row} owner={memoryOwner} disabled={memoryEnabled === false} remember={remember} />
                     )}
+                    {quoteButton}
                     {showCopy && <CopyButton text={row.text} />}
                   </div>
                 )}
@@ -397,6 +404,7 @@ export function LongChatMessages({
                     </MessageMenu>
                     {row.role === 'assistant' && showCopy && (
                       <div className="shrink-0 pb-0.5">
+                        {quoteButton}
                         <CopyButton text={row.text} />
                       </div>
                     )}
