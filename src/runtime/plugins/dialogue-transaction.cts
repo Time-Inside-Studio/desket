@@ -62,10 +62,12 @@ function captureEligibility(role, session, options, story) {
   const data = role.companion?.store?.data;
   if (!memory || !data || data.automaticMemory !== true) return null;
   const target = role.companion.memoryTarget?.();
-  if (!target || !require('../core-memory-runtime.cjs').onlineAllowed(data, target)) return null;
+  const memoryRules = require('../core-memory-runtime.cjs');
+  if (!target || !memoryRules.onlineAllowed(data, target)) return null;
   return {
     owner: memory.owner,
     target,
+    contextAllowed: memoryRules.contextAllowed(data, target),
     sessionId: session.id,
     timelineId: session.timelineId,
     timelineOrder: session.timelineOrder,
@@ -187,11 +189,13 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
   }
   const previous = playback.submission;
   const eligibility = accepted.localMemory ? null : captureEligibility(role, session, options, story);
+  const boundProposal = eligibility?.contextAllowed ? role.companion.getProposalForCapture?.(eligibility) : null;
   const captureEntry = eligibility ? {
     id: accepted.id,
     text: accepted.text,
     time: accepted.time,
     origin: require('../core-memory-runtime.cjs').origin(session),
+    ...(boundProposal ? { contextConsent: boundProposal.contextConsent, contextRefs: boundProposal.contextRefs } : {}),
   } : null;
   let capture = null;
   if (retry) {
@@ -472,6 +476,57 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         appearance?.publish(assistants[0], event.appearance, delivery);
         const source = options.externalShared ? null : role.sessionStore?.active();
         const sessionId = source?.id;
+        const proposalEligibility = !external && !options.externalShared && !story && !options.media?.length && !options.accepted?.localMemory
+          ? captureEligibility(role, source, options, story)
+          : null;
+        let proposalSlot = null;
+        let proposalGen = -1;
+        if (!external) {
+          if (proposalEligibility?.contextAllowed && assistants.some(row => row && row.origin !== 'follow-up' && !row.localMemory)) {
+            proposalSlot = {
+              owner: proposalEligibility.owner,
+              target: proposalEligibility.target,
+              sessionId: proposalEligibility.sessionId,
+              timelineId: proposalEligibility.timelineId,
+              timelineOrder: proposalEligibility.timelineOrder,
+              startedAt: proposalEligibility.startedAt,
+              memoryCleared: proposalEligibility.memoryCleared,
+              turnId: assistants[0].turnId,
+              refs: [],
+              hasUnverifiablePart: false,
+            };
+            proposalGen = role.companion.recordDeliveredProposal?.(proposalSlot) ?? -1;
+          } else {
+            role.companion.clearDeliveredProposal?.();
+          }
+        }
+        const proposalStillValid = () => {
+          if (!proposalSlot || proposalSlot.hasUnverifiablePart || role.quitting || role.clearingChat) return false;
+          if (role.companion.deliveredProposal && role.companion.deliveredProposal.generation !== proposalGen) return false;
+          if (proposalSlot.memoryCleared !== (role.companion.memoryCleared || 0)) return false;
+          const liveSession = role.sessionStore?.active();
+          if (!liveSession || liveSession.id !== proposalSlot.sessionId || liveSession.storyKey || liveSession.memoryPolicy === 'isolated') return false;
+          return require('../core-memory-runtime.cjs').contextAllowed(role.companion.store?.data, proposalSlot.target);
+        };
+        const recordProposalPart = (assistant) => {
+          if (!proposalStillValid() || !assistant || assistant.origin === 'follow-up' || assistant.localMemory) return;
+          if (proposalSlot.refs.length < 4 && !proposalSlot.refs.some(item => item.id === assistant.id)) {
+            proposalSlot.refs.push({
+              id: assistant.id,
+              time: assistant.time,
+              sequence: assistant.sequence,
+              ...(assistant.turnId ? { turnId: assistant.turnId } : {}),
+            });
+            role.companion.recordDeliveredProposal?.(proposalSlot);
+          }
+        };
+        const failProposal = () => {
+          if (!proposalSlot) return;
+          if (role.companion.deliveredProposal && role.companion.deliveredProposal.generation !== proposalGen) return;
+          proposalSlot.hasUnverifiablePart = true;
+          proposalSlot.refs = [];
+          role.companion.recordDeliveredProposal?.(proposalSlot);
+        };
         const available = () => !playbackSignal.aborted && role.chatEpoch === epoch && !role.quitting && !role.suspended &&
           (!source || role.sessionStore.active().id === sessionId) &&
           (!options.sceneWindow || options.sceneWindow === role.sceneWindow && !options.sceneWindow.isDestroyed()) &&
@@ -493,6 +548,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           }
           if (options.textOnly || external) {
             role.writeJournal({ ...assistant, kind: 'chat', context: role.journalContext({ channel, source: 'chat' }) });
+            if (options.textOnly && !external) recordProposalPart(assistant);
           } else {
             const beat = assistant.delivery;
             const scene = options.scene?.key;
@@ -502,6 +558,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
               ...(first ? { moodDiagnostic: event.diagnostic } : {}),
               animation: 'talk', source: 'chat', channel, canon: event.canon, sourceIds: event.canon?.sourceIds || [],
             }, delivery);
+            if (receipt?.status === 'deferred') failProposal();
             role.broadcast();
             return receipt;
           }
@@ -515,16 +572,30 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         const follow = service && (proactive?.messagingEnabled ?? proactive?.enabled) && proactive.channel === 'desktop' && !external && sessionId &&
           (!role.companion.activeSessionId || role.companion.activeSessionId() === sessionId) &&
           !source?.storyKey && source?.memoryPolicy !== 'isolated';
-        if (assistants.length === 1 && !follow) return;
+        if (assistants.length === 1 && !follow) {
+          if (proposalSlot && firstReceipt?.status === 'awaiting-receipt' && role.replyInteraction.waitFor) {
+            void role.replyInteraction.waitFor(firstReceipt.id, playbackSignal).then(played => {
+              if (played) recordProposalPart(assistants[0]);
+              else failProposal();
+            }, failProposal);
+          }
+          return;
+        }
         async function play() {
           let receipt = firstReceipt;
           for (let i = 1; i <= assistants.length; i++) {
             const last = i === assistants.length;
             if (last && !follow) return false;
             const beat = assistants[i]?.delivery;
-            if (receipt?.status === 'awaiting-receipt' && role.replyInteraction.waitFor &&
-                !await role.replyInteraction.waitFor(receipt.id, playbackSignal)) return false;
-            if (!available() || receipt?.status === 'deferred') return false;
+            if (receipt?.status === 'awaiting-receipt' && role.replyInteraction.waitFor) {
+              const played = await role.replyInteraction.waitFor(receipt.id, playbackSignal);
+              if (!played) { failProposal(); return false; }
+              recordProposalPart(assistants[i - 1]);
+            }
+            if (!available() || receipt?.status === 'deferred') {
+              if (receipt?.status === 'deferred') failProposal();
+              return false;
+            }
             if (last) return true;
             playback.locked = !options.accepted && beat?.interruptible === false;
             const delay = deliveryDelay(beat) || (beat?.before?.length ? 0 : defaultMessageGapMs);
@@ -567,7 +638,14 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
             const current = extract && liveSession && captureMeta && !currentStory
               ? captureEligibility(role, liveSession, options, null)
               : null;
-            batch = current && chainMatchesMeta(captureMeta, role, current) ? batchSnapshot : [];
+            batch = current && chainMatchesMeta(captureMeta, role, current)
+              ? batchSnapshot.map(entry => {
+                  if (!entry.contextConsent) return entry;
+                  if (current.contextAllowed && entry.contextConsent === current.target) return entry;
+                  const { contextConsent: _cc, contextRefs: _cr, ...plain } = entry;
+                  return plain;
+                })
+              : [];
           }
           role.companion.afterChat({ ...user, origin }, reply, user.text, extract, false, batch);
         };

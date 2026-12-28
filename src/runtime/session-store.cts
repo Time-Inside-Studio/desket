@@ -20,6 +20,20 @@ class SessionStore extends CoreSessionStore {
       const row = this.sessionRow(id);
       return row ? viewSession(row) : null;
     };
+    this.readMessagesByIds = (id, ids) => {
+      const target = this.sessionRow(id);
+      if (!target || !ids.length) return [];
+      const uniqueIds = [...new Set(ids)];
+      return repository.readMessagesByIds(target.session_key, uniqueIds).map((row) => {
+        let message = null;
+        try {
+          message = JSON.parse(row.payload_json);
+        } catch {
+          message = null;
+        }
+        return { id: row.id, role: row.role, position: row.position, message, contextText: row.context_text };
+      });
+    };
   }
 }
 

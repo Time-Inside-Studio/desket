@@ -50,6 +50,68 @@ function createMemoryRuntime({signal}={}){
     }
     return result;
   }
+  function resolveBatchContext(c,rows,startTarget){
+    if(!Array.isArray(rows)||!rows.length||typeof c.readMemorySources!=='function')return {contextItems:[],contextMap:undefined};
+    if(!MemoryRules.contextAllowed(c.store.data,startTarget))return {contextItems:[],contextMap:undefined};
+    const lookupRefs=[];const seenLookup=new Set();
+    for(const row of rows){
+      if(!row?.origin?.sessionId||row.contextConsent!==startTarget||!Array.isArray(row.contextRefs)||!row.contextRefs.length)continue;
+      for(const ref of row.contextRefs){
+        if(!ref||typeof ref.id!=='string'||!ref.id)continue;
+        const key=`${row.origin.sessionId}\0${ref.id}`;
+        if(seenLookup.has(key))continue;
+        seenLookup.add(key);
+        lookupRefs.push({origin:row.origin,id:ref.id,time:ref.time});
+      }
+    }
+    if(!lookupRefs.length)return {contextItems:[],contextMap:undefined};
+    let lookup;
+    try{lookup=c.readMemorySources(lookupRefs);}catch{return {contextItems:[],contextMap:undefined};}
+    const deleted=new Set(Array.isArray(c.store.data.deletedIds)?c.store.data.deletedIds:[]);
+    const itemsById=new Map();const map={};
+    for(const row of rows){
+      if(!row?.origin?.sessionId||row.contextConsent!==startTarget||!Array.isArray(row.contextRefs)||!row.contextRefs.length)continue;
+      const session=lookup?.sessions?.[row.origin.sessionId];
+      if(!session||session.memoryPolicy==='isolated'||session.createdAt!==row.origin.startedAt||session.timelineId!==row.origin.timelineId||session.timelineOrder!==row.origin.timelineOrder)continue;
+      const dbRows=lookup?.rowsBySession?.[row.origin.sessionId]||[];
+      const verified=[];let wholeTurnValid=true;
+      for(const ref of row.contextRefs){
+        if(!ref||typeof ref.id!=='string'||!ref.id||!Number.isFinite(ref.time)||deleted.has(ref.id)){wholeTurnValid=false;break;}
+        const matches=dbRows.filter(item=>item.id===ref.id);
+        if(matches.length!==1){wholeTurnValid=false;break;}
+        const dbRow=matches[0],msg=dbRow.message;
+        const eligible=
+          dbRow.role==='assistant' &&
+          msg!==null && typeof msg==='object' &&
+          msg.id===ref.id &&
+          msg.role==='assistant' &&
+          typeof msg.time==='number' && Number.isFinite(msg.time) && msg.time===ref.time &&
+          msg.time<=row.time &&
+          typeof msg.text==='string' && msg.text.trim().length>0 && msg.text.length<=2000 &&
+          dbRow.contextText!==null && dbRow.contextText===msg.text &&
+          !msg.storyKey && !msg.localMemory && !msg.incomplete &&
+          msg.origin!=='follow-up' && msg.kind!=='event' &&
+          (msg.channel===undefined||msg.channel==='desktop') &&
+          (ref.sequence===undefined||msg.sequence===ref.sequence) &&
+          (!ref.turnId||msg.turnId===ref.turnId) &&
+          (typeof session.contextAfter!=='number'||typeof dbRow.position!=='number'||dbRow.position>session.contextAfter);
+        if(!eligible){wholeTurnValid=false;break;}
+        verified.push({id:ref.id,text:msg.text,time:msg.time});
+      }
+      if(!wholeTurnValid||!verified.length)continue;
+      for(const entry of verified){
+        const existing=itemsById.get(entry.id);
+        if(existing){
+          if(!existing.forMessageIds.includes(row.id))existing.forMessageIds.push(row.id);
+        }else{
+          itemsById.set(entry.id,{id:entry.id,role:'assistant',order:itemsById.size+1,forMessageIds:[row.id],text:entry.text,time:entry.time});
+        }
+        map[entry.id]={id:entry.id,text:entry.text,time:entry.time,forMessageIds:itemsById.get(entry.id).forMessageIds.slice()};
+      }
+    }
+    const contextItems=[...itemsById.values()];
+    return {contextItems,contextMap:contextItems.length?map:undefined};
+  }
   const canStoreRef=row=>!!(row?.origin&&typeof row.origin.sessionId==='string'&&row.origin.sessionId&&typeof row.origin.timelineId==='string'&&row.origin.timelineId);
   const service=Object.freeze({owner:crypto.randomUUID(),
     prepare(c,text,externalSignal,session){return track(c,async()=>{assert(c);if(!c.memoryEngine)return service.retrieve(c,text,session);c.memoryEngine.resume();const revision=c.store.revision,epoch=c.memoryEpoch;const result=await c.memoryEngine.search(c.roleId,c.store,text,{signal:externalSignal,session});if(!live(c)||c.store.revision!==revision||c.memoryEpoch!==epoch)throw Error('记忆或角色已改变，请重试。');const rows=result.items.map(m=>({id:m.id,text:m.text}));Object.defineProperty(rows,'_validate',{value:()=>live(c)&&c.memoryEpoch===epoch&&c.store.data.useMemories!==false&&c.memoryEngine.snapshotValid(c.roleId,c.store,result.snapshot,session)});return rows;});},
@@ -65,7 +127,7 @@ function createMemoryRuntime({signal}={}){
       const candidates=batch===undefined?[user]:batch;
       const fresh=successful&&permitted?candidates.filter(row=>!seen.has(sourceKey(row))):[];
       let outcome={addedPending:0,addedRefs:0,uncollected:0,overflowed:false,totalUnique:0};
-      const recordOptions=typeof c.readMemorySources==='function'?{consentTarget:target,canStoreRef}:undefined;
+      const recordOptions=typeof c.readMemorySources==='function'?{consentTarget:target,contextTarget:target,canStoreRef}:undefined;
       c.change(d=>{outcome=MemoryRules.recordChatWithOverflow(d,user,used,successful && permitted,Date.now,fresh,recordOptions);});
       const added=outcome.addedPending+outcome.addedRefs;
       if(added>0){
@@ -95,16 +157,19 @@ function createMemoryRuntime({signal}={}){
         const mode=explicit?'normal':(options.mode||(c.store.data.pending.some(row=>!!row.issue)?'issue':'normal'));
         const clearPauseOnApply=!explicit && mode==='normal' && !!c.store.data.memoryPaused;
         const useOutcome=typeof c.moodRoutes.extractOutcome==='function' && c.moodRoutes.extract===c.moodRoutes._defaultExtract;
+        let sentWithContext=false;
         const result=await MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),explicit:!!explicit,config,rows:()=>{
             const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now,strictByOrigin,mode);
             if(explicit&&rows.length)rows[0].origin=MemoryRules.origin(session);
             return rows;
           },
-          request:(route,sourceRows)=>c.job('memory',jobSignal=>
-            useOutcome
-              ? c.moodRoutes.extractOutcome(route,c.secrets.get('memory'),sourceRows,jobSignal)
-              : c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal)),
-          live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()) && c.memoryTarget()===startTarget,epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
+          request:(route,sourceRows)=>c.job('memory',jobSignal=>{
+            if(!useOutcome)return c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal);
+            const ctx=!explicit?resolveBatchContext(c,sourceRows,startTarget):{contextItems:[],contextMap:undefined};
+            sentWithContext=ctx.contextItems.length>0;
+            return c.moodRoutes.extractOutcome(route,c.secrets.get('memory'),sourceRows,jobSignal,sentWithContext?{...ctx,redactLog:true}:undefined);
+          }),
+          live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()) && c.memoryTarget()===startTarget && (!sentWithContext || MemoryRules.contextAllowed(c.store.data,startTarget)),epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
           apply:(result,sourceRows)=>{
             const isOutcome=result && typeof result==='object' && 'kind' in result && 'unattributable' in result;
             let applied;

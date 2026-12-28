@@ -58,7 +58,9 @@ async function connectServices({
       const sessions = {};
       const rowsBySession = {};
       for (const [sid, ids] of grouped) {
-        sessions[sid] = store.sessionInfo(sid);
+        const row = store.sessionRow?.(sid);
+        const info = store.sessionInfo(sid);
+        sessions[sid] = info && row ? { ...info, contextAfter: row.context_after } : info;
         rowsBySession[sid] = store.readMessagesByIds(sid, ids);
       }
       return { sessions, rowsBySession };

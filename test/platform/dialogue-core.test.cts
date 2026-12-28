@@ -1168,3 +1168,66 @@ test('IM session switch breaks capture chain and late superseded finally keeps n
   assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['会话2消息']);
   assert.equal(h.afterChatCalls[0].batch[0].origin.sessionId, 's2');
 });
+
+test('MEM-06: textOnly delivers proposal immediately for rapid follow-ups; speech deferred or awaiting-receipt never qualifies early', async () => {
+  const h = imMemoryHarness();
+  const target = h.role.companion.memoryTarget();
+  h.role.replySpeed = 'fast';
+  h.role.companion.store.data.memoryConsent = target;
+  h.role.companion.store.data.memoryContextConsent = target;
+  let deliveredProposal: any = null;
+  h.role.companion.recordDeliveredProposal = (proposal: any) => { deliveredProposal = proposal; };
+  h.role.companion.clearDeliveredProposal = () => { deliveredProposal = null; };
+  h.role.companion.getProposalForCapture = (eligibility: any) =>
+    deliveredProposal && !deliveredProposal.hasUnverifiablePart && deliveredProposal.refs.length > 0 && deliveredProposal.target === eligibility.target
+      ? { contextConsent: eligibility.target, contextRefs: deliveredProposal.refs.slice() }
+      : null;
+
+  // 1. textOnly turn delivers assistant proposal -> next two rapid sends share it.
+  h.role.AI.replyTurn = async () => '下周六一起去看海吧';
+  const turn1 = await sendChat(h.role, '周末有空吗', { im: true, textOnly: true });
+  assert.equal(turn1.ok, true);
+  assert.ok(deliveredProposal);
+  assert.equal(deliveredProposal.refs.length, 1);
+  const proposalId = deliveredProposal.refs[0].id;
+
+  const entered2 = Promise.withResolvers<void>();
+  const release2 = Promise.withResolvers<void>();
+  let callNum = 0;
+  h.role.AI.replyTurn = async () => {
+    callNum++;
+    if (callNum === 1) { entered2.resolve(); await release2.promise; return '好啊那我们说定了'; }
+    return '十点见';
+  };
+  const sendA = sendChat(h.role, '好啊，我答应你', { im: true, textOnly: true });
+  await entered2.promise;
+  const sendB = sendChat(h.role, '几点出发？', { im: true, textOnly: true });
+  release2.resolve();
+  await Promise.all([sendA, sendB]);
+  const lastBatch = h.afterChatCalls.at(-1).batch;
+  assert.equal(lastBatch.length, 2);
+  assert.deepEqual(lastBatch[0].contextRefs.map((r: any) => r.id), [proposalId]);
+  assert.deepEqual(lastBatch[1].contextRefs.map((r: any) => r.id), [proposalId]);
+  assert.equal(lastBatch[0].contextConsent, target);
+
+  // 2. Speech deferred must clear/block proposal without falling back to earlier turn.
+  h.role.speak = () => ({ status: 'deferred' });
+  h.role.AI.replyTurn = async () => '延迟未交付的提议';
+  const turnDeferred = await sendChat(h.role, '再说一句', { im: true, textOnly: false });
+  assert.equal(turnDeferred.ok, true);
+  assert.equal(deliveredProposal?.hasUnverifiablePart === true || deliveredProposal === null, true);
+  assert.equal(h.role.companion.getProposalForCapture({ target }), null);
+
+  // 3. Speech awaiting-receipt must NOT qualify until waitFor resolves true.
+  let finishReceipt: ((played: boolean) => void) | undefined;
+  h.role.replyInteraction.waitFor = () => new Promise<boolean>(resolve => { finishReceipt = resolve; });
+  h.role.speak = (line: any) => ({ status: 'awaiting-receipt', id: line.id });
+  h.role.AI.replyTurn = async () => '需要收据的提议';
+  const turnAwait = await sendChat(h.role, '播报测试', { im: true, textOnly: false });
+  assert.equal(turnAwait.ok, true);
+  assert.equal(h.role.companion.getProposalForCapture({ target }), null);
+  assert.ok(finishReceipt);
+  finishReceipt!(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.role.companion.getProposalForCapture({ target })?.contextRefs.length, 1);
+});

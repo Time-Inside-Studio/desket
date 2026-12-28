@@ -61,3 +61,51 @@ test('local two-model flow is correlated, captures parser correction and never l
   mode='http-error';await assert.rejects(Models.request(AI.endpoint(baseUrl),{key:'private-credential',body:{model:'fixture'}}),/未授权/);const failure=s.view().rows[0];assert.equal(failure.status,'error');assert.equal(failure.diagnostic.httpStatus,401);assert.doesNotMatch(s.export([failure.id]),/NEVER_STORE_ERROR_BODY/);
   const controller=new AbortController();controller.abort();await assert.rejects(Models.request(AI.endpoint(baseUrl),{key:'private-credential',signal:controller.signal,body:{model:'fixture'}}));assert.equal(s.view().rows[0].status,'cancelled');
 });
+
+test('MEM-06: redacted memory requests with context send marker to mock server but leak zero marker into basic, detailed, failure diagnostics or persisted log',async t=>{
+  const {root,file}=fixture(t),s=Log.init(file);
+  const marker='CTX_SECRET_MARKER_9F3A';
+  let seenBody=null,mode='valid';
+  const server=http.createServer(async(req,res)=>{
+    let raw='';for await(const chunk of req)raw+=chunk;
+    seenBody=JSON.parse(raw);
+    if(mode==='http-error'){res.writeHead(500).end(marker);return;}
+    if(mode==='invalid-json'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'not-json '+marker}}],usage:{total_tokens:19}}));return;}
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+      choices:[{finish_reason:'stop',message:{content:JSON.stringify({memories:[{sourceId:'u1',text:'约定去看海',kind:'relationship',quote:'好啊，我答应你',contextRefs:[{id:'a1',quote:marker}]}]})}}],
+      usage:{prompt_tokens:11,completion_tokens:8,total_tokens:19},
+    }));
+  });
+  await listenLoopback(server);
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const baseUrl=`http://127.0.0.1:${server.address().port}/v1`;
+  const config={provider:'chat',enabled:true,baseUrl,model:'mem-redact',prompt:''};
+  const rows=[{id:'u1',text:'好啊，我答应你',time:1000}];
+  const contextItems=[{id:'a1',role:'assistant',order:1,forMessageIds:['u1'],text:marker+' 下周六看海',time:900}];
+  const contextMap={a1:{id:'a1',text:marker+' 下周六看海',time:900,forMessageIds:['u1']}};
+
+  for(const level of ['basic','detailed']){
+    s.setLevel(level);
+    mode='valid';
+    const outcome=await Models.extractOutcome(config,'secret-key',rows,undefined,Log,{contextItems,contextMap,redactLog:true});
+    assert.equal(outcome.kind,'complete');
+    assert.match(seenBody.messages[1].content,new RegExp(marker));
+    const latest=s.view().rows[0];
+    assert.equal(latest.diagnostic.usage.total_tokens,19);
+    assert.equal(Number.isFinite(latest.durationMs),true);
+    assert.equal(JSON.stringify(s.view().rows).includes(marker),false);
+    assert.equal(fs.readFileSync(file,'utf8').includes(marker),false);
+
+    mode='invalid-json';
+    await assert.rejects(Models.extractOutcome(config,'secret-key',rows,undefined,Log,{contextItems,contextMap,redactLog:true}));
+    assert.equal(JSON.stringify(s.view().rows).includes(marker),false);
+    assert.equal(fs.readFileSync(file,'utf8').includes(marker),false);
+
+    mode='http-error';
+    await assert.rejects(Models.extractOutcome(config,'secret-key',rows,undefined,Log,{contextItems,contextMap,redactLog:true}));
+    assert.equal(s.view().rows[0].diagnostic.httpStatus,500);
+    assert.equal(JSON.stringify(s.view().rows).includes(marker),false);
+    assert.equal(fs.readFileSync(file,'utf8').includes(marker),false);
+  }
+  s.dispose();
+});

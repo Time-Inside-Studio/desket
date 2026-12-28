@@ -412,3 +412,76 @@ test('MEM-05: companion panel shows waiting refs, uncollected count with manual 
   await memoryRetry.onclick();
   assert.equal(calls.some(c => c.cmd === 'memory:retry'), true);
 });
+
+test('MEM-06: companion panel wires reference-assistant-reply switch, disables when online off, interpolates target and keeps copy period-free', async () => {
+  const vm = require('node:vm');
+  const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
+  const { createI18n } = require('../flat-i18n-helper.cts');
+  const i18n = await createI18n(['companion', 'companionRecall']);
+  await i18n.changeLanguage('zh-CN');
+  const item = (): Record<string, any> => ({ value: '', checked: false, disabled: false, hidden: false, dataset: {}, textContent: '', attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; }, removeAttribute(k) { delete this.attributes[k]; }, querySelectorAll() { return []; }, addEventListener() {}, contains() { return false; }, closest() { return null; }, reset() {}, scrollIntoView() {} });
+  const route = role => { const form = item(), nodes = Object.fromEntries(['.route-probe-status', '.route-results', '.route-model-picker', '.route-models', '.route-test', '.route-cancel', '.route-clear', '.route-state'].map(k => [k, item()])); form.dataset.role = role; form.elements = Object.fromEntries(['provider', 'baseUrl', 'model', 'apiKey', 'enabled', 'appearanceEnabled', 'maxOutputTokens', 'timeoutSeconds'].map(k => [k, item()])); form.querySelector = k => nodes[k]; return form; };
+  const presentation = route('presentation'), memoryRoute = route('memory'), previewForm = item(), previewStatus = item(), submit = item();
+  previewForm.elements = { query: item() }; previewForm.querySelector = () => submit;
+  const preview = item(); preview.querySelector = k => k === 'form' ? previewForm : previewStatus;
+  const memoryForm = item(); memoryForm.elements = { text: item() };
+  const eventForm = item(); eventForm.elements = Object.fromEntries(['id', 'title', 'when', 'advanceHours', 'remindMinutes', 'channel', 'annual', 'generate', 'enabled'].map(k => [k, item()]));
+  const search = item(), filter = item(); filter.value = 'all';
+  const memoryAuto = item(), memoryOnline = Object.assign(item(), { id: 'memory-online' }), memoryContext = Object.assign(item(), { id: 'memory-context' }), memoryContextHelp = item(), memorySummary = item(), memoryRetry = Object.assign(item(), { id: 'memory-retry' }), memoryDiscard = Object.assign(item(), { id: 'memory-discard-issues' }), memoryCancel = item(), eventStatus = item(), memoryStatus = item(), mainStatus = item(), usage = item();
+  const routes = item(), memoryRoutes = item(); routes.querySelectorAll = () => [presentation]; memoryRoutes.querySelectorAll = () => [memoryRoute]; routes.querySelector = () => null;
+  const memoryHost = item();
+  const memoryControls = [memoryRetry, memoryDiscard, memoryCancel, memoryAuto, memoryOnline, memoryContext, search, filter];
+  const memoryMap = { '#memory-notices': item(), '#memory-online': memoryOnline, '#memory-context': memoryContext, '#memory-context-help': memoryContextHelp, '#memory-target': item(), '#memory-use': item(), '#memory-preview': preview, '#memory-search': search, '#memory-filter': filter, '#memory-routes': memoryRoutes, '#memory-add': memoryForm, '#memory-auto': memoryAuto, '#memory-summary-status': memorySummary, '#memory-retry': memoryRetry, '#memory-discard-issues': memoryDiscard, '#memory-cancel': memoryCancel, '.section-operation-status': memoryStatus };
+  memoryHost.querySelector = k => memoryMap[k] || null;
+  memoryHost.querySelectorAll = () => memoryControls;
+  const host = item(); host.querySelector = k => ({ '#companion-status': mainStatus, '#companion-routes': routes, '#companion-usage': usage })[k] || null;
+  const eventHost = item(); eventHost.querySelector = k => ({ '#event-add': eventForm, '.section-operation-status': eventStatus })[k] || null;
+  const document = { activeElement: null, getElementById: id => ({ 'companion-options': host, 'memory-options': memoryHost, 'event-options': eventHost, 'presentation-model-options': presentation, 'memory-model-options': memoryRoute })[id] };
+
+  let snapshot: any = {
+    memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 1,
+    memoryEnabled: true, memoryOnline: false, memoryContextAllowed: false, onlineChat: true, remindersEnabled: true,
+    memoryPaused: false, pendingCount: 2, normalPendingCount: 2, pendingRefCount: 0,
+    issueCount: 0, issueRefCount: 0, issueReasons: [], uncollectedCount: 0,
+    issueBatch: { count: 0, reasons: [], snapshotHash: '' },
+    automaticMemory: true, usage: { dialogue: null, presentation: null, memory: null },
+    busy: [], routes: { presentation: { hasKey: false }, memory: { enabled: true, model: 'mem-m1', baseUrl: 'https://api.example.test', hasKey: false } },
+    memoryItems: [], eventItems: [], occurrences: {},
+  };
+  const calls: any[] = [], confirms: string[] = [];
+  const api = {
+    companion: async (cmd, input) => { calls.push({ cmd, input }); return snapshot; },
+    get: async () => ({ settings: {} }),
+    onUpdate() {},
+    confirm: async msg => { confirms.push(msg); return true; },
+  };
+  const window = { desket: api, desketI18n: i18n, companionTranslate: (sel, vals) => i18n.t(sel, vals), companionRecallLabel: createRecallLabelTranslator(sel => i18n.t(sel)), renderCompanionRecords: { preview() {}, memories() {}, events() {} }, renderWindowOptions() {}, attachPromptEditor: () => ({ input: item(), set() {} }) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../dist/runtime/companion-panel.js'), 'utf8'), { window, document, queueMicrotask });
+  await new Promise(r => setImmediate(r));
+  memoryHost.open = true; memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+
+  // Unconsented online -> reference switch MUST be disabled & unchecked.
+  assert.equal(memoryContext.checked, false);
+  assert.equal(memoryContext.disabled, true);
+  assert.match(memoryContextHelp.textContent, /https:\/\/api\.example\.test/);
+  assert.match(memoryContextHelp.textContent, /mem-m1/);
+  assert.match(memoryContextHelp.textContent, /可能增加费用/);
+  assert.equal(memoryContextHelp.textContent.endsWith('。'), false);
+
+  // Enable online consent -> reference switch becomes enabled, still unchecked by default.
+  snapshot = { ...snapshot, memoryOnline: true, memoryContextAllowed: false };
+  memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.equal(memoryContext.disabled, false);
+  assert.equal(memoryContext.checked, false);
+
+  // Toggle reference switch on -> sends memory:settings with allowContext: true.
+  memoryContext.checked = true;
+  await memoryContext.onchange();
+  assert.deepEqual({ ...calls.find(c => c.cmd === 'memory:settings')?.input }, { allowContext: true, memoryOwner: 'owner-1' });
+
+  // With allowContext enabled, retry confirmation mentions assistant replies may be included.
+  snapshot = { ...snapshot, memoryContextAllowed: true };
+  memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  await memoryRetry.onclick();
+  assert.match(confirms[0], /角色回复/);
+});

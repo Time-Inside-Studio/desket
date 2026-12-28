@@ -615,3 +615,178 @@ test('MEM-05: desktop validation, overflow refs under 8 MiB, SQLite >200-row bac
     database.close();
   }
 });
+
+test('MEM-06: context consent, pre-send verification, paired save/reopen/recall, whole-turn omission, in-flight revoke and target switch', async t => {
+  const {listenLoopback}=require('../tools/loopback-port.cts');
+  const http=require('node:http');
+  const {ProfileDatabase}=require('../dist/runtime/platform/profile-database.cjs');
+  const {SessionStore}=require('../dist/runtime/session-store.cjs');
+  const {createSettings}=require('../dist/runtime/role-settings.cjs');
+  const {hash}=require('../dist/runtime/companion-store.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-mem06-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const database=new ProfileDatabase(path.join(dir,'profile.sqlite'));
+  try{
+    const profile={profileId:'p1',characterId:'test.role',name:'测试'};
+    const sessionStore=new SessionStore(database,profile);
+    const s1=sessionStore.active();
+    const origin={sessionId:s1.id,timelineId:s1.timelineId,timelineOrder:s1.timelineOrder,startedAt:s1.createdAt};
+    const baseTime=Date.parse('2026-12-28T12:00:00+08:00');
+    sessionStore.append(s1.id,[
+      {id:'a-sea-1',role:'assistant',text:'下周六一起去看海吧',time:baseTime-5000,turnId:'t-sea',sequence:1},
+      {id:'u-sea',role:'user',text:'好啊，我答应你',time:baseTime,turnId:'t-u1',sequence:1},
+      {id:'a-part1',role:'assistant',text:'第一段正常',time:baseTime+1000,turnId:'t-half',sequence:1},
+      {id:'u-half',role:'user',text:'好啊，我也去',time:baseTime+2000,turnId:'t-u2',sequence:1},
+      {id:'a-meal',role:'assistant',text:'那明天一起吃拉面吧',time:baseTime+3000,turnId:'t-meal',sequence:1},
+    ],{contextTexts:['下周六一起去看海吧','好啊，我答应你','第一段正常','好啊，我也去','那明天一起吃拉面吧']});
+
+    const receivedBodies=[];
+    let replyQueue=[];
+    let holdGate=null;
+    const server=http.createServer(async(req,res)=>{
+      let raw='';for await(const chunk of req)raw+=chunk;
+      receivedBodies.push(JSON.parse(raw));
+      if(holdGate){await holdGate.promise;}
+      const next=replyQueue.shift()??{memories:[]};
+      res.writeHead(200,{'Content-Type':'application/json'});
+      res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(next)}}],usage:{total_tokens:12}}));
+    });
+    await listenLoopback(server);
+    t.after(()=>{server.closeAllConnections();server.close();});
+    const baseUrl=`http://127.0.0.1:${server.address().port}/v1`;
+    const target=hash(JSON.stringify([baseUrl,'mem-m1']));
+    const readMemorySources=refs=>{
+      const grouped=new Map();
+      for(const ref of refs){if(!grouped.has(ref.origin.sessionId))grouped.set(ref.origin.sessionId,[]);grouped.get(ref.origin.sessionId).push(ref.id);}
+      const sessions={},rowsBySession={};
+      for(const [sid,ids] of grouped){
+        const row=sessionStore.sessionRow(sid);
+        const info=sessionStore.sessionInfo(sid);
+        sessions[sid]=info&&row?{...info,contextAfter:row.context_after}:info;
+        rowsBySession[sid]=sessionStore.readMessagesByIds(sid,ids);
+      }
+      return {sessions,rowsBySession};
+    };
+    const makeCompanion=()=>new Companion({root:dir,database,profile,safe:{isEncryptionAvailable:()=>false},memorySession:()=>sessionStore.active(),readMemorySources});
+    const c=makeCompanion();
+    t.after(async()=>{c.stop();await c.drain();});
+    c.change(d=>{
+      d.onlineChat=true;
+      d.automaticMemory=true;
+      Object.assign(d.routes.memory,{enabled:true,provider:'chat',baseUrl,model:'mem-m1'});
+    });
+    await c.command('memory:settings',{allowOnline:true});
+    assert.equal(c.summary().memoryContextAllowed,false);
+    await c.command('memory:settings',{allowContext:true});
+    assert.equal(c.summary().memoryContextAllowed,true);
+
+    // 1. Authorized paired extraction: sends exact sea proposal (not meal proposal), saves dual sources without assistant body.
+    c.change(d=>{
+      d.pending=[{
+        id:'u-sea',text:'好啊，我答应你',time:baseTime,origin,
+        contextConsent:target,contextRefs:[{id:'a-sea-1',time:baseTime-5000,sequence:1,turnId:'t-sea'}],
+      }];
+    });
+    replyQueue.push({
+      memories:[{
+        sourceId:'u-sea',text:'约定下周六一起去看海',kind:'relationship',
+        quote:'好啊，我答应你',contextRefs:[{id:'a-sea-1',quote:'下周六一起去看海吧'}],
+      }],
+    });
+    await c.extract();
+    assert.equal(receivedBodies.length,1);
+    const req1=JSON.parse(receivedBodies[0].messages[1].content);
+    assert.deepEqual(req1.messages.map(m=>m.id),['u-sea']);
+    assert.equal(req1.context.length,1);
+    assert.equal(req1.context[0].id,'a-sea-1');
+    assert.equal(req1.context[0].text,'下周六一起去看海吧');
+    assert.doesNotMatch(receivedBodies[0].messages[1].content,/吃拉面|sessionId|timelineId/);
+    assert.equal(c.store.data.memories.length,1);
+    assert.deepEqual(c.store.data.memories[0].sources,['u-sea','a-sea-1']);
+    assert.equal('contextRefs' in c.store.data.memories[0],false);
+
+    // 2. Missing part in adjacent turn omits the ENTIRE turn (no partial context).
+    c.change(d=>{
+      d.pending=[{
+        id:'u-half',text:'好啊，我也去',time:baseTime+2000,origin,
+        contextConsent:target,contextRefs:[
+          {id:'a-part1',time:baseTime+1000,sequence:1,turnId:'t-half'},
+          {id:'a-part2-missing',time:baseTime+1001,sequence:2,turnId:'t-half'},
+        ],
+      }];
+    });
+    replyQueue.push({memories:[]});
+    await c.extract();
+    const req2=JSON.parse(receivedBodies[1].messages[1].content);
+    assert.equal(req2.context,undefined);
+
+    // 3. Explicit remember and route:test never attach context.
+    replyQueue.push({memories:[]});
+    await c.command('memory:remember',{text:'我喜欢早起',sourceId:'u-explicit'});
+    assert.equal(JSON.parse(receivedBodies[2].messages[1].content).context,undefined);
+
+    // 4. In-flight allowContext revoke drops late response without writing memory.
+    c.change(d=>{
+      d.pending=[{
+        id:'u-sea',text:'好啊，我答应你',time:baseTime,origin,
+        contextConsent:target,contextRefs:[{id:'a-sea-1',time:baseTime-5000,sequence:1,turnId:'t-sea'}],
+      }];
+      d.memories=[];
+    });
+    holdGate=Promise.withResolvers();
+    replyQueue.push({
+      memories:[{
+        sourceId:'u-sea',text:'迟到约定',kind:'relationship',
+        quote:'好啊，我答应你',contextRefs:[{id:'a-sea-1',quote:'下周六一起去看海吧'}],
+      }],
+    });
+    const inFlight=c.extract();
+    await new Promise(r=>setTimeout(r,30));
+    await c.command('memory:settings',{allowContext:false});
+    assert.equal(c.summary().memoryContextAllowed,false);
+    // Disabling allowContext preserves player pending queue!
+    assert.equal(c.store.data.pending.length,1);
+    assert.equal(c.store.data.pending[0].contextRefs,undefined);
+    holdGate.resolve();
+    holdGate=null;
+    await inFlight.catch(()=>{});
+    assert.equal(c.store.data.memories.length,0);
+
+    // 5. Re-enable, switch target via role/settings.cts, switch back -> must not revive.
+    await c.command('memory:settings',{allowContext:true});
+    c.change(d=>{
+      d.pending=[{id:'u-sea',text:'好啊，我答应你',time:baseTime,origin,contextConsent:target,contextRefs:[{id:'a-sea-1',time:baseTime-5000,sequence:1,turnId:'t-sea'}]}];
+    });
+    const live={state:{settings:{},ai:{},character:{},story:{}},companion:c,managedConfig:null};
+    const settingsMgr=createSettings({S:{validateSettings:s=>s,advance:()=>{}},Canon:{companionStory:s=>s},lifecycle:null,persist:()=>{},broadcast:()=>{},roleDialogue:{invalidate:()=>{}},replyInteraction:{exclusive:()=>false},setSettings:()=>{},resetChatContext:()=>{},live});
+    const makeCfg=model=>({
+      settings:{},character:{},story:{},persona:{},proactive:{},qq:{adapter:'onebot-v11',binding:'',self:''},automaticMemory:true,
+      connections:{
+        chat:{enabled:true,provider:'chat',baseUrl,model:'chat',prompt:'',key:'',connectionId:''},
+        presentation:{enabled:false,provider:'jev',baseUrl:'',model:'',prompt:'',maxOutputTokens:1000,timeoutMs:1000},
+        memory:{enabled:true,provider:'chat',baseUrl,model,prompt:''},
+        image:{enabled:false,baseUrl:'',model:''},
+        qq:{adapter:'onebot-v11',enabled:false,connectionId:'',baseUrl:'http://127.0.0.1:3000',eventPort:3001,appId:'',key:'',eventSecret:''},
+      },
+      view:{connections:[],worldbook:{}},
+    });
+    settingsMgr.hydrateManagedConfig(makeCfg('mem-m2'));
+    assert.equal(c.store.data.memoryContextConsent,undefined);
+    settingsMgr.hydrateManagedConfig(makeCfg('mem-m1'));
+    assert.equal(c.store.data.memoryContextConsent,undefined);
+    assert.equal(c.summary().memoryContextAllowed,false);
+    // 6. Re-authorize online + context and resetContext -> pre-reset assistant reply is omitted before send.
+    await c.command('memory:settings',{allowOnline:true});
+    await c.command('memory:settings',{allowContext:true});
+    const sentBeforeReset=receivedBodies.length;
+    sessionStore.resetContext(s1.id);
+    c.change(d=>{
+      d.pending=[{id:'u-sea',text:'好啊，我答应你',time:baseTime,origin,contextConsent:target,contextRefs:[{id:'a-sea-1',time:baseTime-5000,sequence:1,turnId:'t-sea'}]}];
+    });
+    replyQueue.push({memories:[]});
+    await c.extract();
+    assert.equal(JSON.parse(receivedBodies[sentBeforeReset].messages[1].content).context,undefined);
+  }finally{
+    database.close();
+  }
+});

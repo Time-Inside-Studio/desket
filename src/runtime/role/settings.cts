@@ -32,7 +32,12 @@ function createSettings({
     live.key = chat.key;
     live.keyPersisted = !!live.key && !next.view.connections.find((c) => c.id === chat.connectionId)?.sessionOnly;
     if (live.companion) {
+      let targetChanged = false;
       live.companion.store.change((d) => {
+        const storeHash = require('./companion-store.cjs').hash;
+        const oldTarget = d.onlineChat !== false && d.routes.memory.enabled && d.routes.memory.model && d.routes.memory.baseUrl
+          ? storeHash(JSON.stringify([d.routes.memory.baseUrl, d.routes.memory.model]))
+          : '';
         for (const role of ['presentation', 'memory']) {
           const row = next.connections[role];
           d.routes[role] = {
@@ -51,14 +56,26 @@ function createSettings({
         d.image = { baseUrl: image.enabled ? image.baseUrl : '', model: image.model };
         if (d.platformAutomaticMemory !== next.automaticMemory) d.automaticMemory = next.automaticMemory;
         d.platformAutomaticMemory = next.automaticMemory;
-        if (!d.automaticMemory || !d.routes.memory.enabled || !chat.enabled ||
-            d.memoryConsent !== require('./companion-store.cjs').hash(JSON.stringify([d.routes.memory.baseUrl, d.routes.memory.model]))) {
+        const newTarget = !!chat.enabled && d.routes.memory.enabled && d.routes.memory.model && d.routes.memory.baseUrl
+          ? storeHash(JSON.stringify([d.routes.memory.baseUrl, d.routes.memory.model]))
+          : '';
+        targetChanged = oldTarget !== newTarget;
+        if (targetChanged || !chat.enabled || !d.routes.memory.enabled) {
+          if (d.memoryContextConsent !== undefined) {
+            delete d.memoryContextConsent;
+            require('./core-memory-runtime.cjs').clearPendingContext(d);
+          }
+        }
+        if (!d.automaticMemory || !d.routes.memory.enabled || !chat.enabled || d.memoryConsent !== newTarget) {
           d.pending = [];
           if (d.pendingRefs !== undefined) d.pendingRefs = [];
           if (d.pendingUncollected !== undefined) d.pendingUncollected = 0;
           d.memoryPaused = false;
-          if (!chat.enabled || !d.routes.memory.enabled || d.routes.memory.baseUrl !== live.companion.store.data.routes.memory.baseUrl ||
-              d.routes.memory.model !== live.companion.store.data.routes.memory.model) delete d.memoryConsent;
+          if (!chat.enabled || !d.routes.memory.enabled || targetChanged) {
+            delete d.memoryConsent;
+            delete d.memoryContextConsent;
+            require('./core-memory-runtime.cjs').clearPendingContext(d);
+          }
         }
         d.onlineChat = !!chat.enabled;
         const q = next.connections.qq,
@@ -81,6 +98,9 @@ function createSettings({
           d.qq.proactive = false;
         }
       });
+      if (targetChanged || !chat.enabled || !live.companion.store.data.routes.memory.enabled) {
+        live.companion.clearDeliveredProposal?.();
+      }
     }
     live.managedConfig = next;
   }
@@ -140,8 +160,10 @@ function createSettings({
       previous?.connections.chat.enabled !== next.connections.chat.enabled ||
       JSON.stringify(previous?.connections.memory) !== JSON.stringify(next.connections.memory) ||
       previous?.automaticMemory !== next.automaticMemory
-    )
+    ) {
+      live.companion?.clearDeliveredProposal?.();
       live.companion?.cancel('memory', 'mutation');
+    }
     if (changedQQ) await live.companion?.qq?.stop();
     S.advance(live.state);
     const patch = Object.fromEntries(

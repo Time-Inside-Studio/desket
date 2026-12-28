@@ -102,6 +102,16 @@ test('MEM-04: memory prompts require complete verbatim quotes preserving subject
     assert.match(text,/\{"memories":\[\]\}/);
   }
 });
+test('MEM-06: memory prompts define contextRefs rules, guard preferences/proposals and explain relative dates by message time',()=>{
+  for(const text of [Prompts.presets.memory.general,Prompts.presets.memory.deepseek,Prompts.memoryRules]){
+    assert.match(text,/context/);
+    assert.match(text,/已发生事件/);
+    assert.match(text,/偏好/);
+    assert.match(text,/日期/);
+  }
+  assert.match(Prompts.memoryRules,/contextRefs/);
+  assert.match(Prompts.memoryRules,/不得把 context 的 id 选作 sourceId/);
+});
 test('content diagnostics omit reasoning and changing the dialogue preference invalidates library context',()=>{
   for(const value of [envelope('<think>PRIVATE</think>'),envelope('<think>PRIVATE'),envelope(null)])assert.doesNotMatch(JSON.stringify(Content.diagnostic(Content.inspect(value))),/PRIVATE/);
   const stats=State.defaults();const before=Touch.contextFor(stats,stats.settings.pose,{prompt:'简短'},'');const after=Touch.contextFor(stats,stats.settings.pose,{prompt:'详细'},'');assert.notEqual(before.profile,after.profile);

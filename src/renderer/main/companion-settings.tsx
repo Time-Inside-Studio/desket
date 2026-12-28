@@ -189,6 +189,8 @@ export function CompanionMemory() {
             <Label><NativeSwitch id="memory-use" /> {__companionText($ => $['companion-journal-use'])}</Label>
             <Label><NativeSwitch id="memory-online" /> {__companionText($ => $['companion-journal-online'])}</Label>
             <p className="help" id="memory-target" />
+            <Label><NativeSwitch id="memory-context" /> {__companionText($ => $['companion-journal-context'])}</Label>
+            <p className="help" id="memory-context-help" />
             <Label><NativeSwitch id="memory-auto" /> {__companionText($ => $['companion-journal-automatic'])}</Label>
             <Label><NativeSwitch id="memory-notices" /> {__companionText($ => $['companion-journal-notices'])}</Label>
             <p className="help">{__companionText($ => $['companion-journal-guide'])}</p>

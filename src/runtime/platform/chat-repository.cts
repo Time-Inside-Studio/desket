@@ -138,8 +138,8 @@ class ChatRepository implements SessionRepository {
     const unique = [...new Set(ids)];
     if (!unique.length) return [];
     const placeholders = unique.map(() => '?').join(',');
-    return this.query<{ id: string; role: string; payload_json: string; context_text: string | null }>(
-      `SELECT json_extract(payload_json, '$.id') AS id, role, payload_json, context_text
+    return this.query<{ id: string; role: string; position: number; payload_json: string; context_text: string | null }>(
+      `SELECT json_extract(payload_json, '$.id') AS id, role, position, payload_json, context_text
        FROM messages
        WHERE session_key = ? AND json_extract(payload_json, '$.id') IN (${placeholders})`,
     ).all(key, ...unique);

@@ -25,6 +25,7 @@ class Companion{
     this.memorySession=memorySession;
     this.memorySources=memorySources;
     this.readMemorySources=readMemorySources;
+    this.deliveredProposal=null;this.proposalGeneration=0;
     this.memoryEngine=memoryEngine;this.roleId=roleId;this.releaseMemory=memoryEngine?.register(roleId,this.store);
   }
   change(fn){if(this.stopped)return;const result=this.store.change(fn);this.onChange();return result;}
@@ -50,6 +51,7 @@ class Companion{
     return id;
   }
   noteSessionUsed(id, now=Date.now()){
+    if (this.deliveredProposal && this.deliveredProposal.sessionId !== id) this.clearDeliveredProposal();
     if (this.store.fatal) return;
     const binding = this.store.data.proactive?.activeSession;
     if (binding?.mode === 'manual' && this.memorySources?.()?.has(binding.id)) return binding.id;
@@ -62,6 +64,42 @@ class Companion{
     const route=this.store.data.routes.memory;
     return this.store.data.onlineChat!==false && route.enabled && route.model && route.baseUrl ? require('./companion-store.cjs').hash(JSON.stringify([route.baseUrl,route.model])) : '';
   }
+  recordDeliveredProposal(proposal){
+    if(this.stopped)return -1;
+    this.proposalGeneration++;
+    this.deliveredProposal=proposal?{...proposal,generation:this.proposalGeneration,refs:Array.isArray(proposal.refs)?proposal.refs.slice():[]}:null;
+    return this.proposalGeneration;
+  }
+  clearDeliveredProposal(){
+    this.proposalGeneration++;
+    this.deliveredProposal=null;
+  }
+  getProposalForCapture(eligibility){
+    const proposal=this.deliveredProposal;
+    if(!proposal||!eligibility||proposal.hasUnverifiablePart||!Array.isArray(proposal.refs)||!proposal.refs.length)return null;
+    const rules=require('./core-memory-runtime.cjs');
+    if(!rules.contextAllowed(this.store.data,eligibility.target))return null;
+    const session=this.memorySession?.();
+    if(session&&(session.id!==eligibility.sessionId||session.storyKey||session.memoryPolicy==='isolated'))return null;
+    if(
+      proposal.owner!==eligibility.owner ||
+      proposal.target!==eligibility.target ||
+      proposal.sessionId!==eligibility.sessionId ||
+      proposal.timelineId!==eligibility.timelineId ||
+      proposal.timelineOrder!==eligibility.timelineOrder ||
+      proposal.startedAt!==eligibility.startedAt ||
+      proposal.memoryCleared!==(this.memoryCleared||0)
+    )return null;
+    return {
+      contextConsent:eligibility.target,
+      contextRefs:proposal.refs.slice(0,4).map(ref=>({
+        id:ref.id,
+        time:ref.time,
+        sequence:ref.sequence,
+        ...(ref.turnId?{turnId:ref.turnId}:{}),
+      })),
+    };
+  }
   memoryNotice(){
     const d=this.store.data;
     if(!this.lastMemoryId || d.memoryNotices===false || !this.memoryService())return;
@@ -70,13 +108,13 @@ class Companion{
     const row=d.memories.find(item=>item.id===this.lastMemoryId);
     if(row && (!row.origin || row.origin.sessionId===session?.id))return {id:row.id,review:!!row.review,updated:!!row.supersedes};
   }
-  summary(){const d=this.store.data,reminders=this.reminderService(),memory=this.memoryService(),proactive=this.proactiveService(),rules=require('./core-memory-runtime.cjs'),storeHash=require('./companion-store.cjs').hash,strictByOrigin=typeof this.memorySession==='function',refs=Array.isArray(d.pendingRefs)?d.pendingRefs:[],issueRows=d.pending.filter(row=>!!row.issue),issueRefRows=refs.filter(ref=>!!ref.issue),issueReasons=[...new Set([...issueRows.map(row=>row.issue),...issueRefRows.map(ref=>ref.issue)])],issueBatch=rules.issueBatchSummary(d,strictByOrigin,storeHash);return {memoryNotice:this.memoryNotice(),memoryOnline:rules.onlineAllowed(d,this.memoryTarget()),...CompanionRules.summary({memoryContext:this.memoryContext,proactive:proactive&&{owner:proactive.owner,status:()=>proactive.status(this)},memory,reminders,revision:this.store.revision,error:this.store.error,memories:d.memories.length,events:d.events.length,pendingCount:d.pending.length,normalPendingCount:d.pending.length-issueRows.length,pendingRefCount:refs.length-issueRefRows.length,issueRefCount:issueRefRows.length,uncollectedCount:d.pendingUncollected||0,issueCount:issueRows.length+issueRefRows.length,issueReasons,issueBatch,memoryPaused:d.memoryPaused,busy:[...this.jobs.keys()],qqEnabled:d.qq.enabled,qqStatus:this.qq?.summary()})};}
+  summary(){const d=this.store.data,reminders=this.reminderService(),memory=this.memoryService(),proactive=this.proactiveService(),rules=require('./core-memory-runtime.cjs'),storeHash=require('./companion-store.cjs').hash,strictByOrigin=typeof this.memorySession==='function',target=this.memoryTarget(),refs=Array.isArray(d.pendingRefs)?d.pendingRefs:[],issueRows=d.pending.filter(row=>!!row.issue),issueRefRows=refs.filter(ref=>!!ref.issue),issueReasons=[...new Set([...issueRows.map(row=>row.issue),...issueRefRows.map(ref=>ref.issue)])],issueBatch=rules.issueBatchSummary(d,strictByOrigin,storeHash);return {memoryNotice:this.memoryNotice(),memoryOnline:rules.onlineAllowed(d,target),memoryContextAllowed:rules.contextAllowed(d,target),...CompanionRules.summary({memoryContext:this.memoryContext,proactive:proactive&&{owner:proactive.owner,status:()=>proactive.status(this)},memory,reminders,revision:this.store.revision,error:this.store.error,memories:d.memories.length,events:d.events.length,pendingCount:d.pending.length,normalPendingCount:d.pending.length-issueRows.length,pendingRefCount:refs.length-issueRefRows.length,issueRefCount:issueRefRows.length,uncollectedCount:d.pendingUncollected||0,issueCount:issueRows.length+issueRefRows.length,issueReasons,issueBatch,memoryContextAllowed:rules.contextAllowed(d,target),memoryPaused:d.memoryPaused,busy:[...this.jobs.keys()],qqEnabled:d.qq.enabled,qqStatus:this.qq?.summary()})};}
   view(){
     const sources=this.store.data.memories.some(row=>row.origin) ? this.memorySources?.() : undefined;
     const d=CompanionRules.viewData(clone(this.store.data),role=>({hasKey:!!this.secrets.get(role),keyPersisted:this.secrets.persisted.has(role)}));return {...d,...this.summary(),memoryContext:this.memoryContext,memoryItems:require('./memory-recall-facts.cjs').journalEntries(d.memories).map(row=>({...row,source:sources?.get(row.origin?.sessionId)})),eventItems:d.events,...(this.memoryEngine?{memoryAdvanced:this.memoryEngine.view(this.roleId,this.store)}:{})};}
-  cancel(role,reason='manual'){CompanionRules.cancel(this,role,reason);}
-  clearPendingChat(){CompanionRules.clearPendingChat(this);}
-  stop(){this.releaseMemory?.();this.stopped=true;this.epoch++;this.proactiveService()?.cancel(this,'角色已停止');this.reminderService()?.cancel?.(this);for(const controller of this.jobs.values())controller.abort();this.qq?.stop();if(this.fallbackReminders)void this.fallbackReminders.close();if(this.fallbackMemory)void this.fallbackMemory.close();}
+  cancel(role,reason='manual'){if(role==='memory'&&(reason==='mutation'||reason==='plugin'))this.clearDeliveredProposal();CompanionRules.cancel(this,role,reason);}
+  clearPendingChat(){this.clearDeliveredProposal();CompanionRules.clearPendingChat(this);}
+  stop(){this.clearDeliveredProposal();this.releaseMemory?.();this.stopped=true;this.epoch++;this.proactiveService()?.cancel(this,'角色已停止');this.reminderService()?.cancel?.(this);for(const controller of this.jobs.values())controller.abort();this.qq?.stop();if(this.fallbackReminders)void this.fallbackReminders.close();if(this.fallbackMemory)void this.fallbackMemory.close();}
   async drain(){await Promise.allSettled(this.pendingJobs);await this.qq?.drain();}
   job(role,run){
     return CompanionRules.trackJob(this,()=>this.runJob(role,run));
@@ -112,6 +150,7 @@ class Companion{
     }};
   }
   clearSessionMemories(id,ids,removeSaved){
+    this.clearDeliveredProposal();
     this.cancel('memory','mutation');
     this.change(data=>require('./core-memory-runtime.cjs').clearSession(data,id,ids,removeSaved,require('./companion-store.cjs')));
     this.memoryEngine?.sync(this.roleId,this.store);
