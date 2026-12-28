@@ -128,3 +128,146 @@ test('production sessions require consent for the exact service and support loca
   assert.deepEqual(c.store.data.memories, []);
   assert.deepEqual(c.store.data.deletedIds, [id]);
 });
+
+test('memory:retry rejects reentrancy and stale snapshots, drops late model-switch results, and applies after normal usage revision', async t => {
+  const f = await fixture(t);
+  const sessionA = { id: 'sA', timelineId: 't1', timelineOrder: 1, createdAt: 1, memoryPolicy: 'timeline' };
+  f.c.memorySession = () => sessionA;
+  const mock = extraction(t, f);
+  const frozen = f.c.view();
+  await assert.rejects(
+    f.command('memory:retry', { memoryContext: frozen.memoryContext, revision: frozen.revision - 1 }),
+    /已改变/,
+  );
+
+  // In-flight extraction: concurrent memory:retry is refused without pausing or starting another job.
+  const first = f.c.extract();
+  await mock.started.promise;
+  await assert.rejects(f.command('memory:retry'), /正在进行/);
+  assert.equal(f.c.store.data.memoryPaused, false);
+  // Concurrent afterChat adding a new row must not start a second request or lose the new row.
+  const originA = { sessionId: 'sA', timelineId: 't1', timelineOrder: 1, startedAt: 1 };
+  f.c.change(d => {
+    for (let i = 0; i < 6; i++) d.pending.push({ id: 'extra' + i, text: '新消息' + i, time: Date.now() + i, origin: originA });
+  });
+  const revBeforeUsage = f.c.store.revision;
+  f.c.afterChat({ id: 'extra6', text: '在途新增', time: Date.now() + 9, origin: originA }, { id: 'r', text: '嗯' });
+  mock.result.resolve([{ sourceId: 'source', text: '我喜欢温水' }]);
+  await first;
+  // Normal runJob usage write bumped revision, yet extraction still succeeded and did not touch concurrent rows.
+  assert.ok(f.c.store.revision > revBeforeUsage);
+  assert.equal(f.c.store.data.memories.some(m => m.text === '我喜欢温水'), true);
+  assert.ok(f.c.store.data.pending.some(r => r.id === 'extra6'));
+
+  // Model switch while extraction is in flight discards late result even after re-consenting to the new model.
+  const late = deferred(), lateStarted = deferred();
+  f.c.moodRoutes.extract = (_cfg, _key, _rows) => { lateStarted.resolve(); return late.promise; };
+  f.c.change(d => { d.pending = [{ id: 'm-old', text: '旧模型消息', time: Date.now(), origin: originA }]; });
+  const lateTask = f.c.extract();
+  await lateStarted.promise;
+  f.c.change(d => { d.routes.memory.model = 'new-model'; });
+  f.c.change(d => { d.memoryConsent = f.c.memoryTarget(); });
+  late.resolve([{ sourceId: 'm-old', text: '不应落库的旧模型结果' }]);
+  await lateTask;
+  assert.equal(f.c.store.data.memories.some(m => m.text === '不应落库的旧模型结果'), false);
+  assert.equal(f.c.store.data.pending.some(r => r.id === 'm-old'), true);
+});
+
+test('companion panel retry button shows batch mode, count, busy/auth disabled states and freezes confirm snapshot', async t => {
+  const vm = require('node:vm');
+  const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
+  const { createI18n } = require('../flat-i18n-helper.cts');
+  const i18n = await createI18n(['companion', 'companionRecall']);
+  await i18n.changeLanguage('zh-CN');
+  const item = (): Record<string, any> => ({ value: '', checked: false, disabled: false, hidden: false, dataset: {}, textContent: '', attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; }, removeAttribute(k) { delete this.attributes[k]; }, querySelectorAll() { return []; }, addEventListener() {}, contains() { return false; }, closest() { return null; }, reset() {}, scrollIntoView() {} });
+  const route = role => { const form = item(), nodes = Object.fromEntries(['.route-probe-status', '.route-results', '.route-model-picker', '.route-models', '.route-test', '.route-cancel', '.route-clear', '.route-state'].map(k => [k, item()])); form.dataset.role = role; form.elements = Object.fromEntries(['provider', 'baseUrl', 'model', 'apiKey', 'enabled', 'appearanceEnabled', 'maxOutputTokens', 'timeoutSeconds'].map(k => [k, item()])); form.querySelector = k => nodes[k]; return form; };
+  const presentation = route('presentation'), memoryRoute = route('memory'), previewForm = item(), previewStatus = item(), submit = item();
+  previewForm.elements = { query: item() }; previewForm.querySelector = () => submit;
+  const preview = item(); preview.querySelector = k => k === 'form' ? previewForm : previewStatus;
+  const memoryForm = item(); memoryForm.elements = { text: item() };
+  const eventForm = item(); eventForm.elements = Object.fromEntries(['id', 'title', 'when', 'advanceHours', 'remindMinutes', 'channel', 'annual', 'generate', 'enabled'].map(k => [k, item()]));
+  const search = item(), filter = item(); filter.value = 'all';
+  const memoryAuto = item(), memorySummary = item(), memoryRetry = Object.assign(item(), { id: 'memory-retry' }), memoryCancel = item(), eventStatus = item(), memoryStatus = item(), mainStatus = item(), usage = item();
+  const routes = item(), memoryRoutes = item(); routes.querySelectorAll = () => [presentation]; memoryRoutes.querySelectorAll = () => [memoryRoute]; routes.querySelector = () => null;
+  const memoryHost = item();
+  const memoryControls = [memoryRetry, memoryCancel, memoryAuto, search, filter];
+  const memoryMap = { '#memory-notices': item(), '#memory-online': item(), '#memory-target': item(), '#memory-use': item(), '#memory-preview': preview, '#memory-search': search, '#memory-filter': filter, '#memory-routes': memoryRoutes, '#memory-add': memoryForm, '#memory-auto': memoryAuto, '#memory-summary-status': memorySummary, '#memory-retry': memoryRetry, '#memory-cancel': memoryCancel, '.section-operation-status': memoryStatus };
+  memoryHost.querySelector = k => memoryMap[k] || null;
+  memoryHost.querySelectorAll = () => memoryControls;
+  const host = item(); host.querySelector = k => ({ '#companion-status': mainStatus, '#companion-routes': routes, '#companion-usage': usage })[k] || null;
+  const eventHost = item(); eventHost.querySelector = k => ({ '#event-add': eventForm, '.section-operation-status': eventStatus })[k] || null;
+  const document = { activeElement: null, getElementById: id => ({ 'companion-options': host, 'memory-options': memoryHost, 'event-options': eventHost, 'presentation-model-options': presentation, 'memory-model-options': memoryRoute })[id] };
+
+  let snapshot = { memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 7, memoryEnabled: true, memoryOnline: true, onlineChat: true, remindersEnabled: true, memoryPaused: false, pendingCount: 0, automaticMemory: true, usage: { dialogue: null, presentation: null, memory: null }, busy: [], routes: { presentation: { hasKey: false }, memory: { enabled: true, model: 'm', baseUrl: 'https://example.test', hasKey: false } }, memoryItems: [], eventItems: [], occurrences: {} };
+  const calls = [];
+  let onConfirm: (msg: string) => Promise<boolean> = async () => false;
+  const api = {
+    companion: async (cmd, input) => { calls.push({ cmd, input }); return snapshot; },
+    get: async () => ({ settings: {} }),
+    onUpdate() {},
+    confirm: msg => onConfirm(msg),
+  };
+  const window = { desket: api, desketI18n: i18n, companionTranslate: (sel, vals) => i18n.t(sel, vals), companionRecallLabel: createRecallLabelTranslator(sel => i18n.t(sel)), renderCompanionRecords: { preview() {}, memories() {}, events() {} }, renderWindowOptions() {}, attachPromptEditor: () => ({ input: item(), set() {} }) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../dist/runtime/companion-panel.js'), 'utf8'), { window, document, queueMicrotask });
+  await new Promise(r => setImmediate(r));
+  const openRefresh = async () => { memoryHost.open = true; memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); };
+
+  // 0 pending -> hidden.
+  await openRefresh();
+  assert.equal(memoryRetry.hidden, true);
+  assert.equal(memoryRetry.disabled, true);
+
+  // 3 pending, unpaused, online -> visible, '整理一批', count shown in status without trailing period.
+  snapshot = { ...snapshot, pendingCount: 3 };
+  await openRefresh();
+  assert.equal(memoryRetry.hidden, false);
+  assert.equal(memoryRetry.disabled, false);
+  assert.equal(memoryRetry.textContent, '整理一批');
+  assert.match(memorySummary.textContent, /3/);
+  assert.equal(memorySummary.textContent.endsWith('。'), false);
+
+  // Busy -> still visible and disabled (not overwritten by paint loop).
+  snapshot = { ...snapshot, busy: ['memory'] };
+  await openRefresh();
+  assert.equal(memoryRetry.hidden, false);
+  assert.equal(memoryRetry.disabled, true);
+
+  // Not consented -> disabled.
+  snapshot = { ...snapshot, busy: [], memoryOnline: false };
+  await openRefresh();
+  assert.equal(memoryRetry.disabled, true);
+
+  // Plugin disabled -> disabled.
+  snapshot = { ...snapshot, memoryOnline: true, memoryEnabled: false };
+  await openRefresh();
+  assert.equal(memoryRetry.disabled, true);
+
+  // Cancel confirm -> zero memory:retry requests.
+  snapshot = { ...snapshot, memoryEnabled: true, memoryOnline: true, memoryPaused: false, pendingCount: 3, revision: 10 };
+  await openRefresh();
+  calls.length = 0;
+  let confirmPrompt = '';
+  onConfirm = async msg => { confirmPrompt = msg; return false; };
+  await memoryRetry.onclick();
+  assert.match(confirmPrompt, /六条|6/);
+  assert.match(confirmPrompt, /费用|计费/);
+  assert.equal(calls.some(c => c.cmd === 'memory:retry'), false);
+
+  // Role/revision changes during confirm -> sends frozen snapshot verbatim, ignores double click.
+  let resolveConfirm;
+  let confirmCount = 0;
+  onConfirm = () => { confirmCount++; return new Promise(r => resolveConfirm = r); };
+  const firstClick = memoryRetry.onclick();
+  const secondClick = memoryRetry.onclick();
+  assert.equal(confirmCount, 1);
+  snapshot = { ...snapshot, memoryOwner: 'owner-2', memoryContext: 'ctx-2', revision: 99 };
+  await openRefresh();
+  calls.length = 0;
+  resolveConfirm(true);
+  await Promise.all([firstClick, secondClick]);
+  const retryCall = calls.find(c => c.cmd === 'memory:retry');
+  assert.ok(retryCall);
+  assert.equal(retryCall.input.memoryOwner, 'owner-1');
+  assert.equal(retryCall.input.memoryContext, 'ctx-1');
+  assert.equal(retryCall.input.revision, 10);
+});

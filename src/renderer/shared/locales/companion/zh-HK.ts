@@ -833,6 +833,10 @@ const catalog = {
   'companion-saved-locally-no-model-request-was-made': '已保存在本地，無模型請求',
   'companion-retry-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     '重試一批最多六條用户消息，記憶模型上限2400輸出token。可能產生費用，繼續？',
+  'companion-process-one-batch': '整理一批',
+  'companion-pending-memory-count': '待整理 {{count}} 條',
+  'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
+    '將從當前待整理的 {{count}} 條中選取最早一組最多六條用戶消息進行整理，記憶模型上限2400輸出token。可能產生費用，繼續？',
   'companion-event-confirmed-and-saved': '事件已確認並保存',
 } as const;
 

@@ -35,26 +35,28 @@ function createMemoryRuntime({signal}={}){
         while(seen.size>4096)seen.delete(seen.values().next().value);
       }
       if(!permitted)return;
-      if(added>0&&MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
+      if(added>0&&!c.jobs.has('memory')&&MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
     },
     extract(c,explicit,sourceId){
       return track(c,async()=>{
         assert(c);
         const session=c.memorySession?.();
         if(explicit && session?.memoryPolicy==='isolated')throw Error('独立会话已暂停记忆');
-        if(!MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()))throw Error('请在角色手记中允许在线整理');
+        const startTarget=c.memoryTarget();
+        if(!MemoryRules.onlineAllowed(c.store.data,startTarget))throw Error('请在角色手记中允许在线整理');
         const config={...c.store.data.routes.memory};
+        const strictByOrigin=typeof c.memorySession==='function';
         return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),config,rows:()=>{
-            const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now);
-            if(explicit)rows[0].origin=MemoryRules.origin(session);
+            const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now,strictByOrigin);
+            if(explicit&&rows.length)rows[0].origin=MemoryRules.origin(session);
             return rows;
           },
           request:(route,sourceRows)=>c.job('memory',jobSignal=>c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal)),
-          live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()),epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
+          live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()) && c.memoryTarget()===startTarget,epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
           apply:(result,sourceRows)=>c.change(data=>{
             const changes=MemoryRules.applyExtraction(data,result||[],sourceRows,!!explicit,
               {hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,
-              (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false));
+              (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false),true);
             if(changes.length)c.lastMemoryId=changes.at(-1);
           }),
           pause:()=>c.change(data=>data.memoryPaused=true),sync:()=>c.memoryEngine?.sync(c.roleId,c.store)});

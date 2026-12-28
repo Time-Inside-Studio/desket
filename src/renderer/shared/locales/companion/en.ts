@@ -874,6 +874,10 @@ const catalog = {
   'companion-saved-locally-no-model-request-was-made': 'Saved locally; no model request was made.',
   'companion-retry-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     'Retry up to six user messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
+  'companion-process-one-batch': 'Process one batch',
+  'companion-pending-memory-count': '{{count}} pending messages',
+  'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
+    'Process up to six user messages from the earliest group among {{count}} pending messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
   'companion-event-confirmed-and-saved': 'Event confirmed and saved.',
 } as const;
 

@@ -101,3 +101,81 @@ test('fallback, media and duplicate callbacks cannot trigger extraction for an e
   assert.equal(c.store.data.pending.length,59);
   assert.equal(mock.requests.length,0);
 });
+
+test('session-capable companion batches strictly by sessionId and timelineId across reopen without leaking metadata',async t=>{
+  const mock=await server(t,body=>{
+    const parsed=JSON.parse(body.messages[1].content);
+    for(const row of parsed.messages){
+      assert.equal(row.sessionId,undefined);
+      assert.equal(row.origin,undefined);
+      assert.equal(row.timelineId,undefined);
+      assert.equal(row.timelineOrder,undefined);
+      assert.equal(row.title,undefined);
+    }
+    return response({memories:parsed.messages.map(r=>({text:r.text,sourceId:r.id,quote:r.text,importance:60}))});
+  });
+  const dir=root(t);
+  const sessionA={id:'sA',timelineId:'t1',timelineOrder:1,createdAt:100,memoryPolicy:'timeline'};
+  const originA={sessionId:'sA',timelineId:'t1',timelineOrder:1,startedAt:100};
+  const originB={sessionId:'sB',timelineId:'t1',timelineOrder:2,startedAt:200};
+  const c=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+
+  // Interleave A and B (same timelineId, adjacent timelineOrder): 3 rows each -> total 6 triggers one batch for A only.
+  const rows=[
+    {id:'dup1',text:'喜欢温水A1',time:300,origin:originA},
+    {id:'dup1',text:'喜欢红茶B1',time:100,origin:originB},
+    {id:'a2',text:'喜欢散步A2',time:100,origin:originA},
+    {id:'b2',text:'喜欢画画B2',time:110,origin:originB},
+    {id:'a3',text:'喜欢猫A3',time:200,origin:originA},
+  ];
+  for(const row of rows)c.afterChat(row,{id:'reply-'+row.id,text:'嗯'},'',true,false);
+  assert.equal(mock.requests.length,0);
+  assert.equal(c.summary().pendingCount,5);
+  assert.equal(c.view().pendingCount,5);
+  assert.equal(c.view().pending,undefined);
+
+  c.afterChat({id:'b3',text:'喜欢海B3',time:120,origin:originB},{id:'reply-b3',text:'嗯'},'',true,false);
+  for(let i=0;i<100&&(c.jobs.has('memory')||!mock.requests.length);i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(mock.requests.length,1);
+  assert.deepEqual(JSON.parse(mock.requests[0].body.messages[1].content).messages.map(r=>r.id),['dup1','a2','a3']);
+  // B's same-ID row ('dup1') and other B rows remain untouched; no recursive second request.
+  assert.deepEqual(c.store.data.pending.map(r=>[r.id,r.origin.sessionId]),[['dup1','sB'],['b2','sB'],['b3','sB']]);
+  assert.equal(c.summary().pendingCount,3);
+
+  // Reopen with session capability and manually process one batch -> sends only B's 3 rows.
+  c.stop();await c.drain();
+  const reopened=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{reopened.stop();await reopened.drain();});
+  assert.equal(reopened.summary().pendingCount,3);
+  await reopened.command('memory:retry');
+  assert.equal(mock.requests.length,2);
+  assert.deepEqual(JSON.parse(mock.requests[1].body.messages[1].content).messages.map(r=>r.id),['dup1','b2','b3']);
+  assert.equal(reopened.summary().pendingCount,0);
+});
+
+test('session-capable companion isolates historical rows without origin and never fabricates active session origin',async t=>{
+  const mock=await server(t,body=>{
+    const rows=JSON.parse(body.messages[1].content).messages;
+    return response({memories:rows.map(r=>({text:r.text,sourceId:r.id,quote:r.text}))});
+  });
+  const sessionActive={id:'active-s',timelineId:'t1',timelineOrder:1,createdAt:100,memoryPolicy:'timeline'};
+  const c=new Companion({root:root(t),safe,memorySession:()=>sessionActive});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  c.change(d=>{
+    d.pending=[
+      {id:'legacy1',text:'历史无来源消息一',time:1},
+      {id:'legacy2',text:'历史无来源消息二',time:2},
+    ];
+  });
+  await c.extract();
+  assert.equal(mock.requests.length,1);
+  assert.deepEqual(JSON.parse(mock.requests[0].body.messages[1].content).messages.map(r=>r.id),['legacy1']);
+  assert.equal(c.store.data.memories.length,1);
+  assert.equal(c.store.data.memories[0].origin,undefined);
+  assert.deepEqual(c.store.data.pending.map(r=>r.id),['legacy2']);
+});

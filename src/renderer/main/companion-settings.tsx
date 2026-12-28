@@ -226,7 +226,7 @@ export function CompanionMemory() {
               <Button type="submit" variant="outline">
                 {__companionText(($) => $['companion-save-locally-and-pin-to-top'])}
               </Button>{' '}
-              <Button type="button" id="memory-retry" variant="ghost">
+              <Button type="button" id="memory-retry" variant="ghost" hidden>
                 {__companionText(($) => $['companion-retry-paused-processing'])}
               </Button>{' '}
               <Button type="button" id="memory-cancel" variant="ghost">

@@ -39,6 +39,34 @@ test('clear pending cancels in-flight extraction without importing old messages 
   const task=c.extract();c.clearPendingChat();await assert.rejects(task);assert.deepEqual(c.store.data.pending,[]);assert.equal(c.store.data.memoryPaused,false);assert.equal(c.store.data.memories.length,0);
   assert.equal(c.store.data.qqInbox[0].status,'expired');assert.equal(c.store.data.outbox[0].status,'expired');assert.equal(c.store.data.outbox[1].status,'pending');
 });
+test('clearSessionMemories isolates shared IDs across sessions when keeping or forgetting saved memories',async t=>{
+  const dir=await root(t),originA={sessionId:'sA',timelineId:'t1',timelineOrder:1,startedAt:10},originB={sessionId:'sB',timelineId:'t1',timelineOrder:2,startedAt:20};
+  const Store=require('../dist/runtime/companion-store.cjs');
+  const seed=()=>{
+    const c=new Companion({root:dir,safe:{isEncryptionAvailable:()=>false}});
+    c.change(d=>{
+      d.memories=[];d.pending=[
+        {id:'same',text:'A待整理',time:1,origin:originA},
+        {id:'same',text:'B待整理',time:2,origin:originB},
+        {id:'same',text:'旧无来源待整理',time:3},
+      ];
+      Store.putMemory(d,{text:'A记忆',origin:originA,sources:['same']});
+      Store.putMemory(d,{text:'B记忆',origin:originB,sources:['same']});
+    });
+    return c;
+  };
+  const keep=seed();
+  keep.clearSessionMemories('sA',['same'],false);
+  assert.deepEqual(keep.store.data.pending.map(row=>[row.id,row.origin?.sessionId]),[['same','sB']]);
+  assert.deepEqual(keep.store.data.memories.map(row=>row.text),['A记忆','B记忆']);
+  keep.stop();await keep.drain();
+
+  const drop=seed();
+  drop.clearSessionMemories('sA',['same'],true);
+  assert.deepEqual(drop.store.data.pending.map(row=>[row.id,row.origin?.sessionId]),[['same','sB']]);
+  assert.deepEqual(drop.store.data.memories.map(row=>row.text),['B记忆']);
+  drop.stop();await drop.drain();
+});
 test('floating windows avoid silhouette and each other across corners, scales and negative monitors',()=>{
   for(const area of [{x:0,y:0,width:1920,height:1040},{x:-1280,y:-180,width:1280,height:900},{x:0,y:0,width:800,height:600}]){
     for(const height of [220,400,540,600])for(const seated of [false,true])for(const edge of ['tl','tr','bl','br','center']){
