@@ -37,6 +37,7 @@ export function TypographySettings() {
   const inFlightRef = useRef<Promise<void> | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const pickerContainerRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
   const searchInputId = useId();
 
@@ -104,6 +105,24 @@ export function TypographySettings() {
     setActiveIndex(0);
     if (pickerOpen) searchInputRef.current?.focus();
   }, [searchQuery, pickerOpen]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && pickerContainerRef.current && !pickerContainerRef.current.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPickerOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pickerOpen]);
 
   useEffect(() => {
     if (!pickerOpen || !listRef.current) return;
@@ -245,7 +264,7 @@ export function TypographySettings() {
 
         {/* Installed System Fonts Selector */}
         {hasSystemApi && (
-          <div className="mt-tight grid gap-compact">
+          <div ref={pickerContainerRef} className="mt-tight grid gap-compact">
             <span className="text-caption font-medium text-muted-foreground">
               {t(($) => $['settings-typography-system-heading'])}
             </span>
@@ -256,10 +275,10 @@ export function TypographySettings() {
               onClick={handleTogglePicker}
               onFocus={() => loadSystemFonts()}
               className={cn(
-                'flex h-field-control w-full min-w-0 cursor-pointer items-center justify-between gap-control rounded-control border bg-card px-field py-control text-start text-body transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                'flex h-field-control w-full min-w-0 cursor-pointer items-center justify-between gap-control rounded-control border border-input bg-card px-field py-control text-start text-body transition-colors outline-none hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/60',
                 pref.fontMode === 'system' && pref.systemFontFamily
-                  ? 'border-primary bg-selection/50 text-foreground'
-                  : 'border-input text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                  ? 'text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
               )}
             >
               <span
