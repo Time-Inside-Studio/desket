@@ -482,3 +482,174 @@ test('interrupting a streaming reply retains decoded dialogue only for the next 
   assert.deepEqual(drafts,[undefined,['还记得那次'],undefined]);
   assert.doesNotMatch(JSON.stringify(stored), /还记得那次|过期内容/);
 });
+
+function localMemoryHarness(replyTurn: (request: any) => Promise<string> = async () => '正常回复') {
+  const { Companion } = require('../../dist/runtime/companion-runtime.cjs');
+  const { defaults } = require('../../dist/runtime/companion-store.cjs');
+  const counts = { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 };
+  const requests = [];
+  const appends = [];
+  const harness = fixture(async request => {
+    counts.replyTurn++;
+    requests.push(request);
+    return replyTurn(request);
+  });
+  const { role: baseRole } = harness;
+  const role: any = baseRole;
+  const store = {
+    data: defaults(),
+    revision: 0,
+    error: null,
+    change(fn: (data: any) => void) {
+      fn(this.data);
+      this.revision++;
+    },
+  };
+  const baseGenerateTurn = role.companion.generateTurn;
+  Object.assign(role.companion, {
+    store,
+    change(fn: (data: any) => void) { this.store.change(fn); },
+    cancel() {},
+    memoryEngine: null,
+    memoryService: () => ({ retrieve: () => [] }),
+    localMemory: Companion.prototype.localMemory,
+    prepareMemories: async () => { counts.prepareMemories++; return []; },
+    generateTurn: async (input: any, generate: any) => {
+      counts.generateTurn++;
+      return baseGenerateTurn(input, generate);
+    },
+    afterChat: () => { counts.afterChat++; },
+  });
+  role.replySpeed = 'fast';
+  role.sceneWindow = { isDestroyed: () => false };
+  const session = { id: 'session-1', memoryPolicy: 'timeline', timelineOrder: 2, summary: '' };
+  role.sessionStore = {
+    active: () => session,
+    append(id: any, rows: any[], options: any) {
+      return appends.push({
+        id,
+        rows: rows.map((row: any) => ({ ...row })),
+        contextTexts: options?.contextTexts?.slice(),
+      });
+    },
+    historyForContext(id: any, limit = 12) {
+      const history = [];
+      for (const entry of appends) {
+        if (entry.id !== id) continue;
+        entry.rows.forEach((row, index) => {
+          const text = entry.contextTexts ? entry.contextTexts[index] : row.text;
+          if (text != null && !row.localMemory) history.push({ role: row.role, content: text });
+        });
+      }
+      return limit > 0 ? history.slice(-limit) : history;
+    },
+  };
+  return { role, store, counts, appends, requests, session };
+}
+
+function assertLocalMemoryCommand(appends, startAppend, counts, result, role, session, excludedTexts) {
+  assert.equal(result.accepted, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.localOnly, true);
+  assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+  const batch = appends.slice(startAppend);
+  assert.equal(batch.length, 2);
+  assert.equal(batch[0].rows.length, 1);
+  assert.equal(batch[0].rows[0].role, 'user');
+  assert.equal(batch[0].rows[0].localMemory, true);
+  assert.deepEqual(batch[0].contextTexts, [null]);
+  assert.equal(batch[1].rows.length, 1);
+  assert.equal(batch[1].rows[0].role, 'assistant');
+  assert.equal(batch[1].rows[0].localMemory, true);
+  assert.deepEqual(batch[1].contextTexts, [null]);
+  const serializedHistory = JSON.stringify([role.state.history, role.sessionStore.historyForContext(session.id)]);
+  for (const text of excludedTexts) assert.doesNotMatch(serializedHistory, new RegExp(text));
+}
+
+test('scene window and ordinary IM share local memory commands without calling model hooks', async () => {
+  const { role, store, counts, appends, session } = localMemoryHarness();
+  const sceneOptions = { im: true, sceneWindow: role.sceneWindow, scene: { key: 'room', scene: 'room' } };
+
+  let start = appends.length;
+  const remembered = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(store.revision, 1);
+  assertLocalMemoryCommand(appends, start, counts, remembered, role, session, ['记住：我喜欢蓝色', '已经记在手记里了']);
+
+  start = appends.length;
+  const forgotten = await sendChat(role, '忘记：我喜欢蓝色。', sceneOptions);
+  assert.equal(store.data.memories.length, 0);
+  assert.equal(store.revision, 2);
+  assertLocalMemoryCommand(appends, start, counts, forgotten, role, session, ['忘记：我喜欢蓝色', '已经从手记中忘记这件事了']);
+});
+
+test('scene window local memory roundtrip mutates once and keeps normal scene history clean', async () => {
+  const { role, store, counts, appends, requests, session } = localMemoryHarness();
+  const sceneOptions = { im: true, sceneWindow: role.sceneWindow, scene: { key: 'room', scene: 'room' } };
+
+  let start = appends.length;
+  const remembered = await sendChat(role, '记住：我喜欢蓝色。', sceneOptions);
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(store.revision, 1);
+  assertLocalMemoryCommand(appends, start, counts, remembered, role, session, ['记住：我喜欢蓝色', '已经记在手记里了']);
+
+  start = appends.length;
+  const recalled = await sendChat(role, '你还记得我喜欢什么吗？', sceneOptions);
+  assert.match(recalled.text, /我喜欢蓝色/);
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(store.revision, 1);
+  assertLocalMemoryCommand(appends, start, counts, recalled, role, session, ['你还记得我喜欢什么吗', '我喜欢蓝色']);
+
+  start = appends.length;
+  const forgotten = await sendChat(role, '忘记：我喜欢蓝色。', sceneOptions);
+  assert.equal(store.data.memories.length, 0);
+  assert.equal(store.revision, 2);
+  assertLocalMemoryCommand(appends, start, counts, forgotten, role, session, ['忘记：我喜欢蓝色', '已经从手记中忘记这件事了']);
+
+  const normal = await sendChat(role, '你好', sceneOptions);
+  assert.equal(normal.ok, true);
+  assert.equal(counts.replyTurn, 1);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].usageFeature, 'scene');
+  assert.deepEqual(requests[0].history, []);
+  assert.deepEqual(
+    role.sessionStore.historyForContext(session.id).map(row => row.content),
+    ['你好', '正常回复'],
+  );
+});
+
+test('scene window structured action input is not treated as a local memory command', async () => {
+  const { role, store, counts, appends, requests } = localMemoryHarness();
+  const sceneOptions = { im: true, sceneWindow: role.sceneWindow, scene: { key: 'room', scene: 'room' } };
+  const result = await sendChat(role, { dialogue: '记住：我喜欢蓝色。', action: '点头' }, sceneOptions);
+  assert.equal(result.accepted, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.localOnly, false);
+  assert.equal(store.data.memories.length, 0);
+  assert.equal(counts.replyTurn, 1);
+  assert.equal(requests[0].usageFeature, 'scene');
+  assert.equal(appends[0].rows[0].localMemory, undefined);
+  assert.equal(appends[1].rows[0].localMemory, undefined);
+});
+
+test('scene window local memory receipt write failure aborts commit without calling model hooks', async () => {
+  const { role, store, counts, appends } = localMemoryHarness();
+  const sceneOptions = { im: true, sceneWindow: role.sceneWindow, scene: { key: 'room', scene: 'room' } };
+  const baseAppend = role.sessionStore.append.bind(role.sessionStore);
+  let calls = 0;
+  role.sessionStore.append = (id, rows, options) => {
+    calls++;
+    if (calls === 2) throw Error('disk');
+    return baseAppend(id, rows, options);
+  };
+  const result = await sendChat(role, '记住：我喜欢绿色。', sceneOptions);
+  assert.equal(result.accepted, true);
+  assert.match(result.error, /写入失败/);
+  assert.equal(appends.length, 1);
+  assert.equal(appends[0].rows[0].role, 'user');
+  assert.equal(appends[0].rows[0].localMemory, true);
+  assert.deepEqual(appends[0].contextTexts, [null]);
+  assert.equal(store.data.memories.length, 0);
+  assert.equal(store.revision, 0);
+  assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+});

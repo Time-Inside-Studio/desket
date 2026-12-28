@@ -280,7 +280,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         ...sceneConfig(options.scene),
         ...(input ? { currentInput: input } : {}),
       }),
-      localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
+      localMemory: target && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user' && row.id !== user.id)?.id) : undefined,
       archive: source => active && !story ? archiveFor(role, source, history) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
