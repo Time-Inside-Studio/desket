@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
   "version": "0.1.4-dev",
-  "commit": "ca63bc69631510e131e19c41601bdc806d7890d5",
+  "commit": "806179d149c96ca040337dbb476250cbd9fc15fe",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
@@ -39,12 +39,12 @@
     "wardrobe-catalog.ts": "485877ebaf8c78e812a6946490230614557f4f42db457345a1fb7ee9d81f3ef9",
     "wardrobe-draft.ts": "6315de6f02fe83319cac8e8b301768223b1080ea874bfb4485aebc599bacfea7",
     "collection-worldbook.ts": "b27709cf21f35b1445d5be36b35399dc6e76d658e29f6fc07475841815f6129c",
-    "companion-runtime.ts": "c02d81dfdc0e1e7dd3f5f6e37d91bae0206a1850a96f3d886d8168047a988c3a",
+    "companion-runtime.ts": "0b755434a9273ff4ba99ca0af00aa3d073815e32e987840df9c94e5cb6798373",
     "companion-store.ts": "09a7bdef21b3a5b0f2d8bdd118b573405e1cd4b470c264b3ba1f5a9b0cdaec38",
     "dialogue-turn.ts": "71f6b81ce39a19cbf6dd7ba3351e5a983443b385069e9791daed01d8d1e35ce8",
     "expression.ts": "6614b5add03c48ba1a1f021b37263d4436793611df1006700cd22ab772a8c4d0",
     "important-events.ts": "d154c34dcd91a35177217c43d3de6bdbbe8f58e8252c7bfd83fbd5a6b545de58",
-    "memory-runtime.ts": "6d00c84653a950c04606ec3395d60933f88b9106be3671ad2da2f0d26d83e9e7",
+    "memory-runtime.ts": "2bb38f6a5bcb338c1d9b8bdd19f3820d41bd1e7096b2bbb74c150a2852038f6e",
     "mood-plan.ts": "b3c8d782515db4d67d9c7de29b940dc06470cadc8ad6b1ad5fc2c86cb449fd95",
     "proactive-config.ts": "896c2f4cf4cb20bf80d8f416a40e05cddce898e8a97062a902762b292f49aaf9",
     "proactive-runtime.ts": "1197b9dcd5034cc808f34809829446426ed550eba9b7e606a0894bc23101baa0",

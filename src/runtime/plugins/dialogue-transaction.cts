@@ -50,11 +50,47 @@ function appearancePorts(role, session) {
 
 const { outgoingMessage, pendingMessage, imTiming, deliveryWait, replySpeed, collectDelay, replyDelay, UnsentReply } = require('../im-chat.cjs');
 type ChatOptions = {
-  im?: boolean; accepted?: any; draftScope?: string; speed?: string;
+  im?: boolean; accepted?: any; draftScope?: string; speed?: string; captureSubmission?: any;
   textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
   sceneWindow?: { isDestroyed(): boolean }; scene?: { scene?: string; text?: string; key?: string; sceneKey?: string; mark?: string; position?: [number, number]; scale?: number; backdrop?: unknown; marks?: string[]; choices?: string[]; actions?: string[] };
   media?: unknown[]; semantic?: boolean; omitted?: number;
 };
+
+function captureEligibility(role, session, options, story) {
+  if (!session || story || options.externalShared || options.channel === 'qq' || options.media?.length || session.memoryPolicy === 'isolated') return null;
+  const memory = role.companion?.memoryService?.();
+  const data = role.companion?.store?.data;
+  if (!memory || !data || data.automaticMemory !== true) return null;
+  const target = role.companion.memoryTarget?.();
+  if (!target || !require('../core-memory-runtime.cjs').onlineAllowed(data, target)) return null;
+  return {
+    owner: memory.owner,
+    target,
+    sessionId: session.id,
+    timelineId: session.timelineId,
+    timelineOrder: session.timelineOrder,
+    startedAt: session.createdAt,
+    sceneWindow: Boolean(options.sceneWindow),
+    memoryCleared: role.companion.memoryCleared || 0,
+  };
+}
+
+function chainMatchesMeta(chain, role, eligibility) {
+  return chain.owner === eligibility.owner &&
+    chain.target === eligibility.target &&
+    chain.sessionId === eligibility.sessionId &&
+    chain.timelineId === eligibility.timelineId &&
+    chain.timelineOrder === eligibility.timelineOrder &&
+    chain.startedAt === eligibility.startedAt &&
+    chain.sceneWindow === eligibility.sceneWindow &&
+    chain.memoryCleared === (role.companion.memoryCleared || 0);
+}
+
+function chainMatchesContext(chain, role, draftScope, eligibility) {
+  return chainMatchesMeta(chain, role, eligibility) &&
+    chain.draftScope === draftScope &&
+    chain.chatEpoch === role.chatEpoch;
+}
 
 // Timers belong to one role and are cancelled together with the model request.
 function wait(ms: number, signal: AbortSignal, yieldToInput = false) {
@@ -150,11 +186,58 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
     role.chatChanged?.();
   }
   const previous = playback.submission;
+  const eligibility = accepted.localMemory ? null : captureEligibility(role, session, options, story);
+  const captureEntry = eligibility ? {
+    id: accepted.id,
+    text: accepted.text,
+    time: accepted.time,
+    origin: require('../core-memory-runtime.cjs').origin(session),
+  } : null;
+  let capture = null;
+  if (retry) {
+    const candidate = previous?.id === accepted.id && previous.capture && !previous.capture.delivered && !previous.capture.handedOff
+      ? previous.capture
+      : playback.retryCapture?.tailId === accepted.id && !playback.retryCapture.delivered && !playback.retryCapture.handedOff
+        ? playback.retryCapture
+        : null;
+    if (candidate && eligibility && chainMatchesContext(candidate, role, draftScope, eligibility)) {
+      if (previous?.capture === candidate) { candidate.handedOff = true; previous.capture = null; }
+      capture = { ...candidate, entries: candidate.entries.slice(), delivered: false, handedOff: false };
+    } else if (previous?.capture) {
+      previous.capture.handedOff = true;
+      previous.capture = null;
+    }
+    playback.retryCapture = null;
+  } else {
+    playback.retryCapture = null;
+    if (eligibility && captureEntry) {
+      const canInherit = previous?.capture && !previous.capture.delivered && !previous.capture.handedOff &&
+        !previous.controller.signal.aborted && chainMatchesContext(previous.capture, role, draftScope, eligibility);
+      const inherited = canInherit ? previous.capture.entries : [];
+      if (previous?.capture) {
+        previous.capture.handedOff = true;
+        previous.capture = null;
+      }
+      capture = {
+        ...eligibility,
+        draftScope,
+        chatEpoch: role.chatEpoch,
+        entries: [...inherited, captureEntry],
+        tailId: accepted.id,
+        delivered: false,
+        handedOff: false,
+      };
+    } else if (previous?.capture) {
+      previous.capture.handedOff = true;
+      previous.capture = null;
+    }
+  }
   previous?.controller.abort();
   if (!playback.locked) playback.controller?.abort();
   if (role.activeChatChannel === 'desktop') role.chatController?.abort();
   const controller = new AbortController();
   const signal = ownedSignal ? AbortSignal.any([controller.signal, ownedSignal]) : controller.signal;
+  const submission = playback.submission = { controller, task: null, scope: draftScope, id: accepted.id, draft: '', capture, delivered: false };
   const task = async () => {
     await Promise.all([previous?.task?.catch(() => {}), wait(accepted.localMemory ? 0 : collectDelay(speed), signal)]);
     while (!signal.aborted && (playback.locked || role.replyInteraction.exclusive())) await wait(50, signal);
@@ -162,14 +245,30 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
     if (signal.aborted || role.quitting || role.suspended || role.sessionStore.active().id !== session.id || !latest)
       return { accepted: true, superseded: true };
     const input = latest.input;
-    const result = await sendChat(role, input.structured ? input : input.text, { ...options, im:false, accepted, draftScope, speed }, signal);
+    const result = await sendChat(role, input.structured ? input : input.text, { ...options, im:false, accepted, draftScope, speed, captureSubmission: submission }, signal);
     return signal.aborted ? { accepted:true, superseded:true } : { ...result, accepted:true };
   };
-  const submission = playback.submission = { controller, task:task(), scope: draftScope, id: accepted.id, draft: '' };
+  submission.task = task();
   role.broadcast();
-  try { return await submission.task; }
-  catch (error) { return signal.aborted ? {accepted:true,superseded:true} : {accepted:true,error:error.message}; }
-  finally {
+  let failed = false;
+  try {
+    const result = await submission.task;
+    failed = !result?.superseded && !!result?.error;
+    return result;
+  } catch (error) {
+    failed = !signal.aborted;
+    return signal.aborted ? {accepted:true,superseded:true} : {accepted:true,error:error.message};
+  } finally {
+    if (failed && submission.capture && !submission.capture.delivered && !submission.capture.handedOff &&
+        !signal.aborted && !role.quitting && !role.suspended && !role.clearingChat &&
+        role.sessionStore.active().id === session.id &&
+        role.chatSession.at(-1)?.id === accepted.id &&
+        submission.capture.chatEpoch === role.chatEpoch &&
+        submission.capture.memoryCleared === (role.companion.memoryCleared || 0)) {
+      playback.retryCapture = submission.capture;
+    } else if (submission.capture && playback.retryCapture === submission.capture) {
+      playback.retryCapture = null;
+    }
     if (playback.submission === submission) { playback.submission = null; role.broadcast(); }
   }
 }
@@ -190,6 +289,13 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   if (playback.done) await playback.done;
   if (role.chatEpoch !== previousEpoch || ownedSignal?.aborted || owner.signal.aborted) return { error: '已取消这次对话' };
   const epoch = ++role.chatEpoch;
+  const captureSubmission = options.captureSubmission;
+  const activeCapture = captureSubmission && playback.submission === captureSubmission && captureSubmission.capture &&
+    !captureSubmission.capture.delivered && !captureSubmission.capture.handedOff
+    ? captureSubmission.capture
+    : null;
+  if (activeCapture) activeCapture.chatEpoch = epoch;
+  let frozenCapture = null;
   const target = external ? null : role.sessionStore?.active();
   const active = options.sceneWindow ? null : target;
   if (target) {
@@ -353,6 +459,12 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         this.publishBatch(user, [assistant], history, event);
       },
       publishBatch(user, assistants, history, event) {
+        if (activeCapture && !activeCapture.delivered && !activeCapture.handedOff) {
+          activeCapture.delivered = true;
+          frozenCapture = activeCapture;
+          if (captureSubmission.capture === activeCapture) captureSubmission.capture = null;
+          captureSubmission.delivered = true;
+        }
         committed = [user, assistants[0]];
         if (history) role.state.history = history;
         appendVisible(user, assistants[0]);
@@ -441,12 +553,23 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       },
       remember(user, assistant, plan, extract, source) {
         role.companion.commitMood(plan);
+        const batchSnapshot = options.accepted ? (frozenCapture ? frozenCapture.entries.slice() : []) : undefined;
+        const captureMeta = frozenCapture;
         remember = () => {
           const origin = require('../core-memory-runtime.cjs').origin(source);
           const rows = committed.slice(1);
           const reply = rows.length === 1 ? assistant : { ...assistant, text: rows.map(row => row.text).join('\n'),
             spokenText: rows.map(row => row.spokenText).join('\n') };
-          role.companion.afterChat({ ...user, origin }, reply, user.text, extract, false);
+          let batch;
+          if (options.accepted) {
+            const liveSession = role.sessionStore?.active();
+            const currentStory = !options.sceneWindow && liveSession?.storyKey;
+            const current = extract && liveSession && captureMeta && !currentStory
+              ? captureEligibility(role, liveSession, options, null)
+              : null;
+            batch = current && chainMatchesMeta(captureMeta, role, current) ? batchSnapshot : [];
+          }
+          role.companion.afterChat({ ...user, origin }, reply, user.text, extract, false, batch);
         };
       },
       memoryFailed: () => role.notify('对话已完成，但记忆保存失败；请检查磁盘空间。'),

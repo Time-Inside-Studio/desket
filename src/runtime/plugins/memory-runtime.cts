@@ -5,8 +5,10 @@ const MemoryRules=require('../core-memory-runtime.cjs');
 const Models=require('../model-routes.cjs'),Events=require('../important-events.cjs');
 
 function createMemoryRuntime({signal}={}){
-  let active=true;const contexts=new Set(),tasks=new Set(),probes=new Set();
+  let active=true;const contexts=new Set(),tasks=new Set(),probes=new Set(),recordedSources=new WeakMap();
   const live=c=>active&&!signal?.aborted&&!c.stopped&&c.memoryService()===service;
+  const sourceKey=row=>`${row.origin?.sessionId??''}\0${row.origin?.timelineId??''}\0${row.id}`;
+  function seenFor(c){let set=recordedSources.get(c);if(!set){set=new Set();recordedSources.set(c,set);}return set;}
   function assert(c,input){
     if(!live(c))throw Error('记忆插件已停用，请在插件启用。');
     if(input&&c.memoryManaged&&input.memoryOwner!==service.owner)throw Error('记忆插件入口已改变，请重新打开记忆页面。');
@@ -20,12 +22,20 @@ function createMemoryRuntime({signal}={}){
   const service=Object.freeze({owner:crypto.randomUUID(),
     prepare(c,text,externalSignal,session){return track(c,async()=>{assert(c);if(!c.memoryEngine)return service.retrieve(c,text,session);c.memoryEngine.resume();const revision=c.store.revision,epoch=c.memoryEpoch;const result=await c.memoryEngine.search(c.roleId,c.store,text,{signal:externalSignal,session});if(!live(c)||c.store.revision!==revision||c.memoryEpoch!==epoch)throw Error('记忆或角色已改变，请重试。');const rows=result.items.map(m=>({id:m.id,text:m.text}));Object.defineProperty(rows,'_validate',{value:()=>live(c)&&c.memoryEpoch===epoch&&c.store.data.useMemories!==false&&c.memoryEngine.snapshotValid(c.roleId,c.store,result.snapshot,session)});return rows;});},
     retrieve(c,text,session=c.memorySession?.()){return live(c)?c.store.retrieve(text,session).map(m=>({id:m.id,text:m.text})):[];},
-    afterChat(c,user,successful){
+    afterChat(c,user,successful,batch){
       if(!live(c))return;contexts.add(c);const used=service.retrieve(c,user.text).map(m=>m.id);
       const permitted=MemoryRules.onlineAllowed(c.store.data,c.memoryTarget());
-      c.change(d=>MemoryRules.recordChat(d,user,used,successful && permitted,Date.now));
+      const seen=seenFor(c);
+      const candidates=batch===undefined?[user]:batch;
+      const fresh=successful&&permitted?candidates.filter(row=>!seen.has(sourceKey(row))):[];
+      let added=0;
+      c.change(d=>{added=MemoryRules.recordChat(d,user,used,successful && permitted,Date.now,fresh);});
+      if(added>0){
+        for(const row of fresh)seen.add(sourceKey(row));
+        while(seen.size>4096)seen.delete(seen.values().next().value);
+      }
       if(!permitted)return;
-      if(MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
+      if(added>0&&MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
     },
     extract(c,explicit,sourceId){
       return track(c,async()=>{

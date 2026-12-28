@@ -611,7 +611,7 @@ const catalog = {
   'companion-summary-model-automatic-processing-and-saved-memories': '总结模型、自动整理与已保存记忆',
   'companion-configure-global-memory-api': '在主窗口设置记忆模型 ↗',
   'companion-automatically-process-every-six-successful-conversation-turns-memory-model-required':
-    '每六轮成功对话自动整理（须启用记忆模型）',
+    '累计 6 条符合条件的用户消息后自动整理（须启用记忆模型）',
   'companion-only-information-explicitly-stated-by-the-user-is-extracted-up-to-six-memories-1200-characters-are-recalled-the-limit-is-1000-entries-or-4-mb-pinned-memories-and-those-linked-to-active-reminders-are-not-automatically-discarded-date-candidates-require-confirmation-disabling-automatic-memory-keeps-existing-data-manual-saving-does-not-call-a-model-remember-beside-a-message-in-the-long-chat-and-automatic-processing-require-the-memory-model-and-may-incur-charges':
     '仅提取用户明确表达的资料，最多召回六条／1200字。上限1000条或4 MB；置顶和有效提醒关联记忆不会自动淘汰。日期候选需确认。关闭自动记忆不删除已有资料。手动保存不调用模型；长对话中用户消息旁的「记住」和自动整理需要启用记忆模型，可能产生费用',
   'companion-manual-memory': '手动记忆',
@@ -825,7 +825,7 @@ const catalog = {
   'companion-the-memory-summary-model-is-disabled-configure-and-save-the-model-above-then-enable-automatic-summarization-below':
     '记忆总结模型尚未启用。配置并保存上方模型，再勾选下方自动整理开关',
   'companion-automatic-summarization-is-on-and-runs-after-every-six-successful-dialogue-turns':
-    '自动整理已开启，每六轮成功对话总结一次',
+    '自动整理已开启，累计 6 条符合条件的用户消息后自动整理',
   'companion-the-memory-summary-model-is-enabled-automatic-summarization-is-off':
     '记忆总结模型已启用，自动整理尚未开启',
   'companion-the-reminder-plugin-is-disabled-events-and-records-are-retained-enable-the-plugin-to-resume':

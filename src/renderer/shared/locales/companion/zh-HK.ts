@@ -611,7 +611,7 @@ const catalog = {
   'companion-summary-model-automatic-processing-and-saved-memories': '總結模型、自動整理與已儲存記憶',
   'companion-configure-global-memory-api': '在主視窗設定記憶模型 ↗',
   'companion-automatically-process-every-six-successful-conversation-turns-memory-model-required':
-    '每六輪成功對話自動整理（須啓用記憶模型）',
+    '累計 6 條符合條件的使用者訊息後自動整理（須啓用記憶模型）',
   'companion-only-information-explicitly-stated-by-the-user-is-extracted-up-to-six-memories-1200-characters-are-recalled-the-limit-is-1000-entries-or-4-mb-pinned-memories-and-those-linked-to-active-reminders-are-not-automatically-discarded-date-candidates-require-confirmation-disabling-automatic-memory-keeps-existing-data-manual-saving-does-not-call-a-model-remember-beside-a-message-in-the-long-chat-and-automatic-processing-require-the-memory-model-and-may-incur-charges':
     '僅提取使用者明確表達的資料，最多召回六條／1200字。上限1000條或4 MB；置頂和有效提醒關聯記憶不會自動淘汰。日期候選需確認。關閉自動記憶不刪除已有資料。手動儲存不調用模型；長對話中使用者訊息旁的「記住」和自動整理需要啓用記憶模型，可能產生費用',
   'companion-manual-memory': '手動記憶',
@@ -825,7 +825,7 @@ const catalog = {
   'companion-the-memory-summary-model-is-disabled-configure-and-save-the-model-above-then-enable-automatic-summarization-below':
     '記憶總結模型尚未啓用。配置並保存上方模型，再勾選下方自動整理開關',
   'companion-automatic-summarization-is-on-and-runs-after-every-six-successful-dialogue-turns':
-    '自動整理已開啓，每六輪成功對話總結一次',
+    '自動整理已開啓，累計 6 條符合條件的使用者訊息後自動整理',
   'companion-the-memory-summary-model-is-enabled-automatic-summarization-is-off':
     '記憶總結模型已啓用，自動整理尚未開啓',
   'companion-the-reminder-plugin-is-disabled-events-and-records-are-retained-enable-the-plugin-to-resume':

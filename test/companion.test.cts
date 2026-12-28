@@ -44,3 +44,60 @@ test('encrypted secrets never appear in companion view or plain store',async t=>
 test('uncertain event delivery is visible and never blindly retried on restart',async t=>{const dir=root(t);let sends=0;const args={root:dir,safe,deliver:async()=>{sends++;throw Error('send interrupted');}},c=new Companion(args),now=Events.parse('2026-11-01T09:00');await c.command('event:save',{title:'备忘',when:'2026-11-01T09:00',generate:false});await c.tick(now);assert.equal(Object.values(c.store.data.occurrences)[0].delivery,'uncertain');assert.notEqual(Object.values(c.store.data.occurrences)[0].delivered,true);await new Companion(args).tick(now+1000);assert.equal(sends,1);});
 test('auxiliary transport times out without retry and rejects oversized data',async t=>{const mock=await server(t,async()=>{await new Promise(r=>setTimeout(r,80));return {private:'x'.repeat(270000)};});await assert.rejects(Models.request(mock.baseUrl,{key:'secret',body:{},timeoutMs:10}),/超时/);await assert.rejects(Models.request(mock.baseUrl,{body:{},timeoutMs:1000}),/过大/);assert.ok(mock.requests.length<=2);});
 test('only retrieved memories enter the dialogue request, not the entire database',async t=>{const mock=await server(t,()=>({choices:[{message:{content:'哦，记着呢。'}}]})),c=new Companion({root:root(t),safe});await c.command('memory:save',{text:'用户喜欢喝温水'});await c.command('memory:save',{text:'用户周末游泳'});await c.command('memory:save',{id:c.store.data.memories.find(m=>m.text==='用户周末游泳').id,pinned:false});await createFixtureAI(c.mood).reply({config:{baseUrl:mock.baseUrl,model:'x',memories:c.memories('喝温水')},text:'我想喝温水',stats:{settings:{pose:'standing',outfit:'default'},story:{}}});const system=mock.requests[0].body.messages.filter(m=>m.role==='system').map(m=>m.content).join('');assert.ok(system.includes('用户喜欢喝温水'));assert.equal(system.includes('用户周末游泳'),false);});
+
+test('batch of three enqueues in order once with single mentions increment and 4+3 sends one batch of six',async t=>{
+  const mock=await server(t,body=>{const rows=JSON.parse(body.messages[1].content).messages;return response({memories:rows.map(r=>({text:r.text,sourceId:r.id,quote:r.text,importance:70}))});});
+  const c=new Companion({root:root(t),safe});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  await c.command('memory:save',{text:'港口有小猫'});
+  const cat=c.store.data.memories[0];
+  const beforeMentions=cat.mentions;
+  const origin={sessionId:'s1',timelineId:'t1',timelineOrder:1,startedAt:100};
+  const firstBatch=[
+    {id:'u1',text:'港口捡猫',time:101,origin},
+    {id:'u2',text:'白色的',time:102,origin},
+    {id:'u3',text:'给小猫取名雪球',time:103,origin},
+  ];
+  c.afterChat(firstBatch[2],{id:'a1',text:'好可爱。'},firstBatch[2].text,true,false,firstBatch);
+  assert.deepEqual(c.store.data.pending,firstBatch);
+  assert.equal(c.store.data.memories[0].mentions,beforeMentions+1);
+  assert.equal(mock.requests.length,0);
+  c.afterChat({id:'u4',text:'第四条消息',time:104,origin},{id:'a2',text:'嗯。'},'',true,false);
+  assert.equal(c.store.data.pending.length,4);
+  const secondBatch=[
+    {id:'u5',text:'第五条消息',time:105,origin},
+    {id:'u6',text:'第六条消息',time:106,origin},
+    {id:'u7',text:'第七条消息',time:107,origin},
+  ];
+  c.afterChat(secondBatch[2],{id:'a3',text:'收到。'},'',true,false,secondBatch);
+  for(let i=0;i<100&&(c.jobs.has('memory')||!mock.requests.length);i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(mock.requests.length,1);
+  const sentIds=JSON.parse(mock.requests[0].body.messages[1].content).messages.map(row=>row.id);
+  assert.deepEqual(sentIds,['u1','u2','u3','u4','u5','u6']);
+  assert.deepEqual(c.store.data.pending.map(row=>row.id),['u7']);
+  // Late duplicate callback after extraction cleared pending must not re-enqueue or re-trigger.
+  c.afterChat(firstBatch[2],{id:'a1',text:'好可爱。'},'',true,false,firstBatch);
+  assert.deepEqual(c.store.data.pending.map(row=>row.id),['u7']);
+  assert.equal(mock.requests.length,1);
+});
+
+test('fallback, media and duplicate callbacks cannot trigger extraction for an existing backlog',async t=>{
+  const mock=await server(t,()=>response({memories:[]}));
+  const c=new Companion({root:root(t),safe});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  const origin={sessionId:'s1',timelineId:'t1',timelineOrder:1,startedAt:100};
+  c.change(d=>{for(let i=0;i<6;i++)d.pending.push({id:'b'+i,text:'积压'+i,time:i+1,origin});});
+  c.afterChat({id:'fb',text:'回退轮',time:10,origin},{id:'a1',text:'x'},'',false,false,[]);
+  c.afterChat({id:'dup',text:'积压0',time:1,origin},{id:'a2',text:'y'},'',true,false,[{id:'b0',text:'积压0',time:1,origin}]);
+  await new Promise(r=>setTimeout(r,30));
+  assert.equal(mock.requests.length,0);
+  assert.equal(c.store.data.pending.length,6);
+  // 60-item limit refuses partial commit for a batch.
+  c.change(d=>{while(d.pending.length<59)d.pending.push({id:'p'+d.pending.length,text:'pad',time:20,origin});});
+  c.afterChat({id:'ov2',text:'超限2',time:22,origin},{id:'a3',text:'z'},'',true,false,[{id:'ov1',text:'超限1',time:21,origin},{id:'ov2',text:'超限2',time:22,origin}]);
+  assert.equal(c.store.data.memoryPaused,true);
+  assert.equal(c.store.data.pending.length,59);
+  assert.equal(mock.requests.length,0);
+});

@@ -637,7 +637,7 @@ const catalog = {
     'Summary model, automatic processing and saved memories',
   'companion-configure-global-memory-api': 'Set up memory in the main window ↗',
   'companion-automatically-process-every-six-successful-conversation-turns-memory-model-required':
-    'Automatically process every six successful conversation turns (memory model required)',
+    'Automatically organize after 6 eligible user messages (memory model required)',
   'companion-only-information-explicitly-stated-by-the-user-is-extracted-up-to-six-memories-1200-characters-are-recalled-the-limit-is-1000-entries-or-4-mb-pinned-memories-and-those-linked-to-active-reminders-are-not-automatically-discarded-date-candidates-require-confirmation-disabling-automatic-memory-keeps-existing-data-manual-saving-does-not-call-a-model-remember-beside-a-message-in-the-long-chat-and-automatic-processing-require-the-memory-model-and-may-incur-charges':
     'Only information explicitly stated by the user is extracted. Up to six memories / 1200 characters are recalled. The limit is 1000 entries or 4 MB; pinned memories and those linked to active reminders are not automatically discarded. Date candidates require confirmation. Disabling automatic memory keeps existing data. Manual saving does not call a model; “Remember” beside a message in the long chat and automatic processing require the memory model and may incur charges.',
   'companion-manual-memory': 'Manual memory',
@@ -866,7 +866,7 @@ const catalog = {
   'companion-the-memory-summary-model-is-disabled-configure-and-save-the-model-above-then-enable-automatic-summarization-below':
     'The memory summary model is disabled. Configure and save the model above, then enable automatic summarization below.',
   'companion-automatic-summarization-is-on-and-runs-after-every-six-successful-dialogue-turns':
-    'Automatic summarization is on and runs after every six successful dialogue turns.',
+    'Automatic summarization is on and runs after 6 eligible user messages.',
   'companion-the-memory-summary-model-is-enabled-automatic-summarization-is-off':
     'The memory summary model is enabled; automatic summarization is off.',
   'companion-the-reminder-plugin-is-disabled-events-and-records-are-retained-enable-the-plugin-to-resume':

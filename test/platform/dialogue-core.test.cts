@@ -914,3 +914,257 @@ test('SQLite reopen preserves marked local memory row for retry across failure, 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function imMemoryHarness(replyTurn: (request: any) => Promise<any> = async () => '好的') {
+  const { Companion } = require('../../dist/runtime/companion-runtime.cjs');
+  const { defaults } = require('../../dist/runtime/companion-store.cjs');
+  const { hash } = require('../../dist/runtime/companion-store.cjs');
+  const { ReplyInteractionGuard } = require('../../dist/runtime/reply-interaction.cjs');
+  const session = { id: 's1', timelineId: 't1', timelineOrder: 1, createdAt: 100, memoryPolicy: 'timeline', summary: '' };
+  const store = {
+    data: { ...defaults(), automaticMemory: true, routes: { ...defaults().routes, memory: { provider: 'chat', enabled: true, baseUrl: 'https://example.test/v1', model: 'mem-model', prompt: '' } } },
+    revision: 0,
+    error: null,
+    change(fn: (d: any) => void) { fn(this.data); this.revision++; },
+  };
+  const target = () => {
+    const r = store.data.routes.memory;
+    return store.data.onlineChat !== false && r.enabled && r.model && r.baseUrl ? hash(JSON.stringify([r.baseUrl, r.model])) : '';
+  };
+  store.data.memoryConsent = target();
+  const afterChatCalls: any[] = [];
+  const memoryOwner = 'mem-owner-1';
+  const memoryService = {
+    owner: memoryOwner,
+    retrieve: () => [],
+    afterChat(_owner: any, user: any, successful: boolean, batch?: any[]) {
+      afterChatCalls.push({ user, successful, batch });
+    },
+  };
+  const harness = fixture(replyTurn);
+  const role: any = harness.role;
+  role.replyInteraction = new ReplyInteractionGuard();
+  role.chatPlayback = { done: null, controller: null, locked: false };
+  role.replySpeed = 'slow';
+  role.sessionStore = {
+    active: () => session,
+    append: (id: any, rows: any[], options: any) => harness.stored.push({ id, rows: rows.map((r: any) => ({ ...r })), options }),
+    historyForContext: () => [],
+  };
+  Object.assign(role.companion, {
+    store,
+    memoryCleared: 0,
+    memoryService: () => memoryService,
+    memoryTarget: target,
+    localMemory: Companion.prototype.localMemory,
+    change(fn: (d: any) => void) { store.change(fn); },
+    cancel() {},
+    afterChat(user: any, assistant: any, context = '', successful = true, analyzePresentation = false, batch?: any[]) {
+      store.change((d: any) => { d.proactive.lastChat = role.platform.now(); });
+      role.companion.memoryService()?.afterChat(role.companion, user, successful, batch);
+      void assistant; void context; void analyzePresentation;
+    },
+  });
+  let time = 1000;
+  role.platform.now = () => ++time;
+  return { ...harness, role, session, store, memoryService, afterChatCalls, setSession: (s: any) => { Object.assign(session, s); } };
+}
+
+test('IM rapid sends (port cat -> white -> name) across collect and model wait inherit one ordered batch', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  const h = imMemoryHarness(async () => {
+    calls++;
+    if (calls === 1) { entered.resolve(); await release.promise; return '旧回复'; }
+    return '雪球很可爱';
+  });
+  const send = (value: any) => sendChat(h.role, value, { im: true, textOnly: true });
+  const p1 = send('港口捡到小猫');
+  const p2 = send('白色的');
+  await entered.promise;
+  const p3 = send('给它取名雪球');
+  release.resolve();
+  await Promise.all([p1, p2, p3]);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.equal(h.afterChatCalls[0].successful, true);
+  assert.deepEqual(
+    h.afterChatCalls[0].batch.map((r: any) => r.text),
+    ['港口捡到小猫', '白色的', '给它取名雪球'],
+  );
+  const userRows = h.role.chatSession.filter((r: any) => r.role === 'user');
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.id), userRows.map((r: any) => r.id));
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.time), userRows.map((r: any) => r.time));
+  assert.deepEqual(h.afterChatCalls[0].batch.every((r: any) => r.origin.sessionId === 's1' && r.origin.timelineId === 't1'), true);
+});
+
+test('IM tail-blocked turn freezes its batch at first delivery so a following send does not cross batches', async () => {
+  const h = imMemoryHarness();
+  const { ReplyInteractionGuard } = require('../../dist/runtime/reply-interaction.cjs');
+  h.role.replyInteraction = new ReplyInteractionGuard();
+  h.role.replySpeed = 'fast';
+  h.role.notify = (msg: string) => { throw Error(msg); };
+  h.role.speak = (message: any, delivery: any) => {
+    h.spoken.push({ message, delivery });
+    h.role.replyInteraction.begin(delivery, message);
+    return { status: 'awaiting-receipt', id: message.id };
+  };
+  let turn = 0;
+  h.role.companion.generateTurn = async () => {
+    turn++;
+    if (turn === 1) {
+      return {
+        text: '甲乙丙',
+        plan: { intent: 'respond' },
+        dialoguePlan: { version: 1, continuation: 'await-user', beats: [{ kind: 'message', text: '甲' }, { kind: 'message', text: '乙丙', pauseMs: 1 }] },
+        presentation: [],
+      };
+    }
+    return { text: '收到', plan: { intent: 'respond' }, presentation: [] };
+  };
+  await sendChat(h.role, '第一批消息', { im: true });
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.afterChatCalls.length, 0);
+  // Immediately send next message while first turn tail is blocked on receipt!
+  const second = sendChat(h.role, '第二批消息', { im: true });
+  h.role.replyInteraction.finish('desktop', h.spoken[0].message.id);
+  await second;
+  await h.role.chatPlayback.done;
+  assert.equal(h.afterChatCalls.length, 2);
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['第一批消息']);
+  assert.deepEqual(h.afterChatCalls[1].batch.map((r: any) => r.text), ['第二批消息']);
+});
+
+test('IM failure preserves retry chain only for matching retryId; unrelated input clears it; reopened retry skips auto-enqueue', async () => {
+  const h = imMemoryHarness();
+  h.role.replySpeed = 'fast';
+  let fail = true;
+  h.role.companion.generateTurn = async () => {
+    if (fail) throw Error('离线');
+    return { text: '恢复了', plan: null, presentation: [] };
+  };
+  const send = (v: any) => sendChat(h.role, v, { im: true, textOnly: true });
+  const r1 = send('第一句');
+  const r2 = await send('第二句');
+  await r1;
+  assert.ok(r2.error && r2.accepted);
+  assert.equal(h.afterChatCalls.length, 0);
+  const retryId = h.role.chatSession.at(-1).id;
+  // Rejected input must not clear retry capture.
+  await assert.rejects(() => send('   '), /1–2000/);
+  fail = false;
+  assert.equal((await send({ retryId })).ok, true);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['第一句', '第二句']);
+
+  // Unrelated new input clears a failed retry chain instead of inheriting it.
+  fail = true;
+  const f1 = await send('失败句');
+  assert.ok(f1.error);
+  fail = false;
+  assert.equal((await send('新话题')).ok, true);
+  assert.equal(h.afterChatCalls.length, 2);
+  assert.deepEqual(h.afterChatCalls[1].batch.map((r: any) => r.text), ['新话题']);
+
+  // Reopened retry (no in-memory retryCapture) allows chat retry without auto-enqueue.
+  const orphanId = 'reopened-msg-1';
+  h.role.chatSession.push({ id: orphanId, turnId: 't-old', sequence: 0, time: 500, channel: 'desktop', role: 'user', text: '重开前旧消息' });
+  const retried = await send({ retryId: orphanId });
+  assert.equal(retried.ok, true);
+  assert.equal(h.afterChatCalls.length, 3);
+  assert.deepEqual(h.afterChatCalls[2].batch, []);
+});
+
+test('IM local memory commands break capture chain and A01 commands never enqueue', async () => {
+  const h = imMemoryHarness();
+  h.role.replySpeed = 'slow';
+  const send = (v: any) => sendChat(h.role, v, { im: true, textOnly: true });
+  const p1 = send('被打断的普通消息');
+  const p2 = send('记住：我喜欢喝红茶');
+  const p3 = send('忘记：我喜欢喝红茶');
+  await Promise.all([p1, p2, p3]);
+  assert.equal(h.afterChatCalls.length, 0);
+  h.role.replySpeed = 'fast';
+  assert.equal((await send('之后的新消息')).ok, true);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['之后的新消息']);
+});
+
+test('IM sceneWindow follows sceneWindow branch with storyKey and consent revoke stops enqueue', async () => {
+  const h = imMemoryHarness();
+  h.role.replySpeed = 'fast';
+  h.role.sceneWindow = { isDestroyed: () => false };
+  h.setSession({ storyKey: 'chapter-1' });
+  h.role.currentStory = () => ({ choices: [{ key: 'chapter-1', id: 'c1', label: '第一章' }], resolve: () => ({ context: 'ctx' }) });
+  // Scene window ignores storyKey per dialogue-engine branch.
+  const sceneOk = await sendChat(h.role, '情景窗口消息', { im: true, sceneWindow: h.role.sceneWindow, scene: { key: 'room', scene: 'room' } });
+  assert.equal(sceneOk.ok, true);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['情景窗口消息']);
+
+  // Ordinary IM with storyKey is excluded from memory capture.
+  const storyReply = await sendChat(h.role, '剧情模式消息', { im: true, textOnly: true });
+  assert.equal(storyReply.ok, true);
+  assert.equal(h.afterChatCalls.length, 1);
+
+  // Switch back to daily chat and revoke consent mid-flight -> reply delivers, but batch is empty.
+  h.setSession({ storyKey: undefined });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  h.role.AI.replyTurn = async () => { entered.resolve(); await release.promise; return '收到'; };
+  const pending = sendChat(h.role, '撤权前输入', { im: true, textOnly: true });
+  await entered.promise;
+  delete h.store.data.memoryConsent;
+  release.resolve();
+  assert.equal((await pending).ok, true);
+  assert.equal(h.afterChatCalls.length, 2);
+  assert.deepEqual(h.afterChatCalls[1].batch, []);
+});
+
+test('IM structured action keeps original text and late clearPendingChat breaks chain', async () => {
+  const h = imMemoryHarness();
+  h.role.replySpeed = 'fast';
+  const r = await sendChat(h.role, { dialogue: '早安', action: '挥手' }, { im: true, textOnly: true });
+  assert.equal(r.ok, true);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.equal(h.afterChatCalls[0].batch.length, 1);
+  assert.match(h.afterChatCalls[0].batch[0].text, /早安/);
+  assert.match(h.afterChatCalls[0].batch[0].text, /挥手/);
+
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  h.role.AI.replyTurn = async () => { entered.resolve(); await release.promise; return '嗯'; };
+  const p = sendChat(h.role, '清空前输入', { im: true, textOnly: true });
+  await entered.promise;
+  h.role.companion.memoryCleared++;
+  release.resolve();
+  await p;
+  assert.equal(h.afterChatCalls.length, 2);
+  assert.deepEqual(h.afterChatCalls[1].batch, []);
+});
+
+test('IM session switch breaks capture chain and late superseded finally keeps newer submission', async () => {
+  const h = imMemoryHarness();
+  h.role.replySpeed = 'slow';
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  h.role.AI.replyTurn = async () => {
+    calls++;
+    if (calls === 1) { entered.resolve(); await release.promise; return '旧'; }
+    return '新';
+  };
+  const first = sendChat(h.role, '会话1消息', { im: true, textOnly: true });
+  await entered.promise;
+  h.setSession({ id: 's2', timelineId: 't2', timelineOrder: 1, createdAt: 200 });
+  const second = sendChat(h.role, '会话2消息', { im: true, textOnly: true });
+  assert.ok(h.role.chatPlayback.submission !== null);
+  release.resolve();
+  assert.deepEqual(await first, { accepted: true, superseded: true });
+  assert.ok(h.role.chatPlayback.submission !== null);
+  assert.equal((await second).ok, true);
+  assert.equal(h.role.chatPlayback.submission, null);
+  assert.equal(h.afterChatCalls.length, 1);
+  assert.deepEqual(h.afterChatCalls[0].batch.map((r: any) => r.text), ['会话2消息']);
+  assert.equal(h.afterChatCalls[0].batch[0].origin.sessionId, 's2');
+});
