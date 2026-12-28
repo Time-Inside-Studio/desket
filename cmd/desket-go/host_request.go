@@ -15,6 +15,8 @@ func hostRequest(host *desktop.Host, method string, raw json.RawMessage) (any, e
 	switch method {
 	case "desktop.supportsVibrancy":
 		return desktop.SupportsVibrancy(), nil
+	case "desktop.listSystemFonts":
+		return desktop.ListSystemFonts()
 	case "diagnostics.memory":
 		var options struct{ Detail bool }
 		if err := json.Unmarshal(raw, &options); err != nil {

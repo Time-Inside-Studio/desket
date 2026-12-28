@@ -85,6 +85,7 @@ export function createDesktopHost(host: Host, config: Config) {
     } : {}),
     isReady: () => true, whenReady: () => Promise.resolve(), requestSingleInstanceLock: () => true,
     supportsVibrancy: () => host.call('desktop.supportsVibrancy', {}),
+    listSystemFonts: () => host.call('desktop.listSystemFonts', {}) as Promise<string[]>,
     desketProfileReady() { host.send('app.profile-ready', {}); },
     disableHardwareAcceleration() {}, setName(_name: string) {}, getName: () => 'Desket', setAppLogsPath(value: string) { app.setPath('logs', value); },
     getFileIcon: async (file: string) => nativeImage.createFromPath(file),

@@ -20,6 +20,7 @@ declare global {
         accentPair?: { light: string; dark: string },
         typography?: import('../renderer/shared/typography').TypographyPreference,
       ): Promise<void>;
+      listSystemFonts(): Promise<{ fonts: string[]; error?: string }>;
       droppedPath(file: File): string;
       onNativeFileDrop?(callback: (event: { paths: string[]; x: number; y: number }) => void): () => void;
       onChange(callback: () => void): () => void;

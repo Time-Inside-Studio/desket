@@ -131,10 +131,30 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if (!registerAppearanceWindow(event)) return null;
     return currentTypography;
   });
+  ipcMain.handle('platform:system-fonts', async event => {
+    if (!trusted(event)) return { fonts: [], error: 'untrusted' };
+    if (typeof app.listSystemFonts !== 'function') return { fonts: [], error: 'unavailable' };
+    try {
+      const result = await app.listSystemFonts();
+      const fonts = Array.isArray(result) ? result.filter(name => typeof name === 'string') : [];
+      return { fonts };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      diagnostics?.event('platform.system_fonts.failed', {
+        module: 'platform',
+        category: 'error',
+        level: 'error',
+        status: 'failed',
+        error,
+      });
+      return { fonts: [], error: message };
+    }
+  });
   app.once('will-quit', () => {
     ipcMain.removeHandler('appearance:get');
     ipcMain.removeHandler('accent:get');
     ipcMain.removeHandler('typography:get');
+    ipcMain.removeHandler('platform:system-fonts');
     appearanceWindows.clear();
   });
   ipcMain.handle('platform:appearance',(event,appearance,palette,preference,accentPair,typography)=>{
