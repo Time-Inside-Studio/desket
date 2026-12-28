@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import { SHOW_BETA_NOTICE } from '../../../shared/beta-notice';
 import { GuideProvider } from './guidance';
 import { App } from './main';
-import { BrandIntro, shouldShowBrandIntro } from './brand-intro';
+import { BRAND_INTRO_REPLAY_EVENT, BrandIntro, shouldShowBrandIntro } from './brand-intro';
 import { Startup } from './startup';
 import { CharacterEditor } from './character-editor';
 import { packageCommand } from './api';
@@ -30,6 +30,11 @@ function ConsoleWindow() {
   }, []);
   const reveal = useCallback(() => setVisible(true), []);
   const completeBrandIntro = useCallback(() => setShowBrandIntro(false), []);
+  useEffect(() => {
+    const onReplay = () => setShowBrandIntro(true);
+    window.addEventListener(BRAND_INTRO_REPLAY_EVENT, onReplay);
+    return () => window.removeEventListener(BRAND_INTRO_REPLAY_EVENT, onReplay);
+  }, []);
   useEffect(() => {
     window.__platformReady = visible && status === 'ready';
     if (visible && status === 'ready') window.platform.startup?.('interactive', performance.now());

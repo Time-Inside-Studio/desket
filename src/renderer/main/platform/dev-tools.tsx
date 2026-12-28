@@ -8,6 +8,12 @@ import { NativeSwitch } from '../../shared/ui/switch';
 import { registerNamespacedResources } from '../../shared/i18n';
 import { homeStates, tasks } from '../../../shared/contracts/operation-guide';
 import { useGuidance } from './guidance';
+import {
+  BRAND_INTRO_STATE_EVENT,
+  requestBrandIntroReplay,
+  setBrandIntroSeen,
+  shouldShowBrandIntro,
+} from './brand-intro';
 import type { MemorySnapshot } from './dev-memory-types';
 import { devToolsCatalogs, type DevToolsKey } from './dev-tools-text';
 
@@ -24,6 +30,41 @@ function Surface({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="px-field py-control text-body font-semibold">{title}</h2>
       {children}
     </Card>
+  );
+}
+
+function BrandIntroControls() {
+  const { t } = useTranslation('dev-tools');
+  const [playOnNextLaunch, setPlayOnNextLaunch] = useState(() => shouldShowBrandIntro());
+
+  useEffect(() => {
+    const sync = () => setPlayOnNextLaunch(shouldShowBrandIntro());
+    window.addEventListener(BRAND_INTRO_STATE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(BRAND_INTRO_STATE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  return (
+    <Surface title={t(($) => $.brandIntro)}>
+      <div className="grid gap-control px-field pb-field">
+        <Toolbar>
+          <Button size="compact" variant="outline" onClick={requestBrandIntroReplay}>
+            {t(($) => $.brandIntroReplay)}
+          </Button>
+          <label className="flex min-h-field-control w-fit items-center gap-control">
+            <NativeSwitch
+              checked={playOnNextLaunch}
+              onChange={(event) => setBrandIntroSeen(!event.currentTarget.checked)}
+            />
+            {t(($) => $.brandIntroNextLaunch)}
+          </label>
+        </Toolbar>
+        <p className="text-caption text-muted-foreground">{t(($) => $.brandIntroHint)}</p>
+      </div>
+    </Surface>
   );
 }
 
@@ -219,6 +260,7 @@ export default function DevTools({
 
   return (
     <div className="grid gap-panel text-body">
+      <BrandIntroControls />
       <GuideFlags />
       <PageToolbar>
         <div>

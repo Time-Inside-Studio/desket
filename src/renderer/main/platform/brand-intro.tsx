@@ -57,6 +57,8 @@ type IconFlight = {
 };
 
 const STORAGE_KEY = 'desket.platform.brandIntroSeen';
+export const BRAND_INTRO_REPLAY_EVENT = 'desket:replay-brand-intro';
+export const BRAND_INTRO_STATE_EVENT = 'desket:brand-intro-state';
 const COMPOSITION_WIDTH = 1240;
 const MAX_RENDERED_WIDTH = 460;
 const VIEWPORT_GUTTER = 64;
@@ -76,12 +78,25 @@ export function shouldShowBrandIntro(): boolean {
   }
 }
 
-function markBrandIntroSeen(): void {
+export function setBrandIntroSeen(seen: boolean): void {
   try {
-    localStorage.setItem(STORAGE_KEY, '1');
+    if (seen) {
+      localStorage.setItem(STORAGE_KEY, '1');
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+    window.dispatchEvent(new CustomEvent(BRAND_INTRO_STATE_EVENT));
   } catch {
     // ignore storage errors in restricted environments
   }
+}
+
+export function requestBrandIntroReplay(): void {
+  window.dispatchEvent(new CustomEvent(BRAND_INTRO_REPLAY_EVENT));
+}
+
+function markBrandIntroSeen(): void {
+  setBrandIntroSeen(true);
 }
 
 function isAnimatedShapePath(item: unknown): item is AnimatedShapePath {

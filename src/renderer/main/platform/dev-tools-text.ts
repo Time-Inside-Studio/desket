@@ -1,6 +1,14 @@
 import type { AppLanguage } from '../../../shared/contracts/language';
 
 const labels = {
+  brandIntro: ['Brand Intro', 'Brand Intro', 'Brand Intro'],
+  brandIntroReplay: ['播放 Brand Intro', '播放 Brand Intro', 'Play Brand Intro'],
+  brandIntroNextLaunch: ['下次启动播放 Brand Intro', '下次啟動播放 Brand Intro', 'Play Brand Intro on next launch'],
+  brandIntroHint: [
+    '立即重播启动品牌动画，或清除已观看标记以在下次冷启动时重新展示',
+    '立即重播啟動品牌動畫，或清除已觀看標記以在下次冷啟動時重新顯示',
+    'Replay the launch brand intro immediately, or clear the seen flag to show it on the next cold start.',
+  ],
   guideFlags: ['引导标记', '引導標記', 'Guide flags'],
   guideHome: ['首页引导', '首頁引導', 'Home guide'],
   guideNew: ['首次使用', '首次使用', 'First use'],
