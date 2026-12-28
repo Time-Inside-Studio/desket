@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
-  "version": "0.1.3-dev",
-  "commit": "c2ce8fa11ff29a810058333a88408fef5ed9ab30",
+  "version": "0.1.4-dev",
+  "commit": "db2a2346fc43b062d468e74f669fdc12aa062857",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
