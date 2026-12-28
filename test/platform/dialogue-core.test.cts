@@ -431,3 +431,28 @@ test('IM keeps only undelivered dialogue as one-use context across rapid correct
   assert.deepEqual(prompts, [['乙丙'], undefined]);
   assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)), ['问','甲','等等','明天','收到','好','收到']);
 });
+
+
+test('slow IM permits a correction before the first bubble without exposing streamed drafts', async () => {
+  const ready = Promise.withResolvers<void>();
+  const drafts = [];
+  const {role, pending, stored} = fixture(async request => {
+    drafts.push(request.config.unsentReply);
+    if (drafts.length === 1) {
+      request.onDelta('原计划');
+      ready.resolve();
+      return '原计划';
+    }
+    return '改好了';
+  });
+  const send = text => sendChat(role,text,{im:true,textOnly:true});
+  Object.assign(role,{replySpeed:'slow'});
+  const first = send('周五');
+  await ready.promise;
+  await new Promise(resolve=>setTimeout(resolve, 10));
+  assert.equal(pending.some(row=>row?.draft),false);
+  Object.assign(role,{replySpeed:'fast'});
+  await Promise.all([first, send('改周六')]);
+  assert.deepEqual(drafts,[undefined,['原计划']]);
+  assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)),['周五','改周六','改好了']);
+});

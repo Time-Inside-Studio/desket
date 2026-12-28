@@ -323,7 +323,6 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           (options.textOnly || external || (!role.resolveDelivery || role.resolveDelivery(delivery, role.sceneWindow) !== 'none') &&
             (options.sceneWindow || role.chatAvailable !== false));
         function publish(assistant, first = false) {
-          if (options.accepted) playback.unsent.stage(options.draftScope, assistant.id, assistants.slice(assistant.sequence));
           if (!first) {
             assistant.time = role.platform.now();
             if (source) role.sessionStore.append(sessionId, [assistant], { contextTexts: [story ? null : assistant.text] });
@@ -333,6 +332,9 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
             if (!external) role.chatChanged?.();
             if (source && !story) role.state.history = role.sessionStore.historyForContext?.(sessionId, 12) ??
               [...role.state.history, { role: 'assistant', content: assistant.text }].slice(-12);
+          }
+          if (options.accepted && assistant.origin !== 'follow-up') {
+            playback.unsent.stage(options.draftScope, assistant.id, assistants.slice(assistant.sequence));
           }
           if (options.textOnly || external) {
             role.writeJournal({ ...assistant, kind: 'chat', context: role.journalContext({ channel, source: 'chat' }) });
