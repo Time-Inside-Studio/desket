@@ -615,7 +615,7 @@ const catalog = {
   'core-settings-tabs-platform-links': 'AI 聊天服务',
   'core-settings-tabs-platform-connections': 'Bot 连接',
   'core-settings-tabs-role-desktop': '桌面与声音',
-  'core-settings-tabs-role-persona': '作息与主动关心',
+  'core-settings-tabs-role-persona': '角色设置',
   'core-settings-tabs-role-worldbook': '背景资料',
   'core-settings-tabs-role-behavior': '陪伴与作息',
   'core-settings-tabs-role-character': '相处与表现',

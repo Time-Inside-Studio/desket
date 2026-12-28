@@ -615,7 +615,7 @@ const catalog = {
   'core-settings-tabs-platform-links': 'AI 聊天服務',
   'core-settings-tabs-platform-connections': 'Bot 連接',
   'core-settings-tabs-role-desktop': '桌面與聲音',
-  'core-settings-tabs-role-persona': '相處與作息',
+  'core-settings-tabs-role-persona': '角色設定',
   'core-settings-tabs-role-worldbook': '聊天背景（世界書）',
   'core-settings-tabs-role-behavior': '陪伴與作息',
   'core-settings-tabs-role-character': '相處與表現',

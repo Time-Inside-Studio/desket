@@ -618,7 +618,7 @@ const catalog = {
   'core-settings-tabs-platform-links': 'AI chat',
   'core-settings-tabs-platform-connections': 'QQ bots',
   'core-settings-tabs-role-desktop': 'Desktop & sound',
-  'core-settings-tabs-role-persona': 'Companionship & routine',
+  'core-settings-tabs-role-persona': 'Character settings',
   'core-settings-tabs-role-worldbook': 'Chat background (worldbook)',
   'core-settings-tabs-role-behavior': 'Companionship and routine',
   'core-settings-tabs-role-character': 'Relationship and appearance',

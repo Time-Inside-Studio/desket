@@ -1016,6 +1016,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
     return {controls:[
       heading($=>$['settings-reality-heading'], $=>$['settings-reality-summary'], 'bell', $=>$['settings-reality-tip']),
+      uiNote($=>$['settings-reality-intro'],{style:'help'}),
       group('grid',[reality.enabled,reality.important,reality.care]),
       group('grid',[reality.location,reality.city,reality.weather]),
       heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-proactive-care-short']),'bell',(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
