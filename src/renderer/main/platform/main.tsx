@@ -19,6 +19,7 @@ import { RoleAssets } from './assets';
 import { ArchiveSurface } from './archive-surface';
 import { GlobalSettingsSurface, RoleSettingsSurface } from './settings-surface';
 import { ThemeAccentSettings } from './theme-accent-settings';
+import { TypographySettings } from './typography-settings';
 import { MorePage } from './workspace/more-page';
 import { PocketSync } from './pocket-sync';
 import { Shortcuts } from './shortcuts';
@@ -873,7 +874,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             labels={pageNames} page={page}
             onNavigate={(next) => { if (page !== next) void navigate(next); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
-            generalControls={<ThemeAccentSettings />}
+            generalControls={<><ThemeAccentSettings /><TypographySettings /></>}
           >
             {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
             {page === 'changelog' && <ChangelogPage />}

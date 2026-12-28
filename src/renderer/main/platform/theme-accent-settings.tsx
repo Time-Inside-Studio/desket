@@ -252,7 +252,7 @@ export function ThemeAccentSettings() {
                 <span className="block truncate text-caption font-medium">
                   {isEn ? preset.labelEn : preset.label}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">{preset.source}</span>
+                <span className="block truncate text-micro text-muted-foreground">{preset.source}</span>
               </span>
               {selected && <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />}
             </button>
@@ -277,7 +277,7 @@ export function ThemeAccentSettings() {
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-caption font-medium">{isEn ? 'Custom Color' : '自定义取色'}</span>
-            <span className="block truncate text-[11px] text-muted-foreground">
+            <span className="block truncate text-micro text-muted-foreground">
               {isEn ? 'Pick or pair' : '自由配色'}
             </span>
           </span>
@@ -439,11 +439,11 @@ export function ThemeAccentSettings() {
             <div className="flex items-center gap-control">
               <Sun className="size-3.5 opacity-70" />
               <span className="text-caption font-medium">{isEn ? 'Light Preview' : '浅色预览'}</span>
-              <span className="font-mono text-[11px] opacity-65">{resolvedPair.light}</span>
+              <span className="font-mono text-micro opacity-65">{resolvedPair.light}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span
-                className="rounded-control px-2 py-0.5 text-[11px] font-medium"
+                className="rounded-control px-2 py-0.5 text-micro font-medium"
                 style={{
                   backgroundColor: derivedPalette.light.selection,
                   color: derivedPalette.light.primary,
@@ -452,7 +452,7 @@ export function ThemeAccentSettings() {
                 {isEn ? 'Tag' : '标签'}
               </span>
               <span
-                className="rounded-control px-2.5 py-0.5 text-[11px] font-medium"
+                className="rounded-control px-2.5 py-0.5 text-micro font-medium"
                 style={{
                   backgroundColor: derivedPalette.light.fill,
                   color: derivedPalette.light.fillForeground,
@@ -469,11 +469,11 @@ export function ThemeAccentSettings() {
             <div className="flex items-center gap-control">
               <Moon className="size-3.5 opacity-70" />
               <span className="text-caption font-medium">{isEn ? 'Dark Preview' : '深色预览'}</span>
-              <span className="font-mono text-[11px] opacity-65">{resolvedPair.dark}</span>
+              <span className="font-mono text-micro opacity-65">{resolvedPair.dark}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span
-                className="rounded-control px-2 py-0.5 text-[11px] font-medium"
+                className="rounded-control px-2 py-0.5 text-micro font-medium"
                 style={{
                   backgroundColor: derivedPalette.dark.selection,
                   color: derivedPalette.dark.primary,
@@ -482,7 +482,7 @@ export function ThemeAccentSettings() {
                 {isEn ? 'Tag' : '标签'}
               </span>
               <span
-                className="rounded-control px-2.5 py-0.5 text-[11px] font-medium"
+                className="rounded-control px-2.5 py-0.5 text-micro font-medium"
                 style={{
                   backgroundColor: derivedPalette.dark.fill,
                   color: derivedPalette.dark.fillForeground,
