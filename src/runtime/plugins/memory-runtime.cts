@@ -35,9 +35,14 @@ function createMemoryRuntime({signal}={}){
         while(seen.size>4096)seen.delete(seen.values().next().value);
       }
       if(!permitted)return;
-      if(added>0&&!c.jobs.has('memory')&&MemoryRules.extractionDue(c.store.data))void service.extract(c).catch(()=>{});
+      if(added>0&&!c.jobs.has('memory')&&MemoryRules.extractionDue(c.store.data)){
+        void service.extract(c,undefined,undefined,{mode:'normal'}).catch(error=>{
+          if(MemoryRules.isExternalMemoryFailure(error))return;
+          throw error;
+        });
+      }
     },
-    extract(c,explicit,sourceId){
+    extract(c,explicit,sourceId,options={}){
       return track(c,async()=>{
         assert(c);
         const session=c.memorySession?.();
@@ -46,20 +51,43 @@ function createMemoryRuntime({signal}={}){
         if(!MemoryRules.onlineAllowed(c.store.data,startTarget))throw Error('请在角色手记中允许在线整理');
         const config={...c.store.data.routes.memory};
         const strictByOrigin=typeof c.memorySession==='function';
-        return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),config,rows:()=>{
-            const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now,strictByOrigin);
+        const mode=explicit?'normal':(options.mode||(c.store.data.pending.some(row=>!!row.issue)?'issue':'normal'));
+        const clearPauseOnApply=!explicit && mode==='normal' && !!c.store.data.memoryPaused;
+        const useOutcome=typeof c.moodRoutes.extractOutcome==='function' && c.moodRoutes.extract===c.moodRoutes._defaultExtract;
+        return MemoryRules.extractMemory({enabled:config.enabled,busy:c.jobs.has('memory'),explicit:!!explicit,config,rows:()=>{
+            const rows=MemoryRules.extractionRows(c.store.data,explicit,sourceId,crypto.randomUUID,Date.now,strictByOrigin,mode);
             if(explicit&&rows.length)rows[0].origin=MemoryRules.origin(session);
             return rows;
           },
-          request:(route,sourceRows)=>c.job('memory',jobSignal=>c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal)),
+          request:(route,sourceRows)=>c.job('memory',jobSignal=>
+            useOutcome
+              ? c.moodRoutes.extractOutcome(route,c.secrets.get('memory'),sourceRows,jobSignal)
+              : c.moodRoutes.extract(route,c.secrets.get('memory'),sourceRows,jobSignal)),
           live:()=>live(c) && MemoryRules.onlineAllowed(c.store.data,c.memoryTarget()) && c.memoryTarget()===startTarget,epoch:()=>c.memoryEpoch,clearedVersion:()=>c.memoryCleared||0,cancelReason:()=>c.memoryCancelReason,
-          apply:(result,sourceRows)=>c.change(data=>{
-            const changes=MemoryRules.applyExtraction(data,result||[],sourceRows,!!explicit,
-              {hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,
-              (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false),true);
-            if(changes.length)c.lastMemoryId=changes.at(-1);
-          }),
-          pause:()=>c.change(data=>data.memoryPaused=true),sync:()=>c.memoryEngine?.sync(c.roleId,c.store)});
+          apply:(result,sourceRows)=>{
+            const isOutcome=result && typeof result==='object' && 'kind' in result && 'unattributable' in result;
+            let applied;
+            let changedIds=[];
+            c.change(data=>{
+              if(isOutcome){
+                applied=MemoryRules.applyExtractionOutcome(data,result,sourceRows,!!explicit,
+                  {hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,
+                  (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false),
+                  {verifyPending:true,clearPauseOnApply});
+                changedIds=applied.changes;
+              }else{
+                changedIds=MemoryRules.applyExtraction(data,result,sourceRows,!!explicit,
+                  {hash,randomId:()=>crypto.randomUUID(),byteLength:Buffer.byteLength},Date.now,
+                  (event,memoryId,eventSourceId)=>Events.event({...event,memoryId,sourceId:eventSourceId},{},false),true);
+                applied=changedIds;
+              }
+            });
+            if(changedIds.length)c.lastMemoryId=changedIds.at(-1);
+            return applied;
+          },
+          pause:()=>c.change(data=>data.memoryPaused=true),
+          markFailed:(failedRows,code)=>c.change(data=>MemoryRules.markPendingIssue(data,failedRows,code)),
+          sync:()=>c.memoryEngine?.sync(c.roleId,c.store)});
       });
     },
     async command(c,command,input={}){

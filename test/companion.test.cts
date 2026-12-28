@@ -179,3 +179,153 @@ test('session-capable companion isolates historical rows without origin and neve
   assert.equal(c.store.data.memories[0].origin,undefined);
   assert.deepEqual(c.store.data.pending.map(r=>r.id),['legacy2']);
 });
+
+test('MEM-03: mock route enforces finish_reason length rejection, decision table, issue isolation, and discard',async t=>{
+  let mode='length-empty';
+  const mock=await server(t,body=>{
+    const rows=JSON.parse(body.messages[1].content).messages;
+    if(mode==='length-empty')return {choices:[{finish_reason:'length',message:{content:JSON.stringify({memories:[]})}}]};
+    if(mode==='compat-empty')return {choices:[{message:{content:JSON.stringify({memories:[]})}}]};
+    if(mode==='mixed-unknown')return response({memories:[{sourceId:rows[0].id,text:rows[0].text,quote:rows[0].text},{sourceId:'assistant',text:'伪造',quote:'x'}]});
+    if(mode==='partial-reversed'){
+      const [a,b,c]=rows;
+      return response({memories:[
+        {sourceId:c.id,text:'用户喜欢红茶',quote:'喜欢红茶'},
+        {sourceId:b.id,text:'用户养了猫',quote:'养了猫'},
+        {sourceId:b.id,text:'坏日程',quote:'养了猫',event:{title:'坏',when:'2026-02-30T09:00'}},
+        {sourceId:a.id,text:'用户喜欢温水',quote:'喜欢温水'},
+        {sourceId:a.id,text:'用户喜欢温水',quote:'喜欢温水'},
+      ]});
+    }
+    if(mode==='invalid-all')return response({memories:[{sourceId:rows[0].id,text:rows[0].text,quote:'不在原文'}]});
+    if(mode==='retry-b-ok')return response({memories:[{sourceId:rows[0].id,text:'用户养了猫',quote:'养了猫'}]});
+    return response({memories:[]});
+  });
+  const dir=root(t);
+  const sessionA={id:'sA',timelineId:'t1',timelineOrder:1,createdAt:100,memoryPolicy:'timeline'};
+  const originA={sessionId:'sA',timelineId:'t1',timelineOrder:1,startedAt:100};
+  const originB={sessionId:'sB',timelineId:'t1',timelineOrder:2,startedAt:200};
+  const c=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+
+  // 1. finish_reason=length with valid empty array -> rejected, zero consume, marked truncated, NOT global pause.
+  c.change(d=>{d.pending=[{id:'u1',text:'我喜欢温水',time:1,origin:originA}];});
+  await assert.rejects(c.extract(),e=>e.code==='truncated');
+  assert.equal(c.store.data.pending.length,1);
+  assert.equal(c.store.data.pending[0].issue,'truncated');
+  assert.equal(c.store.data.memoryPaused,false);
+  assert.equal(c.summary().issueCount,1);
+
+  // 2. Same valid empty array WITHOUT finish_reason -> succeeds, consumes batch, zero memories.
+  mode='compat-empty';
+  await c.command('memory:retry');
+  assert.equal(c.store.data.pending.length,0);
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.summary().issueCount,0);
+
+  // 3. Mixed unknown ID -> entire batch zero write, zero consume, marked invalid-source, does NOT block B.
+  mode='mixed-unknown';
+  c.change(d=>{d.pending=[{id:'a1',text:'我喜欢温水',time:1,origin:originA}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.pending[0].issue,'invalid-source');
+  assert.equal(c.store.data.memoryPaused,false);
+
+  // Session B auto-processes normally even while A has an issue row.
+  mode='compat-empty';
+  for(let i=0;i<6;i++)c.afterChat({id:'b'+i,text:'B'+i,time:10+i,origin:originB},{id:'rb'+i,text:'嗯'},'',true,false);
+  for(let i=0;i<100&&(c.jobs.has('memory')||mock.requests.length<4);i++)await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(c.store.data.pending.map(r=>[r.id,r.issue]),[['a1','invalid-source']]);
+
+  // 4. Partial reversed with duplicate A and bad event on B; D unmentioned completes.
+  mode='partial-reversed';
+  c.change(d=>{
+    d.pending=[
+      {id:'a',text:'我喜欢温水',time:1,origin:originA},
+      {id:'b',text:'我养了猫',time:2,origin:originA},
+      {id:'c',text:'我喜欢红茶',time:3,origin:originA},
+      {id:'d',text:'天气不错',time:4,origin:originA},
+    ];
+  });
+  await c.extract();
+  assert.deepEqual(c.store.data.memories.map(m=>m.text),['用户喜欢温水','用户喜欢红茶']);
+  assert.equal(c.store.data.memories[0].mentions,0);
+  assert.deepEqual(c.store.data.pending.map(r=>[r.id,r.issue]),[['b','invalid-event']]);
+
+  // Reopen preserves issue state and retrying B does not alter A/C.
+  c.stop();await c.drain();
+  const reopened=new Companion({root:dir,safe,memorySession:()=>sessionA});
+  t.after(async()=>{reopened.stop();await reopened.drain();});
+  assert.equal(reopened.summary().issueCount,1);
+  const beforeAC=JSON.stringify(reopened.store.data.memories);
+  mode='retry-b-ok';
+  await reopened.command('memory:retry');
+  assert.equal(reopened.store.data.pending.length,0);
+  assert.deepEqual(reopened.store.data.memories.slice(0,2),JSON.parse(beforeAC));
+  assert.equal(reopened.store.data.memories[2].text,'用户养了猫');
+
+  // 5. Invalid-all retains whole batch and discard removes only frozen issue rows.
+  mode='invalid-all';
+  reopened.change(d=>{d.pending=[{id:'x1',text:'不会匹配',time:1,origin:originA},{id:'x2',text:'正常留着',time:2,origin:originB}];});
+  await reopened.extract();
+  assert.equal(reopened.summary().issueCount,1);
+  assert.equal(reopened.summary().normalPendingCount,1);
+  const v=reopened.view();
+  await reopened.command('memory:discard-issues',{memoryOwner:v.memoryOwner,memoryContext:v.memoryContext,revision:v.revision,snapshotHash:v.issueBatch.snapshotHash});
+  assert.deepEqual(reopened.store.data.pending.map(r=>r.id),['x2']);
+  assert.equal(reopened.summary().issueCount,0);
+});
+
+test('MEM-03: explicit remember never pauses auto queue and reports empty/invalid status accurately',async t=>{
+  let mode='empty';
+  const mock=await server(t,body=>{
+    if(mode==='empty')return {choices:[{message:{content:JSON.stringify({memories:[]})}}]};
+    if(mode==='fail')throw Error('boom');
+    return response({memories:[{sourceId:'wrong',text:'坏',quote:'坏'}]});
+  });
+  const c=new Companion({root:root(t),safe});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  c.change(d=>{d.pending=[{id:'q1',text:'队列消息',time:1}];});
+
+  const emptyRes=await c.command('memory:remember',{text:'今天天气一般',sourceId:'s1'});
+  assert.equal(emptyRes.rememberResult.status,'empty');
+  assert.equal(c.store.data.pending.length,1);
+  assert.equal(c.store.data.memoryPaused,false);
+
+  mode='bad';
+  const badRes=await c.command('memory:remember',{text:'今天天气一般',sourceId:'s2'});
+  assert.equal(badRes.rememberResult.status,'unattributable');
+  assert.equal(c.store.data.pending.length,1);
+  assert.equal(c.store.data.memoryPaused,false);
+
+  mode='fail';
+  await assert.rejects(c.command('memory:remember',{text:'网络测试',sourceId:'s3'}));
+  assert.equal(c.store.data.pending.length,1);
+  assert.equal(c.store.data.memoryPaused,false);
+});
+
+test('MEM-03: persistence failure during extraction apply does not advance lastMemoryId',async t=>{
+  const mock=await server(t,body=>{
+    const row=JSON.parse(body.messages[1].content).messages[0];
+    return response({memories:[{sourceId:row.id,text:'不应提前更新',quote:row.text}]});
+  });
+  const c=new Companion({root:root(t),safe});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:mock.baseUrl,model:'x',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  c.change(d=>{d.pending=[{id:'u1',text:'测试存盘失败',time:1}];});
+  const origChange=c.store.change.bind(c.store);
+  c.store.change=fn=>{const draft=structuredClone(c.store.data);fn(draft);throw Error('disk full');};
+  try{
+    await assert.rejects(c.extract(),/disk full/);
+  }finally{
+    c.store.change=origChange;
+  }
+  assert.equal(c.lastMemoryId,undefined);
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.pending.length,1);
+});

@@ -878,6 +878,14 @@ const catalog = {
   'companion-pending-memory-count': '{{count}} pending messages',
   'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     'Process up to six user messages from the earliest group among {{count}} pending messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
+  'companion-issue-unverified-source-count': '{{count}} messages could not be verified against their sources and are kept for retry.',
+  'companion-issue-invalid-result-count': '{{count}} messages returned invalid or conflicting results and are kept for retry.',
+  'companion-retry-issue-messages': 'Retry flagged messages',
+  'companion-retry-issue-messages-confirm':
+    'Retry {{count}} flagged messages from the earliest group (up to six) with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
+  'companion-discard-issue-messages': 'Discard processing for these messages',
+  'companion-discard-issue-messages-confirm':
+    'Discard memory processing for these {{count}} messages? Chat history and saved memories are not deleted, and no model call is made.',
   'companion-event-confirmed-and-saved': 'Event confirmed and saved.',
 } as const;
 

@@ -52,6 +52,12 @@ async function extract(config,key,rows,signal,logger=ModelLog){
   let result;try{result=CoreRoutes.memoryEnvelope(data,isValid);}catch(error){logger.note('memory',{fallback:true,response:{...Content.diagnostic(Content.inspect(data)),error:error.code||'invalid-memory'}});throw error;}
   return CoreRoutes.memoryCandidates(result,rows,isValid);
 }
+async function extractOutcome(config,key,rows,signal,logger=ModelLog){
+  const data=await request(endpoint(config),{logger,key,signal,role:'memory',chat:true,provider:config.provider,timeoutMs:25000,body:CoreRoutes.memoryBody(config,rows,require('./important-events.cjs').day(Date.now()))});
+  const isValid=(schema,value)=>require('./validation.cjs').is(schema,value);
+  let result;try{result=CoreRoutes.memoryEnvelope(data,isValid);}catch(error){logger.note('memory',{fallback:true,response:{...Content.diagnostic(Content.inspect(data)),error:error.code||'invalid-memory'}});throw error;}
+  return CoreRoutes.evaluateMemoryExtraction(result,rows,isValid);
+}
 class Secrets{
   constructor(root,safe){this.root=root;this.safe=safe;this.cache=new Map();this.persisted=new Set();}
   file(role){if(!['presentation','memory','qq','qq-events','qq-official-secret','image'].includes(role))throw new Error('无效凭据分区');return path.join(this.root,'companion-'+role+'.bin');}
@@ -62,9 +68,10 @@ function createMoodRoutes({mood,characterState,logger=ModelLog}){
   if(!logger||['track','note','scope'].some(key=>typeof logger[key]!=='function'))throw new TypeError('模型路由缺少日志服务');
   if(!mood||['validate','table'].some(key=>typeof mood[key]!=='function'))throw new TypeError('心情路由缺少显式服务');
   if(characterState!==undefined&&(!characterState||typeof characterState.decode!=='function'||typeof characterState.instruction!=='string'||!characterState.instruction.trim()||['outfitNames','poseNames'].some(key=>!characterState[key]||typeof characterState[key]!=='object'||Array.isArray(characterState[key]))))throw new TypeError('心情路由缺少显式外观会话服务');
+  const defaultExtract=(config,key,rows,signal)=>extract(config,key,rows,signal,logger);
   return {moodContent:(data,onDiagnostic,allowAppearance)=>moodContent(data,onDiagnostic,allowAppearance,mood,characterState),moodBody:(config,context,labels)=>moodBody(config,context,labels,mood,characterState),planMood:(config,key,context,signal,labels,onDiagnostic)=>planMood(config,key,context,signal,labels,onDiagnostic,mood,characterState,logger),
     request:(url,options)=>request(url,{...options,logger}),listModels:(config,key,signal)=>listModels(config,key,signal,logger),
-    presentation:(config,key,text,context,signal,labels)=>presentation(config,key,text,context,signal,labels,logger),extract:(config,key,rows,signal)=>extract(config,key,rows,signal,logger)
+    presentation:(config,key,text,context,signal,labels)=>presentation(config,key,text,context,signal,labels,logger),extract:defaultExtract,_defaultExtract:defaultExtract,extractOutcome:(config,key,rows,signal)=>extractOutcome(config,key,rows,signal,logger)
   };
 }
-module.exports={createMoodRoutes,serviceURL,endpoint,prepare,request,listModels,presentation,planMood,moodBody,moodContent,extract,jevBody,Secrets,jsonContent};
+module.exports={createMoodRoutes,serviceURL,endpoint,prepare,request,listModels,presentation,planMood,moodBody,moodContent,extract,extractOutcome,_defaultExtract:extract,jevBody,Secrets,jsonContent};

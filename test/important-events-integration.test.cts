@@ -154,3 +154,41 @@ test('disabled generation makes no API calls and honors the configured advance r
   assert.equal(sent.length,1);
   assert.equal(sent[0].text,'备忘：玩家生日');
 });
+
+test('MEM-03: invalid event rejects source before writing memory and 200-event cap keeps main memory',async t=>{
+  let mode='invalid-event';
+  const api=await mockApi(t,body=>{
+    const row=JSON.parse(body.messages[1].content).messages[0];
+    if(mode==='invalid-event'){
+      return {body:{choices:[{message:{content:JSON.stringify({memories:[{
+        text:'不应留下半条记忆',quote:row.text,sourceId:row.id,
+        event:{title:'坏日期',when:'2026-02-30T09:00'}
+      }]})}}]}};
+    }
+    return {body:{choices:[{message:{content:JSON.stringify({memories:[{
+      text:'上限主记忆',quote:row.text,sourceId:row.id,
+      event:{title:'满额日程',when:'2026-12-01T09:00'}
+    }]})}}]}};
+  });
+  const c=new Companion({root:root(t),safe});
+  t.after(async()=>{c.stop();await c.drain();});
+  await c.command('route:save',{role:'memory',provider:'chat',baseUrl:api.baseUrl,model:'memory-test',enabled:true});
+  await c.command('memory:settings',{allowOnline:true});
+  c.change(d=>{d.pending=[{id:'ev1',text:'我的生日是二月三十日',time:1}];});
+  await c.extract();
+  assert.equal(c.store.data.memories.length,0);
+  assert.equal(c.store.data.events.length,0);
+  assert.equal(c.store.data.pending[0].issue,'invalid-event');
+
+  mode='cap';
+  c.change(d=>{
+    d.pending=[{id:'ev2',text:'十二月一日纪念日',time:2}];
+    d.events=Array.from({length:200},(_,i)=>Events.event({title:'已有'+i,when:'2026-01-01T09:00'},{},false));
+  });
+  const res=await c.command('memory:remember',{text:'十二月一日纪念日',sourceId:'exp-ev'});
+  assert.equal(res.rememberResult.status,'saved');
+  assert.equal(res.rememberResult.eventDroppedLimitCount,1);
+  assert.equal(c.store.data.events.length,200);
+  assert.equal(c.store.data.memories.length,1);
+  assert.equal(c.store.data.memories[0].text,'上限主记忆');
+});

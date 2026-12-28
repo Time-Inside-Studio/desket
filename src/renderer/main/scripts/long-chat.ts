@@ -210,10 +210,24 @@ async function bindLongChat(api, signal) {
     if (memoryOwner !== state.companion?.memoryOwner || state.companion?.memoryEnabled === false) return;
     try {
       const result = await api.companion('memory:remember', { text: row.text, sourceId: row.id, memoryOwner });
-      error =
-        result.error ||
-        window.desketI18n?.t(($) => $['core-chat-remembered']) ||
-        '已整理，可在偏好设置查看记忆及待确认事件。';
+      if (result.error) {
+        error = result.error;
+      } else {
+        const outcome = result.rememberResult;
+        if (!outcome) {
+          error = window.desketI18n?.t(($) => $['core-chat-remember-error']) || '记忆整理失败';
+        } else if (outcome.status === 'empty') {
+          error = window.desketI18n?.t(($) => $['core-chat-remember-empty']) || '这条消息没有可保存的内容';
+        } else if (outcome.status === 'blocked-forgotten') {
+          error = window.desketI18n?.t(($) => $['core-chat-remember-forgotten']) || '这条内容曾被遗忘，未自动重新保存';
+        } else if (outcome.status === 'saved' && outcome.eventDroppedLimitCount > 0) {
+          error = window.desketI18n?.t(($) => $['core-chat-remembered-event-limit']) || '已记住，重要日程已达上限（200 条），日程未加入';
+        } else if (outcome.status === 'saved') {
+          error = window.desketI18n?.t(($) => $['core-chat-remembered']) || '已整理，可在偏好设置查看记忆及待确认事件';
+        } else {
+          error = window.desketI18n?.t(($) => $['core-chat-remember-error']) || '记忆整理失败';
+        }
+      }
     } catch {
       error = window.desketI18n?.t(($) => $['core-chat-remember-error']) || '记忆整理失败';
     }

@@ -271,3 +271,83 @@ test('companion panel retry button shows batch mode, count, busy/auth disabled s
   assert.equal(retryCall.input.memoryContext, 'ctx-1');
   assert.equal(retryCall.input.revision, 10);
 });
+
+test('MEM-03: companion panel distinguishes issue state, discards only frozen issue batch without model call', async t => {
+  const vm = require('node:vm');
+  const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
+  const { createI18n } = require('../flat-i18n-helper.cts');
+  const i18n = await createI18n(['companion', 'companionRecall']);
+  await i18n.changeLanguage('zh-CN');
+  const item = (): Record<string, any> => ({ value: '', checked: false, disabled: false, hidden: false, dataset: {}, textContent: '', attributes: {}, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; }, removeAttribute(k) { delete this.attributes[k]; }, querySelectorAll() { return []; }, addEventListener() {}, contains() { return false; }, closest() { return null; }, reset() {}, scrollIntoView() {} });
+  const route = role => { const form = item(), nodes = Object.fromEntries(['.route-probe-status', '.route-results', '.route-model-picker', '.route-models', '.route-test', '.route-cancel', '.route-clear', '.route-state'].map(k => [k, item()])); form.dataset.role = role; form.elements = Object.fromEntries(['provider', 'baseUrl', 'model', 'apiKey', 'enabled', 'appearanceEnabled', 'maxOutputTokens', 'timeoutSeconds'].map(k => [k, item()])); form.querySelector = k => nodes[k]; return form; };
+  const presentation = route('presentation'), memoryRoute = route('memory'), previewForm = item(), previewStatus = item(), submit = item();
+  previewForm.elements = { query: item() }; previewForm.querySelector = () => submit;
+  const preview = item(); preview.querySelector = k => k === 'form' ? previewForm : previewStatus;
+  const memoryForm = item(); memoryForm.elements = { text: item() };
+  const eventForm = item(); eventForm.elements = Object.fromEntries(['id', 'title', 'when', 'advanceHours', 'remindMinutes', 'channel', 'annual', 'generate', 'enabled'].map(k => [k, item()]));
+  const search = item(), filter = item(); filter.value = 'all';
+  const memoryAuto = item(), memorySummary = item(), memoryRetry = Object.assign(item(), { id: 'memory-retry' }), memoryDiscard = Object.assign(item(), { id: 'memory-discard-issues' }), memoryCancel = item(), eventStatus = item(), memoryStatus = item(), mainStatus = item(), usage = item();
+  const routes = item(), memoryRoutes = item(); routes.querySelectorAll = () => [presentation]; memoryRoutes.querySelectorAll = () => [memoryRoute]; routes.querySelector = () => null;
+  const memoryHost = item();
+  const memoryControls = [memoryRetry, memoryDiscard, memoryCancel, memoryAuto, search, filter];
+  const memoryMap = { '#memory-notices': item(), '#memory-online': item(), '#memory-target': item(), '#memory-use': item(), '#memory-preview': preview, '#memory-search': search, '#memory-filter': filter, '#memory-routes': memoryRoutes, '#memory-add': memoryForm, '#memory-auto': memoryAuto, '#memory-summary-status': memorySummary, '#memory-retry': memoryRetry, '#memory-discard-issues': memoryDiscard, '#memory-cancel': memoryCancel, '.section-operation-status': memoryStatus };
+  memoryHost.querySelector = k => memoryMap[k] || null;
+  memoryHost.querySelectorAll = () => memoryControls;
+  const host = item(); host.querySelector = k => ({ '#companion-status': mainStatus, '#companion-routes': routes, '#companion-usage': usage })[k] || null;
+  const eventHost = item(); eventHost.querySelector = k => ({ '#event-add': eventForm, '.section-operation-status': eventStatus })[k] || null;
+  const document = { activeElement: null, getElementById: id => ({ 'companion-options': host, 'memory-options': memoryHost, 'event-options': eventHost, 'presentation-model-options': presentation, 'memory-model-options': memoryRoute })[id] };
+
+  let snapshot: any = {
+    memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 12,
+    memoryEnabled: true, memoryOnline: false, onlineChat: true, remindersEnabled: true,
+    memoryPaused: false, pendingCount: 4, normalPendingCount: 2, issueCount: 2,
+    issueReasons: ['invalid-source'],
+    issueBatch: { count: 2, reasons: ['invalid-source'], snapshotHash: 'hash-a' },
+    automaticMemory: true, usage: { dialogue: null, presentation: null, memory: null },
+    busy: [], routes: { presentation: { hasKey: false }, memory: { enabled: true, model: 'm', baseUrl: 'https://example.test', hasKey: false } },
+    memoryItems: [], eventItems: [], occurrences: {},
+  };
+  const calls: any[] = [];
+  let onConfirm: (msg: string) => Promise<boolean> = async () => false;
+  const api = {
+    companion: async (cmd, input) => { calls.push({ cmd, input }); return snapshot; },
+    get: async () => ({ settings: {} }),
+    onUpdate() {},
+    confirm: msg => onConfirm(msg),
+  };
+  const window = { desket: api, desketI18n: i18n, companionTranslate: (sel, vals) => i18n.t(sel, vals), companionRecallLabel: createRecallLabelTranslator(sel => i18n.t(sel)), renderCompanionRecords: { preview() {}, memories() {}, events() {} }, renderWindowOptions() {}, attachPromptEditor: () => ({ input: item(), set() {} }) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../dist/runtime/companion-panel.js'), 'utf8'), { window, document, queueMicrotask });
+  await new Promise(r => setImmediate(r));
+  const openRefresh = async () => { memoryHost.open = true; memoryHost.ontoggle(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); };
+
+  await openRefresh();
+  assert.equal(memoryRetry.hidden, false);
+  assert.equal(memoryRetry.textContent, '重试异常消息');
+  assert.equal(memoryRetry.disabled, true);
+  assert.equal(memoryDiscard.hidden, false);
+  assert.equal(memoryDiscard.disabled, false);
+  assert.match(memorySummary.textContent, /2 条消息未能核对来源/);
+  assert.equal(memorySummary.textContent.endsWith('。'), false);
+
+  // Cancel confirm -> zero discard call.
+  calls.length = 0;
+  let confirmText = '';
+  onConfirm = async msg => { confirmText = msg; return false; };
+  await memoryDiscard.onclick();
+  assert.match(confirmText, /2/);
+  assert.match(confirmText, /不会删除聊天|不删除聊天/);
+  assert.equal(calls.some(c => c.cmd === 'memory:discard-issues'), false);
+
+  // Confirm with view mutation in flight -> sends frozen snapshot hash verbatim.
+  let resolveConfirm: (v: boolean) => void = () => {};
+  onConfirm = () => new Promise(r => { resolveConfirm = r; });
+  const click = memoryDiscard.onclick();
+  snapshot = { ...snapshot, revision: 99, issueBatch: { count: 1, reasons: ['invalid-quote'], snapshotHash: 'hash-b' } };
+  await openRefresh();
+  calls.length = 0;
+  resolveConfirm(true);
+  await click;
+  const discardCall = calls.find(c => c.cmd === 'memory:discard-issues');
+  assert.ok(discardCall);
+  assert.deepEqual({ ...discardCall.input }, { memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 12, snapshotHash: 'hash-a' });
+});

@@ -18,7 +18,7 @@ const schemas={
   characterManifestV3:obj({...characterFields,formatVersion:{const:3},packageType:{const:'character'}}),
   companion:obj({version:{const:1},routes:obj({presentation:route,memory:route}),memories:arr(undefined,1000),events:arr(undefined,200),pending:arr(undefined,60),forgotten:arr(undefined,10000),qq:obj(),usage:obj(),occurrences:obj(),outbox:arr(undefined,1000),qqSeen:arr(undefined,5000),proactive:obj(),automaticMemory:bool,memoryPaused:bool,qqInbox:arr(undefined,100),image:obj({baseUrl:str(500),model:str(500)})},['version','routes','memories','events','pending','forgotten','qq','usage','occurrences','outbox','qqSeen','proactive','automaticMemory','memoryPaused']),
   memory:obj({id:str(),text:str(600),topics:arr(),sources:arr(),importance:num,updated:num,mentions:num}),
-  pending:obj({id:str(),text:str(2000)}),
+  pending:obj({id:str(),text:str(2000),issue:choice(['invalid-shape','invalid-source','invalid-text','invalid-quote','invalid-field','invalid-event','conflict','unattributable','truncated','refused','unfinished-wrapper','reasoning-only','missing','empty','invalid-json','invalid-memory'])},['id','text']),
   forgotten:{...str(),pattern:'^[a-f0-9]{64}$'},
   event:obj({id:str(),title:str(160),revision:integer(1),confirmed:bool,enabled:bool,advanceHours:num,remindMinutes:num,channel:choice(['desktop','qq','both'])}),
   occurrence:obj(),

@@ -78,3 +78,14 @@ test('generation test errors remain actionable without revealing provider payloa
     status=code;await assert.rejects(c.command('route:test',{role:'memory',baseUrl,model:'x'}),e=>message.test(e.message)&&!e.message.includes('private'));
   }
 });
+
+test('memory route test rejects truncated and unattributable protocol responses',async t=>{
+  let mode='truncated';
+  const {c,baseUrl}=await setup(t,()=>{
+    if(mode==='truncated')return {choices:[{finish_reason:'length',message:{content:JSON.stringify({memories:[]})}}]};
+    return {choices:[{message:{content:JSON.stringify({memories:[{sourceId:'unknown',text:'假',quote:'温水'}]})}}]};
+  });
+  await assert.rejects(c.command('route:test',{role:'memory',baseUrl,model:'x'}),e=>e.code==='truncated');
+  mode='unknown';
+  await assert.rejects(c.command('route:test',{role:'memory',baseUrl,model:'x'}),e=>e.code==='invalid-source');
+});

@@ -229,6 +229,9 @@ export function CompanionMemory() {
               <Button type="button" id="memory-retry" variant="ghost" hidden>
                 {__companionText(($) => $['companion-retry-paused-processing'])}
               </Button>{' '}
+              <Button type="button" id="memory-discard-issues" variant="ghost" hidden>
+                {__companionText(($) => $['companion-discard-issue-messages'])}
+              </Button>{' '}
               <Button type="button" id="memory-cancel" variant="ghost">
                 {__companionText(($) => $['companion-cancel-processing'])}
               </Button>

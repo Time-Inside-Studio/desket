@@ -837,6 +837,14 @@ const catalog = {
   'companion-pending-memory-count': '待整理 {{count}} 条',
   'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     '将从当前待整理的 {{count}} 条中选取最早一组最多六条用户消息进行整理，记忆模型上限2400输出token。可能产生费用，继续？',
+  'companion-issue-unverified-source-count': '有 {{count}} 条消息未能核对来源，已保留供重试',
+  'companion-issue-invalid-result-count': '有 {{count}} 条消息整理结果无效或存在冲突，已保留供重试',
+  'companion-retry-issue-messages': '重试异常消息',
+  'companion-retry-issue-messages-confirm':
+    '重试最早一组异常消息中的 {{count}} 条（最多六条），记忆模型上限2400输出token。可能产生费用，继续？',
+  'companion-discard-issue-messages': '放弃这些消息的整理',
+  'companion-discard-issue-messages-confirm':
+    '放弃这 {{count}} 条消息的记忆整理？不会删除聊天记录或已保存记忆，也不会调用模型',
   'companion-event-confirmed-and-saved': '事件已确认并保存',
 } as const;
 
