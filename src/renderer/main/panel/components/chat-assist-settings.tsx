@@ -13,7 +13,7 @@ type AssistKind = 'title' | 'suggest' | 'complete';
 type AssistSettings = Record<AssistKind, { enabled: boolean; model: string }>;
 type AssistPrompts = Record<'global' | 'character', Record<AssistKind, string>>;
 type ReplySpeeds = Record<'direct' | 'group', string>;
-const defaultSpeeds: ReplySpeeds = { direct: 'normal', group: 'normal' };
+const defaultSpeeds: ReplySpeeds = { direct: 'slow', group: 'slow' };
 type AssistResponse = { speeds?: ReplySpeeds; settings?: AssistSettings; prompts?: AssistPrompts; error?: string };
 type AssistApi = { companion: (command: string, input: unknown) => Promise<AssistResponse> };
 type ModelGuideStep = 'primary' | 'mode' | 'use-main' | 'secondary' | 'save';
@@ -132,6 +132,7 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
       </div>
       {settings && (
         <div className="mb-panel flex flex-col gap-control">
+          <h3 className="m-0 text-sm font-medium">{t(($) => $['core-speed-style'])}</h3>
           {(['direct', 'group'] as const).map((key) => {
             const label = key === 'direct' ? t(($) => $['core-speed-direct']) : t(($) => $['core-speed-group']);
             return (
@@ -141,7 +142,6 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
                   <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="fast">{t(($) => $['core-speed-fast'])}</SelectItem>
-                    <SelectItem value="normal">{t(($) => $['core-speed-normal'])}</SelectItem>
                     <SelectItem value="slow">{t(($) => $['core-speed-slow'])}</SelectItem>
                   </SelectContent>
                 </Select>

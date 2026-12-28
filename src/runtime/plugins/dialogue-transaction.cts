@@ -4,19 +4,19 @@ const { createAppearanceTurn } = require('../core-appearance-turn.cjs');
 
 const { ConversationIndex, contextLimits } = require('../dialogue-context.cjs');
 const archives = new WeakMap();
-function archiveFor(role, session) {
+function archiveFor(role, session, history) {
   if (!role.sessionStore?.historyForContext || session.storyKey || session.memoryPolicy === 'isolated') return;
   let index = archives.get(role);
   if (!index) { index = new ConversationIndex(); archives.set(role, index); }
-  index.update(session.id, role.sessionStore.historyForContext(session.id, contextLimits.archive));
+  index.update(session.id, history);
   return index.snapshot();
 }
 
-async function dailyContext(role, session, signal, proactive = false) {
+async function dailyContext(role, session, signal, proactive = false, clockOnly = false) {
   const data = role.companion.store?.data;
   const settings = data?.proactiveConfig?.reality;
   if (!settings?.enabled || !session || session.storyKey || (proactive && (!settings.care || data.proactiveConfig.channel !== 'desktop'))) return;
-  const snapshot = await role.reality.snapshot(settings, signal);
+  const snapshot = await role.reality.snapshot(settings, signal, clockOnly);
   return require('../reality-context.cjs').prepare(snapshot, role.platform.now(), role.companion.store.data.events);
 }
 
@@ -48,7 +48,7 @@ function appearancePorts(role, session) {
   });
 }
 
-const { outgoingMessage, pendingMessage, imTiming, deliveryWait, collectDelay, replyDelay, UnsentReply } = require('../im-chat.cjs');
+const { outgoingMessage, pendingMessage, imTiming, deliveryWait, replySpeed, collectDelay, replyDelay, UnsentReply } = require('../im-chat.cjs');
 type ChatOptions = {
   im?: boolean; accepted?: any; draftScope?: string; speed?: string;
   textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
@@ -57,8 +57,8 @@ type ChatOptions = {
 };
 
 // Timers belong to one role and are cancelled together with the model request.
-function wait(ms: number, signal: AbortSignal) {
-  if (!ms || signal.aborted) return Promise.resolve(!signal.aborted);
+function wait(ms: number, signal: AbortSignal, yieldToInput = false) {
+  if ((!ms && !yieldToInput) || signal.aborted) return Promise.resolve(!signal.aborted);
   return new Promise<boolean>(resolve => {
     const abort = () => { clearTimeout(timer); resolve(false); };
     const timer = setTimeout(() => {
@@ -126,7 +126,7 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
   const story = !options.sceneWindow && session.storyKey ? role.currentStory()?.choices.find(choice => choice.key === session.storyKey) : null;
   if (!options.sceneWindow && session.storyKey && !story) return { error: '当前剧情节点不可用' };
   role.checkPocketTurn?.(session.id);
-  const speed = role.replySpeed;
+  const speed = replySpeed(role.replySpeed);
   const draftScope = JSON.stringify([session.id, story?.key, options.scene?.key]);
   const unsent = playback.unsent ??= new UnsentReply();
   const retry = value?.retryId;
@@ -137,6 +137,11 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
     if (!story && !accepted.action && session.memoryPolicy !== 'isolated' && role.companion.memoryService?.() &&
         require('../core-memory-runtime.cjs').memoryIntent(accepted.text)) accepted.localMemory = true;
     role.sessionStore.append(session.id, [accepted], { contextTexts: [story || accepted.localMemory ? null : accepted.text] });
+    const previous = playback.submission;
+    if (previous?.draft && !previous.controller.signal.aborted && previous.scope === draftScope &&
+        role.chatSession.at(-1)?.id === previous.id) {
+      unsent.stage(draftScope, previous.id, [{ spokenText: previous.draft }]);
+    }
     if (accepted.localMemory) unsent.clear();
     else unsent.accept(draftScope, role.chatSession.at(-1)?.id, accepted.id);
     role.chatSession.push(accepted);
@@ -160,7 +165,7 @@ async function submitMessage(role, value, options: ChatOptions, ownedSignal) {
     const result = await sendChat(role, input.structured ? input : input.text, { ...options, im:false, accepted, draftScope, speed }, signal);
     return signal.aborted ? { accepted:true, superseded:true } : { ...result, accepted:true };
   };
-  const submission = playback.submission = { controller, task:task() };
+  const submission = playback.submission = { controller, task:task(), scope: draftScope, id: accepted.id, draft: '' };
   role.broadcast();
   try { return await submission.task; }
   catch (error) { return signal.aborted ? {accepted:true,superseded:true} : {accepted:true,error:error.message}; }
@@ -199,7 +204,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       story = {
         position: { storyKey: choice.key, storyLabel: choice.label },
         context: timeline.resolve(choice.id, admitted.input.text).context,
-        history: role.sessionStore.historyForContext(active.id, 12, choice.key),
+        history: role.sessionStore.historyForContext(active.id, contextLimits.maxRecent, choice.key),
       };
     } catch {
       return { error: '当前剧情节点不可用，请重新选择原作时间线或日常陪伴。' };
@@ -232,7 +237,11 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
   const initialService = role.state.ai?.baseUrl;
   const initialModel = role.state.ai?.model;
   let memoryRevision;
+  const realitySettings = JSON.stringify(store?.data?.proactiveConfig?.reality);
+  const initialPermissions = store?.data?.useMemories;
   function current() {
+    if (active && (initialPermissions !== store?.data?.useMemories ||
+        realitySettings !== JSON.stringify(store?.data?.proactiveConfig?.reality))) return false;
     if (signal.aborted || role.chatEpoch !== epoch || (memoryRevision !== undefined && store?.revision !== memoryRevision)) return false;
     if (!active) return true;
     if (initialRevision !== role.chatRevision || initialService !== role.state.ai?.baseUrl || initialModel !== role.state.ai?.model) return false;
@@ -252,16 +261,15 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       catch (error) { return { error: error.message }; }
     }
     if (target && target.id !== role.sessionStore.active().id || playbackSignal.aborted) return { error: '已取消这次对话' };
+    const rows = story?.history ?? (active && role.sessionStore.historyForContext?.(active.id, contextLimits.archive)) ?? role.state.history;
+    const history = options.accepted && !options.accepted.localMemory ? rows.slice(0, -1) : rows;
     const result = await runDialogue(admitted.input, {
       story: story?.position, accepted: options.accepted,
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
     }, {
       now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch,
-      sessions: () => role.sessionStore, history: () => {
-        const rows = story?.history ?? role.state.history;
-        return options.accepted && !options.accepted.localMemory ? rows.slice(0,-1) : rows;
-      },
+      sessions: () => role.sessionStore, history: () => history,
       pending(value) { role.chatPending = options.accepted && value ? { ...value, ...(options.speed === 'slow' ? { draft: '' } : {}), role:'assistant', id:'reply-' + value.id } : value; if (value) role.broadcast(); },
       config: ({ text }) => story ? dialogueConfig({
         ai: role.state.ai, character: {}, profile: null, connection,
@@ -274,21 +282,39 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       }),
       localMemory: active && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user' && row.id !== user.id)?.id) : undefined,
-      archive: source => active && !story ? archiveFor(role, source) : undefined,
+      archive: source => active && !story ? archiveFor(role, source, history) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
         semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: (...args) => require('../qq-image.cjs').normalize(...args) }) : undefined,
       validateModel: config => role.AI.endpoint(config.baseUrl),
       async generate({ config, history, prepared, signal, onStage, onDelta, onAttempt, onResult }) {
-        const realityContext = active && !story ? await dailyContext(role, active, signal) : undefined;
-        if (realityContext && !current()) throw Error('会话已改变');
+        const settings = store?.data?.proactiveConfig?.reality;
+        const canQuery = !!active && !story && config.allowSearch && config.memoryPolicy !== 'isolated' && settings?.enabled;
+        const weather = canQuery && settings.location && settings.weather;
+        const important = canQuery && settings.important;
+        const lazy = !!(weather || important);
+        const realityContext = active && !story ? await dailyContext(role, active, signal, false, lazy) : undefined;
+        if (!current()) throw Error('会话已改变');
+        const realityTools = {
+          ...(weather && { get_weather: async () => {
+            const value = await dailyContext(role, active, signal);
+            return value?.weather ? [require('../reality-context.cjs').weatherReport(value)] : [];
+          } }),
+          ...(important && { get_upcoming_event: () => {
+            const now = role.platform.now();
+            const context = require('../reality-context.cjs');
+            const value = context.prepare({ ...realityContext, generatedAt: now, important: true }, now, store.data.events);
+            return value?.importantEvent ? [context.instruction(value, now)] : [];
+          } }),
+        };
         const stats = { ...effective(role.state, session || role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled };
         const text = prepared.text.trim();
         return role.companion.generateTurn({ config, history, text, stats, hasImages: !!prepared.images.length, signal, onStage,
           ...(input ? { currentInput: input } : {}), ...appearance?.prepare(input, prepared.text) },
         ({ signal, turnPlan, appearancePlan, inlinePresentation, inlineAppearanceContext, onHead }) => role.AI.replyTurn({
-          config: { ...config, realityContext, appearancePlan,
-            unsentReply: options.accepted && playback.unsent.take(options.draftScope, options.accepted.id), inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
+          config: { ...config, realityContext, realityTools, appearancePlan,
+            loadReality: lazy ? () => dailyContext(role, active, signal) : undefined,
+            unsentReply: options.accepted && playback.unsent.peek(options.draftScope, options.accepted.id), inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
           current,
           searchMemory: active && role.companion.memories && store?.data?.useMemories !== false ? query => {
             if (store?.data?.useMemories === false) return [];
@@ -298,13 +324,22 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           key: requestKey, history, text, images: prepared.images, attachmentNotice: prepared.notice, stats, signal,
           usageFeature: external ? 'qq' : options.sceneWindow ? 'scene' : 'chat',
           timeoutMs: config.timeoutMs, turnPlan, onHead, onDelta, onAttempt, onResult,
+          onDraftText(delta) {
+            const submission = playback.submission;
+            if (submission && submission.id === options.accepted?.id && current() && submission.draft.length < 480) {
+              submission.draft += delta.slice(0, 480 - submission.draft.length);
+            }
+          },
         }));
       },
       validatePresentation: (text, presentation) => role.Presentation.validate(text, presentation),
       localPresentation: (reply, text, history) => role.Mood.localPresentation(reply, { text, history, stats: { ...role.state, careEnabled: role.careEnabled } }),
       beforeFirst(beat, assistants) {
-        if (options.accepted) playback.unsent.stage(options.draftScope, options.accepted.id, assistants);
-        return wait(replyDelay(deliveryDelay(beat), options.speed), playbackSignal);
+        if (options.accepted && playback.submission?.id === options.accepted.id) {
+          playback.submission.draft = '';
+          playback.unsent.stage(options.draftScope, options.accepted.id, assistants);
+        }
+        return wait(replyDelay(deliveryDelay(beat), options.speed, assistants[0].spokenText, true), playbackSignal);
       },
       publish(user, assistant, history, event) {
         this.publishBatch(user, [assistant], history, event);
@@ -373,7 +408,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
             if (last) return true;
             playback.locked = !options.accepted && beat?.interruptible === false;
             const delay = deliveryDelay(beat) || (beat?.before?.length ? 0 : defaultMessageGapMs);
-            if (!external && !await wait(replyDelay(delay, options.speed), playbackSignal)) return false;
+            const gap = replyDelay(delay, options.speed, assistants[i].spokenText);
+            if (!external && !await wait(gap, playbackSignal, true)) return false;
             if (!available()) return false;
             playback.locked = false;
             const assistant = assistants[i];

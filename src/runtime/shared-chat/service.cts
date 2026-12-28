@@ -4,7 +4,7 @@ const crypto=require('node:crypto');
 const Context=require('./context.cjs'),Expression=require('./expression-plan.cjs');
 const {Desktop}=require('./desktop.cjs');
 const {groupWindow,groupLimits}=require('../platform/group-dialogue.cjs');
-const {collectDelay,replyDelay}=require('../im-chat.cjs');
+const {collectDelay,replyDelay,replySpeed}=require('../im-chat.cjs');
 const {setTimeout:wait}=require('node:timers/promises');
 const StageFaces=require('./stage-faces.cjs');
 function bounded(task,signal,ms,message){return new Promise((resolve,reject)=>{let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);fn(value);};const abort=()=>finish(reject,Error('共同聊天已取消')),timer=setTimeout(()=>finish(reject,Error(message)),ms);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)return abort();Promise.resolve().then(task).then(v=>finish(resolve,v),e=>finish(reject,e));});}
@@ -103,27 +103,26 @@ class Service{
   s.failure=null;s.stage='preparing';s.typing='';s.deadline=this.now()+600000;
   const active=()=>this.isLive(s)&&!signal.aborted&&s.burst===burst;
   const run=async()=>{
-   const speed=this.settings.core?.().data.replySpeeds?.group;
+   const speed=replySpeed(this.settings.core?.().data.replySpeeds?.group);
    await wait(collectDelay(speed),undefined,{signal});
    while(active()&&groupWindow(s.row).remaining){
     this.check(s);s.stage='generating';s.typing='';this.notify();
     const order=this.cast(s);
     const prepared=Context.buildRound({settings:this.settings,library:this.library,order,participants:order,session:s.row,im:true,unsent:s.unsent});
-    s.unsent=[];
     const plan=await this.request(s,order[0],token=>this.generate(prepared,token),signal);
     if(!active())return;
     s.unsent=plan.beats.map(({speaker,text})=>({speaker,text}));
     for(const beat of plan.beats){
      if(!active())return;
      s.typing=beat.name;s.stage='presenting';this.notify();
-     await wait(replyDelay(beat.delayMs,speed),undefined,{signal});
+     await wait(replyDelay(beat.delayMs,speed,beat.text,beat===plan.beats[0]),undefined,{signal});
      if(!active())return;
      this.check(s);
      const line={id:crypto.randomUUID(),kind:'assistant',name:beat.name,speaker:beat.speaker,text:beat.text,time:this.now(),mode:beat.mode};
      this.remember(s,line);s.unsent.shift();s.typing='';this.save(s.row);this.notify();
     }
     if(!plan.continue||!plan.beats.length)break;
-    if(plan.followUpMs){s.stage='waiting';this.notify();await wait(plan.followUpMs,undefined,{signal});}
+    if(plan.followUpMs && speed!=='fast'){s.stage='waiting';this.notify();await wait(plan.followUpMs,undefined,{signal});}
    }
    if(active())this.finish(s,'completed','');
   };

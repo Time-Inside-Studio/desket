@@ -131,11 +131,13 @@ async function streamNow(url,{key,body,provider='chat',stream=true,signal,timeou
     let parsed;try{parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Error('接口未返回有效的 JSON 对话数据。');}
     const normalized=native?Wire.decodeModelResponse(provider,parsed):parsed;
     const text=normalized?.choices?.[0]?.message?.content;
-    if(typeof text==='string'&&text)onDelta?.(text);
+    if (typeof text === 'string' && text && !normalized.choices[0].message.tool_calls && !normalized.choices[0].message.refusal) onDelta?.(text);
     return normalized;
   }
   const decoder=new TextDecoder('utf-8');
   let size=0,buffer='',content='',finishReason='',usage;
+  const calls = new Map<number, { id: string; type: string; function: {name: string; arguments: string} }>();
+  let reasoning = '';
   const handleEvent=raw=>{
     const dataLines=[];
     for(const line of raw.split('\n')){
@@ -155,6 +157,17 @@ async function streamNow(url,{key,body,provider='chat',stream=true,signal,timeou
     const choice=event.choices?.[0];
     if(choice?.index!=null&&choice.index!==0)return;
     if(choice?.delta?.refusal!=null)throw Object.assign(Error('模型未提供回复'),{code:'stream-error'});
+    if (body.tools && typeof choice?.delta?.reasoning_content === 'string') reasoning += choice.delta.reasoning_content;
+    for (const fragment of choice?.delta?.tool_calls ?? []) {
+      const index = fragment.index;
+      if (!body.tools || !Number.isInteger(index) || index < 0 || index >= 3) throw Error('工具调用序号无效');
+      const call = calls.get(index) ?? { id: '', type: '', function: {name: '', arguments: ''} };
+      call.id += fragment.id ?? '';
+      call.type = fragment.type ?? call.type;
+      call.function.name += fragment.function?.name ?? '';
+      call.function.arguments += fragment.function?.arguments ?? '';
+      calls.set(index, call);
+    }
     const delta=choice?.delta?.content;
     if(typeof delta==='string'&&delta){content+=delta;onDelta?.(delta);}
     if(choice?.finish_reason)finishReason=choice.finish_reason;
@@ -183,6 +196,9 @@ async function streamNow(url,{key,body,provider='chat',stream=true,signal,timeou
     throw combined.aborted?abortError():error;
   }finally{controller.abort();}
   if(decoderStream)return decoderStream.result();
-  return {choices:[{finish_reason:finishReason||null,message:{content}}],...(usage?{usage}:{})};
+  if (calls.size && finishReason !== 'tool_calls') throw Error('模型工具调用未完成');
+  const message = calls.size ? { content: null, tool_calls: Array.from(calls.values()),
+    ...(reasoning ? { reasoning_content: reasoning } : {}) } : { content };
+  return {choices:[{finish_reason:finishReason||null,message}],...(usage?{usage}:{})};
 }
 module.exports={endpoint,modelHeaders,toResponsesBody,fromResponsesData,chatRequest,streamChatRequest,requestJSON};

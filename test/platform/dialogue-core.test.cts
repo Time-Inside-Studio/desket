@@ -90,7 +90,7 @@ test('desktop daily context reaches only the reply, respects care opt-in and ski
   const { backgroundReply } = require('../../dist/runtime/plugins/dialogue-transaction.cjs');
   const received = [];
   const { role, stored, requests } = fixture(async request => {
-    received.push(request.config.realityContext);
+    received.push(request.config);
     return '你好';
   });
   const reality = { enabled: true, city: '虚构港', location: true, weather: true, care: false };
@@ -105,8 +105,11 @@ test('desktop daily context reaches only the reply, respects care opt-in and ski
   Object.assign(role, { reality: source, roleDialogue: { enabled: true } });
   Object.assign(role.AI, { reply: async request => request.config.realityContext });
   assert.equal((await sendChat(role, '你好')).ok, true);
-  assert.equal(received[0].city, reality.city);
-  assert.equal(received[0].weather.temperatureC, 12);
+  assert.equal(received[0].realityContext.city, reality.city);
+  assert.equal(received[0].realityContext.weather, undefined);
+  assert.equal(urls.length, 0);
+  const report = await received[0].realityTools.get_weather();
+  assert.equal(JSON.parse(report[0]).摄氏度, 12);
   assert.equal(urls[1].searchParams.get('latitude'), '31.2');
   assert.equal(urls[1].searchParams.get('longitude'), '118.9');
   assert.doesNotMatch(JSON.stringify([received, stored, requests]), /31.238|118.872/);
@@ -114,7 +117,7 @@ test('desktop daily context reaches only the reply, respects care opt-in and ski
   const care = () => backgroundReply(role, '关心', undefined, { proactive: true });
   assert.equal(await care(), undefined);
   reality.care = true;
-  assert.deepEqual(await care(), received[0]);
+  assert.equal((await care()).weather.temperatureC, 12);
   assert.equal(urls.length, 2);
   proactiveConfig.channel = 'qq';
   assert.equal(await care(), undefined);
@@ -455,4 +458,27 @@ test('slow IM permits a correction before the first bubble without exposing stre
   await Promise.all([first, send('改周六')]);
   assert.deepEqual(drafts,[undefined,['原计划']]);
   assert.deepEqual(stored.flatMap(batch=>batch.rows.map(row=>row.text)),['周五','改周六','改好了']);
+});
+
+test('interrupting a streaming reply retains decoded dialogue only for the next request', async () => {
+  const ready = Promise.withResolvers<void>();
+  const drafts = [];
+  const {role, stored} = fixture(async request => {
+    drafts.push(request.config.unsentReply);
+    if (drafts.length === 1) {
+      request.onDraftText('还记得那次');
+      ready.resolve();
+      await new Promise(resolve => request.signal.addEventListener('abort', resolve, {once:true}));
+      request.onDraftText('过期内容');
+    }
+    return '好';
+  });
+  Object.assign(role, {replySpeed:'fast'});
+  const send = value => sendChat(role, value, {im:true, textOnly:true});
+  const first = send('早');
+  await ready.promise;
+  await Promise.all([first, send('等一下')]);
+  await send('继续');
+  assert.deepEqual(drafts,[undefined,['还记得那次'],undefined]);
+  assert.doesNotMatch(JSON.stringify(stored), /还记得那次|过期内容/);
 });

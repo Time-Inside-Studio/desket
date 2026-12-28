@@ -51,12 +51,14 @@ export function createRealitySource(now: () => number, request = fetch, urls = s
   }
   return {
     clear() { cached = undefined; },
-    async snapshot(settings: Preferences, signal: AbortSignal): Promise<RealitySnapshot> {
-      const local = await read(settings, signal);
+    async snapshot(settings: Preferences, signal: AbortSignal, clockOnly = false): Promise<RealitySnapshot> {
+      const local = clockOnly && settings.weather
+        ? (settings.location && settings.city ? { city: settings.city } : {})
+        : await read(settings, signal);
       signal.throwIfAborted();
       const generatedAt = now();
       return { ...local, generatedAt, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        offsetMinutes: -new Date(generatedAt).getTimezoneOffset(), important: settings.important };
+        offsetMinutes: -new Date(generatedAt).getTimezoneOffset(), important: !clockOnly && settings.important };
     },
   };
 }

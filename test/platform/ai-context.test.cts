@@ -92,7 +92,7 @@ test('packet and strict responses preserve multi-message plans beside the mood h
   p.setRespond(()=>({choices:[{finish_reason:'stop',message:{content}}]}));
   const packet=await api.replyTurn({config,text:'在吗',stats:f.stats});
   const controls = p.requests.at(-1).messages.find(row => row.role === 'system' && row.content.includes('"sceneChange":["sample:garden"]'));
-  assert.match(controls.content, /HEAD JSON/);
+  assert.match(controls.content, /回复 JSON/);
   assert.ok(controls.content.includes('"sceneMark":["窗边"]'));
   assert.ok(controls.content.includes('"sceneAction":["kiss"]'));
   assert.deepEqual(packet.head.plan,plan);
@@ -108,13 +108,15 @@ test('deep chat sends one bounded batch to the same endpoint and returns only th
   const response=await api.reply({config:{...p.config,allowSearch:true,frontendRouting:{streaming:true}},
     text:'帮我查一下之前去过哪里',stats:f.stats,searchMemory:value=>{assert.equal(value,query);reads++;return ['海边约定'];}});
   assert.equal(response,'一起去海边吧');assert.equal(reads,1);assert.equal(p.requests.length,2);
-  assert.equal(p.requests[0].stream,undefined);assert.equal(p.requests[1].tools,undefined);
+  assert.equal(p.requests[0].stream,true);assert.equal(p.requests[1].tools,undefined);
   assert.equal(p.requests[1].messages.at(-1).tool_call_id,'one');assert.match(p.requests[1].messages.at(-1).content,/海边约定/);
 });
 
-test('ordinary inline turns share the role prefix and never declare tools',async t=>{
+test('ordinary inline turns share a JSON prefix and allow the model to choose local tools',async t=>{
   const p=await provider(t), f=fixture('a'),api=createAI(f.options);
-  p.setRespond(()=>({choices:[{message:{content:'普通回复'}}]}));
+  p.setRespond(()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+    segments:[{text:'普通回复',mood:'neutral',action:-1}],intent:'respond',happiness:1,desktopAction:'none',
+  })}}]}));
   for (const message of ['早安','晚安']) {
     await api.replyTurn({config:{...p.config,allowSearch:true,inlinePresentation:true,memories:[{text:message+'资料'}]},
       text:message,stats:{...f.stats,energy:message==='早安'?92:28}});
@@ -123,11 +125,11 @@ test('ordinary inline turns share the role prefix and never declare tools',async
   const prefix=p.requests[0].messages[0].content;
   assert.equal(prefix,p.requests[1].messages[0].content);
   assert.equal(prefix.split('a role').length-1,1);
-  assert.match(prefix,/<<<DESKET:BODY>>>/);
+  assert.doesNotMatch(prefix,/<<<DESKET:/);
   for (const body of p.requests) {
-    assert.equal(body.tools,undefined);
+    assert.ok(body.tools.some(tool => tool.function.name === 'search_character_lore'));
     assert.doesNotMatch(prefix,/早安资料|晚安资料|当前状态：饱腹/);
-    assert.match(body.messages.at(-1).content,/<<<DESKET:END>>>/);
+    assert.equal(body.response_format.type, 'json_object');
   }
 });
 
@@ -173,4 +175,80 @@ test('an unsupported tool endpoint downgrades once per AI instance, with one req
   options.config.baseUrl='http://127.0.0.1:'+server.address().port+'/v1';
   assert.equal(await api.reply(options),'回复');assert.equal(attempts,2);
   assert.equal(await api.reply(options),'回复');assert.equal(attempts,3);
+});
+
+test('streaming Chat Completions can look up weather without a lookup phrase and stream only the final lines', async t => {
+  const requests = [], deltas = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const bytes of req) raw += bytes;
+    const body = JSON.parse(raw);
+    requests.push(body);
+    res.writeHead(200, {'Content-Type':'text/event-stream'});
+    const chunk = (delta, finish_reason = null) => res.write('data: ' + JSON.stringify({choices:[{delta,finish_reason}]}) + '\n\n');
+    if (body.tools) {
+      chunk({reasoning_content:'private'});
+      chunk({tool_calls:[{index:0,id:'c',type:'function',function:{name:'get_weather',arguments:'{'}}]});
+      chunk({tool_calls:[{index:0,function:{arguments:'}'}}]},'tool_calls');
+    } else {
+      chunk({content:'{"segments":[{"mood":"neutral","action":-1,"text":"带'});
+      chunk({content:'伞"}],"intent":"care","happiness":0,"desktopAction":"none"}'},'stop');
+    }
+    res.end('data: [DONE]\n\n');
+  });
+  await listenLoopback(server);
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const role = fixture('a');
+  const api = createAI(role.options);
+  const result = await api.replyTurn({text:'我准备出门啦',stats:role.stats,onDelta:line=>deltas.push(line),config:{
+    baseUrl:'http://127.0.0.1:'+server.address().port,model:'example',inlinePresentation:true,allowSearch:true,
+    frontendRouting:{streaming:true}, realityTools:{get_weather:async()=>['雨']},
+  }});
+  assert.equal(result.text,'带伞');
+  assert.deepEqual(deltas,['带','伞']);
+  assert.equal(requests.length,2);
+  assert.equal(requests[1].tools,undefined);
+  assert.equal(requests[1].messages.at(-1).tool_call_id,'c');
+  assert.match(requests[1].messages.at(-1).content,/雨/);
+});
+
+test('inline prompts expand history, refresh time, and keep temporary notes outside the stable prefix', async t => {
+  const p = await provider(t), f = fixture('a');
+  let time = Date.UTC(2026, 1, 1, 8, 30);
+  const api = createAI({...f.options, now:()=>time});
+  const history = Array.from({length:32}, (_, index) => ({role:index % 2 ? 'assistant' : 'user',content:'片段'+index}));
+  const content = JSON.stringify({segments:[{mood:'neutral',text:'在呢',action:-1}],intent:'respond',happiness:0,desktopAction:'none'});
+  p.setRespond(()=>({choices:[{finish_reason:'stop',message:{content}}]}));
+  for (const unsentReply of [['草稿示例'], undefined]) {
+    await api.replyTurn({text:'早', history, stats:f.stats, config:{...p.config,inlinePresentation:true,unsentReply,
+      realityContext:{generatedAt:time,timezone:'UTC',offsetMinutes:0}}});
+    time += 60000;
+  }
+  const [first, second] = p.requests.map(body=>body.messages);
+  assert.equal(first[0].content,second[0].content);
+  assert.equal(first.filter(row=>row.role !== 'system').length,33);
+  assert.match(JSON.stringify(first),/草稿示例/);
+  assert.doesNotMatch(JSON.stringify(second),/草稿示例|08:30/);
+  assert.match(JSON.stringify(second),/08:31/);
+});
+
+test('chat endpoints rejecting response_format reuse JSON instructions and remember the downgrade', async t => {
+  const requests = [];
+  const server = http.createServer(async(req,res)=>{
+    let raw='';
+    for await (const bytes of req) raw+=bytes;
+    const body=JSON.parse(raw);
+    requests.push(body);
+    if (body.response_format) { res.writeHead(422); res.end(); return; }
+    const content=JSON.stringify({segments:[{mood:'neutral',text:'收到',action:-1}],intent:'respond',happiness:0,desktopAction:'none'});
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content}}]}));
+  });
+  await listenLoopback(server);
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const role=fixture('a'), api=createAI(role.options);
+  const config={baseUrl:'http://127.0.0.1:'+server.address().port,model:'fixture',inlinePresentation:true,frontendRouting:{streaming:true}};
+  for (const text of ['早安','午安']) assert.equal((await api.replyTurn({config,text,stats:role.stats})).text,'收到');
+  assert.deepEqual(requests.map(row=>row.response_format?.type),['json_object',undefined,undefined]);
+  assert.ok(requests.every(row=>row.messages[0].content.includes('segments')));
 });
