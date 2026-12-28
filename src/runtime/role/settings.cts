@@ -114,6 +114,7 @@ function createSettings({
     if (
       JSON.stringify(previous?.connections.chat) !== JSON.stringify(next.connections.chat) ||
       JSON.stringify(previous?.connections.presentation) !== JSON.stringify(next.connections.presentation) ||
+      JSON.stringify(previous?.proactive?.reality) !== JSON.stringify(next.proactive?.reality) ||
       JSON.stringify(previous?.persona) !== JSON.stringify(next.persona) ||
       JSON.stringify(previous?.character) !== JSON.stringify(next.character) ||
       JSON.stringify(previous?.story) !== JSON.stringify(next.story) ||

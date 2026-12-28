@@ -1,4 +1,13 @@
 const catalog = {
+  'settings-reality-heading': '现实状态',
+  'settings-reality-summary': '日常单聊时将所选资料发送给聊天模型',
+  'settings-reality-tip': '开启后会带入当地时间、星期和时区。城市留空时，GeoJS 会通过网络地址估算城市。天气由 Open-Meteo 根据填写的城市或粗略位置提供。角色回复会保存在对话记录中',
+  'settings-reality-enabled': '开启现实状态并带入当地时间',
+  'settings-reality-location': '所在城市',
+  'settings-reality-city': '城市名称（留空自动估算）',
+  'settings-reality-weather': '当前天气',
+  'settings-reality-important': '未来七天的下一项重要日程',
+  'settings-reality-care': '用于桌面主动关心',
   'settings-guide-return-notebook': '返回角色手记 ↗',
   'settings-guide-save-return-notebook': '保存并返回手记 ↗',
   'settings-guide-notebook-away': '原手记已关闭或收起。需要时请重新打开手记',

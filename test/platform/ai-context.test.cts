@@ -23,6 +23,23 @@ test('cold AI and touch-prompt wrappers plus explicit factories do not import le
   const f=fixture('a'),api=isolated('ai-factory.cjs').createAI(f.options);assert.equal(api.validateCanonResponse('safe').ok,true);
   const touch=isolated('touch-dialogue-factory.cjs').createTouchDialogue({pack:f.options.pack,interaction:f.interaction});assert.match(touch.buildPrompt({part:'head'}),/a premise/);
 });
+test('local time and daily context reach the model while detailed traces omit request and reply text', async t => {
+  const server = await provider(t);
+  const role = fixture('a');
+  const events = [];
+  const logger = { track: async (_name, _meta, _secrets, run) => run({
+    request: value => events.push(value), response: value => events.push(value),
+    note: value => events.push(value), end: (...args) => events.push(args),
+  }) };
+  const api = createAI({ ...role.options, logger });
+  const realityContext = { generatedAt: Date.now(), timezone: 'Asia/Shanghai', offsetMinutes: 480, city: '虚构港' };
+  await api.reply({ config: { ...server.config, realityContext }, text: '你好', stats: role.stats });
+  const body = JSON.stringify(server.requests[0].messages);
+  assert.match(body, /虚构港/);
+  assert.match(body, /当地时间/);
+  assert.doesNotMatch(JSON.stringify(events), /虚构港|safe response/);
+});
+
 test('concurrent A/B real HTTP chat and touch requests keep persona evidence mood and relationship selected',async t=>{
   const p=await provider(t),a=fixture('a'),b=fixture('b'),aa=createAI(a.options),ab=createAI(b.options),annotations=[];
   await Promise.all([aa.reply({config:p.config,text:'hello evidence a',stats:a.stats,onResult:r=>annotations.push(r)}),ab.reply({config:p.config,text:'hello evidence b',stats:b.stats,onResult:r=>annotations.push(r)})]);

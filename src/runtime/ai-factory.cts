@@ -45,7 +45,7 @@ function createAI({ pack, canon, touchDialogue, mood, logger = ModelLog, now = D
           async request(body, onDelta) {
             searching ||= !!body.tools;
             // Keep tool arguments, private references and provider reasoning out of detailed traces.
-            if (!searching && !config.archive) trace.request(body);
+            if (!config.realityContext && !searching && !config.archive) trace.request(body);
             const route = (!input.mode || input.mode === 'chat') && config.frontendRouting ? config.frontendRouting : null;
             const routing = searching ? { ...route, failover:false, streaming: !body.tools && !!route?.streaming } : route;
             const remaining = deadline - now();
@@ -54,12 +54,12 @@ function createAI({ pack, canon, touchDialogue, mood, logger = ModelLog, now = D
             const data = await send(url, { routing, provider: config.provider, key, body, signal, timeoutMs: remaining, maxBytes: 256000,
               profile: 'chat', character: pack.manifest.characterId || pack.manifest.name, feature: usageFeature || input.mode || 'chat',
               trace: searching ? scopedTrace : trace, hasImages: !!input.images?.length, onAttempt, onDelta });
-            if (!searching) trace.response(ModelLog.visible(data));
+            if (!config.realityContext && !searching) trace.response(ModelLog.visible(data));
             trace.note({ finish: data?.choices?.[0]?.finish_reason, usage: data?.usage });
             return data;
           },
         });
-        trace.end('success', result);
+        trace.end('success', config.realityContext ? undefined : result);
         return result;
       });
   }

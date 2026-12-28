@@ -63,6 +63,66 @@ test('desktop sendChat persists, publishes and clears its pending state', async 
   assert.equal(harness.pending.at(-1), null);
 });
 
+test('desktop city lookup is opt-in and a weather outage preserves the manually entered city', async () => {
+  const { createRealitySource } = require('../../dist/runtime/role-reality.cjs');
+  let requests = 0;
+  const source = createRealitySource(() => 1000, async () => {
+    requests++;
+    throw Error('offline');
+  });
+  const signal = new AbortController().signal;
+  const options = { city: '虚构港', location: false, weather: true };
+  assert.equal((await source.snapshot(options, signal)).city, undefined);
+  assert.equal(requests, 0);
+  options.location = true;
+  const snapshot = await source.snapshot(options, signal);
+  assert.equal(snapshot.city, options.city);
+  assert.equal(snapshot.weather, undefined);
+  await source.snapshot(options, signal);
+  assert.equal(requests, 1);
+  source.clear();
+  await source.snapshot(options, signal);
+  assert.equal(requests, 2);
+});
+
+test('desktop daily context reaches only the reply, respects care opt-in and skips story sessions', async () => {
+  const { createRealitySource } = require('../../dist/runtime/role-reality.cjs');
+  const { backgroundReply } = require('../../dist/runtime/plugins/dialogue-transaction.cjs');
+  const received = [];
+  const { role, stored, requests } = fixture(async request => {
+    received.push(request.config.realityContext);
+    return '你好';
+  });
+  const reality = { enabled: true, city: '虚构港', location: true, weather: true, care: false };
+  const proactiveConfig = { reality, channel: 'desktop' };
+  Object.assign(role.companion, { store: { data: { proactiveConfig, events: [] } } });
+  const urls = [];
+  const source = createRealitySource(role.platform.now, async url => {
+    urls.push(url);
+    return Response.json(url.pathname.includes('search') ? { results: [{ latitude: 31.238, longitude: 118.872 }] }
+      : { current: { temperature_2m: 12, weather_code: 61, time: 1 } });
+  });
+  Object.assign(role, { reality: source, roleDialogue: { enabled: true } });
+  Object.assign(role.AI, { reply: async request => request.config.realityContext });
+  assert.equal((await sendChat(role, '你好')).ok, true);
+  assert.equal(received[0].city, reality.city);
+  assert.equal(received[0].weather.temperatureC, 12);
+  assert.equal(urls[1].searchParams.get('latitude'), '31.2');
+  assert.equal(urls[1].searchParams.get('longitude'), '118.9');
+  assert.doesNotMatch(JSON.stringify([received, stored, requests]), /31.238|118.872/);
+  assert.doesNotMatch(JSON.stringify([stored, requests]), /虚构港/);
+  const care = () => backgroundReply(role, '关心', undefined, { proactive: true });
+  assert.equal(await care(), undefined);
+  reality.care = true;
+  assert.deepEqual(await care(), received[0]);
+  assert.equal(urls.length, 2);
+  proactiveConfig.channel = 'qq';
+  assert.equal(await care(), undefined);
+  proactiveConfig.channel = 'desktop';
+  Object.assign(role.sessionStore.active(), { storyKey: 'story' });
+  assert.equal(await care(), undefined);
+});
+
 function planned(beats, continuation = 'await-user') {
   const harness = fixture(null);
   const { spoken } = harness;

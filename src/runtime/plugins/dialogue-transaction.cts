@@ -12,6 +12,14 @@ function archiveFor(role, session) {
   return index.snapshot();
 }
 
+async function dailyContext(role, session, signal, proactive = false) {
+  const data = role.companion.store?.data;
+  const settings = data?.proactiveConfig?.reality;
+  if (!settings?.enabled || !session || session.storyKey || (proactive && (!settings.care || data.proactiveConfig.channel !== 'desktop'))) return;
+  const snapshot = await role.reality.snapshot(settings, signal);
+  return require('../reality-context.cjs').prepare(snapshot, role.platform.now(), role.companion.store.data.events);
+}
+
 function aiConfig(role, text = '', extra = {}, session = role.sessionStore?.active?.()) {
   const payload = { personal: role.worldbook.snapshot(), collection: role.collectionWorldbook || null };
   return dialogueConfig({
@@ -214,13 +222,15 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       prepareMedia: external ? (text, config, signal) => role.QQMedia.prepareMessage({ text, media: options.media,
         semantic: options.semantic, omitted: options.omitted }, config, { signal, normalize: (...args) => require('../qq-image.cjs').normalize(...args) }) : undefined,
       validateModel: config => role.AI.endpoint(config.baseUrl),
-      generate({ config, history, prepared, signal, onStage, onDelta, onAttempt, onResult }) {
+      async generate({ config, history, prepared, signal, onStage, onDelta, onAttempt, onResult }) {
+        const realityContext = active && !story ? await dailyContext(role, active, signal) : undefined;
+        if (realityContext && !current()) throw Error('会话已改变');
         const stats = { ...effective(role.state, session || role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled };
         const text = prepared.text.trim();
         return role.companion.generateTurn({ config, history, text, stats, hasImages: !!prepared.images.length, signal, onStage,
           ...(input ? { currentInput: input } : {}), ...appearance?.prepare(input, prepared.text) },
         ({ signal, turnPlan, appearancePlan, inlinePresentation, inlineAppearanceContext, onHead }) => role.AI.replyTurn({
-          config: { ...config, appearancePlan, inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
+          config: { ...config, realityContext, appearancePlan, inlinePresentation: inlinePresentation === true, inlineAppearanceContext },
           current,
           searchMemory: active && role.companion.memories && store?.data?.useMemories !== false ? query => {
             if (store?.data?.useMemories === false) return [];
@@ -387,6 +397,7 @@ async function backgroundReply(role, text, signal, { proactive = false, maxOutpu
         ...sceneConfig(scene),
       }, session);
       config.memories = session?.memoryPolicy === 'isolated' ? [] : await role.companion.prepareMemories(query, combined, session);
+      config.realityContext = proactive && !scene ? await dailyContext(role, session, combined, true) : undefined;
       return role.AI.reply({ config, key: role.key, history: preparedHistory, text, ...(maxOutputTokens === undefined ? {} : { maxTokens: maxOutputTokens }),
         usageFeature: proactive ? 'care' : 'background',
         stats: { ...effective(role.state, role.activeAppearance(), role.platform.now()).stats, careEnabled: role.careEnabled },

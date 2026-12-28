@@ -973,7 +973,19 @@ import { extensionCards } from './settings-bridge/extensions';
     followupEnabled.label = $ => $['settings-followup-toggle'];
     checkInEnabled.label = $ => $['settings-check-in-toggle'];
     careEnabled.label = $ => $['settings-routine-care'];
+    const saved = role.meta.proactive.reality || {};
+    const changed = () => { syncAvailability(); publish(); };
+    const reality = {
+      enabled: field('reality-enabled', {type:'boolean', label:$=>$['settings-reality-enabled']}, saved.enabled, {onChange:changed}),
+      location: field('reality-location', {type:'boolean', label:$=>$['settings-reality-location']}, saved.location, {onChange:changed}),
+      city: field('reality-city', {type:'text', maxLength:64, label:$=>$['settings-reality-city']}, saved.city),
+      weather: field('reality-weather', {type:'boolean', label:$=>$['settings-reality-weather']}, saved.weather),
+      important: field('reality-important', {type:'boolean', label:$=>$['settings-reality-important']}, saved.important),
+      care: field('reality-care', {type:'boolean', label:$=>$['settings-reality-care']}, saved.care),
+    };
     function syncAvailability(){
+      reality.location.disabled = reality.important.disabled = reality.care.disabled = !reality.enabled.value;
+      reality.city.disabled = reality.weather.disabled = !reality.enabled.value || !reality.location.value;
       careEnabled.disabled = !messagingEnabled.value;
       followupEnabled.disabled = checkInEnabled.disabled = !messagingEnabled.value || common.channel.value !== 'desktop';
       for(const field of Object.values(common)) field.disabled = !messagingEnabled.value;
@@ -1000,6 +1012,9 @@ import { extensionCards } from './settings-bridge/extensions';
       setDynamicNote(output,t=>generate?t((($) => $['settings-preview']),{text:value.text}):t((($) => $['settings-scheduled-attempts-today-3-consecutive-unanswered']),{condition:value.reason||t((($) => $['settings-conditions-met-waiting-for-the-scheduled-time'])),time:value.next?new Date(value.next).toLocaleString(window.desketI18n?.language||'zh-CN'):t((($) => $['settings-not-scheduled'])),attempts:value.attempts||0,unanswered:value.unanswered||0,result:value.lastResult||t((($) => $['settings-not-yet-run']))}));
     }
     return {controls:[
+      heading($=>$['settings-reality-heading'], $=>$['settings-reality-summary'], 'bell', $=>$['settings-reality-tip']),
+      group('grid',[reality.enabled,reality.important,reality.care]),
+      group('grid',[reality.location,reality.city,reality.weather]),
       heading((($) => $['settings-ai-proactive-care']),(($) => $['settings-proactive-care-short']),'bell',(($) => $['settings-when-enabled-the-current-chat-model-is-called-on-a-schedule-using-one-delivery-channel-up-to-three-automatic-generation-attempts-run-daily-delivery-pauses-after-repeated-proactive-messages-receive-no-new-user-response'])),
       group('grid',[messagingEnabled,common.channel]),
       group('grid',[followupEnabled,checkInEnabled]),
@@ -1008,7 +1023,7 @@ import { extensionCards } from './settings-bridge/extensions';
       schedule,uiNote((($) => $['settings-the-output-token-limit-is-stored-separately-and-accepts-any-positive-integer-the-initial-default-is-300'])),output,
       button((($) => $['settings-check-conditions-and-task-status-no-model-call']),()=>run(()=>inspect(false))),
       button((($) => $['settings-generate-a-preview-calls-the-model-sends-nothing']),()=>run(()=>inspect(true))),
-    ],read:()=>({proactive:values(fields)})};
+    ],read:()=>({proactive:{...values(fields), reality:values(reality)}})};
   }
 
   function qqSettings(){

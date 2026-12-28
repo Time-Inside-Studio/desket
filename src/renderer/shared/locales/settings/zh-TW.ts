@@ -1,4 +1,13 @@
 const catalog = {
+  'settings-reality-heading': '現實狀態',
+  'settings-reality-summary': '日常單聊時將所選資料傳送給聊天模型',
+  'settings-reality-tip': '開啟後會帶入當地時間、星期和時區。城市留空時，GeoJS 會透過網路位址估算城市。天氣由 Open-Meteo 根據填寫的城市或概略位置提供。角色回覆會儲存在對話紀錄中',
+  'settings-reality-enabled': '開啟現實狀態並帶入當地時間',
+  'settings-reality-location': '所在城市',
+  'settings-reality-city': '城市名稱（留空自動估算）',
+  'settings-reality-weather': '目前天氣',
+  'settings-reality-important': '未來七天的下一項重要日程',
+  'settings-reality-care': '用於桌面主動關心',
   'settings-guide-return-notebook': '返回角色手記 ↗',
   'settings-guide-save-return-notebook': '儲存並返回手記 ↗',
   'settings-guide-notebook-away': '原手記已關閉或收起。需要時請重新開啟手記',

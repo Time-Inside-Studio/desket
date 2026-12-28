@@ -247,9 +247,11 @@ function createRoleRuntime({
       if (!characterPack.manifest.entrypoints?.storyStates) return null;
       return platformSettings?.library?.collectionStory?.(characterPack) ?? null;
     }
+    const reality = require('./role-reality.cjs').createRealitySource(lifecycle.platform.now);
     function dialoguePorts() {
       return {
         currentStory,
+        reality,
         chatPlayback: live.chatPlayback,
         chatChanged: () => platformSettings?.chatChanged?.(),
         get sceneKey() { return live.sceneRestore?.backdrop?.id || sceneCatalog().forLocation(live.sceneContext?.scene)?.id || 'location:' + live.sceneContext?.scene; },
@@ -375,6 +377,7 @@ function createRoleRuntime({
         roleDialogue,
         AI,
         onInvalidate() {
+          reality.clear();
           live.chatPlayback.controller?.abort();
           live.chatEpoch++;
           live.chatController?.abort();

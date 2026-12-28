@@ -1,4 +1,13 @@
 const catalog = {
+  'settings-reality-heading': 'Real-life context',
+  'settings-reality-summary': 'Share selected details with the chat model in everyday one-on-one conversations',
+  'settings-reality-tip': 'Includes local time, weekday and time zone. When the city field is blank, GeoJS estimates the city from your network address. Open-Meteo uses your chosen city or approximate location for weather. Replies are saved in chat history.',
+  'settings-reality-enabled': 'Enable real-life context and local time',
+  'settings-reality-location': 'City',
+  'settings-reality-city': 'City name (leave blank to estimate)',
+  'settings-reality-weather': 'Current weather',
+  'settings-reality-important': 'Next important event within seven days',
+  'settings-reality-care': 'Use for desktop check-ins',
   'settings-guide-return-notebook': 'Return to notebook ↗',
   'settings-guide-save-return-notebook': 'Save and return to notebook ↗',
   'settings-guide-notebook-away': 'The original notebook is closed or hidden. Open it again when needed.',

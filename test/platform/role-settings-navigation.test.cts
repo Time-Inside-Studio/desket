@@ -22,6 +22,10 @@ function fixture() {
       if (name === 'worldbook-preview') return require('../../dist/runtime/worldbook.cjs').select(input.book,input.text);
       if (name === 'qq-test') return {self:'companion'};
       if (name === 'role') return role;
+      if (name === 'role-save') {
+        opened = input.changes;
+        return { meta: { overrides: {}, ...role.meta, ...input.changes.proactive }, revision: 2 };
+      }
       if (name === 'pet-size') { opened = input; role.effective.height = input.height; return {ok:true}; }
       if (name === 'role-groups') return { groups: [] };
       if (name === 'open-content') { opened = input; return {}; }
@@ -111,6 +115,29 @@ test('personal worldbook example uses draft keywords and drops stale hits after 
   control('worldbook-preview-text').change('lake');
   await pending;
   assert.equal(selection.blocks.length,0);
+});
+
+test('role reality controls save independently of the proactive schedule', async () => {
+  const f = fixture();
+  const proactive = require('../../dist/runtime/proactive-config.cjs');
+  f.ui.items.push({kind:'settings', scope:'role', block:'proactive'});
+  f.role.meta.proactive = proactive.defaults();
+  f.role.proactiveSchema = proactive.schema;
+  await f.settings.openRole('example', '1', 'persona');
+  const input = id => f.model().controls.flatMap(row => row.blocks || []).find(row => row.id === 'reality-' + id);
+  assert.equal(input('location').disabled, true);
+  input('enabled').change(true);
+  assert.equal(input('location').disabled, false);
+  assert.equal(input('weather').disabled, true);
+  input('location').change(true);
+  assert.equal(input('weather').disabled, false);
+  input('city').change('虚构港');
+  input('weather').change(true);
+  assert.equal(await f.model().save(), true);
+  const saved = proactive.config(f.opened().proactive.proactive);
+  assert.equal(saved.enabled, false);
+  assert.deepEqual(saved.reality, { enabled: true, location: true, city: '虚构港', weather: true, important: false, care: false });
+  assert.equal(input('city').value, '虚构港');
 });
 
 test('proactive schedule responds to draft quiet hours and invalid intervals without a model call',async()=>{

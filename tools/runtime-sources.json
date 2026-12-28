@@ -401,6 +401,8 @@
   "dist/runtime/resource-presets-factory.cjs": "src/runtime/resource-presets-factory.cts",
   "dist/runtime/resource-presets.cjs": "src/runtime/resource-presets.cts",
   "dist/runtime/resource-path.cjs": "src/runtime/resource-path.cts",
+  "dist/runtime/role-reality.cjs": "src/runtime/role/reality.cts",
+  "dist/runtime/reality-context.cjs": "src/shared/core/reality-context.ts",
   "dist/runtime/role-context.cjs": "src/runtime/role-context.cts",
   "dist/runtime/role-startup.cjs": "src/runtime/role-startup.cts",
   "dist/runtime/role-window-visibility.cjs": "src/runtime/role-window-visibility.cts",
