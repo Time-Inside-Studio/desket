@@ -261,6 +261,14 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       catch (error) { return { error: error.message }; }
     }
     if (target && target.id !== role.sessionStore.active().id || playbackSignal.aborted) return { error: '已取消这次对话' };
+    let precomputedLocalMemory;
+    if (!external && options.accepted?.localMemory) {
+      const currentSession = role.sessionStore?.active();
+      const eligible = currentSession && !story && !options.media?.length && !admitted.input.structured && currentSession.memoryPolicy !== 'isolated';
+      const lastUserId = role.chatSession.findLast(row => row.role === 'user' && row.id !== options.accepted.id)?.id;
+      precomputedLocalMemory = eligible ? role.companion.localMemory?.(options.accepted, currentSession, lastUserId) : undefined;
+      if (!precomputedLocalMemory) return { error: '未执行本地记忆操作，请检查记忆服务和会话设置' };
+    }
     const rows = story?.history ?? (active && role.sessionStore.historyForContext?.(active.id, contextLimits.archive)) ?? role.state.history;
     const history = options.accepted && !options.accepted.localMemory ? rows.slice(0, -1) : rows;
     const result = await runDialogue(admitted.input, {
@@ -280,7 +288,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         ...sceneConfig(options.scene),
         ...(input ? { currentInput: input } : {}),
       }),
-      localMemory: target && !external ? (user, source) => role.companion.localMemory?.(user, source,
+      localMemory: precomputedLocalMemory ? () => precomputedLocalMemory : target && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user' && row.id !== user.id)?.id) : undefined,
       archive: source => active && !story ? archiveFor(role, source, history) : undefined,
       prepareMemories: role.companion.prepareMemories?.bind(role.companion),

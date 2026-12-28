@@ -544,7 +544,7 @@ function localMemoryHarness(replyTurn: (request: any) => Promise<string> = async
       return limit > 0 ? history.slice(-limit) : history;
     },
   };
-  return { role, store, counts, appends, requests, session };
+  return { role, store, counts, appends, requests, session, spoken: harness.spoken };
 }
 
 function assertLocalMemoryCommand(appends, startAppend, counts, result, role, session, excludedTexts) {
@@ -652,4 +652,265 @@ test('scene window local memory receipt write failure aborts commit without call
   assert.equal(store.data.memories.length, 0);
   assert.equal(store.revision, 0);
   assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+});
+
+function assertInvalidatedLocalMemory({ result, counts, spoken, appends, startAppend, role, store, finishCalls, expectedUserText }) {
+  assert.equal(result.accepted, true);
+  assert.equal(result.error, '未执行本地记忆操作，请检查记忆服务和会话设置');
+  assert.ok(!result.ok);
+  assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+  assert.equal(spoken.length, 0);
+  const newAppends = appends.slice(startAppend);
+  assert.equal(newAppends.length, 1);
+  assert.equal(newAppends[0].rows.length, 1);
+  assert.equal(newAppends[0].rows[0].role, 'user');
+  assert.equal(newAppends[0].rows[0].text, expectedUserText);
+  assert.equal(newAppends[0].rows[0].localMemory, true);
+  assert.deepEqual(newAppends[0].contextTexts, [null]);
+  const lastRow = role.chatSession.at(-1);
+  assert.equal(lastRow.role, 'user');
+  assert.equal(lastRow.text, expectedUserText);
+  assert.equal(lastRow.localMemory, true);
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(finishCalls.length, 1);
+  assert.equal(finishCalls[0], undefined);
+  assert.equal(role.chatPending, null);
+  assert.equal(role.chatController, null);
+  assert.equal(role.chatPlayback.submission, null);
+}
+
+test('ordinary IM local memory command disabled during reservePocketTurn fails without model fallback', async () => {
+  const { role, store, counts, appends, spoken } = localMemoryHarness();
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const seeded = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(seeded.ok, true);
+  assert.equal(store.data.memories.length, 1);
+  finishCalls.length = 0;
+
+  const startAppend = appends.length;
+  role.reservePocketTurn = async () => {
+    role.companion.memoryService = () => null;
+    return committed => { finishCalls.push(committed); };
+  };
+  const result = await sendChat(role, '忘记：我喜欢蓝色。', { im: true, textOnly: true });
+  assertInvalidatedLocalMemory({ result, counts, spoken, appends, startAppend, role, store, finishCalls, expectedUserText: '忘记：我喜欢蓝色。' });
+});
+
+test('ordinary IM local memory command switched to isolated new session during reservePocketTurn fails without model fallback', async () => {
+  const { role, store, counts, appends, spoken, session } = localMemoryHarness();
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const seeded = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(seeded.ok, true);
+  assert.equal(store.data.memories.length, 1);
+  finishCalls.length = 0;
+
+  const startAppend = appends.length;
+  role.reservePocketTurn = async () => {
+    const isolated = { ...session, memoryPolicy: 'isolated' };
+    role.sessionStore.active = () => isolated;
+    return committed => { finishCalls.push(committed); };
+  };
+  const result = await sendChat(role, '忘记：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(session.memoryPolicy, 'timeline');
+  assertInvalidatedLocalMemory({ result, counts, spoken, appends, startAppend, role, store, finishCalls, expectedUserText: '忘记：我喜欢蓝色。' });
+});
+
+test('retried marked local memory command after reservePocketTurn rejection fails when memoryService is disabled', async () => {
+  const { role, store, counts, appends, spoken } = localMemoryHarness();
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const seeded = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(seeded.ok, true);
+  assert.equal(store.data.memories.length, 1);
+  finishCalls.length = 0;
+
+  const startAppend = appends.length;
+  role.reservePocketTurn = async () => { throw Error('busy'); };
+  const first = await sendChat(role, '忘记：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(first.accepted, true);
+  assert.equal(first.error, 'busy');
+  const last = role.chatSession.at(-1);
+  assert.equal(last.role, 'user');
+  assert.equal(last.localMemory, true);
+  assert.equal(appends.length - startAppend, 1);
+
+  role.companion.memoryService = () => null;
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+  const result = await sendChat(role, { retryId: last.id }, { im: true, textOnly: true });
+  assert.equal(role.chatSession.filter(row => row.role === 'user' && row.text === '忘记：我喜欢蓝色。').length, 1);
+  assertInvalidatedLocalMemory({ result, counts, spoken, appends, startAppend, role, store, finishCalls, expectedUserText: '忘记：我喜欢蓝色。' });
+});
+
+test('scene window local memory command disabled during reservePocketTurn fails without model fallback', async () => {
+  const { role, store, counts, appends, spoken } = localMemoryHarness();
+  const sceneOptions = { im: true, sceneWindow: role.sceneWindow, scene: { key: 'room', scene: 'room' } };
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const seeded = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(seeded.ok, true);
+  assert.equal(store.data.memories.length, 1);
+  finishCalls.length = 0;
+
+  const startAppend = appends.length;
+  role.reservePocketTurn = async () => {
+    role.companion.memoryService = () => null;
+    return committed => { finishCalls.push(committed); };
+  };
+  const result = await sendChat(role, '忘记：我喜欢蓝色。', sceneOptions);
+  assertInvalidatedLocalMemory({ result, counts, spoken, appends, startAppend, role, store, finishCalls, expectedUserText: '忘记：我喜欢蓝色。' });
+});
+
+test('local memory command returning changed: false with a message still succeeds locally with zero model calls', async () => {
+  const { role, store, counts, appends, session } = localMemoryHarness();
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const start = appends.length;
+  const unmatched = await sendChat(role, '忘记：不存在的事情。', { im: true, textOnly: true });
+  assertLocalMemoryCommand(appends, start, counts, unmatched, role, session, ['忘记：不存在的事情', '请在角色手记中查找并选择要忘记的内容']);
+  assert.equal(finishCalls.length, 1);
+  assert.equal(finishCalls[0].length, 2);
+
+  store.data.useMemories = false;
+  const pausedStart = appends.length;
+  const paused = await sendChat(role, '你还记得我喜欢什么吗？', { im: true, textOnly: true });
+  assert.match(paused.text, /已暂停使用长期记忆/);
+  assertLocalMemoryCommand(appends, pausedStart, counts, paused, role, session, ['你还记得我喜欢什么吗', '已暂停使用长期记忆']);
+  assert.equal(finishCalls.length, 2);
+});
+
+test('superseding during reservePocketTurn cancels stale local memory command without clearing newer request state', async () => {
+  const { role, store, counts } = localMemoryHarness();
+  const finishCalls = [];
+  role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+
+  const seeded = await sendChat(role, '记住：我喜欢蓝色。', { im: true, textOnly: true });
+  assert.equal(seeded.ok, true);
+  assert.equal(store.data.memories.length, 1);
+  finishCalls.length = 0;
+
+  const firstEntered = Promise.withResolvers<void>();
+  const firstRelease = Promise.withResolvers<void>();
+  const secondEntered = Promise.withResolvers<void>();
+  const secondRelease = Promise.withResolvers<void>();
+  let reserveTurn = 0;
+  role.reservePocketTurn = async () => {
+    reserveTurn++;
+    if (reserveTurn === 1) {
+      firstEntered.resolve();
+      await firstRelease.promise;
+    }
+    return committed => { finishCalls.push(committed); };
+  };
+  const baseReplyTurn = role.AI.replyTurn;
+  role.AI.replyTurn = async request => {
+    secondEntered.resolve();
+    await secondRelease.promise;
+    return baseReplyTurn(request);
+  };
+
+  const first = sendChat(role, '忘记：我喜欢蓝色。', { im: true, textOnly: true });
+  await firstEntered.promise;
+
+  const second = sendChat(role, '等等', { im: true, textOnly: true });
+  assert.ok(role.chatPlayback.submission !== null);
+  firstRelease.resolve();
+
+  const firstResult = await first;
+  assert.deepEqual(firstResult, { accepted: true, superseded: true });
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(finishCalls[0], undefined);
+
+  await secondEntered.promise;
+  assert.ok(role.chatController !== null);
+  assert.ok(role.chatPlayback.submission !== null);
+  secondRelease.resolve();
+
+  const secondResult = await second;
+  assert.equal(secondResult.ok, true);
+  assert.equal(counts.replyTurn, 1);
+  assert.equal(store.data.memories.length, 1);
+  assert.equal(finishCalls.length, 2);
+  assert.equal(role.chatController, null);
+  assert.equal(role.chatPlayback.submission, null);
+});
+
+test('SQLite reopen preserves marked local memory row for retry across failure, recovery and completion', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { SessionStore } = require('../../dist/runtime/session-store.cjs');
+  const { ProfileDatabase } = require('../../dist/runtime/platform/profile-database.cjs');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-local-memory-retry-'));
+  const file = path.join(dir, 'desket.db');
+  const profile = { profileId: 'profile-1', characterId: 'test.role', name: '测试角色' };
+  let database = new ProfileDatabase(file);
+  try {
+    const initialStore = new SessionStore(database, profile);
+    const { role, store, counts, spoken } = localMemoryHarness();
+    role.sessionStore = initialStore;
+    const finishCalls = [];
+    const baseMemoryService = role.companion.memoryService;
+
+    role.companion.localMemory({ id: 'seed-1', text: '记住：我喜欢蓝色。', time: 1000 }, initialStore.active())?.commit();
+    assert.equal(store.data.memories.length, 1);
+
+    role.reservePocketTurn = async () => {
+      role.companion.memoryService = () => null;
+      return committed => { finishCalls.push(committed); };
+    };
+    const first = await sendChat(role, '忘记：我喜欢蓝色。', { im: true, textOnly: true });
+    assert.equal(first.accepted, true);
+    assert.equal(first.error, '未执行本地记忆操作，请检查记忆服务和会话设置');
+    assert.equal(store.data.memories.length, 1);
+    assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+    assert.equal(spoken.length, 0);
+    assert.equal(finishCalls.length, 1);
+    assert.equal(finishCalls[0], undefined);
+    const retryId = role.chatSession.at(-1).id;
+
+    database.close();
+    database = new ProfileDatabase(file);
+    const reloaded = new SessionStore(database, profile);
+    role.sessionStore = reloaded;
+    role.chatSession = reloaded.readMessages();
+
+    assert.equal(role.chatSession.length, 1);
+    assert.equal(role.chatSession[0].id, retryId);
+    assert.equal(role.chatSession[0].localMemory, true);
+    assert.deepEqual(reloaded.historyForContext(), []);
+
+    role.reservePocketTurn = async () => committed => { finishCalls.push(committed); };
+    const second = await sendChat(role, { retryId }, { im: true, textOnly: true });
+    assert.equal(second.accepted, true);
+    assert.equal(second.error, '未执行本地记忆操作，请检查记忆服务和会话设置');
+    assert.equal(store.data.memories.length, 1);
+    assert.equal(reloaded.readMessages().filter(row => row.role === 'user').length, 1);
+    assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+
+    role.companion.memoryService = baseMemoryService;
+    const third = await sendChat(role, { retryId }, { im: true, textOnly: true });
+    assert.equal(third.accepted, true);
+    assert.equal(third.ok, true);
+    assert.equal(third.localOnly, true);
+    assert.equal(store.data.memories.length, 0);
+    assert.equal(reloaded.readMessages().filter(row => row.role === 'user').length, 1);
+    assert.equal(reloaded.readMessages().at(-1).role, 'assistant');
+    assert.equal(reloaded.readMessages().at(-1).localMemory, true);
+    assert.deepEqual(reloaded.historyForContext(), []);
+    assert.deepEqual(counts, { prepareMemories: 0, generateTurn: 0, replyTurn: 0, afterChat: 0 });
+
+    const fourth = await sendChat(role, { retryId }, { im: true, textOnly: true });
+    assert.equal(fourth.error, '会话已更新');
+  } finally {
+    database.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
