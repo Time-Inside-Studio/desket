@@ -222,7 +222,11 @@ function registerAppearanceCommands({
         substate: event.substate?.name || null,
         opening: event.substate?.traits?.opening || null,
       });
-      if (session.surface === 'desktop') {
+      if (session.surface === 'scene' && event.wardrobe) {
+        // Sync reads expression and walking preferences from the role. Commit them
+        // before broadcasting, while keeping any temporary scene pose out of the profile.
+        live.state.settings = S.validateSettings(session.stableSettings(), live.state.settings);
+      } else if (session.surface === 'desktop') {
         session.settings = S.validateSettings(session.settings, session.settings);
         live.state.settings = S.validateSettings(
           {
@@ -245,7 +249,7 @@ function registerAppearanceCommands({
       }
       const hadSaveError = live.saveError;
       broadcast();
-      if (session.surface === 'desktop') {
+      if (session.surface === 'desktop' || event.wardrobe) {
         persist();
         live.lastPersistedAppearance = live.saveError
           ? null

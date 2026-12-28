@@ -45,18 +45,26 @@ test('a rejected event stays failed and cannot release later dialogue as success
   assert.equal(a.client.advance(a.line,10),false);
 });
 
-test('a covered scene paints the entire canvas opaquely and disables pointer hits',()=>{
-  const window:Record<string, {prototype:object}>={};
+test('portrait crossfade blends only complete frames and skips motion when disabled',()=>{
+  const window:Record<string,{prototype:object}>={};
   const source=require('node:fs').readFileSync(require.resolve('../dist/runtime/portrait.js'),'utf8');
-  require('node:vm').runInNewContext(source,{window});
-  const fills=[];
-  const ctx={save(){},restore(){},fillText(){},createLinearGradient(){return {addColorStop(){}};},
-    fillRect(...coords){fills.push([this.globalAlpha,this.fillStyle,...coords]);}};
-  const canvas={width:370,height:501,dataset:{transition:''},classList:{remove(){}}};
-  const portrait=Object.assign(Object.create(window.DesketPortrait.prototype),{canvas,ctx,cover:true,ready:true,rig:{bundle:{}}});
-  portrait.draw(0);
-  assert.equal(canvas.dataset.transition,'covered');
-  assert.equal(portrait.containsPoint(1,1),false);
-  assert.equal(fills[0][0],1);assert.match(fills[0][1],/^#[a-f0-9]{6}$/i);
-  assert.deepEqual(fills[0].slice(2),[0,0,370,501]);
+  const previous={getContext:()=>({drawImage:frame=>assert.equal(frame,canvas)})};
+  const document={createElement:()=>previous};
+  const getComputedStyle=()=>({getPropertyValue:()=> '.23s'});
+  require('node:vm').runInNewContext(source,{window,document,getComputedStyle});
+  const weights=[];
+  const ctx={save(){},restore(){},fillRect(){assert.equal(this.globalCompositeOperation,'destination-out');},
+    drawImage(frame){assert.equal(frame,previous);assert.equal(this.globalCompositeOperation,'lighter');weights.push(this.globalAlpha);}};
+  const canvas={width:370,height:501,dataset:{transition:''}};
+  const portrait=Object.assign(Object.create(window.DesketPortrait.prototype),{canvas,ctx,ready:true,box:{},rig:{serial:1}});
+  const prepared={key:'next',bundle:{},dispose(){}};
+  portrait.installAppearance(prepared,true);
+  assert.equal(portrait.rig.bundle,prepared.bundle);
+  portrait.blendAppearance(50);portrait.blendAppearance(165);
+  assert.equal(canvas.dataset.transition,'crossfade');
+  assert.deepEqual(weights,[1,.5]);assert.equal(portrait.containsPoint(1,1),false);
+  portrait.blendAppearance(280);
+  assert.equal(canvas.dataset.transition,'stable');assert.equal(portrait.crossfade,null);
+  portrait.installAppearance(prepared,false);portrait.blendAppearance(300);
+  assert.deepEqual(weights,[1,.5]);assert.equal(portrait.crossfade,null);
 });

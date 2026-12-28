@@ -50,6 +50,7 @@ function createVisibility({
     if (live.sceneWindow && !live.sceneWindow.isDestroyed()) {
       if (live.sceneRestore) live.sceneRestore.visible = true;
       revealPanel(live.sceneWindow);
+      live.wardrobeController?.show();
       return;
     }
     live.pet.showInactive();

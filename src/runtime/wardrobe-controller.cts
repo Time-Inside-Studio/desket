@@ -25,12 +25,41 @@ function wardrobeSections<Card extends { id: string }>(rows: Card[], items: Clot
 }
 
 function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
-  const session=randomUUID();let window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
+  let session=randomUUID(),scene=null,window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
   const frameCache=new Map();
   let expressionPreview='';
   function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
   const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
-  const model=createWardrobeDraft({current,blocked,apply:timedApply,onChange:()=>{refresh();onChange();}});
+  const createModel=(applyDraft=timedApply)=>createWardrobeDraft({current,blocked,apply:applyDraft,onChange:()=>{refresh();onChange();}});
+  const desktop=createModel();
+  let model=desktop,restoreDesktop=false,tryingOn=false,lastBusy=false;
+  function endTryOn(){
+    if(!tryingOn)return;
+    tryingOn=false;
+    if(scene&&!scene.isDestroyed())scene.webContents.send('scene:wardrobe-preview',null);
+  }
+  function setScene(next){
+    if(disposed||scene===next)return;
+    if(!scene)restoreDesktop=!!(window?.isVisible()||hiddenWanted||opening);
+    endTryOn();
+    if(window&&!window.isDestroyed()){
+      invalidateAccess(true);
+      window.hide();
+    }
+    // One native window per role. Only the active surface can run its pending work.
+    if(model!==desktop)model.dispose();
+    scene=next;
+    model=scene?createModel(async patch=>{
+      const result=await timedApply(patch);
+      // A newer confirmed scene outfit supersedes an older queued desktop change.
+      if(next===scene&&result?.ok&&!result.superseded)desktop.cancelPending();
+      return result;
+    }):desktop;
+    session=randomUUID();
+    options.clear();expressionPreview='';signature='';lastDisplay='';
+    hiddenWanted=!scene&&restoreDesktop;
+    suppressed=true;
+  }
   function assets(settings,changes){
     return [...new Set(Object.entries<{file:string;restricted?:boolean}>(appearance.composition.assets).flatMap(([id,asset])=>{
       if(!settings.adultMode&&(asset.restricted||changes?.assetPrivacy?.[id]))return [];
@@ -52,6 +81,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const previewPose=expressionPreview||draft.previewPose;
     const rows=catalog.build(draft.tab,selected,original,previewPose,changes);
     const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
+    lastBusy=!!status;
     if(key===signature)return;signature=key;options=new Map(rows.map(row=>[row.id,row]));
     window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
     const native=pet()?.nativeFrames;
@@ -80,7 +110,8 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const poseName=roleLabels.poses?.[draft.previewPose]||composition.poseNames?.[draft.previewPose]||draft.previewPose;
     const changingPose=draft.fixPose&&draft.dirty;
     const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:(draft.tab==='expression'&&appearance.composition.poses[previewPose]?.back?names.faceOnly:original.focusMode?names.focus:''));
-    window.webContents.send('wardrobe:update',{session,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
+    if(status||view.applying)endTryOn();
+    window.webContents.send('wardrobe:update',{session,scene:!!scene,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
       labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,previewHint:names.previewHint,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,pose:names.pose,poseHelp:names.poseHelp,poseTip:names.poseTip,undoPose:names.undoPose,selected:names.selected,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
       poseName,poseEffect:changingPose&&original.behaviorMode==='free'?names.stopWalking:'',
@@ -89,11 +120,11 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   function invalidateAccess(force=false){
     if(!window||window.isDestroyed())return;
     const settings=current(),changes=edits(),next=JSON.stringify([!!settings.adultMode,changes?.revision,changes?.assetPrivacy]);
-    if(force||accessSignature&&next!==accessSignature){signature='';frameCache.clear();frameCacheScope='';window.webContents.send('wardrobe:invalidate');}
+    if(force||accessSignature&&next!==accessSignature){endTryOn();signature='';frameCache.clear();frameCacheScope='';window.webContents.send('wardrobe:invalidate');}
     accessSignature=next;
   }
   function bounds(){
-    const companion=pet(),body=companion.getBounds(),display=screen.getDisplayMatching(body),area=display.workArea;
+    const body=(scene||pet()).getBounds(),display=screen.getDisplayMatching(body),area=display.workArea;
     lastDisplay=JSON.stringify([display.id,area]);
     const width=Math.max(1,Math.min(480,area.width)),height=Math.max(1,Math.min(620,area.height));
     const right=area.x+area.width-(body.x+body.width),left=body.x-area.x;
@@ -105,7 +136,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const started=Date.now(),companion=pet();if(!companion||companion.isDestroyed()||!companion.nativeFrames?.candidate){measure('open','failed',started,'native-unavailable');return fallback(tab);}
     model.open(tab);
     if(opening)return opening;
-    if(window&&!window.isDestroyed()){signature='';if(hidden()){hiddenWanted=true;deferWindow(window);refresh();}else{hiddenWanted=false;suppressed=false;window.show();refresh();window.focus();}return;}
+    if(window&&!window.isDestroyed()){signature='';if(!lastDisplay)window.setBounds(bounds());if(hidden()){hiddenWanted=true;deferWindow(window);refresh();}else{hiddenWanted=false;suppressed=false;window.show();refresh();window.focus();}return;}
     let candidate;
     try{
       const placement=bounds();candidate=new BrowserWindow({...placement,title:labels().title,minWidth:Math.min(240,placement.width),minHeight:Math.min(240,placement.height),show:false,alwaysOnTop:!!current().alwaysOnTop,skipTaskbar:true,desketYieldToCapture:true,desketNativeWardrobe:true,desketWardrobeOwner:companion.id,desketInstanceId:instanceId});
@@ -117,22 +148,40 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     }
     candidate.on('show',()=>{if(hidden()){candidate.hide();return;}hiddenWanted=false;suppressed=false;signature='';refresh();});
     candidate.on('close',event=>{if(!disposed){event.preventDefault();void close();}});
-    candidate.on('closed',()=>{if(window===candidate){window=null;signature='';}});
-    opening=(async()=>{try{await candidate.readyNativeSurface();if(disposed||candidate.isDestroyed())return;signature='';if(hidden()){hiddenWanted=true;deferWindow(candidate);refresh();}else{hiddenWanted=false;suppressed=false;candidate.show();refresh();candidate.focus();}return null;}
+    candidate.on('closed',()=>{if(window===candidate){endTryOn();window=null;signature='';}});
+    const openingSession=session;
+    opening=(async()=>{try{await candidate.readyNativeSurface();if(disposed||candidate.isDestroyed()||!model.view().draft)return;signature='';if(!lastDisplay)candidate.setBounds(bounds());if(hidden()){hiddenWanted=true;deferWindow(candidate);refresh();}else{hiddenWanted=false;suppressed=false;candidate.show();refresh();candidate.focus();}return null;}
     catch(error){if(window===candidate)window=null;if(!candidate.isDestroyed())candidate.destroy();return error;}})();
-    const failure=await opening;opening=null;measure('open',failure?'failed':'succeeded',started,failure?'creation-failed':undefined);if(failure&&!disposed)await fallback(model.view().draft?.tab||tab,failure);
+    const failure=await opening;opening=null;measure('open',failure?'failed':'succeeded',started,failure?'creation-failed':undefined);if(failure&&!disposed&&session===openingSession)await fallback(model.view().draft?.tab||tab,failure);
   }
   async function close(){
     if(!window||window.isDestroyed())return;
-    const draft=model.view().draft;
+    const owner=model,draft=model.view().draft;
     if(draft?.dirty&&!await labels().confirmDiscard())return false;
+    if(owner!==model||disposed||!window||window.isDestroyed())return false;
     expressionPreview='';model.close();signature='';hiddenWanted=false;invalidateAccess(true);
     window.hide();
     return true;
   }
   function command(sender,action){
-    if(!window||window.isDestroyed()||!window.isVisible()||sender!==window.webContents||!action||typeof action.command!=='string')return;
+    if(disposed||!window||window.isDestroyed()||sender!==window.webContents||typeof action?.command!=='string')return;
+    if((scene||action.session!==undefined)&&action.session!==session)return;
+    if(action.command==='end-try-on')return endTryOn();
+    if(!window.isVisible())return;
     const view=model.view();if(!view.draft)return;
+    if(action.command==='try-on'){
+      if(!scene||scene.isDestroyed()||view.applying||blocked()||tryingOn)return;
+      const selected=validate(view.draft.patch,current());
+      const pose=expressionPreview||view.draft.previewPose;
+      tryingOn=true;
+      scene.webContents.send('scene:wardrobe-preview',{
+        pose,mode:selected.mode,outfit:selected.outfit,outfitSubstates:selected.outfitSubstates,headwear:selected.headwear,helmet:selected.helmet,
+        waist:selected.waist,shoes:selected.shoes,expression:selected.expression,expressionEyes:selected.expressionEyes,
+        expressionMouth:selected.expressionMouth,expressionBlush:selected.expressionBlush,
+      });
+      return;
+    }
+    endTryOn();
     if(action.command==='tab'&&['outfit','headwear','pose','expression'].includes(action.value))model.open(action.value);
     else if(action.command==='select'){
       const row=options.get(action.value);if(!row?.enabled)return;
@@ -164,15 +213,22 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   }
   function check(){
     if(window&&!window.isDestroyed()&&window.isVisible()&&Date.now()-lastDisplayCheck>=1000){
-      lastDisplayCheck=Date.now();const display=screen.getDisplayMatching(pet().getBounds()),key=JSON.stringify([display.id,display.workArea]);
+      lastDisplayCheck=Date.now();const display=screen.getDisplayMatching((scene||pet()).getBounds()),key=JSON.stringify([display.id,display.workArea]);
       if(lastDisplay&&key!==lastDisplay)window.setBounds(bounds());
     }
+    if(scene&&window?.isVisible()&&!!blocked()!==lastBusy)refresh();
     return model.check();
   }
   function hide(){if(window&&!window.isDestroyed()){hiddenWanted=window.isVisible();suppressed=true;window.hide();signature='';invalidateAccess(true);}}
-  function show(){if(hiddenWanted&&window&&!window.isDestroyed()&&!hidden()){hiddenWanted=false;suppressed=false;window.showInactive();signature='';refresh();}}
+  function show(){if(hiddenWanted&&window&&!window.isDestroyed()&&!hidden()){hiddenWanted=false;suppressed=false;if(!lastDisplay)window.setBounds(bounds());window.showInactive();signature='';refresh();}}
   function didHide(){if(window&&!window.isDestroyed()&&!window.isVisible()){signature='';invalidateAccess(true);}}
-  function dispose(){disposed=true;model.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();frameCache.clear();}
-  return {open,close,hide,show,didHide,prepareClose:async()=>{const draft=model.view().draft;return !draft?.dirty||await labels().confirmDiscard();},command,refresh,invalidateAccess,check,cancelPending:model.cancelPending,view:model.view,window:()=>window,dispose};
+  function dispose(){disposed=true;model.dispose();if(model!==desktop)desktop.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();frameCache.clear();}
+  function prepareClose({leavingScene=false}={}){
+    const {draft,pending}=model.view();
+    const desktopDirty=scene&&!leavingScene&&desktop.view().draft?.dirty;
+    if(draft?.dirty||(scene&&pending)||desktopDirty)return labels().confirmDiscard();
+    return true;
+  }
+  return {open,close,hide,show,didHide,setScene,prepareClose,command,refresh,invalidateAccess,check,cancelPending:()=>model.cancelPending(),view:()=>model.view(),window:()=>window,dispose};
 }
 module.exports={createWardrobeController};

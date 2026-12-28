@@ -114,6 +114,12 @@ function createWardrobe({
     );
   }
   function wardrobeBlocked() {
+    if (live.sceneWindow) {
+      return !!(live.quitting || live.suspended || runtimeServices.windowsHidden() ||
+        live.sceneWindow.isDestroyed() || !live.sceneWindow.isVisible() || live.sceneWindow.isMinimized() ||
+        !live.sceneSession || live.sceneSession.pending.size || appearanceTasks.size || live.chatController ||
+        (replyInteraction.blocked() && replyInteraction.current?.source !== 'appearance-manual'));
+    }
     const progress = live.speechWindow?.__progress,
       manualSpeech = isManualAppearanceSpeech(),
       playing = !!(
@@ -135,7 +141,6 @@ function createWardrobe({
       live.pet.isDestroyed() ||
       !live.pet.isVisible() ||
       live.pet.isMinimized() ||
-      live.sceneWindow ||
       roleInteraction.bathSession ||
       S.sleeping(live.state) ||
       live.drag ||
@@ -165,8 +170,9 @@ function createWardrobe({
     live.wardrobeSavePatch = null;
   }
   async function applyWardrobe(patch) {
-    const pose = patch.pose || currentPose(),
-      outfit = patch.outfit || live.state.settings.outfit,
+    const scene = live.sceneSession;
+    const pose = patch.pose || scene?.settings.pose || currentPose(),
+      outfit = patch.outfit || scene?.settings.outfit || live.state.settings.outfit,
       states = patch.outfitSubstates?.[outfit];
     if (!art.poses[pose]?.bodies?.[outfit] || (states && !Object.hasOwn(states, pose)))
       return { error: nativeUi(($) => $['native-wardrobe-pose-needed']) };
@@ -176,7 +182,7 @@ function createWardrobe({
         replyInteraction.finish?.(replyInteraction.current.owner, replyInteraction.current.id);
       }
     }
-    const result = await playManualAppearance(ensureDesktopAppearance(), patch, { wardrobe: true });
+    const result = await playManualAppearance(scene || ensureDesktopAppearance(), patch, { wardrobe: true });
     if (!result.ok || result.superseded) return result;
     try {
       saveWardrobeChanges(patch, { persisted: result.persisted === true });

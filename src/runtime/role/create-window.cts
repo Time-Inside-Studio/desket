@@ -137,13 +137,13 @@ function createWindow({
     rules: characterPack.read('appearanceRules'),
     expression: require('./expression.js'),
     edits: () => appearanceSnapshot().appearanceEdits,
-    current: () => ({ ...live.state.settings, pose: currentPose() }),
+    current: () => live.sceneSession?.settings ?? { ...live.state.settings, pose: currentPose() },
     validate: (patch, base) => S.validateSettings(patch, base),
     blocked: wardrobeBlocked,
     apply: applyWardrobe,
     retrySave: retryWardrobeSave,
     refreshFrame: () => {
-      live.pet?.nativeFrames?.resync?.();
+      if (!live.sceneWindow) live.pet?.nativeFrames?.resync?.();
       broadcast();
     },
     manage: () => openPanel('interaction'),
@@ -160,7 +160,7 @@ function createWindow({
     onChange: () => {
       if (!live.quitting) updateRoleStatus();
     },
-    fallback: wardrobeFallback,
+    fallback: (tab) => live.sceneWindow ? false : wardrobeFallback(tab),
     diagnostics: roleLog,
   });
   owned?.own(() => live.wardrobeController?.dispose());

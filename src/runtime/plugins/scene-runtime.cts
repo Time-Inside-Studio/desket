@@ -28,6 +28,17 @@ function createSceneRuntime({BrowserWindow,screen,root}){
     if(c.lastSpeech)c.pet.webContents.send('speech:page',{...c.lastSpeech,phase:'complete',page:0,offset:0});
     c.lastSpeech=null;c.speechWanted=false;c.speechHovered=false;c.visualEffects.clear();
     c.pet.hide();c.syncFloats();c.setRenderActivity();
+    let confirming=false,confirmed=false;
+    window.on('close',event=>{
+      if(confirmed||!accepting||c.quitting||c.sceneWindow!==window)return;
+      if(confirming){event.preventDefault();return;}
+      const allowed=c.confirmSceneClose?.()??true;
+      if(allowed===true)return;
+      event.preventDefault();confirming=true;
+      Promise.resolve(allowed).then(ok=>{
+        if(ok&&c.sceneWindow===window&&!window.isDestroyed()){confirmed=true;window.close();}
+      },()=>{}).finally(()=>{confirming=false;});
+    });
     window.on('closed',()=>{
       if(c.sceneWindow!==window)return;
       if(c.quitting){c.sceneSession=null;c.sceneWindow=null;c.sceneContext=null;c.sceneRestore=null;return;}

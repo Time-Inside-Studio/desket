@@ -71,6 +71,8 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
   let roleStartTime = 0;
   let firstRoleReadyMs: number | undefined;
   let wardrobeWindowId = 0;
+  let sceneWindowId = 0;
+  let wardrobeTabs: unknown;
   let wardrobeSession = '';
   let wardrobeExpression = '';
   let wardrobeStage = options.wardrobe ? 'menu' : 'disabled';
@@ -114,6 +116,7 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
           navigationMs ??= performance.now() - startTime;
         }
         if (/[\\/]panel\.html$/.test(page)) panelWindowId = params.id;
+        if (/[\\/]scene\.html$/.test(page)) sceneWindowId = params.id;
         send({ method: 'window.event', params: { id: params.id, event: 'did-finish-load' } });
       }
       if (method === 'window.send' && params.id === petWindowId && params.channel === 'native-pet:playback' && !rendered) {
@@ -220,6 +223,7 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
           assert.ok(card, 'The wardrobe must provide a previewable outfit');
           assert.ok(card.frame.layers.every((layer: { path: string }) => existsSync(layer.path)), 'The wardrobe preview must use existing assets');
           wardrobeSession = state.session;
+          wardrobeTabs = state.tabs;
           wardrobeStage = 'selected-outfit';
           send({ id: 6, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'select', value: card.id }] } });
         } else if (wardrobeStage === 'selected-outfit' && state.tab === 'outfit' && state.dirty) {
@@ -237,11 +241,28 @@ export async function verifyRuntime(root: string, samplePack?: string, options: 
           assert.equal(state.session, wardrobeSession, 'The expression must update the existing draft');
           wardrobeStage = 'closing';
           send({ id: 9, method: 'renderer.invoke', params: { id: wardrobeWindowId, channel: 'wardrobe:command', args: [{ command: 'close' }] } });
+        } else if (wardrobeStage === 'scene-wardrobe') {
+          assert.equal(state.scene, true);
+          assert.notEqual(state.session, wardrobeSession);
+          assert.deepEqual(state.tabs, wardrobeTabs);
+          assert.equal(state.tab, 'outfit');
+          assert.ok(state.cards.some((card: { frame?: { layers: unknown[] } }) => card.frame?.layers.length));
+          wardrobeStage = 'scene-return';
+          send({ method: 'renderer.invoke', params: { id: sceneWindowId, channel: 'scene:close', kind: 'send', args: [] } });
         }
       }
       if (method === 'window.send' && params.id === wardrobeWindowId && params.channel === 'wardrobe:invalidate' && wardrobeStage === 'closing') wardrobeInvalidated = true;
       if (method === 'window.command' && params.id === wardrobeWindowId && params.method === 'hide' && wardrobeStage === 'closing') {
         assert.ok(wardrobeInvalidated, 'Closing the wardrobe must clear its preview');
+        wardrobeStage = 'scene';
+        send({ id: 51, method: 'renderer.invoke', params: { id: petWindowId, channel: 'pet:part', args: ['crown'] } });
+      }
+      if (!method && (id === 51 || id === 52)) assert.equal(error, undefined, error);
+      if (method === 'window.command' && params.id === sceneWindowId && params.method === 'show' && wardrobeStage === 'scene') {
+        wardrobeStage = 'scene-wardrobe';
+        send({ id: 52, method: 'renderer.invoke', params: { id: sceneWindowId, channel: 'scene:wardrobe', args: [] } });
+      }
+      if (method === 'window.command' && params.id === petWindowId && params.method === 'showInactive' && wardrobeStage === 'scene-return') {
         wardrobeStage = 'complete';
         send({ method: 'renderer.invoke', params: { id: petWindowId, channel: 'panel:open', kind: 'send', args: ['companion'] } });
       }

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // Run the shipped scene player with a manual frame clock and a temporary actor layer.
-async function scenePlayer() {
+async function scenePlayer(prepare?: (event:{settings:Record<string,string>})=>Promise<unknown>) {
   const frames = [], displays = [], contexts = [], receipts = [], changes = [];
   const noop = () => {};
   const nodes = new Map();
@@ -16,11 +16,12 @@ async function scenePlayer() {
     });
     return nodes.get(selector);
   };
-  let receive, active, fixed = false;
+  let receive, active, tryOn, opens=0, fixed = false;
   const motion = {matches:false};
   const api = {
     characterResource:async()=>({}), characterAsset:noop,
-    get:async()=>({settings:{},ai:{},characterPack:{characterId:'actor',presentation:{}},sceneContext:{scene:'home'}}),
+    get:async()=>({settings:{},ai:{},characterPack:{characterId:'actor',presentation:{}},sceneContext:{scene:'home'},sceneState:{id:'scene',settings:{outfit:'base'}}}),
+    openSceneWardrobe:async()=>{opens++;return true;},onSceneWardrobePreview:fn=>{tryOn=fn;},
     sceneBackdrop:async selection=>{
       if (!selection) return [];
       if (selection.replyId) changes.push(selection);
@@ -33,7 +34,7 @@ async function scenePlayer() {
   const window = {
     desket:api, DesketComposition:{configureManifest:noop}, DesketInteraction:{configure:noop},
     DesketSceneBubble:require('../dist/runtime/scene-bubble.js'),
-    DesketPortrait:class { ready=true; player={prepare:noop,progress:noop,stop:noop}; draw=noop; update=noop; },
+    DesketPortrait:class { ready=true; cancelCrossfade=noop; player={prepare:noop,progress:noop,stop:noop}; draw=noop; update=noop; },
     DesketPetCursor:class { setScale=noop; reset=noop; },
     setScenePresentation:noop, setSceneLoading:noop, setSceneDialogueArt:noop, renderSceneBackdrops:noop,
     bindSceneDrag:()=>noop, addEventListener:noop, moveSceneElement:(_,value)=>displays.push(value),
@@ -54,14 +55,15 @@ async function scenePlayer() {
     window, document:{fonts:{ready:true},querySelector:get,addEventListener:noop},performance,
     DesketVoice:{Player:class {configure=noop;load=noop;start=noop;stop=noop;}},
     DesketPlayback:{Clock:class {packet=noop;}}, DesketChatInput:{wire:noop},
-    DesketAppearancePlayback:{Client:class {update=noop;take=noop;receive=noop;cancel=noop;},controls:noop,view:state=>state,events:()=>[]},
+    DesketAppearancePlayback:{prepare,Client:class {constructor(options){Object.assign(this,options);}update=noop;take=noop;receive=noop;cancel=noop;},controls:noop,view:state=>state,events:()=>[]},
     matchMedia:()=>motion, ResizeObserver:class {observe=noop;},
     requestAnimationFrame:fn=>{if(fn.name!=='tick')frames.push(fn);},
     setTimeout:fn=>{frames.push(fn);},clearTimeout:noop,
   });
   assert.equal(window['__sceneReady'],true,get('#status').textContent);
   return {
-    displays,contexts,receipts,changes,motion,
+    displays,contexts,receipts,changes,motion,tryOn,player:window['__appearancePlayer'],portrait:window['__scenePortrait'],
+    open:()=>get('#appearance-trigger').onclick(),opens:()=>opens,
     lock:()=>{fixed=true;}, hide:()=>active({active:false}),
     say:line=>receive({text:'来。',sceneKey:'room',source:'chat',...line}),
     next:()=>get('#stage').onclick({target:{closest:noop},button:0}),
@@ -71,6 +73,32 @@ async function scenePlayer() {
     },
   };
 }
+
+test('scene prepares only the final outfit for manual and dialogue changes',async()=>{
+  const prepared=[];
+  const p=await scenePlayer(async event=>{prepared.push(event);});
+  const settings={outfit:'next'};
+  const transition={stages:[{cover:true},{settings:{outfit:'intermediate'}}]};
+  for(const manual of [true,false])await p.player.load({manual,transition,settings});
+  assert.equal(prepared.length,2);
+  for(const event of prepared){assert.equal(event.settings,settings);assert.equal(event.transition,null);}
+});
+
+test('scene opens the wardrobe once and drops late try-on frames on release or hide',async()=>{
+  const disposed=[];
+  const p=await scenePlayer(async ({settings})=>({rig:{settings,dispose:()=>disposed.push(settings.expression)}}));
+  await Promise.all([p.open(),p.open()]);
+  assert.equal(p.opens(),1);
+  const late=p.tryOn({expression:'smile'});
+  await p.tryOn(null);await late;
+  assert.ok(!p.portrait.wardrobeRig);
+  await p.tryOn({expression:'neutral'});
+  assert.equal(p.portrait.wardrobeRig.settings.outfit,'base');
+  assert.equal(p.portrait.wardrobeRig.settings.expression,'neutral');
+  p.hide();
+  assert.ok(!p.portrait.wardrobeRig);
+  assert.deepEqual(disposed,['smile','neutral']);
+});
 
 test('a short line waits for a kiss and restores the previous mark before acknowledging',async()=>{
   const p=await scenePlayer();

@@ -1,13 +1,11 @@
 import { useSceneText } from '../shared/scene-text';
-import { ChevronDown, CornerUpLeft, LockKeyhole, Send, Settings, Square } from 'lucide-react';
+import { ChevronDown, CornerUpLeft, LockKeyhole, Send, Settings, Shirt, Square } from 'lucide-react';
 import {
   AppearanceLocks,
   appearanceOverview,
   AppearanceOverview,
-  transitionControls,
-  AppearanceTransition,
 } from '../shared/appearance-view';
-import { publishOptions } from '../shared/window-options';
+import { publishOptions, WindowOptions } from '../shared/window-options';
 import { mountWindow } from '../shared/mount-window';
 import { useWindowAppearance } from '../shared/window-appearance';
 import { ScrollArea } from '../shared/ui/scroll-area';
@@ -21,8 +19,7 @@ import { applyWindowTheme } from '../main/platform/window-theme';
 import { ChatActionPanel, ChatActionToggle, useActionDrawer } from '../main/chat-action-field';
 import { SceneComposer, SceneLoading, SceneTitleBar, ScenePositionReset, SceneStatus } from './scene-controls';
 import './scene-drag';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../shared/ui/tabs';
-import { SceneWardrobeField } from './scene-wardrobe';
+import { NativeSelect } from '../shared/ui/native-select';
 import { SceneDialogue } from './scene-dialogue';
 import { SceneLayerOutline, SceneLayers } from './scene-layers';
 
@@ -40,53 +37,40 @@ function Scene() {
             <small id="mode-label" />
           </div>
         </div>
-        <Button id="appearance-trigger" type="button" popoverTarget="appearance" variant="outline" size="compact">
+        <Button id="appearance-trigger" type="button" variant="outline" size="compact" disabled>
+          <Shirt aria-hidden="true" />
+          {__sceneText(($) => $['scene-wardrobe'])}
+        </Button>
+        <Button id="scene-lock-trigger" type="button" popoverTarget="appearance" variant="outline" size="compact">
           <LockKeyhole aria-hidden="true" />
-          <span>{__sceneText(($) => $['scene-appearance-and-locks'])}</span>
+          <span>{__sceneText(($) => $['scene-lock-appearance'])}</span>
           <span id="appearance-lock-status" className="appearance-lock-status text-micro text-muted-foreground">
             {__sceneText(($) => $['scene-unlocked'])}
           </span>
           <ChevronDown className="scene-appearance-chevron size-3" aria-hidden="true" />
         </Button>
-        <section id="appearance" popover="auto" aria-labelledby="appearance-trigger">
+        <section id="appearance" popover="auto" aria-labelledby="scene-lock-trigger">
           <ScrollArea
             className="appearance-popover p-field"
             viewport={{
               role: 'region',
-              'aria-label': __sceneText(($) => $['scene-appearance-and-locks']),
+              'aria-label': __sceneText(($) => $['scene-lock-appearance']),
               className: 'overscroll-contain',
             }}
           >
             <div className="grid gap-field">
               <AppearanceOverview summaryOnly />
-              <p className="text-caption text-muted-foreground">{__sceneText($ => $['scene-outfit-scope'])}</p>
-              <Tabs defaultValue="outfit" className="scene-wardrobe-tabs">
-                <TabsList>
-                  <TabsTrigger value="outfit">{__sceneText(($) => $['scene-outfit'])}</TabsTrigger>
-                  <TabsTrigger value="pose">{__sceneText(($) => $['scene-pose'])}</TabsTrigger>
-                  <TabsTrigger value="locks">{__sceneText(($) => $['scene-lock-appearance'])}</TabsTrigger>
-                </TabsList>
-                <TabsContent value="outfit" forceMount>
-                  <SceneWardrobeField id="scene-outfit" label={__sceneText(($) => $['scene-outfit'])} />
-                  <SceneWardrobeField id="scene-wear" label={__sceneText(($) => $['scene-wearing'])} />
-                  <SceneWardrobeField id="scene-substate" label={__sceneText(($) => $['scene-substate'])} />
-                </TabsContent>
-                <TabsContent value="pose" forceMount>
-                  <SceneWardrobeField id="scene-pose" label={__sceneText(($) => $['scene-pose'])} />
-                  <SceneWardrobeField id="scene-location" label={__sceneText(($) => $['scene-location'])} />
-                </TabsContent>
-                <TabsContent value="locks" className="grid gap-field" forceMount>
-                  <Label>
-                    <Input id={'scene-auto'} type={'checkbox'} />
-                    {__sceneText(($) => $['scene-change-body-with-the-scene'])}
-                  </Label>
-                  <Label id="helmet-label" hidden>
-                    <Input id="helmet" type="checkbox" />
-                    {__sceneText(($) => $['scene-wear-safety-helmet'])}
-                  </Label>
-                  <AppearanceLocks />
-                </TabsContent>
-              </Tabs>
+              <Label className="grid grid-cols-[auto_minmax(0,1fr)]">
+                {__sceneText(($) => $['scene-location'])}
+                <NativeSelect id="scene-location">
+                  <WindowOptions id="scene-location" />
+                </NativeSelect>
+              </Label>
+              <Label>
+                <Input id="scene-auto" type="checkbox" />
+                {__sceneText(($) => $['scene-change-body-with-the-scene'])}
+              </Label>
+              <AppearanceLocks />
               <span id={'appearance-error'} className="leading-[1.6] text-destructive" role={'status'} />
             </div>
           </ScrollArea>
@@ -168,7 +152,6 @@ function Scene() {
           <SceneLayers />
         </div>
       </main>
-      <AppearanceTransition />
     </>
   );
 }
@@ -179,4 +162,3 @@ window.renderSceneBackdrops = sceneBackdrops.publishSync;
 
 window.renderWindowOptions = publishOptions;
 window.renderAppearanceOverview = appearanceOverview.publish;
-window.renderAppearanceTransition = transitionControls.publish;

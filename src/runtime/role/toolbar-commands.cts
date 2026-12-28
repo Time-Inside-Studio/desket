@@ -43,6 +43,13 @@ function registerToolbarCommands({
     }
   }
   handle('wardrobe:command', (event, input) => live.wardrobeController?.command(event.sender, input));
+  handle('scene:wardrobe', async (event) => {
+    const scene = live.sceneWindow, controller = live.wardrobeController;
+    if (!scene || event.sender !== scene.webContents || !live.sceneSession || !controller || live.suspended ||
+        !scene.isVisible() || scene.isMinimized()) return false;
+    await controller.open('outfit');
+    return live.sceneWindow === scene && !!controller.window()?.isVisible();
+  });
   handle('toolbar:command', (event, command) => {
     if (event.sender !== live.toolbarWindow?.webContents) return;
     const blocked = !live.toolbarWindow.isVisible() ? 'hidden' : live.quitting ? 'quitting' : live.suspended ? 'suspended'

@@ -10,7 +10,6 @@
   }),document.fonts.ready,api.sceneBackdrop().catch(()=>[])]);
   const portrait=new window.DesketPortrait(canvas,manifest);window.__scenePortrait=portrait;
   const lineText=$('#line'),lineViewport=$('#scene-line-viewport'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  portrait.coverLabel=()=>tr($=>$['scene-changing-outfit']);
   const petCursor=new window.DesketPetCursor(canvas,e=>portrait.containsPoint(e.clientX,e.clientY));
   portrait.onDraw=()=>petCursor.refresh();
   const sequence=new window.DesketSceneBubble.Sequence(),queue=[];
@@ -123,24 +122,48 @@
   const bodyBlocked=()=>!!(pending||latest.busy||latest.bodyInteractionBlocked||protectedReply(current)||queue.some(protectedReply));
   function finishReply(line){if(protectedReply(line)&&line.id)api.replyPlaybackEnd?.(line.id);}
   const appearancePlayer=new DesketAppearancePlayback.Client({surface:'scene',getState:()=>latest,isActive:manual=>active&&!document.hidden&&(!hover||manual),
-    load:event=>{
-      // Manual changes skip intermediate outfits, but keep required covers.
-      const stages=event.transition?.stages.filter(step=>step.cover);
-      const transition=stages?.length?{...event.transition,stages:[stages[0]]}:null;
-      return DesketAppearancePlayback.prepare(event.manual||reduceMotion.matches?{...event,transition}:event,latest,manifest,file=>portrait.image(file));
-    },commit:api.appearanceCommit,status:api.appearanceStatus,discard:api.appearanceDiscard,
-    preview:step=>{
-      portrait.previewBundle=step?.rig?.bundle||null;
-      portrait.cover=!!step?.cover;
-      portrait.draw(performance.now());
-      if(!step||reduceMotion.matches)return;
-      return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    },
+    // Keep the last complete portrait until commit. Never load intermediate layers in a scene.
+    load:event=>DesketAppearancePlayback.prepare({...event,transition:null},latest,manifest,file=>portrait.image(file)),
+    commit:api.appearanceCommit,status:api.appearanceStatus,discard:api.appearanceDiscard,
     onError:()=>{appearanceErrorKey=(($) => $['scene-the-outfit-could-not-be-loaded-the-current-appearance-was-kept']);document.querySelector('#appearance-error').textContent=tr(appearanceErrorKey);}});
-  appearancePlayer.onRunning=DesketAppearancePlayback.controls(appearancePlayer,value=>window.renderAppearanceTransition(value));
   api.onAppearanceCancel?.(()=>appearancePlayer.cancel('task-ended'));
   window.__appearancePlayer=appearancePlayer;
   appearancePlayer.update(latest);
+  const wardrobeButton=$('#appearance-trigger');
+  wardrobeButton.disabled=false;
+  wardrobeButton.onclick=async()=>{
+    if(wardrobeButton.disabled)return;
+    wardrobeButton.disabled=true;
+    try{
+      if(!await api.openSceneWardrobe())throw Error();
+      if(wardrobeFailed)setStatus(null);
+      wardrobeFailed=false;
+    }catch{wardrobeFailed=true;setStatus($=>$['scene-wardrobe-failed']);}
+    finally{wardrobeButton.disabled=false;}
+  };
+  let wardrobeFailed=false,tryOnVersion=0;
+  function endTryOn(){
+    tryOnVersion++;
+    if(!portrait.wardrobeRig)return;
+    portrait.wardrobeRig.dispose();
+    portrait.wardrobeRig=null;
+    portrait.draw(performance.now());
+  }
+  const unsubscribePreview=api.onSceneWardrobePreview?.(async selection=>{
+    endTryOn();
+    if(!selection||!active||document.hidden||appearancePlayer.busy||!latest.sceneState)return;
+    const version=tryOnVersion,settings={...latest.sceneState.settings,...selection};
+    try{
+      const ready=await DesketAppearancePlayback.prepare({changed:true,settings},latest,manifest,file=>portrait.image(file));
+      if(version!==tryOnVersion||!active||document.hidden||appearancePlayer.busy){ready.rig.dispose();return;}
+      portrait.cancelCrossfade();
+      portrait.wardrobeRig=ready.rig;
+      portrait.draw(performance.now());
+    }catch{
+      if(version===tryOnVersion)setStatus($=>$['scene-the-outfit-could-not-be-loaded-the-current-appearance-was-kept']);
+    }
+  });
+  window.addEventListener('beforeunload',()=>{unsubscribePreview?.();endTryOn();});
   api.onAppearanceTask?.(async task=>{let ok=false;try{if(task.mode==='preload')ok=await appearancePlayer.preload(task.events);else if(task.mode==='advance')ok=await appearancePlayer.advance(task.line,task.offset);}catch{}api.appearanceTaskResult({token:task.token,ok});});
   async function readThrough(){
     stopAction();
@@ -286,8 +309,9 @@
   function receive(line){if(!line?.text||line.system||line.kind==='system')return;if(line.source==='important-event'&&(current||!active||document.hidden)){api.reminderDeferred?.(line.id);return;}appearancePlayer.receive(line);if(current)queue.push(line);else void start(line);}
   api.onPresentation?.(update=>{if(current?.id===update.id)current.presentation=update.segments;for(const line of queue)if(line.id===update.id)line.presentation=update.segments;});
   bubble.onpointerenter=()=>{hover=true;voice.stop();};bubble.onpointerleave=()=>hover=false;
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAction();voice.stop();}syncMusic();});
-  api.onActivity(({active:next})=>{active=next;portrait.active=next;if(!next){stopAction();appearancePlayer.cancel('hidden');petCursor.reset();voice.stop();}syncMusic();lastFrame=0;});
+  reduceMotion.addEventListener?.('change',()=>{if(reduceMotion.matches)portrait.cancelCrossfade();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){portrait.cancelCrossfade();endTryOn();stopAction();voice.stop();}syncMusic();});
+  api.onActivity(({active:next})=>{active=next;portrait.active=next;if(!next){portrait.cancelCrossfade();endTryOn();stopAction();appearancePlayer.cancel('hidden');petCursor.reset();voice.stop();}syncMusic();lastFrame=0;});
   function tick(now){
     const dt=lastFrame?Math.min(100,now-lastFrame):0;lastFrame=now;
     if(!clock&&current&&!sequence.done&&!appearancePlayer.busy)showSentence();
@@ -314,6 +338,11 @@
     $('#chat-status').textContent=error||(errorKey?tr(errorKey):'')||appearanceNotice||(latest.busy?(latest.chatPending?.draft?(i?.t(($) => $['core-chat-draft'],{text:latest.chatPending.draft})||'生成中草稿：'+latest.chatPending.draft):'')||(window.desketChatPhase?.(latest.chatPending?.phase)||latest.chatPending?.phase||i?.t(($) => $['core-chat-waiting'])||'正在回应')+'…':!latest.ai.baseUrl||!latest.ai.model?tr((($) => $['scene-configure-a-service-to-start-chatting']))+' '+localStatus:latest.interactionEnabled===false?localStatus:'');
     $('#form').classList.toggle('error',!!error||!!errorKey);$('#form').setAttribute('aria-busy',String(!!latest.busy||pending));
   }
+  function sameAppearanceAccess(previous,next){
+    return previous?.settings.adultMode===next.settings.adultMode&&
+      previous?.appearanceEdits?.revision===next.appearanceEdits?.revision&&
+      JSON.stringify(previous?.appearanceEdits?.assetPrivacy)===JSON.stringify(next.appearanceEdits?.assetPrivacy);
+  }
   async function render(state){
     petCursor.setScale(state.settings.cursorScale);
     voice.configure(state.settings);
@@ -321,10 +350,12 @@
     const stale=line=>line?.appearanceFailure&&state.sceneState&&line.appearanceFailure.sessionId===state.sceneState.id&&state.sceneState.revision>line.appearanceFailure.revision&&!state.appearanceDiagnostic;
     for(let i=queue.length-1;i>=0;i--)if(stale(queue[i]))queue.splice(i,1);
     if(stale(current)){stopAction();voice.stop();clock=null;portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}
-    composer();appearancePlayer.update(state);const ready=appearancePlayer.take(state);if(ready){portrait.rig.serial++;portrait.rig.bundle=ready.rig.bundle;portrait.rig.key=ready.rig.key;portrait.rig.pending=Promise.resolve();ready.rig.dispose();canvas.classList.remove('appearance-arrive');void canvas.offsetWidth;canvas.classList.add('appearance-arrive');}state=DesketAppearancePlayback.view(state,'scene');const c=state.sceneContext;if(!c)return;const id=++serial;window.__sceneReady=false;
+    composer();appearancePlayer.update(state);
+    const ready=appearancePlayer.take(state);
+    if(ready)portrait.installAppearance(ready.rig,active&&!document.hidden&&!reduceMotion.matches&&sameAppearanceAccess(portrait.state,state));
+    state=DesketAppearancePlayback.view(state,'scene');const c=state.sceneContext;if(!c)return;const id=++serial;window.__sceneReady=false;
     const selected=chosenBackdrop;
     caption(state);
-    $('#helmet-label').hidden=c.outfit!=='work';$('#helmet').checked=state.settings.helmet;
     const key=c.id||[c.part,c.text,c.emotion,c.scene].join(':');if(key!==speechKey){receive(c);speechKey=key;}
     try{
       const [,backdrop]=await Promise.all([portrait.update(state),selected||followLocation(c.scene)]);if(id!==serial)return;
@@ -370,7 +401,7 @@
   };
   DesketChatInput.wire($('#form'));
   $('#settings').onclick=()=>api.openPanel('settings');$('#cancel').onclick=()=>api.cancelChat();
-  $('#helmet').onchange=e=>latest.sceneState?api.appearanceManual({helmet:e.target.checked}):api.settings({helmet:e.target.checked});$('#close').onclick=()=>api.closeScene();
+  $('#close').onclick=()=>api.closeScene();
   $('#scene-next').disabled=false;
   stage.onclick=e=>{
     if(!$('#scene-layers-panel').hidden)return;
@@ -388,6 +419,10 @@
     api.closeScene();
   });
   function revokeInteraction(next){
+    const reset=next.sceneState?.id!==latest.sceneState?.id||next.sceneState?.epoch!==latest.sceneState?.epoch||
+      !sameAppearanceAccess(latest,next);
+    if(reset)portrait.cancelCrossfade();
+    if(reset||next.sceneState?.revision!==latest.sceneState?.revision)endTryOn();
     const stale=line=>line?.interactionOwner&&line.interactionOwner!==next.interactionOwner;
     for(let i=queue.length-1;i>=0;i--)if(stale(queue[i]))queue.splice(i,1);
     if(stale(current)){stopAction();clock=null;voice.stop();portrait.player.stop();sequence.replace('');current=null;bubble.hidden=true;}

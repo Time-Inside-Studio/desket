@@ -49,9 +49,9 @@
   white-space: nowrap;
 }
 
-#appearance-trigger { anchor-name: --scene-appearance; }
+#scene-lock-trigger { anchor-name: --scene-appearance; }
 
-.scene-titlebar:has(#appearance:popover-open) #appearance-trigger { background: var(--secondary); }
+.scene-titlebar:has(#appearance:popover-open) #scene-lock-trigger { background: var(--secondary); }
 .scene-titlebar:has(#appearance:popover-open) .scene-appearance-chevron { rotate: 180deg; }
 .scene-titlebar:has(#appearance[data-locked='true']) #appearance-lock-status { color: var(--primary); }
 
@@ -108,7 +108,6 @@
 .scene-backdrop-trigger { max-width: min(54cqw, 250px); box-shadow: var(--shadow-control); }
 .scene-backdrop-menu { max-height: min(50dvh, var(--radix-select-content-available-height)); }
 .scene-backdrop-menu [data-slot='select-item'][data-state='checked'] { background: var(--selection); }
-.scene-wardrobe-tabs [data-slot='tabs-content'][data-state='inactive'] { display: none; }
 
 #figure {
   position: absolute;
@@ -136,8 +135,8 @@
 #chat-status:empty:before { content: attr(data-empty-label); }
 
 @media (max-width: 620px) {
-  #appearance-lock-status { display: none; }
-  #close { padding-inline: var(--ui-compact-gap); }
+  #appearance-lock-status, #scene-badge, :is(#appearance-trigger, #scene-lock-trigger, #close) > svg { display: none; }
+  #appearance-trigger, #scene-lock-trigger, #close { padding-inline: var(--ui-compact-gap); }
 }
 
 @media (prefers-reduced-motion: reduce) {
