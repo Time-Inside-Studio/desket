@@ -33,6 +33,7 @@ import { ChatActionPanel, ChatActionToggle, useActionDrawer } from './chat-actio
 import { ChatAvatar, LatestMessagesButton } from './chat-controls';
 import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
+import { ChatFiles } from './chat-files';
 import { ChatInbox, type DirectClient } from './chat-inbox';
 import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 import { StoryTimeline, type StoryChoice } from './story-timeline';
@@ -56,6 +57,7 @@ type SessionSidebarModel = {
   activeMessageSessionId?: string | null;
   activeMessageSessionMode?: 'last-used' | 'manual';
   sessions: SessionItem[];
+  onImported?: () => void;
   onSwitch?: (id: string) => void;
   onCreate?: (temporary?: boolean) => void;
   onPolicy?: (memoryPolicy: string) => void;
@@ -152,6 +154,7 @@ type RolePack = {
   };
 };
 type LongChatApi = {
+  chatFiles?: (input: unknown) => Promise<unknown>;
   characterAsset?: (file: string) => string;
 };
 
@@ -732,6 +735,8 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             </ScrollArea>
 
             <div className="flex shrink-0 flex-col gap-compact border-t border-border/60 bg-background/45 px-field py-row">
+              <ChatFiles key={sessionModel.activeSessionId} id={sessionModel.activeSessionId} title={activeSessionTitle}
+                role={roleName} invoke={client?.chatFiles ?? api?.chatFiles} refresh={sessionModel.onImported} />
               <div className="flex items-center justify-between gap-compact">
                 <span className="text-caption font-medium text-foreground">{t(($) => $['core-memory-range'])}</span>
                 <InfoTip

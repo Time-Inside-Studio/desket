@@ -462,6 +462,7 @@ async function bindLongChat(api, signal) {
       sessions: list.sessions,
       storyChoices: list.storyChoices,
       storyError: list.storyError,
+      onImported: refreshSessions,
       onStory: async (key) => {
         clearSuggestions();
         clearCompletion();

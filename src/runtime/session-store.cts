@@ -5,7 +5,9 @@ const defaultHost = { now: () => Date.now(), newId: randomUUID };
 
 class SessionStore extends CoreSessionStore {
   constructor(database, profile, initial, host = defaultHost) {
-    super(new ChatRepository(database, profile.profileId), profile, initial, host);
+    const repository = new ChatRepository(database, profile.profileId);
+    super(repository, profile, initial, host);
+    this.exportBatch = (id, after) => repository.exportBatch(this.requireSession(id).session_key, after);
   }
 }
 

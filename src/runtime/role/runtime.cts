@@ -1383,6 +1383,9 @@ function createRoleRuntime({
     });
     const { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox } =
       require('./role-chat.cjs').createChat({
+        dialog,
+        userData: app.getPath('userData'),
+        manifest: characterPack.manifest,
         currentStory,
         roleDialogue,
         sendChat,

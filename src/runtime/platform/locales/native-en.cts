@@ -1,4 +1,6 @@
 module.exports = {
+  "native-chat-file-import": "Create {{count}} isolated chats and keep existing chats? Importing again creates copies. Only import trusted files.",
+  "native-chat-file-me": "Me",
   "native-wardrobe-no-face": "Front pose required",
   "native-wardrobe-no-item": "Unavailable in this pose",
   "native-wardrobe-no-pose": "No matching outfit",

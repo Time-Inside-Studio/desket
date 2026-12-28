@@ -110,6 +110,12 @@ class ChatRepository implements SessionRepository {
     this.query('DELETE FROM sessions WHERE session_key = ?').run(key);
   }
 
+  exportBatch(key: number, after: number) {
+    return this.query<{ position: number; payload_json: string }>(
+      'SELECT position, payload_json FROM messages WHERE session_key = ? AND position > ? ORDER BY position LIMIT 128',
+    ).all(key, after);
+  }
+
   readMessages(key: number, limit: number, contextAfter?: number) {
     if (contextAfter !== undefined) {
       return this.query<{ payload_json: string }>(`

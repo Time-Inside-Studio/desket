@@ -1,4 +1,6 @@
 module.exports = {
+  "native-chat-file-import": "將新增 {{count}} 個獨立對話，保留現有紀錄。重複匯入會建立副本，請僅匯入可信檔案",
+  "native-chat-file-me": "我",
   "native-wardrobe-no-face": "需要正面姿態",
   "native-wardrobe-no-item": "目前姿態不支援",
   "native-wardrobe-no-pose": "這套衣服不支援該姿態",

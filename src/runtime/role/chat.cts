@@ -1,5 +1,8 @@
 const path = require('node:path');
 function createChat({
+  dialog,
+  userData,
+  manifest,
   currentStory,
   lifecycle,
   chatAssist,
@@ -50,6 +53,18 @@ function createChat({
     live.state.history = [];
   }
   function registerSessions(handle, windowSender) {
+    const files = require('./platform/chat-files.cjs').createChatFiles({
+      dialog, userData, manifest, store: ensureSessionStore, text: nativeUi,
+      revision: () => live.chatRevision,
+      changed: () => { live.chatRevision++; broadcast(); },
+    });
+    handle('session:files', (event, input) => {
+      if (!windowSender() || event.sender !== windowSender()) throw Error('无效窗口');
+      const owner = event.sender === sender ? event.parent : live.longChat;
+      const valid = () => !live.quitting && !live.clearingChat && event.sender === windowSender() &&
+        owner && !owner.isDestroyed() && (!event.current || event.current());
+      return files(owner, input, valid);
+    });
     require('./platform/chat-commands.cjs').registerChatCommands({
       currentStory,
       handle,
@@ -101,15 +116,16 @@ function createChat({
     };
   }
   const inbox = {
+    clearSessionMemories: (id, ids, removeSaved) => live.companion?.clearSessionMemories(id, ids, removeSaved),
     sessionId: () => !live.quitting && ensureSessionStore().active().id,
     subscribe(listener) {
       live.chatListener = () => listener(chatState());
       return () => { live.chatListener = null; };
     },
-    async command(name, input) {
+    async command(name, input, parent, current) {
       if (live.quitting || live.clearingChat) throw Error('角色正在停止或清理记录');
       const session = sessionHandlers.get(name);
-      if (session) return session({ sender }, input);
+      if (session) return session({ sender, parent, current }, input);
       switch (name) {
         case 'state:get': return chatState();
         case 'chat:send': return sendChat(input, { textOnly: true });
@@ -194,7 +210,6 @@ function createChat({
     );
   }
 
-  inbox.clearSessionMemories = (id, ids, removeSaved) => live.companion?.clearSessionMemories(id, ids, removeSaved);
   return { ensureChatSession, ensureSessionStore, recordChatRow, resetChatContext, openLongChat, registerSessions, inbox };
 }
 module.exports = { createChat };

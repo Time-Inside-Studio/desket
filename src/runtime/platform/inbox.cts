@@ -148,6 +148,9 @@ function createInbox({
       name,
       input: {
         characterId?: string;
+        profileId?: string;
+        sessionId?: string;
+        time?: number;
         groupId?: string;
         message?: string;
         token?: string;
@@ -232,7 +235,7 @@ function createInbox({
           const current = selected;
           const run = () =>
             live.run(() =>
-              require('./request-budget.cjs').foreground(() => live.inbox.command(input.name, input.value)),
+              require('./request-budget.cjs').foreground(() => live.inbox.command(input.name, input.value, window, () => selected === current)),
             );
           if (input.name !== 'chat:send') return await run();
           const sending = current.sending = run();
