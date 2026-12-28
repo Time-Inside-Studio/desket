@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { serviceURL } = require('../model-url.cjs');
 
 // Wire versions sort lexically. Empty means never configured, 0 is a pre-upgrade key.
 // Edits and explicit clears use UTC milliseconds plus a random tie breaker, never a key hash.
@@ -12,7 +13,15 @@ function valid(version) {
 function exchange(repo, request) {
   if (!repo.safe?.isEncryptionAvailable()) throw Error('本机凭据保护服务不可用');
   const { data, revision } = repo.core();
-  const rows = data.connections.filter(c => ['chat','responses','messages','interactions'].includes(c.type) && c.baseUrl.startsWith('https://') && !repo.connectionView(c).sessionOnly)
+  const rows = data.connections.filter(c => {
+    if (!['chat','responses','messages','interactions'].includes(c.type) || repo.connectionView(c).sessionOnly) return false;
+    try {
+      serviceURL(c.baseUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  })
     .map(c => ({ connection: c, id: data.api?.providers?.find(row => row.connectionId === c.id)?.id || c.id,
       baseUrl: c.baseUrl, version: c.modelKeyVersion || (c.keyRef ? '0' : '') }));
   if (request.op === 'index') return { providers: rows.map(({ id, baseUrl, version }) => ({ id, baseUrl, version })) };

@@ -11,7 +11,10 @@ function record(value: unknown): Record<string, unknown> | null {
 function isNumberRows(value: unknown): value is number[][] {
   return Array.isArray(value) && value.every(row => Array.isArray(row) && row.every(component => typeof component === 'number'));
 }
-function base(value: string): string {const u=new URL(value);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)))throw Error('记忆服务地址无效');return value.replace(/\/+$/,'');}
+const { serviceURL } = require('./model-url.cjs');
+function base(value: string): string {
+  return serviceURL(value).href.replace(/\/+$/, '');
+}
 async function json(url: string,{method='POST',body,key,signal,qdrant=false,allow404=false}: RequestOptions = {}): Promise<unknown>{
   return request(async owned=>require('./model-usage.cjs').measure(url,{body,signal:owned,feature:'embedding'},async()=>{
     const combined=AbortSignal.any([AbortSignal.timeout(20000),...[owned,signal].filter(Boolean)]);

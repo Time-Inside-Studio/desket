@@ -2,10 +2,9 @@
 // The SDK is ESM; keep one import promise behind this CommonJS boundary.
 let sdkPromise;
 function loadSdk(){return sdkPromise??=Promise.all([import('ai'),import('@ai-sdk/openai-compatible')]);}
+const {serviceURL}=require('./model-url.cjs');
 function endpoint(baseUrl,provider='chat'){
-  let u;try{u=new URL(baseUrl);}catch{throw Error('请填写有效的接口地址。');}
-  if(u.username||u.password||u.search||u.hash)throw Error('接口地址不能包含账号、参数或片段。');
-  if(u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)))throw Error('远程接口请使用 HTTPS；本机服务可以使用 HTTP。');
+  const u=serviceURL(baseUrl);
   const route = {chat:'chat/completions',responses:'responses',messages:'messages',interactions:'interactions'}[provider];
   if (!route) throw Error('接口类型无效');
   const base = u.pathname.replace(/\/+$/,'').replace(/\/(?:chat\/completions|responses|messages|interactions)$/,'');

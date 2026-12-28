@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const Schema=require('./settings-schema.cjs');
+const {serviceURL}=require('../model-url.cjs');
 const Proactive=require('../proactive-config.cjs');
 const {ProfileRepository}=require('./profile-repository.cjs');
 const Worldbook=require('../worldbook.cjs');
@@ -10,9 +11,13 @@ const FILE='platform-settings.json',ROLE_FILE='profile-settings.json',FORMAT='pe
 const clone=value=>structuredClone(value),hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 function text(value,max,label){if(typeof value!=='string'||value.length>max||value.includes('\0'))throw Error(label+'无效或过长');return value;}
-function url(value){
-  if(!value)return '';text(value,500,'接口地址');let u;try{u=new URL(value);}catch{throw Error('接口地址无效');}
-  if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)))throw Error('远程接口须使用 HTTPS，本机可使用 HTTP');return value.replace(/\/+$/,'');
+function url(value, type){
+  if (!value) return '';
+  const address = text(value, 500, '接口地址').trim();
+  const implicitHttp = type !== 'qq' && !address.includes('://');
+  const base = implicitHttp ? 'http://' + address : address;
+  serviceURL(base, type);
+  return text(base.replace(/\/+$/, ''), 500, '接口地址');
 }
 class SettingsRepository{
   constructor(root,{library,safeStorage,profiles=new ProfileRepository(root)}={}){this.root=path.resolve(root);this.library=library;this.safe=safeStorage;this.profiles=profiles;this.session=new Map();this.live=null;this.liveRoles=new Map();this.busy=false;}
@@ -160,7 +165,7 @@ class SettingsRepository{
     const official=adapter==='qq-official';
     const appId=official?String(input.appId??old?.appId??'').trim():undefined;
     if(official&&!/^\d{1,32}$/.test(appId))throw Error('QQ 官方 Bot AppID 格式无效');
-    const c={...(adapter?{adapter}:{}),...(official?{appId}:{}),id:old?.id||crypto.randomUUID(),name:text(input.name,80,'连接名称').trim(),type,baseUrl:official?'':url(input.baseUrl),self:official?'':text(input.self??old?.self??'',15,'QQ 账号'),eventPort:official?3001:input.eventPort??old?.eventPort??3001};
+    const c={...(adapter?{adapter}:{}),...(official?{appId}:{}),id:old?.id||crypto.randomUUID(),name:text(input.name,80,'连接名称').trim(),type,baseUrl:official?'':url(input.baseUrl,type),self:official?'':text(input.self??old?.self??'',15,'QQ 账号'),eventPort:official?3001:input.eventPort??old?.eventPort??3001};
     if(!c.name||(!official&&!c.baseUrl)||!Number.isInteger(c.eventPort)||c.eventPort<1024||c.eventPort>65535||c.self&&!/^[1-9]\d{4,14}$/.test(c.self))throw Error('连接名称、地址或端口无效');
     if(old&&old.type!==type&&this.references(old.id).length)throw Error('连接正在被角色使用，不能改变协议');
     const changed=old&&(old.baseUrl!==c.baseUrl||old.type!==type||(old.adapter||'onebot-v11')!==(adapter||'onebot-v11')||old.appId!==c.appId);

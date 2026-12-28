@@ -446,7 +446,7 @@ function RoleGrouping() {
   return (
     <div
       id="role-grouping"
-      className="settings-role-grouping mx-auto mb-panel flex max-w-[1100px] flex-wrap items-center gap-x-field gap-y-tight rounded-panel border border-border bg-card px-panel py-control text-card-foreground"
+      className="settings-role-grouping mx-auto my-panel flex max-w-[1100px] flex-wrap items-center gap-x-field gap-y-tight rounded-panel border border-border bg-card px-panel py-control text-card-foreground"
       key={model.epoch}
       hidden={!model.grouping?.length}
     >

@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const http=require('node:http'),crypto=require('node:crypto');
-const {serviceURL,request}=require('./model-routes.cjs');
+const {request}=require('./model-routes.cjs');
+const serviceURL = value => require('./model-url.cjs').serviceURL(value, 'qq');
 const Media=require('./qq-media.cjs');
 const account=value=>{const s=String(value??'');if(!/^[1-9]\d{4,14}$/.test(s))throw new Error('QQ 账号须为5–15位数字');return s;};
 function config(input,old={}){

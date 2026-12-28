@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WorkspaceTarget, WorkspaceView } from './model';
+import type { notify } from '../notifications';
 
 type NavigationMetric = { page: string; started: number };
 type WorkspaceCallbacks = {
   navigate: (page: string, target?: WorkspaceTarget, breadcrumbIndex?: number) => Promise<boolean>;
   launch: (characterId: string, version?: string, actionKey?: string) => Promise<void>;
-  notify: (message: string, error?: boolean) => void;
+  restartRole: (instanceId: string) => Promise<void>;
+  notify: typeof notify;
   refresh: () => Promise<void>;
 };
 
@@ -31,6 +33,7 @@ export function useWorkspaceBridge(view: RefObject<WorkspaceView | null>, callba
           ? view.current?.instances?.find((instance) => instance.characterId === characterId) || { phase: 'idle' }
           : view.current?.runtime,
       launch: (...args: Parameters<WorkspaceCallbacks['launch']>) => latest.current.launch(...args),
+      restartRole: (instanceId: string) => latest.current.restartRole(instanceId),
     });
     const offNavigate = window.platform.onNavigate((target: WorkspaceTarget & { page: string }) =>
       navigate(target.page, target),

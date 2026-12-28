@@ -14,6 +14,28 @@ function fixture(t){
   const legacy=(id,models)=>{const role=repo.role(id,'bundled'),file=path.join(root,'characters',id,ROLE_FILE),meta=JSON.parse(fs.readFileSync(file));Object.assign(meta.models,models);fs.writeFileSync(file,JSON.stringify(meta));return {role,file};};
   return {root,repo,library,safeStorage,service,save,legacy};
 }
+test('model connections accept local HTTP at save and request time and require HTTPS for public hosts', t => {
+  const {repo} = fixture(t);
+  const routes = require('../../dist/runtime/model-routes.cjs');
+  const save = (baseUrl, type = 'chat') => repo.saveConnection({name: 'Test', type, baseUrl}, repo.core().revision).connections.at(-1);
+  for (const host of ['localhost', '127.1.2.3', '[::1]', '10.1.2.3', '172.16.0.1', '172.31.255.254', '192.168.1.1', '[fd00::1]', '[::ffff:192.168.1.1]']) {
+    const address = 'http://' + host + ':8080/v1';
+    const {baseUrl} = save(address + '/');
+    assert.equal(baseUrl, address);
+    assert.equal(routes.endpoint({baseUrl, provider: 'chat'}), new URL(address + '/chat/completions').href);
+    assert.equal(routes.endpoint({baseUrl, provider: 'jev'}), new URL(address + '/systemone').href);
+  }
+  assert.equal(save('192.168.1.2:8080/v1').baseUrl, 'http://192.168.1.2:8080/v1');
+  assert.equal(save('localhost:8080').baseUrl, 'http://localhost:8080');
+  assert.equal(save('https://model.example.com/v1').baseUrl, 'https://model.example.com/v1');
+  assert.throws(() => save('http://192.168.1.2:8080', 'qq'));
+  for (const baseUrl of ['model.example.com/v1', 'http://172.15.0.1', 'http://172.32.0.1', 'http://192.168.1.1.example.com',
+    'http://[2001:db8::1]', 'http://[::ffff:192.0.2.1]', 'ftp://localhost', 'http://10.0.0.1/?query', 'http://localhost/#fragment']) {
+    assert.throws(() => save(baseUrl), baseUrl);
+    assert.throws(() => routes.endpoint({baseUrl, provider: 'chat'}), baseUrl);
+  }
+});
+
 test('settings write preserves an existing colliding temporary file and can retry',t=>{
   const {root,repo}=fixture(t),crypto=require('node:crypto'),initial=repo.core();repo.writeCore(initial.data,initial.revision);
   const file=path.join(root,FILE),old=fs.readFileSync(file),collision=file+'.tmp-owned-collision';fs.writeFileSync(collision,'another writer');

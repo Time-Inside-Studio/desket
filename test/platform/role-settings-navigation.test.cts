@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 
-function fixture() {
+function fixture(callbacks = {}) {
   const nodes = new Map(['role-identity', 'role-name', 'role-setting-note', 'role-launch', 'role-open-panel'].map(id => [id, {}]));
   const role = {
     characterId: 'example', version: '1', name: 'Example', capabilities: { voice: true },
@@ -24,7 +24,7 @@ function fixture() {
       if (name === 'role') return role;
       if (name === 'role-save') {
         opened = input.changes;
-        return { meta: { overrides: {}, ...role.meta, ...input.changes.proactive }, revision: 2 };
+        return { meta: { overrides: {}, ...role.meta, ...input.changes.character, ...input.changes.proactive }, revision: 2 };
       }
       if (name === 'pet-size') { opened = input; role.effective.height = input.height; return {ok:true}; }
       if (name === 'role-groups') return { groups: [] };
@@ -36,9 +36,69 @@ function fixture() {
   const document = { getElementById: id => nodes.get(id) };
   runInNewContext(readFileSync('dist/runtime/platform-settings.js', 'utf8'), { window, document, structuredClone });
   const settings = window.PlatformSettings;
-  settings.connect({ runtime: () => running, status: () => {}, launch: () => {} });
-  return { role, ui, settings, running, nodes, model: () => model, opened: () => opened };
+  settings.connect({ runtime: () => running, status: () => {}, launch: () => {}, ...callbacks });
+  return { role, ui, settings, running, nodes, window, model: () => model, opened: () => opened };
 }
+
+test('adult content changes offer a restart only for the saved running instance', async () => {
+  const notices = [], restarts = [];
+  const f = fixture({
+    status: (...args) => notices.push(args),
+    restartRole(id) {
+      restarts.push(id);
+      f.running.instanceId = 'second';
+      f.role.meta.appearance = f.opened().character.appearance;
+      f.role.platformRevision = 'after-restart';
+    },
+  });
+  const requests = [];
+  const settings = f.window.platform.settings;
+  f.window.platform.settings = (name, input) => {
+    if (name === 'role-save') requests.push(input);
+    return settings(name, input);
+  };
+  const catalog = new Proxy({}, { get: (_, key) => key });
+  f.window.settingsTranslate = selector => selector(catalog);
+  f.ui.items.push({ kind: 'settings', scope: 'role', block: 'appearance' });
+  f.role.capabilities.adult = true;
+  f.role.schema.appearance = { adultMode: { type: 'boolean' } };
+  f.role.meta.appearance = { adultMode: false };
+  Object.assign(f.running, { version: '1', instanceId: 'first' });
+  await f.settings.openRole('example', '1', 'assets');
+  const toggle = () => f.model().controls.find(block => block.kind === 'grid').blocks[0];
+  assert.equal(toggle().help(catalog), 'settings-adult-mode-hint');
+  let firstAction;
+  for (const enabled of [true, false]) {
+    toggle().change(enabled);
+    assert.equal(await f.model().save(), true);
+    assert.equal(f.opened().character.appearance.adultMode, enabled);
+    const [message, error, action] = notices.at(-1);
+    assert.equal(message, 'settings-adult-mode-saved');
+    assert.equal(error, false);
+    assert.equal(action.label, 'settings-restart-role');
+    if (enabled) {
+      assert.deepEqual(restarts, []);
+      firstAction = action;
+      await action.onClick();
+      assert.equal(toggle().value, true);
+    }
+  }
+  assert.equal(requests[1].platformRevision, 'after-restart');
+  await firstAction.onClick();
+  assert.deepEqual(restarts, ['first']);
+  await f.model().save();
+  assert.equal(notices.at(-1)[0], 'settings-settings-saved-locally');
+  f.running.version = '2';
+  toggle().change(true);
+  await f.model().save();
+  assert.equal(notices.at(-1)[2], undefined);
+  f.running.version = '1';
+  f.window.platform.settings = async () => ({ error: 'save failed' });
+  toggle().change(false);
+  assert.equal(await f.model().save(), false);
+  assert.deepEqual(notices.at(-1), ['save failed', true]);
+  assert.equal(f.settings.hasUnsavedChanges(), true);
+});
 
 test('character settings open with preferences and link to the notebook for the exact running version', async () => {
   const f = fixture();

@@ -7,7 +7,7 @@ const ModelLog=require('./model-log.cjs');
 const Limits=require('./generation-limits.cjs');
 const Content=require('./model-content.cjs');
 const CoreRoutes=require('./core-model-routes.cjs');
-function serviceURL(base){let url;try{url=new URL(base);}catch{throw new Error('接口地址无效');}if(url.username||url.password||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)))throw new Error('远程接口须使用 HTTPS，本机可以使用 HTTP');return url;}
+const {serviceURL}=require('./model-url.cjs');
 function endpoint(config){if(config.provider!=='jev')return AI.endpoint(config.baseUrl,config.provider);const url=serviceURL(config.baseUrl);let pathname=url.pathname.replace(/\/+$/,'');if(!pathname.endsWith('/systemone'))pathname+=(pathname.endsWith('/v1')?'':'/v1')+'/systemone';url.pathname=pathname;return url.href;}
 function prepare(input,saved={},key=''){
   return CoreRoutes.prepareRoute(input,saved,key,{origin:base=>serviceURL(base).origin,endpoint});

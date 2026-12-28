@@ -204,6 +204,7 @@
   "dist/runtime/model-routes.cjs": "src/runtime/model-routes.cts",
   "dist/runtime/model-routing.cjs": "src/runtime/model-routing.cts",
   "dist/runtime/model-transport.cjs": "src/runtime/model-transport.cts",
+  "dist/runtime/model-url.cjs": "src/runtime/model-url.cts",
   "dist/runtime/model-usage.cjs": "src/runtime/model-usage.cts",
   "dist/runtime/mood-plan-factory.cjs": "src/runtime/mood-plan-factory.cts",
   "dist/runtime/mood-plan.cjs": "src/runtime/mood-plan.cts",

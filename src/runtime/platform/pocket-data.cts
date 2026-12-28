@@ -2,6 +2,7 @@ const crypto=require('node:crypto');
 const {defaults,validate}=require('./global-api-settings.cjs');
 const Worldbook=require('../worldbook.cjs');
 const Profile=require('./pocket-profile.cjs');
+const {serviceURL}=require('../model-url.cjs');
 const modelTypes=['chat','responses','messages','interactions'];
 const clone=value=>structuredClone(value);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -30,7 +31,7 @@ function modelSnapshot(repo){
   const {chat,memory}=data.api?.models||defaults(),connection=data.connections.find(row=>row.id===chat?.connectionId);
   if(!chat||!memory||chat.connectionId&&!connection)throw Error('当前 PC 全局模型设置不完整，无法安全映射');
   const mode=memory.mode??(memory.enabled?'custom':'disabled');
-  if((connection&&!modelTypes.includes(connection.type))||(mode==='custom'&&memory.connectionId!==chat.connectionId))throw Error('请在电脑上为聊天和记忆选择同一个 HTTPS 模型服务');
+  if((connection&&!modelTypes.includes(connection.type))||(mode==='custom'&&memory.connectionId!==chat.connectionId))throw Error('请在电脑上为聊天和记忆选择同一个模型服务');
   if(chat.enabled&&(!connection||!chat.model))throw Error('当前 PC 聊天模型配置不完整，无法安全映射');
   const memoryModel=mode==='custom'?memory.model:mode==='inherit'&&chat.enabled?chat.model:'';
   const baseValue={baseUrl:connection?.baseUrl||'',model:chat.model,memoryModel,enabled:chat.enabled};
@@ -78,6 +79,10 @@ function readPocketData(settings,scope){
   const snapshot=readSnapshot(settings,scope);
   return {revision:String(snapshot.revision),value:clone(snapshot.value),summary:snapshot.summary};
 }
+function validateModelAddress(baseUrl){
+  if(!/^https?:\/\//i.test(baseUrl)||/[\s\\?#]/.test(baseUrl))throw Error('模型地址无效');
+  serviceURL(baseUrl);
+}
 function validateModel(value){
   const multi=Array.isArray(value.providers);
   if(multi){
@@ -95,7 +100,7 @@ function validateModel(value){
       text(provider.model,'模型名称',500);text(provider.memoryModel,'记忆模型名称',500);
       if(typeof provider.enabled!=='boolean')throw Error('模型服务启用状态无效');
       if(!provider.baseUrl||provider.enabled&&!provider.model.trim())throw Error('请填写服务地址和聊天模型');
-      if(provider.baseUrl){let url;try{url=new URL(provider.baseUrl);}catch{throw Error('模型地址无效');}if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('模型地址须使用无凭据 HTTPS，且不含查询参数或片段');}
+      validateModelAddress(provider.baseUrl);
     }
     const selected=value.providers.find(row=>row.id===value.activeProviderId);
     if(['baseUrl','model','memoryModel','enabled'].some(key=>value[key]!==selected[key]))throw Error('当前模型服务配置不一致');
@@ -103,7 +108,7 @@ function validateModel(value){
   text(value.baseUrl,'模型地址',500);text(value.model,'模型名称',500);text(value.memoryModel,'记忆模型名称',500);
   if(typeof value.enabled!=='boolean')throw Error('模型启用状态无效');
   if(value.memoryModel&&!value.baseUrl)throw Error('请为记忆模型设置接口地址');
-  if(value.baseUrl){let url;try{url=new URL(value.baseUrl);}catch{throw Error('模型地址无效');}if(url.protocol!=='https:'||url.username||url.password||/[\s\\?#]/.test(value.baseUrl)||!value.baseUrl.startsWith('https://'))throw Error('模型地址须使用无凭据 HTTPS，且不含查询参数或片段');}
+  if(value.baseUrl)validateModelAddress(value.baseUrl);
   if(value.enabled&&(!value.baseUrl||!value.model.trim()))throw Error('启用模型前须填写地址与模型名称');
   return clone(value);
 }
@@ -216,7 +221,7 @@ function prepareCredential(settings,input){
   const connection=data.connections.find(row=>row.id===data.api?.models.chat.connectionId);
   const key=input.apiKey;
   if(!connection||!modelTypes.includes(connection.type)||!input.baseUrl||modelSnapshot(settings).value.baseUrl!==input.baseUrl)
-    throw Error('请先在两端配置相同的 HTTPS 聊天服务');
+    throw Error('请先在两端配置相同的聊天服务');
   if(typeof key!=='string'||!key.trim()||key.length>4000||/[\r\n\0]/.test(key))throw Error('密钥格式无效');
   return {summary:`替换聊天连接「${connection.name}」的模型密钥：${connection.baseUrl}`,apply(){
     if(!settings.safe.isEncryptionAvailable())throw Error('本机凭据保护服务不可用');

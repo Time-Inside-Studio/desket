@@ -26,7 +26,7 @@ import { extensionCards } from './settings-bridge/extensions';
   const options = rows => Object.fromEntries(rows.map(row => [row.id, row.name]));
   const empty = () => ({epoch:0, formEpoch:0, header:[], layout:'default', content:[], tabs:[], busy:false});
   const pages = {platform:empty(), role:empty()};
-  let navigate, status, runtime, launch, library;
+  let navigate, status, runtime, launch, restartRole, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let memoryFirst = false, notebookReturn = '';
   let chatReturn = '', chatService = '', serviceSaved = false, guidedChat = false;
@@ -66,8 +66,9 @@ import { extensionCards } from './settings-bridge/extensions';
   async function save(explicit = false) {
     if (!current) return true;
     try {
-      const warning=await current.save(current.read(), explicit);
-      status(warning||tr((($) => $['settings-settings-saved-locally'])),!!warning);
+      const result = await current.save(current.read(), explicit);
+      if (result?.message) status(result.message, false, result.action);
+      else status(result || tr($ => $['settings-settings-saved-locally']), !!result);
       return true;
     } catch (error) {
       status(error.message, true);
@@ -714,9 +715,23 @@ import { extensionCards } from './settings-bridge/extensions';
       },{header:linksHeader(),saveLabel:simple ? (chatReturn ? ($) => $['settings-save-return-chat'] : ($) => $['settings-save-chat']) : notebookReturn ? $ => $['settings-guide-save-return-notebook'] : undefined});
   }
 
-  function updateRoleIdentity(language) {
+  function runningRole() {
     const running = runtime(role.characterId);
-    const active = running?.characterId === role.characterId && running.version === role.version && running.phase === 'running';
+    if (running?.characterId === role.characterId && running.version === role.version && running.phase === 'running') return running;
+  }
+  async function restartFromSettings(characterId, instanceId) {
+    if (runtime(characterId)?.instanceId !== instanceId) return;
+    await restartRole(instanceId);
+    // Launch history changes the platform revision used by the next save.
+    if (mode !== 'role' || role.characterId !== characterId || dirty()) return;
+    const editor = current;
+    const updated = await call('role', { ...roleIdentity(), section });
+    if (mode !== 'role' || current !== editor || dirty()) return;
+    role = updated;
+    render();
+  }
+  function updateRoleIdentity(language) {
+    const active = !!runningRole();
     const state = active ? ($) => $['settings-running'] : ($) => $['settings-not-running'];
     element('role-identity').textContent = tr(($) => $['settings-resource-version'], {version: role.version, state: tr(state, undefined, language)}, language);
     const translate = window.desketI18n?.getFixedT(language || window.desketI18n.language);
@@ -798,10 +813,25 @@ import { extensionCards } from './settings-bridge/extensions';
         add('content',before.contentPatch,patch.contentPatch);
       }else add(section,before,patch);
       if(!Object.keys(changes).length)return;
+      const adultChanged = changes.character?.appearance?.adultMode !== undefined;
+      const running = adultChanged ? runningRole() : undefined;
+      const owner = role;
       const {meta,revision,effective,syncError}=await call('role-save',{...roleIdentity(),profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,changes});
+      if (mode !== 'role' || role !== owner) return syncError;
       role={...role,meta,revision,effective:{...role.effective,...effective},sources:Object.fromEntries(Object.keys(role.sources).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform']))};
       render();
-      return syncError;
+      if (syncError || !adultChanged) return syncError;
+      const message = tr($ => $['settings-adult-mode-saved'], { name: roleDisplayName() });
+      const { characterId, instanceId } = running || {};
+      if (!instanceId || runningRole()?.instanceId !== instanceId) return { message };
+      return {
+        message,
+        action: {
+          id: 'restart-role-' + instanceId,
+          label: tr($ => $['settings-restart-role']),
+          onClick: () => run(() => restartFromSettings(characterId, instanceId)),
+        },
+      };
     });
   }
   const roleIdentity=()=>({characterId:role.characterId,version:role.version});
@@ -938,8 +968,12 @@ import { extensionCards } from './settings-bridge/extensions';
     const appearance={};
     if(canEditAppearance){
       for(const [key,spec] of Object.entries(role.schema.appearance)){
-        const disabled=key==='adultMode'&&!role.capabilities.adult;
-        appearance[key]=field(key,spec,role.meta.appearance[key]??role.effective[key],{disabled,help:disabled?(($) => $['settings-the-current-pack-has-no-private-adult-assets']):undefined});
+        const input = field(key, spec, role.meta.appearance[key] ?? role.effective[key]);
+        if (key === 'adultMode') {
+          input.disabled = !role.capabilities.adult;
+          input.help = input.disabled ? $ => $['settings-the-current-pack-has-no-private-adult-assets'] : $ => $['settings-adult-mode-hint'];
+        }
+        appearance[key] = input;
       }
       controls.push(heading((($) => $['settings-appearance-and-presentation']),(($) => $['settings-set-launch-preferences-here-use-the-character-s-shortcut-menu-for-everyday-outfit-and-pose-changes']),'appearance'),group('grid',Object.values(appearance)));
     }
@@ -1208,7 +1242,7 @@ import { extensionCards } from './settings-bridge/extensions';
 
   window.PlatformSettings={
     connect(options){
-      ({navigate,status,runtime,launch,library}=options);
+      ({navigate,status,runtime,launch,restartRole,library}=options);
     },
     currentSection(){return mode?section:undefined;},
     openPlatform,openRole,leave,reconcile,hasUnsavedChanges:dirty,

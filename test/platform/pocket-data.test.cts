@@ -160,6 +160,18 @@ test('preferences and worldbook enforce exact shapes, identity, and revision',t=
   const worldScope={kind:'worldbook',characterId:'test.alpha',version:'bundled'},book=readPocketData(repo,worldScope);assert.throws(()=>readPocketData(repo,{...worldScope,version:'other'}),/相同版本的角色包/);
   const worldWrite=preparePocketWrite(repo,worldScope,book.value,book.revision);worldWrite.apply();
 });
+test('local HTTP model addresses round-trip in legacy and multi-service sync', t => {
+  const {repo} = fixture(t), scope = {kind:'model'};
+  const local = {...model, baseUrl:'http://192.168.1.20:8080/v1'};
+  const services = {...local, activeProviderId:'lan', providers:[
+    {...local, id:'lan', name:'LAN'},
+    {...local, id:'loopback', name:'Local', baseUrl:'http://[::1]:8000/v1'},
+  ]};
+  for (const value of [local, services]) {
+    preparePocketWrite(repo, scope, value, readPocketData(repo, scope).revision).apply();
+    assert.deepEqual(readPocketData(repo, scope).value, value);
+  }
+});
 test('model mapping rejects unsupported values and sensitive URL components',t=>{
   const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'});
   for(const value of [{...model,key:'secret'},{...model,baseUrl:'http://api.example/v1'},{...model,baseUrl:'https://user:pass@api.example/v1'},{...model,baseUrl:'https://api.example/v1?token=x'},{...model,baseUrl:'https://api.example/v1#key'}])assert.throws(()=>preparePocketWrite(repo,{kind:'model'},value,read.revision));

@@ -468,6 +468,22 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       actionKey || `launch:${characterId}`,
     );
   }
+  async function restartRole(instanceId: string) {
+    await act(async () => {
+      const view = current.current;
+      const instance = view?.instances.find(row => row.instanceId === instanceId);
+      if (!view || instance?.phase !== 'running') return;
+      if (view.canLaunch === false) {
+        notify(t($ => $['platform-extra-enable-desktop']), true);
+        return;
+      }
+      const stopped = await command('stop', { instanceId });
+      if (stopped.cancelled || !stopped.closed) return;
+      const { characterId, version } = instance;
+      const result = await command('start', { characterId, version, actionId: 'launch', uiRevision: view.ui.revision });
+      if (result.cancelled) notify(t($ => $['platform-extra-cancelled']));
+    });
+  }
   function requestImport(paths?: string[], origin?: HTMLElement) {
     if (!canImport || busy || opening || leaveRequest.current || importInProgress.current || document.querySelector('[role="dialog"]')) return;
     if (paths && (!paths.length || paths.some((path) => !/\.petpkg$/i.test(path)))) {
@@ -483,7 +499,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     importInProgress.current = false;
     setImportRequest(null);
   }
-  useWorkspaceBridge(current, { navigate, launch, notify, refresh });
+  useWorkspaceBridge(current, { navigate, launch, restartRole, notify, refresh });
   const windowDragging = useWindowFileDrop(requestImport);
   function cards(groups: LibraryItem[][], history?: LaunchHistory) {
     return groups.map((rows) => {
