@@ -193,6 +193,19 @@
   -webkit-app-region: no-drag;
 }
 
+@media (width > 1080px) {
+  /* Top navigation overlays the titlebar's middle column: blank space drags, controls stay clickable. */
+  [data-navigation='top'] .platform-navigation {
+    --app-region: drag;
+    -webkit-app-region: drag;
+  }
+
+  [data-navigation='top'] .platform-navigation :is(.nav-item, .platform-nav-more, [data-slot='scroll-area-scrollbar']) {
+    --app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
+}
+
 .platform-nav-more { margin-inline-start: var(--ui-unit); }
 
 [data-navigation='top'] .platform-navigation-list,
