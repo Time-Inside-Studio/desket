@@ -30,6 +30,8 @@ module.exports = {
   "native-update-session-credentials-detail": "更新重啟後需要重新輸入這些憑據。是否繼續？",
   "native-continue-update": "繼續更新",
   "native-cancel": "取消",
+  "native-role-restore": "恢復角色備份",
+  "native-role-restore-confirm": "將替換目前角色的會話、記憶、事件和設定（{{name}}，{{count}} 個會話，{{memories}} 條記憶，{{events}} 條事件）。備份為明文，僅匯入可信檔案",
   "native-export-group-chat-backup-title": "備份共同聊天（不含個人記憶及模型連線）",
   "native-restore-group-chat-backup-title": "恢復共同聊天（自動閒聊將關閉）",
   "native-group-chat-backup": "共同聊天備份",

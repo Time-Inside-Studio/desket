@@ -216,3 +216,27 @@ test('group reconciliation exchanges divergent messages once and tolerates an ol
   reads=0;await sync();assert.equal(reads,0);
   remote.post=()=>({ids:['g']});await sync();assert.equal(reads,0);
 });
+
+
+test('role backup captures and restores chats and portable profile atomically', t => {
+  const {repo, root} = fixture(t);
+  const {ProfileDatabase} = require('../../dist/runtime/platform/profile-database.cjs');
+  const {SessionStore} = require('../../dist/runtime/session-store.cjs');
+  const {createRoleBackup} = require('../../dist/runtime/platform/role-backup.cjs');
+  repo.database = new ProfileDatabase(path.join(root, 'profile.db'));
+  const ctx = repo.context('test.alpha', 'bundled');
+  const profile = {...ctx.profile, name: '测试角色'};
+  const manifest = {...ctx.pack.manifest, characterId: 'test.alpha'};
+  const store = new SessionStore(repo.database, profile);
+  const backup = createRoleBackup(repo, manifest, 'bundled', () => store);
+  store.append(store.active().id, [{id:'user-1', role:'user', text:'你好', time:1}, {id:'assistant-1', role:'assistant', text:'你好呀', time:2}]);
+  const raw = backup.capture();
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.sessions[0].messages.length, 2);
+  store.append(store.active().id, [{id:'extra', role:'user', text:'临时', time:3}]);
+  const plan = backup.prepare(parsed);
+  plan.apply();
+  assert.deepEqual(store.readMessages().map(row=>row.id), ['user-1','assistant-1']);
+  assert.throws(() => backup.prepare({...parsed, packageVersion:'wrong'}), /格式无效/);
+  ctx.dispose();
+});

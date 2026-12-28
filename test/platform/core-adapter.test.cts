@@ -92,3 +92,54 @@ test('desktop role ports scope resources, SQLite sessions and model requests to 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('chat window and inbox export through the scoped Core port and clipboard', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desket-export-'));
+  const userData = path.join(root, 'app');
+  fs.mkdirSync(userData);
+  const database = new ProfileDatabase(path.join(userData, 'profile.db'));
+  const identity = binding();
+  const manifest = {...identity.pack, name: '示例'};
+  const platform = createDesktopPlatform({database,pack:{manifest},requestBudget:createRequestBudget()});
+  let lifecycle;
+  const runtime = createInstanceRuntime({binding:identity, platform, leases:new ProfileLeases(),create(scope){
+    lifecycle = scope;
+    return { start(){}, save(){} };
+  }});
+  try {
+    await runtime.ready;
+    const store = lifecycle.platform.openSessions();
+    const id = store.active().id;
+    store.append(id,[{id:'first',role:'user',time:100,text:'导出测试'}]);
+    const parent = {isDestroyed:()=>false,webContents:{}};
+    const live = {longChat:parent,chatRevision:0};
+    const copies = [];
+    const dialog = {
+      showSaveDialog: async (_,options)=>({filePath:path.join(root,options.defaultPath)}),
+      showOpenDialog: async ()=>({filePaths:[path.join(root,'desket-chat.json')]}),
+      showMessageBox: async ()=>({response:1}),
+    };
+    const chat = require('../../dist/runtime/role-chat.cjs').createChat({manifest,dialog,userData,lifecycle,live,
+      clipboard:{copyText:value=>copies.push(value),writeImage:value=>copies.push(value)},nativeUi:()=> '我',broadcast(){}});
+    const handlers = new Map();
+    chat.registerSessions((key,handler)=>handlers.set(key,handler),()=>parent.webContents);
+    const send = (action,options={})=>handlers.get('session:files')({sender:parent.webContents},{id,action,...options});
+    const direct = (action,options={})=>chat.inbox.command('session:files',{id,action,...options},parent,()=>true);
+    await send('txt');
+    assert.match(fs.readFileSync(path.join(root,'desket-chat.txt'),'utf8'),/导出测试/);
+    await direct('txt',{destination:'clipboard'});
+    assert.match(copies[0],/导出测试/);
+    const page = await direct('png',{destination:'clipboard'});
+    assert.equal(page.rows[0].text,'导出测试');
+    await direct('write',{token:page.token,png:'iVBORw0KGgo='});
+    assert.equal(copies.length,2);
+    await direct('finish',{token:page.token});
+    await direct('json');
+    await send('import');
+    assert.equal(store.list().sessions.length,2);
+    await runtime.close();
+    assert.throws(()=>store.exportBatch(id,0),{code:'scope-stopped'});
+  } finally {
+    await runtime.close(); database.close();fs.rmSync(root,{recursive:true,force:true});
+  }
+});

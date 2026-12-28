@@ -7,6 +7,14 @@ class SessionStore extends CoreSessionStore {
   constructor(database, profile, initial, host = defaultHost) {
     const repository = new ChatRepository(database, profile.profileId);
     super(repository, profile, initial, host);
+    this.replaceChats = (entries, activeId) => this.write(() => {
+      repository.clearDirectory();
+      for (const {info, messages} of entries) {
+        const key = this.insertSession(info, messages.length);
+        this.insertMessages(key, messages, messages.map(row => row.localMemory || row.incomplete || row.kind === 'event' ? null : row.text));
+      }
+      this.setActive(this.requireSession(activeId).session_key);
+    });
     this.exportBatch = (id, after) => repository.exportBatch(this.requireSession(id).session_key, after);
   }
 }

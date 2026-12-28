@@ -497,7 +497,11 @@ export function createDesktopHost(host: Host, config: Config) {
     },
   };
   const powerMonitor = Object.assign(new EventEmitter(), { getSystemIdleTime: () => idleTime });
-  const clipboard = { writeText: (text: string) => host.send('clipboard.writeText', { text }) };
+  const clipboard = {
+    writeText: (text: string) => host.send('clipboard.writeText', { text }),
+    copyText: (text: string) => host.call('clipboard.writeText', { text }),
+    writeImage: (png: string) => host.call('clipboard.writeImage', { png }),
+  };
   const shell = { openExternal: (url: string) => host.call('shell.openExternal', { url }), openPath: (target: string) => host.call('shell.openPath', { path: target }), showItemInFolder: (target: string) => host.send('shell.showItemInFolder', { path: target }) };
   async function dispatch(method: string, payload: any) {
     if (isHostEvent(method, payload) === false) throw new Error('rpc-invalid-host-event');

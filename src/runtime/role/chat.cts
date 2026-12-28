@@ -1,8 +1,11 @@
 const path = require('node:path');
 function createChat({
   dialog,
+  clipboard,
   userData,
   manifest,
+  backupSettings,
+  settingsVersion,
   currentStory,
   lifecycle,
   chatAssist,
@@ -54,8 +57,17 @@ function createChat({
   }
   function registerSessions(handle, windowSender) {
     const files = require('./platform/chat-files.cjs').createChatFiles({
-      dialog, userData, manifest, store: ensureSessionStore, text: nativeUi,
+      dialog, clipboard, userData, manifest, store: ensureSessionStore, text: nativeUi,
       revision: () => live.chatRevision,
+      backup: require('./platform/role-backup.cjs').createRoleBackup(backupSettings,manifest,settingsVersion,ensureSessionStore),
+      restored: () => {
+        live.chatPlayback?.unsent?.clear();
+        live.chatSession = ensureSessionStore().readMessages();
+        live.state.history = ensureSessionStore().historyForContext();
+        live.chatRevision++;
+        live.chatClearRevision++;
+        broadcast();
+      },
       changed: () => { live.chatRevision++; broadcast(); },
     });
     handle('session:files', (event, input) => {

@@ -560,9 +560,37 @@ async function bindLongChat(api, signal) {
           const result = await api.companion('chat-assist', { kind: 'title', sessionId });
           if (result.error) throw Error(result.error);
           await refreshSessions();
+          return sessionState.sessions.find((item) => item.id === sessionId)?.title;
         } catch (failure) {
           error = failure.message || (($) => $['core-chat-assist-error']);
           render(state);
+          return undefined;
+        }
+      },
+      onRename: async (id, title) => {
+        if (switching || pending || state.busy || !id || !title.trim() || !api.sessionUpdate) return;
+        switching = true;
+        try {
+          const res = await api.sessionUpdate({ id, patch: { title: title.trim() } });
+          if (!signal.aborted && res?.list) syncSessionControls(res.list);
+        } catch (failure) {
+          error = failure.message || (($) => $['core-chat-session-switch-error']);
+          render(state);
+        } finally {
+          switching = false;
+        }
+      },
+      onPin: async (id, pinned) => {
+        if (switching || pending || state.busy || !id || !api.sessionUpdate) return;
+        switching = true;
+        try {
+          const res = await api.sessionUpdate({ id, patch: { pinned } });
+          if (!signal.aborted && res?.list) syncSessionControls(res.list);
+        } catch (failure) {
+          error = failure.message || (($) => $['core-chat-session-switch-error']);
+          render(state);
+        } finally {
+          switching = false;
         }
       },
       onActiveMessage: async (id, mode) => {

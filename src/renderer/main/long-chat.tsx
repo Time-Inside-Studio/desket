@@ -9,10 +9,13 @@ import {
   Milestone,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
+  Pin,
   Plus,
-  RefreshCw,
   Send,
   Settings,
+  Share2,
+  Sparkles,
   Square,
   Trash2,
 } from 'lucide-react';
@@ -23,6 +26,7 @@ import { Badge } from '../shared/ui/badge';
 import { createWindowView } from '../shared/window-view';
 import { Action, Button } from '../shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../shared/ui/dialog';
+import { Input } from '../shared/ui/input';
 import { ScrollArea } from '../shared/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '../shared/ui/tabs';
 import { Textarea } from '../shared/ui/textarea';
@@ -33,7 +37,7 @@ import { ChatActionPanel, ChatActionToggle, useActionDrawer } from './chat-actio
 import { ChatAvatar, LatestMessagesButton } from './chat-controls';
 import { chatMessages, LongChatMessages } from './long-chat-messages';
 import { chatWardrobePicker, ChatWardrobePicker } from './chat-wardrobe-picker';
-import { ChatFiles } from './chat-files';
+import { ChatFiles, ChatShareDialog } from './chat-files';
 import { ChatInbox, type DirectClient } from './chat-inbox';
 import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 import { StoryTimeline, type StoryChoice } from './story-timeline';
@@ -41,6 +45,7 @@ import { StoryTimeline, type StoryChoice } from './story-timeline';
 type SessionItem = {
   memoryPolicy?: string;
   storyKey?: string;
+  pinned?: boolean;
   id: string;
   title: string;
   automaticTitle?: 'default' | number | null;
@@ -62,7 +67,9 @@ type SessionSidebarModel = {
   onCreate?: (temporary?: boolean) => void;
   onPolicy?: (memoryPolicy: string) => void;
   onDelete?: (id: string, forget: boolean) => void;
-  onTitle?: (id: string) => void;
+  onTitle?: (id: string) => Promise<string | undefined> | void;
+  onRename?: (id: string, title: string) => Promise<void> | void;
+  onPin?: (id: string, pinned: boolean) => Promise<void> | void;
   onActiveMessage?: (id: string | null, mode: 'last-used' | 'manual') => void;
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
@@ -76,9 +83,10 @@ const memoryPolicies = [
   { value: 'global', label: ($) => $['core-memory-global'] },
 ] as const satisfies ReadonlyArray<{ value: string; label: (catalog: Record<string, string>) => string }>;
 
-const sessionGroups = ['today', 'yesterday', 'earlier'] as const;
+const sessionGroups = ['pinned', 'today', 'yesterday', 'earlier'] as const;
 type SessionGroup = (typeof sessionGroups)[number];
 const sessionGroupLabels = {
+  pinned: ($) => $['core-chat-session-pinned'],
   today: ($) => $['core-chat-session-today'],
   yesterday: ($) => $['core-chat-session-yesterday'],
   earlier: ($) => $['core-chat-session-earlier'],
@@ -135,7 +143,7 @@ function sessionGroup(timestamp?: number): SessionGroup {
 function groupSessions(sessions: SessionItem[]) {
   const buckets = new Map<SessionGroup, SessionItem[]>();
   for (const item of sessions) {
-    const group = sessionGroup(item.updatedAt || item.createdAt);
+    const group: SessionGroup = item.pinned ? 'pinned' : sessionGroup(item.updatedAt || item.createdAt);
     const list = buckets.get(group);
     if (list) list.push(item);
     else buckets.set(group, [item]);
@@ -211,6 +219,10 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [forgetRelated, setForgetRelated] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<{ id: string; title: string } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string; canGenerate: boolean } | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [generatingTitle, setGeneratingTitle] = useState(false);
 
   const toggleSidebar = () => {
     setSidebarOpen((open) => {
@@ -292,13 +304,19 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
     : storyUnavailable
       ? t(($) => $['core-story-unavailable'])
       : `${t(($) => $['core-story-timeline'])} / ${t(($) => $['core-story-daily'])}`;
-  const activeSessionTitle = activeSession
-    ? activeSession.automaticTitle === 'default'
+  const resolveSessionTitle = (item: SessionItem) =>
+    item.automaticTitle === 'default'
       ? t(($) => $['core-chat-session-default'])
-      : typeof activeSession.automaticTitle === 'number'
-        ? t(($) => $['core-chat-session-numbered'], { number: sessionNumber.format(activeSession.automaticTitle) })
-        : activeSession.title
-    : '';
+      : typeof item.automaticTitle === 'number'
+        ? t(($) => $['core-chat-session-numbered'], { number: sessionNumber.format(item.automaticTitle) })
+        : item.title;
+  const activeSessionTitle = activeSession ? resolveSessionTitle(activeSession) : '';
+  const chatFilesInvoke = client?.chatFiles ?? api?.chatFiles;
+  const exportableSessions = sessionModel.sessions.map((item) => ({
+    id: item.id,
+    title: resolveSessionTitle(item),
+    messageCount: item.messageCount,
+  }));
   const isOnline = client?.role.phase === 'running';
 
   return (
@@ -417,6 +435,19 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               </TooltipTrigger>
               <TooltipContent side="bottom">{storyTooltip}</TooltipContent>
             </Tooltip>
+          )}
+          {chatFilesInvoke && sessionModel.activeSessionId && (
+            <IconTooltipButton
+              variant="ghost"
+              size="icon-compact"
+              type="button"
+              tooltip={t(($) => $['core-chat-files-share-trigger'])}
+              ariaLabel={t(($) => $['core-chat-files-share-trigger'])}
+              side="bottom"
+              onClick={() => setShareTarget({ id: sessionModel.activeSessionId, title: activeSessionTitle })}
+            >
+              <Share2 className="size-4" aria-hidden="true" />
+            </IconTooltipButton>
           )}
           <Dialog>
             <Tooltip>
@@ -551,16 +582,10 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                         typeof ts === 'number' && Number.isFinite(ts)
                           ? (group === 'today' ? sessionTime : sessionDate).format(ts)
                           : '';
-                      const title =
-                        item.automaticTitle === 'default'
-                          ? t(($) => $['core-chat-session-default'])
-                          : typeof item.automaticTitle === 'number'
-                            ? t(($) => $['core-chat-session-numbered'], {
-                                number: sessionNumber.format(item.automaticTitle),
-                              })
-                            : item.title;
+                      const title = resolveSessionTitle(item);
                       const confirming = confirmDeleteId === item.id;
                       const isIsolated = item.memoryPolicy === 'isolated';
+                      const isPinned = !!item.pinned;
                       return (
                         <div key={item.id} className="flex min-w-0 flex-col">
                           <div
@@ -597,6 +622,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 )}
                               />
                               <span className="min-w-0 flex-1 truncate text-start">{title}</span>
+                              {isPinned && <Pin className="size-3 shrink-0 text-primary/80" aria-hidden="true" />}
                               {isIsolated && (
                                 <MessageSquareDashed
                                   className="size-3 shrink-0 text-muted-foreground/75"
@@ -624,6 +650,20 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
+                                tooltip={isPinned ? t(($) => $['core-chat-session-unpin']) : t(($) => $['core-chat-session-pin'])}
+                                ariaLabel={isPinned ? t(($) => $['core-chat-session-unpin']) : t(($) => $['core-chat-session-pin'])}
+                                aria-pressed={isPinned}
+                                disabled={confirming}
+                                side="top"
+                                className={cn('text-muted-foreground hover:text-foreground', isPinned && 'text-primary')}
+                                onClick={() => sessionModel.onPin?.(item.id, !isPinned)}
+                              >
+                                <Pin className={cn('size-3', isPinned && 'fill-current')} aria-hidden="true" />
+                              </IconTooltipButton>
+                              <IconTooltipButton
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
                                 tooltip={targetLabel}
                                 ariaLabel={targetLabel}
                                 aria-pressed={fixedTarget}
@@ -641,15 +681,37 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                disabled={(item.messageCount ?? 0) < 2 || confirming}
-                                tooltip={t(($) => $['core-chat-assist-title-regenerate'])}
-                                ariaLabel={t(($) => $['core-chat-assist-title-regenerate'])}
+                                disabled={confirming}
+                                tooltip={t(($) => $['core-chat-session-rename'])}
+                                ariaLabel={t(($) => $['core-chat-session-rename'])}
                                 side="top"
                                 className="text-muted-foreground hover:text-foreground"
-                                onClick={() => sessionModel.onTitle?.(item.id)}
+                                onClick={() => {
+                                  setRenameDraft(title);
+                                  setRenameTarget({
+                                    id: item.id,
+                                    title,
+                                    canGenerate: (item.messageCount ?? 0) >= 2,
+                                  });
+                                }}
                               >
-                                <RefreshCw className="size-3" aria-hidden="true" />
+                                <Pencil className="size-3" aria-hidden="true" />
                               </IconTooltipButton>
+                              {chatFilesInvoke && (
+                                <IconTooltipButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  disabled={confirming}
+                                  tooltip={t(($) => $['core-chat-session-share'])}
+                                  ariaLabel={t(($) => $['core-chat-session-share'])}
+                                  side="top"
+                                  className="text-muted-foreground hover:text-foreground"
+                                  onClick={() => setShareTarget({ id: item.id, title })}
+                                >
+                                  <Share2 className="size-3" aria-hidden="true" />
+                                </IconTooltipButton>
+                              )}
                               {canDeleteSession && (
                                 <IconTooltipButton
                                   type="button"
@@ -735,8 +797,13 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             </ScrollArea>
 
             <div className="flex shrink-0 flex-col gap-compact border-t border-border/60 bg-background/45 px-field py-row">
-              <ChatFiles key={sessionModel.activeSessionId} id={sessionModel.activeSessionId} title={activeSessionTitle}
-                role={roleName} invoke={client?.chatFiles ?? api?.chatFiles} refresh={sessionModel.onImported} />
+              <ChatFiles
+                key={sessionModel.activeSessionId}
+                id={sessionModel.activeSessionId}
+                sessions={exportableSessions}
+                invoke={chatFilesInvoke}
+                refresh={sessionModel.onImported}
+              />
               <div className="flex items-center justify-between gap-compact">
                 <span className="text-caption font-medium text-foreground">{t(($) => $['core-memory-range'])}</span>
                 <InfoTip
@@ -884,6 +951,92 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           </div>
         </div>
       </div>
+
+      <ChatShareDialog
+        open={!!shareTarget}
+        onOpenChange={(open) => {
+          if (!open) setShareTarget(null);
+        }}
+        id={shareTarget?.id ?? ''}
+        title={shareTarget?.title}
+        role={roleName}
+        avatar={avatar}
+        invoke={chatFilesInvoke}
+      />
+
+      <Dialog
+        open={!!renameTarget}
+        onOpenChange={(open) => {
+          if (!open && !generatingTitle) setRenameTarget(null);
+        }}
+      >
+        <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()} className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t(($) => $['core-chat-session-rename'])}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-field">
+            <Input
+              value={renameDraft}
+              maxLength={80}
+              disabled={generatingTitle}
+              placeholder={t(($) => $['core-chat-session-rename-placeholder'])}
+              onChange={(event) => setRenameDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && renameTarget && renameDraft.trim() && !generatingTitle) {
+                  event.preventDefault();
+                  void sessionModel.onRename?.(renameTarget.id, renameDraft.trim());
+                  setRenameTarget(null);
+                }
+              }}
+            />
+            <div className="flex items-center justify-between gap-compact">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-compact"
+                disabled={!renameTarget?.canGenerate || generatingTitle}
+                onClick={async () => {
+                  if (!renameTarget || !sessionModel.onTitle) return;
+                  setGeneratingTitle(true);
+                  try {
+                    const generated = await sessionModel.onTitle(renameTarget.id);
+                    if (generated) setRenameDraft(generated);
+                  } finally {
+                    setGeneratingTitle(false);
+                  }
+                }}
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                <span>{t(($) => $['core-chat-session-generate-title'])}</span>
+              </Button>
+              <div className="flex items-center gap-compact">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={generatingTitle}
+                  onClick={() => setRenameTarget(null)}
+                >
+                  {t(($) => $['core-common-cancel'])}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={generatingTitle || !renameDraft.trim()}
+                  onClick={() => {
+                    if (!renameTarget || !renameDraft.trim()) return;
+                    void sessionModel.onRename?.(renameTarget.id, renameDraft.trim());
+                    setRenameTarget(null);
+                  }}
+                >
+                  {t(($) => $['core-chat-session-save'])}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ThemeScope>
   );
 }

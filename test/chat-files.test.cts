@@ -73,6 +73,15 @@ test('chat files preserve SQLite order, reject stale writes and restore isolated
     assert.equal(copy.memoryPolicy, 'isolated');
     assert.equal(copy.messageCount, 502);
     assert.notEqual(store.readMessages(copy.id, { limit: 0 })[0].id, 'm0');
+    // Share a non-active session as TXT and export only selected sessions as JSON.
+    await files(parent, { id: copy.id, action: 'txt' }, () => true);
+    const copyTxt = fs.readFileSync(path.join(root, 'desket-chat.txt'), 'utf8');
+    assert.ok(copyTxt.includes('测试🙂0\n'));
+    await files(parent, { id, action: 'json', sessionIds: [copy.id] }, () => true);
+    const filtered = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(filtered.sessions.length, 1);
+    assert.equal(filtered.sessions[0].messages.length, 502);
+    await assert.rejects(files(parent, { id, action: 'json', sessionIds: [] }, () => true));
     fs.writeFileSync(file, JSON.stringify({ ...data, characterId: 'wrong' }));
     await assert.rejects(send('import'));
     data.sessions.push({ title: 'bad', messages: [{ role: 'system', text: 'private', time: 0 }] });

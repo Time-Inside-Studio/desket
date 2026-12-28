@@ -29,11 +29,18 @@ function* batches(store, id) {
   }
 }
 
-function archive(store, characterId) {
+function archive(store, characterId, sessionIds) {
+  const selected = Array.isArray(sessionIds)
+    ? new Set(sessionIds.filter((value) => typeof value === 'string' && value))
+    : null;
+  if (Array.isArray(sessionIds) && (!selected || !selected.size || selected.size !== sessionIds.length)) {
+    throw Error('chat-file-invalid');
+  }
   const sessions = [];
   let size = 0,
     count = 0;
   for (const { id, title } of store.list().sessions) {
+    if (selected && !selected.has(id)) continue;
     const messages = [];
     for (const batch of batches(store, id)) {
       size += Buffer.byteLength(JSON.stringify(batch));
@@ -54,7 +61,23 @@ function archive(store, characterId) {
   return data;
 }
 
-function createChatFiles({ dialog, userData, manifest, store, text, revision, changed }) {
+function* transcript(store, id, user, name) {
+  let written = false;
+  for (const rows of batches(store, id)) {
+    yield rows
+      .map((row) => {
+        const speaker = row.role === 'user' ? user : name;
+        return (
+          '[' + new Date(row.time).toLocaleString() + '] ' + speaker + '\n' + row.text.replace(/\r\n?/g, '\n') + '\n\n'
+        );
+      })
+      .join('');
+    written = true;
+  }
+  if (!written) throw Error('chat-file-empty');
+}
+
+function createChatFiles({ dialog, clipboard, userData, manifest, store, text, revision, changed, backup, restored }) {
   let pending;
   const external = (file) => {
     const root = fs.realpathSync(userData).toLowerCase();
@@ -70,8 +93,15 @@ function createChatFiles({ dialog, userData, manifest, store, text, revision, ch
   };
   return async function files(parent, input, valid) {
     const { action, id } = input;
+    const hasSession = (targetId) =>
+      typeof targetId === 'string' && store().list().sessions.some((item) => item.id === targetId);
     const check = () => {
-      if (!valid() || id !== store().active().id) throw Error('chat-file-stale');
+      if (!valid()) throw Error('chat-file-stale');
+      if (['txt', 'png', 'read', 'write', 'finish'].includes(action)) {
+        if (!hasSession(id)) throw Error('chat-file-stale');
+        return;
+      }
+      if (id !== store().active().id) throw Error('chat-file-stale');
     };
     check();
     if (['read', 'write', 'finish'].includes(action)) {
@@ -93,12 +123,44 @@ function createChatFiles({ dialog, userData, manifest, store, text, revision, ch
       // Only numbered PNGs under the folder chosen by this window. Never take a path from IPC.
       if (typeof input.png !== 'string' || input.png.length > 16 * 1024 * 1024 || !input.png.startsWith('iVBORw0KGgo'))
         throw Error('chat-file-png');
+      if (job.copy) {
+        await clipboard.writeImage(input.png);
+        return { ok: true };
+      }
       const name = 'chat-' + String(++job.page).padStart(4, '0') + '.png';
       if (fs.realpathSync(job.dir) !== job.dir) throw Error('chat-file-path');
       fs.writeFileSync(path.join(job.dir, name), Buffer.from(input.png, 'base64'), { flag: 'wx' });
       return { ok: true };
     }
     pending = undefined;
+    if (action === 'backup' || action === 'restore') {
+      const filters=[{name:'Desket', extensions:['desketbackup']}];
+      if (action === 'backup') {
+        const result=await dialog.showSaveDialog(parent,{defaultPath:'role.desketbackup',filters});
+        if(result.canceled)return {cancelled:true};
+        check();
+        const target=external(result.filePath);
+        if(path.extname(target).toLowerCase()!=='.desketbackup')throw Error('backup-path');
+        const tmp=target+'.'+randomUUID()+'.tmp';
+        try { fs.writeFileSync(tmp,backup.capture(),{flag:'wx',mode:0o600});fs.renameSync(tmp,target); }
+        finally { fs.rmSync(tmp,{force:true}); }
+        return {ok:true};
+      }
+      const source=await dialog.showOpenDialog(parent,{properties:['openFile'],filters});
+      if(source.canceled)return {cancelled:true};
+      check();
+      const file=source.filePaths[0],stat=fs.statSync(file);
+      if(!stat.isFile()||stat.size>require('./portable-profile.cjs').backupLimits.bytes)throw Error('backup-size');
+      const ticket=revision();
+      const plan=backup.prepare(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(file))));
+      const answer=await dialog.showMessageBox(parent,{
+        message:text($=>$['native-role-restore-confirm'],{name:manifest.name,count:plan.count,memories:plan.memories,events:plan.events}),
+        buttons:[text($=>$['native-cancel']),text($=>$['native-role-restore'])],cancelId:0,defaultId:0,
+      });
+      if(answer.response!==1)return {cancelled:true};
+      check();if(ticket!==revision())throw Error('backup-stale');
+      plan.apply();restored();return {ok:true};
+    }
     if (action === 'import') {
       const file = await dialog.showOpenDialog(parent, {
         properties: ['openFile'],
@@ -130,16 +192,31 @@ function createChatFiles({ dialog, userData, manifest, store, text, revision, ch
       changed();
       return { ok: true };
     }
+    const copy = input.destination === 'clipboard';
+    if (copy && action === 'txt') {
+      const body = Array.from(
+        transcript(
+          store(),
+          id,
+          text(($) => $['native-chat-file-me']),
+          manifest.name,
+        ),
+      ).join('');
+      await clipboard.copyText(body);
+      return { ok: true };
+    }
     if (action === 'png') {
-      const folder = await dialog.showOpenDialog(parent, { properties: ['openDirectory', 'createDirectory'] });
-      if (folder.canceled) return { cancelled: true };
+      const folder = copy
+        ? null
+        : await dialog.showOpenDialog(parent, { properties: ['openDirectory', 'createDirectory'] });
+      if (folder?.canceled) return { cancelled: true };
       check();
       const iterator = batches(store(), id);
       const rows = iterator.next().value;
       if (!rows) throw Error('chat-file-empty');
-      const dir = fs.mkdtempSync(external(path.join(folder.filePaths[0], 'desket-chat-')));
+      const dir = copy ? null : fs.mkdtempSync(external(path.join(folder.filePaths[0], 'desket-chat-')));
       const token = randomUUID();
-      pending = { parent, id, token, iterator, dir, page: 0, revision: revision(), valid };
+      pending = { parent, id, token, iterator, copy, dir, page: 0, revision: revision(), valid };
       return { token, rows };
     }
     if (!['txt', 'json'].includes(action)) throw Error('chat-file-invalid');
@@ -154,33 +231,17 @@ function createChatFiles({ dialog, userData, manifest, store, text, revision, ch
     const temporary = target + '.' + randomUUID() + '.tmp';
     try {
       if (action === 'json')
-        fs.writeFileSync(temporary, archive(store(), manifest.characterId), { flag: 'wx', mode: 0o600 });
+        fs.writeFileSync(temporary, archive(store(), manifest.characterId, input.sessionIds), { flag: 'wx', mode: 0o600 });
       else {
         const fd = fs.openSync(temporary, 'wx', 0o600);
         try {
-          let written = false;
-          const user = text(($) => $['native-chat-file-me']);
-          for (const rows of batches(store(), id)) {
-            fs.writeFileSync(
-              fd,
-              rows
-                .map((row) => {
-                  const speaker = row.role === 'user' ? user : manifest.name;
-                  return (
-                    '[' +
-                    new Date(row.time).toLocaleString() +
-                    '] ' +
-                    speaker +
-                    '\n' +
-                    row.text.replace(/\r\n?/g, '\n') +
-                    '\n\n'
-                  );
-                })
-                .join(''),
-            );
-            written = true;
-          }
-          if (!written) throw Error('chat-file-empty');
+          for (const chunk of transcript(
+            store(),
+            id,
+            text(($) => $['native-chat-file-me']),
+            manifest.name,
+          ))
+            fs.writeFileSync(fd, chunk);
         } finally {
           fs.closeSync(fd);
         }

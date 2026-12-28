@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"net/url"
 
 	"desket-go/internal/desktop"
@@ -19,6 +21,17 @@ func hostRequest(host *desktop.Host, method string, raw json.RawMessage) (any, e
 			return nil, err
 		}
 		return host.MemoryDiagnostics(options.Detail)
+	case "clipboard.writeImage":
+		var data struct{ PNG []byte }
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return nil, err
+		}
+		// Match the chat renderer's maximum bitmap size before decoding in the native clipboard.
+		config, err := png.DecodeConfig(bytes.NewReader(data.PNG))
+		if err != nil || config.Width != 1080 || config.Height < 1 || config.Height > 8192 {
+			return nil, fmt.Errorf("invalid chat image")
+		}
+		return nil, mygo.Clipboard.WriteImage(data.PNG)
 	case "image.normalize":
 		return normalizeImage(raw)
 	case "menu.popup":

@@ -30,6 +30,8 @@ module.exports = {
   "native-update-session-credentials-detail": "These credentials must be entered again after the update restarts the app. Continue?",
   "native-continue-update": "Continue update",
   "native-cancel": "Cancel",
+  "native-role-restore": "Restore role backup",
+  "native-role-restore-confirm": "This replaces this role’s sessions, memories, events, and settings ({{name}}, {{count}} sessions, {{memories}} memories, {{events}} events). The backup is unencrypted. Import only a trusted file",
   "native-export-group-chat-backup-title": "Back up group chat (excluding personal memories and model connections)",
   "native-restore-group-chat-backup-title": "Restore group chat (automatic conversation will be disabled)",
   "native-group-chat-backup": "Group chat backup",
