@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
   "version": "0.1.4-dev",
-  "commit": "71bf71aec837bbf55ab214205f3fcf77d85ae53e",
+  "commit": "478de63b447b11f9d60aa9a6eb44e95eb037bc42",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
@@ -13,7 +13,7 @@
     "appearance-rules.ts": "fcf953eed1599fe0fcbc80a6e309e19e61b899773181bb4e5ddaffc082d1205d",
     "appearance-transition.ts": "ccedd1a0463c573b73b38a7d40f0c3574cbd5ed2b2e46f3be7b5e2782d011214",
     "chat-wardrobe.ts": "ee04c12cee5d939e6edb4c50e746230a38140ce7dfd650fe6d2e2c5684a4bd65",
-    "canon-factory.ts": "f42df4fae6494dd896907a8e17185a289ea5393a98901706441580c3c5856701",
+    "canon-factory.ts": "0b14fb66c34f69a91410277a586fc96f6d0ebf86bf075857c6754a4a180a6b71",
     "canon-facts.ts": "a3b3ca03dc16dac96d6f625f2e4373c85eabd9d737009304089d1da2565e889a",
     "canon-worldview.ts": "297ba9762c9fdd12c06514755cd253d1b433328e5872ee3b2fc5ec4ffa3ca22a",
     "generic-canon.ts": "d76f520bd58c9c9cc5f7f5469619775fed3390aa354377838d11ef845de20f7c",
