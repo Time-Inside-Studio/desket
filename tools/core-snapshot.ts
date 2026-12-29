@@ -14,7 +14,7 @@ const modules = ['appearance-actor', 'appearance-capabilities', 'appearance-inpu
   'collection-worldbook', 'companion-runtime', 'companion-store', 'dialogue-turn', 'expression', 'important-events',
   'memory-runtime', 'mood-plan', 'proactive-config', 'proactive-runtime', 'reminders-runtime', 'touch-dialogue',
   'appearance-frame', 'care-policy', 'chat-assist', 'chat-input', 'chat-session', 'daily-factory', 'descriptions', 'github-distribution',
-  'dialogue-context', 'dialogue-tools', 'dialogue-engine', 'dialogue-packet', 'dialogue-result', 'dialogue-stream', 'generation-limits', 'host', 'local-dialogue',
+  'diagnostics', 'dialogue-context', 'dialogue-tools', 'dialogue-engine', 'dialogue-packet', 'dialogue-result', 'dialogue-stream', 'generation-limits', 'host', 'local-dialogue',
   'memory-recall', 'model-content', 'model-dialogue', 'model-providers', 'model-wire', 'structured-dialogue', 'model-prompts', 'reality-context', 'story-timeline',
   'persona-defaults', 'platform-adapter', 'portable-profile', 'presentation', 'presentation-ir', 'presentation-plan', 'role-interactions',
   'role-settings', 'role-state', 'routine-policy', 'runtime', 'runtime-registry', 'session-store', 'snapshot-value', 'wire', 'worldbook'];
