@@ -27,6 +27,7 @@ function wardrobeSections<Card extends { id: string }>(rows: Card[], items: Clot
 function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
   let session=randomUUID(),scene=null,window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
   const frameCache=new Map();
+  let previousFrames = new Map(), updateId = 0;
   let expressionPreview='';
   function measure(stage,status,started,reason){try{diagnostics?.event('wardrobe.operation.finished',{module:'render',category:status==='failed'?'error':'performance',level:status==='failed'?'error':'info',status,details:{stage,durationMs:Math.max(0,Date.now()-started),reason}});}catch{}}
   const timedApply=async patch=>{const started=Date.now();try{const result=await apply(patch),reason=result?.error?'application-failed':result?.saveError?'save-failed':result?.syncPending?'sync-pending':result?.superseded?'superseded':undefined;measure('apply',result?.error||result?.saveError?'failed':result?.syncPending?'partial':'succeeded',started,reason);return result;}catch(error){measure('apply','failed',started,'execution-failed');throw error;}};
@@ -75,17 +76,20 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     if(disposed||!window||window.isDestroyed())return;
     const view=model.view(),draft=view.draft;if(!draft||suppressed||!window.isVisible()&&!hiddenWanted)return;
     const original=current(),changes=edits(),names=labels(),selected=validate(draft.patch,original);
-    const roleLabels=pack.manifest.presentation.localized?.[locale()]?.labels||{};
-    const catalog=createWardrobeCatalog({composition,appearance,rules,expression,labels:{...roleLabels,...names.expressionNames},text:key=>names[key]});
     if(draft.tab!=='expression')expressionPreview='';
     const previewPose=expressionPreview||draft.previewPose;
-    const rows=catalog.build(draft.tab,selected,original,previewPose,changes);
-    const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
+    const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,original,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
     lastBusy=!!status;
-    if(key===signature)return;signature=key;options=new Map(rows.map(row=>[row.id,row]));
+    if(key===signature)return;
+    const roleLabels=pack.manifest.presentation.localized?.[locale()]?.labels||{};
+    const catalog=createWardrobeCatalog({composition,appearance,rules,expression,labels:{...roleLabels,...names.expressionNames},text:key=>names[key]});
+    const rows=catalog.build(draft.tab,selected,original,previewPose,changes);
+    options=new Map(rows.map(row=>[row.id,row]));
     window.setAlwaysOnTop?.(!!original.alwaysOnTop&&!original.focusMode);
     const native=pet()?.nativeFrames;
     const scope=JSON.stringify([!!original.adultMode,changes?.revision,changes?.assetPrivacy]);
+    const baseId = signature && scope === frameCacheScope ? updateId : 0;
+    const nextFrames = new Map();
     if(scope!==frameCacheScope){frameCache.clear();frameCacheScope=scope;}
     const frame=(settings,pose)=>{
       if(!native?.candidate)return undefined;
@@ -101,7 +105,9 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const states=changes?.substates?.[`${draft.previewPose}:${selected.outfit}`]||[];
     const cards=wardrobeSections<typeof rows[number]>(rows,states,names).map(({row,heading})=>{
       const candidate=row.enabled?frame(validate(row.patch,selected),row.previewPose||previewPose):null;
-      return {id:row.id,label:row.label,heading,enabled:row.enabled,selected:row.selected,applied:row.applied,frame:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
+      if (candidate) nextFrames.set(row.id, candidate);
+      const reuse = !!baseId && !!candidate && previousFrames.get(row.id) === candidate;
+      return {id:row.id,label:row.label,heading,enabled:row.enabled,selected:row.selected,applied:row.applied,reuse:reuse||undefined,frame:reuse?undefined:candidate||null,crop:draft.tab==='expression'?candidate?.previewCrop:undefined};
     });
     const preview=frame(selected,previewPose)||null;
     const outfit=composition.outfitNames[selected.outfit]||selected.outfit,face=selected.expression==='auto'?names.auto:expression.names[selected.expression]||selected.expression;
@@ -111,16 +117,19 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const changingPose=draft.fixPose&&draft.dirty;
     const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:(draft.tab==='expression'&&appearance.composition.poses[previewPose]?.back?names.faceOnly:original.focusMode?names.focus:''));
     if(status||view.applying)endTryOn();
-    window.webContents.send('wardrobe:update',{session,scene:!!scene,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
+    window.webContents.send('wardrobe:update',{session,baseId,updateId:updateId+1,scene:!!scene,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
       labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,previewHint:names.previewHint,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,pose:names.pose,poseHelp:names.poseHelp,poseTip:names.poseTip,undoPose:names.undoPose,selected:names.selected,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
       poseName,poseEffect:changingPose&&original.behaviorMode==='free'?names.stopWalking:'',
-      files:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:changingPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
+      files:baseId?undefined:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:changingPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
+    previousFrames = nextFrames;
+    signature = key;
+    updateId++;
   }
   function invalidateAccess(force=false){
     if(!window||window.isDestroyed())return;
     const settings=current(),changes=edits(),next=JSON.stringify([!!settings.adultMode,changes?.revision,changes?.assetPrivacy]);
-    if(force||accessSignature&&next!==accessSignature){endTryOn();signature='';frameCache.clear();frameCacheScope='';window.webContents.send('wardrobe:invalidate');}
+    if(force||accessSignature&&next!==accessSignature){endTryOn();signature='';previousFrames.clear();frameCache.clear();frameCacheScope='';window.webContents.send('wardrobe:invalidate');}
     accessSignature=next;
   }
   function bounds(){
@@ -190,10 +199,12 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
         expressionPreview=row.previewPose;
         return refresh();
       }
-      if(Object.keys(row.patch).length)model.edit(row.patch);
       // Only pose cards change activity. Other tabs can suggest a compatible preview.
-      if(row.previewPose&&view.draft.tab==='pose')model.pose(row.previewPose,true);
-      else if(row.previewPose&&row.previewPose!==view.draft.previewPose)model.pose(row.previewPose,false);
+      const fixed = view.draft.tab === 'pose';
+      const preview = row.previewPose && (fixed || row.previewPose !== view.draft.previewPose)
+        ? {pose:row.previewPose, fixed} : undefined;
+      if (Object.keys(row.patch).length) model.edit(row.patch, preview);
+      else if (preview) model.pose(preview.pose, preview.fixed);
     }else if(action.command==='undo-pose'&&view.draft.fixPose&&view.draft.dirty){
       const original=current(),selected=validate(view.draft.patch,original);
       const supported=appearance.composition.poses[original.pose]?.bodies?.[selected.outfit];
@@ -222,7 +233,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
   function hide(){if(window&&!window.isDestroyed()){hiddenWanted=window.isVisible();suppressed=true;window.hide();signature='';invalidateAccess(true);}}
   function show(){if(hiddenWanted&&window&&!window.isDestroyed()&&!hidden()){hiddenWanted=false;suppressed=false;if(!lastDisplay)window.setBounds(bounds());window.showInactive();signature='';refresh();}}
   function didHide(){if(window&&!window.isDestroyed()&&!window.isVisible()){signature='';invalidateAccess(true);}}
-  function dispose(){disposed=true;model.dispose();if(model!==desktop)desktop.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();frameCache.clear();}
+  function dispose(){disposed=true;model.dispose();if(model!==desktop)desktop.dispose();if(window&&!window.isDestroyed()){invalidateAccess(true);window.destroy();}window=null;options.clear();previousFrames.clear();frameCache.clear();}
   function prepareClose({leavingScene=false}={}){
     const {draft,pending}=model.view();
     const desktopDirty=scene&&!leavingScene&&desktop.view().draft?.dirty;

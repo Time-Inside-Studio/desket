@@ -330,3 +330,25 @@ func TestWardrobePoseTipAndUndo(t *testing.T) {
 		}
 	}
 }
+
+func TestWardrobeDeltaRequiresMatchingSessionAndAssets(t *testing.T) {
+	w := newWardrobeCacheTest()
+	frame := &pet.Frame{Width: 16, Height: 16, Layers: []pet.Layer{{Path: "body.png", Width: 16, Height: 16}}}
+	state := wardrobeState{Session: "first", UpdateID: 1, Files: []string{"body.png"}, Cards: []wardrobeCard{{ID: "a", Enabled: true, Frame: frame}}}
+	updateWardrobeCacheTest(t, w, state)
+	_, bitmap := finishWardrobeCacheTest(t, w)
+	state.BaseID, state.UpdateID, state.Files = 1, 2, nil
+	state.Cards[0] = wardrobeCard{ID: "a", Enabled: true, Selected: true, Reuse: true}
+	updateWardrobeCacheTest(t, w, state)
+	if w.bitmaps["a"] != bitmap || len(w.requested) != 0 || len(w.state.Files) != 1 || !w.state.Cards[0].Selected {
+		t.Fatal("selection delta discarded the cached image or file list")
+	}
+	state.BaseID, state.UpdateID, state.AllowRestricted = 2, 3, true
+	raw, _ := json.Marshal(state)
+	if w.Update(raw) == nil || w.state.UpdateID != 2 {
+		t.Fatal("accepted a stale access scope")
+	}
+	if len(w.actions) != 1 || (<-w.actions).Command != "retry-preview" {
+		t.Fatal("missing full refresh request")
+	}
+}
