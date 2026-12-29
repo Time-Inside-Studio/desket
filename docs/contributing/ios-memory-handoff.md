@@ -1,6 +1,6 @@
 # Pocket iOS 角色手记交接
 
-Mac Agent 在 `desket-pocket-ios` 接入 SwiftUI、模型请求、会话管理和设备同步。以 Android 的宿主脚本、测试和中文资源为对照，沿用 Core 的分类、去重、时效、召回与遗忘规则。先读 iOS 的 `README.md`、`docs/contributing/README.md`，以及 Core 的 `dev-specs/` 下的概念、设置结构和无障碍规范。
+Mac Agent 在 `desket-pocket-apple` 接入 SwiftUI、模型请求、会话管理和设备同步。以 Android 的宿主脚本、测试和中文资源为对照，沿用 Core 的分类、去重、时效、召回与遗忘规则。先读 iOS 的 `README.md`、`docs/contributing/README.md`，以及 Core 的 `dev-specs/` 下的概念、设置结构和无障碍规范。
 
 ## 准备运行时
 
@@ -15,8 +15,8 @@ core_sha=$(plutil -extract coreSha256 raw -o - "$assets/vendor.json")
 printf '%s  %s\n' "$core_sha" "$assets/desket-core.js" | shasum -a 256 -c - || exit 1
 printf '%s  %s\n' 'f5475318ee2859134621cca15fb9d5bc1cbeb1e1031e68abe2aa93f746c3c38b' "$assets/pocket-host.js" | shasum -a 256 -c - || exit 1
 for file in desket-core.js pocket-host.js vendor.json; do
-  cp "$assets/$file" "desket-pocket-ios/Runtime/$file"
-  cmp "$assets/$file" "desket-pocket-ios/Runtime/$file" || exit 1
+  cp "$assets/$file" "desket-pocket-apple/Runtime/$file"
+  cmp "$assets/$file" "desket-pocket-apple/Runtime/$file" || exit 1
 done
 ```
 
@@ -24,7 +24,7 @@ Core 打包时生成的内部变量名包含临时目录标识，每次构建以
 
 ## P0 会话、权限和设备同步
 
-Swift 路径相对于 `desket-pocket-ios/`，Kotlin 路径相对于 `app/src/main/java/app/desket/pocket/`。
+Swift 路径相对于 `desket-pocket-apple/`，Kotlin 路径相对于 `app/src/main/java/app/desket/pocket/`。
 
 1. 在 `Editors.swift` 的会话编辑器提供「顺延」「独立」「互通」，分别传 `timeline`、`isolated`、`global`。以 `session.create({title, memoryPolicy: "isolated"})` 新建「临时对话」。提示「独立会话保留聊天记录，暂停读取和写入长期记忆」。切换到独立时宿主清理该会话待整理消息。删除确认框增加默认关闭的「同时忘记这个会话产生的长期记忆」，提交 `session.delete({id, forget})`。参考 `PocketEditors.kt`。
 2. 角色手记的开关从 `view.memorySettings` 读取，每次向 `memory.settings` 提交本次变更字段。使用角色自己的设置，服务地址和整理模型取自已保存的连接。
@@ -60,7 +60,7 @@ Swift 路径相对于 `desket-pocket-ios/`，Kotlin 路径相对于 `app/src/mai
 
 ```bash
 ./Tests/run.sh
-xcodebuild -project desket-pocket-ios.xcodeproj -scheme desket-pocket-ios -destination 'generic/platform=iOS Simulator' build
+xcodebuild -project desket-pocket-apple.xcodeproj -scheme desket-pocket-apple -destination 'generic/platform=iOS Simulator' build
 ```
 
 | 场景 | 预期结果 |
