@@ -90,6 +90,7 @@ function startApplication() {
       worldId: platformWorldId,
       empty: true,
       diagnostics: systemLog,
+      publisherSource: require('./platform/trust-authority.cjs'),
     });
     const { packageService } = applicationData;
     platformPlugins = require('./platform/builtin-plugins.cjs').createBuiltinPlugins({
