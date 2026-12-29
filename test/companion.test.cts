@@ -103,7 +103,7 @@ test('fallback, media and duplicate callbacks cannot trigger extraction for an e
 });
 
 test('session-capable companion batches strictly by sessionId and timelineId across reopen without leaking metadata',async t=>{
-  const mock=await server(t,body=>{
+  const mock=await server(t,_body=>{
     const parsed=JSON.parse(body.messages[1].content);
     for(const row of parsed.messages){
       assert.equal(row.sessionId,undefined);
@@ -157,7 +157,7 @@ test('session-capable companion batches strictly by sessionId and timelineId acr
 });
 
 test('session-capable companion isolates historical rows without origin and never fabricates active session origin',async t=>{
-  const mock=await server(t,body=>{
+  const mock=await server(t,_body=>{
     const rows=JSON.parse(body.messages[1].content).messages;
     return response({memories:rows.map(r=>({text:r.text,sourceId:r.id,quote:r.text}))});
   });
@@ -280,7 +280,7 @@ test('MEM-03: mock route enforces finish_reason length rejection, decision table
 
 test('MEM-03: explicit remember never pauses auto queue and reports empty/invalid status accurately',async t=>{
   let mode='empty';
-  const mock=await server(t,body=>{
+  const mock=await server(t,_body=>{
     if(mode==='empty')return {choices:[{message:{content:JSON.stringify({memories:[]})}}]};
     if(mode==='fail')throw Error('boom');
     return response({memories:[{sourceId:'wrong',text:'坏',quote:'坏'}]});

@@ -15,7 +15,7 @@ function normalizeDialogue(dialogue) {
 }
 
 function createTouchLibrary({ pack, canon, dialogue, composition, interaction, substates, presets }) {
-  if (!pack || typeof pack.read !== 'function' || !['bunji-v1', 'layered-v1'].includes(pack.manifest?.runtime?.adapter)) throw new TypeError('台词库缺少角色包');
+  if (!pack || typeof pack.read !== 'function' || pack.manifest?.runtime?.adapter !== 'layered-v1') throw new TypeError('台词库缺少角色包');
   for (const [service, methods] of [[canon, ['companionStory', 'fingerprint', 'validateResponse']], [dialogue, ['partBank']], [composition, ['restricted', 'wearing', 'activeSubstate']], [interaction, ['availableParts', 'canonicalPart']], [substates, ['current', 'list']]]) {
     if (!service || methods.some(key => typeof service[key] !== 'function')) throw new TypeError('台词库缺少显式角色服务');
   }

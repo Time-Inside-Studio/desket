@@ -934,12 +934,6 @@ import { extensionCards } from './settings-bridge/extensions';
       defaultOpen: Object.values(persona).some(field => !!field.value),
     }));
     let story=()=>role.meta.story;
-    if(role.capabilities.bunji){
-      const groups=field('story-groups',{label:(($) => $['settings-confirmed-story-message-groups-one-per-line']),type:'textarea',max:2400},(role.meta.story.unlockedGroups||[]).join('\n'));
-      const drunk=field('story-drunk',{label:(($) => $['settings-currently-intoxicated']),type:'boolean'},role.meta.story.drunk===true);
-      controls.push(groups,drunk);
-      story=()=>({...role.meta.story,unlockedGroups:groups.value.split(/[\n,，]+/).map(item=>item.trim()).filter(Boolean),drunk:drunk.value});
-    }
     return {controls,read:()=>({...(canEditRelationship?{character:values(character)}:{}),persona:values(persona),story:story()})};
   }
 

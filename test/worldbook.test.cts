@@ -2,9 +2,9 @@ const {listenLoopback}=require('../tools/loopback-port.cts');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const W=require('../dist/runtime/worldbook.cjs'),Backup=require('../dist/runtime/data-backup.cjs');
 const {ProfileDatabase}=require('../dist/runtime/platform/profile-database.cjs');
-const owner='example-work.bunji';
+const owner='test.role';
 function fixture(){return {...W.empty(owner),entries:[{id:'festival',title:'祭典的鼓',keywords:['太鼓','DRUM'],content:'聊到太鼓时，可具体聊节奏和练习。',enabled:true,always:false,priority:5}]};}
-function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bunji-worldbook-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
+function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'character-worldbook-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
 test('worldbook matches latest text with Unicode normalization and literal keywords, without mutating data',()=>{
   const book=fixture(),before=structuredClone(book);
   for(const text of ['一起打太鼓吧','Playing drum','ＤＲＵＭ']){const result=W.select(book,text);assert.equal(result.entries[0].included,true);assert.match(result.text,/节奏/);assert.ok(result.used<=book.budget);}

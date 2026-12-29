@@ -97,13 +97,13 @@ function setScenePresentation(
   dialogue: HTMLElement,
   composer: HTMLElement,
   presentation?: ScenePresentation,
-  bunji = false,
+  legacySkin = false,
 ) {
   const [width, height] = presentation?.canvas ?? [1920, 1080];
   canvas.closest<HTMLElement>('.scene-workspace')?.style.setProperty('--scene-aspect', String(width / height));
   const portrait = canvas.querySelector<HTMLElement>('#figure');
   if (portrait) setBounds(portrait, 'portrait', presentation?.portrait);
-  dialogue.dataset.skin = presentation?.dialogue?.style ?? (bunji ? 'fence' : 'panel');
+  dialogue.dataset.skin = presentation?.dialogue?.style ?? (legacySkin ? 'fence' : 'panel');
   setBounds(dialogue, 'dialogue', presentation?.dialogue?.bounds);
   setBounds(dialogue, 'nameplate', presentation?.dialogue?.nameplate);
   setBounds(dialogue, 'text', presentation?.dialogue?.text);

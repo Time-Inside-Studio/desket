@@ -45,7 +45,7 @@ module.exports=async function verifyPanelNavigation({panel,companion,js,wait,del
         document.getElementById('panel-nav').dispatchEvent(wheel);return !wheel.defaultPrevented;
       })()`));
     }
-    for(const selector of ['[data-tab=companion]','[data-tab=interaction]','[data-tab=library]','[data-tab=chat]','[data-tab=workshop]','[data-tab=settings]','#memory-nav','[data-tab=bunji]','[data-tab=logs]']){
+    for(const selector of ['[data-tab=companion]','[data-tab=interaction]','[data-tab=library]','[data-tab=chat]','[data-tab=workshop]','[data-tab=settings]','#memory-nav','[data-tab=archive]','[data-tab=logs]']){
       // Hidden offscreen windows do not emit native focus events, so dispatch the keyboard-focus notification.
       await js(panel,`(()=>{const button=document.querySelector('#panel-nav ${selector}');button.focus();button.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));})()`);await delay(60);
       const focused=await js(panel,`(()=>{

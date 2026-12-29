@@ -37,12 +37,12 @@ function Bath() {
         <canvas
           id="figure"
           className="absolute inset-0 size-full"
-          aria-label={__sceneText(($) => $['scene-bunji-with-foam-covering'])}
+          aria-label={__sceneText(($) => $['scene-character-response'])}
         />
         <img
           id={'head'}
           className="absolute bottom-0 left-1/2 w-[310px] max-w-[65%] -translate-x-1/2"
-          alt={__sceneText(($) => $['scene-bunji-avatar'])}
+          alt={__sceneText(($) => $['scene-character-response'])}
           hidden
         />
         <span

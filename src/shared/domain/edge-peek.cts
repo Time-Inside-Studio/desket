@@ -44,7 +44,7 @@
     theta(){return (this.mode==='upward'?15:90)*Math.PI/180;}
     target(){const a=this.area,theta=this.theta();return {tx:this.side==='bottom'?this.from.tx:this.side==='left'?a.x+this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))-1:a.x+a.width-this.hh/2*(this.mode==='upward'?1.2:Math.sin(theta))+1,ty:this.side==='bottom'?a.y+a.height-this.hh/2:this.anchor,angle:this.side==='bottom'?0:(this.side==='left'?theta:-theta)};}
     tick(now){
-      if(this.autonomous){const candidate=this.id.split('.').at(-1),id=['bunji','tojiro','kumade'].includes(candidate)?candidate:'bunji',s=Motion.sample(id,this.side,now-this.started);this.sample=s;this.progress=s.progress;const end=this.target();this.current={tx:mix(this.from.tx,end.tx,s.progress),ty:mix(this.from.ty,end.ty,s.progress)-(s.inward||0),angle:end.angle*s.progress};if(s.done)this.autonomous=false;}
+      if(this.autonomous){const candidate=this.id.split('.').at(-1),id=['tojiro','kumade'].includes(candidate)?candidate:'generic',s=Motion.sample(id,this.side,now-this.started);this.sample=s;this.progress=s.progress;const end=this.target();this.current={tx:mix(this.from.tx,end.tx,s.progress),ty:mix(this.from.ty,end.ty,s.progress)-(s.inward||0),angle:end.angle*s.progress};if(s.done)this.autonomous=false;}
       if(this.transition){const t=clamp((now-this.transition.at)/240,0,1),e=t*t*(3-2*t),end=this.target();this.current.angle=mix(this.transition.angle,end.angle*this.progress,e);if(!this.grabbed&&this.progress===1)this.current.tx=mix(this.transition.tx,end.tx,e);if(t===1)this.transition=null;}
       return this;
     }

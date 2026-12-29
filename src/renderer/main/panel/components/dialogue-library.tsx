@@ -80,7 +80,7 @@ export function DialogueLibrary({ generic, name }: { generic: boolean; name: str
               placeholder={
                 generic
                   ? text(($) => $['panel-write-s-responses-here-one-per-line'], { name })
-                  : __companionText(($) => $['companion-write-bunji-s-responses-here-one-per-line'])
+                  : __companionText(($) => $['companion-one-line-per-entry-up-to-30-lines-500-characters-each'])
               }
             />
             <Toolbar className="library-tools my-row">

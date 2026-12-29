@@ -1,5 +1,5 @@
 module.exports=async({panel,modelLogs,js,wait,delay,check,shot,layout,selectTab,clipboard,confirm})=>{
-  check('logs navigation immediately follows ExampleCharacter',await js(panel,"document.querySelector('#panel-nav [data-tab=bunji]').nextElementSibling.dataset.tab==='logs'"));
+  check('logs navigation immediately follows archive',await js(panel,"document.querySelector('#panel-nav [data-tab=archive]').nextElementSibling.dataset.tab==='logs'"));
   await selectTab(panel,'logs');await wait(panel,'window.__modelLogsReady');
   check('default basic log level and local privacy notice',await js(panel,"document.querySelector('#model-log-level').value==='basic' && document.querySelector('#logs').textContent.includes('不会自动上传') && document.querySelector('#model-log-copy').disabled"));
   await js(panel,"document.querySelector('#model-log-level').value='detailed';document.querySelector('#model-log-level').dispatchEvent(new Event('change'))");await wait(panel,"document.querySelector('#model-log-status').textContent.includes('已开启详细')");

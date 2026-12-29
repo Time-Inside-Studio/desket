@@ -218,7 +218,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                   : __companionText(
                       ($) =>
                         $[
-                          'companion-play-bunji-s-short-voice-effects-from-the-game-in-time-with-speech-and-expressions-they-stop-during-pauses-when-hidden-or-when-paused-they-can-also-be-triggered-from-daily-interaction-and-the-desktop-context-menu'
+                          'companion-short-voice'
                         ],
                     )}
               </p>
@@ -294,17 +294,17 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
               <CharacterPreferences generic name={name} />
             ) : (
               <>
-                <h2>{__companionText(($) => $['companion-bunji-s-relationship-settings'])}</h2>
+                <h2>{__companionText(($) => $['companion-character-relationship-settings'])}</h2>
                 <p className="help">
                   {__companionText(
                     ($) =>
                       $[
-                        'companion-address-story-state-speech-style-and-relationship-notes-are-now-grouped-under-bunji'
+                        'companion-character-speech-style-and-relationship-notes-have-moved-to'
                       ],
                   )}
                 </p>
-                <Button variant="ghost" type="button" data-bunji-target="settings">
-                  {__companionText(($) => $['companion-open-bunji-relationship-settings'])}
+                <Button variant="ghost" type="button" data-character-target="settings">
+                  {__companionText(($) => $['companion-character-relationship-settings'])}
                 </Button>
               </>
             )}

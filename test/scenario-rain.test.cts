@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {rainState,changeWet,withConditions,validateLook} = require('../dist/runtime/scenario-stage/rain.cjs');
 
-const actor = {characterId:'example-work.bunji',name:'示例角色',seat:{stance:'standing',center:450,floor:700}};
+const actor = {characterId:'test.role',name:'示例角色',seat:{stance:'standing',center:450,floor:700}};
 const variants = [{weather:'rain'},{weather:'unspecified'}];
 const outdoors = {view:{id:'genba/Background_genba_shizaiokiba',variants},actors:[actor]};
 const indoors = {view:{id:'genba/Background_genba_tsumeshonai',variants},actors:[actor]};

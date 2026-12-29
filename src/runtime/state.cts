@@ -4,7 +4,7 @@ const Composition = require('./composition.js');
 const Expression = require('./expression.js');
 const { createRoleState, clamp }: typeof import('../shared/core/role-state') = require('./role-state.cjs');
 
-function createStateContext({ characterId, adapter, appearance, persona, appearanceRules, services = undefined,
+function createStateContext({ characterId, appearance, persona, appearanceRules, services = undefined,
   sleepPolicy = undefined, care = undefined, now = Date.now }) {
   if (typeof characterId !== 'string' || !characterId || !appearance?.composition?.poses || typeof persona?.defaultPersona !== 'string' || !appearanceRules?.defaults) {
     throw new TypeError('状态上下文缺少角色资料');
@@ -19,7 +19,7 @@ function createStateContext({ characterId, adapter, appearance, persona, appeara
   let borrowed = services && { canon: services.canon, dialogue: services.dialogue, daily: services.daily };
   const composition = Composition.createComposition({ rules: appearanceRules, expression: Expression });
   const core = createRoleState({
-    characterId, adapter, now, appearance: composition, expressions: Expression.names, art: structuredClone(appearance.composition),
+    characterId, now, appearance: composition, expressions: Expression.names, art: structuredClone(appearance.composition),
     persona: structuredClone(persona), reset: appearanceRules.resetOutfitOnStart, sleepPolicy, carePolicy: care,
     service(key) {
       borrowed ??= { canon: require('./canon.cjs'), dialogue: require('./dialogue.cjs'), daily: require('./daily.cjs') };
@@ -91,7 +91,7 @@ let legacy;
 function current() {
   if (!legacy) {
     const pack = require('./character-pack.cjs').active();
-    legacy = createStateContext({ characterId: pack.manifest.characterId, adapter: pack.manifest.runtime.adapter,
+    legacy = createStateContext({ characterId: pack.manifest.characterId,
       appearance: pack.read('appearance'), persona: pack.read('persona'), appearanceRules: pack.read('appearanceRules') });
   }
   return legacy;

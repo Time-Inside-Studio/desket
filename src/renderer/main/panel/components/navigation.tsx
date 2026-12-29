@@ -166,7 +166,7 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
           <ScrollText aria-hidden="true" />
           <span>{text(($) => $['companion-model-log'])}</span>
         </Button>
-        <Button variant="ghost" className="nav-item" data-tab="bunji" hidden={!hasArchive}
+        <Button variant="ghost" className="nav-item" data-tab="archive" hidden={!hasArchive}
           aria-label={destination(text(($) => $['companion-character-archive']))}
           title={destination(text(($) => $['companion-character-archive']))}>
           <Archive aria-hidden="true" />

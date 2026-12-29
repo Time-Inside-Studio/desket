@@ -74,7 +74,7 @@
   async function select(item,focus=true){
     if(!item)return;
     const previous=currentDetail?.item.id===item.id?currentDetail:null,epoch=++detailEpoch,sourceIds=[...new Set(item.sourceIds||[])];
-    const player=view==='original'&&data.identity.characterId==='example-work.bunji'&&item.kind==='relation'&&item.relationId==='player';
+    const player=view==='original'&&item.kind==='relation'&&item.relationId==='player';
     const file=data.files.find(file=>file.id===item.file);
     const topics=data.topics.filter(topic=>(topic.sections||[]).some(section=>section.factIds?.includes(item.id))).map(topic=>data.files.find(file=>file.relative===topic.document)).filter(Boolean);
     const detail={
@@ -152,7 +152,7 @@
     finally{if(epoch===generation){loading=false;root.setAttribute('aria-busy','false');}}
   }
 
-  function show(id){if(id==='settings'&&!api.platformManaged&&data?.identity.characterId!=='example-work.bunji'){navigate('settings');document.getElementById('character-options')?.scrollIntoView({block:'start'});return;}if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'character'});return;}category=categories.some(([key])=>key===id)?id:'profile';closeDetail();draw();}
+  function show(id){if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'character'});return;}category=categories.some(([key])=>key===id)?id:'profile';closeDetail();draw();}
   return {
     location(){return {category,mode:view,search:$('ba-search').value,selected:currentDetail?.item.id};},
     init({toast,tab}){
@@ -168,7 +168,7 @@
         else{archiveTitle().textContent=t(($)=>$['archive-category-profile']);navigation();if(statusText)status(statusText,statusValues,statusIsContent);}
       };
       window.desketI18n?.on('languageChanged',languageHandler);
-      document.addEventListener('click',clickHandler=event=>{const target=event.target.closest('[data-bunji-target]');if(target&&root.contains(target)){if(api.platformManaged&&target.dataset.bunjiTarget==='settings'){api.openManagement({page:'role',section:'character'});return;}navigate('bunji');show(target.dataset.bunjiTarget);$('ba-settings').scrollIntoView({block:'start'});}});
+      document.addEventListener('click',clickHandler=event=>{const target=event.target.closest('[data-character-target]');if(target&&root.contains(target)){if(api.platformManaged&&target.dataset.characterTarget==='settings'){api.openManagement({page:'role',section:'character'});return;}navigate('archive');show(target.dataset.characterTarget);$('ba-settings').scrollIntoView({block:'start'});}});
       $('ba-search').oninput=()=>{
         clearTimeout(searchTimer);const epoch=++searchEpoch;documentMatches=[];if(category==='settings')category='profile';draw();
         searchTimer=setTimeout(async()=>{try{const result=await request('search',query());if(epoch!==searchEpoch)return;documentMatches=result.ids||[];draw();if(result.error)status(result.error);}catch{if(epoch===searchEpoch)status(($)=>$['archive-error-fulltext-unavailable']);}},250);
@@ -180,5 +180,5 @@
   };
   }
   window.CharacterArchivePanel={create};
-  if(window.desket)window.DesktopArchivePanel=create({root:document.getElementById('bunji'),api:{...window.desket,openGraph:()=>window.desket.openManagement({page:'graph'})}});
+  if(window.desket)window.DesktopArchivePanel=create({root:document.getElementById('archive'),api:{...window.desket,openGraph:()=>window.desket.openManagement({page:'graph'})}});
 })();

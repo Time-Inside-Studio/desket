@@ -6,7 +6,7 @@ const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const pack=a=>zlib.gzipSync(Buffer.from(JSON.stringify(a)));
 const syntheticState=()=>({settings:{},hunger:70});
 function fixture(root){fs.mkdirSync(root,{recursive:true});
-  const values={'state.json':syntheticState(),'companion.json':C.defaults(),'touch-library.json':{version:2,drafts:[],retained:[],usedSpecial:[],specialIds:[]},'expression-labels.json':{label:'snapshot'},'worldbook.json':W.empty('example-work.bunji')};
+  const values={'state.json':syntheticState(),'companion.json':C.defaults(),'touch-library.json':{version:2,drafts:[],retained:[],usedSpecial:[],specialIds:[]},'expression-labels.json':{label:'snapshot'},'worldbook.json':W.empty('test.role')};
   for(const [name,value]of Object.entries(values))fs.writeFileSync(path.join(root,name),JSON.stringify(value));
   fs.mkdirSync(path.join(root,'journal'));fs.writeFileSync(path.join(root,'journal/2026-11-10.jsonl'),JSON.stringify({id:'archive-one',text:'合成手记'})+'\n');
   // Contract fixture; the real story factory/checkpoint is exercised in Electron.
@@ -16,7 +16,7 @@ function fixture(root){fs.mkdirSync(root,{recursive:true});
 }
 function mutate(archive,file,value){const a=structuredClone(archive),row=a.files.find(r=>r.path===file),bytes=Buffer.from(typeof value==='string'?value:JSON.stringify(value));row.data=bytes.toString('base64');row.sha256=hash(bytes);return a;}
 function rollbackCase(root){const {story,archive}=fixture(root);archive.files=archive.files.filter(r=>['expression-labels.json','state.json','worldbook.json'].includes(r.path)).sort((a,b)=>['expression-labels.json','state.json','worldbook.json'].indexOf(a.path)-['expression-labels.json','state.json','worldbook.json'].indexOf(b.path));
-  const originals={};for(const r of archive.files){const f=path.join(root,r.path),value=r.path==='state.json'?{...syntheticState(),hunger:12}:r.path==='worldbook.json'?{...W.empty('example-work.bunji'),budget:1200}:{label:'current'};fs.writeFileSync(f,JSON.stringify(value));originals[r.path]=fs.readFileSync(f);}
+  const originals={};for(const r of archive.files){const f=path.join(root,r.path),value=r.path==='state.json'?{...syntheticState(),hunger:12}:r.path==='worldbook.json'?{...W.empty('test.role'),budget:1200}:{label:'current'};fs.writeFileSync(f,JSON.stringify(value));originals[r.path]=fs.readFileSync(f);}
   B.stage(root,archive,groups);return {story,archive,originals};
 }
 async function evaluate(out,{baseline=false}={}){if(fs.existsSync(out))throw Error('fresh output required');fs.mkdirSync(out,{recursive:true});const checks=[],check=(scenario,name,value)=>{assert.ok(value,name);checks.push({scenario,name});};
@@ -37,7 +37,7 @@ async function evaluate(out,{baseline=false}={}){if(fs.existsSync(out))throw Err
     assert.throws(()=>B.inspect(pack(mutate(f.archive,file,value)),{story:f.story}));check('11','reject rehashed invalid content '+file,true);
   }
   const weak=B.inspect(pack(mutate(f.archive,'state.json',{settings:{},hunger:5})),{story:f.story});check('11','state preflight is structural; runtime normalization remains a separate boundary',weak.files.some(r=>r.path==='state.json'));
-  assert.throws(()=>B.assertCharacter(f.archive,'other.role'));B.assertCharacter(f.archive,'example-work.bunji');check('06','legacy identity remains ExampleCharacter-specific',true);
+  assert.throws(()=>B.assertCharacter(f.archive,'other.role'));B.assertCharacter(f.archive,'test.role');check('06','legacy identity remains ExampleCharacter-specific',true);
   const snapshot=Buffer.from(fs.readFileSync(path.join(dir,'state.json')));B.stage(dir,f.archive,['state']);const pending=fs.readFileSync(path.join(dir,'restore-pending.json')),rename=fs.renameSync,write=fs.writeFileSync;
   const open=fs.openSync;
   for(const point of ['write','rename']){let stageFd;try{if(point==='write'){fs.openSync=function(file,...args){const fd=open.call(this,file,...args);if(String(file).includes('restore-pending.json.tmp-'))stageFd=fd;return fd;};fs.writeFileSync=function(file,...args){if(stageFd!==undefined&&file===stageFd)throw Error('owned fault');return write.call(this,file,...args);};}else fs.renameSync=function(from,to){if(String(to).endsWith('restore-pending.json'))throw Error('owned fault');return rename.call(this,from,to);};assert.throws(()=>B.stage(dir,f.archive,['worldbook']));}finally{fs.openSync=open;fs.renameSync=rename;fs.writeFileSync=write;}check('13','pending '+point+' failure preserves old task and originals',fs.readFileSync(path.join(dir,'restore-pending.json')).equals(pending)&&fs.readFileSync(path.join(dir,'state.json')).equals(snapshot));}

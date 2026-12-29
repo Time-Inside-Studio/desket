@@ -20,7 +20,6 @@ const catalog = {
   'companion-journal-guide': 'Relevant memories go to the chat model. Use “Remember: …” or “Forget: …” in chat. Add a forgotten memory manually to restore it.',
   'companion-journal-manual': 'Added manually',
   'companion-journal-chat': 'From chat',
-  'companion-bunji-s-relationship-settings': "ExampleCharacter's relationship settings",
   'companion-address-relationship-and-speech-habits': 'Address, relationship and speech habits',
   'companion-expand': 'Expand',
   'companion-the-original-character-s-speech-relationships-and-world-remain-intact-these-preferences-only-guide-how-you-interact':
@@ -37,8 +36,6 @@ const catalog = {
   'companion-confirmed-original-story-message-groups': 'Confirmed original story message groups',
   'companion-for-example-message-11-5-0-separate-with-commas-or-newlines-leave-blank-to-use-only-verified-daily-data':
     'For example, Message_11_5_0; separate with commas or newlines, leave blank to use only verified daily data.',
-  'companion-enter-only-message-group-ids-you-have-confirmed-belong-to-the-current-story-remove-the-last-numeric-segment-from-a-line-id-bunji-s-graduation-meeting-the-protagonist-s-mother-and-living-together-endings-are-confirmed-by-default-other-plots-do-not-unlock-based-on-chat-or-clothing-and-the-game-s-event-conditions-have-not-been-recreated-changing-the-story-clears-the-last-six-ai-conversation-turns-while-keeping-the-notes':
-    'Enter only message group IDs you have confirmed belong to the current story (remove the last numeric segment from a line ID). ExampleCharacter’s graduation, meeting the protagonist’s mother and living together endings are confirmed by default. Other plots do not unlock based on chat or clothing, and the game’s event conditions have not been recreated. Changing the story clears the last six AI conversation turns, while keeping the notes.',
   'companion-current-relationship': 'Current relationship',
   'companion-currently-intoxicated': 'Currently intoxicated',
   'companion-save-relationship-settings': 'Save relationship settings',
@@ -68,7 +65,6 @@ const catalog = {
   'companion-main-navigation': 'Main navigation',
   'companion-scroll-main-navigation-right': 'Scroll main navigation right',
   'companion-companionship-active-locally': 'Companionship active locally',
-  'companion-bunji-character-artwork': 'ExampleCharacter character artwork',
   'companion-fullness': 'Fullness',
   'companion-remember-to-eat-well-together': 'Remember to eat well together',
   'companion-energy': 'Energy',
@@ -159,8 +155,6 @@ const catalog = {
   'companion-drag-down-against-the-bottom-edge-to-sit-and-lift-upward-to-stand-continued-dragging-against-the-top-or-sides-produces-a-gentle-rebound-free-movement-resumes-after-about-one-minute-sitting-is-a-pose-and-allows-chat-and-interaction-rest-starts-sleep-screen-edges-follow-the-visible-character-outline-so-transparent-margins-may-leave-the-screen-walking-uses-the-original-artwork-with-a-slight-sway-separate-steps-and-turns-are-not-yet-drawn':
     'Drag down against the bottom edge to sit. Dragging keeps the pet seated. Continued dragging against the top or sides produces a gentle rebound. Free movement resumes after about one minute. Sitting is a pose and allows chat and interaction; “Rest” starts sleep. Screen edges follow the visible character outline, so transparent margins may leave the screen. Walking uses the original artwork with a slight sway; separate steps and turns are not yet drawn.',
   'companion-sit-and-chat-stay-awake': 'Sit and chat / Stay awake',
-  'companion-bunji-interaction-preview-press-enter-to-interact-with-the-head':
-    'ExampleCharacter interaction preview; press Enter to interact with the head',
   'companion-choose-a-body-part': 'Choose a body part',
   'companion-you-can-also-click-the-artwork-directly-transparent-areas-do-not-trigger-interaction':
     'You can also click the artwork directly. Transparent areas do not trigger interaction.',
@@ -196,7 +190,6 @@ const catalog = {
   'companion-one-line-per-entry-up-to-30-lines-500-characters-each':
     'One line per entry / Up to 30 lines / 500 characters each',
   'companion-daily-rotating-dialogue': 'Daily rotating dialogue',
-  'companion-write-bunji-s-responses-here-one-per-line': 'Write ExampleCharacter’s responses here, one per line…',
   'companion-save-these-lines': 'Save these lines',
   'companion-restore-defaults-for-this-item': 'Restore defaults for this item',
   'companion-daily-interaction-dialogue': 'Daily interaction dialogue',
@@ -411,8 +404,6 @@ const catalog = {
   'companion-play-original-voice-clips-while-speaking-or-hugging':
     'Play original voice clips while speaking or hugging',
   'companion-volume': 'Volume',
-  'companion-play-bunji-s-short-voice-effects-from-the-game-in-time-with-speech-and-expressions-they-stop-during-pauses-when-hidden-or-when-paused-they-can-also-be-triggered-from-daily-interaction-and-the-desktop-context-menu':
-    'Play ExampleCharacter’s short voice effects from the game in time with speech and expressions. They stop during pauses, when hidden, or when paused. They can also be triggered from Daily interaction and the desktop context menu.',
   'companion-adult-assets-and-sleep-schedule': 'Adult assets and sleep schedule',
   'companion-adult-assets': 'Adult assets',
   'companion-i-have-confirmed-that-this-is-for-private-use-only': 'I have confirmed that this is for private use only',
@@ -435,9 +426,6 @@ const catalog = {
   'companion-display-mode': 'Display mode',
   'companion-original-artwork': 'Original artwork',
   'companion-custom-chibi': 'Custom chibi',
-  'companion-address-story-state-speech-style-and-relationship-notes-are-now-grouped-under-bunji':
-    'Address, story state, speech style and relationship notes are now grouped under “ExampleCharacter”.',
-  'companion-open-bunji-relationship-settings': 'Open ExampleCharacter relationship settings',
   'companion-text-chat': 'Text chat',
   'companion-api-model-and-local-key': 'API, model and local key',
   'companion-use-a-chat-completions-compatible-service-or-local-model-only-the-last-six-turns-and-a-concise-character-profile-are-sent':
@@ -472,7 +460,6 @@ const catalog = {
     'Uses the entered URL and key. If the key is blank, the saved key for the same service is used. Searching and testing do not save settings automatically.',
   'companion-character-speech-style-and-relationship-notes-have-moved-to':
     'Character speech style and relationship notes have moved to',
-  'companion-bunji-relationship-settings': 'ExampleCharacter / Relationship settings',
   'companion-api-configuration-and-model-behavior-prompts-are-saved-here':
     '; API configuration and model behavior prompts are saved here.',
   'companion-remove-saved-key': 'Remove saved key',

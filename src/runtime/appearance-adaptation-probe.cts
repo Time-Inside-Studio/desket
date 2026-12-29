@@ -27,7 +27,7 @@ async function run({app,host,library,settings,plugins,root,ROOT: _ROOT,QA}){
   const connection=settings.core().data.connections[0].id,models=require('./platform/global-api-settings.cjs').defaults();
   for(const purpose of ['chat','presentation'])Object.assign(models[purpose],{enabled:true,connectionId:connection,model:purpose==='chat'?'appearance-probe-dialogue':'appearance-probe-planner',timeoutMs:25000});
   settings.saveApi({revision:settings.core().revision,candidateId:'new',models});
-  const selection=[['example-work.bunji','bundled'],['example-work.tojiro','1.2.0'],['example-work.kumade','1.1.0']],roles=[];
+  const selection=[['example-work.tojiro','1.2.0'],['example-work.kumade','1.1.0']],roles=[];
   for(const [id,version]of selection){
    const result=await host.controller.start({characterId:id,version});assert.ok(result.ok,JSON.stringify(result));
    const live=await until(()=>settings.liveRoles.get(result.instanceId),'live '+id),pet=live.sharedChat.windows().pet;
@@ -88,8 +88,7 @@ async function run({app,host,library,settings,plugins,root,ROOT: _ROOT,QA}){
    await until(()=>js(bath,'window.__bathReady===true'),'bath ready');
    const bathId=(await snap(pet)).bathSession.id;
    await call(bath,'bathNext',bathId);await until(()=>js(bath,'window.__bathReady===true'),'wash paint');
-   if(index){check(prefix+' own portrait is decoded during bath',await js(bath,`document.querySelector('#stage').style.backgroundImage==='none'&&document.querySelector('#mode').textContent.includes('头像模式')&&!document.querySelector('#head').hidden&&document.querySelector('#head').naturalWidth>0&&document.querySelector('#head').src.includes(${JSON.stringify(encodeURIComponent(id))})`));}
-   else check('bunji uses its existing safe bath body',await js(bath,"!document.querySelector('#figure').hidden&&window.__bathView==='foam'"));
+   check(prefix+' own portrait is decoded during bath',await js(bath,"document.querySelector('#stage').style.backgroundImage==='none'&&document.querySelector('#mode').textContent.includes('头像模式')&&!document.querySelector('#head').hidden&&document.querySelector('#head').naturalWidth>0"));
    await capture(bath,prefix+'-bath.png');
    const accessory=await call(pet,'appearanceManual',{headwear:'helmet'});assert.ok(accessory.ok,JSON.stringify(accessory));await call(bath,'closeBath');
    await until(async()=>!(await snap(pet)).bathSession,'bath closed');

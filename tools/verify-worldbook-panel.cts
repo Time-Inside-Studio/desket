@@ -24,7 +24,7 @@ module.exports=async function({panel,store,dialogState,js,wait,delay,check,shot,
   assert.deepEqual(JSON.parse(await fs.readFile(dialogState.output,'utf8')),store.read().book);check('JSON export contains current saved settings and entries',true);
   const imported=W.empty('test.another-character');imported.entries=[{id:'imported',title:'常驻表达参考',content:'自然接话，长短随内容变化。',keywords:[],always:true,enabled:true,priority:9}];await fs.writeFile(dialogState.input,JSON.stringify(imported));
   await click('wb-import');await wait(panel,'document.getElementById("wb-status").textContent.includes("已导入并保存")');
-  check('confirmed JSON import replaces only the active character worldbook',store.read().book.characterId==='example-work.bunji'&&store.read().book.entries[0].id==='imported');
+  check('confirmed JSON import replaces only the active character worldbook',store.read().book.characterId==='test.role'&&store.read().book.entries[0].id==='imported');
   await click('wb-preview');await wait(panel,'document.getElementById("wb-matches").textContent.includes("常驻")');
   await js(panel,'document.getElementById("wb-preview").scrollIntoView({block:"center"})');await delay(120);await shot(panel,'worldbook-preview');
   dialogState.cancel=true;await click('wb-import');await wait(panel,'document.getElementById("wb-status").textContent.includes("已取消导入")');check('cancelled import preserves the saved book',store.read().book.entries[0].id==='imported');dialogState.cancel=false;

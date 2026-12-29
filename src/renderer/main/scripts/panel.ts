@@ -11,7 +11,7 @@
   const roleName=()=>pack.presentation.localized?.[window.desketI18n?.language]?.name||pack.name;
   function identity(){const i=window.desketI18n,localized=pack.presentation.localized?.[i?.language]||{},name=localized.name||pack.name,latin=localized.latinName||pack.presentation.latinName;document.title=name+' / '+(i?.t(($) => $['core-panel-identity-title'])||'当前角色');const portraitLabel=$('.portrait-label');if(portraitLabel)portraitLabel.textContent=latin+' / '+name;$('#portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-portrait'],{name})||name+'立绘');$('#interaction-portrait').setAttribute('aria-label',i?.t(($) => $['core-panel-identity-interaction'],{name})||name+'部位互动预览，回车进入头顶互动');}
   identity();
-  const generic=pack.runtime.adapter!=='bunji-v1';
+  const generic=true;
   window.renderGenericCharacterPreferences(generic,pack,!!api.platformManaged);
   if(generic){
     $('#story-groups').closest('label').hidden=true;$('#story-groups').closest('label').nextElementSibling.hidden=true;
@@ -59,14 +59,14 @@
   navObserver.observe(sidebar);
   navObserver.observe(nav);
   window.addEventListener('resize',resizeNav);
-  document.fonts.ready.then(()=>{resizeNav();if(location.hash==='#bunji')$('#bunji').scrollIntoView({block:'start'});});
-  function tab(id){if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'persona'});return;}if(api.platformManaged&&id==='bunji'){api.openManagement({page:'archive'});return;}navigationEpoch++;if(!['companion','interaction','library','chat','settings','bunji','logs','about','memory'].includes(id))id='companion';document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==(id==='about'?'logs':id));document.querySelectorAll('[data-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.tab===id);el.setAttribute('aria-current',el.dataset.tab===id?'page':'false');});requestAnimationFrame(()=>revealNav(nav.querySelector('.active')));if(id==='memory')requestAnimationFrame(()=>$('#memory').scrollIntoView({block:'start'}));if(id==='chat'&&!journalLoaded)loadJournal('reset');if(id==='library')window.DesketLibraryPanel?.activate();window.DesktopArchivePanel?.activate(id==='bunji');window.DesketLogPanel?.activate(id==='logs'||id==='about');if(id==='about'){const about=$('#app-about');if(about){about.open=true;requestAnimationFrame(()=>{about.scrollIntoView({block:'start'});about.querySelector('summary')?.focus({preventScroll:true});});}}const mainViewport=$('#panel-main-viewport');if(mainViewport&&id!=='memory'&&id!=='about')mainViewport.scrollTop=0;}
+  document.fonts.ready.then(()=>{resizeNav();if(location.hash==='#archive')$('#archive').scrollIntoView({block:'start'});});
+  function tab(id){if(api.platformManaged&&id==='settings'){api.openManagement({page:'role',section:'persona'});return;}if(api.platformManaged&&id==='archive'){api.openManagement({page:'archive'});return;}navigationEpoch++;if(!['companion','interaction','library','chat','settings','archive','logs','about','memory'].includes(id))id='companion';document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==(id==='about'?'logs':id));document.querySelectorAll('[data-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.tab===id);el.setAttribute('aria-current',el.dataset.tab===id?'page':'false');});requestAnimationFrame(()=>revealNav(nav.querySelector('.active')));if(id==='memory')requestAnimationFrame(()=>$('#memory').scrollIntoView({block:'start'}));if(id==='chat'&&!journalLoaded)loadJournal('reset');if(id==='library')window.DesketLibraryPanel?.activate();window.DesktopArchivePanel?.activate(id==='archive');window.DesketLogPanel?.activate(id==='logs'||id==='about');if(id==='about'){const about=$('#app-about');if(about){about.open=true;requestAnimationFrame(()=>{about.scrollIntoView({block:'start'});about.querySelector('summary')?.focus({preventScroll:true});});}}const mainViewport=$('#panel-main-viewport');if(mainViewport&&id!=='memory'&&id!=='about')mainViewport.scrollTop=0;}
   document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{if(el.dataset.tab==='companion')api.refreshHome();tab(el.dataset.tab);});api.onTab(tab);
   async function openSetting(selector){
     const memoryTarget = ['#memory-options','#memory-model-options','#memory-section','#event-options','#event-section'].includes(selector);
     if(api.platformManaged && !memoryTarget){if(['#chat-options','#companion-options','#image-options'].includes(selector)){await api.openManagement({page:'settings',section:'links'});return;}const section=selector==='#qq-options'?'models':selector==='#worldbook-options'?'content':selector==='#character-options'?'character':selector==='#schedule-options'?'behavior':'desktop';await api.openManagement({page:'role',section});return;}
 
-    if(selector==='#character-options'&&!generic){tab('bunji');window.DesktopArchivePanel.show('settings');return;}
+    if(selector==='#character-options'&&!generic){tab('archive');window.DesktopArchivePanel.show('settings');return;}
     if (api.platformManaged && selector === '#memory-model-options') selector = '#memory-options';
     tab(memoryTarget?'memory':'settings');const version=navigationEpoch,deadline=performance.now()+3000;
     let target=document.querySelector(selector);
@@ -313,7 +313,7 @@
   $('#clear-key').onclick=async()=>{const result=await api.saveAI({clearKey:true});if(result.error){toast(result.error,true);return;}resetProbe(true,true);$('#apiKey').value='';render(await api.get());toast(tr((($) => $['panel-key-removed'])));};
   if(api.platformManaged){
     for(const id of ['settings','ba-settings']){const legacy=document.getElementById(id);legacy.hidden=true;legacy.inert=true;}
-    for(const target of document.querySelectorAll('[data-bunji-target="settings"]'))target.onclick=e=>{e.preventDefault();e.stopPropagation();api.openManagement({page:'role',section:'character'});};
+    for(const target of document.querySelectorAll('[data-character-target="settings"]'))target.onclick=e=>{e.preventDefault();e.stopPropagation();api.openManagement({page:'role',section:'character'});};
   }
   const initial=await api.get();chatPromptEditor.set(initial.ai.prompt);$('#vision').value=initial.ai.vision||'unknown';for(const k of ['baseUrl','model','persona','notes','maxOutputTokens'])$('#'+k).value=initial.ai[k];for(const k of ['address','relationship','catchphrase'])$('#'+k).value=initial.character[k];$('#character-notes').value=initial.character.notes;$('#story-groups').value=(initial.story?.unlockedGroups||[]).join('\n');$('#story-drunk').checked=!!initial.story?.drunk;render(initial);portraits.forEach(p=>p.speak({text:initial.greeting}));api.onUpdate(render);tab(location.hash.slice(1)||'companion');window.__panelReady=true;
   void api.currentRoleTheme().then(window.renderCurrentRoleTheme).catch(error=>console.warn('Current role theme unavailable',error));

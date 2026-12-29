@@ -1,7 +1,5 @@
 'use strict';
 
-const bunji = 'example-work.bunji';
-const legacy = new Set(['genba/Background_genba_shizaiokiba','genba/Background_genba_tsumeshonai']);
 const outdoor = new Set([
   'genba_chushajou','genba_gatemae','genba_shizaiokiba','genba_tsumeshomae','genba_truckmae_tsumininashi','genba_truckmae_tuminiari',
   'genbaberandasurabu_sepa','genbaberandasurabu_surabuhari','genbaberandasurabu_tesurimotokabe','genbabeyasurabu_insert',
@@ -45,7 +43,7 @@ function rainState(scene, scenery, wet = new Set(), looks = new Map()) {
     const presets = (pose?.substates || []).filter(item => item.surface === 'wet' && (item.layers?.length || item.effect));
     const original = (presets.find(item => item.layers?.length) || presets[0])?.id || null;
     return {id,name:actor.name,exposed:!!exposed,wet:wet.has(id) || manualWet,heldWet:wet.has(id),manualWet,original,
-      legacy:legacy.has(scene.view.id) && id === bunji};
+      legacy:false};
   })};
 }
 

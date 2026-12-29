@@ -17,7 +17,7 @@ export function updateRecoveryPath(file: string) {
 export function storyDataPath(file: string) {
   const value = normalize(file);
   if (/(?:^|\/)src\/story-studio\//i.test(value)) return false;
-  return /(?:^|\/)(?:story-studio|desketstorystudio|bunjistorystudio)(?:[.-][^/]*)?\//i.test(value) || /\.pet-(?:project|story(?:-backup)?)(?:[.-].*)?$/i.test(value);
+  return /(?:^|\/)(?:story-studio|desketstorystudio)(?:[.-][^/]*)?\//i.test(value) || /\.pet-(?:project|story(?:-backup)?)(?:[.-].*)?$/i.test(value);
 }
 
 export function multiChatPath(file: string) {

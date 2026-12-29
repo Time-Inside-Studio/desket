@@ -266,7 +266,7 @@ export function Interaction() {
             id={'interaction-portrait'}
             tabIndex={0}
             aria-label={__companionText(
-              ($) => $['companion-bunji-interaction-preview-press-enter-to-interact-with-the-head'],
+              ($) => $['companion-character-display-area'],
             )}
           />
           <div className={'preview-status'} id={'appearance-status'} />

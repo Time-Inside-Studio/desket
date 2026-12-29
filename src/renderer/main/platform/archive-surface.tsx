@@ -53,7 +53,7 @@ export function ArchiveSurface({ target, active, navigate, notify, canOpenGraph,
           <h2 data-archive-title />
           <p className="ba-kicker" />
         </div>
-        <Button type="button" size="sm" variant="outline" data-bunji-target="settings">
+        <Button type="button" size="sm" variant="outline" data-character-target="settings">
           {t(($) => $['archive-adjust-relationship'])}
         </Button>
       </header>

@@ -1,6 +1,6 @@
 const P=require('./edge-peek.js'),Motion=require('./edge-emerge-motion.js');
-const ids=new Set(['example-work.bunji','example-work.tojiro','example-work.kumade']);
-const supported=(id,points)=>ids.has(id)||['edgeLeft','edgeRight','edgeBottom'].some(k=>points?.[k]),short=id=>ids.has(id)?id.split('.').at(-1):'bunji';
+const ids=new Set(['example-work.tojiro','example-work.kumade']);
+const supported=(id,points)=>ids.has(id)||['edgeLeft','edgeRight','edgeBottom'].some(k=>points?.[k]),short=id=>ids.has(id)?id.split('.').at(-1):'generic';
 class Emerge extends P.Peek{
   constructor(options){
     super(options);this.origin={...options.bounds};this.created=options.now??Date.now();this.autonomous=false;this.progress=1;this.pending=true;this.emerging=true;this.targetPoint=this.target();

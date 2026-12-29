@@ -63,7 +63,7 @@ test('local two-model flow is correlated, captures parser correction and never l
 });
 
 test('MEM-06: redacted memory requests with context send marker to mock server but leak zero marker into basic, detailed, failure diagnostics or persisted log',async t=>{
-  const {root,file}=fixture(t),s=Log.init(file);
+  const {file}=fixture(t),s=Log.init(file);
   const marker='CTX_SECRET_MARKER_9F3A';
   let seenBody=null,mode='valid';
   const server=http.createServer(async(req,res)=>{

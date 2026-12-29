@@ -10,7 +10,7 @@ const { createNativePetFrames } = require('../dist/mygo-test/dist/runtime/native
 const { Emerge } = require('../dist/mygo-test/dist/runtime/edge-emerge.cjs');
 
 test('native emergence receives the destination and original start time', () => {
-  const pet = new Emerge({ id: 'example-work.bunji', pose: 'standing', bounds: { x: 100, y: 220, width: 360, height: 440 },
+  const pet = new Emerge({ id: 'test.role', pose: 'standing', bounds: { x: 100, y: 220, width: 360, height: 440 },
     shape: { x: 55, y: 64, width: 210, height: 320 }, area: { x: 0, y: 40, width: 1400, height: 900 },
     side: 'left', mode: 'horizontal', anchor: 450, now: 1 });
   pet.confirmHide(10000);

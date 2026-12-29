@@ -86,7 +86,7 @@ function Scene() {
             <div id="scene-canvas" className="scene-canvas">
               <div className="scene-art">
                 <img id="scene-background" alt="" draggable={false} hidden />
-                <canvas id="figure" aria-label={__sceneText(($) => $['scene-interact-with-bunji'])} tabIndex={0} />
+                <canvas id="figure" aria-label={__sceneText(($) => $['scene-character-poses'])} tabIndex={0} />
                 <img id="scene-tables" alt="" draggable={false} hidden />
                 <img id="scene-tea" alt="" draggable={false} hidden />
                 <img id="scene-food" alt="" draggable={false} hidden />

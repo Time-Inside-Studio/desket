@@ -40,15 +40,15 @@ test('cold wrappers and explicit factories never import active or legacy role se
   assert.equal(typeof isolated('touch-library.cjs').createTouchLibrary,'function');assert.equal(typeof isolated('substate-catalog.cjs').createSubstateCatalog,'function');
   const f=fixture('a');try{const api=isolated('touch-library-factory.cjs').createTouchLibrary(f.options);assert.equal(api.contextFor(f.stats,'standing',f.config,'home').relationship,'a-relationship');const bridge=isolated('substate-catalog.cjs');bridge.initializeLegacy({pack:f.options.pack,composition:f.options.composition});assert.equal(bridge.current(f.options.presets,f.stats.settings).traits.surface,'wet');}finally{f.dispose();}
 });
-for(const adapter of ['bunji-v1','layered-v1'])test(adapter+': selected catalogs relationship validation and context keys remain A/B isolated',()=>{
-  const a=fixture('a',adapter),b=fixture('b',adapter);try{
+test('layered-v1: selected catalogs relationship validation and context keys remain A/B isolated',()=>{
+  const a=fixture('a','layered-v1'),b=fixture('b','layered-v1');try{
     const ta=createTouchLibrary(a.options),tb=createTouchLibrary(b.options),ca=ta.contextFor(a.stats,'standing',a.config,'home'),cb=tb.contextFor(b.stats,'standing',b.config,'home');
     const packs=require('../../dist/runtime/character-pack.cjs'),active=packs.active;packs.active=()=>{throw Error('edge preview queried active');};
     try{a.data.behavior.edge['edge-top']='changed';for(const [api,f,id]of [[ta,a,'a'],[tb,b,'b']])assert.deepEqual(new api.TouchLibrary().localBank(api.EDGE_ID,'edge-top',f.stats).defaults,[id+' edge']);}finally{packs.active=active;}
     assert.deepEqual(ta.catalog[0].parts,['crown']);assert.deepEqual(tb.catalog[0].parts,['torso']);assert.notEqual(ca.profile,cb.profile);assert.notEqual(ca.key,cb.key);
     assert.equal(ca.appearance.traits.surface,'wet');assert.equal(cb.appearance.traits.surface,'dry');assert.equal(ca.relationship,'a-relationship');assert.equal(cb.relationship,'b-relationship');
     assert.match(ta.batchPrompt(ca,[{part:a.part,count:1}]),/a premise/);assert.match(tb.batchPrompt(cb,[{part:b.part,count:1}]),/b premise/);
-    if(adapter==='layered-v1'){assert.match(tb.batchPrompt(cb,[]),/b actor/);assert.ok(!tb.batchPrompt(cb,[]).includes('按已交往、同居'));}
+    assert.match(tb.batchPrompt(cb,[]),/b actor/);assert.ok(!tb.batchPrompt(cb,[]).includes('按已交往、同居'));
     assert.equal(ta.parseBatch(content(a.part,'forbidden a'),[{part:a.part,count:1}],ca)[0].canon.status,'ooc');
     assert.equal(tb.parseBatch(content(b.part,'forbidden a'),[{part:b.part,count:1}],cb)[0].canon.status,'candidate');
     assert.throws(()=>ta.validateSettings({enabled:true,combos:[{id:b.combo,counts:{torso:1}}]}));

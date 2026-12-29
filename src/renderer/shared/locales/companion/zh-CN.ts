@@ -20,7 +20,6 @@ const catalog = {
   'companion-journal-guide': '使用长期记忆时，聊天模型会收到相关记忆。输入「记住：…」「忘记：…」可直接管理手记。手动添加可重新记住已遗忘的内容',
   'companion-journal-manual': '手动添加',
   'companion-journal-chat': '来自对话',
-  'companion-bunji-s-relationship-settings': '示例角色的相处方式',
   'companion-address-relationship-and-speech-habits': '称呼、关系和口癖',
   'companion-expand': '展开',
   'companion-the-original-character-s-speech-relationships-and-world-remain-intact-these-preferences-only-guide-how-you-interact':
@@ -37,8 +36,6 @@ const catalog = {
   'companion-confirmed-original-story-message-groups': '当前已确认的原作消息组',
   'companion-for-example-message-11-5-0-separate-with-commas-or-newlines-leave-blank-to-use-only-verified-daily-data':
     '例如 Message_11_5_0；用逗号或换行分隔，留空只使用已核实的日常资料',
-  'companion-enter-only-message-group-ids-you-have-confirmed-belong-to-the-current-story-remove-the-last-numeric-segment-from-a-line-id-bunji-s-graduation-meeting-the-protagonist-s-mother-and-living-together-endings-are-confirmed-by-default-other-plots-do-not-unlock-based-on-chat-or-clothing-and-the-game-s-event-conditions-have-not-been-recreated-changing-the-story-clears-the-last-six-ai-conversation-turns-while-keeping-the-notes':
-    '请仅填你确认属于当前剧情的消息组 ID（台词 ID 去掉最后一个数字段）。默认已确认示例角色线毕业、见母亲与同居结局；其他剧情不会根据聊天文字或服装自动解锁，也不声称已还原游戏事件条件。改变剧情会清空 AI 最近六轮上下文，手记不删除',
   'companion-current-relationship': '当前关系',
   'companion-currently-intoxicated': '当前酒后状态',
   'companion-save-relationship-settings': '保存相处方式',
@@ -67,7 +64,6 @@ const catalog = {
   'companion-main-navigation': '主导航',
   'companion-scroll-main-navigation-right': '向右滚动主导航',
   'companion-companionship-active-locally': '本地陪伴中',
-  'companion-bunji-character-artwork': '示例角色立绘',
   'companion-fullness': '饱腹',
   'companion-remember-to-eat-well-together': '记得一起好好吃饭',
   'companion-energy': '精力',
@@ -157,7 +153,6 @@ const catalog = {
   'companion-drag-down-against-the-bottom-edge-to-sit-and-lift-upward-to-stand-continued-dragging-against-the-top-or-sides-produces-a-gentle-rebound-free-movement-resumes-after-about-one-minute-sitting-is-a-pose-and-allows-chat-and-interaction-rest-starts-sleep-screen-edges-follow-the-visible-character-outline-so-transparent-margins-may-leave-the-screen-walking-uses-the-original-artwork-with-a-slight-sway-separate-steps-and-turns-are-not-yet-drawn':
     '拖到底部继续下压可坐下，拖动时保持坐姿；顶边与左右边缘继续外拖会轻压回弹。自由活动约一分钟后恢复。坐姿只是姿态，可以清醒聊天与互动；「休息」才进入睡眠。屏幕边缘按角色可见轮廓计算，透明留白可移出屏幕。散步使用原作立绘与轻微摆动，独立迈步、转身尚未绘制',
   'companion-sit-and-chat-stay-awake': '坐着聊聊 / 保持清醒',
-  'companion-bunji-interaction-preview-press-enter-to-interact-with-the-head': '示例角色部位互动预览，回车进入头顶互动',
   'companion-choose-a-body-part': '选择互动部位',
   'companion-you-can-also-click-the-artwork-directly-transparent-areas-do-not-trigger-interaction':
     '也可直接点击立绘，透明区域不会触发互动',
@@ -190,7 +185,6 @@ const catalog = {
   'companion-rotating-dialogue': '轮换台词',
   'companion-one-line-per-entry-up-to-30-lines-500-characters-each': '每行一条 / 最多 30 条 / 每条 500 字',
   'companion-daily-rotating-dialogue': '日常轮换台词',
-  'companion-write-bunji-s-responses-here-one-per-line': '在这里写下示例角色的回应，每行一条……',
   'companion-save-these-lines': '保存本项台词',
   'companion-restore-defaults-for-this-item': '恢复本项默认',
   'companion-daily-interaction-dialogue': '每日互动台词库',
@@ -397,8 +391,6 @@ const catalog = {
   'companion-original-voice-clips-and-volume': '原作短语音与音量',
   'companion-play-original-voice-clips-while-speaking-or-hugging': '说话、拥抱时播放原作短语音',
   'companion-volume': '音量',
-  'companion-play-bunji-s-short-voice-effects-from-the-game-in-time-with-speech-and-expressions-they-stop-during-pauses-when-hidden-or-when-paused-they-can-also-be-triggered-from-daily-interaction-and-the-desktop-context-menu':
-    '使用游戏中示例角色的对话短音效，跟随说话节奏与表情播放；停顿时不连响，隐藏、暂停时停止。首页「日常互动」和桌宠右键菜单可单独触发',
   'companion-adult-assets-and-sleep-schedule': '成人素材与睡眠时间',
   'companion-adult-assets': '成人素材',
   'companion-i-have-confirmed-that-this-is-for-private-use-only': '我已确认仅在私人环境中使用',
@@ -421,9 +413,6 @@ const catalog = {
   'companion-display-mode': '显示模式',
   'companion-original-artwork': '原作立绘',
   'companion-custom-chibi': '自定义 Q 版',
-  'companion-address-story-state-speech-style-and-relationship-notes-are-now-grouped-under-bunji':
-    '称呼、剧情状态、说话方式和相处笔记已集中到「示例角色」',
-  'companion-open-bunji-relationship-settings': '前往示例角色 / 相处设置',
   'companion-text-chat': '文字聊天',
   'companion-api-model-and-local-key': '接口、模型与本地密钥',
   'companion-use-a-chat-completions-compatible-service-or-local-model-only-the-last-six-turns-and-a-concise-character-profile-are-sent':
@@ -456,7 +445,6 @@ const catalog = {
   'companion-uses-the-entered-url-and-key-if-the-key-is-blank-the-saved-key-for-the-same-service-is-used-searching-and-testing-do-not-save-settings-automatically':
     '使用当前填写的地址与密钥；密钥留空时使用同一服务已保存的密钥。检索和测试不会自动保存设置',
   'companion-character-speech-style-and-relationship-notes-have-moved-to': '角色说话方式与相处笔记已移至',
-  'companion-bunji-relationship-settings': '示例角色 / 相处设置',
   'companion-api-configuration-and-model-behavior-prompts-are-saved-here': '，此处保存接口配置及模型行为提示词',
   'companion-remove-saved-key': '移除已保存密钥',
   'companion-save-chat-settings': '保存聊天设置',

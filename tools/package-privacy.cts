@@ -279,7 +279,7 @@ function isPrivate(file) {
   // OSCrypt context includes a user-bound encrypted key; no renamed backup or
   // temporary copy belongs in either an application or an outer delivery ZIP.
   if(/^local state(?:[.-].*)?$/i.test(name))return true;
-  if(parts.some(p=>/^(?:platform-dev-data|bunjipetplatformv1dev|examplecharacterpetplatformv1dev|local-profile|desket-资料)(?:[.-].*)?$/.test(p)))return true;
+  if(parts.some(p=>/^(?:platform-dev-data|local-profile|desket-资料|examplecharacterpetplatformv1dev)(?:[.-].*)?$/.test(p)))return true;
   // The macOS host is a single file at the app root, never a profile directory.
   if(parts.includes('desket') && normalized !== 'desket')return true;
   if(parts.some(part=>part.startsWith('role-migration-')))return true;
@@ -501,8 +501,8 @@ function findings(file, bytes) {
       if(obj.settings&&typeof obj.settings==='object'&&['cursorScale','edgePeekMode'].some(key=>Object.hasOwn(obj.settings,key)))problems.push('private-desktop-settings');
       if(Object.hasOwn(obj,'edgePeekMode')&&(obj.edgePeekMode==='horizontal'||obj.edgePeekMode==='upward'))problems.push('private-edge-peek-preference');
       for (const [key, val] of Object.entries(obj)) {
+        if(key==='format'&&['character-worldbook'].includes(val))problems.push('private-worldbook');
         if(key==='format'&&['bunji-story-dlc','bunji-story-library'].includes(val))problems.push('private-story-dlc');
-        if(key==='format'&&val==='bunji-worldbook')problems.push('private-worldbook');
         if (/^(?:app[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization|secret|token)$/i.test(key) && val) problems.push('credential-field');
         if (key === 'qq' && val && ['player', 'self', 'binding', 'appId', 'targetId'].some(k => val[k])) problems.push('qq-binding');
         if ((obj.adapter==='qq-official'&&obj.appId&&(obj.targetId||obj.keyRef)) || (key === 'replyContext' && val?.kind && val?.targetId)) problems.push('private-bot-context');

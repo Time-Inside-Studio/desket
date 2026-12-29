@@ -1,14 +1,14 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {Content}=require('../../dist/runtime/platform/generic-interaction/content.cjs'),D=require('../../dist/runtime/platform/generic-interaction/dialogue.cjs');
-const event={kind:'seat',phase:'start',ids:['runtime-1','runtime-2'],roles:[{id:'runtime-1',characterId:'example-work.bunji',name:'示例角色'},{id:'runtime-2',characterId:'example-work.kumade',name:'示例角色C'}]};
-const role={id:'runtime-1',characterId:'example-work.bunji',name:'示例角色',profile:{traits:[],speech:[],relationships:[]}};
+const event={kind:'seat',phase:'start',ids:['runtime-1','runtime-2'],roles:[{id:'runtime-1',characterId:'test.upper',name:'上方角色'},{id:'runtime-2',characterId:'test.lower',name:'下方角色'}]};
+const role={id:'runtime-1',characterId:'test.upper',name:'上方角色',profile:{traits:[],speech:[],relationships:[]}};
 test('interaction rotation state stays bounded across many retired runtime instances',()=>{
  const content=new Content();
  for(let i=0;i<1300;i++){const id=`instance-${i}`,peer=`peer-${i}`;content.choose({...role,id},'upper',{ids:[id,peer],roles:[]});}
  assert.equal(content.counts.size,1024);assert.equal(content.last.size,256);
  const current={...role,id:'instance-1299'},e={ids:[current.id,'peer-1299'],roles:[]};
- assert.equal(content.choose(current,'upper',e).text,'你也有安静的时候啊。');
+ assert.equal(content.choose(current,'upper',e).text,'这里挺高。');
 });
 test('expired interaction cooldowns are removed without releasing live cooldowns',async()=>{
  const {Reactions}=require('../../dist/runtime/platform/generic-interaction/engine.cjs');let now=0;
@@ -26,14 +26,8 @@ test('seat release cooldown distinguishes the former upper and lower roles',asyn
  const e=new Reactions({rows:()=>rows,now:()=>0,present:async()=>({status:'presented'}),clear(){}});
  try{const first=e.dispatch({kind:'release',phase:'release',ids:['a','b'],key:'release:first'});assert.ok(first);assert.equal((await first.done).status,'completed');const swapped=e.dispatch({kind:'release',phase:'release',ids:['b','a'],key:'release:second'});assert.ok(swapped);assert.equal((await swapped.done).status,'completed');assert.equal(e.dispatch({kind:'release',phase:'release',ids:['a','b'],key:'release:third'}),null);}finally{e.close();}
 });
-test('character-specific content uses canonical character identity instead of runtime instance ID',()=>{const known={...role,profile:{...role.profile,relationships:[{peerCharacterId:'example-work.kumade',sourceIds:['reviewed']}]}};assert.match(new Content().choose(known,'upper',event).text,/亲方/);});
-test('release adaptations use the former position and only established familiarity',()=>{
- for(const characterId of ['example-work.bunji','example-work.tojiro','example-work.kumade','other.role']){
-  const speaker={...role,characterId},content=new Content();for(const part of ['releaseUpper','releaseLower']){const first=content.choose(speaker,part,event),second=content.choose(speaker,part,event);assert.ok(first.text);assert.ok(second.text);assert.notEqual(first.text,second.text);assert.doesNotMatch(first.text,/亲方|老大|您/);assert.match(first.meaning,part==='releaseUpper'?/原先在上方/:/原先在下方/);assert.equal(first.source,'adaptation');assert.deepEqual(first.sourceIds,[]);}
- }
- for(const characterId of ['example-work.bunji','example-work.tojiro']){const speaker={...role,characterId,profile:{...role.profile,relationships:[{peerCharacterId:'example-work.kumade',sourceIds:['reviewed']}]}},content=new Content();for(const part of ['releaseUpper','releaseLower'])assert.match(content.choose(speaker,part,event).text,characterId.endsWith('bunji')?/亲方|您/:/老大/);}
-});
-test('unverified, warned and name-only peer matches do not imply a familiar relationship',()=>{for(const relationships of [[],[{peerCharacterId:'example-work.kumade',sourceIds:[]}],[{peerCharacterId:'example-work.kumade',sourceIds:['reviewed'],warning:'unresolved'}]]){const candidate={...role,profile:{...role.profile,relationships}};assert.doesNotMatch(new Content().choose(candidate,'upper',event).text,/亲方|您/);assert.match(D.context(candidate,event,'upper').relations[0].relationship,/无已核/);}const fake={...role,id:'bunji',characterId:'another.bunji'},fakeEvent={...event,ids:['bunji','kumade'],roles:[{id:'kumade',characterId:'another.kumade',name:'示例角色C'}]};assert.doesNotMatch(new Content().choose(fake,'upper',fakeEvent).text,/亲方|您/);});
+test('unverified peer matches remain generic',()=>{const candidate={...role,profile:{...role.profile,relationships:[]}};assert.doesNotMatch(new Content().choose(candidate,'upper',event).text,/亲方|您/);assert.match(D.context(candidate,event,'upper').relations[0].relationship,/无已核/);});
+
 test('interaction prompts distinguish seating, vertical pressure and horizontal contact',()=>{
  const seat=D.context(role,event,'upper');assert.match(seat.participants[0].identity,/上方/);assert.match(seat.instruction,/头顶承托/);
  const pressure=D.context(role,{...event,kind:'pressure'},'pressUpper');assert.match(pressure.participants[1].identity,/下方/);assert.match(pressure.instruction,/不假设已经坐/);

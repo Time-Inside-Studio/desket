@@ -25,9 +25,9 @@ const facts = { facts: [
 ], evidence: { 'age-source': { zhHans: '合成年龄资料。' }, 'tenure-source': { zhHans: '合成工龄资料。' } } };
 const relationship = { id: 'post-route-cohabiting', label: '恋人 · 同居中', instruction: '按已确认的相处设定回应。', sceneInstruction: '', branch: 'none', groups: [] };
 const data = { profile, facts, relationship, appearance, appearanceRules: rules, behavior: {}, dialogue: { lines: [] }, canonRules: { outfitScene: {}, sceneTerms: {}, gates: {}, groupGates: {} }, persona: { roleInstruction: '样例伙伴。' } };
-const manifest = { name: '样例伙伴', characterId: 'test.touch', identity: { actor: 'sample' }, runtime: { adapter: 'bunji-v1' } };
+const manifest = { name: '样例伙伴', characterId: 'test.touch', identity: { actor: 'sample' }, runtime: { adapter: 'layered-v1' } };
 const pack = { manifest, read: key => data[key], catalog: () => ({ assets: [{ id: 'body', source: 'body.png', category: 'body' }] }), file: file => file };
-const canon = createCanon({ pack: { ...pack, manifest: { ...manifest, runtime: { adapter: 'layered-v1' } } } });
+const canon = createCanon({ pack });
 const substates = createSubstateCatalog({ pack, composition });
 const dialogue = {
   partBank: (_stats, part) => ({ lines: [{ text: '样例回应：' + part }] }),

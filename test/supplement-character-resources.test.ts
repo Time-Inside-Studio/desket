@@ -25,10 +25,9 @@ function makeAppearanceProject(root: string, labels: { standing: string; sitting
   writeFileSync(join(payload, 'appearance.json'), JSON.stringify({ composition: { assets, poses } }), 'utf8');
 }
 
-test('maps all eight original button images to character IDs', () => {
+test('maps the bundled button images to character IDs', () => {
   assert.deepEqual(CHARACTER_RESOURCES, [
     { id: 'buchi', source: 'Breaktime_button_buchi.png' },
-    { id: 'bunji', source: 'Breaktime_button_bunji.png' },
     { id: 'kitanomon', source: 'Breaktime_button_kitanomon.png' },
     { id: 'kumade', source: 'Breaktime_button_kumade.png' },
     { id: 'sasakichi', source: 'Breaktime_button_sasakichi.png' },

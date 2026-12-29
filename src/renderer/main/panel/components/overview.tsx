@@ -25,7 +25,7 @@ export function Overview({ generic }: { generic: boolean }) {
               className="absolute inset-0 h-full w-full"
               width={430}
               height={500}
-              aria-label={__companionText(($) => $['companion-bunji-character-artwork'])}
+              aria-label={__companionText(($) => $['companion-character-avatar'])}
             />
           </div>
         </div>

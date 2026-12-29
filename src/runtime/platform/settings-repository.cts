@@ -281,13 +281,13 @@ class SettingsRepository{
     return appearance?ctx.state.validateSettings({...settings,...meta.behavior,...meta.appearance},ctx.state.defaultSettings()):settings;
   }
   roleView(ctx,{meta,revision},core,version,section){
-    const {pack,profile}=ctx,{characterId,profileId}=profile,{name,presentation,runtime}=pack.manifest;
+    const {pack,profile}=ctx,{characterId,profileId}=profile,{name,presentation}=pack.manifest;
     const full=section===undefined,assets=full||section==='assets',books=full||section==='worldbook',persona=full||section==='persona';
     const groupId=this.sizeGroup(ctx,core),size=this.sizeRule(ctx,core);
     const view={characterId,profileId,version,name,presentation:clone(presentation),revision,platformRevision:core.revision,meta,
       effective:this.effective(ctx,meta,core,assets),groupId,collectionSize:!!size.id,defaults:{...Schema.values(Schema.common),...core.data.defaults,height:size.height},
       sources:Object.fromEntries(Object.keys(Schema.common).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform'])),
-      schema:{common:clone(Schema.common)},capabilities:{voice:!!presentation.voice,bunji:runtime.adapter==='bunji-v1'}};
+      schema:{common:clone(Schema.common)},capabilities:{voice:!!presentation.voice}};
     if(persona){view.schema.behavior=clone(Schema.behavior);view.proactiveSchema=clone(Proactive.schema);view.relationshipDefault=pack.read('relationship').instruction||'';}
     if(assets){const rules=ctx.appearance().read('appearanceRules');view.schema.appearance=this.appearanceSchema(rules);view.capabilities.adult=!!rules.restrictedOutfits?.length;view.assets=this.content?.available(characterId)||[];}
     if(books){view.worldbook=this.roleWorldbook(ctx).read();view.collectionWorldbook=this.collectionView({characterId},groupId);}

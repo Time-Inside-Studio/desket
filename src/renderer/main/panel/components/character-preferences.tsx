@@ -20,7 +20,7 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
         heading={
           generic
             ? text(($) => $['panel-companionship-with'], { name })
-            : __companionText(($) => $['companion-bunji-s-relationship-settings'])
+            : __companionText(($) => $['companion-character-relationship-settings'])
         }
         description={__companionText(($) => $['companion-address-relationship-and-speech-habits'])}
       >
@@ -104,7 +104,7 @@ export function CharacterPreferences({ generic = false, name = '' }: { generic?:
             {__companionText(
               ($) =>
                 $[
-                  'companion-enter-only-message-group-ids-you-have-confirmed-belong-to-the-current-story-remove-the-last-numeric-segment-from-a-line-id-bunji-s-graduation-meeting-the-protagonist-s-mother-and-living-together-endings-are-confirmed-by-default-other-plots-do-not-unlock-based-on-chat-or-clothing-and-the-game-s-event-conditions-have-not-been-recreated-changing-the-story-clears-the-last-six-ai-conversation-turns-while-keeping-the-notes'
+                  'companion-enter-only-message-group-ids-you-have-confirmed-belong-to-the-current-story-remove-the-last-numeric-segment-from-a-line-id-the-current-story-ending-and-related-plot-groups-are-confirmed-by-default-other-plots-do-not-unlock-based-on-chat-or-clothing-and-the-game-s-event-conditions-have-not-been-recreated-changing-the-story-clears-the-last-six-ai-conversation-turns-while-keeping-the-notes'
                 ],
             )}
           </p>

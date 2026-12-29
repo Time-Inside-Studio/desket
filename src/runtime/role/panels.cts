@@ -83,7 +83,7 @@ function createPanels({
       platformHost.navigate({ page: 'settings' });
       return;
     }
-    if (!['companion', 'interaction', 'library', 'chat', 'settings', 'bunji', 'logs', 'memory'].includes(tab))
+    if (!['companion', 'interaction', 'library', 'chat', 'settings', 'archive', 'logs', 'memory'].includes(tab))
       tab = 'companion';
     if (tab === 'companion') {
       refreshHome();

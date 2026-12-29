@@ -65,17 +65,17 @@ function inspect(bytes){
     seen.add(row.path);const data=Buffer.from(row.data,'base64');total+=data.length;if(total>MAX/2||digest(data)!==row.sha256)throw Error('备份内容损坏或超出容量');
     if(row.path==='profile-settings.json'){
       const value=JSON.parse(data.toString('utf8')),schema=require('./platform/settings-schema.cjs');
-      if(value.format!=='pet-profile-settings'||value.version!==1||value.characterId!==(raw.characterId||'example-work.bunji')||!value.character||!value.persona||!value.appearance||!value.story||typeof value.automaticMemory!=='boolean')throw Error('角色设置备份无效');
+      if(value.format!=='pet-profile-settings'||value.version!==1||value.characterId!==(raw.characterId)||!value.character||!value.persona||!value.appearance||!value.story||typeof value.automaticMemory!=='boolean')throw Error('角色设置备份无效');
       if(value.proactive!==undefined)require('./proactive-config.cjs').config(value.proactive);schema.validate(value.overrides,schema.common);schema.validate(value.behavior,schema.behavior);
     }
-    if(row.path==='toolbar-layout.json')require('./toolbar-layout.cjs').validate(JSON.parse(data.toString('utf8')),raw.characterId||'example-work.bunji');
-    if(row.path.endsWith('.json')){const value=JSON.parse(data.toString('utf8'));if(row.path==='companion.json')require('./companion-store.cjs').validate(value);if(row.path==='worldbook.json')require('./worldbook.cjs').validate(value,raw.characterId||'example-work.bunji');if(row.path==='state.json'&&value.settings?.edgePeekMode!==undefined&&!['horizontal','upward'].includes(value.settings.edgePeekMode))throw Error('侧边探头设置无效');if(row.path==='state.json'&&(!value.settings||!Number.isFinite(value.hunger)))throw Error('主存档格式无效');}
+    if(row.path==='toolbar-layout.json')require('./toolbar-layout.cjs').validate(JSON.parse(data.toString('utf8')),raw.characterId);
+    if(row.path.endsWith('.json')){const value=JSON.parse(data.toString('utf8'));if(row.path==='companion.json')require('./companion-store.cjs').validate(value);if(row.path==='worldbook.json')require('./worldbook.cjs').validate(value,raw.characterId);if(row.path==='state.json'&&value.settings?.edgePeekMode!==undefined&&!['horizontal','upward'].includes(value.settings.edgePeekMode))throw Error('侧边探头设置无效');if(row.path==='state.json'&&(!value.settings||!Number.isFinite(value.hunger)))throw Error('主存档格式无效');}
     if(row.path.endsWith('.jsonl'))for(const line of data.toString('utf8').split('\n').filter(x=>x.trim()))JSON.parse(line);
     row.group=group(row.path);row.bytes=data.length;
   }
   return raw;
 }
-function assertCharacter(archive,characterId){if((archive.characterId||'example-work.bunji')!==characterId)throw Error('该备份属于其他角色，请切换到对应桌宠后恢复。');}
+function assertCharacter(archive,characterId){if((archive.characterId)!==characterId)throw Error('该备份属于其他角色，请切换到对应桌宠后恢复。');}
 function preview(root,archive){return {created:archive.created,files:archive.files.map(x=>({path:x.path,group:x.group,bytes:x.bytes,overwrite:fs.existsSync(path.join(root,x.path))})),bytes:archive.files.reduce((n,x)=>n+x.bytes,0)};}
 function safeTarget(root,file){
   const target=path.resolve(root,file),base=path.resolve(root)+path.sep;

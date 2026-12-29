@@ -82,7 +82,7 @@ test('settings restrict substates and fallback poses to the selected body mappin
     const saved=context.defaults(now);saved.settings=settings;assert.equal(context.startSession(saved).settings.outfit,'a-spare','later package mutation must not change the captured reset policy');
   }finally{context.dispose();}
 });
-for(const [adapter,reset,shouldReset] of [['layered-v1',true,true],['layered-v1',false,false],['layered-v1',undefined,false],['bunji-v1',undefined,true],['bunji-v1',false,false],['bunji-v1',true,true]]){
+for(const [adapter,reset,shouldReset] of [['layered-v1',true,true],['layered-v1',false,false],['layered-v1',undefined,false]]){
   test(`session outfit reset: ${adapter}, ${String(reset)}`,()=>{
     const input=role('a',{adapter});input.appearanceRules.resetOutfitOnStart=reset;
     const context=S.createStateContext(input);

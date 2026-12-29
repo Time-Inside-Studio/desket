@@ -223,7 +223,6 @@ function createRoleRuntime({
       composition: rolePresentation?.composition,
       boundaries: require('./expression.js').boundaries,
       hash: value => require('node:crypto').createHash('sha256').update(value).digest('hex'),
-      legacyStyle: () => process.argv.includes('--persona-style=legacy'),
     });
     owned?.own(() => dialogueInteraction.dispose());
     if (textOnly) owned.own(() => dialogueComposition.dispose());

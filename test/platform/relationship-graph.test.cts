@@ -64,7 +64,7 @@ test('deterministic version selection honors the active version; versions do not
  const f=fixture();f.items.push({...f.items[0],version:'2.0.0',packageVersion:'2.0.0'});assert.equal(f.repo.snapshot('g1').graph.nodes[0].version,'2.0.0');f.library.view=()=>({items:f.items,activeId:'test.one',activeVersion:'1.0.0'});assert.equal(f.repo.snapshot('g1').graph.nodes[0].version,'1.0.0');
 });
 test('reviewed ExampleCharacter lateral relation keeps uncertainty, and unrelated claims do not create links',()=>{
- const f=fixture();f.items[0].characterId='example-work.bunji';const p=f.profiles['test.one'];f.profiles['example-work.bunji']=p;p.relationships=[{id:'kumade',name:'示例角色C',role:'原有关系'},{id:'sasakichi',name:'笹吉',role:'原有关系'}];p.canonFacts=[{id:'sasakichi-history',subject:'sasakichi',text:'示例角色说他好像是亲方发小，不是示例角色发小。',sourceIds:['fact']}];
+ const f=fixture();f.items[0].characterId='test.role';const p=f.profiles['test.one'];f.profiles['test.role']=p;p.relationships=[{id:'kumade',name:'示例角色C',role:'原有关系'},{id:'sasakichi',name:'笹吉',role:'原有关系'}];p.canonFacts=[{id:'sasakichi-history',subject:'sasakichi',text:'示例角色说他好像是亲方发小，不是示例角色发小。',sourceIds:['fact']}];
  const graph=f.repo.snapshot('g1').graph;assert.equal(graph.edges.length,3);assert.equal(graph.edges[2].uncertain,true);assert.match(graph.edges[2].label,/未确证/);p.canonFacts=[];assert.equal(f.repo.snapshot('g1').graph.edges.length,2);
 });
 test('failed pack read preserves its installed node without leaking exceptions or blocking other groups',()=>{
@@ -134,9 +134,9 @@ test('source result cannot arrive after selection changes during evidence resolu
 });
 test('older selection completion cannot unblock a newer pending selection',async()=>{
  const f=fixture();let releases=[];const repository={groups:()=>[],snapshot:id=>id==='g1'?f.repo.snapshot(id):new Promise(r=>releases.push(()=>r(f.repo.snapshot(id))))};const service=createGraphService({repository});const {session}=service.open(),g=await service.read('group',{session,groupId:'g1'});const a=service.read('group',{session,groupId:'g2'}),b=service.read('group',{session,groupId:'g2'});releases[0]();await assert.rejects(a,/改变/);await assert.rejects(service.read('evidence',{session,groupId:'g1',revision:g.revision,id:'any'}),/改变/);releases[1]();await b;await service.close();
-});
+});
 
 test('spoiler page is unavailable while disabling spoilers is pending',async t=>{
  const page=t.mock.method(require('../../dist/runtime/platform/series-canon.cjs'),'page',()=>({items:[]}));
- let release;const snap={graph:{groupId:'example-work',revision:'r',canon:{spoilers:true},nodes:[{entityId:'example-work.bunji'}]},evidence:()=>({})};let count=0;const repository={groups:()=>[],snapshot:()=>++count===1?snap:new Promise(r=>release=()=>r(snap))};const service=createGraphService({repository});const {session}=service.open();await service.read('group',{session,groupId:'example-work',spoilers:true});const input={session,groupId:'example-work',revision:'r',entityId:'example-work.bunji',offset:0};assert.deepEqual(await service.read('canon-page',input),{items:[]});const switching=service.read('group',{session,groupId:'example-work',spoilers:false});await assert.rejects(service.read('canon-page',input),/剧透/);release();await switching;await assert.rejects(service.read('canon-page',input),/剧透/);assert.equal(page.mock.callCount(),1);await service.close();
-});
+ let release;const snap={graph:{groupId:'example-work',revision:'r',canon:{spoilers:true},nodes:[{entityId:'test.role'}]},evidence:()=>({})};let count=0;const repository={groups:()=>[],snapshot:()=>++count===1?snap:new Promise(r=>release=()=>r(snap))};const service=createGraphService({repository});const {session}=service.open();await service.read('group',{session,groupId:'example-work',spoilers:true});const input={session,groupId:'example-work',revision:'r',entityId:'test.role',offset:0};assert.deepEqual(await service.read('canon-page',input),{items:[]});const switching=service.read('group',{session,groupId:'example-work',spoilers:false});await assert.rejects(service.read('canon-page',input),/剧透/);release();await switching;await assert.rejects(service.read('canon-page',input),/剧透/);assert.equal(page.mock.callCount(),1);await service.close();
+});

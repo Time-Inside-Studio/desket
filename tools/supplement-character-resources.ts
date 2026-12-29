@@ -9,7 +9,6 @@ const semver = require('semver');
 
 export const CHARACTER_RESOURCES = [
   { id: 'buchi', source: 'Breaktime_button_buchi.png' },
-  { id: 'bunji', source: 'Breaktime_button_bunji.png' },
   { id: 'kitanomon', source: 'Breaktime_button_kitanomon.png' },
   { id: 'kumade', source: 'Breaktime_button_kumade.png' },
   { id: 'sasakichi', source: 'Breaktime_button_sasakichi.png' },

@@ -71,7 +71,7 @@ async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=2621
   }
   try{
     const [core,compatible]=await loadSdk();checkAbort();
-    const provider=compatible.createOpenAICompatible({name:'bunji',baseURL:url.replace(/\/chat\/completions$/,''),apiKey:key||undefined,supportsStructuredOutputs:false,fetch:once,
+    const provider=compatible.createOpenAICompatible({name:'compatible',baseURL:url.replace(/\/chat\/completions$/,''),apiKey:key||undefined,supportsStructuredOutputs:false,fetch:once,
       transformRequestBody:generated=>{
         // Preserve existing JSON-mode requests and image detail without enabling
         // schemas or adding parameters to providers which do not support them.

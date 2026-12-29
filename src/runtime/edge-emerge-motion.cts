@@ -3,7 +3,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v)),
     v = clamp(v);
     return v * v * (3 - 2 * v);
   };
-const durations = { bunji: 650, tojiro: 530, kumade: 1300 };
+const durations = { tojiro: 530, kumade: 1300 };
 function sample(id: string, elapsed: number) {
   if (!(id in durations)) throw Error('此角色没有冒头效果');
   if (elapsed < 180) return { phase: 'hidden', reveal: 0, inward: 0, done: false };
@@ -11,8 +11,7 @@ function sample(id: string, elapsed: number) {
     reveal = 1,
     inward = 0,
     phase = 'emerging';
-  if (id === 'bunji') reveal = smooth(t / 650);
-  else if (id === 'tojiro') {
+  if (id === 'tojiro') {
     reveal = 1 - Math.pow(1 - clamp(t / 280), 3);
     if (t >= 280 && t < 530) {
       phase = 'bounce';

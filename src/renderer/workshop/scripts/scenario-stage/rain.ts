@@ -96,7 +96,6 @@ window.createStageRain = ({actors,command,appearance,drawExpression,text=value=>
     const row = make('div',{className:'rain-row'}), label = make('span'), detail = make('small');
     const button = make('button',{type:'button'});
     button.dataset.actor = id;
-    if (id === 'example-work.bunji') button.id = 'rain-action';
     row.append(label,button,detail);
     roster.append(row);
     rows.set(id,{label,button,detail});

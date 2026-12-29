@@ -12,7 +12,7 @@ export function Archive({ generic, name }: { generic: boolean; name: string }) {
   const __companionText = useCompanionText();
   const { t } = useTranslation();
   return (
-    <section id={'bunji'} aria-busy="true" className="page platform-enter m-auto scroll-mt-panel" hidden>
+    <section id={'archive'} aria-busy="true" className="page platform-enter m-auto scroll-mt-panel" hidden>
       <PageSkeleton
         layout="article"
         label={__companionText(($) => $['companion-read-local-data-when-entering-for-the-first-time'])}
@@ -29,8 +29,8 @@ export function Archive({ generic, name }: { generic: boolean; name: string }) {
       />
       <div className="ba-premise grid gap-x-panel gap-y-tight rounded-panel border border-border bg-card px-inset py-field text-card-foreground shadow-selected">
         <b>{__companionText(($) => $['companion-current-desktop-character-settings'])}</b>
-        <p id={'ba-premise-text'}>{'示例角色线结局后 / 恋人 / 同居中 / 尚未正式结婚'}</p>
-        <Button variant="ghost" type={'button'} data-bunji-target={'settings'}>
+        <p id={'ba-premise-text'}>{t(($) => $['archive-default-relationship-hint'])}</p>
+        <Button variant="ghost" type={'button'} data-character-target={'settings'}>
           {__companionText(($) => $['companion-adjust-relationship-settings'])}
         </Button>
       </div>

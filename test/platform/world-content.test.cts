@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {contactContent}=require('../../dist/runtime/platform/world-content.cjs');
-const upper={id:'upper',characterId:'example-work.tojiro'},lower={id:'lower',characterId:'example-work.bunji'};
+const upper={id:'upper',characterId:'example-work.tojiro'},lower={id:'lower',characterId:'test.role'};
 test('canonical contact cannot leak to reverse pair, strangers or an unbound relationship',()=>{
   assert.equal(contactContent('above-pressure',[upper,lower],()=>false),null);
   assert.equal(contactContent('above-pressure',[lower,upper],()=>true),null);

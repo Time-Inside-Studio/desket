@@ -26,13 +26,11 @@
   let chosenBackdrop=null,shownBackdrop=null,selectingBackdrop=false;
   let serial=0,speechKey='',latest=await api.get(),error='',errorKey='',statusKey='',appearanceErrorKey='',appearanceNotice='',pending=false,active=true,hover=false,lastFrame=0,current=null,clock=null,speechVersion=0,actionSerial=0;
   const badge=$('#scene-badge'),presentation=latest.characterPack.presentation;
-  const bunji=latest.characterPack.characterId==='example-work.bunji';
-  window.setScenePresentation($('#scene-canvas'),bubble,$('#composer'),undefined,bunji);
+  window.setScenePresentation($('#scene-canvas'),bubble,$('#composer'),undefined,false);
   badge.onload=()=>{badge.hidden=false;};
   badge.src=api.characterAsset(presentation.badge||presentation.avatar);
   function identity(){const i=window.desketI18n,pack=latest.characterPack,name=pack.presentation?.localized?.[i?.language]?.name||pack.name;document.title=name+' / '+(i?.t(($) => $['core-panel-identity-scene'])||'情景互动');canvas.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-scene-interaction'],{name})||'点击'+name+'的不同部位互动');bubble.setAttribute('aria-label',i?.t(($) => $['core-panel-identity-reply'],{name})||name+'的回应');}
   window.desketI18n?.on('languageChanged',()=>{identity();caption(latest);composer();if(statusKey)$('#status').textContent=tr(statusKey);if(appearanceErrorKey)$('#appearance-error').textContent=tr(appearanceErrorKey);});identity();
-  if(bunji){sceneNames.home=(($) => $['scene-s-home']);sceneNames.bath=(($) => $['scene-s-home-bathroom']);sceneNames.festival=(($) => $['scene-festival-drum-float']);}
   function caption(state){const scene=state.sceneContext?.scene;if(!scene)return;const pack=state.characterPack,name=pack.presentation?.localized?.[window.desketI18n?.language]?.name||pack.name;$('#scene-title').textContent=shownBackdrop?.name||tr(sceneNames[scene]||(($) => $['scene-scene-interaction']),{name});$('#scene-speaker').textContent=name;$('#mode-label').textContent=tr(state.settings.adultMode?(($) => $['scene-adult-assets-enabled']):(($) => $['scene-normal-mode']));}
   function setStatus(key){statusKey=key;$('#status').textContent=key?tr(key):'';}
   const voice=new DesketVoice.Player();voice.configure(latest.settings);await voice.load();window.__voice=voice;
@@ -67,7 +65,7 @@
     image('#scene-tables',art?.tables);
     image('#scene-tea',art?.tea);
     image('#scene-food',art?.food);
-    window.setScenePresentation($('#scene-canvas'),bubble,$('#composer'),backdrop?.presentation,bunji);
+    window.setScenePresentation($('#scene-canvas'),bubble,$('#composer'),backdrop?.presentation,false);
     void window.setSceneDialogueArt(bubble,art?.dialogue);
     setSources([art?.music||fallbackMusic,art?.ambient]);
   }

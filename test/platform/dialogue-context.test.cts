@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{createRequire}=require('node:module');
 const {createDialogue}=require('../../dist/runtime/dialogue-factory.cjs');
 const C=require('../../dist/runtime/composition.js'),I=require('../../dist/runtime/interaction.js');
-function fixture(id,adapter='bunji-v1'){
+function fixture(id,adapter='layered-v1'){
   const part=id==='a'?'crown':'torso',outfit=id+'-coat';
   const lines=[1,2,3].map(n=>({text:id+' line '+n,sourceIds:[id+'-source'],face:{reaction:id}}));
   const data={interactionDialogue:{outfits:{[outfit]:{[part]:lines},casual:{[part]:lines}},actions:{hello:lines},defaults:{torso:lines},evidence:{home:[id+'-home'],work:[id+'-work']}},
@@ -27,14 +27,14 @@ test('cold imports and explicit factories never load active or legacy compositio
   }
   assert.equal(typeof isolated('dialogue.cjs').createDialogue,'function');
   const factory=isolated('dialogue-factory.cjs').createDialogue;
-  for(const adapter of ['bunji-v1','layered-v1']){
-    const f=fixture('a',adapter);
+  {
+    const f=fixture('a');
     try{const d=factory(f.options);assert.equal(d.part(f.state(),'head').text,'a line 1');assert.equal(d.action(f.state(),'hello').canon.role,'a');}
     finally{f.dispose();}
   }
 });
-for(const adapter of ['bunji-v1','layered-v1'])test(`${adapter}: A/B touch rules, scenes, replies and canon sources remain independent`,()=>{
-  const a=fixture('a',adapter),b=fixture('b',adapter),da=createDialogue(a.options),db=createDialogue(b.options);
+test('layered-v1: A/B touch rules, scenes, replies and canon sources remain independent',()=>{
+  const a=fixture('a'),b=fixture('b'),da=createDialogue(a.options),db=createDialogue(b.options);
   try{
     const sa=a.state(),sb=b.state();assert.equal(da.part(sa,'head').part,'crown');assert.equal(db.part(sb,'torso').part,'torso');
     assert.throws(()=>da.part(sa,'torso'));assert.throws(()=>db.part(sb,'crown'));
@@ -42,24 +42,24 @@ for(const adapter of ['bunji-v1','layered-v1'])test(`${adapter}: A/B touch rules
     assert.equal(da.action(a.state(),'hello').text,'a line 1');assert.equal(db.action(b.state(),'hello').text,'b line 1');
     const ra=da.part(sa,'crown'),rb=db.part(sb,'torso');assert.equal(ra.canon.role,'a');assert.equal(rb.canon.role,'b');
     assert.deepEqual(ra.sourceIds,['a-source']);assert.deepEqual(rb.sourceIds,['b-source']);
-    assert.equal(da.sceneFor(sa),adapter==='layered-v1'?'a-home':'home');assert.equal(db.sceneFor(sb),adapter==='layered-v1'?'b-home':'home');
+    assert.equal(da.sceneFor(sa),'a-home');assert.equal(db.sceneFor(sb),'b-home');
     a.dispose();assert.equal(db.part(b.state(),'torso').text,'b line 1');
   }finally{a.dispose();b.dispose();}
 });
-for(const adapter of ['bunji-v1','layered-v1'])test(`${adapter}: package snapshots and returned nested lines do not contaminate later selections`,()=>{
-  const f=fixture('a',adapter),d=createDialogue(f.options),other=createDialogue(f.options);
+test('layered-v1: package snapshots and returned nested lines do not contaminate later selections',()=>{
+  const f=fixture('a'),d=createDialogue(f.options),other=createDialogue(f.options);
   try{
-    const source=adapter==='bunji-v1'?f.data.interactionDialogue.actions.hello:f.data.behavior.actions.hello;
+    const source=f.data.behavior.actions.hello;
     source[0].text='changed';source[0].sourceIds.push('changed');
     f.options.pack.read=()=>{throw Error('late package read');};
     const raw=d.partBank(f.state(),'crown');raw.lines[0].text='changed result';raw.lines[0].sourceIds.push('changed result');
     const line=d.action(f.state(),'hello');assert.equal(line.text,'a line 1');assert.deepEqual(line.sourceIds,['a-source']);line.sourceIds.push('changed');line.face.reaction='changed';
     assert.deepEqual(d.action(f.state(),'hello').sourceIds,['a-source']);assert.equal(d.action(f.state(),'hello').face.reaction,'a');
-    assert.equal(other.part(f.state(),'crown').text,'a line 1');assert.equal(d.sceneFor(f.state()),adapter==='layered-v1'?'a-home':'home');
-    if(adapter==='layered-v1')assert.equal(d.part(f.state(),'tail','sitting').text,'a fallback');
+    assert.equal(other.part(f.state(),'crown').text,'a line 1');assert.equal(d.sceneFor(f.state()),'a-home');
+    assert.equal(d.part(f.state(),'tail','sitting').text,'a fallback');
   }finally{f.dispose();}
 });
-test('ExampleCharacter rotation and recent-line avoidance survive serialization and layered/back replies retain provenance',()=>{
+test('generic character rotation and recent-line avoidance survive serialization and layered/back replies retain provenance',()=>{
   const f=fixture('a');
   try{
     const d=createDialogue(f.options),s=f.state(),first=d.action(s,'hello');

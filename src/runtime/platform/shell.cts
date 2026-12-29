@@ -622,7 +622,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }
       if(command==='open-content'){
         if(live?.textOnly||live?.characterId!==input.characterId||input.version&&live?.version!==input.version)throw Error('请先启动这个角色及所选版本，再打开互动资料。');
-        if(!['companion','memory','library','bunji','chat','logs'].includes(input.tab))throw Error('资料页面无效');live.open(input.tab);return {ok:true};
+        if(!['companion','memory','library','archive','chat','logs'].includes(input.tab))throw Error('资料页面无效');live.open(input.tab);return {ok:true};
       }
       if(command==='care-preview'){
         const role=settings.role(input.characterId,input.version);

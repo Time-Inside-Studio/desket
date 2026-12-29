@@ -41,8 +41,8 @@
 .skeleton-row:nth-child(even) .skeleton-copy > span { width: 60%; }
 .skeleton-row:nth-child(even) .skeleton-copy > span:first-child { width: 25%; }
 .skeleton-control { width: 66px; height: 26px; }
-:is(.character-archive-surface, #bunji):not([aria-busy='true']) > .page-skeleton,
-:is(.character-archive-surface, #bunji)[aria-busy='true'] > :not(.page-skeleton),
+:is(.character-archive-surface, #archive):not([aria-busy='true']) > .page-skeleton,
+:is(.character-archive-surface, #archive)[aria-busy='true'] > :not(.page-skeleton),
 #memory-preview-form:not([aria-busy='true']) ~ .page-skeleton { display: none; }
 .page-skeleton[data-layout='cards'] { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
 .page-skeleton[data-layout='cards'] .skeleton-row { flex-wrap: wrap; }

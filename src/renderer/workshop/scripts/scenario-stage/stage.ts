@@ -118,7 +118,7 @@ async function stage() {
   if (theme && !window.windowAppearance) document.documentElement.dataset.platformAppearance = theme;
   el('stage-caption').textContent = title;
   const dialogue = el('dialogue');
-  window.setScenePresentation(el('view'), dialogue, el('group-composer'), presentation, roles.some(role => role.characterId === 'example-work.bunji'));
+  window.setScenePresentation(el('view'), dialogue, el('group-composer'), presentation, false);
   window.createStageEnvironment?.({options:environmentOptions,scenery,command});
   const travel = window.createStageTravel?.({options:travelOptions, roles, command,
     prefersRain:() => scenery.environment?.weather === 'rain'});

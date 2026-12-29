@@ -173,7 +173,7 @@ test('memory:retry rejects reentrancy and stale snapshots, drops late model-swit
   assert.equal(f.c.store.data.pending.some(r => r.id === 'm-old'), true);
 });
 
-test('companion panel retry button shows batch mode, count, busy/auth disabled states and freezes confirm snapshot', async t => {
+test('companion panel retry button shows batch mode, count, busy/auth disabled states and freezes confirm snapshot', async _t => {
   const vm = require('node:vm');
   const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
   const { createI18n } = require('../flat-i18n-helper.cts');
@@ -272,7 +272,7 @@ test('companion panel retry button shows batch mode, count, busy/auth disabled s
   assert.equal(retryCall.input.revision, 10);
 });
 
-test('MEM-03: companion panel distinguishes issue state, discards only frozen issue batch without model call', async t => {
+test('MEM-03: companion panel distinguishes issue state, discards only frozen issue batch without model call', async _t => {
   const vm = require('node:vm');
   const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
   const { createI18n } = require('../flat-i18n-helper.cts');
@@ -352,7 +352,7 @@ test('MEM-03: companion panel distinguishes issue state, discards only frozen is
   assert.deepEqual({ ...discardCall.input }, { memoryOwner: 'owner-1', memoryContext: 'ctx-1', revision: 12, snapshotHash: 'hash-a' });
 });
 
-test('MEM-05: companion panel shows waiting refs, uncollected count with manual hint, and enables retry/discard when pending is empty', async t => {
+test('MEM-05: companion panel shows waiting refs, uncollected count with manual hint, and enables retry/discard when pending is empty', async _t => {
   const vm = require('node:vm');
   const { createRecallLabelTranslator } = await import('../../src/renderer/shared/companion-text.ts');
   const { createI18n } = require('../flat-i18n-helper.cts');
