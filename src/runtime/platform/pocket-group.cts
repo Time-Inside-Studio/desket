@@ -1,13 +1,14 @@
 const { createHash, randomBytes, sign, verify, X509Certificate } = require('node:crypto');
-const { routable } = require('./pocket-discovery.cjs');
+const { routable, publicHost } = require('./pocket-discovery.cjs');
 const valid = pin => typeof pin === 'string' && /^[A-Za-z0-9_-]{43}$/.test(pin);
 const hash = bytes => createHash('sha256').update(bytes).digest();
 const proof = (id, from, to, nonce) => Buffer.from(['desket-group-v1', id, from, to, nonce].join('|'));
 function endpoint(value, loopback, paired = false) {
   if (typeof value !== 'string' || value.length > 96) return false;
-  const match = /^(?:\[([0-9a-f:]+)\]|([0-9.]+)):(\d{1,5})$/i.exec(value);
+  const match = /^(?:\[([0-9a-f:]+)\]|([a-zA-Z0-9.-]+)):(\d{1,5})$/i.exec(value);
   if (!match || +match[3] < 1 || +match[3] > 65535) return false;
   if (loopback && match[2] === '127.0.0.1') return true;
+  if (publicHost(match[2] || "")) return [443,39761,39763].includes(+match[3]);
   return routable(match[1] || match[2]) && (paired || [39761, 39763].includes(+match[3]));
 }
 

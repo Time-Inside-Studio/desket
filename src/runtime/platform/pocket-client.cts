@@ -2,14 +2,14 @@ const { X509Certificate, createHash, randomBytes } = require('node:crypto');
 const https = require('node:https');
 const tls = require('node:tls');
 const { Readable } = require('node:stream');
-const { routable } = require('./pocket-discovery.cjs');
+const { routable, publicHost } = require('./pocket-discovery.cjs');
 const { isDeepStrictEqual } = require('node:util');
 
 const digest = data => createHash('sha256').update(data).digest('base64url');
 const binding = (scope, id = '') => JSON.stringify([scope.kind, scope.characterId, scope.version, id]);
 
 function parseEndpointHostPort(endpoint: string): { host: string; port: number } {
-  const match = /^(?:\[([a-fA-F0-9:]+)\]|([0-9.]+)):(\d{1,5})$/.exec(endpoint);
+  const match = /^(?:\[([a-fA-F0-9:]+)\]|([a-zA-Z0-9.-]+)):(\d{1,5})$/.exec(endpoint);
   if (!match) throw Error('无效的设备地址');
   return { host: match[1] || match[2], port: Number(match[3]) };
 }
@@ -54,7 +54,7 @@ function openSocket(
   let buffer: Buffer = Buffer.alloc(0);
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let lastPong = Date.now();
-  const socket = tls.connect({ host, port, rejectUnauthorized: false });
+  const socket = tls.connect({ host, port, servername:require('node:net').isIP(host) ? undefined : host, rejectUnauthorized: false });
   const finish = (error?: Error) => {
     if (closed) return;
     closed = true;
@@ -178,20 +178,47 @@ function openSocket(
   };
 }
 
-function certificate(host, port, fingerprint): Promise<string> {
+function certificate(host, port, fingerprint, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     // This first handshake carries no application data. Only the invited certificate becomes a trust anchor.
-    const socket = tls.connect({ host, port, rejectUnauthorized: false }, () => {
+    const socket = tls.connect({ host, port, servername:require('node:net').isIP(host) ? undefined : host, rejectUnauthorized: false }, () => {
       try {
         const raw = socket.getPeerCertificate().raw;
         if (!raw || digest(raw) !== fingerprint) throw Error('邀请与设备证书不匹配');
         resolve(new X509Certificate(raw).toString());
       } catch (error) { reject(error); } finally { socket.destroy(); }
     });
+    const cancel = () => socket.destroy();
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once:true });
+    socket.once('close', () => signal?.removeEventListener('abort', cancel));
     socket.setTimeout(3000, () => socket.destroy(Error('连接超时')));
     socket.once('error', reject);
     socket.once('close', () => reject(Error('配对连接已关闭')));
   });
+}
+
+function connectionIssue(error: NodeJS.ErrnoException) {
+  if (/证书|CERT|SELF_SIGNED/.test(error.message + error.code)) return '设备身份已变化，请核对设备后重新配对';
+  if (['ENOTFOUND','EAI_AGAIN','ENETUNREACH','EHOSTUNREACH'].includes(error.code ?? '')) return '设备地址暂时不可达，请更新地址或重新发现设备';
+  if (['ECONNREFUSED','EACCES','EPERM'].includes(error.code ?? '')) return '连接被拒绝，请检查对方的同步开关、端口与防火墙';
+  if (/超时|ETIMEDOUT|ECONNRESET|已关闭/.test(error.message + error.code)) return '设备暂未响应，请确认设备在线或使用中继';
+  return error.message;
+}
+
+async function preferredRoute(endpoints: string[], fingerprint: string, signal: AbortSignal) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener('abort', cancel, {once:true});
+  try {
+    return await Promise.any(endpoints.map(async endpoint => {
+      const { host, port } = parseEndpointHostPort(endpoint);
+      if (host.startsWith('dk-')) await require('node:timers/promises').setTimeout(350, undefined, {signal:controller.signal});
+      await certificate(host, port, fingerprint, controller.signal);
+      return endpoint;
+    }));
+  } catch { return undefined; }
+  finally { cancel(); signal.removeEventListener('abort', cancel); }
 }
 
 // Direct pinned TLS over node:https — bypasses HTTP_PROXY/HTTPS_PROXY and enforces
@@ -218,6 +245,7 @@ function client(remote, signal?: AbortSignal) {
         headers: { ...options.headers, authorization: 'Bearer ' + remote.token, connection: 'close' },
         agent: false,
         ca: remote.cert,
+        servername: require('node:net').isIP(host) ? undefined : host,
         checkServerIdentity(_host, peer) {
           if (!peer.raw || digest(peer.raw) !== remote.fingerprint) return Error('设备证书已变化');
         },
@@ -303,10 +331,10 @@ async function connect(invitation: string, known: string[], loopback: boolean, p
   const [, addresses, fingerprint, token] = parsed;
   let problem = Error('请检查邀请地址');
   for (const endpoint of addresses.split(',').slice(0, 12)) {
-    const parts = /^(?:\[([a-fA-F0-9:]+)\]|([0-9.]+)):(\d{1,5})$/.exec(endpoint);
+    const parts = /^(?:\[([a-fA-F0-9:]+)\]|([a-zA-Z0-9.-]+)):(\d{1,5})$/.exec(endpoint);
     if (!parts) continue;
     const host = parts[1] || parts[2], port = Number(parts[3]);
-    if (port < 1 || port > 65535 || !(routable(host) || loopback && host === '127.0.0.1')) continue;
+    if (port < 1 || port > 65535 || !(pin ? require('./pocket-discovery.cjs').ipv4Lan(host) || loopback && host === '127.0.0.1' : routable(host) || publicHost(host) && [443,39761,39763].includes(port) || loopback && host === '127.0.0.1')) continue;
     let cert;
     try { cert = await certificate(host, port, fingerprint); } catch (error) { problem = error; continue; }
     const remote = { endpoint, fingerprint, cert, token: pin ?? token, bases: {} };
@@ -724,4 +752,4 @@ async function reconcile(local, remote, peer, items, hello, choice, kinds?: Set<
   if (files.length) await attempt(() => resources(local, remote, files, bases, !!hello.capabilities?.includes('objects')));
   return { conflicts, issue: issues[0] };
 }
-module.exports = { certificate, client, connect, openSocket, reconcile, binding, mergeSnapshot, fieldHashes, revisionBatchSize };
+module.exports = { preferredRoute, connectionIssue, certificate, client, connect, openSocket, reconcile, binding, mergeSnapshot, fieldHashes, revisionBatchSize };
