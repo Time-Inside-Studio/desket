@@ -112,7 +112,7 @@ $cli = 'C:\Apps\Desket\runtime.exe'
 
 角色包默认使用 `--preset=balanced`，身体立绘采用 WebP Q95，五官与配饰采用无损编码。`--preset=lossless` 以可见像素保真为先，两种预设都在发布副本内合并重复素材并保留画布坐标。`--preset=original` 逐文件保留原始工程内容。作者工程保存 PNG 原图，已发布的 WebP 在再次打包时直接复用。交付记录包含 `archiveBytes` 和所选预设，画质变化随新的包版本发布。
 
-`init-*` 和 `unpack` 使用新目录。新建工程默认发布者为 `local.content`，版本为 `1.0.0`，许可为 `All rights reserved`，作者可按实际授权修改。`unpack` 验证归档并保留原版本、身份和内容，新工程可以直接在角色编辑器继续调整。签名包解包和验包时添加 `--publisher=publisher.json`，文件中提供 `publisherId`、`keyId` 和 Ed25519 公钥 `publicKey`。签名制包时添加 `--key=外部私钥路径 --key-id=密钥ID`，每次发布重新签名。
+`init-*` 和 `unpack` 使用新目录。新建工程默认发布者为 `local.content`，版本为 `1.0.0`，许可为 `All rights reserved`，作者可按实际授权修改。`unpack` 验证归档并保留原版本、身份和内容，新工程可以直接在角色编辑器继续调整。签名包解包和验包时添加 `--publisher=publisher.json`，文件中提供 `publisherId`、`keyId` 和 Ed25519 公钥 `publicKey`。签名制包时添加 `--key=外部私钥路径 --key-id=密钥ID`，加密 PKCS#8 私钥同时添加 `--key-unlock=独立解锁文件`，每次发布重新签名。
 
 命令成功时退出码为 0，标准输出为 JSON。`check` 生成索引并检查工程和内容引用，角色返回 `content.states[].optionalMissing`，空缺代表可补绘的分层素材。集合返回成员、入口和场景 ID。`pack` 生成新归档和旁置 `.sha256`，`verify` 复核归档结构、文件摘要和签名状态。成功交付时两次返回的 `contentHash` 和 `archiveHash` 分别相同。接收端按实际安装环境检查兼容范围、依赖和授权。
 

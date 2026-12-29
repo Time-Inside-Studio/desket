@@ -50,6 +50,41 @@ test('author CLI creates, packs, verifies and reopens a static character with an
   assert.equal((await run(['pack', revised, `--output=${next}`])).version, '1.0.1');
 });
 
+test('author CLI signs with an encrypted PKCS#8 key and a separate unlock file', async context => {
+  const root = workspace(context);
+  const directory = path.join(root, '加密签名工程');
+  const draft = await run(['init-character', `--directory=${directory}`, '--name=加密示例', '--id=example.encrypted',
+    '--publisher-id=example.encrypted', `--image=${image}`]);
+  const pair = require('node:crypto').generateKeyPairSync('ed25519');
+  const passphrase = require('node:crypto').randomBytes(32).toString('base64');
+  const privateFile = path.join(root, 'publisher.encrypted.pem');
+  const unlockFile = path.join(root, 'publisher.unlock');
+  const publicFile = path.join(root, 'publisher.json');
+  fs.writeFileSync(privateFile, pair.privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase }));
+  fs.writeFileSync(unlockFile, passphrase, 'ascii');
+  fs.writeFileSync(publicFile, JSON.stringify({ publisherId: 'example.encrypted', keyId: 'example.encrypted.2026',
+    publicKey: pair.publicKey.export({ type: 'spki', format: 'pem' }) }));
+  const output = path.join(root, 'encrypted.petpkg');
+  const pack = ['pack', '--project=' + draft.project, '--key=' + privateFile, '--key-id=example.encrypted.2026'];
+  const result = await run([...pack, '--output=' + output, '--key-unlock=' + unlockFile]);
+  const verified = await run(['verify', '--archive=' + output, '--publisher=' + publicFile]);
+  assert.equal(result.archiveHash, verified.archiveHash);
+  assert.equal(verified.trust.status, 'trusted');
+  const rejected = path.join(root, 'rejected.petpkg');
+  const attempt = [...pack, '--output=' + rejected];
+  await assert.rejects(run(attempt), { code: 'pkg-signing' });
+  await assert.rejects(run([...attempt, '--key-unlock=' + path.join(root, 'missing.unlock')]), { code: 'pkg-signing' });
+  fs.writeFileSync(unlockFile, 'wrong', 'ascii');
+  await assert.rejects(run([...attempt, '--key-unlock=' + unlockFile]), { code: 'pkg-signing' });
+  const inside = path.join(directory, 'payload', 'secret.bin');
+  fs.writeFileSync(inside, passphrase, 'ascii');
+  await assert.rejects(run([...attempt, '--key-unlock=' + inside]), { code: 'pkg-signing-inside-payload' });
+  await assert.rejects(run(['pack', '--project=' + draft.project, '--output=' + rejected,
+    '--key-unlock=' + unlockFile]), { code: 'pkg-cli-arguments' });
+  assert.equal(fs.existsSync(rejected), false);
+  assert.equal(fs.existsSync(rejected + '.sha256'), false);
+});
+
 test('optional pose avatarCrop survives packaging and rejects invalid normalized rectangles', async context => {
   const root = workspace(context);
   const directory = path.join(root, 'actor');
