@@ -143,6 +143,7 @@ async function connectServices({
       careRules: S,
       refreshCare: broadcast,
       pocketStore: () => live.companion.store,
+      botEnabled: () => !!live.companion.store.data.qq.enabled,
       cancelMemory: () => live.companion.cancel('memory', 'mutation'),
       refreshMemories: () => {
         live.companion.lastMemoryId = undefined;
@@ -195,6 +196,11 @@ async function connectServices({
         if (command === 'qq:bind') {
           platformSettings.runtimeQQ(characterPack.manifest.characterId, settingsVersion, live.companion.store.data.qq);
           live.managedConfig = platformSettings.resolve(characterPack.manifest.characterId, settingsVersion);
+          if (live.lastAppliedConfig) {
+            live.lastAppliedConfig.connections.qq = live.managedConfig.connections.qq;
+            live.lastAppliedConfig.qq = live.managedConfig.qq;
+          }
+          platformSettings.botChanged?.();
         }
         return result;
       },
@@ -233,7 +239,6 @@ async function connectServices({
     });
     owned?.own(unregister);
   }
-  if (live.textOnly) return;
   live.companion.qq = new BotRuntime(live.companion, {
     diagnostics: systemLog,
     diagnosticScope: {
@@ -243,16 +248,18 @@ async function connectServices({
       packageVersion: selection?.version,
     },
     chat: sendChat,
-    claimConnection: (q) =>
-      roleRoutes?.connection(
+    claimConnection: (q) => {
+      if (q.adapter === 'qq-official') platformSettings?.releaseScanGateway?.(q.appId);
+      return roleRoutes?.connection(
         q.adapter === 'qq-official' ? 'qq-official:' + q.appId : 'qq:' + q.baseUrl + '|' + q.self + '|' + q.eventPort,
-      ) || (() => {}),
-    canSend: () => !live.quitting && !live.suspended && !live.state.settings.focusMode && !S.sleeping(live.state),
+      ) || (() => {});
+    },
+    canSend: () => !live.quitting && !live.suspended && !live.state.settings.focusMode && (live.textOnly || !S.sleeping(live.state)),
     available: () =>
       !live.quitting &&
       !live.suspended &&
       !live.state.settings.focusMode &&
-      !S.sleeping(live.state) &&
+      (live.textOnly || !S.sleeping(live.state)) &&
       !live.chatController,
     onStop: () => {
       if (live.activeChatChannel === 'qq') live.chatController?.abort();

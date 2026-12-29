@@ -31,6 +31,7 @@ function config(input = {}, old = {}) {
     appId,
     targetId,
     targetKind: kind,
+    ...(!targetId && input.manualTarget === true && { manualTarget: true }),
     player: '',
     self: old.self || '',
     binding: old.binding || '',
@@ -102,7 +103,8 @@ class QQOfficialAdapter {
 
   async client(q, secrets) {
     const secret = secrets.get('qq-official-secret');
-    if (!q.appId || !q.targetId || !secret) throw Error('请保存 AppID、AppSecret 和目标 ID');
+    if (!EVENT_TYPES[q.targetKind]) throw Error('请选择单聊或群聊');
+    if (!q.appId || !secret) throw Error('请先保存机器人凭据');
     return this.createClient({
       appId: q.appId,
       appSecret: secret,
@@ -112,6 +114,7 @@ class QQOfficialAdapter {
   }
 
   async getIdentity(q, secrets, signal) {
+    if (!q.targetId) throw Error('请先识别聊天对象');
     const bot = await this.client(q, secrets);
     try {
       signal?.throwIfAborted();
@@ -196,7 +199,7 @@ class QQOfficialAdapter {
     };
   }
 
-  async start(q, secrets, { onMessage, onConnection, onError } = {}) {
+  async start(q, secrets, { onMessage, onConnection, onError, discovery } = {}) {
     const session = {};
     this.session = session;
     const bot = await this.client(q, secrets);
@@ -205,8 +208,16 @@ class QQOfficialAdapter {
       return;
     }
     this.bot = bot;
-    bot.on('message', async (_context, message) => {
+    if (discovery || onMessage) bot.on('message', async (_context, message) => {
       if (this.session !== session) return;
+      if (discovery) {
+        const targetId = q.targetKind === 'group' ? message.groupOpenid : message.author?.id;
+        if (typeof targetId !== 'string' || !/^[\w-]{1,256}$/.test(targetId)) return;
+        const candidate = this.normalize(message, { ...q, targetId });
+        if (candidate?.text === discovery.code && candidate.time >= discovery.since - 1000)
+          discovery.found(targetId);
+        return;
+      }
       const row = this.normalize(message, q);
       if (row) await onMessage?.(row);
     });

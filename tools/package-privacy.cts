@@ -47,7 +47,7 @@ const TITLE_ART = new Map();
 // These dependencies ship sizeable authoring docs, TypeScript sources and even
 // credential-bearing test fixtures. Admit their runtime distributions and legal
 // notices only; every admitted byte still passes the normal privacy scanner.
-const RUNTIME_ONLY_DEPENDENCIES=new Set(['gifuct-js','js-binary-schema-parser','ai','ajv','minisearch','zod','@ai-sdk/gateway','@ai-sdk/provider','@ai-sdk/provider-utils','@ai-sdk/openai-compatible','@vercel/oidc','@standard-schema/spec','@workflow/serde','eventsource-parser','undici','json-schema','fast-deep-equal','fast-uri','json-schema-traverse','require-from-string','semver','yazl','buffer-crc32','quickjs-emscripten-core','@jitl/quickjs-wasmfile-release-sync','@jitl/quickjs-ffi-types','@tencent-connect/qqbot-nodejs','ws']);
+const RUNTIME_ONLY_DEPENDENCIES=new Set(['gifuct-js','js-binary-schema-parser','ai','ajv','minisearch','zod','@ai-sdk/gateway','@ai-sdk/provider','@ai-sdk/provider-utils','@ai-sdk/openai-compatible','@vercel/oidc','@standard-schema/spec','@workflow/serde','eventsource-parser','undici','json-schema','fast-deep-equal','fast-uri','json-schema-traverse','require-from-string','semver','yazl','buffer-crc32','quickjs-emscripten-core','@jitl/quickjs-wasmfile-release-sync','@jitl/quickjs-ffi-types','@tencent-connect/qqbot-nodejs','@tencent-connect/qqbot-connector','qrcode-terminal','ws']);
 function dependencyRuntimeFile(file){
   const match=normalize(file).match(/^node_modules\/((?:@[^/]+\/)?[^/]+)(?:\/(.*))?$/);
   if(!match||!RUNTIME_ONLY_DEPENDENCIES.has(match[1]))return true;

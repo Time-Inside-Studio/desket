@@ -30,6 +30,8 @@ type ChatCommands = {
   activeSession?(): unknown;
   activeSessionMode?(): 'last-used' | 'manual';
   setActiveSession?(id: string | null, mode: 'last-used' | 'manual'): unknown;
+  botSession?(): { id: string | null; mode: 'last-used' | 'manual' } | undefined;
+  setBotSession?(id: string | null, mode: 'last-used' | 'manual'): unknown;
 };
 
 function registerChatCommands(options: ChatCommands) {
@@ -44,9 +46,12 @@ function registerChatCommands(options: ChatCommands) {
     const activeFields = activeMessageSessionId === undefined
       ? {}
       : { activeMessageSessionId, ...(options.activeSessionMode ? { activeMessageSessionMode: options.activeSessionMode() } : {}) };
-    const summary = contextMessages === undefined
-      ? { ...list, ...activeFields }
-      : { ...list, contextMessages, ...activeFields };
+    const bot = options.botSession?.();
+    const summary = {
+      ...list, ...activeFields,
+      ...(contextMessages === undefined ? {} : { contextMessages }),
+      ...(bot && { botSessionId: bot.id, botSessionMode: bot.mode, botAvailable: true }),
+    };
     try {
       const story = options.currentStory?.();
       if (story) return { ...summary, storyChoices: story.choices };
@@ -60,20 +65,29 @@ function registerChatCommands(options: ChatCommands) {
     return { rows: readRows(), revision: revision(), sessions: listSessions() };
   });
   handle('session:list', listSessions);
-  handle('session:active', (_event, input = {}) => {
+  function setTarget(input: unknown, set: ChatCommands['setActiveSession']) {
+    if (!set) throw Error('chat-invalid-request');
     const current = store();
     const request = (input && typeof input === 'object' ? input : {}) as { id?: string | null; mode?: string };
     if (request.mode !== undefined && request.mode !== 'manual' && request.mode !== 'last-used') throw Error('chat-invalid-request');
     if (request.mode === 'last-used' || (request.mode === undefined && request.id === null)) {
       const id = current.active().id;
-      options.setActiveSession?.(id, 'last-used');
+      set(id, 'last-used');
     } else {
       if (!chatContract.isSessionId(request.id)) throw Error('chat-invalid-request');
       if (!(current.list() as { sessions?: { id: string }[] }).sessions?.some(row => row.id === request.id)) throw Error('chat-invalid-request');
-      options.setActiveSession?.(request.id, 'manual');
+      set(request.id, 'manual');
     }
     broadcast();
+  }
+  handle('session:active', (_event, input) => {
+    setTarget(input, options.setActiveSession);
     return options.activeSession?.() || null;
+  });
+  handle('session:bot', (_event, input) => {
+    if (!options.botSession?.()) throw Error('chat-invalid-request');
+    setTarget(input, options.setBotSession);
+    return options.botSession()?.id || null;
   });
   handle('session:story', (_event, input) => {
     const current = store();

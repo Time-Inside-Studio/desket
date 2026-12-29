@@ -111,6 +111,8 @@ function createChat({
       activeSession: () => live.companion?.activeSessionId() || null,
       activeSessionMode: () => live.companion?.store.data.proactive?.activeSession?.mode || 'last-used',
       setActiveSession: (id, mode) => live.companion?.setActiveSession(id, mode),
+      botSession: () => live.companion?.store?.data.qq?.enabled ? live.companion.botSession() : undefined,
+      setBotSession: (id, mode) => live.companion.setBotSession(id, mode),
     });
   }
 

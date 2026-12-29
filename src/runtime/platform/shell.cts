@@ -57,7 +57,20 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(id)await inbox?.stopTextRole(id);
     checkPackageActivation();
   }
-  controller=createMultiRoleController({library:characterLibrary,launch,beforeStart,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:notifyChanged,diagnostics});
+  let desktopRoles = new Set();
+  const onBotError = error => diagnostics?.event('bot.restore.failed', { module: 'bot', level: 'error', status: 'failed', error });
+  function restoreBots() {
+    if (!smoke && !activatingImport && !closingPocket && multiChat && shutdown.view().phase === 'idle') {
+      void inbox.restoreBots().catch(onBotError);
+    }
+  }
+  function rolesChanged() {
+    notifyChanged();
+    const roles = new Set(controller.view().instances.filter(row => row.leaseHeld).map(row => row.characterId));
+    if ([...desktopRoles].some(id => !roles.has(id))) restoreBots();
+    desktopRoles = roles;
+  }
+  controller=createMultiRoleController({library:characterLibrary,launch,beforeStart,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:rolesChanged,diagnostics});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
   const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;
   const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');
@@ -196,6 +209,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   inbox=require('./platform/inbox.cjs').createInbox({
     BrowserWindow,ipcMain,dialog,app,root:ROOT,rendererPage,appearance:()=>currentAppearance,colors:windowColors,caption,
     settings,launch:selection=>{checkPackageActivation();return launchChat(selection);},chat:()=>multiChat,controller,activity,navigate,native,openChatSettings:chatReturn.open,chatsHidden,chatVisibility,
+    onBotError,
     onClosed:async()=>{
       const keepInTray=await trayAvailable();
       if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
@@ -368,7 +382,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           const result=await packageService.activateImport(input.token,()=>preparePackageUpdate(ticket),()=>ticket.check());
           if(result.characters?.length)settings.updateLaunchVersions(result.characters);
           return result;
-        }finally{activatingImport=false;}
+        }finally{activatingImport=false;restoreBots();}
       }
       if(command.startsWith('character-editor:')){
         if(command==='character-editor:guide')return require('./platform/operation-guide.cjs').operate(settings.root,input,true);
@@ -476,8 +490,22 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     const resume=async()=>{if(!settings.busy&&!closingPocket)try{await pocket().resume();}catch{}};
     void resume();pocketTimer=setInterval(resume,30000);pocketTimer.unref?.();
   }).catch(()=>{});
-  app.once('will-quit',()=>{closingPocket=true;clearInterval(pocketTimer);pocketSync?.stop();});
   bind('platform:archive',async(event,command,input={},ticket)=>{await plugins?.ready;ticket.check();readArchive??=require('./character-archive.cjs').createLibraryArchive({library:characterLibrary,content,shell});return readArchive(command,input);});
+  let qqPairing;
+  function pairing() {
+    return qqPairing ??= new (require('./qq-pairing.cjs').QQPairing)(undefined,
+      appId => runtimeServices?.hasConnection?.('qq-official:' + appId));
+  }
+  if (settings) {
+    settings.releaseScanGateway = appId => qqPairing?.releaseGateway(appId);
+    settings.botChanged = notifyChanged;
+  }
+  app.once('will-quit', () => {
+    closingPocket = true;
+    clearInterval(pocketTimer);
+    qqPairing?.cancel();
+    pocketSync?.stop();
+  });
   bind('platform:settings',async(event,command,input={},ticket)=>{
     if(!trusted(event)||!settings)return {error:'请从平台管理窗口操作。'};
     input??={};
@@ -486,6 +514,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     await plugins?.ready;
     ticket.check();
     if(command==='ui')return plugins.ui();
+    if(command==='qq-scan-status')return qqPairing?.view(input.id) ?? { expired: true };
+    if(command==='qq-scan-cancel'){if(input.id)qqPairing?.cancel(input.id);return {ok:true};}
     if(command==='model-usage')return modelUsage.globalUsage(input.page);
     if(command==='plugins')return plugins.view();
     if(command==='role-groups')return content.groups();
@@ -632,9 +662,13 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(live?.characterId===input.characterId&&live?.version===input.version)return live.proactive(input);
         settings.role(input.characterId,input.version);return {reason:'请先启动此角色查看运行状态'};
       }
-      if(['qq-test','qq-bind','bot-media'].includes(command)){
-        if(live?.textOnly||live?.characterId!==input.characterId)throw Error('请先启动这个角色，再测试或绑定 QQ。');
-        return live.run(()=>live.qq(command==='qq-test'?'qq:test':command==='qq-bind'?'qq:bind':'bot:media',input));
+      if(command==='qq-scan')return pairing().start();
+      if(command==='qq-scan-target') {
+        const connection = settings.core().data.connections.find(c => c.type === 'qq' && c.id === input.connectionId);
+        return { targetId: settings.scanTarget(connection) };
+      }
+      if(['qq-test','qq-bind','qq-discover','qq-discover-status','qq-discover-cancel','bot-media'].includes(command)){
+        return inbox.botCommand(input,command);
       }
       const globalChange=['defaults','connection-save','connection-delete','api-save','extensions-save','vision-test'].includes(command);
       const size=command==='pet-size'?settings.preparePetSize(input):null;
@@ -651,7 +685,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       try{
       if(size){size.save();result={ok:true};}
       else if(command==='defaults')result=settings.defaults(input.patch,input.revision,input.appearanceMode);
-      else if(command==='connection-save')result=settings.saveConnection(input.connection,input.revision);
+      else if(command==='connection-save')result=input.connection.scanId?pairing().save(settings,input):settings.saveConnection(input.connection,input.revision);
       else if(command==='connection-delete')result=settings.deleteConnection(input.id,input.revision);
       else if(command==='api-save'){settings.saveApi(input);result=settings.platform();}
       else if(command==='extensions-save'){result=settings.saveExtensions(input);}
@@ -693,6 +727,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
+      if (roleSave || command === 'connection-save' || command === 'connection-delete') notifyChanged();
       if(['connection-save','connection-delete','api-save'].includes(command))pocketSync?.changed('model');
       if(roleSave&&(input.section==='character'||input.changes?.character))pocketSync?.changed('preferences');
       if(command==='worldbook-save')pocketSync?.changed('worldbook');
@@ -701,6 +736,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         if(size||roleSave&&input.changes)return {...result,syncError:error.message};
         throw error;
       }
+      if ((roleSave && input.changes?.models) || command === 'connection-save') restoreBots();
       diagnostics?.event('settings.applied',{module:'settings',category:'state',scope:{characterId:input.characterId,packageVersion:input.version},details:{command,count:affected.length}});
       return result;
       }finally{if(globalChange)settings._memoryEngine?.resume();}
@@ -722,7 +758,13 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   }
   app.on('desket:host-disconnected',()=>{hostDisconnected=true;});
   const disposeServices=require('./platform/application-data.cjs').createServiceDisposer({packageService,plugins,settings,applicationData});
-  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error}),
+  const shutdown=require('./platform/shutdown-coordinator.cjs').createShutdownCoordinator({gate:activity,onState:(state,error)=>{
+      if (state.phase === 'idle') {
+        inbox.resume();
+        restoreBots();
+      }
+      diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error});
+    },
     prepareForms:async()=>{
       if(!loaded||hostDisconnected)return true;
       if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
@@ -821,6 +863,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(smoke)window.showInactive();
     await startupServices;
     if(exiting||window.isDestroyed())return;
+    restoreBots();
     if(silent){
       try{
         const {silentMode,characterId}=startupPreferences;

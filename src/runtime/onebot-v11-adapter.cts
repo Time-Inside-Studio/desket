@@ -10,12 +10,12 @@ class OneBotV11Adapter {
     this.onError = onError;
     this.receiver = null;
     this.version = 0;
-    this.capabilities = Object.freeze({ private: true, group: false, guild: false, media: true, proactive: true });
+    this.capabilities = Object.freeze({ private: true, group: true, guild: false, media: true, proactive: true });
   }
 
   config(input = {}, old = {}) {
     const q = OneBot.config(input, old.adapter === 'qq-official' ? {} : old);
-    return { ...q, adapter: 'onebot-v11', targetKind: 'private', targetId: q.player };
+    return { ...q, adapter: 'onebot-v11', targetKind: q.targetKind, targetId: q.targetId };
   }
 
   fingerprint(config, token, secret) {
@@ -24,7 +24,7 @@ class OneBotV11Adapter {
 
   bound(config, secrets) {
     return (
-      !!config.player &&
+      !!(config.targetKind === 'group' ? config.targetId : config.player) &&
       !!config.self &&
       config.binding === this.fingerprint(config, secrets.get('qq'), secrets.get('qq-events'))
     );
@@ -112,12 +112,13 @@ class OneBotV11Adapter {
   }
 
   async send(config, secrets, item, part, signal) {
+    const group = config.targetKind === 'group';
     const body = {
-      user_id: Number(item.targetId || config.player),
+      ...(group ? { group_id: Number(config.targetId) } : { user_id: Number(config.player) }),
       message: [{ type: 'text', data: { text: part.text } }],
       auto_escape: true,
     };
-    const result = await this.request(config, secrets, 'send_private_msg', body, signal);
+    const result = await this.request(config, secrets, group ? 'send_group_msg' : 'send_private_msg', body, signal);
     return { messageId: result.messageId, raw: result };
   }
 

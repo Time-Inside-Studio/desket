@@ -1,4 +1,5 @@
 import { PetSize } from './pet-size';
+import { QRCodeSVG } from 'qrcode.react';
 import { TaskGuide, useGuidance } from './guidance';
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Spotlight } from '../../shared/ui/guide';
@@ -152,6 +153,9 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
   return blocks.map((block, index) => {
     const key = ('id' in block && block.id) || index;
     switch (block.type) {
+      case 'bot-qr':
+        return <QRCodeSVG key={key} value={block.url} title={uiLabel(text, block.label)} role="img"
+          size={208} level="M" marginSize={4} className="h-auto max-w-full" />;
       case 'field':
         return (
           <Fragment key={key}>

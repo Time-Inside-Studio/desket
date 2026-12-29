@@ -29,9 +29,9 @@ import { extensionCards } from './settings-bridge/extensions';
   let navigate, status, runtime, launch, restartRole, library;
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let memoryFirst = false, notebookReturn = '';
-  let chatReturn = '', chatService = '', serviceSaved = false, guidedChat = false;
+  let chatReturn = '', chatService = '', serviceSaved = false, botSaved = false, guidedChat = false;
   const chatCompatible = service => ['chat','responses','messages','interactions'].includes(service.type);
-  let connectionEdit, candidateId = '', proof, sharedPage = 0;
+  let connectionEdit, candidateId = '', sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
   let current = null, baseline = '', busy = false;
 
@@ -46,7 +46,37 @@ import { extensionCards } from './settings-bridge/extensions';
   function publish() {
     if (mode) window.renderPlatformSettings(mode, {...pages[mode], busy});
   }
+  let cancelPairing;
+  function stopPairing() {
+    cancelPairing?.();
+    cancelPairing = null;
+  }
+  async function pair(command, input, update) {
+    stopPairing();
+    let id, timer, stopped = false;
+    const cancel = () => {
+      stopped = true;
+      clearTimeout(timer);
+      if (id) void call(command+'-cancel', {...input,id}).catch(()=>{});
+    };
+    cancelPairing = cancel;
+    const poll = async () => {
+      let state;
+      try { state = id ? await call(command+'-status',{...input,id}) : await call(command,input); }
+      catch (error) {
+        if (!stopped) { cancel(); update({failure:'request'}); publish(); status(error.message,true); }
+        return;
+      }
+      id ||= state.id;
+      if (stopped) { cancel(); return; }
+      update(state);
+      publish();
+      if (!state.failure && !state.expired && !state.targetId && (!state.appId || state.gateway==='connecting')) timer = setTimeout(poll, 1000);
+    };
+    await poll();
+  }
   function reset() {
+    stopPairing();
     current = null;
     baseline = '';
   }
@@ -140,6 +170,7 @@ import { extensionCards } from './settings-bridge/extensions';
     connectionEdit = null;
     notebookReturn = chatService = chatReturn = candidateId = '';
     serviceSaved = false;
+    botSaved = false;
     guidedChat = false;
     memoryFirst = showMemory;
     linksPane = showMemory ? 'purposes' : 'services';
@@ -401,7 +432,7 @@ import { extensionCards } from './settings-bridge/extensions';
         active: connectionEdit?.id === connection.id,
       });
     });
-    const source = connectionEdit || {name:'', type:isApi?'chat':'qq', adapter:'onebot-v11', baseUrl:'', self:'', eventPort:3001};
+    const source = connectionEdit || {name:'', type:isApi?'chat':'qq', adapter:'qq-official', baseUrl:'', self:'', eventPort:3001};
     const official=!isApi&&source.adapter==='qq-official';
     const specs = {
       name:{label:(($) => $['settings-connection-name'])},
@@ -441,7 +472,7 @@ import { extensionCards } from './settings-bridge/extensions';
     if(!isApi){
       delete fields.type;
       fields.adapter=field('adapter',{label:(($) => $['settings-service-protocol']),type:'select',options:{
-        'onebot-v11':(($) => $['settings-onebot-v11']),'qq-official':(($) => $['settings-qq-official-bot']),
+        'qq-official':(($) => $['settings-qq-official-bot']),'onebot-v11':(($) => $['settings-onebot-v11']),
       }},source.adapter||'onebot-v11',{tip:(($) => $['settings-bot-protocol-tip']),onChange:adapter=>{
         const savedBaseline=baseline;
         connectionEdit={...source,name:fields.name.value,adapter};render();
@@ -451,12 +482,55 @@ import { extensionCards } from './settings-bridge/extensions';
     const leftContent = cards.length
       ? [group('connections', cards)]
       : [note(isApi ? (($) => $['settings-services-empty']) : (($) => $['settings-bots-empty']), {style:'help'})];
+    if (!isApi && botSaved) {
+      leftContent.unshift(group('callout', [
+        note(($) => $['settings-bot-saved-guide'], {style:'help'}),
+        button(($) => $['settings-go-to-character-settings'], () => navigate('library'), {primary:true}),
+      ]));
+    }
     const chat = platform.api?.models?.chat;
     if (isApi && items.some(item => ['chat', 'responses', 'messages', 'interactions'].includes(item.type)) && !chat?.connectionId) {
       leftContent.unshift(group('callout', [
         note(($) => $['settings-chat-needs-model'], {style:'help'}),
         button(($) => $['settings-choose-chat-model'], () => switchLinksPane('chat'), {primary:true}),
       ]));
+    }
+    let scanId;
+    const scan = group('actions',[]);
+    const startScan = button($=>$['settings-bot-scan'],()=>run(async()=>{
+      scanId = undefined;
+      await pair('qq-scan',{},state=>{
+        if (state.failure) {
+          const reason=state.failure==='connector'?($=>$['settings-bot-scan-unavailable']):($=>$['settings-bot-scan-failed']);
+          scan.blocks=[startScan,note(reason,{live:true})];
+        } else if (state.expired) {
+          scan.blocks=[startScan,note($=>$['settings-bot-expired'],{live:true})];
+        } else if (state.appId) {
+          if(scanId!==state.id){
+            scanId=state.id;
+            setField(fields.appId,state.appId);
+            setField(fields.key,'');
+            if(fields.clearKey)setField(fields.clearKey,false);
+            if(!fields.name.value)setField(fields.name,'QQ '+state.appId);
+          }
+          const message=state.gateway==='connecting'?($=>$['settings-bot-scan-connecting']):
+            state.gateway==='failed'?($=>$['settings-bot-scan-offline']):
+            state.gateway==='occupied'?($=>$['settings-bot-scan-occupied']):($=>$['settings-bot-scanned']);
+          scan.blocks=[note(message,{live:true}),state.gateway==='connecting'?cancelScan:startScan];
+        } else {
+          scan.blocks=[...(state.url?[{type:'bot-qr',url:state.url,label:$=>$['settings-bot-scan']}]:[]),
+            note(state.url?($=>$['settings-bot-scan-hint']):($=>$['settings-bot-wait']),{live:true}),cancelScan];
+        }
+      });
+    }),{primary:true});
+    function clearScan(){stopPairing();scanId=undefined;scan.blocks=[startScan];publish();}
+    const cancelScan=button($=>$['settings-bot-cancel'],clearScan);
+    if(official){
+      scan.blocks=[startScan];
+      for(const input of [fields.key,fields.appId,fields.clearKey].filter(Boolean)){
+        const change=input.change;
+        input.change=value=>{change(value);clearScan();};
+      }
     }
     const formControls = [
       heading(
@@ -468,11 +542,13 @@ import { extensionCards } from './settings-bridge/extensions';
       ),
       ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
-      group('grid', [...(preset?[preset]:[]),...Object.values(fields)]),
+      ...(!isApi?[group('grid',[fields.adapter]),...(official?[scan]:[])]:[]),
+      group('grid', [...(preset?[preset]:[]),...Object.values(fields).filter(f=>f!==fields.adapter)]),
     ];
-    editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields)}), async connection => {
+    editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields),scanId}), async connection => {
       const before = new Set(platform.connections.map(item => item.id));
       platform = await call('connection-save', {revision:platform.revision, connection});
+      botSaved = !isApi && !source.id;
       connectionEdit = null;
       if (chatCompatible(connection) && (guidedChat || chatReturn || !chat?.connectionId)) {
         chatService = connection.id || platform.connections.find(item => !before.has(item.id))?.id || '';
@@ -820,6 +896,8 @@ import { extensionCards } from './settings-bridge/extensions';
       if (mode !== 'role' || role !== owner) return syncError;
       role={...role,meta,revision,effective:{...role.effective,...effective},sources:Object.fromEntries(Object.keys(role.sources).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform']))};
       render();
+      if (syncError && changes.models) throw Error(syncError);
+      if (changes.models?.useScanner && meta.qq.enabled) return {message:tr($=>$['settings-qq-linked'])};
       if (syncError || !adultChanged) return syncError;
       const message = tr($ => $['settings-adult-mode-saved'], { name: roleDisplayName() });
       const { characterId, instanceId } = running || {};
@@ -1060,47 +1138,108 @@ import { extensionCards } from './settings-bridge/extensions';
 
   function qqSettings(){
     const saved=role.meta.models.qq;
-    proof=null;
-    const connection=field('qq-connection',{label:(($) => $['settings-platform-connection']),type:'select',options:{'':(($) => $['settings-no-connection-selected']),...options(role.connections.filter(item=>item.type==='qq'))}},saved.connectionId || '',{onChange:()=>{refreshTarget();}});
-    const enabled=field('qq-enabled',{label:(($) => $['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required']),type:'boolean'},saved.enabled,{onChange:()=>refreshTarget()});
-    const official=()=>role.connections.find(item=>item.id===connection.value)?.adapter==='qq-official';
-    const target=field('qq-target-id',{label:(($) => $['settings-bot-target-id'])},role.meta.qq.targetId,{onChange:()=>refreshTarget()});
-    const scope=field('qq-target-kind',{label:(($) => $['settings-bot-target-kind']),type:'select',options:{
-      private:(($) => $['settings-bot-private']),group:(($) => $['settings-bot-group']),guild:(($) => $['settings-bot-channel']),dm:(($) => $['settings-bot-channel-dm']),
-    }},role.meta.qq.targetKind||'private',{onChange:()=>{refreshTarget();}});
-    const player=field('qq-player',{label:(($) => $['settings-linked-player-qq'])},role.meta.qq.player,{onChange:()=>refreshTarget()});
-    const actions=[['qq-test',(($) => $['settings-test-logged-in-qq-account'])],['qq-bind',(($) => $['settings-confirm-binding-these-accounts'])]].map(([command,label])=>button(label,()=>run(async()=>{
-      if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
-      if(command==='qq-bind'&&(!proof||!await ask(tr((($) => $['settings-confirm-binding-companion-account-to-player-once-bound-private-messages-can-be-received-and-answered-using-the-model']),{self:proof.self,player:official()?role.meta.qq.targetId:role.meta.qq.player}))))return;
-      const result=await call(command,{...roleIdentity(),self:proof?.self,confirmed:true});
-      if(command==='qq-test'){
-        proof=result;refreshTarget(true,true);status(tr((($) => $['settings-read-the-signed-in-account-check-it-and-confirm-the-binding']),{self:result.self}));
-      }else{
-        await reloadRole();render();status(tr((($) => $['settings-qq-linked'])));
-      }
-    })));
+    const owner = role;
+    const drafts = new Map();
+    let lookup = 0;
+    const selected = () => owner.connections.find(item => item.type === 'qq' && item.id === connection.value);
+    const official = () => selected()?.adapter === 'qq-official';
+    const key = () => connection.value + '/' + scope.value;
+    const enabled = field('qq-enabled', {label:$=>$['settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required'],type:'boolean'}, saved.enabled, {onChange:()=>refreshTarget()});
+    const connection = field('qq-connection', {label:$=>$['settings-platform-connection'],type:'select',options:{'':$=>$['settings-no-connection-selected'],...options(owner.connections.filter(item=>item.type==='qq'))}}, saved.connectionId || '', {
+      onChange() {
+        setField(enabled, !!selected());
+        setField(scope, connection.value === saved.connectionId ? oldKind : 'private');
+        loadTarget();
+      },
+    });
+    const oldKind = owner.meta.qq.targetKind === 'group' ? 'group' : 'private';
+    const scope = field('qq-target-kind', {label:$=>$['settings-bot-target-kind'],type:'select',options:{
+      private:$=>$['settings-bot-private'], group:$=>$['settings-bot-group'],
+    }}, oldKind, {onChange:()=>loadTarget()});
+    const onChange = value => {
+      lookup++;
+      drafts.set(key(), value);
+      refreshTarget();
+    };
+    const target = field('qq-target-id',{label:$=>$['settings-bot-target-id']},'',{onChange});
+    const groupNumber = field('qq-group-number',{label:$=>$['settings-bot-group-number']},'',{onChange});
+    const player = field('qq-player',{label:$=>$['settings-linked-player-qq']},'',{onChange});
+    const recipient = () => official() ? target : scope.value === 'group' ? groupNumber : player;
+    const useScanner = () => official() && scope.value === 'private' && selected().hasScanTarget && !drafts.has(key());
+    const initial = official() || oldKind === 'group' ? owner.meta.qq.targetId : owner.meta.qq.player;
+    if (owner.meta.qq.manualTarget || (initial && !['guild','dm'].includes(owner.meta.qq.targetKind))) drafts.set(key(),initial || '');
+    function loadTarget(update=true) {
+      const request = ++lookup;
+      setField(recipient(), drafts.get(key()) || '');
+      refreshTarget(update);
+      if (!useScanner()) return;
+      const currentForm = () => mode === 'role' && role === owner && section === 'models' && request === lookup && useScanner();
+      void call('qq-scan-target',{connectionId:connection.value}).then(({targetId})=>{
+        if (!currentForm()) return;
+        if (!targetId) throw Error(tr($=>$['settings-bot-expired']));
+        setField(target,targetId);
+        refreshTarget();
+      }).catch(error=>{
+        if (!currentForm()) return;
+        onChange('');
+        status(error.message,true);
+      });
+    }
+    const bind = button($=>$['settings-bind-bot'],()=>run(async()=>{
+      const identity = roleIdentity();
+      if (dirty() && !await save(true)) return;
+      if (mode !== 'role' || role?.characterId !== identity.characterId || role.version !== identity.version || section !== 'models') return;
+      const { self } = await call('qq-test',identity);
+      await call('qq-bind',{...identity,self,confirmed:true});
+      await reloadRole();
+      render();
+      status(tr($=>$['settings-qq-linked']));
+    }),{primary:true});
     const media=button((($) => $['settings-bot-media-reply']),()=>run(async()=>{
       if(dirty())throw Error(tr((($) => $['settings-save-qq-settings-first'])));
       const result=await call('bot-media',roleIdentity());if(result.ok)status(tr((($) => $['settings-bot-media-sent'])));
     }));
+    const discovery=group('actions',[]);
+    const findTarget=button($=>$['settings-bot-discover'],()=>run(async()=>{
+      if(dirty())throw Error(tr($=>$['settings-save-qq-settings-first']));
+      await pair('qq-discover',roleIdentity(),state=>{
+        if(state.targetId){
+          setField(target,state.targetId);
+          onChange(state.targetId);
+          step.text=$=>$['settings-bot-found'];
+        }else if(state.failure||state.expired){
+          discovery.blocks=[findTarget,note($=>$['settings-bot-expired'],{live:true})];
+        }else{
+          const code=state.code;
+          discovery.blocks=[code?dynamicNote(t=>t(scope.value==='group'?($=>$['settings-bot-group-code']):($=>$['settings-bot-private-code']),{code}),{live:true,style:'help'}):note($=>$['settings-bot-wait'],{live:true}),
+            button($=>$['settings-bot-cancel'],()=>refreshTarget())];
+        }
+      });
+    }),{primary:true});
     const targets=group('grid',[]),buttons=group('actions',[]);
-    const step=note('',{style:'help',id:'qq-step'});
-    function refreshTarget(update=true,verified=false){
-      if(!verified)proof=null;
-      const configured=role.connections.some(item=>item.type==='qq'&&item.id===connection.value);
-      const ready=configured && !!String((official()?target:player).value||'').trim();
-      step.text=!configured?($=>$['settings-qq-add']):!ready?($=>$['settings-qq-target-step']):
-        proof?($=>$['settings-qq-verify-step']):($=>$['settings-qq-test-step']);
-      targets.blocks=official()?[scope,target]:[player];
-      buttons.blocks=ready?[actions[0],...(proof?[actions[1]]:[]),...(official()&&['private','group'].includes(scope.value)?[media]:[])]:[];
-      if(update)publish();
+    const step=note('',{style:'help',id:'qq-step',live:true});
+    function refreshTarget(update=true) {
+      if (update) stopPairing();
+      const ready = !!selected() && !!String(recipient().value).trim();
+      const savedScope = connection.value === saved.connectionId && scope.value === oldKind && !initial && saved.enabled;
+      const bound = ready && connection.value === saved.connectionId && oldKind === scope.value &&
+        recipient().value === initial && !!owner.meta.qq.binding && saved.enabled && enabled.value;
+      step.text = !selected() ? ($=>$['settings-qq-add']) : !enabled.value ? ($=>$['settings-bot-enable-hint']) :
+        bound ? ($=>$['settings-qq-linked']) : useScanner() ? ($=>$['settings-bot-scanner-ready']) :
+        ready ? ($=>$['settings-qq-test-step']) : !official() ? ($=>$['settings-qq-target-step']) :
+        !savedScope ? ($=>$['settings-bot-save-scope']) : scope.value === 'group' ? ($=>$['settings-bot-group-hint']) : ($=>$['settings-bot-discover-hint']);
+      discovery.blocks = official() && enabled.value && !ready && !useScanner() && savedScope ? [findTarget] : [];
+      targets.blocks = selected() ? [recipient(),scope] : [];
+      buttons.blocks = bound ? (official() ? [media] : []) : ready && enabled.value && !useScanner() ? [bind] : [];
+      if (update) publish();
     }
-    refreshTarget(false);
+    loadTarget(false);
     return {controls:[
       heading((($) => $['settings-qq-companion']),(($) => $['settings-bot-settings-remain-separate-all-characters-share-the-global-model-apis']),'bot',(($) => $['settings-bot-protocol-tip'])),
       button((($) => $['settings-manage-qq-bots']),()=>navigate('settings',{section:'connections'}),{compact:true}), group('grid',[connection,enabled]),
-      heading((($) => $['settings-qq-behavior']),(($) => $['settings-bot-behavior-short']),'chat',(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),targets,step,buttons,
-    ],read:()=>({models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...role.meta.qq,player:player.value,...(official()?{targetKind:scope.value,targetId:target.value}:{})}})};
+      heading((($) => $['settings-qq-behavior']),(($) => $['settings-bot-behavior-short']),'chat',(($) => $['settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again'])),
+      note(($) => $['settings-bot-binding-guide'],{style:'help'}),targets,step,discovery,buttons,
+    ],read:()=>({useScanner:!!useScanner(),models:{qq:{...saved,connectionId:connection.value||null,enabled:enabled.value}},qq:{...owner.meta.qq,player:!official()&&scope.value==='private'?player.value:'',targetKind:scope.value,targetId:recipient().value}})};
   }
 
   function worldbookSettings(){
@@ -1197,7 +1336,6 @@ import { extensionCards } from './settings-bridge/extensions';
     role=nextRole;
     ui=contributions;
     roleGroups=[];
-    proof=null;
     start('role',selected,requested==='pet-size');
     void call('role-groups',{characterId,version}).then(({groups})=>{
       if(mode==='role'&&role.characterId===characterId&&role.version===version){roleGroups=groups;renderRoleGrouping();publish();}

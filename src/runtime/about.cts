@@ -10,6 +10,8 @@ const DEPENDENCIES=[
   ['zod','Zod','模型输出与结构化数据校验','https://github.com/colinhacks/zod'],
   ['i18next','i18next','界面多语言翻译','https://github.com/i18next/i18next'],
   ['@tencent-connect/qqbot-nodejs','QQ Bot SDK','QQ 开放平台协议接入','https://github.com/tencent-connect/qqbot-nodejs'],
+  ['@tencent-connect/qqbot-connector','QQ Bot Connector','手机 QQ 扫码授权','https://www.npmjs.com/package/@tencent-connect/qqbot-connector'],
+  ['ws','ws','机器人 WebSocket 连接','https://github.com/websockets/ws'],
   ['koffi','Koffi','系统原生接口与安全存储调用','https://github.com/Koromix/koffi'],
   ['minisearch','MiniSearch','本地记忆与文本检索','https://github.com/lucaong/minisearch'],
   ['yauzl','yauzl','ZIP 资源包读取与校验','https://github.com/thejoshwolfe/yauzl'],
@@ -59,7 +61,8 @@ function info({version=pkg.version,versions=process.versions,executable: _execut
       if(bundled?.[id])return {id,name,purpose,source,...bundled[id]};
       if(frontend?.[id])return {id,name,purpose,source,...frontend[id]};
       const folder=path.join(ROOT,'node_modules',id),metadata=JSON.parse(fs.readFileSync(path.join(folder,'package.json'),'utf8'));
-      return {id,name,purpose,source,license:metadata.license||'见许可原文',notice:license(folder)};
+      const notice=license(folder)||[id,metadata.license].filter(Boolean).join(' ');
+      return {id,name,purpose,source,version:metadata.version,license:metadata.license||'见许可原文',notice};
     }),
   ];
   return {name:Product.DISPLAY_NAME,version,build:Product.BUILD,date:Product.RELEASE_DATE,platform:platform==='win32'?'Windows':platform,arch,edition:'免费同人预览版',maker:'项目作者（b站同名）',

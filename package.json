@@ -68,6 +68,7 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.84",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@tencent-connect/qqbot-connector": "1.2.0",
     "@tencent-connect/qqbot-nodejs": "1.0.6",
     "ai": "7.0.162",
     "ajv": "8.20.0",
@@ -79,6 +80,7 @@
     "quickjs-emscripten-core": "0.32.0",
     "selfsigned": "5.5.0",
     "semver": "7.8.6",
+    "ws": "8.23.1",
     "yauzl": "2.10.0",
     "yazl": "3.3.1",
     "zod": "4.6.7"

@@ -181,10 +181,14 @@ test('BotRuntime suppresses duplicate events and proceeds after ambiguous offici
     noteUser() {},
     proactiveService() {},
   };
+  companion.botSession = () => ({ id: 'pinned' });
   let turns = 0;
   const runtime = new BotRuntime(companion, {
     adapter,
-    chat: async () => ({ ok: true, text: '回答', id: 'reply-' + ++turns }),
+    chat: async (_text, options) => {
+      assert.equal(options.sessionId, 'pinned');
+      return { ok: true, text: '回答', id: 'reply-' + ++turns };
+    },
   });
   t.after(async () => {
     companion.stopped = true;
@@ -267,13 +271,33 @@ test('platform settings persist the selected adapter and encrypted credential be
   assert.equal(legacy.meta.qq.adapter, 'onebot-v11');
   repo.saveConnection(
     { type: 'qq', adapter: 'qq-official', name: '合成测试', appId: '123', key: secrets.get() },
-    repo.core().revision,
+    repo.core().revision, 'fixture-scanner',
   );
   const {
     connections: [connection],
   } = repo.platform();
   assert.equal(connection.hasKey, true);
   assert.equal(JSON.stringify(connection).includes(secrets.get()), false);
+  repo = new SettingsRepository(root, { library, safeStorage });
+  const scan = repo.role(characterId, version, 'models');
+  assert.equal(JSON.stringify(scan.connections).includes('fixture-scanner'),false);
+  const result = repo.saveRole({ ...scan, section:'models', patch:{
+    useScanner:true, models:{ qq:{ ...scan.meta.models.qq, connectionId:connection.id, enabled:true } },
+    qq:{ targetKind:'private', targetId:'' },
+  }});
+  assert.equal(result.meta.qq.targetId,'fixture-scanner');
+  assert.equal(result.meta.qq.enabled,true);
+  assert.ok(repo.boundBotRoles().has(characterId));
+  assert.ok(require('../dist/runtime/bot-adapters.cjs').create('qq-official').bound(result.meta.qq, secrets));
+  repo.saveRole({ ...repo.role(characterId, version, 'models'), section:'models', patch:{
+    useScanner:false, models:{ qq:result.meta.models.qq }, qq:{ targetKind:'private', targetId:'' },
+  }});
+  repo = new SettingsRepository(root, { library, safeStorage });
+  const cleared = repo.role(characterId, version, 'models');
+  assert.equal(cleared.meta.qq.manualTarget, true);
+  assert.equal(cleared.meta.qq.targetId, '');
+  assert.equal(cleared.meta.qq.enabled, false);
+  assert.equal(repo.boundBotRoles().has(characterId), false);
   const view = repo.role(characterId, version);
   const saved = repo.saveRole({
     ...view,

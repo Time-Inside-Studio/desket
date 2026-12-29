@@ -228,6 +228,53 @@ test('text-only and bot chat use the same boundaries without desktop playback', 
   assert.deepEqual(spoken,[]);
 });
 
+test('Bot group turns save a transcript without reading personal history or memories', async () => {
+  const { role, stored } = fixture(async request => {
+    assert.deepEqual(request.history, []);
+    assert.deepEqual(request.config.memories, []);
+    assert.equal(request.config.sessionSummary, '');
+    return '群聊回复';
+  });
+  const group = { id: 'group', memoryPolicy: 'timeline', summary: 'private' };
+  role.state.history = [{ role: 'user', content: 'private' }];
+  Object.assign(role.sessionStore, {
+    list: () => ({ sessions: [role.sessionStore.active(), group] }),
+    historyForContext: () => assert.fail('private history requested'),
+  });
+  role.companion.prepareMemories = () => assert.fail('private memories requested');
+  Object.assign(role, { QQMedia: { prepareMessage: async ({ text }) => ({ text, images: [], notice: '' }) } });
+  const result = await sendChat(role, '群聊', { channel: 'qq', externalShared: true, sessionId: group.id });
+  assert.equal(result.ok, true);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].id, group.id);
+  assert.deepEqual(stored[0].options.contextTexts, [null, null]);
+  assert.deepEqual(role.chatSession, []);
+  assert.equal(role.state.history[0].content, 'private');
+});
+
+test('Bot chat writes to the manually selected session while the chat window stays on another session', async () => {
+  const harness = fixture(async request => {
+    assert.equal(request.config.sessionSummary,'Bot summary');
+    assert.equal(request.history[0].content,'session-2');
+    return '收到';
+  });
+  const selected = { id: 'session-2', memoryPolicy: 'timeline', timelineOrder: 3, summary: 'Bot summary' };
+  Object.assign(harness.role.sessionStore, {
+    list: () => ({ sessions: [harness.role.sessionStore.active(), selected] }),
+    historyForContext: id => [{role:'user', content:id}],
+  });
+  Object.assign(harness.role, {
+    QQMedia: { prepareMessage: async ({ text }) => ({ text, images: [], notice: '' }) },
+  });
+  const result = await sendChat(harness.role, '来自 Bot', { channel: 'qq', sessionId: selected.id });
+  assert.equal(result.ok, true);
+  assert.equal(harness.stored[0].id, selected.id);
+  assert.deepEqual(harness.role.chatSession, []);
+  assert.deepEqual(harness.role.state.history, []);
+  assert.ok(harness.pending.every(value => !value));
+  assert.deepEqual(harness.stored[0].rows.map(row => [row.role, row.text]), [['user', '来自 Bot'], ['assistant', '收到']]);
+});
+
 test('proactive generation reads the pinned session history, summary and memory policy', async () => {
   const { backgroundReply } = require('../../dist/runtime/plugins/dialogue-transaction.cjs');
   const { role } = fixture(async () => '');

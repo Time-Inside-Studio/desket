@@ -31,9 +31,9 @@ function fixture(connections=[],runningDefaults=[]){
   }};
   let languageChanged=()=>{};
   const window={platform:api,interfaceLanguage:{onChange(callback){languageChanged=callback;}},renderPlatformSettings(mode,next){assert.equal(mode,'platform');model=next;}},document={getElementById:id=>nodes.get(id)};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console,clearTimeout,setTimeout});
   window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{},library:()=>({items:[{characterId:'test.role',name:'Role',presentation:{collectionId:'test.series'}}]})});
-  return {calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
+  return {api,calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
 }
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
@@ -94,6 +94,43 @@ test('connection status renders in each language while preserving user names and
   assert.equal(f.input('name'),form);assert.equal(form.value,'未保存服务');assert.equal(f.settings.hasUnsavedChanges(),true);
 });
 
+test('manual edits cancel the pending gateway check and remove the scan reference',async()=>{
+  const connections=[],f=fixture(connections),original=f.api.settings;
+  let cancelled=false;
+  f.api.settings=async(name,input)=>{
+    if(name==='qq-scan')return {id:'scan',appId:'123',gateway:'connecting'};
+    if(name==='qq-scan-cancel'){cancelled=true;return {};}
+    return original(name,input);
+  };
+  await f.settings.openPlatform('connections');
+  const scan=f.model().controls.find(row=>row.kind==='actions');
+  await scan.blocks[0].run();
+  f.input('key').change('manual');
+  assert.equal(cancelled,true);
+  await f.model().save();
+  assert.equal(connections[0].scanId,undefined);
+  assert.equal(connections[0].key,'manual');
+});
+
+test('QQ scan only posts a host-side reference and never fills the password',async()=>{
+  const connections=[];
+  const f=fixture(connections);
+  const original=f.api.settings;
+  f.api.settings=async(name,input)=>{
+    if(name==='qq-scan')return {id:'scan',appId:'123'};
+    if(name==='qq-scan-cancel')return {};
+    return original(name,input);
+  };
+  await f.settings.openPlatform('connections');
+  const scan=f.model().controls.find(row=>row.kind==='actions');
+  await scan.blocks[0].run();
+  assert.equal(f.input('appId').value,'123');
+  assert.equal(f.input('key').value,'');
+  await f.model().save();
+  assert.equal(connections[0].scanId,'scan');
+  assert.equal(connections[0].key,'');
+});
+
 test('desktop and sound share one draft and save, including the old sound route', async () => {
   const f = fixture();
   await f.settings.openPlatform('sound');
@@ -149,8 +186,11 @@ test('editing an AI service does not populate the QQ bot form', async () => {
   assert.equal(f.input('name').value, 'Example');
   await f.tabs().find(tab => tab.id === 'connections').activate();
   assert.equal(f.input('name').value, '');
+  assert.equal(f.input('adapter').value, 'qq-official');
+  assert.equal(f.input('appId').value, '');
+  assert.equal(f.input('baseUrl'), undefined);
+  f.input('adapter').change('onebot-v11');
   assert.equal(f.input('baseUrl').value, '');
-  assert.ok(f.input('adapter'));
 });
 
 test('chat setup keeps the new service on retry, preserves other models and only returns after explicit save', async () => {

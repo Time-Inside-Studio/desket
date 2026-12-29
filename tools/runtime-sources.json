@@ -396,6 +396,7 @@
   "dist/runtime/qq-media.cjs": "src/runtime/qq-media.cts",
   "dist/runtime/qq-official-adapter.cjs": "src/runtime/qq-official-adapter.cts",
   "dist/runtime/qq-panel.js": "src/renderer/main/scripts/qq-panel.ts",
+  "dist/runtime/qq-pairing.cjs": "src/runtime/qq-pairing.cts",
   "dist/runtime/qq-runtime.cjs": "src/runtime/qq-runtime.cts",
   "dist/runtime/quit-handler.cjs": "src/runtime/quit-handler.cts",
   "dist/runtime/relationship.cjs": "src/runtime/relationship.cts",

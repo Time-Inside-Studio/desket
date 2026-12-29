@@ -51,7 +51,7 @@ function appearancePorts(role, session) {
 const { outgoingMessage, pendingMessage, imTiming, deliveryWait, replySpeed, collectDelay, replyDelay, UnsentReply } = require('../im-chat.cjs');
 type ChatOptions = {
   im?: boolean; accepted?: any; draftScope?: string; speed?: string; captureSubmission?: any;
-  textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean;
+  textOnly?: boolean; channel?: string; id?: string; time?: number; externalShared?: boolean; sessionId?: string | null;
   sceneWindow?: { isDestroyed(): boolean }; scene?: { scene?: string; text?: string; key?: string; sceneKey?: string; mark?: string; position?: [number, number]; scale?: number; backdrop?: unknown; marks?: string[]; choices?: string[]; actions?: string[] };
   media?: unknown[]; semantic?: boolean; omitted?: number;
 };
@@ -300,8 +300,16 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     : null;
   if (activeCapture) activeCapture.chatEpoch = epoch;
   let frozenCapture = null;
-  const target = external ? null : role.sessionStore?.active();
-  const active = options.sceneWindow ? null : target;
+  // Give the dialogue engine a scoped session port without switching the user's open chat.
+  const sessions = role.sessionStore;
+  const pinned = external && options.sessionId;
+  const resolveTarget = () => pinned
+    ? sessions?.list().sessions.find(row => row.id === pinned)
+    : sessions?.active();
+  const target = resolveTarget();
+  if (pinned && !target) return { error: 'Bot 会话已删除' };
+  const visible = () => !external || target?.id === sessions?.active().id;
+  const active = options.sceneWindow || options.externalShared ? null : target;
   if (target) {
     try { role.checkPocketTurn?.(target.id); } catch (error) { return { error: error.message }; }
   }
@@ -321,8 +329,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     }
   }
   try {
-    if (target?.id) role.companion.noteSessionUsed?.(target.id);
-    if (!target?.id || !role.companion.activeSessionId || role.companion.activeSessionId() === target.id) {
+    if (target?.id && !external) role.companion.noteSessionUsed?.(target.id);
+    if (external || !target?.id || !role.companion.activeSessionId || role.companion.activeSessionId() === target.id) {
       role.companion.noteUser();
     }
   } catch {}
@@ -330,14 +338,20 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     ? role.sceneSession : !role.sceneWindow ? role.ensureDesktopAppearance() : null;
   const appearance = appearancePorts(role, session);
   const delivery = role.chatDelivery(channel, options.sceneWindow || null);
-  if (!options.textOnly && role.S.sleeping(role.state)) role.doAction('sitChat');
+  if (!external && !options.textOnly && role.S.sleeping(role.state)) role.doAction('sitChat');
   if (!external) role.replyInteraction.clear();
   role.ensureChatSession();
   const controller = new AbortController();
   role.chatController = controller;
   role.activeChatChannel = channel;
   const signal = ownedSignal ? AbortSignal.any([ownedSignal, controller.signal]) : controller.signal;
-  const appendVisible = (user, assistant) => { if (!options.accepted) role.chatSession.push(user); role.chatSession.push(assistant); role.chatRevision++; };
+  const appendVisible = (user, assistant) => {
+    if (visible()) {
+      if (!options.accepted) role.chatSession.push(user);
+      role.chatSession.push(assistant);
+    }
+    role.chatRevision++;
+  };
   const input = admitted.input.structured ? { dialogue: admitted.input.dialogue, action: admitted.input.action } : null;
   const connection = role.managedConfig?.connections.chat;
   const routing = !external && connection?.frontendRouting ? { frontendRouting: connection.frontendRouting } : {};
@@ -355,8 +369,8 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     if (signal.aborted || role.chatEpoch !== epoch || (memoryRevision !== undefined && store?.revision !== memoryRevision)) return false;
     if (!active) return true;
     if (initialRevision !== role.chatRevision || initialService !== role.state.ai?.baseUrl || initialModel !== role.state.ai?.model) return false;
-    const source = role.sessionStore.active();
-    return source.id === active.id && source.storyKey === active.storyKey && source.memoryPolicy === active.memoryPolicy &&
+    const source = resolveTarget();
+    return source?.id === active.id && source.storyKey === active.storyKey && source.memoryPolicy === active.memoryPolicy &&
       source.timelineOrder === active.timelineOrder && source.timelineId === active.timelineId;
   }
   const playbackSignal = AbortSignal.any([signal, owner.signal]);
@@ -370,7 +384,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       try { finishTurn = await role.reservePocketTurn?.(target.id); }
       catch (error) { return { error: error.message }; }
     }
-    if (target && target.id !== role.sessionStore.active().id || playbackSignal.aborted) return { error: '已取消这次对话' };
+    if ((target && target.id !== resolveTarget()?.id) || playbackSignal.aborted) return { error: '已取消这次对话' };
     let precomputedLocalMemory;
     if (!external && options.accepted?.localMemory) {
       const currentSession = role.sessionStore?.active();
@@ -386,9 +400,10 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
     }, {
-      now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch,
-      sessions: () => role.sessionStore, history: () => history,
-      pending(value) { role.chatPending = options.accepted && value ? { ...value, ...(options.speed === 'slow' ? { draft: '' } : {}), role:'assistant', id:'reply-' + value.id } : value; if (value) role.broadcast(); },
+      now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch && (!pinned || !!resolveTarget()),
+      sessions: () => pinned ? { active: resolveTarget, append: sessions.append.bind(sessions) } : sessions,
+      history: () => history,
+      pending(value) { if (!visible()) return; role.chatPending = options.accepted && value ? { ...value, ...(options.speed === 'slow' ? { draft: '' } : {}), role:'assistant', id:'reply-' + value.id } : value; if (value) role.broadcast(); },
       config: ({ text }) => story ? dialogueConfig({
         ai: role.state.ai, character: {}, profile: null, connection,
         scene: 'home', memories: [],
@@ -397,7 +412,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         scene: session?.location || options.scene?.scene || role.sceneStats().sceneLocation,
         ...sceneConfig(options.scene),
         ...(input ? { currentInput: input } : {}),
-      }),
+      }, external ? active : undefined),
       localMemory: precomputedLocalMemory ? () => precomputedLocalMemory : target && !external ? (user, source) => role.companion.localMemory?.(user, source,
         role.chatSession.findLast(row => row.role === 'user' && row.id !== user.id)?.id) : undefined,
       archive: source => active && !story ? archiveFor(role, source, history) : undefined,
@@ -470,11 +485,13 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           captureSubmission.delivered = true;
         }
         committed = [user, assistants[0]];
-        if (history) role.state.history = history;
+        // Group turns never read personal history or memories. Keep a transcript only.
+        if (options.externalShared && pinned) sessions.append(target.id, committed, { contextTexts: [null, null] });
+        if (history && visible()) role.state.history = history;
         appendVisible(user, assistants[0]);
         role.writeJournal({ ...user, kind: 'chat', context: role.journalContext({ channel }) });
         appearance?.publish(assistants[0], event.appearance, delivery);
-        const source = options.externalShared ? null : role.sessionStore?.active();
+        const source = options.externalShared && !pinned ? null : target;
         const sessionId = source?.id;
         const proposalEligibility = !external && !options.externalShared && !story && !options.media?.length && !options.accepted?.localMemory
           ? captureEligibility(role, source, options, story)
@@ -528,19 +545,19 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
           role.companion.recordDeliveredProposal?.(proposalSlot);
         };
         const available = () => !playbackSignal.aborted && role.chatEpoch === epoch && !role.quitting && !role.suspended &&
-          (!source || role.sessionStore.active().id === sessionId) &&
+          (!source || resolveTarget()?.id === sessionId) &&
           (!options.sceneWindow || options.sceneWindow === role.sceneWindow && !options.sceneWindow.isDestroyed()) &&
           (options.textOnly || external || (!role.resolveDelivery || role.resolveDelivery(delivery, role.sceneWindow) !== 'none') &&
             (options.sceneWindow || role.chatAvailable !== false));
         function publish(assistant, first = false) {
           if (!first) {
             assistant.time = role.platform.now();
-            if (source) role.sessionStore.append(sessionId, [assistant], { contextTexts: [story ? null : assistant.text] });
-            role.chatSession.push(assistant);
+            if (source) sessions.append(sessionId, [assistant], { contextTexts: [story || options.externalShared ? null : assistant.text] });
+            if (visible()) role.chatSession.push(assistant);
             if (assistant.origin !== 'follow-up') committed.push(assistant);
             role.chatRevision++;
             if (!external) role.chatChanged?.();
-            if (source && !story) role.state.history = role.sessionStore.historyForContext?.(sessionId, 12) ??
+            if (source && !story && !options.externalShared && visible()) role.state.history = role.sessionStore.historyForContext?.(sessionId, 12) ??
               [...role.state.history, { role: 'assistant', content: assistant.text }].slice(-12);
           }
           if (options.accepted && assistant.origin !== 'follow-up') {
@@ -652,7 +669,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       },
       memoryFailed: () => role.notify('对话已完成，但记忆保存失败；请检查磁盘空间。'),
       interrupted: appendVisible, discard: () => session?.pending.clear(),
-      fallback: canon => !options.textOnly && role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
+      fallback: canon => !external && !options.textOnly && role.speak({ text: role.Canon.fallbackText, kind: 'adaptation', source: 'local-fallback', channel, canon }, delivery),
     });
     return result;
   } finally {
@@ -663,6 +680,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
         try { remember(); } catch { role.notify('记忆保存失败，请检查磁盘空间'); }
       }
       const revision = role.chatRevision;
+      if (external && committed) role.chatChanged?.();
       if (finishTurn) await finishTurn(committed);
       if (continueChat && followup && role.chatEpoch === epoch) {
         await followup(revision).catch(() => {

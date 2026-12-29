@@ -91,3 +91,68 @@ test('inbox purge checks the displayed session, preserves other sessions and lea
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Bot setup, chat and desktop handoff share one text runtime per character until shutdown', async () => {
+  const liveRoles = new Map(), bound = new Set(['alpha']), starts = [], stops = [];
+  const roles = ['alpha','beta'].map(characterId => ({ characterId, version:'1' }));
+  const webContents = { mainFrame:{}, send() {}, on() {}, setWindowOpenHandler() {} };
+  let command, closed;
+  const host = createInbox({
+    app: { once() {} }, root: '.', appearance: () => 'light', colors: { light:{} }, caption: () => ({}),
+    activity: createActivityGate(), rendererPage() {}, controller: { view: () => ({ canManage:true, instances:[] }) },
+    chat: () => ({ directory:{ rows:()=>roles }, service:{}, stopInbox() {} }),
+    ipcMain: { handle(_, fn) { command = (name, input) => fn({ sender:webContents, senderFrame:webContents.mainFrame },name,input); } },
+    BrowserWindow: class {
+      webContents = webContents;
+      isDestroyed() { return false; }
+      once(_, fn) { closed = fn; }
+      async loadFile() {}
+      isMinimized() { return false; }
+      show() {}
+      focus() {}
+    },
+    settings: {
+      liveRoles, boundBotRoles: () => bound,
+      getLive: id => [...liveRoles.values()].find(row => row.characterId === id),
+    },
+    launch({ characterId, instanceId }) {
+      starts.push(characterId);
+      liveRoles.set(instanceId, {
+        characterId, botEnabled: () => bound.has(characterId), run: fn => fn(),
+        inbox: { subscribe: () => () => {} },
+        qq(name) { if (name === 'qq:bind') bound.add(characterId); return name; },
+      });
+      return { ready:Promise.resolve({ phase:'ready' }), stop() {
+        liveRoles.delete(instanceId);
+        stops.push(characterId);
+        return { closed:true };
+      } };
+    },
+  });
+  await host.restoreBots();
+  assert.deepEqual(starts, ['alpha']);
+  assert.equal(await host.botCommand(roles[1],'qq-test'), 'qq:test');
+  await host.botCommand(roles[1],'qq-bind');
+  await host.show();
+  await command('select',roles[0]);
+  await command('select',roles[1]);
+  closed();
+  await host.restoreBots();
+  assert.deepEqual(starts,['alpha','beta']);
+  assert.deepEqual(stops,[]);
+  await host.stopTextRole('alpha');
+  assert.deepEqual(stops,['alpha']);
+  await host.restoreBots();
+  assert.equal(starts.length,3);
+  bound.delete('beta');
+  await host.restoreBots();
+  assert.deepEqual(stops,['alpha','beta']);
+  await host.close();
+  await host.restoreBots();
+  assert.equal(liveRoles.size,0);
+  host.resume();
+  await host.restoreBots();
+  assert.equal(liveRoles.size,1);
+  await host.close();
+  assert.equal(liveRoles.size,0);
+});

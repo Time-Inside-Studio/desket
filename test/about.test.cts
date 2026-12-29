@@ -10,9 +10,11 @@ test('about information uses shipped versions and includes every direct runtime 
   assert.match(info.components.find(c=>c.id==='bun').notice,/bun-v1\.4\.4\/LICENSE\.md/);
   assert.match(info.components.find(c=>c.id==='mygo').notice,/Copyright \(c\) 2026 MyGo contributors/);
   assert.equal(new Set(info.components.map(c=>c.id)).size,info.components.length);
-  assert.deepEqual(About.DEPENDENCIES.map(([id])=>id).sort(),Object.keys(pkg.dependencies).sort());
+  // The QR renderer ships in the frontend bundle, and gifuct-js bundles its binary parser.
+  const shipped = [...Object.keys(pkg.dependencies), 'qrcode.react', 'js-binary-schema-parser'];
+  assert.deepEqual(About.DEPENDENCIES.map(([id])=>id).sort(),shipped.sort());
   assert.equal(info.components.find(c=>c.id==='gifuct-js').license,'MIT');assert.ok(info.components.find(c=>c.id==='js-binary-schema-parser').notice);
-  for(const id of Object.keys(pkg.dependencies)){
+  for(const id of shipped){
     const metadata=JSON.parse(fs.readFileSync(path.join(__dirname,'../node_modules',id,'package.json'),'utf8'));
     const component=info.components.find(c=>c.id===id);assert.equal(component.version,metadata.version);assert.equal(component.license,metadata.license);
   }

@@ -36,6 +36,19 @@ class Companion{
     if (binding?.mode === 'manual' && binding.id && this.memorySources?.()?.has(binding.id)) return binding.id;
     return this.memorySession?.()?.id ?? null;
   }
+  botSession(){
+    // A channel refresh replaces qq, so keep the role's pinned chat outside its adapter config.
+    const id = this.store.data.botSessionId;
+    if (id && this.memorySources?.()?.has(id)) return { id, mode: 'manual' };
+    return { id: this.memorySession?.()?.id ?? null, mode: 'last-used' };
+  }
+  setBotSession(id, mode){
+    if (mode === 'manual' && !this.memorySources?.()?.has(id)) throw Error('会话不存在');
+    this.change(data => {
+      if (mode === 'manual') data.botSessionId = id;
+      else delete data.botSessionId;
+    });
+  }
   proactiveSessionId(){
     return this.memorySession ? this.activeSessionId() : undefined;
   }

@@ -79,6 +79,7 @@ function directClient(role: InboxRole, token: string, drafts: Drafts, setSending
     sessionSwitch: (id: string) => call('session:switch', id),
     sessionDelete: (id: string | { id: string; forget: boolean }) => call('session:delete', id),
     sessionActive: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) => call('session:active', input),
+    sessionBot: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) => call('session:bot', input),
     companion: call,
     onUpdate: (listener: (state: unknown) => void) =>
       onState((event) => {

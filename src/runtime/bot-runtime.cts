@@ -3,6 +3,7 @@ const crypto = require('node:crypto'),
   Adapters = require('./bot-adapters.cjs'),
   Events = require('./important-events.cjs'),
   Sentences = require('./sentence-output.js');
+const DISCOVERY_MS = 3 * 60_000; // Temporary gateway and single-use code lifetime.
 class BotRuntime {
   constructor(
     companion,
@@ -150,7 +151,46 @@ class BotRuntime {
     );
     return task;
   }
+  async endDiscovery(id) {
+    const session = this.discovery;
+    if (!session || (id && session.id !== id)) return;
+    this.discovery = null;
+    clearTimeout(session.timer);
+    try { await session.adapter.stop(); } finally { session.release(); }
+  }
+  async discover() {
+    const q = this.data.qq;
+    if (this.adapter.id !== 'qq-official' || !q.appId || this.paused || this.bound())
+      throw Error('请先保存未绑定的 QQ 官方连接和会话类型');
+    const version = this.version;
+    await this.endDiscovery();
+    if (version !== this.version || this.c.stopped || this.discovery) throw Error('设置已改变，请重试');
+    this.proof = null;
+    const code = String(crypto.randomInt(10000000, 100000000));
+    const session = this.discovery = {
+      id: crypto.randomUUID(), code, since: Date.now(), adapter: Adapters.create('qq-official'),
+      release: this.claimConnection(q), ready: false,
+    };
+    session.timer = setTimeout(() => this.track(this.endDiscovery(session.id)), DISCOVERY_MS);
+    session.timer.unref?.();
+    try {
+      await session.adapter.start(q, this.c.secrets, {
+        discovery: { code, since: session.since, found: targetId => {
+          if (this.discovery === session && session.ready && !session.targetId && Date.now() < session.since + DISCOVERY_MS)
+            session.targetId = targetId;
+        } },
+        onConnection: ready => { session.ready = ready; },
+        onError: () => { session.failed = true; },
+      });
+      return { id: session.id };
+    } catch (error) {
+      await this.endDiscovery(session.id);
+      throw error;
+    }
+  }
   stop() {
+    this.proof = null;
+    const discoveryClosing = this.endDiscovery();
     const wasConnected = this.connected;
     this.cancelSendTimer();
     this.onStop();
@@ -170,7 +210,7 @@ class BotRuntime {
         this.record('bot.stop.failed', { level: 'error', status: 'failed', error });
         this.stopError = true;
       });
-    this.receiverClosing = Promise.allSettled([this.receiverClosing, closing]).then(() => {});
+    this.receiverClosing = Promise.allSettled([this.receiverClosing, closing, discoveryClosing]).then(() => {});
     return this.track(this.receiverClosing);
   }
   sendReady() {
@@ -325,12 +365,28 @@ class BotRuntime {
       await this.start();
       return this.c.view();
     }
+    if (command === 'qq:discover') return this.discover();
+    if (command === 'qq:discover-cancel') {
+      if (input.id) await this.endDiscovery(input.id);
+      return {ok:true};
+    }
+    if (command === 'qq:discover-status') {
+      const session = this.discovery;
+      if (!session || session.id !== input.id) return { expired:true };
+      const expired = session.failed || Date.now() >= session.since + DISCOVERY_MS;
+      if (expired || session.targetId) {
+        await this.endDiscovery(session.id);
+        return expired ? {expired:true} : {targetId:session.targetId};
+      }
+      return session.ready ? {code:session.code} : {};
+    }
     if (command === 'qq:test') {
+      await this.endDiscovery();
       this.proof = null;
       const q = this.data.qq,
         version = this.version;
-      if (this.adapter.id === 'onebot-v11' && (!q.player || !this.c.secrets.get('qq-events')))
-        throw Error('请先保存玩家 QQ 账号及事件签名密钥');
+      if (this.adapter.id === 'onebot-v11' && (!q.targetId || !this.c.secrets.get('qq-events')))
+        throw Error('请先保存聊天对象，HTTP 上报还需要事件签名密钥');
       const identity = await this.request((signal) => this.adapter.getIdentity(q, this.c.secrets, signal));
       if (version !== this.version) throw Error('设置已更改，请重新测试');
       if (this.adapter.id === 'onebot-v11' && identity.id === q.player) throw Error('桌宠小号不能与玩家账号相同');
@@ -549,12 +605,13 @@ class BotRuntime {
         try {
           const result = await this.chat(item.text, {
             channel: 'qq',
+            sessionId: this.c.botSession?.().id,
             id: item.id,
             time: item.time,
             media: item.media || [],
             semantic: item.semantic ?? true,
             omitted: item.omitted || 0,
-            externalShared: ['group', 'guild', 'dm'].includes(item.replyContext?.kind),
+            externalShared: ['group', 'guild', 'dm'].includes(this.data.qq.targetKind || item.replyContext?.kind),
           });
           if (!result?.ok) throw new Error(result?.error || '对话失败');
           if (version !== this.version) throw new Error('QQ 已停用或绑定已更改');

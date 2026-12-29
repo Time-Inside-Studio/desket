@@ -51,6 +51,23 @@ test('release bundles preserve shared chat and the model transport without node_
   }
   Reflect.set(globalThis,Symbol.for('desket.host'),{dialog:{},powerMonitor:{}});
   const load=createRequire(path.join(stage,'package.json'));
+  await context.test('packaged QQ authorization exposes a callable connector without node_modules', async () => {
+    const { QQPairing } = load('./dist/runtime/qq-pairing.cjs');
+    const { startQrConnect } = load('./dist/vendor/tencent-connect-qqbot-connector.cjs');
+    assert.equal(typeof startQrConnect, 'function');
+    const { QQOfficialAdapter } = load('./dist/runtime/qq-official-adapter.cjs');
+    const client = await new QQOfficialAdapter().client({appId:'123',targetKind:'private'}, {get:()=> 'fixture'});
+    assert.equal(typeof client.start, 'function');
+    client.stop();
+    const pairing = new QQPairing();
+    assert.equal(pairing.connect, startQrConnect);
+    // An already cancelled signal exercises the real SDK without creating a live invitation.
+    await new Promise<void>((resolve, reject) => {
+      const stop = startQrConnect({ onFailure: () => resolve(), onSuccess: () => reject(Error('Unexpected authorization')) },
+        { displayQrCodeToConsole: false, signal: AbortSignal.abort() });
+      assert.equal(typeof stop, 'function');
+    });
+  });
   assert.equal(load('./dist/runtime/platform/package-privacy.cjs').isPrivate('assets/ui/.DS_Store'),true);
   const native=load('./dist/vendor/@koromix/koffi-'+process.platform+'-'+process.arch+'/index.js');
   assert.equal(load('./dist/vendor/koffi/src/koffi/index.cjs').default,native);

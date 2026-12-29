@@ -18,13 +18,14 @@ function createInbox({
   controller,
   activity,
   navigate,
+  onBotError = (_error) => {},
   openChatSettings,
   chatsHidden = () => false,
   chatVisibility,
   native,
   onClosed,
 }) {
-  let window, loading, selected, textRuntime, unsubscribe;
+  let window, loading, selected, unsubscribe;
   let transition = Promise.resolve();
   function serialize(task) {
     const result = transition.then(task);
@@ -41,22 +42,105 @@ function createInbox({
     }
     emit('inbox:changed');
   }
+  // Chat and Bot share one profile lease. Only unbound setup sessions expire when idle.
+  const setupIdleMs = 5 * 60_000; // Matches the account check lifetime.
+  const textRoles = new Map();
+  let closing = false;
+  async function stopEntry(entry) {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    const result = await entry.runtime.stop({ confirmed: true });
+    if (!result.closed) throw Error('聊天档案保存失败，请重试');
+    textRoles.delete(entry.characterId);
+  }
+  async function releaseIdle(entry) {
+    if (!entry || selected?.instanceId === entry.instanceId || entry.timer) return;
+    if (!settings.liveRoles.get(entry.instanceId)?.botEnabled?.()) await stopEntry(entry);
+  }
   async function release() {
     unsubscribe?.();
     unsubscribe = null;
+    const entry = textRoles.get(selected?.live.characterId);
     selected = null;
-    if (!textRuntime) return;
-    const result = await textRuntime.stop({ confirmed: true });
-    if (!result.closed) throw Error('聊天档案保存失败，请重试');
-    textRuntime = null;
+    await releaseIdle(entry);
+  }
+  async function openText(characterId, version) {
+    if (closing) throw Error('平台正在停止');
+    const existing = textRoles.get(characterId);
+    if (existing) {
+      if (existing.version !== version) throw Error('角色版本已变更，请重新选择');
+      return existing;
+    }
+    const instanceId = randomUUID();
+    const runtime = launch({ characterId, version, instanceId });
+    const entry = { characterId, version, instanceId, runtime };
+    textRoles.set(characterId, entry);
+    try {
+      const status = await runtime.ready;
+      if (status.phase !== 'ready' || !settings.liveRoles.get(instanceId)?.inbox) throw Error('聊天档案打开失败，请检查角色包和档案');
+      return entry;
+    } catch (error) {
+      await stopEntry(entry);
+      throw error;
+    }
+  }
+  function botCommand(input, command) {
+    return serialize(async () => {
+      const { characterId, version } = input;
+      if (closing || !characterId || !version) throw Error('角色不可用');
+      const running = settings.getLive(characterId, version);
+      if (!running && command.endsWith('-cancel')) return { ok: true };
+      if (!running && command.endsWith('-status')) return { expired: true };
+      if (!running) await openText(characterId, version);
+      const live = settings.getLive(characterId, version);
+      if (!live) throw Error('角色已停止，请重试');
+      const entry = textRoles.get(characterId);
+      try {
+        return await live.run(() => live.qq(command.replace('-', ':'), input));
+      } finally {
+        if (entry) {
+          clearTimeout(entry.timer);
+          entry.timer = undefined;
+          if (!live.botEnabled()) {
+            const timer = entry.timer = setTimeout(() => void serialize(async () => {
+              if (textRoles.get(characterId) !== entry || entry.timer !== timer) return;
+              entry.timer = undefined;
+              await releaseIdle(entry);
+            }).catch(onBotError), setupIdleMs);
+            entry.timer.unref?.();
+          }
+        }
+      }
+    });
+  }
+  function restoreBots() {
+    return serialize(async () => {
+      if (closing || !controller.view().canManage) return;
+      for (const entry of textRoles.values()) await releaseIdle(entry);
+      const ids = settings.boundBotRoles();
+      if (!ids.size) return;
+      const roster = chat().directory.rows('window', null, { avatars: false, fresh: true });
+      for (const { characterId, version } of roster) {
+        if (!ids.has(characterId) || settings.getLive(characterId) || closing ||
+            controller.view().instances.some(row => row.characterId === characterId && row.leaseHeld)) continue;
+        try { await openText(characterId, version); }
+        catch (error) { onBotError(error); }
+      }
+    });
   }
   // Transfer the profile lease before an explicit launch from the library or tray.
   function stopTextRole(characterId?: string) {
     return serialize(async () => {
-      if (!textRuntime || (characterId && textRuntime.context.pack.characterId !== characterId)) return;
-      if (selected?.sending) throw Error('请等待当前回复完成，或在聊天窗口取消回复');
-      await release();
-      emit('inbox:detached');
+      for (const entry of textRoles.values()) {
+        if (characterId && entry.characterId !== characterId) continue;
+        if (selected?.instanceId === entry.instanceId) {
+          if (selected.sending && !closing) throw Error('请等待当前回复完成，或在聊天窗口取消回复');
+          unsubscribe?.();
+          unsubscribe = selected = null;
+          emit('inbox:detached');
+        }
+        await stopEntry(entry);
+      }
     });
   }
   async function select(characterId, groupId) {
@@ -78,15 +162,7 @@ function createInbox({
     if (!role || !canManage) throw Error('角色列表已更新，请重新选择');
     const running = instances.find((row) => row.characterId === characterId && row.leaseHeld);
     if (running && running.phase !== 'running') throw Error('角色正在切换，请稍后重试');
-    const instanceId = running?.instanceId || randomUUID();
-    if (!running) {
-      textRuntime = launch({ characterId, version: role.version, instanceId });
-      const status = await textRuntime.ready;
-      if (status.phase !== 'ready') {
-        await release();
-        throw Error('聊天档案打开失败，请检查角色包和档案');
-      }
-    }
+    const instanceId = running?.instanceId || (await openText(characterId, role.version)).instanceId;
     const live = settings.liveRoles.get(instanceId);
     if (!live?.inbox) {
       await release();
@@ -307,7 +383,8 @@ function createInbox({
     window.focus();
     return { ok: true };
   }
-  return { show, setAppearance, changed, stopTextRole, hasTextRole: () => !!textRuntime,
-    close: () => serialize(release), get: () => window };
+  return { show, setAppearance, changed, stopTextRole, botCommand, restoreBots, hasTextRole: () => textRoles.size > 0,
+    resume: () => { closing = false; },
+    close: () => { closing = true; return stopTextRole(); }, get: () => window };
 }
 module.exports = { createInbox };

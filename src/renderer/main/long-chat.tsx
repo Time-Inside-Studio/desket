@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Coffee,
   Bell,
+  Bot,
   History,
   MessageSquareDashed,
   Milestone,
@@ -61,6 +62,9 @@ type SessionSidebarModel = {
   activeSessionId: string;
   activeMessageSessionId?: string | null;
   activeMessageSessionMode?: 'last-used' | 'manual';
+  botSessionId?: string | null;
+  botSessionMode?: 'last-used' | 'manual';
+  botAvailable?: boolean;
   sessions: SessionItem[];
   onImported?: () => void;
   onSwitch?: (id: string) => void;
@@ -71,6 +75,7 @@ type SessionSidebarModel = {
   onRename?: (id: string, title: string) => Promise<void> | void;
   onPin?: (id: string, pinned: boolean) => Promise<void> | void;
   onActiveMessage?: (id: string | null, mode: 'last-used' | 'manual') => void;
+  onBotSession?: (id: string | null, mode: 'last-used' | 'manual') => void;
 };
 const longChatSessions = createWindowView<SessionSidebarModel>({ activeSessionId: '', sessions: [] });
 
@@ -574,6 +579,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                       const active = item.id === sessionModel.activeSessionId;
                       const receivesMessages = item.id === sessionModel.activeMessageSessionId;
                       const fixedTarget = receivesMessages && sessionModel.activeMessageSessionMode === 'manual';
+                      const receivesBot = item.id === sessionModel.botSessionId;
+                      const fixedBot = receivesBot && sessionModel.botSessionMode === 'manual';
+                      const botLabel = fixedBot
+                        ? t(($) => $['core-chat-session-bot-clear'])
+                        : t(($) => $['core-chat-session-bot']);
                       const targetLabel = fixedTarget
                         ? t(($) => $['core-chat-session-active-message-clear'])
                         : t(($) => $['core-chat-session-active-message']);
@@ -631,6 +641,9 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                               {item.storyKey && (
                                 <Milestone className="size-3 shrink-0 text-primary/80 group-hover:hidden group-focus-within:hidden" aria-hidden="true" />
                               )}
+                              {receivesBot && (
+                                <Bot className={cn('size-3 shrink-0 text-primary group-hover:hidden group-focus-within:hidden', fixedBot && 'fill-current')} aria-hidden="true" />
+                              )}
                               {!confirming && timeLabel && (
                                 <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80 group-hover:hidden group-focus-within:hidden">
                                   {timeLabel}
@@ -659,6 +672,22 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                               >
                                 <Pin className={cn('size-3', isPinned && 'fill-current')} aria-hidden="true" />
                               </IconTooltipButton>
+                              {sessionModel.botAvailable && (
+                                <IconTooltipButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  tooltip={botLabel}
+                                  ariaLabel={botLabel}
+                                  aria-pressed={fixedBot}
+                                  disabled={confirming}
+                                  side="top"
+                                  className={cn('text-muted-foreground hover:text-foreground', receivesBot && 'text-primary')}
+                                  onClick={() => sessionModel.onBotSession?.(fixedBot ? null : item.id, fixedBot ? 'last-used' : 'manual')}
+                                >
+                                  <Bot className={cn('size-3', fixedBot && 'fill-current')} aria-hidden="true" />
+                                </IconTooltipButton>
+                              )}
                               <IconTooltipButton
                                 type="button"
                                 variant="ghost"

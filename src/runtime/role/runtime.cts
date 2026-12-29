@@ -1825,6 +1825,18 @@ function createRoleRuntime({
 
         assertStarting();
         if (textOnly) {
+          // Text roles have no desktop event loop. Keep the Bot queue and connection checks alive.
+          owned.interval(() => { if (live.companion.store.data.qq.enabled) qqCheck(); }, 1000);
+          applyActivity = suspended => {
+            live.suspended = suspended;
+            live.companion.qq.paused = suspended;
+            if (suspended && live.activeChatChannel === 'qq') live.chatController?.abort();
+            if (!suspended) qqCheck();
+          };
+          for (const [event, reason, paused] of [
+            ['suspend', 'sleep', true], ['resume', 'sleep', false],
+            ['lock-screen', 'lock', true], ['unlock-screen', 'lock', false],
+          ]) roleRoutes.subscribe(powerMonitor, event, () => lifecycle.activity(reason, paused));
           readyResolve();
           return;
         }

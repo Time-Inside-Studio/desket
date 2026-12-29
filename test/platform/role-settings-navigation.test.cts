@@ -34,7 +34,7 @@ function fixture(callbacks = {}) {
     renderPlatformSettings(_, next) { model = next; },
   };
   const document = { getElementById: id => nodes.get(id) };
-  runInNewContext(readFileSync('dist/runtime/platform-settings.js', 'utf8'), { window, document, structuredClone });
+  runInNewContext(readFileSync('dist/runtime/platform-settings.js', 'utf8'), { window, document, structuredClone, clearTimeout, setTimeout });
   const settings = window.PlatformSettings;
   settings.connect({ runtime: () => running, status: () => {}, launch: () => {}, ...callbacks });
   return { role, ui, settings, running, nodes, window, model: () => model, opened: () => opened };
@@ -100,6 +100,83 @@ test('adult content changes offer a restart only for the saved running instance'
   assert.equal(f.settings.hasUnsavedChanges(), true);
 });
 
+test('saving a new Bot connection guides the user to choose a character', async () => {
+  const destinations = [];
+  const f = fixture({ navigate: page => destinations.push(page) });
+  const original = f.window.platform.settings;
+  const platform = { schema: {}, revision: 1, connections: [] };
+  f.window.platform.settings = async (name, input) => {
+    if (name === 'platform') return platform;
+    if (name === 'connection-save') {
+      assert.equal(input.connection.type, 'qq');
+      return { ...platform, connections: [{ ...input.connection, id: 'new-bot' }] };
+    }
+    return original(name, input);
+  };
+  await f.settings.openPlatform('connections');
+  assert.equal(f.model().content.some(row => row.kind === 'callout'), false);
+  await f.model().save();
+  const guide = f.model().content.find(row => row.kind === 'callout');
+  assert.equal(guide.blocks[0].text({ 'settings-bot-saved-guide': 'guide' }), 'guide');
+  guide.blocks[1].run();
+  assert.deepEqual(destinations, ['library']);
+});
+
+test('selecting a scanned connection fills the private recipient and respects manual edits', async () => {
+  const f = fixture();
+  f.role.meta.models.qq = { enabled: false, connectionId: null };
+  f.role.meta.qq = { targetKind: 'private' };
+  Object.assign(f.role.connections[0], { adapter:'qq-official', hasScanTarget:true });
+  const original = f.window.platform.settings;
+  let resolveScan;
+  f.window.platform.settings = (name,input) => name === 'qq-scan-target'
+    ? new Promise(resolve => { resolveScan = resolve; }) : original(name,input);
+  await f.settings.openRole('example','1','models');
+  const controls = f.model().controls;
+  const [connection,enabled] = controls.find(row=>row.kind==='grid').blocks;
+  connection.change('bot');
+  assert.equal(enabled.value,true);
+  const [target,scope] = controls.at(-4).blocks;
+  resolveScan({targetId:'scanner'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(target.value,'scanner');
+  scope.change('group');
+  assert.equal(target.value,'');
+  scope.change('private');
+  target.change('manual');
+  resolveScan({targetId:'late'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(target.value,'manual');
+  await f.model().save();
+  assert.equal(f.opened().models.useScanner,false);
+  assert.equal(f.opened().models.qq.targetId,'manual');
+});
+
+test('QQ discovery saves, checks identity and binds in one action without a confirmation dialog',async()=>{
+  const f=fixture();
+  f.role.connections[0].adapter='qq-official';
+  f.role.meta.qq={adapter:'qq-official',targetKind:'group',targetId:''};
+  const original=f.window.platform.settings;
+  const commands=[];
+  f.window.platform.settings=async(name,input)=>{
+    commands.push(name);
+    if(name==='qq-discover')return {id:'local',targetId:'detected'};
+    if(name==='qq-discover-cancel')return {};
+    if(name==='role-save')f.role.meta.qq=input.changes.models.qq;
+    if(name==='qq-bind')return {};
+    return original(name,input);
+  };
+  await f.settings.openRole('example','1','models');
+  const controls=()=>f.model().controls;
+  assert.deepEqual(Object.keys(controls().at(-4).blocks[1].options),['private','group']);
+  await controls().at(-2).blocks[0].run();
+  assert.equal(controls().at(-4).blocks[0].value,'detected');
+  assert.equal(commands.includes('qq-bind'),false);
+  await controls().at(-1).blocks[0].run();
+  assert.equal(f.role.meta.qq.targetId,'detected');
+  assert.deepEqual(commands.filter(name=>['role-save','qq-test','qq-bind','confirm'].includes(name)),['role-save','qq-test','qq-bind']);
+});
+
 test('character settings open with preferences and link to the notebook for the exact running version', async () => {
   const f = fixture();
   await f.settings.openRole('example', '1');
@@ -138,16 +215,14 @@ test('turning off a role override previews the global value while keeping an uns
   assert.equal(field.value, 460);
 });
 
-test('QQ setup uses its own saved bot and a changed recipient invalidates the account check',async()=>{
+test('QQ setup offers binding only for a nonempty recipient',async()=>{
   const f=fixture();
   await f.settings.openRole('example','1','models');
   const controls=f.model().controls;
   assert.equal(controls.find(row=>row.kind==='grid').blocks[0].value,'bot');
   const actions=controls.at(-1);
   assert.equal(actions.blocks.length,1);
-  await actions.blocks[0].run();
-  assert.equal(actions.blocks.length,2);
-  const player=controls.at(-3).blocks[0];
+  const player=controls.at(-4).blocks[0];
   player.change('other');assert.equal(actions.blocks.length,1);
   player.change('');assert.equal(actions.blocks.length,0);
 });

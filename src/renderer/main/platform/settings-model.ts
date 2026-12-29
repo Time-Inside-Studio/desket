@@ -52,6 +52,7 @@ export type SettingsIcon =
   | 'sparkles';
 
 export type Block =
+  | { type: 'bot-qr'; url: string; label: UiLabel }
   | Field
   | {
       type: 'note';

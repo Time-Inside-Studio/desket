@@ -149,6 +149,16 @@ class SettingsRepository{
   connectionView(c){const present=ref=>!!ref&&/^[a-f0-9-]{36}$/.test(ref)&&(this.session.has(ref)||fs.existsSync(path.join(this.root,'platform-credentials',ref+'.bin')));return {id:c.id,name:c.name,type:c.type,adapter:c.type==='qq'?(c.adapter||'onebot-v11'):undefined,appId:c.type==='qq'?c.appId:undefined,baseUrl:c.baseUrl,self:c.self||'',eventPort:c.eventPort||3001,hasKey:present(c.keyRef),hasEventSecret:present(c.eventSecretRef),sessionOnly:[c.keyRef,c.eventSecretRef].some(ref=>ref&&this.session.has(ref))};}
   platform(){const {data,revision}=this.core();const localNlp=new (require('../local-nlp-bridge.cjs').LocalNLPBridge)(this.root).inspect();return {revision,defaults:{...Schema.values(Schema.common),...data.defaults},appearanceMode:data.ui?.appearanceMode==='classic'?'classic':'wardrobe',connections:data.connections.map(c=>({...this.connectionView(c),references:this.references(c.id)})),api:this.apiView(),extensions:this.extensions(),sharedMemory:this.memoryEngine().overview(),localNlp,schema:clone(Schema.common)};}
 
+  boundBotRoles() {
+    const ids = new Set();
+    for (const { profile, dataRoot } of this.profiles.listPrimary()) {
+      try {
+        const meta = json(this.root, path.join(dataRoot, ROLE_FILE));
+        if (meta?.models?.qq?.enabled && meta.models.qq.connectionId && meta.qq?.binding) ids.add(profile.characterId);
+      } catch { /* A damaged profile must not prevent other channels from connecting. */ }
+    }
+    return ids;
+  }
   references(id){
     const rows=this.extensionReferences(id),core=this.core(),installed=this.library.view().items,identities=new Map(installed.map(item=>[item.characterId,item.name]));
     if(core.data.api)for(const [purpose,row]of Object.entries(core.data.api.models))if(row.connectionId===id)rows.push({characterId:'platform',name:'全局 '+purpose});
@@ -157,11 +167,14 @@ class SettingsRepository{
   }
   defaults(patch,revision,appearanceMode){const {data,revision:current}=this.core();if(revision!==current)throw Error('平台设置已改变，请重新载入');if(appearanceMode!==undefined&&!['classic','wardrobe'].includes(appearanceMode))throw Error('换装模式无效');data.defaults={...data.defaults,...Schema.validate(patch,Schema.common)};if(appearanceMode!==undefined)data.ui={...(object(data.ui)?data.ui:{}),appearanceMode};this.writeCore(data,current);return this.platform();}
 
-  saveConnection(input,revision){
+  scanTarget(connection) {
+    if (connection?.adapter === 'qq-official') return this.secret(connection, 'scanner');
+  }
+  saveConnection(input,revision,scanner){
     const {data,revision:current}=this.core();if(revision!==current)throw Error('连接已改变，请重新载入');
     const old=input.id?data.connections.find(c=>c.id===input.id):null;if(input.id&&!old)throw Error('连接不存在');
     const type=input.type;if(!['chat','responses','messages','interactions','jev','image','qq'].includes(type))throw Error('连接协议无效');
-    const adapter=type==='qq'?require('../bot-adapter.cjs').adapterId(input.adapter??old?.adapter):undefined;
+    const adapter=type==='qq'?require('../bot-adapter.cjs').adapterId(input.adapter??old?.adapter??(old||input.baseUrl?'onebot-v11':'qq-official')):undefined;
     const official=adapter==='qq-official';
     const appId=official?String(input.appId??old?.appId??'').trim():undefined;
     if(official&&!/^\d{1,32}$/.test(appId))throw Error('QQ 官方 Bot AppID 格式无效');
@@ -174,6 +187,10 @@ class SettingsRepository{
       const typed=input[kind]||'',clear=input['clear'+kind[0].toUpperCase()+kind.slice(1)]===true;
       if(changed&&old[kind+'Ref']&&!typed&&!clear)throw Error('服务地址已改变，请重新填写或明确清除凭据');
       c[kind+'Ref']=clear?null:typed?this.storeSecret(typed):old?.[kind+'Ref']||null;
+    }
+    if (official && c.keyRef) {
+      if (scanner) c.scannerRef = this.storeSecret(scanner);
+      else if (!changed && old?.keyRef === c.keyRef) c.scannerRef = old.scannerRef;
     }
     if(['chat','responses','messages','interactions'].includes(type)){
       if(input.key||input.clearKey===true)c.modelKeyVersion=require('./model-keys.cjs').nextVersion(old?.modelKeyVersion);
@@ -291,7 +308,11 @@ class SettingsRepository{
     if(persona){view.schema.behavior=clone(Schema.behavior);view.proactiveSchema=clone(Proactive.schema);view.relationshipDefault=pack.read('relationship').instruction||'';}
     if(assets){const rules=ctx.appearance().read('appearanceRules');view.schema.appearance=this.appearanceSchema(rules);view.capabilities.adult=!!rules.restrictedOutfits?.length;view.assets=this.content?.available(characterId)||[];}
     if(books){view.worldbook=this.roleWorldbook(ctx).read();view.collectionWorldbook=this.collectionView({characterId},groupId);}
-    if(full||section==='models')view.connections=core.data.connections.map(c=>this.connectionView(c));
+    if(full||section==='models')view.connections=core.data.connections.map(c=>{
+      const connection = this.connectionView(c);
+      if (section === 'models' && c.adapter === 'qq-official') connection.hasScanTarget = !!c.scannerRef;
+      return connection;
+    });
     if(full){view.groups=this.content?.groups().groups||[];view.capabilities.archive=pack.summary().features.archive;}
     return view;
   }
@@ -358,7 +379,18 @@ class SettingsRepository{
       const prior=meta.qq;
       const q=require('../bot-adapters.cjs').validateConfig({...prior,...patch.qq,adapter,appId:connection?.appId||'',enabled:false},prior);
       if(adapter!==(prior.adapter||'onebot-v11')||q.player!==prior.player||q.appId!==prior.appId||q.targetId!==prior.targetId||q.targetKind!==prior.targetKind||meta.models.qq.connectionId!==priorConnectionId){q.binding='';q.self='';}
-      q.enabled=meta.models.qq.enabled&&!!q.binding;q.proactive=adapter==='onebot-v11'&&meta.proactive.enabled&&meta.proactive.channel==='qq';meta.qq=q;
+      if (adapter === 'qq-official' && patch.useScanner === false && !q.targetId) q.manualTarget = true;
+      // Only the host can supply a scanner identity tied to this connection's credentials.
+      if (adapter === 'qq-official' && q.targetKind === 'private' && meta.models.qq.enabled && patch.useScanner) {
+        const scanner = this.scanTarget(connection);
+        const key = this.secret(connection);
+        if (!key || !scanner || (q.targetId && scanner !== q.targetId)) throw Error('扫码授权已改变，请重新选择连接');
+        delete q.manualTarget;
+        q.targetId = scanner;
+        q.self = q.appId;
+        q.binding = require('../bot-adapters.cjs').create(adapter).binding(q, { get: () => key });
+      }
+      q.enabled=meta.models.qq.enabled&&!!q.binding;q.proactive=meta.proactive.enabled&&meta.proactive.channel==='qq';meta.qq=q;
     }else if(section==='content'){
       if(contentMemoryEnabled){if(typeof patch.automaticMemory!=='boolean')throw Error('记忆开关无效');meta.automaticMemory=patch.automaticMemory;}
       if(patch.content){const assets=this.content?.available(ctx.profile.characterId),scenes={};for(const [scene,reference] of Object.entries(patch.content.scenes||{})){if(!['work','break','home','festival','bath'].includes(scene))throw Error('场景位置无效');if(reference&&this.content?.choice(ctx.profile.characterId,reference,assets)?.kind!=='image')throw Error('请选择此角色可用的场景图片');if(reference)scenes[scene]=reference;}

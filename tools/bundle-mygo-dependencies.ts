@@ -91,7 +91,11 @@ export async function bundleDependencies(stage: string, installed: string, shim:
     if (name === 'koffi' || name === '@ai-sdk/openai-compatible') continue;
     const format = esm.has(name) ? 'esm' : 'cjs';
     const file = name === 'ai' ? 'ai-runtime.mjs' : name.replace(/^@/, '').replaceAll('/', '-') + (format === 'esm' ? '.mjs' : '.cjs');
-    const contents = name === 'ai'
+    // The connector's require entry uses exports in .js files marked as ESM.
+    // Select its import entry and let esbuild emit the CommonJS wrapper for the host.
+    const contents = name === '@tencent-connect/qqbot-connector'
+      ? 'export { startQrConnect } from "@tencent-connect/qqbot-connector";'
+      : name === 'ai'
       ? 'export { generateText, isStepCount } from "ai"; export { createOpenAICompatible } from "@ai-sdk/openai-compatible";'
       : format === 'esm' ? `export * from ${JSON.stringify(name)};` : `module.exports = require(${JSON.stringify(name)});`;
     const result = await build({
@@ -107,6 +111,10 @@ export async function bundleDependencies(stage: string, installed: string, shim:
       target: 'node24',
       minifyWhitespace: true,
       minifySyntax: true,
+      // The SDK imports ws, whose bundled CommonJS code requires Node built-ins at module load.
+      banner: name === '@tencent-connect/qqbot-nodejs'
+        ? { js: 'import { createRequire as createSdkRequire } from "node:module"; const require = createSdkRequire(import.meta.url);' }
+        : undefined,
       minifyIdentifiers: name !== '@tencent-connect/qqbot-nodejs',
       legalComments: 'eof',
       metafile: true,
