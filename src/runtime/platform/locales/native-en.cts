@@ -1,5 +1,5 @@
 module.exports = {
-  "native-chat-file-import": "Create {{count}} isolated chats and keep existing chats? Importing again creates copies. Only import trusted files.",
+  "native-chat-file-import": "Import {{count}} isolated conversations without overwriting existing chat history? Only import files from trusted sources.",
   "native-chat-file-me": "Me",
   "native-wardrobe-no-face": "Front pose required",
   "native-wardrobe-no-item": "Unavailable in this pose",
@@ -30,8 +30,8 @@ module.exports = {
   "native-update-session-credentials-detail": "These credentials must be entered again after the update restarts the app. Continue?",
   "native-continue-update": "Continue update",
   "native-cancel": "Cancel",
-  "native-role-restore": "Restore role backup",
-  "native-role-restore-confirm": "This replaces this role’s sessions, memories, events, and settings ({{name}}, {{count}} sessions, {{memories}} memories, {{events}} events). The backup is unencrypted. Import only a trusted file",
+  "native-role-restore": "Restore backup",
+  "native-role-restore-confirm": "Replace all conversations, memories, events, and preferences for {{name}} ({{count}} conversations, {{memories}} memories, {{events}} events)? Existing local data will be overwritten. Only import files from trusted sources.",
   "native-export-group-chat-backup-title": "Back up group chat (excluding personal memories and model connections)",
   "native-restore-group-chat-backup-title": "Restore group chat (automatic conversation will be disabled)",
   "native-group-chat-backup": "Group chat backup",

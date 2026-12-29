@@ -1,5 +1,5 @@
 module.exports = {
-  "native-chat-file-import": "將新增 {{count}} 個獨立對話，保留現有紀錄。重複匯入會建立副本，請僅匯入可信檔案",
+  "native-chat-file-import": "將匯入 {{count}} 個獨立會話，不會覆蓋現有聊天紀錄。請僅匯入來源可信的檔案",
   "native-chat-file-me": "我",
   "native-wardrobe-no-face": "需要正面姿態",
   "native-wardrobe-no-item": "目前姿態不支援",
@@ -30,8 +30,8 @@ module.exports = {
   "native-update-session-credentials-detail": "更新重啟後需要重新輸入這些憑據。是否繼續？",
   "native-continue-update": "繼續更新",
   "native-cancel": "取消",
-  "native-role-restore": "恢復角色備份",
-  "native-role-restore-confirm": "將替換目前角色的會話、記憶、事件和設定（{{name}}，{{count}} 個會話，{{memories}} 條記憶，{{events}} 條事件）。備份為明文，僅匯入可信檔案",
+  "native-role-restore": "還原備份",
+  "native-role-restore-confirm": "將使用備份替換「{{name}}」的全部會話、記憶、重要日程與相處設定（共 {{count}} 個會話、{{memories}} 條記憶、{{events}} 條日程）。本機現有資料會被覆蓋，請確認檔案來源可信",
   "native-export-group-chat-backup-title": "備份共同聊天（不含個人記憶及模型連線）",
   "native-restore-group-chat-backup-title": "恢復共同聊天（自動閒聊將關閉）",
   "native-group-chat-backup": "共同聊天備份",

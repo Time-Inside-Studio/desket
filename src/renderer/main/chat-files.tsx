@@ -245,7 +245,7 @@ export function ChatShareDialog({
       }
       setStatus(copy ? t(($) => $['core-chat-files-copied']) : t(($) => $['core-chat-files-saved']));
     } catch {
-      setStatus(t(($) => $['core-chat-files-error']));
+      setStatus(t(($) => $['core-chat-files-share-error']));
     } finally {
       setBusy(false);
     }
@@ -263,7 +263,7 @@ export function ChatShareDialog({
           <div className="flex flex-col gap-row">
             <p className="m-0 text-body text-foreground">{t(($) => $['core-chat-files-continue'])}</p>
             <Button type="button" onClick={() => proceed(true)}>
-              {t(($) => $['core-chat-files-next'])} · {page}
+              {t(($) => $['core-chat-files-next'], { page })}
             </Button>
           </div>
         ) : (
@@ -301,7 +301,7 @@ export function ChatShareDialog({
                     className={cn(
                       'flex flex-col items-start gap-tight rounded-panel border p-row text-start transition-colors duration-(--motion-control) ease-(--motion-ease) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       selected
-                        ? 'border-primary bg-primary/8 text-foreground'
+                        ? 'border-primary bg-primary/8 text-foreground ring-1 ring-primary/20'
                         : 'border-border/80 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/50 hover:text-foreground',
                     )}
                   >
@@ -445,10 +445,7 @@ export function ChatFiles({
           </DialogTitle>
           <DialogDescription>
             {step === 'export'
-              ? t(($) => $['core-chat-files-selected-count'], {
-                  selected: selectedIds.length,
-                  total: exportable.length,
-                })
+              ? t(($) => $['core-chat-files-select-sessions-help'])
               : t(($) => $['core-chat-files-help'])}
           </DialogDescription>
         </DialogHeader>
@@ -518,7 +515,11 @@ export function ChatFiles({
                 className="gap-compact"
               >
                 <Download className="size-4" aria-hidden="true" />
-                <span>{t(($) => $['core-chat-files-export-selected'], { count: selectedIds.length })}</span>
+                <span>
+                  {selectedIds.length > 0
+                    ? t(($) => $['core-chat-files-export-selected'], { count: selectedIds.length })
+                    : t(($) => $['core-chat-files-export-none'])}
+                </span>
               </Button>
             </div>
           </div>

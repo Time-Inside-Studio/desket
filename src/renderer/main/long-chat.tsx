@@ -622,28 +622,27 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 )}
                               />
                               <span className="min-w-0 flex-1 truncate text-start">{title}</span>
-                              {isPinned && <Pin className="size-3 shrink-0 text-primary/80" aria-hidden="true" />}
                               {isIsolated && (
                                 <MessageSquareDashed
-                                  className="size-3 shrink-0 text-muted-foreground/75"
+                                  className="size-3 shrink-0 text-muted-foreground/75 group-hover:hidden group-focus-within:hidden"
                                   aria-hidden="true"
                                 />
                               )}
                               {item.storyKey && (
-                                <Milestone className="size-3 shrink-0 text-primary/80" aria-hidden="true" />
+                                <Milestone className="size-3 shrink-0 text-primary/80 group-hover:hidden group-focus-within:hidden" aria-hidden="true" />
                               )}
                               {!confirming && timeLabel && (
-                                <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80">
+                                <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80 group-hover:hidden group-focus-within:hidden">
                                   {timeLabel}
                                 </span>
                               )}
                             </Button>
                             <div
                               className={cn(
-                                'flex shrink-0 items-center gap-0.5 transition-opacity duration-(--motion-control) ease-(--motion-ease)',
-                                confirming || active || fixedTarget
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                                'shrink-0 items-center gap-0.5',
+                                confirming
+                                  ? 'flex'
+                                  : 'hidden group-hover:flex group-focus-within:flex',
                               )}
                             >
                               <IconTooltipButton
@@ -989,6 +988,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                 }
               }}
             />
+            {!renameTarget?.canGenerate && (
+              <p className="m-0 text-micro text-muted-foreground">
+                {t(($) => $['core-chat-session-generate-title-hint'])}
+              </p>
+            )}
             <div className="flex items-center justify-between gap-compact">
               <Button
                 type="button"
@@ -1008,7 +1012,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                 }}
               >
                 <Sparkles className="size-3.5" aria-hidden="true" />
-                <span>{t(($) => $['core-chat-session-generate-title'])}</span>
+                <span>
+                  {generatingTitle
+                    ? t(($) => $['core-chat-session-generating-title'])
+                    : t(($) => $['core-chat-session-generate-title'])}
+                </span>
               </Button>
               <div className="flex items-center gap-compact">
                 <Button
