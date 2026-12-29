@@ -306,6 +306,8 @@
   "dist/runtime/platform/profile-schema-v3.cjs": "src/runtime/platform/profile-schema-v3.cts",
   "dist/runtime/platform/profile-schema-v4.cjs": "src/runtime/platform/profile-schema-v4.cts",
   "dist/runtime/platform/package-publishers.cjs": "src/runtime/platform/package-publishers.cts",
+  "dist/runtime/platform/github-distribution.cjs": "src/shared/core/github-distribution.ts",
+  "dist/runtime/platform/github-download.cjs": "src/runtime/platform/github-download.cts",
   "dist/runtime/platform/package-registry.cjs": "src/runtime/platform/package-registry.cts",
   "dist/runtime/platform/package-sdk-test.cjs": "src/runtime/platform/package-sdk-test.cts",
   "dist/runtime/platform/package-service.cjs": "src/runtime/platform/package-service.cts",

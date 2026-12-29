@@ -54,6 +54,7 @@
     "chat-session.ts": "c72643ec94c8a7ace69c655105a10079b6257b3854daa47499fcb432f1d22cf4",
     "daily-factory.ts": "1630e3ce95ea086584fffc01fe94b795f6bf7d56f4dafd3b4d2efcef2e5e0159",
     "descriptions.ts": "63c0d2d54135c51b889d38d28d58e07e884566662ecca34b5d34514725f04faf",
+    "github-distribution.ts": "aeafe11b87eabf361007f760f0c815cac12eb286532195d9885f7c01b9534f02",
     "dialogue-context.ts": "710ebdae321e2ce82e6afda75402467e959c3596c9091b93ac7b7821e7447cd5",
     "dialogue-tools.ts": "2789990ab573dd2c4158a2bbf90acb5a41d3340d8fb7d95bc0ff85204bbc0d28",
     "dialogue-engine.ts": "9476fa679d1b6b9f74e554637235927a3719997bcad0e9cfc1e55598f652a225",

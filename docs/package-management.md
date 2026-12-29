@@ -136,6 +136,17 @@ bun tools/manage-packages.cts pack --project=作者工程/project.json --output=
 bun tools/manage-packages.cts verify --archive=作者输出/example.petpkg
 ```
 
+### 从 GitHub 下载公开资源
+
+`runtime package fetch` 接受公开的 GitHub Raw 文件或 Release 附件地址，使用从可信渠道取得的 SHA-256 校验下载内容。示例中的 `$sha256` 为发布方提供的 64 位十六进制摘要，`$runtime` 指向安装目录的运行时。
+
+~~~powershell
+& $runtime package fetch --url=https://github.com/example/studio/releases/latest/download/mira.petpkg `
+  --sha256=$sha256 --output=mira.petpkg
+~~~
+
+默认先直连，随后按共享列表切换代理。`--proxies=direct` 仅使用原站，`--proxies=https://mirror.example/,https://backup.example/` 可指定有序前缀，`--proxy-first=true` 优先尝试代理。文件下载的单源时限为 60 秒，总时限为 5 分钟，大小上限为 1 GiB。校验成功后创建新文件。导入时继续按资源包签名核对发布者。
+
 ### 用加密发布者密钥签名
 
 为创作者单独生成 Ed25519 发布者密钥。使用 `desket-trust` 的 `keygen` 时，私钥为加密 PKCS#8 PEM，解锁文件保留工具生成的原始 44 字节。将两个文件分别保存在工程内容目录外。签名时传入文件路径，已有明文私钥继续使用 `--key` 和 `--key-id` 两个参数。

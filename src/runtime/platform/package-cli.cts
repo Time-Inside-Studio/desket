@@ -11,6 +11,7 @@ const { faceMappings } = require('../composition.js');
 type Options = Record<string, string>;
 const commands = {
   guide: '',
+  fetch: '--url=GITHUB_URL --sha256=HEX --output=FILE [--proxies=auto|direct|PREFIX,PREFIX --proxy-first=true|false]',
   'init-character': '--directory=DIR --id=ID --name=NAME --image=PNG [--collection=ID] [--publisher-id=ID]',
   'init-collection': '--directory=DIR --id=ID --name=NAME --members=ID,ID [--publisher-id=ID]',
   unpack: '--archive=FILE --directory=DIR [--publisher=PUBLIC_JSON]',
@@ -34,11 +35,11 @@ function parseOptions(command: string, args: string[]): Options {
   const usage = commands[command] as string;
   const options: Options = Object.create(null);
   for (const arg of args) {
-    const match = /^--([a-z-]+)=(.+)$/s.exec(arg);
+    const match = /^--([a-z0-9-]+)=(.+)$/s.exec(arg);
     Contract.need(match && !options[match[1]] && usage.includes(`--${match[1]}=`), 'pkg-cli-arguments');
     options[match[1]] = match[2];
   }
-  for (const match of usage.split('[')[0].matchAll(/--([a-z-]+)=/g)) {
+  for (const match of usage.split('[')[0].matchAll(/--([a-z0-9-]+)=/g)) {
     Contract.need(options[match[1]], 'pkg-cli-arguments', { option: match[1] });
   }
   Contract.need(Boolean(options.key) === Boolean(options['key-id']), 'pkg-cli-arguments');
@@ -207,6 +208,7 @@ async function run(args: string[]) {
     } finally { await session.close(); }
   }
   if (command === 'guide') return authorGuide();
+  if (command === 'fetch') return require('./github-download.cjs').fetchFile(options);
   if (command === 'check-pair') return checkPair(options);
   if (command.startsWith('init-') || command === 'unpack') return initialize(command, options);
   if (command === 'check-appearance' || command === 'sample-appearance') {
