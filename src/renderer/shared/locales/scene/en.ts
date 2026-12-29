@@ -86,7 +86,7 @@ const catalog = {
   'scene-layer-selection': 'Selected layer',
   'scene-layer-scale': 'Scale %',
   'scene-layer-mark': 'Mark name',
-  'scene-layer-save-mark': 'Save mark',
+  'scene-layer-save-mark': 'Save',
   'scene-layer-use-mark': 'Go to',
   'scene-layer-delete-mark': 'Delete mark',
   'scene-layer-save-failed': 'Could not save layer settings',

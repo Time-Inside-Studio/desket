@@ -49,19 +49,19 @@ const catalog = {
   'graph-person-b': 'Person B',
   'graph-no-changes': 'No changes',
   'graph-restore-original-remove-local-addition': 'Restore original / remove local addition',
-  'graph-save-relationship': 'Save relationship',
+  'graph-save-relationship': 'Save',
   'graph-edit-character-information': 'Edit character information',
   'graph-local-edits-are-used-only-in-the-relationship-graph-the-character-pack-s-original-text-remains-available-for-comparison-change-ai-dialogue-settings-in-character-settings':
     'Local edits are used only in the relationship graph. The character pack’s original text remains available for comparison. Change AI dialogue settings in character settings.',
   'graph-restore-pack-data': 'Restore pack data',
-  'graph-save-information': 'Save information',
+  'graph-save-information': 'Save',
   'graph-local-edits-awaiting-review': 'Local edits awaiting review',
   'graph-close': 'Close',
   'graph-when-an-identity-or-original-text-changes-old-revisions-remain-on-this-device-the-following-edits-have-not-been-applied-to-the-current-data-and-can-be-copied-clearing-removes-only-the-selected-person-s-or-pair-s-local-edits':
     'When an identity or original text changes, old revisions remain on this device. The following edits have not been applied to the current data and can be copied. Clearing removes only the selected person’s or pair’s local edits.',
   'graph-continue-editing': 'Continue editing',
   'graph-discard-changes': 'Discard changes',
-  'graph-save-and-continue': 'Save and continue',
+  'graph-save-and-continue': 'Save',
   'graph-view-original-pack-text-and-sources': 'View original pack text and sources',
   'graph-the-following-quotations-are-indexed-under-the-original-speaker-label-dynamic-conditions-and-speaker-attribution-still-require-review':
     'The following quotations are indexed under the original speaker label. Dynamic conditions and speaker attribution still require review.',

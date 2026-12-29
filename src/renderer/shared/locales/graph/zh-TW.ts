@@ -48,19 +48,19 @@ const catalog = {
   'graph-person-b': '人物 B',
   'graph-no-changes': '尚未修改',
   'graph-restore-original-remove-local-addition': '恢復原作／刪除本地新增',
-  'graph-save-relationship': '儲存關係',
+  'graph-save-relationship': '儲存',
   'graph-edit-character-information': '編輯人物資料',
   'graph-local-edits-are-used-only-in-the-relationship-graph-the-character-pack-s-original-text-remains-available-for-comparison-change-ai-dialogue-settings-in-character-settings':
     '本地編輯僅用於關係網展示。角色包原文保留供對照；AI 對話設定請在角色設定中修改',
   'graph-restore-pack-data': '恢復包內資料',
-  'graph-save-information': '儲存資料',
+  'graph-save-information': '儲存',
   'graph-local-edits-awaiting-review': '待複核的本地編輯',
   'graph-close': '關閉',
   'graph-when-an-identity-or-original-text-changes-old-revisions-remain-on-this-device-the-following-edits-have-not-been-applied-to-the-current-data-and-can-be-copied-clearing-removes-only-the-selected-person-s-or-pair-s-local-edits':
     '身份或原文變化後，舊修訂保留在本地。以下內容尚未應用於當前資料，可複製留存；清除操作僅移除所選人物或人物對的本地編輯',
   'graph-continue-editing': '繼續編輯',
   'graph-discard-changes': '放棄修改',
-  'graph-save-and-continue': '儲存後繼續',
+  'graph-save-and-continue': '儲存',
   'graph-view-original-pack-text-and-sources': '檢視包內原文與來源',
   'graph-the-following-quotations-are-indexed-under-the-original-speaker-label-dynamic-conditions-and-speaker-attribution-still-require-review':
     '以下為原作說話者標籤下的語料。動態條件與說話者歸屬仍有待複核項',

@@ -76,6 +76,7 @@ import { extensionCards } from './settings-bridge/extensions';
     }
   }
   async function leave() {
+    if (current?.pending) await current.pending;
     if (!dirty()) return true;
     const {choice} = await call('unsaved');
     return choice === 1 || choice === 0 && await save();
@@ -93,7 +94,56 @@ import { extensionCards } from './settings-bridge/extensions';
     formRevision = ui.revision;
     current = {read, save:persist};
     baseline = JSON.stringify(read());
-    Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(() => save(true))});
+    Object.assign(pages[mode], {header:[], layout:'default', ...extra, content, controls, formEpoch:++formEpoch, save:() => run(async () => {
+      const owner = current;
+      if (owner.pending) await owner.pending;
+      if (owner !== current) return false;
+      if (pages[mode].automatic && !dirty()) return true;
+      return save(true);
+    })});
+  }
+  // Take a snapshot at the interaction boundary. While a write is in flight,
+  // retain the latest selection and use the revision returned by the previous write.
+  function autoCommit(inputs, project = value => value, mixed = false) {
+    const owner = current;
+    const page = pages[mode];
+    page.automatic = !mixed;
+    function commit() {
+      if (owner !== current) return;
+      owner.next = owner.read();
+      if (owner.pending) return owner.pending;
+      owner.pending = Promise.resolve().then(async () => {
+        while (owner === current && owner.next) {
+          const value = project(owner.next, JSON.parse(baseline));
+          owner.next = null;
+          if (JSON.stringify(value) === baseline) continue;
+          try {
+            const result = await owner.save(value, false, true);
+            if (owner !== current) return;
+            baseline = JSON.stringify(value);
+            page.retry = false;
+            if (result?.message) status(result.message, false, result.action);
+            else if (result) status(result, true);
+          } catch (error) {
+            if (owner !== current) return;
+            page.retry = true;
+            status(error.message, true);
+          }
+        }
+        owner.pending = null;
+        if (owner === current) publish();
+      });
+      return owner.pending;
+    }
+    for (const input of inputs) {
+      if (input.input === 'number') {
+        input.commit = commit;
+      } else {
+        const change = input.change;
+        input.change = value => { change(value); return commit(); };
+      }
+    }
+    return commit;
   }
   function common(scope) {
     const schema=scope==='role'?role.schema.common:platform.schema;
@@ -211,12 +261,11 @@ import { extensionCards } from './settings-bridge/extensions';
       || t($=>$['settings-role-number'], {index:affected.indexOf(role)+1});
     for (const key of keys) {
       const input = fields[key];
-      const before = platform.defaults[key];
       const following = affected.filter(role => role.overrides && !role.overrides.includes(key));
       const own = affected.filter(role => role.overrides?.includes(key));
       fields[key].impact = t => [
-        input.input==='number' && before!==undefined && before!==input.value && Number.isFinite(input.value)
-          && t($=>$['settings-unsaved-number'],{before,after:input.value}),
+        input.input==='number' && platform.defaults[key]!==undefined && platform.defaults[key]!==input.value && Number.isFinite(input.value)
+          && t($=>$['settings-unsaved-number'],{before:platform.defaults[key],after:input.value}),
         following.length && t($=>$['settings-uses-default'],{names:following.map(name(t)).join(' / ')}),
         own.length && t($=>$['settings-keeps-own'],{names:own.map(name(t)).join(' / ')}),
         affected.length>following.length+own.length && t($=>$['settings-default-unknown']),
@@ -234,13 +283,20 @@ import { extensionCards } from './settings-bridge/extensions';
       ...(affected.length ? [uiNote($=>$['settings-open-roles'])] : []),
       ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop', descriptionTip), group('grid', [...desktop, appearanceMode])] : []),
       ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound', desktop.length ? undefined : descriptionTip), group('grid', sound)] : []),
-    ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async value => {
+    ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async (value, explicit, automatic) => {
+      const owner = current;
       const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
-      if(changedDefaults)platform={...platform,...await call('defaults',{revision:platform.revision,uiRevision:formRevision,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})})};
-      else if(changedMode)platform={...platform,...await call('appearance-mode',{revision:platform.revision,uiRevision:formRevision,mode:value.appearanceMode})};
-      render();
+      const base = {revision:platform.revision,uiRevision:formRevision};
+      let result;
+      if (changedDefaults) result = await call('defaults', {...base,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})});
+      else if (changedMode) result = await call('appearance-mode', {...base,mode:value.appearanceMode});
+      if (current !== owner) return;
+      platform = {...platform,...result};
+      if (!automatic) render();
+      return result?.syncError;
     }, {defaultsGuide: true});
+    autoCommit([...desktop, ...sound, appearanceMode].filter(Boolean));
   }
   function generalSettings() {
     const defaultBackdrop = platform.platform === 'win32' ? 'mica' : platform.platform === 'darwin' ? 'frosted' : 'off';
@@ -273,6 +329,7 @@ import { extensionCards } from './settings-bridge/extensions';
       if (result.cancelled) return;
       imageId = result.imageId;
       imageStatus.text = result.name;
+      await commit();
     }));
     const silent = select('silent-mode', $ => $['settings-silent-mode'],
       {...commonModes, character: $ => $['settings-select-character']}, saved.silentMode,
@@ -311,14 +368,35 @@ import { extensionCards } from './settings-bridge/extensions';
       ...(silent.value === 'character' ? {characterId:character.value} : {}),
       ...(background.value === 'collection' ? {collectionId:collection.value} : {}),
       ...(background.value === 'image' ? {imageId} : {}),
-    }), async general => {
+    }), async (general, explicit, automatic) => {
+      const owner = current;
       if (general.silentMode === 'character' && !characters.has(general.characterId)) throw Error(tr($ => $['settings-select-character']));
       if (general.backgroundMode === 'collection' && !collections.has(general.collectionId)) throw Error(tr($ => $['settings-select-collection']));
       if (general.backgroundMode === 'image' && !general.imageId) throw Error(tr($ => $['settings-choose-image']));
       const result = await call('general-save', {revision:platform.revision, uiRevision:formRevision, general});
       if (result.missingBackground) throw Error(tr($ => $['settings-background-unavailable']));
+      if (owner !== current) return;
       platform = {...platform, ...result};
-      render();
+      if (!automatic) render();
+    });
+    const commit = autoCommit([silent, character, closeAction, fullscreen, showChatDebugInfo, backdrop,
+      background, scope, collection].filter(Boolean), (value, saved) => {
+      // An incomplete source picker must not block an unrelated preference.
+      if (value.silentMode === 'character' && !characters.has(value.characterId)) {
+        value.silentMode = saved.silentMode;
+        delete value.characterId;
+        if (saved.characterId) value.characterId = saved.characterId;
+      }
+      if ((value.backgroundMode === 'collection' && !collections.has(value.collectionId)) ||
+          (value.backgroundMode === 'image' && !value.imageId)) {
+        value.backgroundMode = saved.backgroundMode;
+        value.backgroundScope = saved.backgroundScope;
+        delete value.collectionId;
+        delete value.imageId;
+        if (saved.collectionId) value.collectionId = saved.collectionId;
+        if (saved.imageId) value.imageId = saved.imageId;
+      }
+      return value;
     });
   }
   function protocolLabel(connection) {
@@ -780,7 +858,7 @@ import { extensionCards } from './settings-bridge/extensions';
       pages.role.content=notes;
       return;
     }
-    editor(notes,model.controls,model.read,async patch=>{
+    editor(notes,model.controls,model.read,async (patch, explicit, automatic)=>{
       if(section==='worldbook'){
         if(patch.collectionPatch){
           const collection=await call('collection-book-save',{...roleIdentity(),uiRevision:formRevision,...patch.collectionPatch});
@@ -819,7 +897,11 @@ import { extensionCards } from './settings-bridge/extensions';
       const {meta,revision,effective,syncError}=await call('role-save',{...roleIdentity(),profileId:role.profileId,revision:role.revision,platformRevision:role.platformRevision,uiRevision:formRevision,changes});
       if (mode !== 'role' || role !== owner) return syncError;
       role={...role,meta,revision,effective:{...role.effective,...effective},sources:Object.fromEntries(Object.keys(role.sources).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform']))};
-      render();
+      if (!automatic) render();
+      else if (pages.role.petSize) {
+        pages.role.petSize.height = role.effective.height;
+        pages.role.petSize.locked = !!role.effective.lockSize;
+      }
       if (syncError || !adultChanged) return syncError;
       const message = tr($ => $['settings-adult-mode-saved'], { name: roleDisplayName() });
       const { characterId, instanceId } = running || {};
@@ -833,6 +915,22 @@ import { extensionCards } from './settings-bridge/extensions';
         },
       };
     });
+    if (section === 'desktop' || section === 'assets') {
+      const inputs = model.controls.flatMap(block => block.blocks ?? [block])
+        .flatMap(block => block.type === 'inherited' ? [block.field, block.override] : [block])
+        .filter(block => block.type === 'field' && block.id !== 'adultMode');
+      const sensitive = !!role.schema.appearance?.adultMode && section === 'assets' && has('appearance') && role.capabilities.adult;
+      const commit = autoCommit(inputs, (value, saved) => {
+        if (sensitive) value.appearancePatch.appearance.adultMode = saved.appearancePatch.appearance.adultMode;
+        return value;
+      }, sensitive);
+      if (section === 'desktop') model.onReset(commit);
+    } else if (section === 'persona') {
+      autoCommit(model.independent, (value, saved) => {
+        for (const field of model.independent) saved.behaviorPatch[field.id] = value.behaviorPatch[field.id];
+        return saved;
+      }, true);
+    }
   }
   const roleIdentity=()=>({characterId:role.characterId,version:role.version});
   const changedFields=(before,after)=>Object.fromEntries(Object.entries(after||{}).filter(([key,value])=>JSON.stringify(before?.[key])!==JSON.stringify(value)));
@@ -849,14 +947,16 @@ import { extensionCards } from './settings-bridge/extensions';
   }
   function desktopSettings(){
     if(common('role').includes('height')){
-      const owner=role, revision=ui.revision;
+      const owner=role, page=pages.role, revision=ui.revision;
       const {min,max,value:standard}=owner.schema.common.height;
       pages.role.petSize={
         ...roleIdentity(),name:owner.name,min,max,standard,height:owner.effective.height,
         grouped:!!owner.groupId && owner.groupId!=='ungrouped',locked:!!owner.effective.lockSize,
         open:false, edit:()=>navigate('role',{...roleIdentity(),section:'pet-size'}),
         async save(height,scope){
-          if(role!==owner||mode!=='role'||section!=='desktop'||busy)return;
+          if (current?.pending) await current.pending;
+          const owner = role;
+          if(pages.role!==page||mode!=='role'||section!=='desktop'||busy)return;
           busy=true;publish();
           try{
             const result=await call('pet-size',{...roleIdentity(),profileId:owner.profileId,revision:owner.revision,
@@ -872,6 +972,7 @@ import { extensionCards } from './settings-bridge/extensions';
       };
     }
     pages.role.soundGuide = !!role.capabilities.voice && common('role').includes('voiceVolume');
+    let commitReset;
     const fields=[], desktop=[], sound=[];
     for(const [key,spec] of Object.entries(role.schema.common)){
       if(!common('role').includes(key))continue;
@@ -904,15 +1005,17 @@ import { extensionCards } from './settings-bridge/extensions';
           applyOverride(false);
         }
         publish();
+        return commitReset();
       }, {compact:true}),
-    ],read:()=>Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value]))};
+    ],onReset(commit) { commitReset = commit; },read:()=>Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value]))};
   }
 
   function behaviorSettings(){
     const specs=Object.fromEntries(Object.entries(role.schema.behavior).filter(([key])=>key==='careMode'?has('care'):has('routine')));
     const fields=mapped(specs,role.meta.behavior);
     const output=uiNote(has('care')?(($) => $['settings-launch-the-character-to-view-values-and-action-cooldowns']):(($) => $['settings-care-is-disabled-its-values-and-effects-are-paused-existing-preferences-are-preserved']),{id:'care-status'});
-    return {controls:[
+    const independent = Object.values(fields).filter(field => ['behaviorMode', 'careMode', 'proactive'].includes(field.id));
+    return {independent, controls:[
       heading((($) => $['settings-companionship-and-routine']),(($) => $['settings-each-character-saves-these-settings-separately-the-activity-and-routine-plugin-controls-free-movement-automatic-sleep-and-local-proactive-speech-the-care-and-relationships-plugin-controls-care-intensity']),'clock'),
       group('grid',Object.values(fields)),output,
       button((($) => $['settings-view-care-status-no-model-call']),()=>run(async()=>{
@@ -948,6 +1051,7 @@ import { extensionCards } from './settings-bridge/extensions';
     ];
     return {
       controls,
+      independent:behavior.independent,
       read:()=>({
         characterPatch:relationship.read(),
         behaviorPatch:behavior.read(),

@@ -540,13 +540,13 @@ export function SettingsBody({
                 </Fragment>
               ),
             )}
-            <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
-              <small role="status">{t(model.busy ? $ => $['core-settings-busy'] : $ => $['core-settings-ui-save-hint'])}</small>
+            {(!model.automatic || model.retry) && <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
+              {model.busy && <small role="status">{t($ => $['core-settings-busy'])}</small>}
               <Button type="submit" disabled={model.busy} aria-busy={model.busy}>
                 {model.busy && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}
                 {model.saveLabel ? uiLabel(settingsText, model.saveLabel) : t(($) => $['core-settings-ui-save-section'])}
               </Button>
-            </Toolbar>
+            </Toolbar>}
           </form>
         )}
       </div>
