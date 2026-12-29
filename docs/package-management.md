@@ -136,6 +136,18 @@ bun tools/manage-packages.cts pack --project=作者工程/project.json --output=
 bun tools/manage-packages.cts verify --archive=作者输出/example.petpkg
 ```
 
+### 用加密发布者密钥签名
+
+为创作者单独生成 Ed25519 发布者密钥。使用 `desket-trust` 的 `keygen` 时，私钥为加密 PKCS#8 PEM，解锁文件保留工具生成的原始 44 字节。将两个文件分别保存在工程内容目录外。签名时传入文件路径，已有明文私钥继续使用 `--key` 和 `--key-id` 两个参数。
+
+以下示例在作者工作目录运行，`$runtime` 指向安装目录的运行时。`publisher.json` 中的 `publisherId` 与工程清单一致，`keyId` 为 `example.author.2026`，`publicKey` 为对应 SPKI PEM 公钥全文。
+
+~~~powershell
+& $runtime package pack --project=mira/project.json --output=mira-1.0.0.petpkg `
+  --key=../sealed/author.pem --key-id=example.author.2026 --key-unlock=../unlock/author.bin
+& $runtime package verify --archive=mira-1.0.0.petpkg --publisher=publisher.json
+~~~
+
 ### 角色图片导出
 
 角色编辑器和资源包制作者在「导出时的图片质量」中选择预设，命令行使用 `pack --preset=balanced`。保存工程时保留作者素材，导出时在临时副本内处理图片、校验引用，再对发布内容生成索引、签名和归档摘要。

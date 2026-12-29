@@ -6,12 +6,31 @@ function project(file){
  C.need(value.format==='pet-package-manager-project'&&value.version===1&&typeof value.source==='string'&&value.source.length>0&&value.manifest&&Object.keys(value).every(k=>['format','version','source','manifest'].includes(k)),'pkg-project');
  const source=path.resolve(path.dirname(file),value.source);P.safe(source,{directory:true});return {file,source,manifest:value.manifest};
 }
-function signing(file,keyId,source){
- if(!file)return undefined;
- file=path.resolve(file);C.need(!P.contained(source,file)&&source!==file,'pkg-signing-inside-payload');
- C.need(typeof keyId==='string','pkg-signing');const bytes=P.read(file,4096);
- const key=crypto.createPrivateKey(bytes[0]===0x30?{key:bytes,format:'der',type:'pkcs8'}:bytes);C.need(key.asymmetricKeyType==='ed25519','pkg-signing');
- return {keyId,privateKey:key.export({format:'pem',type:'pkcs8'})};
+function signing(file, keyId, source, unlockFile?: string) {
+  if (!file) return undefined;
+  C.need(typeof keyId === 'string', 'pkg-signing');
+  const keyPath = path.resolve(file);
+  const unlockPath = unlockFile && path.resolve(unlockFile);
+  for (const target of [keyPath, unlockPath]) {
+    if (target) C.need(!P.contained(source, target) && source !== target, 'pkg-signing-inside-payload');
+  }
+  const bytes = P.read(keyPath, 4096);
+  let passphrase: Buffer | undefined;
+  try {
+    if (unlockPath) {
+      passphrase = P.read(unlockPath, 512);
+      C.need(passphrase.length > 0, 'pkg-signing');
+    }
+    const format = bytes[0] === 0x30 ? 'der' : 'pem';
+    const privateKey = crypto.createPrivateKey({ key: bytes, format, type: 'pkcs8', passphrase });
+    C.need(privateKey.asymmetricKeyType === 'ed25519', 'pkg-signing');
+    return { keyId, privateKey };
+  } catch {
+    throw C.fault('pkg-signing');
+  } finally {
+    passphrase?.fill(0);
+    bytes.fill(0);
+  }
 }
 async function check(value){const result=await Author.plan(value);return {manifest:result.manifest,index:result.index,files:result.files,bytes:result.bytes};}
 type PackOptions = {
@@ -19,13 +38,14 @@ type PackOptions = {
   preset?: string;
   keyFile?: string;
   keyId?: string;
+  keyUnlockFile?: string;
   validateContent?: (source: string, manifest: object, index: object) => void;
 };
-async function pack(value,{output,keyFile,keyId,validateContent,preset}:PackOptions={}){
+async function pack(value,{output,keyFile,keyId,keyUnlockFile,validateContent,preset}:PackOptions={}){
  const character=value.manifest.packageType==='character';
  preset ??= character?'balanced':'original';
  C.need(preset==='original'||character&&['lossless','balanced'].includes(preset),'pkg-cli-arguments',{option:'preset'});
- const options={...value,output,validateContent,signing:signing(keyFile,keyId,value.source)};
+ const options={...value,output,validateContent,signing:signing(keyFile,keyId,value.source,keyUnlockFile)};
  if(preset==='original')return Author.pack(options);
  Author.checkOutput(value.source,output);
  const planned=await Author.plan(value);
