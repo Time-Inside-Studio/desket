@@ -28,7 +28,7 @@ test('diagnostic commands require the management window and localize native conf
   assert.deepEqual(await invoke(trusted, 'clear'), { cancelled: true });
   assert.equal(dialogs[0].options.message, '清理已結束的歷史日誌？');
   assert.deepEqual(dialogs[0].options.buttons, ['清理', '取消']);
-  assert.deepEqual(await invoke(trusted, 'query', []), { error: '診斷操作未完成。' });
+  assert.deepEqual(await invoke(trusted, 'query', []), { error: '診斷操作未完成' });
   diagnostics.query = async () => { throw Error('internal details'); };
   assert.deepEqual(await invoke(trusted, 'query', {}), { error: '診斷操作未完成。' });
   ipcMain.emit('platform:renderer-error', { trusted: false }, { kind: 'resource' });
