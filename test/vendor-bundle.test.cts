@@ -69,12 +69,10 @@ test('release bundles preserve shared chat and the model transport without node_
     });
   });
   assert.equal(load('./dist/runtime/platform/package-privacy.cjs').isPrivate('assets/ui/.DS_Store'),true);
-  const native=load('./dist/vendor/@koromix/koffi-'+process.platform+'-'+process.arch+'/index.js');
-  assert.equal(load('./dist/vendor/koffi/src/koffi/index.cjs').default,native);
-  if(process.platform==='darwin'||process.platform==='win32'){
-    const {createSafeStorage}=await import('../sidecar/safe-storage.ts');
-    assert.equal(createSafeStorage(stage,true).isEncryptionAvailable(),true);
-  }
+  // Windows keeps the native module locked until the loading process exits.
+  require('node:child_process').execFileSync(process.execPath, [
+    path.join(__dirname, 'fixtures/vendor-native.cts'), stage,
+  ], { windowsHide: true });
   assert.equal(typeof load('./dist/runtime/shared-chat/host.cjs').attach,'function');
   let calls=0;
   const originalFetch=globalThis.fetch;

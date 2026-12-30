@@ -57,9 +57,7 @@ type SupplementReport = {
   packages: PackageSummary[];
 };
 type PackageCli = {
-  run(
-    args: string[],
-  ): Promise<{
+  run(args: string[]): Promise<{
     manifest: { packageId: string; version: string; publisherId: string };
     archiveHash: string;
     contentHash: string;

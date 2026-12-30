@@ -67,9 +67,11 @@ function createInteraction({
     return true;
   }
   function edgeEmergeUnavailable() {
-    if (!EdgeEmerge.supported(characterPack.manifest.characterId)) return '当前角色没有此效果';
+    const unavailable = desktopUnavailable();
+    if (unavailable) return unavailable;
+    const anchors = authorLocal(live.pet.getBounds());
+    if (!EdgeEmerge.supported(characterPack.manifest.characterId, anchors)) return '当前角色没有此效果';
     return (
-      desktopUnavailable() ||
       (!roleInteraction.enabled
         ? '本地互动已停用'
         : live.state.settings.mode !== 'original'

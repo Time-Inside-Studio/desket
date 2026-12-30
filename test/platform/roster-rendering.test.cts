@@ -17,7 +17,11 @@ test('roster summary and controls share translated running and queued states', a
     { instanceId: 'two', visible: false, characterId: 'example.two', version: '2', phase: 'running', leaseHeld: true, syncError: 'sync-failed' },
   ], items: [{ characterId: 'example.one', version: '1', name: 'First' }, { characterId: 'example.two', version: '2', name: 'Second' }],
   budget: { queued: [{ owner: 'two' }] }, selectedInstanceId: 'one', capacity: 4, canManage: true, lastRoster: [], ui: { revision: 1 } };
-  const render = props => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(compiled.exports.Roster, props)));
+  const { Tooltip } = require('radix-ui');
+  const render = props => renderToStaticMarkup(
+    React.createElement(I18nextProvider, { i18n },
+      React.createElement(Tooltip.Provider, null, React.createElement(compiled.exports.Roster, props))),
+  );
   for (const language of ['en', 'zh-CN', 'zh-HK', 'zh-TW']) {
     await i18n.changeLanguage(language);
     const labels = resources[language].translation;

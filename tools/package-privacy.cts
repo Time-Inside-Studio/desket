@@ -77,6 +77,7 @@ const SMOKE_CREDENTIALS = new Set([
 
 const PUBLIC_DOCS = new Set([
   'contributing/README.md',
+  'contributing/sync-services.md',
   'logging.md',
   'contributing/release.md',
   'user-guide.md',
@@ -180,6 +181,7 @@ const AUTHOR_DOCS = new Set([...PUBLIC_DOCS].filter(file => file.startsWith('pac
   'logging.md',
   'character-pack-format.md',
   'contributing/README.md',
+  'contributing/sync-services.md',
   'contributing/release.md',
 ].includes(file)));
 // Minimal offline authoring kit shipped with desktop binaries: AI skills, v4 schema,

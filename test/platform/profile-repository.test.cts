@@ -29,12 +29,12 @@ test('primary profile survives repository reopen and package upgrades while inst
 });
 test('adopting character namespaces leaves existing save, story and journal bytes intact',t=>{
   const {root,repo}=fixture(t),files=new Map();
-  for(const id of [Packs.DEFAULT_ID,'test.companion'])for(const file of ['state.json','story-dlc.json','journal/legacy.jsonl']){
+  for(const id of ['test.builtin','test.companion'])for(const file of ['state.json','story-dlc.json','journal/legacy.jsonl']){
     const target=path.join(Packs.storageRoot(root,id),file),bytes=Buffer.from('existing '+id+' '+file);
     fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,bytes);files.set(target,bytes);
   }
-  const builtin=repo.ensurePrimary(Packs.DEFAULT_ID),external=repo.ensurePrimary('test.companion');
-  assert.equal(builtin.dataRoot,path.join(root,'characters',Packs.DEFAULT_ID));assert.equal(external.dataRoot,path.join(root,'characters','test.companion'));
+  const builtin=repo.ensurePrimary('test.builtin'),external=repo.ensurePrimary('test.companion');
+  assert.equal(builtin.dataRoot,path.join(root,'characters','test.builtin'));assert.equal(external.dataRoot,path.join(root,'characters','test.companion'));
   assert.notEqual(builtin.profile.profileId,external.profile.profileId);
   for(const [target,bytes]of files)assert.deepEqual(fs.readFileSync(target),bytes);
   assert.equal(fs.existsSync(path.join(root,'profiles')),false);

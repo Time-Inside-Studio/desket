@@ -8,7 +8,7 @@ const { createStateContext } = require('../../dist/runtime/state.cjs');
 
 const poseNames = { standing: '站立', sitting: '坐姿', 'back-standing': '背面站立', 'back-sitting': '背面坐姿' };
 const outfitNames = { work: '工作服', casual: '便装', suit: '礼服', towel: '毛巾', matsuri: '节庆服装', zenra: '受限服装' };
-const rules = { defaults: { outfit: 'work', pose: 'standing', headwear: 'helmet' }, poseNames, outfitNames, headNames: { none: '无', helmet: '安全帽', towel: '头巾（毛巾）', eyemask: '眼罩' }, headwearOutfits: { helmet: ['work'] }, waistNames: { none: '无' }, restrictedOutfits: ['zenra'] };
+const rules = { resetOutfitOnStart: true, defaults: { outfit: 'work', pose: 'standing', headwear: 'helmet' }, poseNames, outfitNames, headNames: { none: '无', helmet: '安全帽', towel: '头巾（毛巾）', eyemask: '眼罩' }, headwearOutfits: { helmet: ['work'] }, waistNames: { none: '无' }, restrictedOutfits: ['zenra'] };
 const pose = id => ({ width: 40, height: 80, back: id.startsWith('back-'), bodies: Object.fromEntries(Object.keys(outfitNames).filter(outfit => outfit !== 'suit' || !id.startsWith('back-')).map(outfit => [outfit, { default: 'body' }])), headwear: { helmet: 'helmet', towel: 'head-towel', eyemask: 'eyemask' }, waist: {}, eyes: {}, mouths: {}, expressionEyes: {}, expressionMouths: {}, runtimeEyes: {}, runtimeMouths: { neutral: [] }, runtimeEffects: {} });
 const appearance = { composition: { version: 1, assets: Object.fromEntries(['body', 'helmet', 'head-towel', 'eyemask'].map(id => [id, { file: id + '.png' }])), poses: Object.fromEntries(Object.keys(poseNames).map(id => [id, pose(id)])) } };
 const front = ['ears', 'crown', 'nose', 'face', 'torso', 'arms', 'legs', 'tail', 'hands', 'shoulders', 'stomach', 'chest', 'feet'];

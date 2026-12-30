@@ -1,5 +1,5 @@
 'use strict';
-const banks={generic:{upper:['坐稳了。','这里挺高。'],lower:['先下来吧。','别乱动。'],pressUpper:['慢一点。'],pressLower:['别再压了。'],release:['站稳了。'],push:['借过一下。'],pushed:['碰到我了。'],squeeze:['没地方了，先停。'],observer:['小心一点。','给旁边留点地方。']}};
+const banks={generic:{upper:['坐稳了。','这里挺高。'],lower:['先下来吧。','别乱动。'],pressUpper:['慢一点。'],pressLower:['别再压了。'],release:['站稳了。'],contact:['碰到了，慢一点。'],push:['借过一下。'],pushed:['碰到我了。'],squeeze:['没地方了，先停。'],observer:['小心一点。','给旁边留点地方。']}};
 const holds={generic:{holdUpper:['先这样坐一会儿。'],holdLower:['坐稳就好。']}};
 const releases={generic:{releaseUpper:['我下来了。','站稳了。'],releaseLower:['好了，分开了。','站稳就好。']}};
 function remember(map,key,value,limit){map.delete(key);map.set(key,value);if(map.size>limit)map.delete(map.keys().next().value);}

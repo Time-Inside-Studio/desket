@@ -63,9 +63,11 @@ test('explicit foreign identities and duplicate reference IDs are rejected',()=>
 test('deterministic version selection honors the active version; versions do not silently merge',()=>{
  const f=fixture();f.items.push({...f.items[0],version:'2.0.0',packageVersion:'2.0.0'});assert.equal(f.repo.snapshot('g1').graph.nodes[0].version,'2.0.0');f.library.view=()=>({items:f.items,activeId:'test.one',activeVersion:'1.0.0'});assert.equal(f.repo.snapshot('g1').graph.nodes[0].version,'1.0.0');
 });
-test('reviewed ExampleCharacter lateral relation keeps uncertainty, and unrelated claims do not create links',()=>{
+test('unconfirmed narrative claims do not create extra links between declared contacts',()=>{
  const f=fixture();f.items[0].characterId='test.role';const p=f.profiles['test.one'];f.profiles['test.role']=p;p.relationships=[{id:'kumade',name:'示例角色C',role:'原有关系'},{id:'sasakichi',name:'笹吉',role:'原有关系'}];p.canonFacts=[{id:'sasakichi-history',subject:'sasakichi',text:'示例角色说他好像是亲方发小，不是示例角色发小。',sourceIds:['fact']}];
- const graph=f.repo.snapshot('g1').graph;assert.equal(graph.edges.length,3);assert.equal(graph.edges[2].uncertain,true);assert.match(graph.edges[2].label,/未确证/);p.canonFacts=[];assert.equal(f.repo.snapshot('g1').graph.edges.length,2);
+ const graph=f.repo.snapshot('g1').graph;assert.equal(graph.edges.length,2);
+ p.canonFacts=[];
+ assert.deepEqual(f.repo.snapshot('g1').graph.edges.map(edge=>edge.id),graph.edges.map(edge=>edge.id));
 });
 test('failed pack read preserves its installed node without leaking exceptions or blocking other groups',()=>{
  const f=fixture();f.library.resolve=()=>{throw Error('private path must not be returned');};const g=f.repo.snapshot('g1').graph;assert.equal(g.nodes.length,1);assert.equal(g.warnings.length,1);assert.ok(!JSON.stringify(g).includes('private path'));assert.throws(()=>f.repo.snapshot('unknown'),/不存在/);

@@ -3,15 +3,16 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v)),
     v = clamp(v);
     return v * v * (3 - 2 * v);
   };
-const durations = { tojiro: 530, kumade: 1300 };
+const durations = { generic: 650, tojiro: 530, kumade: 1300 };
 function sample(id: string, elapsed: number) {
-  if (!(id in durations)) throw Error('此角色没有冒头效果');
+  if (!Object.hasOwn(durations, id)) throw Error('此角色没有冒头效果');
   if (elapsed < 180) return { phase: 'hidden', reveal: 0, inward: 0, done: false };
   let t = elapsed - 180,
     reveal = 1,
     inward = 0,
     phase = 'emerging';
-  if (id === 'tojiro') {
+  if (id === 'generic') reveal = smooth(t / durations.generic);
+  else if (id === 'tojiro') {
     reveal = 1 - Math.pow(1 - clamp(t / 280), 3);
     if (t >= 280 && t < 530) {
       phase = 'bounce';

@@ -59,8 +59,8 @@ test('media responses serve declared character files while refusing private JSON
   assert.equal(Packs.mediaResponse(prefix+'character-pack.json',pack).status,404);
   assert.equal(Packs.mediaResponse(prefix+'missing.png',pack).status,404);
 });
-test('ExampleCharacter keeps legacy save paths while other characters get stable independent directories',()=>{
-  const root=path.resolve('save-fixture');assert.equal(Packs.storageRoot(root,Packs.DEFAULT_ID),path.join(root,'characters',Packs.DEFAULT_ID));
+test('example and imported characters have stable independent save directories',()=>{
+  const root=path.resolve('save-fixture');assert.equal(Packs.storageRoot(root,'example.companion'),path.join(root,'characters','example.companion'));
   assert.equal(Packs.storageRoot(root,'test.second-character'),path.join(root,'characters','test.second-character'));
   assert.throws(()=>Packs.storageRoot(root,'../escape'));
 });

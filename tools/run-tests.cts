@@ -22,7 +22,8 @@ try{
   if(args.includes('--list'))console.log(JSON.stringify({...report,files},null,2));
   else{
     const executable=process.versions.bun?process.execPath:'bun';
-    const child=spawn(executable,['test','--parallel=4','--timeout=30000',...flags,...files.map(file=>path.join(root,file))],{cwd:root,env:process.env,stdio:'inherit',windowsHide:true});
+    const noProxy = [process.env.NO_PROXY || process.env.no_proxy, 'localhost', '127.0.0.1', '::1', '[::1]'].filter(Boolean).join(',');
+    const child=spawn(executable,['test','--parallel=4','--timeout=30000','--path-ignore-patterns=output/**',...flags,...files.map(file=>path.join(root,file))],{cwd:root,env:{...process.env,NO_PROXY:noProxy,no_proxy:noProxy},stdio:'inherit',windowsHide:true});
     child.once('error',()=>{console.error('Unable to start test process');process.exitCode=1;});
     child.once('exit',code=>{process.exitCode=code??1;});
   }

@@ -66,6 +66,7 @@ test('generic character rotation and recent-line avoidance survive serialization
     assert.equal(first.text,'a line 1');s.dialogueCursor['action:hello']=0;
     assert.equal(d.action(s,'hello').text,'a line 2');
     const saved=JSON.parse(JSON.stringify(s));assert.equal(d.action(saved,'hello').text,'a line 3');assert.equal(d.action(saved,'hello').text,'a line 1');
+    f.options.pack.manifest.entrypoints={layeredDialogue:'layered.json'};
     f.data.layeredDialogue={provenance:'a authored',outfits:{[f.outfit]:{crown:[{text:'a authored line',emotion:'amused',sourceIds:['a-authored']}]}},back:{occiput:[{text:'a back line',emotion:'neutral',sourceIds:['a-back']}]}};
     const layered=createDialogue(f.options);assert.equal(layered.part(f.state(),'head').provenance,'a authored');
     f.options.interaction.configure({labels:{occiput:'back head'},regions:{'back-standing':[['occiput',[[0,0],[1,0],[1,1]]]]},fallbackParts:{'back-standing':'occiput'},backOnly:[]});

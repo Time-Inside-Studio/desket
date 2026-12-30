@@ -34,7 +34,7 @@ test('role diagnostics isolates its panel, validates commands and caches about i
   assert.deepEqual(copied, ['log text']);
   assert.deepEqual(calls, ['view', ['level', 'detailed'], ['price', price], ['copy', ['row-1']], 'clear']);
   locale = 'zh-TW';
-  assert.equal(logs(trusted, 'level', 'bad').error, '模型日誌請求參數無效。');
+  assert.equal(logs(trusted, 'level', 'bad').error, '模型日誌請求參數無效');
   activePanel = undefined;
   assert.throws(() => logs({ sender: undefined }, 'view'), /Invalid panel window/);
 });

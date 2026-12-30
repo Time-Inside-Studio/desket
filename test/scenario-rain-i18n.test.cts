@@ -19,9 +19,9 @@ test('rain controls change language while keeping the actor and weather state',a
     text:selector=>typeof selector==='function'?i18n.getFixedT(locale)(selector):selector,displayName:value=>value.role.localizedNames[locale]||value.role.name});
   const state={weather:'rain',area:'outdoor',region:null,actors:[{id:'role',name:'原始角色',wet:true,exposed:false}]};
   render(state,true);const surface=panel.children[0],row=surface.children[1].children[0];
-  assert.equal(surface.children[0].textContent,'Rain · Outdoors');assert.equal(row.children[0].textContent,'Display name · Wet');
+  assert.equal(surface.children[0].textContent,'Rain / Outdoors');assert.equal(row.children[0].textContent,'Display name / Wet');
   assert.equal(row.children[1].textContent,'Dry with a towel');assert.equal(row.children[2].textContent,'No wet assets for this pose');
   locale='zh-HK';render(state,true);
-  assert.equal(row.children[0].textContent,'顯示名稱 · 濕身');assert.equal(row.children[1].textContent,'用毛巾抹乾');
+  assert.equal(row.children[0].textContent,'顯示名稱 / 濕身');assert.equal(row.children[1].textContent,'用毛巾抹乾');
   assert.equal(state.actors[0].name,'原始角色');assert.equal(state.actors[0].wet,true);assert.equal(calls.length,0);
 });

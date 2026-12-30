@@ -54,9 +54,12 @@ test('installed handler passes the latest contact initiator independent of pair 
 test('installed handler falls back to existing local contact if profile preparation fails',async()=>{const f=fixture(),{installProductionInteractions}=require('../../dist/runtime/platform/generic-interaction/production-install.cjs');const installed=installProductionInteractions({world:f.world,createHost:()=>f.host});try{
  delete f.packProfiles.a;const result=f.world.start({instanceIds:['r0','r1'],kind:'contact',contactKey:'r0|r1',event:'side-contact'});assert.equal(result.generic,undefined);const s=f.world.sessions.get(result.sessionId);assert.equal(s.kind,'contact');assert.equal(s.turns.length,2);assert.equal(f.world.locks.size,2);
  }finally{installed.close();f.world.close();}});
-test('installed production handler preserves attributed riding dialogue',async()=>{const f=fixture(),{installProductionInteractions}=require('../../dist/runtime/platform/generic-interaction/production-install.cjs');const installed=installProductionInteractions({world:f.world,createHost:()=>f.host});try{
+test('unattributed pressure falls back to local contact even for familiar characters',async()=>{const f=fixture(),{installProductionInteractions}=require('../../dist/runtime/platform/generic-interaction/production-install.cjs');const installed=installProductionInteractions({world:f.world,createHost:()=>f.host});try{
  f.rows[0].characterId='example-work.tojiro';f.rows[1].characterId='test.role';for(const id of ['r0','r1'])f.world.roles.get(id).adapter.knows=()=>true;
- const result=f.world.start({instanceIds:['r0','r1'],kind:'contact',contactKey:'r0|r1',event:'above-pressure'});assert.equal(result.generic,undefined);assert.equal(f.world.sessions.get(result.sessionId).contentId,'example-work.tojiro-over-bunji');
+ const result=f.world.start({instanceIds:['r0','r1'],kind:'contact',contactKey:'r0|r1',event:'above-pressure'});assert.equal(result.generic,undefined);const session=f.world.sessions.get(result.sessionId);
+ assert.equal(session.contentId,undefined);
+ assert.deepEqual(session.turns.map(turn=>turn.source),['world-contact','world-contact']);
+ assert.ok(session.turns.every(turn=>turn.text.includes('上面有点重')));
  }finally{installed.close();f.world.close();}});
 
 function backgroundFixture(){const f=fixture(3);f.host.close();let resolve,reject,version=4,signal;const requests=[];

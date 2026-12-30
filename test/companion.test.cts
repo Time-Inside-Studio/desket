@@ -103,7 +103,7 @@ test('fallback, media and duplicate callbacks cannot trigger extraction for an e
 });
 
 test('session-capable companion batches strictly by sessionId and timelineId across reopen without leaking metadata',async t=>{
-  const mock=await server(t,_body=>{
+  const mock=await server(t,body=>{
     const parsed=JSON.parse(body.messages[1].content);
     for(const row of parsed.messages){
       assert.equal(row.sessionId,undefined);
@@ -157,7 +157,7 @@ test('session-capable companion batches strictly by sessionId and timelineId acr
 });
 
 test('session-capable companion isolates historical rows without origin and never fabricates active session origin',async t=>{
-  const mock=await server(t,_body=>{
+  const mock=await server(t,body=>{
     const rows=JSON.parse(body.messages[1].content).messages;
     return response({memories:rows.map(r=>({text:r.text,sourceId:r.id,quote:r.text}))});
   });
