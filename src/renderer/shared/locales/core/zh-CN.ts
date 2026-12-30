@@ -303,6 +303,7 @@ const catalog = {
   'core-about-acknowledgments': '鸣谢',
   'core-about-special-thanks': '特别鸣谢',
   'core-about-deep-testers': '深度测试用户',
+  'core-about-testers': '测试用户',
   'core-about-afdian-supporters': '爱发电支持用户',
   'core-about-open-source': '开源项目',
   'core-nav-update': '更新',

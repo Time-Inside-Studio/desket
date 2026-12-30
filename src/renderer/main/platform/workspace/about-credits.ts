@@ -80,7 +80,9 @@ export const ABOUT_SPECIAL_THANKS: readonly AboutPerson[] = [
   },
 ];
 
-export const ABOUT_DEEP_TESTERS: readonly string[] = ['Adrain', 'Emergence', '懷念', '熊岂'];
+export const ABOUT_DEEP_TESTERS: readonly string[] = ['Kaito', 'Adrain', 'Emergence', '懷念', '熊岂'];
+
+export const ABOUT_TESTERS: readonly string[] = ['咲伊', '小恨同学', '天门冬氨酸', '接與', '浣', 'a9', '黯'];
 
 // Sorted by total Afdian support amount descending; usernames only.
 export const ABOUT_AFDIAN_SUPPORTERS: readonly string[] = [

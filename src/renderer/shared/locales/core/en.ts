@@ -326,6 +326,7 @@ const catalog = {
   'core-about-acknowledgments': 'Acknowledgments',
   'core-about-special-thanks': 'Special thanks',
   'core-about-deep-testers': 'Deep testers',
+  'core-about-testers': 'Testers',
   'core-about-afdian-supporters': 'Afdian supporters',
   'core-about-open-source': 'Open source projects',
   'core-nav-update': 'Updates',

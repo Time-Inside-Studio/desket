@@ -20,6 +20,7 @@ import {
   ABOUT_AFDIAN_SUPPORTERS,
   ABOUT_AUTHORS,
   ABOUT_DEEP_TESTERS,
+  ABOUT_TESTERS,
   ABOUT_OPEN_SOURCE_PROJECTS,
   ABOUT_REPOSITORIES,
   ABOUT_SPECIAL_THANKS,
@@ -281,6 +282,20 @@ export function AboutPage({
           <SubHeading>{t(($) => $['core-about-deep-testers'])}</SubHeading>
           <ul className="m-0 flex flex-wrap gap-compact p-0 list-none">
             {ABOUT_DEEP_TESTERS.map((name) => (
+              <li
+                key={name}
+                className="rounded-full border border-border bg-surface-subtle px-3 py-1 text-micro text-foreground"
+              >
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="grid gap-control border-t border-border/75 pt-field">
+          <SubHeading>{t(($) => $['core-about-testers'])}</SubHeading>
+          <ul className="m-0 flex flex-wrap gap-compact p-0 list-none">
+            {ABOUT_TESTERS.map((name) => (
               <li
                 key={name}
                 className="rounded-full border border-border bg-surface-subtle px-3 py-1 text-micro text-foreground"
