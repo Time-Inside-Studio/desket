@@ -8,12 +8,13 @@ const {solve} = require('../../dist/runtime/platform/package-dependencies.cjs');
 function fixture(t) { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pet-package-test-')); t.after(() => { const resolved = path.resolve(root); assert.ok(resolved.startsWith(path.resolve(os.tmpdir()) + path.sep)); fs.rmSync(resolved, {recursive: true, force: true}); }); return root; }
 function manifest(id = 'test.role', version = '1.0.0', dependencies = []) { return {packageType: 'character', packageId: id, publisherId: 'test.author', version, name: '测试角色', host: '>=0.3.0-0 <0.4.0', license: 'MIT', contentKind: 'character', contentManifest: 'payload/character-pack.json', dependencies}; }
 function candidate(m, hash = 'a'.repeat(64)) { return {manifest: m, contentHash: hash}; }
-test('Desket development version accepts its own range and the preceding package host contract', () => {
-  const hostVersion = '0.1.0-dev';
+test('Desket development and 0.2.x versions accept their own range and the preceding package host contract', () => {
   const legacy = manifest();
-  assert.doesNotThrow(() => C.compatible(legacy, { hostVersion }));
-  assert.doesNotThrow(() => C.compatible({ ...legacy, host: hostVersion }, { hostVersion }));
-  assert.throws(() => C.compatible({ ...legacy, host: '>=1.0.0' }, { hostVersion }), /pkg-host-incompatible/);
+  for (const hostVersion of ['0.1.0-dev', '0.1.4-dev-1234abc', '0.2.0-beta', '0.2.0-beta-1234abc', '0.2.0']) {
+    assert.doesNotThrow(() => C.compatible(legacy, { hostVersion }));
+    assert.doesNotThrow(() => C.compatible({ ...legacy, host: hostVersion }, { hostVersion }));
+    assert.throws(() => C.compatible({ ...legacy, host: '>=1.0.0' }, { hostVersion }), /pkg-host-incompatible/);
+  }
   assert.throws(() => C.compatible(legacy, { hostVersion: '0.1.0' }), /pkg-host-incompatible/);
 });
 test('indexed copies complete short writes and reject stalled or denied output without losing the source',async t=>{

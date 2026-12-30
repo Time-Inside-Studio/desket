@@ -184,10 +184,10 @@ function metadata(raw, options = {}) {
 }
 function compatible(m, {hostVersion, sdkVersion = ['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'], platform = process.platform, arch = process.arch}) {
   const matchesHost = version => semver.satisfies(version, m.host, {includePrerelease: true});
-  // The Desket development version retains the preceding package host contract.
-  const baseHost = hostVersion?.replace(/(-dev)-[a-f0-9]{7}$/, '$1');
+  // The Desket pre-0.3 releases retain the preceding 0.3.0-preview package host contract.
+  const baseHost = hostVersion?.replace(/(-(?:dev|alpha|beta|rc)(?:\.\d+)?)-[a-f0-9]{7}$/, '$1');
   need(matchesHost(hostVersion) || (baseHost !== hostVersion && matchesHost(baseHost)) ||
-    (/^0\.1\.\d+-dev$/.test(baseHost || '') && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
+    (/^0\.(?:1\.\d+-dev|2\.\d+(?:-(?:dev|alpha|beta|rc)(?:\.\d+)?)?)$/.test(baseHost || '') && matchesHost('0.3.0-preview.8')), 'pkg-host-incompatible');
   const supported=Array.isArray(sdkVersion)?sdkVersion:[sdkVersion];
   need(!m.sdk || supported.some(v=>semver.satisfies(v,m.sdk,{includePrerelease:true})), 'pkg-sdk-incompatible');
   if(m.contributions?.some(c=>c.kind==='task'))need(supported.some(v=>semver.gte(v,'0.2.0')&&semver.satisfies(v,m.sdk,{includePrerelease:true})),'pkg-sdk-incompatible');
