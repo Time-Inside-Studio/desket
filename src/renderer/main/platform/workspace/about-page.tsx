@@ -14,6 +14,7 @@ import {
 import snapshot from '../../../../shared/core/snapshot.json';
 import { DesketWordmark } from '../../../shared/ui/brand-mark';
 import { Button } from '../../../shared/ui/button';
+import { UpdatePanel } from './app-update';
 import { command } from '../api';
 import {
   ABOUT_AFDIAN_SUPPORTERS,
@@ -167,6 +168,7 @@ export function AboutPage({
               ),
           )}
         </dl>
+        <UpdatePanel />
       </section>
 
       <section
@@ -354,6 +356,7 @@ export function DataUsagePage() {
     [t(($) => $['core-data-usage-daily']), t(($) => $['core-data-usage-daily-body'])],
     [t(($) => $['core-data-usage-sync']), t(($) => $['core-data-usage-sync-body'])],
     [t(($) => $['core-data-usage-integrations']), t(($) => $['core-data-usage-integrations-body'])],
+    [t(($) => $['app-update-check']), t(($) => $['app-update-privacy'])],
     [t(($) => $['core-data-usage-network']), t(($) => $['core-data-usage-network-body'])],
     [t(($) => $['core-data-usage-manage']), t(($) => $['core-data-usage-manage-body'])],
   ];

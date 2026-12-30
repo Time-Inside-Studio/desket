@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('platform', {
     typography?: TypographyPreference,
   ) => ipcRenderer.invoke('platform:appearance', appearance, palette, preference, accentPair, typography),
   listSystemFonts: (): Promise<{ fonts: string[]; error?: string }> => ipcRenderer.invoke('platform:system-fonts'),
+  onAppUpdate: (callback: Listener) => subscribe('platform:app-update', callback),
   onChatChange: (callback: Listener) => subscribe('platform:chat-changed', callback),
   onNavigate: (callback: (target: unknown) => void) => {
     const handler = (_event: IpcRendererEvent, target: unknown) => callback(target);

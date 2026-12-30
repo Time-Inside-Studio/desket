@@ -24,6 +24,7 @@ declare global {
       droppedPath(file: File): string;
       onNativeFileDrop?(callback: (event: { paths: string[]; x: number; y: number }) => void): () => void;
       onChange(callback: () => void): () => void;
+      onAppUpdate(callback: () => void): () => void;
       onChatChange(callback: () => void): () => void;
       onNavigate(callback: (target: any) => void): () => void;
     };

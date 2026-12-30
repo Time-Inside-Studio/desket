@@ -67,12 +67,13 @@ function createPlatformCommandRouter(options: RouterOptions) {
         return { ok: true };
       }
       const readingGuide = (command === 'operation-guide' || command === 'character-editor:guide') && input.action === 'read';
+      const updateStatus = channel === 'platform:library' && command === 'app-update' && input.action === 'status';
       const execute = async () => {
         let ticket: Ticket | undefined;
         try {
           if (closed) return stopped();
           ticket = activity.enter({
-            read: readingGuide || reads.has(command) || channel === 'platform:graph' && graphReads.has(command) || channel === 'platform:chat' && command === 'ack',
+            read: updateStatus || readingGuide || reads.has(command) || channel === 'platform:graph' && graphReads.has(command) || channel === 'platform:chat' && command === 'ack',
             form: channel === 'platform:settings' && formCommands.has(command) || channel === 'platform:graph' && command === 'write',
           });
           return nativeMessages.translateErrorResult(await handler(event, command, input, ticket), translate);
@@ -84,7 +85,7 @@ function createPlatformCommandRouter(options: RouterOptions) {
             ...(details.code ? { code: details.code, details: details.details } : {}) };
         } finally { ticket?.close(); }
       };
-      if (!diagnostics || readingGuide || passiveCommands.has(command)) return execute();
+      if (!diagnostics || updateStatus || readingGuide || passiveCommands.has(command)) return execute();
       const token = typeof input.token === 'string' ? input.token : undefined;
       const remembered = channel === 'platform:packages' && command === 'install' && token ? traces.get(token) : undefined;
       if (remembered && remembered.expires < Date.now()) traces.delete(token!);

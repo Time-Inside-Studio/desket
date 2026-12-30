@@ -36,6 +36,7 @@ import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import type { BotSummary, PocketSyncSummary, RoleTarget } from './workspace/model';
+import { UpdateIndicator } from './workspace/app-update';
 import { settings as settingsApi } from './api';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
@@ -623,6 +624,7 @@ export function PlatformWindow({
         </div>
         <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
           <div className="platform-caption-actions ms-auto flex shrink-0 items-center gap-tight">
+            <UpdateIndicator onOpen={() => void onNavigate('about').catch((error) => onError(error.message, true))} />
             <BotStatus bots={bots} botRoleName={botRoleName} onManageBot={onManageBot} onError={onError} />
             {pocketSync?.configured && (
               <PopoverPrimitive.Root open={syncPopoverOpen} onOpenChange={setSyncPopoverOpen}>

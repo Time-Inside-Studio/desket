@@ -279,6 +279,21 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     if(!service)throw Error('人物关系网插件已停用。');
     return service.read(command,input);
   });
+  let updates;
+  function appUpdates() {
+    if (!updates) {
+      const installed = fs.existsSync(path.join(app.getAppPath(), 'uninstall.exe'));
+      const suffix = process.platform === 'darwin' ? 'macos-' + process.arch + '.dmg'
+        : 'windows-' + process.arch + (installed ? '-setup.exe' : '-portable.zip');
+      updates = require('./platform/app-update.cjs').createAppUpdates({
+        current: app.getVersion(), suffix, packaged: app.isPackaged, root: settings.root,
+        downloads: app.getPath('downloads'), reveal: file => shell.showItemInFolder(file),
+        notify: () => { if (window && !window.isDestroyed()) window.webContents.send('platform:app-update'); },
+      });
+      onShellClose(updates.close);
+    }
+    return updates;
+  }
   bind('platform:library',async(event,command,input={},ticket)=>{
     if(!trusted(event))return {error:'请从平台管理窗口操作。'};
     try{
@@ -307,6 +322,15 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='multi-chat')return openMultiChat();
       if(command==='collection-theme'&&content)return require('./platform/ui-theme.cjs').resolveCollection(characterLibrary,content,input);
       if(command==='immersive-background')return {url:General.background(settings,characterLibrary)};
+      if(command==='app-update')return appUpdates().command(input.action,input.enabled,input.proxies);
+      if(command==='beta-notice-dismiss'){
+        if(typeof input.version==='string'){
+          const target=path.join(settings.root,'beta-notice.json');
+          fs.writeFileSync(target + '.tmp',JSON.stringify({version:input.version}),'utf8');
+          fs.renameSync(target + '.tmp',target);
+        }
+        return {ok:true};
+      }
       if(command==='open-external'){
         if(typeof input.url!=='string')throw Error('无效的链接地址');
         let parsed:URL;
@@ -859,7 +883,9 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
     applyGeneralSettings(startupPreferences);
     const silent=startupPreferences&&startupPreferences.silentMode!=='off'&&!app.packageOpens?.size;
-    if(!smoke&&(!silent||SHOW_BETA_NOTICE)){show();startupMark('window-shown');}
+    let betaNoticePending=SHOW_BETA_NOTICE;
+    try{betaNoticePending=SHOW_BETA_NOTICE&&JSON.parse(fs.readFileSync(path.join(settings.root,'beta-notice.json'),'utf8')).version!==app.getVersion();}catch{}
+    if(!smoke&&(!silent||betaNoticePending)){show();startupMark('window-shown');}
     await Promise.all([pageReady,startupCore]);
     if(exiting||window.isDestroyed())return;
     if(!smoke){

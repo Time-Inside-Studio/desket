@@ -1,0 +1,106 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency: release-${{ github.ref }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64, rust: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, arch: arm64, rust: aarch64-pc-windows-msvc }
+          - { os: macos-15-intel, arch: x64 }
+          - { os: macos-15, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Verify target and install dependencies
+        shell: bash
+        run: |
+          bun -e "if (process.arch !== process.env.ARCH || 'v' + require('./package.json').version !== process.env.GITHUB_REF_NAME) throw Error('Check architecture and version')"
+          bun install --frozen-lockfile --ignore-scripts
+          mkdir packages
+      - name: Build Windows installer and portable archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.rust }}
+          DESKET_WIN_SIGN_PFX_BASE64: ${{ secrets.DESKET_WIN_SIGN_PFX_BASE64 }}
+          DESKET_WIN_SIGN_PFX_PASSWORD: ${{ secrets.DESKET_WIN_SIGN_PFX_PASSWORD }}
+        run: |
+          rustup toolchain install "stable-$env:TARGET" --profile minimal
+          $env:RUSTUP_TOOLCHAIN = "stable-$env:TARGET"
+          $env:GOARCH = if ($env:ARCH -eq 'x64') { 'amd64' } else { 'arm64' }
+          if ($env:DESKET_WIN_SIGN_PFX_BASE64) {
+            $env:DESKET_WIN_SIGN_PFX = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+            [IO.File]::WriteAllBytes($env:DESKET_WIN_SIGN_PFX, [Convert]::FromBase64String($env:DESKET_WIN_SIGN_PFX_BASE64))
+          }
+          bun run build:mygo:release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $prefix = "packages/Desket-$($env:GITHUB_REF_NAME.Substring(1))-windows-$env:ARCH"
+          $build = Get-Content -Encoding utf8 "dist/mygo-release/windows-$env:ARCH/desket-portable.json" | ConvertFrom-Json
+          Copy-Item -LiteralPath "dist/mygo-release/Desket-$($build.version)-$env:ARCH-Setup.exe" -Destination "$prefix-setup.exe"
+          [IO.Compression.ZipFile]::CreateFromDirectory("$env:GITHUB_WORKSPACE/dist/mygo-release/windows-$env:ARCH", "$env:GITHUB_WORKSPACE/$prefix-portable.zip")
+      - uses: astral-sh/setup-uv@v7
+        if: runner.os == 'macOS'
+      - name: Build macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          bun run build:mygo:dmg
+          cp dist/mygo-release/darwin-"$ARCH"/*.dmg "packages/Desket-${GITHUB_REF_NAME#v}-macos-$ARCH.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}-${{ matrix.arch }}
+          path: packages/*
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: packages
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          [[ $tag =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-(dev|alpha|beta|rc)([.][0-9]+)?)?$ ]]
+          awk -v v="${tag#v}" '/^## / { active = ($2 == v) } active && /^- /' docs/changelog.md > notes.md
+          test -s notes.md || echo "$tag" > notes.md
+          flags=()
+          if [[ $tag == *-* ]]; then flags+=(--prerelease); fi
+          if gh release view "$tag" --json isDraft --jq .isDraft > draft; then
+            test "$(cat draft)" = true || exit 0
+          else
+            gh release create "$tag" --verify-tag --draft "${flags[@]}" --title "$tag" --notes-file notes.md
+          fi
+          gh release upload "$tag" packages/* --clobber
+          gh release edit "$tag" --draft=false

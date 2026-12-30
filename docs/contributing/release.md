@@ -2,6 +2,12 @@
 
 先按[开发指南](README.md#准备与启动)准备桌面环境。按目标平台选择 [Windows 安装包](#windows-安装包)或 [macOS 磁盘映像](#macos-发布准备)，构建后用独立资料目录验证启动和资源导入。
 
+## GitHub Releases
+
+在桌面仓更新 `package.json` 的版本和更新日志，推送对应的 `v` 前缀 tag，例如 `v0.2.0-dev`。[发布工作流](../../.github/workflows/release.yml) 分别构建 Windows 和 macOS 的 x64、arm64 版本。Windows 代码签名通过仓库 Actions Secrets 提供 Base64 编码的 `DESKET_WIN_SIGN_PFX_BASE64` 和 `DESKET_WIN_SIGN_PFX_PASSWORD`，macOS 默认采用本地签名。
+
+全部任务成功后，工作流从 `docs/changelog.md` 提取当前版本条目，上传两个安装器、两个便携 ZIP 和两个 DMG 后公开 Release。带 dev、alpha、beta 或 rc 后缀的版本标记为预发布。客户端按版本、平台、架构和安装方式匹配附件，完成 SHA-256 校验后可打开文件位置。
+
 ## PC 端打包范围
 
 PC 端发布产物（Windows 便携版/安装版与 macOS `.app`/`.dmg`）仅打包运行、合规与离线 AI 制包必需的文件，规则集中由 `tools/package-privacy.cts`、`tools/package-mygo.ts` 与 `tools/distribution-documents.cts` 校验：

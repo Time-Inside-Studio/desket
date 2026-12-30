@@ -1,5 +1,10 @@
 # Platform repository: only platform source, development tools, tests and reviewed documentation.
 /*
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/release.yml
 !/.gitattributes
 !/.gitignore
 !/.oxlintrc.json
@@ -23,6 +28,7 @@
 !/test/
 !/assets/
 !/docs/
+!/announcements/
 !/cmd/
 !/internal/
 !/sidecar/

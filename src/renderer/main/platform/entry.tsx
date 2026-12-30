@@ -26,7 +26,8 @@ function ConsoleWindow() {
   const [status, setStatus] = useState<'pending' | 'ready' | 'failed'>('pending');
   const [visible, setVisible] = useState(false);
   const [showBrandIntro, setShowBrandIntro] = useState(() => shouldShowBrandIntro());
-  const [showBetaNotice, setShowBetaNotice] = useState(SHOW_BETA_NOTICE);
+  const [showBetaNotice, setShowBetaNotice] = useState(false);
+  const [announcement, setAnnouncement] = useState<{ id: string; revision: number; title: string; body: string } | null>(null);
   const reported = useRef(false);
   const ready = useCallback((next: 'ready' | 'failed') => {
     if (next === 'ready' && !reported.current) {
@@ -43,6 +44,30 @@ function ConsoleWindow() {
     return () => window.removeEventListener(BRAND_INTRO_REPLAY_EVENT, onReplay);
   }, []);
   useEffect(() => {
+    if (!SHOW_BETA_NOTICE) return;
+    void window.platform.command('view', {}).then((result: any) => {
+      const version = typeof result?.version === 'string' ? result.version : '';
+      if (version && localStorage.getItem('desket.betaNoticeVersion') !== version) setShowBetaNotice(true);
+    }).catch(() => setShowBetaNotice(true));
+  }, []);
+  const dismissBetaNotice = useCallback(() => {
+    setShowBetaNotice(false);
+    void window.platform.command('view', {}).then((result: any) => {
+      if (typeof result?.version === 'string') {
+        localStorage.setItem('desket.betaNoticeVersion', result.version);
+        void window.platform.command('beta-notice-dismiss', { version: result.version });
+      }
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!visible || showBrandIntro || showBetaNotice) return;
+    void window.platform.command('app-update', { action: 'announcement-refresh' }).finally(() => {
+      void window.platform.command('app-update', { action: 'announcements', proxies: navigator.language }).then((result: any) => {
+        if (Array.isArray(result) && result[0]) setAnnouncement(result[0]);
+      }).catch(() => {});
+    });
+  }, [visible, showBrandIntro, showBetaNotice]);
+  useEffect(() => {
     window.__platformReady = visible && status === 'ready';
     if (visible && status === 'ready') window.platform.startup?.('interactive', performance.now());
   }, [visible, status]);
@@ -56,12 +81,12 @@ function ConsoleWindow() {
       <div inert={!visible} className="console-content">
         <App onStartup={ready} />
       </div>
-      <Dialog open={showBetaNotice && visible && !showBrandIntro} onOpenChange={setShowBetaNotice}>
+      <Dialog open={showBetaNotice && visible && !showBrandIntro} onOpenChange={(open) => { if (!open) dismissBetaNotice(); }}>
         <DialogContent
           showCloseButton={false}
           footer={
             <DialogFooter>
-              <Button onClick={() => setShowBetaNotice(false)}>
+              <Button onClick={dismissBetaNotice}>
                 {t(($) => $['platform-extra-beta-notice-confirm'])}
               </Button>
             </DialogFooter>
@@ -73,6 +98,19 @@ function ConsoleWindow() {
               {t(($) => $['platform-extra-beta-notice-description'])}
             </DialogDescription>
           </DialogHeader>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={announcement !== null && visible && !showBrandIntro && !showBetaNotice} onOpenChange={(open) => {
+        if (!open && announcement) {
+          void window.platform.command('app-update', { action: 'announcement-ack', proxies: announcement });
+          setAnnouncement(null);
+        }
+      }}>
+        <DialogContent footer={<DialogFooter><Button onClick={() => {
+          if (announcement) void window.platform.command('app-update', { action: 'announcement-ack', proxies: announcement });
+          setAnnouncement(null);
+        }}>我知道了</Button></DialogFooter>}>
+          <DialogHeader><DialogTitle>{announcement?.title}</DialogTitle><DialogDescription className="whitespace-pre-line">{announcement?.body}</DialogDescription></DialogHeader>
         </DialogContent>
       </Dialog>
     </>
