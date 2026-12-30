@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/ui/button';
-import { settingsPages } from './breadcrumbs';
+import { settingsPages, settingsTabs } from './breadcrumbs';
 import { SettingsBody, SettingsTabs, settingsView } from './settings-form';
 
 window.renderPlatformSettings = settingsView.publish;
@@ -14,10 +14,11 @@ export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ label
   children: React.ReactNode;
 }) {
   const secondary = settingsPages.includes(page);
+  const activeTab = page === 'data-usage' ? 'about' : page;
   return (
     <div className="legacy-settings grid min-w-0 items-start gap-panel min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
-      <SettingsTabs mode="platform" alternateSelected={page === 'usage' ? 'links' : secondary ? page : undefined} onSelectTab={onSelectTab}>
-        {settingsPages.filter((next) => next !== 'usage').map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start" aria-current={page === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
+      <SettingsTabs mode="platform" alternateSelected={page === 'usage' ? 'links' : secondary ? activeTab : undefined} onSelectTab={onSelectTab}>
+        {settingsTabs.map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start" aria-current={activeTab === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
           {labels[next]}
         </Button>)}
       </SettingsTabs>

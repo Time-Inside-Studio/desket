@@ -106,6 +106,8 @@ test('all settings tabs and secondary pages share the three-level settings path'
     const trail = nextBreadcrumbs([home, settings], { page });
     assert.deepEqual(trail, [home, settings, { page }]);
   }
+  const about = nextBreadcrumbs([home, settings], { page: 'about' });
+  assert.deepEqual(nextBreadcrumbs(about, { page: 'data-usage' }), [...about, { page: 'data-usage' }]);
 });
 
 test('More only offers relationships when that contribution is present', async () => {
