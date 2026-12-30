@@ -110,10 +110,7 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, open, 
                   >
                     <span className="truncate">{t(($) => $['core-story-route'], { name: roleName })}</span>
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="all"
-                    className="h-full flex-none px-row py-0 text-caption leading-none"
-                  >
+                  <TabsTrigger value="all" className="h-full flex-none px-row py-0 text-caption leading-none">
                     {t(($) => $['core-chat-filter-all'])}
                   </TabsTrigger>
                 </TabsList>
@@ -236,7 +233,7 @@ export function StoryTimeline({ choices, selected, roleName, unavailable, open, 
           </div>
 
           <div
-            key={unavailable ? 'unavailable' : current?.key ?? 'daily'}
+            key={unavailable ? 'unavailable' : (current?.key ?? 'daily')}
             className="story-summary-enter flex min-w-0 flex-wrap items-center gap-x-control gap-y-tight px-field text-caption text-muted-foreground"
           >
             {unavailable ? (

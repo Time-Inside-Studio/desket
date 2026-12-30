@@ -9,17 +9,7 @@ import {
   type FormEvent,
   type SyntheticEvent,
 } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeftRight,
-  Check,
-  ChevronDown,
-  Copy,
-  Plus,
-  RotateCcw,
-  Save,
-  Trash2,
-} from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, ChevronDown, Copy, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { localizedGraphName } from '../shared/graph-display.mts';
 import { useGraphText } from '../shared/graph-text';
@@ -538,9 +528,7 @@ export const GraphModals = memo(function GraphModals({
                                 ))}
                               </div>
                             ) : null}
-                            <p className="source m-0 text-micro leading-relaxed text-muted-foreground">
-                              {item.source}
-                            </p>
+                            <p className="source m-0 text-micro leading-relaxed text-muted-foreground">{item.source}</p>
                             <Label className="flex cursor-pointer items-center justify-between gap-control text-caption font-normal text-foreground">
                               <span>{text(($) => $['graph-hide-this-entry-in-the-current-details'])}</span>
                               <NativeSwitch

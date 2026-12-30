@@ -33,18 +33,31 @@ export function validateNotice(bytes: Uint8Array, expected: string) {
 export function staticLibraryChecklist(notice: Uint8Array, identity: RuntimeIdentity = pinnedReleases[0]) {
   const text = Buffer.from(notice).toString('utf8');
   const section = text.match(/## Linked libraries\s+([\s\S]*?)(?=\n## |$)/)?.[1];
-  if (!section || !/Bun statically links these libraries:/i.test(section) ||
-      !/bun sync-webkit-source/.test(text) || !/bun run build:local/.test(text)) {
+  if (
+    !section ||
+    !/Bun statically links these libraries:/i.test(section) ||
+    !/bun sync-webkit-source/.test(text) ||
+    !/bun run build:local/.test(text)
+  ) {
     throw Error('The pinned Bun notice has no static-library inventory or relink instructions');
   }
-  const rows = section.split(/\r?\n/).filter(line => line.startsWith('|') && !/^\|\s*[-| ]+\|\s*$/.test(line));
-  const components = rows.slice(1).map(line => {
-    const cells = line.split('|').slice(1, -1).map(cell => cell.trim());
+  const rows = section.split(/\r?\n/).filter((line) => line.startsWith('|') && !/^\|\s*[-| ]+\|\s*$/.test(line));
+  const components = rows.slice(1).map((line) => {
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
     if (cells.length !== 2) throw Error(`Unable to parse Bun static-library row: ${line}`);
     const source = cells[0].match(/\[[^\]]+\]\((https?:\/\/[^)]+)\)/)?.[1] ?? null;
     const licenseSource = cells[1].match(/\[[^\]]+\]\((https?:\/\/[^)]+)\)/)?.[1] ?? null;
-    const name = cells[0].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/`/g, '').trim();
-    const license = cells[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/`/g, '').trim();
+    const name = cells[0]
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/`/g, '')
+      .trim();
+    const license = cells[1]
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/`/g, '')
+      .trim();
     if (!name || !license) throw Error(`Incomplete Bun static-library row: ${line}`);
     return {
       name,
@@ -61,7 +74,9 @@ export function staticLibraryChecklist(notice: Uint8Array, identity: RuntimeIden
     noticeSha256: identity.noticeSha256,
     source: `https://github.com/oven-sh/bun/tree/${identity.revision}`,
     relinkInstructions: {
-      source: identity.webkitRevision ? `https://github.com/oven-sh/WebKit/tree/${identity.webkitRevision}` : 'https://github.com/oven-sh/WebKit',
+      source: identity.webkitRevision
+        ? `https://github.com/oven-sh/WebKit/tree/${identity.webkitRevision}`
+        : 'https://github.com/oven-sh/WebKit',
       commands: ['bun sync-webkit-source', 'bun run build:local'],
     },
     components,
@@ -70,12 +85,14 @@ export function staticLibraryChecklist(notice: Uint8Array, identity: RuntimeIden
 
 export async function bunLicenseNotices(version: string, revision: string, fetcher: typeof fetch = fetch) {
   if (!semver.valid(version) || !semver.gte(version, MIN_BUN_VERSION)) {
-    throw Error(`Bun ${version || 'unknown'} (${revision || 'unknown'}) is below the minimum supported version ${MIN_BUN_VERSION}`);
+    throw Error(
+      `Bun ${version || 'unknown'} (${revision || 'unknown'}) is below the minimum supported version ${MIN_BUN_VERSION}`,
+    );
   }
   if (!/^[0-9a-f]{7,40}$/i.test(revision)) {
     throw Error(`Bun ${version} has an invalid revision: ${revision || 'unknown'}`);
   }
-  const pinned = pinnedReleases.find(entry => entry.version === version && entry.revision === revision);
+  const pinned = pinnedReleases.find((entry) => entry.version === version && entry.revision === revision);
   const source = `https://github.com/oven-sh/bun/tree/${revision}`;
   const noticeUrl = `https://raw.githubusercontent.com/oven-sh/bun/${revision}/LICENSE.md`;
   let notice: Buffer;

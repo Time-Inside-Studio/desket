@@ -76,17 +76,16 @@ export function selectPackageRows(
   const grouped = Map.groupBy(records, packageKey);
   const normalizedQuery = query.trim().toLowerCase();
   const rows = [...grouped.values()]
-    .map((recordsForPackage) =>
-      recordsForPackage.find((record) => record.contentHash === versions[packageKey(record)]) ||
-      recordsForPackage.find(isActive) ||
-      recordsForPackage.at(-1)!,
+    .map(
+      (recordsForPackage) =>
+        recordsForPackage.find((record) => record.contentHash === versions[packageKey(record)]) ||
+        recordsForPackage.find(isActive) ||
+        recordsForPackage.at(-1)!,
     )
     .filter((record) => {
       if (typeFilter && record.manifest.packageType !== typeFilter) return false;
       if (!normalizedQuery) return true;
-      const title = record.manifest.packageType === 'character'
-        ? characterName(record.manifest)
-        : record.manifest.name;
+      const title = record.manifest.packageType === 'character' ? characterName(record.manifest) : record.manifest.name;
       return `${title} ${record.manifest.packageId}`.toLowerCase().includes(normalizedQuery);
     });
   return { grouped, rows };
@@ -105,7 +104,11 @@ export async function runPackageBatch(
   command: 'activate' | 'deactivate' | 'uninstall',
   records: PackageRecord[],
   generation: number,
-  execute: (command: 'activate' | 'deactivate' | 'uninstall', record: PackageRecord, generation: number) => Promise<number>,
+  execute: (
+    command: 'activate' | 'deactivate' | 'uninstall',
+    record: PackageRecord,
+    generation: number,
+  ) => Promise<number>,
   onActivated: (record: PackageRecord) => void,
   onUninstalled: (record: PackageRecord) => void,
 ) {
@@ -119,13 +122,17 @@ export async function runPackageBatch(
       if (command === 'activate') onActivated(record);
       if (command === 'uninstall') onUninstalled(record);
     } catch (error) {
-      failed.push(`${record.manifest.name} ${record.manifest.version}: ${error instanceof Error ? error.message : String(error)}`);
+      failed.push(
+        `${record.manifest.name} ${record.manifest.version}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
   return failed;
 }
 
-export function dependencyOrder<RecordType extends Pick<PackageRecord, 'contentHash' | 'locks'>>(records: RecordType[]): RecordType[] {
+export function dependencyOrder<RecordType extends Pick<PackageRecord, 'contentHash' | 'locks'>>(
+  records: RecordType[],
+): RecordType[] {
   const remaining = new Map(records.map((record) => [record.contentHash, record]));
   const ordered: RecordType[] = [];
   function visit(hash: string) {

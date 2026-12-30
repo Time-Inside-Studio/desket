@@ -56,25 +56,33 @@ export function useWindowAppearance(api: WindowAppearance | null = Reflect.get(w
       pending = false;
       setAppearance(next);
     });
-    void api?.panelAppearance?.().then((initial) => {
-      if (pending && initial) setAppearance(initial);
-    }).catch(() => {});
+    void api
+      ?.panelAppearance?.()
+      .then((initial) => {
+        if (pending && initial) setAppearance(initial);
+      })
+      .catch(() => {});
     let pendingAccent = true;
     const unsubscribeAccent = api?.onPanelAccent?.((next) => {
       pendingAccent = false;
       setAccentPair(next);
     });
-    void api?.panelAccent?.().then((initial) => {
-      if (pendingAccent && initial) setAccentPair(initial);
-    }).catch(() => {});
+    void api
+      ?.panelAccent?.()
+      .then((initial) => {
+        if (pendingAccent && initial) setAccentPair(initial);
+      })
+      .catch(() => {});
     let pendingTypography = true;
     const unsubscribeTypography = onPanelTypography?.((next) => {
       pendingTypography = false;
       setTypography(sanitizeTypographyPreference(next));
     });
-    void panelTypography?.().then((initial) => {
-      if (pendingTypography && initial) setTypography(sanitizeTypographyPreference(initial));
-    }).catch(() => {});
+    void panelTypography?.()
+      .then((initial) => {
+        if (pendingTypography && initial) setTypography(sanitizeTypographyPreference(initial));
+      })
+      .catch(() => {});
     const unsubscribeStorage = subscribeThemeAccent(() => setAccentPair(resolveThemeAccentPair(readThemeAccent())));
     const unsubscribeTypographyStorage = subscribeTypography(() => setTypography(readTypography()));
     return () => {

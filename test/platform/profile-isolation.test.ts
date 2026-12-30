@@ -17,7 +17,7 @@ function projectRoot(context: TestContext) {
   return root;
 }
 
-test('development starts a separate v5 profile and reopens only its own data', context => {
+test('development starts a separate v5 profile and reopens only its own data', (context) => {
   const root = projectRoot(context);
   const former = join(root, 'output', 'platform-dev-data-mygo-v4');
   mkdirSync(former, { recursive: true });
@@ -34,7 +34,7 @@ test('development starts a separate v5 profile and reopens only its own data', c
   assert.equal(readFileSync(join(former, 'state.json'), 'utf8'), '{"sample":"original"}');
 });
 
-test('an explicitly selected populated legacy directory keeps all original bytes', context => {
+test('an explicitly selected populated legacy directory keeps all original bytes', (context) => {
   const root = projectRoot(context);
   const former = join(root, 'former');
   mkdirSync(former);

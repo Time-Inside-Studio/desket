@@ -70,8 +70,9 @@ export function useRoleTheme(identity: RoleTarget | null | undefined, revision =
       alive = false;
     };
   }, [key, cacheKey, revision]);
-  const activeResult: ThemeResult = !key ? emptyTheme : roleThemeCache.get(cacheKey) ??
-    (result.key === key ? result : { ...emptyTheme, key, cacheKey });
+  const activeResult: ThemeResult = !key
+    ? emptyTheme
+    : (roleThemeCache.get(cacheKey) ?? (result.key === key ? result : { ...emptyTheme, key, cacheKey }));
   const warning = activeResult.warningKey
     ? translateKnown(t, platformExtra, activeResult.warningKey, activeResult.warningKey)
     : activeResult.warning;
@@ -79,11 +80,19 @@ export function useRoleTheme(identity: RoleTarget | null | undefined, revision =
 }
 export function ThemeWarning({ children }: { children?: React.ReactNode }) {
   return children ? (
-    <Notice tone="warning" className="theme-warning mb-panel text-caption">{children}</Notice>
+    <Notice tone="warning" className="theme-warning mb-panel text-caption">
+      {children}
+    </Notice>
   ) : null;
 }
 
-export function ThemeScope({ theme: requested, children, className = '', onResourceError, ...props }: React.ComponentProps<'div'> & {
+export function ThemeScope({
+  theme: requested,
+  children,
+  className = '',
+  onResourceError,
+  ...props
+}: React.ComponentProps<'div'> & {
   theme: PlatformTheme | null;
   onResourceError?: () => void;
 }) {
@@ -173,11 +182,19 @@ export function ThemeCard({ className = '', ...props }: React.ComponentProps<typ
     />
   );
 }
-export function RuntimeComposition({ theme, role, runtime, actions }: {
+export function RuntimeComposition({
+  theme,
+  role,
+  runtime,
+  actions,
+}: {
   theme: PlatformTheme;
   role?: { name: string; packageVersion?: string; version: string };
   runtime: { phase: string; error?: string };
-  actions: Record<RuntimeAction, () => unknown> & { resourceError: () => void; disabled?: (action: RuntimeAction) => boolean };
+  actions: Record<RuntimeAction, () => unknown> & {
+    resourceError: () => void;
+    disabled?: (action: RuntimeAction) => boolean;
+  };
 }) {
   const { t } = useTranslation();
   const bindings = {

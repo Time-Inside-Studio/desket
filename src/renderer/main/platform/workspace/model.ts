@@ -10,7 +10,9 @@ export type BotSummary = {
   id: string;
   name: string;
   missingKey: boolean;
-  roles: (RoleTarget & {state: 'identifying' | 'disabled' | 'unbound' | 'error' | 'paused' | 'online' | 'connecting'})[];
+  roles: (RoleTarget & {
+    state: 'identifying' | 'disabled' | 'unbound' | 'error' | 'paused' | 'online' | 'connecting';
+  })[];
 };
 export type PocketSyncPeerSummary = {
   id: string;

@@ -16,10 +16,18 @@ interface LibraryToolbarProps {
 export function LibraryToolbar({ groups, collections, group, setGroup, query, setQuery }: LibraryToolbarProps) {
   const { t } = useTranslation();
   return (
-    <PageToolbar className="library-toolbar mb-panel" summary={t(($) => $['core-platform-installed-count'], { count: groups.length })}>
+    <PageToolbar
+      className="library-toolbar mb-panel"
+      summary={t(($) => $['core-platform-installed-count'], { count: groups.length })}
+    >
       <Toolbar className="library-search min-w-0 flex-initial">
-        <Select value={group ? 'group:' + group : 'all'} onValueChange={(value) => setGroup(value === 'all' ? '' : value.slice(6))}>
-          <SelectTrigger id="group-filter" aria-label={t(($) => $['core-library-group'])} size="sm"><SelectValue /></SelectTrigger>
+        <Select
+          value={group ? 'group:' + group : 'all'}
+          onValueChange={(value) => setGroup(value === 'all' ? '' : value.slice(6))}
+        >
+          <SelectTrigger id="group-filter" aria-label={t(($) => $['core-library-group'])} size="sm">
+            <SelectValue />
+          </SelectTrigger>
           <SelectContent>
             <SelectGroup>
               <SelectItem value="all">{t(($) => $['core-library-all-groups'])}</SelectItem>
@@ -31,8 +39,14 @@ export function LibraryToolbar({ groups, collections, group, setGroup, query, se
             </SelectGroup>
           </SelectContent>
         </Select>
-        <SearchInput wrapperClassName="flex-[1_1_205px]" id="search" placeholder={t(($) => $['core-library-search'])}
-            aria-label={t(($) => $['core-library-search-label'])} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <SearchInput
+          wrapperClassName="flex-[1_1_205px]"
+          id="search"
+          placeholder={t(($) => $['core-library-search'])}
+          aria-label={t(($) => $['core-library-search-label'])}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </Toolbar>
     </PageToolbar>
   );

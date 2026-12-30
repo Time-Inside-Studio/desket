@@ -16,10 +16,7 @@ export function ChangelogPage() {
   const { i18n, t } = useTranslation();
   const language = i18n.language;
   return (
-    <section
-      id="page-changelog"
-      className="page platform-enter grid w-full max-w-[920px] content-start gap-panel pb-8"
-    >
+    <section id="page-changelog" className="page platform-enter grid w-full max-w-[920px] content-start gap-panel pb-8">
       <section className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised">
         <header className="settings-section-heading mb-field">
           <h2 className="flex items-center gap-compact text-heading font-semibold tracking-tight">

@@ -65,7 +65,10 @@ function Action({ className, type = 'button', ...props }: React.ComponentProps<'
     <button
       type={type}
       data-slot="action"
-      className={cn('cursor-pointer focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50', className)}
+      className={cn(
+        'cursor-pointer focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50',
+        className,
+      )}
       {...props}
     />
   );

@@ -38,7 +38,10 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         kind: copy('新增', 'Added'),
-        text: copy('会话导入与导出，支持聊天长图、剪贴板和角色备份', 'Session import and export with chat images, clipboard copy, and role backups'),
+        text: copy(
+          '会话导入与导出，支持聊天长图、剪贴板和角色备份',
+          'Session import and export with chat images, clipboard copy, and role backups',
+        ),
       },
       {
         kind: copy('新增', 'Added'),
@@ -46,7 +49,10 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         kind: copy('新增', 'Added'),
-        text: copy('当前环境设置，方便角色获取陪伴场景信息', 'Current environment settings for richer companion context'),
+        text: copy(
+          '当前环境设置，方便角色获取陪伴场景信息',
+          'Current environment settings for richer companion context',
+        ),
       },
       {
         kind: copy('新增', 'Added'),
@@ -54,7 +60,10 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         kind: copy('新增', 'Added'),
-        text: copy('现实环境上下文，支持更贴近当前状态的日常陪伴', 'Reality context for more relevant daily companionship'),
+        text: copy(
+          '现实环境上下文，支持更贴近当前状态的日常陪伴',
+          'Reality context for more relevant daily companionship',
+        ),
       },
       {
         kind: copy('新增', 'Added'),
@@ -70,7 +79,10 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         kind: copy('修复', 'Fixed'),
-        text: copy('主动消息重复带入已送达台词的问题', 'Proactive messages repeating lines that were already delivered'),
+        text: copy(
+          '主动消息重复带入已送达台词的问题',
+          'Proactive messages repeating lines that were already delivered',
+        ),
       },
       {
         kind: copy('修复', 'Fixed'),

@@ -211,8 +211,11 @@ export function ChatInbox({ renderChat }: { renderChat: (client: DirectClient) =
       );
       if (request !== sequence.current || selected?.cancelled) return;
       setTarget(next);
-      setDraftTick(tick => tick + 1);
-      if (next.kind !== 'direct') { setClient(undefined); return; }
+      setDraftTick((tick) => tick + 1);
+      if (next.kind !== 'direct') {
+        setClient(undefined);
+        return;
+      }
       chatMessages.publish({ rows: [], name: next.role.name, busy: false });
       window.renderLongChatPack(next.role);
       window.renderLongChatSessions({ activeSessionId: '', sessions: [] });

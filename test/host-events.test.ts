@@ -52,6 +52,7 @@ test('native host events accept their wire payloads and reject malformed values'
     ['window.event', { id: 1, event: 'move', bounds: { x: 0, unexpected: 1 } }],
     ['window.event', { id: 1, event: 'move', bounds: { width: -1 } }],
     ['window.event', { id: 1, event: 'move', args: Array(65).fill(null) }],
-  ] as const) assert.equal(isHostEvent(method, value), false, method);
+  ] as const)
+    assert.equal(isHostEvent(method, value), false, method);
   assert.equal(isHostEvent('unrecognized.event', {}), undefined);
 });

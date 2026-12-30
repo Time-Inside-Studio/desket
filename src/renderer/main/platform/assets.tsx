@@ -33,7 +33,12 @@ type AssetState = {
   library: Pick<WorkspaceView, 'items' | 'extensions' | 'canStart'>;
 };
 
-export function RoleAssets({ owner, notify, onImport, onVersion }: {
+export function RoleAssets({
+  owner,
+  notify,
+  onImport,
+  onVersion,
+}: {
   owner: RoleTarget;
   notify: (message: string, error?: boolean) => void;
   onImport: () => void;
@@ -73,12 +78,13 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
       setBusy(false);
     }
   };
-  if (!state && loadError) return (
-    <div role="alert">
-      {loadError}
-      <Button onClick={() => setRevision((value) => value + 1)}>{t(($) => $['core-common-retry'])}</Button>
-    </div>
-  );
+  if (!state && loadError)
+    return (
+      <div role="alert">
+        {loadError}
+        <Button onClick={() => setRevision((value) => value + 1)}>{t(($) => $['core-common-retry'])}</Button>
+      </div>
+    );
   if (!state) return <PageSkeleton layout="cards" label={t(($) => $['role-assets-loading'])} />;
   const { view, library }: AssetState = state;
   if (view.disabled) return <p className="muted">{t(($) => $['role-assets-disabled'])}</p>;
@@ -90,11 +96,16 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
   const assets = view.items.filter((asset) => {
     if (asset.scope === 'role' ? asset.characterId !== owner.characterId : asset.groupId !== group) return false;
     switch (filter) {
-      case 'shared': return asset.scope === 'group';
-      case 'role': return asset.scope === 'role' && asset.kind === 'role';
-      case 'extension': return asset.kind === 'extension';
-      case 'media': return asset.scope === 'role' && ['image', 'music', 'mixed'].includes(asset.kind);
-      default: return true;
+      case 'shared':
+        return asset.scope === 'group';
+      case 'role':
+        return asset.scope === 'role' && asset.kind === 'role';
+      case 'extension':
+        return asset.kind === 'extension';
+      case 'media':
+        return asset.scope === 'role' && ['image', 'music', 'mixed'].includes(asset.kind);
+      default:
+        return true;
     }
   });
   return (
@@ -112,13 +123,20 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
       </div>
       <div className="asset-version-strip my-section flex flex-wrap items-center gap-control text-caption text-muted-foreground">
         <span>{t(($) => $['role-assets-version'])}</span>
-        <NativeSelect aria-label={t(($) => $['role-assets-version'])} disabled={busy} value={owner.version}
-          onChange={(event) => onVersion(event.target.value)}>
-          {library.items.filter((row) => row.characterId === owner.characterId).map((row) => (
-            <option key={row.version} value={row.version}>
-              {row.packageVersion}{row.builtin ? ' / ' + t(($) => $['role-assets-bundled']) : ''}
-            </option>
-          ))}
+        <NativeSelect
+          aria-label={t(($) => $['role-assets-version'])}
+          disabled={busy}
+          value={owner.version}
+          onChange={(event) => onVersion(event.target.value)}
+        >
+          {library.items
+            .filter((row) => row.characterId === owner.characterId)
+            .map((row) => (
+              <option key={row.version} value={row.version}>
+                {row.packageVersion}
+                {row.builtin ? ' / ' + t(($) => $['role-assets-bundled']) : ''}
+              </option>
+            ))}
         </NativeSelect>
       </div>
       <Tabs value={filter} onValueChange={setFilter}>
@@ -137,7 +155,9 @@ export function RoleAssets({ owner, notify, onImport, onVersion }: {
         className="asset-grid platform-enter my-section grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-panel"
       >
         {assets.map((asset) => {
-          const extension = library.extensions.find((entry) => 'extension:' + entry.packageId === asset.id && entry.current);
+          const extension = library.extensions.find(
+            (entry) => 'extension:' + entry.packageId === asset.id && entry.current,
+          );
           return (
             <ThemeCard key={asset.id} data-asset-id={asset.id}>
               <CardHeader>

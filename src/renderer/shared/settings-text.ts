@@ -16,8 +16,10 @@ export const settingsResources = { 'zh-CN': zhCN, 'zh-HK': zhHK, 'zh-TW': zhTW, 
 registerFlatResources('settings', settingsResources);
 export function useSettingsTranslation(): SettingsTranslate {
   const { t } = useTranslation('settings');
-  return useCallback<SettingsTranslate>((selector, values, language) =>
-    String(t(selector, language ? { ...values, lng: language } : values)), [t]);
+  return useCallback<SettingsTranslate>(
+    (selector, values, language) => String(t(selector, language ? { ...values, lng: language } : values)),
+    [t],
+  );
 }
 export const settingsTranslate: SettingsTranslate = (selector, values, language) =>
   String(i18n.getFixedT(language || null, 'settings')(selector, values));

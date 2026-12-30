@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowRight,
-  Brain,
-  ExternalLink,
-  GitBranch,
-  Globe2,
-  Lock,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowRight, Brain, ExternalLink, GitBranch, Globe2, Lock, Sparkles } from 'lucide-react';
 import type { GuidePreferences } from '../../shared/contracts/operation-guide';
 import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
@@ -105,9 +97,7 @@ export function UnconfiguredModelCard({ onConfigure }: { onConfigure: () => void
           <Sparkles className="size-4" />
         </span>
         <div className="grid min-w-0 gap-tight">
-          <strong className="text-body font-semibold">
-            {t(($) => $['core-chat-unconfigured-card-title'])}
-          </strong>
+          <strong className="text-body font-semibold">{t(($) => $['core-chat-unconfigured-card-title'])}</strong>
           <MultilineCopy
             text={t(($) => $['core-chat-unconfigured-card-desc'])}
             className="text-caption text-muted-foreground"
@@ -143,9 +133,7 @@ export function MemoryMilestoneBanner({
           <strong className="text-caption font-semibold text-foreground">
             {t(($) => $['core-guide-memory-milestone-title'])}
           </strong>
-          <span className="text-micro text-muted-foreground">
-            {t(($) => $['core-guide-memory-milestone-desc'])}
-          </span>
+          <span className="text-micro text-muted-foreground">{t(($) => $['core-guide-memory-milestone-desc'])}</span>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-tight">
@@ -237,20 +225,14 @@ export function QuickMemoryDialog({
             >
               <Brain className="size-4" aria-hidden="true" />
               {memoryActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
-                />
+                <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
               )}
             </Button>
           </DialogTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom">{t(($) => $['core-memory-quick-title'])}</TooltipContent>
       </Tooltip>
-      <DialogContent
-        onEscapeKeyDown={(event) => event.stopPropagation()}
-        className="sm:max-w-md"
-      >
+      <DialogContent onEscapeKeyDown={(event) => event.stopPropagation()} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-control pe-6">
             <span className="inline-flex items-center gap-compact">
@@ -258,9 +240,7 @@ export function QuickMemoryDialog({
               {t(($) => $['core-memory-quick-title'])}
             </span>
             {view && (
-              <Badge variant="secondary">
-                {t(($) => $['core-memory-quick-count'], { count: memoryCount })}
-              </Badge>
+              <Badge variant="secondary">{t(($) => $['core-memory-quick-count'], { count: memoryCount })}</Badge>
             )}
           </DialogTitle>
           <DialogDescription>
@@ -270,7 +250,10 @@ export function QuickMemoryDialog({
 
         <div className="grid gap-field">
           {error && (
-            <p role="alert" className="m-0 rounded-control bg-destructive-soft p-row text-caption text-destructive-soft-foreground">
+            <p
+              role="alert"
+              className="m-0 rounded-control bg-destructive-soft p-row text-caption text-destructive-soft-foreground"
+            >
               {error}
             </p>
           )}
@@ -403,11 +386,7 @@ export function useLongChatGuides() {
 
   const dismissTask = useCallback(
     async (task: 'long-chat' | 'memory') => {
-      setGuide((prev) =>
-        prev
-          ? { ...prev, dismissed: [...new Set([...prev.dismissed, task])] }
-          : prev,
-      );
+      setGuide((prev) => (prev ? { ...prev, dismissed: [...new Set([...prev.dismissed, task])] } : prev));
       try {
         const next = await api?.operationGuide?.({ action: 'dismiss', task });
         if (next && Array.isArray(next.dismissed)) setGuide(next);

@@ -116,7 +116,7 @@ export function GroupConversation({
       if (name === 'start') onSelect(result.sessionId);
       if (name === 'delete') onSelect('');
       if (name === 'insert') {
-        setText(current => current === text ? '' : current);
+        setText((current) => (current === text ? '' : current));
         stickBottom.current = true;
       }
       if (name === 'summary') setMemoryOpen(true);
@@ -148,7 +148,12 @@ export function GroupConversation({
     avatar: rolesById.get(person.characterId)?.avatar,
   }));
   const title = record?.topic || t(($) => $['core-chat-new-group'], { ns: 'translation' });
-  const canInsert = record?.surface === 'window' && !record.autonomous && !record.scenarioTravel && !record.collectionScene && !active?.stageWindow;
+  const canInsert =
+    record?.surface === 'window' &&
+    !record.autonomous &&
+    !record.scenarioTravel &&
+    !record.collectionScene &&
+    !active?.stageWindow;
   const candidateCount = record?.candidates?.length || 0;
   const isWaitingTurn = !!active && active.stage !== 'waiting' && !live && !active.retry;
 
@@ -180,12 +185,23 @@ export function GroupConversation({
         {id && (
           <div className="long-chat-titlebar-actions flex shrink-0 items-center gap-tight">
             {active?.stageWindow && (
-              <Button size="compact" variant="outline" disabled={pending} onClick={() => void act('scenario-stage-focus', { id })}>
+              <Button
+                size="compact"
+                variant="outline"
+                disabled={pending}
+                onClick={() => void act('scenario-stage-focus', { id })}
+              >
                 {t(($) => $['group-chat-focus-stage'])} ↗
               </Button>
             )}
             {canInsert && !active && (
-              <Button type="button" variant="ghost" size="compact" disabled={pending} onClick={() => setRenaming(title)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                disabled={pending}
+                onClick={() => setRenaming(title)}
+              >
                 {t(($) => $['group-chat-rename'])}
               </Button>
             )}
@@ -210,15 +226,29 @@ export function GroupConversation({
         )}
       </header>
 
-      {renaming !== undefined && <form className="flex gap-control p-field" onSubmit={async event => {
-        event.preventDefault();
-        if (await act('rename', { id, topic: renaming })) setRenaming(undefined);
-      }}>
-        <input className="min-w-0 flex-1 rounded-field border bg-background px-field" maxLength={500}
-          aria-label={t(($) => $['group-chat-rename'])} value={renaming} onChange={event => setRenaming(event.target.value)} />
-        <Button size="compact" disabled={pending || !renaming.trim()} type="submit">{t(($) => $['core-common-save'], { ns: 'translation' })}</Button>
-        <Button size="compact" variant="ghost" type="button" onClick={() => setRenaming(undefined)}>{t(($) => $['core-common-cancel'], { ns: 'translation' })}</Button>
-      </form>}
+      {renaming !== undefined && (
+        <form
+          className="flex gap-control p-field"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (await act('rename', { id, topic: renaming })) setRenaming(undefined);
+          }}
+        >
+          <input
+            className="min-w-0 flex-1 rounded-field border bg-background px-field"
+            maxLength={500}
+            aria-label={t(($) => $['group-chat-rename'])}
+            value={renaming}
+            onChange={(event) => setRenaming(event.target.value)}
+          />
+          <Button size="compact" disabled={pending || !renaming.trim()} type="submit">
+            {t(($) => $['core-common-save'], { ns: 'translation' })}
+          </Button>
+          <Button size="compact" variant="ghost" type="button" onClick={() => setRenaming(undefined)}>
+            {t(($) => $['core-common-cancel'], { ns: 'translation' })}
+          </Button>
+        </form>
+      )}
       {!id ? (
         <form
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -333,12 +363,7 @@ export function GroupConversation({
                 <small className="text-caption text-muted-foreground">
                   {t(($) => $['group-chat-capacity'], { count: members.length, capacity: 4 })}
                 </small>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="px-panel"
-                  disabled={pending || members.length < 2}
-                >
+                <Button type="submit" size="sm" className="px-panel" disabled={pending || members.length < 2}>
                   <Send className="size-3.5" />
                   <span>{t(($) => $['group-chat-start'])}</span>
                 </Button>
@@ -351,10 +376,24 @@ export function GroupConversation({
           <div className="relative flex min-h-0 flex-1 flex-col">
             <LongChatMessages
               imMode
-              quote={canInsert ? { label: t(($) => $['group-chat-quote']), select: (row) => {
-                const prefix = '「' + (row.speaker || t(($) => $['group-chat-you'])) + ' · ' + Array.from(row.text.split('\n').at(-1) || '').slice(0, 48).join('') + '」\n';
-                setText(value => prefix + value);
-              }} : undefined}
+              quote={
+                canInsert
+                  ? {
+                      label: t(($) => $['group-chat-quote']),
+                      select: (row) => {
+                        const prefix =
+                          '「' +
+                          (row.speaker || t(($) => $['group-chat-you'])) +
+                          ' · ' +
+                          Array.from(row.text.split('\n').at(-1) || '')
+                            .slice(0, 48)
+                            .join('') +
+                          '」\n';
+                        setText((value) => prefix + value);
+                      },
+                    }
+                  : undefined
+              }
               speakerAvatars={speakerAvatars}
               messages={{
                 name: title,
@@ -394,14 +433,31 @@ export function GroupConversation({
             >
               <div className="mx-auto flex max-w-(--chat-content-width) flex-col gap-control">
                 {!active && record && ['interrupted', 'failed', 'cancelled'].includes(record.status) && (
-                  <Button variant="outline" size="xs" type="button" disabled={pending} onClick={() => void act('resume', { id })}>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void act('resume', { id })}
+                  >
                     {t(($) => $['group-chat-retry-round'])}
                   </Button>
                 )}
-                {text.endsWith('@') && <div className="flex flex-wrap gap-control">
-                  {participants.map(person => <Button key={person.characterId} variant="outline" size="xs" type="button"
-                    onClick={() => setText(value => value + person.name + ' ')}>@{person.name}</Button>)}
-                </div>}
+                {text.endsWith('@') && (
+                  <div className="flex flex-wrap gap-control">
+                    {participants.map((person) => (
+                      <Button
+                        key={person.characterId}
+                        variant="outline"
+                        size="xs"
+                        type="button"
+                        onClick={() => setText((value) => value + person.name + ' ')}
+                      >
+                        @{person.name}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 {active?.retry && (
                   <Notice
                     tone="error"
@@ -433,9 +489,11 @@ export function GroupConversation({
                     {active?.typing ? t(($) => $['group-chat-typing'], { name: active.typing }) : ''}
                   </small>
                   <div className="flex items-center gap-control">
-                    {active && <Button type="button" variant="outline" size="compact" onClick={() => void act('stop')}>
-                      {t(($) => $['group-chat-stop'])}
-                    </Button>}
+                    {active && (
+                      <Button type="button" variant="outline" size="compact" onClick={() => void act('stop')}>
+                        {t(($) => $['group-chat-stop'])}
+                      </Button>
+                    )}
                     <Button type="submit" size="compact" disabled={pending || !text.trim() || text.length > 500}>
                       <Send className="size-3.5" />
                       <span>{t(($) => $['core-chat-send'], { ns: 'translation' })}</span>
@@ -450,13 +508,15 @@ export function GroupConversation({
             <div className="shrink-0 border-t border-border bg-card/95">
               <div className="mx-auto flex max-w-(--chat-content-width) flex-wrap items-center justify-between gap-control px-panel py-row">
                 <div className="flex min-w-0 items-center gap-control text-caption text-muted-foreground">
-                  {!canInsert && <Badge variant="secondary">
-                    {record.status === 'completed'
-                      ? t(($) => $['group-chat-state-completed'])
-                      : record.status === 'cancelled'
-                        ? t(($) => $['group-chat-state-cancelled'])
-                        : t(($) => $['group-chat-state-interrupted'])}
-                  </Badge>}
+                  {!canInsert && (
+                    <Badge variant="secondary">
+                      {record.status === 'completed'
+                        ? t(($) => $['group-chat-state-completed'])
+                        : record.status === 'cancelled'
+                          ? t(($) => $['group-chat-state-cancelled'])
+                          : t(($) => $['group-chat-state-interrupted'])}
+                    </Badge>
+                  )}
                   {!canInsert && record.reason && <span className="truncate">{record.reason}</span>}
                 </div>
                 <div className="flex items-center gap-compact">

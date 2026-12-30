@@ -7,7 +7,10 @@ function Card({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card"
-      className={cn('flex flex-col gap-section rounded-surface border border-border bg-card py-section text-card-foreground', className)}
+      className={cn(
+        'flex flex-col gap-section rounded-surface border border-border bg-card py-section text-card-foreground',
+        className,
+      )}
       {...props}
     />
   );
@@ -62,7 +65,11 @@ function CardContent({ className, ...props }: React.ComponentProps<'div'>) {
 
 function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div data-slot="card-footer" className={cn('flex items-center px-section [.border-t]:pt-section', className)} {...props} />
+    <div
+      data-slot="card-footer"
+      className={cn('flex items-center px-section [.border-t]:pt-section', className)}
+      {...props}
+    />
   );
 }
 

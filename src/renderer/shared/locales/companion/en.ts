@@ -10,14 +10,18 @@ const catalog = {
   'companion-journal-use': 'Use long-term memories',
   'companion-journal-online': 'Allow online processing',
   'companion-journal-context': 'Include character replies',
-  'companion-journal-context-help': 'Sends the related previous character reply to {{model}} at {{service}} during processing; charges may increase.',
-  'companion-journal-context-offline': 'Allow online processing and choose a memory model first to enable character replies.',
+  'companion-journal-context-help':
+    'Sends the related previous character reply to {{model}} at {{service}} during processing; charges may increase.',
+  'companion-journal-context-offline':
+    'Allow online processing and choose a memory model first to enable character replies.',
   'companion-journal-context-confirm-note': 'Related delivered previous character replies will also be sent.',
   'companion-journal-automatic': 'Automatically record memories',
   'companion-journal-notices': 'Show memory changes in chat',
-  'companion-journal-permission': 'Send pending messages to {{model}} at {{service}}. Provider charges may apply. Turning this off clears pending messages.',
+  'companion-journal-permission':
+    'Send pending messages to {{model}} at {{service}}. Provider charges may apply. Turning this off clears pending messages.',
   'companion-journal-offline': 'Enable online chat and choose a memory model to allow online processing.',
-  'companion-journal-guide': 'Relevant long-term memories are included during chat when enabled\nType “Remember: …” or “Forget: …” in chat to update notes directly\nAdd an item manually to restore a previously forgotten memory',
+  'companion-journal-guide':
+    'Relevant long-term memories are included during chat when enabled\nType “Remember: …” or “Forget: …” in chat to update notes directly\nAdd an item manually to restore a previously forgotten memory',
   'companion-journal-manual': 'Added manually',
   'companion-journal-chat': 'From chat',
   'companion-address-relationship-and-speech-habits': 'Address, relationship and speech habits',
@@ -874,8 +878,10 @@ const catalog = {
     'Restore and process up to six user messages from the earliest group among {{count}} queued messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
   'companion-process-up-to-six-user-messages-with-a-2-400-output-token-memory-model-limit-charges-may-apply-continue':
     'Process up to six user messages from the earliest group among {{count}} pending messages with a 2,400-output-token memory-model limit? Charges may apply. Continue?',
-  'companion-issue-unverified-source-count': '{{count}} messages could not be verified against their sources and are kept for retry.',
-  'companion-issue-invalid-result-count': '{{count}} messages returned invalid or conflicting results and are kept for retry.',
+  'companion-issue-unverified-source-count':
+    '{{count}} messages could not be verified against their sources and are kept for retry.',
+  'companion-issue-invalid-result-count':
+    '{{count}} messages returned invalid or conflicting results and are kept for retry.',
   'companion-retry-issue-messages': 'Retry flagged messages',
   'companion-retry-issue-messages-confirm':
     'Retry {{count}} flagged messages from the earliest group (up to six) with a 2,400-output-token memory-model limit? Charges may apply. Continue?',

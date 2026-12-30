@@ -4,12 +4,21 @@ import { packageChecks, packageCommands, packageStatuses, translateKnown } from 
 import { packageDiagnosticsResources } from '../../../shared/locales/package-diagnostics';
 import { Badge } from '../../../shared/ui/badge';
 import { Button } from '../../../shared/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../shared/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../shared/ui/dialog';
 import { ScrollArea } from '../../../shared/ui/scroll-area';
 import { packageCommand } from '../api';
 
 const defaults = (selectors: Record<string, (catalog: Record<string, string>) => string>) =>
-  Object.fromEntries(Object.entries(selectors).map(([id, selector]) => [id, selector(packageDiagnosticsResources['zh-CN'])]));
+  Object.fromEntries(
+    Object.entries(selectors).map(([id, selector]) => [id, selector(packageDiagnosticsResources['zh-CN'])]),
+  );
 const commands = defaults(packageCommands);
 const statuses = defaults(packageStatuses);
 const checks = defaults(packageChecks);
@@ -47,7 +56,13 @@ export function usePackageDiagnostics(notify: (text: string, error?: boolean) =>
   return { diagnostics, close: () => setDiagnostics(null), open, copy };
 }
 
-export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: ReturnType<typeof usePackageDiagnostics> & {
+export function DiagnosticsDialog({
+  diagnostics,
+  close,
+  open,
+  copy,
+  openAll,
+}: ReturnType<typeof usePackageDiagnostics> & {
   openAll?: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -59,12 +74,17 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
           <DialogDescription>{t(($) => $['package-diagnostics-help'])}</DialogDescription>
         </DialogHeader>
         {diagnostics?.length ? (
-          <ScrollArea className="max-h-[min(52vh,32rem)]" viewport={{ 'aria-label': t(($) => $['package-diagnostics-region']) }}>
+          <ScrollArea
+            className="max-h-[min(52vh,32rem)]"
+            viewport={{ 'aria-label': t(($) => $['package-diagnostics-region']) }}
+          >
             <ol className="select-text divide-y">
               {diagnostics.map((entry, index) => (
                 <li className="grid gap-tight py-control text-body" key={index}>
                   <div className="flex flex-wrap items-center justify-between gap-control">
-                    <strong>{translateKnown(t, packageCommands, entry.command, commands[entry.command] || entry.command)}</strong>
+                    <strong>
+                      {translateKnown(t, packageCommands, entry.command, commands[entry.command] || entry.command)}
+                    </strong>
                     <Badge variant={entry.status === 'failed' ? 'destructive' : 'secondary'}>
                       {translateKnown(t, packageStatuses, entry.status, statuses[entry.status] || entry.status)}
                     </Badge>
@@ -75,12 +95,15 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
                   {entry.code && (
                     <div className="break-all">
                       <code>{entry.code}</code>
-                      {entry.check && <> / {translateKnown(t, packageChecks, entry.check, checks[entry.check] || entry.check)}</>}
+                      {entry.check && (
+                        <> / {translateKnown(t, packageChecks, entry.check, checks[entry.check] || entry.check)}</>
+                      )}
                     </div>
                   )}
                   {entry.packages?.map((pkg) => (
                     <small className="break-all" key={pkg.id + '@' + pkg.version}>
-                      {pkg.id} / {pkg.version}{pkg.duplicate && ' / ' + t(($) => $['package-diagnostics-duplicate'])}
+                      {pkg.id} / {pkg.version}
+                      {pkg.duplicate && ' / ' + t(($) => $['package-diagnostics-duplicate'])}
                     </small>
                   ))}
                   {entry.duplicate && <small>{t(($) => $['package-diagnostics-reused'])}</small>}
@@ -88,11 +111,27 @@ export function DiagnosticsDialog({ diagnostics, close, open, copy, openAll }: R
               ))}
             </ol>
           </ScrollArea>
-        ) : <p className="text-body leading-[1.75] text-muted-foreground">{t(($) => $['package-diagnostics-empty'])}</p>}
+        ) : (
+          <p className="text-body leading-[1.75] text-muted-foreground">{t(($) => $['package-diagnostics-empty'])}</p>
+        )}
         <DialogFooter>
-          {openAll && <Button variant="ghost" onClick={() => { close(); openAll(); }}>{t(($) => $['core-logs-view-all'])}</Button>}
-          <Button variant="outline" onClick={open}>{t(($) => $['package-diagnostics-refresh'])}</Button>
-          <Button disabled={!diagnostics?.length} onClick={copy}>{t(($) => $['package-diagnostics-copy'])}</Button>
+          {openAll && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                close();
+                openAll();
+              }}
+            >
+              {t(($) => $['core-logs-view-all'])}
+            </Button>
+          )}
+          <Button variant="outline" onClick={open}>
+            {t(($) => $['package-diagnostics-refresh'])}
+          </Button>
+          <Button disabled={!diagnostics?.length} onClick={copy}>
+            {t(($) => $['package-diagnostics-copy'])}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

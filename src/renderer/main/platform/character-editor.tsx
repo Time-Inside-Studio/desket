@@ -68,7 +68,11 @@ function details(draft: Draft): Details {
 
 async function readDrop(file: File, label: string) {
   if (file.size > 16 * 1024 * 1024) throw Error(label);
-  const response = await fetch('/_media/upload', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: file });
+  const response = await fetch('/_media/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png' },
+    body: file,
+  });
   if (!response.ok) throw Error(label);
   return { upload: await response.json(), fileName: file.name };
 }
@@ -322,7 +326,12 @@ export function CharacterEditor({ call }: { call: Call }) {
         setExported(command === 'export');
         setForm(values);
         setDraft((previous) => ({ ...previous, ...values, dirty: false }));
-        setMessage((command === 'export' ? labels.exported : labels.saved) + ' / ' + next.fileName + (next.archiveBytes ? ` / ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''));
+        setMessage(
+          (command === 'export' ? labels.exported : labels.saved) +
+            ' / ' +
+            next.fileName +
+            (next.archiveBytes ? ` / ${(next.archiveBytes / 1048576).toFixed(1)} MiB` : ''),
+        );
       }
     });
   }
@@ -417,7 +426,11 @@ export function CharacterEditor({ call }: { call: Call }) {
         labels={labels}
         title={title}
         role={role}
-        hint={blocked ? labels.previous : [role, title, asset?.description, asset?.file || labels.choose].filter(Boolean).join('\n')}
+        hint={
+          blocked
+            ? labels.previous
+            : [role, title, asset?.description, asset?.file || labels.choose].filter(Boolean).join('\n')
+        }
         thumbnail={thumbnail}
         hidden={asset?.hidden}
         selected={slot === key}
@@ -425,16 +438,20 @@ export function CharacterEditor({ call }: { call: Call }) {
         disabled={blocked}
         onSelect={() => (id ? selectSlot(slot === key ? '' : key) : void replace(key))}
         onReplace={id ? () => void replace(key) : undefined}
-        wearable={extra && extra.kind !== 'part' ? {
-          worn: worn.includes(key),
-          compatible,
-          hint: compatible ? title : labels.compatible + ' / ' + extra.outfits.join(', '),
-          toggle: () => {
-            const enabled = worn.includes(key);
-            setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
-            if (enabled && slot === key) selectSlot('');
-          },
-        } : undefined}
+        wearable={
+          extra && extra.kind !== 'part'
+            ? {
+                worn: worn.includes(key),
+                compatible,
+                hint: compatible ? title : labels.compatible + ' / ' + extra.outfits.join(', '),
+                toggle: () => {
+                  const enabled = worn.includes(key);
+                  setWear((current) => ({ ...current, [extra.kind]: enabled ? '' : key }));
+                  if (enabled && slot === key) selectSlot('');
+                },
+              }
+            : undefined
+        }
         onDrop={(event) =>
           drop(event, (file) => {
             if (!blocked) void replace(key, file);
@@ -473,11 +490,23 @@ export function CharacterEditor({ call }: { call: Call }) {
         </div>
         {draft && (
           <div className="character-editor-actions flex flex-none gap-control">
-            <Button size="sm" variant="outline" title={labels.projectHint} disabled={busy} onClick={() => void finish('save')}>
+            <Button
+              size="sm"
+              variant="outline"
+              title={labels.projectHint}
+              disabled={busy}
+              onClick={() => void finish('save')}
+            >
               <Save />
               {labels.save}
             </Button>
-            <Button data-guide-target="export" size="sm" title={labels.projectHint} disabled={busy || (!!signing && !keyId.trim())} onClick={() => void finish('export')}>
+            <Button
+              data-guide-target="export"
+              size="sm"
+              title={labels.projectHint}
+              disabled={busy || (!!signing && !keyId.trim())}
+              onClick={() => void finish('export')}
+            >
               <Download />
               {labels.export}
             </Button>
@@ -530,9 +559,11 @@ export function CharacterEditor({ call }: { call: Call }) {
       </Toolbar>
       {newForm && (
         <form
-          className={draft && form
-            ? 'character-editor-new mx-inset my-field flex flex-wrap items-end gap-control rounded-panel border border-dashed border-guide bg-card p-panel'
-            : 'character-editor-new m-auto grid w-[min(420px,90%)] gap-panel rounded-surface border border-dashed border-guide bg-card p-wide shadow-raised'}
+          className={
+            draft && form
+              ? 'character-editor-new mx-inset my-field flex flex-wrap items-end gap-control rounded-panel border border-dashed border-guide bg-card p-panel'
+              : 'character-editor-new m-auto grid w-[min(420px,90%)] gap-panel rounded-surface border border-dashed border-guide bg-card p-wide shadow-raised'
+          }
           onSubmit={(event) => {
             event.preventDefault();
             void newCharacter();
@@ -565,14 +596,37 @@ export function CharacterEditor({ call }: { call: Call }) {
         </form>
       )}
       {!error && !properties && !busy && (!exported || dirty) && (
-        <TaskGuide task="editor"
-          target={newForm ? '.character-editor-new input' : !draft ? '.character-editor-files button' : dirty || !form?.version.trim() ? '[data-guide-target=version]' : '[data-guide-target=export]'}
-          title={t(newForm || !draft ? $ => $['core-guide-create'] : dirty || !form?.version.trim() ? $ => $['core-guide-edit'] : $ => $['core-guide-export'])}>
-          {t(newForm || !draft ? $ => $['core-guide-createHint'] : $ => $['core-guide-editHint'])}
+        <TaskGuide
+          task="editor"
+          target={
+            newForm
+              ? '.character-editor-new input'
+              : !draft
+                ? '.character-editor-files button'
+                : dirty || !form?.version.trim()
+                  ? '[data-guide-target=version]'
+                  : '[data-guide-target=export]'
+          }
+          title={t(
+            newForm || !draft
+              ? ($) => $['core-guide-create']
+              : dirty || !form?.version.trim()
+                ? ($) => $['core-guide-edit']
+                : ($) => $['core-guide-export'],
+          )}
+        >
+          {t(newForm || !draft ? ($) => $['core-guide-createHint'] : ($) => $['core-guide-editHint'])}
         </TaskGuide>
       )}
       {(error || message) && (
-        <p className={error ? 'character-editor-error bg-destructive-soft px-inset py-compact text-destructive wrap-anywhere' : 'character-editor-result bg-success-soft px-inset py-compact text-success wrap-anywhere'} role={error ? 'alert' : 'status'}>
+        <p
+          className={
+            error
+              ? 'character-editor-error bg-destructive-soft px-inset py-compact text-destructive wrap-anywhere'
+              : 'character-editor-result bg-success-soft px-inset py-compact text-success wrap-anywhere'
+          }
+          role={error ? 'alert' : 'status'}
+        >
           {error || message}
         </p>
       )}
@@ -580,7 +634,10 @@ export function CharacterEditor({ call }: { call: Call }) {
         <div className="character-editor-workspace grid min-h-[330px] flex-[1_0_330px] grid-cols-[minmax(0,1fr)_clamp(310px,32%,400px)] grid-rows-[minmax(0,1fr)]">
           <section className="character-editor-preview flex min-w-0 flex-col gap-control px-panel py-field">
             <Toolbar className="character-editor-filters gap-compact">
-              <label className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap" title={activePose.description}>
+              <label
+                className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap"
+                title={activePose.description}
+              >
                 {labels.pose}
                 <NativeSelect
                   value={selected.pose}
@@ -600,7 +657,10 @@ export function CharacterEditor({ call }: { call: Call }) {
                 </NativeSelect>
               </label>
               {propertyButton('pose')}
-              <label className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap" title={activeOutfit.description}>
+              <label
+                className="flex max-w-[38%] min-w-0 items-center gap-compact whitespace-nowrap"
+                title={activeOutfit.description}
+              >
                 {labels.outfit}
                 <NativeSelect
                   value={selected.outfit}
@@ -710,7 +770,10 @@ export function CharacterEditor({ call }: { call: Call }) {
           </section>
           <aside className="character-editor-inspector min-w-0 overflow-y-auto border-l border-border bg-card px-panel pb-wide">
             <div className="character-editor-selection sticky top-0 z-1 flex h-[48px] items-center justify-between gap-control bg-card">
-              <h3 className="flex-1 truncate text-heading" title={slot ? palette.layers[palette.slots[slot]]?.description : undefined}>
+              <h3
+                className="flex-1 truncate text-heading"
+                title={slot ? palette.layers[palette.slots[slot]]?.description : undefined}
+              >
                 {slot ? slotName(slot) : anchor ? labels[anchor] : labels.files}
               </h3>
               {slot && propertyButton('layer')}
@@ -759,7 +822,9 @@ export function CharacterEditor({ call }: { call: Call }) {
                               : group}
                     </h4>
                   )}
-                  <ul className="character-editor-grid m-0 grid list-none grid-cols-3 gap-control p-0">{keys.map(tile)}</ul>
+                  <ul className="character-editor-grid m-0 grid list-none grid-cols-3 gap-control p-0">
+                    {keys.map(tile)}
+                  </ul>
                 </section>
               ))}
             {properties && palette && (
@@ -798,7 +863,8 @@ export function CharacterEditor({ call }: { call: Call }) {
               {(['name', 'version', 'description'] as const).map((key) => (
                 <Field key={key} className="my-0" label={labels[key]}>
                   <Input
-                    data-guide-target={key} value={form[key]}
+                    data-guide-target={key}
+                    value={form[key]}
                     disabled={busy}
                     onChange={(event) => setForm({ ...form, [key]: event.target.value })}
                   />

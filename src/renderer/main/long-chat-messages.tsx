@@ -123,7 +123,8 @@ function Remember({
   );
 }
 
-const menuItem = 'flex min-h-9 items-center gap-control rounded-control px-row py-compact text-body outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground';
+const menuItem =
+  'flex min-h-9 items-center gap-control rounded-control px-row py-compact text-body outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground';
 
 function MessageMenu({ row, disabled, children }: { row: Message; disabled: boolean; children: ReactElement }) {
   const { t } = useTranslation();
@@ -133,7 +134,12 @@ function MessageMenu({ row, disabled, children }: { row: Message; disabled: bool
   return (
     <>
       <ContextMenu.Root modal={false}>
-        <ContextMenu.Trigger asChild tabIndex={0} aria-haspopup="menu" className="focus-visible:ring-2 focus-visible:ring-ring">
+        <ContextMenu.Trigger
+          asChild
+          tabIndex={0}
+          aria-haspopup="menu"
+          className="focus-visible:ring-2 focus-visible:ring-ring"
+        >
           {children}
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
@@ -154,29 +160,53 @@ function MessageMenu({ row, disabled, children }: { row: Message; disabled: bool
         </ContextMenu.Portal>
       </ContextMenu.Root>
       {view !== 'closed' && (
-        <Dialog open onOpenChange={(open) => { if (!open) setView('closed'); }}>
-          <DialogContent className="sm:max-w-2xl" aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()}>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setView('closed');
+          }}
+        >
+          <DialogContent
+            className="sm:max-w-2xl"
+            aria-describedby={undefined}
+            onEscapeKeyDown={(event) => event.stopPropagation()}
+          >
             <DialogHeader>
               <DialogTitle>{t(($) => $['core-chat-debug-title'])}</DialogTitle>
             </DialogHeader>
             <section className="min-w-0">
-              <h3 className="mb-tight text-caption font-medium text-muted-foreground">{t(($) => $['core-chat-debug-formatted'])}</h3>
-              <p className="m-0 whitespace-pre-wrap rounded-panel border border-border bg-card p-inset text-reading leading-[1.68] [overflow-wrap:anywhere] select-text">{row.text}</p>
+              <h3 className="mb-tight text-caption font-medium text-muted-foreground">
+                {t(($) => $['core-chat-debug-formatted'])}
+              </h3>
+              <p className="m-0 whitespace-pre-wrap rounded-panel border border-border bg-card p-inset text-reading leading-[1.68] [overflow-wrap:anywhere] select-text">
+                {row.text}
+              </p>
             </section>
             <section className="min-w-0">
-              <h3 className="mb-tight text-caption font-medium text-muted-foreground">{t(($) => $['core-chat-debug-raw'])}</h3>
-              <pre className="m-0 max-h-[45vh] overflow-auto rounded-panel border border-border bg-card p-inset font-mono text-caption leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">{raw}</pre>
+              <h3 className="mb-tight text-caption font-medium text-muted-foreground">
+                {t(($) => $['core-chat-debug-raw'])}
+              </h3>
+              <pre className="m-0 max-h-[45vh] overflow-auto rounded-panel border border-border bg-card p-inset font-mono text-caption leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
+                {raw}
+              </pre>
             </section>
             <DialogFooter>
-              <Button type="button" onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(raw);
-                  setView(current => current === 'closed' ? current : 'copied');
-                } catch {
-                  setView(current => current === 'closed' ? current : 'failed');
-                }
-              }}>
-                {view === 'copied' ? t(($) => $['core-chat-copied']) : view === 'failed' ? t(($) => $['core-chat-copy-failed']) : t(($) => $['core-chat-debug-copy'])}
+              <Button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(raw);
+                    setView((current) => (current === 'closed' ? current : 'copied'));
+                  } catch {
+                    setView((current) => (current === 'closed' ? current : 'failed'));
+                  }
+                }}
+              >
+                {view === 'copied'
+                  ? t(($) => $['core-chat-copied'])
+                  : view === 'failed'
+                    ? t(($) => $['core-chat-copy-failed'])
+                    : t(($) => $['core-chat-debug-copy'])}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -198,7 +228,7 @@ function TokenUsage({ usage }: { usage: NonNullable<Message['usage']> }) {
     [Sigma, usage.total_tokens],
   ] as const;
   if (metrics.every(([, count]) => count == null)) return null;
-  const exact = (count?: number) => count == null ? '—' : fullTokens.format(count);
+  const exact = (count?: number) => (count == null ? '—' : fullTokens.format(count));
   const description = t(($) => $['core-chat-token-usage'], {
     input: exact(usage.prompt_tokens),
     output: exact(usage.completion_tokens),
@@ -213,12 +243,15 @@ function TokenUsage({ usage }: { usage: NonNullable<Message['usage']> }) {
           role="img"
           aria-label={description}
         >
-          {metrics.map(([Icon, count], index) => count != null && (
-            <span key={index} className="inline-flex items-center gap-0.5">
-              <Icon className="size-3" aria-hidden="true" />
-              {count < compactTokenThreshold ? exact(count) : compactTokens.format(count).toLowerCase()}
-            </span>
-          ))}
+          {metrics.map(
+            ([Icon, count], index) =>
+              count != null && (
+                <span key={index} className="inline-flex items-center gap-0.5">
+                  <Icon className="size-3" aria-hidden="true" />
+                  {count < compactTokenThreshold ? exact(count) : compactTokens.format(count).toLowerCase()}
+                </span>
+              ),
+          )}
         </div>
       </TooltipTrigger>
       <TooltipContent>{description}</TooltipContent>
@@ -243,7 +276,18 @@ export function LongChatMessages({
 } = {}) {
   const { t, i18n } = useTranslation();
   const current = chatMessages.useSnapshot();
-  const { rows, name, busy, pending, memoryOwner, memoryEnabled, showChatDebugInfo, memoryNotice, undoMemory, remember } = messages ?? current;
+  const {
+    rows,
+    name,
+    busy,
+    pending,
+    memoryOwner,
+    memoryEnabled,
+    showChatDebugInfo,
+    memoryNotice,
+    undoMemory,
+    remember,
+  } = messages ?? current;
   const yesterdayLabel = t(($) => $['core-chat-session-yesterday']);
 
   const entries: Message[] =
@@ -285,8 +329,15 @@ export function LongChatMessages({
           const showUsage = !isPending && showChatDebugInfo && row.role === 'assistant';
 
           const quoteButton = quote && showCopy && (
-            <Button type="button" size="xs" variant="ghost" className="entry-action text-micro text-muted-foreground"
-              onClick={() => quote.select(row)}>{quote.label}</Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="entry-action text-micro text-muted-foreground"
+              onClick={() => quote.select(row)}
+            >
+              {quote.label}
+            </Button>
           );
           const showTimeDivider =
             imMode &&
@@ -396,7 +447,9 @@ export function LongChatMessages({
                           )}
                           {row.channel === 'qq' && (
                             <div className="entry-meta mt-tight flex items-center justify-end gap-control">
-                              <small className="text-micro font-medium tracking-[0.02em] text-muted-foreground">QQ</small>
+                              <small className="text-micro font-medium tracking-[0.02em] text-muted-foreground">
+                                QQ
+                              </small>
                             </div>
                           )}
                         </div>
@@ -420,9 +473,18 @@ export function LongChatMessages({
             className="long-chat-notice-enter flex items-center justify-center gap-control text-caption text-muted-foreground"
             role="status"
           >
-            {memoryNotice.review ? t($ => $['core-memory-review']) : memoryNotice.updated ? t($ => $['core-memory-updated']) : t($ => $['core-memory-added'])}
-            <Button type="button" variant="ghost" size="compact" onClick={() => void undoMemory(memoryNotice.id, memoryOwner)}>
-              {t($ => $['core-memory-undo'])}
+            {memoryNotice.review
+              ? t(($) => $['core-memory-review'])
+              : memoryNotice.updated
+                ? t(($) => $['core-memory-updated'])
+                : t(($) => $['core-memory-added'])}
+            <Button
+              type="button"
+              variant="ghost"
+              size="compact"
+              onClick={() => void undoMemory(memoryNotice.id, memoryOwner)}
+            >
+              {t(($) => $['core-memory-undo'])}
             </Button>
           </div>
         )}

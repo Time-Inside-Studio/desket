@@ -16,8 +16,12 @@ export function windowThemeStyle(theme: WindowTheme): Record<string, string> {
   return {
     ...Object.fromEntries(Object.entries(light).map(([key, value]) => [key, `light-dark(${value}, ${dark[key]})`])),
     ...(palette ? { '--ring': 'var(--primary)' } : {}),
-    ...(background ? { '--background': `light-dark(${background}, color-mix(in srgb, ${background} 10%, #18181c))` } : {}),
-    ...(foreground ? { '--foreground': `light-dark(${foreground}, color-mix(in srgb, ${foreground} 10%, #ededf2))` } : {}),
+    ...(background
+      ? { '--background': `light-dark(${background}, color-mix(in srgb, ${background} 10%, #18181c))` }
+      : {}),
+    ...(foreground
+      ? { '--foreground': `light-dark(${foreground}, color-mix(in srgb, ${foreground} 10%, #ededf2))` }
+      : {}),
     ...(muted ? { '--muted-foreground': `light-dark(${muted}, color-mix(in srgb, ${muted} 10%, #aaaab8))` } : {}),
     ...(font ? { '--role-theme-font': `"pet-theme-${theme.id}"` } : {}),
   };
@@ -31,22 +35,25 @@ export function applyWindowTheme() {
   const api = (window as Window & { desket?: WindowPresentation }).desket;
   if (!api) return;
   const root = document.documentElement;
-  void api.currentRoleTheme().then(async (theme) => {
-    if (!theme) return;
-    const properties = windowThemeStyle(theme);
-    const font = theme.tokens?.font;
-    for (const [key, value] of Object.entries(properties)) root.style.setProperty(key, value);
-    if (theme.tokens?.background) root.style.setProperty('--role-theme-background', 'var(--background)');
-    root.dataset.roleButton = theme.components?.button ?? 'default';
-    root.dataset.roleCard = theme.components?.card ?? 'default';
-    root.dataset.roleSurface = theme.components?.surface ?? 'default';
-    if (font) {
-      try {
-        const face = new FontFace(`pet-theme-${theme.id}`, `url("${theme.resources[font]}")`);
-        document.fonts.add(await face.load());
-      } catch {
-        root.style.removeProperty('--role-theme-font');
+  void api
+    .currentRoleTheme()
+    .then(async (theme) => {
+      if (!theme) return;
+      const properties = windowThemeStyle(theme);
+      const font = theme.tokens?.font;
+      for (const [key, value] of Object.entries(properties)) root.style.setProperty(key, value);
+      if (theme.tokens?.background) root.style.setProperty('--role-theme-background', 'var(--background)');
+      root.dataset.roleButton = theme.components?.button ?? 'default';
+      root.dataset.roleCard = theme.components?.card ?? 'default';
+      root.dataset.roleSurface = theme.components?.surface ?? 'default';
+      if (font) {
+        try {
+          const face = new FontFace(`pet-theme-${theme.id}`, `url("${theme.resources[font]}")`);
+          document.fonts.add(await face.load());
+        } catch {
+          root.style.removeProperty('--role-theme-font');
+        }
       }
-    }
-  }).catch(() => {});
+    })
+    .catch(() => {});
 }

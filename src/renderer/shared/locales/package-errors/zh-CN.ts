@@ -26,8 +26,7 @@ const catalog = {
   'package-errors-pkg-plugin-settings-conflict': '设置已改变，请关闭并重新打开后再保存',
   'package-errors-pkg-plugin-settings': '设置值无效，请检查字段内容',
   'package-errors-pkg-resource-referenced': '角色保存的场景或音乐仍引用此版本，请先在角色设置中更换或清除引用',
-  'package-errors-pkg-plugin-data-owner-unknown':
-    '存在发布者无法确认的旧插件数据，原资料已保留；请先核对原插件和备份',
+  'package-errors-pkg-plugin-data-owner-unknown': '存在发布者无法确认的旧插件数据，原资料已保留；请先核对原插件和备份',
   'package-errors-pkg-publisher-conflict': '同一包身份已有其他发布者或其保留资料，无法安装；原资料已保留',
   'package-errors-pkg-plugin-data-owner-not-orphan': '没有符合条件的旧插件数据，或该插件仍有安装登记',
   'package-errors-pkg-plugin-data-owner-changed': '插件包或保留数据已变化，请重新选择并核对',

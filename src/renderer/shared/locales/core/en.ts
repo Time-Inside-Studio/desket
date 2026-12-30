@@ -13,19 +13,23 @@ const catalog = {
   'core-chat-files-next': 'Copy image {{page}}',
   'core-chat-files-continue': 'Current image copied. Paste it before copying the next one.',
   'core-chat-files-share-help': 'Includes only messages from this conversation, without settings or keys.',
-  'core-chat-files-share-error': 'Could not prepare shared content. Make sure this conversation has messages and check storage access.',
+  'core-chat-files-share-error':
+    'Could not prepare shared content. Make sure this conversation has messages and check storage access.',
   'core-chat-files-backup': 'Full character backup',
-  'core-chat-files-backup-help': 'Includes: all conversations, memories, events, outfits, and preferences\nRestoring replaces local data for this character',
+  'core-chat-files-backup-help':
+    'Includes: all conversations, memories, events, outfits, and preferences\nRestoring replaces local data for this character',
   'core-chat-files-create': 'Create backup',
   'core-chat-files-restore': 'Restore backup',
   'core-chat-files-restored': 'Character backup restored',
   'core-chat-files-title': 'Share conversation',
-  'core-chat-files-help': 'Export selected conversations or back up all data for this character\nExported files are unencrypted, so store them safely',
+  'core-chat-files-help':
+    'Export selected conversations or back up all data for this character\nExported files are unencrypted, so store them safely',
   'core-chat-files-me': 'Me',
   'core-chat-files-working': 'Working…',
   'core-chat-files-done': 'Exported',
   'core-chat-files-loaded': 'Imported as isolated conversations',
-  'core-chat-files-error': 'Operation could not be completed. Make sure the file matches this character and is within size limits.',
+  'core-chat-files-error':
+    'Operation could not be completed. Make sure the file matches this character and is within size limits.',
   'core-chat-files-export': 'Export chats',
   'core-chat-files-import': 'Import chats',
   'core-chat-files-select-sessions': 'Choose conversations to export',
@@ -39,7 +43,8 @@ const catalog = {
   'core-chat-files-message-count': '{{count}} messages',
   'core-chat-files-trigger': 'Import and export',
   'core-chat-files-move': 'Chat history transfer',
-  'core-chat-files-move-help': 'Export: select multiple conversations to migrate\nImport: creates new independent chats without overwriting existing ones',
+  'core-chat-files-move-help':
+    'Export: select multiple conversations to migrate\nImport: creates new independent chats without overwriting existing ones',
   'core-chat-session-pinned': 'Pinned',
   'core-chat-session-pin': 'Pin conversation',
   'core-chat-session-unpin': 'Unpin conversation',
@@ -56,7 +61,8 @@ const catalog = {
   'core-speed-fast': 'Prioritize speed',
   'core-speed-normal': 'Standard',
   'core-speed-slow': 'Natural pacing',
-  'core-speed-help': 'Speed: processes messages right away\nNatural pacing: leaves time to think and sends replies with natural pauses\nInterrupt anytime: characters reference unsent lines in their next reply',
+  'core-speed-help':
+    'Speed: processes messages right away\nNatural pacing: leaves time to think and sends replies with natural pauses\nInterrupt anytime: characters reference unsent lines in their next reply',
   'core-memory-undo': 'Undo',
   'core-memory-added': 'Saved in journal',
   'core-memory-updated': 'Journal updated',
@@ -65,9 +71,11 @@ const catalog = {
   'core-memory-timeline': 'Timeline',
   'core-memory-isolated': 'Isolated',
   'core-memory-global': 'Shared across chats',
-  'core-memory-help': 'Timeline: reads memories from earlier sessions\nIsolated: keeps chat history while pausing memory read and capture\nShared: uses all active memories for this character',
+  'core-memory-help':
+    'Timeline: reads memories from earlier sessions\nIsolated: keeps chat history while pausing memory read and capture\nShared: uses all active memories for this character',
   'core-memory-temporary': 'New temporary chat',
-  'core-memory-temporary-help': 'References only messages in this chat without reading or saving long-term memories. History stays in the list.',
+  'core-memory-temporary-help':
+    'References only messages in this chat without reading or saving long-term memories. History stays in the list.',
   'core-memory-delete': 'Also forget memories created from this conversation',
   'core-memory-purge': 'This cannot be undone and also clears any unorganized memory drafts',
   'core-guide-reviewHint': 'Check the source, version and changes for each package. Install only packages you trust.',
@@ -80,7 +88,8 @@ const catalog = {
   'core-guide-createHint': 'Enter a character name and choose an image, or open an existing project.',
   'core-guide-unknown': 'Chat settings are unavailable. Try again or open settings.',
   'core-guide-checking': 'Checking text model settings…',
-  'core-guide-restricted': 'Dragging or clicking is restricted for {{name}}. Check the character menu in the tray before trying again.',
+  'core-guide-restricted':
+    'Dragging or clicking is restricted for {{name}}. Check the character menu in the tray before trying again.',
   'core-guide-scene': 'Return to the scene and exit it to interact on the desktop.',
   'core-guide-pairWait': 'Wait for the other device to accept the invitation, then confirm.',
   'core-guide-shortcuts': 'View shortcuts',
@@ -88,17 +97,22 @@ const catalog = {
   'core-guide-create': 'Create or open a project',
   'core-guide-edit': 'Check appearance and version',
   'core-guide-export': 'Export package',
-  'core-guide-editHint': 'Save the project for future edits. Check the preview and version, then export a .petpkg file to install.',
-  'core-guide-sound': 'Enable the individual setting to adjust this character’s volume. Turn it off to follow the global volume.',
+  'core-guide-editHint':
+    'Save the project for future edits. Check the preview and version, then export a .petpkg file to install.',
+  'core-guide-sound':
+    'Enable the individual setting to adjust this character’s volume. Turn it off to follow the global volume.',
   'core-guide-paused': 'Check that the desktop feature is enabled or free a running slot before starting a character.',
   'core-guide-check': 'Review and install',
   'core-guide-activate': 'Enable packages',
   'core-guide-service': 'Step 1: Save chat service',
   'core-guide-pull-models': 'Step 2: Fetch available models first',
-  'core-guide-pull-models-hint': 'Your service URL and key are ready\nFetch the supported model list first so you can pick a model directly without typing typos',
+  'core-guide-pull-models-hint':
+    'Your service URL and key are ready\nFetch the supported model list first so you can pick a model directly without typing typos',
   'core-guide-model': 'Step 3: Choose primary model and save',
-  'core-guide-origin': 'Opened from chat: saving your chat model returns to your conversation\nIf the original chat closed or changed sessions, reopen it anytime',
-  'core-guide-serviceHint': 'Enter the provider URL and access key\nOnce saved, you can fetch available models in one click',
+  'core-guide-origin':
+    'Opened from chat: saving your chat model returns to your conversation\nIf the original chat closed or changed sessions, reopen it anytime',
+  'core-guide-serviceHint':
+    'Enter the provider URL and access key\nOnce saved, you can fetch available models in one click',
   'core-guide-modelHint': 'Pick your primary chat model from the fetched list above (or enter one manually), then save',
   'core-guide-saved': 'Chat model saved. Sending messages may incur provider charges',
   'core-guide-back': 'Back to Home',
@@ -107,7 +121,8 @@ const catalog = {
   'core-guide-scope': 'Review sync scope',
   'core-guide-pairHint': 'Create a code on one device and enter or scan it on the other. Only pair your own devices.',
   'core-guide-approveHint': 'Check the device name before approving the connection.',
-  'core-guide-scopeHint': 'Review both devices before saving. A local selection still needs permission on the other device.',
+  'core-guide-scopeHint':
+    'Review both devices before saving. A local selection still needs permission on the other device.',
   'core-guide-title': 'Getting started',
   'core-guide-skip': 'Skip tips',
   'core-guide-prev': 'Back',
@@ -115,7 +130,8 @@ const catalog = {
   'core-guide-finish': 'Finish guide',
   'core-guide-close': 'Dismiss this tip',
   'core-guide-replay': 'Show guides again',
-  'core-guide-help': 'Choose a goal in Home and restore tips across the app. Your packages, settings and history stay intact.',
+  'core-guide-help':
+    'Choose a goal in Home and restore tips across the app. Your packages, settings and history stay intact.',
   'core-guide-error': 'Guide preferences are unavailable. You can still use the app.',
   'core-guide-goal': 'What would you like to do?',
   'core-guide-desktop': 'Desktop companion',
@@ -129,13 +145,17 @@ const catalog = {
   'core-guide-talk': 'Open chat',
   'core-guide-intro': 'Choose a character package or drop a .petpkg file here. Interactions and outfits work offline.',
   'core-guide-chatIntro': 'Start a character, then choose a service and model. Online chats may incur charges.',
-  'core-guide-exploreIntro': 'Explore package creation, device sync and plugins. Come back to switch goals at any time.',
-  'core-guide-interactHint': 'Drag {{name}} to move them. Right-click for interactions and outfits. Hide or show characters in Desktop.',
+  'core-guide-exploreIntro':
+    'Explore package creation, device sync and plugins. Come back to switch goals at any time.',
+  'core-guide-interactHint':
+    'Drag {{name}} to move them. Right-click for interactions and outfits. Hide or show characters in Desktop.',
   'core-guide-setupHint': 'Save a service and select a text model for your characters. Messages may incur charges.',
   'core-guide-defaults-title': 'Global character settings',
-  'core-guide-defaults-intro': 'These desktop display and sound settings serve as defaults for all characters. Any character without an override follows them automatically.',
+  'core-guide-defaults-intro':
+    'These desktop display and sound settings serve as defaults for all characters. Any character without an override follows them automatically.',
   'core-guide-defaults-priority-title': 'Priority rule: Character settings come first',
-  'core-guide-defaults-priority-body': 'When "Override" is enabled for an item in Character settings -> Desktop & sound, it takes priority over these global defaults and stays unchanged. Turn off "Override" to follow the global setting again.',
+  'core-guide-defaults-priority-body':
+    'When "Override" is enabled for an item in Character settings -> Desktop & sound, it takes priority over these global defaults and stays unchanged. Turn off "Override" to follow the global setting again.',
   'core-settings-busy': 'Working…',
   'core-session-history-available': 'Replies reference the last {{total}} messages',
   'core-choice-clear': 'Clear selection',
@@ -145,7 +165,8 @@ const catalog = {
   'core-choice-search': 'Search options',
   'core-choice-pick': 'Select…',
   'core-choice-empty': 'No options available',
-  'core-plugin-stop-all': 'Disabling {{name}} saves and stops all running characters. This feature will be unavailable. {{description}} Continue?',
+  'core-plugin-stop-all':
+    'Disabling {{name}} saves and stops all running characters. This feature will be unavailable. {{description}} Continue?',
   'core-plugin-impact': 'Disabling {{name}} will turn off the following feature. {{description}} Continue?',
   'core-plugin-details': 'Version and dependencies',
   'core-plugin-no-match': 'No plugins match this filter.',
@@ -169,7 +190,8 @@ const catalog = {
   'core-chat-assist-complete-privacy': 'Input completion sends unsent text to the selected model.',
   'core-chat-assist-prompt-global': 'Global prompt',
   'core-chat-assist-prompt-character': 'Current character prompt',
-  'core-chat-assist-prompt-help': 'Prompts are added to the built-in instructions, with the global prompt applied before the current character prompt. Each prompt supports up to 2,000 characters.',
+  'core-chat-assist-prompt-help':
+    'Prompts are added to the built-in instructions, with the global prompt applied before the current character prompt. Each prompt supports up to 2,000 characters.',
   'core-chat-assist-guide-title': 'Chat assist model setup',
   'core-chat-assist-guide-detail': 'Choose how automatic session titles and reply suggestions run',
   'core-chat-assist-guide-proactive-question': 'Enable chat assist (automatic session titles and reply suggestions)?',
@@ -181,7 +203,8 @@ const catalog = {
   'core-chat-assist-guide-one-question': 'Configure only one model?',
   'core-chat-assist-guide-use-main': 'Use the primary model for automatic titles and suggested replies?',
   'core-chat-assist-guide-secondary': 'Lightweight generation model',
-  'core-chat-assist-guide-secondary-help': 'The lightweight model generates titles and suggested replies and may use additional quota',
+  'core-chat-assist-guide-secondary-help':
+    'The lightweight model generates titles and suggested replies and may use additional quota',
   'core-chat-assist-guide-yes': 'Yes',
   'core-chat-assist-guide-no': 'No',
   'core-chat-assist-guide-apply': 'Apply guide configuration',
@@ -205,7 +228,8 @@ const catalog = {
   'core-nav-shortcuts': 'Keyboard shortcuts',
   'core-shortcuts-edit': 'Edit',
   'core-shortcuts-choose': 'Choose one or more of Ctrl, Alt and Win, then select a key. Shift is optional.',
-  'core-shortcuts-choose-mac': 'Choose one or more of Control, Option and Command, then select a key. Shift is optional.',
+  'core-shortcuts-choose-mac':
+    'Choose one or more of Control, Option and Command, then select a key. Shift is optional.',
   'core-shortcuts-key': 'Key',
   'core-shortcuts-conflict': 'Already assigned to “{{action}}”',
   'core-shortcuts-reset': 'Restore default',
@@ -221,12 +245,17 @@ const catalog = {
   'core-shortcuts-idle': 'Waiting for a character',
   'core-shortcuts-pending': 'Checking',
   'core-shortcuts-unavailable': 'Unavailable',
-  'core-shortcuts-alt-visibility': 'Use Hide characters and chats or Restore characters and chats from the tray or menu bar.',
+  'core-shortcuts-alt-visibility':
+    'Use Hide characters and chats or Restore characters and chats from the tray or menu bar.',
   'core-shortcuts-alt-chat': 'Right-click the character and choose “Quick chat”.',
-  'core-shortcuts-alt-focus': 'Select the character in the tray or menu bar, then choose “Window controls → Focus mode”.',
-  'core-shortcuts-alt-appearance': 'Select the character in the tray or menu bar, then choose “Restore normal appearance”.',
-  'core-shortcuts-target': 'Click the character you want to control first. In focus mode, clicks pass through the character.',
-  'core-shortcuts-help': 'Shortcuts become active while a character is running\nQuick hide: hides characters, chat center, and stage while keeping the main window visible\nActive turns: hiding ends active chat center group chats and stops the current stage turn',
+  'core-shortcuts-alt-focus':
+    'Select the character in the tray or menu bar, then choose “Window controls → Focus mode”.',
+  'core-shortcuts-alt-appearance':
+    'Select the character in the tray or menu bar, then choose “Restore normal appearance”.',
+  'core-shortcuts-target':
+    'Click the character you want to control first. In focus mode, clicks pass through the character.',
+  'core-shortcuts-help':
+    'Shortcuts become active while a character is running\nQuick hide: hides characters, chat center, and stage while keeping the main window visible\nActive turns: hiding ends active chat center group chats and stops the current stage turn',
   'core-nav-more': 'More',
   'core-more-pocket': 'Connect a phone or tablet and choose what to sync.',
   'core-more-graph': 'Explore relationships within a story and add your own details.',
@@ -244,28 +273,37 @@ const catalog = {
   'core-nav-about': 'About',
   'core-data-usage-title': 'Data use',
   'core-data-usage-local': 'On this computer',
-  'core-data-usage-local-body': 'Desket stores character packs, preferences, outfits, chats and long-term memories on this computer so you can pick up where you left off. Saved service keys are encrypted. Desket checks app and window state locally to hide characters in full screen or move them behind capture tools. On macOS, Accessibility permission allows it to detect window changes.',
+  'core-data-usage-local-body':
+    'Desket stores character packs, preferences, outfits, chats and long-term memories on this computer so you can pick up where you left off. Saved service keys are encrypted. Desket checks app and window state locally to hide characters in full screen or move them behind capture tools. On macOS, Accessibility permission allows it to detect window changes.',
   'core-data-usage-ai': 'AI chat and text completion',
-  'core-data-usage-ai-body': 'Your selected AI service receives character details, recent messages, summaries and relevant memories as needed to generate replies, organize memories or initiate conversations. Text completion sends your current draft. With image understanding enabled, the model also receives images you send to characters. The provider handles this content under its own data policy.',
+  'core-data-usage-ai-body':
+    'Your selected AI service receives character details, recent messages, summaries and relevant memories as needed to generate replies, organize memories or initiate conversations. Text completion sends your current draft. With image understanding enabled, the model also receives images you send to characters. The provider handles this content under its own data policy.',
   'core-data-usage-memory': 'Memory search and external storage',
-  'core-data-usage-memory-body': 'When enabled, the embedding service converts memory text and search queries into numeric vectors for matching. If you enable external memory sync, your configured Qdrant service stores copies of memory text, vectors and character access rules.',
+  'core-data-usage-memory-body':
+    'When enabled, the embedding service converts memory text and search queries into numeric vectors for matching. If you enable external memory sync, your configured Qdrant service stores copies of memory text, vectors and character access rules.',
   'core-data-usage-daily': 'City, weather and events',
-  'core-data-usage-daily-body': 'With location enabled, Desket uses the city you enter or asks GeoJS to estimate your city from your IP address. Weather lookups send a city name for geocoding or coordinates rounded to one decimal place to Open-Meteo. Your model can receive selected time, city, weather and event details for daily chats or proactive messages.',
+  'core-data-usage-daily-body':
+    'With location enabled, Desket uses the city you enter or asks GeoJS to estimate your city from your IP address. Weather lookups send a city name for geocoding or coordinates rounded to one decimal place to Open-Meteo. Your model can receive selected time, city, weather and event details for daily chats or proactive messages.',
   'core-data-usage-sync': 'Device sync and access keys',
-  'core-data-usage-sync-body': 'Paired devices exchange selected data such as character packs, chats, memories and outfits. When both devices enable automatic sync and allow model settings to sync, supported services include their access keys. A configured relay can forward encrypted traffic. You can change the scope or pause sync in device sync settings.',
+  'core-data-usage-sync-body':
+    'Paired devices exchange selected data such as character packs, chats, memories and outfits. When both devices enable automatic sync and allow model settings to sync, supported services include their access keys. A configured relay can forward encrypted traffic. You can change the scope or pause sync in device sync settings.',
   'core-data-usage-integrations': 'Bots and plugins',
-  'core-data-usage-integrations-body': 'When you connect a bot, Desket receives messages and sender and conversation IDs from the external platform. It routes messages to characters according to your settings and sends replies back to the conversation. Plugins can use the permissions you grant. You can review their purpose during installation.',
+  'core-data-usage-integrations-body':
+    'When you connect a bot, Desket receives messages and sender and conversation IDs from the external platform. It routes messages to characters according to your settings and sends replies back to the conversation. Plugins can use the permissions you grant. You can review their purpose during installation.',
   'core-data-usage-network': 'Avatars and external links',
-  'core-data-usage-network-body': 'The About page requests contributor avatars from Gravatar or GitHub using a hash of the contributor’s email address or their GitHub username. These sites receive your IP address. External links open sites with their own data policies.',
+  'core-data-usage-network-body':
+    'The About page requests contributor avatars from Gravatar or GitHub using a hash of the contributor’s email address or their GitHub username. These sites receive your IP address. External links open sites with their own data policies.',
   'core-data-usage-manage': 'Logs, exports and deletion',
-  'core-data-usage-manage-body': 'Local diagnostics record app status and errors. Detailed model logs can include chats, preferences and prompts. They retain up to 120 entries from the last 7 days, capped at 2 MB. You can clear logs, delete chats, remove memories separately and clear access keys. Manage exported chats and backups separately where you saved them.',
+  'core-data-usage-manage-body':
+    'Local diagnostics record app status and errors. Detailed model logs can include chats, preferences and prompts. They retain up to 120 entries from the last 7 days, capped at 2 MB. You can clear logs, delete chats, remove memories separately and clear access keys. Manage exported chats and backups separately where you saved them.',
   'core-nav-changelog': 'Changelog',
   'core-changelog-intro': 'A version-based summary of additions, improvements, removals, and fixes for this app.',
   'core-about-version': 'App version',
   'core-about-build': 'Build ID',
   'core-about-license': 'License',
   'core-about-license-name': 'MIT + NO CLAUDE License (MITNC-1.0)',
-  'core-about-license-notice': 'MITNC-1.0 permits use, modification, distribution, and commercial use under its terms. Copies and substantial portions must retain the copyright notice, permission notice, and Section 2, which sets out the exclusion of Anthropic and related parties and the reservation of rights.',
+  'core-about-license-notice':
+    'MITNC-1.0 permits use, modification, distribution, and commercial use under its terms. Copies and substantial portions must retain the copyright notice, permission notice, and Section 2, which sets out the exclusion of Anthropic and related parties and the reservation of rights.',
   'core-about-repositories': 'Repositories',
   'core-about-authors': 'Authors',
   'core-about-acknowledgments': 'Acknowledgments',
@@ -337,9 +375,9 @@ const catalog = {
   'core-platform-bundled': 'Bundled',
   'core-platform-last-launched': 'Last launched',
   'core-platform-installed-count': '{{count}} installed',
-  'core-platform-shared-note': 'Personal settings: apply only to {{name}}\nShared background: edits also apply to other characters in the same collection',
-  'core-platform-role-note':
-    'These settings apply to {{name}}.',
+  'core-platform-shared-note':
+    'Personal settings: apply only to {{name}}\nShared background: edits also apply to other characters in the same collection',
+  'core-platform-role-note': 'These settings apply to {{name}}.',
   'core-platform-collapse-sidebar': 'Collapse sidebar',
   'core-platform-expand-sidebar': 'Expand sidebar',
   'core-platform-title-bar': 'Application title bar',
@@ -417,7 +455,8 @@ const catalog = {
   'core-chat-session-confirm-delete': 'Confirm delete',
   'core-chat-session-create-error': 'Could not create a conversation. Check the number of conversations and try again.',
   'core-story-timeline': 'Story progress',
-  'core-story-help': 'Choose a point in the story for this conversation. The character will only know events up to that point.',
+  'core-story-help':
+    'Choose a point in the story for this conversation. The character will only know events up to that point.',
   'core-story-route': '{{name}} route',
   'core-story-earlier': 'Scroll to earlier events',
   'core-story-later': 'Scroll to later events',
@@ -796,7 +835,8 @@ const catalog = {
     'Smart assist: Turn on auto session titles, reply suggestions, or inline completion\nShare image: Export selected messages as a styled long image card',
   'core-guide-longchat-next': 'Next ({{current}}/{{total}})',
   'core-guide-memory-milestone-title': 'Enable long-term memory for this character?',
-  'core-guide-memory-milestone-desc': 'Let your companion remember preferences, promises, and shared moments across sessions',
+  'core-guide-memory-milestone-desc':
+    'Let your companion remember preferences, promises, and shared moments across sessions',
   'core-guide-memory-milestone-cta': 'Enable & configure memory',
   'core-guide-memory-milestone-later': 'Not now',
   'core-visual-schedule-sleep': 'Auto-rest schedule: {{start}}:00 – {{end}}:00',

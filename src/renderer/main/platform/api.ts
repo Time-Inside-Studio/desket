@@ -1,7 +1,12 @@
 import i18n from 'i18next';
 import { packageErrors, translateKnown } from '../../shared/dynamic-selectors';
 import { registerPackageErrorsResources } from '../../shared/locales/package-errors';
-import { isPackagePreviewPlan, isPackagePreviewRequest, type PackagePreviewPlan, type PackagePreviewRequest } from '../../../shared/contracts/package-preview';
+import {
+  isPackagePreviewPlan,
+  isPackagePreviewRequest,
+  type PackagePreviewPlan,
+  type PackagePreviewRequest,
+} from '../../../shared/contracts/package-preview';
 
 registerPackageErrorsResources();
 
@@ -36,7 +41,8 @@ export async function packageCommand(name: string, input: any = {}) {
 
 export async function selectPackageFiles(): Promise<PackagePreviewRequest | { cancelled: true }> {
   const result: unknown = await packageCommand('select-import-files');
-  if (result && typeof result === 'object' && 'cancelled' in result && result.cancelled === true) return { cancelled: true };
+  if (result && typeof result === 'object' && 'cancelled' in result && result.cancelled === true)
+    return { cancelled: true };
   if (!isPackagePreviewRequest(result)) throw Error(i18n.t(($) => $['package-ui-invalid-preview']));
   return result;
 }

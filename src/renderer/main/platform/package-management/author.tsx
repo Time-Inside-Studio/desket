@@ -8,7 +8,12 @@ import { Input } from '../../../shared/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../shared/ui/card';
 import { packageCommand as call } from '../api';
 import type { PackageActionProps } from './inventory';
-import { packageAuthorKinds, packageAuthorFields, packageTypes, translateKnown } from '../../../shared/dynamic-selectors';
+import {
+  packageAuthorKinds,
+  packageAuthorFields,
+  packageTypes,
+  translateKnown,
+} from '../../../shared/dynamic-selectors';
 import { Collapsible } from '../../../shared/ui/collapsible';
 import { Textarea } from '../../../shared/ui/textarea';
 import { ActionRow } from '../../../shared/ui/page-layout';
@@ -20,7 +25,12 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
   const { t } = useTranslation();
   const { t: authorText } = useTranslation('package-author');
   const [source, setSource] = useState<{ token: string; sourceName: string } | null>(null),
-    [manifest, setManifest] = useState<AuthorManifest>(() => initialManifest('character', authorText(($) => $['package-author-default-name']))),
+    [manifest, setManifest] = useState<AuthorManifest>(() =>
+      initialManifest(
+        'character',
+        authorText(($) => $['package-author-default-name']),
+      ),
+    ),
     [raw, setRaw] = useState(''),
     [key, setKey] = useState<{ token: string; name: string } | null>(null),
     [keyId, setKeyId] = useState('local.author.key'),
@@ -54,11 +64,18 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
       </CardHeader>
       <CardContent>
         <ActionRow>
-          <Button variant="outline" disabled={busy} onClick={() => act(async () => {
-            await call('copy-author-guide');
-            notify(authorText(($) => $['package-author-guide-copied']));
-          })}>
-            <Copy />{authorText(($) => $['package-author-guide'])}
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              act(async () => {
+                await call('copy-author-guide');
+                notify(authorText(($) => $['package-author-guide-copied']));
+              })
+            }
+          >
+            <Copy />
+            {authorText(($) => $['package-author-guide'])}
           </Button>
           <span className="text-body text-muted-foreground">{authorText(($) => $['package-author-guide-help'])}</span>
         </ActionRow>
@@ -71,7 +88,12 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
               value={manifest.packageType}
               disabled={busy}
               onChange={(e) => {
-                setManifest(initialManifest(e.target.value, authorText(($) => $['package-author-default-name'])));
+                setManifest(
+                  initialManifest(
+                    e.target.value,
+                    authorText(($) => $['package-author-default-name']),
+                  ),
+                );
                 setRaw('');
                 setChecked(null);
                 setBuilt(null);
@@ -118,9 +140,7 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
                       ? { contentManifest: undefined }
                       : {
                           contentManifest:
-                            e.target.value === 'appearance'
-                              ? 'payload/character-pack.json'
-                              : 'payload/content.json',
+                            e.target.value === 'appearance' ? 'payload/character-pack.json' : 'payload/content.json',
                         }),
                   })
                 }
@@ -197,10 +217,14 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
           />
         </ActionRow>
         {manifest.packageType === 'character' && (
-          <ArtworkPreset value={preset} disabled={busy} onChange={(next) => {
-            setPreset(next);
-            setBuilt(null);
-          }} />
+          <ArtworkPreset
+            value={preset}
+            disabled={busy}
+            onChange={(next) => {
+              setPreset(next);
+              setBuilt(null);
+            }}
+          />
         )}
         <ActionRow>
           <Button
@@ -258,10 +282,12 @@ export function Author({ act, busy, notify, types }: PackageActionProps & { type
             })}
           </p>
         )}
-        {built && <p role="status">
-          {authorText(($) => $['package-author-built-summary'], { name: built.fileName })}
-          {built.archiveBytes && ` / ${(built.archiveBytes / 1048576).toFixed(1)} MiB`}
-        </p>}
+        {built && (
+          <p role="status">
+            {authorText(($) => $['package-author-built-summary'], { name: built.fileName })}
+            {built.archiveBytes && ` / ${(built.archiveBytes / 1048576).toFixed(1)} MiB`}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

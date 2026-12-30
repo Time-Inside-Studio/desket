@@ -92,12 +92,7 @@ export async function initAppI18n() {
   } catch {
     preferred = DEFAULT_LANGUAGE;
   }
-  if (
-    languageRevision === beforeRead &&
-    preferred &&
-    isAppLanguage(preferred) &&
-    i18n.language !== preferred
-  )
+  if (languageRevision === beforeRead && preferred && isAppLanguage(preferred) && i18n.language !== preferred)
     await i18n.changeLanguage(preferred);
   return i18n;
 }

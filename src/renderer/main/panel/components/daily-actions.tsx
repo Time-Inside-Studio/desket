@@ -13,7 +13,7 @@ const attributes = ['hunger', 'energy', 'cleanliness'] as const;
 export function careChanges(before: CareValues, response: ActionResult) {
   const after = response.state;
   if (!after || response.error || response.applied === false || response.carePaused) return [];
-  return attributes.flatMap(key => {
+  return attributes.flatMap((key) => {
     const from = Math.round(before[key]);
     const to = Math.round(after[key]);
     return Number.isFinite(from) && Number.isFinite(to) && from !== to ? [{ key, from, to }] : [];
@@ -56,10 +56,10 @@ export function ActionDrawer({ state }: { state: DailyView; key?: string }) {
   };
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const waiting = Object.values(state.actions).some(item => item.readyAt && item.readyAt > now);
+  const waiting = Object.values(state.actions).some((item) => item.readyAt && item.readyAt > now);
   useEffect(() => {
     if (!open || !waiting) return;
-    const timer = setInterval(() => setTick(value => value + 1), 1000);
+    const timer = setInterval(() => setTick((value) => value + 1), 1000);
     return () => clearInterval(timer);
   }, [open, waiting]);
 
@@ -83,13 +83,16 @@ export function ActionDrawer({ state }: { state: DailyView; key?: string }) {
     if (disabled) return disabled;
     if (action === 'hug' || action === 'voice') {
       if (state.hugReason) return state.hugReason;
-      return action === 'voice' && state.muted ? text(($) => $['panel-enable-character-voice-sounds-and-turn-up-the-volume-first']) : '';
+      return action === 'voice' && state.muted
+        ? text(($) => $['panel-enable-character-voice-sounds-and-turn-up-the-volume-first'])
+        : '';
     }
     if (state.locked) return text(($) => $['panel-daily-busy']);
     if (action === 'rest') return '';
     if (state.sleeping) return text(($) => $['panel-daily-sleeping']);
     const { readyAt, reason } = state.actions[action];
-    if (readyAt && readyAt > now) return text(($) => $['panel-daily-wait'], { seconds: Math.ceil((readyAt - now) / 1000) });
+    if (readyAt && readyAt > now)
+      return text(($) => $['panel-daily-wait'], { seconds: Math.ceil((readyAt - now) / 1000) });
     if (reason === 'full') return text(($) => $['panel-daily-full']);
     if (reason === 'tired') return text(($) => $['panel-daily-tired']);
     return reason ? text(($) => $['panel-daily-busy']) : '';
@@ -111,40 +114,65 @@ export function ActionDrawer({ state }: { state: DailyView; key?: string }) {
   }
   const buttons = Object.entries(choices).map(([action, title]) => {
     if (state.managed && (action === 'feed' || action === 'rest')) return null;
-    const supported = action === 'voice' ? state.hasVoice : action === 'hug' || action === 'rest' ||
-      (Object.hasOwn(state.actions, action) && (action !== 'bath' || state.bath));
+    const supported =
+      action === 'voice'
+        ? state.hasVoice
+        : action === 'hug' ||
+          action === 'rest' ||
+          (Object.hasOwn(state.actions, action) && (action !== 'bath' || state.bath));
     if (!supported) {
       missing.push(title);
       return null;
     }
     const reason = blocked(action);
     return (
-      <Button key={action} id={action + '-action'} variant="outline" type="button" data-action={action}
-        disabled={busy || !!reason} title={reason || undefined} onClick={() => void interact(action)}
-        className="h-auto min-h-field-control flex-col gap-tight whitespace-normal">
+      <Button
+        key={action}
+        id={action + '-action'}
+        variant="outline"
+        type="button"
+        data-action={action}
+        disabled={busy || !!reason}
+        title={reason || undefined}
+        onClick={() => void interact(action)}
+        className="h-auto min-h-field-control flex-col gap-tight whitespace-normal"
+      >
         {title}
         {!disabled && reason && <span className="text-caption font-normal">{reason}</span>}
       </Button>
     );
   });
   return (
-    <details id="daily-actions" className="daily-drawer my-panel rounded-panel border border-border bg-card text-card-foreground shadow-raised"
-      onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details
+      id="daily-actions"
+      className="daily-drawer my-panel rounded-panel border border-border bg-card text-card-foreground shadow-raised"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>
         <span>
           <b>{label(($) => $['companion-daily-interaction'])}</b>
           <small>{disabled || (state.paused ? paused : text(($) => $['panel-daily-description']))}</small>
         </span>
-        <span className="drawer-indicator" data-expand-label={label(($) => $['companion-expand'])}
-          data-collapse-label={label(($) => $['companion-collapse'])} aria-hidden="true" />
+        <span
+          className="drawer-indicator"
+          data-expand-label={label(($) => $['companion-expand'])}
+          data-collapse-label={label(($) => $['companion-collapse'])}
+          aria-hidden="true"
+        />
       </summary>
       <div className="drawer-content grid gap-control px-panel pb-panel">
-        <div className="action-grid grid gap-control border-t border-border pt-field" aria-busy={busy}>{buttons}</div>
+        <div className="action-grid grid gap-control border-t border-border pt-field" aria-busy={busy}>
+          {buttons}
+        </div>
         <p className={result?.error ? 'm-0 text-destructive' : 'm-0 empty:hidden'} role="status">
           {result?.error || result?.text}
           {!!result?.changes?.length && (
             <span className="mt-tight flex flex-wrap gap-field text-caption text-muted-foreground tabular-nums">
-              {result.changes.map(({ key, from, to }) => <span key={key}>{titles[key]} {from} → {to}</span>)}
+              {result.changes.map(({ key, from, to }) => (
+                <span key={key}>
+                  {titles[key]} {from} → {to}
+                </span>
+              ))}
             </span>
           )}
         </p>
@@ -152,7 +180,11 @@ export function ActionDrawer({ state }: { state: DailyView; key?: string }) {
           <details className="text-caption text-muted-foreground">
             <summary className="cursor-pointer">{text(($) => $['panel-daily-unavailable'])}</summary>
             <div className="mt-control flex flex-wrap gap-control">
-              {missing.map(title => <Button key={title} variant="outline" size="sm" disabled>{title}</Button>)}
+              {missing.map((title) => (
+                <Button key={title} variant="outline" size="sm" disabled>
+                  {title}
+                </Button>
+              ))}
             </div>
           </details>
         )}

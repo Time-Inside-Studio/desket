@@ -219,9 +219,10 @@ function installSceneLayers(layers: Layer[], layout: SceneLayout, save: (value: 
     current(id: string) {
       const transform = visibleTransform(id);
       const marks = layer(id).marks;
-      const mark = Object.entries(marks).find(([, value]) =>
-        Math.abs(value.scale - transform.scale) < 0.0001 &&
-        value.position?.every((part, index) => Math.abs(part - transform.position[index]) < 0.0001),
+      const mark = Object.entries(marks).find(
+        ([, value]) =>
+          Math.abs(value.scale - transform.scale) < 0.0001 &&
+          value.position?.every((part, index) => Math.abs(part - transform.position[index]) < 0.0001),
       )?.[0];
       return { transform, ...(mark ? { mark } : {}) };
     },
@@ -426,7 +427,14 @@ export function SceneLayers() {
         >
           <Redo2 />
         </IconTooltipButton>
-        <IconTooltipButton type="button" size="icon-xs" variant="ghost" ariaLabel={close} tooltip={close} onClick={closeDock}>
+        <IconTooltipButton
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          ariaLabel={close}
+          tooltip={close}
+          onClick={closeDock}
+        >
           <X />
         </IconTooltipButton>
       </header>

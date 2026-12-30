@@ -22,7 +22,19 @@ type TileProps = {
 };
 
 export function EditorLayerTile({
-  labels, title, role, hint, thumbnail, hidden, selected, disabled, busy, wearable, onDrop, onSelect, onReplace,
+  labels,
+  title,
+  role,
+  hint,
+  thumbnail,
+  hidden,
+  selected,
+  disabled,
+  busy,
+  wearable,
+  onDrop,
+  onSelect,
+  onReplace,
 }: TileProps) {
   return (
     <li
@@ -39,9 +51,15 @@ export function EditorLayerTile({
         onClick={onSelect}
       >
         <span className="character-editor-thumbnail grid h-[60px] min-w-0 place-items-center rounded-sm">
-          {hidden ? <Lock size={16} /> : thumbnail ? (
+          {hidden ? (
+            <Lock size={16} />
+          ) : thumbnail ? (
             <img className="block h-[48px] w-[90%] object-contain" src={thumbnail} alt="" draggable={false} />
-          ) : onReplace ? '…' : <Plus size={18} />}
+          ) : onReplace ? (
+            '…'
+          ) : (
+            <Plus size={18} />
+          )}
         </span>
         <span className="truncate">{title}</span>
         {role && <span className="truncate text-muted-foreground">{role}</span>}

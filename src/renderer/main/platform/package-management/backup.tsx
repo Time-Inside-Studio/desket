@@ -8,7 +8,14 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../..
 import { packageCommand as call } from '../api';
 import type { PackageActionProps } from './inventory';
 import { packageMaintenanceReasons, packageIntegrity, translateKnown } from '../../../shared/dynamic-selectors';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../../shared/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../../../shared/ui/dialog';
 import { consumePreview } from './preview';
 
 type BackupRecord = {
@@ -32,7 +39,12 @@ type PendingBackup = {
   resetTaskSchedules: boolean;
 };
 
-export function PluginBackupExport({ view, act, busy, notify }: PackageActionProps & {
+export function PluginBackupExport({
+  view,
+  act,
+  busy,
+  notify,
+}: PackageActionProps & {
   view: { records: BackupRecord[]; generation: number } | null;
 }) {
   const { t } = useTranslation();

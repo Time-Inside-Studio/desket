@@ -57,8 +57,7 @@ const catalog = {
   'package-maintenance-retry-title': '重试插件数据恢复',
   'package-maintenance-retry-help':
     '备份标记的摘要不能证明来源。重试从保留的标记创建新数据，保留原候选且不会覆盖现有数据',
-  'package-maintenance-retry-schedules':
-    '重试恢复会重置周期任务计划及待重试任务；插件获得授权并启动后将从新的周期开始',
+  'package-maintenance-retry-schedules': '重试恢复会重置周期任务计划及待重试任务；插件获得授权并启动后将从新的周期开始',
   'package-maintenance-retry-ack': '我已核对该插件及备份来源',
   'package-maintenance-retried': '恢复已重试，原候选仍保留',
   'package-maintenance-confirm-retry': '确认重试',

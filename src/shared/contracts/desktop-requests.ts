@@ -21,22 +21,46 @@ function windowId(value: unknown, allowZero = false): value is number {
 }
 
 function channelName(value: string): boolean {
-  return value.length > 0 && value.length <= 256 &&
-    ![...value].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
+  return (
+    value.length > 0 &&
+    value.length <= 256 &&
+    ![...value].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+  );
 }
 
 export function isRendererInvoke(value: unknown): value is RendererInvoke {
-  return record(value) && windowId(value.id) && typeof value.channel === 'string' &&
+  return (
+    record(value) &&
+    windowId(value.id) &&
+    typeof value.channel === 'string' &&
     channelName(value.channel) &&
     (value.kind === undefined || value.kind === 'invoke' || value.kind === 'send') &&
-    (value.args === undefined || value.args === null || Array.isArray(value.args) && value.args.length <= 64);
+    (value.args === undefined || value.args === null || (Array.isArray(value.args) && value.args.length <= 64))
+  );
 }
 
 export function isProtocolRequest(value: unknown): value is ProtocolRequest {
-  if (!record(value) || value.id !== undefined && !windowId(value.id, true) ||
-    typeof value.url !== 'string' || value.url.length === 0 || value.url.length > 16384 || value.url.includes('\0') ||
-    value.method !== undefined && (typeof value.method !== 'string' || !/^[A-Z]+$/.test(value.method))) return false;
-  if (value.headers !== undefined && (!record(value.headers) || Object.keys(value.headers).length > 256 ||
-    Object.values(value.headers).some(header => typeof header !== 'string'))) return false;
-  try { new URL(value.url); return true; } catch { return false; }
+  if (
+    !record(value) ||
+    (value.id !== undefined && !windowId(value.id, true)) ||
+    typeof value.url !== 'string' ||
+    value.url.length === 0 ||
+    value.url.length > 16384 ||
+    value.url.includes('\0') ||
+    (value.method !== undefined && (typeof value.method !== 'string' || !/^[A-Z]+$/.test(value.method)))
+  )
+    return false;
+  if (
+    value.headers !== undefined &&
+    (!record(value.headers) ||
+      Object.keys(value.headers).length > 256 ||
+      Object.values(value.headers).some((header) => typeof header !== 'string'))
+  )
+    return false;
+  try {
+    new URL(value.url);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -35,16 +35,11 @@ test('windows signing rejects conflicting or invalid configurations', () => {
     /only one/i,
   );
   assert.throws(() => resolveWindowsSignConfig({ DESKET_WIN_SIGN_PASSWORD: 'secret' }), /requires DESKET_WIN_SIGN_PFX/);
+  assert.throws(() => resolveWindowsSignConfig({ DESKET_WIN_SIGN_SHA1: 'not-a-thumbprint' }), /40-character hex/i);
+  assert.throws(() => resolveWindowsSignConfig({ DESKET_WIN_SIGN_ARGS: '{"bad":true}' }), /non-empty JSON array/i);
   assert.throws(
-    () => resolveWindowsSignConfig({ DESKET_WIN_SIGN_SHA1: 'not-a-thumbprint' }),
-    /40-character hex/i,
-  );
-  assert.throws(
-    () => resolveWindowsSignConfig({ DESKET_WIN_SIGN_ARGS: '{"bad":true}' }),
-    /non-empty JSON array/i,
-  );
-  assert.throws(
-    () => resolveWindowsSignConfig({ DESKET_WIN_SIGN_PFX: 'a.pfx', DESKET_WIN_SIGN_TIMESTAMP_URL: 'ftp://example.com' }),
+    () =>
+      resolveWindowsSignConfig({ DESKET_WIN_SIGN_PFX: 'a.pfx', DESKET_WIN_SIGN_TIMESTAMP_URL: 'ftp://example.com' }),
     /http:\/\/ or https:\/\//i,
   );
 });

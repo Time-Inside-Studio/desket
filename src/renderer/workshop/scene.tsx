@@ -1,10 +1,6 @@
 import { useSceneText } from '../shared/scene-text';
 import { ChevronDown, CornerUpLeft, LockKeyhole, Send, Settings, Shirt, Square } from 'lucide-react';
-import {
-  AppearanceLocks,
-  appearanceOverview,
-  AppearanceOverview,
-} from '../shared/appearance-view';
+import { AppearanceLocks, appearanceOverview, AppearanceOverview } from '../shared/appearance-view';
 import { publishOptions, WindowOptions } from '../shared/window-options';
 import { mountWindow } from '../shared/mount-window';
 import { useWindowAppearance } from '../shared/window-appearance';

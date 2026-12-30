@@ -28,11 +28,7 @@ import {
   Volume2,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  platformSettingsTabs,
-  roleSettingsTabs,
-  translateKnown,
-} from '../../shared/dynamic-selectors';
+import { platformSettingsTabs, roleSettingsTabs, translateKnown } from '../../shared/dynamic-selectors';
 import { useSettingsText } from '../../shared/settings-text';
 import type { ReactNode } from 'react';
 import { createWindowView } from '../../shared/window-view';
@@ -70,18 +66,21 @@ const noteClasses = {
   'settings-intro': 'settings-intro mb-panel text-caption leading-[1.9] text-muted-foreground',
   help: 'help mt-tight mb-control text-caption leading-relaxed text-muted-foreground',
   source: 'source',
-  impact: 'my-control rounded-control border border-border bg-muted/50 px-field py-row text-caption leading-relaxed [overflow-wrap:anywhere]',
+  impact:
+    'my-control rounded-control border border-border bg-muted/50 px-field py-row text-caption leading-relaxed [overflow-wrap:anywhere]',
 };
 
 const groups = {
   grid: 'settings-field-group mt-tight mb-row grid',
   actions: 'setting-actions mt-row mb-panel flex flex-wrap gap-control',
-  connections: 'connection-list mb-section grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-field empty:hidden',
+  connections:
+    'connection-list mb-section grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-field empty:hidden',
   card: 'connection-card min-w-0 rounded-panel border border-border bg-card px-panel py-field wrap-anywhere transition-colors duration-(--motion-control)',
   plain: undefined,
   fieldset: undefined,
   stepper: 'links-subnav mb-panel flex flex-wrap items-center gap-compact border-b border-border pb-field',
-  callout: 'links-callout mb-panel flex flex-wrap items-center justify-between gap-field py-control text-body text-muted-foreground',
+  callout:
+    'links-callout mb-panel flex flex-wrap items-center justify-between gap-field py-control text-body text-muted-foreground',
   'purpose-grid': 'purpose-stack grid gap-panel',
   'purpose-card': undefined,
   collapsible: undefined,
@@ -169,8 +168,18 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
     const key = ('id' in block && block.id) || index;
     switch (block.type) {
       case 'bot-qr':
-        return <QRCodeSVG key={key} value={block.url} title={uiLabel(text, block.label)} role="img"
-          size={208} level="M" marginSize={4} className="h-auto max-w-full" />;
+        return (
+          <QRCodeSVG
+            key={key}
+            value={block.url}
+            title={uiLabel(text, block.label)}
+            role="img"
+            size={208}
+            level="M"
+            marginSize={4}
+            className="h-auto max-w-full"
+          />
+        );
       case 'quick-menu':
         return (
           <Fragment key={key}>
@@ -235,7 +244,9 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
             type="button"
             data-contribution-id={block.contributionId}
             aria-pressed={block.selected}
-            variant={block.destructive ? 'destructive' : block.compact ? 'ghost' : block.primary ? 'default' : 'outline'}
+            variant={
+              block.destructive ? 'destructive' : block.compact ? 'ghost' : block.primary ? 'default' : 'outline'
+            }
             size="sm"
             disabled={busy || block.disabled}
             onClick={block.run}
@@ -246,7 +257,12 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
       case 'group': {
         if (block.kind === 'stepper') {
           return (
-            <nav key={key} id={block.id} className={groups.stepper} aria-label={text(($) => $['settings-links-navigation'])}>
+            <nav
+              key={key}
+              id={block.id}
+              className={groups.stepper}
+              aria-label={text(($) => $['settings-links-navigation'])}
+            >
               {block.blocks.map((item, stepIndex) => {
                 if (item.type !== 'action') return null;
                 return (
@@ -277,9 +293,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                     >
                       {uiLabel(text, item.label)}
                     </Action>
-                    {item.badge && (
-                      <span className="text-micro font-normal text-muted-foreground">{item.badge}</span>
-                    )}
+                    {item.badge && <span className="text-micro font-normal text-muted-foreground">{item.badge}</span>}
                   </div>
                 );
               })}
@@ -318,8 +332,14 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
         if (block.kind === 'collapsible') {
           const summary = block.formatSummary?.(text) ?? (block.summary ? uiLabel(text, block.summary) : '');
           return (
-            <Collapsible key={key} id={block.id} open={block.defaultOpen} className="settings-collapsible"
-              label={uiLabel(text, block.title ?? ($ => $['settings-advanced-parameters']))} summary={summary}>
+            <Collapsible
+              key={key}
+              id={block.id}
+              open={block.defaultOpen}
+              className="settings-collapsible"
+              label={uiLabel(text, block.title ?? (($) => $['settings-advanced-parameters']))}
+              summary={summary}
+            >
               {children}
             </Collapsible>
           );
@@ -337,10 +357,7 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
             <article
               key={key}
               id={block.id}
-              className={cn(
-                groups.card,
-                block.active && 'border-primary/60 ring-2 ring-primary/15',
-              )}
+              className={cn(groups.card, block.active && 'border-primary/60 ring-2 ring-primary/15')}
             >
               {(block.title || block.badge) && (
                 <div className="mb-compact flex flex-wrap items-center justify-between gap-control">
@@ -348,12 +365,8 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                     <h3 className="m-0 text-reading font-semibold text-foreground">{uiLabel(text, block.title)}</h3>
                   )}
                   <div className="flex items-center gap-compact">
-                    {block.active && (
-                      <Badge>{text(($) => $['settings-editing'])}</Badge>
-                    )}
-                    {block.badge && (
-                      <Badge variant={badgeTones[tone]}>{uiLabel(text, block.badge)}</Badge>
-                    )}
+                    {block.active && <Badge>{text(($) => $['settings-editing'])}</Badge>}
+                    {block.badge && <Badge variant={badgeTones[tone]}>{uiLabel(text, block.badge)}</Badge>}
                   </div>
                 </div>
               )}
@@ -388,7 +401,12 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
   });
 }
 
-export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }: {
+export function SettingsTabs({
+  mode,
+  children,
+  alternateSelected,
+  onSelectTab,
+}: {
   mode: 'platform' | 'role';
   children?: ReactNode;
   alternateSelected?: string;
@@ -421,7 +439,9 @@ export function SettingsTabs({ mode, children, alternateSelected, onSelectTab }:
           className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start"
           aria-current={active === tab.id ? 'page' : undefined}
           disabled={busy}
-          onClick={!alternateSelected && tab.selected ? undefined : onSelectTab ? () => onSelectTab(tab.id) : tab.activate}
+          onClick={
+            !alternateSelected && tab.selected ? undefined : onSelectTab ? () => onSelectTab(tab.id) : tab.activate
+          }
         >
           {translateKnown(
             t,
@@ -442,8 +462,10 @@ function DefaultsGuide() {
   const [step, setStep] = useState<0 | 1>(0);
   if (!preferences || preferences.home === 'skipped' || preferences.dismissed.includes('defaults')) return null;
   const dismiss = () => update({ action: 'dismiss', task: 'defaults' });
-  const target = step === 0 ? '#global-settings-tabs [data-settings-tab=desktop]' : '#global-settings-body .settings-section-card';
-  const title = step === 0 ? t(($) => $['core-guide-defaults-title']) : t(($) => $['core-guide-defaults-priority-title']);
+  const target =
+    step === 0 ? '#global-settings-tabs [data-settings-tab=desktop]' : '#global-settings-body .settings-section-card';
+  const title =
+    step === 0 ? t(($) => $['core-guide-defaults-title']) : t(($) => $['core-guide-defaults-priority-title']);
   return (
     <Spotlight key={`defaults:${step}`} id="defaults" target={target} title={title} onDismiss={dismiss}>
       <p className="m-0">
@@ -477,13 +499,7 @@ function DefaultsGuide() {
   );
 }
 
-function ProactiveAssistDialog({
-  inquiry,
-  busy,
-}: {
-  inquiry: NonNullable<Model['assistInquiry']>;
-  busy: boolean;
-}) {
+function ProactiveAssistDialog({ inquiry, busy }: { inquiry: NonNullable<Model['assistInquiry']>; busy: boolean }) {
   const text = useSettingsText();
   const [mode, setMode] = useState<'light' | 'primary'>('light');
   const [lightModel, setLightModel] = useState(() => {
@@ -497,7 +513,12 @@ function ProactiveAssistDialog({
   const canConfirm = mode === 'primary' || lightModel.trim().length > 0;
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) inquiry.onSkip(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) inquiry.onSkip();
+      }}
+    >
       <DialogContent className="sm:max-w-lg" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-compact">
@@ -655,32 +676,75 @@ export function SettingsBody({
       key={model.epoch}
     >
       {model.header && model.header.length > 0 && <Blocks blocks={model.header} busy={model.busy} />}
-      {guide && <>
-        <TaskGuide task="models"
-          target={guide.current === 0 ? '#global-settings-body [name=baseUrl]'
-            : guide.current === 3 && guide.backHome ? '#guide-return-home'
-            : guide.services ? '#ai-tab-chat'
-            : guide.current === 1 ? '#pull-chat-models'
-            : '#global-settings-body .model-picker, #global-settings-body [name=chat-model]'}
-          title={t(guide.current === 0 ? $ => $['core-guide-service']
-            : guide.current === 1 ? $ => $['core-guide-pull-models']
-            : guide.current === 2 ? $ => $['core-guide-model']
-            : $ => $['core-guide-talk'])}>
-          <p>{renderMultilineCopy(
-            guide.current === 0 ? t($ => $['core-guide-serviceHint'])
-            : guide.current === 1 ? t($ => $['core-guide-pull-models-hint'])
-            : guide.current === 2 ? t($ => $['core-guide-modelHint'])
-            : t($ => $['core-guide-saved']),
-          )}</p>
-        </TaskGuide>
-        {guide.fromChat && <p className="mb-field text-caption whitespace-pre-line text-muted-foreground">{renderMultilineCopy(t($ => $['core-guide-origin']))}</p>}
-        {guide.backHome && <div className="mb-field"><Button id="guide-return-home" type="button" size="sm" variant="outline" disabled={model.busy} onClick={guide.backHome}>
-          {t($ => $['core-guide-back'])}
-        </Button></div>}
-      </>}
+      {guide && (
+        <>
+          <TaskGuide
+            task="models"
+            target={
+              guide.current === 0
+                ? '#global-settings-body [name=baseUrl]'
+                : guide.current === 3 && guide.backHome
+                  ? '#guide-return-home'
+                  : guide.services
+                    ? '#ai-tab-chat'
+                    : guide.current === 1
+                      ? '#pull-chat-models'
+                      : '#global-settings-body .model-picker, #global-settings-body [name=chat-model]'
+            }
+            title={t(
+              guide.current === 0
+                ? ($) => $['core-guide-service']
+                : guide.current === 1
+                  ? ($) => $['core-guide-pull-models']
+                  : guide.current === 2
+                    ? ($) => $['core-guide-model']
+                    : ($) => $['core-guide-talk'],
+            )}
+          >
+            <p>
+              {renderMultilineCopy(
+                guide.current === 0
+                  ? t(($) => $['core-guide-serviceHint'])
+                  : guide.current === 1
+                    ? t(($) => $['core-guide-pull-models-hint'])
+                    : guide.current === 2
+                      ? t(($) => $['core-guide-modelHint'])
+                      : t(($) => $['core-guide-saved']),
+              )}
+            </p>
+          </TaskGuide>
+          {guide.fromChat && (
+            <p className="mb-field text-caption whitespace-pre-line text-muted-foreground">
+              {renderMultilineCopy(t(($) => $['core-guide-origin']))}
+            </p>
+          )}
+          {guide.backHome && (
+            <div className="mb-field">
+              <Button
+                id="guide-return-home"
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={model.busy}
+                onClick={guide.backHome}
+              >
+                {t(($) => $['core-guide-back'])}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
       {model.assistInquiry && <ProactiveAssistDialog inquiry={model.assistInquiry} busy={model.busy} />}
       {model.petSize && <PetSize model={model.petSize} busy={model.busy} />}
-      {model.soundGuide && <TaskGuide task="sound" target="#role-settings-body [data-guide-target=voiceVolume]" title={t($ => $['core-guide-volume'])}>{t($ => $['core-guide-sound'])}</TaskGuide>}
+      {model.soundGuide && (
+        <TaskGuide
+          task="sound"
+          target="#role-settings-body [data-guide-target=voiceVolume]"
+          title={t(($) => $['core-guide-volume'])}
+        >
+          {t(($) => $['core-guide-sound'])}
+        </TaskGuide>
+      )}
       {mode === 'platform' && model.defaultsGuide && <DefaultsGuide />}
       <div
         className={cn(
@@ -720,13 +784,17 @@ export function SettingsBody({
                 </Fragment>
               ),
             )}
-            {(!model.automatic || model.retry) && <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
-              {model.busy && <small role="status">{t($ => $['core-settings-busy'])}</small>}
-              <Button type="submit" disabled={model.busy} aria-busy={model.busy}>
-                {model.busy && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}
-                {model.saveLabel ? uiLabel(settingsText, model.saveLabel) : t(($) => $['core-settings-ui-save-section'])}
-              </Button>
-            </Toolbar>}
+            {(!model.automatic || model.retry) && (
+              <Toolbar className="settings-save sticky bottom-0 z-2 justify-between gap-x-panel rounded-panel border border-border bg-card/92 px-inset py-field shadow-raised backdrop-blur-sm">
+                {model.busy && <small role="status">{t(($) => $['core-settings-busy'])}</small>}
+                <Button type="submit" disabled={model.busy} aria-busy={model.busy}>
+                  {model.busy && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}
+                  {model.saveLabel
+                    ? uiLabel(settingsText, model.saveLabel)
+                    : t(($) => $['core-settings-ui-save-section'])}
+                </Button>
+              </Toolbar>
+            )}
           </form>
         )}
       </div>

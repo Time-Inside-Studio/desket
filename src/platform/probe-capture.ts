@@ -1,4 +1,4 @@
-type CaptureWindow = {webContents: {capturePage(): Promise<{isEmpty(): boolean; toPNG(): Buffer}>}};
+type CaptureWindow = { webContents: { capturePage(): Promise<{ isEmpty(): boolean; toPNG(): Buffer }> } };
 
 // Chromium may briefly reject an offscreen capture during window initialization.
 export async function captureProbe(window: CaptureWindow): Promise<Buffer> {

@@ -59,7 +59,10 @@ export function acquire(root: string, { native = windows() }: { native?: NativeM
   });
 }
 
-export function ordinary(app: Pick<DesktopApp, 'getPath'> & Partial<Pick<DesktopApp, 'desketProfileReady'>>, args: string[] = process.argv) {
+export function ordinary(
+  app: Pick<DesktopApp, 'getPath'> & Partial<Pick<DesktopApp, 'desketProfileReady'>>,
+  args: string[] = process.argv,
+) {
   const options = args.filter((arg) => arg === '--profile-root' || arg.startsWith('--profile-root='));
   if (options.length > 1 || options.some((arg) => arg === '--profile-root')) throw Error('隔离资料目录参数无效');
   const explicit = options[0]?.slice(15);

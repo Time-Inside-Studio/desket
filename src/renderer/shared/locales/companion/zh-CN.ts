@@ -15,9 +15,11 @@ const catalog = {
   'companion-journal-context-confirm-note': '若消息关联了已交付的上一轮角色回复，将一并发送',
   'companion-journal-automatic': '自动记录长期记忆',
   'companion-journal-notices': '在对话中提示记忆变化',
-  'companion-journal-permission': '将待整理的用户消息发送给 {{service}} 的 {{model}}，服务商可能计费。关闭在线整理会清空待整理消息',
+  'companion-journal-permission':
+    '将待整理的用户消息发送给 {{service}} 的 {{model}}，服务商可能计费。关闭在线整理会清空待整理消息',
   'companion-journal-offline': '请先开启在线聊天并选择记忆整理模型，再允许在线整理',
-  'companion-journal-guide': '开启后，聊天时会带入相关长期记忆\n对话中输入「记住：…」或「忘记：…」可直接管理手记\n手动添加可重新记住曾被遗忘的内容',
+  'companion-journal-guide':
+    '开启后，聊天时会带入相关长期记忆\n对话中输入「记住：…」或「忘记：…」可直接管理手记\n手动添加可重新记住曾被遗忘的内容',
   'companion-journal-manual': '手动添加',
   'companion-journal-chat': '来自对话',
   'companion-address-relationship-and-speech-habits': '称呼、关系和口癖',
@@ -735,8 +737,7 @@ const catalog = {
   'companion-no-relevant-or-pinned-memories': '没有相关或置顶记忆',
   'companion-source': '来源 {{source}}',
   'companion-not-recorded': '未记录',
-  'companion-possible-conflict-both-original-entries-are-kept-for-review-below':
-    '可能冲突：保留双方原文，请在下方核对',
+  'companion-possible-conflict-both-original-entries-are-kept-for-review-below': '可能冲突：保留双方原文，请在下方核对',
   'companion-share-this-memory-with-the-selected-characters-a-copy-will-also-be-synchronized-if-the-external-backend-is-enabled':
     '将这条记忆共享给选定范围内的角色？启用外部后端后也会同步副本',
   'companion-choose-or-enter-a-model-name-first': '请先选择或填写模型名称',

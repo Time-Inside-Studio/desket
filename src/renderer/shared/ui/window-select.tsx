@@ -122,7 +122,12 @@ export function WindowSelect({ ref, children, className, fieldClassName, ...prop
         <SelectContent container={container} className="max-w-(--radix-select-content-available-width)">
           {options.map((option) =>
             option.hidden ? null : (
-              <SelectItem key={option.value} value={'option:' + option.value} title={option.title} disabled={option.disabled}>
+              <SelectItem
+                key={option.value}
+                value={'option:' + option.value}
+                title={option.title}
+                disabled={option.disabled}
+              >
                 {option.label}
               </SelectItem>
             ),

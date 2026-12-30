@@ -12,7 +12,14 @@ import { packageCommand } from './api';
 import { initAppI18n } from '../../shared/i18n';
 import { TooltipProvider } from '../../shared/ui/tooltip';
 import { Button } from '../../shared/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../shared/ui/dialog';
 
 function ConsoleWindow() {
   const { t } = useTranslation();
@@ -52,11 +59,19 @@ function ConsoleWindow() {
       <Dialog open={showBetaNotice && visible && !showBrandIntro} onOpenChange={setShowBetaNotice}>
         <DialogContent
           showCloseButton={false}
-          footer={<DialogFooter><Button onClick={() => setShowBetaNotice(false)}>{t($ => $['platform-extra-beta-notice-confirm'])}</Button></DialogFooter>}
+          footer={
+            <DialogFooter>
+              <Button onClick={() => setShowBetaNotice(false)}>
+                {t(($) => $['platform-extra-beta-notice-confirm'])}
+              </Button>
+            </DialogFooter>
+          }
         >
           <DialogHeader>
-            <DialogTitle>{t($ => $['platform-extra-beta-notice-title'])}</DialogTitle>
-            <DialogDescription className="whitespace-pre-line">{t($ => $['platform-extra-beta-notice-description'])}</DialogDescription>
+            <DialogTitle>{t(($) => $['platform-extra-beta-notice-title'])}</DialogTitle>
+            <DialogDescription className="whitespace-pre-line">
+              {t(($) => $['platform-extra-beta-notice-description'])}
+            </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>

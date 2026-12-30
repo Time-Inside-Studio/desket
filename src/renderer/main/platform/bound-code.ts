@@ -15,7 +15,9 @@ function generator(parityBytes: number) {
   let root = 1;
   for (let degree = 0; degree < parityBytes; degree++) {
     const next = [...polynomial, 0];
-    polynomial.forEach((value, index) => { next[index + 1] ^= multiply(value, root); });
+    polynomial.forEach((value, index) => {
+      next[index + 1] ^= multiply(value, root);
+    });
     polynomial = next;
     root = multiply(root, 2);
   }
@@ -41,43 +43,57 @@ function parseIpv4Endpoint(value: string): { ip: number[]; port: number } | null
 
 function isTailscaleIpv4(ip: number[]) {
   const [first, second, third] = ip;
-  return first === 100 && second >= 64 && second <= 127 &&
-    !(second === 100 && (third === 0 || third === 100)) && !(second === 115 && (third === 92 || third === 93));
+  return (
+    first === 100 &&
+    second >= 64 &&
+    second <= 127 &&
+    !(second === 100 && (third === 0 || third === 100)) &&
+    !(second === 115 && (third === 92 || third === 93))
+  );
 }
 
 function parseIpv6Endpoint(value: string) {
   const match = /^\[[0-9a-f:]+\]:(\d{1,5})$/i.exec(value);
   if (!match || !URL.canParse('https://' + value) || !Number(match[1])) return null;
   const host = new URL('https://' + value).hostname.slice(1, -1);
-  const [left, right = ''] = host.split('::').map(part => part || '');
+  const [left, right = ''] = host.split('::').map((part) => part || '');
   const head = left ? left.split(':') : [];
   const tail = right ? right.split(':') : [];
   const groups = [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail];
-  const ip = groups.flatMap(group => {
+  const ip = groups.flatMap((group) => {
     const value = parseInt(group, 16);
     return [value >> 8, value & 255];
   });
-  return {ip, port: Number(match[1])};
+  return { ip, port: Number(match[1]) };
 }
 
 export function boundCodeBytes(invite: string) {
   const match = /^([^#]+)#([\w-]{43})\.([\w-]{43})$/.exec(invite.trim());
   if (!match) throw Error('Invalid Desket Bound Code');
-  const rawEndpoints = match[1].split(',').map((item) => item.trim()).filter(Boolean);
-  const ipv4Endpoints = rawEndpoints.map(parseIpv4Endpoint).filter((item): item is { ip: number[]; port: number } => item !== null);
-  const ipv6 = rawEndpoints.map(parseIpv6Endpoint).filter(item => item !== null);
+  const rawEndpoints = match[1]
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const ipv4Endpoints = rawEndpoints
+    .map(parseIpv4Endpoint)
+    .filter((item): item is { ip: number[]; port: number } => item !== null);
+  const ipv6 = rawEndpoints.map(parseIpv6Endpoint).filter((item) => item !== null);
   if (ipv4Endpoints.length + ipv6.length !== rawEndpoints.length) throw Error('Full QR required');
   const fallbackPort = ipv6[0]?.port;
   const primary = ipv4Endpoints[0] ?? (fallbackPort ? { ip: [0, 0, 0, 0], port: fallbackPort } : null);
   if (!primary) throw Error('Invalid Desket Bound Code endpoint');
 
-  if ([...ipv4Endpoints, ...ipv6].some(item => item.port !== primary.port)) throw Error('Full QR required');
-  const samePort = ipv4Endpoints.filter((item) => item.port === primary.port && item.ip.join('.') !== primary.ip.join('.'));
-  const secondary = (!isTailscaleIpv4(primary.ip) ? samePort.find((item) => isTailscaleIpv4(item.ip)) : samePort.find((item) => !isTailscaleIpv4(item.ip)))
-    ?? samePort[0];
+  if ([...ipv4Endpoints, ...ipv6].some((item) => item.port !== primary.port)) throw Error('Full QR required');
+  const samePort = ipv4Endpoints.filter(
+    (item) => item.port === primary.port && item.ip.join('.') !== primary.ip.join('.'),
+  );
+  const secondary =
+    (!isTailscaleIpv4(primary.ip)
+      ? samePort.find((item) => isTailscaleIpv4(item.ip))
+      : samePort.find((item) => !isTailscaleIpv4(item.ip))) ?? samePort[0];
 
-  const candidates = ipv6.filter(item => item.port === primary.port);
-  const v6 = candidates.find(item => (item.ip[0] & 0xe0) === 0x20) ?? candidates[0];
+  const candidates = ipv6.filter((item) => item.port === primary.port);
+  const v6 = candidates.find((item) => (item.ip[0] & 0xe0) === 0x20) ?? candidates[0];
   const divisor = v6 ? v3Divisor : v2Divisor;
   const payloadSize = totalBytes - divisor.length + 1;
   const result = new Uint8Array(totalBytes);
@@ -98,7 +114,9 @@ export function boundCodeBytes(invite: string) {
   const work = result.slice();
   for (let offset = 0; offset < payloadSize; offset++) {
     const factor = work[offset];
-    divisor.forEach((value, index) => { work[offset + index] ^= multiply(value, factor); });
+    divisor.forEach((value, index) => {
+      work[offset + index] ^= multiply(value, factor);
+    });
   }
   result.set(work.subarray(payloadSize), payloadSize);
   return result;
@@ -119,7 +137,7 @@ export function boundCodeMarks(invite: string) {
       if (!marked(slot)) continue;
       const start = slot;
       while (slot + 1 < slots && slot - start < 2 && marked(slot + 1)) slot++;
-      marks.push({ radius, start: start * 2 * Math.PI / slots, end: slot * 2 * Math.PI / slots });
+      marks.push({ radius, start: (start * 2 * Math.PI) / slots, end: (slot * 2 * Math.PI) / slots });
     }
     offset += slots / 8;
   }

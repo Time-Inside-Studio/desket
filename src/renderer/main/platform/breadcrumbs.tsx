@@ -16,10 +16,12 @@ export const settingsPages = ['usage', ...settingsTabs, 'tutorials', 'data-usage
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
   if (settingsPages.includes(destination.page)) {
-    const settings = destination.page === 'usage'
-      ? { page: 'settings', target: { section: 'links' } }
-      : trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
-    if (destination.page === 'tutorials' || destination.page === 'data-usage') return [{ page: 'home' }, settings, { page: 'about' }, destination];
+    const settings =
+      destination.page === 'usage'
+        ? { page: 'settings', target: { section: 'links' } }
+        : (trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' });
+    if (destination.page === 'tutorials' || destination.page === 'data-usage')
+      return [{ page: 'home' }, settings, { page: 'about' }, destination];
     return [{ page: 'home' }, settings, destination];
   }
   if (destination.page === 'settings') {
@@ -30,7 +32,8 @@ export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation
     }
     return [{ page: 'home' }, settingsEntry, leaf];
   }
-  if (destination.page === 'graph' && ['archive','library'].includes(trail.at(-1)?.page ?? '')) return [...trail, destination];
+  if (destination.page === 'graph' && ['archive', 'library'].includes(trail.at(-1)?.page ?? ''))
+    return [...trail, destination];
   if (morePages.includes(destination.page)) return [{ page: 'home' }, { page: 'more' }, destination];
   if (destination.page !== 'role' && destination.page !== 'archive') return [{ page: 'home' }, destination];
 
@@ -72,13 +75,15 @@ export function Breadcrumbs({ entries, labels, sectionLabels, characters, headin
 
   // The archive and settings can refer to the same character. Show its name once.
   const owner = entries.findLast(({ page }) => page === 'role' || page === 'archive');
-  const name = owner && characters?.find((item) =>
-    item.characterId === owner.target?.characterId && item.version === owner.target?.version,
-  )?.name;
+  const name =
+    owner &&
+    characters?.find((item) => item.characterId === owner.target?.characterId && item.version === owner.target?.version)
+      ?.name;
   const label = (entry: PageLocation) => {
-    const text = entry === current && entry.page === 'settings' && entry.target?.section
-      ? sectionLabels?.[entry.target.section] ?? labels[entry.page]
-      : labels[entry.page];
+    const text =
+      entry === current && entry.page === 'settings' && entry.target?.section
+        ? (sectionLabels?.[entry.target.section] ?? labels[entry.page])
+        : labels[entry.page];
     return entry === owner && name ? text + ' / ' + name : text;
   };
   const title = (
@@ -96,7 +101,10 @@ export function Breadcrumbs({ entries, labels, sectionLabels, characters, headin
   if (entries.length === 1) return title;
 
   return (
-    <nav className="platform-breadcrumbs -ms-compact min-w-0 flex-1 text-muted-foreground" aria-label={t(($) => $['core-view-breadcrumb'])}>
+    <nav
+      className="platform-breadcrumbs -ms-compact min-w-0 flex-1 text-muted-foreground"
+      aria-label={t(($) => $['core-view-breadcrumb'])}
+    >
       <ol className="flex items-center gap-tight">
         {entries.map((entry, index) => (
           <li
@@ -105,7 +113,9 @@ export function Breadcrumbs({ entries, labels, sectionLabels, characters, headin
             data-with-character={entry === owner && name ? '' : undefined}
           >
             {index > 0 && <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
-            {entry === current ? title : (
+            {entry === current ? (
+              title
+            ) : (
               <Button
                 type="button"
                 variant="ghost"

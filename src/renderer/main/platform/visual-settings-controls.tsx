@@ -30,7 +30,16 @@ function OptionGraphic({ fieldId, optionKey }: { fieldId: string; optionKey: str
           strokeWidth="1.3"
         />
         {/* Screen right bezel highlight */}
-        <line x1="90" y1="8" x2="90" y2="52" stroke="currentColor" strokeOpacity="0.65" strokeWidth="2.2" strokeLinecap="round" />
+        <line
+          x1="90"
+          y1="8"
+          x2="90"
+          y2="52"
+          stroke="currentColor"
+          strokeOpacity="0.65"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
 
         {optionKey === 'horizontal' ? (
           <>
@@ -139,27 +148,87 @@ function OptionGraphic({ fieldId, optionKey }: { fieldId: string; optionKey: str
     return (
       <svg viewBox="0 0 112 60" className="h-12 w-24 shrink-0 text-current" aria-hidden="true">
         {/* Monitor frame + bottom taskbar */}
-        <rect x="12" y="7" width="88" height="46" rx="6" fill="currentColor" fillOpacity="0.03" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.4" />
+        <rect
+          x="12"
+          y="7"
+          width="88"
+          height="46"
+          rx="6"
+          fill="currentColor"
+          fillOpacity="0.03"
+          stroke="currentColor"
+          strokeOpacity="0.32"
+          strokeWidth="1.4"
+        />
         <line x1="13" y1="46" x2="99" y2="46" stroke="currentColor" strokeOpacity="0.2" strokeWidth="1" />
         {optionKey === 'screen' && (
           <>
-            <rect x="17" y="12" width="78" height="31" rx="3.5" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeOpacity="0.55" strokeDasharray="3 2.5" strokeWidth="1.2" />
-            <path d="M32 27h48M36 23.5L32 27l4 3.5M76 23.5L80 27l-4 3.5" fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+            <rect
+              x="17"
+              y="12"
+              width="78"
+              height="31"
+              rx="3.5"
+              fill="currentColor"
+              fillOpacity="0.14"
+              stroke="currentColor"
+              strokeOpacity="0.55"
+              strokeDasharray="3 2.5"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M32 27h48M36 23.5L32 27l4 3.5M76 23.5L80 27l-4 3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <circle cx="56" cy="24" r="4.2" fill="currentColor" />
             <path d="M51 34c1-4.5 9-4.5 10 0" fill="currentColor" />
           </>
         )}
         {optionKey === 'bottom' && (
           <>
-            <rect x="17" y="34" width="78" height="11" rx="3" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.2" />
-            <path d="M28 39.5h56M32 37l-4 2.5 4 2.5M80 37l4 2.5-4 2.5" fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+            <rect
+              x="17"
+              y="34"
+              width="78"
+              height="11"
+              rx="3"
+              fill="currentColor"
+              fillOpacity="0.18"
+              stroke="currentColor"
+              strokeOpacity="0.6"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M28 39.5h56M32 37l-4 2.5 4 2.5M80 37l4 2.5-4 2.5"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <circle cx="56" cy="36.5" r="3.8" fill="currentColor" />
             <path d="M51.5 44.5c1-4 8-4 9 0" fill="currentColor" />
           </>
         )}
         {optionKey === 'nearby' && (
           <>
-            <circle cx="66" cy="30" r="13" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeOpacity="0.6" strokeDasharray="3 2.5" strokeWidth="1.2" />
+            <circle
+              cx="66"
+              cy="30"
+              r="13"
+              fill="currentColor"
+              fillOpacity="0.15"
+              stroke="currentColor"
+              strokeOpacity="0.6"
+              strokeDasharray="3 2.5"
+              strokeWidth="1.2"
+            />
             <circle cx="66" cy="27.5" r="4" fill="currentColor" />
             <path d="M61.5 36.5c1-4 8-4 9 0" fill="currentColor" />
           </>
@@ -171,21 +240,77 @@ function OptionGraphic({ fieldId, optionKey }: { fieldId: string; optionKey: str
   if (fieldId === 'behaviorMode') {
     return (
       <svg viewBox="0 0 112 60" className="h-12 w-24 shrink-0 text-current" aria-hidden="true">
-        <line x1="16" y1="47" x2="96" y2="47" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.4" strokeLinecap="round" />
+        <line
+          x1="16"
+          y1="47"
+          x2="96"
+          y2="47"
+          stroke="currentColor"
+          strokeOpacity="0.28"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
         {optionKey === 'fixed' ? (
           <>
             <ellipse cx="56" cy="47" rx="12" ry="3" fill="currentColor" fillOpacity="0.18" />
-            <circle cx="56" cy="22" r="7" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M47 46v-8c0-5 4-9 9-9s9 4 9 9v8z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            <circle
+              cx="56"
+              cy="22"
+              r="7"
+              fill="currentColor"
+              fillOpacity="0.2"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M47 46v-8c0-5 4-9 9-9s9 4 9 9v8z"
+              fill="currentColor"
+              fillOpacity="0.16"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
             <circle cx="56" cy="47" r="2.5" fill="currentColor" />
           </>
         ) : (
           <>
             {/* Motion ghost + walking character + path arrow */}
-            <circle cx="28" cy="24" r="5.5" fill="currentColor" fillOpacity="0.08" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.2" strokeDasharray="2 2" />
-            <circle cx="48" cy="22" r="7" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M39 46v-8c0-5 4-9 9-9s9 4 9 9v8z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-            <path d="M63 32h25m-5-4.5L88 32l-5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            <circle
+              cx="28"
+              cy="24"
+              r="5.5"
+              fill="currentColor"
+              fillOpacity="0.08"
+              stroke="currentColor"
+              strokeOpacity="0.25"
+              strokeWidth="1.2"
+              strokeDasharray="2 2"
+            />
+            <circle
+              cx="48"
+              cy="22"
+              r="7"
+              fill="currentColor"
+              fillOpacity="0.22"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M39 46v-8c0-5 4-9 9-9s9 4 9 9v8z"
+              fill="currentColor"
+              fillOpacity="0.16"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M63 32h25m-5-4.5L88 32l-5 4.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </>
         )}
       </svg>
@@ -231,12 +356,7 @@ function OptionGraphic({ fieldId, optionKey }: { fieldId: string; optionKey: str
   }
 
   // performanceMode: frame cadence sequence
-  const frames =
-    optionKey === 'economy'
-      ? [36, 72]
-      : optionKey === 'balanced'
-        ? [28, 56, 84]
-        : [22, 39, 56, 73, 90];
+  const frames = optionKey === 'economy' ? [36, 72] : optionKey === 'balanced' ? [28, 56, 84] : [22, 39, 56, 73, 90];
   return (
     <svg viewBox="0 0 112 60" className="h-12 w-24 shrink-0 text-current" aria-hidden="true">
       <path
@@ -399,9 +519,7 @@ export function SectionScheduleBar({ blocks }: { blocks: Block[] }) {
           <Moon className="size-3.5 shrink-0 text-primary" />
           <span>
             {t(
-              pair.kind === 'sleep'
-                ? ($) => $['core-visual-schedule-sleep']
-                : ($) => $['core-visual-schedule-quiet'],
+              pair.kind === 'sleep' ? ($) => $['core-visual-schedule-sleep'] : ($) => $['core-visual-schedule-quiet'],
               { start: pad(start), end: pad(end) },
             )}
           </span>

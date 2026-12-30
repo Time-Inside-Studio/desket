@@ -15,7 +15,8 @@ const catalog = {
   'core-chat-files-share-help': '仅包含当前会话的聊天内容，不含个人设置与密钥',
   'core-chat-files-share-error': '未能生成分享内容，请确认会话内已有消息并检查存储权限',
   'core-chat-files-backup': '角色完整备份',
-  'core-chat-files-backup-help': '备份范围：全部会话、长期记忆、重要日程、衣柜搭配与相处设定\n恢复备份时会替换当前角色的本机数据',
+  'core-chat-files-backup-help':
+    '备份范围：全部会话、长期记忆、重要日程、衣柜搭配与相处设定\n恢复备份时会替换当前角色的本机数据',
   'core-chat-files-create': '创建备份',
   'core-chat-files-restore': '恢复备份',
   'core-chat-files-restored': '已恢复角色备份',
@@ -56,7 +57,8 @@ const catalog = {
   'core-speed-fast': '速度优先',
   'core-speed-normal': '标准',
   'core-speed-slow': '体验优先',
-  'core-speed-help': '速度优先：立即处理并尽快送达回复\n体验优先：留出思考与逐条输入时间\n插话支持：两种风格均可随时插话，角色会在下一轮参考未发出的台词',
+  'core-speed-help':
+    '速度优先：立即处理并尽快送达回复\n体验优先：留出思考与逐条输入时间\n插话支持：两种风格均可随时插话，角色会在下一轮参考未发出的台词',
   'core-memory-undo': '撤销',
   'core-memory-added': '已记入角色手记',
   'core-memory-updated': '已更新角色手记',
@@ -65,7 +67,8 @@ const catalog = {
   'core-memory-timeline': '顺延',
   'core-memory-isolated': '独立',
   'core-memory-global': '互通',
-  'core-memory-help': '顺延：按会话时间先后读取此前的记忆\n独立：保留对话记录，暂停读写长期记忆\n互通：参考该角色的全部有效记忆',
+  'core-memory-help':
+    '顺延：按会话时间先后读取此前的记忆\n独立：保留对话记录，暂停读写长期记忆\n互通：参考该角色的全部有效记忆',
   'core-memory-temporary': '新建临时对话',
   'core-memory-temporary-help': '仅参考本次对话内容，不读取也不写入长期记忆，聊天记录仍保留在列表中',
   'core-memory-delete': '同时忘记由此会话产生的长期记忆',
@@ -95,7 +98,8 @@ const catalog = {
   'core-guide-activate': '启用资源',
   'core-guide-service': '第 1 步：保存聊天服务',
   'core-guide-pull-models': '第 2 步：先拉取可用模型列表',
-  'core-guide-pull-models-hint': '服务地址与密钥已就绪\n先点击这里拉取服务商支持的模型列表，直接点选即可，避免手写拼写错误',
+  'core-guide-pull-models-hint':
+    '服务地址与密钥已就绪\n先点击这里拉取服务商支持的模型列表，直接点选即可，避免手写拼写错误',
   'core-guide-model': '第 3 步：选择主力模型并保存',
   'core-guide-origin': '来自聊天窗口：保存聊天模型后会自动返回原会话\n若原窗口已收起或切换了会话，可随时重新打开聊天',
   'core-guide-serviceHint': '填写服务商提供的地址和访问密钥\n保存服务后即可一键拉取可用模型列表',
@@ -135,7 +139,8 @@ const catalog = {
   'core-guide-defaults-title': '全局角色设置',
   'core-guide-defaults-intro': '这里为所有角色提供默认的桌面显示与声音配置。未单独调整的角色都会自动跟随这里的设定',
   'core-guide-defaults-priority-title': '优先级规则：角色设置优先',
-  'core-guide-defaults-priority-body': '单角色在「角色设置 → 桌面与声音」中开启「单独设置」后，该项优先级高于全局角色设置，不会随此处修改而改变。关闭「单独设置」后即恢复跟随全局',
+  'core-guide-defaults-priority-body':
+    '单角色在「角色设置 → 桌面与声音」中开启「单独设置」后，该项优先级高于全局角色设置，不会随此处修改而改变。关闭「单独设置」后即恢复跟随全局',
   'core-settings-busy': '正在处理…',
   'core-session-history-available': '回复时会参考最近 {{total}} 条消息',
   'core-choice-clear': '清空选择',
@@ -226,7 +231,8 @@ const catalog = {
   'core-shortcuts-alt-focus': '在托盘或菜单栏选中角色，打开「窗口控制 → 专注模式」',
   'core-shortcuts-alt-appearance': '在托盘或菜单栏选中角色，再选择「恢复普通外观」',
   'core-shortcuts-target': '有多个角色时，先点一下要操作的角色。开启专注模式后，鼠标点击会穿过角色',
-  'core-shortcuts-help': '角色启动后可使用全局快捷键\n快速隐藏：收起角色、聊天中心和多人舞台，主窗口保持可见\n中断规则：隐藏时会结束聊天中心的文字群聊并停止舞台当前轮',
+  'core-shortcuts-help':
+    '角色启动后可使用全局快捷键\n快速隐藏：收起角色、聊天中心和多人舞台，主窗口保持可见\n中断规则：隐藏时会结束聊天中心的文字群聊并停止舞台当前轮',
   'core-nav-more': '更多',
   'core-more-pocket': '连接手机和平板，选择要同步的内容',
   'core-more-graph': '查看同一作品中的人物关系，补充自己的设定',
@@ -244,28 +250,37 @@ const catalog = {
   'core-nav-about': '关于',
   'core-data-usage-title': '数据使用说明',
   'core-data-usage-local': '本机保存的内容',
-  'core-data-usage-local-body': 'Desket 在这台电脑上保存角色包、相处设定、衣柜搭配、对话和长期记忆，方便你继续上次的陪伴。持久保存的服务访问密钥经过加密。全屏隐藏和截图让位功能会在本机判断应用和窗口状态，macOS 可通过辅助功能权限获取窗口变化',
+  'core-data-usage-local-body':
+    'Desket 在这台电脑上保存角色包、相处设定、衣柜搭配、对话和长期记忆，方便你继续上次的陪伴。持久保存的服务访问密钥经过加密。全屏隐藏和截图让位功能会在本机判断应用和窗口状态，macOS 可通过辅助功能权限获取窗口变化',
   'core-data-usage-ai': 'AI 聊天与输入补全',
-  'core-data-usage-ai-body': '生成回复、整理记忆或发起主动消息时，你选择的 AI 服务会按需收到角色资料、近期对话、摘要和相关记忆。输入补全会发送正在编辑的草稿。开启图片理解后，发给角色的图片也会交给模型处理。服务方按其数据政策处理这些内容',
+  'core-data-usage-ai-body':
+    '生成回复、整理记忆或发起主动消息时，你选择的 AI 服务会按需收到角色资料、近期对话、摘要和相关记忆。输入补全会发送正在编辑的草稿。开启图片理解后，发给角色的图片也会交给模型处理。服务方按其数据政策处理这些内容',
   'core-data-usage-memory': '记忆检索与外部记忆库',
-  'core-data-usage-memory-body': '开启向量模型后，所选服务会把记忆文本和查询内容转换成用于匹配的数字向量。开启外部记忆库同步后，你配置的 Qdrant 服务会保存记忆文本副本、向量和角色访问范围',
+  'core-data-usage-memory-body':
+    '开启向量模型后，所选服务会把记忆文本和查询内容转换成用于匹配的数字向量。开启外部记忆库同步后，你配置的 Qdrant 服务会保存记忆文本副本、向量和角色访问范围',
   'core-data-usage-daily': '城市、天气与日程',
-  'core-data-usage-daily-body': '开启位置功能后，Desket 使用填写的城市，或通过 GeoJS 根据网络地址估算城市。查询天气时，Open-Meteo 会收到用于查找地点的城市名或保留一位小数的经纬度。选中的时间、城市、天气和重要日程可随日常聊天或主动关心请求发给模型',
+  'core-data-usage-daily-body':
+    '开启位置功能后，Desket 使用填写的城市，或通过 GeoJS 根据网络地址估算城市。查询天气时，Open-Meteo 会收到用于查找地点的城市名或保留一位小数的经纬度。选中的时间、城市、天气和重要日程可随日常聊天或主动关心请求发给模型',
   'core-data-usage-sync': '设备同步与访问密钥',
-  'core-data-usage-sync-body': '配对后，设备按同步范围交换角色包、对话、记忆和搭配等内容。双方开启自动同步并允许同步模型配置时，支持的服务会连同访问密钥一起同步。配置中继后，设备可通过中继转发加密流量。你可以在「设备同步」中调整范围或暂停同步',
+  'core-data-usage-sync-body':
+    '配对后，设备按同步范围交换角色包、对话、记忆和搭配等内容。双方开启自动同步并允许同步模型配置时，支持的服务会连同访问密钥一起同步。配置中继后，设备可通过中继转发加密流量。你可以在「设备同步」中调整范围或暂停同步',
   'core-data-usage-integrations': 'Bot 连接与插件',
-  'core-data-usage-integrations-body': '启用 Bot 连接后，Desket 会接收外部平台的消息、发送者和会话标识，按配置交给角色处理，并将回复发回对应会话。插件可使用你授予的权限，安装时可查看每项权限的用途',
+  'core-data-usage-integrations-body':
+    '启用 Bot 连接后，Desket 会接收外部平台的消息、发送者和会话标识，按配置交给角色处理，并将回复发回对应会话。插件可使用你授予的权限，安装时可查看每项权限的用途',
   'core-data-usage-network': '关于页头像与外部链接',
-  'core-data-usage-network-body': '关于页会按需向 Gravatar 或 GitHub 请求贡献者头像，使用的是贡献者的邮箱摘要或 GitHub 用户名。网站可收到你的网络地址。打开外部链接后，目标网站按其政策处理访问记录',
+  'core-data-usage-network-body':
+    '关于页会按需向 Gravatar 或 GitHub 请求贡献者头像，使用的是贡献者的邮箱摘要或 GitHub 用户名。网站可收到你的网络地址。打开外部链接后，目标网站按其政策处理访问记录',
   'core-data-usage-manage': '日志、导出与删除',
-  'core-data-usage-manage-body': '本机诊断日志记录运行状态和错误。详细模型日志可能包含对话、相处设定和提示词，最多保留最近 7 天的 120 条记录，总量上限为 2 MB。你可以清空日志、删除会话、单独清理长期记忆或清除访问密钥。导出的聊天记录和备份需在保存位置另行管理',
+  'core-data-usage-manage-body':
+    '本机诊断日志记录运行状态和错误。详细模型日志可能包含对话、相处设定和提示词，最多保留最近 7 天的 120 条记录，总量上限为 2 MB。你可以清空日志、删除会话、单独清理长期记忆或清除访问密钥。导出的聊天记录和备份需在保存位置另行管理',
   'core-nav-changelog': '更新日志',
   'core-changelog-intro': '按仓库版本整理本端的新增、优化、移除与修复',
   'core-about-version': '应用版本',
   'core-about-build': '构建号',
   'core-about-license': '项目许可',
   'core-about-license-name': 'MIT + NO CLAUDE License (MITNC-1.0)',
-  'core-about-license-notice': '符合协议条件的个人及组织可以使用、修改、分发和商业使用本项目，须保留版权声明、许可声明及第 2 条约定。第 2 条规定了针对 Anthropic 及相关主体的授权排除和权利保留',
+  'core-about-license-notice':
+    '符合协议条件的个人及组织可以使用、修改、分发和商业使用本项目，须保留版权声明、许可声明及第 2 条约定。第 2 条规定了针对 Anthropic 及相关主体的授权排除和权利保留',
   'core-about-repositories': '仓库地址',
   'core-about-authors': '作者',
   'core-about-acknowledgments': '鸣谢',
@@ -722,8 +737,7 @@ const catalog = {
   'core-import-dialog-installing': '正在安装资源包…',
   'core-import-dialog-installed': '资源包已安装，可在角色库选择启动',
   'core-guide-ai-choice-title': '角色「{{name}}」已就绪，需要开启 AI 自由对话吗？',
-  'core-guide-ai-choice-subtitle':
-    '可按你的使用偏好自由选择\n随时都能在「设置 → AI 聊天服务」补充或切换模型',
+  'core-guide-ai-choice-subtitle': '可按你的使用偏好自由选择\n随时都能在「设置 → AI 聊天服务」补充或切换模型',
   'core-guide-ai-choice-recommended': '推荐',
   'core-guide-ai-choice-chat-title': '开启 AI 自由对话',
   'core-guide-ai-choice-chat-desc':
@@ -767,8 +781,7 @@ const catalog = {
     '一键选模型：填写服务地址与密钥后，先拉取可用模型列表即可直接选用\n自动返回会话：保存模型后将自动回到当前对话窗口，输入草稿也会保留',
   'core-chat-unconfigured-card-cta': '去配置并拉取模型',
   'core-memory-quick-title': '长期记忆快捷设置',
-  'core-memory-quick-subtitle':
-    '在此快速控制角色的长期记忆开关\n与「角色手记 → 记忆」实时同步',
+  'core-memory-quick-subtitle': '在此快速控制角色的长期记忆开关\n与「角色手记 → 记忆」实时同步',
   'core-memory-quick-count': '已保存 {{count}} 条',
   'core-memory-quick-route-ready': '记忆总结模型已就绪：{{model}}',
   'core-memory-quick-route-missing': '尚未配置记忆总结模型（可在 AI 聊天服务中指定）',

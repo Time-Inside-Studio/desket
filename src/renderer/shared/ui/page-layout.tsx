@@ -18,7 +18,12 @@ export function PageHeader({
   return (
     <header className={cn('flex flex-wrap items-center justify-between gap-panel', className)} {...props}>
       <div className="min-w-0 space-y-tight">
-        <h1 {...headingProps} className={cn('text-title leading-tight font-semibold tracking-tight', headingProps?.className)}>{title}</h1>
+        <h1
+          {...headingProps}
+          className={cn('text-title leading-tight font-semibold tracking-tight', headingProps?.className)}
+        >
+          {title}
+        </h1>
         {description && (
           <p className="max-w-prose text-caption leading-relaxed whitespace-pre-line text-muted-foreground">
             {renderMultilineCopy(description)}
@@ -34,10 +39,18 @@ export function Toolbar({ className, ...props }: ComponentProps<'div'>) {
   return <div className={cn('flex flex-wrap items-center gap-control', className)} {...props} />;
 }
 
-export function PageToolbar({ className, summary, children, ...props }: ComponentProps<'div'> & { summary?: ReactNode }) {
+export function PageToolbar({
+  className,
+  summary,
+  children,
+  ...props
+}: ComponentProps<'div'> & { summary?: ReactNode }) {
   return (
     <Toolbar
-      className={cn('platform-surface page-toolbar min-w-0 justify-between rounded-panel border border-border bg-card px-inset py-row text-card-foreground', className)}
+      className={cn(
+        'platform-surface page-toolbar min-w-0 justify-between rounded-panel border border-border bg-card px-inset py-row text-card-foreground',
+        className,
+      )}
       {...props}
     >
       {summary != null && (
@@ -55,7 +68,10 @@ export function ActionRow({ className, ...props }: ComponentProps<'div'>) {
 export function EmptyState({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
-      className={cn('empty-state col-span-full flex flex-col items-center gap-control rounded-panel border border-border bg-card p-wide text-center text-muted-foreground', className)}
+      className={cn(
+        'empty-state col-span-full flex flex-col items-center gap-control rounded-panel border border-border bg-card p-wide text-center text-muted-foreground',
+        className,
+      )}
       {...props}
     />
   );
@@ -76,7 +92,11 @@ export function Notice({
   return (
     <div
       role={role}
-      className={cn('min-w-0 rounded-panel border px-panel py-field text-body wrap-anywhere', noticeColors[tone], className)}
+      className={cn(
+        'min-w-0 rounded-panel border px-panel py-field text-body wrap-anywhere',
+        noticeColors[tone],
+        className,
+      )}
       {...props}
     />
   );

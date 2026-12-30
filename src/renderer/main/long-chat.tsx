@@ -321,8 +321,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const storyUnavailable = !!sessionModel.storyError || (!!storyKey && !currentStory);
   const hasTimeline = choices.length > 0 || storyUnavailable;
   const storyButtonLabel =
-    currentStory?.name ||
-    (storyUnavailable ? t(($) => $['core-story-unavailable']) : t(($) => $['core-story-daily']));
+    currentStory?.name || (storyUnavailable ? t(($) => $['core-story-unavailable']) : t(($) => $['core-story-daily']));
   const storyTooltip = currentStory
     ? `${t(($) => $['core-story-timeline'])} / ${currentStory.label}`
     : storyUnavailable
@@ -666,10 +665,19 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 />
                               )}
                               {item.storyKey && (
-                                <Milestone className="size-3 shrink-0 text-primary/80 group-hover:hidden group-focus-within:hidden" aria-hidden="true" />
+                                <Milestone
+                                  className="size-3 shrink-0 text-primary/80 group-hover:hidden group-focus-within:hidden"
+                                  aria-hidden="true"
+                                />
                               )}
                               {receivesBot && (
-                                <Bot className={cn('size-3 shrink-0 text-primary group-hover:hidden group-focus-within:hidden', fixedBot && 'fill-current')} aria-hidden="true" />
+                                <Bot
+                                  className={cn(
+                                    'size-3 shrink-0 text-primary group-hover:hidden group-focus-within:hidden',
+                                    fixedBot && 'fill-current',
+                                  )}
+                                  aria-hidden="true"
+                                />
                               )}
                               {!confirming && timeLabel && (
                                 <span className="shrink-0 text-micro font-normal tabular-nums text-muted-foreground/80 group-hover:hidden group-focus-within:hidden">
@@ -680,21 +688,30 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                             <div
                               className={cn(
                                 'shrink-0 items-center gap-0.5',
-                                confirming
-                                  ? 'flex'
-                                  : 'hidden group-hover:flex group-focus-within:flex',
+                                confirming ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
                               )}
                             >
                               <IconTooltipButton
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                tooltip={isPinned ? t(($) => $['core-chat-session-unpin']) : t(($) => $['core-chat-session-pin'])}
-                                ariaLabel={isPinned ? t(($) => $['core-chat-session-unpin']) : t(($) => $['core-chat-session-pin'])}
+                                tooltip={
+                                  isPinned
+                                    ? t(($) => $['core-chat-session-unpin'])
+                                    : t(($) => $['core-chat-session-pin'])
+                                }
+                                ariaLabel={
+                                  isPinned
+                                    ? t(($) => $['core-chat-session-unpin'])
+                                    : t(($) => $['core-chat-session-pin'])
+                                }
                                 aria-pressed={isPinned}
                                 disabled={confirming}
                                 side="top"
-                                className={cn('text-muted-foreground hover:text-foreground', isPinned && 'text-primary')}
+                                className={cn(
+                                  'text-muted-foreground hover:text-foreground',
+                                  isPinned && 'text-primary',
+                                )}
                                 onClick={() => sessionModel.onPin?.(item.id, !isPinned)}
                               >
                                 <Pin className={cn('size-3', isPinned && 'fill-current')} aria-hidden="true" />
@@ -709,8 +726,16 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                   aria-pressed={fixedBot}
                                   disabled={confirming}
                                   side="top"
-                                  className={cn('text-muted-foreground hover:text-foreground', receivesBot && 'text-primary')}
-                                  onClick={() => sessionModel.onBotSession?.(fixedBot ? null : item.id, fixedBot ? 'last-used' : 'manual')}
+                                  className={cn(
+                                    'text-muted-foreground hover:text-foreground',
+                                    receivesBot && 'text-primary',
+                                  )}
+                                  onClick={() =>
+                                    sessionModel.onBotSession?.(
+                                      fixedBot ? null : item.id,
+                                      fixedBot ? 'last-used' : 'manual',
+                                    )
+                                  }
                                 >
                                   <Bot className={cn('size-3', fixedBot && 'fill-current')} aria-hidden="true" />
                                 </IconTooltipButton>
@@ -724,11 +749,16 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                                 aria-pressed={fixedTarget}
                                 disabled={confirming}
                                 side="top"
-                                className={cn('text-muted-foreground hover:text-foreground', receivesMessages && 'text-primary')}
-                                onClick={() => sessionModel.onActiveMessage?.(
-                                  fixedTarget ? null : item.id,
-                                  fixedTarget ? 'last-used' : 'manual',
+                                className={cn(
+                                  'text-muted-foreground hover:text-foreground',
+                                  receivesMessages && 'text-primary',
                                 )}
+                                onClick={() =>
+                                  sessionModel.onActiveMessage?.(
+                                    fixedTarget ? null : item.id,
+                                    fixedTarget ? 'last-used' : 'manual',
+                                  )
+                                }
                               >
                                 <Bell className={cn('size-3', fixedTarget && 'fill-current')} aria-hidden="true" />
                               </IconTooltipButton>
@@ -861,11 +891,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               />
               <div className="flex items-center justify-between gap-compact">
                 <span className="text-caption font-medium text-foreground">{t(($) => $['core-memory-range'])}</span>
-                <InfoTip
-                  label={t(($) => $['core-memory-range'])}
-                  content={<MemoryPolicyDiagram />}
-                  side="top"
-                />
+                <InfoTip label={t(($) => $['core-memory-range'])} content={<MemoryPolicyDiagram />} side="top" />
               </div>
               <Tabs
                 value={activeMemoryPolicy}
@@ -913,19 +939,13 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           )}
 
           <div className="long-chat-stage relative flex min-h-0 flex-1 flex-col">
-            <LongChatMessages
-              sessionKey={sessionModel.activeSessionId}
-              imMode={!!client}
-              avatar={avatar}
-            />
+            <LongChatMessages sessionKey={sessionModel.activeSessionId} imMode={!!client} avatar={avatar} />
 
             <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
               <div className="long-chat-dock-inner mx-auto flex w-full max-w-(--chat-content-width) flex-col">
                 <LatestMessagesButton id="latest" className="long-chat-latest mb-row self-center" hidden />
                 {runtimeState.ready && runtimeState.dialogueEnabled && !runtimeState.aiConfigured && (
-                  <UnconfiguredModelCard
-                    onConfigure={() => document.getElementById('settings')?.click()}
-                  />
+                  <UnconfiguredModelCard onConfigure={() => document.getElementById('settings')?.click()} />
                 )}
                 {runtimeState.ready &&
                   runtimeState.dialogueEnabled &&
@@ -1064,7 +1084,11 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           if (!open && !generatingTitle) setRenameTarget(null);
         }}
       >
-        <DialogContent aria-describedby={undefined} onEscapeKeyDown={(event) => event.stopPropagation()} className="sm:max-w-sm">
+        <DialogContent
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => event.stopPropagation()}
+          className="sm:max-w-sm"
+        >
           <DialogHeader>
             <DialogTitle>{t(($) => $['core-chat-session-rename'])}</DialogTitle>
           </DialogHeader>

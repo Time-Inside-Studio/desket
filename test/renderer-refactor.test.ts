@@ -1,16 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getSceneRoles, getTextParticipantIds, isSceneGroupValid } from '../src/renderer/main/platform/group-chat/scene.ts';
+import {
+  getSceneRoles,
+  getTextParticipantIds,
+  isSceneGroupValid,
+} from '../src/renderer/main/platform/group-chat/scene.ts';
 import { initialManifest } from '../src/renderer/main/platform/package-management/author-manifest.ts';
 import { dependencyOrder } from '../src/renderer/main/platform/package-management/inventory.ts';
-import { filterLibrary, localizeLibrary, selectedVersion, type LibraryView } from '../src/renderer/main/platform/workspace/library-model.ts';
+import {
+  filterLibrary,
+  localizeLibrary,
+  selectedVersion,
+  type LibraryView,
+} from '../src/renderer/main/platform/workspace/library-model.ts';
 
 const library: LibraryView = {
   collectionRevision: 1,
-  groups: [{ id: 'home', name: '庭院' }, { id: 'away', name: '我的收藏' }, { id: 'ungrouped', name: '未分组' }],
+  groups: [
+    { id: 'home', name: '庭院' },
+    { id: 'away', name: '我的收藏' },
+    { id: 'ungrouped', name: '未分组' },
+  ],
   items: ['home', 'away'].map((groupId) => ({
-    characterId: `role-${groupId}`, version: 'v1', packageVersion: '1.0.0', groupId, name: '小猫',
-    presentation: { collectionId: groupId, collectionName: '庭院', localized: { en: { name: 'Kitten', collectionName: 'Garden' } } },
+    characterId: `role-${groupId}`,
+    version: 'v1',
+    packageVersion: '1.0.0',
+    groupId,
+    name: '小猫',
+    presentation: {
+      collectionId: groupId,
+      collectionName: '庭院',
+      localized: { en: { name: 'Kitten', collectionName: 'Garden' } },
+    },
   })),
 };
 
@@ -18,10 +39,16 @@ test('switching library languages preserves original names and user-renamed grou
   const chinese = localizeLibrary(library, 'zh-CN', '未分组');
   const english = localizeLibrary(chinese, 'en', 'Ungrouped');
   assert.equal(english.items[0].name, 'Kitten');
-  assert.deepEqual(english.groups.map((group) => group.name), ['Garden', '我的收藏', 'Ungrouped']);
+  assert.deepEqual(
+    english.groups.map((group) => group.name),
+    ['Garden', '我的收藏', 'Ungrouped'],
+  );
   const fallback = localizeLibrary(english, 'zh-TW', '未分組');
   assert.equal(fallback.items[0].name, '小猫');
-  assert.deepEqual(fallback.groups.map((group) => group.name), ['庭院', '我的收藏', '未分組']);
+  assert.deepEqual(
+    fallback.groups.map((group) => group.name),
+    ['庭院', '我的收藏', '未分組'],
+  );
   assert.equal(library.items[0].originalName, undefined);
 });
 
@@ -46,7 +73,12 @@ const roles = [
   { characterId: 'visitor', name: 'Visitor', collectionId: 'other', eligible: true },
 ];
 const scene = {
-  id: 'room', name: 'Room', group: 'home', opening: '', collectionId: 'home', seats: ['guest', 'host', 'visitor'],
+  id: 'room',
+  name: 'Room',
+  group: 'home',
+  opening: '',
+  collectionId: 'home',
+  seats: ['guest', 'host', 'visitor'],
 };
 
 test('scene selection respects both collection membership and seats, including an explicitly empty selection', () => {
@@ -54,13 +86,23 @@ test('scene selection respects both collection membership and seats, including a
   assert.deepEqual(available, roles.slice(0, 2));
   assert.deepEqual(getSceneRoles(roles), roles);
   const selection = {
-    roles: available, scene, sceneId: scene.id, savedIds: ['visitor', 'guest', 'host'], stageSelections: {},
+    roles: available,
+    scene,
+    sceneId: scene.id,
+    savedIds: ['visitor', 'guest', 'host'],
+    stageSelections: {},
   };
   assert.deepEqual(getTextParticipantIds(selection), ['guest', 'host']);
   assert.deepEqual(getTextParticipantIds({ ...selection, stageSelections: { room: [] } }), []);
-  assert.deepEqual(getTextParticipantIds({
-    ...selection, surface: 'window', participants: [roles[0], roles[2]], stageSelections: { room: ['guest'] },
-  }), ['host']);
+  assert.deepEqual(
+    getTextParticipantIds({
+      ...selection,
+      surface: 'window',
+      participants: [roles[0], roles[2]],
+      stageSelections: { room: ['guest'] },
+    }),
+    ['host'],
+  );
 });
 
 test('scene availability enforces capacity, required cast and current eligibility together', () => {
@@ -79,8 +121,14 @@ test('batch activation visits shared dependencies once and stays within the sele
     locks: dependencies.map((sha256) => ({ sha256 })),
   });
   const selected = [record('first', ['base', 'external']), record('second', ['base']), record('base', [])];
-  assert.deepEqual(dependencyOrder(selected).map((entry) => entry.contentHash), ['base', 'first', 'second']);
-  assert.deepEqual(selected.map((entry) => entry.contentHash), ['first', 'second', 'base']);
+  assert.deepEqual(
+    dependencyOrder(selected).map((entry) => entry.contentHash),
+    ['base', 'first', 'second'],
+  );
+  assert.deepEqual(
+    selected.map((entry) => entry.contentHash),
+    ['first', 'second', 'base'],
+  );
 });
 
 test('new package manifests use the localized name and independent type-specific defaults', () => {

@@ -29,9 +29,8 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
   const { t, i18n } = useTranslation();
   const text = useCompanionText();
   const panel = usePanelText();
-  const destination = (target: string) => platformManaged
-    ? panel(($) => $['panel-open-in-main'], { target })
-    : undefined;
+  const destination = (target: string) =>
+    platformManaged ? panel(($) => $['panel-open-in-main'], { target }) : undefined;
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
 
@@ -166,15 +165,25 @@ export function PanelNavigation({ platformManaged, hasArchive, name, latinName, 
           <ScrollText aria-hidden="true" />
           <span>{text(($) => $['companion-model-log'])}</span>
         </Button>
-        <Button variant="ghost" className="nav-item" data-tab="archive" hidden={!hasArchive}
+        <Button
+          variant="ghost"
+          className="nav-item"
+          data-tab="archive"
+          hidden={!hasArchive}
           aria-label={destination(text(($) => $['companion-character-archive']))}
-          title={destination(text(($) => $['companion-character-archive']))}>
+          title={destination(text(($) => $['companion-character-archive']))}
+        >
           <Archive aria-hidden="true" />
           <span>{text(($) => $['companion-character-archive'])}</span>
           {platformManaged && <ArrowUpRight className="panel-external-icon" aria-hidden="true" />}
         </Button>
-        <Button variant="ghost" className="nav-item" data-tab="settings"
-          aria-label={destination(t(($) => $['core-nav-role']))} title={destination(t(($) => $['core-nav-role']))}>
+        <Button
+          variant="ghost"
+          className="nav-item"
+          data-tab="settings"
+          aria-label={destination(t(($) => $['core-nav-role']))}
+          title={destination(t(($) => $['core-nav-role']))}
+        >
           <Settings aria-hidden="true" />
           <span>{platformManaged ? t(($) => $['core-nav-role']) : text(($) => $['companion-preferences'])}</span>
           {platformManaged && <ArrowUpRight className="panel-external-icon" aria-hidden="true" />}

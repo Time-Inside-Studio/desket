@@ -41,7 +41,8 @@ contextBridge.exposeInMainWorld('desket', {
   about: () => ipcRenderer.invoke('app:about'),
   characterPack: async () => (characterInfo ||= await ipcRenderer.invoke('character:pack')),
   currentRoleTheme: () => ipcRenderer.invoke('character:panel-theme'),
-  panelAppearance: (): Promise<'light' | 'dark' | null> => inbox ? ipcRenderer.invoke('inbox:command', 'appearance') : ipcRenderer.invoke('panel:appearance'),
+  panelAppearance: (): Promise<'light' | 'dark' | null> =>
+    inbox ? ipcRenderer.invoke('inbox:command', 'appearance') : ipcRenderer.invoke('panel:appearance'),
   onPanelAppearance: (listener: (appearance: 'light' | 'dark') => void) => {
     const receive = (_event: unknown, appearance: 'light' | 'dark') => listener(appearance);
     ipcRenderer.on('panel:appearance', receive);
@@ -94,8 +95,10 @@ contextBridge.exposeInMainWorld('desket', {
   sessionSwitch: (id: string) => ipcRenderer.invoke('session:switch', id),
   sessionUpdate: (input: SessionUpdateInput) => ipcRenderer.invoke('session:update', input),
   sessionDelete: (id: string | { id: string; forget: boolean }) => ipcRenderer.invoke('session:delete', id),
-  sessionActive: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) => ipcRenderer.invoke('session:active', input),
-  sessionBot: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) => ipcRenderer.invoke('session:bot', input),
+  sessionActive: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) =>
+    ipcRenderer.invoke('session:active', input),
+  sessionBot: (input: { id?: string | null; mode?: 'last-used' | 'manual' }) =>
+    ipcRenderer.invoke('session:bot', input),
   refreshHome: () => ipcRenderer.invoke('home:refresh'),
   bathNext: (id) => ipcRenderer.invoke('bath:next', id),
   closeBath: () => ipcRenderer.send('bath:close'),
@@ -133,9 +136,7 @@ contextBridge.exposeInMainWorld('desket', {
   sceneLayout: (key: string, layout?: unknown) => ipcRenderer.invoke('scene:layout', key, layout),
   sceneContext: (context: unknown) => ipcRenderer.invoke('scene:context', context),
   sceneBackdrop: (selection) =>
-    selection === undefined
-      ? ipcRenderer.invoke('scene:backdrop')
-      : ipcRenderer.invoke('scene:backdrop', selection),
+    selection === undefined ? ipcRenderer.invoke('scene:backdrop') : ipcRenderer.invoke('scene:backdrop', selection),
   settings: (patch) => ipcRenderer.invoke('settings:save', patch),
   appearanceManual: (patch) => ipcRenderer.invoke('appearance:manual', patch),
   appearanceStatus: (event) => ipcRenderer.invoke('appearance:status', event),
@@ -181,7 +182,9 @@ contextBridge.exposeInMainWorld('desket', {
   deleteChatHistory: () => ipcRenderer.invoke('chat:delete-history'),
   toolbar: (show) => ipcRenderer.send('toolbar:show', show),
   companion: (command, input) =>
-    input === undefined ? ipcRenderer.invoke('companion:run', command) : ipcRenderer.invoke('companion:run', command, input),
+    input === undefined
+      ? ipcRenderer.invoke('companion:run', command)
+      : ipcRenderer.invoke('companion:run', command, input),
   onPresentation: (callback) => {
     const fn = (_, data) => callback(data);
     ipcRenderer.on('pet:presentation', fn);

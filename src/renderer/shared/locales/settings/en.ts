@@ -1,8 +1,10 @@
 const catalog = {
   'settings-reality-heading': 'Current environment',
   'settings-reality-summary': 'Choose the time, place, weather, and schedule details this character may reference',
-  'settings-reality-intro': 'Sent only as temporary context for daily chat turns and excluded from story sessions\nNever written to long-term memory or story progress automatically',
-  'settings-reality-tip': 'Temporary context: sent only for the current daily chat turn and excluded from story sessions\nData boundary: never written to long-term memory or story progress\nProactive care: only details marked for proactive care are included there',
+  'settings-reality-intro':
+    'Sent only as temporary context for daily chat turns and excluded from story sessions\nNever written to long-term memory or story progress automatically',
+  'settings-reality-tip':
+    'Temporary context: sent only for the current daily chat turn and excluded from story sessions\nData boundary: never written to long-term memory or story progress\nProactive care: only details marked for proactive care are included there',
   'settings-reality-enabled': 'Use for daily chats with local time, weekday, and time zone',
   'settings-reality-location': 'City',
   'settings-reality-city': 'City name (leave blank to estimate)',
@@ -13,7 +15,8 @@ const catalog = {
   'settings-guide-save-return-notebook': 'Save',
   'settings-guide-notebook-away': 'The original notebook is closed or hidden. Open it again when needed.',
   'settings-guide-notebook-saved': 'Saved. The original notebook was closed or hidden. Reopen it when needed.',
-  'settings-guide-notebook-origin': 'Opened from a notebook. All characters share this memory model. Use the chat model or select a separate one.',
+  'settings-guide-notebook-origin':
+    'Opened from a notebook. All characters share this memory model. Use the chat model or select a separate one.',
   'settings-role-number': 'Character {{index}}',
   'settings-unsaved-number': '{{before}} → {{after}}',
   'settings-open-roles': 'These roles reflect the state when you opened settings.',
@@ -26,7 +29,8 @@ const catalog = {
   'settings-try-keyword': 'Use a personal keyword',
   'settings-row-shared': 'Shared',
   'settings-row-personal': 'Personal',
-  'settings-proactive-plan': 'After saving, {{channel}} may contact you every {{minHours}}–{{maxHours}} hours, outside {{quietStart}}:00–{{quietEnd}}:00 Beijing time. Pauses after {{maxUnanswered}} unanswered messages.',
+  'settings-proactive-plan':
+    'After saving, {{channel}} may contact you every {{minHours}}–{{maxHours}} hours, outside {{quietStart}}:00–{{quietEnd}}:00 Beijing time. Pauses after {{maxUnanswered}} unanswered messages.',
   'settings-proactive-invalid': 'Minimum interval must not exceed maximum interval.',
   'settings-proactive-quiet': 'Quiet hours start and end at the same time. No scheduled messages will be sent.',
   'settings-proactive-off': 'Proactive messages are off.',
@@ -44,27 +48,33 @@ const catalog = {
   'settings-default-unknown': 'Some running characters could not be checked.',
   'settings-keeps-own': 'Keeping individual settings / {{names}}',
   'settings-uses-default': 'Running characters using this default / {{names}}',
-  'settings-try-book-help': 'See which details would be shared with the model. Your sample stays local. Preview again after edits.',
+  'settings-try-book-help':
+    'See which details would be shared with the model. Your sample stays local. Preview again after edits.',
   'settings-try-book': 'Try a message',
   'settings-book-partial': 'Shared entries saved. Personal entries failed to save. Your draft is available to retry.',
   'settings-qq-test-step': 'Check the recipient, then select Save and bind to test the connection automatically.',
-  'settings-qq-target-step': 'Enter a QQ account number for a direct chat or a group number for a group, then select Save and bind.',
+  'settings-qq-target-step':
+    'Enter a QQ account number for a direct chat or a group number for a group, then select Save and bind.',
   'settings-qq-add': 'Add or select a bot connection, then choose a recipient or group.',
-  'settings-configure-model-apis-here-for-all-characters-to-share': 'All characters share these settings. Save an API service, then choose a model in Text chat to start chatting.',
+  'settings-configure-model-apis-here-for-all-characters-to-share':
+    'All characters share these settings. Save an API service, then choose a model in Text chat to start chatting.',
   'settings-return-unavailable': 'The conversation changed or was hidden. Continue from the chat window.',
   'settings-return-chat': 'Back to chat ↗',
   'settings-chat-origin-changed': 'Saved. The original conversation changed or was hidden. Reopen chat when ready.',
   'settings-save-chat': 'Save',
   'settings-save-return-chat': 'Save',
   'settings-chat-missing': 'Choose a service and enter a chat model.',
-  'settings-chat-effect': 'All characters use this chat model. Memory and expression features that follow chat will use it too. Separate models stay unchanged. Saving sends no message.',
+  'settings-chat-effect':
+    'All characters use this chat model. Memory and expression features that follow chat will use it too. Separate models stay unchanged. Saving sends no message.',
   'settings-chat-service-saved': 'Service saved. Pick or enter a model to enable text chat.',
   'settings-save-service': 'Save',
   'settings-service-ready-pull-hint': 'URL and key entered. Save below to fetch the available model list',
-  'settings-pull-models-first-hint': 'Click "Fetch available models" first to browse and pick supported models without typing IDs manually',
+  'settings-pull-models-first-hint':
+    'Click "Fetch available models" first to browse and pick supported models without typing IDs manually',
   'settings-find-available-models-primary': 'Fetch available models',
   'settings-assist-inquiry-title': 'Primary chat model ready. Enable chat assist too?',
-  'settings-assist-inquiry-desc': 'Auto titles: summarizes each session into a short title\nReply suggestions: offers 3 contextual reply ideas after the character speaks (uses small extra tokens)',
+  'settings-assist-inquiry-desc':
+    'Auto titles: summarizes each session into a short title\nReply suggestions: offers 3 contextual reply ideas after the character speaks (uses small extra tokens)',
   'settings-assist-inquiry-light-title': 'Use a lightweight model (Recommended)',
   'settings-assist-inquiry-light-desc': 'Run titles and reply suggestions on a faster, lower-cost model',
   'settings-assist-inquiry-light-placeholder': 'Pick or enter a lightweight model name',
@@ -83,7 +93,8 @@ const catalog = {
   'settings-currently-unavailable': '{{value}} (currently unavailable)',
   'settings-general': 'General',
   'settings-hide-on-fullscreen': 'Hide characters in full screen',
-  'settings-hide-on-fullscreen-help': 'Temporarily hide characters and their controls on the display where the active app is in full screen. Restore them when you leave full screen.',
+  'settings-hide-on-fullscreen-help':
+    'Temporarily hide characters and their controls on the display where the active app is in full screen. Restore them when you leave full screen.',
   'settings-show-chat-debug-info': 'Show chat debug information',
   'settings-show-chat-debug-info-help': 'Show token usage below replies. Right-click a message to view its raw data.',
   'settings-close-action': 'When closing the main window',
@@ -92,18 +103,22 @@ const catalog = {
   'settings-close-menu': 'Minimize to menu bar',
   'settings-close-quit': 'Quit Desket',
   'settings-silent-mode': 'Silent mode',
-  'settings-silent-help': 'Next time you open the app, start a character with the main window hidden. If the character cannot start, the main window opens.',
+  'settings-silent-help':
+    'Next time you open the app, start a character with the main window hidden. If the character cannot start, the main window opens.',
   'settings-recent-launch': 'Last launched',
   'settings-select-character': 'Choose a character',
   'settings-startup-character': 'Startup character',
   'settings-immersive-background': 'Immersive background',
-  'settings-background-help': 'Visuals: full-screen backdrop with an adaptive frosted glass veil\nLast launched: automatically uses the collection backdrop of your last started character',
+  'settings-background-help':
+    'Visuals: full-screen backdrop with an adaptive frosted glass veil\nLast launched: automatically uses the collection backdrop of your last started character',
   'settings-background-scope': 'Immersive background scope',
   'settings-background-scope-home': 'My space only',
   'settings-background-scope-all': 'All pages',
   'settings-window-backdrop': 'Window frosted glass',
-  'settings-window-backdrop-help': 'Applies native translucent vibrancy to the title bar and sidebar while keeping the main workspace crisp. Requires Windows 11 or macOS.',
-  'settings-window-backdrop-unsupported': 'Native frosted glass is unavailable on this system (requires Windows 11 22H2+ or macOS).',
+  'settings-window-backdrop-help':
+    'Applies native translucent vibrancy to the title bar and sidebar while keeping the main workspace crisp. Requires Windows 11 or macOS.',
+  'settings-window-backdrop-unsupported':
+    'Native frosted glass is unavailable on this system (requires Windows 11 22H2+ or macOS).',
   'settings-window-backdrop-frosted': 'System frosted glass',
   'settings-window-backdrop-acrylic': 'Acrylic glass',
   'settings-window-backdrop-mica': 'Mica',
@@ -119,10 +134,13 @@ const catalog = {
   'settings-appearance-mode': 'Appearance selection',
   'settings-appearance-mode-classic': 'Classic menu',
   'settings-appearance-mode-wardrobe': 'Wardrobe Beta',
-  'settings-appearance-mode-help': 'Wardrobe preview: browse outfits visually with hold-to-compare\nContext menu: switch outfits and poses directly from system menus\nScope: applies to every character',
+  'settings-appearance-mode-help':
+    'Wardrobe preview: browse outfits visually with hold-to-compare\nContext menu: switch outfits and poses directly from system menus\nScope: applies to every character',
   'settings-quick-menu-title': 'Quick menu blocks',
-  'settings-quick-menu-help': 'Customize the text menu items and order shown when hovering over a character (0–6 items; 0 hides the floating hover badge)',
-  'settings-quick-menu-tip': 'Hover badge: move near a desktop character to reveal the floating badge and expand this text-only quick menu\nHide badge: remove all blocks (0 items) to hide the floating hover badge completely\nFull menu: right-click the character or use the tray icon anytime for all actions',
+  'settings-quick-menu-help':
+    'Customize the text menu items and order shown when hovering over a character (0–6 items; 0 hides the floating hover badge)',
+  'settings-quick-menu-tip':
+    'Hover badge: move near a desktop character to reveal the floating badge and expand this text-only quick menu\nHide badge: remove all blocks (0 items) to hide the floating hover badge completely\nFull menu: right-click the character or use the tray icon anytime for all actions',
   'settings-quick-menu-empty': '0 items enabled — the floating hover badge is hidden on desktop',
   'settings-quick-menu-following': 'Following global quick menu blocks',
   'settings-quick-menu-reset': 'Restore recommended set',
@@ -153,7 +171,8 @@ const catalog = {
   'settings-content-and-information': 'Content and information',
   'settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it':
     'This settings entry has been removed. Re-enable its plugin to use it.',
-  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch': 'Individual settings take priority. Startup preferences apply the next time the character starts.',
+  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch':
+    'Individual settings take priority. Startup preferences apply the next time the character starts.',
   'settings-api-service': 'API service',
   'settings-ai-usage': 'AI usage',
   'settings-model-purposes': 'Model settings',
@@ -184,7 +203,8 @@ const catalog = {
   'settings-add-bot-connection': 'Add bot connection',
   'settings-add-api-service': 'Add API service',
   'settings-edit-connection': 'Edit connection',
-  'settings-model-key-tip': 'Local security: keys are encrypted in your device credential store\nDevice sync: supported chat services sync keys automatically when sync is on\nURL change: enter a new key or clear the old one after changing the service URL',
+  'settings-model-key-tip':
+    'Local security: keys are encrypted in your device credential store\nDevice sync: supported chat services sync keys automatically when sync is on\nURL change: enter a new key or clear the old one after changing the service URL',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     'Keys are encrypted on this device. When changing the URL, enter a new key or clear the previous one.',
   'settings-create-another-connection': 'Create another connection',
@@ -278,7 +298,8 @@ const catalog = {
   'settings-select-a-model-then-save': 'Select a model (then save)',
   'settings-the-service-returned-no-models-check-service-permissions-or-enter-the-model-name-manually':
     'The service returned no models. Check service permissions or enter the model name manually.',
-  'settings-model-list-loaded-select-a-model-and-save-to-apply': 'Models loaded. The saved selection applies to the next request.',
+  'settings-model-list-loaded-select-a-model-and-save-to-apply':
+    'Models loaded. The saved selection applies to the next request.',
   'settings-text-chat': 'Text chat',
   'settings-links-navigation': 'AI chat settings',
   'settings-chat-needs-model': 'Service saved. Choose a service and model for text chat.',
@@ -286,18 +307,24 @@ const catalog = {
   'settings-services-empty': 'No API services yet. Enter the URL and key from your provider.',
   'settings-bots-empty': 'After adding a bot, open QQ companion in character settings to choose who replies.',
   'settings-purpose-needs-service': 'Add an API service to start choosing models.',
-  'settings-local-nlp-fallback': 'The local NLP extension failed ({{detail}}). Built-in Chinese tokenization is active.',
-  'settings-local-nlp-detected': 'Detected local NLP extension {{name}} (tokenization: {{tokenize}} / local embeddings: {{embed}}).',
-  'settings-local-nlp-builtin': 'Built-in Chinese tokenization (Intl.Segmenter) is active. To add local tokenization and embeddings, install an extension in {{path}} under your user directory.',
+  'settings-local-nlp-fallback':
+    'The local NLP extension failed ({{detail}}). Built-in Chinese tokenization is active.',
+  'settings-local-nlp-detected':
+    'Detected local NLP extension {{name}} (tokenization: {{tokenize}} / local embeddings: {{embed}}).',
+  'settings-local-nlp-builtin':
+    'Built-in Chinese tokenization (Intl.Segmenter) is active. To add local tokenization and embeddings, install an extension in {{path}} under your user directory.',
   'settings-local-nlp-invalid-path': 'invalid extension entry path',
   'settings-local-nlp-invalid-manifest': 'invalid extension manifest',
   'settings-local-nlp-incompatible': 'incompatible extension version',
   'settings-local-nlp-missing-entry': 'missing extension entry file',
   'settings-local-nlp-integrity': 'extension checksum mismatch',
   'settings-local-nlp-read-error': 'could not read the extension manifest',
-  'settings-purpose-chat-help': 'Characters use this model to reply. By default it also selects actions and summarizes memories.',
-  'settings-purpose-presentation-help': 'The chat model chooses actions and expressions as it replies. You can use another model or local rules instead.',
-  'settings-purpose-memory-help': 'The chat model summarizes important details from conversations. Switching models or turning off summaries keeps existing memories.',
+  'settings-purpose-chat-help':
+    'Characters use this model to reply. By default it also selects actions and summarizes memories.',
+  'settings-purpose-presentation-help':
+    'The chat model chooses actions and expressions as it replies. You can use another model or local rules instead.',
+  'settings-purpose-memory-help':
+    'The chat model summarizes important details from conversations. Switching models or turning off summaries keeps existing memories.',
   'settings-purpose-image-help': 'Enable an image generation service as needed.',
   'settings-purpose-mode': 'Mode',
   'settings-presentation-mode-inline': 'Use chat model (recommended)',
@@ -309,7 +336,8 @@ const catalog = {
   'settings-vision-allow-multimodal': 'Allow images (multimodal model)',
   'settings-advanced-parameters': 'Advanced parameters',
   'settings-effort': 'Reasoning effort',
-  'settings-effort-tip': 'Applies to OpenAI Responses and Gemini Interactions. More reasoning can take longer and cost more. Reasoning and text share the output limit. Levels vary by model. Choose Model default when unsure.',
+  'settings-effort-tip':
+    'Applies to OpenAI Responses and Gemini Interactions. More reasoning can take longer and cost more. Reasoning and text share the output limit. Levels vary by model. Choose Model default when unsure.',
   'settings-effort-default': 'Model default',
   'settings-effort-none': 'Off',
   'settings-effort-minimal': 'Minimal',
@@ -319,7 +347,8 @@ const catalog = {
   'settings-effort-xhigh': 'Extra high',
   'settings-effort-max': 'Maximum',
   'settings-sampling-reset': 'Restore defaults',
-  'settings-sampling-help': 'Leave blank to use defaults; parameters apply to chat generation on this device\nChat Completions: applies parameters supported by the model\nResponses: supports temperature and top_p\nOfficial native APIs: Claude and Gemini use server-side sampling defaults',
+  'settings-sampling-help':
+    'Leave blank to use defaults; parameters apply to chat generation on this device\nChat Completions: applies parameters supported by the model\nResponses: supports temperature and top_p\nOfficial native APIs: Claude and Gemini use server-side sampling defaults',
   'settings-sampling-temperature': 'Randomness of replies; higher values generally give more variety',
   'settings-sampling-top-p': 'Cumulative probability of candidate tokens; lower values narrow the selection',
   'settings-sampling-top-k': 'Maximum number of candidate tokens; enter a positive integer',
@@ -330,7 +359,8 @@ const catalog = {
   'settings-purpose-custom-model': 'Custom model settings',
   'settings-purpose-custom-only': 'Applies in separate model mode',
   'settings-purpose-image-model': 'Image generation service and model',
-  'settings-streaming-help': 'Stream replies to see drafts in real time. Add a fallback service to switch automatically if the primary model is rate-limited or unavailable.',
+  'settings-streaming-help':
+    'Stream replies to see drafts in real time. Add a fallback service to switch automatically if the primary model is rate-limited or unavailable.',
   'settings-stream-dialogue': 'Stream dialogue (show live drafts for structured and plain-text replies)',
   'settings-stream-fallback-model': 'Stream replies from the fallback model',
   'settings-fallback-details': 'Fallback settings',
@@ -436,7 +466,8 @@ const catalog = {
   'settings-with-player': 'with player',
   'settings-once-linked-private-messages-may-be-received-and-answered-using-the-model':
     '? Once linked, private messages may be received and answered using the model.',
-  'settings-qq-linked': 'Linked. Send a message in QQ to try it. The bot follows the open conversation by default. Select the robot icon in the chat list to pin one.',
+  'settings-qq-linked':
+    'Linked. Send a message in QQ to try it. The bot follows the open conversation by default. Select the robot icon in the chat list to pin one.',
   'settings-logged-in-account': 'Logged-in account:',
   'settings-check-it-and-confirm-the-binding': 'Check it and confirm the binding.',
   'settings-test-logged-in-qq-account': 'Test logged-in QQ account',
@@ -444,7 +475,8 @@ const catalog = {
     'Bot settings remain separate. All characters share the global model APIs.',
   'settings-manage-qq-bots': 'Manage QQ bots',
   'settings-qq-behavior': 'QQ behavior',
-  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again': 'Bind again after changing the connection or recipient. Turn off QQ for this character and save to stop messaging.',
+  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again':
+    'Bind again after changing the connection or recipient. Turn off QQ for this character and save to stop messaging.',
   'settings-automatically-organize-chat-memories-requires-the-memory-model':
     'Automatically organize chat memories (requires the memory model)',
   'settings-default-character-scene': 'Default character scene',
@@ -456,7 +488,8 @@ const catalog = {
   'settings-bath-scene': 'Bath scene',
   'settings-scene-background-music': 'Scene background music',
   'settings-available-scenes-and-music': 'Available scenes and music',
-  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes': 'Assets come from this character and its collection.',
+  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes':
+    'Assets come from this character and its collection.',
   'settings-enable-worldbook': 'Enable worldbook',
   'settings-worldbook-limit-per-turn-characters': 'Worldbook limit per turn (characters)',
   'settings-entry-title': 'Entry title',
@@ -507,7 +540,8 @@ const catalog = {
   'settings-package-author-data': 'Package author data',
   'settings-editing': 'Editing',
   'settings-source-by-package-author': 'Sources are provided by the package author.',
-  'settings-reviewed-source-note': 'Source locations follow the reviewed record; references and story conditions can be checked further.',
+  'settings-reviewed-source-note':
+    'Source locations follow the reviewed record; references and story conditions can be checked further.',
   'settings-personal-edit': 'Personal edit',
   'settings-personal-extension': 'Personal extension',
   'settings-core-always-on': 'Core always-on',
@@ -596,43 +630,57 @@ const catalog = {
   'settings-csv-rows': '{{id}} / {{file}} / CSV rows {{rows}}',
   'settings-qq-official-bot': 'QQ Official',
   'settings-onebot-v11': 'OneBot v11 (Generic protocol)',
-  'settings-bot-protocol-tip': 'QQ Official: supports quick QR code authorization\nOneBot v11: universal protocol requiring a separate bridge service',
+  'settings-bot-protocol-tip':
+    'QQ Official: supports quick QR code authorization\nOneBot v11: universal protocol requiring a separate bridge service',
   'settings-bot-enable-hint': 'Turn on “Allow this character to use QQ” above to continue.',
-  'settings-bot-scanner-ready': 'The account that scanned the code is selected. Save to bind it or edit the recipient first.',
+  'settings-bot-scanner-ready':
+    'The account that scanned the code is selected. Save to bind it or edit the recipient first.',
   'settings-bot-save-scope': 'Save the connection and chat type, then select Detect recipient here.',
-  'settings-bot-group-hint': 'Add the bot to the QQ group. Select Detect recipient, then mention the bot and send the code in that group.',
+  'settings-bot-group-hint':
+    'Add the bot to the QQ group. Select Detect recipient, then mention the bot and send the code in that group.',
   'settings-bind-bot': 'Save and bind',
-  'settings-bot-saved-guide': 'Bot connection added. Choose a character in the library, then link this connection in Character settings → Bot companion.',
+  'settings-bot-saved-guide':
+    'Bot connection added. Choose a character in the library, then link this connection in Character settings → Bot companion.',
   'settings-go-to-character-settings': 'Choose a character in the library',
-  'settings-bot-binding-guide': 'For direct messages, use the scanning account or clear the recipient to detect another one. You can also enter an ID. Group replies are visible to everyone and require a mention.',
-  'settings-bot-add-short': 'Scan or enter credentials, then save and link the bot in Character settings → Bot companion.',
-  'settings-bot-behavior-short': 'Bots can receive and reply while Desket is running, even with the desktop character and chat window closed.',
-  'settings-desktop-defaults-short': 'Default settings for all characters. Per-character overrides in Character settings take priority.',
+  'settings-bot-binding-guide':
+    'For direct messages, use the scanning account or clear the recipient to detect another one. You can also enter an ID. Group replies are visible to everyone and require a mention.',
+  'settings-bot-add-short':
+    'Scan or enter credentials, then save and link the bot in Character settings → Bot companion.',
+  'settings-bot-behavior-short':
+    'Bots can receive and reply while Desket is running, even with the desktop character and chat window closed.',
+  'settings-desktop-defaults-short':
+    'Default settings for all characters. Per-character overrides in Character settings take priority.',
   'settings-shared-memory-short': 'Manage single-character and shared memory backups separately.',
   'settings-vector-memory-short': 'Recall past memories by semantic relevance.',
   'settings-external-memory-short': 'Optionally sync memory copies to an external vector store.',
-  'settings-override-short': 'Takes priority over Global character settings and applies only to this character when overridden.',
+  'settings-override-short':
+    'Takes priority over Global character settings and applies only to this character when overridden.',
   'settings-scenes-and-music-short': 'Reopen the scene window to apply changes.',
-  'settings-proactive-care-short': 'Use the bell in the chat sidebar to pin a conversation. By default, messages follow your last conversation.',
+  'settings-proactive-care-short':
+    'Use the bell in the chat sidebar to pin a conversation. By default, messages follow your last conversation.',
   'settings-personal-worldbook-short': 'Applies only to this character starting on the next turn.',
   'settings-bot-scan': 'Scan with mobile QQ',
   'settings-bot-scan-hint': 'Confirm the bot in mobile QQ.',
   'settings-bot-scanned': 'QQ connected. Save, then select this connection in Character settings → Bot companion.',
   'settings-bot-scan-connecting': 'Authorized. Connecting to QQ…',
-  'settings-bot-scan-offline': 'Authorized, but QQ did not connect. Check network and bot permissions, then retry or save and test later.',
+  'settings-bot-scan-offline':
+    'Authorized, but QQ did not connect. Check network and bot permissions, then retry or save and test later.',
   'settings-bot-scan-occupied': 'Authorized. A character is already using this bot.',
   'settings-bot-wait': 'Connecting to QQ…',
-  'settings-bot-scan-unavailable': 'The QR component could not start. Enter the bot credentials manually or update Desket.',
+  'settings-bot-scan-unavailable':
+    'The QR component could not start. Enter the bot credentials manually or update Desket.',
   'settings-bot-scan-failed': 'QQ authorization failed. Check your connection and try again.',
   'settings-bot-expired': 'Connection failed or expired. Try again.',
   'settings-bot-cancel': 'Cancel',
   'settings-bot-discover': 'Detect recipient',
-  'settings-bot-discover-hint': 'Select Detect recipient, send the code to the bot in a direct QQ chat, then return here to bind.',
+  'settings-bot-discover-hint':
+    'Select Detect recipient, send the code to the bot in a direct QQ chat, then return here to bind.',
   'settings-bot-private-code': 'Send {{code}} to the bot in a direct chat within 3 minutes.',
   'settings-bot-group-code': 'Mention the bot and send {{code}} in the group within 3 minutes.',
   'settings-bot-found': 'Recipient detected. Select Save and bind, then send a test message.',
   'settings-bot-group-number': 'Group number',
-  'settings-bot-onebot-hint': 'Endpoint: enter the HTTP or forward WebSocket URL\nCallback: only HTTP mode requires a callback port and signing key\nGroup trigger: responds in groups only when mentioned',
+  'settings-bot-onebot-hint':
+    'Endpoint: enter the HTTP or forward WebSocket URL\nCallback: only HTTP mode requires a callback port and signing key\nGroup trigger: responds in groups only when mentioned',
   'settings-bot-target-id': 'Recipient OpenID',
   'settings-bot-target-kind': 'Conversation type',
   'settings-bot-private': 'Direct chat',
@@ -642,7 +690,8 @@ const catalog = {
   'settings-bot-media-reply': 'Reply with a media file',
   'settings-bot-media-sent': 'Media reply sent',
   'settings-typography-title': 'Font & Text Size',
-  'settings-typography-tip': 'A custom font takes priority over character theme fonts. Changes apply immediately to all windows',
+  'settings-typography-tip':
+    'A custom font takes priority over character theme fonts. Changes apply immediately to all windows',
   'settings-typography-tip-aria': 'About Font & Text Size',
   'settings-typography-reset': 'Reset Default',
   'settings-typography-preview-label': 'Live Preview',
@@ -666,7 +715,8 @@ const catalog = {
   'settings-typography-system-empty': 'No matching installed fonts',
   'settings-typography-system-error': 'Could not load installed fonts. Please retry',
   'settings-typography-system-retry': 'Retry',
-  'settings-typography-system-missing': 'The selected font "{{font}}" was not found on this device. Showing a fallback until you choose another or reset',
+  'settings-typography-system-missing':
+    'The selected font "{{font}}" was not found on this device. Showing a fallback until you choose another or reset',
   'settings-typography-size-heading': 'Text Size',
   'settings-typography-size-compact': 'Compact',
   'settings-typography-size-default': 'Standard',

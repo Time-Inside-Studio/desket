@@ -61,7 +61,8 @@ test('chat window adapters load after their shared business rules', () => {
   ] as const) {
     const scripts: string[] = pages[group][page].scripts;
     for (const name of names) {
-      const core = scripts.indexOf(`${name}-core.js`), adapter = scripts.indexOf(`${name}.js`);
+      const core = scripts.indexOf(`${name}-core.js`),
+        adapter = scripts.indexOf(`${name}.js`);
       assert.ok(core >= 0 && adapter > core, `${group}/${page}: ${name}`);
     }
   }

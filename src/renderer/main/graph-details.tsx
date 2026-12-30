@@ -362,7 +362,12 @@ const EvidenceSubView = memo(function EvidenceSubView({
                   {item.text}
                 </p>
                 {item.ja ? (
-                  <p className={cn('mt-control mb-0 whitespace-pre-wrap border-t border-border pt-control', sourceMetaClass)}>
+                  <p
+                    className={cn(
+                      'mt-control mb-0 whitespace-pre-wrap border-t border-border pt-control',
+                      sourceMetaClass,
+                    )}
+                  >
                     {item.ja}
                   </p>
                 ) : null}

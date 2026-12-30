@@ -24,11 +24,12 @@ export function getTextParticipantIds({
   savedIds: string[];
   roles: ChatParticipant[];
 }): string[] {
-  const ids = surface === 'window'
-    ? (participants || []).map((role) => role.characterId)
-    : scene?.collectionId && sceneId
-      ? (stageSelections[sceneId] ?? savedIds)
-      : savedIds;
+  const ids =
+    surface === 'window'
+      ? (participants || []).map((role) => role.characterId)
+      : scene?.collectionId && sceneId
+        ? (stageSelections[sceneId] ?? savedIds)
+        : savedIds;
   return ids.filter((id) => roles.some((role) => role.characterId === id));
 }
 

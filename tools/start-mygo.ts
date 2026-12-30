@@ -21,10 +21,14 @@ for (const name of ['assets', 'src', 'tools', 'node_modules']) {
 }
 let status: number | null;
 do {
-  const child = spawn(executable, ['-root', buildDir, '-profile-root', profile, ...(frontendDev ? ['-frontend-dev'] : []), '--', ...args], {
-    cwd: buildDir,
-    stdio: ['inherit', 'inherit', 'inherit'],
-  });
+  const child = spawn(
+    executable,
+    ['-root', buildDir, '-profile-root', profile, ...(frontendDev ? ['-frontend-dev'] : []), '--', ...args],
+    {
+      cwd: buildDir,
+      stdio: ['inherit', 'inherit', 'inherit'],
+    },
+  );
   status = await new Promise<number | null>((resolve, reject) => {
     child.once('exit', resolve);
     child.once('error', reject);

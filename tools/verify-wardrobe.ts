@@ -13,7 +13,12 @@ async function command(label: string, args: string[], timeoutMs?: number) {
   console.log(`\n${label}`);
   const child = spawn(args[0], args.slice(1), { cwd: root, stdio: 'inherit', windowsHide: true });
   let timedOut = false;
-  const timer = timeoutMs && setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
+  const timer =
+    timeoutMs &&
+    setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
   try {
     const status = await new Promise<number | null>((resolveStatus, reject) => {
       child.once('error', reject);
@@ -30,7 +35,8 @@ await command('Building the desktop host', [bun, 'run', 'build:mygo']);
 for (const name of ['assets', 'src', 'tools', 'node_modules']) {
   const source = join(root, name);
   const target = join(build, name);
-  if (!lstatSync(target, { throwIfNoEntry: false })) symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
+  if (!lstatSync(target, { throwIfNoEntry: false }))
+    symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
   if (realpathSync(target) !== realpathSync(source)) throw new Error(`Unexpected build directory entry: ${target}`);
 }
 
@@ -49,10 +55,17 @@ console.log('\nChecking the pet menu, wardrobe tabs, shared draft, and shutdown'
 const result = await verifyRuntime(build, join(root, 'docs/package-examples/character/payload'), { wardrobe: true });
 console.log(JSON.stringify(result));
 
-await command('Checking wardrobe and lifecycle behavior', [bun, 'tools/run-tests.cts',
-  'test/wardrobe-catalog.test.cts', 'test/wardrobe-controller.test.cts', 'test/wardrobe-draft.test.cts',
-  'test/wardrobe-recovery.test.cts', 'test/wardrobe-transaction.test.cts',
-  'test/platform/instance-runtime.test.cts', 'test/platform/window-teardown.test.cts', 'test/native-dialog-i18n.test.cts',
+await command('Checking wardrobe and lifecycle behavior', [
+  bun,
+  'tools/run-tests.cts',
+  'test/wardrobe-catalog.test.cts',
+  'test/wardrobe-controller.test.cts',
+  'test/wardrobe-draft.test.cts',
+  'test/wardrobe-recovery.test.cts',
+  'test/wardrobe-transaction.test.cts',
+  'test/platform/instance-runtime.test.cts',
+  'test/platform/window-teardown.test.cts',
+  'test/native-dialog-i18n.test.cts',
 ]);
 await command('Checking the native bridge and Go packages', [bun, 'run', 'test:mygo']);
 console.log('\nWardrobe self-test passed');

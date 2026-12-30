@@ -32,13 +32,25 @@ function credentialStore(file: string) {
   };
 }
 
-export async function startNode(options: { root: string; secret: string; nat?: boolean; relay?: string; publicAddress?: string;
-    localOnly?: boolean; scopes?: string[] }) {
+export async function startNode(options: {
+  root: string;
+  secret: string;
+  nat?: boolean;
+  relay?: string;
+  publicAddress?: string;
+  localOnly?: boolean;
+  scopes?: string[];
+}) {
   const root = resolve(options.root);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const settings = new SettingsRepository(root, { safeStorage: credentialStore(options.secret) });
-  const applicationData = createApplicationData({ root, settings, hostVersion: version, empty: true,
-    publisherSource: runtime('./trust-authority.cjs') });
+  const applicationData = createApplicationData({
+    root,
+    settings,
+    hostVersion: version,
+    empty: true,
+    publisherSource: runtime('./trust-authority.cjs'),
+  });
   const { packageService } = applicationData;
   const dispose = createServiceDisposer({ packageService, settings, applicationData });
   const transfers = new Map<string, ReturnType<typeof createPocketResources>>();
@@ -51,22 +63,23 @@ export async function startNode(options: { root: string; secret: string; nat?: b
   let sync;
   let closing: Promise<void> | undefined;
   function close() {
-    return closing ??= (async () => {
+    return (closing ??= (async () => {
       clearInterval(timer);
       sync?.stop();
       rmSync(invitationFile, { force: true });
       await dispose();
-    })();
+    })());
   }
   try {
     settings.library = packageService.library;
     settings.content = packageService.content;
     await packageService.restore();
     const chat = { store: new Store(root) };
-    const network = options.localOnly ? { addresses: () => ['127.0.0.1'], local: (ip: string) => ip === '127.0.0.1', port: 0 }
+    const network = options.localOnly
+      ? { addresses: () => ['127.0.0.1'], local: (ip: string) => ip === '127.0.0.1', port: 0 }
       : { addresses, local, port: 39761 };
     sync = createPocketSync(settings, () => {}, network, {
-      groups: input => exchangeGroups(settings, chat, input),
+      groups: (input) => exchangeGroups(settings, chat, input),
       resources: {
         handle: (route, input, scopes, peer) => transfer(peer).handle(route, input, scopes),
         handleFile: (request, scopes, peer) => transfer(peer).handleFile(request, scopes),
@@ -80,17 +93,33 @@ export async function startNode(options: { root: string; secret: string; nat?: b
         },
       },
     });
-    const scopes = options.scopes ?? ['characters','collections','preferences','wardrobe','care','events','messages','groups','summaries','memories','worldbook'];
+    const scopes = options.scopes ?? [
+      'characters',
+      'collections',
+      'preferences',
+      'wardrobe',
+      'care',
+      'events',
+      'messages',
+      'groups',
+      'summaries',
+      'memories',
+      'worldbook',
+    ];
     const access = await sync.command('pocket-options', { scopes, automatic: true });
     if (access.scopes.length !== scopes.length) throw Error('Invalid node scope');
-    await sync.command('pocket-relay', { address: options.relay ?? '', endpoint: options.publicAddress, nat:options.nat });
+    await sync.command('pocket-relay', {
+      address: options.relay ?? '',
+      endpoint: options.publicAddress,
+      nat: options.nat,
+    });
     await sync.resume();
     rmSync(invitationFile, { force: true });
     async function invite() {
       const state = await sync.command('pocket-invite', {});
       const value = state.invite;
       rmSync(invitationFile, { force: true });
-      writeFileSync(invitationFile, value, {mode:0o600,flag:'wx'});
+      writeFileSync(invitationFile, value, { mode: 0o600, flag: 'wx' });
     }
     let refreshing = false;
     timer = setInterval(async () => {
@@ -100,18 +129,36 @@ export async function startNode(options: { root: string; secret: string; nat?: b
         await sync.resume();
         const status = await sync.command('pocket-status', {});
         if (!status.invite) rmSync(invitationFile, { force: true });
-      } catch { console.error('sync.node.refresh_failed'); }
-      finally { refreshing = false; }
+      } catch {
+        console.error('sync.node.refresh_failed');
+      } finally {
+        refreshing = false;
+      }
     }, 5000);
     return { close, invite };
-  } catch (error) { await close(); throw error; }
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 if (import.meta.main) {
-  const { DESKET_NODE_ROOT: root, DESKET_NODE_SECRET: secret, DESKET_RELAY_HOST: relay,
-    DESKET_PUBLIC_ENDPOINT: publicAddress, DESKET_NODE_SCOPES: scopes } = process.env;
+  const {
+    DESKET_NODE_ROOT: root,
+    DESKET_NODE_SECRET: secret,
+    DESKET_RELAY_HOST: relay,
+    DESKET_PUBLIC_ENDPOINT: publicAddress,
+    DESKET_NODE_SCOPES: scopes,
+  } = process.env;
   if (!root || !secret) throw Error('Set DESKET_NODE_ROOT and DESKET_NODE_SECRET');
-  const node = await startNode({root, secret, relay, publicAddress, nat:process.env.DESKET_NAT_PMP === '1', scopes:scopes?.split(',')});
+  const node = await startNode({
+    root,
+    secret,
+    relay,
+    publicAddress,
+    nat: process.env.DESKET_NAT_PMP === '1',
+    scopes: scopes?.split(','),
+  });
   const invite = () => node.invite().catch(() => console.error('sync.node.invite_failed'));
   if (process.argv.includes('--invite')) await invite();
   if (process.platform !== 'win32') process.on('SIGUSR1', invite);

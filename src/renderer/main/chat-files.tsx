@@ -268,7 +268,11 @@ export function ChatShareDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-field">
-            <div className="grid grid-cols-2 gap-control" role="radiogroup" aria-label={t(($) => $['core-chat-files-share-trigger'])}>
+            <div
+              className="grid grid-cols-2 gap-control"
+              role="radiogroup"
+              aria-label={t(($) => $['core-chat-files-share-trigger'])}
+            >
               {(
                 [
                   {
@@ -306,7 +310,10 @@ export function ChatShareDialog({
                     )}
                   >
                     <div className="flex w-full items-center justify-between gap-tight">
-                      <Icon className={cn('size-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
+                      <Icon
+                        className={cn('size-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')}
+                        aria-hidden="true"
+                      />
                       {selected && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
                     </div>
                     <span className="text-body font-medium text-foreground">{option.label}</span>
@@ -324,9 +331,7 @@ export function ChatShareDialog({
                   <Download className="size-4" aria-hidden="true" />
                 )}
                 <span>
-                  {format === 'png'
-                    ? t(($) => $['core-chat-files-save-folder'])
-                    : t(($) => $['core-chat-files-save'])}
+                  {format === 'png' ? t(($) => $['core-chat-files-save-folder']) : t(($) => $['core-chat-files-save'])}
                 </span>
               </Button>
               <Button
@@ -374,10 +379,7 @@ export function ChatFiles({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
-  const exportable = useMemo(
-    () => sessions.filter((item) => (item.messageCount ?? 1) > 0),
-    [sessions],
-  );
+  const exportable = useMemo(() => sessions.filter((item) => (item.messageCount ?? 1) > 0), [sessions]);
 
   if (!id || !invoke) return null;
 

@@ -1,8 +1,10 @@
 const catalog = {
   'settings-reality-heading': '当前环境',
   'settings-reality-summary': '选择角色可以参考的时间、地点、天气和日程资料',
-  'settings-reality-intro': '仅作为本轮日常聊天的临时参考发送给当前聊天服务，故事会话不会带入\n不会自动写入长期记忆，也不会改变故事进度',
-  'settings-reality-tip': '临时参考：仅发送给本轮日常聊天，故事会话不会带入\n数据边界：不会自动写入长期记忆，也不改变故事进度\n主动关心：仅勾选「用于主动关心」的资料会参与发送',
+  'settings-reality-intro':
+    '仅作为本轮日常聊天的临时参考发送给当前聊天服务，故事会话不会带入\n不会自动写入长期记忆，也不会改变故事进度',
+  'settings-reality-tip':
+    '临时参考：仅发送给本轮日常聊天，故事会话不会带入\n数据边界：不会自动写入长期记忆，也不改变故事进度\n主动关心：仅勾选「用于主动关心」的资料会参与发送',
   'settings-reality-enabled': '用于日常聊天并带入当地时间、星期和时区',
   'settings-reality-location': '所在城市',
   'settings-reality-city': '城市名称（留空自动估算）',
@@ -26,7 +28,8 @@ const catalog = {
   'settings-try-keyword': '填入一条个人关键词',
   'settings-row-shared': '作品共用',
   'settings-row-personal': '仅此角色',
-  'settings-proactive-plan': '保存后将尝试通过 {{channel}} 主动联系你，间隔 {{minHours}}–{{maxHours}} 小时。北京时间 {{quietStart}} 点至 {{quietEnd}} 点免打扰，连续 {{maxUnanswered}} 次未回复会暂停',
+  'settings-proactive-plan':
+    '保存后将尝试通过 {{channel}} 主动联系你，间隔 {{minHours}}–{{maxHours}} 小时。北京时间 {{quietStart}} 点至 {{quietEnd}} 点免打扰，连续 {{maxUnanswered}} 次未回复会暂停',
   'settings-proactive-invalid': '最短间隔不能超过最长间隔',
   'settings-proactive-quiet': '免打扰的开始和结束时间相同，全天都不会主动发消息',
   'settings-proactive-off': '主动消息发送已关闭',
@@ -56,14 +59,16 @@ const catalog = {
   'settings-save-chat': '保存',
   'settings-save-return-chat': '保存',
   'settings-chat-missing': '请选择服务并填写聊天模型名称',
-  'settings-chat-effect': '所有角色共用此聊天模型。跟随聊天的记忆总结和角色表现也会使用它，单独设置的模型保持不变。保存不会发送消息',
+  'settings-chat-effect':
+    '所有角色共用此聊天模型。跟随聊天的记忆总结和角色表现也会使用它，单独设置的模型保持不变。保存不会发送消息',
   'settings-chat-service-saved': '服务已保存。选取或填写模型名称，即可启用文字聊天',
   'settings-save-service': '保存',
   'settings-service-ready-pull-hint': '地址与密钥已填好，点击下方按钮保存后即可拉取可用模型列表',
   'settings-pull-models-first-hint': '先点击「拉取可用模型列表」获取该服务支持的模型，可直接点选，无需手写模型名称',
   'settings-find-available-models-primary': '拉取可用模型列表',
   'settings-assist-inquiry-title': '主力聊天模型已就绪，需要开启对话辅助吗？',
-  'settings-assist-inquiry-desc': '自动生成标题：每轮对话后自动概括简短会话名\n回复推荐：角色回复后提供 3 个贴合语境的回复选项（均会产生少量模型用量）',
+  'settings-assist-inquiry-desc':
+    '自动生成标题：每轮对话后自动概括简短会话名\n回复推荐：角色回复后提供 3 个贴合语境的回复选项（均会产生少量模型用量）',
   'settings-assist-inquiry-light-title': '指定轻量模型开启（推荐）',
   'settings-assist-inquiry-light-desc': '用响应更快、费用更低的轻量模型负责标题和回复推荐',
   'settings-assist-inquiry-light-placeholder': '选择或输入轻量模型名称',
@@ -96,12 +101,14 @@ const catalog = {
   'settings-select-character': '选择一个角色',
   'settings-startup-character': '随应用启动的角色',
   'settings-immersive-background': '沉浸背景',
-  'settings-background-help': '视觉效果：全屏呈现背景图并叠加随深浅色自适应的毛玻璃遮罩\n最近启动：自动使用上次启动角色所属合集的背景图',
+  'settings-background-help':
+    '视觉效果：全屏呈现背景图并叠加随深浅色自适应的毛玻璃遮罩\n最近启动：自动使用上次启动角色所属合集的背景图',
   'settings-background-scope': '沉浸背景作用范围',
   'settings-background-scope-home': '仅「我的空间」',
   'settings-background-scope-all': '全部页面',
   'settings-window-backdrop': '窗口毛玻璃',
-  'settings-window-backdrop-help': '在标题栏与侧边栏启用系统原生毛玻璃材质，主工作区保持清晰底色。需要 Windows 11 或 macOS',
+  'settings-window-backdrop-help':
+    '在标题栏与侧边栏启用系统原生毛玻璃材质，主工作区保持清晰底色。需要 Windows 11 或 macOS',
   'settings-window-backdrop-unsupported': '当前系统不支持原生毛玻璃材质（需要 Windows 11 22H2+ 或 macOS）',
   'settings-window-backdrop-frosted': '系统毛玻璃',
   'settings-window-backdrop-acrylic': '亚克力毛玻璃',
@@ -118,10 +125,12 @@ const catalog = {
   'settings-appearance-mode': '换装样式',
   'settings-appearance-mode-classic': '右键菜单',
   'settings-appearance-mode-wardrobe': '衣柜预览',
-  'settings-appearance-mode-help': '衣柜预览：可视化浏览搭配，支持按住对比换装效果\n右键菜单：通过系统菜单直接切换衣装与姿态\n生效范围：对所有角色生效',
+  'settings-appearance-mode-help':
+    '衣柜预览：可视化浏览搭配，支持按住对比换装效果\n右键菜单：通过系统菜单直接切换衣装与姿态\n生效范围：对所有角色生效',
   'settings-quick-menu-title': '快捷菜单功能块',
   'settings-quick-menu-help': '自定义悬停桌宠时展开的文字菜单项与排列顺序（0–6 项，设为 0 项时隐藏桌宠悬浮图标）',
-  'settings-quick-menu-tip': '悬停展开：鼠标移近桌面角色时出现悬浮图标，点击即可展开这里的纯文字快捷菜单\n隐藏图标：将功能块全部移出（0 项）时，不再显示桌宠悬浮图标\n更多操作：完整功能始终可通过右键点击角色或系统托盘打开',
+  'settings-quick-menu-tip':
+    '悬停展开：鼠标移近桌面角色时出现悬浮图标，点击即可展开这里的纯文字快捷菜单\n隐藏图标：将功能块全部移出（0 项）时，不再显示桌宠悬浮图标\n更多操作：完整功能始终可通过右键点击角色或系统托盘打开',
   'settings-quick-menu-empty': '当前为 0 项，悬停桌宠时不再显示悬浮图标',
   'settings-quick-menu-following': '当前跟随全局快捷菜单组合',
   'settings-quick-menu-reset': '恢复推荐组合',
@@ -150,9 +159,9 @@ const catalog = {
   'settings-qq-companion': 'Bot 陪伴',
   'settings-proactive-care': '主动关心',
   'settings-content-and-information': '内容与资料',
-  'settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it':
-    '该设置入口已撤销，请在插件重新启用',
-  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch': '单独设置优先于全局设置。启动偏好下次启动角色时生效',
+  'settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it': '该设置入口已撤销，请在插件重新启用',
+  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch':
+    '单独设置优先于全局设置。启动偏好下次启动角色时生效',
   'settings-configure-model-apis-here-for-all-characters-to-share': '所有角色共用这里的 AI 聊天服务',
   'settings-api-service': '在线服务',
   'settings-ai-usage': '使用统计',
@@ -184,7 +193,8 @@ const catalog = {
   'settings-add-bot-connection': '添加 Bot 连接',
   'settings-add-api-service': '添加在线服务',
   'settings-edit-connection': '编辑服务',
-  'settings-model-key-tip': '本机保护：密钥加密保存在本机安全凭据库\n设备同步：开启自动同步后，支持的聊天服务会随模型配置同步密钥\n地址变更：更换服务地址后，请重新填写或清除原密钥',
+  'settings-model-key-tip':
+    '本机保护：密钥加密保存在本机安全凭据库\n设备同步：开启自动同步后，支持的聊天服务会随模型配置同步密钥\n地址变更：更换服务地址后，请重新填写或清除原密钥',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     '密钥加密保存在本机。更换地址后，请重新填写或清除原密钥',
   'settings-create-another-connection': '新建另一条连接',
@@ -304,7 +314,8 @@ const catalog = {
   'settings-vision-allow-multimodal': '允许发送图片（多模态模型）',
   'settings-advanced-parameters': '高级参数',
   'settings-effort': '思考强度',
-  'settings-effort-tip': '适用于 OpenAI Responses 和 Gemini Interactions。强度越高，回复可能越慢、消耗越多。思考和正文共用输出上限，部分模型仅支持特定档位，不确定时选「模型默认」',
+  'settings-effort-tip':
+    '适用于 OpenAI Responses 和 Gemini Interactions。强度越高，回复可能越慢、消耗越多。思考和正文共用输出上限，部分模型仅支持特定档位，不确定时选「模型默认」',
   'settings-effort-default': '模型默认',
   'settings-effort-none': '关闭',
   'settings-effort-minimal': '最低',
@@ -314,7 +325,8 @@ const catalog = {
   'settings-effort-xhigh': '很高',
   'settings-effort-max': '最高',
   'settings-sampling-reset': '恢复默认参数',
-  'settings-sampling-help': '留空时沿用默认值，参数仅保存在本机并作用于聊天生成\n通用对话接口：按模型实际支持的参数传递\nResponses 接口：支持 temperature 与 top_p\n官方原生接口：Claude 与 Gemini 沿用服务端默认采样策略',
+  'settings-sampling-help':
+    '留空时沿用默认值，参数仅保存在本机并作用于聊天生成\n通用对话接口：按模型实际支持的参数传递\nResponses 接口：支持 temperature 与 top_p\n官方原生接口：Claude 与 Gemini 沿用服务端默认采样策略',
   'settings-sampling-temperature': '随机程度，数值越高，回复通常越多样',
   'settings-sampling-top-p': '累计候选概率范围，数值越小，取词越集中',
   'settings-sampling-top-k': '候选词数量上限，须为正整数，适用于支持此参数的兼容服务',
@@ -422,8 +434,7 @@ const catalog = {
   'settings-generate-a-preview-calls-the-model-sends-nothing': '生成一条预览（调用模型，不发送）',
   'settings-platform-connection': '平台连接',
   'settings-no-connection-selected': '未选择连接',
-  'settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required':
-    '允许此角色使用 QQ',
+  'settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required': '允许此角色使用 QQ',
   'settings-linked-player-qq': '绑定玩家 QQ',
   'settings-save-qq-settings-first': '请先保存 QQ 设置',
   'settings-confirm-desktop-companion-account': '确认桌宠账号',
@@ -438,7 +449,8 @@ const catalog = {
     'Bot 连接按角色独立绑定，所有角色共用全局 AI 聊天服务',
   'settings-manage-qq-bots': '管理 Bot 连接',
   'settings-qq-behavior': 'Bot 行为',
-  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again': '更换连接或聊天对象后需要重新绑定，关闭「允许此角色使用 QQ」并保存可停止收发',
+  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again':
+    '更换连接或聊天对象后需要重新绑定，关闭「允许此角色使用 QQ」并保存可停止收发',
   'settings-automatically-organize-chat-memories-requires-the-memory-model': '自动整理聊天记忆（须启用记忆模型）',
   'settings-default-character-scene': '角色默认场景',
   'settings-no-background-music': '不播放背景音乐',
@@ -449,7 +461,8 @@ const catalog = {
   'settings-bath-scene': '浴室场景',
   'settings-scene-background-music': '情景背景音乐',
   'settings-available-scenes-and-music': '可用场景与音乐',
-  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes': '可选素材来自本角色及所属作品分组',
+  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes':
+    '可选素材来自本角色及所属作品分组',
   'settings-enable-worldbook': '启用背景资料',
   'settings-worldbook-limit-per-turn-characters': '单次带入字数上限',
   'settings-entry-title': '条目标题',
@@ -592,7 +605,8 @@ const catalog = {
   'settings-bind-bot': '保存并绑定',
   'settings-bot-saved-guide': 'Bot 渠道已添加，请在角色库选择角色，打开「角色设置 → Bot 陪伴」绑定这个渠道',
   'settings-go-to-character-settings': '去角色库选择角色',
-  'settings-bot-binding-guide': '单聊可使用扫码账号，换人时清空原对象再识别，或直接填写新对象的 ID。群聊中机器人只回应 @，回复全群可见',
+  'settings-bot-binding-guide':
+    '单聊可使用扫码账号，换人时清空原对象再识别，或直接填写新对象的 ID。群聊中机器人只回应 @，回复全群可见',
   'settings-bot-add-short': '扫码或填写凭据，保存后到「角色设置 → Bot 陪伴」绑定',
   'settings-bot-behavior-short': 'Desket 运行时即可收发消息，无需启动桌宠或打开聊天窗口',
   'settings-desktop-defaults-short': '所有角色的默认设置；单角色的「角色设置 → 单独设置」优先级更高',
@@ -620,7 +634,8 @@ const catalog = {
   'settings-bot-group-code': '请在 3 分钟内到目标群 @机器人 并发送 {{code}}',
   'settings-bot-found': '已识别聊天对象，点击「保存并绑定」后即可试发消息',
   'settings-bot-group-number': '群号',
-  'settings-bot-onebot-hint': '连接地址：填写 HTTP 或正向 WebSocket 地址\n回调参数：仅 HTTP 模式需要填写上报端口与签名密钥\n群聊触发：群聊中仅响应 @机器人的消息',
+  'settings-bot-onebot-hint':
+    '连接地址：填写 HTTP 或正向 WebSocket 地址\n回调参数：仅 HTTP 模式需要填写上报端口与签名密钥\n群聊触发：群聊中仅响应 @机器人的消息',
   'settings-bot-target-id': '聊天对象 OpenID',
   'settings-bot-target-kind': '会话类型',
   'settings-bot-private': '单聊',
@@ -654,7 +669,8 @@ const catalog = {
   'settings-typography-system-empty': '未找到匹配的本机字体',
   'settings-typography-system-error': '无法读取本机字体列表，请重试',
   'settings-typography-system-retry': '重试',
-  'settings-typography-system-missing': '当前选择的字体“{{font}}”未在本机列表中找到，已临时回退显示，可重新选择或恢复默认',
+  'settings-typography-system-missing':
+    '当前选择的字体“{{font}}”未在本机列表中找到，已临时回退显示，可重新选择或恢复默认',
   'settings-typography-size-heading': '界面字号',
   'settings-typography-size-compact': '紧凑',
   'settings-typography-size-default': '标准',

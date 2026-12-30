@@ -38,7 +38,8 @@ const catalog = {
   'platform-extra-size-reset': 'Reset size',
   'platform-extra-size-locked': 'Unlock size in Window controls first',
   'platform-extra-beta-notice-title': 'Beta version notice',
-  'platform-extra-beta-notice-description': 'This is a beta version and does not represent the quality of the final release. It may contain more bugs than usual; please report any issues you encounter.\nThe source code is available under MITNC-1.0. The official beta build is free to download from official channels.\nPlease follow the project license and identify this as a beta version when sharing. Thank you for understanding!',
+  'platform-extra-beta-notice-description':
+    'This is a beta version and does not represent the quality of the final release. It may contain more bugs than usual; please report any issues you encounter.\nThe source code is available under MITNC-1.0. The official beta build is free to download from official channels.\nPlease follow the project license and identify this as a beta version when sharing. Thank you for understanding!',
   'platform-extra-beta-notice-confirm': 'I understand',
   'platform-extra-scope-leave': 'Leave and discard unsaved sync settings?',
   'platform-extra-scope-draft': 'Unsaved preview. Automatic sync still uses your saved settings.',
@@ -47,11 +48,13 @@ const catalog = {
   'platform-extra-scope-none': 'No content selected',
   'platform-extra-scope-no-target': 'No device paired. Items allowed on this device',
   'platform-extra-scope-targets': 'Allow sync with {{names}}',
-  'platform-extra-pocket-draft-help': 'Applies to the whole group. Only items allowed on both devices sync. Deselecting keeps existing copies.',
+  'platform-extra-pocket-draft-help':
+    'Applies to the whole group. Only items allowed on both devices sync. Deselecting keeps existing copies.',
   'platform-extra-pocket-title': 'Device sync',
   'platform-extra-usage-title': 'AI usage',
   'platform-extra-usage-scope': 'All characters on this device / Retained requests',
-  'platform-extra-usage-summary': 'Input {{input}} / Output {{output}} / Requests {{calls}} / Average {{ms}} ms / Incomplete usage {{unknown}}',
+  'platform-extra-usage-summary':
+    'Input {{input}} / Output {{output}} / Requests {{calls}} / Average {{ms}} ms / Incomplete usage {{unknown}}',
   'platform-extra-usage-detail': 'Requests / Character / Feature / Model',
   'platform-extra-usage-success': 'Success',
   'platform-extra-usage-cancelled': 'Cancelled',
@@ -59,17 +62,20 @@ const catalog = {
   'platform-extra-usage-length': 'Input {{input}} characters / Output {{output}} characters',
   'platform-extra-pocket-members': '{{total}} devices in group',
   'platform-extra-pocket-trusted': 'My device group',
-  'platform-extra-pocket-group': 'Devices in the same group sync automatically in real time and merge edits without prompts.',
+  'platform-extra-pocket-group':
+    'Devices in the same group sync automatically in real time and merge edits without prompts.',
   'platform-extra-pocket-add': 'Add device',
   'platform-extra-pocket-now': 'Sync now',
   'platform-extra-pocket-local': 'Keep local',
   'platform-extra-pocket-remote': 'Use remote',
-  'platform-extra-pocket-forget-detail': 'Remove this device from the group. Synced characters and chats stay on each device.',
+  'platform-extra-pocket-forget-detail':
+    'Remove this device from the group. Synced characters and chats stay on each device.',
   'platform-extra-usage-unsaved': 'Usage is held in memory. Check disk space and write permissions.',
   'platform-extra-pocket-scan': 'Enter pairing code',
   'platform-extra-pocket-finish': 'Confirm sync settings',
   'platform-extra-pocket-review': 'Review what you want to sync, then confirm to start automatic sync.',
-  'platform-extra-pocket-intro': 'Add your phone or another computer to the same device group to sync characters, memories, and chats in real time.',
+  'platform-extra-pocket-intro':
+    'Add your phone or another computer to the same device group to sync characters, memories, and chats in real time.',
   'platform-extra-bound-code-waiting': 'Scan with Desket Pocket on your phone',
   'platform-extra-bound-code-connecting': 'Establishing encrypted connection…',
   'platform-extra-bound-code-success': 'Joined device group',
@@ -80,12 +86,15 @@ const catalog = {
   'platform-extra-pocket-library': 'Characters and collections',
   'platform-extra-pocket-life': 'Preferences and care',
   'platform-extra-pocket-history': 'Chats and memories',
-  'platform-extra-pocket-camera': 'Copy the one-time pairing code from "Add device" on the other computer and paste it below.',
+  'platform-extra-pocket-camera':
+    'Copy the one-time pairing code from "Add device" on the other computer and paste it below.',
   'platform-extra-pocket-image': 'Copy pairing code',
   'platform-extra-pocket-invalid': 'Invalid pairing code. Copy it again from the other computer.',
-  'platform-extra-pocket-scan-detail': 'For direct computer-to-computer pairing. If you have a phone, simply scan this computer\'s Bound Code.',
+  'platform-extra-pocket-scan-detail':
+    "For direct computer-to-computer pairing. If you have a phone, simply scan this computer's Bound Code.",
   'platform-extra-pocket-advanced': 'Network and advanced',
-  'platform-extra-pocket-network': 'Uses local mDNS auto-discovery and best routes by default. Only select network adapters if connection fails.',
+  'platform-extra-pocket-network':
+    'Uses local mDNS auto-discovery and best routes by default. Only select network adapters if connection fails.',
   'platform-extra-pocket-model-conflict': 'Model services conflict. Choose which settings to keep on both devices.',
   'platform-extra-pocket-use-local': 'Use this computer',
   'platform-extra-pocket-use-peer': 'Use other device',
@@ -101,7 +110,8 @@ const catalog = {
   'platform-extra-pocket-scope-worldbook': 'Personal worldbooks',
   'platform-extra-pocket-scope-model': 'Model settings',
   'platform-extra-pocket-scope-messages': 'Chat history',
-  'platform-extra-pocket-messages-detail': 'Automatically merges up to 500 recent messages per conversation. Deletions stay local.',
+  'platform-extra-pocket-messages-detail':
+    'Automatically merges up to 500 recent messages per conversation. Deletions stay local.',
   'platform-extra-pocket-scope-characters': 'Character packages',
   'platform-extra-pocket-scope-collections': 'Character collection packages',
   'platform-extra-pocket-automatic': 'Real-time auto sync (starts with Desket)',
@@ -110,7 +120,8 @@ const catalog = {
   'platform-extra-pocket-auto-address': 'Auto discover (Recommended)',
   'platform-extra-pocket-no-address': 'No LAN or Tailscale network detected',
   'platform-extra-pocket-endpoint': 'Local sync addresses',
-  'platform-extra-pocket-private': 'Discovered automatically via mDNS on the same LAN. Valid once for 15 minutes or until closed.',
+  'platform-extra-pocket-private':
+    'Discovered automatically via mDNS on the same LAN. Valid once for 15 minutes or until closed.',
   'platform-extra-pocket-pending': 'Sync request',
   'platform-extra-pocket-approve': 'Save',
   'platform-extra-pocket-reject': 'Decline',

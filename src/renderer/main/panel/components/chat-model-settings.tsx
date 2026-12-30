@@ -165,9 +165,7 @@ export function ChatModelSettings({ generic }: { generic: boolean }) {
             data-character-target={generic ? undefined : 'settings'}
             data-settings-target={generic ? '#character-options' : undefined}
           >
-            {generic
-              ? text(($) => $['panel-companionship-settings'])
-              : text(($) => $['panel-companionship-settings'])}
+            {generic ? text(($) => $['panel-companionship-settings']) : text(($) => $['panel-companionship-settings'])}
           </Button>
           {__companionText(($) => $['companion-api-configuration-and-model-behavior-prompts-are-saved-here'])}
         </p>

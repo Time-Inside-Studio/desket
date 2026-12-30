@@ -50,44 +50,44 @@ export function TypographySettings() {
     };
   }, []);
 
-  const update = useCallback(
-    (patch: Partial<TypographyPreference>) => {
-      setPref((current) => writeTypography({ ...current, ...patch }));
+  const update = useCallback((patch: Partial<TypographyPreference>) => {
+    setPref((current) => writeTypography({ ...current, ...patch }));
+  }, []);
+
+  const loadSystemFonts = useCallback(
+    (force = false) => {
+      if (!canListSystemFonts()) return;
+      if (fontsLoaded && !force && !fontsError) return;
+      if (inFlightRef.current) return;
+
+      setFontsLoading(true);
+      setFontsError('');
+
+      const request = window.platform
+        .listSystemFonts()
+        .then((result) => {
+          if (!mountedRef.current) return;
+          if (result?.error || !Array.isArray(result?.fonts)) {
+            setFontsError(result?.error || 'unavailable');
+            return;
+          }
+          setSystemFonts(result.fonts);
+          setFontsLoaded(true);
+          setFontsError('');
+        })
+        .catch((error: unknown) => {
+          if (!mountedRef.current) return;
+          setFontsError(error instanceof Error ? error.message : 'unavailable');
+        })
+        .finally(() => {
+          inFlightRef.current = null;
+          if (mountedRef.current) setFontsLoading(false);
+        });
+
+      inFlightRef.current = request;
     },
-    [],
+    [fontsLoaded, fontsError],
   );
-
-  const loadSystemFonts = useCallback((force = false) => {
-    if (!canListSystemFonts()) return;
-    if (fontsLoaded && !force && !fontsError) return;
-    if (inFlightRef.current) return;
-
-    setFontsLoading(true);
-    setFontsError('');
-
-    const request = window.platform
-      .listSystemFonts()
-      .then((result) => {
-        if (!mountedRef.current) return;
-        if (result?.error || !Array.isArray(result?.fonts)) {
-          setFontsError(result?.error || 'unavailable');
-          return;
-        }
-        setSystemFonts(result.fonts);
-        setFontsLoaded(true);
-        setFontsError('');
-      })
-      .catch((error: unknown) => {
-        if (!mountedRef.current) return;
-        setFontsError(error instanceof Error ? error.message : 'unavailable');
-      })
-      .finally(() => {
-        inFlightRef.current = null;
-        if (mountedRef.current) setFontsLoading(false);
-      });
-
-    inFlightRef.current = request;
-  }, [fontsLoaded, fontsError]);
 
   const handleTogglePicker = () => {
     const nextOpen = !pickerOpen;
@@ -109,7 +109,11 @@ export function TypographySettings() {
   useEffect(() => {
     if (!pickerOpen) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && pickerContainerRef.current && !pickerContainerRef.current.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        pickerContainerRef.current &&
+        !pickerContainerRef.current.contains(event.target)
+      ) {
         setPickerOpen(false);
       }
     };
@@ -214,9 +218,7 @@ export function TypographySettings() {
           <span className="text-heading font-semibold text-foreground">
             {t(($) => $['settings-typography-preview-heading'])}
           </span>
-          <span className="text-caption text-muted-foreground">
-            {t(($) => $['settings-typography-preview-meta'])}
-          </span>
+          <span className="text-caption text-muted-foreground">{t(($) => $['settings-typography-preview-meta'])}</span>
         </div>
         <p className="text-reading leading-relaxed text-foreground">
           {t(($) => $['settings-typography-preview-body'])}
@@ -371,8 +373,7 @@ export function TypographySettings() {
                   >
                     {filteredFonts.map((fontName, index) => {
                       const selected =
-                        pref.fontMode === 'system' &&
-                        pref.systemFontFamily.toLowerCase() === fontName.toLowerCase();
+                        pref.fontMode === 'system' && pref.systemFontFamily.toLowerCase() === fontName.toLowerCase();
                       const active = index === activeIndex;
                       const previewStyle = { fontFamily: `${JSON.stringify(fontName)}, sans-serif` };
                       return (
@@ -397,10 +398,16 @@ export function TypographySettings() {
                             {fontName}
                           </span>
                           <span className="flex shrink-0 items-center gap-control">
-                            <span className="text-caption text-muted-foreground" style={previewStyle} aria-hidden="true">
+                            <span
+                              className="text-caption text-muted-foreground"
+                              style={previewStyle}
+                              aria-hidden="true"
+                            >
                               Aa
                             </span>
-                            {selected && <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />}
+                            {selected && (
+                              <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />
+                            )}
                           </span>
                         </button>
                       );

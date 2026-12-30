@@ -25,7 +25,11 @@ const labels = {
     '已暫停所有提示。選擇其他首頁狀態即可恢復下方開關的設定',
     'All hints are paused. Select another home state to resume the hints enabled below.',
   ],
-  guideError: ['无法确认引导标记，请重新读取', '無法確認引導標記，請重新讀取', 'Could not verify guide flags. Reload to retry.'],
+  guideError: [
+    '无法确认引导标记，请重新读取',
+    '無法確認引導標記，請重新讀取',
+    'Could not verify guide flags. Reload to retry.',
+  ],
   guideImport: ['资源包导入', '資源包匯入', 'Package import'],
   guideAiChoice: ['AI 聊天询问', 'AI 聊天詢問', 'AI chat inquiry'],
   guideModels: ['模型设置', '模型設定', 'Model settings'],
@@ -116,13 +120,20 @@ const labels = {
   jscEstimate: ['JavaScriptCore 对象大小估算', 'JavaScriptCore 物件大小估算', 'Estimated JavaScriptCore object sizes'],
   jscMemory: ['JavaScriptCore 堆 / 额外内存', 'JavaScriptCore 堆積 / 額外記憶體', 'JavaScriptCore heap / extra memory'],
   objectCount: ['对象总数', '物件總數', 'Object count'],
-  heapUnavailable: ['当前运行引擎暂未返回堆明细', '目前執行引擎暫未回傳堆積明細', 'Heap details are unavailable for this engine.'],
+  heapUnavailable: [
+    '当前运行引擎暂未返回堆明细',
+    '目前執行引擎暫未回傳堆積明細',
+    'Heap details are unavailable for this engine.',
+  ],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type DevToolsKey = keyof typeof labels;
 
 function catalog(index: 0 | 1 | 2): Record<DevToolsKey, string> {
-  return Object.fromEntries(Object.entries(labels).map(([key, values]) => [key, values[index]])) as Record<DevToolsKey, string>;
+  return Object.fromEntries(Object.entries(labels).map(([key, values]) => [key, values[index]])) as Record<
+    DevToolsKey,
+    string
+  >;
 }
 
 export const devToolsCatalogs = {

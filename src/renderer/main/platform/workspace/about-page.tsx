@@ -358,7 +358,10 @@ export function DataUsagePage() {
     [t(($) => $['core-data-usage-manage']), t(($) => $['core-data-usage-manage-body'])],
   ];
   return (
-    <article id="page-data-usage" className="page platform-enter mx-auto w-full max-w-xl divide-y divide-border pb-8 select-text">
+    <article
+      id="page-data-usage"
+      className="page platform-enter mx-auto w-full max-w-xl divide-y divide-border pb-8 select-text"
+    >
       {sections.map(([title, body]) => (
         <section key={title} className="grid gap-2 py-section">
           <h2 className="font-medium text-foreground">{title}</h2>

@@ -7,8 +7,9 @@ type InteractionButton = { dataset: { part?: string }; hidden: boolean; disabled
 function createInteraction({ rules }: InteractionOptions = {}) {
   const context = createInteractionRegions(rules);
   function updateButtons(container: { querySelectorAll(selectors: string): InteractionButton[] }, pose: string) {
-    const back = pose.startsWith('back-'), available = context.availableParts(pose);
-    container.querySelectorAll('[data-part]').forEach(button => {
+    const back = pose.startsWith('back-'),
+      available = context.availableParts(pose);
+    container.querySelectorAll('[data-part]').forEach((button) => {
       const part = button.dataset.part || '';
       button.hidden = context.hiddenPart(part, back);
       button.disabled = !available.includes(part);
@@ -25,7 +26,12 @@ function initializeLegacy(options: InteractionOptions) {
   return next;
 }
 function current() {
-  return legacy ?? initializeLegacy({ rules: desketCommonJS ? require('./character-pack.cjs').active().read('interactionRules') : undefined });
+  return (
+    legacy ??
+    initializeLegacy({
+      rules: desketCommonJS ? require('./character-pack.cjs').active().read('interactionRules') : undefined,
+    })
+  );
 }
 const api = { createInteraction, initializeLegacy };
 const shape = createInteraction();

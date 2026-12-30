@@ -214,7 +214,10 @@ function FileSearch({ api }: { api: SearchApi }) {
       </p>
       <ul id="results" aria-label={t(($) => $['core-file-search-results'])} className="grid gap-control">
         {items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-field rounded-control border bg-card px-field py-control">
+          <li
+            key={item.id}
+            className="flex items-center justify-between gap-field rounded-control border bg-card px-field py-control"
+          >
             <div className="min-w-0 break-all">
               <strong>{item.name}</strong>
               <span className="block text-caption text-muted-foreground">{item.file}</span>

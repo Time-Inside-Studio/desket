@@ -20,9 +20,18 @@ test('settings-typography-* keys are symmetrical and non-empty across all 4 loca
   assert.ok(cnEntries.length > 0, 'expected settings-typography-* keys');
 
   const cnKeys = cnEntries.map(([key]) => key);
-  assert.deepEqual(twEntries.map(([key]) => key), cnKeys);
-  assert.deepEqual(hkEntries.map(([key]) => key), cnKeys);
-  assert.deepEqual(enEntries.map(([key]) => key), cnKeys);
+  assert.deepEqual(
+    twEntries.map(([key]) => key),
+    cnKeys,
+  );
+  assert.deepEqual(
+    hkEntries.map(([key]) => key),
+    cnKeys,
+  );
+  assert.deepEqual(
+    enEntries.map(([key]) => key),
+    cnKeys,
+  );
 
   for (const [locale, entries] of [
     ['zh-CN', cnEntries],

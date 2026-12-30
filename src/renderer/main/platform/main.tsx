@@ -1,10 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsText } from '../../shared/settings-text';
-import {
-  status as statusSelectors,
-  translateKnown,
-} from '../../shared/dynamic-selectors';
+import { status as statusSelectors, translateKnown } from '../../shared/dynamic-selectors';
 import { setNonce } from 'get-nonce';
 import { Upload, MessageCircle } from 'lucide-react';
 import { command, settings } from './api';
@@ -48,7 +45,12 @@ import { MultilineCopy } from '../../shared/ui/tooltip';
 import { activeGoal, freshWorkspace } from './workspace/guide-plan';
 import { HomeGuide } from './workspace/home-guide';
 import { HomeHero } from './workspace/home-hero';
-import { usePageReadiness, useWindowFileDrop, useWorkspaceAction, useWorkspaceBridge } from './workspace/workspace-hooks';
+import {
+  usePageReadiness,
+  useWindowFileDrop,
+  useWorkspaceAction,
+  useWorkspaceBridge,
+} from './workspace/workspace-hooks';
 
 registerPlatformExtraResources();
 
@@ -205,7 +207,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const destination = useRef<{ restore: boolean; chat: boolean } | null>(null);
   current.current = view;
   const runtime: WorkspaceView['runtime'] = view?.runtime || { phase: 'idle' };
-  const runningRole = view?.items.find((role) => role.characterId === runtime.characterId && role.version === runtime.version);
+  const runningRole = view?.items.find(
+    (role) => role.characterId === runtime.characterId && role.version === runtime.version,
+  );
   const revision = view?.collectionRevision ?? 0;
   const windowBackdrop: 'off' | 'frosted' | 'mica' =
     view?.vibrancySupported && (view?.general?.windowBackdrop === 'frosted' || view?.general?.windowBackdrop === 'mica')
@@ -240,7 +244,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     const trigger = stored?.key
       ? viewport.querySelector<HTMLElement>(`[data-return-focus="${CSS.escape(stored.key)}"]`)
       : stored?.focus;
-    (trigger?.getClientRects().length && !trigger.closest(':disabled') ? trigger : pageTitle.current)?.focus({ preventScroll: true });
+    (trigger?.getClientRects().length && !trigger.closest(':disabled') ? trigger : pageTitle.current)?.focus({
+      preventScroll: true,
+    });
   }, [page, opening, breadcrumbs]);
 
   usePageReadiness(navigationMetric, setNavigationMetric, page, opening, pageViewport);
@@ -250,10 +256,16 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     let visible = true;
     setPluginError('');
     settings('plugins').then(
-      (result) => { if (visible) setPlugins(result); },
-      (error: Error) => { if (visible) setPluginError(error.message); },
+      (result) => {
+        if (visible) setPlugins(result);
+      },
+      (error: Error) => {
+        if (visible) setPluginError(error.message);
+      },
     );
-    return () => { visible = false; };
+    return () => {
+      visible = false;
+    };
   }, [page]);
 
   const lastRefreshError = useRef('');
@@ -350,11 +362,19 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         throw Error(t(($) => $['platform-extra-choose-role']));
       }
       if (name === 'runtime' && !['launch', 'chat'].includes(target?.section) && !canOpenRuntime) {
-        notify(t(($) => $['platform-extra-enable-desktop']), true);
+        notify(
+          t(($) => $['platform-extra-enable-desktop']),
+          true,
+        );
         return false;
       }
       leaveRequest.current ??= (async () => {
-        if (page === 'pocket' && syncDraft.current && !(await settings('confirm', {message:t($ => $['platform-extra-scope-leave'])})).approved) return false;
+        if (
+          page === 'pocket' &&
+          syncDraft.current &&
+          !(await settings('confirm', { message: t(($) => $['platform-extra-scope-leave']) })).approved
+        )
+          return false;
         if (page === 'graph' && window.RelationGraph && !(await window.RelationGraph.leave())) return false;
         return window.PlatformSettings.leave();
       })();
@@ -373,16 +393,24 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       }
     }
   }
-  async function openPage(name: string, target: WorkspaceTarget | undefined, breadcrumbIndex: number | undefined, isCurrent: () => boolean) {
+  async function openPage(
+    name: string,
+    target: WorkspaceTarget | undefined,
+    breadcrumbIndex: number | undefined,
+    isCurrent: () => boolean,
+  ) {
     const v = current.current;
-    const previousSection = page === 'role' || page === 'settings' ? window.PlatformSettings.currentSection() : undefined;
+    const previousSection =
+      page === 'role' || page === 'settings' ? window.PlatformSettings.currentSection() : undefined;
     const last = breadcrumbs.at(-1);
-    const currentTrail = previousSection && last?.page === page
-      ? [...breadcrumbs.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
-      : breadcrumbs;
-    let nextTrail = breadcrumbIndex === undefined
-      ? nextBreadcrumbs(currentTrail, { page: name, target })
-      : presentedTrail.slice(0, breadcrumbIndex + 1);
+    const currentTrail =
+      previousSection && last?.page === page
+        ? [...breadcrumbs.slice(0, -1), { ...last, target: { ...last.target, section: previousSection } }]
+        : breadcrumbs;
+    let nextTrail =
+      breadcrumbIndex === undefined
+        ? nextBreadcrumbs(currentTrail, { page: name, target })
+        : presentedTrail.slice(0, breadcrumbIndex + 1);
     const showPlaceholder = ['settings', 'role', 'graph'].includes(name);
     // Hiding the current page resets its scroll position. Restore it if opening is cancelled or fails.
     if (showPlaceholder && name !== page) destination.current = { restore: true, chat: false };
@@ -414,21 +442,32 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         });
       }
     } else if (name === 'role') {
-      if (!(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) || !isCurrent()) return false;
+      if (
+        !(await window.PlatformSettings.openRole(target.characterId, target.version, target.section, isCurrent)) ||
+        !isCurrent()
+      )
+        return false;
       setRoleTarget({ characterId: target.characterId, version: target.version });
     } else {
       window.PlatformSettings.clear();
     }
     if (page === 'graph' && name !== 'graph') setGraphRoute(null);
     if (name === 'archive') {
-      setArchiveTarget({ characterId: target.characterId, version: target.version, restoring: breadcrumbIndex !== undefined });
+      setArchiveTarget({
+        characterId: target.characterId,
+        version: target.version,
+        restoring: breadcrumbIndex !== undefined,
+      });
     }
     if (name === 'diagnostics') {
       setDiagnosticTrace(target?.traceId || '');
       setDiagnosticIncident(target?.incidentId || '');
     }
     setBreadcrumbs(nextTrail);
-    destination.current = { restore: breadcrumbIndex !== undefined, chat: name === 'runtime' && target?.section === 'chat' };
+    destination.current = {
+      restore: breadcrumbIndex !== undefined,
+      chat: name === 'runtime' && target?.section === 'chat',
+    };
     setPage(name);
     setActivated([]);
     if (name === 'devtools') setDevToolsOpened(true);
@@ -478,7 +517,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     }
     await act(
       async () => {
-        if (page !== 'home' && page !== 'library' && page !== 'runtime' && !(await navigate('runtime', { section: 'launch' }))) return;
+        if (
+          page !== 'home' &&
+          page !== 'library' &&
+          page !== 'runtime' &&
+          !(await navigate('runtime', { section: 'launch' }))
+        )
+          return;
         if (active) await command('show', { instanceId: active.instanceId });
         else {
           notify(t(($) => $['platform-extra-starting'], { name: item.name }));
@@ -497,29 +542,46 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   async function restartRole(instanceId: string) {
     await act(async () => {
       const view = current.current;
-      const instance = view?.instances.find(row => row.instanceId === instanceId);
+      const instance = view?.instances.find((row) => row.instanceId === instanceId);
       if (!view || instance?.phase !== 'running') return;
       if (view.canLaunch === false) {
-        notify(t($ => $['platform-extra-enable-desktop']), true);
+        notify(
+          t(($) => $['platform-extra-enable-desktop']),
+          true,
+        );
         return;
       }
       const stopped = await command('stop', { instanceId });
       if (stopped.cancelled || !stopped.closed) return;
       const { characterId, version } = instance;
       const result = await command('start', { characterId, version, actionId: 'launch', uiRevision: view.ui.revision });
-      if (result.cancelled) notify(t($ => $['platform-extra-cancelled']));
+      if (result.cancelled) notify(t(($) => $['platform-extra-cancelled']));
     });
   }
   function requestImport(paths?: string[], origin?: HTMLElement) {
-    if (!canImport || busy || opening || leaveRequest.current || importInProgress.current || document.querySelector('[role="dialog"]')) return;
+    if (
+      !canImport ||
+      busy ||
+      opening ||
+      leaveRequest.current ||
+      importInProgress.current ||
+      document.querySelector('[role="dialog"]')
+    )
+      return;
     if (paths && (!paths.length || paths.some((path) => !/\.petpkg$/i.test(path)))) {
-      notify(t(($) => $['core-home-resource-hint']), true);
+      notify(
+        t(($) => $['core-home-resource-hint']),
+        true,
+      );
       return;
     }
     importInProgress.current = true;
     setActivated([]);
     const active = document.activeElement;
-    setImportRequest({ paths, origin: origin ?? (active instanceof HTMLElement && active !== document.body ? active : pageTitle.current) });
+    setImportRequest({
+      paths,
+      origin: origin ?? (active instanceof HTMLElement && active !== document.body ? active : pageTitle.current),
+    });
   }
   function closeImport() {
     importInProgress.current = false;
@@ -550,25 +612,32 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           pending={pendingAction === launchKey}
           history={history}
           onVersionChange={(next) => setVersions((previous) => ({ ...previous, [item.characterId]: next }))}
-          onSettings={() => navigate('role', {
-            characterId: item.characterId,
-            version: available ? version : selection(rows),
-            section: 'persona',
-          }).catch((error) => notify(error.message, true))}
-          onArchive={() => navigate('archive', { characterId: item.characterId, version }).catch((error) => notify(error.message, true))}
+          onSettings={() =>
+            navigate('role', {
+              characterId: item.characterId,
+              version: available ? version : selection(rows),
+              section: 'persona',
+            }).catch((error) => notify(error.message, true))
+          }
+          onArchive={() =>
+            navigate('archive', { characterId: item.characterId, version }).catch((error) =>
+              notify(error.message, true),
+            )
+          }
           onLaunch={() => launch(item.characterId, version, launchKey)}
         />
       );
     });
   }
   const fresh = !!view && freshWorkspace(view);
-  const paused = view?.guidesPaused || view?.instances.some(row => row.focusMode);
+  const paused = view?.guidesPaused || view?.instances.some((row) => row.focusMode);
   const goal = paused || view?.error || view?.historyError ? null : activeGoal(guide.preferences, fresh);
   useEffect(() => {
-    if (page === 'home' && fresh && guide.preferences?.home === 'new') guide.update({ action: 'choose', goal: 'desktop' });
+    if (page === 'home' && fresh && guide.preferences?.home === 'new')
+      guide.update({ action: 'choose', goal: 'desktop' });
   }, [page, fresh, guide.preferences?.home]);
   const replay = async () => {
-    if (!await navigate('home')) return;
+    if (!(await navigate('home'))) return;
     guide.update({ action: 'replay' });
     pageTitle.current?.focus({ preventScroll: true });
   };
@@ -610,21 +679,33 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     history = view?.launchHistory || [],
     recent =
       (runtime.phase === 'running' ? runningRole : null) ||
-      view?.items.find((role) => role.characterId === history[0]?.characterId && role.version === history[0]?.version) ||
-      (!history.length && groups.length === 1 ? groups[0].find(item => item.version === selection(groups[0])) : undefined),
+      view?.items.find(
+        (role) => role.characterId === history[0]?.characterId && role.version === history[0]?.version,
+      ) ||
+      (!history.length && groups.length === 1
+        ? groups[0].find((item) => item.version === selection(groups[0]))
+        : undefined),
     recentInstance = view?.instances.find(
-      (instance) => instance.phase === 'running' && instance.characterId === recent?.characterId && instance.version === recent?.version,
+      (instance) =>
+        instance.phase === 'running' &&
+        instance.characterId === recent?.characterId &&
+        instance.version === recent?.version,
     ),
     canImport = !!view?.canManage,
     firstRole = !groups.length && (!history.length || !!goal),
     canOpenRuntime =
-      runtime.leaseHeld || view?.canLaunch || !!view?.multiChat || view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime');
+      runtime.leaseHeld ||
+      view?.canLaunch ||
+      !!view?.multiChat ||
+      view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'runtime');
   const presentedPage = opening || page;
   useEffect(() => {
     if (!view?.hasPackageOpens) return;
-    void command('take-package-opens').then(({ paths }) => {
-      if (paths.length) setPendingFiles((files) => [...new Set<string>([...files, ...paths])]);
-    }).catch((error) => notify(error.message, true));
+    void command('take-package-opens')
+      .then(({ paths }) => {
+        if (paths.length) setPendingFiles((files) => [...new Set<string>([...files, ...paths])]);
+      })
+      .catch((error) => notify(error.message, true));
   }, [view]);
   useEffect(() => {
     if (!pendingFiles.length || !canImport || busy || opening || importRequest) return;
@@ -694,8 +775,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
       bots={view?.bots}
-      botRoleName={(role) => view?.items.find((item) => item.characterId === role.characterId && item.version === role.version)?.name || role.characterId}
-      onManageBot={(role) => role ? navigate('role', { ...role, section: 'models' }) : navigate('settings', { section: 'connections' })}
+      botRoleName={(role) =>
+        view?.items.find((item) => item.characterId === role.characterId && item.version === role.version)?.name ||
+        role.characterId
+      }
+      onManageBot={(role) =>
+        role ? navigate('role', { ...role, section: 'models' }) : navigate('settings', { section: 'connections' })
+      }
       pocketSync={view?.pocketSync}
       version={view?.version}
       windowBackdrop={windowBackdrop}
@@ -711,7 +797,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       {showImmersiveBackground && windowBackdrop === 'off' && <ImmersiveBackground key={backgroundKey} />}
       <Workspace
         viewportRef={pageViewport}
-        backdrop={showImmersiveBackground && windowBackdrop !== 'off' ? <ImmersiveBackground key={backgroundKey} /> : undefined}
+        backdrop={
+          showImmersiveBackground && windowBackdrop !== 'off' ? <ImmersiveBackground key={backgroundKey} /> : undefined
+        }
         heading={
           <Breadcrumbs
             entries={presentedTrail}
@@ -721,18 +809,29 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             headingRef={pageTitle}
             onNavigate={(index) => {
               const entry = presentedTrail[index];
-              const request = entry.page === 'settings' && !entry.target?.section
-                ? navigate('settings', { section: 'general' })
-                : navigate(entry.page, entry.target, index);
+              const request =
+                entry.page === 'settings' && !entry.target?.section
+                  ? navigate('settings', { section: 'general' })
+                  : navigate(entry.page, entry.target, index);
               request.catch((error) => notify(error.message, true));
             }}
           />
         }
-        actions={presentedPage === 'runtime' && !!view?.multiChat && (
-          <Button size="sm" variant="outline" id="multi-chat" disabled={busy || !view.canManage} onClick={() => act(() => command('multi-chat'))}>
-            <MessageCircle aria-hidden="true" />{t(($) => $['core-platform-multi-chat'])}
-          </Button>
-        )}
+        actions={
+          presentedPage === 'runtime' &&
+          !!view?.multiChat && (
+            <Button
+              size="sm"
+              variant="outline"
+              id="multi-chat"
+              disabled={busy || !view.canManage}
+              onClick={() => act(() => command('multi-chat'))}
+            >
+              <MessageCircle aria-hidden="true" />
+              {t(($) => $['core-platform-multi-chat'])}
+            </Button>
+          )
+        }
       >
         {view?.shutdown?.phase === 'blocked' && (
           <Button id="retry-quit" onClick={() => act(() => command('quit'))}>
@@ -753,7 +852,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           </div>
         )}
         {page === 'graph' && graphRoute && (
-          <React.Suspense fallback={<PageSkeleton layout="graph" label={t(($) => $['platform-extra-opening-graph'])} />}>
+          <React.Suspense
+            fallback={<PageSkeleton layout="graph" label={t(($) => $['platform-extra-opening-graph'])} />}
+          >
             <RelationshipGraph key={graphRoute.session} route={graphRoute} />
           </React.Suspense>
         )}
@@ -763,16 +864,23 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             navigate={(next) => void navigate(next).catch((error) => notify(error.message, true))}
           />
         )}
-        {page === 'pocket' && <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]"><PocketSync dirty={syncDraft} /></section>}
+        {page === 'pocket' && (
+          <section id="page-pocket" className="page platform-enter mx-auto min-w-0 max-w-[920px]">
+            <PocketSync dirty={syncDraft} />
+          </section>
+        )}
         {page === 'packages' && (
           <section className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]" id="page-packages">
-            {activated.some(role => view?.items.some(item => item.characterId === role.characterId && item.version === role.version)) && (
-              <TaskGuide task="import" target="[data-page=library]" title={t($ => $['core-home-browse'])}>
-                {t($ => $['package-ui-updated'])}
+            {activated.some((role) =>
+              view?.items.some((item) => item.characterId === role.characterId && item.version === role.version),
+            ) && (
+              <TaskGuide task="import" target="[data-page=library]" title={t(($) => $['core-home-browse'])}>
+                {t(($) => $['package-ui-updated'])}
               </TaskGuide>
             )}
             <React.Suspense fallback={<PageSkeleton label={t(($) => $['platform-extra-opening-packages'])} />}>
-              <Packages initialTab={breadcrumbs.at(-1)?.target?.section}
+              <Packages
+                initialTab={breadcrumbs.at(-1)?.target?.section}
                 notify={notify}
                 onDefaultVersion={(id, version) => setVersions((previous) => ({ ...previous, [id]: version }))}
                 onImport={(origin, paths) => requestImport(paths, origin)}
@@ -806,13 +914,31 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           {view && page === 'home' && (
             <>
-              {goal && !importRequest && !aiChoiceOpen && !windowDragging && <HomeGuide goal={goal} name={recent?.name}
-                hasCharacter={!!groups.length} instance={recentInstance} canStart={view.canStart && view.canLaunch !== false}
-                navigate={(next, target) => void navigate(next, target).catch(error => notify(error.message, true))} />}
-              <HomeHero firstRole={firstRole} busy={busy} canImport={canImport} canStart={!!view.canStart}
-                canLaunch={view.canLaunch !== false} recent={recent} recentInstance={recentInstance}
-                hasHistory={!!history.length} pendingAction={pendingAction} requestImport={requestImport}
-                navigate={navigate} launch={launch} act={act} />
+              {goal && !importRequest && !aiChoiceOpen && !windowDragging && (
+                <HomeGuide
+                  goal={goal}
+                  name={recent?.name}
+                  hasCharacter={!!groups.length}
+                  instance={recentInstance}
+                  canStart={view.canStart && view.canLaunch !== false}
+                  navigate={(next, target) => void navigate(next, target).catch((error) => notify(error.message, true))}
+                />
+              )}
+              <HomeHero
+                firstRole={firstRole}
+                busy={busy}
+                canImport={canImport}
+                canStart={!!view.canStart}
+                canLaunch={view.canLaunch !== false}
+                recent={recent}
+                recentInstance={recentInstance}
+                hasHistory={!!history.length}
+                pendingAction={pendingAction}
+                requestImport={requestImport}
+                navigate={navigate}
+                launch={launch}
+                act={act}
+              />
               {!firstRole &&
                 !!history.length &&
                 view.pocketSync &&
@@ -829,15 +955,31 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                     }}
                   />
                 )}
-              {!firstRole && !!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
+              {!firstRole && !!view.instances.length && canOpenRuntime && (
+                <Roster view={view} navigate={navigate} summary />
+              )}
               {!firstRole && <HomeHistory history={history} items={view.items} cards={cards} navigate={navigate} />}
             </>
           )}
         </section>
-        <LibraryPage openGraph={view?.ui?.items.some(item => item.kind === 'navigation' && item.page === 'graph')
-          ? (characterId, version) => navigate('graph', {characterId, version}).catch(error => notify(error.message, true)) : undefined}
-          active={page === 'library'} view={view} groups={groups} busy={busy} canImport={canImport}
-          selection={selection} renderCards={cards} launch={launch} requestImport={requestImport} act={act} />
+        <LibraryPage
+          openGraph={
+            view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'graph')
+              ? (characterId, version) =>
+                  navigate('graph', { characterId, version }).catch((error) => notify(error.message, true))
+              : undefined
+          }
+          active={page === 'library'}
+          view={view}
+          groups={groups}
+          busy={busy}
+          canImport={canImport}
+          selection={selection}
+          renderCards={cards}
+          launch={launch}
+          requestImport={requestImport}
+          act={act}
+        />
         <section
           className="page platform-enter @container mx-auto min-w-0 max-w-[1180px] grid content-start gap-panel"
           id="page-runtime"
@@ -932,9 +1074,25 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               </ThemeCard>
             ) : null}
           </ThemeScope>
-          {page === 'runtime' && !paused && !chatOpen && view?.instances.some(row => row.phase === 'running' && row.visible && row.surface !== 'scene' && !row.clickThrough && !row.lockPosition) && (
-            <TaskGuide task="desktop" target="#page-runtime [data-guide-target=locate]" title={t($ => $['core-roster-locate'])}>{t($ => $['core-guide-desktopHint'])}</TaskGuide>
-          )}
+          {page === 'runtime' &&
+            !paused &&
+            !chatOpen &&
+            view?.instances.some(
+              (row) =>
+                row.phase === 'running' &&
+                row.visible &&
+                row.surface !== 'scene' &&
+                !row.clickThrough &&
+                !row.lockPosition,
+            ) && (
+              <TaskGuide
+                task="desktop"
+                target="#page-runtime [data-guide-target=locate]"
+                title={t(($) => $['core-roster-locate'])}
+              >
+                {t(($) => $['core-guide-desktopHint'])}
+              </TaskGuide>
+            )}
           {view && <Roster view={view} busy={busy} pendingAction={pendingAction} act={act} navigate={navigate} />}
           {view && (
             <WorldInteractions
@@ -953,9 +1111,14 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           hidden={page !== 'settings' && !settingsPages.includes(page)}
         >
           <GlobalSettingsSurface
-            labels={pageNames} page={page}
-            onNavigate={(next) => { if (page !== next) void navigate(next); }}
-            onSelectTab={(section) => { void navigate('settings', { section }); }}
+            labels={pageNames}
+            page={page}
+            onNavigate={(next) => {
+              if (page !== next) void navigate(next);
+            }}
+            onSelectTab={(section) => {
+              void navigate('settings', { section });
+            }}
             generalControls={
               <>
                 <ThemeAccentSettings />
@@ -986,14 +1149,24 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             {page === 'data-usage' && <DataUsagePage />}
             {page === 'changelog' && <ChangelogPage />}
             {page === 'shortcuts' && (
-              <Shortcuts mac={view?.platform === 'darwin'} bindings={view?.shortcutBindings} status={view?.shortcutStatus} />
+              <Shortcuts
+                mac={view?.platform === 'darwin'}
+                bindings={view?.shortcutBindings}
+                status={view?.shortcutStatus}
+              />
             )}
             {page === 'usage' && <GlobalUsage />}
-            {page === 'diagnostics' && <div className="min-w-0">
-              <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
-                <Diagnostics key={diagnosticIncident || diagnosticTrace || 'all'} initialTrace={diagnosticTrace} initialIncident={diagnosticIncident} />
-              </React.Suspense>
-            </div>}
+            {page === 'diagnostics' && (
+              <div className="min-w-0">
+                <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
+                  <Diagnostics
+                    key={diagnosticIncident || diagnosticTrace || 'all'}
+                    initialTrace={diagnosticTrace}
+                    initialIncident={diagnosticIncident}
+                  />
+                </React.Suspense>
+              </div>
+            )}
           </GlobalSettingsSurface>
         </section>
         <section
@@ -1004,14 +1177,28 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           <ThemeScope theme={effectiveTheme(roleTheme)} className="role-theme">
             <ThemeWarning>{roleTheme.warning}</ThemeWarning>
             <RoleSettingsSurface
-              onArchive={roleTarget && view?.items.some((item) => item.characterId === roleTarget.characterId &&
-                item.version === roleTarget.version && item.features?.archive)
-                ? () => void navigate('archive', roleTarget).catch((error) => notify(error.message, true))
-                : undefined}
+              onArchive={
+                roleTarget &&
+                view?.items.some(
+                  (item) =>
+                    item.characterId === roleTarget.characterId &&
+                    item.version === roleTarget.version &&
+                    item.features?.archive,
+                )
+                  ? () => void navigate('archive', roleTarget).catch((error) => notify(error.message, true))
+                  : undefined
+              }
               renderAssets={(owner) => (
-                <RoleAssets owner={owner} notify={notify} onImport={() => requestImport()}
-                  onVersion={(version: string) => navigate('role', { characterId: owner.characterId, version, section: 'assets' })
-                    .catch((error) => notify(error.message, true))} />
+                <RoleAssets
+                  owner={owner}
+                  notify={notify}
+                  onImport={() => requestImport()}
+                  onVersion={(version: string) =>
+                    navigate('role', { characterId: owner.characterId, version, section: 'assets' }).catch((error) =>
+                      notify(error.message, true),
+                    )
+                  }
+                />
               )}
               identityControls={<SeriesBindings target={roleTarget} busy={busy} act={act} revision={revision} />}
             />
@@ -1022,12 +1209,26 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           id="page-archive"
           hidden={page !== 'archive'}
         >
-          <ArchiveSurface target={archiveTarget} active={page === 'archive'} navigate={navigate} notify={notify}
+          <ArchiveSurface
+            target={archiveTarget}
+            active={page === 'archive'}
+            navigate={navigate}
+            notify={notify}
             restoring={archiveTarget?.restoring}
-            canOpenGraph={view?.ui?.items.some(item => item.kind === 'navigation' && item.page === 'graph')} />
+            canOpenGraph={view?.ui?.items.some((item) => item.kind === 'navigation' && item.page === 'graph')}
+          />
         </section>
-        <PluginsPage active={page === 'plugins'} plugins={plugins} setPlugins={setPlugins} error={pluginError}
-          recordView={pluginView} setRecordView={setPluginView} busy={busy} act={act} label={pageNames.plugins} />
+        <PluginsPage
+          active={page === 'plugins'}
+          plugins={plugins}
+          setPlugins={setPlugins}
+          error={pluginError}
+          recordView={pluginView}
+          setRecordView={setPluginView}
+          busy={busy}
+          act={act}
+          label={pageNames.plugins}
+        />
         {devToolsOpened && window.platform.devMemory && (
           <section
             className="page platform-enter @container mx-auto min-w-0 max-w-[1180px]"
@@ -1047,11 +1248,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         groups.length > 0 &&
         !view.instances.some((row) => row.leaseHeld) &&
         (hadRunningPet.current || history.length > 0) && (
-          <TaskGuide
-            task="pure-chat"
-            target="[data-page=inbox]"
-            title={t(($) => $['core-guide-pure-chat-title'])}
-          >
+          <TaskGuide task="pure-chat" target="[data-page=inbox]" title={t(($) => $['core-guide-pure-chat-title'])}>
             <MultilineCopy text={t(($) => $['core-guide-pure-chat-desc'])} />
             <Button
               size="sm"
@@ -1100,10 +1297,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             void refresh()
               .then(async () => {
                 if (!characters.length) return;
-                if (
-                  guide.preferences?.home === 'skipped' ||
-                  guide.preferences?.dismissed.includes('ai-choice')
-                ) {
+                if (guide.preferences?.home === 'skipped' || guide.preferences?.dismissed.includes('ai-choice')) {
                   return;
                 }
                 const status = await command('guide-chat-status').catch(() => null);
@@ -1119,10 +1313,14 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
               .catch((error) => notify(error.message, true));
             notify(t(($) => $['package-ui-updated']));
           }}
-          viewPackages={page === 'packages' ? undefined : () => {
-            closeImport();
-            void navigate('packages').catch((error) => notify(error.message, true));
-          }}
+          viewPackages={
+            page === 'packages'
+              ? undefined
+              : () => {
+                  closeImport();
+                  void navigate('packages').catch((error) => notify(error.message, true));
+                }
+          }
         />
       )}
     </PlatformWindow>

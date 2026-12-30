@@ -22,13 +22,25 @@ test('workspace paths use the current page as their only heading and link every 
   const role = { page: 'role', target };
   for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
     await i18n.changeLanguage(language);
-    const labels = Object.fromEntries(['home', 'library', 'archive', 'role', 'graph'].map(page => [page, i18n.t('core-nav-' + page)]));
-    const render = (entries: PageLocation[]) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-      React.createElement(Breadcrumbs, {
-        entries, labels, onNavigate: () => {},
-        characters: [{ ...target, version: '1', name: 'Previous' }, { ...target, name: 'Example' }],
-      }),
-    ));
+    const labels = Object.fromEntries(
+      ['home', 'library', 'archive', 'role', 'graph'].map((page) => [page, i18n.t('core-nav-' + page)]),
+    );
+    const render = (entries: PageLocation[]) =>
+      renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(Breadcrumbs, {
+            entries,
+            labels,
+            onNavigate: () => {},
+            characters: [
+              { ...target, version: '1', name: 'Previous' },
+              { ...target, name: 'Example' },
+            ],
+          }),
+        ),
+      );
     const root = render([home]);
     assert.ok(root.includes('>' + labels.home + '</h1>'));
     assert.doesNotMatch(root, /<nav|<button/);
@@ -60,10 +72,12 @@ test('secondary pages have a return path and a graph opened from the archive pre
   assert.deepEqual(nextBreadcrumbs([home, archive, role], bots), [home, archive, role, { page: 'settings' }, bots]);
   const graph = { page: 'graph', target: archive.target };
   assert.deepEqual(nextBreadcrumbs([home, archive], graph), [home, archive, graph]);
-  const library = {page:'library'};
+  const library = { page: 'library' };
   assert.deepEqual(nextBreadcrumbs([home, library], graph), [home, library, graph]);
   assert.deepEqual(nextBreadcrumbs([home], { page: 'usage' }), [
-    home, { page: 'settings', target: { section: 'links' } }, { page: 'usage' },
+    home,
+    { page: 'settings', target: { section: 'links' } },
+    { page: 'usage' },
   ]);
 });
 
@@ -90,9 +104,13 @@ test('all settings tabs and secondary pages share the three-level settings path'
   for (const [section, sectionLabel] of Object.entries(sectionLabels)) {
     const trail = nextBreadcrumbs([home], { page: 'settings', target: { section } });
     assert.deepEqual(trail, [home, settings, { page: 'settings', target: { section } }]);
-    const html = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-      React.createElement(Breadcrumbs, { entries: trail, labels, sectionLabels, onNavigate: () => {} }),
-    ));
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(Breadcrumbs, { entries: trail, labels, sectionLabels, onNavigate: () => {} }),
+      ),
+    );
     assert.ok(html.includes('>我的空间</button>'));
     assert.ok(html.includes('>设置</button>'));
     assert.ok(html.includes('>' + sectionLabel + '</h1>'));
@@ -100,7 +118,9 @@ test('all settings tabs and secondary pages share the three-level settings path'
   }
 
   assert.deepEqual(nextBreadcrumbs([home], { page: 'settings' }), [
-    home, settings, { page: 'settings', target: { section: 'general' } },
+    home,
+    settings,
+    { page: 'settings', target: { section: 'general' } },
   ]);
   for (const page of ['shortcuts', 'diagnostics', 'changelog', 'about']) {
     const trail = nextBreadcrumbs([home, settings], { page });
@@ -112,12 +132,17 @@ test('all settings tabs and secondary pages share the three-level settings path'
 
 test('More only offers relationships when that contribution is present', async () => {
   const i18n = await createI18n(['core', 'platform-extra']);
-  const render = (enabled: boolean) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-    React.createElement(MorePage, {
-      navigate: () => {},
-      graph: enabled ? { id: 'test.graph', page: 'graph', kind: 'navigation' } : undefined,
-    }),
-  ));
+  const render = (enabled: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(MorePage, {
+          navigate: () => {},
+          graph: enabled ? { id: 'test.graph', page: 'graph', kind: 'navigation' } : undefined,
+        }),
+      ),
+    );
   const basic = render(false);
   assert.match(basic, /data-page="plugins"/);
   assert.match(basic, /data-page="pocket"/);
@@ -126,7 +151,9 @@ test('More only offers relationships when that contribution is present', async (
 });
 
 test('multi-choice fields keep native form semantics without restyling switches', () => {
-  const choice = renderToStaticMarkup(React.createElement(Input, { type: 'checkbox', name: 'choices', defaultChecked: true }));
+  const choice = renderToStaticMarkup(
+    React.createElement(Input, { type: 'checkbox', name: 'choices', defaultChecked: true }),
+  );
   assert.match(choice, /<input /);
   assert.match(choice, /data-slot="checkbox"/);
   assert.match(choice, /checked=""/);
@@ -146,9 +173,20 @@ test('shortcut reference groups the four character actions separately from windo
       assert.ok(html.includes(key));
     }
     assert.doesNotMatch(html, /core-shortcuts-/);
-    const registered = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(Shortcuts, {
-      status: { 'Control+Alt+H': 'unavailable', 'Control+Alt+C': 'pending', 'Control+Alt+F': 'ready', 'Control+Alt+R': 'ready' },
-    })));
+    const registered = renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(Shortcuts, {
+          status: {
+            'Control+Alt+H': 'unavailable',
+            'Control+Alt+C': 'pending',
+            'Control+Alt+F': 'ready',
+            'Control+Alt+R': 'ready',
+          },
+        }),
+      ),
+    );
     assert.equal(registered.match(/role="status"/g)?.length, 1);
     assert.doesNotMatch(registered, /core-shortcuts-/);
     if (language === 'zh-CN') {
@@ -170,25 +208,39 @@ test('Mac shortcuts distinguish Command from Control and use physical keys for O
   assert.equal(shortcutFromEvent({ ...event, metaKey: false, ctrlKey: true }), defaultShortcuts(false).navigation);
   bindings.navigation = 'Alt+Meta+7';
   assert.equal(shortcutFromEvent({ ...event, code: 'Digit7', shiftKey: false, altKey: true }), bindings.navigation);
-  const html = renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-    React.createElement(Shortcuts, { mac: true, bindings })));
+  const html = renderToStaticMarkup(
+    React.createElement(I18nextProvider, { i18n }, React.createElement(Shortcuts, { mac: true, bindings })),
+  );
   assert.ok(html.includes('Option+Command+7'));
   assert.doesNotMatch(html, />(Ctrl|Alt)</);
   assert.equal(html.match(/aria-haspopup="dialog"/g)?.length, 5);
 });
 
-test('restore preview counts only files from selected groups', async()=>{
-  const {restoreSelection}=await import('../../src/renderer/main/backup-panel');
-  const files=[{group:'state',overwrite:true,path:'a'},{group:'journal',overwrite:true,path:'b'},{group:'state',overwrite:false,path:'c'}] as const;
-  assert.deepEqual(restoreSelection([...files],['state']),{included:[files[0],files[2]],overwrite:1,added:1,skipped:1});
-  assert.equal(restoreSelection([...files],[]).included.length,0);
+test('restore preview counts only files from selected groups', async () => {
+  const { restoreSelection } = await import('../../src/renderer/main/backup-panel');
+  const files = [
+    { group: 'state', overwrite: true, path: 'a' },
+    { group: 'journal', overwrite: true, path: 'b' },
+    { group: 'state', overwrite: false, path: 'c' },
+  ] as const;
+  assert.deepEqual(restoreSelection([...files], ['state']), {
+    included: [files[0], files[2]],
+    overwrite: 1,
+    added: 1,
+    skipped: 1,
+  });
+  assert.equal(restoreSelection([...files], []).included.length, 0);
 });
 
 test('choice search keeps the complete selection and lets a full list be reduced', () => {
-  const options = [{value:'a',label:'Alpha'}, {value:'b',label:'Beta'}, {value:'c',label:'Gamma', disabled:true}];
+  const options = [
+    { value: 'a', label: 'Alpha' },
+    { value: 'b', label: 'Beta' },
+    { value: 'c', label: 'Gamma', disabled: true },
+  ];
   const filtered = choiceList(options, ['a'], ' BET ', 1);
   assert.deepEqual(filtered.selected, [options[0]]);
-  assert.deepEqual(filtered.rows, [{...options[1], checked:false, blocked:true}]);
+  assert.deepEqual(filtered.rows, [{ ...options[1], checked: false, blocked: true }]);
   assert.equal(choiceList(options, ['a'], 'missing', 1).rows.length, 0);
   assert.equal(choiceList(options, ['a'], '', 1).rows[0].blocked, false);
   assert.equal(choiceList(options, [], '', 1).rows[2].blocked, true);
@@ -198,9 +250,21 @@ test('choice triggers announce selections and localize empty lists in every lang
   const i18n = await createI18n(['core']);
   for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
     await i18n.changeLanguage(language);
-    const render = (options: {label:string; value:string}[]) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-      React.createElement(MultiSelect, {options, label:'Participants', value:['a'], limit:4, onChange:()=>{}})));
-    const html = render([{value:'a', label:'Alpha'}]);
+    const render = (options: { label: string; value: string }[]) =>
+      renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(MultiSelect, {
+            options,
+            label: 'Participants',
+            value: ['a'],
+            limit: 4,
+            onChange: () => {},
+          }),
+        ),
+      );
+    const html = render([{ value: 'a', label: 'Alpha' }]);
     assert.match(html, /aria-label="Participants \/ Alpha"/);
     assert.ok(html.includes('1 / 4'));
     assert.match(render([]), /disabled/);

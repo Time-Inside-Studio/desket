@@ -6,8 +6,7 @@ const catalog = {
   'package-inventory-migrated': '遷移完成，原目錄與索引備份保留',
   'package-inventory-migrate': '核驗並遷移',
   'package-inventory-snapshot-title': '設定清單與空間回收',
-  'package-inventory-snapshot-help':
-    '清單只儲存包身份、摘要和啟用意圖。私鑰、憑據與授權不會轉移；缺少的包需要另外匯入',
+  'package-inventory-snapshot-help': '清單只儲存包身份、摘要和啟用意圖。私鑰、憑據與授權不會轉移；缺少的包需要另外匯入',
   'package-inventory-snapshot-exported': '包設定清單已匯出',
   'package-inventory-export': '匯出包設定清單',
   'package-inventory-preview-restore': '預覽設定還原',

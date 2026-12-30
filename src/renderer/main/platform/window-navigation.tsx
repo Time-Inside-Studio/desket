@@ -357,8 +357,16 @@ export function PlatformWindow({
   } | null>(null);
   const appearanceButton = useRef<HTMLButtonElement>(null);
   const highlight = useRef<HTMLSpanElement>(null);
-  const highlightTarget = useRef<{ page: string; side: boolean; transform: string; width: string; height: string } | null>(null);
-  const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(null);
+  const highlightTarget = useRef<{
+    page: string;
+    side: boolean;
+    transform: string;
+    width: string;
+    height: string;
+  } | null>(null);
+  const drag = useRef<{ pointer: number; start: number; edge: number; width: number | null; fold: boolean } | null>(
+    null,
+  );
   const itemKeys = groups
     .flatMap(({ items }) =>
       items.flatMap((item) => [
@@ -376,7 +384,9 @@ export function PlatformWindow({
     const accentPair = resolveThemeAccentPair(themeAccent);
     applyThemeAccentPair(accentPair, appearance);
     applyTypography(typography);
-    void window.platform.setAppearance(appearance, nativePalette(), appearancePreference, accentPair, typography).catch(() => {});
+    void window.platform
+      .setAppearance(appearance, nativePalette(), appearancePreference, accentPair, typography)
+      .catch(() => {});
   }, [appearance, appearancePreference, themeAccent, typography]);
 
   useLayoutEffect(() => {
@@ -417,43 +427,49 @@ export function PlatformWindow({
     }
   }, []);
 
-  const toggleNavigation = useCallback(function toggleNavigation() {
-    const active = layoutTransition.current;
-    if (active) {
-      // Cancel two clicks before the update. Once moving, finish the slide before reversing it.
-      if (active.target !== (side ? 'side' : 'top')) {
-        layoutTransition.current = null;
-        active.transition.skipTransition();
-      } else {
-        active.reverse = active.reverse ? null : toggleNavigation;
+  const toggleNavigation = useCallback(
+    function toggleNavigation() {
+      const active = layoutTransition.current;
+      if (active) {
+        // Cancel two clicks before the update. Once moving, finish the slide before reversing it.
+        if (active.target !== (side ? 'side' : 'top')) {
+          layoutTransition.current = null;
+          active.transition.skipTransition();
+        } else {
+          active.reverse = active.reverse ? null : toggleNavigation;
+        }
+        return;
       }
-      return;
-    }
-    const next = side ? 'top' : 'side';
-    const changeLayout = () => save({ ...preferences, layout: next });
-    if (document.hidden || !document.startViewTransition ||
+      const next = side ? 'top' : 'side';
+      const changeLayout = () => save({ ...preferences, layout: next });
+      if (
+        document.hidden ||
+        !document.startViewTransition ||
         !CSS.supports('selector(:active-view-transition-type(platform-navigation))') ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      flushSync(changeLayout);
-      return;
-    }
-    const transition = document.startViewTransition({
-      types: ['platform-navigation', next === 'side' ? 'expand-sidebar' : 'collapse-sidebar'],
-      update: () => {
-        if (layoutTransition.current?.transition === transition && shell.current) flushSync(changeLayout);
-      },
-    });
-    layoutTransition.current = { transition, target: next, reverse: null };
-    // WebKit rejects ready when a second toggle or a hidden window skips the animation.
-    void transition.ready.catch(() => {});
-    const clear = () => {
-      const motion = layoutTransition.current;
-      if (motion?.transition !== transition) return;
-      layoutTransition.current = null;
-      if (shell.current) motion.reverse?.();
-    };
-    void transition.finished.then(clear, clear);
-  }, [preferences, save, side]);
+        matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        flushSync(changeLayout);
+        return;
+      }
+      const transition = document.startViewTransition({
+        types: ['platform-navigation', next === 'side' ? 'expand-sidebar' : 'collapse-sidebar'],
+        update: () => {
+          if (layoutTransition.current?.transition === transition && shell.current) flushSync(changeLayout);
+        },
+      });
+      layoutTransition.current = { transition, target: next, reverse: null };
+      // WebKit rejects ready when a second toggle or a hidden window skips the animation.
+      void transition.ready.catch(() => {});
+      const clear = () => {
+        const motion = layoutTransition.current;
+        if (motion?.transition !== transition) return;
+        layoutTransition.current = null;
+        if (shell.current) motion.reverse?.();
+      };
+      void transition.finished.then(clear, clear);
+    },
+    [preferences, save, side],
+  );
 
   useEffect(() => {
     const query = matchMedia(wideWindow);
@@ -464,7 +480,13 @@ export function PlatformWindow({
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.repeat || event.isComposing || event.defaultPrevented || shortcutFromEvent(event) !== navigationShortcut) return;
+      if (
+        event.repeat ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        shortcutFromEvent(event) !== navigationShortcut
+      )
+        return;
       if (document.querySelector('[role="dialog"][data-state="open"]')) return;
       event.preventDefault();
       toggleNavigation();
@@ -503,7 +525,14 @@ export function PlatformWindow({
       const width = rowRect.width + 'px';
       const height = rowRect.height + 'px';
       const previous = highlightTarget.current;
-      if (previous?.side === side && previous.page === page && previous.transform === transform && previous.width === width && previous.height === height) return;
+      if (
+        previous?.side === side &&
+        previous.page === page &&
+        previous.transform === transform &&
+        previous.width === width &&
+        previous.height === height
+      )
+        return;
       highlightTarget.current = { page, side, transform, width, height };
       indicator.style.transition = previous?.side === side && previous.page !== page ? '' : 'none';
       Object.assign(indicator.style, { transform, width, height });
@@ -547,9 +576,14 @@ export function PlatformWindow({
     }
     shell.current?.style.removeProperty('--sidebar-drag-width');
     shell.current?.removeAttribute('data-sidebar-fold');
-    const defaultWidth = Number.parseFloat(getComputedStyle(shell.current!).getPropertyValue('--sidebar-default-width'));
+    const defaultWidth = Number.parseFloat(
+      getComputedStyle(shell.current!).getPropertyValue('--sidebar-default-width'),
+    );
     const restored = preferences.width ?? defaultWidth;
-    event.currentTarget.setAttribute('aria-valuenow', String(fitWidth(commit && !session.fold && width !== null ? width : restored)));
+    event.currentTarget.setAttribute(
+      'aria-valuenow',
+      String(fitWidth(commit && !session.fold && width !== null ? width : restored)),
+    );
   }
 
   const toggleLabel = side
@@ -635,9 +669,7 @@ export function PlatformWindow({
                   >
                     <div className="grid gap-field">
                       <div className="flex items-center justify-between gap-control">
-                        <span className="font-semibold text-body">
-                          {t(($) => $['platform-extra-pocket-trusted'])}
-                        </span>
+                        <span className="font-semibold text-body">{t(($) => $['platform-extra-pocket-trusted'])}</span>
                         <Badge
                           variant={
                             pocketSync.hasPending || pocketSync.needsReview
@@ -721,10 +753,15 @@ export function PlatformWindow({
                                 .finally(() => setSyncTriggering(false));
                             }}
                           >
-                            <RefreshCw size={13} className={syncTriggering || pocketSync.syncing ? 'animate-spin' : undefined} />
+                            <RefreshCw
+                              size={13}
+                              className={syncTriggering || pocketSync.syncing ? 'animate-spin' : undefined}
+                            />
                             {t(($) => $['platform-extra-pocket-now'])}
                           </Button>
-                        ) : <span />}
+                        ) : (
+                          <span />
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -780,8 +817,20 @@ export function PlatformWindow({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <SelectPrimitive.Trigger asChild>
-                    <Button ref={appearanceButton} type="button" variant="ghost" size="icon-sm" aria-label={t(($) => $['core-platform-appearance'])}>
-                      {appearancePreference === 'system' ? <Monitor aria-hidden="true" /> : dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+                    <Button
+                      ref={appearanceButton}
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t(($) => $['core-platform-appearance'])}
+                    >
+                      {appearancePreference === 'system' ? (
+                        <Monitor aria-hidden="true" />
+                      ) : dark ? (
+                        <Moon aria-hidden="true" />
+                      ) : (
+                        <Sun aria-hidden="true" />
+                      )}
                     </Button>
                   </SelectPrimitive.Trigger>
                 </TooltipTrigger>
@@ -799,8 +848,16 @@ export function PlatformWindow({
         </div>
       </PlatformTitleBar>
       <WindowToaster label={t(($) => $['core-platform-notifications'])} theme={appearance} />
-      <div ref={navContainer} className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
-        <ScrollArea className="platform-navigation-scroll flex-1" horizontal={!side} vertical={side} viewport={{ tabIndex: undefined }}>
+      <div
+        ref={navContainer}
+        className="platform-navigation [grid-area:2/1] flex min-h-0 min-w-0 flex-col border-e border-border bg-background"
+      >
+        <ScrollArea
+          className="platform-navigation-scroll flex-1"
+          horizontal={!side}
+          vertical={side}
+          viewport={{ tabIndex: undefined }}
+        >
           <nav
             id="platform-navigation"
             ref={nav}
@@ -840,9 +897,7 @@ export function PlatformWindow({
                           aria-expanded={expanded}
                           aria-current={page === item.page || (!expanded && hasActiveChild) ? 'page' : undefined}
                           data-page={item.page}
-                          onClick={() =>
-                            setExpandedItems((previous) => ({ ...previous, [item.page]: !expanded }))
-                          }
+                          onClick={() => setExpandedItems((previous) => ({ ...previous, [item.page]: !expanded }))}
                         >
                           <Icon aria-hidden="true" />
                           <span>{item.label}</span>
@@ -878,7 +933,9 @@ export function PlatformWindow({
                                     aria-current={expanded && page === child.page ? 'page' : undefined}
                                     data-page={child.page}
                                     data-contribution-id={child.id}
-                                    onClick={() => onNavigate(child.page).catch((error) => onError(error.message, true))}
+                                    onClick={() =>
+                                      onNavigate(child.page).catch((error) => onError(error.message, true))
+                                    }
                                   >
                                     <ChildIcon aria-hidden="true" />
                                     <span>{child.label}</span>
@@ -907,7 +964,10 @@ export function PlatformWindow({
                       <Icon aria-hidden="true" />
                       <span>{item.label}</span>
                       {item.page === 'inbox' && (
-                        <ArrowUpRight className="nav-external ms-auto shrink-0 text-muted-foreground opacity-70" aria-hidden="true" />
+                        <ArrowUpRight
+                          className="nav-external ms-auto shrink-0 text-muted-foreground opacity-70"
+                          aria-hidden="true"
+                        />
                       )}
                       {item.page === 'library' && libraryCount !== undefined && (
                         <span
@@ -917,9 +977,7 @@ export function PlatformWindow({
                           {libraryCount}
                         </span>
                       )}
-                      {item.page === 'more' && syncDot && (
-                        <span className={dotClass} aria-hidden="true" />
-                      )}
+                      {item.page === 'more' && syncDot && <span className={dotClass} aria-hidden="true" />}
                     </Button>
                   );
                 })}
@@ -928,11 +986,22 @@ export function PlatformWindow({
           </nav>
         </ScrollArea>
         {!side && navOverflow && (
-          <Select value={page} onValueChange={(name) => { void onNavigate(name).catch((error) => onError(error.message, true)); }}>
+          <Select
+            value={page}
+            onValueChange={(name) => {
+              void onNavigate(name).catch((error) => onError(error.message, true));
+            }}
+          >
             <Tooltip>
               <TooltipTrigger asChild>
                 <SelectPrimitive.Trigger asChild>
-                  <Button type="button" variant="ghost" size="icon-sm" className="platform-nav-more" aria-label={t(($) => $['core-platform-more-navigation'])}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="platform-nav-more"
+                    aria-label={t(($) => $['core-platform-more-navigation'])}
+                  >
                     <Ellipsis aria-hidden="true" />
                   </Button>
                 </SelectPrimitive.Trigger>
@@ -945,8 +1014,16 @@ export function PlatformWindow({
                   <SelectLabel>{label}</SelectLabel>
                   {items.flatMap((item) =>
                     item.children
-                      ? item.children.map((child) => <SelectItem key={child.id || child.page} value={child.page}>{child.label}</SelectItem>)
-                      : [<SelectItem key={item.id || item.page} value={item.page}>{item.label}</SelectItem>],
+                      ? item.children.map((child) => (
+                          <SelectItem key={child.id || child.page} value={child.page}>
+                            {child.label}
+                          </SelectItem>
+                        ))
+                      : [
+                          <SelectItem key={item.id || item.page} value={item.page}>
+                            {item.label}
+                          </SelectItem>,
+                        ],
                   )}
                 </SelectGroup>
               ))}

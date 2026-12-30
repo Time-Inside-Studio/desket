@@ -11,19 +11,31 @@ import { THEME_ACCENT_PRESETS } from '../src/renderer/shared/theme-accent.ts';
 import { cn } from '../src/renderer/shared/ui/utils.ts';
 
 test('semantic theme utilities and local overrides share the same conflict groups', () => {
-  assert.equal(cn('p-4 gap-2 rounded-md shadow-sm', 'p-inset gap-control rounded-panel shadow-raised'),
-    'p-inset gap-control rounded-panel shadow-raised');
-  assert.equal(cn('p-field gap-row rounded-bubble shadow-floating', 'p-0 gap-1 rounded-none shadow-none'),
-    'p-0 gap-1 rounded-none shadow-none');
+  assert.equal(
+    cn('p-4 gap-2 rounded-md shadow-sm', 'p-inset gap-control rounded-panel shadow-raised'),
+    'p-inset gap-control rounded-panel shadow-raised',
+  );
+  assert.equal(
+    cn('p-field gap-row rounded-bubble shadow-floating', 'p-0 gap-1 rounded-none shadow-none'),
+    'p-0 gap-1 rounded-none shadow-none',
+  );
   assert.equal(cn('text-caption text-muted-foreground', 'text-body text-success'), 'text-body text-success');
   assert.equal(cn('gap-panel px-panel', 'gap-x-control px-section'), 'gap-panel gap-x-control px-section');
-  assert.equal(cn('h-8 shadow-raised text-sm', 'h-action shadow-selected text-caption'), 'h-action shadow-selected text-caption');
+  assert.equal(
+    cn('h-8 shadow-raised text-sm', 'h-action shadow-selected text-caption'),
+    'h-action shadow-selected text-caption',
+  );
   assert.equal(cn('size-action min-h-action', 'size-8 min-h-8'), 'size-8 min-h-8');
-  assert.equal(cn('h-field-control text-body text-foreground', 'h-action text-micro'), 'text-foreground h-action text-micro');
+  assert.equal(
+    cn('h-field-control text-body text-foreground', 'h-action text-micro'),
+    'text-foreground h-action text-micro',
+  );
   assert.equal(cn('text-detail text-caption text-reading text-heading text-title text-display'), 'text-display');
   assert.equal(cn('size-small-control', 'size-action'), 'size-action');
-  assert.equal(cn('bg-primary-fill text-primary-fill-foreground hover:bg-primary-fill-hover', 'bg-card'),
-    'text-primary-fill-foreground hover:bg-primary-fill-hover bg-card');
+  assert.equal(
+    cn('bg-primary-fill text-primary-fill-foreground hover:bg-primary-fill-hover', 'bg-card'),
+    'text-primary-fill-foreground hover:bg-primary-fill-hover bg-card',
+  );
 });
 
 function luminance(hex: string) {
@@ -45,7 +57,10 @@ test('Windows installer and uninstaller match the desktop default theme in both 
   const palette = deriveThemePalettePair(defaultThemeLightAccent, defaultThemeDarkAccent);
   assert.ok(palette);
   const source = readFileSync(new URL('../tools/setup/src/theme.rs', import.meta.url), 'utf8');
-  for (const [mode, colors] of [['LIGHT', palette.light], ['DARK', palette.dark]] as const) {
+  for (const [mode, colors] of [
+    ['LIGHT', palette.light],
+    ['DARK', palette.dark],
+  ] as const) {
     const block = source.match(new RegExp(String.raw`pub const ${mode}: Self = Self \{([\s\S]*?)\n    \};`))?.[1];
     assert.ok(block, `missing ${mode} installer theme`);
     const color = (name: string) => {

@@ -3,18 +3,31 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../../shared/ui/button';
 import type { WorkspaceView } from './model';
 
-export function MorePage({ graph, navigate }: {
+export function MorePage({
+  graph,
+  navigate,
+}: {
   graph?: WorkspaceView['ui']['items'][number];
   navigate: (page: string) => void;
 }) {
   const { t } = useTranslation();
   const items = [
-    { page: 'pocket', icon: Smartphone, label: t(($) => $['platform-extra-pocket-title']), detail: t(($) => $['core-more-pocket']) },
-    ...(graph ? [{ page: 'graph', icon: Network, label: t(($) => $['core-nav-graph']), detail: t(($) => $['core-more-graph']) }] : []),
+    {
+      page: 'pocket',
+      icon: Smartphone,
+      label: t(($) => $['platform-extra-pocket-title']),
+      detail: t(($) => $['core-more-pocket']),
+    },
+    ...(graph
+      ? [{ page: 'graph', icon: Network, label: t(($) => $['core-nav-graph']), detail: t(($) => $['core-more-graph']) }]
+      : []),
     { page: 'plugins', icon: Blocks, label: t(($) => $['core-nav-plugins']), detail: t(($) => $['core-more-plugins']) },
   ];
   return (
-    <section id="page-more" className="page platform-enter mx-auto grid min-w-0 max-w-[920px] divide-y divide-border rounded-panel border border-border bg-card">
+    <section
+      id="page-more"
+      className="page platform-enter mx-auto grid min-w-0 max-w-[920px] divide-y divide-border rounded-panel border border-border bg-card"
+    >
       {items.map(({ page, icon: Icon, label, detail }) => (
         <Button
           key={page}

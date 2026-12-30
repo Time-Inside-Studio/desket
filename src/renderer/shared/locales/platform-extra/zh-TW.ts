@@ -38,7 +38,8 @@ const catalog = {
   'platform-extra-size-reset': '還原預設大小',
   'platform-extra-size-locked': '請先在視窗控制中解除大小鎖定',
   'platform-extra-beta-notice-title': '測試版說明',
-  'platform-extra-beta-notice-description': '此版本為測試版本，不代表正式發布版本的品質，可能有較多 Bug，歡迎回報使用問題。\n專案原始碼依 MITNC-1.0 授權提供，官方測試版免費提供，建議透過官方管道取得\n分享測試版時請遵循專案授權，並註明測試版本，感謝理解',
+  'platform-extra-beta-notice-description':
+    '此版本為測試版本，不代表正式發布版本的品質，可能有較多 Bug，歡迎回報使用問題。\n專案原始碼依 MITNC-1.0 授權提供，官方測試版免費提供，建議透過官方管道取得\n分享測試版時請遵循專案授權，並註明測試版本，感謝理解',
   'platform-extra-beta-notice-confirm': '我知道了',
   'platform-extra-scope-leave': '離開將放棄尚未儲存的同步範圍，繼續嗎？',
   'platform-extra-scope-draft': '預覽尚未儲存，自動同步仍使用原設定',
@@ -51,7 +52,8 @@ const catalog = {
   'platform-extra-pocket-title': '裝置同步',
   'platform-extra-usage-title': 'AI 使用情況',
   'platform-extra-usage-scope': '本機所有角色 / 依保留的請求明細統計',
-  'platform-extra-usage-summary': '輸入 {{input}} / 輸出 {{output}} / {{calls}} 次請求 / 平均 {{ms}} ms / {{unknown}} 次缺少完整用量',
+  'platform-extra-usage-summary':
+    '輸入 {{input}} / 輸出 {{output}} / {{calls}} 次請求 / 平均 {{ms}} ms / {{unknown}} 次缺少完整用量',
   'platform-extra-usage-detail': '請求明細 / 角色 / 功能 / 模型',
   'platform-extra-usage-success': '成功',
   'platform-extra-usage-cancelled': '已取消',
@@ -69,7 +71,8 @@ const catalog = {
   'platform-extra-pocket-scan': '輸入配對口令',
   'platform-extra-pocket-finish': '確認同步設定',
   'platform-extra-pocket-review': '請核對需要同步的內容，確認後即可開始自動同步',
-  'platform-extra-pocket-intro': '將手機或另一台電腦加入同一個裝置群組，在同一區域網路或 Tailscale 下即時同步角色、記憶與聊天',
+  'platform-extra-pocket-intro':
+    '將手機或另一台電腦加入同一個裝置群組，在同一區域網路或 Tailscale 下即時同步角色、記憶與聊天',
   'platform-extra-bound-code-waiting': '請用手機開啟 Desket Pocket 掃一掃',
   'platform-extra-bound-code-connecting': '正在建立加密連線…',
   'platform-extra-bound-code-success': '已加入裝置群組',

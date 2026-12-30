@@ -45,21 +45,48 @@ await writeFile(
 
 await run([process.execPath, 'tools/build-host.cts', '--app-root=' + target], {}, 'runtime sources');
 if (!frontendDev) await run([process.execPath, 'tools/build-frontend.cts', '--app-root=' + target]);
-await run([
-  process.execPath, 'build', '--compile', '--compile-autoload-package-json', '--no-compile-autoload-dotenv',
-  '--define', 'DESKET_MAC_DEBUG=' + macDebug,
-  '--outfile', join(target, 'runtime' + suffix), 'sidecar/main.ts',
-], {}, 'Bun runtime');
+await run(
+  [
+    process.execPath,
+    'build',
+    '--compile',
+    '--compile-autoload-package-json',
+    '--no-compile-autoload-dotenv',
+    '--define',
+    'DESKET_MAC_DEBUG=' + macDebug,
+    '--outfile',
+    join(target, 'runtime' + suffix),
+    'sidecar/main.ts',
+  ],
+  {},
+  'Bun runtime',
+);
 const linkerFlags = process.platform === 'win32' ? ['-H=windowsgui'] : [];
 if (!frontendDev) linkerFlags.push('-X github.com/egoist/mygo.production=1');
 if (macDebug) linkerFlags.push("-X 'main.appName=Desket Debug'");
-const goBuildArgs = ['go', 'build', `-ldflags=${linkerFlags.join(' ')}`, '-o', join(target, 'desket' + suffix), './cmd/desket-go'];
+const goBuildArgs = [
+  'go',
+  'build',
+  `-ldflags=${linkerFlags.join(' ')}`,
+  '-o',
+  join(target, 'desket' + suffix),
+  './cmd/desket-go',
+];
 await run(goBuildArgs, {}, 'Go host');
 if (process.platform === 'win32') {
-  await run([
-    'go', 'run', './tools/windows-brand', '-package', join(target, 'package.json'),
-    join(target, 'desket.exe'), join(target, 'runtime.exe'),
-  ], {}, 'Windows executable resources');
+  await run(
+    [
+      'go',
+      'run',
+      './tools/windows-brand',
+      '-package',
+      join(target, 'package.json'),
+      join(target, 'desket.exe'),
+      join(target, 'runtime.exe'),
+    ],
+    {},
+    'Windows executable resources',
+  );
   signWindowsFiles([join(target, 'desket.exe'), join(target, 'runtime.exe')]);
 }
 if (frontendDev) console.log(`[dev] build total: ${Math.round(performance.now() - buildStarted)} ms`);

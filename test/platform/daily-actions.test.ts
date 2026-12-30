@@ -14,17 +14,30 @@ const { createDaily } = require('../../dist/runtime/daily-factory.cjs');
 function fixture() {
   const provider = createCareRuntime();
   let active = true;
-  const care = createCareHandle(() => active ? provider : null);
+  const care = createCareHandle(() => (active ? provider : null));
   const daily = createDaily({
-    behavior: { actions: {}, home: [], daily: {
-      cooldowns: { drink: 5000, massage: 0, groom: 100, play: 2000 },
-      actions: { drink: [['Example']], wine: [['Example']], play: [['Example']], groom: [] },
-    } },
+    behavior: {
+      actions: {},
+      home: [],
+      daily: {
+        cooldowns: { drink: 5000, massage: 0, groom: 100, play: 2000 },
+        actions: { drink: [['Example']], wine: [['Example']], play: [['Example']], groom: [] },
+      },
+    },
     canon: { annotateLocal: (line: unknown) => line },
   });
   const state = { interactions: { drink: 1000, play: 1000 }, energy: 10, hunger: 100, settings: {} };
-  return { status: (now: number) => dailyActionStatus(daily, care, state, now), state,
-    pause() { active = false; }, close() { care.dispose(); provider.close(); } };
+  return {
+    status: (now: number) => dailyActionStatus(daily, care, state, now),
+    state,
+    pause() {
+      active = false;
+    },
+    close() {
+      care.dispose();
+      provider.close();
+    },
+  };
 }
 
 test('notebook actions need both a declared cooldown and dialogue, with built-in actions preserved', () => {
@@ -40,7 +53,9 @@ test('notebook actions need both a declared cooldown and dialogue, with built-in
     f.pause();
     assert.deepEqual(f.status(1500).play, {});
     assert.deepEqual(f.state, original);
-  } finally { f.close(); }
+  } finally {
+    f.close();
+  }
 });
 
 test('temporary restrictions stay next to their actions and unavailable actions cannot be submitted', async () => {
@@ -48,12 +63,26 @@ test('temporary restrictions stay next to their actions and unavailable actions 
   const base: DailyView = {
     values: { hunger: 65, energy: 10, cleanliness: 90 },
     actions: { pet: {}, play: { reason: 'tired' }, drink: { readyAt: Date.now() + 60000 }, bath: {} },
-    disabled: false, locked: false, paused: false, sleeping: false, managed: true, bath: false,
-    hasVoice: true, muted: true, run: async () => ({}),
+    disabled: false,
+    locked: false,
+    paused: false,
+    sleeping: false,
+    managed: true,
+    bath: false,
+    hasVoice: true,
+    muted: true,
+    run: async () => ({}),
   };
-  const render = (patch: Partial<DailyView>) => renderToStaticMarkup(React.createElement(I18nextProvider, { i18n },
-    React.createElement(ActionDrawer, { state: { ...base, ...patch } })));
-  const button = (html: string, action: string) => html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>'))?.[0] || '';
+  const render = (patch: Partial<DailyView>) =>
+    renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(ActionDrawer, { state: { ...base, ...patch } }),
+      ),
+    );
+  const button = (html: string, action: string) =>
+    html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>'))?.[0] || '';
   const html = render({});
   assert.match(html, /精力不足/);
   assert.match(html, /秒后可用/);

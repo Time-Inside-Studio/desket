@@ -15,9 +15,11 @@ const catalog = {
   'companion-journal-context-confirm-note': '若訊息關聯了已交付的上一輪角色回覆，將一併發送',
   'companion-journal-automatic': '自動記錄長期記憶',
   'companion-journal-notices': '在對話中提示記憶變化',
-  'companion-journal-permission': '將待整理的使用者訊息傳送給 {{service}} 的 {{model}}，服務商可能計費。關閉線上整理會清空待整理訊息',
+  'companion-journal-permission':
+    '將待整理的使用者訊息傳送給 {{service}} 的 {{model}}，服務商可能計費。關閉線上整理會清空待整理訊息',
   'companion-journal-offline': '請先開啟線上聊天並選擇記憶整理模型，再允許線上整理',
-  'companion-journal-guide': '開啟後，聊天時會帶入相關長期記憶\n對話中輸入「記住：…」或「忘記：…」可直接管理手記\n手動新增可重新記住曾被遺忘的內容',
+  'companion-journal-guide':
+    '開啟後，聊天時會帶入相關長期記憶\n對話中輸入「記住：…」或「忘記：…」可直接管理手記\n手動新增可重新記住曾被遺忘的內容',
   'companion-journal-manual': '手動新增',
   'companion-journal-chat': '來自對話',
   'companion-address-relationship-and-speech-habits': '稱呼、關係和口癖',
@@ -735,8 +737,7 @@ const catalog = {
   'companion-no-relevant-or-pinned-memories': '沒有相關或置頂記憶',
   'companion-source': '來源 {{source}}',
   'companion-not-recorded': '未記錄',
-  'companion-possible-conflict-both-original-entries-are-kept-for-review-below':
-    '可能衝突：保留雙方原文，請在下方核對',
+  'companion-possible-conflict-both-original-entries-are-kept-for-review-below': '可能衝突：保留雙方原文，請在下方核對',
   'companion-share-this-memory-with-the-selected-characters-a-copy-will-also-be-synchronized-if-the-external-backend-is-enabled':
     '將這條記憶共享給選定範圍內的角色？啓用外部後端後也會同步副本',
   'companion-choose-or-enter-a-model-name-first': '請先選擇或填寫模型名稱',

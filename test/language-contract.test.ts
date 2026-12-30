@@ -19,13 +19,20 @@ test('language preload validates values and provides a removable event subscript
   let api: any;
   let current: unknown = 'en';
   const ipcRenderer = {
-    invoke: async (...args: unknown[]) => { calls.push(args); return args[0] === LANGUAGE_CHANNELS.get ? current : { language: args[1] }; },
+    invoke: async (...args: unknown[]) => {
+      calls.push(args);
+      return args[0] === LANGUAGE_CHANNELS.get ? current : { language: args[1] };
+    },
     on: (channel: string, callback: (event: unknown, value: unknown) => void) => listeners.set(channel, callback),
     removeListener: (channel: string, callback: (event: unknown, value: unknown) => void) => {
       if (listeners.get(channel) === callback) listeners.delete(channel);
     },
   };
-  const contextBridge = { exposeInMainWorld: (name: string, value: unknown) => { if (name === 'interfaceLanguage') api = value; } };
+  const contextBridge = {
+    exposeInMainWorld: (name: string, value: unknown) => {
+      if (name === 'interfaceLanguage') api = value;
+    },
+  };
   const source = readFileSync(resolve('dist/host/platform-preload.cjs'), 'utf8');
   runInNewContext(source, { require: () => ({ contextBridge, ipcRenderer }), process: { argv: [] } });
 
@@ -35,7 +42,10 @@ test('language preload validates values and provides a removable event subscript
   await api.set('zh-TW');
   const rejected = await api.set('invalid');
   assert.equal(rejected.error, '界面语言无效');
-  assert.deepEqual(calls.map(([channel]) => channel), [LANGUAGE_CHANNELS.get, LANGUAGE_CHANNELS.get, LANGUAGE_CHANNELS.set]);
+  assert.deepEqual(
+    calls.map(([channel]) => channel),
+    [LANGUAGE_CHANNELS.get, LANGUAGE_CHANNELS.get, LANGUAGE_CHANNELS.set],
+  );
 
   const received: string[] = [];
   const unsubscribe = api.onChange((language: string) => received.push(language));

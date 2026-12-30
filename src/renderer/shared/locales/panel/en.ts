@@ -1,8 +1,10 @@
 const catalog = {
-  'panel-shortcuts': '{{visibility}} Hide or restore / {{quickChat}} Quick chat / {{focus}} Focus / {{appearance}} Normal appearance',
+  'panel-shortcuts':
+    '{{visibility}} Hide or restore / {{quickChat}} Quick chat / {{focus}} Focus / {{appearance}} Normal appearance',
   'panel-daily-description': 'Choose an action to see how your character responds.',
   'panel-daily-unavailable': 'Interactions unavailable in this character pack',
-  'panel-daily-paused': 'Care is paused. Your character can still respond, but fullness, energy and cleanliness stay the same.',
+  'panel-daily-paused':
+    'Care is paused. Your character can still respond, but fullness, energy and cleanliness stay the same.',
   'panel-daily-busy': 'Waiting for a reply',
   'panel-daily-full': 'Already full',
   'panel-daily-tired': 'Needs rest',

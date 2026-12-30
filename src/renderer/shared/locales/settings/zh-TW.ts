@@ -1,8 +1,10 @@
 const catalog = {
   'settings-reality-heading': '當前環境',
   'settings-reality-summary': '選擇角色可以參考的時間、地點、天氣和日程資料',
-  'settings-reality-intro': '僅作為本輪日常聊天的臨時參考傳送給目前聊天服務，故事會話不會帶入\n不會自動寫入長期記憶，也不會改變故事進度',
-  'settings-reality-tip': '臨時參考：僅傳送給本輪日常聊天，故事會話不會帶入\n資料邊界：不會自動寫入長期記憶，也不改變故事進度\n主動關心：僅勾選「用於主動關心」的資料會參與傳送',
+  'settings-reality-intro':
+    '僅作為本輪日常聊天的臨時參考傳送給目前聊天服務，故事會話不會帶入\n不會自動寫入長期記憶，也不會改變故事進度',
+  'settings-reality-tip':
+    '臨時參考：僅傳送給本輪日常聊天，故事會話不會帶入\n資料邊界：不會自動寫入長期記憶，也不改變故事進度\n主動關心：僅勾選「用於主動關心」的資料會參與傳送',
   'settings-reality-enabled': '用於日常聊天並帶入當地時間、星期和時區',
   'settings-reality-location': '所在城市',
   'settings-reality-city': '城市名稱（留空自動估算）',
@@ -26,7 +28,8 @@ const catalog = {
   'settings-try-keyword': '填入一個個人關鍵字',
   'settings-row-shared': '作品共用',
   'settings-row-personal': '僅此角色',
-  'settings-proactive-plan': '儲存後將嘗試透過 {{channel}} 主動聯絡你，間隔 {{minHours}}–{{maxHours}} 小時。北京時間 {{quietStart}} 點至 {{quietEnd}} 點勿擾，連續 {{maxUnanswered}} 次未回覆會暫停',
+  'settings-proactive-plan':
+    '儲存後將嘗試透過 {{channel}} 主動聯絡你，間隔 {{minHours}}–{{maxHours}} 小時。北京時間 {{quietStart}} 點至 {{quietEnd}} 點勿擾，連續 {{maxUnanswered}} 次未回覆會暫停',
   'settings-proactive-invalid': '最短間隔不能超過最長間隔',
   'settings-proactive-quiet': '勿擾的開始和結束時間相同，全天都不會主動傳送訊息',
   'settings-proactive-off': '主動訊息傳送已關閉',
@@ -56,14 +59,16 @@ const catalog = {
   'settings-save-chat': '儲存',
   'settings-save-return-chat': '儲存',
   'settings-chat-missing': '請選擇服務並填寫聊天模型名稱',
-  'settings-chat-effect': '所有角色共用此聊天模型。跟隨聊天的記憶摘要和角色表現也會使用它，獨立設定的模型維持不變。儲存不會傳送訊息',
+  'settings-chat-effect':
+    '所有角色共用此聊天模型。跟隨聊天的記憶摘要和角色表現也會使用它，獨立設定的模型維持不變。儲存不會傳送訊息',
   'settings-chat-service-saved': '服務已儲存。選取或填寫模型名稱，即可啟用文字聊天',
   'settings-save-service': '儲存',
   'settings-service-ready-pull-hint': '網址與金鑰已填好，點選下方按鈕儲存後即可拉取可用模型列表',
   'settings-pull-models-first-hint': '先點選「拉取可用模型列表」取得該服務支援的模型，可直接點選，無需手寫模型名稱',
   'settings-find-available-models-primary': '拉取可用模型列表',
   'settings-assist-inquiry-title': '主力聊天模型已就緒，需要開啟對話輔助嗎？',
-  'settings-assist-inquiry-desc': '自動產生標題：每輪對話後自動概括簡短會話名\n回覆推薦：角色回覆後提供 3 個貼合語境的回覆選項（均會產生少量模型用量）',
+  'settings-assist-inquiry-desc':
+    '自動產生標題：每輪對話後自動概括簡短會話名\n回覆推薦：角色回覆後提供 3 個貼合語境的回覆選項（均會產生少量模型用量）',
   'settings-assist-inquiry-light-title': '指定輕量模型開啟（推薦）',
   'settings-assist-inquiry-light-desc': '用回應更快、費用更低的輕量模型負責標題與回覆推薦',
   'settings-assist-inquiry-light-placeholder': '選擇或輸入輕量模型名稱',
@@ -82,7 +87,8 @@ const catalog = {
   'settings-currently-unavailable': '{{value}}（當前不可用）',
   'settings-general': '通用',
   'settings-hide-on-fullscreen': '全螢幕時自動隱藏角色',
-  'settings-hide-on-fullscreen-help': '前景應用程式進入全螢幕時，暫時隱藏同一螢幕上的角色、氣泡和工具列，離開全螢幕後自動恢復',
+  'settings-hide-on-fullscreen-help':
+    '前景應用程式進入全螢幕時，暫時隱藏同一螢幕上的角色、氣泡和工具列，離開全螢幕後自動恢復',
   'settings-show-chat-debug-info': '顯示聊天調試資訊',
   'settings-show-chat-debug-info-help': '在角色回覆下方顯示 Token 用量，右鍵點選訊息可查看原始資訊',
   'settings-close-action': '關閉主面板時',
@@ -96,12 +102,14 @@ const catalog = {
   'settings-select-character': '選擇一個角色',
   'settings-startup-character': '隨應用程式啟動的角色',
   'settings-immersive-background': '沉浸背景',
-  'settings-background-help': '視覺效果：全螢幕呈現背景圖並疊加隨深淺色自適應的毛玻璃遮罩\n最近啟動：自動使用上次啟動角色所屬合集的背景圖',
+  'settings-background-help':
+    '視覺效果：全螢幕呈現背景圖並疊加隨深淺色自適應的毛玻璃遮罩\n最近啟動：自動使用上次啟動角色所屬合集的背景圖',
   'settings-background-scope': '沉浸背景作用範圍',
   'settings-background-scope-home': '僅「我的空間」',
   'settings-background-scope-all': '全部頁面',
   'settings-window-backdrop': '視窗毛玻璃',
-  'settings-window-backdrop-help': '在標題列與側邊欄啟用系統原生毛玻璃材質，主工作區保持清晰底色。需要 Windows 11 或 macOS',
+  'settings-window-backdrop-help':
+    '在標題列與側邊欄啟用系統原生毛玻璃材質，主工作區保持清晰底色。需要 Windows 11 或 macOS',
   'settings-window-backdrop-unsupported': '目前系統不支援原生毛玻璃材質（需要 Windows 11 22H2+ 或 macOS）',
   'settings-window-backdrop-frosted': '系統毛玻璃',
   'settings-window-backdrop-acrylic': '壓克力毛玻璃',
@@ -118,10 +126,12 @@ const catalog = {
   'settings-appearance-mode': '換裝模式',
   'settings-appearance-mode-classic': '傳統模式',
   'settings-appearance-mode-wardrobe': '衣櫃模式 Beta',
-  'settings-appearance-mode-help': '衣櫃預覽：視覺化瀏覽搭配，支援按住對比換裝效果\n右鍵選單：透過系統選單直接切換衣裝與姿態\n生效範圍：對所有角色生效',
+  'settings-appearance-mode-help':
+    '衣櫃預覽：視覺化瀏覽搭配，支援按住對比換裝效果\n右鍵選單：透過系統選單直接切換衣裝與姿態\n生效範圍：對所有角色生效',
   'settings-quick-menu-title': '快捷選單功能塊',
   'settings-quick-menu-help': '自訂懸停桌寵時展開的文字選單項與排列順序（0–6 項，設為 0 項時隱藏桌寵懸浮圖示）',
-  'settings-quick-menu-tip': '懸停展開：滑鼠移近桌面角色時出現懸浮圖示，點選即可展開這裡的純文字快捷選單\n隱藏圖示：將功能塊全部移出（0 項）時，不再顯示桌寵懸浮圖示\n更多操作：完整功能始終可透過右鍵點選角色或系統匣開啟',
+  'settings-quick-menu-tip':
+    '懸停展開：滑鼠移近桌面角色時出現懸浮圖示，點選即可展開這裡的純文字快捷選單\n隱藏圖示：將功能塊全部移出（0 項）時，不再顯示桌寵懸浮圖示\n更多操作：完整功能始終可透過右鍵點選角色或系統匣開啟',
   'settings-quick-menu-empty': '目前為 0 項，懸停桌寵時不再顯示懸浮圖示',
   'settings-quick-menu-following': '目前跟隨全域快捷選單組合',
   'settings-quick-menu-reset': '恢復推薦組合',
@@ -150,10 +160,11 @@ const catalog = {
   'settings-qq-companion': 'Bot 陪伴',
   'settings-proactive-care': '主動關心',
   'settings-content-and-information': '內容與資料',
-  'settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it':
-    '該設定入口已撤銷，請在外掛重新啟用',
-  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch': '單獨設定優先於全域設定。啟動偏好下次啟動角色時生效',
-  'settings-configure-model-apis-here-for-all-characters-to-share': '所有角色共用這裡的設定。儲存 API 服務後，在「文字聊天」選一個模型即可開始聊天',
+  'settings-this-settings-entry-has-been-removed-re-enable-its-plugin-to-use-it': '該設定入口已撤銷，請在外掛重新啟用',
+  'settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch':
+    '單獨設定優先於全域設定。啟動偏好下次啟動角色時生效',
+  'settings-configure-model-apis-here-for-all-characters-to-share':
+    '所有角色共用這裡的設定。儲存 API 服務後，在「文字聊天」選一個模型即可開始聊天',
   'settings-api-service': 'API 服務',
   'settings-ai-usage': 'AI 使用情況',
   'settings-model-purposes': '模型設定',
@@ -184,7 +195,8 @@ const catalog = {
   'settings-add-bot-connection': '新增 Bot 連線',
   'settings-add-api-service': '新增 API 服務',
   'settings-edit-connection': '編輯連線',
-  'settings-model-key-tip': '本機保護：金鑰會加密儲存在本機安全憑證庫\n裝置同步：開啟自動同步後，支援的聊天服務會隨模型設定同步存取金鑰\n網址變更：更換服務網址後，請重新填寫或清除原金鑰',
+  'settings-model-key-tip':
+    '本機保護：金鑰會加密儲存在本機安全憑證庫\n裝置同步：開啟自動同步後，支援的聊天服務會隨模型設定同步存取金鑰\n網址變更：更換服務網址後，請重新填寫或清除原金鑰',
   'settings-the-main-process-stores-credentials-encrypted-after-changing-the-connection-url-enter-new-credentials-or-explicitly-clear-the-old-ones':
     '金鑰會加密儲存在本機。更換網址後，請重新填寫或清除原金鑰',
   'settings-create-another-connection': '新建另一條連線',
@@ -283,7 +295,8 @@ const catalog = {
   'settings-purpose-needs-service': '還沒有可用的服務。新增後就能選擇聊天模型',
   'settings-local-nlp-fallback': '本機 NLP 擴充功能發生異常（{{detail}}），已改用內建中文斷詞',
   'settings-local-nlp-detected': '已偵測到外部本機 NLP 擴充功能 {{name}}（斷詞 {{tokenize}} / 本機向量 {{embed}}）',
-  'settings-local-nlp-builtin': '目前使用內建中文斷詞（Intl.Segmenter）。可在使用者目錄 {{path}} 安裝本機斷詞與向量擴充功能',
+  'settings-local-nlp-builtin':
+    '目前使用內建中文斷詞（Intl.Segmenter）。可在使用者目錄 {{path}} 安裝本機斷詞與向量擴充功能',
   'settings-local-nlp-invalid-path': '擴充功能的入口路徑無效',
   'settings-local-nlp-invalid-manifest': '擴充功能的資訊清單格式無效',
   'settings-local-nlp-incompatible': '擴充功能版本不相容',
@@ -304,7 +317,8 @@ const catalog = {
   'settings-vision-allow-multimodal': '允許傳送圖片（多模態模型）',
   'settings-advanced-parameters': '進階參數',
   'settings-effort': '思考強度',
-  'settings-effort-tip': '適用於 OpenAI Responses 和 Gemini Interactions。強度越高，回覆可能越慢、消耗越多。思考和正文共用輸出上限，部分模型僅支援特定等級，不確定時選「模型預設」',
+  'settings-effort-tip':
+    '適用於 OpenAI Responses 和 Gemini Interactions。強度越高，回覆可能越慢、消耗越多。思考和正文共用輸出上限，部分模型僅支援特定等級，不確定時選「模型預設」',
   'settings-effort-default': '模型預設',
   'settings-effort-none': '關閉',
   'settings-effort-minimal': '最低',
@@ -314,7 +328,8 @@ const catalog = {
   'settings-effort-xhigh': '很高',
   'settings-effort-max': '最高',
   'settings-sampling-reset': '恢復預設參數',
-  'settings-sampling-help': '留空時沿用預設值，參數僅儲存在本機並作用於聊天生成\n通用對話介面：按模型實際支援的參數套用\nResponses 介面：支援 temperature 與 top_p\n官方原生介面：Claude 與 Gemini 沿用服務端預設取樣策略',
+  'settings-sampling-help':
+    '留空時沿用預設值，參數僅儲存在本機並作用於聊天生成\n通用對話介面：按模型實際支援的參數套用\nResponses 介面：支援 temperature 與 top_p\n官方原生介面：Claude 與 Gemini 沿用服務端預設取樣策略',
   'settings-sampling-temperature': '隨機程度，數值越高，回覆通常越多樣',
   'settings-sampling-top-p': '累計候選機率範圍，數值越小，選詞越集中',
   'settings-sampling-top-k': '候選詞數量上限，須為正整數',
@@ -325,7 +340,8 @@ const catalog = {
   'settings-purpose-custom-model': '自訂模型設定',
   'settings-purpose-custom-only': '只在獨立模型模式下生效',
   'settings-purpose-image-model': '圖片生成服務與模型',
-  'settings-streaming-help': '啟用串流輸出可即時查看回覆草稿，也可設定備用服務，在主要模型受速率限制或無法使用時自動切換',
+  'settings-streaming-help':
+    '啟用串流輸出可即時查看回覆草稿，也可設定備用服務，在主要模型受速率限制或無法使用時自動切換',
   'settings-stream-dialogue': '串流輸出對話（即時顯示回覆草稿，支援結構化內容與純文字）',
   'settings-stream-fallback-model': '備用模型也使用串流輸出',
   'settings-fallback-details': '備用切換詳細參數',
@@ -422,8 +438,7 @@ const catalog = {
   'settings-generate-a-preview-calls-the-model-sends-nothing': '生成一條預覽（呼叫模型，不傳送）',
   'settings-platform-connection': '平臺連線',
   'settings-no-connection-selected': '未選擇連線',
-  'settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required':
-    '允許此角色使用 QQ',
+  'settings-allow-this-character-to-use-qq-testing-and-binding-confirmation-still-required': '允許此角色使用 QQ',
   'settings-linked-player-qq': '繫結玩家 QQ',
   'settings-save-qq-settings-first': '請先儲存 QQ 設定',
   'settings-confirm-desktop-companion-account': '確認桌寵賬號',
@@ -438,7 +453,8 @@ const catalog = {
     'Bot 連線按角色獨立繫結，所有角色共用全域 AI 聊天服務',
   'settings-manage-qq-bots': '管理 Bot 連線',
   'settings-qq-behavior': 'Bot 行為',
-  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again': '更換連線或聊天對象後需要重新綁定，關閉「允許此角色使用 QQ」並儲存可停止收發',
+  'settings-only-running-characters-process-messages-after-changing-the-bridge-or-player-test-and-confirm-the-binding-again':
+    '更換連線或聊天對象後需要重新綁定，關閉「允許此角色使用 QQ」並儲存可停止收發',
   'settings-automatically-organize-chat-memories-requires-the-memory-model': '自動整理聊天記憶（須啟用記憶模型）',
   'settings-default-character-scene': '角色預設場景',
   'settings-no-background-music': '不播放背景音樂',
@@ -449,7 +465,8 @@ const catalog = {
   'settings-bath-scene': '浴室場景',
   'settings-scene-background-music': '情景背景音樂',
   'settings-available-scenes-and-music': '可用場景與音樂',
-  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes': '可選素材來自本角色及所屬作品群組',
+  'settings-available-assets-come-from-this-character-and-its-work-group-reopen-the-scene-window-after-saving-to-apply-changes':
+    '可選素材來自本角色及所屬作品群組',
   'settings-enable-worldbook': '啟用世界書',
   'settings-worldbook-limit-per-turn-characters': '本輪世界書額度（字）',
   'settings-entry-title': '條目標題',
@@ -592,7 +609,8 @@ const catalog = {
   'settings-bind-bot': '儲存並綁定',
   'settings-bot-saved-guide': '已新增 Bot 渠道，請在角色庫選擇角色，開啟「角色設定 → Bot 陪伴」綁定此渠道',
   'settings-go-to-character-settings': '去角色庫選擇角色',
-  'settings-bot-binding-guide': '單聊可使用掃碼帳號，換人時清空原對象再識別，或直接填寫新對象的 ID。群組中機器人只回應 @，回覆全群可見',
+  'settings-bot-binding-guide':
+    '單聊可使用掃碼帳號，換人時清空原對象再識別，或直接填寫新對象的 ID。群組中機器人只回應 @，回覆全群可見',
   'settings-bot-add-short': '掃碼或填寫憑證，儲存後到「角色設定 → Bot 陪伴」綁定',
   'settings-bot-behavior-short': 'Desket 執行時即可收發訊息，無需啟動桌寵或開啟聊天視窗',
   'settings-desktop-defaults-short': '所有角色的預設設定；單角色的「角色設定 → 單獨設定」優先順序更高',
@@ -620,7 +638,8 @@ const catalog = {
   'settings-bot-group-code': '請在 3 分鐘內到目標群組 @機器人 並傳送 {{code}}',
   'settings-bot-found': '已識別聊天對象，點選「儲存並綁定」後即可試發訊息',
   'settings-bot-group-number': '群組號碼',
-  'settings-bot-onebot-hint': '連線位址：填寫 HTTP 或正向 WebSocket 位址\n回報參數：僅 HTTP 模式需要填寫上報連接埠和簽名密鑰\n群聊觸發：群組中僅回應 @機器人的訊息',
+  'settings-bot-onebot-hint':
+    '連線位址：填寫 HTTP 或正向 WebSocket 位址\n回報參數：僅 HTTP 模式需要填寫上報連接埠和簽名密鑰\n群聊觸發：群組中僅回應 @機器人的訊息',
   'settings-bot-target-id': '聊天對象 OpenID',
   'settings-bot-target-kind': '會話類型',
   'settings-bot-private': '單聊',
@@ -654,7 +673,8 @@ const catalog = {
   'settings-typography-system-empty': '找不到符合的本機字體',
   'settings-typography-system-error': '無法讀取本機字體清單，請重試',
   'settings-typography-system-retry': '重試',
-  'settings-typography-system-missing': '目前選擇的字體「{{font}}」未在本機清單中找到，已暫時回退顯示，可重新選擇或恢復預設',
+  'settings-typography-system-missing':
+    '目前選擇的字體「{{font}}」未在本機清單中找到，已暫時回退顯示，可重新選擇或恢復預設',
   'settings-typography-size-heading': '介面字號',
   'settings-typography-size-compact': '緊湊',
   'settings-typography-size-default': '標準',

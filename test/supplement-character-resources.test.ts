@@ -3,7 +3,12 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CHARACTER_RESOURCES, eyeBindings, nextPatchVersion, pngDimensions } from '../tools/supplement-character-resources';
+import {
+  CHARACTER_RESOURCES,
+  eyeBindings,
+  nextPatchVersion,
+  pngDimensions,
+} from '../tools/supplement-character-resources';
 
 function makeAppearanceProject(root: string, labels: { standing: string; sitting: string }, hasSleep: boolean): void {
   const payload = join(root, 'payload');
@@ -55,10 +60,13 @@ test('binds standing and sitting sleep images by closed-eye labels', () => {
   try {
     makeAppearanceProject(root, { standing: '闭眼_3', sitting: '闭眼_3' }, false);
     const bindings = eyeBindings(root, 'buchi', true);
-    assert.deepEqual(bindings.map(({ pose, sleepLabel, blinkLabel }) => ({ pose, sleepLabel, blinkLabel })), [
-      { pose: 'standing', sleepLabel: '闭眼_3', blinkLabel: '闭眼_1' },
-      { pose: 'sitting', sleepLabel: '闭眼_3', blinkLabel: '闭眼_1' },
-    ]);
+    assert.deepEqual(
+      bindings.map(({ pose, sleepLabel, blinkLabel }) => ({ pose, sleepLabel, blinkLabel })),
+      [
+        { pose: 'standing', sleepLabel: '闭眼_3', blinkLabel: '闭眼_1' },
+        { pose: 'sitting', sleepLabel: '闭眼_3', blinkLabel: '闭眼_1' },
+      ],
+    );
     const updated = JSON.parse(readFileSync(join(root, 'payload', 'appearance.json'), 'utf8'));
     assert.equal(updated.composition.poses.standing.runtimeEyes.sleep, 'standing-closed-three');
     assert.equal(updated.composition.poses.sitting.runtimeEyes.sleep, 'sitting-closed-three');
@@ -86,12 +94,14 @@ test('validates reference-role sleep and blink image labels', () => {
   try {
     makeAppearanceProject(root, { standing: '熊手_眼睛_站立_闭眼_3', sitting: '熊手_眼睛_盘腿坐_闭眼_3' }, true);
     const bindings = eyeBindings(root, 'kumade', false);
-    assert.deepEqual(bindings.map(({ pose, sleepLabel, blinkLabel }) => ({ pose, sleepLabel, blinkLabel })), [
-      { pose: 'standing', sleepLabel: '熊手_眼睛_站立_闭眼_3', blinkLabel: '熊手_眼睛_站立_闭眼_1' },
-      { pose: 'sitting', sleepLabel: '熊手_眼睛_盘腿坐_闭眼_3', blinkLabel: '熊手_眼睛_盘腿坐_闭眼_1' },
-    ]);
+    assert.deepEqual(
+      bindings.map(({ pose, sleepLabel, blinkLabel }) => ({ pose, sleepLabel, blinkLabel })),
+      [
+        { pose: 'standing', sleepLabel: '熊手_眼睛_站立_闭眼_3', blinkLabel: '熊手_眼睛_站立_闭眼_1' },
+        { pose: 'sitting', sleepLabel: '熊手_眼睛_盘腿坐_闭眼_3', blinkLabel: '熊手_眼睛_盘腿坐_闭眼_1' },
+      ],
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
-

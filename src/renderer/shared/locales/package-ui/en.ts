@@ -8,14 +8,19 @@ const catalog = {
   'package-ui-install-once': 'Install once',
   'package-ui-review-trust': 'Confirm trust and installation',
   'package-ui-review-impact': 'Review every package below. You accept responsibility for the consequences.',
-  'package-ui-review-signed': 'Signed packages / Verify the fingerprint independently. This device will trust future packages signed by each listed publisher with this key.',
-  'package-ui-review-unsigned': 'Unsigned packages / The author cannot be verified and the content could have been modified. Approval applies to this installation only.',
+  'package-ui-review-signed':
+    'Signed packages / Verify the fingerprint independently. This device will trust future packages signed by each listed publisher with this key.',
+  'package-ui-review-unsigned':
+    'Unsigned packages / The author cannot be verified and the content could have been modified. Approval applies to this installation only.',
   'package-ui-review-ack': 'I understand the risks and trust these sources',
   'package-ui-pending-sync': 'Review synced packages ({{count}})',
   'package-ui-discard-sync': 'Discard pending packages',
-  'package-ui-import-impact': 'New {{added}} / Updates {{updates}} / Already installed {{duplicates}}. You can activate after installation.',
-  'package-ui-make-help': 'Create a character in the editor or package an existing project here. Delivery copies a package to the receiving folder. Installation still needs confirmation.',
-  'package-ui-maintenance-scope': 'Plugin backups restore plugin data only. Use the character backup for chats and preferences.',
+  'package-ui-import-impact':
+    'New {{added}} / Updates {{updates}} / Already installed {{duplicates}}. You can activate after installation.',
+  'package-ui-make-help':
+    'Create a character in the editor or package an existing project here. Delivery copies a package to the receiving folder. Installation still needs confirmation.',
+  'package-ui-maintenance-scope':
+    'Plugin backups restore plugin data only. Use the character backup for chats and preferences.',
   'package-ui-invalid-preview': 'The package preview is invalid. Select the package and check it again.',
   'package-ui-type-character': 'Character',
   'package-ui-type-asset-extension': 'Assets',
@@ -92,7 +97,8 @@ const catalog = {
   'package-ui-files': '{{count}} files',
   'package-ui-declared-permission': 'Permission: {{id}} — {{purpose}}',
   'package-ui-dependency-plan': 'Packages and dependencies ({{count}})',
-  'package-ui-installed-message': '“Enable all” switches to the versions you just installed. For each character, it uses the newest version in this import.',
+  'package-ui-installed-message':
+    '“Enable all” switches to the versions you just installed. For each character, it uses the newest version in this import.',
   'package-ui-enable-all': 'Enable all',
   'package-ui-view-installed': 'View installed packages',
   'package-ui-recheck': 'Check again',

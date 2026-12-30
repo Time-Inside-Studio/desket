@@ -70,7 +70,8 @@ export function MemoryCandidate({
       <p className="text-caption text-muted-foreground" role="status">
         {receipt?.results
           .map((result) => {
-            const fallback = row.participants.find((person) => person.characterId === result.characterId)?.name || result.characterId;
+            const fallback =
+              row.participants.find((person) => person.characterId === result.characterId)?.name || result.characterId;
             return `${characterName(result.characterId, fallback)}：${result.ok ? t(($) => $['group-chat-written']) : result.error}`;
           })
           .join('；') || t(($) => $['group-chat-not-written'])}

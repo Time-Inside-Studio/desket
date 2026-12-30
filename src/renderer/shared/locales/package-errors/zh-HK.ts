@@ -26,8 +26,7 @@ const catalog = {
   'package-errors-pkg-plugin-settings-conflict': '設定已改變，請關閉並重新開啟後再儲存',
   'package-errors-pkg-plugin-settings': '設定值無效，請檢查欄位內容',
   'package-errors-pkg-resource-referenced': '角色儲存的場景或音樂仍引用此版本，請先在角色設定中更換或清除引用',
-  'package-errors-pkg-plugin-data-owner-unknown':
-    '存在發佈者無法確認的舊插件資料，原資料已保留；請先核對原插件和備份',
+  'package-errors-pkg-plugin-data-owner-unknown': '存在發佈者無法確認的舊插件資料，原資料已保留；請先核對原插件和備份',
   'package-errors-pkg-publisher-conflict': '同一包身份已有其他發佈者或其保留資料，無法安裝；原資料已保留',
   'package-errors-pkg-plugin-data-owner-not-orphan': '沒有符合條件的舊插件資料，或該插件仍有安裝登記',
   'package-errors-pkg-plugin-data-owner-changed': '插件包或保留資料已變更，請重新選擇並核對',

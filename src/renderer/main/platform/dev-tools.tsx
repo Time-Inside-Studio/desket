@@ -299,10 +299,8 @@ export default function DevTools({
           <Surface title={label('processMemory')}>
             <p className="px-field pb-control text-caption text-muted-foreground">
               {label('workingSum')} {format(visibleBytes)}
-              {baselineBytes != null && ` (${change(visibleBytes - baselineBytes)})`} /{' '}
-              {label('processExplanation')}
-              {!current.processInfo &&
-                ` ${label('osUnavailable')}`}
+              {baselineBytes != null && ` (${change(visibleBytes - baselineBytes)})`} / {label('processExplanation')}
+              {!current.processInfo && ` ${label('osUnavailable')}`}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
@@ -352,10 +350,7 @@ export default function DevTools({
             <Surface title={label('developmentMemory')}>
               <Facts
                 rows={[
-                  [
-                    label('bunWorkingSet'),
-                    format(current.processes.find((row) => row.excluded)?.workingBytes),
-                  ],
+                  [label('bunWorkingSet'), format(current.processes.find((row) => row.excluded)?.workingBytes)],
                   [label('bunHeap'), format(current.runtime.heapUsed)],
                   ['ArrayBuffer', format(current.runtime.arrayBuffers)],
                   [label('rsbuildAssets'), format(current.devAssets?.bytes)],
@@ -384,55 +379,37 @@ export default function DevTools({
                   [label('heapCapacity'), format(current.runtime.heapTotal)],
                   [label('externalMemory'), format(current.runtime.external)],
                   ['ArrayBuffer', format(current.runtime.arrayBuffers)],
-                  [
-                    label('rolesWorkers'),
-                    `${current.runtime.roles} / ${current.runtime.plugins}`,
-                  ],
-                  [
-                    label('cachedPacks'),
-                    `${current.runtime.cachedPacks} / ${current.runtime.cachedPackEntries}`,
-                  ],
+                  [label('rolesWorkers'), `${current.runtime.roles} / ${current.runtime.plugins}`],
+                  [label('cachedPacks'), `${current.runtime.cachedPacks} / ${current.runtime.cachedPackEntries}`],
                 ]}
               />
             </Surface>
           </div>
           {current.devAssets && (
             <Surface title={label('developmentAssets')}>
-              <p className="px-field pb-control text-caption text-muted-foreground">
-                {label('assetDescription')}
-              </p>
+              <p className="px-field pb-control text-caption text-muted-foreground">{label('assetDescription')}</p>
               <Facts
                 rows={[
-                  [
-                    label('fileTotals'),
-                    `${current.devAssets.files} / ${format(current.devAssets.bytes)}`,
-                  ],
+                  [label('fileTotals'), `${current.devAssets.files} / ${format(current.devAssets.bytes)}`],
                   ...current.devAssets.largest.map(({ name, bytes }) => [name, format(bytes)] as [string, string]),
                 ]}
               />
             </Surface>
           )}
           <Surface title={label('windowsAssets')}>
-            <p className="px-field pb-control text-caption text-muted-foreground">
-              {label('windowsExplanation')}
-            </p>
+            <p className="px-field pb-control text-caption text-muted-foreground">{label('windowsExplanation')}</p>
             <div className="grid gap-px overflow-hidden border-t border-border bg-border @min-[740px]:grid-cols-2">
               {current.windows.map((row) => (
                 <div key={row.id} className="min-w-0 bg-card">
                   <h3 className="px-field py-control text-caption font-semibold">
                     {windowKinds[row.kind] ?? row.kind}{' '}
                     <span className="font-mono text-muted-foreground">#{row.id}</span>
-                    {!row.visible && (
-                      <span className="ms-2 font-normal text-muted-foreground">{label('hidden')}</span>
-                    )}
+                    {!row.visible && <span className="ms-2 font-normal text-muted-foreground">{label('hidden')}</span>}
                   </h3>
                   {row.pet ? (
                     <Facts
                       rows={[
-                        [
-                          label('decodedAssets'),
-                          `${format(row.pet.cacheBytes)} / ${format(row.pet.cacheLimit)}`,
-                        ],
+                        [label('decodedAssets'), `${format(row.pet.cacheBytes)} / ${format(row.pet.cacheLimit)}`],
                         [label('cachedImages'), row.pet.cacheImages],
                         [label('currentFrame'), format(row.pet.frameBytes)],
                       ]}
@@ -453,15 +430,10 @@ export default function DevTools({
                   ) : (
                     <Facts
                       rows={[
-                        ...(row.browserPid
-                          ? [[label('webviewProcess'), row.browserPid] as [string, ReactNode]]
-                          : []),
+                        ...(row.browserPid ? [[label('webviewProcess'), row.browserPid] as [string, ReactNode]] : []),
                         ...(row.renderer
                           ? ([
-                              [
-                                label('heapDom'),
-                                `${format(row.renderer.heapBytes)} / ${row.renderer.domNodes}`,
-                              ],
+                              [label('heapDom'), `${format(row.renderer.heapBytes)} / ${row.renderer.domNodes}`],
                               [
                                 label('imagesCanvas'),
                                 `${format(row.renderer.imageBytes)} (${row.renderer.images}) / ${format(row.renderer.canvasBytes)} (${row.renderer.canvases})`,
@@ -500,15 +472,10 @@ export default function DevTools({
           )}
           {detail.heap && (
             <>
-              <h3 className="px-field pt-control text-caption font-semibold">
-                {label('jscEstimate')}
-              </h3>
+              <h3 className="px-field pt-control text-caption font-semibold">{label('jscEstimate')}</h3>
               <Facts
                 rows={[
-                  [
-                    label('jscMemory'),
-                    `${format(detail.heap.bytes)} / ${format(detail.heap.extraBytes)}`,
-                  ],
+                  [label('jscMemory'), `${format(detail.heap.bytes)} / ${format(detail.heap.extraBytes)}`],
                   [label('objectCount'), detail.heap.objectCount],
                   ...detail.heap.types.map(
                     ({ name, count, bytes }) =>
@@ -519,9 +486,7 @@ export default function DevTools({
             </>
           )}
           {!detail.heap && !detail.allocations?.length && (
-            <p className="px-field pb-field text-caption text-muted-foreground">
-              {label('heapUnavailable')}
-            </p>
+            <p className="px-field pb-field text-caption text-muted-foreground">{label('heapUnavailable')}</p>
           )}
         </Surface>
       )}

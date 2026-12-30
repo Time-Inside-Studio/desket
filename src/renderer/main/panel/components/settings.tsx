@@ -215,12 +215,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
                         ? ($) => $['panel-play-short-voice-sounds-from-this-character-package-in-time-with-speech']
                         : ($) => $['panel-this-character-package-does-not-provide-short-voice-sounds'],
                     )
-                  : __companionText(
-                      ($) =>
-                        $[
-                          'companion-short-voice'
-                        ],
-                    )}
+                  : __companionText(($) => $['companion-short-voice'])}
               </p>
             </div>
           </SettingsDetails>
@@ -296,12 +291,7 @@ export function Settings({ generic, name, hasVoice }: { generic: boolean; name: 
               <>
                 <h2>{__companionText(($) => $['companion-character-relationship-settings'])}</h2>
                 <p className="help">
-                  {__companionText(
-                    ($) =>
-                      $[
-                        'companion-character-speech-style-and-relationship-notes-have-moved-to'
-                      ],
-                  )}
+                  {__companionText(($) => $['companion-character-speech-style-and-relationship-notes-have-moved-to'])}
                 </p>
                 <Button variant="ghost" type="button" data-character-target="settings">
                   {__companionText(($) => $['companion-character-relationship-settings'])}

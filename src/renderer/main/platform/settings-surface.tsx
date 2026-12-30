@@ -5,7 +5,14 @@ import { settingsPages, settingsTabs } from './breadcrumbs';
 import { SettingsBody, SettingsTabs, settingsView } from './settings-form';
 
 window.renderPlatformSettings = settingsView.publish;
-export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ labels, onNavigate, page, onSelectTab, generalControls, children }: {
+export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({
+  labels,
+  onNavigate,
+  page,
+  onSelectTab,
+  generalControls,
+  children,
+}: {
   labels: Record<string, string>;
   onNavigate: (next: string) => void;
   page: string;
@@ -17,10 +24,23 @@ export const GlobalSettingsSurface = memo(function GlobalSettingsSurface({ label
   const activeTab = page === 'tutorials' || page === 'data-usage' ? 'about' : page;
   return (
     <div className="legacy-settings grid min-w-0 items-start gap-panel min-[881px]:grid-cols-[148px_minmax(0,1fr)]">
-      <SettingsTabs mode="platform" alternateSelected={page === 'usage' ? 'links' : secondary ? activeTab : undefined} onSelectTab={onSelectTab}>
-        {settingsTabs.map((next) => <Button key={next} variant="ghost" size="sm" className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start" aria-current={activeTab === next ? 'page' : undefined} onClick={() => onNavigate(next)}>
-          {labels[next]}
-        </Button>)}
+      <SettingsTabs
+        mode="platform"
+        alternateSelected={page === 'usage' ? 'links' : secondary ? activeTab : undefined}
+        onSelectTab={onSelectTab}
+      >
+        {settingsTabs.map((next) => (
+          <Button
+            key={next}
+            variant="ghost"
+            size="sm"
+            className="min-w-0 whitespace-normal min-[881px]:h-auto min-[881px]:min-h-8 min-[881px]:justify-start min-[881px]:py-compact min-[881px]:text-start"
+            aria-current={activeTab === next ? 'page' : undefined}
+            onClick={() => onNavigate(next)}
+          >
+            {labels[next]}
+          </Button>
+        ))}
       </SettingsTabs>
       {secondary ? children : <SettingsBody mode="platform" generalControls={generalControls} />}
     </div>
@@ -44,9 +64,11 @@ export const RoleSettingsSurface = memo(function RoleSettingsSurface({
           <p id="role-identity" />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-control">
-          {onArchive && <Button variant="outline" type="button" onClick={onArchive} data-return-focus="role-archive">
-            {t(($) => $['core-nav-archive'])}
-          </Button>}
+          {onArchive && (
+            <Button variant="outline" type="button" onClick={onArchive} data-return-focus="role-archive">
+              {t(($) => $['core-nav-archive'])}
+            </Button>
+          )}
           <Button id="role-open-panel" variant="outline" type="button" hidden>
             {t(($) => $['core-platform-open-role-panel'])}
           </Button>

@@ -24,8 +24,16 @@ test('public tests resolve their direct runtime and tool dependencies in a fresh
 });
 
 test('verification reports preserve skips and count errors independently of test failures', () => {
-  const log = '(skip) optional fixture\r\n 5 pass\r\n 1 skip\r\n 2 fail\r\n 1 error\r\nRan 8 tests across 2 files. [1.1s]';
-  assert.deepEqual(testSummary(log), { passed: 5, skipped: 1, failed: 2, errors: 1, files: 2, skippedTests: ['optional fixture'] });
+  const log =
+    '(skip) optional fixture\r\n 5 pass\r\n 1 skip\r\n 2 fail\r\n 1 error\r\nRan 8 tests across 2 files. [1.1s]';
+  assert.deepEqual(testSummary(log), {
+    passed: 5,
+    skipped: 1,
+    failed: 2,
+    errors: 1,
+    files: 2,
+    skippedTests: ['optional fixture'],
+  });
   assert.equal(testSummary(' 1 pass\n 0 fail\n 2 expect() calls\nRan 1 test across 1 file. [5ms]').skipped, 0);
   assert.throws(() => testSummary(' 1 pass\n 0 fail'), /Missing/);
   assert.throws(() => testSummary(' 1 pass\n 0 fail\nRan 2 tests across 1 file.'), /Incomplete/);

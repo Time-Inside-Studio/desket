@@ -149,12 +149,8 @@ function ArchiveEntry({
             {supportingText}
           </span>
         )}
-        {item.condition && (
-          <span className="ba-card-condition text-muted-foreground text-micro">{item.condition}</span>
-        )}
-        {category && (
-          <span className="ba-card-category text-muted-foreground text-micro">{category}</span>
-        )}
+        {item.condition && <span className="ba-card-condition text-muted-foreground text-micro">{item.condition}</span>}
+        {category && <span className="ba-card-category text-muted-foreground text-micro">{category}</span>}
       </span>
       <ChevronRight className="ba-card-arrow size-4 text-muted-foreground" aria-hidden="true" />
     </Action>

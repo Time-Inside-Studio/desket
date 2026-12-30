@@ -82,7 +82,7 @@ export async function decodeArtwork(url: string): Promise<Artwork> {
     sample.height,
   );
   const blob = await new Promise<Blob>((resolve, reject) => {
-    sample.toBlob((result) => result ? resolve(result) : reject(Error('PNG encoding failed')));
+    sample.toBlob((result) => (result ? resolve(result) : reject(Error('PNG encoding failed'))));
   });
   return { image, bounds, thumbnail: URL.createObjectURL(blob) };
 }
@@ -300,7 +300,10 @@ export function EditorCanvas({
   }
   return (
     <>
-      <div className="character-editor-board flex min-h-[120px] flex-1 overflow-auto rounded-panel border border-border bg-surface-subtle [container-type:size]" ref={board}>
+      <div
+        className="character-editor-board flex min-h-[120px] flex-1 overflow-auto rounded-panel border border-border bg-surface-subtle [container-type:size]"
+        ref={board}
+      >
         <canvas
           ref={canvas}
           width={Math.max(1, Math.round(width * scale))}
@@ -383,7 +386,13 @@ export function EditorCanvas({
         >
           <Plus />
         </IconTooltipButton>
-        <IconTooltipButton variant="ghost" size="icon-sm" tooltip={labels.fit} ariaLabel={labels.fit} onClick={() => magnify(1)}>
+        <IconTooltipButton
+          variant="ghost"
+          size="icon-sm"
+          tooltip={labels.fit}
+          ariaLabel={labels.fit}
+          onClick={() => magnify(1)}
+        >
           <Maximize />
         </IconTooltipButton>
       </div>

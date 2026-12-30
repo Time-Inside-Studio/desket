@@ -1,16 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowLeft,
-  BookOpen,
-  Compass,
-  Laptop,
-  MessageCircle,
-  Package,
-  RotateCcw,
-  Shirt,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, Laptop, MessageCircle, Package, RotateCcw, Shirt, Sparkles } from 'lucide-react';
 import {
   changeGuide,
   guideModules,
@@ -112,10 +102,7 @@ export function GuideHelp({
 }) {
   const { t } = useTranslation();
   const { preferences, failed, update } = useGuidance();
-  const moduleMeta: Record<
-    GuideModule,
-    { icon: typeof Package; title: string; desc: string }
-  > = {
+  const moduleMeta: Record<GuideModule, { icon: typeof Package; title: string; desc: string }> = {
     install: {
       icon: Package,
       title: t(($) => $['core-guide-module-install-title']),
@@ -160,7 +147,11 @@ export function GuideHelp({
               text={t(($) => $['core-guide-help'])}
               className="mt-1 max-w-[68ch] text-caption leading-relaxed text-muted-foreground"
             />
-            {failed && <p role="alert" className="mt-1 mb-0 text-caption text-destructive">{t(($) => $['core-guide-error'])}</p>}
+            {failed && (
+              <p role="alert" className="mt-1 mb-0 text-caption text-destructive">
+                {t(($) => $['core-guide-error'])}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-control">
             {onBack && (
@@ -190,9 +181,7 @@ export function GuideHelp({
               {guideModules.map((mod) => {
                 const meta = moduleMeta[mod];
                 const Icon = meta.icon;
-                const done =
-                  !!preferences &&
-                  moduleTasks[mod].every((task) => preferences.dismissed.includes(task));
+                const done = !!preferences && moduleTasks[mod].every((task) => preferences.dismissed.includes(task));
                 return (
                   <div
                     key={mod}
@@ -205,9 +194,7 @@ export function GuideHelp({
                           <span className="truncate">{meta.title}</span>
                         </span>
                         <Badge variant={done ? 'secondary' : 'outline'}>
-                          {done
-                            ? t(($) => $['core-guide-module-done'])
-                            : t(($) => $['core-guide-module-pending'])}
+                          {done ? t(($) => $['core-guide-module-done']) : t(($) => $['core-guide-module-pending'])}
                         </Badge>
                       </div>
                       <MultilineCopy text={meta.desc} className="text-caption leading-relaxed text-muted-foreground" />

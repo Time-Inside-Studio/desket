@@ -1,6 +1,17 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { verifyRuntime } from './verify-mygo-runtime';
 import { bundleDependencies } from './bundle-mygo-dependencies';
@@ -20,7 +31,9 @@ const dmg = rawArgs.includes('--dmg');
 const debug = rawArgs.includes('--debug');
 const appName = debug ? 'Desket Debug' : 'Desket';
 const bundleID = debug ? 'app.desket.desktop.debug' : 'app.desket.desktop';
-const positionalArgs = rawArgs.filter(arg => arg !== '--force' && arg !== '-f' && arg !== '--dmg' && arg !== '--debug');
+const positionalArgs = rawArgs.filter(
+  (arg) => arg !== '--force' && arg !== '-f' && arg !== '--dmg' && arg !== '--debug',
+);
 const defaultOutput = join(root, 'dist', 'mygo-release', `${platformSlug}-${process.arch}${debug ? '-debug' : ''}`);
 const usingDefaultTarget = !positionalArgs[0];
 const target = resolve(positionalArgs[0] || defaultOutput);
@@ -69,7 +82,10 @@ try {
   const delivery = join(temp, 'delivery');
   const app = join(delivery, appName + '.app');
   const stage = mac ? join(app, 'Contents', 'MacOS') : delivery;
-  await run([process.execPath, 'tools/build-mygo.ts', ...(debug ? ['--debug'] : [])], root, { ...process.env, DESKET_BUILD_DIR: binaries });
+  await run([process.execPath, 'tools/build-mygo.ts', ...(debug ? ['--debug'] : [])], root, {
+    ...process.env,
+    DESKET_BUILD_DIR: binaries,
+  });
   const privacy = require('./package-privacy.cts');
   mkdirSync(stage, { recursive: true });
   for (const name of ['LICENSE', 'assets', 'docs', 'src']) {
@@ -97,7 +113,10 @@ try {
   mkdirSync(dependencies);
   cpSync(join(root, 'package.json'), join(dependencies, 'package.json'));
   cpSync(join(root, 'bun.lock'), join(dependencies, 'bun.lock'));
-  await run([process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'], dependencies);
+  await run(
+    [process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts', '--linker=hoisted'],
+    dependencies,
+  );
   privacy.sanitizeStage(stage, root, stagePolicyOptions);
   await bundleDependencies(stage, dependencies, join(binaries, 'dist/node_modules/desket-host/index.cjs'));
   for (const name of ['desket', 'runtime']) {
@@ -108,15 +127,29 @@ try {
   const bunRevision = (process as NodeJS.Process & { revision?: string }).revision || '';
   const bunNotices = await bunLicenseNotices(process.versions.bun || '', bunRevision);
   writeFileSync(join(stage, 'dist/vendor/bun-license.md'), bunNotices.notice);
-  writeFileSync(join(stage, 'dist/vendor/bun-runtime.json'), JSON.stringify(bunNotices.metadata, null, 2) + '\n', 'utf8');
-  writeFileSync(join(stage, 'dist/vendor/bun-static-components.json'), JSON.stringify(bunNotices.staticLibraries, null, 2) + '\n', 'utf8');
-  writeFileSync(join(stage, 'desket-portable.json'), JSON.stringify({ version, arch: process.arch, openPetpkg: true }) + '\n', 'utf8');
+  writeFileSync(
+    join(stage, 'dist/vendor/bun-runtime.json'),
+    JSON.stringify(bunNotices.metadata, null, 2) + '\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(stage, 'dist/vendor/bun-static-components.json'),
+    JSON.stringify(bunNotices.staticLibraries, null, 2) + '\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(stage, 'desket-portable.json'),
+    JSON.stringify({ version, arch: process.arch, openPetpkg: true }) + '\n',
+    'utf8',
+  );
   if (mac) {
     const contents = dirname(stage);
     const resources = join(contents, 'Resources');
     mkdirSync(resources);
     cpSync(join(root, 'assets/icon.icns'), join(resources, 'Desket.icns'));
-    writeFileSync(join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+    writeFileSync(
+      join(contents, 'Info.plist'),
+      `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>${bundleID}</string>
 <key>CFBundleName</key><string>${appName}</string>
@@ -126,7 +159,9 @@ try {
 <key>CFBundleExecutable</key><string>desket</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
-`, 'utf8');
+`,
+      'utf8',
+    );
   }
   privacy.scanDirectory(delivery, stage);
   verifyPackagedDocuments(stage);
@@ -150,8 +185,7 @@ try {
   }
   if (dmg) {
     const image = join(delivery, `${appName.replace(' ', '-')}-${version}-${process.arch}.dmg`);
-    await run(['uvx', 'dmgbuild@1.6.5', '-s', 'tools/branding/dmg.py',
-      '-D', 'app=' + app, appName, image], root);
+    await run(['uvx', 'dmgbuild@1.6.5', '-s', 'tools/branding/dmg.py', '-D', 'app=' + app, appName, image], root);
     await run(['hdiutil', 'verify', image], root);
   }
   if (process.platform === 'win32') {

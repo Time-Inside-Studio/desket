@@ -57,8 +57,7 @@ const catalog = {
   'package-maintenance-retry-title': '重試插件資料還原',
   'package-maintenance-retry-help':
     '備份標記的摘要不能證明來源。重試從保留的標記建立新資料，保留原候選且不會覆蓋已有資料',
-  'package-maintenance-retry-schedules':
-    '重試還原會重設週期任務計劃及待重試任務；插件獲得授權並啟動後將從新的週期開始',
+  'package-maintenance-retry-schedules': '重試還原會重設週期任務計劃及待重試任務；插件獲得授權並啟動後將從新的週期開始',
   'package-maintenance-retry-ack': '我已核對該插件及備份來源',
   'package-maintenance-retried': '還原已重試，原候選仍保留',
   'package-maintenance-confirm-retry': '確認重試',

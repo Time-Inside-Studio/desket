@@ -5,7 +5,11 @@ import { registerPackageAuthorResources } from '../../../shared/locales/package-
 
 registerPackageAuthorResources();
 
-export function ArtworkPreset({ value, disabled, onChange }: {
+export function ArtworkPreset({
+  value,
+  disabled,
+  onChange,
+}: {
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;

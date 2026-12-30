@@ -64,7 +64,10 @@ function FormSelect({
         tabIndex={-1}
         aria-hidden="true"
         disabled={field.disabled}
-        ref={node => { native.current = node; field.attach?.(node); }}
+        ref={(node) => {
+          native.current = node;
+          field.attach?.(node);
+        }}
         value={selected}
         onChange={(event) => {
           const next = event.currentTarget.value;
@@ -89,26 +92,38 @@ function FormSelect({
           onSelect={(nextKey) => handleSelect(encode(nextKey))}
         />
       ) : options.length >= 10 ? (
-        <MultiSelect single id={id} label={translateKnown(t, settingsFields, field.id, field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label))} descriptionId={descriptionId}
-          disabled={field.disabled} value={[selected]} onChange={([next]) => handleSelect(encode(next))}
-          options={options.map(item => ({value:item.key,label:item.text}))} />
+        <MultiSelect
+          single
+          id={id}
+          label={translateKnown(
+            t,
+            settingsFields,
+            field.id,
+            field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label),
+          )}
+          descriptionId={descriptionId}
+          disabled={field.disabled}
+          value={[selected]}
+          onChange={([next]) => handleSelect(encode(next))}
+          options={options.map((item) => ({ value: item.key, label: item.text }))}
+        />
       ) : (
         <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
-        <SelectTrigger
-          id={id}
-          aria-describedby={descriptionId}
-          className="h-field-control w-full min-w-0 border-border bg-card px-row text-body text-foreground shadow-none"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((opt) => (
-            <SelectItem key={opt.key} value={encode(opt.key)} className="text-body">
-              {opt.text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <SelectTrigger
+            id={id}
+            aria-describedby={descriptionId}
+            className="h-field-control w-full min-w-0 border-border bg-card px-row text-body text-foreground shadow-none"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((opt) => (
+              <SelectItem key={opt.key} value={encode(opt.key)} className="text-body">
+                {opt.text}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </div>
   );
@@ -144,7 +159,7 @@ export function FormControl({ field, id, descriptionId }: { field: Field; id: st
           {...common}
           type={field.input}
           onBlur={() => field.commit?.()}
-          onKeyUp={event => {
+          onKeyUp={(event) => {
             if (event.key === 'ArrowUp' || event.key === 'ArrowDown') field.commit?.();
           }}
           onPointerUp={() => field.commit?.()}
@@ -176,7 +191,8 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
   const sourceId = uid + '-source';
   const helpId = uid + '-help';
   const impact = field.impact?.(text);
-  const descriptionId = [inherited && sourceId, (field.help || impact) && helpId].filter(Boolean).join(' ') || undefined;
+  const descriptionId =
+    [inherited && sourceId, (field.help || impact) && helpId].filter(Boolean).join(' ') || undefined;
 
   const visualSelect = field.input === 'select' && isVisualSelectField(field.id);
 
@@ -191,31 +207,35 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
       id={inherited?.id}
       data-layout={field.input === 'textarea' || visualSelect ? 'stacked' : undefined}
     >
-      <FieldCopy
-        htmlFor={id}
-        label={label}
-        tip={field.tip ? uiLabel(text, field.tip) : undefined}
-        tipLabel={label}
-      >
+      <FieldCopy htmlFor={id} label={label} tip={field.tip ? uiLabel(text, field.tip) : undefined} tipLabel={label}>
         {inherited && (
           <p id={sourceId}>
             {inherited.sourceValue === undefined
               ? inherited.source
-              : text(inherited.override.value ? $ => $['settings-use-global-again']
-                : inherited.sourceValue.collection ? $ => $['settings-following-collection'] : $ => $['settings-following-global'], {
-                  value: inherited.sourceValue.selector
-                    ? text(inherited.sourceValue.selector)
-                    : translateKnown(
-                        t,
-                        settingsOptions,
-                        `${inherited.sourceValue.fieldId}.${inherited.sourceValue.value}`,
-                        inherited.sourceValue.label,
-                      ),
-                })}
+              : text(
+                  inherited.override.value
+                    ? ($) => $['settings-use-global-again']
+                    : inherited.sourceValue.collection
+                      ? ($) => $['settings-following-collection']
+                      : ($) => $['settings-following-global'],
+                  {
+                    value: inherited.sourceValue.selector
+                      ? text(inherited.sourceValue.selector)
+                      : translateKnown(
+                          t,
+                          settingsOptions,
+                          `${inherited.sourceValue.fieldId}.${inherited.sourceValue.value}`,
+                          inherited.sourceValue.label,
+                        ),
+                  },
+                )}
           </p>
         )}
         {(field.help || impact) && (
-          <div id={helpId} className="mt-tight grid gap-0.5 text-caption leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+          <div
+            id={helpId}
+            className="mt-tight grid gap-0.5 text-caption leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
+          >
             {field.help && <p className="m-0">{renderMultilineCopy(uiLabel(text, field.help))}</p>}
             {impact && <p className="m-0">{renderMultilineCopy(impact)}</p>}
           </div>
@@ -223,7 +243,10 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
       </FieldCopy>
       <div className="settings-field-control flex min-w-0 flex-wrap items-center justify-end gap-x-field gap-y-compact">
         {inherited && (
-          <div data-guide-target={field.id} className="settings-override me-auto inline-flex items-center gap-control rounded-full border border-border/80 bg-surface-subtle px-control py-tight">
+          <div
+            data-guide-target={field.id}
+            className="settings-override me-auto inline-flex items-center gap-control rounded-full border border-border/80 bg-surface-subtle px-control py-tight"
+          >
             <Label htmlFor={uid + '-override'} className="text-caption leading-snug text-muted-foreground">
               <span className="sr-only">{label} </span>
               {uiLabel(text, inherited.override.label)}

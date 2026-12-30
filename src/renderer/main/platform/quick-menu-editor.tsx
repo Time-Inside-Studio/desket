@@ -42,11 +42,7 @@ function QuickMenuSchematicSvg({ labels }: { labels: string[] }) {
   const startY = centerY - ((count - 1) * stepY) / 2;
 
   return (
-    <svg
-      viewBox="0 0 244 184"
-      className="h-auto w-full max-w-[244px] select-none text-foreground"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 244 184" className="h-auto w-full max-w-[244px] select-none text-foreground" aria-hidden="true">
       {/* Subtle desktop canvas backdrop */}
       <rect
         x="4"
@@ -60,15 +56,7 @@ function QuickMenuSchematicSvg({ labels }: { labels: string[] }) {
         strokeOpacity="0.12"
         strokeWidth="1.2"
       />
-      <line
-        x1="16"
-        y1="158"
-        x2="228"
-        y2="158"
-        stroke="currentColor"
-        strokeOpacity="0.12"
-        strokeWidth="1.2"
-      />
+      <line x1="16" y1="158" x2="228" y2="158" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1.2" />
 
       {/* Character silhouette on desktop */}
       <g className="text-primary">
@@ -309,12 +297,7 @@ export function QuickMenuEditor({
             </div>
           )}
           {editable && JSON.stringify(shown) !== JSON.stringify(DEFAULT_QUICK_MENU) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onChange([...DEFAULT_QUICK_MENU])}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => onChange([...DEFAULT_QUICK_MENU])}>
               <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
               <span>{text(($) => $['settings-quick-menu-reset'])}</span>
             </Button>

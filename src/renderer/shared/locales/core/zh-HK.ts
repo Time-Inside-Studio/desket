@@ -15,7 +15,8 @@ const catalog = {
   'core-chat-files-share-help': '只包含目前會話嘅聊天內容，唔含個人設定同金鑰',
   'core-chat-files-share-error': '未能生成分享內容，請確認會話內已有訊息並檢查儲存權限',
   'core-chat-files-backup': '角色完整備份',
-  'core-chat-files-backup-help': '備份範圍：全部會話、長期記憶、重要日程、衣櫃搭配同相處設定\n還原備份時會替換目前角色嘅本機資料',
+  'core-chat-files-backup-help':
+    '備份範圍：全部會話、長期記憶、重要日程、衣櫃搭配同相處設定\n還原備份時會替換目前角色嘅本機資料',
   'core-chat-files-create': '建立備份',
   'core-chat-files-restore': '還原備份',
   'core-chat-files-restored': '已還原角色備份',
@@ -56,7 +57,8 @@ const catalog = {
   'core-speed-fast': '速度優先',
   'core-speed-normal': '標準',
   'core-speed-slow': '體驗優先',
-  'core-speed-help': '速度優先：立即處理並盡快送達回覆\n體驗優先：留出思考與逐則輸入時間\n插話支援：兩種風格均可隨時插話，角色會在下一輪參考尚未送出的台詞',
+  'core-speed-help':
+    '速度優先：立即處理並盡快送達回覆\n體驗優先：留出思考與逐則輸入時間\n插話支援：兩種風格均可隨時插話，角色會在下一輪參考尚未送出的台詞',
   'core-memory-undo': '撤銷',
   'core-memory-added': '已記入角色手記',
   'core-memory-updated': '已更新角色手記',
@@ -65,7 +67,8 @@ const catalog = {
   'core-memory-timeline': '順延',
   'core-memory-isolated': '獨立',
   'core-memory-global': '互通',
-  'core-memory-help': '順延：按會話時間先後讀取此前的記憶\n獨立：保留對話記錄，暫停讀寫長期記憶\n互通：參考該角色的全部有效記憶',
+  'core-memory-help':
+    '順延：按會話時間先後讀取此前的記憶\n獨立：保留對話記錄，暫停讀寫長期記憶\n互通：參考該角色的全部有效記憶',
   'core-memory-temporary': '新增臨時對話',
   'core-memory-temporary-help': '只參考今次對話內容，唔讀取亦唔寫入長期記憶，聊天紀錄仍保留喺列表中',
   'core-memory-delete': '同時忘記由此會話產生嘅長期記憶',
@@ -95,7 +98,8 @@ const catalog = {
   'core-guide-activate': '啟用資源',
   'core-guide-service': '第 1 步：儲存聊天服務',
   'core-guide-pull-models': '第 2 步：先拉取可用模型列表',
-  'core-guide-pull-models-hint': '服務位址與憑證已就緒\n先點擊這裡拉取服務商支援的模型列表，直接點選即可，避免手寫拼寫錯誤',
+  'core-guide-pull-models-hint':
+    '服務位址與憑證已就緒\n先點擊這裡拉取服務商支援的模型列表，直接點選即可，避免手寫拼寫錯誤',
   'core-guide-model': '第 3 步：選擇主力模型並儲存',
   'core-guide-origin': '來自聊天視窗：儲存聊天模型後會自動返回原對話\n若原視窗已收起或切換了對話，可隨時重新開啟聊天',
   'core-guide-serviceHint': '填寫服務商提供的位址和存取金鑰\n儲存服務後即可一鍵拉取可用模型列表',
@@ -135,7 +139,8 @@ const catalog = {
   'core-guide-defaults-title': '全域角色設定',
   'core-guide-defaults-intro': '這裡為所有角色提供預設的桌面顯示與聲音設定。未單獨調整的角色都會自動跟隨這裡的設定',
   'core-guide-defaults-priority-title': '優先順序規則：角色設定優先',
-  'core-guide-defaults-priority-body': '單角色在「角色設定 → 桌面與聲音」中開啟「單獨設定」後，該項優先順序高於全域角色設定，不會隨此處修改而改變。關閉「單獨設定」後即恢復跟隨全域',
+  'core-guide-defaults-priority-body':
+    '單角色在「角色設定 → 桌面與聲音」中開啟「單獨設定」後，該項優先順序高於全域角色設定，不會隨此處修改而改變。關閉「單獨設定」後即恢復跟隨全域',
   'core-settings-busy': '正在處理…',
   'core-session-history-available': '回覆時會參考最近 {{total}} 條訊息',
   'core-choice-clear': '清空選擇',
@@ -226,7 +231,8 @@ const catalog = {
   'core-shortcuts-alt-focus': '從系統托盤或選單列選擇角色，開啟「視窗控制 → 專注模式」',
   'core-shortcuts-alt-appearance': '從系統托盤或選單列選擇角色，再選擇「恢復普通外觀」',
   'core-shortcuts-target': '有多個角色時，先按一下要操作的角色。開啟專注模式後，滑鼠點擊會穿透角色',
-  'core-shortcuts-help': '角色啟動後可使用全域快速鍵\n快速隱藏：收起角色、聊天中心和多人舞台，主視窗保持可見\n中斷規則：隱藏時會結束聊天中心的文字群聊並停止舞台目前回合',
+  'core-shortcuts-help':
+    '角色啟動後可使用全域快速鍵\n快速隱藏：收起角色、聊天中心和多人舞台，主視窗保持可見\n中斷規則：隱藏時會結束聊天中心的文字群聊並停止舞台目前回合',
   'core-nav-more': '更多',
   'core-more-pocket': '連接手機和平板，選擇要同步的內容',
   'core-more-graph': '查看同一作品中的人物關係，補充自己的設定',
@@ -244,28 +250,37 @@ const catalog = {
   'core-nav-about': '關於',
   'core-data-usage-title': '數據使用說明',
   'core-data-usage-local': '本機儲存的內容',
-  'core-data-usage-local-body': 'Desket 在這台電腦上儲存角色包、相處設定、衣櫃搭配、對話和長期記憶，方便你繼續上次的陪伴。儲存的服務存取密鑰經過加密。全螢幕隱藏和截圖讓位功能會在本機判斷應用程式和視窗狀態，macOS 可透過輔助使用權限取得視窗變化',
+  'core-data-usage-local-body':
+    'Desket 在這台電腦上儲存角色包、相處設定、衣櫃搭配、對話和長期記憶，方便你繼續上次的陪伴。儲存的服務存取密鑰經過加密。全螢幕隱藏和截圖讓位功能會在本機判斷應用程式和視窗狀態，macOS 可透過輔助使用權限取得視窗變化',
   'core-data-usage-ai': 'AI 聊天與輸入補全',
-  'core-data-usage-ai-body': '產生回覆、整理記憶或發起主動訊息時，你選擇的 AI 服務會視需要收到角色資料、近期對話、摘要和相關記憶。輸入補全會傳送正在編輯的草稿。開啟圖片理解後，傳給角色的圖片也會交給模型處理。服務提供者依其資料政策處理這些內容',
+  'core-data-usage-ai-body':
+    '產生回覆、整理記憶或發起主動訊息時，你選擇的 AI 服務會視需要收到角色資料、近期對話、摘要和相關記憶。輸入補全會傳送正在編輯的草稿。開啟圖片理解後，傳給角色的圖片也會交給模型處理。服務提供者依其資料政策處理這些內容',
   'core-data-usage-memory': '記憶檢索與外部記憶庫',
-  'core-data-usage-memory-body': '開啟向量模型後，所選服務會將記憶文字和查詢內容轉換成用於比對的數值向量。開啟外部記憶庫同步後，你設定的 Qdrant 服務會儲存記憶文字副本、向量和角色存取範圍',
+  'core-data-usage-memory-body':
+    '開啟向量模型後，所選服務會將記憶文字和查詢內容轉換成用於比對的數值向量。開啟外部記憶庫同步後，你設定的 Qdrant 服務會儲存記憶文字副本、向量和角色存取範圍',
   'core-data-usage-daily': '城市、天氣與日程',
-  'core-data-usage-daily-body': '開啟位置功能後，Desket 使用填寫的城市，或透過 GeoJS 根據網絡地址估算城市。查詢天氣時，Open-Meteo 會收到用於查找地點的城市名稱或保留一位小數的經緯度。選取的時間、城市、天氣和重要日程可隨日常聊天或主動關心請求傳給模型',
+  'core-data-usage-daily-body':
+    '開啟位置功能後，Desket 使用填寫的城市，或透過 GeoJS 根據網絡地址估算城市。查詢天氣時，Open-Meteo 會收到用於查找地點的城市名稱或保留一位小數的經緯度。選取的時間、城市、天氣和重要日程可隨日常聊天或主動關心請求傳給模型',
   'core-data-usage-sync': '裝置同步與存取密鑰',
-  'core-data-usage-sync-body': '配對後，裝置依同步範圍交換角色包、對話、記憶和搭配等內容。雙方開啟自動同步並允許同步模型設定時，支援的服務會連同存取密鑰一起同步。設定中繼後，裝置可透過中繼轉送加密流量。你可以在「裝置同步」中調整範圍或暫停同步',
+  'core-data-usage-sync-body':
+    '配對後，裝置依同步範圍交換角色包、對話、記憶和搭配等內容。雙方開啟自動同步並允許同步模型設定時，支援的服務會連同存取密鑰一起同步。設定中繼後，裝置可透過中繼轉送加密流量。你可以在「裝置同步」中調整範圍或暫停同步',
   'core-data-usage-integrations': 'Bot 連線與外掛',
-  'core-data-usage-integrations-body': '啟用 Bot 連線後，Desket 會接收外部平台的訊息、傳送者和對話識別碼，依設定交給角色處理，並將回覆傳回對應對話。外掛可使用你授予的權限，安裝時可查看每項權限的用途',
+  'core-data-usage-integrations-body':
+    '啟用 Bot 連線後，Desket 會接收外部平台的訊息、傳送者和對話識別碼，依設定交給角色處理，並將回覆傳回對應對話。外掛可使用你授予的權限，安裝時可查看每項權限的用途',
   'core-data-usage-network': '關於頁頭像與外部連結',
-  'core-data-usage-network-body': '關於頁會視需要向 Gravatar 或 GitHub 請求貢獻者頭像，使用的是貢獻者的電子郵件地址雜湊值或 GitHub 用戶名稱。網站可收到你的網絡地址。開啟外部連結後，目標網站依其政策處理瀏覽紀錄',
+  'core-data-usage-network-body':
+    '關於頁會視需要向 Gravatar 或 GitHub 請求貢獻者頭像，使用的是貢獻者的電子郵件地址雜湊值或 GitHub 用戶名稱。網站可收到你的網絡地址。開啟外部連結後，目標網站依其政策處理瀏覽紀錄',
   'core-data-usage-manage': '日誌、匯出與刪除',
-  'core-data-usage-manage-body': '本機診斷日誌包含執行狀態和錯誤。詳細模型日誌可能包含對話、相處設定和提示詞，最多保留最近 7 天的 120 筆記錄，總量上限為 2 MB。你可以清空記錄、刪除對話、單獨清理長期記憶或清除存取密鑰。匯出的聊天記錄和備份需在儲存位置另行管理',
+  'core-data-usage-manage-body':
+    '本機診斷日誌包含執行狀態和錯誤。詳細模型日誌可能包含對話、相處設定和提示詞，最多保留最近 7 天的 120 筆記錄，總量上限為 2 MB。你可以清空記錄、刪除對話、單獨清理長期記憶或清除存取密鑰。匯出的聊天記錄和備份需在儲存位置另行管理',
   'core-nav-changelog': '更新日誌',
   'core-changelog-intro': '按倉庫版本整理本端的新增、優化、移除與修復',
   'core-about-version': '應用程式版本',
   'core-about-build': '組建編號',
   'core-about-license': '項目許可',
   'core-about-license-name': 'MIT + NO CLAUDE License (MITNC-1.0)',
-  'core-about-license-notice': '符合協議條件的個人及組織可以使用、修改、分發和商業使用本項目，須保留版權聲明、許可聲明及第 2 條約定。第 2 條訂明針對 Anthropic 及相關主體的授權排除和權利保留',
+  'core-about-license-notice':
+    '符合協議條件的個人及組織可以使用、修改、分發和商業使用本項目，須保留版權聲明、許可聲明及第 2 條約定。第 2 條訂明針對 Anthropic 及相關主體的授權排除和權利保留',
   'core-about-repositories': '儲存庫地址',
   'core-about-authors': '作者',
   'core-about-acknowledgments': '鳴謝',
@@ -480,7 +495,8 @@ const catalog = {
   'core-chat-phase-dialogue': '生成台詞',
   'core-chat-phase-generating': '正在生成：{{model}}',
   'core-chat-phase-switched': '已切換至備用模型：{{model}}',
-  'core-speech-controls': '點擊氣泡：補全目前句子，再次點擊進入下一句\n最後一句：點擊收起氣泡\n按 Esc：直接關閉整輪回覆',
+  'core-speech-controls':
+    '點擊氣泡：補全目前句子，再次點擊進入下一句\n最後一句：點擊收起氣泡\n按 Esc：直接關閉整輪回覆',
   'core-speech-preparation-failed': '這次未能完成，先保持原樣',
   'core-toolbar-title': '桌寵操作',
   'core-toolbar-expand': '展開桌寵操作',
@@ -722,8 +738,7 @@ const catalog = {
   'core-import-dialog-installing': '正在安裝資源包…',
   'core-import-dialog-installed': '資源包已安裝，可在角色庫選擇啟動',
   'core-guide-ai-choice-title': '角色「{{name}}」已就緒，需要開啟 AI 自由對話嗎？',
-  'core-guide-ai-choice-subtitle':
-    '可按你的使用偏好自由選擇\n隨時都能在「設定 → AI 聊天服務」補充或切換模型',
+  'core-guide-ai-choice-subtitle': '可按你的使用偏好自由選擇\n隨時都能在「設定 → AI 聊天服務」補充或切換模型',
   'core-guide-ai-choice-recommended': '推薦',
   'core-guide-ai-choice-chat-title': '開啟 AI 自由對話',
   'core-guide-ai-choice-chat-desc':
@@ -767,8 +782,7 @@ const catalog = {
     '一鍵選模型：填寫服務地址與密鑰後，先拉取可用模型列表即可直接選用\n自動返回對話：儲存模型後將自動回到目前對話視窗，輸入草稿也會保留',
   'core-chat-unconfigured-card-cta': '去設定並拉取模型',
   'core-memory-quick-title': '長期記憶快捷設定',
-  'core-memory-quick-subtitle':
-    '在此快速控制角色的長期記憶開關\n與「角色手記 → 記憶」即時同步',
+  'core-memory-quick-subtitle': '在此快速控制角色的長期記憶開關\n與「角色手記 → 記憶」即時同步',
   'core-memory-quick-count': '已儲存 {{count}} 條',
   'core-memory-quick-route-ready': '記憶總結模型已就緒：{{model}}',
   'core-memory-quick-route-missing': '尚未設定記憶總結模型（可在 AI 聊天服務中指定）',

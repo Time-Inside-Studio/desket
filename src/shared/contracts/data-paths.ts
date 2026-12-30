@@ -7,17 +7,24 @@ export function profileMetadataPath(file: string) {
 }
 
 export function extendedMemoryPath(file: string) {
-  return /(?:^|\/)(?:model-routing-v1\.json|memory-catalog-v1\.json|memory-index-v1)(?:[./-]|$)|\.pet-memory-backup(?:[.-].*)?$/i.test(normalize(file));
+  return /(?:^|\/)(?:model-routing-v1\.json|memory-catalog-v1\.json|memory-index-v1)(?:[./-]|$)|\.pet-memory-backup(?:[.-].*)?$/i.test(
+    normalize(file),
+  );
 }
 
 export function updateRecoveryPath(file: string) {
-  return /(?:^|\/)update-(?:install|staging|transactions|selection|health|source|state)(?:[.-][^/]*)?(?:\/|$)/i.test(normalize(file));
+  return /(?:^|\/)update-(?:install|staging|transactions|selection|health|source|state)(?:[.-][^/]*)?(?:\/|$)/i.test(
+    normalize(file),
+  );
 }
 
 export function storyDataPath(file: string) {
   const value = normalize(file);
   if (/(?:^|\/)src\/story-studio\//i.test(value)) return false;
-  return /(?:^|\/)(?:story-studio|desketstorystudio)(?:[.-][^/]*)?\//i.test(value) || /\.pet-(?:project|story(?:-backup)?)(?:[.-].*)?$/i.test(value);
+  return (
+    /(?:^|\/)(?:story-studio|desketstorystudio)(?:[.-][^/]*)?\//i.test(value) ||
+    /\.pet-(?:project|story(?:-backup)?)(?:[.-].*)?$/i.test(value)
+  );
 }
 
 export function multiChatPath(file: string) {
@@ -29,5 +36,7 @@ export function graphViewPath(file: string) {
 }
 
 export function packageDataPath(file: string) {
-  return /(?:^|\/)package-manager(?:[.-][^/]*)?(?:\/|$)|\.(?:petpkg|pet-package-snapshot|pet-plugin-data-backup)(?:[.-].*)?$/i.test(normalize(file));
+  return /(?:^|\/)package-manager(?:[.-][^/]*)?(?:\/|$)|\.(?:petpkg|pet-package-snapshot|pet-plugin-data-backup)(?:[.-].*)?$/i.test(
+    normalize(file),
+  );
 }

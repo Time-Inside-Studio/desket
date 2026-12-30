@@ -83,7 +83,13 @@ export type Block =
       field: Field;
       override: Field;
       source: string;
-      sourceValue?: { fieldId: string; collection?: boolean; value: string; label: string; selector?: SettingsSelector };
+      sourceValue?: {
+        fieldId: string;
+        collection?: boolean;
+        value: string;
+        label: string;
+        selector?: SettingsSelector;
+      };
     }
   | {
       type: 'group';
@@ -146,9 +152,16 @@ export type Model = {
     onSkip: () => void;
   };
   petSize?: {
-    characterId: string; version: string; name: string;
-    min: number; max: number; standard: number; height: number;
-    grouped: boolean; locked: boolean; open: boolean;
+    characterId: string;
+    version: string;
+    name: string;
+    min: number;
+    max: number;
+    standard: number;
+    height: number;
+    grouped: boolean;
+    locked: boolean;
+    open: boolean;
     edit(): void;
     save(height: number, scope: 'all' | 'collection' | 'role'): Promise<void>;
   };

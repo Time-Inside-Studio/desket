@@ -226,7 +226,11 @@ test('CSS and ThemeScope give --user-ui-font precedence over --role-theme-font',
   const sceneCss = readFileSync(new URL('../src/renderer/workshop/scene-theme.css', import.meta.url), 'utf8');
   const themeTsx = readFileSync(new URL('../src/renderer/main/platform/theme.tsx', import.meta.url), 'utf8');
 
-  assert.ok(themeCss.includes("--ui-font: var(--user-ui-font, var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif);"));
+  assert.ok(
+    themeCss.includes(
+      "--ui-font: var(--user-ui-font, var(--role-theme-font, Geist), 'Microsoft YaHei UI', 'Segoe UI', sans-serif);",
+    ),
+  );
   assert.ok(themeCss.includes('--reading-font: var(--ui-font);'));
   assert.ok(themeCss.includes('font-size: 14px;'));
   assert.ok(!longChatCss.includes('--reading-font: var(--role-theme-font'));

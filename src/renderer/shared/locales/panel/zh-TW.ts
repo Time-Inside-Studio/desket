@@ -113,8 +113,7 @@ const catalog = {
   'panel-settings-saved-the-key-is-kept-only-until-this-session-ends': '設定已儲存。金鑰僅保留到本次退出',
   'panel-chat-settings-saved-you-can-start-chatting': '聊天設定已儲存，可以去聊一會兒了',
   'panel-companionship-preferences-and-confirmed-story-state-saved': '相處方式與已確認劇情已儲存',
-  'panel-companionship-preferences-were-not-saved-the-draft-was-kept-try-again':
-    '相處方式未能儲存，草稿已保留，請重試',
+  'panel-companionship-preferences-were-not-saved-the-draft-was-kept-try-again': '相處方式未能儲存，草稿已保留，請重試',
   'panel-key-removed': '金鑰已移除',
   'panel-platform-settings': '平臺設定 ↗',
   'panel-the-panel-could-not-be-initialized-close-and-reopen-it': '面板未能初始化，請退出後重新開啟',
@@ -258,8 +257,7 @@ const catalog = {
   'panel-states': '{{name}} / {{count}}狀態',
   'panel-discard-unsaved-changes-and-continue': '有未儲存的修改，放棄後繼續？',
   'panel-private-asset': '（私人素材）',
-  'panel-opened-select-layers-to-edit-then-save':
-    '已開啟「{{outfit}} / {{pose}} / {{substate}}」，選擇圖層修改後儲存',
+  'panel-opened-select-layers-to-edit-then-save': '已開啟「{{outfit}} / {{pose}} / {{substate}}」，選擇圖層修改後儲存',
   'panel-select-a-layer-first': '請先選中圖層',
   'panel-a-static-layer-can-be-replaced-with-one-png-at-a-time': '靜態圖層每次只替換為一張 PNG',
   'panel-added-png-files-source-files-were-unchanged': '已新增 {{count}} 張 PNG，原始檔未修改',

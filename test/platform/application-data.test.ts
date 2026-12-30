@@ -51,10 +51,30 @@ test('service disposal coalesces requests and retries only unfinished steps', as
   let pluginAttempts = 0;
   let memoryAttempts = 0;
   const dispose = createServiceDisposer({
-    packageService: { close: async () => { calls.push('package'); } },
-    plugins: { dispose: async () => { calls.push('plugins'); if (++pluginAttempts === 1) throw Error('plugin failed'); } },
-    settings: { _memoryEngine: { close: async () => { calls.push('memory'); if (++memoryAttempts === 1) throw Error('memory failed'); } } },
-    applicationData: { close: () => { calls.push('database'); } },
+    packageService: {
+      close: async () => {
+        calls.push('package');
+      },
+    },
+    plugins: {
+      dispose: async () => {
+        calls.push('plugins');
+        if (++pluginAttempts === 1) throw Error('plugin failed');
+      },
+    },
+    settings: {
+      _memoryEngine: {
+        close: async () => {
+          calls.push('memory');
+          if (++memoryAttempts === 1) throw Error('memory failed');
+        },
+      },
+    },
+    applicationData: {
+      close: () => {
+        calls.push('database');
+      },
+    },
   });
   const first = dispose();
   assert.equal(dispose(), first);

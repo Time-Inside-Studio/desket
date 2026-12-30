@@ -105,27 +105,15 @@ export function HomeGuide({ goal, hasCharacter, name, instance, canStart, naviga
         )}
         {['interact', 'talk'].includes(stage) && instanceId && (
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void command('wardrobe', { instanceId })}
-            >
+            <Button variant="outline" size="sm" onClick={() => void command('wardrobe', { instanceId })}>
               <Shirt className="size-3.5" aria-hidden="true" />
               {t(($) => $['core-guide-wardrobe-btn'])}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void command('chat-window', { instanceId })}
-            >
+            <Button variant="outline" size="sm" onClick={() => void command('chat-window', { instanceId })}>
               <MessagesSquare className="size-3.5" aria-hidden="true" />
               {t(($) => $['core-guide-long-chat-btn'])}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate('settings', { section: 'desktop' })}
-            >
+            <Button variant="ghost" size="sm" onClick={() => navigate('settings', { section: 'desktop' })}>
               <SlidersHorizontal className="size-3.5" aria-hidden="true" />
               {t(($) => $['core-guide-quick-menu-btn'])}
             </Button>

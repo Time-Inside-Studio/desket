@@ -19,5 +19,7 @@ test('wardrobe suggestions preserve localized search and insertion text', () => 
   assert.equal(wardrobe.insertionFor('请换上'), '');
   assert.equal(wardrobe.insertionFor('你好'), '，换上');
   assert.equal(wardrobe.insertionFor('你好，'), '换上');
-  assert.deepEqual(wardrobe.outfits({ outfitNames: { casual: '便服', work: '工服' }, restrictedOutfits: ['work'] }), { casual: '便服' });
+  assert.deepEqual(wardrobe.outfits({ outfitNames: { casual: '便服', work: '工服' }, restrictedOutfits: ['work'] }), {
+    casual: '便服',
+  });
 });

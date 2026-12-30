@@ -217,7 +217,10 @@ export function Shortcuts({
                 const shortcut = bindings[action];
                 const state = action === 'navigation' ? undefined : (status[shortcut] ?? 'idle');
                 return (
-                  <div key={action} className="flex flex-wrap items-center justify-between gap-control py-row first:pt-0 last:pb-0">
+                  <div
+                    key={action}
+                    className="flex flex-wrap items-center justify-between gap-control py-row first:pt-0 last:pb-0"
+                  >
                     <dt className="flex flex-wrap items-center gap-control text-body font-medium text-foreground">
                       <span>{names[action]}</span>
                       {state && (

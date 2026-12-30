@@ -103,11 +103,17 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
           <PageSkeleton label={t(($) => $['core-series-loading'])} />
         ) : (
           data.relations.map((relation) => (
-            <ActionRow className="my-0 border-t border-border py-control" key={relation.id} data-series-relation={relation.id}>
+            <ActionRow
+              className="my-0 border-t border-border py-control"
+              key={relation.id}
+              data-series-relation={relation.id}
+            >
               <label>
-                {relation.name} <Badge variant="outline">{status[relation.status] || t(($) => $['core-series-pending'])}</Badge>
+                {relation.name}{' '}
+                <Badge variant="outline">{status[relation.status] || t(($) => $['core-series-pending'])}</Badge>
                 <span className="small muted text-caption">
-                  {' '}→ {relation.targetName || t(($) => $['core-series-no-match'])}
+                  {' '}
+                  → {relation.targetName || t(($) => $['core-series-no-match'])}
                   {relation.entityId ? ' / ' + relation.entityId : ''}
                 </span>
                 <NativeSelect
@@ -118,13 +124,20 @@ export function SeriesBindings({ target, busy, act, revision }: SeriesBindingsPr
                 >
                   <option value="">{t(($) => $['core-series-choose'])}</option>
                   {data.candidates.map((candidate) => (
-                    <option key={candidate.characterId + '|' + candidate.version} value={candidate.characterId + '|' + candidate.version}>
+                    <option
+                      key={candidate.characterId + '|' + candidate.version}
+                      value={candidate.characterId + '|' + candidate.version}
+                    >
                       {candidate.name} / {candidate.packageVersion}
                     </option>
                   ))}
                 </NativeSelect>
               </label>
-              <Button variant="outline" disabled={busy || !choices[relation.id] || !!relation.declared} onClick={() => save(relation)}>
+              <Button
+                variant="outline"
+                disabled={busy || !choices[relation.id] || !!relation.declared}
+                onClick={() => save(relation)}
+              >
                 {t(($) => $['core-series-save'])}
               </Button>
               {relation.manual ? (

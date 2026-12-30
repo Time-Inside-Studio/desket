@@ -151,7 +151,13 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
                 </span>
               </Label>
               <div className="flex flex-wrap justify-end gap-control">
-                <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setPickingLight(false)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => setPickingLight(false)}
+                >
                   {t(($) => $['core-guide-prev'])}
                 </Button>
                 <Button
@@ -166,30 +172,13 @@ export function ChatAssistSettings({ client }: { client?: AssistApi } = {}) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-control">
-              <Button
-                type="button"
-                size="sm"
-                disabled={saving}
-                onClick={() => setPickingLight(true)}
-              >
+              <Button type="button" size="sm" disabled={saving} onClick={() => setPickingLight(true)}>
                 {t(($) => $['core-chat-assist-guide-use-light-btn'])}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={saving}
-                onClick={() => applyInquiry(false)}
-              >
+              <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => applyInquiry(false)}>
                 {t(($) => $['core-chat-assist-guide-use-primary-btn'])}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={saving}
-                onClick={() => setInquiryOpen(false)}
-              >
+              <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setInquiryOpen(false)}>
                 {t(($) => $['core-chat-assist-guide-skip-btn'])}
               </Button>
             </div>

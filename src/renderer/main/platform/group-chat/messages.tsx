@@ -22,7 +22,12 @@ export function ChatLines({
     if (log && list) list.scrollTop = list.scrollHeight;
   }, [log, lines?.length, live?.id]);
   const speaker = (line: ChatLine) =>
-    localizedSpeakerName(line, participants, i18n.language, t(($) => $['core-chat-you'], { ns: 'translation' }));
+    localizedSpeakerName(
+      line,
+      participants,
+      i18n.language,
+      t(($) => $['core-chat-you'], { ns: 'translation' }),
+    );
   return (
     <ScrollArea
       className="inline-chat-lines max-h-[220px] min-h-[58px] rounded-control border border-border bg-background [overflow-wrap:anywhere]"
@@ -42,8 +47,7 @@ export function ChatLines({
         ))}
         {live && (
           <li key={live.id} data-live-id={live.id} className="select-text">
-            <strong>{speaker(live)}</strong>{' '}
-            {live.text}
+            <strong>{speaker(live)}</strong> {live.text}
           </li>
         )}
       </ol>

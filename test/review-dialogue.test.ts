@@ -19,34 +19,70 @@ function fixture() {
   const role = join(remake, 'projects', 'synthetic', 'payload');
   mkdirSync(role, { recursive: true });
   const csvPath = join(root, 'Message.csv');
-  const csv = [
-    ['メッセージID', 'キャラ', '日本語', '英語', '簡体', '繁体'],
-    ['Message_1', '角色', '你好', 'Hello', '你好', '你好'],
-    ['Message_1_', '', '世界', ' world', '世界', '世界'],
-    ['Message_2', '', '=formula', '', '', ''],
-  ].map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n') + '\r\n';
+  const csv =
+    [
+      ['メッセージID', 'キャラ', '日本語', '英語', '簡体', '繁体'],
+      ['Message_1', '角色', '你好', 'Hello', '你好', '你好'],
+      ['Message_1_', '', '世界', ' world', '世界', '世界'],
+      ['Message_2', '', '=formula', '', '', ''],
+    ]
+      .map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(','))
+      .join('\r\n') + '\r\n';
   writeFileSync(csvPath, '\uFEFF' + csv, 'utf8');
   const hash = createHash('sha256').update(readFileSync(csvPath)).digest('hex');
   writeFileSync(join(role, 'character-pack.json'), JSON.stringify({ entrypoints: { facts: 'facts.json' } }));
-  writeFileSync(join(role, 'facts.json'), JSON.stringify({ evidence: {
-    Message_1: { sourceIds: ['Message_1', 'Message_1_'], actor: '角色', ja: '你好\n世界', en: 'Hello\n world', zhHans: '你好\n世界', zhHant: '你好\n世界' },
-  } }));
+  writeFileSync(
+    join(role, 'facts.json'),
+    JSON.stringify({
+      evidence: {
+        Message_1: {
+          sourceIds: ['Message_1', 'Message_1_'],
+          actor: '角色',
+          ja: '你好\n世界',
+          en: 'Hello\n world',
+          zhHans: '你好\n世界',
+          zhHant: '你好\n世界',
+        },
+      },
+    }),
+  );
   const record = {
-    packageId: 'jurodo.synthetic', id: 'Message_1', actor: '角色', ja: '你好', en: 'Hello', zhHans: '你好', zhHant: '你好',
-    mapReferences: ['Map001.json event=1'], speakerReview: 'pending', semanticReview: 'pending', branchReview: 'pending', sourceReview: 'pending', decision: 'pending',
+    packageId: 'jurodo.synthetic',
+    id: 'Message_1',
+    actor: '角色',
+    ja: '你好',
+    en: 'Hello',
+    zhHans: '你好',
+    zhHant: '你好',
+    mapReferences: ['Map001.json event=1'],
+    speakerReview: 'pending',
+    semanticReview: 'pending',
+    branchReview: 'pending',
+    sourceReview: 'pending',
+    decision: 'pending',
   };
-  writeFileSync(join(remake, 'dialogue-review-checklist.json'), JSON.stringify({
-    source: { csv: 'Message.csv', sha256: hash }, packages: [{ packageId: 'jurodo.synthetic', candidateCount: 1, records: [record] }],
-  }));
-  writeFileSync(join(remake, 'report.json'), JSON.stringify({
-    source: { sha256: hash }, packages: [{ packageId: 'jurodo.synthetic', conflicts: [{ id: 'Message_1', reason: 'legacy-continuation' }] }],
-  }));
+  writeFileSync(
+    join(remake, 'dialogue-review-checklist.json'),
+    JSON.stringify({
+      source: { csv: 'Message.csv', sha256: hash },
+      packages: [{ packageId: 'jurodo.synthetic', candidateCount: 1, records: [record] }],
+    }),
+  );
+  writeFileSync(
+    join(remake, 'report.json'),
+    JSON.stringify({
+      source: { sha256: hash },
+      packages: [{ packageId: 'jurodo.synthetic', conflicts: [{ id: 'Message_1', reason: 'legacy-continuation' }] }],
+    }),
+  );
   return { root, remake, csvPath, output: join(root, 'review-output') };
 }
 
 describe('dialogue review evidence', () => {
   it('includes subsequent continuation rows when resolving a root id', () => {
-    const source = sourceIndex('\uFEFFメッセージID,キャラ,日本語,英語,簡体,繁体\nMessage_1,角色,你好,Hello,你好,你好\nMessage_1_,,世界, world,世界,世界');
+    const source = sourceIndex(
+      '\uFEFFメッセージID,キャラ,日本語,英語,簡体,繁体\nMessage_1,角色,你好,Hello,你好,你好\nMessage_1_,,世界, world,世界,世界',
+    );
     assert.deepEqual(continuationIds('Message_1', source), ['Message_1', 'Message_1_']);
     assert.deepEqual(continuationIds('Message_1_', source), ['Message_1', 'Message_1_']);
   });
@@ -54,8 +90,11 @@ describe('dialogue review evidence', () => {
   it('generates role worksheets from isolated synthetic input data', () => {
     const { remake, csvPath, output } = fixture();
     const summary = generateReviewSheets({
-      checklistPath: join(remake, 'dialogue-review-checklist.json'), reportPath: join(remake, 'report.json'), csvPath,
-      projectsPath: join(remake, 'projects'), outputPath: output,
+      checklistPath: join(remake, 'dialogue-review-checklist.json'),
+      reportPath: join(remake, 'report.json'),
+      csvPath,
+      projectsPath: join(remake, 'projects'),
+      outputPath: output,
     });
     assert.equal(summary.candidateCount, 1);
     assert.equal(summary.packages[0].count, 1);
@@ -73,17 +112,31 @@ describe('dialogue review evidence', () => {
     const { remake, csvPath, output, root } = fixture();
     mkdirSync(output);
     writeFileSync(join(output, 'review-notes.csv'), 'existing review');
-    assert.throws(() => generateReviewSheets({
-      checklistPath: join(remake, 'dialogue-review-checklist.json'), reportPath: join(remake, 'report.json'), csvPath,
-      projectsPath: join(remake, 'projects'), outputPath: output,
-    }), /already exists/);
+    assert.throws(
+      () =>
+        generateReviewSheets({
+          checklistPath: join(remake, 'dialogue-review-checklist.json'),
+          reportPath: join(remake, 'report.json'),
+          csvPath,
+          projectsPath: join(remake, 'projects'),
+          outputPath: output,
+        }),
+      /already exists/,
+    );
     assert.equal(readFileSync(join(output, 'review-notes.csv'), 'utf8'), 'existing review');
 
     const rolePack = join(remake, 'projects', 'synthetic', 'payload', 'character-pack.json');
     writeFileSync(rolePack, JSON.stringify({ entrypoints: { facts: '../../outside.json' } }));
-    assert.throws(() => generateReviewSheets({
-      checklistPath: join(remake, 'dialogue-review-checklist.json'), reportPath: join(remake, 'report.json'), csvPath,
-      projectsPath: join(remake, 'projects'), outputPath: resolve(root, 'new-output'),
-    }), /escapes role payload/);
+    assert.throws(
+      () =>
+        generateReviewSheets({
+          checklistPath: join(remake, 'dialogue-review-checklist.json'),
+          reportPath: join(remake, 'report.json'),
+          csvPath,
+          projectsPath: join(remake, 'projects'),
+          outputPath: resolve(root, 'new-output'),
+        }),
+      /escapes role payload/,
+    );
   });
 });

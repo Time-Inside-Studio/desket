@@ -2,7 +2,7 @@ type StartupWindow = {
   isDestroyed(): boolean;
   isVisible(): boolean;
   isMinimized(): boolean;
-  webContents: {isDestroyed(): boolean; executeJavaScript(expression: string): Promise<unknown>};
+  webContents: { isDestroyed(): boolean; executeJavaScript(expression: string): Promise<unknown> };
 };
 
 type WaitOptions = {

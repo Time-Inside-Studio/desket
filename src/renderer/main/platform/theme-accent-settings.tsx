@@ -15,34 +15,21 @@ import {
   type ThemeAccentPreference,
 } from '../../shared/theme-accent';
 
-function DualColorSwatch({
-  light,
-  dark,
-  rainbow = false,
-}: {
-  light: string;
-  dark: string;
-  rainbow?: boolean;
-}) {
+function DualColorSwatch({ light, dark, rainbow = false }: { light: string; dark: string; rainbow?: boolean }) {
   const clipId = useId();
   if (rainbow) {
     return (
       <span
         className="relative inline-block size-6 shrink-0 rounded-full ring-1 ring-inset ring-foreground/15"
         style={{
-          background:
-            'conic-gradient(from 0deg, #4849CD, #0369A1, #047857, #B45309, #BE123C, #7C3AED, #4849CD)',
+          background: 'conic-gradient(from 0deg, #4849CD, #0369A1, #047857, #B45309, #BE123C, #7C3AED, #4849CD)',
         }}
         aria-hidden="true"
       />
     );
   }
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-6 shrink-0 text-foreground"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 24" className="size-6 shrink-0 text-foreground" aria-hidden="true">
       <defs>
         <clipPath id={clipId}>
           <circle cx="12" cy="12" r="11.5" />
@@ -52,15 +39,7 @@ function DualColorSwatch({
         <rect x="0" y="0" width="24" height="24" fill={light} />
         <polygon points="24,0 24,24 0,24" fill={dark} />
       </g>
-      <circle
-        cx="12"
-        cy="12"
-        r="11"
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity="0.16"
-        strokeWidth="1"
-      />
+      <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1" />
     </svg>
   );
 }
@@ -197,7 +176,8 @@ export function ThemeAccentSettings() {
 
   const enterCustom = (anchor?: AppearanceMode) => {
     const currentPair = resolveThemeAccentPair(pref);
-    const activeDark = typeof document !== 'undefined' && document.documentElement.dataset.platformAppearance === 'dark';
+    const activeDark =
+      typeof document !== 'undefined' && document.documentElement.dataset.platformAppearance === 'dark';
     update({
       mode: 'custom',
       customLight: pref.mode === 'custom' ? pref.customLight : currentPair.light,
@@ -249,9 +229,7 @@ export function ThemeAccentSettings() {
             >
               <DualColorSwatch light={preset.light} dark={preset.dark} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-caption font-medium">
-                  {isEn ? preset.labelEn : preset.label}
-                </span>
+                <span className="block truncate text-caption font-medium">{isEn ? preset.labelEn : preset.label}</span>
                 <span className="block truncate text-micro text-muted-foreground">{preset.source}</span>
               </span>
               {selected && <Check className="size-3.5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />}
@@ -270,11 +248,7 @@ export function ThemeAccentSettings() {
               : 'border-dashed border-border bg-background/50 text-foreground hover:border-primary/50 hover:bg-secondary/60',
           )}
         >
-          <DualColorSwatch
-            light={resolvedPair.light}
-            dark={resolvedPair.dark}
-            rainbow={pref.mode !== 'custom'}
-          />
+          <DualColorSwatch light={resolvedPair.light} dark={resolvedPair.dark} rainbow={pref.mode !== 'custom'} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-caption font-medium">{isEn ? 'Custom Color' : '自定义取色'}</span>
             <span className="block truncate text-micro text-muted-foreground">

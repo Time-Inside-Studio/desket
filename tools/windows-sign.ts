@@ -50,13 +50,19 @@ function parseCustomArgs(raw: string): string[] {
   } catch {
     throw new Error('DESKET_WIN_SIGN_ARGS must be a JSON array of strings.');
   }
-  if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every((item) => typeof item === 'string' && item.length > 0)) {
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length === 0 ||
+    !parsed.every((item) => typeof item === 'string' && item.length > 0)
+  ) {
     throw new Error('DESKET_WIN_SIGN_ARGS must be a non-empty JSON array of non-empty strings.');
   }
   return parsed;
 }
 
-export function resolveWindowsSignConfig(env: Record<string, string | undefined> = process.env): WindowsSignConfig | null {
+export function resolveWindowsSignConfig(
+  env: Record<string, string | undefined> = process.env,
+): WindowsSignConfig | null {
   const tool = env.DESKET_WIN_SIGN_TOOL?.trim() || 'signtool';
   const pfxPath = env.DESKET_WIN_SIGN_PFX?.trim() || '';
   const password = env.DESKET_WIN_SIGN_PASSWORD;

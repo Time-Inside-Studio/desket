@@ -111,8 +111,7 @@ const catalog = {
   'graph-save-to-continue-or-discard-these-changes-cancel-keeps-the-current-draft':
     '保存后继续，或放弃本次修改。取消会保留当前草稿',
   'graph-story-conditions': '剧情条件：',
-  'graph-only-source-conditions-are-shown-they-do-not-mean-this-story-occurred':
-    '。仅展示资料条件，不表示该剧情已发生',
+  'graph-only-source-conditions-are-shown-they-do-not-mean-this-story-occurred': '。仅展示资料条件，不表示该剧情已发生',
   'graph-display-name': '显示名',
   'graph-additional-aliases-one-per-line-original-names-remain-searchable': '补充别名（每行一个，原包称呼仍可搜索）',
   'graph-identity-summary': '身份简介',

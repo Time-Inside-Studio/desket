@@ -231,7 +231,9 @@ export default function RelationshipGraph({ route }: { route: GraphRoute }) {
             )}
           </NativeSelect>
 
-          {workbench.groupName && <span className="text-caption text-muted-foreground">{text($ => $['graph-scope-note'])}</span>}
+          {workbench.groupName && (
+            <span className="text-caption text-muted-foreground">{text(($) => $['graph-scope-note'])}</span>
+          )}
           <SearchInput
             wrapperClassName="min-w-[160px] flex-1 max-w-[240px]"
             ref={searchRef}

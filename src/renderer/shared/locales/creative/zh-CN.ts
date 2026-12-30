@@ -379,8 +379,7 @@ const catalog = {
   'creative-creative-workbench-projects-are-saved-in-the-author-workspace-resources-are-installed-in-the-desktop-companion-library':
     '统一创作工坊 / 工程保存在作者工作区，资源安装到桌宠平台',
   'creative-choose-a-character-and-write-the-first-line-of-your-story': '选一个角色，写下故事的第一句',
-  'creative-this-project-is-already-open-in-a-tab-current-changes-have-been-kept':
-    '该工程已在标签中打开，保留当前修改',
+  'creative-this-project-is-already-open-in-a-tab-current-changes-have-been-kept': '该工程已在标签中打开，保留当前修改',
   'creative-installed-in-the-companion-library-switch-to-story-to-select-them':
     '已安装到桌宠平台资源库：{{names}}。切换到剧情即可选择',
   'creative-author-project-backed-up': '已备份作者工程：{{name}}',

@@ -22,10 +22,21 @@ export function startupAnimation() {
     },
   ];
   return {
-    v: '5.13.0', fr: 60, ip: 0, op: loopEnd, w: canvasWidth, h: canvasHeight, assets: [],
+    v: '5.13.0',
+    fr: 60,
+    ip: 0,
+    op: loopEnd,
+    w: canvasWidth,
+    h: canvasHeight,
+    assets: [],
     layers: lines.map(({ size, position }, index) => {
       return {
-        ty: 4, ind: index + 1, ip: 0, op: loopEnd, st: 0, sr: 1,
+        ty: 4,
+        ind: index + 1,
+        ip: 0,
+        op: loopEnd,
+        st: 0,
+        sr: 1,
         ks: {
           a: { a: 0, k: [0, 0, 0] },
           r: { a: 0, k: 0 },

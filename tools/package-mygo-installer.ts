@@ -24,7 +24,7 @@ import { signWindowsFiles } from './windows-sign';
 if (process.platform !== 'win32') throw Error('Build the Windows installer on Windows.');
 const rawArgs = process.argv.slice(2);
 const forceFlag = rawArgs.includes('--force') || rawArgs.includes('-f');
-const [directory, output] = rawArgs.filter(arg => arg !== '--force' && arg !== '-f');
+const [directory, output] = rawArgs.filter((arg) => arg !== '--force' && arg !== '-f');
 const defaultPortable = resolve(import.meta.dirname, '..', 'dist', 'mygo-release', `windows-${process.arch}`);
 const payload = resolve(directory || defaultPortable);
 if (!existsSync(join(payload, 'desket-portable.json'))) {
@@ -38,7 +38,7 @@ if (typeof version !== 'string' || !/^[\w.-]+$/.test(version)) throw Error('Inva
 const manifestPath = join(payload, 'package.json');
 const product = JSON.parse(readFileSync(manifestPath, 'utf8'));
 if (product.version !== version) throw Error('Portable package versions differ.');
-if (!['desket.exe', 'runtime.exe'].every(file => existsSync(join(payload, file)))) {
+if (!['desket.exe', 'runtime.exe'].every((file) => existsSync(join(payload, file)))) {
   throw Error('Use a complete Desket portable build.');
 }
 
@@ -61,7 +61,10 @@ const temporary = mkdtempSync(join(temporaryRoot, 'desket-installer-'));
 
 function cleanTemporary(dir: string) {
   const checked = realpathSync(dir);
-  if (dirname(checked).toLowerCase() !== temporaryRoot.toLowerCase() || !basename(checked).startsWith('desket-installer-')) {
+  if (
+    dirname(checked).toLowerCase() !== temporaryRoot.toLowerCase() ||
+    !basename(checked).startsWith('desket-installer-')
+  ) {
     throw Error('Unsafe installer temporary cleanup path.');
   }
   rmSync(checked, { recursive: true, force: true });
@@ -146,19 +149,18 @@ function buildNoticesSummary(
     '  - thumbnail-notices.json (Explorer thumbnail handler)',
     '',
     'Bundled Rust installer & thumbnail crates:',
-    ...[...seen.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([pkg, lic]) => `  - ${pkg} (${lic})`),
+    ...[...seen.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([pkg, lic]) => `  - ${pkg} (${lic})`),
   ];
   return lines.join('\n');
 }
 
 function collectCrateNotices(cwd: string) {
-  const raw = execFileSync(
-    'cargo',
-    ['metadata', '--locked', '--format-version', '1', '--filter-platform', triple],
-    { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
-  );
+  const raw = execFileSync('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', triple], {
+    cwd,
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   const metadata = JSON.parse(raw);
   return metadata.packages
     .filter((pkg: { source: unknown }) => pkg.source)
@@ -183,10 +185,10 @@ async function appendFile(dest: string, src: string) {
 
 try {
   const contents = readdirSync(payload, { recursive: true, withFileTypes: true });
-  if (contents.some(entry => !entry.isFile() && !entry.isDirectory())) {
+  if (contents.some((entry) => !entry.isFile() && !entry.isDirectory())) {
     throw Error('Unexpected entry in installer payload.');
   }
-  if (contents.some(entry => /^(?:uninstall\.exe|node_modules)$/i.test(entry.name) && entry.parentPath === payload)) {
+  if (contents.some((entry) => /^(?:uninstall\.exe|node_modules)$/i.test(entry.name) && entry.parentPath === payload)) {
     throw Error('Build the compact portable package before generating setup.');
   }
 
@@ -274,8 +276,8 @@ try {
   // 4. Collect payload files deterministically and compress as one solid Zstd stream
   const archiveFiles: ArchiveSourceFile[] = [];
   const payloadFilePaths = contents
-    .filter(entry => entry.isFile())
-    .map(entry => {
+    .filter((entry) => entry.isFile())
+    .map((entry) => {
       const absPath = join(entry.parentPath, entry.name);
       const relPath = relative(payload, absPath).replaceAll('\\', '/');
       return { relPath, absPath };
@@ -323,7 +325,7 @@ try {
       thumbNotices,
       setupNotices,
     ),
-    files: archiveFiles.map(f => ({
+    files: archiveFiles.map((f) => ({
       path: f.relPath,
       size: f.size,
       sha256: f.sha256,
