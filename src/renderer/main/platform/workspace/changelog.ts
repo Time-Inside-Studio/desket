@@ -24,6 +24,20 @@ const copy = (zhCN: string, en: string, zhHK = zhCN, zhTW = zhCN) => ({
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.2.0-beta.1',
+    range: 'v0.2.0-beta → v0.2.0-beta.1',
+    date: '2026-12-31',
+    entries: [
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '启动时检查发布者目录变化并更新本地缓存',
+          'Check for publisher directory changes and update the local cache at startup',
+        ),
+      },
+    ],
+  },
+  {
     version: '0.2.0-beta',
     range: 'v0.1.4-dev → v0.2.0-beta',
     date: '2026-12-30',

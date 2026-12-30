@@ -10,6 +10,8 @@ function startApplication() {
     DevelopmentPaths.configure(app, ROOT);
     app.setPath('userData', path.join(app.getPath('appData'), DevelopmentPaths.APP_NAME));
     const globalDir = app.getPath('userData');
+    const trustAuthority = require('./platform/trust-authority.cjs');
+    await trustAuthority.refresh(globalDir);
     const systemLog = Reflect.get(globalThis, Symbol.for('desket.diagnostics'));
     // Route ordinary duplicate entries before trying to acquire the profile writer.
     // A launcher activation probe must never start an unsupervised replacement host.
@@ -90,7 +92,7 @@ function startApplication() {
       worldId: platformWorldId,
       empty: true,
       diagnostics: systemLog,
-      publisherSource: require('./platform/trust-authority.cjs'),
+      publisherSource: trustAuthority,
     });
     const { packageService } = applicationData;
     platformPlugins = require('./platform/builtin-plugins.cjs').createBuiltinPlugins({
