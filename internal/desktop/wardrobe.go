@@ -616,7 +616,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 		scroll := ui.Scroll(c.Key("scroll:" + state.Tab)).Grow(1)
 		viewport := scroll.Bounds()
 		scroll.Children(func() {
-			ui.Grid(c.Key(state.Tab)).Columns(columns).Gap(nativeControlGap).FocusGroup(ui.Horizontal | ui.Vertical).Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 4}, Duration: 160 * time.Millisecond}).Children(func() {
+			ui.Grid(c.Key(state.Tab)).Columns(columns).Gap(nativeControlGap).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 				visible := make([]wardrobeCard, 0)
 				for index, card := range state.Cards {
 					if card.ID == wardrobeFaceID {
