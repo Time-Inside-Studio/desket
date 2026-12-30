@@ -1,7 +1,7 @@
 {
   "name": "@desket/core",
   "version": "0.1.4-dev",
-  "commit": "2bc110fc579db93c1bf3004f329884db857b637d",
+  "commit": "1b6c7d5e43da4112fb47a9a322738d0998f0deff",
   "sha256": {
     "appearance-actor.ts": "12d3066ea78163b4b8cc3a158f54c61256980ffebe4b350c9fc44686847b6c18",
     "appearance-capabilities.ts": "67347dd649b2efae3daa61a491dcbbad511d74e6f0c6667444810d8e1484495b",
@@ -68,7 +68,7 @@
     "local-dialogue.ts": "e9c477b4de08f50fb6d13f554d56bed78dd554bf4692a88e945db323ba65de3b",
     "memory-recall.ts": "7931b77a698fd30dfc1849237eb94fc71e8989549218519f74304ea6907b4334",
     "model-content.ts": "69e0baf7114a9414979ae598308ae60dc0e545eb972dae18a737d6dfb527d76c",
-    "model-dialogue.ts": "b58fbff88279aef06574d96a7d316a709b0b19d6bb15cd26ee13407c0b76e3a1",
+    "model-dialogue.ts": "3196bb976b1e96411704973c35aade88452749bf89588e1844226fb97472e6e8",
     "model-providers.ts": "73855533beeaf3cc5331294acda2c729d314bae1f3d55359e94c46d4244dc387",
     "model-wire.ts": "eeb1230ae81981608064b15296d149e0daa2a928e43e1feedcd8dbc2d67c75fc",
     "structured-dialogue.ts": "dd6f75e89d2b576cfc6c181799e9a51d3c5a644b836613f6d1788dd41281ec62",
