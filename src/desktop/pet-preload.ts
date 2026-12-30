@@ -36,6 +36,8 @@ if (inbox) {
 contextBridge.exposeInMainWorld('desket', {
   platformManaged: typeof process !== 'undefined' && process.argv.includes('--platform-managed-settings'),
   openManagement: (target) => ipcRenderer.invoke('platform:open-management', target),
+  operationGuide: (input: { action: 'read' } | { action: 'dismiss'; task: string }) =>
+    inbox ? ipcRenderer.invoke('inbox:command', 'guide', input) : ipcRenderer.invoke('guide:operate', input),
   about: () => ipcRenderer.invoke('app:about'),
   characterPack: async () => (characterInfo ||= await ipcRenderer.invoke('character:pack')),
   currentRoleTheme: () => ipcRenderer.invoke('character:panel-theme'),

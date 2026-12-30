@@ -9,6 +9,7 @@ function registerToolbarCommands({
   roleInteraction,
   doAction,
   openMini,
+  openLongChat,
   hidePet,
   listen,
   openPanel,
@@ -75,6 +76,9 @@ function registerToolbarCommands({
           throw error;
         }
         return toolbarUI.collapse();
+      case 'longChat':
+        toolbarUI.collapse();
+        return openLongChat?.();
       case 'wardrobe':
         toolbarUI.collapse();
         if (live.wardrobeController) return live.wardrobeController.open('outfit');

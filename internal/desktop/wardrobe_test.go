@@ -350,5 +350,36 @@ func TestWardrobeDeltaRequiresMatchingSessionAndAssets(t *testing.T) {
 	}
 	if len(w.actions) != 1 || (<-w.actions).Command != "retry-preview" {
 		t.Fatal("missing full refresh request")
+func TestWardrobeGuideCoachmarkDisplaysAndEmitsDismiss(t *testing.T) {
+	wardrobe := &Wardrobe{
+		state: wardrobeState{
+			Session:   "guide-session",
+			Title:     "角色衣柜",
+			Tab:       "outfit",
+			GuideHint: "点选卡片实时预览\n按住底部按钮对比效果",
+			Tabs:      []wardrobeTab{{ID: "outfit", Label: "衣装"}},
+			Labels: map[string]string{
+				"close":        "关闭",
+				"guideDismiss": "收起换装提示",
+				"tryOn":        "按住对比",
+				"cancel":       "取消",
+				"apply":        "应用",
+			},
+		},
+		actions: make(chan wardrobeAction, 2),
+		done:    make(chan struct{}),
+	}
+	view := ui.NewTester(wardrobe.view, 360, 480)
+	view.Frame()
+	if err := view.Click("收起换装提示"); err != nil {
+		t.Fatalf("dismiss guide button not clickable: %v", err)
+	}
+	select {
+	case action := <-wardrobe.actions:
+		if action.Command != "dismiss-guide" || action.Session != "guide-session" {
+			t.Fatalf("unexpected dismiss action: %+v", action)
+		}
+	default:
+		t.Fatal("expected dismiss-guide action")
 	}
 }

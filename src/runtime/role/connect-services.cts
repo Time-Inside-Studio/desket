@@ -43,6 +43,12 @@ async function connectServices({
   recordQQJournal,
   live,
 }) {
+  const botStatus = () => {
+    const config = live.managedConfig?.connections.qq;
+    const bot = live.companion?.qq;
+    if (config?.connectionId && bot) return { connectionId: config.connectionId, state: bot.workingState(config.enabled) };
+  };
+  let lastBotState;
   live.companion = new Companion({
     memoryEngine: platformSettings?.memoryEngine(),
     memorySession: () => lifecycle.platform.openSessions().active(),
@@ -112,6 +118,11 @@ async function connectServices({
     onChange: () => {
       if (live.quitting) return;
       if (live.pet || live.chatListener) broadcast();
+      const state = botStatus()?.state;
+      if (state !== lastBotState) {
+        lastBotState = state;
+        platformSettings?.botChanged?.();
+      }
     },
     onPresentation: publishPresentation,
     available: () =>
@@ -143,6 +154,7 @@ async function connectServices({
       careRules: S,
       refreshCare: broadcast,
       pocketStore: () => live.companion.store,
+      botStatus,
       botEnabled: () => !!live.companion.store.data.qq.enabled,
       cancelMemory: () => live.companion.cancel('memory', 'mutation'),
       refreshMemories: () => {

@@ -35,18 +35,26 @@ class OneBotV11Adapter {
       adapter: this.id,
       connected: !!this.connected,
       error: this.error || '',
-      listening: !!this.receiver?.server,
+      listening: !!this.receiver?.server || !!this.socket && this.connected,
       bound: this.bound(config, secrets),
       hasToken: !!secrets.get('qq'),
       hasEventSecret: !!secrets.get('qq-events'),
-      eventUrl: 'http://127.0.0.1:' + (config.eventPort || 3001) + '/onebot/events',
+      eventUrl: OneBot.websocket(config) ? '' : 'http://127.0.0.1:' + (config.eventPort || 3001) + '/onebot/events',
       capabilities: this.capabilities,
     };
   }
 
   async request(config, secrets, name, body = {}, signal) {
-    const result = await OneBot.action(config, secrets.get('qq'), name, body, signal);
-    return result;
+    const token = secrets.get('qq');
+    if (!OneBot.websocket(config)) return OneBot.action(config, token, name, body, signal);
+    const temporary = !this.socket;
+    const socket = this.socket || new (require('./onebot-socket.cjs').OneBotSocket)(config.baseUrl, token);
+    const abort = () => void socket.stop();
+    if (temporary) signal?.addEventListener('abort', abort, { once: true });
+    try { return await OneBot.action(config, token, name, body, signal, socket); }
+    finally {
+      if (temporary) { signal?.removeEventListener('abort', abort); await socket.stop(); }
+    }
   }
 
   async getIdentity(config, secrets, signal) {
@@ -65,6 +73,19 @@ class OneBotV11Adapter {
     const current = this.version;
     this.onMessage = onMessage || this.onMessage;
     this.onError = onError || this.onError;
+    if (OneBot.websocket(config)) {
+      const { OneBotSocket } = require('./onebot-socket.cjs');
+      this.socket = new OneBotSocket(config.baseUrl, secrets.get('qq'), async (event) => {
+        if (current !== this.version || !this.connected) return;
+        const row = this.normalize(event, config, Date.now());
+        if (row) await this.onMessage(row);
+      }, (reason) => {
+        if (current !== this.version) return;
+        this.connected = false;
+        this.onError(reason);
+      });
+      return;
+    }
     this.receiver = new OneBot.Receiver({
       secret: secrets.get('qq-events'),
       onEvent: async (event) => {
@@ -92,19 +113,25 @@ class OneBotV11Adapter {
 
   async stop() {
     this.version++;
+    const socket = this.socket;
+    this.socket = null;
     const receiver = this.receiver;
     this.receiver = null;
     this.connected = false;
+    if (socket) await socket.stop();
     if (receiver) await receiver.stop();
   }
 
   async health(config, secrets, signal) {
+    const version = this.version;
     try {
       const identity = await this.getIdentity(config, secrets, signal);
+      if (version !== this.version) return { connected: false };
       this.connected = identity.id === String(config.self);
       this.error = this.connected ? '' : '桥接登录账号与绑定小号不符';
       return { connected: this.connected, identity, error: this.error };
     } catch (error) {
+      if (version !== this.version) return { connected: false };
       this.connected = false;
       this.error = error?.message || 'OneBot 连接失败';
       return { connected: false, identity: null, error: this.error };
@@ -112,6 +139,8 @@ class OneBotV11Adapter {
   }
 
   async send(config, secrets, item, part, signal) {
+    if (OneBot.websocket(config) && (!this.socket || !this.connected))
+      throw Object.assign(Error('OneBot 尚未确认登录账号'), { definitive: true });
     const group = config.targetKind === 'group';
     const body = {
       ...(group ? { group_id: Number(config.targetId) } : { user_id: Number(config.player) }),

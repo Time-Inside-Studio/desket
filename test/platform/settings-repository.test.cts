@@ -238,3 +238,37 @@ test('pet sizes reject ungrouped or forged targets, stale views and invalid heig
   assert.throws(()=>repo.preparePetSize(stale));
   assert.equal(read().effective.height,500);
 });
+
+test('quickMenu inherits global order, allows per-role overrides and persists chatAssistDefaults',t=>{
+  const {repo,save,root,library}=fixture(t);
+  assert.deepEqual(repo.platform().quickMenu,['wardrobe','chat','feed','rest','hide']);
+  repo.defaults({},repo.platform().revision,undefined,['wardrobe','chat','longChat','journal']);
+  assert.deepEqual(repo.platform().quickMenu,['wardrobe','chat','longChat','journal']);
+  assert.deepEqual(repo.resolve('test.alpha','bundled').quickMenu,['wardrobe','chat','longChat','journal']);
+  const roleView=repo.role('test.alpha','bundled','desktop');
+  assert.equal(roleView.quickMenu,null);
+  assert.deepEqual(roleView.effectiveQuickMenu,['wardrobe','chat','longChat','journal']);
+  save(roleView,'desktop',{quickMenu:[]});
+  assert.deepEqual(repo.role('test.alpha','bundled','desktop').quickMenu,[]);
+  assert.deepEqual(repo.resolve('test.alpha','bundled').quickMenu,[]);
+  save(repo.role('test.alpha','bundled','desktop'),'desktop',{quickMenu:['chat','hide']});
+  assert.deepEqual(repo.role('test.alpha','bundled','desktop').quickMenu,['chat','hide']);
+  assert.deepEqual(repo.resolve('test.alpha','bundled').quickMenu,['chat','hide']);
+  assert.deepEqual(repo.resolve('test.beta','bundled').quickMenu,['wardrobe','chat','longChat','journal']);
+  save(repo.role('test.alpha','bundled','desktop'),'desktop',{quickMenu:null});
+  assert.equal(repo.role('test.alpha','bundled','desktop').quickMenu,null);
+  assert.deepEqual(repo.resolve('test.alpha','bundled').quickMenu,['wardrobe','chat','longChat','journal']);
+  repo.defaults({},repo.platform().revision,undefined,[]);
+  assert.deepEqual(repo.platform().quickMenu,[]);
+  assert.deepEqual(repo.resolve('test.alpha','bundled').quickMenu,[]);
+  repo.saveChatAssistDefaults({settings:{title:{enabled:true,model:'gpt-4o-mini'},suggest:{enabled:true,model:'gpt-4o-mini'}}});
+  const reopened=new SettingsRepository(root,{library});
+  assert.deepEqual(reopened.chatAssistDefaults(),{
+    prompted:true,
+    settings:{
+      title:{enabled:true,model:'gpt-4o-mini'},
+      suggest:{enabled:true,model:'gpt-4o-mini'},
+      complete:{enabled:false,model:''},
+    },
+  });
+});

@@ -223,7 +223,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     const seen=new Set();
     const reportStartup=(event,stage,durationMs,page,sourceEpochMs)=>{
       if(!trusted(event)||!['paint','data-ready','interactive','page-ready'].includes(stage)||!Number.isFinite(durationMs)||durationMs<0||durationMs>300000)return;
-      if(stage==='page-ready'&&!['home','library','graph','runtime','role','settings','plugins','packages','diagnostics','archive','devtools','pocket','usage'].includes(page))return;
+      if(stage==='page-ready'&&!['home','library','graph','runtime','role','settings','plugins','packages','diagnostics','archive','devtools','pocket','usage','about','changelog','shortcuts','tutorials'].includes(page))return;
       const key=stage==='page-ready'?stage+':'+page:stage;if(seen.has(key))return;seen.add(key);
       const sourceTime=Number.isFinite(sourceEpochMs)&&sourceEpochMs>=Date.now()-300000&&sourceEpochMs<=Date.now()+5000?Math.round(sourceEpochMs):undefined;
       diagnostics.event('platform.startup.'+stage,{module:'platform',process:'renderer',category:'performance',details:{durationMs:Math.round(durationMs),windowId:event.sender.id,sourceEpochMs:sourceTime,...(stage==='page-ready'?{stage:page}:{})}});
@@ -312,7 +312,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         app.packageOpens?.clear();
         return {paths};
       }
-      if(command==='view')return {guidesPaused:chatsHidden(),shortcutBindings:runtimeServices?.shortcutBindings?.(),shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
+      if(command==='view')return {guidesPaused:chatsHidden(),shortcutBindings:runtimeServices?.shortcutBindings?.(),shortcutStatus:runtimeServices?.shortcutStatus?.(),hasPackageOpens:!!app.packageOpens?.size,general:General.read(settings),vibrancySupported,platform:process.platform,collectionRevision:packageService?.registry.state.generation,multiChat:multiChat?.status(),bots:settings?.botSummary?.(),pocketSync:pocketSync?.summary()??(settings?pocket().summary():undefined),...(content?content.decorate(controller.view()):controller.view()),world:worldCoordinator?.view(),pluginInteractions:(packageService?.plugins?.view().runtime||[]).filter(r=>r.running).flatMap(r=>(r.interactions||[]).map(i=>({hash:r.contentHash,packageId:r.packageId,id:i.id,title:i.title}))),budget:requestBudget?.view(),launchHistory:settings?.launchHistory()||[],shutdown:shutdown.view(),ui:plugins?.ui(),libraryAvailable:!plugins||!!plugins.get('library.service','library'),canLaunch:!plugins||!!plugins.get('character.runtime','desktop'),version:app.getVersion(),buildId:require('../../package.json').desketBuildId,bunVersion:process.versions.bun};
       if(command==='portrait'){
         const portrait=characterLibrary.portrait(input.characterId,input.version,2*1024*1024);
         if(!portrait)return {url:null};
@@ -333,6 +333,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(command==='hide-settings-probe'&&smoke&&process.argv.includes('--platform-settings-probe')){setTimeout(()=>window.close(),10);return {ok:true};}
       if(command==='start'||command==='restore'){if(settings?.busy)throw Error('正在保存设置，请稍后再启动角色');if(plugins){UI.assertRevision(plugins.ui(),input.uiRevision);if(!plugins.get('character.runtime','desktop')||!plugins.ui().items.some(i=>i.kind==='action'&&i.command==='launch'&&(!input.actionId||i.id===input.actionId)))throw Error('请先在插件启用“桌面陪伴”及其依赖');}return command==='restore'?await controller.restore():await controller.start(input);}
       if(command==='locate')return await controller.command({instanceId:input.instanceId,command:'locate'});
+      if(command==='wardrobe')return await controller.command({instanceId:input.instanceId,command:'wardrobe',value:input.tab||'outfit'});
+      if(command==='chat-window')return await controller.command({instanceId:input.instanceId,command:'chatWindow'});
       if(['show','hide','chat'].includes(command))return await controller[command](input);
       if(command==='select'){controller.focus(input.instanceId);return {ok:true};}
       if(command==='budget')return requestBudget?.view();
@@ -611,6 +613,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         return result;
       }
       if(command==='appearance-mode'){settings.saveAppearanceMode(input.mode,input.revision);notifyChanged();return settings.platform();}
+      if(command==='chat-assist-defaults'){const updated=settings.saveChatAssistDefaults(input,input.revision);notifyChanged();return updated;}
+      if(command==='quick-menu'){settings.saveQuickMenu(input.actions,input.revision);notifyChanged();for(const role of settings.liveRoles.values()){if(!role.textOnly){try{const before=role.config?.(),next=settings.resolve(role.characterId,role.version);await role.run(()=>role.apply(next,before));}catch{}}}return settings.platform();}
       if(command==='shared-scope'){settings.memoryEngine().authorize(input.key,input.scope,input.seq);return settings.platform();}
       if(command==='shared-export'){
         const chosen=await dialog.showSaveDialog(window,{title:nativeUi(($) => $['native-export-shared-memories-deletion-ledger']),defaultPath:'shared.pet-memory-backup'});ticket.check();if(chosen.canceled)return {cancelled:true};
@@ -684,7 +688,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(globalChange)await settings._memoryEngine?.quiesce();
       try{
       if(size){size.save();result={ok:true};}
-      else if(command==='defaults')result=settings.defaults(input.patch,input.revision,input.appearanceMode);
+      else if(command==='defaults')result=settings.defaults(input.patch,input.revision,input.appearanceMode,input.quickMenu);
       else if(command==='connection-save')result=input.connection.scanId?pairing().save(settings,input):settings.saveConnection(input.connection,input.revision);
       else if(command==='connection-delete')result=settings.deleteConnection(input.id,input.revision);
       else if(command==='api-save'){settings.saveApi(input);result=settings.platform();}
@@ -693,7 +697,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         let wrote=false;
         result=settings.saveRole(input,policy,(before,after)=>{
           const sections=Object.keys(input.changes??{[input.section]:true});
-          performanceOnly=sections.length===1&&sections[0]==='desktop'&&JSON.stringify(stripPerformance(before.overrides))===JSON.stringify(stripPerformance(after.overrides));
+          performanceOnly=sections.length===1&&sections[0]==='desktop'&&JSON.stringify(stripPerformance(before.overrides))===JSON.stringify(stripPerformance(after.overrides))&&JSON.stringify(before.quickMenu)===JSON.stringify(after.quickMenu);
           if(!performanceOnly)for(const role of affected)role.validate?.();
           wrote=true;
         });
@@ -706,7 +710,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
         const controller=new AbortController(),timeout=requestBudget?null:setTimeout(()=>controller.abort(),60000);
         try{
           if(!['chat','memory','presentation'].includes(input.purpose))throw Error('该用途不支持文字模型测试');
-          probeLogger??=require('./model-log.cjs').createLogger({store:null});
+          probeLogger??=require('./model-log.cjs').createLogger({store:null,diagnostics});
           const Probe=require('./ai-diagnostics.cjs');
           const Models=require('./model-routes.cjs');
           const memory=input.purpose==='memory'?plugins?.get('character.memory','memory'):null;
@@ -716,7 +720,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           if(command==='models-list')return {models:await owned(signal=>Models.listModels(row,row.key,signal,probeLogger))};
           if(command==='vision-test'){
             if(input.purpose!=='chat')throw Error('仅聊天模型可以验证图片理解');
-            await owned(signal=>Probe.testVision({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}));
+            await owned(signal=>Probe.testVision({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,reasoningEffort:row.reasoningEffort,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}));
             ticket.check();
             settings.verifyApiVision(require('./vision-config.cjs').identity(row,row.key),revision);
             await applyLives();
@@ -724,7 +728,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           }
           if(input.purpose==='presentation')return {result:await owned(signal=>Models.presentation({...row,enabled:true},row.key,'我今天终于把工作做好了。','仅为模拟测试',signal,undefined,probeLogger))};
           if(input.purpose==='memory')return {result:await owned(signal=>Models.extract(row,row.key,[{id:'probe',text:'我喜欢喝温水。',time:Date.now()}],signal,probeLogger))};
-          return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
+          return {result:await owned(signal=>Probe.testConnection({baseUrl:row.baseUrl,provider:row.provider,model:row.model,key:row.key,reasoningEffort:row.reasoningEffort,maxOutputTokens:row.maxOutputTokens,timeoutMs:row.timeoutMs,signal,logger:probeLogger}))};
         }finally{clearTimeout(timeout);}
       }else throw Error('未知的设置操作');
       if (roleSave || command === 'connection-save' || command === 'connection-delete') notifyChanged();

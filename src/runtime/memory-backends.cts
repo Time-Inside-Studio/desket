@@ -19,7 +19,7 @@ async function json(url: string,{method='POST',body,key,signal,qdrant=false,allo
   return request(async owned=>require('./model-usage.cjs').measure(url,{body,signal:owned,feature:'embedding'},async()=>{
     const combined=AbortSignal.any([AbortSignal.timeout(20000),...[owned,signal].filter(Boolean)]);
     const headers: Record<string,string>={'Content-Type':'application/json'};if(key){if(qdrant)headers['api-key']=key;else headers.Authorization='Bearer '+key;}
-    let res;try{res=await fetch(url,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined,redirect:'error'});}catch{throw Error(combined.aborted?'记忆服务请求已取消或超时':'记忆服务暂时无法连接');}
+    let res;try{res=await require('./system-proxy.cjs').networkFetch(url,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined,redirect:'error'});}catch{throw Error(combined.aborted?'记忆服务请求已取消或超时':'记忆服务暂时无法连接');}
     if(!res.ok){await res.body?.cancel();if(allow404&&res.status===404)return null;throw Object.assign(Error('记忆服务返回错误（'+res.status+'）'),{httpStatus:res.status});}
     const reader=res.body.getReader(),chunks=[];let size=0;
     try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16*1024*1024)throw Error('记忆服务响应过大');chunks.push(value);}}catch(error){await reader.cancel().catch(()=>{});throw error;}

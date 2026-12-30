@@ -11,8 +11,10 @@ import { Label } from '../../shared/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../shared/ui/select';
 import { NativeSwitch } from '../../shared/ui/switch';
 import { Textarea } from '../../shared/ui/textarea';
+import { renderMultilineCopy } from '../../shared/ui/tooltip';
 import { cn } from '../../shared/ui/utils';
 import { uiLabel, type Block, type Field } from './settings-model';
+import { isVisualSelectField, VisualOptionCards } from './visual-settings-controls';
 
 const EMPTY_SELECT_SENTINEL = '__desket_empty__';
 
@@ -76,10 +78,22 @@ function FormSelect({
           </option>
         ))}
       </NativeSelect>
-      {options.length >= 10 ? <MultiSelect single id={id} label={translateKnown(t, settingsFields, field.id, field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label))} descriptionId={descriptionId}
-        disabled={field.disabled} value={[selected]} onChange={([next]) => handleSelect(encode(next))}
-        options={options.map(item => ({value:item.key,label:item.text}))} /> :
-      <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
+      {isVisualSelectField(field.id) ? (
+        <VisualOptionCards
+          fieldId={field.id}
+          id={id}
+          descriptionId={descriptionId}
+          disabled={field.disabled}
+          selected={selected}
+          options={options}
+          onSelect={(nextKey) => handleSelect(encode(nextKey))}
+        />
+      ) : options.length >= 10 ? (
+        <MultiSelect single id={id} label={translateKnown(t, settingsFields, field.id, field.formatLabel ? field.formatLabel(text) : uiLabel(text, field.label))} descriptionId={descriptionId}
+          disabled={field.disabled} value={[selected]} onChange={([next]) => handleSelect(encode(next))}
+          options={options.map(item => ({value:item.key,label:item.text}))} />
+      ) : (
+        <Select value={encode(selected)} onValueChange={handleSelect} disabled={field.disabled}>
         <SelectTrigger
           id={id}
           aria-describedby={descriptionId}
@@ -94,7 +108,8 @@ function FormSelect({
             </SelectItem>
           ))}
         </SelectContent>
-      </Select>}
+      </Select>
+      )}
     </div>
   );
 }
@@ -163,11 +178,18 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
   const impact = field.impact?.(text);
   const descriptionId = [inherited && sourceId, (field.help || impact) && helpId].filter(Boolean).join(' ') || undefined;
 
+  const visualSelect = field.input === 'select' && isVisualSelectField(field.id);
+
   return (
     <div
-      className="settings-field grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,clamp(180px,44cqi,310px))] items-center gap-x-panel gap-y-control py-row"
+      className={cn(
+        'settings-field grid min-w-0 items-center gap-x-panel gap-y-control py-row',
+        visualSelect
+          ? 'grid-cols-1 @min-[680px]:grid-cols-[minmax(0,1fr)_minmax(260px,380px)]'
+          : 'grid-cols-[minmax(0,1fr)_minmax(0,clamp(180px,44cqi,310px))]',
+      )}
       id={inherited?.id}
-      data-layout={field.input === 'textarea' ? 'stacked' : undefined}
+      data-layout={field.input === 'textarea' || visualSelect ? 'stacked' : undefined}
     >
       <FieldCopy
         htmlFor={id}
@@ -192,7 +214,12 @@ export function FormField({ field, inherited }: { field: Field; inherited?: Extr
                 })}
           </p>
         )}
-        {(field.help || impact) && <p id={helpId} className="[overflow-wrap:anywhere]">{field.help && uiLabel(text, field.help)} {impact}</p>}
+        {(field.help || impact) && (
+          <div id={helpId} className="mt-tight grid gap-0.5 text-caption leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+            {field.help && <p className="m-0">{renderMultilineCopy(uiLabel(text, field.help))}</p>}
+            {impact && <p className="m-0">{renderMultilineCopy(impact)}</p>}
+          </div>
+        )}
       </FieldCopy>
       <div className="settings-field-control flex min-w-0 flex-wrap items-center justify-end gap-x-field gap-y-compact">
         {inherited && (

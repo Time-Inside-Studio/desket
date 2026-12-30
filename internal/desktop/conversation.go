@@ -19,6 +19,7 @@ import (
 type conversationState struct {
 	InteractionLocked   bool
 	Busy                bool
+	QuickChatGuideShown bool
 	DialogueEnabled     *bool
 	InterfaceLanguage   string
 	RoleName            string
@@ -307,16 +308,16 @@ func (p *Conversation) submit() {
 	}
 	if len(utf16.Encode([]rune(combined))) > 2000 {
 		p.submitError = p.tr(
-			"对话和动作合计请控制在 2000 字以内（含标记）。",
-			"對話與動作合計請控制在 2000 字以內（含標記）。",
+			"对话和动作合计请控制在 2000 字以内（含标记）",
+			"對話與動作合計請控制在 2000 字以內（含標記）",
 			"Keep dialogue and action within 2,000 characters.",
 		)
 		return
 	}
 	if p.state.AI.BaseURL == "" || p.state.AI.Model == "" {
 		p.submitError = p.tr(
-			"先设置接口和模型，就能开始聊天。",
-			"先設定介面與模型，就能開始聊天。",
+			"尚未配置 AI 聊天模型，点击右侧按钮前往配置",
+			"尚未設定 AI 聊天模型，點擊右側按鈕前往設定",
 			"Set up a provider and model to start chatting.",
 		)
 		return
@@ -465,19 +466,25 @@ func (p *Conversation) composerView(c *ui.Context) {
 		}
 	case p.dialogueDisabled():
 		statusText = p.tr(
-			"角色对话插件已停用，聊天记录仍可查看。",
-			"角色對話外掛已停用，聊天記錄仍可查看。",
+			"角色对话插件已停用，聊天记录仍可查看",
+			"角色對話外掛已停用，聊天記錄仍可查看",
 			"Character dialogue plugin is disabled. Chat history is still viewable.",
 		)
 	case unconfigured:
 		statusText = p.tr(
-			"本地互动可用，聊天需先设置接口。",
-			"本機互動可用，聊天需先設定介面。",
-			"Local interactions work; configure a provider to chat.",
+			"尚未配置 AI 聊天模型，配置后自动返回",
+			"尚未設定 AI 聊天模型，設定後自動返回",
+			"Local interactions work; configure AI chat to start talking.",
 		)
 	case p.state.JournalError != "":
 		statusText = p.state.JournalError
 		statusError = true
+	case p.state.QuickChatGuideShown:
+		statusText = p.tr(
+			"回车发送，点「动作 ▾」补充神态与动作\n点右下角「对话窗口 ↗」进入多会话与长期记忆",
+			"按 Enter 傳送，點「動作 ▾」補充神態與動作\n點右下角「對話視窗 ↗」進入多會話與長期記憶",
+			"Press Enter to send, or click \"Action ▾\" to describe actions\nClick \"Chat ↗\" for multi-session history and long-term memory",
+		)
 	}
 
 	// Reserve the footer before allocating any height to the editors. During a
@@ -490,13 +497,16 @@ func (p *Conversation) composerView(c *ui.Context) {
 		drawer = nativeCompactGap + measureFieldHeight(c, fieldWidth-nativePanelGap, p.action, nativeBodySize, nativeFieldHeight, 72)
 	}
 	settings := !busy && unconfigured
+	guideDismiss := !busy && !unconfigured && !p.dialogueDisabled() && p.state.JournalError == "" && p.submitError == "" && p.appearanceNotice == "" && p.state.QuickChatGuideShown
 	if statusText != "" {
 		available := fieldWidth
 		if settings {
 			available -= 80
+		} else if guideDismiss {
+			available -= 30
 		}
 		_, h := c.MeasureText(max(40, available), ui.Span{Text: statusText, Size: nativeCaptionSize})
-		status = nativeCompactGap + min(60, max(24, float32(math.Ceil(float64(h)))+4))
+		status = nativeCompactGap + min(64, max(24, float32(math.Ceil(float64(h)))+4))
 	}
 	p.resize(min(300, int(chrome+dialogueHeight+drawer+status)), "composer:size")
 	room := max(0, height-chrome-nativeCompactHeight)
@@ -530,8 +540,19 @@ func (p *Conversation) composerView(c *ui.Context) {
 							ui.Text(c, statusText).FillWidth().FontSize(nativeCaptionSize).LineHeight(1.4).TextColor(color)
 						})
 						if settings {
-							ui.Button(c, p.tr("设置", "設定", "Settings")).Size(68, 24).Padding(0).FontSize(nativeCaptionSize).Radius(12).
-								Cursor(ui.CursorPointer).OnClick(func() { p.send("panel:open", "settings") })
+							ui.PrimaryButton(c, p.tr("去配置", "去設定", "Configure")).Size(68, 24).Padding(0).FontSize(nativeCaptionSize).Radius(12).
+								Cursor(ui.CursorPointer).OnClick(func() { p.draft(); p.send("panel:open", "chat-setup") })
+						} else if guideDismiss {
+							dismissTip := p.tr("我知道了", "我知道了", "Got it")
+							dismiss := ui.Button(c.Key("dismiss-guide"), "×").Size(22, 22).Padding(0).FontSize(14).Radius(11).
+								Background(ui.Transparent).Border(0, ui.Transparent).TextColor(theme.TextMuted).Label(dismissTip).Tooltip(dismissTip).Cursor(ui.CursorPointer)
+							if dismiss.Hovered() {
+								dismiss.Background(theme.SurfaceHover).TextColor(theme.Text)
+							}
+							dismiss.OnClick(func() {
+								p.state.QuickChatGuideShown = false
+								p.send("guide:dismiss", "quick-chat")
+							})
 						}
 					})
 				}
@@ -581,7 +602,7 @@ func (p *Conversation) composerControls(c *ui.Context, width float32, busy bool)
 		}
 		if width >= 212 {
 			quiet("close", "×", 26).FontSize(17).Label(p.tr("收起输入条", "收起輸入條", "Close quick chat")).
-				Tooltip(p.tr("收起 · Esc", "收起 · Esc", "Close · Esc")).OnClick(func() { p.draft(); p.send("mini:close") })
+				Tooltip(p.tr("收起 / Esc", "收起 / Esc", "Close / Esc")).OnClick(func() { p.draft(); p.send("mini:close") })
 		}
 		action := p.tr("动作", "動作", "Action")
 		suffix := " ▾"
@@ -692,9 +713,9 @@ func (p *Conversation) speechView(c *ui.Context) {
 				body.Cursor(ui.CursorPointer)
 			}
 			body.Label(p.tr(
-				"点击补全当前句，再次点击下一句；最后一句点击收起，Escape 关闭整轮",
-				"點擊補全目前句，再次點擊下一句；最後一句點擊收起，Escape 關閉整輪",
-				"Click to finish sentence, click again for next; click last sentence or press Escape to close",
+				"点击气泡：补全当前句，再次点击进入下一句\n最后一句：点击收起气泡\n按 Esc：直接关闭整轮回复",
+				"點擊氣泡：補全目前句，再次點擊進入下一句\n最後一句：點擊收起氣泡\n按 Esc：直接關閉整輪回覆",
+				"Click bubble: finish current line, click again for next\nLast line: click to dismiss\nPress Esc: close entire reply",
 			))
 			body.ObserveInput(func(event ui.InputEvent) { p.speechInput(event, bodyWidth) })
 			body.Children(func() {

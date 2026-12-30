@@ -15,9 +15,10 @@ function config(input,old={}){
   return q;
 }
 function fingerprint(q,token,secret){return crypto.createHash('sha256').update(JSON.stringify([q.baseUrl,q.targetKind==='group'?['group',q.targetId]:q.player,q.self,q.eventPort,token,secret])).digest('hex');}
-async function action(q,token,name,body={},signal){
+function websocket(q){return /^wss?:/i.test(q.baseUrl);}
+async function action(q,token,name,body={},signal,socket){
   if(!['get_login_info','send_private_msg','send_group_msg'].includes(name))throw new Error('不支持的桥接操作');const url=serviceURL(q.baseUrl);url.pathname=url.pathname.replace(/\/+$/,'')+'/'+name;
-  const result=await request(url.href,{key:token,body,signal,timeoutMs:8000});
+  const result=socket?await socket.request(name,body,signal):await request(url.href,{key:token,body,signal,timeoutMs:8000});
   if(result.status!=='ok'||result.retcode!==0){const error=new Error('OneBot 操作未成功（'+(Number.isInteger(result.retcode)?result.retcode:'未知状态')+'）');error.definitive=result.status==='failed'&&Number.isInteger(result.retcode)&&result.retcode!==0;throw error;}
   if(name==='get_login_info'){account(result.data?.user_id);return {self:String(result.data.user_id),nickname:String(result.data.nickname||'').slice(0,100)};}
   if(!result.data?.message_id)throw new Error('桥接未返回发送消息 ID，送达状态不明');return {messageId:String(result.data.message_id)};
@@ -74,4 +75,4 @@ class Receiver{
     this.closeTask.catch(()=>{});return this.closeTask;
   }
 }
-module.exports={config,account,fingerprint,action,privateMessage,Receiver};
+module.exports={config,account,fingerprint,action,websocket,privateMessage,Receiver};

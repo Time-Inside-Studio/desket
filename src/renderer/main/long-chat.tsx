@@ -42,6 +42,16 @@ import { ChatFiles, ChatShareDialog } from './chat-files';
 import { ChatInbox, type DirectClient } from './chat-inbox';
 import { ChatAssistSettings } from './panel/components/chat-assist-settings';
 import { StoryTimeline, type StoryChoice } from './story-timeline';
+import {
+  LongChatTour,
+  MemoryMilestoneBanner,
+  MemoryPolicyDiagram,
+  MemoryPolicyIcon,
+  QuickMemoryDialog,
+  UnconfiguredModelCard,
+  useLongChatGuides,
+  type LongChatRuntimeState,
+} from './long-chat-enhancements';
 
 type SessionItem = {
   memoryPolicy?: string;
@@ -173,6 +183,12 @@ type LongChatApi = {
 
 const longChatTheme = createWindowView<unknown>(null);
 const longChatPack = createWindowView<RolePack | null>(null);
+const longChatRuntimeState = createWindowView<LongChatRuntimeState>({
+  ready: false,
+  aiConfigured: true,
+  dialogueEnabled: true,
+  messageCount: 0,
+});
 
 function resolveAvatar(api: LongChatApi | undefined, file?: string): string | undefined {
   if (!file || !api?.characterAsset) return undefined;
@@ -218,6 +234,9 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
   const theme = longChatTheme.useSnapshot();
   const pack = longChatPack.useSnapshot();
   const sessionModel = longChatSessions.useSnapshot();
+  const runtimeState = longChatRuntimeState.useSnapshot();
+  const { guide, dismissTask } = useLongChatGuides();
+  const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
   const wideViewport = useWideViewport();
   const dockedSidebar = !client && wideViewport;
   const [sidebarOpen, setSidebarOpen] = useState(() => (client ? false : readStoredSidebarOpen()));
@@ -454,11 +473,19 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
               <Share2 className="size-4" aria-hidden="true" />
             </IconTooltipButton>
           )}
+          <QuickMemoryDialog
+            open={memoryDialogOpen}
+            onOpenChange={setMemoryDialogOpen}
+            client={client}
+            memoryActive={!!(runtimeState.memoryEnabled && runtimeState.memoryOnline)}
+            onConfigureRoute={() => document.getElementById('settings')?.click()}
+          />
           <Dialog>
             <Tooltip>
               <TooltipTrigger asChild>
                 <DialogTrigger asChild>
                   <Button
+                    id="chat-assist-trigger"
                     variant="ghost"
                     size="icon-compact"
                     type="button"
@@ -836,7 +863,7 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                 <span className="text-caption font-medium text-foreground">{t(($) => $['core-memory-range'])}</span>
                 <InfoTip
                   label={t(($) => $['core-memory-range'])}
-                  content={t(($) => $['core-memory-help'])}
+                  content={<MemoryPolicyDiagram />}
                   side="top"
                 />
               </div>
@@ -855,9 +882,10 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
                     <TabsTrigger
                       key={option.value}
                       value={option.value}
-                      className="h-full px-compact py-0 text-caption leading-none"
+                      className="h-full gap-1 px-compact py-0 text-caption leading-none"
                     >
-                      {t(option.label)}
+                      <MemoryPolicyIcon value={option.value} />
+                      <span>{t(option.label)}</span>
                     </TabsTrigger>
                   ))}
                 </TabsList>
@@ -894,6 +922,29 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
             <section id="chat-dock" className="long-chat-dock" aria-label={t(($) => $['core-chat-current'])}>
               <div className="long-chat-dock-inner mx-auto flex w-full max-w-(--chat-content-width) flex-col">
                 <LatestMessagesButton id="latest" className="long-chat-latest mb-row self-center" hidden />
+                {runtimeState.ready && runtimeState.dialogueEnabled && !runtimeState.aiConfigured && (
+                  <UnconfiguredModelCard
+                    onConfigure={() => document.getElementById('settings')?.click()}
+                  />
+                )}
+                {runtimeState.ready &&
+                  runtimeState.dialogueEnabled &&
+                  runtimeState.aiConfigured &&
+                  runtimeState.messageCount >= 6 &&
+                  runtimeState.memoryEnabled !== false &&
+                  !runtimeState.memoryOnline &&
+                  activeMemoryPolicy !== 'isolated' &&
+                  guide &&
+                  guide.home !== 'skipped' &&
+                  !guide.dismissed.includes('memory') && (
+                    <MemoryMilestoneBanner
+                      onDismiss={() => void dismissTask('memory')}
+                      onOpenMemory={() => {
+                        void dismissTask('memory');
+                        setMemoryDialogOpen(true);
+                      }}
+                    />
+                  )}
 
                 <div id="current-exchange" className="flex min-w-0 items-end gap-field">
                   {!client && (
@@ -979,6 +1030,21 @@ function LongChat({ client }: { key?: string; client?: DirectClient }) {
           </div>
         </div>
       </div>
+
+      <LongChatTour
+        active={
+          !!(
+            runtimeState.ready &&
+            runtimeState.dialogueEnabled &&
+            runtimeState.aiConfigured &&
+            guide &&
+            guide.home !== 'skipped' &&
+            !guide.dismissed.includes('long-chat')
+          )
+        }
+        sidebarOpen={sidebarOpen && dockedSidebar}
+        onDismiss={() => void dismissTask('long-chat')}
+      />
 
       <ChatShareDialog
         open={!!shareTarget}
@@ -1096,6 +1162,7 @@ window.renderChatWardrobe = chatWardrobePicker.publish;
 window.renderLongChatTheme = longChatTheme.publish;
 window.renderLongChatPack = longChatPack.publish;
 window.renderLongChatSessions = longChatSessions.publish;
+window.renderLongChatRuntimeState = longChatRuntimeState.publish;
 
 declare global {
   interface Window {
@@ -1103,5 +1170,6 @@ declare global {
     renderLongChatTheme: typeof longChatTheme.publish;
     renderLongChatPack: typeof longChatPack.publish;
     renderLongChatSessions: typeof longChatSessions.publish;
+    renderLongChatRuntimeState: typeof longChatRuntimeState.publish;
   }
 }

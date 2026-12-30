@@ -56,19 +56,13 @@ func TestToolbarBadgeArtworkFallback(t *testing.T) {
 	}
 }
 
-func TestToolbarShowsWakeArtworkAndKeepsRestAction(t *testing.T) {
-	icon := func(fill color.RGBA) *ui.Bitmap {
-		picture := image.NewRGBA(image.Rect(0, 0, 20, 20))
-		draw.Draw(picture, picture.Bounds(), image.NewUniform(fill), image.Point{}, draw.Src)
-		return ui.NewBitmap(picture)
-	}
-	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+func TestToolbarShowsWakeLabelWithoutActionIconsAndKeepsRestAction(t *testing.T) {
 	actions := make(chan string, 1)
 	toolbar := &Toolbar{
-		icons:   map[string]*ui.Bitmap{"rest": icon(red), "wake": icon(green)},
 		visible: true,
 		layout: toolbarLayout{
 			Expanded: true,
+			Actions:  []string{"feed", "rest"},
 			Badge:    toolbarRect{Width: 52, Height: 52},
 			Buttons:  []toolbarRect{{X: 70, Width: 80, Height: 36}, {X: 70, Y: 40, Width: 80, Height: 36}},
 			Labels:   map[string]string{"feed": "Feed", "rest": "Rest", "wake": "Wake"},
@@ -79,20 +73,14 @@ func TestToolbarShowsWakeArtworkAndKeepsRestAction(t *testing.T) {
 	view := ui.NewTester(toolbar.view, 160, 85)
 	view.Frame()
 	view.Advance(toolbarMenuDuration)
-	expectColor := func(want color.RGBA) {
-		t.Helper()
-		picture := view.Image()
-		for x := 74; x < 116; x++ {
-			if picture.RGBAAt(x, 58) == want {
-				return
-			}
-		}
-		t.Fatalf("expected action artwork color %v", want)
+	if _, ok := view.Find("Rest"); !ok {
+		t.Fatalf("expected pure-text Rest button, got %v", view.Texts())
 	}
-	expectColor(red)
 	toolbar.status.Sleeping = true
 	view.Frame()
-	expectColor(green)
+	if _, ok := view.Find("Wake"); !ok {
+		t.Fatalf("expected pure-text Wake button while sleeping, got %v", view.Texts())
+	}
 	view.ClickAt(96, 58)
 	select {
 	case got := <-actions:
@@ -100,7 +88,13 @@ func TestToolbarShowsWakeArtworkAndKeepsRestAction(t *testing.T) {
 			t.Fatalf("expected rest action, got %q", got)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("expected rest action from the illustrated button")
+		t.Fatal("expected rest action from text button")
+	}
+
+	toolbar.layout.Actions = []string{}
+	view.Frame()
+	if len(view.Texts()) != 0 {
+		t.Fatalf("expected zero menu buttons when Actions is empty slice, got %v", view.Texts())
 	}
 }
 

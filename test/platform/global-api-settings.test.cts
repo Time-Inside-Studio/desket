@@ -118,3 +118,20 @@ test('role backup restoration cannot replace global APIs or active connection re
   const before=fs.readFileSync(path.join(root,FILE));Backup.stage(dir,backup,['state']);Backup.applyPending(dir);assert.deepEqual(fs.readFileSync(path.join(root,FILE)),before);assert.equal(repo.resolve(role.characterId,'bundled').connections.chat.model,'second');
   assert.throws(()=>repo.deleteConnection(c.id,repo.core().revision),/全局/);
 });
+
+test('reasoning effort survives reopen, resets, and rejects unsupported protocol combinations',t=>{
+  const {root,repo,library,safeStorage,service,save}=fixture(t);
+  const responses=service('Response','responses'),gemini=service('Gemini','interactions');
+  const models=API.defaults();
+  Object.assign(models.chat,{connectionId:responses.id,model:'demo',enabled:true,reasoningEffort:'low'});
+  save(models);
+  const reopened=new SettingsRepository(root,{library,safeStorage});
+  assert.equal(reopened.resolveApi('chat').reasoningEffort,'low');
+  assert.equal(reopened.resolve('test.alpha','bundled').connections.chat.reasoningEffort,'low');
+  const next=repo.apiView().models;
+  Object.assign(next.chat,{connectionId:gemini.id,reasoningEffort:'none'});
+  assert.throws(()=>save(next),/思考强度/);
+  next.chat.reasoningEffort='';
+  save(next);
+  assert.equal(repo.resolveApi('chat').reasoningEffort,undefined);
+});

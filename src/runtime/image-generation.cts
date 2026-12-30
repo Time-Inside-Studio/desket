@@ -16,7 +16,7 @@ async function generate({config,key,prompt,file,receipt,signal,timeoutMs=180000}
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;let response;
   const finish=require('./model-usage.cjs').begin(record.baseUrl,{body:{model:record.model,prompt},feature:'image',signal});
   try{
-    response=await fetch(prepared.config.baseUrl+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json',...(prepared.key?{Authorization:'Bearer '+prepared.key}:{})},redirect:'error',signal:combined,body:JSON.stringify({model:prepared.config.model,prompt,n:1,size:'1024x1024',quality:'medium'})});
+    response=await require('./system-proxy.cjs').networkFetch(prepared.config.baseUrl+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json',...(prepared.key?{Authorization:'Bearer '+prepared.key}:{})},redirect:'error',signal:combined,body:JSON.stringify({model:prepared.config.model,prompt,n:1,size:'1024x1024',quality:'medium'})});
     if(!response.ok){await response.body?.cancel();record.status=response.status;throw new Error('生图接口返回 '+response.status+'，已停止，不会自动重试');}
     const reader=response.body?.getReader();if(!reader)throw new Error('生图接口返回空响应');let size=0;const chunks=[];
     try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>32*1024*1024)throw new Error('生图响应超过32 MB，已停止读取');chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e;}

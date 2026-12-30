@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, MessagesSquare, Shirt, SlidersHorizontal } from 'lucide-react';
 import { Button } from '../../../shared/ui/button';
 import { Spotlight } from '../../../shared/ui/guide';
+import { MultilineCopy } from '../../../shared/ui/tooltip';
 import { type GuideGoal } from '../../../../shared/contracts/operation-guide';
 import { command } from '../api';
 import { useGuidance } from '../guidance';
@@ -84,7 +85,7 @@ export function HomeGuide({ goal, hasCharacter, name, instance, canStart, naviga
   }[stage];
   return (
     <Spotlight id="home" target={target} title={title} onDismiss={() => update({ action: 'finish' })}>
-      <p>{message}</p>
+      <MultilineCopy text={message} />
       <div className="flex min-w-0 flex-wrap items-center gap-control empty:hidden">
         {stage === 'install' && (
           <Button size="sm" variant="outline" onClick={() => navigate('packages')}>
@@ -101,6 +102,34 @@ export function HomeGuide({ goal, hasCharacter, name, instance, canStart, naviga
             {t(($) => $['core-guide-setup'])}
             <ChevronRight />
           </Button>
+        )}
+        {['interact', 'talk'].includes(stage) && instanceId && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void command('wardrobe', { instanceId })}
+            >
+              <Shirt className="size-3.5" aria-hidden="true" />
+              {t(($) => $['core-guide-wardrobe-btn'])}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void command('chat-window', { instanceId })}
+            >
+              <MessagesSquare className="size-3.5" aria-hidden="true" />
+              {t(($) => $['core-guide-long-chat-btn'])}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate('settings', { section: 'desktop' })}
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              {t(($) => $['core-guide-quick-menu-btn'])}
+            </Button>
+          </>
         )}
         {['restricted', 'interact'].includes(stage) && (
           <Button variant="outline" size="sm" onClick={() => navigate('shortcuts')}>

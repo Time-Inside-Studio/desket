@@ -24,13 +24,13 @@ function serviceURL(value: string, type = 'model'): URL {
     throw Error('接口地址无效');
   }
   if (url.username || url.password || url.search || url.hash) throw Error('接口地址不能包含账号、参数或片段');
-  if (url.protocol === 'https:') return url;
+  if (url.protocol === 'https:' || (type === 'qq' && url.protocol === 'wss:')) return url;
   if (type === 'qq') {
-    if (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return url;
-    throw Error('远程接口须使用 HTTPS，本机可使用 HTTP');
+    if (['http:', 'ws:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return url;
+    throw Error('远程接口须使用 HTTPS 或 WSS，本机可使用 HTTP 或 WS');
   }
   if (url.protocol === 'http:' && localModelHost(url.hostname)) return url;
   throw Error('公网模型服务须使用 HTTPS，本机和局域网 IP 地址可使用 HTTP');
 }
 
-module.exports = { serviceURL };
+module.exports = { serviceURL, localModelHost };

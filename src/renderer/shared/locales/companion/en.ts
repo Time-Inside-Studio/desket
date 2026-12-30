@@ -17,7 +17,7 @@ const catalog = {
   'companion-journal-notices': 'Show memory changes in chat',
   'companion-journal-permission': 'Send pending messages to {{model}} at {{service}}. Provider charges may apply. Turning this off clears pending messages.',
   'companion-journal-offline': 'Enable online chat and choose a memory model to allow online processing.',
-  'companion-journal-guide': 'Relevant memories go to the chat model. Use “Remember: …” or “Forget: …” in chat. Add a forgotten memory manually to restore it.',
+  'companion-journal-guide': 'Relevant long-term memories are included during chat when enabled\nType “Remember: …” or “Forget: …” in chat to update notes directly\nAdd an item manually to restore a previously forgotten memory',
   'companion-journal-manual': 'Added manually',
   'companion-journal-chat': 'From chat',
   'companion-address-relationship-and-speech-habits': 'Address, relationship and speech habits',
@@ -104,7 +104,7 @@ const catalog = {
   'companion-configure-touch-interactions-and-dialogue': 'Configure touch interactions and dialogue →',
   'companion-appearance': 'Appearance',
   'companion-an-outfit-includes-the-full-body-artwork-available-options-depend-on-the-installed-layers-preview-on-the-right-the-desktop-character-changes-when-you-apply-it':
-    'An outfit includes the full body artwork. Available options depend on the installed layers. Preview on the right; the desktop character changes when you apply it.',
+    'Outfits include full-body artwork based on installed layers\nPreview combinations on the right; the desktop character updates when you apply',
   'companion-appearance-and-locks': 'Appearance and locks',
   'companion-unlocked': 'Unlocked',
   'companion-outfit': 'Outfit',
@@ -142,7 +142,7 @@ const catalog = {
   'companion-choose-mouth': 'Choose mouth',
   'companion-show-blush-with-custom-expression': 'Show blush with custom expression',
   'companion-the-selected-expression-is-used-at-rest-follows-emotions-temporarily-during-dialogue-and-returns-afterward-custom-eyes-and-mouths-use-the-original-asset-names-and-the-corresponding-artwork-for-each-pose-the-back-view-and-fixed-frames-hide-facial-features-sleep-takes-priority':
-    'The selected expression is used at rest, follows emotions temporarily during dialogue, and returns afterward. Custom eyes and mouths use the original asset names and the corresponding artwork for each pose. The back view and fixed frames hide facial features; sleep takes priority.',
+    'Idle expression: stays active at rest, follows dialogue emotions temporarily, and returns afterward\nCustom features: eyes and mouths match the corresponding artwork when switching poses\nSpecial states: back views and fixed frames hide facial features, and sleep takes priority',
   'companion-temporary-asset-preview-changes-are-not-saved': 'Temporary asset preview; changes are not saved.',
   'companion-eyes-preview': 'Eyes preview',
   'companion-mouth-preview': 'Mouth preview',

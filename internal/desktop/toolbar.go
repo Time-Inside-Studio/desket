@@ -69,6 +69,7 @@ func decodeToolbarImage(source io.ReadSeeker) *ui.Bitmap {
 type toolbarLayout struct {
 	Expanded bool
 	Crowded  bool
+	Actions  []string
 	Labels   map[string]string
 	Badge    toolbarRect
 	Buttons  []toolbarRect
@@ -92,7 +93,6 @@ func (rect toolbarRect) place(element ui.Element) ui.Element {
 type Toolbar struct {
 	window   *mygo.Window
 	badge    *ui.Bitmap
-	icons    map[string]*ui.Bitmap
 	mu       sync.RWMutex
 	layout   toolbarLayout
 	status   toolbarStatus
@@ -110,13 +110,9 @@ const toolbarStaggerDelay = 22 * time.Millisecond
 
 func NewToolbar(options mygo.WindowOptions, theme *nativeTheme, artwork toolbarArtwork, onAction func(string)) *Toolbar {
 	toolbar := &Toolbar{
-		badge: artwork.badgeBitmap(),
-		icons: make(map[string]*ui.Bitmap), onAction: onAction,
+		badge:    artwork.badgeBitmap(),
+		onAction: onAction,
 	}
-	for _, action := range toolbarActions {
-		toolbar.icons[action] = toolbarBitmap(artwork.RoleActions[action], artwork.CollectionActions[action])
-	}
-	toolbar.icons["wake"] = toolbarBitmap(artwork.RoleActions["wake"], artwork.CollectionActions["wake"])
 	options.Content = ui.View(theme.wrap(toolbar.view))
 	toolbar.window = mygo.NewWindow(options)
 	return toolbar
@@ -269,7 +265,7 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 		}
 		badgeTip := label
 		if statusText != "" {
-			badgeTip = label + " · " + statusText
+			badgeTip = label + "\n" + statusText
 		}
 		var badge ui.Element
 		if toolbar.badge == nil {
@@ -320,13 +316,18 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 		if menuTarget == 1 {
 			c.OnWindowShortcut(0, ui.KeyEscape, func() { toolbar.action("collapse") })
 		}
-		for index, action := range toolbarActions {
+		actions := layout.Actions
+		legacyFallback := actions == nil
+		if legacyFallback {
+			actions = toolbarActions[:]
+		}
+		for index, action := range actions {
 			if index >= len(layout.Buttons) {
 				break
 			}
 			effectiveAction := action
 			appearance := action
-			if !status.InteractionEnabled {
+			if legacyFallback && !status.InteractionEnabled {
 				if action == "feed" && layout.Labels["wardrobe"] != "" {
 					effectiveAction = "wardrobe"
 					appearance = "wardrobe"
@@ -341,20 +342,8 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 			label := layout.Labels[appearance]
 			disabled := (effectiveAction == "feed" || effectiveAction == "rest") && !status.InteractionEnabled
 			rect := layout.Buttons[index]
-			icon := toolbar.icons[appearance]
-			var button ui.Element
-			if icon != nil && rect.Width >= 64 && rect.Height >= 20 {
-				button = ui.Button(c, "").Label(label).Gap(nativeUnit).Children(func() {
-					picture := ui.Image(c, icon).Size(20, 20).Fit(ui.Contain).PassThrough()
-					if disabled {
-						picture.Opacity(.45)
-					}
-					ui.Text(c, label).SingleLine().PassThrough()
-				})
-			} else {
-				button = ui.Button(c, label).Label(label)
-			}
-			button.FontSize(nativeBodySize).Radius(theme.Radius).
+			button := ui.Button(c.Key(action), label).Label(label).
+				FontSize(nativeBodySize).Radius(theme.Radius).
 				Padding(0, nativeRowPadding).
 				Background(theme.Surface).
 				Border(1, theme.Border.Alpha(0.72)).
@@ -419,18 +408,21 @@ func (toolbar *Toolbar) view(c *ui.Context) {
 		}
 		if activeTip != "" && opacity > 0.5 {
 			winW, winH := c.Size()
-			tipX := max(float32(4), min(winW-180, activeTipRect.X))
-			tipY := activeTipRect.Y - 28
+			tipW, tipH := c.MeasureText(min(220, max(80, winW-24)), ui.Span{Text: activeTip, Size: nativeMicroSize})
+			boxW := min(winW-8, tipW+16)
+			boxH := tipH + 10
+			tipX := max(float32(4), min(winW-boxW-4, activeTipRect.X))
+			tipY := activeTipRect.Y - boxH - 4
 			if tipY < 4 {
-				tipY = min(winH-26, activeTipRect.Y+activeTipRect.Height+4)
+				tipY = min(winH-boxH-4, activeTipRect.Y+activeTipRect.Height+4)
 			}
-			ui.Box(c).Absolute().Left(tipX).Top(tipY).
-				Padding(3, 8).Radius(6).
+			ui.Box(c).Absolute().Left(tipX).Top(tipY).Width(boxW).
+				Padding(4, 8).Radius(6).
 				Background(tooltipBg).
 				Border(1, tooltipBorder).
 				Shadow(0, 2, 6, 0, shadowColor).
 				PassThrough().Children(func() {
-				ui.Text(c, activeTip).FontSize(nativeMicroSize).TextColor(tooltipFg).SingleLine().PassThrough()
+				ui.Text(c, activeTip).FillWidth().FontSize(nativeMicroSize).LineHeight(1.4).TextColor(tooltipFg).PassThrough()
 			})
 		}
 	})

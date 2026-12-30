@@ -15,7 +15,11 @@ import {
 import { HomeGuide } from '../../src/renderer/main/platform/workspace/home-guide';
 import { guidePosition } from '../../src/renderer/shared/ui/guide-position';
 import { HomeHero } from '../../src/renderer/main/platform/workspace/home-hero';
-import { homeStates, initialGuide, tasks } from '../../src/shared/contracts/operation-guide';
+import { AboutPage } from '../../src/renderer/main/platform/workspace/about-page';
+import { nextBreadcrumbs } from '../../src/renderer/main/platform/breadcrumbs';
+import { GuideHelp } from '../../src/renderer/main/platform/guidance';
+import { MultilineCopy } from '../../src/renderer/shared/ui/tooltip';
+import { guideModules, homeStates, initialGuide, moduleTasks, tasks } from '../../src/shared/contracts/operation-guide';
 
 const { operate } = require('../../dist/runtime/platform/operation-guide.cjs');
 const { createI18n } = require('../flat-i18n-helper.cts');
@@ -168,5 +172,78 @@ test('every language keeps one real import control and no inline guide during st
     );
     assert.equal(html.match(/id="browse"/g)?.length, 1);
     assert.doesNotMatch(html, /aria-current="step"|core-guide-|undefined/);
+  }
+});
+
+test('modular tour replay clears only the requested module flags and recovers from skipped state', () => {
+  const root = mkdtempSync(join(tmpdir(), 'guide-modules-'));
+  try {
+    for (const task of tasks) {
+      operate(root, { action: 'dismiss', task });
+    }
+    operate(root, { action: 'skip' });
+    for (const mod of guideModules) {
+      const updated = operate(root, { action: 'replay-module', module: mod });
+      assert.notEqual(updated.home, 'skipped');
+      for (const cleared of moduleTasks[mod]) {
+        assert.equal(updated.dismissed.includes(cleared), false);
+      }
+      for (const cleared of moduleTasks[mod]) {
+        operate(root, { action: 'dismiss', task: cleared });
+      }
+    }
+    assert.throws(() => operate(root, { action: 'replay-module', module: 'invalid' as never }));
+    assert.throws(() => operate(root, { action: 'replay-module', module: 'ai' }, true));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('multiline copy splits parallel lines and bolds colon prefixes without altering single-line text', () => {
+  const single = renderToStaticMarkup(React.createElement(MultilineCopy, { text: '单行说明文字' }));
+  assert.match(single, /单行说明文字/);
+  assert.doesNotMatch(single, /<strong>/);
+  const multi = renderToStaticMarkup(
+    React.createElement(MultilineCopy, {
+      text: '顺延：只看之前的对话与记忆\n独立：不读写长期记忆',
+    }),
+  );
+  assert.match(multi, /<strong[^>]*>顺延：<\/strong>只看之前的对话与记忆/);
+  assert.match(multi, /<strong[^>]*>独立：<\/strong>不读写长期记忆/);
+});
+
+test('about page exposes feature tutorials as a secondary sub-page with nested breadcrumbs', async () => {
+  const trail = nextBreadcrumbs([{ page: 'home' }, { page: 'settings' }, { page: 'about' }], { page: 'tutorials' });
+  assert.deepEqual(trail, [{ page: 'home' }, { page: 'settings' }, { page: 'about' }, { page: 'tutorials' }]);
+  const i18n = await createI18n(['core']);
+  for (const language of ['zh-CN', 'zh-HK', 'zh-TW', 'en']) {
+    await i18n.changeLanguage(language);
+    const aboutHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(AboutPage, {
+          version: '0.1.4-dev',
+          buildId: 'build-1',
+          bunVersion: '1.4.4',
+          onOpenTutorials: () => {},
+        }),
+      ),
+    );
+    assert.match(aboutHtml, /id="open-tutorials"/);
+    const tutorialsHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nextProvider,
+        { i18n },
+        React.createElement(GuideHelp, {
+          onBack: () => {},
+          onReplay: () => {},
+          onReplayModule: () => {},
+        }),
+      ),
+    );
+    assert.match(tutorialsHtml, /id="page-tutorials"/);
+    assert.match(tutorialsHtml, /id="guide-replay"/);
+    assert.doesNotMatch(aboutHtml + tutorialsHtml, /core-nav-|core-guide-|undefined/);
   }
 });

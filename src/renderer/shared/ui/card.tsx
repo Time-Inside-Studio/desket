@@ -1,5 +1,6 @@
 // shadcn/ui new-york-v4; MIT. See ../../main/platform/components/shadcn-LICENSE.txt.
 import * as React from 'react';
+import { renderMultilineCopy } from './tooltip';
 import { cn } from './utils';
 
 function Card({ className, ...props }: React.ComponentProps<'div'>) {
@@ -33,8 +34,16 @@ function CardTitle({
   return <Heading data-slot="card-title" className={cn('leading-none font-semibold', className)} {...props} />;
 }
 
-function CardDescription({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="card-description" className={cn('text-body text-muted-foreground', className)} {...props} />;
+function CardDescription({ className, children, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="card-description"
+      className={cn('text-body whitespace-pre-line text-muted-foreground', className)}
+      {...props}
+    >
+      {renderMultilineCopy(children)}
+    </div>
+  );
 }
 
 function CardAction({ className, ...props }: React.ComponentProps<'div'>) {

@@ -42,6 +42,9 @@ import { AboutPage } from './workspace/about-page';
 import { ChangelogPage } from './workspace/changelog-page';
 import type { WorkspaceView, WorkspaceTarget, RoleTarget } from './workspace/model';
 import { GuideHelp, TaskGuide, useGuidance } from './guidance';
+import type { GuideModule } from '../../../shared/contracts/operation-guide';
+import { AiChoiceDialog, SyncMilestoneCard } from './ai-choice-dialog';
+import { MultilineCopy } from '../../shared/ui/tooltip';
 import { activeGoal, freshWorkspace } from './workspace/guide-plan';
 import { HomeGuide } from './workspace/home-guide';
 import { HomeHero } from './workspace/home-hero';
@@ -150,6 +153,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       usage: t(($) => $['platform-extra-usage-title']),
       plugins: t(($) => $['core-nav-plugins']),
       about: t(($) => $['core-nav-about']),
+      tutorials: t(($) => $['core-nav-tutorials']),
       changelog: t(($) => $['core-nav-changelog']),
       packages: t(($) => $['core-nav-packages']),
       shortcuts: t(($) => $['core-nav-shortcuts']),
@@ -175,6 +179,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
   const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [activated, setActivated] = useState<RoleTarget[]>([]);
+  const [aiChoiceOpen, setAiChoiceOpen] = useState(false);
+  const [aiChoiceRoleName, setAiChoiceRoleName] = useState('');
+  const hadRunningPet = useRef(false);
   const importInProgress = useRef(false);
   const [view, setView] = useState<WorkspaceView | null>(null),
     [page, setPage] = useState('home'),
@@ -564,6 +571,40 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
     guide.update({ action: 'replay' });
     pageTitle.current?.focus({ preventScroll: true });
   };
+  const replayModule = async (mod: GuideModule) => {
+    guide.update({ action: 'replay-module', module: mod });
+    if (mod === 'install' || mod === 'companion') {
+      await navigate('home');
+      pageTitle.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (mod === 'ai') {
+      await navigate('home');
+      setAiChoiceRoleName(recent?.name || '');
+      setAiChoiceOpen(true);
+      return;
+    }
+    if (mod === 'long-chat') {
+      if (recentInstance) {
+        await command('chat-window', { instanceId: recentInstance.instanceId });
+      } else {
+        await command('open-inbox');
+      }
+      return;
+    }
+    if (mod === 'pure-chat') {
+      await navigate('home');
+      return;
+    }
+    if (mod === 'sync') {
+      await navigate('pocket');
+    }
+  };
+  useEffect(() => {
+    if (view?.instances.some((row) => row.leaseHeld)) {
+      hadRunningPet.current = true;
+    }
+  }, [view?.instances]);
   const groups = view ? [...Map.groupBy(view.items, (role: LibraryItem) => role.characterId).values()] : [],
     history = view?.launchHistory || [],
     recent =
@@ -651,6 +692,9 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       navigationShortcut={view?.shortcutBindings?.navigation}
       revision={view?.ui?.revision}
       libraryCount={view ? groups.length : undefined}
+      bots={view?.bots}
+      botRoleName={(role) => view?.items.find((item) => item.characterId === role.characterId && item.version === role.version)?.name || role.characterId}
+      onManageBot={(role) => role ? navigate('role', { ...role, section: 'models' }) : navigate('settings', { section: 'connections' })}
       pocketSync={view?.pocketSync}
       version={view?.version}
       windowBackdrop={windowBackdrop}
@@ -761,13 +805,29 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
         >
           {view && page === 'home' && (
             <>
-              {goal && !importRequest && !windowDragging && <HomeGuide goal={goal} name={recent?.name}
+              {goal && !importRequest && !aiChoiceOpen && !windowDragging && <HomeGuide goal={goal} name={recent?.name}
                 hasCharacter={!!groups.length} instance={recentInstance} canStart={view.canStart && view.canLaunch !== false}
                 navigate={(next, target) => void navigate(next, target).catch(error => notify(error.message, true))} />}
               <HomeHero firstRole={firstRole} busy={busy} canImport={canImport} canStart={!!view.canStart}
                 canLaunch={view.canLaunch !== false} recent={recent} recentInstance={recentInstance}
                 hasHistory={!!history.length} pendingAction={pendingAction} requestImport={requestImport}
                 navigate={navigate} launch={launch} act={act} />
+              {!firstRole &&
+                !!history.length &&
+                view.pocketSync &&
+                !view.pocketSync.paired &&
+                !paused &&
+                guide.preferences &&
+                guide.preferences.home !== 'skipped' &&
+                !guide.preferences.dismissed.includes('sync-hint') && (
+                  <SyncMilestoneCard
+                    onDismiss={() => guide.update({ action: 'dismiss', task: 'sync-hint' })}
+                    onOpenSync={() => {
+                      guide.update({ action: 'dismiss', task: 'sync-hint' });
+                      void navigate('pocket').catch((error) => notify(error.message, true));
+                    }}
+                  />
+                )}
               {!firstRole && !!view.instances.length && canOpenRuntime && <Roster view={view} navigate={navigate} summary />}
               {!firstRole && <HomeHistory history={history} items={view.items} cards={cards} navigate={navigate} />}
             </>
@@ -895,16 +955,38 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             labels={pageNames} page={page}
             onNavigate={(next) => { if (page !== next) void navigate(next); }}
             onSelectTab={(section) => { void navigate('settings', { section }); }}
-            generalControls={<><ThemeAccentSettings /><TypographySettings /></>}
+            generalControls={
+              <>
+                <ThemeAccentSettings />
+                <TypographySettings />
+              </>
+            }
           >
-            {page === 'about' && view && <AboutPage version={view.version} buildId={view.buildId} bunVersion={view.bunVersion} />}
+            {page === 'about' && view && (
+              <AboutPage
+                version={view.version}
+                buildId={view.buildId}
+                bunVersion={view.bunVersion}
+                onOpenTutorials={() => {
+                  void navigate('tutorials');
+                }}
+              />
+            )}
+            {page === 'tutorials' && (
+              <GuideHelp
+                onBack={() => {
+                  void navigate('about');
+                }}
+                onReplay={replay}
+                onReplayModule={replayModule}
+              />
+            )}
             {page === 'changelog' && <ChangelogPage />}
             {page === 'shortcuts' && (
               <Shortcuts mac={view?.platform === 'darwin'} bindings={view?.shortcutBindings} status={view?.shortcutStatus} />
             )}
             {page === 'usage' && <GlobalUsage />}
             {page === 'diagnostics' && <div className="min-w-0">
-              <GuideHelp onReplay={replay} />
               <React.Suspense fallback={<PageSkeleton layout="logs" label={pageNames.diagnostics} />}>
                 <Diagnostics key={diagnosticIncident || diagnosticTrace || 'all'} initialTrace={diagnosticTrace} initialIncident={diagnosticIncident} />
               </React.Suspense>
@@ -954,6 +1036,55 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
           </section>
         )}
       </Workspace>
+      {!paused &&
+        !importRequest &&
+        !aiChoiceOpen &&
+        !goal &&
+        view &&
+        groups.length > 0 &&
+        !view.instances.some((row) => row.leaseHeld) &&
+        (hadRunningPet.current || history.length > 0) && (
+          <TaskGuide
+            task="pure-chat"
+            target="[data-page=inbox]"
+            title={t(($) => $['core-guide-pure-chat-title'])}
+          >
+            <MultilineCopy text={t(($) => $['core-guide-pure-chat-desc'])} />
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => {
+                guide.update({ action: 'dismiss', task: 'pure-chat' });
+                void command('open-inbox');
+              }}
+            >
+              <MessageCircle className="size-3.5" aria-hidden="true" />
+              {t(($) => $['core-guide-pure-chat-cta'])}
+            </Button>
+          </TaskGuide>
+        )}
+      <AiChoiceDialog
+        open={aiChoiceOpen}
+        roleName={aiChoiceRoleName}
+        onDismiss={() => {
+          setAiChoiceOpen(false);
+          guide.update({ action: 'dismiss', task: 'ai-choice' });
+        }}
+        onChooseAi={() => {
+          setAiChoiceOpen(false);
+          guide.update({ action: 'dismiss', task: 'ai-choice' });
+          guide.update({ action: 'choose', goal: 'chat' });
+          void navigate('settings', { section: 'chat-setup' }).catch((error) => notify(error.message, true));
+        }}
+        onChooseOffline={() => {
+          setAiChoiceOpen(false);
+          guide.update({ action: 'dismiss', task: 'ai-choice' });
+          guide.update({ action: 'choose', goal: 'desktop' });
+          if (page !== 'home' && page !== 'library') {
+            void navigate('home').catch((error) => notify(error.message, true));
+          }
+        }}
+      />
       {importRequest && (
         <PackageImport
           request={importRequest}
@@ -962,7 +1093,27 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
             const enabled = Object.fromEntries(characters.map(({ characterId, version }) => [characterId, version]));
             setVersions((previous) => ({ ...previous, ...enabled }));
             setActivated(characters);
-            void refresh().catch(error => notify(error.message, true));
+            guide.update({ action: 'dismiss', task: 'import' });
+            void refresh()
+              .then(async () => {
+                if (!characters.length) return;
+                if (
+                  guide.preferences?.home === 'skipped' ||
+                  guide.preferences?.dismissed.includes('ai-choice')
+                ) {
+                  return;
+                }
+                const status = await command('guide-chat-status').catch(() => null);
+                if (status && status.available !== false && !status.configured) {
+                  const first = characters[0];
+                  const matched = current.current?.items.find(
+                    (item) => item.characterId === first.characterId && item.version === first.version,
+                  );
+                  setAiChoiceRoleName(matched?.name || '');
+                  setAiChoiceOpen(true);
+                }
+              })
+              .catch((error) => notify(error.message, true));
             notify(t(($) => $['package-ui-updated']));
           }}
           viewPackages={page === 'packages' ? undefined : () => {

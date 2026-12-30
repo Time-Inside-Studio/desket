@@ -281,3 +281,52 @@ func TestSpeechBubbleShakeOffsetAndLocalizedFailure(t *testing.T) {
 		t.Fatalf("expected shake to clear once past 180ms window, got %+v", conv.shake)
 	}
 }
+
+func TestComposerUnconfiguredSetupAndQuickChatGuideDismiss(t *testing.T) {
+	var calls []recordedCall
+	conv := &Conversation{
+		kind:        "composer",
+		initialized: true,
+		invoke: func(kind, channel string, args ...any) (json.RawMessage, error) {
+			calls = append(calls, recordedCall{kind: kind, channel: channel, args: args})
+			return json.RawMessage(`{}`), nil
+		},
+	}
+	view := ui.NewTester(conv.view, 340, 220)
+	view.Frame()
+	cfgBtn, ok := view.Find("去配置")
+	if !ok {
+		t.Fatalf("expected unconfigured composer to show 去配置 CTA, got %v", view.Texts())
+	}
+	view.ClickAt(cfgBtn.X+cfgBtn.W/2, cfgBtn.Y+cfgBtn.H/2)
+	openedChatSetup := false
+	for _, call := range calls {
+		if call.channel == "panel:open" && len(call.args) == 1 && call.args[0] == "chat-setup" {
+			openedChatSetup = true
+		}
+	}
+	if !openedChatSetup {
+		t.Fatalf("expected panel:open chat-setup, got %+v", calls)
+	}
+
+	calls = nil
+	conv.state.AI.BaseURL = "https://api.example.com/v1"
+	conv.state.AI.Model = "example-chat"
+	conv.state.QuickChatGuideShown = true
+	view.Frame()
+	if err := view.Click("我知道了"); err != nil {
+		t.Fatalf("expected dismissible quick-chat guide button: %v", err)
+	}
+	if conv.state.QuickChatGuideShown {
+		t.Fatal("expected QuickChatGuideShown to clear immediately on click")
+	}
+	dismissed := false
+	for _, call := range calls {
+		if call.channel == "guide:dismiss" && len(call.args) == 1 && call.args[0] == "quick-chat" {
+			dismissed = true
+		}
+	}
+	if !dismissed {
+		t.Fatalf("expected guide:dismiss quick-chat, got %+v", calls)
+	}
+}

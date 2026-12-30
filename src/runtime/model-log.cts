@@ -54,19 +54,17 @@ class Store{
   start(role,meta={},secrets=[]){
     const epoch=this.epoch,level=this.level;if(this.closed)return {request(){},response(){},note(){},end(){}};
     const scoped=context.getStore(),id=crypto.randomUUID(),started=Date.now(),traceId=this.diagnostics?(this.diagnostics.context().traceId||scoped?.turn||crypto.randomUUID()):null;
-    const logScope={...this.diagnosticScope,traceId};let ended=false;
-    if(!this.closed)this.diagnostics?.event('model.request.started',{module:'model',category:'business',status:'started',scope:logScope,details:{operation:role,requestId:id}});
-    const finish=(status,value)=>{if(ended)return;ended=true;const text=String(value?.message||value||'').toLowerCase();const outcome=status==='cancelled'?'cancelled':status==='partial'?'partial':status==='error'&&/(timeout|超时)/.test(text)?'timeout':status==='error'?'failed':'succeeded';this.diagnostics?.event('model.request.finished',{module:'model',category:outcome==='failed'||outcome==='timeout'?'error':'business',level:outcome==='failed'?'error':outcome==='timeout'?'warn':'info',status:outcome==='cancelled'?'cancelled':outcome==='succeeded'?'succeeded':outcome==='partial'?'partial':'failed',scope:logScope,details:{operation:role,requestId:id,durationMs:Date.now()-started,outcome},...(status==='error'?{error:value}:{})});};
-    if(this.closed||level==='off')return {request(){},response(){},note(){},end:finish};
-
+    const lifecycle=require('./model-http.cjs').requestTrace(this.diagnostics,{...this.diagnosticScope,traceId},role,id);
+    if(this.closed||level==='off')return lifecycle;
     const row={id,turn:scoped?.store===this?scoped.turn:'',time:started,role,status:'running',level,...clean(meta,secrets),...(traceId?{traceId}:{})};
     this.rows.push(row);this.changed(true);
     const update=fn=>{if(epoch!==this.epoch||this.level==='off'||!this.rows.includes(row))return;fn();this.changed();};
     const detail=(name,value)=>update(()=>{if(level==='detailed'&&this.level==='detailed')(row.details||={})[name]=clean(value,secrets);});
     return {
       request:value=>detail('request',value),response:value=>detail('response',value),
-      note:value=>update(()=>{row.diagnostic={...row.diagnostic,...clean(value,secrets)};}),
-      end:(status,value)=>{finish(status,value);update(()=>{row.status=status;row.durationMs=Date.now()-row.time;if(value!==undefined){if(status==='success'){if(level==='detailed'&&this.level==='detailed')(row.details||={}).result=clean(value,secrets);}else row.error=clean(String(value?.message||value),secrets);}require('./model-usage.cjs').record(this.totals,row);});this.flush();}
+      http:lifecycle.http,
+      note:value=>{lifecycle.note(value);update(()=>{row.diagnostic={...row.diagnostic,...clean(value,secrets)};});},
+      end:(status,value)=>{lifecycle.end(status,value);update(()=>{row.status=status;row.durationMs=Date.now()-row.time;if(value!==undefined){if(status==='success'){if(level==='detailed'&&this.level==='detailed')(row.details||={}).result=clean(value,secrets);}else row.error=clean(String(value?.message||value),secrets);}require('./model-usage.cjs').record(this.totals,row);});this.flush();}
     };
   }
   export(ids){
@@ -78,19 +76,19 @@ class Store{
 }
 let active=null;
 function init(file,options){active=new Store(file,options);return active;}
-async function trackStore(store,role,meta,secrets,run){
-  const trace=store?.start(role,meta,secrets)||{request(){},response(){},note(){},end(){}};
+async function trackStore(store,role,meta,secrets,run,diagnostics){
+  const trace=store?.start(role,meta,secrets)||require('./model-http.cjs').requestTrace(diagnostics,{},role);
   trace.character=store?.diagnosticScope?.characterId;
   trace.feature=role;
   try{const result=await run(trace);trace.end('success');return result;}
   catch(error){trace.end(/取消|超时|abort|timeout/i.test(error.message)?'cancelled':'error',error);throw error;}
 }
-function noteStore(store,role,value){const trace=store?.start(role);trace?.note(value);trace?.end(/appearance|mood|validation/.test(role)?'partial':'success');}
-function createLogger({store}){
+function noteStore(store,role,value){const trace=store?.start(role);trace?.note(value);trace?.end('success');}
+function createLogger({store,diagnostics}){
   // null is an explicit non-persistent target for platform-only diagnostics.
   if(store!==null&&!(store instanceof Store))throw new TypeError('日志缺少显式记录库');
   return Object.freeze({
-    track:(role,meta,secrets,run)=>trackStore(store,role,meta,secrets,run),
+    track:(role,meta,secrets,run)=>trackStore(store,role,meta,secrets,run,diagnostics),
     note:(role,value)=>noteStore(store,role,value),
     scope:run=>{const turn=crypto.randomUUID(),execute=()=>context.run({store,turn},run);return store?.diagnostics?store.diagnostics.withScope({...store.diagnosticScope,traceId:store.diagnostics.context().traceId||turn},execute):execute();}
   });

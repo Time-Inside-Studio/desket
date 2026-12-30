@@ -111,11 +111,13 @@ async function bind(q) {
 }
 for (const group of [false, true]) {
   const kind = group ? 'group' : 'private';
-  test('real Tencent SDK discovers, binds and replies to ' + kind, async (t) => {
+  test('real Tencent SDK discovers, binds, replies and initiates ' + kind, async (t) => {
     const { q, c, send, sent, received, identifies } = await fixture(t, true);
     const config = { adapter: 'qq-official', appId: '123', appSecret: 'fixture', targetKind: kind, targetId: '' };
     await q.command('qq:save', config);
+    assert.equal(q.workingState(true), 'unbound');
     const session = await q.command('qq:discover');
+    assert.equal(q.workingState(true), 'identifying');
     let code;
     await until(async () => (code = (await q.command('qq:discover-status', session)).code));
     const emit = (s, content) =>
@@ -141,7 +143,9 @@ for (const group of [false, true]) {
     assert.equal(q.bound(), false);
     await q.command('qq:save', { ...config, targetId });
     await bind(q);
+    assert.equal(q.workingState(true), 'online');
     q.paused = true;
+    assert.equal(q.workingState(true), 'paused');
     q.paused = false;
     assert.equal(identifies.length, 2);
     assert.ok(identifies.every((d) => d.intents === 1 << 25 && d.token === 'QQBot fake'));
@@ -150,7 +154,49 @@ for (const group of [false, true]) {
     await until(() => c.store.data.outbox[0]?.status === 'sent');
     assert.deepEqual(received, ['hello']);
     assert.deepEqual(sent[0].body, { content: 'reply', msg_type: 0, msg_id: 'in', msg_seq: 1 });
+    q.enqueue({ kind: 'event', text: 'reminder' });
+    await until(() => c.store.data.outbox[1]?.status === 'sent');
+    assert.deepEqual(sent[1].body, { content: 'reminder', msg_type: 0 });
     assert.ok(sent.every((row) => row.path === (group ? '/v2/groups/target/messages' : '/v2/users/target/messages')));
+  });
+  test('OneBot forward WebSocket routes only bound ' + kind + ' and reconnects', async (t) => {
+    const { q, c, send, sent, received, wsUrl, auth, disconnect } = await fixture(t, false);
+    await q.command('qq:save', {
+      adapter: 'onebot-v11',
+      baseUrl: wsUrl,
+      token: 'fixture',
+      targetKind: kind,
+      player: group ? '' : '123456',
+      targetId: '123456',
+    });
+    await bind(q);
+    const event = {
+      time: Math.floor(Date.now() / 1000),
+      post_type: 'message',
+      message_type: kind,
+      self_id: 654321,
+      user_id: 123456,
+      group_id: 123456,
+      message_id: 1,
+      message: 'hello',
+    };
+    if (group) {
+      send({ ...event, message_id: 3 });
+      event.message = '[CQ:at,qq=654321] hello';
+    }
+    send({ ...event, message_id: 2, group_id: 111111, user_id: 111111 });
+    send(event);
+    send(event);
+    await until(() => c.store.data.outbox[0]?.status === 'sent');
+    assert.deepEqual(received, ['hello']);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].path, group ? 'send_group_msg' : 'send_private_msg');
+    assert.equal(sent[0].body[group ? 'group_id' : 'user_id'], 123456);
+    disconnect();
+    await until(() => !q.connected);
+    await q.health(Date.now() + 60000);
+    assert.equal(q.connected, true);
+    assert.ok(auth.every((value) => value === 'Bearer fixture'));
   });
 }
 test('OneBot HTTP groups require an at segment and send to group_id', async (t) => {
@@ -176,6 +222,32 @@ test('OneBot HTTP groups require an at segment and send to group_id', async (t) 
   assert.equal(sent[0].path, '/send_group_msg');
   assert.equal(sent[0].body.group_id, 123456);
 });
+test('title bar exposes only configured bots and live role state', () => {
+  const { SettingsRepository } = require('../dist/runtime/platform/settings-repository.cjs');
+  const repo = new SettingsRepository(os.tmpdir());
+  const data = {
+    connections: [
+      { id: 'api', type: 'chat', name: 'unrelated' },
+      { id: 'qq', type: 'qq', name: 'Official', adapter: 'qq-official', appId: '123' },
+      { id: 'ws', type: 'qq', name: 'Socket', baseUrl: 'ws://example.invalid' },
+    ],
+  };
+  repo.core = () => ({ data });
+  const unregister = repo.registerLive('i', {
+    characterId: 'example',
+    version: '1',
+    botStatus: () => ({ connectionId: 'ws', state: 'online', targetId: 'hidden' }),
+  });
+  assert.deepEqual(repo.botSummary(), [
+    { id: 'qq', name: 'Official', missingKey: true, roles: [] },
+    { id: 'ws', name: 'Socket', missingKey: false, roles: [{ characterId: 'example', version: '1', state: 'online' }] },
+  ]);
+  unregister();
+  assert.deepEqual(repo.botSummary()[1].roles, []);
+  data.connections = [];
+  assert.deepEqual(repo.botSummary(), []);
+});
+
 test('QR authorization starts a receive-only SDK gateway and hands off before binding', async (t) => {
   const { clients, sent, send, identifies } = await fixture(t, true);
   const pairing = new QQPairing((handlers) => {

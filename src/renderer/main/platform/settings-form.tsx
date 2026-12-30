@@ -39,11 +39,23 @@ import { createWindowView } from '../../shared/window-view';
 import { Action, Button } from '../../shared/ui/button';
 import { Collapsible } from '../../shared/ui/collapsible';
 import { Badge } from '../../shared/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../shared/ui/dialog';
+import { Input } from '../../shared/ui/input';
+import { NativeSelect } from '../../shared/ui/native-select';
 import { Toolbar } from '../../shared/ui/page-layout';
 import { FormControl, FormField } from './settings-fields';
+import { QuickMenuEditor } from './quick-menu-editor';
+import { SectionScheduleBar } from './visual-settings-controls';
 import { uiLabel, type Model, type Field, type Block, type SettingsIcon } from './settings-model';
 import { SegmentedControl } from '../../shared/ui/segmented-control';
-import { InfoTip } from '../../shared/ui/tooltip';
+import { InfoTip, renderMultilineCopy } from '../../shared/ui/tooltip';
 import { cn } from '../../shared/ui/utils';
 
 const empty: Model = { epoch: 0, formEpoch: 0, content: [], tabs: [], busy: false };
@@ -115,7 +127,10 @@ function partitionControlSections(blocks: Block[]): Array<{ card: boolean; block
     }
   };
   for (const block of blocks) {
-    if (block.type === 'group' && (block.kind === 'purpose-grid' || block.kind === 'purpose-card')) {
+    if (
+      block.type === 'quick-menu' ||
+      (block.type === 'group' && (block.kind === 'purpose-grid' || block.kind === 'purpose-card'))
+    ) {
       flush();
       sections.push({ card: false, blocks: [block] });
       continue;
@@ -156,6 +171,19 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
       case 'bot-qr':
         return <QRCodeSVG key={key} value={block.url} title={uiLabel(text, block.label)} role="img"
           size={208} level="M" marginSize={4} className="h-auto max-w-full" />;
+      case 'quick-menu':
+        return (
+          <Fragment key={key}>
+            <QuickMenuEditor
+              value={block.value}
+              defaultValue={block.defaultValue}
+              overridden={block.overridden}
+              disabled={busy || block.disabled}
+              onOverride={block.onOverride}
+              onChange={block.onChange}
+            />
+          </Fragment>
+        );
       case 'field':
         return (
           <Fragment key={key}>
@@ -176,7 +204,11 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
               <span>{uiLabel(text, block.title)}</span>
               {block.tip && <InfoTip label={uiLabel(text, block.title)} content={uiLabel(text, block.tip)} />}
             </h3>
-            {block.help && <p className="max-w-[68ch] leading-relaxed">{uiLabel(text, block.help)}</p>}
+            {block.help && (
+              <p className="max-w-[68ch] leading-relaxed whitespace-pre-line">
+                {renderMultilineCopy(uiLabel(text, block.help))}
+              </p>
+            )}
           </div>
         );
       case 'note':
@@ -188,11 +220,11 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
           <p
             key={key}
             id={block.id}
-            className={block.style && noteClasses[block.style]}
+            className={cn(block.style && noteClasses[block.style], 'whitespace-pre-line')}
             role={block.live ? 'status' : undefined}
             aria-live={block.live ? 'polite' : undefined}
           >
-            {block.format ? block.format(text) : uiLabel(text, block.text)}
+            {renderMultilineCopy(block.format ? block.format(text) : uiLabel(text, block.text))}
           </p>
         );
       case 'action':
@@ -272,8 +304,8 @@ function Blocks({ blocks, busy }: { blocks: Block[]; busy: boolean }) {
                     </legend>
                   )}
                   {block.subtitle && (
-                    <p className="mt-1 mb-0 clear-left max-w-[68ch] text-caption leading-relaxed text-muted-foreground">
-                      {uiLabel(text, block.subtitle)}
+                    <p className="mt-1 mb-0 clear-left max-w-[68ch] text-caption leading-relaxed whitespace-pre-line text-muted-foreground">
+                      {renderMultilineCopy(uiLabel(text, block.subtitle))}
                     </p>
                   )}
                 </div>
@@ -445,6 +477,138 @@ function DefaultsGuide() {
   );
 }
 
+function ProactiveAssistDialog({
+  inquiry,
+  busy,
+}: {
+  inquiry: NonNullable<Model['assistInquiry']>;
+  busy: boolean;
+}) {
+  const text = useSettingsText();
+  const [mode, setMode] = useState<'light' | 'primary'>('light');
+  const [lightModel, setLightModel] = useState(() => {
+    const candidate = inquiry.availableModels.find(
+      (id) => id !== inquiry.primaryModel && /mini|flash|haiku|lite|small|8b|7b/i.test(id),
+    );
+    return candidate || '';
+  });
+  const [alsoMemory, setAlsoMemory] = useState(true);
+
+  const canConfirm = mode === 'primary' || lightModel.trim().length > 0;
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) inquiry.onSkip(); }}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={!busy}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-compact">
+            <Sparkles className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <span>{text(($) => $['settings-assist-inquiry-title'])}</span>
+          </DialogTitle>
+          <DialogDescription>{text(($) => $['settings-assist-inquiry-desc'])}</DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-control">
+          <label
+            className={cn(
+              'grid cursor-pointer gap-control rounded-panel border p-panel transition-colors',
+              mode === 'light' ? 'border-primary bg-selection/65' : 'border-border bg-card hover:bg-accent/45',
+            )}
+          >
+            <div className="flex items-start gap-control">
+              <input
+                type="radio"
+                name="assist-inquiry-mode"
+                className="mt-1 accent-primary"
+                checked={mode === 'light'}
+                onChange={() => setMode('light')}
+              />
+              <div className="grid min-w-0 gap-0.5">
+                <span className="text-body font-semibold text-foreground">
+                  {text(($) => $['settings-assist-inquiry-light-title'])}
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {text(($) => $['settings-assist-inquiry-light-desc'])}
+                </span>
+              </div>
+            </div>
+            {mode === 'light' && (
+              <div className="grid gap-compact ps-6">
+                {inquiry.availableModels.length > 0 && (
+                  <NativeSelect
+                    aria-label={text(($) => $['settings-assist-inquiry-light-placeholder'])}
+                    value={inquiry.availableModels.includes(lightModel) ? lightModel : ''}
+                    onChange={(event) => {
+                      if (event.currentTarget.value) setLightModel(event.currentTarget.value);
+                    }}
+                  >
+                    <option value="">{text(($) => $['settings-select-a-model-then-save'])}</option>
+                    {inquiry.availableModels.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+                <Input
+                  value={lightModel}
+                  maxLength={500}
+                  placeholder={text(($) => $['settings-assist-inquiry-light-placeholder'])}
+                  onChange={(event) => setLightModel(event.currentTarget.value)}
+                />
+                <label className="mt-tight flex cursor-pointer items-center gap-compact text-caption text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={alsoMemory}
+                    onChange={(event) => setAlsoMemory(event.currentTarget.checked)}
+                  />
+                  <span>{text(($) => $['settings-assist-inquiry-also-memory'])}</span>
+                </label>
+              </div>
+            )}
+          </label>
+
+          <label
+            className={cn(
+              'flex cursor-pointer items-start gap-control rounded-panel border p-panel transition-colors',
+              mode === 'primary' ? 'border-primary bg-selection/65' : 'border-border bg-card hover:bg-accent/45',
+            )}
+          >
+            <input
+              type="radio"
+              name="assist-inquiry-mode"
+              className="mt-1 accent-primary"
+              checked={mode === 'primary'}
+              onChange={() => setMode('primary')}
+            />
+            <div className="grid min-w-0 gap-0.5">
+              <span className="text-body font-semibold text-foreground [overflow-wrap:anywhere]">
+                {text(($) => $['settings-assist-inquiry-primary-title'], { model: inquiry.primaryModel })}
+              </span>
+              <span className="text-caption text-muted-foreground">
+                {text(($) => $['settings-assist-inquiry-primary-desc'])}
+              </span>
+            </div>
+          </label>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="ghost" disabled={busy} onClick={inquiry.onSkip}>
+            {text(($) => $['settings-assist-inquiry-skip'])}
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !canConfirm}
+            onClick={() => inquiry.onConfirm({ mode, lightModel: lightModel.trim(), alsoMemory })}
+          >
+            {text(($) => $['settings-assist-inquiry-confirm'])}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function RoleGrouping() {
   const model = role.useSnapshot();
   return (
@@ -494,16 +658,27 @@ export function SettingsBody({
       {guide && <>
         <TaskGuide task="models"
           target={guide.current === 0 ? '#global-settings-body [name=baseUrl]'
-            : guide.current === 2 && guide.backHome ? '#guide-return-home'
-            : guide.services ? '#ai-tab-chat' : '#global-settings-body [name=chat-model]'}
-          title={t(guide.current === 0 ? $ => $['core-guide-service'] : guide.current === 1 ? $ => $['core-guide-model'] : $ => $['core-guide-talk'])}>
-          <p>{guide.current === 0 ? t($ => $['core-guide-serviceHint']) : guide.current === 1 ? t($ => $['core-guide-modelHint']) : t($ => $['core-guide-saved'])}</p>
+            : guide.current === 3 && guide.backHome ? '#guide-return-home'
+            : guide.services ? '#ai-tab-chat'
+            : guide.current === 1 ? '#pull-chat-models'
+            : '#global-settings-body .model-picker, #global-settings-body [name=chat-model]'}
+          title={t(guide.current === 0 ? $ => $['core-guide-service']
+            : guide.current === 1 ? $ => $['core-guide-pull-models']
+            : guide.current === 2 ? $ => $['core-guide-model']
+            : $ => $['core-guide-talk'])}>
+          <p>{renderMultilineCopy(
+            guide.current === 0 ? t($ => $['core-guide-serviceHint'])
+            : guide.current === 1 ? t($ => $['core-guide-pull-models-hint'])
+            : guide.current === 2 ? t($ => $['core-guide-modelHint'])
+            : t($ => $['core-guide-saved']),
+          )}</p>
         </TaskGuide>
-        {guide.fromChat && <p className="mb-field text-caption text-muted-foreground">{t($ => $['core-guide-origin'])}</p>}
+        {guide.fromChat && <p className="mb-field text-caption whitespace-pre-line text-muted-foreground">{renderMultilineCopy(t($ => $['core-guide-origin']))}</p>}
         {guide.backHome && <div className="mb-field"><Button id="guide-return-home" type="button" size="sm" variant="outline" disabled={model.busy} onClick={guide.backHome}>
           {t($ => $['core-guide-back'])}
         </Button></div>}
       </>}
+      {model.assistInquiry && <ProactiveAssistDialog inquiry={model.assistInquiry} busy={model.busy} />}
       {model.petSize && <PetSize model={model.petSize} busy={model.busy} />}
       {model.soundGuide && <TaskGuide task="sound" target="#role-settings-body [data-guide-target=voiceVolume]" title={t($ => $['core-guide-volume'])}>{t($ => $['core-guide-sound'])}</TaskGuide>}
       {mode === 'platform' && model.defaultsGuide && <DefaultsGuide />}
@@ -537,6 +712,7 @@ export function SettingsBody({
                   className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
                 >
                   <Blocks blocks={section.blocks} busy={model.busy} />
+                  <SectionScheduleBar blocks={section.blocks} />
                 </section>
               ) : (
                 <Fragment key={index}>
@@ -557,7 +733,9 @@ export function SettingsBody({
       {mode === 'role' && active === 'assets' && <RoleGrouping />}
       {model.assets && renderAssets?.(model.assets)}
       {active === 'persona' && identityControls}
-      {mode === 'platform' && active === 'general' && generalControls}
+      {mode === 'platform' && active === 'general' && generalControls && (
+        <div className="mt-panel grid min-w-0 gap-panel">{generalControls}</div>
+      )}
     </div>
   );
 }

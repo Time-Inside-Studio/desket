@@ -91,3 +91,27 @@ test('chat assistance respects context resets, first-turn opt-in and concurrent 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('chat assist inherits platform chatAssistDefaults when role overrides are absent and exposes primaryModel', async () => {
+  const data = {
+    chatAssistDefaults: {
+      title: { enabled: true, model: 'mini-helper' },
+      suggest: { enabled: true, model: 'mini-helper' },
+      complete: { enabled: false, model: '' },
+    },
+  };
+  const platform = { core: () => ({ data }), writeCore: () => {} };
+  const local = {};
+  const assist = createChatAssist(
+    () => ({
+      companion: { store: { data: local }, change: (fn) => fn(local) },
+      state: { ai: { model: 'primary-flagship', baseUrl: 'https://api.example.com/v1' } },
+    }),
+    platform,
+  );
+  const loaded = await assist.run({ kind: 'settings' });
+  assert.equal(loaded.primaryModel, 'primary-flagship');
+  assert.equal(loaded.settings.title.enabled, true);
+  assert.equal(loaded.settings.title.model, 'mini-helper');
+  assert.equal(loaded.settings.suggest.enabled, true);
+});

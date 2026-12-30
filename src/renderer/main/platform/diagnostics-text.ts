@@ -1,6 +1,21 @@
 import type { AppLanguage } from '../../../shared/contracts/language';
 
 const labels = {
+  captureStart: ['记录模型原文 10 分钟', '記錄模型原文 10 分鐘', 'Capture model bodies for 10 minutes'],
+  captureStop: ['停止并清除原文', '停止並清除原文', 'Stop and clear bodies'],
+  capturePrivacy: ['原文可能包含所有运行中角色的对话、提示词和图片，仅在本机内存中保留最近 8 次模型请求，停止或到期后清除，不随诊断包导出', '原文可能包含所有執行中角色的對話、提示詞和圖片，僅在本機記憶體中保留最近 8 次模型請求，停止或到期後清除，不隨診斷包匯出', 'Bodies may include chats, prompts and images for all active characters. Only the last 8 requests are held in local memory. They are cleared when capture stops or expires and excluded from exports.'],
+  captureHelp: ['记录中 · 复现问题后刷新，打开「模型请求结束」查看原文', '記錄中 · 重現問題後重新整理，開啟「模型請求結束」查看原文', 'Capturing · Reproduce the issue, refresh, then open “Model request finished” to inspect the bodies.'],
+  modelStarted: ['模型请求开始', '模型請求開始', 'Model request started'],
+  modelFinished: ['模型请求结束', '模型請求結束', 'Model request finished'],
+  captureMissing: ['这次请求没有可查看的原文，请在记录期间重新测试', '這次請求沒有可檢視的原文，請在記錄期間重新測試', 'No bodies available for this request. Run the test again while capture is active.'],
+  requestBody: ['请求原文', '請求原文', 'Request body'],
+  responseBody: ['响应原文', '回應原文', 'Response body'],
+  partialBody: ['仅显示已采集的部分', '僅顯示已擷取的部分', 'Partial capture'],
+  noBody: ['无正文', '無正文', 'No body'],
+  copyRequest: ['复制请求原文', '複製請求原文', 'Copy request body'],
+  copyResponse: ['复制响应原文', '複製回應原文', 'Copy response body'],
+  bodyCopied: ['已复制，请在分享前检查隐私内容', '已複製，請在分享前檢查隱私內容', 'Copied. Check for private content before sharing.'],
+  copyManually: ['无法访问剪贴板，请选中原文后复制', '無法存取剪貼簿，請選取原文後複製', 'Clipboard unavailable. Select the body and copy it manually.'],
   issue: ['按问题查看', '按問題查看', 'Find by issue'],
   noReply: ['聊天没回复', '聊天沒回覆', 'No reply'],
   wrongModel: ['模型请求失败', '模型請求失敗', 'Model request failed'],
@@ -104,6 +119,8 @@ export const diagnosticsCatalogs = {
 } satisfies Record<AppLanguage, Record<DiagnosticsKey, string>>;
 
 export const diagnosticEvents: Record<string, DiagnosticsKey> = {
+  'model.request.started': 'modelStarted',
+  'model.request.finished': 'modelFinished',
   'operation.started': 'operationStarted',
   'operation.finished': 'operationFinished',
   'package.preview.started': 'packagePreview',

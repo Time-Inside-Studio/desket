@@ -13,7 +13,7 @@ const refreshMs = 15 * 60_000;
 const retryMs = 60_000;
 
 // One in-memory cache per running character. A network lookup is optional for every turn.
-export function createRealitySource(now: () => number, request = fetch, urls = services) {
+export function createRealitySource(now: () => number, request: typeof fetch = require('./system-proxy.cjs').networkFetch, urls = services) {
   let cached: { key: string; at: number; ttl: number; data: LocalData } | undefined;
   async function read(preferences: Preferences, signal: AbortSignal) {
     const city = preferences.city;

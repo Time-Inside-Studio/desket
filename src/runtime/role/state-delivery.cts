@@ -49,13 +49,16 @@ function createStateDelivery({
   updateRoleStatus,
   interfaceLocale = () => 'zh-CN',
   roleName = () => characterPack.manifest.name,
+  readGuide = () => null,
   clock = Date.now,
 }) {
   function snapshot() {
+    const guide = readGuide?.();
     return {
       ...live.state,
       interfaceLanguage: interfaceLocale(),
       roleName: roleName(),
+      quickChatGuideShown: !!(guide && guide.home !== 'skipped' && !guide.dismissed?.includes('quick-chat')),
       worldSilent: live.worldSilent,
       worldInteraction: live.worldRole?.view() || null,
       careEnabled: roleCare.enabled,

@@ -1,6 +1,6 @@
 'use strict';
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-const toolbarActions=Object.freeze(['feed','rest','wake','chat','hide']);
+const toolbarActions=Object.freeze(['feed','rest','wake','chat','longChat','wardrobe','journal','hide']);
 function validateLocalized(localized,collectionId){
   if(localized===undefined)return;
   if(!object(localized)||Object.keys(localized).length>4)throw Error('角色展示本地化资料无效');

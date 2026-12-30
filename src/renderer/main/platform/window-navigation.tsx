@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Blocks,
+  Bot,
   ChevronRight,
   LayoutGrid,
   Bug,
@@ -34,7 +35,7 @@ import { Button } from '../../shared/ui/button';
 import { ScrollArea } from '../../shared/ui/scroll-area';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '../../shared/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
-import type { PocketSyncSummary } from './workspace/model';
+import type { BotSummary, PocketSyncSummary, RoleTarget } from './workspace/model';
 import { settings as settingsApi } from './api';
 import { ThemeScope } from './theme';
 import { WindowToaster } from '../../shared/ui/sonner';
@@ -64,6 +65,138 @@ export function PlatformBrand() {
       <DesketWordmark className="space-brand-wordmark h-[12px] w-auto translate-y-[0.5px] text-foreground" />
       <span className="sr-only">Desket</span>
     </span>
+  );
+}
+
+type BotControls = {
+  bots?: BotSummary[];
+  botRoleName: (role: RoleTarget) => string;
+  onManageBot: (role?: RoleTarget) => Promise<unknown>;
+};
+
+function BotStatus({
+  bots = [],
+  botRoleName,
+  onManageBot,
+  onError,
+}: BotControls & { onError: (message: string, error: boolean) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  if (!bots.length) return null;
+  const labels = {
+    missing: t(($) => $['platform-extra-bot-missing']),
+    inactive: t(($) => $['platform-extra-bot-inactive']),
+    disabled: t(($) => $['platform-extra-bot-disabled']),
+    identifying: t(($) => $['platform-extra-bot-identifying']),
+    unbound: t(($) => $['platform-extra-bot-unbound']),
+    connecting: t(($) => $['platform-extra-bot-connecting']),
+    online: t(($) => $['platform-extra-bot-online']),
+    paused: t(($) => $['platform-extra-bot-paused']),
+    error: t(($) => $['platform-extra-bot-error']),
+  };
+  const online = bots.filter((bot) => !bot.missingKey && bot.roles.some((role) => role.state === 'online')).length;
+  const summary = t(($) => $['platform-extra-bot-summary'], { online, total: bots.length });
+  const states = bots.flatMap((bot) => bot.roles.map((role) => role.state));
+  const problem = bots.some((bot) => bot.missingKey) || states.includes('error');
+  const dot = problem
+    ? 'bg-destructive'
+    : states.includes('unbound')
+      ? 'bg-amber-500'
+      : states.includes('connecting') || states.includes('identifying')
+        ? 'bg-sky-500'
+        : online === bots.length
+          ? 'bg-emerald-500'
+          : online
+            ? 'bg-amber-500'
+            : 'bg-muted-foreground/50';
+  function manage(role?: RoleTarget) {
+    setOpen(false);
+    onManageBot(role && { characterId: role.characterId, version: role.version }).catch((error) =>
+      onError(error.message, true),
+    );
+  }
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <Tooltip open={open ? false : undefined}>
+        <TooltipTrigger asChild>
+          <PopoverPrimitive.Trigger asChild>
+            <Button
+              id="titlebar-bots"
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="relative"
+              aria-label={summary}
+            >
+              <Bot aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className={
+                  'pointer-events-none absolute top-1.5 end-1.5 size-2 rounded-full ring-2 ring-background ' + dot
+                }
+              />
+            </Button>
+          </PopoverPrimitive.Trigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{summary}</TooltipContent>
+      </Tooltip>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          align="end"
+          sideOffset={8}
+          aria-label={summary}
+          className="platform-language-options z-50 grid w-80 max-w-[calc(100vw-24px)] gap-field rounded-panel border border-border bg-popover p-panel text-popover-foreground shadow-floating outline-none"
+        >
+          <div className="text-body font-semibold" aria-live="polite">
+            {summary}
+          </div>
+          <div className="grid max-h-[45vh] gap-tight overflow-y-auto">
+            {bots.map((bot) => (
+              <div key={bot.id} className="grid min-w-0 gap-tight">
+                <span className="text-body font-medium [overflow-wrap:anywhere]">{bot.name}</span>
+                {bot.missingKey || !bot.roles.length ? (
+                  <span className="text-caption text-muted-foreground">
+                    {bot.missingKey ? labels.missing : labels.inactive}
+                  </span>
+                ) : (
+                  bot.roles.map((role) => (
+                    <Button
+                      key={role.characterId}
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto min-w-0 justify-between py-1 text-start"
+                      onClick={() => manage(role)}
+                    >
+                      <span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">
+                        {botRoleName(role)}
+                      </span>
+                      <Badge
+                        variant={
+                          role.state === 'online'
+                            ? 'success'
+                            : role.state === 'error'
+                              ? 'destructive'
+                              : role.state === 'unbound'
+                                ? 'warning'
+                                : 'secondary'
+                        }
+                      >
+                        {labels[role.state]}
+                      </Badge>
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                  ))
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="text-caption text-muted-foreground">{t(($) => $['platform-extra-bot-hint'])}</p>
+          <Button variant="outline" size="sm" onClick={() => manage()}>
+            {t(($) => $['platform-extra-bot-manage'])}
+          </Button>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   );
 }
 
@@ -160,13 +293,16 @@ export function PlatformWindow({
   page,
   revision,
   libraryCount,
+  bots,
+  botRoleName,
+  onManageBot,
   pocketSync,
   version,
   windowBackdrop = 'off',
   onNavigate,
   onError,
   children,
-}: {
+}: BotControls & {
   groups: NavigationGroup[];
   mac?: boolean;
   navigationShortcut?: string;
@@ -453,6 +589,7 @@ export function PlatformWindow({
         </div>
         <div className="platform-titlebar-workspace flex min-w-0 items-center gap-control">
           <div className="platform-caption-actions ms-auto flex shrink-0 items-center gap-tight">
+            <BotStatus bots={bots} botRoleName={botRoleName} onManageBot={onManageBot} onError={onError} />
             {pocketSync?.configured && (
               <PopoverPrimitive.Root open={syncPopoverOpen} onOpenChange={setSyncPopoverOpen}>
                 <Tooltip open={syncPopoverOpen ? false : undefined}>

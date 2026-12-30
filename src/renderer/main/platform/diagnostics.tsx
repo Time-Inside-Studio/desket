@@ -38,6 +38,10 @@ type LogEvent = {
   details?: Record<string, unknown>;
   error?: { code?: string; type?: string; stack?: string[]; fileHash?: string; reference?: string };
 };
+type CapturedAttempt = {
+  attempt: number; method: string; route: string; status?: number;
+  request: string; response: string; requestTruncated: boolean; responseTruncated: boolean;
+};
 type LogResult = { events: LogEvent[]; next?: string | null; gaps?: string[]; health?: Record<string, any> };
 type Run = { runId: string; startedAt: string; lastAt: string; errors: number; stopped: boolean; outcome: string };
 type Overview = { runId: string; runs: Run[]; incidents: LogEvent[]; health: Record<string, any>; gaps: string[] };
@@ -124,6 +128,28 @@ export default function Diagnostics({
   const [preview, setPreview] = useState<ExportReport | null>(null);
   const [detail, setDetail] = useState<LogEvent | null>(null);
   const request = useRef(0);
+  const [bodies, setBodies] = useState<CapturedAttempt[] | null>(null);
+  const [copyStatus, setCopyStatus] = useState<DiagnosticsKey>();
+  const captureUntil = overview?.health.captureUntil || 0;
+  useEffect(() => {
+    if (!captureUntil) return;
+    const timer = window.setTimeout(() => {
+      setBodies(null);
+      setOverview(current => current && { ...current, health: { ...current.health, captureUntil: 0 } });
+    }, Math.max(0, captureUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [captureUntil]);
+  useEffect(() => {
+    setBodies(null);
+    setCopyStatus(undefined);
+    const requestId = detail?.details?.requestId;
+    if (detail?.code !== 'model.request.finished' || typeof requestId !== 'string' || !captureUntil) return;
+    let current = true;
+    void diagnostics('model-bodies', { requestId }).then(result => {
+      if (current && result.until > Date.now()) setBodies(result.attempts);
+    }).catch(() => { if (current) setBodies([]); });
+    return () => { current = false; };
+  }, [detail, captureUntil]);
 
   const load = useCallback(async () => {
     const generation = ++request.current;
@@ -279,6 +305,19 @@ export default function Diagnostics({
       setBusy(false);
     }
   };
+  const switchCapture = async () => {
+    setBusy(true);
+    try {
+      const { until } = await diagnostics('model-capture', { enabled: !captureUntil });
+      setBodies(null);
+      setOverview(current => current && { ...current, health: { ...current.health, captureUntil: until } });
+      await load();
+    } catch {
+      setMessage(text('settingsUnavailable'));
+    } finally {
+      setBusy(false);
+    }
+  };
   const switchLevel = async () => {
     setBusy(true);
     try {
@@ -378,6 +417,15 @@ export default function Diagnostics({
                   : text('startDebug')}
               </Button>
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-field rounded-control bg-muted p-field">
+            <div className="min-w-0 flex-1 basis-64 text-caption text-muted-foreground">
+              {!!captureUntil && <p className="font-medium text-foreground" role="status">{text('captureHelp')}</p>}
+              <p>{text('capturePrivacy')}</p>
+            </div>
+            <Button size="sm" variant={captureUntil ? 'secondary' : 'outline'} disabled={busy || !overview} onClick={() => void switchCapture()}>
+              {text(captureUntil ? 'captureStop' : 'captureStart')}
+            </Button>
           </div>
           <div className="flex flex-wrap items-center gap-tight" role="group" aria-label={text('issue')}>
             {([['chat','noReply'],['model','wrongModel'],['render','noPicture'],['package','cannotInstall'],['bot','noBot']] as const).map(([module,label]) => (
@@ -565,6 +613,11 @@ export default function Diagnostics({
                     {typeof row.details?.operation === 'string' && (
                       <span className="truncate font-mono text-caption text-muted-foreground">{row.details.operation}</span>
                     )}
+                    {row.code === 'model.request.finished' && (
+                      <span className="truncate font-mono text-caption">
+                        {[row.details?.protocol, row.details?.httpStatus, row.error?.code, String(row.details?.durationMs ?? 0) + 'ms'].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                     {row.incidentId && <span className="truncate font-mono text-caption text-destructive">{row.incidentId}</span>}
                     <time className="ms-auto shrink-0 text-caption tabular-nums text-muted-foreground">{date(row.utcTime)}</time>
                   </Action>
@@ -595,9 +648,33 @@ export default function Diagnostics({
             <DialogTitle>{detail && eventTitle(detail)}</DialogTitle>
             <DialogDescription>{detail?.module} / {detail && date(detail.utcTime)}</DialogDescription>
           </DialogHeader>
-          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">
-            {JSON.stringify(detail, null, 2)}
-          </pre>
+          <div className="grid max-h-[60vh] min-w-0 gap-field overflow-auto">
+            {bodies?.length === 0 && <Notice>{text('captureMissing')}</Notice>}
+            {bodies && copyStatus && <p role="status" className="text-caption">{text(copyStatus)}</p>}
+            {bodies?.map(item => (
+              <section key={item.attempt} className="grid min-w-0 gap-tight">
+                <h4 className="font-mono text-caption">#{item.attempt} {item.method} {item.route} {item.status}</h4>
+                {(['request', 'response'] as const).map(side => (
+                  <details key={side} open={side === 'response'}>
+                    <summary className="cursor-pointer text-body font-medium">
+                      {text(side === 'request' ? 'requestBody' : 'responseBody')}
+                      {item[side === 'request' ? 'requestTruncated' : 'responseTruncated'] && ' · ' + text('partialBody')}
+                    </summary>
+                    {item[side] && (
+                      <Button variant="ghost" size="sm" onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(item[side]);
+                          setCopyStatus('bodyCopied');
+                        } catch { setCopyStatus('copyManually'); }
+                      }}>{text(side === 'request' ? 'copyRequest' : 'copyResponse')}</Button>
+                    )}
+                    <pre tabIndex={0} className="max-h-[32vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">{item[side] || text('noBody')}</pre>
+                  </details>
+                ))}
+              </section>
+            ))}
+            <pre className="whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">{JSON.stringify(detail, null, 2)}</pre>
+          </div>
           {detail?.traceId && !selection.traceId && !selection.incidentId && (
             <DialogFooter>
               <Button size="sm" variant="outline" onClick={() => { setSelection({ traceId: detail.traceId }); setDetail(null); }}>

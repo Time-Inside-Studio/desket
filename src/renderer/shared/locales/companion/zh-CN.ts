@@ -17,7 +17,7 @@ const catalog = {
   'companion-journal-notices': '在对话中提示记忆变化',
   'companion-journal-permission': '将待整理的用户消息发送给 {{service}} 的 {{model}}，服务商可能计费。关闭在线整理会清空待整理消息',
   'companion-journal-offline': '请先开启在线聊天并选择记忆整理模型，再允许在线整理',
-  'companion-journal-guide': '使用长期记忆时，聊天模型会收到相关记忆。输入「记住：…」「忘记：…」可直接管理手记。手动添加可重新记住已遗忘的内容',
+  'companion-journal-guide': '开启后，聊天时会带入相关长期记忆\n对话中输入「记住：…」或「忘记：…」可直接管理手记\n手动添加可重新记住曾被遗忘的内容',
   'companion-journal-manual': '手动添加',
   'companion-journal-chat': '来自对话',
   'companion-address-relationship-and-speech-habits': '称呼、关系和口癖',
@@ -102,7 +102,7 @@ const catalog = {
   'companion-configure-touch-interactions-and-dialogue': '设置各部位点击参数与台词库 →',
   'companion-appearance': '组合外观',
   'companion-an-outfit-includes-the-full-body-artwork-available-options-depend-on-the-installed-layers-preview-on-the-right-the-desktop-character-changes-when-you-apply-it':
-    '衣装为完整身体素材；选项按实际可用图层开放。右侧实时预览，应用后才改变桌宠',
+    '衣装包含完整身体素材，可选项按已安装图层开放\n右侧可实时预览，点击应用后才会改变桌面角色',
   'companion-appearance-and-locks': '外观与锁定',
   'companion-unlocked': '未锁定',
   'companion-outfit': '服饰',
@@ -140,7 +140,7 @@ const catalog = {
   'companion-choose-mouth': '自选嘴巴',
   'companion-show-blush-with-custom-expression': '自选组合显示脸红',
   'companion-the-selected-expression-is-used-at-rest-follows-emotions-temporarily-during-dialogue-and-returns-afterward-custom-eyes-and-mouths-use-the-original-asset-names-and-the-corresponding-artwork-for-each-pose-the-back-view-and-fixed-frames-hide-facial-features-sleep-takes-priority':
-    '待机使用所选表情，对话期间临时跟随情绪，播放结束后恢复。自选眼睛和嘴巴按原图包名称分类，切换姿态会使用对应素材。背面和固定整帧不显示五官；睡眠优先',
+    '待机表情：平时保持所选表情，对话时临时跟随情绪，结束后恢复\n自选五官：按原图包名称分类，切换姿态时自动匹配对应素材\n特殊状态：背面与固定整帧不显示五官，睡眠状态优先',
   'companion-temporary-asset-preview-changes-are-not-saved': '以下仅为临时素材预览，不保存',
   'companion-eyes-preview': '眼睛预览',
   'companion-mouth-preview': '嘴形预览',

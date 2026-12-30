@@ -8,9 +8,12 @@ function createSettings({
   replyInteraction,
   setSettings,
   resetChatContext,
+  syncFloats,
+  showToolbar,
   live,
 }) {
   function hydrateManagedConfig(next) {
+    if (Array.isArray(next.quickMenu)) live.quickMenu = [...next.quickMenu];
     live.state.settings = S.validateSettings(next.settings, live.state.settings);
     live.state.character = { ...next.character };
     live.state.story = Canon.companionStory(next.story);
@@ -25,6 +28,7 @@ function createSettings({
       prompt: chat.prompt,
       maxOutputTokens: chat.maxOutputTokens,
       sampling: chat.sampling,
+      reasoningEffort: chat.reasoningEffort,
       vision: chat.vision,
       visionVerified: chat.visionVerified,
       visionTarget: chat.visionTarget,
@@ -192,6 +196,13 @@ function createSettings({
       persist();
       if (live.saveError) throw Error(live.saveError);
       live.lastAppliedConfig = next;
+      if (!live.textOnly && JSON.stringify(previous?.quickMenu) !== JSON.stringify(next.quickMenu)) {
+        if (Array.isArray(next.quickMenu) && next.quickMenu.length > 0 && !live.state.settings.toolbarAutoHide) {
+          showToolbar?.(true);
+        } else {
+          syncFloats?.();
+        }
+      }
       broadcast();
     } finally {
       live.applyingManagedSettings = false;

@@ -1,8 +1,19 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink } from 'lucide-react';
+import {
+  ChevronRight,
+  Compass,
+  ExternalLink,
+  GitFork,
+  HeartHandshake,
+  Info,
+  Package,
+  Scale,
+  Users,
+} from 'lucide-react';
 import snapshot from '../../../../shared/core/snapshot.json';
 import { DesketWordmark } from '../../../shared/ui/brand-mark';
+import { Button } from '../../../shared/ui/button';
 import { command } from '../api';
 import {
   ABOUT_AFDIAN_SUPPORTERS,
@@ -65,13 +76,13 @@ function PersonAvatar({ person }: { person: AboutPerson }) {
   );
 }
 
-function PersonRow({ person, compact }: { person: AboutPerson; compact?: boolean }) {
+function PersonRow({ person }: { person: AboutPerson }) {
   const showEmail = person.showEmail !== false && Boolean(person.email);
   return (
     <a
       href={person.profileUrl}
       onClick={handleExternalLink(person.profileUrl)}
-      className={`flex items-center gap-control py-inset transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${compact ? '' : 'px-section'}`}
+      className="-mx-control flex items-center gap-control rounded-control px-control py-row transition-colors hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <PersonAvatar person={person} />
       <div className="min-w-0 flex-1">
@@ -87,11 +98,18 @@ function PersonRow({ person, compact }: { person: AboutPerson; compact?: boolean
   );
 }
 
-function SectionHeading({ children }: { children: ReactNode }) {
-  return <h3 className="px-1 text-micro font-medium text-muted-foreground">{children}</h3>;
+function SubHeading({ children }: { children: ReactNode }) {
+  return <h4 className="text-caption font-medium text-muted-foreground">{children}</h4>;
 }
 
-export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 'version' | 'buildId' | 'bunVersion'>) {
+export function AboutPage({
+  version,
+  buildId,
+  bunVersion,
+  onOpenTutorials,
+}: Pick<WorkspaceView, 'version' | 'buildId' | 'bunVersion'> & {
+  onOpenTutorials?: () => void;
+}) {
   const { t } = useTranslation();
   const commit = 'commit' in snapshot && typeof snapshot.commit === 'string' ? snapshot.commit.slice(0, 7) : '';
   const rows = [
@@ -101,43 +119,74 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
     ['Bun', bunVersion],
   ];
   return (
-    <section id="page-about" className="page platform-enter mx-auto grid w-full max-w-xl content-start gap-panel pb-8">
-      <header className="flex items-center gap-panel py-section">
-        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-muted/60 p-2">
-          <img src="/assets/icon.png" className="size-full object-contain" alt="" draggable={false} />
-        </div>
-        <div className="grid gap-1">
-          <h2 className="leading-none">
-            <DesketWordmark className="h-7 w-auto text-foreground" />
-            <span className="sr-only">Desket</span>
-          </h2>
-          <p className="text-body text-muted-foreground">临时小组 · Time Inside Studio</p>
-        </div>
-      </header>
+    <section id="page-about" className="page platform-enter grid w-full max-w-[920px] content-start gap-panel pb-8">
+      <section className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised">
+        <div className="flex flex-wrap items-center justify-between gap-field pb-field">
+          <div className="flex items-center gap-panel">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-border bg-muted/60 p-2">
+              <img src="/assets/icon.png" className="size-full object-contain" alt="" draggable={false} />
+            </div>
+            <div className="grid gap-1">
+              <h2 className="leading-none">
+                <DesketWordmark className="h-6 w-auto text-foreground" />
+                <span className="sr-only">Desket</span>
+              </h2>
+              <p className="m-0 text-caption text-muted-foreground">临时小组 / Time Inside Studio</p>
+            </div>
+          </div>
 
-      <dl className="divide-y divide-border rounded-panel border border-border bg-card px-section text-body select-text">
-        {rows.map(
-          ([label, value]) =>
-            value && (
-              <div className="flex flex-wrap items-baseline justify-between gap-control py-inset" key={label}>
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="font-mono [overflow-wrap:anywhere]">{value}</dd>
-              </div>
-            ),
-        )}
-      </dl>
+          {onOpenTutorials && (
+            <Button
+              id="open-tutorials"
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenTutorials}
+              className="gap-compact"
+            >
+              <Compass className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{t(($) => $['core-nav-tutorials'])}</span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
 
-      <section className="grid gap-2" aria-labelledby="about-license-heading">
-        <h3 id="about-license-heading" className="px-1 text-micro font-medium text-muted-foreground">
-          {t(($) => $['core-about-license'])}
-        </h3>
-        <div className="grid gap-1 rounded-panel border border-border bg-card px-section py-inset text-body select-text">
+        <dl className="m-0 divide-y divide-border/75 border-t border-border/75 pt-control text-body select-text">
+          {rows.map(
+            ([label, value]) =>
+              value && (
+                <div className="flex flex-wrap items-baseline justify-between gap-control py-row last:pb-0" key={label}>
+                  <dt className="inline-flex items-center gap-compact text-muted-foreground">
+                    <Info className="size-3.5 shrink-0 opacity-65" aria-hidden="true" />
+                    <span>{label}</span>
+                  </dt>
+                  <dd className="m-0 font-mono text-foreground [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+      </section>
+
+      <section
+        className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+        aria-labelledby="about-license-heading"
+      >
+        <div className="settings-section-heading mb-control">
+          <h3
+            id="about-license-heading"
+            className="flex items-center gap-compact text-heading font-semibold tracking-tight"
+          >
+            <Scale className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['core-about-license'])}</span>
+          </h3>
+        </div>
+        <div className="grid gap-1.5 text-body select-text">
           <a
             href="https://github.com/Time-Inside-Studio/desket/blob/master/LICENSE"
             onClick={handleExternalLink('https://github.com/Time-Inside-Studio/desket/blob/master/LICENSE')}
-            className="inline-flex w-fit items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex w-fit items-center gap-compact font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {t(($) => $['core-about-license-name'])}
+            <span>{t(($) => $['core-about-license-name'])}</span>
             <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           </a>
           <p className="m-0 text-caption leading-relaxed text-muted-foreground">
@@ -146,17 +195,26 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
         </div>
       </section>
 
-      <section className="grid gap-2" aria-labelledby="about-repositories-heading">
-        <h3 id="about-repositories-heading" className="px-1 text-micro font-medium text-muted-foreground">
-          {t(($) => $['core-about-repositories'])}
-        </h3>
-        <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card text-body select-text">
+      <section
+        className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+        aria-labelledby="about-repositories-heading"
+      >
+        <div className="settings-section-heading mb-control">
+          <h3
+            id="about-repositories-heading"
+            className="flex items-center gap-compact text-heading font-semibold tracking-tight"
+          >
+            <GitFork className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['core-about-repositories'])}</span>
+          </h3>
+        </div>
+        <div className="divide-y divide-border/75 text-body select-text">
           {ABOUT_REPOSITORIES.map((repo) => (
             <a
               key={repo.id}
               href={repo.url}
               onClick={handleExternalLink(repo.url)}
-              className="flex items-center gap-control px-section py-inset transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="-mx-control flex items-center gap-control rounded-control px-control py-row transition-colors hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-foreground">{repo.label}</div>
@@ -168,11 +226,20 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
         </div>
       </section>
 
-      <section className="grid gap-2" aria-labelledby="about-authors-heading">
-        <h3 id="about-authors-heading" className="px-1 text-micro font-medium text-muted-foreground">
-          {t(($) => $['core-about-authors'])}
-        </h3>
-        <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card text-body select-text">
+      <section
+        className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+        aria-labelledby="about-authors-heading"
+      >
+        <div className="settings-section-heading mb-control">
+          <h3
+            id="about-authors-heading"
+            className="flex items-center gap-compact text-heading font-semibold tracking-tight"
+          >
+            <Users className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['core-about-authors'])}</span>
+          </h3>
+        </div>
+        <div className="divide-y divide-border/75 text-body select-text">
           {ABOUT_AUTHORS.map((author) => (
             <div key={author.github}>
               <PersonRow person={author} />
@@ -181,63 +248,80 @@ export function AboutPage({ version, buildId, bunVersion }: Pick<WorkspaceView, 
         </div>
       </section>
 
-      <section className="grid gap-2" aria-labelledby="about-acknowledgments-heading">
-        <h3 id="about-acknowledgments-heading" className="px-1 text-micro font-medium text-muted-foreground">
-          {t(($) => $['core-about-acknowledgments'])}
-        </h3>
-        <div className="grid gap-panel rounded-panel border border-border bg-card p-section text-body select-text">
-          <div className="grid gap-1">
-            <SectionHeading>{t(($) => $['core-about-special-thanks'])}</SectionHeading>
-            <div className="divide-y divide-border">
-              {ABOUT_SPECIAL_THANKS.map((person) => (
-                <div key={person.github}>
-                  <PersonRow person={person} compact />
-                </div>
-              ))}
-            </div>
-          </div>
+      <section
+        className="settings-section-card grid min-w-0 gap-field rounded-panel border border-border bg-card p-inset shadow-raised text-body select-text"
+        aria-labelledby="about-acknowledgments-heading"
+      >
+        <div className="settings-section-heading">
+          <h3
+            id="about-acknowledgments-heading"
+            className="flex items-center gap-compact text-heading font-semibold tracking-tight"
+          >
+            <HeartHandshake className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['core-about-acknowledgments'])}</span>
+          </h3>
+        </div>
 
-          <div className="grid gap-2 border-t border-border pt-control">
-            <SectionHeading>{t(($) => $['core-about-deep-testers'])}</SectionHeading>
-            <ul className="flex flex-wrap gap-2">
-              {ABOUT_DEEP_TESTERS.map((name) => (
-                <li
-                  key={name}
-                  className="rounded-full border border-border bg-muted/50 px-3 py-1 text-micro text-foreground"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
+        <div className="grid gap-compact">
+          <SubHeading>{t(($) => $['core-about-special-thanks'])}</SubHeading>
+          <div className="divide-y divide-border/75">
+            {ABOUT_SPECIAL_THANKS.map((person) => (
+              <div key={person.github}>
+                <PersonRow person={person} />
+              </div>
+            ))}
           </div>
+        </div>
 
-          <div className="grid gap-2 border-t border-border pt-control">
-            <SectionHeading>{t(($) => $['core-about-afdian-supporters'])}</SectionHeading>
-            <ul className="flex flex-wrap gap-2">
-              {ABOUT_AFDIAN_SUPPORTERS.map((name) => (
-                <li
-                  key={name}
-                  className="rounded-full border border-border bg-muted/50 px-3 py-1 text-micro text-foreground"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          </div>
+        <div className="grid gap-control border-t border-border/75 pt-field">
+          <SubHeading>{t(($) => $['core-about-deep-testers'])}</SubHeading>
+          <ul className="m-0 flex flex-wrap gap-compact p-0 list-none">
+            {ABOUT_DEEP_TESTERS.map((name) => (
+              <li
+                key={name}
+                className="rounded-full border border-border bg-surface-subtle px-3 py-1 text-micro text-foreground"
+              >
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="grid gap-control border-t border-border/75 pt-field">
+          <SubHeading>{t(($) => $['core-about-afdian-supporters'])}</SubHeading>
+          <ul className="m-0 flex flex-wrap gap-compact p-0 list-none">
+            {ABOUT_AFDIAN_SUPPORTERS.map((name) => (
+              <li
+                key={name}
+                className="rounded-full border border-border bg-surface-subtle px-3 py-1 text-micro text-foreground"
+              >
+                {name}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <section className="grid gap-2" aria-labelledby="about-open-source-heading">
-        <h3 id="about-open-source-heading" className="px-1 text-micro font-medium text-muted-foreground">
-          {t(($) => $['core-about-open-source'])}
-        </h3>
-        <div className="flex flex-wrap gap-2 rounded-panel border border-border bg-card p-section text-body select-text">
+      <section
+        className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+        aria-labelledby="about-open-source-heading"
+      >
+        <div className="settings-section-heading mb-field">
+          <h3
+            id="about-open-source-heading"
+            className="flex items-center gap-compact text-heading font-semibold tracking-tight"
+          >
+            <Package className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['core-about-open-source'])}</span>
+          </h3>
+        </div>
+        <div className="flex flex-wrap gap-compact text-body select-text">
           {ABOUT_OPEN_SOURCE_PROJECTS.map((project) => (
             <a
               key={project.name}
               href={project.url}
               onClick={handleExternalLink(project.url)}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-3 py-1 text-micro text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-micro text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>{project.name}</span>
               <ExternalLink className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -325,6 +325,14 @@ async function bindLongChat(api, signal) {
     $('#retry-reply').hidden = isBusy || switching || state.dialogueEnabled === false || last?.role !== 'user' ||
       last.channel === 'qq' || (last.storyKey || '') !== (current?.storyKey || '');
     $('.composer-footer').hidden = !$('#status').textContent && $('#settings').hidden && $('#cancel').hidden && $('#retry-reply').hidden;
+    window.renderLongChatRuntimeState?.({
+      ready: true,
+      aiConfigured: !!(state.ai?.baseUrl && state.ai?.model),
+      dialogueEnabled: state.dialogueEnabled !== false,
+      messageCount: rows.length,
+      memoryEnabled: state.companion?.memoryEnabled,
+      memoryOnline: state.companion?.memoryOnline,
+    });
     draw();
   }
 

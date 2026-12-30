@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { renderMultilineCopy } from './tooltip';
 import { cn } from './utils';
 
 export function PageHeader({
@@ -18,7 +19,11 @@ export function PageHeader({
     <header className={cn('flex flex-wrap items-center justify-between gap-panel', className)} {...props}>
       <div className="min-w-0 space-y-tight">
         <h1 {...headingProps} className={cn('text-title leading-tight font-semibold tracking-tight', headingProps?.className)}>{title}</h1>
-        {description && <p className="max-w-prose text-caption text-muted-foreground">{description}</p>}
+        {description && (
+          <p className="max-w-prose text-caption leading-relaxed whitespace-pre-line text-muted-foreground">
+            {renderMultilineCopy(description)}
+          </p>
+        )}
       </div>
       {actions}
     </header>

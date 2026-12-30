@@ -171,6 +171,7 @@ function preparePocketWrite(settings,scope,value,revision){
     }
     const core=repo.core();if(core.revision!==revision)throw Error('桌面数据已改变，请重新载入后再同步');
     const data=core.data,models=data.api?clone(data.api.models):defaults();
+    const previousProtocol=data.connections.find(row=>row.id===models.chat.connectionId)?.type;
     const incomingProviders=next.providers||[{id:'',name:'手机同步模型',baseUrl:next.baseUrl,model:next.model,memoryModel:next.memoryModel,enabled:next.enabled}];
     const providerRefs=[];
     const used=new Set<string>();
@@ -198,6 +199,7 @@ function preparePocketWrite(settings,scope,value,revision){
     }
     const active=providerRefs.find(row=>row.id===next.activeProviderId)||providerRefs.find(row=>row.connectionId)||providerRefs[0];
     const connection=active?.connectionId?data.connections.find(row=>row.id===active.connectionId):null;
+    if(models.chat.connectionId!==connection?.id||previousProtocol!==connection?.type||models.chat.model!==active?.model)delete models.chat.reasoningEffort;
     models.chat={...models.chat,connectionId:connection?.id||null,model:active?.model||'',enabled:active?.enabled===true,vision:'unknown',visionVerified:false,visionTarget:''};
     const inherit=!!active?.enabled&&active.memoryModel===active.model&&models.memory.mode!=='custom';
     const custom=!!active?.memoryModel&&!inherit;

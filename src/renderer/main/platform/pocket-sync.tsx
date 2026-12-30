@@ -11,7 +11,29 @@ import { IconTooltipButton } from '../../shared/ui/tooltip';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 import { Input } from '../../shared/ui/input';
 import { Textarea } from '../../shared/ui/textarea';
-import { Check, Copy, KeyRound, Laptop, Plus, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import {
+  BookOpen,
+  Brain,
+  CalendarClock,
+  Check,
+  Copy,
+  Cpu,
+  FileText,
+  FolderHeart,
+  Heart,
+  KeyRound,
+  Laptop,
+  MessageCircle,
+  MessagesSquare,
+  Plus,
+  RefreshCw,
+  Shirt,
+  SlidersHorizontal,
+  Smartphone,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { cn } from '../../shared/ui/utils';
 import { settings } from './api';
 
 const scopeGroups = {
@@ -276,10 +298,31 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
     </details>
   );
 
+  const scopeIcons: Record<(typeof syncScopes)[number], typeof Users> = {
+    characters: Users,
+    collections: FolderHeart,
+    preferences: SlidersHorizontal,
+    wardrobe: Shirt,
+    care: Heart,
+    events: CalendarClock,
+    messages: MessageCircle,
+    groups: MessagesSquare,
+    summaries: FileText,
+    memories: Brain,
+    worldbook: BookOpen,
+    model: Cpu,
+  };
+
   const scopeEditor = (
-    <fieldset disabled={busy} className="grid min-w-0 gap-field rounded-panel border border-border p-panel">
-      <div data-guide-target="scope" className="flex items-center justify-between gap-control">
-        <h3>{t(($) => $['platform-extra-pocket-scopes-title'])} / {scopes.length} / {syncScopes.length}</h3>
+    <fieldset disabled={busy} className="grid min-w-0 gap-field rounded-panel border border-border bg-surface-subtle/30 p-inset">
+      <div data-guide-target="scope" className="flex flex-wrap items-center justify-between gap-control">
+        <div className="flex items-center gap-compact">
+          <SlidersHorizontal className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <h3 className="text-heading font-semibold tracking-tight">{t(($) => $['platform-extra-pocket-scopes-title'])}</h3>
+          <Badge variant="secondary" className="tabular-nums">
+            {scopes.length} / {syncScopes.length}
+          </Badge>
+        </div>
         <label className="flex cursor-pointer items-center gap-control text-body">
           <Input type="checkbox" checked={scopes.length === syncScopes.length}
             ref={(element) => { if (element) element.indeterminate = scopes.length > 0 && scopes.length < syncScopes.length; }}
@@ -295,34 +338,59 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
           onChange={event => updateOptions(scopes, event.target.checked)} />
         {t(($) => $['platform-extra-pocket-automatic'])}
       </label>
-      <div className="divide-y divide-border">
+      <div className="grid gap-field">
         {sections.map(([title, kinds]) => (
-          <details key={title} className="py-control">
-            <summary className="cursor-pointer py-control">
-              <span className="float-end tabular-nums text-muted-foreground">
-                {kinds.filter(kind => scopes.includes(kind)).length} / {kinds.length}
+          <div key={title} className="grid gap-control rounded-control border border-border/70 bg-surface-subtle/35 p-field">
+            <div className="flex items-center justify-between gap-compact text-caption font-medium">
+              <span className="text-foreground">{title}</span>
+              <span className="tabular-nums text-muted-foreground">
+                {kinds.filter((kind) => scopes.includes(kind)).length} / {kinds.length}
               </span>
-              {title}
-            </summary>
-            <div className="grid gap-field py-control ps-panel sm:grid-cols-2">
-              {kinds.map(kind => (
-                <label key={kind} className="flex min-h-8 cursor-pointer items-center gap-control rounded-control px-control text-body hover:bg-accent has-focus-visible:bg-accent">
-                  <Input type="checkbox" checked={scopes.includes(kind)} onChange={event =>
-                    updateOptions(event.target.checked ? [...scopes, kind] : scopes.filter(item => item !== kind))} />
-                  {scopeLabels[kind]}
-                </label>
-              ))}
+            </div>
+            <div className="grid gap-compact sm:grid-cols-2 md:grid-cols-3">
+              {kinds.map((kind) => {
+                const Icon = scopeIcons[kind];
+                const checked = scopes.includes(kind);
+                return (
+                  <label
+                    key={kind}
+                    className={cn(
+                      'flex min-h-9 cursor-pointer items-center gap-control rounded-control border px-row py-compact text-caption transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring',
+                      checked
+                        ? 'border-primary/45 bg-primary/8 font-medium text-foreground'
+                        : 'border-border/80 bg-card text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                    )}
+                  >
+                    <Input
+                      type="checkbox"
+                      className="sr-only"
+                      checked={checked}
+                      onChange={(event) =>
+                        updateOptions(
+                          event.target.checked ? [...scopes, kind] : scopes.filter((item) => item !== kind),
+                        )
+                      }
+                    />
+                    <Icon
+                      className={cn('size-4 shrink-0', checked ? 'text-primary' : 'text-muted-foreground')}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{scopeLabels[kind]}</span>
+                    {checked && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
+                  </label>
+                );
+              })}
             </div>
             {kinds === scopeGroups.history && (
-              <p className="ps-panel text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-messages-detail'])}</p>
+              <p className="m-0 text-caption text-muted-foreground">{t(($) => $['platform-extra-pocket-messages-detail'])}</p>
             )}
-          </details>
+          </div>
         ))}
       </div>
       <div className="grid gap-control rounded-control bg-muted/50 p-field text-caption [overflow-wrap:anywhere]" role="status">
         <strong>{visiblePeers.length ? t($ => $['platform-extra-scope-targets'], {names:visiblePeers.map(peer=>peer.label).join(' / ')}) : t($ => $['platform-extra-scope-no-target'])}</strong>
-        <p>{syncScopes.filter(kind=>scopes.includes(kind)).map(kind=>scopeLabels[kind]).join(' / ') || t($ => $['platform-extra-scope-none'])}</p>
-        {draft && <p>{t($ => $['platform-extra-scope-draft'])}</p>}
+        {!scopes.length && <p className="m-0 text-muted-foreground">{t($ => $['platform-extra-scope-none'])}</p>}
+        {draft && <p className="m-0 text-primary">{t($ => $['platform-extra-scope-draft'])}</p>}
       </div>
       {(status?.needsReview || draft) && <Toolbar>
         <Button disabled={busy} onClick={() => void run('pocket-options', { scopes, automatic })}>
@@ -337,22 +405,53 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
   const step = status ? pairingStep(status, !!draft) : null;
 
   return (
-    <Card className="settings-editor min-w-0 gap-panel rounded-panel p-inset">
+    <Card className="settings-editor min-w-0 gap-panel rounded-panel border border-border bg-card p-inset shadow-raised">
       <div className="flex flex-wrap items-start justify-between gap-field">
-        <div className="min-w-0">
-          <h2>{t(($) => $['platform-extra-pocket-title'])}</h2>
-          <p className="settings-intro text-muted-foreground">{t(($) => $['platform-extra-pocket-intro'])}</p>
+        <div className="settings-section-heading min-w-0">
+          <h2 className="flex items-center gap-compact text-heading font-semibold tracking-tight">
+            <Smartphone className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(($) => $['platform-extra-pocket-title'])}</span>
+          </h2>
+          <p className="mt-1 mb-0 max-w-[68ch] text-caption leading-relaxed text-muted-foreground">
+            {t(($) => $['platform-extra-pocket-intro'])}
+          </p>
         </div>
         {status && (
           <Toolbar data-guide-target="pair" className="shrink-0">
             <Button disabled={busy || status.needsReview || !address} onClick={() => void run('pocket-invite', { address })}>
-              <Plus />{t(($) => $['platform-extra-pocket-add'])}
+              <Plus className="size-4 shrink-0" aria-hidden="true" />
+              <span>{t(($) => $['platform-extra-pocket-add'])}</span>
             </Button>
             <Button variant="outline" disabled={busy || status.needsReview || !address} onClick={() => setDialog('join')}>
-              <KeyRound />{t(($) => $['platform-extra-pocket-scan'])}
+              <KeyRound className="size-4 shrink-0" aria-hidden="true" />
+              <span>{t(($) => $['platform-extra-pocket-scan'])}</span>
             </Button>
           </Toolbar>
         )}
+      </div>
+
+      {/* Pure self-contained SVG LAN P2P direct topology schematic */}
+      <div
+        aria-hidden="true"
+        className="flex items-center justify-center rounded-control border border-border/80 bg-surface-subtle/50 px-field py-row"
+      >
+        <svg viewBox="0 0 360 46" className="h-11 w-full max-w-[360px] text-primary">
+          {/* Desktop PC */}
+          <rect x="18" y="7" width="44" height="27" rx="4.5" fill="currentColor" fillOpacity="0.13" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M31 39h18M40 34v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          {/* Encrypted P2P bidirectional link + center lock node */}
+          <line x1="74" y1="19" x2="156" y2="19" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.4" strokeDasharray="3.5 3" />
+          <line x1="204" y1="19" x2="286" y2="19" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.4" strokeDasharray="3.5 3" />
+          <line x1="74" y1="27" x2="156" y2="27" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.4" strokeDasharray="3.5 3" />
+          <line x1="204" y1="27" x2="286" y2="27" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.4" strokeDasharray="3.5 3" />
+          <path d="M282 15.5l4.5 3.5-4.5 3.5M78 23.5L73.5 27 78 30.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="162" y="10" width="36" height="26" rx="8" fill="currentColor" fillOpacity="0.13" stroke="currentColor" strokeWidth="1.5" />
+          <rect x="174" y="21" width="12" height="9" rx="2" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M176.5 21v-2.5a3.5 3.5 0 0 1 7 0V21" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          {/* Mobile Phone */}
+          <rect x="302" y="6" width="24" height="34" rx="5" fill="currentColor" fillOpacity="0.13" stroke="currentColor" strokeWidth="1.6" />
+          <line x1="310" y1="35.5" x2="318" y2="35.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
       </div>
 
       {step !== null && !dialog && !removingPeer && <TaskGuide task="sync"

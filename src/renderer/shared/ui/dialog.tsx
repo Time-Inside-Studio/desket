@@ -8,7 +8,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from './button';
-import { IconTooltipButton } from './tooltip';
+import { IconTooltipButton, renderMultilineCopy } from './tooltip';
 import { ScrollArea } from './scroll-area';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -132,13 +132,19 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   );
 }
 
-function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {
+function DialogDescription({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Description>) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-body text-muted-foreground', className)}
+      className={cn('text-body whitespace-pre-line text-muted-foreground', className)}
       {...props}
-    />
+    >
+      {renderMultilineCopy(children)}
+    </DialogPrimitive.Description>
   );
 }
 

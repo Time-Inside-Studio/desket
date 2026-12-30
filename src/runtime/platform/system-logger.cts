@@ -13,8 +13,8 @@ const STATUSES=new Set(['started','succeeded','rejected','failed','cancelled','s
 const CATEGORIES=new Set(['action','business','state','system','error','performance','recovery']);
 const SCOPES=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId','characterId','packageId','packageVersion','incidentId','buildId']);
 const IDS=new Set(['traceId','spanId','parentSpanId','instanceId','profileId','worldId','buildId']);
-const LABELS=new Set(['outcome','operation','stage','phase','fromPhase','toPhase','reason','check','packageId','packageVersion','characterId','version','kind','systemCode','errorCode','source','trigger','command','channel','method','event','result','transactionId','requestId','part','pose']);
-const COUNTS=new Set(['durationMs','sourceEpochMs','count','bytes','windowId','revision','generation','attempt','timeoutMs','queueDepth','expectedBytes','actualBytes','neededBytes','freeBytes','capacity','activeCount','droppedCount','writeFailureCount','evictedCount','exitCode','hungerBefore','hungerAfter','energyBefore','energyAfter','cleanlinessBefore','cleanlinessAfter']);
+const LABELS=new Set(['protocol','service','finish','shape','outcome','operation','stage','phase','fromPhase','toPhase','reason','check','packageId','packageVersion','characterId','version','kind','systemCode','errorCode','source','trigger','command','channel','method','event','result','transactionId','requestId','part','pose']);
+const COUNTS=new Set(['outputBudget','thinkingTokens','inputTokens','outputTokens','totalTokens','headersMs','httpStatus','outputChars','durationMs','sourceEpochMs','count','bytes','windowId','revision','generation','attempt','timeoutMs','queueDepth','expectedBytes','actualBytes','neededBytes','freeBytes','capacity','activeCount','droppedCount','writeFailureCount','evictedCount','exitCode','hungerBefore','hungerAfter','energyBefore','energyAfter','cleanlinessBefore','cleanlinessAfter']);
 const FLAGS=new Set(['duplicate','existing','writable','released','saved','recovered','complete','cancelled','applied','carePaused']);
 const INCIDENT=/^DSK-[A-Z0-9]{8}$/;
 const APP_FILE=/^(?:dist|src)\/(?:runtime|host|desktop|renderer)\/[A-Za-z0-9_./-]+\.(?:cjs|js|cts|ts|tsx)$/;
@@ -51,6 +51,9 @@ function safeDetails(value={}){
   for(const [key,item] of Object.entries(value).slice(0,48)){
     if(item===undefined)continue;
     if((key==='version'||key==='packageVersion')&&typeof item==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,99}$/.test(item))result[key]=item;
+    else if(key==='proxy'&&['direct','system','environment'].includes(item))result[key]=item;
+    else if(key==='reasoningEffort'&&(item==='default'||require('../model-providers.cjs').reasoningLevels('responses').includes(item)))result[key]=item;
+    else if(key==='route'&&['models','chat/completions','responses','messages','interactions'].includes(item))result[key]=item;
     else if(LABELS.has(key)&&typeof item==='string'&&IDENTIFIER.test(item))result[key]=item;
     else if(COUNTS.has(key)&&typeof item==='number'&&Number.isFinite(item)&&item>=0&&item<=Number.MAX_SAFE_INTEGER)result[key]=item;
     else if(FLAGS.has(key)&&typeof item==='boolean')result[key]=item;
@@ -123,6 +126,7 @@ function validRecord(row){
 }
 function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),processName='runtime',writerOptions={},hostRoot,profileRoot,appRoot=path.resolve(__dirname,'../../..'),buildId}){
   if(!path.isAbsolute(root)||!UUID.test(runId)||!UUID.test(processBootId)||!['host','runtime','worker','renderer'].includes(processName))throw Error('Invalid diagnostics configuration');
+  const capture=require('../model-http.cjs').createModelCapture();
   const writer=new JsonlWriter({root,runId,processBootId,maxQueue:2048,maxLineBytes:MAX_LINE_BYTES,maxFileBytes:5*1024*1024,maxFiles:8,...writerOptions,validateRecord:validRecord});
   const als=new AsyncLocalStorage(),fallback=[],lifetime=Symbol('diagnostic-lifetime');
   const profileName=typeof profileRoot==='string'?path.normalize(profileRoot):null;
@@ -171,7 +175,7 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
   }
   function child(scope){
     const captured={...context(),...safeScope(scope)};
-    return Object.freeze({event:(code,options)=>withScope(captured,()=>event(code,options)),withScope:(extra,fn)=>withScope({...captured,...safeScope(extra)},fn),child:extra=>withScope(captured,()=>child(extra)),context:()=>capturedScope(captured)});
+    return Object.freeze({captureModel:capture.start,event:(code,options)=>withScope(captured,()=>event(code,options)),withScope:(extra,fn)=>withScope({...captured,...safeScope(extra)},fn),child:extra=>withScope(captured,()=>child(extra)),context:()=>capturedScope(captured)});
   }
   async function operation(module,name,fn,scope={}){
     const parent=context(),traceId=safeScope(scope).traceId||parent.traceId||randomUUID(),spanId=randomUUID();
@@ -237,7 +241,7 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
     for(const row of fallback)accept(row);
     return corrupt;
   }
-  function health(){return {...writer.health(),historyFailures,retentionFailures,invalidEvents,emergencyFailures,redactedFields,buffered:fallback.length,debugUntil:debugUntil>Date.now()?new Date(debugUntil).toISOString():null};}
+  function health(){return {...writer.health(),captureUntil:capture.active(),historyFailures,retentionFailures,invalidEvents,emergencyFailures,redactedFields,buffered:fallback.length,debugUntil:debugUntil>Date.now()?new Date(debugUntil).toISOString():null};}
   function setLevel(level){
     if(!['info','debug'].includes(level))throw Error('Invalid diagnostic level');
     debugUntil=level==='debug'?Date.now()+30*60*1000:0;
@@ -336,12 +340,12 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
   }
   function close({exitCode=0,restarting=false}={}){
     if(closePromise)return closePromise;
-    closed=true;closePromise=(async()=>{await writer.flush();const state=writer.health();
+    capture.clear();closed=true;closePromise=(async()=>{await writer.flush();const state=writer.health();
       const failed=exitCode!==0&&!restarting;
       event('runtime.stopped',{module:'system',level:failed?'error':'info',status:failed?'failed':'stopped',final:true,details:{exitCode,result:restarting?'restarting':failed?'failed':'completed',droppedCount:state.dropped,writeFailureCount:state.writeFailures,evictedCount:state.evicted}});
       return writer.close();})();return closePromise;
   }
   void prune().catch(()=>{retentionFailures++;});
-  return Object.freeze({event,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
+  return Object.freeze({captureModel:capture.start,readCapture:capture.read,setCapture:enabled=>capture.set(!closed&&enabled),event,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
 }
 module.exports={createSystemLogger,validRecord,safeScope,safeDetails,safeError,safeResource,fileHash,compareEvents};

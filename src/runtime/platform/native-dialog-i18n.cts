@@ -114,6 +114,9 @@ const phases = new Map([
   ["save-failed", ($) => $['native-phase-save-failed']],
   ["dispose-failed", ($) => $['native-phase-dispose-failed']],
 ]);
+for (const [key, message] of Object.entries(catalogs['zh-CN'])) {
+  if (typeof message === 'string' && key.startsWith('native-gemini-')) knownMessages.set(message, $ => $[key]);
+}
 function translateKnownMessage(message, translate) {
   const selector = knownMessages.get(message);
   return selector ? translate(selector) : message;

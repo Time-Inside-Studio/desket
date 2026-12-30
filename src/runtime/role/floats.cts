@@ -31,6 +31,10 @@ function createFloats({
   revealPanel,
   live,
 }) {
+  function toolbarHasActions() {
+    const actions = toolbarUI?.actions?.();
+    return !Array.isArray(actions) || actions.length > 0;
+  }
   function authorPoints(b = live.pet?.getBounds()) {
     if (!b || !live.uiAnchors?.points) return {};
     const sx = b.width / live.uiAnchors.frame.width,
@@ -185,6 +189,14 @@ function createFloats({
   }
   function syncFloats() {
     if (!live.pet || live.pet.isDestroyed()) return;
+    const hasActions = toolbarHasActions();
+    if (!hasActions) {
+      clearTimeout(live.toolbarTimer);
+      live.toolbarTimer = null;
+      live.toolbarWanted = false;
+      live.toolbarHovered = false;
+      toolbarUI.cancel(false);
+    }
     positionFloats();
     const enabled =
       !live.quitting &&
@@ -202,7 +214,7 @@ function createFloats({
     for (const [w, wanted] of [
       [live.mini, live.composerWanted],
       [live.speechWindow, live.speechWanted],
-      [live.toolbarWindow, live.toolbarWanted && !live.composerWanted],
+      [live.toolbarWindow, hasActions && live.toolbarWanted && !live.composerWanted],
     ])
       if (w && !w.isDestroyed() && (w !== live.toolbarWindow || w.__ready)) {
         const top = live.state.settings.alwaysOnTop && !live.state.settings.focusMode;
@@ -274,6 +286,15 @@ function createFloats({
     return w;
   }
   function showToolbar(show, delayed = false) {
+    if (!toolbarHasActions()) {
+      clearTimeout(live.toolbarTimer);
+      live.toolbarTimer = null;
+      live.toolbarWanted = false;
+      live.toolbarHovered = false;
+      toolbarUI.cancel(false);
+      syncFloats();
+      return;
+    }
     if (!show && toolbarUI.menuOpen) return;
     if (live.composerWanted || replyInteraction.exclusive()) {
       live.toolbarWanted = false;
@@ -305,6 +326,14 @@ function createFloats({
     syncFloats();
   }
   function trackToolbar(cursor, onPet) {
+    if (!toolbarHasActions()) {
+      if (live.toolbarWanted) showToolbar(false);
+      if (onPet !== live.lastHover) {
+        live.lastHover = onPet;
+        live.pet.webContents.send('pet:hover', onPet);
+      }
+      return;
+    }
     if (toolbarUI.trackPointer(cursor, onPet)) {
       clearTimeout(live.toolbarTimer);
       live.toolbarTimer = null;

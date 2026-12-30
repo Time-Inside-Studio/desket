@@ -24,7 +24,7 @@ function wardrobeSections<Card extends { id: string }>(rows: Card[], items: Clot
   })));
 }
 
-function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
+function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appearance,composition,rules,expression,edits,current,validate,blocked,apply,retrySave=()=>({ok:true}),refreshFrame=()=>{},manage=()=>{},secure,labels,guideShown=()=>false,dismissGuide=()=>{},locale,hidden=()=>false,deferWindow=(_window:unknown)=>{},onChange=()=>{},fallback,diagnostics}){
   let session=randomUUID(),scene=null,window=null,options=new Map(),signature='',accessSignature='',frameCacheScope='',hiddenWanted=false,suppressed=false,disposed=false,opening=null,lastDisplay='',lastDisplayCheck=0;
   const frameCache=new Map();
   let previousFrames = new Map(), updateId = 0;
@@ -78,7 +78,8 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const original=current(),changes=edits(),names=labels(),selected=validate(draft.patch,original);
     if(draft.tab!=='expression')expressionPreview='';
     const previewPose=expressionPreview||draft.previewPose;
-    const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,original,changes?.revision,changes?.assetPrivacy,names,status,locale()]);
+    const guideHint=guideShown?.()?names.guideHint||'':'';
+    const status=blocked(),key=JSON.stringify([draft,previewPose,view.pending,view.applying,view.outcome,selected,original,changes?.revision,changes?.assetPrivacy,names,status,locale(),guideHint]);
     lastBusy=!!status;
     if(key===signature)return;
     const roleLabels=pack.manifest.presentation.localized?.[locale()]?.labels||{};
@@ -117,9 +118,9 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     const changingPose=draft.fixPose&&draft.dirty;
     const pendingMessage=view.pending?.status==='needs-review'?view.pending.error:view.pending?names.pending:view.outcome?.saveError||(view.applying||view.outcome?.syncPending?names.syncPending:needsPose?names.poseNeeded:status?names.busy:(draft.tab==='expression'&&appearance.composition.poses[previewPose]?.back?names.faceOnly:original.focusMode?names.focus:''));
     if(status||view.applying)endTryOn();
-    window.webContents.send('wardrobe:update',{session,baseId,updateId:updateId+1,scene:!!scene,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
+    window.webContents.send('wardrobe:update',{session,baseId,updateId:updateId+1,scene:!!scene,tab:draft.tab,title:names.title,summary:[outfit,face].filter(Boolean).join(' · '),message:pendingMessage,guideHint,previewCrop:draft.tab==='expression'?preview?.previewCrop:undefined,
       tabs:[['outfit',names.outfit],['headwear',names.headwear],['pose',names.pose],['expression',names.expression]].map(([id,label])=>({id,label})),cards,preview,
-      labels:{close:names.close,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,previewHint:names.previewHint,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,pose:names.pose,poseHelp:names.poseHelp,poseTip:names.poseTip,undoPose:names.undoPose,selected:names.selected,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
+      labels:{close:names.close,guideDismiss:names.guideDismiss,loading:names.loading,retryPreview:names.retryPreview,unavailable,applied:names.applied,previewing:names.previewing,tryOn:names.tryOn,previewHint:names.previewHint,cancel:names.cancel,apply:view.pending?.status==='needs-review'?names.retry:view.pending?names.replace:status?names.later:names.apply,pose:names.pose,poseHelp:names.poseHelp,poseTip:names.poseTip,undoPose:names.undoPose,selected:names.selected,cancelPending:names.cancelPending,retrySave:names.retrySave,refresh:names.refresh,manage:names.manage},
       poseName,poseEffect:changingPose&&original.behaviorMode==='free'?names.stopWalking:'',
       files:baseId?undefined:assets(original,changes),assetRevision:changes?.revision||0,allowRestricted:!!original.adultMode,fixPose:changingPose,pending:!!view.pending,busy:!!status||!!view.applying,dirty:!needsPose&&!view.applying&&(draft.dirty||view.pending?.status==='needs-review'),saveError:!!view.outcome?.saveError,syncPending:!!(view.outcome?.syncPending||view.outcome?.refresh||view.pending?.status==='needs-review')});
     previousFrames = nextFrames;
@@ -219,6 +220,7 @@ function createWardrobeController({BrowserWindow,screen,pet,pack,instanceId,appe
     else if(action.command==='retry-preview'){signature='';frameCache.clear();refresh();}
     else if(action.command==='retry-save')model.reportOutcome(retrySave());
     else if(action.command==='refresh')refreshFrame();
+    else if(action.command==='dismiss-guide'){dismissGuide();signature='';refresh();}
     else if(action.command==='manage')manage();
     else if(action.command==='close')void close();
   }

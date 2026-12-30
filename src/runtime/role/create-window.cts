@@ -30,6 +30,8 @@ function createWindow({
   broadcast,
   openPanel,
   wardrobeLabels,
+  wardrobeGuideShown,
+  dismissWardrobeGuide,
   interfaceLocale,
   runtimeServices,
   roleWindowVisibility,
@@ -149,6 +151,8 @@ function createWindow({
     manage: () => openPanel('interaction'),
     secure: secureWindow,
     labels: wardrobeLabels,
+    guideShown: wardrobeGuideShown,
+    dismissGuide: dismissWardrobeGuide,
     locale: interfaceLocale,
     hidden: () => runtimeServices.windowsHidden() || (!live.pet?.isVisible() && !live.sceneWindow),
     deferWindow: (window) => {

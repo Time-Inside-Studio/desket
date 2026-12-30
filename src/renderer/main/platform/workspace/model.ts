@@ -6,6 +6,12 @@ import type { WorldInteractionsProps } from './world-interactions';
 
 export type WorkspaceTarget = PageLocation['target'] & { traceId?: string; incidentId?: string };
 export type RoleTarget = Pick<Instance, 'characterId' | 'version'>;
+export type BotSummary = {
+  id: string;
+  name: string;
+  missingKey: boolean;
+  roles: (RoleTarget & {state: 'identifying' | 'disabled' | 'unbound' | 'error' | 'paused' | 'online' | 'connecting'})[];
+};
 export type PocketSyncPeerSummary = {
   id: string;
   label: string;
@@ -39,6 +45,7 @@ export type WorkspaceView = LibraryView &
     shortcutBindings?: ShortcutBindings;
     shortcutStatus?: ShortcutStatuses;
     guidesPaused?: boolean;
+    bots?: BotSummary[];
     pocketSync?: PocketSyncSummary;
     version: string;
     buildId?: string;

@@ -173,6 +173,7 @@ function createRoleRuntime({
       toolbarWanted: false,
       toolbarTimer: null,
       toolbarHovered: false,
+      quickMenu: null as string[] | null,
       lastRoleStatus: '',
       petShowRequested: false,
       restoreWindowsPrompt: null,
@@ -503,9 +504,16 @@ function createRoleRuntime({
               : true,
     });
     const ToolbarLayout = require('./toolbar-layout.cjs');
+    const { DEFAULT_QUICK_MENU } = require('./platform/quick-menu-contract.cjs');
     const toolbarUI = new ToolbarLayout.Runtime({
       screen,
       refresh: () => syncFloats(),
+      actions: () =>
+        Array.isArray(live.quickMenu)
+          ? live.quickMenu
+          : Array.isArray(platformSettings?.quickMenu?.())
+            ? platformSettings.quickMenu()
+            : [...DEFAULT_QUICK_MENU],
       labels: () => {
         const text = nativeTextFor();
         return {
@@ -516,6 +524,7 @@ function createRoleRuntime({
           rest: text(($) => $['native-toolbar-rest']),
           wake: text(($) => $['native-toolbar-wake']),
           chat: text(($) => $['native-toolbar-quick']),
+          longChat: text(($) => $['native-toolbar-long-chat']),
           hide: text(($) => $['native-toolbar-hide']),
           more: text(($) => $['native-toolbar-more']),
           wardrobe: text(($) => $['native-toolbar-wardrobe']),
@@ -803,6 +812,7 @@ function createRoleRuntime({
         roleInteraction,
         doAction,
         openMini,
+        openLongChat,
         hidePet,
         listen,
         openPanel,
@@ -1029,6 +1039,8 @@ function createRoleRuntime({
         sceneCatalog,
         sceneMedia,
         platformHost,
+        operateGuide: operateRoleGuide,
+        broadcast,
         live,
       });
       require('./role-chat-commands.cjs').registerChatCommands({
@@ -1259,6 +1271,24 @@ function createRoleRuntime({
       S,
       platformHost,
     });
+    const roleGuideTasks = new Set(['wardrobe', 'quick-chat', 'long-chat', 'memory']);
+    function operateRoleGuide(input: { action?: string; task?: string } = { action: 'read' }) {
+      if (!platformSettings?.root) return null;
+      try {
+        if (input?.action === 'read') {
+          return require('./platform/operation-guide.cjs').operate(platformSettings.root, { action: 'read' });
+        }
+        if (input?.action === 'dismiss' && typeof input.task === 'string' && roleGuideTasks.has(input.task)) {
+          return require('./platform/operation-guide.cjs').operate(platformSettings.root, {
+            action: 'dismiss',
+            task: input.task,
+          });
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    }
     const { broadcast, refreshHome, snapshot, sendState } = require('./role-state-delivery.cjs').createStateDelivery({
       live,
       nativeUi: (...args) => nativeUi(...args),
@@ -1291,6 +1321,7 @@ function createRoleRuntime({
       updateRoleStatus,
       interfaceLocale: () => interfaceLocale(),
       roleName: () => roleName(),
+      readGuide: () => operateRoleGuide({ action: 'read' }),
     });
     const { writeJournal, journalContext, notify, recordQQJournal } =
       require('./role-dialogue-journal.cjs').createDialogueJournal({
@@ -1418,6 +1449,8 @@ function createRoleRuntime({
       replyInteraction,
       setSettings,
       resetChatContext,
+      syncFloats: () => syncFloats(),
+      showToolbar: (show, delayed) => showToolbar(show, delayed),
       live,
     });
     const {
@@ -1871,6 +1904,13 @@ function createRoleRuntime({
           broadcast,
           openPanel,
           wardrobeLabels,
+          wardrobeGuideShown: () => {
+            const prefs = operateRoleGuide({ action: 'read' });
+            return !!(prefs && prefs.home !== 'skipped' && !prefs.dismissed?.includes('wardrobe'));
+          },
+          dismissWardrobeGuide: () => {
+            operateRoleGuide({ action: 'dismiss', task: 'wardrobe' });
+          },
           interfaceLocale,
           runtimeServices,
           roleWindowVisibility,

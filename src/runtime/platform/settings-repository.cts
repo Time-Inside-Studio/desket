@@ -1,6 +1,7 @@
 // @ts-nocheck — Existing JavaScript contracts need explicit types.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const Schema=require('./settings-schema.cjs');
+const {validateQuickMenu,normalizeQuickMenu}=require('./quick-menu-contract.cjs');
 const {serviceURL}=require('../model-url.cjs');
 const Proactive=require('../proactive-config.cjs');
 const {ProfileRepository}=require('./profile-repository.cjs');
@@ -17,6 +18,7 @@ function url(value, type){
   const implicitHttp = type !== 'qq' && !address.includes('://');
   const base = implicitHttp ? 'http://' + address : address;
   serviceURL(base, type);
+  if (type === 'qq' && /^wss?:/i.test(base)) return base;
   return text(base.replace(/\/+$/, ''), 500, '接口地址');
 }
 class SettingsRepository{
@@ -46,6 +48,37 @@ class SettingsRepository{
   appearanceMode(){
     const value=this.core().data.ui?.appearanceMode;
     return value==='classic'?'classic':'wardrobe';
+  }
+
+  quickMenu(data=this.core().data){
+    return normalizeQuickMenu(data.ui?.quickMenu);
+  }
+
+  saveQuickMenu(actions,expectedRevision){
+    const validated=validateQuickMenu(actions);
+    const {data,revision}=this.core();
+    if(expectedRevision!==revision)throw Error('平台设置已改变，请重新载入');
+    data.ui={...(object(data.ui)?data.ui:{}),quickMenu:validated};
+    this.writeCore(data,revision);
+    return this.quickMenu(data);
+  }
+
+  chatAssistDefaults(data=this.core().data){
+    const Assist=require('../core-chat-assist.cjs');
+    return {
+      prompted: data.ui?.chatAssistPrompted === true,
+      settings: Assist.settings(data.chatAssistDefaults),
+    };
+  }
+
+  saveChatAssistDefaults(input,expectedRevision){
+    const Assist=require('../core-chat-assist.cjs');
+    const {data,revision}=this.core();
+    if(expectedRevision!==undefined&&expectedRevision!==revision)throw Error('平台设置已改变，请重新载入');
+    if(input?.settings!==undefined)data.chatAssistDefaults=Assist.settings(input.settings);
+    data.ui={...(object(data.ui)?data.ui:{}),chatAssistPrompted:true};
+    this.writeCore(data,revision);
+    return this.platform();
   }
 
   saveAppearanceMode(mode,expectedRevision){
@@ -147,7 +180,7 @@ class SettingsRepository{
     return ref;
   }
   connectionView(c){const present=ref=>!!ref&&/^[a-f0-9-]{36}$/.test(ref)&&(this.session.has(ref)||fs.existsSync(path.join(this.root,'platform-credentials',ref+'.bin')));return {id:c.id,name:c.name,type:c.type,adapter:c.type==='qq'?(c.adapter||'onebot-v11'):undefined,appId:c.type==='qq'?c.appId:undefined,baseUrl:c.baseUrl,self:c.self||'',eventPort:c.eventPort||3001,hasKey:present(c.keyRef),hasEventSecret:present(c.eventSecretRef),sessionOnly:[c.keyRef,c.eventSecretRef].some(ref=>ref&&this.session.has(ref))};}
-  platform(){const {data,revision}=this.core();const localNlp=new (require('../local-nlp-bridge.cjs').LocalNLPBridge)(this.root).inspect();return {revision,defaults:{...Schema.values(Schema.common),...data.defaults},appearanceMode:data.ui?.appearanceMode==='classic'?'classic':'wardrobe',connections:data.connections.map(c=>({...this.connectionView(c),references:this.references(c.id)})),api:this.apiView(),extensions:this.extensions(),sharedMemory:this.memoryEngine().overview(),localNlp,schema:clone(Schema.common)};}
+  platform(){const {data,revision}=this.core();const localNlp=new (require('../local-nlp-bridge.cjs').LocalNLPBridge)(this.root).inspect();const assist=this.chatAssistDefaults(data);return {revision,defaults:{...Schema.values(Schema.common),...data.defaults},appearanceMode:data.ui?.appearanceMode==='classic'?'classic':'wardrobe',quickMenu:this.quickMenu(data),chatAssistPrompted:assist.prompted,chatAssistDefaults:assist.settings,connections:data.connections.map(c=>({...this.connectionView(c),references:this.references(c.id)})),api:this.apiView(),extensions:this.extensions(),sharedMemory:this.memoryEngine().overview(),localNlp,schema:clone(Schema.common)};}
 
   boundBotRoles() {
     const ids = new Set();
@@ -159,13 +192,25 @@ class SettingsRepository{
     }
     return ids;
   }
+  botSummary() {
+    const active = [...this.liveRoles.values()].map(role => ({
+      role, status: role.botStatus?.(),
+    }));
+    return this.core().data.connections.filter(c => c.type === 'qq').map(c => {
+      const roles = active.filter(({status}) => status?.connectionId === c.id).map(({role, status}) => ({
+        characterId: role.characterId, version: role.version, state: status.state,
+      }));
+      const missingKey = c.adapter === 'qq-official' && !this.connectionView(c).hasKey;
+      return { id: c.id, name: c.name, roles, missingKey };
+    });
+  }
   references(id){
     const rows=this.extensionReferences(id),core=this.core(),installed=this.library.view().items,identities=new Map(installed.map(item=>[item.characterId,item.name]));
     if(core.data.api)for(const [purpose,row]of Object.entries(core.data.api.models))if(row.connectionId===id)rows.push({characterId:'platform',name:'全局 '+purpose});
     for(const item of this.profiles.listPrimary?.()||[])if(!identities.has(item.profile.characterId))identities.set(item.profile.characterId,item.profile.characterId);
     for(const [characterId,name] of identities){const location=this.profiles.findPrimary(characterId);if(!location)continue;const meta=json(this.root,path.join(location.dataRoot,ROLE_FILE));if(meta&&Object.entries(meta.models||{}).some(([p,m])=>(!core.data.api||p==='qq')&&m.connectionId===id))rows.push({characterId,name});}return rows;
   }
-  defaults(patch,revision,appearanceMode){const {data,revision:current}=this.core();if(revision!==current)throw Error('平台设置已改变，请重新载入');if(appearanceMode!==undefined&&!['classic','wardrobe'].includes(appearanceMode))throw Error('换装模式无效');data.defaults={...data.defaults,...Schema.validate(patch,Schema.common)};if(appearanceMode!==undefined)data.ui={...(object(data.ui)?data.ui:{}),appearanceMode};this.writeCore(data,current);return this.platform();}
+  defaults(patch,revision,appearanceMode,quickMenu){const {data,revision:current}=this.core();if(revision!==current)throw Error('平台设置已改变，请重新载入');if(appearanceMode!==undefined&&!['classic','wardrobe'].includes(appearanceMode))throw Error('换装模式无效');const nextQuickMenu=quickMenu!==undefined?validateQuickMenu(quickMenu):undefined;data.defaults={...data.defaults,...Schema.validate(patch,Schema.common)};if(appearanceMode!==undefined||nextQuickMenu!==undefined)data.ui={...(object(data.ui)?data.ui:{}),...(appearanceMode!==undefined?{appearanceMode}:{}),...(nextQuickMenu!==undefined?{quickMenu:nextQuickMenu}:{})};this.writeCore(data,current);return this.platform();}
 
   scanTarget(connection) {
     if (connection?.adapter === 'qq-official') return this.secret(connection, 'scanner');
@@ -198,7 +243,8 @@ class SettingsRepository{
     }
     if(old)data.connections[data.connections.indexOf(old)]=c;else data.connections.push(c);
     if(data.api?.models.chat.connectionId===c.id&&(!old||old.baseUrl!==c.baseUrl||old.type!==c.type||old.keyRef!==c.keyRef))Object.assign(data.api.models.chat,{vision:'unknown',visionVerified:false,visionTarget:''});
-    this.writeCore(data,current);return this.platform();
+    this.writeCore(data,current);
+    return this.platform();
   }
   deleteConnection(id,revision){const {data,revision:current}=this.core();if(current!==revision)throw Error('连接已改变，请重新载入');const refs=this.references(id);if(refs.length)throw Error('连接仍被以下角色使用：'+refs.map(r=>r.name).join('、'));data.connections=data.connections.filter(c=>c.id!==id);this.writeCore(data,current);return this.platform();}
   context(characterId,version){
@@ -282,6 +328,7 @@ class SettingsRepository{
   validateMeta(meta,ctx){
     if(meta.format!==ROLE_FORMAT||meta.version!==1||meta.characterId!==ctx.profile.characterId||meta.profileId!==ctx.profile.profileId||!object(meta.models)||!object(meta.character)||!object(meta.appearance)||!object(meta.persona)||!object(meta.story)||!object(meta.qq)||typeof meta.automaticMemory!=='boolean')throw Error('角色设置身份或格式无效，原文件已保留');
     if(meta.heightGeneration!==undefined&&(!Number.isSafeInteger(meta.heightGeneration)||meta.heightGeneration<0))throw Error('设置格式无效');
+    if(meta.quickMenu!==undefined)validateQuickMenu(meta.quickMenu);
     Schema.validate(meta.overrides,Schema.common);Schema.validate(meta.behavior,Schema.behavior);
     for(const purpose of ['chat','presentation','memory','image','qq']){const row=meta.models[purpose];if(!object(row)||typeof row.enabled!=='boolean'||typeof row.model!=='string'||typeof row.prompt!=='string'||!Number.isSafeInteger(row.maxOutputTokens)||row.maxOutputTokens<1||!Number.isInteger(row.timeoutMs)||row.timeoutMs<1000||row.timeoutMs>600000)throw Error('角色模型设置损坏，原文件已保留');}
     for(const key of Object.keys(Schema.appearance))if(Object.hasOwn(meta.appearance,key))Schema.validate({[key]:meta.appearance[key]},Schema.appearance);
@@ -301,8 +348,10 @@ class SettingsRepository{
     const {pack,profile}=ctx,{characterId,profileId}=profile,{name,presentation}=pack.manifest;
     const full=section===undefined,assets=full||section==='assets',books=full||section==='worldbook',persona=full||section==='persona';
     const groupId=this.sizeGroup(ctx,core),size=this.sizeRule(ctx,core);
+    const defaultQuickMenu=this.quickMenu(core.data);
     const view={characterId,profileId,version,name,presentation:clone(presentation),revision,platformRevision:core.revision,meta,
-      effective:this.effective(ctx,meta,core,assets),groupId,collectionSize:!!size.id,defaults:{...Schema.values(Schema.common),...core.data.defaults,height:size.height},
+      effective:this.effective(ctx,meta,core,assets),quickMenu:meta.quickMenu?[...meta.quickMenu]:null,defaultQuickMenu,effectiveQuickMenu:meta.quickMenu?[...meta.quickMenu]:defaultQuickMenu,
+      groupId,collectionSize:!!size.id,defaults:{...Schema.values(Schema.common),...core.data.defaults,height:size.height},
       sources:Object.fromEntries(Object.keys(Schema.common).map(key=>[key,Object.hasOwn(meta.overrides,key)?'role':'platform'])),
       schema:{common:clone(Schema.common)},capabilities:{voice:!!presentation.voice}};
     if(persona){view.schema.behavior=clone(Schema.behavior);view.proactiveSchema=clone(Proactive.schema);view.relationshipDefault=pack.read('relationship').instruction||'';}
@@ -350,7 +399,14 @@ class SettingsRepository{
   }
   applyRolePatch(ctx,meta,core,section,patch,{desktopFields,contentMemoryEnabled=true}={}){
     if(!object(patch))throw Error('设置格式无效');
-    if(section==='desktop'){const validated=Schema.validate(patch,Schema.common);if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}else meta.overrides=validated;}
+    if(section==='desktop'){
+      const hasQuickMenu=Object.hasOwn(patch,'quickMenu');
+      const {quickMenu,...desktopPatch}=patch;
+      const validated=Schema.validate(desktopPatch,Schema.common);
+      if(desktopFields){for(const key of Object.keys(validated))if(!desktopFields.includes(key))throw Error('设置入口已撤销');meta.overrides={...Object.fromEntries(Object.entries(meta.overrides).filter(([key])=>!desktopFields.includes(key))),...validated};}
+      else meta.overrides=validated;
+      if(hasQuickMenu){if(quickMenu===null)delete meta.quickMenu;else meta.quickMenu=validateQuickMenu(quickMenu);}
+    }
     else if(section==='proactive'){meta.proactive=Proactive.config(patch.proactive,meta.proactive);meta.qq.proactive=meta.proactive.enabled&&meta.proactive.channel==='qq';}
     else if(section==='behavior')meta.behavior={...meta.behavior,...Schema.validate(patch,Schema.behavior)};
     else if(section==='character'){
@@ -449,7 +505,7 @@ class SettingsRepository{
         connections[purpose]={...row,baseUrl:c?.baseUrl||'',provider:(['jev','responses','messages','interactions'].includes(c?.type)?c?.type:'chat'),key:c?this.secret(c):'',eventSecret:c?this.secret(c,'eventSecret'):'',adapter:c?.adapter,appId:c?.appId,self:c?.self||'',eventPort:c?.eventPort||3001};
       }
       const extensions=this.resolvedExtensions();connections.chat.frontendRouting=extensions.chat;connections.chat.extensionRevision=extensions.revision;
-      return {view,settings:this.effective(ctx,meta,core,true),character:meta.character,story:meta.story,persona:meta.persona,connections,qq:meta.qq,automaticMemory:meta.automaticMemory,proactive:meta.proactive};
+      return {view,settings:this.effective(ctx,meta,core,true),quickMenu:meta.quickMenu?[...meta.quickMenu]:this.quickMenu(core.data),character:meta.character,story:meta.story,persona:meta.persona,connections,qq:meta.qq,automaticMemory:meta.automaticMemory,proactive:meta.proactive};
     }finally{ctx.dispose();}
   }
 }

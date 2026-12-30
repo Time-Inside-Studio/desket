@@ -19,8 +19,21 @@ function registerServiceCommands({
   sceneCatalog,
   sceneMedia,
   platformHost,
+  operateGuide = (_input?: unknown) => null,
+  broadcast = () => {},
   live,
 }) {
+  handle('guide:operate', (_e, input) => {
+    const next = operateGuide(input);
+    if (input?.action === 'dismiss') broadcast();
+    return next;
+  });
+  listen('guide:dismiss', (_e, task) => {
+    if (typeof task === 'string') {
+      operateGuide({ action: 'dismiss', task });
+      broadcast();
+    }
+  });
   for (const [channel, run] of [
     ['ai:models', AIProbe.listModels],
     ['ai:test', AIProbe.testConnection],
@@ -59,7 +72,10 @@ function registerServiceCommands({
     if (live.clearingChat && command !== 'view') return { error: '正在清理聊天记录，请稍候。' };
     if (
       e.sender !== live.panel?.webContents &&
-      !(e.sender === live.longChat?.webContents && ['memory:remember', 'memory:undo', 'chat-assist'].includes(command))
+      !(
+        e.sender === live.longChat?.webContents &&
+        ['view', 'memory:settings', 'memory:remember', 'memory:undo', 'chat-assist'].includes(command)
+      )
     )
       return { error: '请在偏好设置中操作。' };
     if (

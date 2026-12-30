@@ -34,6 +34,20 @@ test('native protocols survive mobile import, desktop resolution and export', t 
     assert.deepEqual(readPocketData(repo,scope).value,value);
   }
 });
+test('sync retains effort for an unchanged model and drops it on a protocol change',t=>{
+  const {repo}=fixture(t),scope={kind:'model'};
+  const write=protocol=>preparePocketWrite(repo,scope,{
+    ...model,activeProviderId:'main',providers:[{...model,id:'main',name:'Demo',protocol}],
+  },readPocketData(repo,scope).revision).apply();
+  write('responses');
+  const {revision,models}=repo.apiView();
+  models.chat.reasoningEffort='low';
+  repo.saveApi({revision,models});
+  write('responses');
+  assert.equal(repo.resolveApi('chat').reasoningEffort,'low');
+  write('messages');
+  assert.equal(repo.resolveApi('chat').reasoningEffort,undefined);
+});
 test('model sync supports disabled memory model',t=>{
   const {repo}=fixture(t),read=readPocketData(repo,{kind:'model'}),value={...model,memoryModel:''};
   preparePocketWrite(repo,{kind:'model'},value,read.revision).apply();

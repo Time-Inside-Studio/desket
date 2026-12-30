@@ -82,7 +82,14 @@ function GuideFlags() {
   };
   const taskLabels = {
     import: t(($) => $.guideImport),
+    'ai-choice': t(($) => $.guideAiChoice),
     models: t(($) => $.guideModels),
+    wardrobe: t(($) => $.guideWardrobe),
+    'quick-chat': t(($) => $.guideQuickChat),
+    'long-chat': t(($) => $.guideLongChat),
+    memory: t(($) => $.guideMemory),
+    'pure-chat': t(($) => $.guidePureChat),
+    'sync-hint': t(($) => $.guideSyncHint),
     sync: core(($) => $['platform-extra-pocket-title']),
     editor: t(($) => $.guideEditor),
     sound: core(($) => $['core-guide-volume']),

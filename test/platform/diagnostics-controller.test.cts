@@ -12,6 +12,7 @@ test('diagnostic commands require the management window and localize native conf
   });
   const app = Object.assign(new EventEmitter(), { getVersion: () => 'test' });
   const diagnostics = {
+    setCapture: enabled => ({ enabled }), readCapture: requestId => ({ requestId }),
     query: async (...args) => { queries.push(args); return { events: [], overview: { ready: true } }; },
     runs: async () => [], health: () => ({}), setLevel: () => ({}), clearHistory: () => ({ deleted: 1 }),
     event: (...args) => events.push(args),
@@ -23,14 +24,18 @@ test('diagnostic commands require the management window and localize native conf
   });
   const invoke = handlers.get('platform:diagnostics'), trusted = { trusted: true, sender: { id: 1 } };
   assert.deepEqual(await invoke({ trusted: false }, 'overview'), { error: 'Diagnostic access denied' });
+  for (const [command, input] of [['model-capture', {enabled:true}], ['model-bodies', {requestId:'example'}]]) {
+    assert.deepEqual(await invoke({ trusted: false }, command, input), { error: 'Diagnostic access denied' });
+    assert.deepEqual(await invoke(trusted, command, input), input);
+  }
   assert.equal(queries.length, 0);
   assert.deepEqual(await invoke(trusted, 'overview'), { ready: true });
   assert.deepEqual(await invoke(trusted, 'clear'), { cancelled: true });
   assert.equal(dialogs[0].options.message, '清理已結束的歷史日誌？');
   assert.deepEqual(dialogs[0].options.buttons, ['清理', '取消']);
-  assert.deepEqual(await invoke(trusted, 'query', []), { error: '診斷操作未完成。' });
+  assert.deepEqual(await invoke(trusted, 'query', []), { error: '診斷操作未完成' });
   diagnostics.query = async () => { throw Error('internal details'); };
-  assert.deepEqual(await invoke(trusted, 'query', {}), { error: '診斷操作未完成。' });
+  assert.deepEqual(await invoke(trusted, 'query', {}), { error: '診斷操作未完成' });
   ipcMain.emit('platform:renderer-error', { trusted: false }, { kind: 'resource' });
   ipcMain.emit('platform:renderer-error', trusted, { kind: 'resource', resourceType: 'image' });
   assert.equal(events.filter(([name]) => name === 'renderer.error').length, 1);

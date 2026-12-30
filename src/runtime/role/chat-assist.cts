@@ -7,14 +7,14 @@ function createChatAssist(ports, platformSettings?) {
   const { replySpeed } = require('./im-chat.cjs');
   const speeds = value => ({ direct: replySpeed(value?.direct), group: replySpeed(value?.group) });
   const suggestions = new Map<string, { key: string; request: Promise<unknown> }>();
-  const settings = () => Assist.settings(ports().companion?.store.data.chatAssist);
+  const settings = () => Assist.settings(ports().companion?.store.data.chatAssist ?? platformSettings?.core?.().data.chatAssistDefaults);
   const prompts = () => Assist.prompts({ global: platformSettings?.core().data.chatAssistPrompts,
     character: ports().companion?.store.data.chatAssistPrompts });
 
   async function run(input) {
     const role = ports();
     const { kind, sessionId, prefix } = input || {};
-    if (kind === 'settings') return { settings: settings(), prompts: prompts(), speeds: speeds(platformSettings?.core().data.replySpeeds) };
+    if (kind === 'settings') return { settings: settings(), prompts: prompts(), speeds: speeds(platformSettings?.core().data.replySpeeds), primaryModel: role.state?.ai?.model || '' };
     if (kind === 'save') {
       const next = Assist.settings(input.settings);
       const current = prompts();
@@ -112,7 +112,7 @@ function createChatAssist(ports, platformSettings?) {
   function beforeSend() {
     pending.get('suggest')?.abort();
     pending.get('complete')?.abort();
-    if (!ports().companion?.store.data.chatAssist?.title?.enabled) return;
+    if (!settings().title.enabled) return;
     const session = ports().sessionStore.active();
     if (!session.storyKey && session.automaticTitle != null) return session.id;
   }

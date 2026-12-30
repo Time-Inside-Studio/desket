@@ -89,7 +89,9 @@ function decodeTurns(data,order,stageMarks){
  });
 }
 async function generateRound(prepared,signal){
- const config=prepared.config,data=await Transport.chatRequest(config.baseUrl,{character:prepared.order.join(', '),feature:'shared-chat',provider:config.provider,key:config.key,signal,timeoutMs:Math.min(config.timeoutMs,25000),maxBytes:64000,profile:'chat',body:{model:config.model,max_tokens:Math.min(config.maxOutputTokens,prepared.order.length>1?1200:600),temperature:.8,sampling:config.sampling,messages:prepared.messages}});
+ const config=prepared.config;
+ const reserve=require('../generation-limits.cjs').sharesThinkingBudget(config.provider);
+ const data=await Transport.chatRequest(config.baseUrl,{character:prepared.order.join(', '),feature:'shared-chat',provider:config.provider,key:config.key,signal,timeoutMs:reserve?config.timeoutMs:Math.min(config.timeoutMs,25000),maxBytes:64000,profile:'chat',body:{model:config.model,reasoningEffort:config.reasoningEffort,max_tokens:reserve?config.maxOutputTokens:Math.min(config.maxOutputTokens,prepared.order.length>1?1200:600),temperature:.8,sampling:config.sampling,messages:prepared.messages}});
  if(prepared.record){
   const reply=Content.inspect(data);
   if(reply.error||reply.finish==='length')throw Error('群聊回复不完整');

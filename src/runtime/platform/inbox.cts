@@ -222,7 +222,7 @@ function createInbox({
     async (
       event,
       name,
-      input: {
+        input: {
         characterId?: string;
         profileId?: string;
         sessionId?: string;
@@ -231,6 +231,8 @@ function createInbox({
         message?: string;
         token?: string;
         name?: string;
+        action?: string;
+        task?: string;
         value?: { id?: string; ids?: string[]; topic?: string };
       } = {},
     ) => {
@@ -241,9 +243,22 @@ function createInbox({
         event.senderFrame !== window.webContents.mainFrame
       )
         throw Error('无效聊天窗口');
-      const ticket = activity.enter({ read: ['list', 'appearance', 'direct'].includes(name), form: false });
+      const ticket = activity.enter({
+        read: ['list', 'appearance', 'direct'].includes(name) || (name === 'guide' && input?.action === 'read'),
+        form: false,
+      });
       try {
         if (name === 'appearance') return appearance();
+        if (name === 'guide') {
+          const allowed = new Set(['long-chat', 'memory', 'pure-chat']);
+          if (input?.action === 'read') {
+            return require('./operation-guide.cjs').operate(settings.root, { action: 'read' });
+          }
+          if (input?.action === 'dismiss' && typeof input.task === 'string' && allowed.has(input.task)) {
+            return require('./operation-guide.cjs').operate(settings.root, { action: 'dismiss', task: input.task });
+          }
+          throw Error('invalid-guide-action');
+        }
         if (name === 'list') return list();
         if (name === 'select') return await serialize(() => select(input?.characterId, input?.groupId));
         if (name === 'close') return window.close();

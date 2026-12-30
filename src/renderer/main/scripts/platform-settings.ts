@@ -1,5 +1,5 @@
 // @ts-nocheck — Legacy browser script or shared CommonJS module.
-import { modelProtocols, modelProviders } from '../../../shared/core/model-providers';
+import { modelProtocols, modelProviders, reasoningLevels } from '../../../shared/core/model-providers';
 import { createFieldFactory, setField } from './settings-bridge/field';
 import { extensionCards } from './settings-bridge/extensions';
 
@@ -30,6 +30,7 @@ import { extensionCards } from './settings-bridge/extensions';
   let platform, role, roleGroups = [], mode = '', section = 'desktop', linksPane = 'services';
   let memoryFirst = false, notebookReturn = '';
   let chatReturn = '', chatService = '', serviceSaved = false, botSaved = false, guidedChat = false;
+  let chatModelsPulled = false, pulledChatModelIds = [], assistInquiryState = null;
   const chatCompatible = service => ['chat','responses','messages','interactions'].includes(service.type);
   let connectionEdit, candidateId = '', sharedPage = 0;
   let ui = {revision:0, items:[]}, formRevision = 0, epoch = 0, formEpoch = 0;
@@ -37,7 +38,7 @@ import { extensionCards } from './settings-bridge/extensions';
 
   async function call(command, input) {
     const result = await api.settings(command, input);
-    if (result?.error) throw Error(result.error);
+    if (result?.error) throw Error(result.incidentId ? [result.error, tr($ => $['core-incident-label']), result.incidentId].join(' · ') : result.error);
     return result;
   }
   const ask = async message => (await call('confirm', {message})).approved;
@@ -222,6 +223,9 @@ import { extensionCards } from './settings-bridge/extensions';
     serviceSaved = false;
     botSaved = false;
     guidedChat = false;
+    chatModelsPulled = false;
+    pulledChatModelIds = [];
+    assistInquiryState = null;
     memoryFirst = showMemory;
     linksPane = showMemory ? 'purposes' : 'services';
   }
@@ -256,12 +260,15 @@ import { extensionCards } from './settings-bridge/extensions';
     pages[mode] = {...empty(), epoch:++epoch, tabs:tabs(choices)};
     if (mode === 'platform') {
       renderPlatform();
-      if (section === 'links' && ['services','chat'].includes(linksPane)) {
+      if (assistInquiryState) {
+        pages.platform.assistInquiry = assistInquiryState;
+      }
+      if (section === 'links' && ['services','chat'].includes(linksPane) && !assistInquiryState) {
         const services = platform.connections.filter(chatCompatible);
         const model = platform.api?.models?.chat;
         const saved = !!(model?.enabled && model.model?.trim() && services.some(item => item.id === model.connectionId));
-        if (!saved || guidedChat || chatReturn) pages.platform.chatGuide = {
-          current: !services.length ? 0 : saved && !serviceSaved ? 2 : 1,
+        if (!saved || guidedChat || chatReturn || serviceSaved) pages.platform.chatGuide = {
+          current: !services.length ? 0 : saved && !serviceSaved ? 3 : !chatModelsPulled && linksPane === 'chat' ? 1 : 2,
           services: linksPane === 'services', fromChat: !!chatReturn,
           backHome: guidedChat ? () => navigate('home') : undefined,
         };
@@ -308,19 +315,31 @@ import { extensionCards } from './settings-bridge/extensions';
       label:(($) => $['settings-appearance-mode']),type:'select',
       options:{classic:(($) => $['settings-appearance-mode-classic']),wardrobe:(($) => $['settings-appearance-mode-wardrobe'])},
     },platform.appearanceMode,{tip:(($) => $['settings-appearance-mode-help'])}) : null;
+    let quickMenuValue = [...(Array.isArray(platform.quickMenu) ? platform.quickMenu : ['wardrobe', 'chat', 'feed', 'rest', 'hide'])];
+    const quickMenuBlock = desktop.length ? {
+      type: 'quick-menu',
+      id: 'platform-quick-menu',
+      value: quickMenuValue,
+      onChange(next) {
+        quickMenuValue = [...next];
+        quickMenuBlock.value = quickMenuValue;
+        publish();
+      },
+    } : null;
     const description = ($) => $['settings-desktop-defaults-short'];
     const descriptionTip = ($) => $['settings-characters-can-override-these-defaults-in-their-own-settings-window-and-sound-settings-apply-immediately-after-saving-launch-preferences-apply-on-the-next-launch'];
     editor([], [
       ...(affected.length ? [uiNote($=>$['settings-open-roles'])] : []),
-      ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop', descriptionTip), group('grid', [...desktop, appearanceMode])] : []),
+      ...(desktop.length ? [heading(($) => $['settings-desktop-defaults'], description, 'desktop', descriptionTip), group('grid', [...desktop, appearanceMode]), ...(quickMenuBlock ? [quickMenuBlock] : [])] : []),
       ...(sound.length ? [heading(($) => $['settings-sound-defaults'], desktop.length ? undefined : description, 'sound', desktop.length ? undefined : descriptionTip), group('grid', sound)] : []),
-    ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{})}), async (value, explicit, automatic) => {
+    ], () => ({defaults:values(fields),...(appearanceMode?{appearanceMode:appearanceMode.value}:{}),...(quickMenuBlock?{quickMenu:quickMenuValue}:{})}), async (value, explicit, automatic) => {
       const owner = current;
       const changedDefaults=Object.entries(value.defaults).some(([key,entry])=>JSON.stringify(entry)!==JSON.stringify(platform.defaults[key]));
       const changedMode=appearanceMode&&value.appearanceMode!==platform.appearanceMode;
+      const changedQuickMenu=quickMenuBlock&&JSON.stringify(value.quickMenu)!==JSON.stringify(platform.quickMenu);
       const base = {revision:platform.revision,uiRevision:formRevision};
       let result;
-      if (changedDefaults) result = await call('defaults', {...base,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{})});
+      if (changedDefaults || changedQuickMenu) result = await call('defaults', {...base,patch:value.defaults,...(changedMode?{appearanceMode:value.appearanceMode}:{}),...(changedQuickMenu?{quickMenu:value.quickMenu}:{})});
       else if (changedMode) result = await call('appearance-mode', {...base,mode:value.appearanceMode});
       if (current !== owner) return;
       platform = {...platform,...result};
@@ -547,6 +566,17 @@ import { extensionCards } from './settings-bridge/extensions';
         input.change=value=>{change(value);setField(preset,modelProviders.find(row=>row.baseUrl===fields.baseUrl.value && row.protocol===fields.type.value)?.name || 'custom');publish();};
       }
     }
+    if (isApi && fields.key) {
+      const changeKey = fields.key.change;
+      fields.key.change = value => { changeKey(value); publish(); };
+    }
+    const readyToPull = isApi && dynamicNote(t => {
+      const hasUrl = !!String(fields.baseUrl?.value || '').trim();
+      const hasKey = !!String(fields.key?.value || '').trim() || (!!source.id && !!source.hasKey && !fields.clearKey?.value);
+      return hasUrl && hasKey && chatCompatible({ type: fields.type?.value || source.type })
+        ? t($ => $['settings-service-ready-pull-hint'])
+        : '';
+    }, { style: 'impact', live: true });
     if(!isApi){
       delete fields.type;
       fields.adapter=field('adapter',{label:(($) => $['settings-service-protocol']),type:'select',options:{
@@ -620,22 +650,25 @@ import { extensionCards } from './settings-bridge/extensions';
       ),
       ...(isApi && source.references?.length ? [note(($) => $['settings-shared-address'],{style:'help'})] : []),
       ...(source.id ? [group('actions', [button((($) => $['settings-create-another-connection']), () => run(async () => {if (await leave()) {connectionEdit=null; render();}}), {compact:true})])] : []),
-      ...(!isApi?[group('grid',[fields.adapter]),...(official?[scan]:[])]:[]),
+      ...(!isApi?[group('grid',[fields.adapter]),official?scan:note($=>$['settings-bot-onebot-hint'],{style:'help'})]:[]),
       group('grid', [...(preset?[preset]:[]),...Object.values(fields).filter(f=>f!==fields.adapter)]),
+      ...(readyToPull ? [readyToPull] : []),
     ];
     editor(leftContent, formControls, () => ({id:source.id, type:source.type, clearKey:false, clearEventSecret:false, ...values(fields),scanId}), async connection => {
       const before = new Set(platform.connections.map(item => item.id));
       platform = await call('connection-save', {revision:platform.revision, connection});
       botSaved = !isApi && !source.id;
       connectionEdit = null;
-      if (chatCompatible(connection) && (guidedChat || chatReturn || !chat?.connectionId)) {
+      if (isApi && chatCompatible(connection) && (!source.id || guidedChat || chatReturn || !chat?.connectionId)) {
         chatService = connection.id || platform.connections.find(item => !before.has(item.id))?.id || '';
         linksPane = 'chat';
         serviceSaved = true;
+        chatModelsPulled = false;
+        pulledChatModelIds = [];
       }
       render();
     }, {header: linksHeader(), layout: 'split',
-      saveLabel: isApi && !source.id && (guidedChat || chatReturn || !chat?.connectionId) ? ($) => $['settings-save-service'] : undefined});
+      saveLabel: isApi && chatCompatible(source) && (!source.id || guidedChat || chatReturn || !chat?.connectionId) ? ($) => $['settings-save-service'] : undefined});
   }
 
   function extensions() {
@@ -722,7 +755,8 @@ import { extensionCards } from './settings-bridge/extensions';
       if (simple && purpose !== 'chat') continue;
       const saved=base[purpose];
       const types=purpose==='presentation'?['chat','responses','messages','interactions','jev']:purpose==='image'?['image']:['chat','responses','messages','interactions'];
-      const feedback=uiNote((($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
+      const initialConnectionId = (simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : '');
+      const feedback=uiNote(initialConnectionId ? (($) => $['settings-pull-models-first-hint']) : (($) => $['settings-select-a-saved-api-service-to-find-models-you-do-not-need-to-enter-a-model-or-save-the-purpose-first']),{live:true,style:'help'});
       const resultFields=group('plain',[]);
       let serviceVersion=0;
       const defaultMode = purpose==='presentation' ? (saved.mode ?? (saved.enabled ? 'custom' : 'inline')) : purpose==='memory' ? (saved.mode ?? (saved.enabled ? 'custom' : 'inherit')) : undefined;
@@ -741,14 +775,31 @@ import { extensionCards } from './settings-bridge/extensions';
       const modeField = modeOptions[purpose]
         ? field(purpose+'-mode',{label:($) => $['settings-purpose-mode'],type:'select',options:modeOptions[purpose]},defaultMode,{onChange(){publish();}})
         : null;
-      const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},(simple && !candidate && chatService) || saved.connectionId || (simple && apiServices.length===1 ? apiServices[0].id : ''),{
-        onChange(){serviceVersion++;resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-service-changed-search-for-models-again']));publish();},
+      const connection=field(purpose+'-connection',{label:(($) => $['settings-api-service']),type:'select',options:{'':(($) => $['settings-no-service-selected']),...options(services.filter(service=>types.includes(service.type)))}},initialConnectionId,{
+        onChange(){serviceVersion++;if(purpose==='chat'){chatModelsPulled=false;pulledChatModelIds=[];updateEffort(true);}resultFields.blocks=[];setUiNote(feedback,(($) => $['settings-pull-models-first-hint']));publish();},
       });
       const enabled=field(purpose+'-enabled',{label:(($) => $['settings-enable-this-purpose']),type:'boolean'},saved.enabled,{onChange:publish});
       const model=field(purpose+'-model',{label:(($) => $['settings-model-name'])},saved.model,{onChange:publish});
       const maxOutputTokens=field(purpose+'-tokens',{label:(($) => $['settings-maximum-output-tokens']),type:'number',min:1},saved.maxOutputTokens);
       const timeoutMs=field(purpose+'-timeout',{label:(($) => $['settings-timeout-milliseconds']),type:'number',min:1000,max:600000},saved.timeoutMs);
       const prompt=field(purpose+'-prompt',{label:(($) => $['settings-additional-prompt-for-this-purpose']),type:'textarea'},saved.prompt);
+      const effortLabels = {
+        '': $ => $['settings-effort-default'], none: $ => $['settings-effort-none'],
+        minimal: $ => $['settings-effort-minimal'], low: $ => $['settings-effort-low'],
+        medium: $ => $['settings-effort-medium'], high: $ => $['settings-effort-high'],
+        xhigh: $ => $['settings-effort-xhigh'], max: $ => $['settings-effort-max'],
+      };
+      const effort = purpose === 'chat' ? field('chat-reasoning-effort', {
+        label: $ => $['settings-effort'], type:'select', options:effortLabels,
+      }, saved.reasoningEffort || '', {tip: $ => $['settings-effort-tip']}) : null;
+      function updateEffort(reset) {
+        if (!effort) return;
+        const levels = reasoningLevels(services.find(item => item.id === connection.value)?.type);
+        effort.disabled = !levels.length;
+        effort.options = Object.fromEntries(['', ...levels].map(key => [key, effortLabels[key]]));
+        if (reset || !levels.includes(effort.value)) setField(effort, '');
+      }
+      updateEffort(initialConnectionId !== saved.connectionId);
       const samplingFields = purpose === 'chat' ? [
         ['temperature', '0–2', ($) => $['settings-sampling-temperature']],
         ['top_p', '0–1', ($) => $['settings-sampling-top-p']],
@@ -759,7 +810,7 @@ import { extensionCards } from './settings-bridge/extensions';
       const sampling = () => Object.fromEntries(samplingFields.filter(f=>String(f.value).trim()!=='').map(f=>[f.id.slice('chat-sampling-'.length),Number(f.value)]));
       const vision=purpose==='chat'?field('vision',{label:(($) => $['settings-image-understanding']),type:'select',options:{supported:saved.visionVerified?(($) => $['settings-verified-allow-image-understanding']):(($) => $['settings-vision-allow-multimodal']),unknown:(($) => $['settings-unverified-do-not-upload-images']),unsupported:(($) => $['settings-disable-image-understanding'])}},saved.vision):null;
       const block=purpose==='chat'?'chat':purpose==='presentation'?'presentationModel':purpose==='memory'?'memory':null;
-      const customFields=[connection, model];
+      const customFields=[connection];
       models[purpose] = () => {
         const currentMode = modeField ? modeField.value : undefined;
         return {
@@ -767,11 +818,11 @@ import { extensionCards } from './settings-bridge/extensions';
           ...values({enabled,model,maxOutputTokens,timeoutMs,prompt,...(vision?{vision}:{})}),
           ...(currentMode ? {mode:currentMode, enabled:currentMode==='custom'} : {}),
           connectionId:connection.value||null,
-          ...(purpose==='chat'?{sampling:sampling()}:{}),
+          ...(purpose==='chat'?{sampling:sampling(),reasoningEffort:effort.value || undefined}:{}),
         };
       };
       if (purpose!=='image') {
-        const commands=[['models-list',(($) => $['settings-find-available-models'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
+        const commands=[['models-list',(($) => $['settings-find-available-models-primary'])],['model-test',(($) => $['settings-test-api'])],...(purpose==='chat'?[['vision-test',(($) => $['settings-verify-image-understanding'])]]:[])];
         customFields.push(group('actions',(simple ? commands.slice(0,1) : commands).map(([command,label]) => button(label,()=>run(async()=>{
           const connectionId=connection.value,request=current,version=serviceVersion;
           if (command==='models-list'&&!connectionId) {setUiNote(feedback,(($) => $['settings-please-select-an-api-service-first']));throw Error(tr(feedback.text));}
@@ -785,40 +836,50 @@ import { extensionCards } from './settings-bridge/extensions';
           if(request!==current||version!==serviceVersion||connectionId!==connection.value)return;
           if(command==='models-list'){
             const items=Array.isArray(result.models)?result.models:result.models?.models||[];
-            const models=Object.fromEntries(items.map(item=>{const id=typeof item==='string'?item:item.id;return [id,id];}));
-            resultFields.blocks=items.length?[field(purpose+'-model-picker',{label:(($) => $['settings-available-models']),type:'select',options:{'':(($) => $['settings-select-a-model-then-save']),...models}},'',{
+            const ids=items.map(item=>typeof item==='string'?item:item.id).filter(Boolean);
+            const modelsMap=Object.fromEntries(ids.map(id=>[id,id]));
+            if(purpose==='chat'){
+              chatModelsPulled=ids.length>0;
+              pulledChatModelIds=ids;
+              if(ids.length===1&&!String(model.value||'').trim())setField(model,ids[0]);
+            }
+            resultFields.blocks=ids.length?[field(purpose+'-model-picker',{label:(($) => $['settings-available-models']),type:'select',options:{'':(($) => $['settings-select-a-model-then-save']),...modelsMap}},ids.includes(String(model.value||''))?String(model.value):'',{
               className:'model-picker',formatLabel:t=>t((($) => $['settings-available-models-for']),{purpose:t(title)}),onChange(value){if(value){setField(model,value);publish();}},
             })]:[];
-            setUiNote(feedback,items.length?(($) => $['settings-model-list-loaded-select-a-model-and-save-to-apply']):(($) => $['settings-the-service-returned-no-models-check-service-permissions-or-enter-the-model-name-manually']));
+            setUiNote(feedback,ids.length?(($) => $['settings-model-list-loaded-select-a-model-and-save-to-apply']):(($) => $['settings-the-service-returned-no-models-check-service-permissions-or-enter-the-model-name-manually']));
+            publish();
             status(tr(feedback.text));
           } else if(command==='vision-test'){
             platform=result.platform;render();status(tr((($) => $['settings-image-understanding-verified-all-characters-share-this-model-s-verification-result'])));
           } else {
             setUiNote(feedback,(($) => $['settings-api-test-passed-nothing-was-written-to-character-chat-or-memory']));status(tr(feedback.text));
           }
-        })))),resultFields,feedback);
+        }), { id: command === 'models-list' ? (purpose === 'chat' ? 'pull-chat-models' : 'pull-' + purpose + '-models') : undefined, primary: command === 'models-list' && (simple || !String(model.value || '').trim()) }))),feedback,resultFields,model);
+      } else {
+        customFields.push(model);
       }
       if (vision && !simple) customFields.push(vision);
-      const samplingBlocks = purpose === 'chat' ? [note(($) => $['settings-sampling-help'], {style:'help'}), ...samplingFields,
+      const samplingBlocks = purpose === 'chat' ? [effort, note(($) => $['settings-sampling-help'], {style:'help'}), ...samplingFields,
         group('actions', [button(($) => $['settings-sampling-reset'], () => {
+          setField(effort,'');
           samplingFields.forEach(field=>setField(field,''));
           publish();
         })])] : [];
-      const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, prompt, ...samplingBlocks], {
+      const advancedDrawer = group('collapsible', [maxOutputTokens, timeoutMs, ...(simple ? [] : [prompt]), ...samplingBlocks], {
         title: ($) => $['settings-advanced-parameters'],
         formatSummary: t => [
           t(($) => $['settings-purpose-advanced-summary'], {
-            tokens: saved.maxOutputTokens,
-            seconds: Math.round(saved.timeoutMs / 1000),
+            tokens: maxOutputTokens.value,
+            seconds: Math.round(timeoutMs.value / 1000),
           }),
-          saved.prompt?.trim() ? t(($) => $['settings-purpose-extra-prompt']) : '',
+          !simple && saved.prompt?.trim() ? t(($) => $['settings-purpose-extra-prompt']) : '',
         ].filter(Boolean).join(' / '),
       });
       const blocks=block&&!has(block)?[uiNote((($) => $['settings-the-corresponding-plugin-is-disabled-settings-can-be-saved-and-used-after-the-plugin-is-enabled']),{style:'help'})]:[];
       if (simple) {
         if (serviceSaved) blocks.push(note(($) => $['settings-chat-service-saved'], {style:'help'}));
-        blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}), group('collapsible', samplingBlocks, {title:($) => $['settings-advanced-parameters']}));
-        models.chat = () => ({...saved, enabled:true, connectionId:connection.value || null, model:model.value.trim(),sampling:sampling()});
+        blocks.push(...customFields, note(($) => $['settings-chat-effect'], {style:'help'}), advancedDrawer);
+        models.chat = () => ({...saved, ...values({maxOutputTokens,timeoutMs}), enabled:true, connectionId:connection.value || null, model:model.value.trim(),sampling:sampling(),reasoningEffort:effort.value || undefined});
       } else if (modeField) {
         const routing = dynamicNote(t=>{
           if(modeField.value==='disabled')return t($=>$['settings-routing-off']);
@@ -854,14 +915,74 @@ import { extensionCards } from './settings-bridge/extensions';
     if (simple) content.push(group('actions', [button(($) => $['settings-add-api-service'], () => switchLinksPane('services'))]));
     editor(content,simple ? purposeCards : [group('purpose-grid', purposeCards)],
       ()=>({...base,...Object.fromEntries(Object.entries(models).map(([purpose,read])=>[purpose,read()]))}),
-      async (models, explicit) => {
-        if (simple && (!models.chat.model || !models.chat.connectionId)) throw Error(tr(($) => $['settings-chat-missing']));
+      async (savedModels, explicit) => {
+        if (simple && (!savedModels.chat.model || !savedModels.chat.connectionId)) throw Error(tr(($) => $['settings-chat-missing']));
         const notebook = !simple && !!notebookReturn;
         const token = explicit && (notebook ? notebookReturn : simple && chatReturn);
-        platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models});
+        const shouldAskAssist = explicit && simple && !platform.chatAssistPrompted && !!savedModels.chat?.model;
+        platform=await call('api-save',{revision:platform.revision,uiRevision:formRevision,candidateId,models:savedModels});
         if (token) notebookReturn = chatReturn = '';
         else if (simple && notebookReturn && explicit) linksPane = 'purposes';
-        candidateId=chatService='';serviceSaved=false;render();
+        candidateId=chatService='';serviceSaved=false;
+        const finishReturn = async () => {
+          if (token) {
+            const result = await api.command(notebook ? 'return-to-notebook' : 'return-to-chat',{token}).catch(()=>null);
+            if (!result?.returned) status(tr(notebook ? $ => $['settings-guide-notebook-saved'] : $ => $['settings-chat-origin-changed']));
+            return;
+          }
+          if (guidedChat) {
+            guidedChat = false;
+            await navigate('home');
+          }
+        };
+        if (shouldAskAssist) {
+          const primaryModel = savedModels.chat.model;
+          const primaryConnectionId = savedModels.chat.connectionId;
+          const choices = [...pulledChatModelIds];
+          assistInquiryState = {
+            primaryModel,
+            availableModels: choices,
+            onSkip: () => run(async () => {
+              assistInquiryState = null;
+              platform = await call('chat-assist-defaults', { revision: platform.revision });
+              render();
+              await finishReturn();
+            }),
+            onConfirm: (choice) => run(async () => {
+              assistInquiryState = null;
+              const assistModel = choice.mode === 'light' ? (choice.lightModel || '') : '';
+              platform = await call('chat-assist-defaults', {
+                revision: platform.revision,
+                settings: {
+                  title: { enabled: true, model: assistModel },
+                  suggest: { enabled: true, model: assistModel },
+                  complete: platform.chatAssistDefaults?.complete || { enabled: false, model: '' },
+                },
+              });
+              if (choice.mode === 'light' && choice.alsoMemory && choice.lightModel) {
+                platform = await call('api-save', {
+                  revision: platform.revision,
+                  uiRevision: formRevision,
+                  models: {
+                    ...platform.api.models,
+                    memory: {
+                      ...platform.api.models.memory,
+                      mode: 'custom',
+                      enabled: true,
+                      connectionId: primaryConnectionId,
+                      model: choice.lightModel,
+                    },
+                  },
+                });
+              }
+              render();
+              await finishReturn();
+            }),
+          };
+          render();
+          return;
+        }
+        render();
         if (token) {
           const result = await api.command(notebook ? 'return-to-notebook' : 'return-to-chat',{token}).catch(()=>null);
           if (!result?.returned) return tr(notebook ? $ => $['settings-guide-notebook-saved'] : $ => $['settings-chat-origin-changed']);
@@ -1072,9 +1193,30 @@ import { extensionCards } from './settings-bridge/extensions';
       controls.push({type:'inherited',id:'inherited-'+key,field:input,override,source:'平台默认：'+label,sourceValue:{fieldId:key,collection:key==='height'&&role.collectionSize,value:String(value),label:String(label),selector:typeof value==='boolean'?(value?(($) => $['settings-on']):(($) => $['settings-off'])):undefined}});
       fields.push({key,override,input,applyOverride});
     }
+    const defaultQuickMenu = [...(Array.isArray(role.defaultQuickMenu) ? role.defaultQuickMenu : ['wardrobe', 'chat', 'feed', 'rest', 'hide'])];
+    let quickMenuOverridden = Array.isArray(role.quickMenu);
+    let personalQuickMenu = [...(quickMenuOverridden ? role.quickMenu : defaultQuickMenu)];
+    const roleQuickMenuBlock = common('role').includes('toolbarAutoHide') ? {
+      type: 'quick-menu',
+      id: 'role-quick-menu',
+      value: personalQuickMenu,
+      defaultValue: defaultQuickMenu,
+      overridden: quickMenuOverridden,
+      onOverride(enabled) {
+        quickMenuOverridden = enabled;
+        roleQuickMenuBlock.overridden = enabled;
+        roleQuickMenuBlock.value = enabled ? personalQuickMenu : defaultQuickMenu;
+        publish();
+      },
+      onChange(next) {
+        personalQuickMenu = [...next];
+        roleQuickMenuBlock.value = personalQuickMenu;
+        publish();
+      },
+    } : null;
     return {controls:[
       heading(desktop.length ? ($) => $['settings-desktop-defaults'] : ($) => $['settings-sound-defaults'], ($) => $['settings-override-short'], desktop.length ? 'desktop' : 'sound', ($) => $['settings-turn-off-override-to-follow-the-platform-again-settings-without-overrides-show-the-current-platform-defaults']),
-      ...(desktop.length ? [group('grid',desktop)] : []),
+      ...(desktop.length ? [group('grid',desktop), ...(roleQuickMenuBlock ? [roleQuickMenuBlock] : [])] : []),
       ...(desktop.length && sound.length ? [heading(($) => $['settings-sound-defaults'], undefined, 'sound')] : []),
       ...(sound.length ? [group('grid',sound)] : []),
       button(($) => $['settings-follow-platform-defaults-for-all'], () => {
@@ -1082,10 +1224,15 @@ import { extensionCards } from './settings-bridge/extensions';
           setField(override, false);
           applyOverride(false);
         }
+        if (roleQuickMenuBlock) {
+          quickMenuOverridden = false;
+          roleQuickMenuBlock.overridden = false;
+          roleQuickMenuBlock.value = defaultQuickMenu;
+        }
         publish();
         return commitReset();
       }, {compact:true}),
-    ],onReset(commit) { commitReset = commit; },read:()=>Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value]))};
+    ],onReset(commitReset) { commitReset = commit; },read:()=>({...Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value])),...(roleQuickMenuBlock ? (quickMenuOverridden ? {quickMenu:personalQuickMenu} : Array.isArray(role.quickMenu) ? {quickMenu:null} : {}) : {})})};
   }
 
   function behaviorSettings(){

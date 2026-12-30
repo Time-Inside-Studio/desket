@@ -30,6 +30,7 @@ type wardrobeCard struct {
 type wardrobeState struct {
 	UpdateID, BaseID                      uint64
 	Session, Tab, Title, Summary, Message string
+	GuideHint                             string
 	PoseName, PoseEffect                  string
 	Tabs                                  []wardrobeTab
 	Cards                                 []wardrobeCard
@@ -613,6 +614,23 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 				button.OnClick(func() { wardrobe.endTryOn(); wardrobe.emit("tab", tab.ID) })
 			}
 		})
+		if state.GuideHint != "" {
+			dismissLabel := label("guideDismiss")
+			if dismissLabel == "" {
+				dismissLabel = label("close")
+			}
+			ui.Row(c.Key("guide-hint")).Gap(nativeCompactGap).Padding(nativeCompactGap, nativeControlGap).Radius(theme.Radius).
+				Background(theme.Surface.Mix(theme.Accent, .10)).Border(1, theme.Accent.Alpha(.35)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, state.GuideHint).Grow(1).MinWidth(0).FontSize(nativeMicroSize).LineHeight(1.4).TextColor(theme.Text)
+				dismiss := ui.ButtonBase(c.Key("dismiss-guide")).Label(dismissLabel).Tooltip(dismissLabel).Size(24, 24).Radius(12).Cursor(ui.CursorPointer)
+				if dismiss.Hovered() {
+					dismiss.Background(theme.SurfaceHover)
+				}
+				dismiss.OnClick(func() { wardrobe.emit("dismiss-guide", "") }).Children(func() {
+					ui.Text(c, "×").FontSize(15).TextColor(theme.TextMuted).PassThrough()
+				})
+			})
+		}
 		scroll := ui.Scroll(c.Key("scroll:" + state.Tab)).Grow(1)
 		viewport := scroll.Bounds()
 		scroll.Children(func() {
@@ -633,7 +651,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 					}
 					name := card.Label
 					if !card.Enabled {
-						name += " · " + label("unavailable")
+						name += " / " + label("unavailable")
 					}
 					tile := ui.ButtonBase(c.Key(card.ID)).Label(name).Column().Height(152).Gap(nativeUnit).Padding(nativeCompactGap).Radius(nativePanelRadius).Border(1, theme.Border).Background(theme.Surface).FocusRing(true).Disabled(!card.Enabled)
 					box := tile.Bounds()

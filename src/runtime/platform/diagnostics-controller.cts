@@ -10,6 +10,8 @@ type DiagnosticLogger = {
   runs(): unknown;
   health(): unknown;
   setLevel(level: unknown): unknown;
+  setCapture(enabled: boolean): unknown;
+  readCapture(requestId: string): unknown;
   clearHistory(input: { runId: unknown }): unknown;
   event(name: string, details: Record<string, unknown>): unknown;
 };
@@ -65,6 +67,8 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
         writeClipboard(JSON.stringify({ incidentId: report.incidentId, gaps: report.gaps, events: report.events }, null, 2));
         return { ok: true };
       }
+      if (command === 'model-capture' && typeof input.enabled === 'boolean') return diagnostics.setCapture(input.enabled);
+      if (command === 'model-bodies' && typeof input.requestId === 'string') return diagnostics.readCapture(input.requestId);
       if (command === 'settings') return input.level ? await diagnostics.setLevel(input.level) : { health: diagnostics.health() };
       if (command === 'clear') {
         const choice = await dialog.showMessageBox(window(), { type: 'question', message: native($ => $['native-diagnostic-clear-confirm']),

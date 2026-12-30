@@ -150,6 +150,8 @@ function createChat({
           if (live.activeChatChannel === 'desktop') live.chatController?.abort();
           return;
         case 'chat-assist': return chatAssist.run(input);
+        case 'view':
+        case 'memory:settings':
         case 'memory:undo': return live.companion.command(name, input);
         case 'memory:remember':
           if (!ensureChatSession().some(row => !row.storyKey && row.role === 'user' && row.id === input?.sourceId && row.text === input?.text))

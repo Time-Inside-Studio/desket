@@ -10,10 +10,14 @@ export type PageLocation = {
 };
 
 export const morePages = ['graph', 'pocket', 'plugins'];
-export const settingsPages = ['usage', 'shortcuts', 'diagnostics', 'changelog', 'about'];
+export const settingsPages = ['usage', 'tutorials', 'shortcuts', 'diagnostics', 'changelog', 'about'];
 
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
+  if (destination.page === 'tutorials') {
+    const settings = trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
+    return [{ page: 'home' }, settings, { page: 'about' }, destination];
+  }
   if (settingsPages.includes(destination.page)) {
     const settings = destination.page === 'usage'
       ? { page: 'settings', target: { section: 'links' } }
@@ -77,7 +81,7 @@ export function Breadcrumbs({ entries, labels, sectionLabels, characters, headin
     const text = entry === current && entry.page === 'settings' && entry.target?.section
       ? sectionLabels?.[entry.target.section] ?? labels[entry.page]
       : labels[entry.page];
-    return entry === owner && name ? text + ' · ' + name : text;
+    return entry === owner && name ? text + ' / ' + name : text;
   };
   const title = (
     <h1

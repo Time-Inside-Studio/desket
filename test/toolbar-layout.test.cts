@@ -85,3 +85,63 @@ test('toolbar keeps the badge and native window stationary while toggling action
 test('closing action rectangles stop intercepting native clicks while badge remains usable',()=>{
  const {Runtime}=require('../dist/runtime/toolbar-layout.cjs');let cursor={x:110,y:10},ignored;const r=new Runtime({id:'future',screen:{getCursorScreenPoint:()=>cursor},refresh(){}});r.window={isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>({x:0,y:0}),setIgnoreMouseEvents:value=>ignored=value};r.packet={expanded:true,badge:{x:0,y:0,width:52,height:52},buttons:[{x:100,y:0,width:64,height:36}]};r.tick();assert.equal(ignored,false);r.packet.expanded=false;r.tick();assert.equal(ignored,true);cursor={x:10,y:10};r.tick();assert.equal(ignored,false);
 });
+test('customizable quick menu supports 0 to 6 non-overlapping actions and dispatches wardrobe and longChat',()=>{
+ const {normalizeQuickMenu,validateQuickMenu,DEFAULT_QUICK_MENU,QUICK_MENU_ACTIONS}=require('../dist/runtime/platform/quick-menu-contract.cjs');
+ assert.deepEqual(DEFAULT_QUICK_MENU,['wardrobe','chat','feed','rest','hide']);
+ assert.deepEqual(validateQuickMenu([]),[]);
+ assert.deepEqual(normalizeQuickMenu([]),[]);
+ assert.deepEqual(normalizeQuickMenu(undefined),DEFAULT_QUICK_MENU);
+ assert.deepEqual(validateQuickMenu(['longChat','wardrobe']),['longChat','wardrobe']);
+ assert.deepEqual(normalizeQuickMenu(['longChat','wardrobe','longChat','unknown']),DEFAULT_QUICK_MENU);
+ const area={x:0,y:0,width:1920,height:1080},body={x:600,y:220,width:200,height:380};
+ assert.equal(layout(body,area,{expanded:true,actions:[]}).buttons.length,0);
+ for(let count=1;count<=6;count++){
+  const actions=QUICK_MENU_ACTIONS.slice(0,count);
+  const r=layout(body,area,{expanded:true,actions});
+  assert.equal(r.buttons.length,count);
+  const rects=[r.badge,...r.buttons];
+  for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)assert.equal(overlap(rects[i],rects[j]),false);
+ }
+ let activeActions=[];
+ let createdWindows=0;
+ const {createFloats}=require('../dist/runtime/role-floats.cjs');
+ const live={
+  pet:{id:1,isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>body,webContents:{send(){}}},
+  state:{settings:{toolbarAutoHide:false,alwaysOnTop:true}},
+  toolbarWanted:false,
+  toolbarWindow:null,
+ };
+ const floats=createFloats({
+  toolbarUI:{actions:()=>activeActions,cancel(){},clearPointer(){},collapse(){},trackPointer:()=>true,compute:()=>({x:0,y:0,width:52,height:52}),publish(){}},
+  runtimeServices:{windowsHidden:()=>false},
+  replyInteraction:{exclusive:()=>false},
+  BrowserWindow:class{constructor(){createdWindows++;}},
+  DesktopVisibility:{setTopmost(){}},
+  G:{silhouette:()=>({x:0,y:0,width:200,height:380}),clampBounds:b=>b},
+  areaFor:()=>area,
+  floatingLayout:()=>({petShift:{x:0,y:0},speech:{},composer:{},toolbar:{x:0,y:0,width:52,height:52}}),
+  live,
+ });
+ floats.showToolbar(true);
+ floats.trackToolbar({x:650,y:300},true);
+ assert.equal(live.toolbarWanted,false);
+ assert.equal(createdWindows,0);
+ const {registerToolbarCommands}=require('../dist/runtime/role-toolbar-commands.cjs');
+ const toolbarWindow={webContents:{},isVisible:()=>true};
+ const handlers=new Map();
+ let wardrobeOpened='',longChatOpened=0;
+ const toolbarUI={expanded:true,collapse(){this.expanded=false;}};
+ registerToolbarCommands({
+  toolbarUI,
+  live:{toolbarWindow,state:{settings:{}},wardrobeController:{open(tab){wardrobeOpened=tab;}}},
+  replyInteraction:{exclusive:()=>false},
+  handle:(name,handler)=>handlers.set(name,handler),
+  listen(){},
+  openLongChat(){longChatOpened++;},
+ });
+ handlers.get('toolbar:command')({sender:toolbarWindow.webContents},'wardrobe');
+ assert.equal(wardrobeOpened,'outfit');
+ toolbarUI.expanded=true;
+ handlers.get('toolbar:command')({sender:toolbarWindow.webContents},'longChat');
+ assert.equal(longChatOpened,1);
+});

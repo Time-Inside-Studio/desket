@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Library, Loader2, MessageCircle, Upload } from 'lucide-react';
+import { ArrowRight, Library, Loader2, MessageCircle, MessagesSquare, Shirt, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { roster as rosterSelectors, translateKnown } from '../../../shared/dynamic-selectors';
 import { Toolbar } from '../../../shared/ui/page-layout';
@@ -57,10 +57,41 @@ export function HomeHero({ firstRole, busy, canImport, canStart, canLaunch, rece
       </div>
       <Toolbar className="continue-actions justify-end">
         {recentInstance ? (
-          <Button data-guide-target="home-chat" variant="secondary" disabled={busy} onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}>
-            {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
-            {translateKnown(t, rosterSelectors, 'chat', 'chat')}
-          </Button>
+          <>
+            {!inScene && recentInstance.visible !== false && (
+              <Button
+                data-guide-target="home-wardrobe"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  act(() => command('wardrobe', { instanceId: recentInstance.instanceId }), false, 'hero:wardrobe')
+                }
+              >
+                {pendingAction === 'hero:wardrobe' ? <Loader2 className="animate-spin" /> : <Shirt size={15} />}
+                {t(($) => $['core-guide-wardrobe-btn'])}
+              </Button>
+            )}
+            <Button
+              data-guide-target="home-chat"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => act(() => command('chat', { instanceId: recentInstance.instanceId }), false, 'hero:chat')}
+            >
+              {pendingAction === 'hero:chat' ? <Loader2 className="animate-spin" /> : <MessageCircle size={15} />}
+              {translateKnown(t, rosterSelectors, 'chat', 'chat')}
+            </Button>
+            <Button
+              data-guide-target="home-long-chat"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                act(() => command('chat-window', { instanceId: recentInstance.instanceId }), false, 'hero:long-chat')
+              }
+            >
+              {pendingAction === 'hero:long-chat' ? <Loader2 className="animate-spin" /> : <MessagesSquare size={15} />}
+              {t(($) => $['core-guide-long-chat-btn'])}
+            </Button>
+          </>
         ) : recent ? (
           <Button variant="outline" disabled={busy} onClick={() => navigate('library').catch((error) => notify(error.message, true))}>
             <Library size={15} />{t(($) => $['core-home-browse'])}

@@ -209,13 +209,13 @@ export function ThemeAccentSettings() {
   return (
     <section
       id="theme-accent-settings"
-      className="settings-section-card mt-panel min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+      className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
     >
       <div className="mb-field flex flex-wrap items-center justify-between gap-control">
         <div className="settings-section-heading">
           <h3 className="flex items-center gap-compact font-semibold tracking-tight">
-            <Palette className="size-4 shrink-0 text-primary" />
-            {isEn ? 'Theme Accent Color' : '主题色'}
+            <Palette className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{isEn ? 'Theme Accent Color' : '主题色'}</span>
           </h3>
         </div>
         {!isDefault && (
@@ -225,8 +225,8 @@ export function ThemeAccentSettings() {
             size="sm"
             onClick={() => update({ ...DEFAULT_THEME_ACCENT_PREFERENCE })}
           >
-            <RotateCcw className="size-3.5" />
-            {isEn ? 'Reset Default' : '恢复默认'}
+            <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{isEn ? 'Reset Default' : '恢复默认'}</span>
           </Button>
         )}
       </div>

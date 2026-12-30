@@ -22,6 +22,50 @@ function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimiti
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
 }
 
+function renderMultilineCopy(content: React.ReactNode): React.ReactNode {
+  if (typeof content !== 'string' || !content.includes('\n')) return content;
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length <= 1) return lines[0] ?? content;
+  return (
+    <span className="grid gap-1 text-start">
+      {lines.map((line, index) => {
+        const match = /^([^：:\n]{1,20}[：:])\s*(.+)$/.exec(line);
+        if (match) {
+          const [, prefix, body] = match;
+          return (
+            <span key={index} className="block">
+              <strong className="font-semibold text-foreground">{prefix}</strong>
+              {prefix.endsWith(':') ? ' ' : ''}
+              {body}
+            </span>
+          );
+        }
+        return (
+          <span key={index} className="block">
+            {line}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function MultilineCopy({
+  text,
+  children,
+  className,
+}: {
+  text?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  const rendered = renderMultilineCopy(text ?? children);
+  return className ? <span className={cn('block', className)}>{rendered}</span> : <>{rendered}</>;
+}
+
 function TooltipContent({
   className,
   sideOffset = 6,
@@ -36,12 +80,12 @@ function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 max-w-[min(22rem,calc(100vw-24px))] rounded-control border border-border bg-popover px-control py-tight text-caption leading-relaxed text-popover-foreground shadow-popover [overflow-wrap:anywhere] outline-none select-text',
+          'z-50 max-w-[min(23rem,calc(100vw-24px))] rounded-control border border-border bg-popover px-control py-tight text-caption leading-relaxed whitespace-pre-line text-popover-foreground shadow-popover [overflow-wrap:anywhere] outline-none select-text',
           className,
         )}
         {...props}
       >
-        {children}
+        {renderMultilineCopy(children)}
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );
@@ -116,4 +160,13 @@ function IconTooltipButton({
   );
 }
 
-export { IconTooltipButton, InfoTip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
+export {
+  IconTooltipButton,
+  InfoTip,
+  MultilineCopy,
+  renderMultilineCopy,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+};

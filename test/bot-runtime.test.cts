@@ -20,7 +20,7 @@ const scopes = {
     { group_openid: 'fixture-group' },
     'fixture-group',
     'group',
-    5,
+    60,
   ],
   guild: ['AT_MESSAGE_CREATE', { id: 'fixture-member' }, { channel_id: '31', guild_id: '32' }, '31', 'channel', 5],
   dm: ['DIRECT_MESSAGE_CREATE', { id: 'fixture-member' }, { guild_id: '33' }, '33', 'dm', 5],
@@ -90,6 +90,17 @@ async function event(kind, patch = {}) {
 }
 
 for (const kind of Object.keys(scopes)) {
+  if (['guild', 'dm'].includes(kind)) {
+    test('legacy official ' + kind + ' is disabled without redirecting its target', async () => {
+      const {adapter, q} = fixture(kind);
+      assert.equal(q.enabled, false);
+      assert.equal(q.targetKind, kind);
+      assert.equal(adapter.bound(q, secrets), false);
+      assert.equal(adapter.normalize(await event(kind), q, now), null);
+      await assert.rejects(adapter.getIdentity(q, secrets));
+    });
+    continue;
+  }
   test('official ' + kind + ' maps SDK event fields and replies to the configured target', async (t) => {
     const { adapter, q, calls } = fixture(kind);
     t.after(() => adapter.stop());

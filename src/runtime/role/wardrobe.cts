@@ -78,6 +78,8 @@ function createWardrobe({
       shoesOn: nativeUi(($) => $['native-wardrobe-shoes-on']),
       shoesOff: nativeUi(($) => $['native-wardrobe-shoes-off']),
       manage: nativeUi(($) => $['native-wardrobe-manage']),
+      guideHint: nativeUi(($) => $['native-wardrobe-guide-hint']),
+      guideDismiss: nativeUi(($) => $['native-wardrobe-guide-dismiss']),
       stopWalking: nativeUi(($) => $['native-wardrobe-stop-walking']),
       previewHint: nativeUi($ => $['native-wardrobe-preview-hint']),
       faceOnly: nativeUi($ => $['native-wardrobe-face-only']),

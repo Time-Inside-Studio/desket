@@ -178,13 +178,13 @@ export function TypographySettings() {
   return (
     <section
       id="typography-settings"
-      className="settings-section-card mt-panel min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+      className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
     >
       <div className="mb-field flex flex-wrap items-center justify-between gap-control">
         <div className="settings-section-heading flex items-center gap-compact">
           <h3 className="flex items-center gap-compact font-semibold tracking-tight">
             <Type className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            {t(($) => $['settings-typography-title'])}
+            <span>{t(($) => $['settings-typography-title'])}</span>
           </h3>
           <InfoTip
             label={t(($) => $['settings-typography-title'])}
@@ -199,8 +199,8 @@ export function TypographySettings() {
             size="sm"
             onClick={() => update({ ...DEFAULT_TYPOGRAPHY_PREFERENCE })}
           >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            {t(($) => $['settings-typography-reset'])}
+            <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t(($) => $['settings-typography-reset'])}</span>
           </Button>
         )}
       </div>

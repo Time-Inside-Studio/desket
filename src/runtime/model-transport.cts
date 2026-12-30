@@ -2,6 +2,7 @@
 // The SDK is ESM; keep one import promise behind this CommonJS boundary.
 let sdkPromise;
 function loadSdk(){return sdkPromise??=Promise.all([import('ai'),import('@ai-sdk/openai-compatible')]);}
+const {fetchModel}=require('./model-http.cjs');
 const {serviceURL}=require('./model-url.cjs');
 function endpoint(baseUrl,provider='chat'){
   const u=serviceURL(baseUrl);
@@ -14,9 +15,9 @@ function endpoint(baseUrl,provider='chat'){
 const Wire = require('./model-wire.cjs');
 function toResponsesBody(body,{stream=false}={}) { return Wire.encodeModelRequest('responses',body,stream); }
 function fromResponsesData(data) { return Wire.decodeModelResponse('responses',data); }
-function modelHeaders(provider,key) {
+function modelHeaders(provider,key,generation=true) {
   if (provider==='messages') return {'anthropic-version':'2023-06-01',...(key?{'x-api-key':key}:{})};
-  if (provider==='interactions') return {'Api-Revision':'2026-05-20',...(key?{'x-goog-api-key':key}:{})};
+  if (provider==='interactions') return {...(generation?{'Api-Revision':'2026-05-20'}:{}),...(key?{'x-goog-api-key':key}:{})};
   return key?{Authorization:'Bearer '+key}:{};
 }
 function sdkMessages(messages){return messages.map(message=>({role:message.role,content:Array.isArray(message.content)?message.content.map(part=>{
@@ -45,7 +46,7 @@ function requestJSON(url,options={}){
   return metered(url, options, requestJSONNow);
 }
 async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=262144,profile='aux',trace,useSdk=false,onDiagnostic}={}){
-  if (body?.sampling) body=Wire.encodeModelRequest('chat',body,false,url);
+  if (body?.sampling || body?.reasoningEffort) body=Wire.encodeModelRequest('chat',body,false,url);
   const chat=profile==='chat',timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
   let captured,originalError,attempts=0;
   const aborted=()=>Object.assign(Error(chat?(timeout.aborted?'等待回复超时，本地互动仍可使用。':'已取消这次对话。'):'请求取消或超时'),{code:timeout.aborted?'timeout':'cancel'});
@@ -54,7 +55,7 @@ async function requestJSONNow(url,{key,body,signal,timeoutMs=12000,maxBytes=2621
     try{
       checkAbort();if(attempts++)throw Error('同次请求不允许自动重试');
       let response;
-      try{response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:init.body??JSON.stringify(body),signal:combined,redirect:'error'});}
+      try{response=await fetchModel(url,{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:init.body??JSON.stringify(body),signal:combined,redirect:'error'},trace,'chat',key);}
       catch(error){throw combined.aborted?aborted():Object.assign(Error(chat?'连接失败，请检查接口地址或网络。本地互动仍可使用。':'接口连接失败'),{code:error.cause?.code==='ECONNREFUSED'?'connection-refused':'connection-uncertain'});}
       trace?.note({httpStatus:response.status});
       if(!response.ok){await response.body?.cancel();const error=statusError(response.status,chat);error.retryAfterMs=retryDelay(response.headers.get('retry-after'));throw error;}
@@ -109,15 +110,21 @@ async function streamNow(url,{key,body,provider='chat',stream=true,signal,timeou
   const native=provider!=='chat';
   const decoderStream=native?new Wire.ModelStream(provider):null;
   const outgoing=native?Wire.encodeModelRequest(provider,body,stream,url):{...Wire.encodeModelRequest('chat',body,stream,url),stream:true,stream_options:{...body.stream_options,include_usage:true}};
+  if (provider==='responses'||provider==='interactions') trace?.note({
+    maxOutputTokens:outgoing.max_output_tokens ?? outgoing.generation_config?.max_output_tokens,
+    reasoningEffort:outgoing.reasoning?.effort ?? outgoing.generation_config?.thinking_level ?? 'default',
+  });
   let res;
   try{
-    res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'text/event-stream, application/json',...modelHeaders(provider,key)},body:JSON.stringify(outgoing),signal:combined,redirect:'error'});
+    res=await fetchModel(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:stream?'text/event-stream, application/json':'application/json',...modelHeaders(provider,key)},body:JSON.stringify(outgoing),signal:combined,redirect:'error'},trace,provider,key);
   }catch(error){
     throw combined.aborted?abortError():Object.assign(Error('接口连接失败。'),{code:error.cause?.code==='ECONNREFUSED'?'connection-refused':'connection-uncertain'});
   }
   trace?.note({httpStatus:res.status});
   if(!res.ok){
-    const err=statusError(res.status,true);err.retryAfterMs=retryDelay(res.headers.get('retry-after'));
+    const err=statusError(res.status,true);
+    if(res.errorHint)err.message=res.errorHint;
+    err.retryAfterMs=retryDelay(res.headers.get('retry-after'));
     await res.body?.cancel();throw err;
   }
   const reader=res.body?.getReader();if(!reader)throw Object.assign(Error('模型未返回有效响应流。'),{code:'invalid-content'});

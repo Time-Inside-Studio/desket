@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Eye, Keyboard, PanelLeft } from 'lucide-react';
 import {
   defaultShortcuts,
   formatShortcut,
@@ -21,6 +22,7 @@ import {
   DialogTrigger,
 } from '../../shared/ui/dialog';
 import { NativeSelect } from '../../shared/ui/native-select';
+import { MultilineCopy } from '../../shared/ui/tooltip';
 import { settings } from './api';
 
 function ShortcutEditor({
@@ -75,7 +77,7 @@ function ShortcutEditor({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="compact" className="ms-control" aria-label={edit + ' · ' + names[action]}>
+        <Button variant="outline" size="compact" className="ms-control" aria-label={edit + ' / ' + names[action]}>
           {edit}
         </Button>
       </DialogTrigger>
@@ -172,35 +174,52 @@ export function Shortcuts({
   };
   const groups = [
     {
+      icon: Eye,
       title: t(($) => $['core-shortcuts-all']),
       actions: ['visibility'],
       description: t(($) => $['core-shortcuts-help']),
     },
     {
+      icon: Keyboard,
       title: t(($) => $['core-shortcuts-current']),
       description: t(($) => $['core-shortcuts-target']),
       actions: ['quickChat', 'focus', 'appearance'],
     },
     {
+      icon: PanelLeft,
       title: t(($) => $['core-shortcuts-main']),
       actions: ['navigation'],
     },
   ] as const;
   return (
-    <div className="grid min-w-0 gap-panel">
+    <div className="grid min-w-0 content-start gap-panel">
       {groups.map((group) => {
-        const { title, actions } = group;
+        const { title, actions, icon: Icon } = group;
         return (
-          <section key={title} className="rounded-panel border border-border bg-card px-inset py-field">
-            <h2 className="text-heading font-semibold">{title}</h2>
-            <dl className="m-0 divide-y divide-border">
+          <section
+            key={title}
+            className="settings-section-card min-w-0 rounded-panel border border-border bg-card p-inset shadow-raised"
+          >
+            <div className="settings-section-heading mb-field">
+              <h2 className="flex items-center gap-compact text-heading font-semibold tracking-tight">
+                <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>{title}</span>
+              </h2>
+              {'description' in group && (
+                <MultilineCopy
+                  text={group.description}
+                  className="mt-1 max-w-[68ch] text-caption leading-relaxed text-muted-foreground"
+                />
+              )}
+            </div>
+            <dl className="m-0 divide-y divide-border/75">
               {actions.map((action) => {
                 const shortcut = bindings[action];
                 const state = action === 'navigation' ? undefined : (status[shortcut] ?? 'idle');
                 return (
-                  <div key={action} className="flex flex-wrap items-center justify-between gap-control py-row">
-                    <dt className="flex flex-wrap items-center gap-control text-body">
-                      {names[action]}
+                  <div key={action} className="flex flex-wrap items-center justify-between gap-control py-row first:pt-0 last:pb-0">
+                    <dt className="flex flex-wrap items-center gap-control text-body font-medium text-foreground">
+                      <span>{names[action]}</span>
                       {state && (
                         <Badge
                           variant={state === 'unavailable' ? 'warning' : state === 'ready' ? 'success' : 'secondary'}
@@ -216,7 +235,7 @@ export function Shortcuts({
                       {shortcut.split('+').map((key) => (
                         <kbd
                           key={key}
-                          className="min-w-6 rounded-md border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-caption shadow-sm"
+                          className="min-w-6 rounded-md border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-caption shadow-2xs"
                         >
                           {formatShortcut(key, mac)}
                         </kbd>
@@ -238,9 +257,6 @@ export function Shortcuts({
                 );
               })}
             </dl>
-            {'description' in group && (
-              <p className="m-0 text-caption leading-relaxed text-muted-foreground">{group.description}</p>
-            )}
           </section>
         );
       })}

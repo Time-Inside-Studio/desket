@@ -1,3 +1,4 @@
+import type { QuickMenuAction } from '../../../shared/contracts/quick-menu';
 import type { SettingsSelector, SettingsTranslate } from '../../shared/settings-text';
 
 type UiLabel = string | SettingsSelector;
@@ -54,6 +55,16 @@ export type SettingsIcon =
 
 export type Block =
   | { type: 'bot-qr'; url: string; label: UiLabel }
+  | {
+      type: 'quick-menu';
+      id?: string;
+      value: QuickMenuAction[];
+      defaultValue?: QuickMenuAction[];
+      overridden?: boolean;
+      disabled?: boolean;
+      onOverride?: (enabled: boolean) => void;
+      onChange: (next: QuickMenuAction[]) => void;
+    }
   | Field
   | {
       type: 'note';
@@ -128,6 +139,12 @@ export type Model = {
   formEpoch: number;
   header?: Block[];
   chatGuide?: { current: number; services: boolean; fromChat: boolean; backHome?: () => void };
+  assistInquiry?: {
+    primaryModel: string;
+    availableModels: string[];
+    onConfirm: (choice: { mode: 'light' | 'primary'; lightModel?: string; alsoMemory?: boolean }) => void;
+    onSkip: () => void;
+  };
   petSize?: {
     characterId: string; version: string; name: string;
     min: number; max: number; standard: number; height: number;

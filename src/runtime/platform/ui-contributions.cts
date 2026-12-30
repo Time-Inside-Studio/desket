@@ -44,7 +44,7 @@ function guard(ui,command,input){
     }
     const patch=input.patch||{};
     if(input.section==='proactive')requireBlock('proactive');
-    if(input.section==='desktop'){const allowed=fields(ui);if(!allowed.length)throw Error('桌面设置入口已撤销');for(const key of Object.keys(patch))if(!allowed.includes(key))throw Error('对应插件已停用，设置入口已撤销');return {desktopFields:allowed};}
+    if(input.section==='desktop'){const allowed=fields(ui);if(!allowed.length)throw Error('桌面设置入口已撤销');for(const key of Object.keys(patch)){if(key==='quickMenu'){requireBlock('desktop');continue;}if(!allowed.includes(key))throw Error('对应插件已停用，设置入口已撤销');}return {desktopFields:allowed};}
     if(input.section==='behavior'&&Object.hasOwn(patch,'careMode'))requireBlock('care');
     if(input.section==='character'&&patch.character&&Object.keys(patch.character).length)requireBlock('relationship');
     if(input.section==='behavior'&&Object.keys(patch).some(k=>k!=='careMode'))requireBlock('routine');

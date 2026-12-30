@@ -22,6 +22,9 @@ function fixture(connections=[],runningDefaults=[]){
       calls.push({command,input});if(fail)return {error:'save failed'};
       return api.settings('platform');
     }
+    if(command==='chat-assist-defaults'){
+      calls.push({command,input});return {...await api.settings('platform'),chatAssistPrompted:true};
+    }
     if(command==='ui')return structuredClone(ui);
     if(command==='unsaved')return {choice};
     if(command==='platform')return {revision,general,runningDefaults,vibrancySupported:true,platform:'win32',collections:[],api:{configured:false,candidates:[],models:{chat:{},memory:{mode:'disabled'},presentation:{},image:{enabled:false}}},defaults:{...defaults},connections,schema:{height:{type:'number',label:'高度',min:220,max:600},voiceVolume:{type:'number',label:'音量',group:'sound',min:0,max:100}}};
@@ -33,7 +36,7 @@ function fixture(connections=[],runningDefaults=[]){
   const window={platform:api,interfaceLanguage:{onChange(callback){languageChanged=callback;}},renderPlatformSettings(mode,next){assert.equal(mode,'platform');model=next;}},document={getElementById:id=>nodes.get(id)};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console,clearTimeout,setTimeout});
   window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{},library:()=>({items:[{characterId:'test.role',name:'Role',presentation:{collectionId:'test.series'}}]})});
-  return {api,calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail(v),saves:()=>saves,defaults:()=>defaults};
+  return {api,calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
 }
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
@@ -212,13 +215,15 @@ test('chat setup keeps the new service on retry, preserves other models and only
   assert.equal(f.input('chat-model').value,' example ');
   f.setFail(false);
   await f.model().save();
-  assert.deepEqual(f.calls.map(item=>item.command),['api-save','api-save','return-to-chat']);
+  assert.equal(f.model().assistInquiry.primaryModel,'example');
+  await f.model().assistInquiry.onSkip();
+  assert.deepEqual(f.calls.map(item=>item.command),['api-save','api-save','chat-assist-defaults','return-to-chat']);
   const {chat,memory,image} = f.calls[1].input.models;
   assert.equal(chat.model,'example');assert.equal(chat.enabled,true);
   assert.equal(chat.sampling.temperature,0);assert.equal(chat.sampling.top_k,24);
   assert.deepEqual(Object.keys(chat.sampling).sort(),['temperature','top_k']);
   assert.equal(memory.mode,'disabled');assert.equal(image.enabled,false);
-  assert.equal(f.calls[2].input.token,'origin');
+  assert.equal(f.calls.at(-1).input.token,'origin');
 });
 
 test('global drafts distinguish running roles with overrides and preview number changes before saving',async()=>{
@@ -283,4 +288,27 @@ test('automatic numeric commits serialize revisions and expose retry after failu
   assert.equal(f.defaults().height, 460);
   assert.equal(f.model().retry, false);
   assert.equal(f.settings.hasUnsavedChanges(), false);
+});
+test('chat setup filters reasoning effort by protocol and clears the previous selection on switch', async () => {
+  const f=fixture(['responses','interactions','chat'].map(type=>({type,id:type,name:type,references:[]})));
+  await f.settings.openPlatform('chat-setup:origin');
+  const connection=f.input('chat-connection'), effort=f.input('chat-reasoning-effort');
+  connection.change('responses');
+  assert.equal(effort.disabled,false);
+  assert.ok(effort.options.none);
+  effort.change('low');
+  connection.change('chat');
+  assert.equal(effort.disabled,true);
+  assert.equal(effort.value,'');
+  connection.change('interactions');
+  assert.equal(effort.options.none,undefined);
+  assert.ok(effort.options.low);
+  effort.change('medium');
+  f.input('chat-model').change('demo');
+  f.input('chat-tokens').change(4096);
+  f.input('chat-timeout').change(45000);
+  await f.model().save();
+  assert.equal(f.calls[0].input.models.chat.reasoningEffort,'medium');
+  assert.equal(f.calls[0].input.models.chat.maxOutputTokens,4096);
+  assert.equal(f.calls[0].input.models.chat.timeoutMs,45000);
 });

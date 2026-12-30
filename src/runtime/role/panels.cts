@@ -75,8 +75,17 @@ function createPanels({
   function openPanel(tab = 'companion') {
     if (live.quitting) return;
     if (tab === 'chat-setup') {
-      const source = live.longChat;
-      platformHost.openChatSettings(source, () => live.longChat === source && chatSessionId());
+      const longChat = live.longChat;
+      if (longChat && !longChat.isDestroyed() && longChat.isVisible()) {
+        platformHost.openChatSettings(longChat, () => live.longChat === longChat && chatSessionId());
+        return;
+      }
+      const mini = live.mini;
+      if (mini && !mini.isDestroyed() && mini.isVisible()) {
+        platformHost.openChatSettings(mini, () => (live.mini === mini && live.composerWanted ? 'quick-chat' : null));
+        return;
+      }
+      platformHost.navigate({ page: 'settings', section: 'chat-setup' });
       return;
     }
     if (tab === 'settings') {

@@ -9,14 +9,13 @@ function sdk() {
 }
 
 const Media = require('./qq-media.cjs');
-const REPLY_LIMITS = { private: 3600000, group: 300000, guild: 300000, dm: 300000 };
+// QQ Open Platform, 消息收发概述. Both chat types allow one hour.
+const REPLY_LIMIT_MS = 60 * 60 * 1000;
 const EVENT_TYPES = {
   private: 'C2C_MESSAGE_CREATE',
   group: 'GROUP_AT_MESSAGE_CREATE',
-  guild: 'AT_MESSAGE_CREATE',
-  dm: 'DIRECT_MESSAGE_CREATE',
 };
-const INTENTS = { private: 1 << 25, group: 1 << 25, guild: 1 << 30, dm: 1 << 12 };
+const GROUP_AND_C2C_EVENT = 1 << 25;
 const ERROR_TEXT = { 22009: '发送频率超限', 304082: '媒体拉取失败', 304083: '媒体转换失败' };
 
 function config(input = {}, old = {}) {
@@ -35,8 +34,8 @@ function config(input = {}, old = {}) {
     player: '',
     self: old.self || '',
     binding: old.binding || '',
-    enabled: (input.enabled ?? old.enabled) === true,
-    proactive: false,
+    enabled: !!EVENT_TYPES[kind] && (input.enabled ?? old.enabled) === true,
+    proactive: !!EVENT_TYPES[kind] && (input.proactive ?? old.proactive) === true,
   };
 }
 
@@ -65,10 +64,10 @@ class QQOfficialAdapter {
     this.capabilities = Object.freeze({
       private: true,
       group: true,
-      guild: true,
+      guild: false,
       media: true,
       mediaSend: true,
-      proactive: false,
+      proactive: true,
     });
   }
 
@@ -82,7 +81,7 @@ class QQOfficialAdapter {
 
   bound(q, secrets) {
     return !!(
-      q.appId &&
+      EVENT_TYPES[q.targetKind] && q.appId &&
       q.targetId &&
       secrets.get('qq-official-secret') &&
       q.self === q.appId &&
@@ -108,7 +107,7 @@ class QQOfficialAdapter {
     return this.createClient({
       appId: q.appId,
       appSecret: secret,
-      intents: INTENTS[q.targetKind],
+      intents: GROUP_AND_C2C_EVENT,
       reconnect: { maxAttempts: 12 },
     });
   }
@@ -131,7 +130,7 @@ class QQOfficialAdapter {
   normalize(msg, q, now = Date.now()) {
     const kind = msg.kind === 'c2c' ? 'private' : msg.kind;
     if (
-      kind !== q.targetKind ||
+      !EVENT_TYPES[kind] || kind !== q.targetKind ||
       msg.rawEventType !== EVENT_TYPES[kind] ||
       !msg.author?.id ||
       msg.author.isBot ||
@@ -139,14 +138,7 @@ class QQOfficialAdapter {
       msg.author.id === q.appId
     )
       return null;
-    const targetId =
-      kind === 'group'
-        ? msg.groupOpenid
-        : kind === 'guild'
-          ? msg.channelId
-          : kind === 'dm'
-            ? msg.guildId
-            : msg.author?.id;
+    const targetId = kind === 'group' ? msg.groupOpenid : msg.author.id;
     if (targetId !== q.targetId) return null;
     const messageId = msg.messageId;
     const time = Date.parse(msg.timestamp);
@@ -158,7 +150,7 @@ class QQOfficialAdapter {
       time > now + 300000
     )
       return null;
-    const deadline = Math.min(now, time) + REPLY_LIMITS[kind];
+    const deadline = Math.min(now, time) + REPLY_LIMIT_MS;
     if (deadline <= now) return null;
     const content = String(msg.content || '')
       .replace(/^<@!?\d+>\s*/, '')
@@ -251,15 +243,16 @@ class QQOfficialAdapter {
     if (!bot || bot.connectionState !== 'connected')
       throw Object.assign(Error('QQ 官方 Bot 正在连接'), { definitive: true });
     const context = item.replyContext;
-    if (!context || context.deadline <= Date.now())
+    const proactive = !context && ['event', 'proactive'].includes(item.kind) && !item.mediaPayload;
+    if (!EVENT_TYPES[q.targetKind] || (!context && !proactive) || context?.deadline <= Date.now())
       throw Object.assign(Error('QQ 官方 Bot 回复时限已结束'), { expired: true, code: 'QQ_REPLY_EXPIRED' });
-    if (context.kind !== q.targetKind || context.targetId !== q.targetId)
+    if (context && (context.kind !== q.targetKind || context.targetId !== q.targetId))
       throw Object.assign(Error('QQ 官方 Bot 投递目标已改变'), { definitive: true });
-    const { kind, targetId, messageId, eventId } = context;
+    const { kind, targetId, messageId, eventId } = context || { kind: q.targetKind, targetId: q.targetId };
     const credentials = bot.getCredentials();
     const body = {
       content: item.mediaPayload ? ' ' : part.text,
-      ...(messageId ? { msg_id: messageId } : { event_id: eventId }),
+      ...(proactive ? {} : messageId ? { msg_id: messageId } : { event_id: eventId }),
     };
     try {
       signal?.throwIfAborted();
@@ -280,17 +273,14 @@ class QQOfficialAdapter {
           throw Object.assign(Error('QQ 官方 Bot 未返回媒体凭证'), { definitive: true });
         body.media = { file_info: uploaded.file_info };
       }
-      const messages = bot.messageApi;
-      const result =
-        kind === 'guild'
-          ? await messages.sendChannelMessageRaw(targetId, credentials, body)
-          : kind === 'dm'
-            ? await messages.sendDmMessageRaw(targetId, credentials, body)
-            : await messages.sendRaw(kind === 'group' ? 'group' : 'c2c', targetId, credentials, {
-                ...body,
-                msg_type: body.media ? 7 : 0,
-                msg_seq: item.mediaPayload ? 2 : 1,
-              });
+      const scope = kind === 'group' ? 'group' : 'c2c';
+      const result = proactive
+        ? await bot.messageApi.sendProactiveMessage(scope, targetId, part.text, credentials)
+        : await bot.messageApi.sendRaw(scope, targetId, credentials, {
+            ...body,
+            msg_type: body.media ? 7 : 0,
+            msg_seq: item.mediaPayload ? 2 : 1,
+          });
       if (typeof result?.id !== 'string' || !result.id) throw Error('QQ 官方 Bot 未返回消息 ID');
       return { messageId: result.id };
     } catch (error) {

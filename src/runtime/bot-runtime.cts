@@ -70,7 +70,9 @@ class BotRuntime {
     this.diagnostics.event(code, { module: 'bot', category: level === 'error' ? 'error' : 'state', level, status, scope: this.diagnosticScope, details, error, detached });
   }
   set paused(value) {
+    if (!!value === this.paused) return;
     this._paused = !!value;
+    this.c.onChange();
     if (value) this.cancelSendTimer();
     else this.wake();
   }
@@ -97,6 +99,14 @@ class BotRuntime {
   }
   get receiver() {
     return this.adapter.receiver || this.adapter.bot;
+  }
+  workingState(enabled) {
+    if (this.discovery) return 'identifying';
+    if (!enabled) return 'disabled';
+    if (!this.data.qq.enabled || !this.bound()) return 'unbound';
+    if (this.error || this.c.store.fatal || this.stopError || this.adapter.bot?.connectionState === 'disconnected') return 'error';
+    if (this.paused || !this.canSend()) return 'paused';
+    return this.connected ? 'online' : 'connecting';
   }
   summary() {
     return { ...this.adapter.summary(this.data.qq, this.c.secrets), connected: this.connected, error: this.error };
@@ -155,6 +165,7 @@ class BotRuntime {
     const session = this.discovery;
     if (!session || (id && session.id !== id)) return;
     this.discovery = null;
+    this.c.onChange();
     clearTimeout(session.timer);
     try { await session.adapter.stop(); } finally { session.release(); }
   }
@@ -174,6 +185,7 @@ class BotRuntime {
     session.timer = setTimeout(() => this.track(this.endDiscovery(session.id)), DISCOVERY_MS);
     session.timer.unref?.();
     try {
+      this.c.onChange();
       await session.adapter.start(q, this.c.secrets, {
         discovery: { code, since: session.since, found: targetId => {
           if (this.discovery === session && session.ready && !session.targetId && Date.now() < session.since + DISCOVERY_MS)
@@ -281,6 +293,8 @@ class BotRuntime {
       if (version !== this.version) return;
       this.record('bot.receiver.started', { details: { kind: id } });
       this.nextCheck = 0;
+      if (id === 'onebot-v11' && require('./onebot.cjs').websocket(this.data.qq)) await this.health();
+      if (version !== this.version) return;
       this.wake();
     } catch (error) {
       if (version !== this.version) return;
@@ -385,7 +399,8 @@ class BotRuntime {
       this.proof = null;
       const q = this.data.qq,
         version = this.version;
-      if (this.adapter.id === 'onebot-v11' && (!q.targetId || !this.c.secrets.get('qq-events')))
+      if (this.adapter.id === 'onebot-v11' && (!q.targetId ||
+          (!require('./onebot.cjs').websocket(q) && !this.c.secrets.get('qq-events'))))
         throw Error('请先保存聊天对象，HTTP 上报还需要事件签名密钥');
       const identity = await this.request((signal) => this.adapter.getIdentity(q, this.c.secrets, signal));
       if (version !== this.version) throw Error('设置已更改，请重新测试');
@@ -666,7 +681,7 @@ class BotRuntime {
     if (typeof text !== 'string' || !text.trim() || text.length > require('./reply-text.cjs').MAX_RECORD)
       throw new Error('发送文字无效');
     if (!this.bound()) throw new Error('QQ 尚未绑定');
-    if (!this.adapter.capabilities.proactive && !replyContext) throw Error('当前机器人连接支持在收到消息后回复');
+    if ((!this.adapter.capabilities.proactive || kind === 'reply') && this.adapter.id === 'qq-official' && !replyContext) throw Error('当前机器人连接支持在收到消息后回复');
     if (replyContext && replyContext.deadline <= now) throw Error('机器人回复时限已结束');
     if (this.adapter.id === 'qq-official') split = false;
     const spoken = typeof spokenText === 'string' && text.startsWith(spokenText) ? spokenText : text;

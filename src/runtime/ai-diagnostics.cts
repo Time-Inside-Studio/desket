@@ -25,9 +25,18 @@ function baseOf(input){
   url.pathname=url.pathname.replace(/\/chat\/completions$/,'').replace(/\/responses$/,'').replace(/\/models$/,'').replace(/\/+$/,'');
   return url.href.replace(/\/$/,'');
 }
+function recordProbe(trace, data, options) {
+  trace.note({response:Content.diagnostic(Content.inspect(data)), usage:data?.usage});
+  trace.response(ModelLog.visible(data));
+  if (options.checkText) Content.text(data,'接口诊断');
+}
 async function request(url,options){
   return (options.logger??ModelLog).track('probe',{model:options.body?.model,service:ModelLog.service(url)},[options.key],async trace=>{
-    if(options.body)trace.request(options.body);const data=await requestData(url,{...options,trace});trace.response(options.body?ModelLog.visible(data):{models:Array.isArray(data?.data)?data.data.length:0});return data;
+    if(options.body)trace.request(options.body);
+    const data=await requestData(url,{...options,trace});
+    if(options.body)recordProbe(trace,data,options);
+    else trace.response({models:(data?.data ?? data?.models)?.length ?? 0});
+    return data;
   });
 }
 function requestData(url,options){return require('./platform/request-budget.cjs').request(signal=>
@@ -35,15 +44,15 @@ function requestData(url,options){return require('./platform/request-budget.cjs'
 async function requestDataNow(url,{key,provider,body,signal,timeoutMs=20000,trace}){
   const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
   const headers:Record<string,string>={Accept:'application/json'};
-  Object.assign(headers,require('./model-transport.cjs').modelHeaders(provider,key));
+  Object.assign(headers,require('./model-transport.cjs').modelHeaders(provider,key,!!body));
   if(body)headers['Content-Type']='application/json';
   try{
-    const response=await fetch(url,{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),signal:combined,redirect:'error'});
+    const response=await require('./model-http.cjs').fetchModel(url,{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),signal:combined,redirect:'error'},trace,provider,key);
     trace?.note({httpStatus:response.status});
     if(!response.ok){
       await response.body?.cancel();
       const message=response.status===401||response.status===403?'接口未授权，请检查密钥及模型权限。':response.status===429?'请求过于频繁或额度不足，请稍后再试。':response.status===404||response.status===405?'接口未提供此路径，请检查基础地址和兼容性。':`接口返回错误（${response.status}），请检查地址及模型。`;
-      throw Object.assign(new Error(message),{status:response.status});
+      throw Object.assign(new Error(response.errorHint || message),{status:response.status,code:'http-'+response.status});
     }
     const reader=response.body?.getReader();if(!reader)throw new Error('接口返回了空响应。');
     const chunks=[];let size=0;
@@ -81,15 +90,23 @@ async function listModels(options){
   return {models,baseUrl:result.baseUrl};
 }
 async function withResponsesBase(options,chatBody){
-  const transport=require('./model-transport.cjs'),base=baseOf(options.baseUrl),req=target=>(options.logger??ModelLog).track('probe',{model:chatBody.model,service:ModelLog.service(target)},[options.key],async trace=>{trace.request(chatBody);const data=await transport.streamChatRequest(target,{...options,provider:options.provider,body:chatBody,trace});trace.response(ModelLog.visible(data));return data;});
+  const transport=require('./model-transport.cjs'),base=baseOf(options.baseUrl);
+  if(options.reasoningEffort)chatBody={...chatBody,reasoningEffort:options.reasoningEffort};
+  const req=target=>(options.logger??ModelLog).track('probe',{model:chatBody.model,service:ModelLog.service(target)},[options.key],async trace=>{
+    trace.request(chatBody);
+    const data=await transport.streamChatRequest(target,{...options,stream:false,body:chatBody,trace});
+    recordProbe(trace,data,options);
+    return data;
+  });
   try{return {data:await req(base),baseUrl:base};}catch(error){if(![404,405].includes(error.httpStatus??error.status)||new URL(base).pathname!=='/')throw error;return {data:await req(base+'/v1'),baseUrl:base+'/v1'};}
 }
 async function testConnection(options){
   const model=options.model?.trim();if(!model)throw new Error('请先选择或填写模型名称。');
   const start=Date.now();
   const max_tokens=require('./generation-limits.cjs').outputLimit(options.maxOutputTokens??PROBE_MAX_TOKENS),chatBody={model,max_tokens,stream:false,messages:[{role:'user',content:'Reply with OK.'}]};
-  const {data,baseUrl}=['responses','messages','interactions'].includes(options.provider)?await withResponsesBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},chatBody):await withBase({...options,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS},'/chat/completions',chatBody);
-  Content.text(data,'接口诊断');
+  const probe={...options,checkText:true,timeoutMs:options.timeoutMs??PROBE_TIMEOUT_MS};
+  const {baseUrl}=['responses','messages','interactions'].includes(options.provider)
+    ?await withResponsesBase(probe,chatBody):await withBase(probe,'/chat/completions',chatBody);
   return {model,baseUrl,latencyMs:Date.now()-start};
 }
 function visionChallenge(){
