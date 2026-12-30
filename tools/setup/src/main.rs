@@ -31,7 +31,7 @@ const COMPILED_INSTALL_ID: &str = match option_env!("DESKET_SETUP_ID") {
 };
 const COMPILED_VERSION: &str = match option_env!("DESKET_SETUP_VERSION") {
     Some(v) => v,
-        None => "0.1.4-dev",
+        None => "0.2.0-beta",
 };
 
 #[derive(Debug, Default)]

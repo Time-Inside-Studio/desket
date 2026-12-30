@@ -24,6 +24,121 @@ const copy = (zhCN: string, en: string, zhHK = zhCN, zhTW = zhCN) => ({
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '0.2.0-beta',
+    range: 'v0.1.4-dev → v0.2.0-beta',
+    date: '2026-12-30',
+    entries: [
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '应用内更新检查、公告提示与 GitHub 访问线路设置',
+          'In-app update checks, announcements, and GitHub routing settings',
+          '應用內更新檢查、公告提示與 GitHub 存取線路設定',
+          '應用內更新檢查、公告提示與 GitHub 連線路由設定',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '关于页数据使用说明，并补充深度测试用户与测试用户名单',
+          'Data usage notice on the About page along with updated deep tester and tester credits',
+          '關於頁資料使用說明，並補充深度測試用戶與測試用戶名單',
+          '關於頁資料使用說明，並補充深度測試使用者與測試使用者名單',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '字体与排版设置，支持系统字体选择、实时预览与多窗口同步',
+          'Typography settings with system font picker, live preview, and multi-window sync',
+          '字體與排版設定，支援系統字體選擇、即時預覽與多視窗同步',
+          '字體與排版設定，支援系統字體選擇、即時預覽與多視窗同步',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '自定义桌宠快捷菜单功能块，支持自由增删与排序',
+          'Customizable pet quick menu blocks with add, remove, and reorder support',
+          '自訂桌寵快捷選單功能塊，支援自由增刪與排序',
+          '自訂桌寵快捷選單功能塊，支援自由增刪與排序',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '长对话快捷增强与系统代理自动适配',
+          'Long-chat quick enhancements and automatic system proxy support',
+          '長對話快捷增強與系統代理自動適配',
+          '長對話快捷增強與系統代理自動適配',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '长期记忆提取队列、状态展示与异常重试处理',
+          'Long-term memory extraction queue, status view, and retry or discard controls',
+          '長期記憶提取佇列、狀態展示與異常重試處理',
+          '長期記憶提取佇列、狀態展示與異常重試處理',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '跨网设备配对与加密中继，完善多路径连接恢复',
+          'Cross-network device pairing, encrypted relay, and multi-path connection recovery',
+          '跨網裝置配對與加密中繼，完善多路徑連線恢復',
+          '跨網裝置配對與加密中繼，完善多路徑連線恢復',
+        ),
+      },
+      {
+        kind: copy('新增', 'Added'),
+        text: copy(
+          '标准运行日志查看与导出，完善模型连接诊断信息',
+          'Standard runtime log viewer and export with improved model diagnostics',
+          '標準執行日誌檢視與匯出，完善模型連線診斷資訊',
+          '標準執行日誌檢視與匯出，完善模型連線診斷資訊',
+        ),
+      },
+      {
+        kind: copy('优化', 'Improved'),
+        text: copy(
+          'Bot 扫码与手动绑定流程，支持后台连接与指定会话',
+          'Bot QR scan and manual binding with background connections and target sessions',
+          'Bot 掃碼與手動綁定流程，支援背景連線與指定會話',
+          'Bot 掃碼與手動綁定流程，支援背景連線與指定會話',
+        ),
+      },
+      {
+        kind: copy('优化', 'Improved'),
+        text: copy(
+          '角色设置保存与生效提示、面包屑导航及标题栏拖动体验',
+          'Role settings save and apply prompts, breadcrumbs, and titlebar dragging',
+          '角色設定儲存與生效提示、麵包屑導覽及標題列拖曳體驗',
+          '角色設定儲存與生效提示、麵包屑導覽及標題列拖曳體驗',
+        ),
+      },
+      {
+        kind: copy('修复', 'Fixed'),
+        text: copy(
+          '切换衣柜卡片时的缩略图闪烁与列表重排抖动问题',
+          'Thumbnail flicker and list relayout jitter when switching wardrobe items',
+          '切換衣櫃卡片時的縮圖閃爍與清單重排抖動問題',
+          '切換衣櫃卡片時的縮圖閃爍與清單重排抖動問題',
+        ),
+      },
+      {
+        kind: copy('修复', 'Fixed'),
+        text: copy(
+          '情景窗口中本地记忆指令失效与重复执行的问题',
+          'Local memory commands failing or repeating in the scene window',
+          '情景視窗中本機記憶指令失效與重複執行的問題',
+          '情景視窗中本機記憶指令失效與重複執行的問題',
+        ),
+      },
+    ],
+  },
+  {
     version: '0.1.4-dev',
     range: 'v0.1.3-dev → v0.1.4-dev',
     date: '2026-12-28',
