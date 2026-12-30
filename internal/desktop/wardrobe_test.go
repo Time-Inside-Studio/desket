@@ -350,6 +350,9 @@ func TestWardrobeDeltaRequiresMatchingSessionAndAssets(t *testing.T) {
 	}
 	if len(w.actions) != 1 || (<-w.actions).Command != "retry-preview" {
 		t.Fatal("missing full refresh request")
+	}
+}
+
 func TestWardrobeGuideCoachmarkDisplaysAndEmitsDismiss(t *testing.T) {
 	wardrobe := &Wardrobe{
 		state: wardrobeState{

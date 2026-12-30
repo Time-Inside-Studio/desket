@@ -345,7 +345,17 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
       event('runtime.stopped',{module:'system',level:failed?'error':'info',status:failed?'failed':'stopped',final:true,details:{exitCode,result:restarting?'restarting':failed?'failed':'completed',droppedCount:state.dropped,writeFailureCount:state.writeFailures,evictedCount:state.evicted}});
       return writer.close();})();return closePromise;
   }
+  function log(level,module,code,details={},error){
+    const status=level==='error'||level==='fatal'?'failed':'succeeded';
+    return event(code,{module,level,status,category:level==='error'||level==='fatal'?'error':'system',details,error});
+  }
+  const trace=(module,code,details={},error)=>log('trace',module,code,details,error);
+  const debug=(module,code,details={},error)=>log('debug',module,code,details,error);
+  const info=(module,code,details={},error)=>log('info',module,code,details,error);
+  const warn=(module,code,details={},error)=>log('warn',module,code,details,error);
+  const error=(module,code,details={},cause)=>log('error',module,code,details,cause);
+  const fatal=(module,code,details={},cause)=>log('fatal',module,code,details,cause);
   void prune().catch(()=>{retentionFailures++;});
-  return Object.freeze({captureModel:capture.start,readCapture:capture.read,setCapture:enabled=>capture.set(!closed&&enabled),event,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
+  return Object.freeze({captureModel:capture.start,readCapture:capture.read,setCapture:enabled=>capture.set(!closed&&enabled),event,trace,debug,info,warn,error,fatal,log,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
 }
 module.exports={createSystemLogger,validRecord,safeScope,safeDetails,safeError,safeResource,fileHash,compareEvents};

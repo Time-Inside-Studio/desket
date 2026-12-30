@@ -227,10 +227,12 @@ test('about page exposes feature tutorials as a secondary sub-page with nested b
           buildId: 'build-1',
           bunVersion: '1.4.4',
           onOpenTutorials: () => {},
+          onDataUsage: () => {},
         }),
       ),
     );
     assert.match(aboutHtml, /id="open-tutorials"/);
+    assert.match(aboutHtml, /data-return-focus="about-data-usage"/);
     const tutorialsHtml = renderToStaticMarkup(
       React.createElement(
         I18nextProvider,

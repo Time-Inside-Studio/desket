@@ -1232,7 +1232,7 @@ import { extensionCards } from './settings-bridge/extensions';
         publish();
         return commitReset();
       }, {compact:true}),
-    ],onReset(commitReset) { commitReset = commit; },read:()=>({...Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value])),...(roleQuickMenuBlock ? (quickMenuOverridden ? {quickMenu:personalQuickMenu} : Array.isArray(role.quickMenu) ? {quickMenu:null} : {}) : {})})};
+    ],onReset(commit) { commitReset = commit; },read:()=>({...Object.fromEntries(fields.filter(({override})=>override.value).map(({key,input})=>[key,input.value])),...(roleQuickMenuBlock ? (quickMenuOverridden ? {quickMenu:personalQuickMenu} : Array.isArray(role.quickMenu) ? {quickMenu:null} : {}) : {})})};
   }
 
   function behaviorSettings(){

@@ -41,10 +41,10 @@ test('workspace paths use the current page as their only heading and link every 
     assert.equal(nested.match(/<h1 /g)?.length, 1);
     assert.match(nested, /<h1 [^>]*aria-current="page"/);
     assert.ok(nested.includes('>' + labels.archive + '</button>'));
-    assert.ok(nested.includes('>' + labels.role + ' · Example</h1>'));
+    assert.ok(nested.includes('>' + labels.role + ' / Example</h1>'));
     assert.doesNotMatch(nested, /Previous/);
     const graph = render(nextBreadcrumbs([home, library, archive], { page: 'graph', target }));
-    assert.ok(graph.includes('>' + labels.archive + ' · Example</button>'));
+    assert.ok(graph.includes('>' + labels.archive + ' / Example</button>'));
     assert.ok(graph.includes('>' + labels.graph + '</h1>'));
   }
 });
@@ -106,6 +106,8 @@ test('all settings tabs and secondary pages share the three-level settings path'
     const trail = nextBreadcrumbs([home, settings], { page });
     assert.deepEqual(trail, [home, settings, { page }]);
   }
+  const about = nextBreadcrumbs([home, settings], { page: 'about' });
+  assert.deepEqual(nextBreadcrumbs(about, { page: 'data-usage' }), [...about, { page: 'data-usage' }]);
 });
 
 test('More only offers relationships when that contribution is present', async () => {

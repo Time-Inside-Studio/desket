@@ -107,7 +107,9 @@ export function AboutPage({
   buildId,
   bunVersion,
   onOpenTutorials,
+  onDataUsage,
 }: Pick<WorkspaceView, 'version' | 'buildId' | 'bunVersion'> & {
+  onDataUsage: () => void;
   onOpenTutorials?: () => void;
 }) {
   const { t } = useTranslation();
@@ -329,6 +331,40 @@ export function AboutPage({
           ))}
         </div>
       </section>
+
+      <button
+        type="button"
+        data-return-focus="about-data-usage"
+        className="flex items-center justify-between gap-control rounded-panel border border-border bg-card px-section py-inset text-start text-body font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onDataUsage}
+      >
+        {t(($) => $['core-data-usage-title'])}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </button>
     </section>
+  );
+}
+
+export function DataUsagePage() {
+  const { t } = useTranslation();
+  const sections = [
+    [t(($) => $['core-data-usage-local']), t(($) => $['core-data-usage-local-body'])],
+    [t(($) => $['core-data-usage-ai']), t(($) => $['core-data-usage-ai-body'])],
+    [t(($) => $['core-data-usage-memory']), t(($) => $['core-data-usage-memory-body'])],
+    [t(($) => $['core-data-usage-daily']), t(($) => $['core-data-usage-daily-body'])],
+    [t(($) => $['core-data-usage-sync']), t(($) => $['core-data-usage-sync-body'])],
+    [t(($) => $['core-data-usage-integrations']), t(($) => $['core-data-usage-integrations-body'])],
+    [t(($) => $['core-data-usage-network']), t(($) => $['core-data-usage-network-body'])],
+    [t(($) => $['core-data-usage-manage']), t(($) => $['core-data-usage-manage-body'])],
+  ];
+  return (
+    <article id="page-data-usage" className="page platform-enter mx-auto w-full max-w-xl divide-y divide-border pb-8 select-text">
+      {sections.map(([title, body]) => (
+        <section key={title} className="grid gap-2 py-section">
+          <h2 className="font-medium text-foreground">{title}</h2>
+          <p className="m-0 text-body leading-relaxed text-muted-foreground">{body}</p>
+        </section>
+      ))}
+    </article>
   );
 }

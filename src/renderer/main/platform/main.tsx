@@ -38,7 +38,7 @@ import { LibraryPage } from './workspace/library-page';
 import { localizeLibrary, selectedVersion, type LibraryItem, type LaunchHistory } from './workspace/library-model';
 import { HomeHistory } from './workspace/home-history';
 import { PluginsPage, type PluginData } from './workspace/plugins-page';
-import { AboutPage } from './workspace/about-page';
+import { AboutPage, DataUsagePage } from './workspace/about-page';
 import { ChangelogPage } from './workspace/changelog-page';
 import type { WorkspaceView, WorkspaceTarget, RoleTarget } from './workspace/model';
 import { GuideHelp, TaskGuide, useGuidance } from './guidance';
@@ -154,6 +154,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
       plugins: t(($) => $['core-nav-plugins']),
       about: t(($) => $['core-nav-about']),
       tutorials: t(($) => $['core-nav-tutorials']),
+      'data-usage': t(($) => $['core-data-usage-title']),
       changelog: t(($) => $['core-nav-changelog']),
       packages: t(($) => $['core-nav-packages']),
       shortcuts: t(($) => $['core-nav-shortcuts']),
@@ -967,6 +968,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 version={view.version}
                 buildId={view.buildId}
                 bunVersion={view.bunVersion}
+                onDataUsage={() => void navigate('data-usage')}
                 onOpenTutorials={() => {
                   void navigate('tutorials');
                 }}
@@ -981,6 +983,7 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
                 onReplayModule={replayModule}
               />
             )}
+            {page === 'data-usage' && <DataUsagePage />}
             {page === 'changelog' && <ChangelogPage />}
             {page === 'shortcuts' && (
               <Shortcuts mac={view?.platform === 'darwin'} bindings={view?.shortcutBindings} status={view?.shortcutStatus} />

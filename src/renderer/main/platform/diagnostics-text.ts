@@ -1,6 +1,8 @@
 import type { AppLanguage } from '../../../shared/contracts/language';
 
 const labels = {
+  exportLog: ['导出运行日志', '匯出執行日誌', 'Export runtime log'],
+  logExported: ['运行日志已导出', '執行日誌已匯出', 'Runtime log exported.'],
   captureStart: ['记录模型原文 10 分钟', '記錄模型原文 10 分鐘', 'Capture model bodies for 10 minutes'],
   captureStop: ['停止并清除原文', '停止並清除原文', 'Stop and clear bodies'],
   capturePrivacy: ['原文可能包含所有运行中角色的对话、提示词和图片，仅在本机内存中保留最近 8 次模型请求，停止或到期后清除，不随诊断包导出', '原文可能包含所有執行中角色的對話、提示詞和圖片，僅在本機記憶體中保留最近 8 次模型請求，停止或到期後清除，不隨診斷包匯出', 'Bodies may include chats, prompts and images for all active characters. Only the last 8 requests are held in local memory. They are cleared when capture stops or expires and excluded from exports.'],

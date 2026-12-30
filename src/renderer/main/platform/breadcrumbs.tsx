@@ -10,18 +10,16 @@ export type PageLocation = {
 };
 
 export const morePages = ['graph', 'pocket', 'plugins'];
-export const settingsPages = ['usage', 'tutorials', 'shortcuts', 'diagnostics', 'changelog', 'about'];
+export const settingsTabs = ['shortcuts', 'diagnostics', 'changelog', 'about'];
+export const settingsPages = ['usage', ...settingsTabs, 'tutorials', 'data-usage'];
 
 export function nextBreadcrumbs(trail: PageLocation[], destination: PageLocation): PageLocation[] {
   if (destination.page === 'home') return [destination];
-  if (destination.page === 'tutorials') {
-    const settings = trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
-    return [{ page: 'home' }, settings, { page: 'about' }, destination];
-  }
   if (settingsPages.includes(destination.page)) {
     const settings = destination.page === 'usage'
       ? { page: 'settings', target: { section: 'links' } }
       : trail.find((entry) => entry.page === 'settings') ?? { page: 'settings' };
+    if (destination.page === 'tutorials' || destination.page === 'data-usage') return [{ page: 'home' }, settings, { page: 'about' }, destination];
     return [{ page: 'home' }, settings, destination];
   }
   if (destination.page === 'settings') {
