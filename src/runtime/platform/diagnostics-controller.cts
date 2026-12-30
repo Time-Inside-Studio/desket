@@ -1,4 +1,5 @@
 const { randomUUID }: typeof import('node:crypto') = require('node:crypto');
+const fs: typeof import('node:fs') = require('node:fs');
 const diagnosticExport: {
   prepareExport(logger: DiagnosticLogger, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   writeExport(file: string, report: Record<string, unknown>, options: { version: string }): Promise<{ count: number }>;
@@ -12,6 +13,7 @@ type DiagnosticLogger = {
   setLevel(level: unknown): unknown;
   clearHistory(input: { runId: unknown }): unknown;
   event(name: string, details: Record<string, unknown>): unknown;
+  info?(module: string, code: string, details?: Record<string, unknown>): unknown;
 };
 type DiagnosticOptions = {
   app: { getVersion(): string; once(name: string, listener: () => void): unknown };
@@ -66,6 +68,19 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
         return { ok: true };
       }
       if (command === 'settings') return input.level ? await diagnostics.setLevel(input.level) : { health: diagnostics.health() };
+      if (command === 'export-log') {
+        const result = await diagnostics.query({ ...input, limit: 1000 });
+        const selected = await dialog.showSaveDialog(window(), {
+          title: native($ => $['native-diagnostic-export']),
+          defaultPath: 'desket-runtime-' + new Date().toISOString().slice(0, 10) + '.jsonl',
+          filters: [{ name: 'JSONL', extensions: ['jsonl', 'log'] }],
+        });
+        if (selected.canceled || !selected.filePath) return { cancelled: true };
+        const lines = result.events.map((row: unknown) => JSON.stringify(row)).join('\n') + (result.events.length ? '\n' : '');
+        await fs.promises.writeFile(selected.filePath, lines, { encoding: 'utf8', flag: 'wx' });
+        diagnostics.info?.('log', 'log.exported', { count: result.events.length });
+        return { count: result.events.length, filePath: selected.filePath };
+      }
       if (command === 'clear') {
         const choice = await dialog.showMessageBox(window(), { type: 'question', message: native($ => $['native-diagnostic-clear-confirm']),
           buttons: [native($ => $['native-diagnostic-clear']), native($ => $['native-confirm-cancel'])], defaultId: 1, cancelId: 1 });
