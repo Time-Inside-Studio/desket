@@ -35,6 +35,7 @@
     "test": "bun tools/build-host.cts && bun tools/build-frontend.cts && bun tools/run-tests.cts",
     "check": "bun run core:verify && bun run typecheck && bun run lint",
     "verify:project": "bun tools/verify-project.ts",
+    "audit:licenses": "bun tools/audit-third-party-licenses.ts",
     "build": "bun run build:mygo"
   },
   "devDependencies": {

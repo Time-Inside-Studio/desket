@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { buildDependencies, licenseFiles } from '../tools/native-license-notices';
+import { packageLicense } from '../tools/bundle-mygo-dependencies';
 import { bunLicenseNotices, staticLibraryChecklist, validateNotice } from '../tools/bun-license-notices';
 
 test('native license inventory follows dependencies embedded in the executable', () => {
@@ -27,6 +28,13 @@ test('native license inventory includes notices and requires a license', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('dependency notice generation reads both SPDX and legacy licenses metadata', () => {
+  assert.equal(packageLicense({ license: 'MIT' }), 'MIT');
+  assert.equal(packageLicense({ licenses: [{ type: 'Apache-2.0' }] }), 'Apache-2.0');
+  assert.equal(packageLicense({ licenses: [{ type: 'MIT' }, { type: 'MIT' }, { type: 'ISC' }] }), 'MIT OR ISC');
+  assert.equal(packageLicense({}), undefined);
 });
 
 test('Bun notice verification enforces minimum version, verifies pinned releases, and supports newer releases', async () => {

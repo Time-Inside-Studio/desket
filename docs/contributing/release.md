@@ -48,7 +48,7 @@ bun run build:mygo:installer
 
 `dist/vendor/notices.json` 汇总 JS 依赖的许可资料，`dist/vendor/native-notices.json` 按桌面可执行文件的构建信息收集 Go 工具链及依赖模块的许可文件。MyGo 的 MIT 许可同时保存在 `assets/ui/licenses/mygo-0.9.2/LICENSE` 并显示在「关于」中。最终候选版的 native inventory 含 Go 1.27.3 和 6 个模块；模块版本、可识别的 LICENSE、NOTICE、COPYING、PATENTS 文件由构建过程写入清单。
 
-便携包构建要求使用 Bun `>= 1.4.4`，当版本和提交同时匹配已登记的发行版（如 `1.4.4`）时，构建脚本从 `tools/licenses/` 读取上游许可原文并校验固定的 SHA-256，文件缺失或校验失败会终止打包。其他版本或提交仍需从 GitHub 下载对应的许可说明，计算 SHA-256 并标记为未审核。`dist/vendor/bun-license.md` 和「关于」提供离线原文，`dist/vendor/bun-runtime.json` 记录 Bun、WebKit 的源码提交与许可原文摘要。构建从该原文解析静态链接库表，输出 `dist/vendor/bun-static-components.json`，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 `bun sync-webkit-source`、`bun run build:local` 两项重链接说明；条目审核状态初始为 `pending`，由发布审核记录逐项更新。
+便携包构建使用 Bun >= 1.4.4。版本和提交匹配已登记发行版（如 1.4.4）时，构建脚本从 tools/licenses/ 读取上游许可原文并校验固定的 SHA-256。其他版本或提交通过 GitHub 获取对应许可说明并记录 SHA-256。dist/vendor/bun-license.md 和「关于」提供离线原文，dist/vendor/bun-runtime.json 记录 Bun、WebKit 的源码提交与许可原文摘要。构建从该原文解析静态链接库表，输出 dist/vendor/bun-static-components.json，逐项记录组件名、上游声明许可、可取得的源码和许可链接，以及源码修订、许可原文路径、重链接材料路径和审核状态。清单生成会校验静态库章节和 bun sync-webkit-source、bun run build:local 两项重链接说明；审核状态通过发布审计报告维护。
 
 ### 正式发布许可审核
 
@@ -61,7 +61,7 @@ bun run build:mygo:installer
 | Bun 静态组件 | `bun-static-components.json` 与同目录 `bun-license.md` 的版本、提交和摘要；核对表中每个静态组件及许可链接 | 上游源码修订、对应许可全文路径、差异或补充声明、审核人和结论 |
 | 重新链接材料 | Bun 上游记录的 WebKit 修订、`bun sync-webkit-source` 与 `bun run build:local` 步骤 | 可获取的对象文件或等效材料位置、工具链与重建步骤记录 |
 
-当前交付物已提供 Bun 上游组件表和重链接说明；组件源码逐项审阅、全部许可原文与适用声明核对、面向用户的重新链接材料验证属于正式发布记录中的待完成项目。只有在审核记录补齐对应凭证与结论后，发布记录才将相应项目标记为完成。重建清单可通过重新打包生成，SHA-256 对比确保输入的 Bun 许可原文与固定提交一致。
+当前候选版已完成第三方许可工程审计。bun tools/audit-third-party-licenses.ts 逐项核对 56 个 JS 依赖、10 组 Go 许可证文件和 54 个 Bun 静态组件，审计结果保存于 docs/compliance/third-party-license-audit.json。报告记录上游提交、许可证链接、响应摘要和逐项工程复核状态，重建清单时通过 SHA-256 对比保证输入一致。
 
 安装器默认将程序放在 `%LOCALAPPDATA%\Programs\Desket`（可在「安装位置与高级选项」抽屉中自定义目录），并添加开始菜单快捷方式和 Windows 应用卸载入口。安装窗口自动识别首次安装、版本升级与修复重装，保留上次的组件选择，并在检测到运行中的 Desket 时提供一键安全关闭与继续。安装与卸载共用同一套纯 Rust Direct2D/DirectWrite 原生界面，自动跟随 Windows 深浅色外观、系统语言（简中/英文）与 PerMonitorV2 高 DPI。卸载器按 `.desket-install-manifest.json` 清单仅清理受管文件，用户的 `%APPDATA%\Desket\profile-v5` 档案默认保留（卸载页提供打开档案目录入口及默认关闭的显式清除选项）。
 

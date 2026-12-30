@@ -3,6 +3,18 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unl
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 
+export function packageLicense(metadata: { license?: unknown; licenses?: unknown }): string | undefined {
+  if (typeof metadata.license === 'string' && metadata.license.trim()) return metadata.license.trim();
+  if (Array.isArray(metadata.licenses)) {
+    const values = metadata.licenses
+      .map((entry) => (entry && typeof entry === 'object' ? (entry as { type?: unknown }).type : undefined))
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      .map((value) => value.trim());
+    if (values.length) return [...new Set(values)].join(' OR ');
+  }
+  return undefined;
+}
+
 export async function bundleSharedChat(stage: string) {
   const directory = join(stage, 'dist/runtime/shared-chat');
   const entry = join(directory, 'host.cjs');
@@ -143,7 +155,9 @@ export async function bundleDependencies(stage: string, installed: string, shim:
   const notices = Object.fromEntries(
     [...packages].sort().map((name) => {
       const directory = join(installed, 'node_modules', name);
-      const { version, license, author } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+      const metadata = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+      const { version, author } = metadata;
+      const license = packageLicense(metadata);
       const files = readdirSync(directory).filter(
         (file) => /^(?:licen[cs]e|notice|copying)(?:[.-].*)?$/i.test(file) && statSync(join(directory, file)).isFile(),
       );

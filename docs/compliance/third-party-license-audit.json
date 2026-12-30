@@ -1,0 +1,1418 @@
+{
+  "format": "desket-third-party-license-audit",
+  "generatedAt": "2026-12-30T14:21:06.592Z",
+  "package": "dist/mygo-release/windows-x64",
+  "checks": {
+    "jsNoticeCount": 56,
+    "jsNoticeComplete": true,
+    "nativeNoticeCount": 10,
+    "nativeNoticeComplete": true,
+    "bunVersion": "1.4.4",
+    "bunRevision": "38afee6c84fcf48c0edb2466aa4b27d287a59c30",
+    "bunNoticeSha256": "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd",
+    "staticLibraryCount": 54,
+    "staticSourceReachable": 54,
+    "staticLicenseReachable": 54,
+    "staticEngineeringVerified": 54
+  },
+  "js": [
+    {
+      "name": "@ai-sdk/gateway",
+      "version": "4.0.135",
+      "license": "Apache-2.0",
+      "noticeSha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529",
+      "hasNotice": true
+    },
+    {
+      "name": "@ai-sdk/openai-compatible",
+      "version": "3.0.84",
+      "license": "Apache-2.0",
+      "noticeSha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529",
+      "hasNotice": true
+    },
+    {
+      "name": "@ai-sdk/provider",
+      "version": "4.0.35",
+      "license": "Apache-2.0",
+      "noticeSha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529",
+      "hasNotice": true
+    },
+    {
+      "name": "@ai-sdk/provider-utils",
+      "version": "5.0.74",
+      "license": "Apache-2.0",
+      "noticeSha256": "9e98eb7ebfe3d3acbc70aa441a6b17a11f8e135da6944025a8edab8be1f1cdf9",
+      "hasNotice": true
+    },
+    {
+      "name": "@jitl/quickjs-ffi-types",
+      "version": "0.32.0",
+      "license": "MIT",
+      "noticeSha256": "3c6040aa318612a234cc951609b640c0c63d85ae5a98a9330d3116f1553a79db",
+      "hasNotice": true
+    },
+    {
+      "name": "@jitl/quickjs-wasmfile-release-sync",
+      "version": "0.32.0",
+      "license": "MIT",
+      "noticeSha256": "446a69ae534aa8612d8b16d3bfc670c5a5050597dca3ce9820441a60d5d04fbb",
+      "hasNotice": true
+    },
+    {
+      "name": "@koromix/koffi-win32-x64",
+      "version": "3.3.4",
+      "license": "MIT",
+      "noticeSha256": "fb007df94cf8ac268c9555a480126e935df23ef6cd02fd881f6d7f79729aca81",
+      "hasNotice": true
+    },
+    {
+      "name": "@leichtgewicht/ip-codec",
+      "version": "2.0.5",
+      "license": "MIT",
+      "noticeSha256": "09fd9784b65e00b09b6366845098a2cb6d6f559e84d292528f1e462c9e4acb62",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-cms",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-csr",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-ecc",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-pfx",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-pkcs8",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-pkcs9",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "3ee7c4b649b783688f1186c9aa0da50e331027514c9bfa143f27983e23783c71",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-rsa",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-schema",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-x509",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/asn1-x509-attr",
+      "version": "2.11.1",
+      "license": "MIT",
+      "noticeSha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/utils",
+      "version": "2.0.3",
+      "license": "MIT",
+      "noticeSha256": "ce2ae0f0066d1be56ab4ec851cc611805bb95cdc8dd858b301e22ee54b351d43",
+      "hasNotice": true
+    },
+    {
+      "name": "@peculiar/x509",
+      "version": "1.14.3",
+      "license": "MIT",
+      "noticeSha256": "3d5d1b1150b1fc25144d342daaba3875899b8dc2fcb172ea4810cc69affbe4d3",
+      "hasNotice": true
+    },
+    {
+      "name": "@tencent-connect/qqbot-connector",
+      "version": "1.2.0",
+      "license": "UNLICENSED",
+      "noticeSha256": "aff71bd65f99c6b7c9b7fe89396c50253a44f3feefad2214d124052ae05db1c1",
+      "hasNotice": true
+    },
+    {
+      "name": "@tencent-connect/qqbot-nodejs",
+      "version": "1.0.6",
+      "license": "MIT",
+      "noticeSha256": "45426ad9507fe1b922121f5af6a4669096e721980b4426609a4384da410f5114",
+      "hasNotice": true
+    },
+    {
+      "name": "@vercel/oidc",
+      "version": "3.2.0",
+      "license": "Apache-2.0",
+      "noticeSha256": "b070d77bfb2c52a1dd6996de0ce5f64c49a0ca55c889b163a963ddf5cb001ee2",
+      "hasNotice": true
+    },
+    {
+      "name": "@workflow/serde",
+      "version": "4.1.0",
+      "license": "Apache-2.0",
+      "noticeSha256": "39248a57eaac37e120c65bae851c6382bf722fc87c3452bf6a245caef96db739",
+      "hasNotice": true
+    },
+    {
+      "name": "ai",
+      "version": "7.0.162",
+      "license": "Apache-2.0",
+      "noticeSha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529",
+      "hasNotice": true
+    },
+    {
+      "name": "ajv",
+      "version": "8.20.0",
+      "license": "MIT",
+      "noticeSha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3",
+      "hasNotice": true
+    },
+    {
+      "name": "asn1js",
+      "version": "3.1.0",
+      "license": "BSD-3-Clause",
+      "noticeSha256": "ebe5d98519d0dfcbcb80e20b22a56e7321e8557cd14355760434bbd4c1f4f683",
+      "hasNotice": true
+    },
+    {
+      "name": "bonjour-service",
+      "version": "1.4.4",
+      "license": "MIT",
+      "noticeSha256": "82a4526b2777826043d2ca0e282f7428c2bd1762b13ef70b4fb4a57a48303d73",
+      "hasNotice": true
+    },
+    {
+      "name": "buffer-crc32",
+      "version": "0.2.13",
+      "license": "MIT",
+      "noticeSha256": "14895b82e3367b66bdb127fe91505f8615491f2a23eb1c0b7d8f7c54be67f57a",
+      "hasNotice": true
+    },
+    {
+      "name": "dns-packet",
+      "version": "5.6.1",
+      "license": "MIT",
+      "noticeSha256": "6a134e51aa31496c15a741592fc5d782b2dbf8d8b6b8524e15c8520ae0cd6374",
+      "hasNotice": true
+    },
+    {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "license": "MIT",
+      "noticeSha256": "835eb611a23301b27115ca1be9f754c876e643ceb7fe63049c6b50609a1cafeb",
+      "hasNotice": true
+    },
+    {
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "license": "MIT",
+      "noticeSha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a",
+      "hasNotice": true
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.9",
+      "license": "BSD-3-Clause",
+      "noticeSha256": "b010b0dfdfdb23d7396e03b82cd4621fc9bb8f95d6b0aea70b9c24e12074c786",
+      "hasNotice": true
+    },
+    {
+      "name": "fd-slicer",
+      "version": "1.1.0",
+      "license": "MIT",
+      "noticeSha256": "176d95320d565cb034d8323797b6cd6160238f625453687f98aad2085c46c3b3",
+      "hasNotice": true
+    },
+    {
+      "name": "gifuct-js",
+      "version": "2.1.2",
+      "license": "MIT",
+      "noticeSha256": "8633cda68d7b47e98e3e563a2833e63792edeecdb24cab02bfb15f25c1b37072",
+      "hasNotice": true
+    },
+    {
+      "name": "i18next",
+      "version": "27.2.10",
+      "license": "MIT",
+      "noticeSha256": "1cd0a2b02a6cc40ef8ee16310d13eeffdd7b5de4a562fd3ee7c921d8eb54f60a",
+      "hasNotice": true
+    },
+    {
+      "name": "js-binary-schema-parser",
+      "version": "2.0.3",
+      "license": "MIT",
+      "noticeSha256": "8633cda68d7b47e98e3e563a2833e63792edeecdb24cab02bfb15f25c1b37072",
+      "hasNotice": true
+    },
+    {
+      "name": "json-schema-traverse",
+      "version": "1.0.0",
+      "license": "MIT",
+      "noticeSha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a",
+      "hasNotice": true
+    },
+    {
+      "name": "koffi",
+      "version": "3.3.4",
+      "license": "MIT",
+      "noticeSha256": "22bcbbbacd739b026a8dc484f62a31484ce4c4e31f3408b60b29b4e41d62b290",
+      "hasNotice": true
+    },
+    {
+      "name": "minisearch",
+      "version": "7.2.0",
+      "license": "MIT",
+      "noticeSha256": "70d37354d6395629fb99edb28cb37a5d356ffa24a48cd02a5def5b83a300a899",
+      "hasNotice": true
+    },
+    {
+      "name": "multicast-dns",
+      "version": "7.2.5",
+      "license": "MIT",
+      "noticeSha256": "0aa9add6a9158efad3e6649e3affd607c7e2629f6677af19f9988c8fbb0757b0",
+      "hasNotice": true
+    },
+    {
+      "name": "pend",
+      "version": "1.2.0",
+      "license": "MIT",
+      "noticeSha256": "7e64acffcb0d20d33f5a86949ffd4a99ae045b10c7332a9c3a58635876c16880",
+      "hasNotice": true
+    },
+    {
+      "name": "pvtsutils",
+      "version": "1.3.6",
+      "license": "MIT",
+      "noticeSha256": "c620c1d08a47c93ce242914a4269b86e41df5a97845325725a5f83d5d6f9d7fd",
+      "hasNotice": true
+    },
+    {
+      "name": "pvutils",
+      "version": "1.2.0",
+      "license": "MIT",
+      "noticeSha256": "15c88630f1e778db64a446cb31b67362cc9eb7a048fdf5ac7ab51905b74464cd",
+      "hasNotice": true
+    },
+    {
+      "name": "qrcode-terminal",
+      "version": "0.12.0",
+      "license": "Apache 2.0",
+      "noticeSha256": "b3c7a2fadb2515b8106eae58439a4b9c0581a4eaa88d6a265701f8d4dd7dadb8",
+      "hasNotice": true
+    },
+    {
+      "name": "quickjs-emscripten-core",
+      "version": "0.32.0",
+      "license": "MIT",
+      "noticeSha256": "3c6040aa318612a234cc951609b640c0c63d85ae5a98a9330d3116f1553a79db",
+      "hasNotice": true
+    },
+    {
+      "name": "reflect-metadata",
+      "version": "0.2.2",
+      "license": "Apache-2.0",
+      "noticeSha256": "c5217b0544ea9c91d010863582d6f6b35ec50e4146c34dee085ddcec5dd92def",
+      "hasNotice": true
+    },
+    {
+      "name": "selfsigned",
+      "version": "5.5.0",
+      "license": "MIT",
+      "noticeSha256": "cce91643d3456176ba7870772e107f28f54d51948086339522e3c31fb49f2f34",
+      "hasNotice": true
+    },
+    {
+      "name": "semver",
+      "version": "7.8.6",
+      "license": "ISC",
+      "noticeSha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+      "hasNotice": true
+    },
+    {
+      "name": "thunky",
+      "version": "1.1.0",
+      "license": "MIT",
+      "noticeSha256": "2281f2db407bdbb54f069eec38128b2dee2c0c952f52b786ef1faecb81767b3c",
+      "hasNotice": true
+    },
+    {
+      "name": "tslib",
+      "version": "2.9.1",
+      "license": "0BSD",
+      "noticeSha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
+      "hasNotice": true
+    },
+    {
+      "name": "tsyringe",
+      "version": "4.10.0",
+      "license": "MIT",
+      "noticeSha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0",
+      "hasNotice": true
+    },
+    {
+      "name": "ws",
+      "version": "8.23.1",
+      "license": "MIT",
+      "noticeSha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef",
+      "hasNotice": true
+    },
+    {
+      "name": "yauzl",
+      "version": "2.10.0",
+      "license": "MIT",
+      "noticeSha256": "b303783d5eb7ca50b853ffa5f145e4e7998fab339831d848f507ca6cd970577a",
+      "hasNotice": true
+    },
+    {
+      "name": "yazl",
+      "version": "3.3.1",
+      "license": "MIT",
+      "noticeSha256": "b303783d5eb7ca50b853ffa5f145e4e7998fab339831d848f507ca6cd970577a",
+      "hasNotice": true
+    },
+    {
+      "name": "zod",
+      "version": "4.6.7",
+      "license": "MIT",
+      "noticeSha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+      "hasNotice": true
+    }
+  ],
+  "native": [
+    {
+      "scope": "toolchain",
+      "name": "Go",
+      "version": "go1.27.3",
+      "files": [
+        "LICENSE",
+        "PATENTS"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/ebitengine/purego",
+      "version": "v0.11.1",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/egoist/mygo",
+      "version": "v0.9.2",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/go-text/typesetting",
+      "version": "v0.3.5",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/hajimehoshi/go-mp3",
+      "version": "v0.3.4",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/jfreymuth/oggvorbis",
+      "version": "v1.0.5",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "github.com/jfreymuth/vorbis",
+      "version": "v1.0.2",
+      "files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "golang.org/x/image",
+      "version": "v0.46.0",
+      "files": [
+        "LICENSE",
+        "PATENTS"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "golang.org/x/net",
+      "version": "v0.59.0",
+      "files": [
+        "LICENSE",
+        "PATENTS"
+      ]
+    },
+    {
+      "scope": "module",
+      "name": "golang.org/x/text",
+      "version": "v0.43.0",
+      "files": [
+        "LICENSE",
+        "PATENTS"
+      ]
+    }
+  ],
+  "staticLibraries": [
+    {
+      "name": "boringssl",
+      "declaredLicense": "several licenses",
+      "source": {
+        "url": "https://boringssl.googlesource.com/boringssl/",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "60ddce482cea3a00922d788721223389069f59bf2a717bac7d0905184a5834a7"
+      },
+      "license": {
+        "url": "https://boringssl.googlesource.com/boringssl/+/refs/heads/master/LICENSE",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "b3e219a796bc39dbeda43a070906374d23c421aed76c54f07cd72714881af872"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "brotli",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/google/brotli",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "9a551fc2e6300ba5c4ce9b11a54a2b9d3984849e3f91ad0dcb5fa84b2b53380c"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/google/brotli/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libarchive",
+      "declaredLicense": "several licenses",
+      "source": {
+        "url": "https://github.com/libarchive/libarchive",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "21de6461f05a61638fceae6ff109cbb2f2ea400ebd08c9fdf67597be7a800001"
+      },
+      "license": {
+        "url": "https://github.com/libarchive/libarchive/blob/master/COPYING",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "b329c4f75d68319c7860ddd890de7713d5dd04d59dd1019263f792f32d34c883"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "lol-html",
+      "declaredLicense": "BSD 3-Clause",
+      "source": {
+        "url": "https://github.com/cloudflare/lol-html/tree/master/c-api",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "3e2503d4006b13164b55fb0d93d664fe14537e945aec4a880b52c9f28b26b286"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/cloudflare/lol-html/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "e4ddaa9d7391bb9536fcb8c59b570a8b85a0bf6da54df5b3b26f098f6f99c9cc"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "ls-hpack",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/litespeedtech/ls-hpack",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "10692d2f3aa62ce966232a84c72b741f4153fbb4e9b6fed638ee2b6c9fb678f9"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/litespeedtech/ls-hpack/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "bf66df64b9819a4f2b7093332e35111f16a1c013180b2c30dd456f682a9c63fd"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "ls-qpack",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/litespeedtech/ls-qpack",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "493e1eecaffb0babeb336c50972073813887efa44db40c638bc7498955cf32e1"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/litespeedtech/ls-qpack/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "bf66df64b9819a4f2b7093332e35111f16a1c013180b2c30dd456f682a9c63fd"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "lsquic",
+      "declaredLicense": "MIT (portions derived from Chromium proto-quic, BSD 3-Clause)",
+      "source": {
+        "url": "https://github.com/litespeedtech/lsquic",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "a4b80641e7a24037d3cfeff4b7ed19cfebbf14c79479a2a9e90b302c5b7fb91f"
+      },
+      "license": {
+        "url": "https://github.com/litespeedtech/lsquic/blob/master/LICENSE.chrome",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "ca4a4e9658b253cd2d22aa1dbfb4d9e75dafa78eec48712292128becefe83659"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "mimalloc",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/microsoft/mimalloc",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "32fabd259a9dcb18c498a834d10d935045cfd1959b55c8959f16bda3a475bf89"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/microsoft/mimalloc/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "picohttp",
+      "declaredLicense": "dual-licensed under the Perl License or the MIT License",
+      "source": {
+        "url": "https://github.com/h2o/picohttpparser",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "d9269e2fa30e8535fb5708cf1a5e75180b925c6bd89ff21fc4e5c67b22f67fdf"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/h2o/picohttpparser/master/README.md",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "6ea77dd3359d5d3964e4d8d44c2d085065bad0280a9fdda9416958249ae63c66"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "zstd",
+      "declaredLicense": "dual-licensed under the BSD License or GPLv2 license",
+      "source": {
+        "url": "https://github.com/facebook/zstd",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "a2692d7c92f21d289b68336e58c5e6ce95992f0dde358575d844e944d0e379fb"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/facebook/zstd/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "simdutf",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/simdutf/simdutf",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "44671477fa5201bba99f6a1eec2812ce8d4d916ec6d1991aae1ec7a0f3f60cbd"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/simdutf/simdutf/HEAD/LICENSE-MIT",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "fc8dbc04e03ad4efc08a647ffe7f995b811a95bc04c0e85a56d5277c6593fa5f"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "tinycc",
+      "declaredLicense": "LGPL v2.1",
+      "source": {
+        "url": "https://github.com/tinycc/tinycc",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "c37e58eb73fdac2b0dcbb56d5dd92009d98088ff24e4d0181e63fa3a017eefed"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/tinycc/tinycc/HEAD/COPYING",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "uSockets",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/uNetworking/uSockets",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "3a8db5883f37064219a31de416db41c525db5af3237a6ad519aee49230a7aa92"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/uNetworking/uSockets/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "zlib-ng",
+      "declaredLicense": "zlib",
+      "source": {
+        "url": "https://github.com/zlib-ng/zlib-ng",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "b6a4a525da15390560e5d5883b4186bf30de9ea5aaaf702d43f79aea95d6ca67"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/zlib-ng/zlib-ng/HEAD/LICENSE.md",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "c-ares",
+      "declaredLicense": "MIT licensed",
+      "source": {
+        "url": "https://github.com/c-ares/c-ares",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "9e53b3f1af7bb8596babc50e9ee545a81bee31090bfc763930b8c1069a5b5a4f"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/c-ares/c-ares/HEAD/LICENSE.md",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "460f5e768fda3752ca2169a95df062578a10fb126bfd65f3b9b1a1bed2f84807"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libicu 78",
+      "declaredLicense": "license here",
+      "source": {
+        "url": "https://github.com/unicode-org/icu",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "f389ce1940625c98ee022fc972cdbf92e707a71a4c35b5141d2b5cd4d5707787"
+      },
+      "license": {
+        "url": "https://github.com/unicode-org/icu/blob/main/icu4c/LICENSE",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "06a0da48d8760dfc2c052002c79ab6d2574815b92a358831e949c0bd8cf043eb"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libbase64",
+      "declaredLicense": "BSD 2-Clause",
+      "source": {
+        "url": "https://github.com/aklomp/base64/blob/master/LICENSE",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "f3edf96c6db5daf9c7210166ec951ffb9dbab14f6ff05bd5f90feab5d7bf799c"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/aklomp/base64/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "42871ad9f4e5e9255a4ec80b6c5ec9989bab6964693cf5fee6bb33f3afe39220"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libuv (on Windows)",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/libuv/libuv",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "ccdc7ffbedebdbf7c739497cff4dc95c85f1e06a552dd41a7b0ab9abab5c45fb"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/libuv/libuv/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "16de0c32b265cb7d46a6d3bd614f259dd4d693a5e26b3407b04aae8d73041f0c"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libdeflate",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/ebiggers/libdeflate",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "61bea2a54c89d8dee525942953f23319eae90e97a7ad6039935b28d0601e0f0e"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/ebiggers/libdeflate/HEAD/COPYING",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libjpeg-turbo",
+      "declaredLicense": "BSD 3-Clause / IJG / zlib",
+      "source": {
+        "url": "https://github.com/libjpeg-turbo/libjpeg-turbo",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "301d0ee7efa7cf098d481d49040ec2c40ac4288600463a151d4ba0f2dc297214"
+      },
+      "license": {
+        "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/LICENSE.md",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "a237060ecce1ae9faa665b74aab2437430ad247d2c6ff1ca2565c8b4777e975d"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libspng",
+      "declaredLicense": "BSD 2-Clause",
+      "source": {
+        "url": "https://github.com/randy408/libspng",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "207dc604812ab153f9e5feab5b069dff70b095d67b0632a069646fd0917d4e58"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/randy408/libspng/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "41f242e040256b7f1dc00a0c041e7ff373b1eab31eea9ac42a8eee9cc6ada747"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "libwebp",
+      "declaredLicense": "BSD 3-Clause",
+      "source": {
+        "url": "https://github.com/webmproject/libwebp",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "46aa7a92c56efe3867237daf482411124f4bab0921c5ed8d3ef446ffafafcef5"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/webmproject/libwebp/HEAD/COPYING",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "highway",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/google/highway",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "16a97a68f26fd4df15cc3c73ca661a2facf45493f54475bff56b641b75c19fc3"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/google/highway/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "99ef2091395536a299fa9adecfd7948b6f7d7a09b9a5fa35763abb05f2da809a"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "uucode",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/jacobsandlund/uucode",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "e57d09ba486452cf37a7d1ca3fd29c9a213a14565ae5c5f22f8ef559062dbfe9"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/jacobsandlund/uucode/HEAD/LICENSE.md",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "312e901e142be2477b4ca859e9311f9e3f80d33372991759b7921c1893605f33"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "A fork of uWebsockets",
+      "declaredLicense": "Apache 2.0 licensed",
+      "source": {
+        "url": "https://github.com/jarred-sumner/uwebsockets",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "f9aa42926e804e084cbab3fd3eb319fc43294f7b98b5fc15da329733f6675ece"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/jarred-sumner/uwebsockets/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "Parts of Tigerbeetle's IO code",
+      "declaredLicense": "Apache 2.0 licensed",
+      "source": {
+        "url": "https://github.com/tigerbeetle/tigerbeetle/blob/532c8b70b9142c17e07737ab6d3da68d7500cbca/src/io/windows.zig#L1",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "fec378b5362f44fbd9f6e8181013f7e8ed3b7877579fb405fc88904cfbc375f6"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/tigerbeetle/tigerbeetle/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "__cxa_thread_atexit fallback from LLVM libc++abi",
+      "declaredLicense": "Apache 2.0 with LLVM exception",
+      "source": {
+        "url": "https://github.com/llvm/llvm-project/blob/llvmorg-19.1.0/libcxxabi/src/cxa_thread_atexit.cpp",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "0bee1546779bea5022caaa48d1f518a82ec8cd5c29d5da8412c23c64e089b572"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/llvm/llvm-project/HEAD/LICENSE.TXT",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The type checker behind bun check and the parser it shares with bun lint and bun fmt are ports of typescript-go. They use TypeScript's diagnostic messages and lib.*.d.ts files",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/microsoft/typescript-go",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "2c502ec91837f36c32cb1466e197ad4329723a5b99cca213ad6e99fc87d7fe5a"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/microsoft/typescript-go/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint ports large parts of ESLint: code path analysis, rule helpers such as ast-utils.js, config and comment handling, and many rules. The ESLint rules in bun lint use ESLint's rule names, options, option schemas, messages and descriptions. The eslint:recommended and eslint:all presets are ESLint's. Parts of main.js in src/lint/js_plugin/worker are copied from ESLint, and parts of LintReport.cpp, LintSourceCode.cpp and LintTokens.cpp in src/jsc/bindings are ported from it",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/eslint/eslint",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "9efd94d91cc72a279e1bac86266f28fa5c1a45c04c5766af348bfb8c65c1d472"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/eslint/eslint/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "3b6be04f862a077a4b97929dbf247299360824d9365f8603c263769303ace18c"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint does the same with the rules of typescript-eslint. It also ports type-utils and the plugin's util helpers, and uses its presets, the error messages of typescript-estree and the lib globals of scope-manager",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/typescript-eslint/typescript-eslint",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "596bc7d7005be4da5a736e25728ab74fb858ca78feac1e6d5e0df1d82bd2d5be"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "Selectors in bun lint are a port of esquery",
+      "declaredLicense": "BSD 3-Clause",
+      "source": {
+        "url": "https://github.com/estools/esquery",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "ae1ee8cff2843c97c8673479f1d976fe3d42f09db2b28017addd01c0af191151"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/estools/esquery/HEAD/license.txt",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "ac68116ae73740de4190892f334992e449a124600924ec761e64319d3aac9e6e"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint has ports of @eslint-community/regexpp, @eslint-community/eslint-utils, levn and natural-compare, and of parts of ts-api-utils and @eslint/eslintrc",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/eslint-community/regexpp",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "d000f6e784973ecbbc1fa7f90a71c7e70c55dbbf7f688b7b9a30ceb829aad20b"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/eslint-community/regexpp/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "fcf6eabf68ca96988a6b506b4fdc6cc32535d80eb2e11c79724af5ac6f50262b"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint uses the error messages of ajv, acorn and optionator, and the lists in globals and is-core-module",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/ajv-validator/ajv",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "0eac132eea79984b79b356a5991b22143c85927df0123983f3bb3feb3979c301"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/ajv-validator/ajv/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint uses the error messages of espree",
+      "declaredLicense": "BSD 2-Clause",
+      "source": {
+        "url": "https://github.com/eslint/js/tree/main/packages/espree",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "51a5747ffb842130658b09e476435ff5c383764e16a26737ca690c91682e99cc"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/eslint/js/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "26c95937762a3dc17a3934a0a2773c70259ba4bf28dab713c225e4af8eb9d349"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint uses the JSON.parse error messages of V8",
+      "declaredLicense": "BSD 3-Clause",
+      "source": {
+        "url": "https://github.com/v8/v8",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "9f1ddbb4b6c3a195f3297a103d7fc57a65428c23e5885f96b6310e4441edb55c"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/v8/v8/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint has ports of parts of @eslint/plugin-kit, @eslint/config-array, @eslint/config-helpers and @eslint/compat",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/eslint/rewrite",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "c40c33389bd3260b403542f1053b42e5e0bd37736d772f7df420d49157b9ce50"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/eslint/rewrite/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint and bun fmt have a port of the pattern-to-regular-expression table of ignore",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/kaelzhang/node-ignore",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "196d7ba105a7cd12e9f8aa7cf86127c5b348182d8178c4d1e37f63bf4f511dc2"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/kaelzhang/node-ignore/HEAD/LICENSE-MIT",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "9c94db23dc4b1e9aaee5d195668b916afc71efed54af226b66cf0ccc4389c1c0"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint and bun fmt have ports of is-glob and is-extglob",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/micromatch/is-glob",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "bbd1f31e32e0e7f548b44ade18c2164260f6685e5197c503c3cd84ddd5e9df53"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/micromatch/is-glob/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "4cd903859549d4b20b571041f96dfae1136ed079c476126268f9d7cc1b611150"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun lint and bun fmt have a port of glob-parent",
+      "declaredLicense": "ISC",
+      "source": {
+        "url": "https://github.com/gulpjs/glob-parent",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "2e851ca75c0b34470778f9e17a31819bc0fd2b6f03ea5cf1893fb9802a111ed7"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/gulpjs/glob-parent/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "75fefbea6a5181cbca51c226e14d7244e688d5752526b0fdb94d84b6adbff3b1"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The react-hooks, import, n, react and prettier rules in bun lint are ports of the rules in eslint-plugin-react-hooks, eslint-plugin-import, eslint-plugin-n, eslint-plugin-es-x, eslint-plugin-react and eslint-plugin-prettier, with the same rule names, options and messages. They include the Node.js version tables of eslint-plugin-n and a few functions from jsx-ast-utils and prettier-linter-helpers",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/facebook/react/tree/main/packages/eslint-plugin-react-hooks",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "9214e53249216b5bc2791c115739230a09d14021eafde4e32744f0bc800faa24"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/facebook/react/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The text diff used by bun test and the prettier/prettier rule has parts of diff-match-patch and of fast-diff, which is derived from it",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/google/diff-match-patch",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "7f6f748eb53fb103aa4e1e7c7b38154eb11afefa47509639769051f937ea8c0c"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/google/diff-match-patch/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The unicorn, oxc, react-perf, jsx-a11y, nextjs, promise, node, jest and vitest rules in bun lint are ports of the rules in oxlint, with its messages and help text. With an oxlint config, the other rules use the messages of oxlint and tsgolint too. bun lint also ports parts of oxc_jsdoc and oxc_react_compiler",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/oxc-project/oxc",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "82e809ba238013248b883e431b33834e84248f686a58c5d22b90e688b63955dd"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/oxc-project/oxc/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "oxlint ported those rules from eslint-plugin-unicorn, eslint-plugin-react-perf, eslint-plugin-jsx-a11y, @next/eslint-plugin-next, eslint-plugin-n, eslint-plugin-jest and @vitest/eslint-plugin. Their rule names, options and some of their messages are in bun lint",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/sindresorhus/eslint-plugin-unicorn",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "0a0d153233596b5413e37b2cc7ec78f862ab5b61180ca655c24bbe92a41b7015"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/sindresorhus/eslint-plugin-unicorn/HEAD/license",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "oxlint ported its promise rules from eslint-plugin-promise",
+      "declaredLicense": "ISC",
+      "source": {
+        "url": "https://github.com/eslint-community/eslint-plugin-promise",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "36ac1d720252e8518160895d9be4e0de078bb3ff71d9562cd05d884bbd5a60e3"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/eslint-community/eslint-plugin-promise/HEAD/LICENSE.md",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "eb00384c4591335647e1b3eb22ca37a8935bd0f0783615dd8af5e219e7907f96"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The ARIA tables of the jsx-a11y rules come from aria-query by way of oxlint",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/A11yance/aria-query",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "22bb51d283e740c7228b560a81eac2c0e97c59c0613aa0c4af5eb948a9e6348d"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/A11yance/aria-query/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "c8df456c7ccba74b959087dff494d4ac2a12dfb0400c08b46b2494a08a000567"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun fmt is a port of Prettier: its printers for CSS, SCSS, Less, HTML, Vue, Angular, Markdown, YAML, GraphQL and Handlebars, its document printer, its handling of options, pragmas, ranges, cursor offsets and embedded code, and the HTML tables it is built with",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/prettier/prettier",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "b6b53ff1bb999c14ea5f43e62168f2fc16de97f19996f65b6361cc4278c6ade1"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/prettier/prettier/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "The JavaScript and TypeScript printer of bun fmt, its JSDoc formatting and its oxfmt-style import sorting are a port of oxc_formatter, which is a port of the Biome formatter. The intermediate representation and its printer come from Biome by way of oxc_formatter_core",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/oxc-project/oxc/tree/main/crates/oxc_formatter",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "392c6c8ff01b81104ee3270d4d785655748171f2c554e460e9e581cf1bd29c08"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/oxc-project/oxc/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun fmt has ports of the parsers in postcss, postcss-scss, postcss-less, postcss-selector-parser, postcss-media-query-parser, postcss-values-parser, angular-html-parser, graphql-js, @glimmer/syntax, simple-html-tokenizer and @angular/compiler, and of parts of yaml-unist-parser and angular-estree-parser",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/postcss/postcss",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "c01881e1b8d95f2c29d054c24db92c15185cf38b98b63ea8c2f984512bb045e4"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/postcss/postcss/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun fmt also has a port of @handlebars/parser and of one file of yaml",
+      "declaredLicense": "ISC",
+      "source": {
+        "url": "https://github.com/handlebars-lang/handlebars-parser",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "4d9ef5ae5936ca7ee04d905f509771d000bd3a1a0a7f0fcb045faf3a9cf4d339"
+      },
+      "license": {
+        "url": "https://opensource.org/license/isc-license-txt",
+        "status": 200,
+        "contentType": "text/html; charset=UTF-8",
+        "sha256": "a4ae1d9dd1cce0c062ef402345ecb81bfb822b97823429211e8360905d5388ea"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "Import sorting in bun fmt has ports of @trivago/prettier-plugin-sort-imports and @ianvs/prettier-plugin-sort-imports, and of organizeImports.ts in TypeScript",
+      "declaredLicense": "Apache 2.0",
+      "source": {
+        "url": "https://github.com/trivago/prettier-plugin-sort-imports",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "161806ed952b56e63c01a382e1ad677cee3ef6c08cddab44fadac70b68137ed1"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/trivago/prettier-plugin-sort-imports/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "bun fmt has ports of jest-docblock and the crates sort-package-json and oxc-toml (a fork of taplo), and of parts of @babel/generator, micromark and editorconfig-without-wasm. Its character width tables are generated from emoji-regex, get-east-asian-width and narrow-emojis",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/jestjs/jest/tree/main/packages/jest-docblock",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "e46515b1deee61afbd69dcc5ced6c69e2268ab1572dfdc0bf5730f1e65e24344"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/jestjs/jest/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "9d5211db733ccdd26f9170bec24cdca84093f60415da6b769ee9cdf23d04e19f"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "Tailwind class sorting in bun fmt is a port of parts of prettier-plugin-tailwindcss",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/tailwindlabs/prettier-plugin-tailwindcss",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "7c16651c3a476cc590912d5a074259791ab5a2ac40ed3a3fc3f9937f644c4269"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/tailwindlabs/prettier-plugin-tailwindcss/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "2c93b6bf68a7e6809d6b5025c136818c3eb84adcf5f52e6c20711629ad34a796"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "Svelte formatting in bun fmt is a port of prettier-plugin-svelte and of the template parser of Svelte",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/sveltejs/prettier-plugin-svelte",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "7e5dff05462f9769ae678b6a519463bc6d36cce46ab0756d1a47f28137a72cc9"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/sveltejs/prettier-plugin-svelte/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "79c75dc2080938a9c8714cdf1cb43fd898f6948bec91134b7a904eefa8159513"
+      },
+      "reviewStatus": "engineering-verified"
+    },
+    {
+      "name": "With prettier-plugin-packagejson in a Prettier config, bun fmt sorts package.json with a port of the npm package sort-package-json and the list in git-hooks-list",
+      "declaredLicense": "MIT",
+      "source": {
+        "url": "https://github.com/keithamus/sort-package-json",
+        "status": 200,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "f0ac56cf3f08acbd747493075ef60c02b4222291e13433e3c8d2c3781eb39c87"
+      },
+      "license": {
+        "url": "https://raw.githubusercontent.com/keithamus/sort-package-json/HEAD/LICENSE",
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "sha256": "cf9a066fae02f2ed882a4eb42e232cf1c756a5dbb7da0c8e79b75ffdac863b46"
+      },
+      "reviewStatus": "engineering-verified"
+    }
+  ]
+}
