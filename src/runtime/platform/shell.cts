@@ -73,6 +73,14 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   controller=createMultiRoleController({library:characterLibrary,launch,beforeStart,config:()=>settings.multiRole(),saveConfig:value=>settings.saveMultiRole(value),onFocus:id=>{runtimeServices?.focus(id);const live=settings.liveRoles.get(id);if(live)settings.live=live;},onStarted:selection=>settings?.recordLaunch(selection),onChange:rolesChanged,diagnostics});
   if(packageService){packageService.runtimeView=()=>controller.view();packageService.onChange(notifyChanged);}
   const trusted=event=>window&&!window.isDestroyed()&&event.sender===window.webContents&&event.senderFrame===window.webContents.mainFrame;
+  const shellCleanup = [];
+  const onShellClose = close => shellCleanup.push(close);
+  app.once('will-quit', () => {
+    for (const close of shellCleanup.splice(0).reverse()) {
+      try { close(); }
+      catch (error) { diagnostics?.event('platform.cleanup.failed', { module: 'platform', level: 'error', error }); }
+    }
+  });
   const devTools=!app.isPackaged&&process.argv.includes('--frontend-dev');
   if(devTools){
     const sampleMemory=require('./platform/memory-diagnostics.cjs').createMemoryDiagnostics({app,BrowserWindow,runtimeServices,packageService,characterLibrary});
@@ -80,7 +88,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       if(!trusted(event))throw Error('DevTools is available from the platform window.');
       return sampleMemory(detail===true);
     });
-    app.once('will-quit',()=>ipcMain.removeHandler('platform:dev-memory'));
+    onShellClose(()=>ipcMain.removeHandler('platform:dev-memory'));
   }
   const Language=require('./platform/language.cjs');let languageStore;
   const language=()=>languageStore||=Language.createLanguageStore(settings.root);
@@ -163,7 +171,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       return { fonts: [], error: message };
     }
   });
-  app.once('will-quit', () => {
+  onShellClose(() => {
     ipcMain.removeHandler('appearance:get');
     ipcMain.removeHandler('accent:get');
     ipcMain.removeHandler('typography:get');
@@ -229,7 +237,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       diagnostics.event('platform.startup.'+stage,{module:'platform',process:'renderer',category:'performance',details:{durationMs:Math.round(durationMs),windowId:event.sender.id,sourceEpochMs:sourceTime,...(stage==='page-ready'?{stage:page}:{})}});
     };
     ipcMain.on('platform:startup',reportStartup);
-    app.once('will-quit',()=>ipcMain.removeListener('platform:startup',reportStartup));
+    onShellClose(()=>ipcMain.removeListener('platform:startup',reportStartup));
   }
   const General=require('./platform/general-settings.cjs');
   let pendingBackground;
@@ -396,10 +404,10 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       return packageCommands(command,input,ticket);
     });
     const runPackages=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,onClose:close=>app.once('will-quit',close),
+      service:packageService,dialog,window:()=>window,copyText:text=>require('desket-host').clipboard.writeText(text),translate:nativeUi,onClose:onShellClose,
     });
     const runEditor=require('./platform/package-controller.cjs').createPackageController({
-      service:packageService,dialog,window:()=>editor.get(),translate:nativeUi,onClose:close=>app.once('will-quit',close)
+      service:packageService,dialog,window:()=>editor.get(),translate:nativeUi,onClose:onShellClose
     });
     async function packageCommands(command,input,ticket){const result=await runPackages(command,input,()=>ticket.check());ticket.check();return result;}
   }
