@@ -24,6 +24,9 @@ const syncScopes = Object.values(scopeGroups).flat();
 type PeerInfo = {
   id: string;
   label: string;
+  alias?: string;
+  path?: 'relay' | 'private' | 'direct' | 'lan' | 'incoming';
+  outbound?: boolean;
   platform?: string;
   needsReview: boolean;
   pending: boolean;
@@ -48,6 +51,13 @@ type PocketStatus = {
   running: boolean;
   addresses: string[];
   endpoints?: string[];
+  relayHost?: string;
+  relayReady?: boolean;
+  externalEndpoints?: string[];
+  publicEndpoint?: string;
+  mode?: 'auto' | 'direct' | 'lan';
+  nat?: boolean;
+  mapped?: string;
   tailscale: string[];
   address?: string;
   port?: number;
@@ -66,6 +76,7 @@ function formatHostPort(host: string, port: number) {
 }
 
 function platformTitle(peer: PeerInfo) {
+  if (peer.alias) return peer.alias;
   switch (peer.platform) {
     case 'iOS': return 'iPhone / iPad';
     case 'Android': return 'Android 手机';
@@ -104,8 +115,11 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
   const [manual, setManual] = useState<string[]>(() => localStorage.getItem('pocket-qr-hosts')?.split(',').filter(Boolean) ?? []);
   const hosts = status?.addresses ?? [];
   const chosen = manual.filter(host => hosts.includes(host)).slice(0, 4);
-  const shown = chosen.length ? chosen : hosts.slice(0, 4);
+  const automaticHosts = [hosts[0], hosts.find(host => /^[23][0-9a-f]{3}:/i.test(host)), status?.tailscale[0], ...hosts];
+  const shown = chosen.length ? chosen : [...new Set(automaticHosts.filter((host): host is string => !!host))].slice(0,4);
   const endpoints = shown.map(host => status?.endpoints?.[hosts.indexOf(host)] ?? formatHostPort(host, status?.port ?? 39761));
+  if (status?.externalEndpoints?.length) endpoints.splice(1, 0, ...status.externalEndpoints);
+  endpoints.splice(4);
   const invite = status?.invite && endpoints.length ? endpoints.join(',') + status.invite.slice(status.invite.indexOf('#')) : '';
   const choose = (values: string[]) => {
     localStorage.setItem('pocket-qr-hosts', values.join(','));
@@ -353,6 +367,30 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
       ) : !status && <p role="status">{t(($) => $['platform-extra-pocket-loading'])}</p>}
 
       {error && !removingPeer && <Notice tone="error">{error}</Notice>}
+      {status && <details className="rounded-panel border border-border p-panel">
+        <summary className="cursor-pointer">{t($ => $['platform-extra-relay-title'])}</summary>
+        <form className="mt-2 grid gap-control" onSubmit={event => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          void run('pocket-relay', {address:data.get('address'), endpoint:data.get('endpoint'), nat:data.has('nat'), mode:data.get('mode')});
+        }}>
+          <select name="mode" aria-label={t($ => $['platform-extra-relay-title'])} defaultValue={status.mode} className="rounded-control border border-border bg-background p-2">
+            <option value="auto">{t($ => $['platform-extra-route-auto'])}</option>
+            <option value="direct">{t($ => $['platform-extra-route-direct'])}</option>
+            <option value="lan">{t($ => $['platform-extra-route-lan'])}</option>
+          </select>
+          <label>{t($ => $['platform-extra-relay-host'])}
+            <Input name="address" maxLength={54} defaultValue={status.relayHost} placeholder="relay.example.org" />
+          </label>
+          <label>{t($ => $['platform-extra-public-endpoint'])}
+            <Input name="endpoint" maxLength={96} defaultValue={status.publicEndpoint} placeholder="sync.example.org:39761" />
+          </label>
+          <label><input type="checkbox" name="nat" defaultChecked={status.nat} /> {t($ => $['platform-extra-nat'])}</label>
+          {status.mapped && <span role="status">{status.mapped}</span>}
+          {status.relayHost && status.running && <span role="status">{t(status.relayReady ? $ => $['platform-extra-relay-ready'] : $ => $['platform-extra-relay-wait'])}</span>}
+          <Button type="submit" size="sm" disabled={busy}>{t($ => $['core-common-save'])}</Button>
+        </form>
+      </details>}
       {status && !address && <Notice tone="warning">{t(($) => $['platform-extra-pocket-no-address'])}</Notice>}
 
       {status?.pending && (
@@ -414,6 +452,11 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
                         ? t(($) => $['platform-extra-pocket-status-online'])
                         : t(($) => $['platform-extra-pocket-status-offline']);
               const timeText = formatSyncTime(peer.lastSyncAt);
+              const path = peer.path === 'relay' ? t($ => $['platform-extra-link-relay'])
+                : peer.path === 'lan' ? t($ => $['platform-extra-link-lan'])
+                : peer.path === 'private' ? t($ => $['platform-extra-link-private'])
+                : peer.path === 'direct' ? t($ => $['platform-extra-link-direct'])
+                : t($ => $['platform-extra-link-incoming']);
               return (
                 <div key={peer.id} className="flex items-center justify-between gap-field rounded-control border border-border/80 bg-card/60 px-panel py-control">
                   <div className="flex min-w-0 items-center gap-field">
@@ -428,8 +471,24 @@ export function PocketSync({dirty}: {dirty?: {current:boolean}} = {}) {
                         </Badge>
                       </div>
                       <p className="truncate text-caption text-muted-foreground">
-                        {peer.lastError || timeText || peer.label}
+                        {peer.connected && path + ' · '}{peer.lastError || timeText || peer.label}
                       </p>
+                      <details className="mt-1 text-caption">
+                        <summary className="cursor-pointer">{t($ => $['platform-extra-device-edit'])}</summary>
+                        <form className="mt-2 grid gap-control" onSubmit={event => {
+                          event.preventDefault();
+                          const data = new FormData(event.currentTarget);
+                          void run('pocket-device', {id:peer.id, alias:data.get('alias'), endpoint:data.get('endpoint') ?? ''});
+                        }}>
+                          <label>{t($ => $['platform-extra-device-name'])}
+                            <Input name="alias" maxLength={48} defaultValue={peer.alias} />
+                          </label>
+                          {peer.outbound && <label>{t($ => $['platform-extra-device-address'])}
+                            <Input name="endpoint" maxLength={96} placeholder="sync.example.org:443" />
+                          </label>}
+                          <Button type="submit" size="sm" disabled={busy || peer.syncing}>{t($ => $['core-common-save'])}</Button>
+                        </form>
+                      </details>
                       {peer.modelConflict && (
                         <div className="mt-2 flex flex-wrap items-center gap-control">
                           <span className="text-caption">{t(($) => $['platform-extra-pocket-model-conflict'])}</span>

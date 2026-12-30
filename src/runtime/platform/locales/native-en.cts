@@ -460,7 +460,7 @@ module.exports = {
   "native-confirm-title": "Confirm",
   "native-unsaved-settings-title": "Unsaved settings",
   "native-unsaved-settings-detail": "Save changes to this section before leaving?",
-  "native-unsaved-settings-save": "Save and continue",
+  "native-unsaved-settings-save": "Save",
   "native-unsaved-settings-discard": "Discard changes",
   "native-preview-sample-speech": "This is an isolated speech preview from the creative studio. The bubble, expression, and mouth use the companion’s normal playback.",
   "native-preview-window-title": "Creative studio / Desktop preview",

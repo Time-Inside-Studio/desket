@@ -128,6 +128,11 @@ export function FormControl({ field, id, descriptionId }: { field: Field; id: st
         <Input
           {...common}
           type={field.input}
+          onBlur={() => field.commit?.()}
+          onKeyUp={event => {
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') field.commit?.();
+          }}
+          onPointerUp={() => field.commit?.()}
           defaultValue={value}
           min={field.min}
           max={field.max}

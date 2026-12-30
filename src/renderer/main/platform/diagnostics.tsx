@@ -158,10 +158,10 @@ export default function Diagnostics({
   }, [selection, text]);
   useEffect(() => {
     void load();
-    return () => {
-      request.current++;
-    };
-  }, [load]);
+    if (selection.incidentId || selection.traceId) return () => { request.current++; };
+    const timer = window.setInterval(() => void load(), 2000);
+    return () => { request.current++; window.clearInterval(timer); };
+  }, [load, selection.incidentId, selection.traceId]);
 
   const exportFilter = useMemo(() => {
     if (selection.incidentId) return { incidentId: selection.incidentId };

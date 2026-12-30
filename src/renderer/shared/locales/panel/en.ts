@@ -456,7 +456,7 @@ const catalog = {
   'panel-current-character-entries': 'Current character: {{name}} / {{count}} entries',
   'panel-current-character': 'Current character',
   'panel-reload-and-discard-unsaved-worldbook-changes': 'Reload and discard unsaved worldbook changes?',
-  'panel-loaded-edit-and-save-to-apply-changes': 'Loaded. Edit and save to apply changes.',
+  'panel-loaded-edit-and-save-to-apply-changes': 'Loaded. Edit and save to use it in the next text conversation.',
   'panel-no-entries-yet-choose-add-entry-to-begin': 'No entries yet. Choose “Add entry” to begin.',
   'panel-the-limit-is-200-entries-remove-an-entry-first': 'The limit is 200 entries. Remove an entry first.',
   'panel-delete-the-change-takes-effect-when-the-worldbook-is-saved':
@@ -532,7 +532,7 @@ const catalog = {
   'panel-memory-summary': 'Memory summary',
   'panel-prompt': '{{role}} prompt',
   'panel-characters-fixed-output-rules-are-maintained-by-the-application-leave-blank-to-use-the-general-preset-save-to-apply':
-    '{{count}} / {{max}} characters. Fixed output rules are maintained by the application. Leave blank to use the general preset; save to apply.',
+    '{{count}} / {{max}} characters. Fixed output rules are maintained by the application. Leave blank to use the general preset. The saved value is used for subsequent requests.',
   'panel-loading-current-rules': 'Loading current rules…',
   'panel-could-not-load-rules-collapse-and-reopen-to-retry': 'Could not load rules. Collapse and reopen to retry.',
 } as const;

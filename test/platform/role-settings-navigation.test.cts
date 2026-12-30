@@ -339,3 +339,19 @@ test('applying a saved height preserves the running pose and releases the manage
   assert.equal(live.applyingManagedSettings,false);
   assert.equal(live.lastAppliedConfig.settings.height,410);
 });
+
+test('independent behavior changes leave relationship text in the draft', async () => {
+  const f = fixture();
+  f.role.schema.behavior.careMode = { type: 'select', options: { light: 'Light', standard: 'Standard' } };
+  f.role.meta.behavior.careMode = 'light';
+  await f.settings.openRole('example', '1', 'persona');
+  const fields = f.model().controls.flatMap(row => row.blocks ?? []);
+  fields.find(field => field.id === 'address').change('Draft');
+  await fields.find(field => field.id === 'careMode').change('standard');
+  assert.equal(f.opened().behavior.careMode, 'standard');
+  assert.equal(f.opened().character, undefined);
+  assert.equal(f.settings.hasUnsavedChanges(), true);
+  await f.model().save();
+  assert.equal(f.opened().behavior, undefined);
+  assert.equal(f.opened().character.character.address, 'Draft');
+});

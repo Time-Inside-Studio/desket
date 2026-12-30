@@ -33,26 +33,29 @@ function fixture(connections=[],runningDefaults=[]){
   const window={platform:api,interfaceLanguage:{onChange(callback){languageChanged=callback;}},renderPlatformSettings(mode,next){assert.equal(mode,'platform');model=next;}},document={getElementById:id=>nodes.get(id)};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../dist/runtime/platform-settings.js'),'utf8'),{window,document,structuredClone,console,clearTimeout,setTimeout});
   window.PlatformSettings.connect({status:(...m)=>messages.push(m),runtime:()=>null,navigate:()=>{},library:()=>({items:[{characterId:'test.role',name:'Role',presentation:{collectionId:'test.series'}}]})});
-  return {api,calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail=v,saves:()=>saves,defaults:()=>defaults};
+  return {api,calls,settings:window.PlatformSettings,input:name=>findField(model?.controls,name),model:()=>model,tabs:()=>model.tabs,ui,messages,changeLanguage:language=>languageChanged(language),setChoice:v=>choice=v,setFail:v=>fail(v),saves:()=>saves,defaults:()=>defaults};
 }
 test('general settings only save selected sources with their required targets',async()=>{
   const f=fixture();await f.settings.openPlatform();
   assert.equal(f.input('close-action').value,'ask');
   assert.equal(f.input('hide-on-fullscreen').value,false);
+  assert.equal(f.model().automatic,true);
   f.input('hide-on-fullscreen').change(true);
   f.input('close-action').change('tray');
   assert.equal(f.input('silent-mode').value,'off');assert.equal(f.input('immersive-background').value,'off');assert.equal(f.input('window-backdrop').value,'off');assert.equal(f.input('background-scope'),undefined);
   assert.equal(f.input('startup-character'),undefined);
   f.input('silent-mode').change('character');f.input('immersive-background').change('collection');f.input('window-backdrop').change('frosted');
   assert.equal(f.input('background-scope').value,'home');f.input('background-scope').change('all');
-  await f.model().save();assert.equal(f.saves(),0);
-  f.input('startup-character').change('test.role');f.input('background-collection').change('test.series');
-  await f.model().save();assert.equal(f.saves(),1);assert.equal(f.settings.hasUnsavedChanges(),false);
+  await f.input('background-scope').change('all');
+  assert.equal(f.saves(),1);
+  assert.equal(f.settings.hasUnsavedChanges(),true);
+  f.input('startup-character').change('test.role');await f.input('background-collection').change('test.series');
+  assert.equal(f.saves(),2);assert.equal(f.settings.hasUnsavedChanges(),false);
   assert.equal(f.input('close-action').value,'tray');
   assert.equal(f.input('hide-on-fullscreen').value,true);
   assert.equal(f.input('startup-character').value,'test.role');assert.equal(f.input('background-collection').value,'test.series');assert.equal(f.input('window-backdrop').value,'frosted');assert.equal(f.input('background-scope').value,'all');
-  f.input('immersive-background').change('image');await f.model().save();assert.equal(f.saves(),1);
-  f.input('immersive-background').change('recent');f.input('window-backdrop').change('mica');await f.model().save();assert.equal(f.saves(),2);assert.equal(f.input('window-backdrop').value,'mica');
+  await f.input('immersive-background').change('image');assert.equal(f.saves(),2);
+  f.input('immersive-background').change('recent');await f.input('window-backdrop').change('mica');assert.equal(f.saves(),3);assert.equal(f.input('window-backdrop').value,'mica');
 });
 test('dirty contribution forms preserve cancel/save failure, and save or discard only by the chosen leave action',async()=>{
   const f=fixture();await f.settings.openPlatform('desktop');const input=f.input('height');input.change(420);
@@ -231,7 +234,8 @@ test('global drafts distinguish running roles with overrides and preview number 
   assert.doesNotMatch(preview,/private-id/);
   assert.match(preview,/390.*430/);
   assert.equal(f.defaults().height,390);
-  await f.model().save();
+  await height.commit();
+  assert.equal(f.defaults().height,430);
   assert.doesNotMatch(f.input('height').impact(translate),/settings-unsaved-number/);
 });
 
@@ -260,4 +264,23 @@ test('notebook model setup preserves the origin through failed saves and returns
   assert.equal(f.calls.at(-1).command,'return-to-notebook');
   assert.equal(f.calls.at(-1).input.token,'note');
   assert.equal(f.model().saveLabel,undefined);
+});
+
+test('automatic numeric commits serialize revisions and expose retry after failure', async () => {
+  const f = fixture();
+  await f.settings.openPlatform('desktop');
+  const height = f.input('height');
+  f.setFail(true);
+  height.change(410);
+  await height.commit();
+  assert.equal(f.model().retry, true);
+  assert.equal(height.value, 410);
+  f.setFail(false);
+  height.commit();
+  await Promise.resolve();
+  height.change(460);
+  await height.commit();
+  assert.equal(f.defaults().height, 460);
+  assert.equal(f.model().retry, false);
+  assert.equal(f.settings.hasUnsavedChanges(), false);
 });

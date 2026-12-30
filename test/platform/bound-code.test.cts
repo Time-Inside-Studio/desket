@@ -5,7 +5,7 @@ const { boundCodeBytes, boundCodeMarks, boundCodeRings } = require('../../src/re
 test('Desket Bound Code v2 packs LAN and Tailscale IPv4 endpoints in ten rings with repair bytes', () => {
   const fingerprint = Buffer.from(Array.from({ length: 32 }, (_, index) => index)).toString('base64url');
   const token = Buffer.from(Array.from({ length: 32 }, (_, index) => 255 - index)).toString('base64url');
-  const invite = `192.168.1.5:39761,100.80.1.4:39761,[fd7a:115c:a1e0::1]:39761#${fingerprint}.${token}`;
+  const invite = `192.168.1.5:39761,100.80.1.4:39761#${fingerprint}.${token}`;
   const bytes = boundCodeBytes(invite);
   assert.equal(bytes.length, 105);
   assert.equal(bytes[0], 0xd2);
@@ -25,8 +25,13 @@ test('Desket Bound Code v2 packs LAN and Tailscale IPv4 endpoints in ten rings w
   }
   assert.equal(offset, 840);
   assert.throws(() => boundCodeBytes('invalid'));
-  // IPv6-only invitations signal discovery by fingerprint with zero IPv4 bytes.
+  const mixed = boundCodeBytes(invite.replace('#', ',[2001:db8::1]:39761#'));
+  assert.equal(mixed[0],0xd3);
+  assert.deepEqual(mixed.subarray(1,75),bytes.subarray(1,75));
+  assert.equal(Buffer.from(mixed.subarray(75,91)).toString('hex'),'20010db8000000000000000000000001');
   const discovery = boundCodeBytes(`[fd7a:115c:a1e0::1]:39761#${fingerprint}.${token}`);
+  assert.equal(discovery[0],0xd3);
+  assert.equal(Buffer.from(discovery.subarray(75,91)).toString('hex'),'fd7a115ca1e000000000000000000001');
   assert.deepEqual(discovery.subarray(1, 9), new Uint8Array(8));
   assert.deepEqual(discovery.subarray(9, 75), bytes.subarray(9, 75));
   for (const invalid of ['junk:39761', '[:::]:39761', '[::1]:65536', '256.0.0.0:39761']) {

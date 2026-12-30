@@ -118,6 +118,7 @@ test('an outfit preview only changes activity after explicitly choosing its sugg
   const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing',sitting:'Sitting'}};
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}}},instanceId:'role',appearance,composition,rules:{},expression:{names:{}},edits:()=>({}),current:()=>({outfit:'work',pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto',poseNeeded:'Choose a fixed pose'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
   await controller.open();const window=controller.window();controller.command(window.webContents,{command:'select',value:'outfit:casual'});
+  assert.equal(controller.view().draft.revision,1);
   assert.equal(window.last.message,'Choose a fixed pose');assert.equal(controller.view().draft.previewPose,'sitting');
   assert.equal(window.last.dirty,false);
   assert.equal(window.last.fixPose,false);
@@ -156,12 +157,20 @@ test('wardrobe controller caches candidate frames across selection refreshes and
   const composition={defaults:{pose:'standing'},outfitNames:{work:'Work',casual:'Casual'},clothingOptions:()=>[['work','Work'],['casual','Casual']],restricted:()=>false,appearanceOptions:()=>[],activeSubstate:()=> 'original',headNames:{none:'None'},poseNames:{standing:'Standing'}};
   const controller=createWardrobeController({BrowserWindow:Window,screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:800,height:600}})},pet:()=>companion,pack:{manifest:{presentation:{}},file:file=>file},instanceId:'role',appearance,composition,rules:{},expression:{names:{}},edits:()=>({revision:1}),current:()=>({outfit:'work',mode:'original',pose:'standing',expression:'auto'}),validate:(patch,base)=>({...base,...patch}),blocked:()=>false,apply:async()=>({ok:true}),secure(){},labels:()=>({title:'Appearance',auto:'Auto'}),locale:()=> 'en',fallback:()=>assert.fail('unexpected fallback')});
   await controller.open('outfit');
+  const updates=[];
+  controller.window().webContents.send = (channel,value) => updates.push(value);
   const initialCalls=candidateCalls;
   assert.equal(initialCalls,2);
   controller.command(controller.window().webContents,{command:'select',value:'outfit:casual'});
   assert.equal(candidateCalls,initialCalls);
+  assert.equal(updates.length,1);
+  assert.ok(updates[0].baseId > 0);
+  assert.equal(updates[0].files,undefined);
+  assert.ok(updates[0].cards.every(card=>card.reuse && !card.frame));
   controller.command(controller.window().webContents,{command:'retry-preview'});
   assert.equal(candidateCalls,initialCalls+2);
+  assert.equal(updates[1].baseId,0);
+  assert.ok(updates[1].cards.every(card=>card.frame));
   controller.dispose();
 });
 

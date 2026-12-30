@@ -49,7 +49,7 @@ console.log('\nChecking the pet menu, wardrobe tabs, shared draft, and shutdown'
 const result = await verifyRuntime(build, join(root, 'docs/package-examples/character/payload'), { wardrobe: true });
 console.log(JSON.stringify(result));
 
-await command('Checking wardrobe and lifecycle behavior', [bun, 'test',
+await command('Checking wardrobe and lifecycle behavior', [bun, 'tools/run-tests.cts',
   'test/wardrobe-catalog.test.cts', 'test/wardrobe-controller.test.cts', 'test/wardrobe-draft.test.cts',
   'test/wardrobe-recovery.test.cts', 'test/wardrobe-transaction.test.cts',
   'test/platform/instance-runtime.test.cts', 'test/platform/window-teardown.test.cts', 'test/native-dialog-i18n.test.cts',

@@ -85,7 +85,7 @@ const catalog = {
   'scene-layer-selection': '目前圖層',
   'scene-layer-scale': '縮放 %',
   'scene-layer-mark': '點位名稱',
-  'scene-layer-save-mark': '儲存點位',
+  'scene-layer-save-mark': '儲存',
   'scene-layer-use-mark': '前往',
   'scene-layer-delete-mark': '刪除點位',
   'scene-layer-save-failed': '圖層設定儲存失敗',

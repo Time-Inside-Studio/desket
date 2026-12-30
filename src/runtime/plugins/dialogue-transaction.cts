@@ -379,6 +379,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
     return deliveryWait(options.sceneWindow ? { ...beat, before: [] } : beat);
   }
   let finishTurn, committed, tail, remember, followup;
+  const diagnostics = Reflect.get(globalThis, Symbol.for('desket.diagnostics'));
   try {
     if (target) {
       try { finishTurn = await role.reservePocketTurn?.(target.id); }
@@ -400,7 +401,7 @@ async function sendChat(role, value, options: ChatOptions = {}, ownedSignal) {
       channel, id: options.id, time: options.time, externalShared: external && options.externalShared === true,
       hasMedia: !!options.media?.length, scene: options.scene, canonVersion: role.Canon.VERSION,
     }, {
-      now: role.platform.now, newId: role.platform.newId, signal, current: () => epoch === role.chatEpoch && (!pinned || !!resolveTarget()),
+      now: role.platform.now, newId: role.platform.newId, signal, diagnostics, current: () => epoch === role.chatEpoch && (!pinned || !!resolveTarget()),
       sessions: () => pinned ? { active: resolveTarget, append: sessions.append.bind(sessions) } : sessions,
       history: () => history,
       pending(value) { if (!visible()) return; role.chatPending = options.accepted && value ? { ...value, ...(options.speed === 'slow' ? { draft: '' } : {}), role:'assistant', id:'reply-' + value.id } : value; if (value) role.broadcast(); },

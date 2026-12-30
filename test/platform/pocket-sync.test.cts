@@ -749,7 +749,8 @@ test('a peer changing ports uses the authenticated replacement for every request
   t.after(()=>restarted.stop());
   await restarted.resume();
   await wait(()=>restarted.summary().realtime && calls.some(x=>x.route==='read'));
-  assert.deepEqual(calls.filter(x=>x.endpoint===old).map(x=>x.route),['hello']);
+  // The old port gets a TLS probe only, before authenticated requests.
+  assert.equal(calls.some(x=>x.endpoint===old),false);
   assert.equal(calls.find(x=>x.route==='read').endpoint,current);
   assert.equal((await restarted.command('pocket-status',{})).peers[0].platform,'PC');
 });
@@ -1072,4 +1073,40 @@ test('upgrading a group that disabled key sharing requires opting into combined 
   assert.equal((await post(state,'modelkeys',{op:'index'},token)).status,400);
   await restarted.command('pocket-options',{scopes:['messages','model'],automatic:true});
   assert.equal((await post(state,'modelkeys',{op:'index'},token)).status,200);
+});
+
+test('resident node restores an offline change before a second device joins',async t=>{
+  const {startNode} = await import('../../tools/sync-node.ts');
+  const a=fixture(t), b=fixture(t);
+  const root=path.join(a.root,'resident');
+  const secret=path.join(a.root,'node-key');
+  fs.writeFileSync(secret,require('node:crypto').randomBytes(32));
+  const options={root,secret,scopes:['model'],localOnly:true};
+  let node=await startNode(options);
+  try {
+    const join = async device => {
+      await node.invite();
+      const invite=fs.readFileSync(path.join(root,'invitation.txt'),'utf8');
+      const state=await device.sync.command('pocket-connect',{invite});
+      await device.sync.command('pocket-options',{automatic:true,scopes:['model']});
+      return state;
+    };
+    require('../../dist/runtime/platform/pocket-data.cjs').preparePocketWrite(a.repo,{kind:'model'},model,a.repo.core().revision).apply();
+    const paired=await join(a);
+    const renamed=await a.sync.command('pocket-device',{id:paired.selected,alias:'Archive'});
+    assert.equal(renamed.peers[0].alias,'Archive');
+    await a.sync.command('pocket-exchange',{});
+    for(let i=0;i<100;i++) {
+      const state = await a.sync.command('pocket-status',{});
+      if (state.peers[0].lastSyncAt && !state.peers[0].syncing) break;
+      if (state.peers[0].lastError) assert.fail(state.peers[0].lastError);
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    await a.sync.command('pocket-stop',{});
+    await node.close();
+    node=await startNode(options);
+    await join(b);
+    for(let i=0;i<100 && b.repo.core().data.api?.models.chat.model!==model.model;i++)await new Promise(resolve=>setTimeout(resolve,40));
+    assert.equal(b.repo.core().data.api?.models.chat.model,model.model,(await b.sync.command('pocket-status',{})).message);
+  } finally { await node.close(); }
 });

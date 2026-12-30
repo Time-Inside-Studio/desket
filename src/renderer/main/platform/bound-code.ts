@@ -1,4 +1,4 @@
-const parityBytes = 26;
+const totalBytes = 105;
 
 function multiply(left: number, right: number) {
   let product = 0;
@@ -10,7 +10,7 @@ function multiply(left: number, right: number) {
   return product;
 }
 
-function generator() {
+function generator(parityBytes: number) {
   let polynomial = [1];
   let root = 1;
   for (let degree = 0; degree < parityBytes; degree++) {
@@ -22,7 +22,8 @@ function generator() {
   return polynomial;
 }
 
-const divisor = generator();
+const v2Divisor = generator(26);
+const v3Divisor = generator(10);
 
 function decodeSecret(value: string) {
   const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/') + '=');
@@ -44,11 +45,19 @@ function isTailscaleIpv4(ip: number[]) {
     !(second === 100 && (third === 0 || third === 100)) && !(second === 115 && (third === 92 || third === 93));
 }
 
-function parseIpv6Port(value: string): number | null {
+function parseIpv6Endpoint(value: string) {
   const match = /^\[[0-9a-f:]+\]:(\d{1,5})$/i.exec(value);
-  if (!match || !URL.canParse('https://' + value)) return null;
-  const port = Number(match[1]);
-  return port >= 1 && port <= 65535 ? port : null;
+  if (!match || !URL.canParse('https://' + value) || !Number(match[1])) return null;
+  const host = new URL('https://' + value).hostname.slice(1, -1);
+  const [left, right = ''] = host.split('::').map(part => part || '');
+  const head = left ? left.split(':') : [];
+  const tail = right ? right.split(':') : [];
+  const groups = [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail];
+  const ip = groups.flatMap(group => {
+    const value = parseInt(group, 16);
+    return [value >> 8, value & 255];
+  });
+  return {ip, port: Number(match[1])};
 }
 
 export function boundCodeBytes(invite: string) {
@@ -56,34 +65,42 @@ export function boundCodeBytes(invite: string) {
   if (!match) throw Error('Invalid Desket Bound Code');
   const rawEndpoints = match[1].split(',').map((item) => item.trim()).filter(Boolean);
   const ipv4Endpoints = rawEndpoints.map(parseIpv4Endpoint).filter((item): item is { ip: number[]; port: number } => item !== null);
-  const fallbackPort = rawEndpoints.map(parseIpv6Port).find((p): p is number => p !== null);
+  const ipv6 = rawEndpoints.map(parseIpv6Endpoint).filter(item => item !== null);
+  if (ipv4Endpoints.length + ipv6.length !== rawEndpoints.length) throw Error('Full QR required');
+  const fallbackPort = ipv6[0]?.port;
   const primary = ipv4Endpoints[0] ?? (fallbackPort ? { ip: [0, 0, 0, 0], port: fallbackPort } : null);
   if (!primary) throw Error('Invalid Desket Bound Code endpoint');
 
+  if ([...ipv4Endpoints, ...ipv6].some(item => item.port !== primary.port)) throw Error('Full QR required');
   const samePort = ipv4Endpoints.filter((item) => item.port === primary.port && item.ip.join('.') !== primary.ip.join('.'));
   const secondary = (!isTailscaleIpv4(primary.ip) ? samePort.find((item) => isTailscaleIpv4(item.ip)) : samePort.find((item) => !isTailscaleIpv4(item.ip)))
     ?? samePort[0];
 
-  const result = new Uint8Array(79 + parityBytes);
+  const candidates = ipv6.filter(item => item.port === primary.port);
+  const v6 = candidates.find(item => (item.ip[0] & 0xe0) === 0x20) ?? candidates[0];
+  const divisor = v6 ? v3Divisor : v2Divisor;
+  const payloadSize = totalBytes - divisor.length + 1;
+  const result = new Uint8Array(totalBytes);
   const view = new DataView(result.buffer);
-  result[0] = 0xd2;
+  result[0] = v6 ? 0xd3 : 0xd2;
   result.set(primary.ip, 1);
   result.set(secondary ? secondary.ip : [0, 0, 0, 0], 5);
   view.setUint16(9, primary.port);
   result.set(decodeSecret(match[2]), 11);
   result.set(decodeSecret(match[3]), 43);
+  if (v6) result.set(v6.ip, 75);
   let crc = 0xffffffff;
-  for (const value of result.subarray(0, 75)) {
+  for (const value of result.subarray(0, payloadSize - 4)) {
     crc ^= value;
     for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
   }
-  view.setUint32(75, ~crc);
+  view.setUint32(payloadSize - 4, ~crc);
   const work = result.slice();
-  for (let offset = 0; offset < 79; offset++) {
+  for (let offset = 0; offset < payloadSize; offset++) {
     const factor = work[offset];
     divisor.forEach((value, index) => { work[offset + index] ^= multiply(value, factor); });
   }
-  result.set(work.subarray(79), 79);
+  result.set(work.subarray(payloadSize), payloadSize);
   return result;
 }
 

@@ -20,7 +20,7 @@ type wardrobeTab struct {
 
 type wardrobeCard struct {
 	ID, Label, Heading string
-	Enabled            bool
+	Enabled, Reuse     bool
 	Selected           bool
 	Applied            bool
 	Frame              *pet.Frame
@@ -28,6 +28,7 @@ type wardrobeCard struct {
 }
 
 type wardrobeState struct {
+	UpdateID, BaseID                      uint64
 	Session, Tab, Title, Summary, Message string
 	PoseName, PoseEffect                  string
 	Tabs                                  []wardrobeTab
@@ -76,30 +77,31 @@ type wardrobeMemory struct {
 }
 
 type Wardrobe struct {
-	window      *mygo.Window
-	pet         *pet.Window
-	renderer    pet.WardrobeRenderer
-	mu          sync.RWMutex
-	state       wardrobeState
-	bitmaps     map[string]*ui.Bitmap
-	bitmapKeys  map[string]string
-	bitmapUsed  map[string]uint64
-	bitmapClock uint64
-	failed      map[string]bool
-	keys        map[string]string
-	requested   map[string]wardrobeRequest
-	order       map[string]int
-	visible     int
-	generation  uint64
-	holding     bool
-	heldScene   string
-	holdID      uint64
-	holdStarted time.Time
-	jobs        chan struct{}
-	actions     chan wardrobeAction
-	done        chan struct{}
-	once        sync.Once
-	onAction    func(wardrobeAction)
+	window        *mygo.Window
+	pet           *pet.Window
+	renderer      pet.WardrobeRenderer
+	mu            sync.RWMutex
+	state         wardrobeState
+	bitmaps       map[string]*ui.Bitmap
+	bitmapKeys    map[string]string
+	bitmapUsed    map[string]uint64
+	bitmapClock   uint64
+	failed        map[string]bool
+	keys          map[string]string
+	requested     map[string]wardrobeRequest
+	order         map[string]int
+	visible       int
+	redrawPending bool
+	generation    uint64
+	holding       bool
+	heldScene     string
+	holdID        uint64
+	holdStarted   time.Time
+	jobs          chan struct{}
+	actions       chan wardrobeAction
+	done          chan struct{}
+	once          sync.Once
+	onAction      func(wardrobeAction)
 }
 
 func NewWardrobe(options mygo.WindowOptions, theme *nativeTheme, companion *pet.Window, onAction func(wardrobeAction)) *Wardrobe {
@@ -191,6 +193,31 @@ func (wardrobe *Wardrobe) Update(raw json.RawMessage) error {
 	if next.Session == "" || len(next.Session) > 128 || len(next.Tabs) > 8 || len(next.Cards) > 256 || len(next.Files) > 4096 {
 		return errors.New("invalid wardrobe state")
 	}
+	if next.BaseID != 0 {
+		wardrobe.mu.RLock()
+		previous := wardrobe.state
+		valid := previous.Session == next.Session && previous.UpdateID == next.BaseID &&
+			previous.AssetRevision == next.AssetRevision && previous.AllowRestricted == next.AllowRestricted
+		if valid {
+			next.Files = previous.Files
+			for i, card := range next.Cards {
+				if !card.Reuse {
+					continue
+				}
+				index, ok := wardrobe.order[card.ID]
+				if !ok || previous.Cards[index].Frame == nil {
+					valid = false
+					break
+				}
+				next.Cards[i].Frame = previous.Cards[index].Frame
+			}
+		}
+		wardrobe.mu.RUnlock()
+		if !valid {
+			wardrobe.enqueue(next.Session, "retry-preview", "")
+			return errors.New("missing wardrobe preview base")
+		}
+	}
 	if next.Tab == "expression" && next.Preview != nil && !next.PreviewCrop.Empty() {
 		face := wardrobeCard{ID: wardrobeFaceID, Enabled: true, Frame: next.Preview, Crop: next.PreviewCrop}
 		next.Cards = append([]wardrobeCard{face}, next.Cards...)
@@ -220,6 +247,11 @@ func (wardrobe *Wardrobe) Update(raw json.RawMessage) error {
 		wardrobe.mu.Unlock()
 		return errors.New("wardrobe is closed")
 	default:
+	}
+	if next.BaseID != 0 && (wardrobe.state.Session != next.Session || wardrobe.state.UpdateID != next.BaseID) {
+		wardrobe.mu.Unlock()
+		wardrobe.enqueue(next.Session, "retry-preview", "")
+		return errors.New("wardrobe preview base changed")
 	}
 	reset := next.Session != wardrobe.state.Session || next.AssetRevision != wardrobe.state.AssetRevision || next.AllowRestricted != wardrobe.state.AllowRestricted || !slices.Equal(next.Files, wardrobe.state.Files)
 	stopTryOn := next.Busy && !wardrobe.state.Busy
@@ -455,7 +487,8 @@ func (wardrobe *Wardrobe) renderLoop() {
 					if err == nil {
 						bitmap = ui.NewBitmap(picture)
 					}
-					if wardrobe.finishJob(job, bitmap, err) {
+					if wardrobe.finishJob(job, bitmap, err) && !wardrobe.redrawPending {
+						wardrobe.redrawPending = true
 						wardrobe.window.Invalidate()
 					}
 				})
@@ -519,6 +552,8 @@ func (wardrobe *Wardrobe) endTryOn() bool {
 }
 
 func (wardrobe *Wardrobe) view(c *ui.Context) {
+	// Both rendering completions and view construction run on the UI thread.
+	wardrobe.redrawPending = false
 	wardrobe.mu.RLock()
 	state := wardrobe.state
 	generation := wardrobe.generation
@@ -641,10 +676,7 @@ func (wardrobe *Wardrobe) view(c *ui.Context) {
 						}
 						ui.Box(c).Height(112).Center().Children(func() {
 							if bitmap := bitmaps[card.ID]; card.Enabled && bitmap != nil {
-								picture := ui.Image(c.Key(generation), bitmap).Size(imageWidth, 112).Fit(ui.Contain).PassThrough()
-								if !c.Preferences().ReduceMotion {
-									picture.ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 160 * time.Millisecond}})
-								}
+								ui.Image(c.Key(generation), bitmap).Size(imageWidth, 112).Fit(ui.Contain).PassThrough()
 							} else if !card.Enabled {
 								ui.Text(c, "—").TextColor(theme.TextMuted)
 							} else if failed[card.ID] {

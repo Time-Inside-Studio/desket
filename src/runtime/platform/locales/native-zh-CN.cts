@@ -460,7 +460,7 @@ module.exports = {
   "native-confirm-title": "确认",
   "native-unsaved-settings-title": "有未保存的设置",
   "native-unsaved-settings-detail": "离开前是否保存当前分区？",
-  "native-unsaved-settings-save": "保存并继续",
+  "native-unsaved-settings-save": "保存",
   "native-unsaved-settings-discard": "放弃修改",
   "native-preview-sample-speech": "这是创作工坊的隔离发言预览。气泡、表情与嘴形沿用桌宠实际播放流程",
   "native-preview-window-title": "创作工坊 / 桌面预览控制",

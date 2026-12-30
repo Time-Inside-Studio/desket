@@ -38,7 +38,7 @@ const catalog = {
     'For example, Message_11_5_0; separate with commas or newlines, leave blank to use only verified daily data.',
   'companion-current-relationship': 'Current relationship',
   'companion-currently-intoxicated': 'Currently intoxicated',
-  'companion-save-relationship-settings': 'Save relationship settings',
+  'companion-save-relationship-settings': 'Save',
   'companion-speech-style-and-relationship-notes': 'Speech style and relationship notes',
   'companion-personal-preferences-do-not-override-the-original-character-s-identity-relationships-or-world-these-are-saved-separately-from-api-settings':
     'Personal preferences do not override the original character’s identity, relationships or world. These are saved separately from API settings.',
@@ -190,7 +190,7 @@ const catalog = {
   'companion-one-line-per-entry-up-to-30-lines-500-characters-each':
     'One line per entry / Up to 30 lines / 500 characters each',
   'companion-daily-rotating-dialogue': 'Daily rotating dialogue',
-  'companion-save-these-lines': 'Save these lines',
+  'companion-save-these-lines': 'Save',
   'companion-restore-defaults-for-this-item': 'Restore defaults for this item',
   'companion-daily-interaction-dialogue': 'Daily interaction dialogue',
   'companion-candidates-are-available-for-interaction-save-favorites-to-the-local-library':
@@ -208,7 +208,7 @@ const catalog = {
     'Each body part or event allows 0–10 lines per day. New edge events default to 0 and add no automatic cost; 0 disables generation. The total limit is 200 lines per day. Each batch allows up to 6 lines and 2048 output tokens; billing also includes the character prompt. Only selected combinations are generated. Adult combinations use the existing setting.',
   'companion-after-today-s-plan-starts-changes-to-combinations-and-counts-take-effect-tomorrow-duplicate-or-missing-candidates-are-not-automatically-replaced-on-failure-generation-pauses-continuing-retries-only-failed-and-unfinished-batches-changing-character-settings-pauses-today-s-generation-and-uses-the-new-settings-tomorrow':
     'After today’s plan starts, changes to combinations and counts take effect tomorrow. Duplicate or missing candidates are not automatically replaced. On failure, generation pauses; continuing retries only failed and unfinished batches. Changing character settings pauses today’s generation and uses the new settings tomorrow.',
-  'companion-save-daily-settings': 'Save daily settings',
+  'companion-save-daily-settings': 'Save',
   'companion-generate-today-s-candidates-continue-failed-batches':
     'Generate today’s candidates / continue failed batches',
   'companion-refresh': 'Refresh',
@@ -245,7 +245,7 @@ const catalog = {
   'companion-front-view-sitting-cross-legged': 'Front view, sitting cross-legged',
   'companion-choose-an-asset-to-edit': 'Choose an asset to edit',
   'companion-display-name': 'Display name',
-  'companion-save-name': 'Save name',
+  'companion-save-name': 'Save',
   'companion-restore-the-default-name-of-this-item': 'Restore the default name of this item',
   'companion-edit-existing-outfit': 'Edit existing outfit',
   'companion-free-project-advanced': 'Free project (advanced)',
@@ -259,11 +259,11 @@ const catalog = {
   'companion-rename': 'Rename',
   'companion-delete-substate': 'Delete substate',
   'companion-substate-name-shown-in-the-appearance-menu': 'Substate name (shown in the appearance menu)',
-  'companion-confirm-and-save-name': 'Confirm and save name',
+  'companion-confirm-and-save-name': 'Save',
   'companion-cancel': 'Cancel',
   'companion-this-pose-contains-private-assets-uses-the-existing-setting':
     'This pose contains private assets (uses the existing setting)',
-  'companion-save-changes': 'Save changes',
+  'companion-save-changes': 'Save',
   'companion-save-and-try-on': 'Save and try on',
   'companion-restore-original-pose': 'Restore original pose',
   'companion-undo': 'Undo',
@@ -275,7 +275,7 @@ const catalog = {
   'companion-new-outfit': 'New outfit',
   'companion-duplicate-outfit': 'Duplicate outfit',
   'companion-delete-outfit': 'Delete outfit',
-  'companion-save-outfit': 'Save outfit',
+  'companion-save-outfit': 'Save',
   'companion-outfit-name': 'Outfit name',
   'companion-canvas-width': 'Canvas width',
   'companion-canvas-height': 'Canvas height',
@@ -439,7 +439,7 @@ const catalog = {
   'companion-no-key-saved-a-local-api-may-not-require-one': 'No key saved. A local API may not require one.',
   'companion-dialogue-maximum-output-tokens': 'Dialogue maximum output tokens',
   'companion-enter-any-positive-integer-the-default-is-20000-and-changes-apply-after-saving-the-app-imposes-no-fixed-maximum-supported-limits-depend-on-the-model-provider-short-chats-normally-reserve-512-tokens-explanations-1024-and-complex-questions-or-models-named-deepseek-reason-or-thinking-may-reserve-up-to-your-limit-usage-never-exceeds-your-limit-and-need-not-use-it-all-some-providers-count-reasoning-tokens-so-a-higher-limit-may-increase-cost-and-wait-time-no-extra-classification-request-or-automatic-retry-is-made-desktop-chat-qq-replies-and-proactive-care-share-this-setting-planning-has-a-separate-limit-under-long-term-companionship-mood-and-expression-planning':
-    'Enter any positive integer; the default is 20000 and changes apply after saving. The app imposes no fixed maximum; supported limits depend on the model provider. Short chats normally reserve 512 tokens, explanations 1024, and complex questions or models named DeepSeek, reason or thinking may reserve up to your limit. Usage never exceeds your limit and need not use it all. Some providers count reasoning tokens, so a higher limit may increase cost and wait time. No extra classification request or automatic retry is made. Desktop chat, QQ replies and proactive care share this setting. Planning has a separate limit under Long-term companionship → Mood and expression planning.',
+    'Enter any positive integer; the default is 20000. The app imposes no fixed maximum; supported limits depend on the model provider. Short chats normally reserve 512 tokens, explanations 1024, and complex questions or models named DeepSeek, reason or thinking may reserve up to your limit. Usage never exceeds your limit and need not use it all. Some providers count reasoning tokens, so a higher limit may increase cost and wait time. No extra classification request or automatic retry is made. Desktop chat, QQ replies and proactive care use this setting after saving. Planning has a separate limit under Long-term companionship → Mood and expression planning.',
   'companion-qq-image-understanding': 'QQ image understanding',
   'companion-unverified-images-are-not-uploaded-by-default': 'Unverified (images are not uploaded by default)',
   'companion-images-unsupported-text-and-emoji-names-only': 'Images unsupported (text and emoji names only)',
@@ -463,7 +463,7 @@ const catalog = {
   'companion-api-configuration-and-model-behavior-prompts-are-saved-here':
     '; API configuration and model behavior prompts are saved here.',
   'companion-remove-saved-key': 'Remove saved key',
-  'companion-save-chat-settings': 'Save chat settings',
+  'companion-save-chat-settings': 'Save',
   'companion-remember-the-things-you-shared-and-the-days-ahead': 'Remember the things you shared and the days ahead.',
   'companion-memories-and-events-are-saved-locally': 'Memories and events are saved locally',
   'companion-chat-memory': 'Chat memory',
@@ -519,7 +519,7 @@ const catalog = {
   'companion-enable-worldbook': 'Enable worldbook',
   'companion-content-limit-per-turn-200-6000-characters': 'Content limit per turn (200–6000 characters)',
   'companion-new-entry': 'New entry',
-  'companion-save-worldbook': 'Save worldbook',
+  'companion-save-worldbook': 'Save',
   'companion-import-json': 'Import JSON',
   'companion-export-json': 'Export JSON',
   'companion-up-to-200-entries-higher-priority-entries-are-used-first-ties-follow-list-order-the-limit-includes-descriptions-and-entry-formatting-entries-that-exceed-it-are-skipped-in-full-and-can-be-previewed-below-import-accepts-worldbook-json-exported-by-this-app-and-replaces-the-current-worldbook-after-confirmation':
@@ -549,7 +549,7 @@ const catalog = {
   'companion-model-id-may-be-entered-manually': 'Model ID (may be entered manually)',
   'companion-choose-a-search-result-or-enter-a-model-from-the-provider-documentation':
     'Choose a search result or enter a model from the provider documentation',
-  'companion-save-image-generation-settings': 'Save image generation settings',
+  'companion-save-image-generation-settings': 'Save',
   'companion-clear-key': 'Clear key',
   'companion-find-models': 'Find models',
   'companion-cancel-search': 'Cancel search',
@@ -583,7 +583,7 @@ const catalog = {
   'companion-quiet-hours-end': 'Quiet hours end',
   'companion-enabling-proactive-care-allows-background-calls-to-the-configured-chat-model-each-call-dynamically-allocates-512-1024-2048-output-tokens-according-to-the-conversation-within-the-text-chat-limit-at-most-3-generation-attempts-run-daily-and-the-model-may-choose-not-to-send-the-default-interval-is-2-6-hours-with-quiet-hours-from-23-08-nothing-is-sent-if-you-chatted-in-the-last-30-minutes-the-system-is-paused-asleep-focused-or-a-request-is-in-progress-generation-does-not-continue-offline-and-stops-when-the-app-exits-there-is-no-separate-background-service':
     'Enabling proactive care allows background calls to the configured chat model. Each call dynamically allocates 512/1024/2048 output tokens according to the conversation, within the Text chat limit; at most 3 generation attempts run daily and the model may choose not to send. The default interval is 2–6 hours with quiet hours from 23–08. Nothing is sent if you chatted in the last 30 minutes, the system is paused, asleep, focused or a request is in progress. Generation does not continue offline and stops when the app exits; there is no separate background service.',
-  'companion-save-qq-settings': 'Save QQ settings',
+  'companion-save-qq-settings': 'Save',
   'companion-disable-immediately': 'Disable immediately',
   'companion-test-saved-connection': 'Test saved connection',
   'companion-confirm-binding-these-accounts': 'Confirm binding these accounts',
@@ -608,8 +608,8 @@ const catalog = {
   'companion-planning-maximum-output-tokens': 'Planning maximum output tokens',
   'companion-maximum-planning-wait-seconds': 'Maximum planning wait (seconds)',
   'companion-enter-any-positive-output-token-limit-for-the-chat-protocol-the-default-is-10000-separate-from-the-dialogue-limit-the-app-imposes-no-fixed-maximum-jev-does-not-receive-a-token-parameter-some-models-count-reasoning-tokens-so-raising-the-limit-can-increase-cost-and-wait-time-supported-limits-depend-on-the-provider-the-default-wait-is-12-seconds-configurable-from-1-60-seconds-changes-apply-after-saving':
-    'Enter any positive output token limit for the chat protocol. The default is 10000, separate from the dialogue limit; the app imposes no fixed maximum. Jev does not receive a token parameter. Some models count reasoning tokens, so raising the limit can increase cost and wait time. Supported limits depend on the provider. The default wait is 12 seconds, configurable from 1–60 seconds. Changes apply after saving.',
-  'companion-save-section': 'Save section',
+    'Enter any positive output token limit for the chat protocol. The default is 10000, separate from the dialogue limit; the app imposes no fixed maximum. Jev does not receive a token parameter. Some models count reasoning tokens, so raising the limit can increase cost and wait time. Supported limits depend on the provider. The default wait is 12 seconds, configurable from 1–60 seconds. Saved values are used for subsequent requests.',
+  'companion-save-section': 'Save',
   'companion-also-plan-body-state-and-substate-desktop-and-scene-chat':
     'Also plan body state and substate (desktop and scene chat)',
   'companion-cancel-request': 'Cancel request',
@@ -660,7 +660,7 @@ const catalog = {
   'companion-repeat-every-year': 'Repeat every year',
   'companion-generate-greeting-in-advance': 'Generate greeting in advance',
   'companion-enable-reminder': 'Enable reminder',
-  'companion-confirm-and-save-event': 'Confirm and save event',
+  'companion-confirm-and-save-event': 'Save',
   'companion-clear-editor': 'Clear editor',
   'companion-current-records-shared-with-the-relationship-graph':
     'Current records (shared with the relationship graph)',
@@ -703,7 +703,7 @@ const catalog = {
   'companion-input-price-million-tokens': 'Input price / million tokens',
   'companion-output-price-million-tokens': 'Output price / million tokens',
   'companion-currency': 'Currency',
-  'companion-save-estimated-prices': 'Save estimated prices',
+  'companion-save-estimated-prices': 'Save',
   'companion-this-log-does-not-contain-request-or-response-text-once-detailed-logging-is-enabled-only-new-logs-contain-text':
     'This log does not contain request or response text. Once detailed logging is enabled, only new logs contain text.',
   'companion-copy-this-log': 'Copy this log',
@@ -719,11 +719,11 @@ const catalog = {
   'companion-memory-sharing-scope': 'Memory sharing scope',
   'companion-stable-character-ids-separated-by-commas': 'Stable character IDs, separated by commas',
   'companion-authorized-character-ids': 'Authorized character IDs',
-  'companion-save-sharing-scope': 'Save sharing scope',
+  'companion-save-sharing-scope': 'Save',
   'companion-add-source-link': 'Add source link',
   'companion-remove-link': 'Remove link',
   'companion-memory-content': 'Memory content',
-  'companion-save-edits': 'Save edits',
+  'companion-save-edits': 'Save',
   'companion-unpin': 'Unpin',
   'companion-forget': 'Forget',
   'companion-leave-blank-to-use-the-general-preset': 'Leave blank to use the general preset',

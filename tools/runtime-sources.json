@@ -10,6 +10,8 @@
   "dist/runtime/core-chat-assist.cjs": "src/shared/core/chat-assist.ts",
   "dist/runtime/role-chat-assist.cjs": "src/runtime/role/chat-assist.cts",
   "dist/runtime/platform/chat-repository.cjs": "src/runtime/platform/chat-repository.cts",
+  "dist/runtime/platform/pocket-nat.cjs": "src/runtime/platform/pocket-nat.cts",
+  "dist/runtime/platform/pocket-relay.cjs": "src/runtime/platform/pocket-relay.cts",
   "dist/runtime/platform/pocket-resources.cjs": "src/runtime/platform/pocket-resources.cts",
   "dist/runtime/platform/role-backup.cjs": "src/runtime/platform/role-backup.cts",
   "dist/runtime/platform/chat-files.cjs": "src/runtime/platform/chat-files.cts",

@@ -1,10 +1,11 @@
 const { randomBytes, randomInt, randomUUID, createHash, timingSafeEqual, X509Certificate } = require('node:crypto');
-const { addresses, discover, formatEndpoint, ipv4Lan, local, routable, tailscale } = require('./pocket-discovery.cjs');
+const { addresses, discover, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale } = require('./pocket-discovery.cjs');
 const { join } = require('node:path');
 const { serve } = require('bun');
 const { atomic, json } = require('./settings-files.cjs');
 const { readPocketData, preparePocketWrite, prepareCredential } = require('./pocket-data.cjs');
 
+const relay = require('./pocket-relay.cjs');
 const group = require('./pocket-group.cjs');
 const desktop = require('./pocket-client.cjs');
 const { createDeviceEvents } = require('./pocket-events.cjs');
@@ -37,7 +38,7 @@ type Hooks = {
   onStatusChange?: () => void;
 };
 type Peer = {
-  platform?: string; member?: string; id: string; deviceHash: string; label: string; phoneAddresses: string[];
+  alias?: string; platform?: string; member?: string; id: string; deviceHash: string; label: string; phoneAddresses: string[];
   remote?: { endpoint: string; cert: string; fingerprint: string; token: string; bases: Record<string, unknown> };
   scopes: string[]; automatic: boolean; needsReview: boolean;
 };
@@ -75,6 +76,47 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const saved = json(settings.root, optionsFile);
   let scopes = Array.isArray(saved?.scopes) ? savedScopes(saved.scopes) : json(settings.root, file)?.sealed ? savedScopes(legacyScopes) : [...categories];
   let automatic = saved ? saved.automatic === true : !json(settings.root, file)?.sealed;
+  let relayHost = typeof saved?.relayHost === 'string' && relay.validRelay(saved.relayHost) ? saved.relayHost : '';
+  let mode = saved?.mode === 'lan' || saved?.mode === 'direct' ? saved.mode : 'auto';
+  function allowedRoute(value: string) {
+    if (mode === 'auto') return true;
+    const path = connectionPath(value);
+    return mode === 'direct' ? path !== 'relay' : path === 'lan';
+  }
+  const interfaces = () => network.addresses().filter(ip => mode !== 'lan' || lan(ip));
+  let nat = saved?.nat === true;
+  let publicEndpoint = typeof saved?.publicEndpoint === 'string' ? saved.publicEndpoint : '';
+  let mapped = '';
+  let unmap: (() => void) | undefined;
+  let unpublish: (() => void) | undefined;
+  let relayState = '';
+  function publish() {
+    unmap?.();
+    unmap = undefined;
+    mapped = '';
+    unpublish?.();
+    unpublish = undefined;
+    relayState = '';
+    if (!identity || !listener) return;
+    const localIp = bound.find(ipv4Lan);
+    if (mode !== 'lan' && nat && localIp) {
+      unmap = require('./pocket-nat.cjs').mapTcp(localIp, listener.port, (value: string) => {
+        if (mapped === value) return;
+        mapped = value;
+        if (invite) invite = invitationEndpoints().join(',') + invite.slice(invite.indexOf('#'));
+        changed();
+        emitStatus();
+      });
+    }
+    if (!relayHost || mode !== 'auto') return;
+    unpublish = relay.publishRelay(relayHost,identity,{host:address,port:listener.port},(state:string) => {
+      if (state === relayState) return;
+      relayState = state;
+      if (invite) invite = invitationEndpoints().join(',') + invite.slice(invite.indexOf('#'));
+      changed();
+      emitStatus();
+    });
+  }
   let paused = saved?.paused === true;
   let needsReview = saved?.needsReview === true && !!json(settings.root, file)?.sealed;
   let phoneAddresses: string[] = saved?.phoneAddresses ?? [];
@@ -165,10 +207,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       void (async () => {
         try {
           let firstError;
-          for (const endpoint of group.candidates('', nearbyRoutes.get(pin) ?? [], endpoints, network.port === 0)) {
+          for (const endpoint of group.candidates('', nearbyRoutes.get(pin) ?? [], [...endpoints,relay.relayAddress(relayHost,pin)], network.port === 0).filter(allowedRoute)) {
             try {
               const url = new URL('https://' + endpoint);
-              const cert = await desktop.certificate(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port), pin);
+              const cert = await desktop.certificate(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port || 443), pin);
               const allowed = () => epoch === generation && automatic && !needsReview && identity?.mesh?.peers.some(row => row.pin === pin) &&
                 (wake ? enabled(existing!) && !wsSockets.get(existing!.id)?.size : !identity.peers.some(peer => memberPin(peer) === pin));
               if (!allowed()) return;
@@ -244,7 +286,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   const listeners = new Map<string, Listener>();
   let refreshBindings: ((available: string[]) => void) | undefined;
   function persist(options = { scopes, automatic, needsReview }) {
-    atomic(settings.root, optionsFile, { ...options, scopes: modelGrants(options.scopes), paused, phoneAddresses, desktopAddresses: bound });
+    atomic(settings.root, optionsFile, { ...options, scopes: modelGrants(options.scopes), paused, mode, relayHost, nat, publicEndpoint, phoneAddresses, desktopAddresses: bound });
   }
   let listener: Listener | undefined;
   let identity: Identity | undefined;
@@ -456,6 +498,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     running?: boolean;
     dirty?: boolean;
     protocolPaused?: boolean;
+    nextProbe?: number;
     failures: number;
   };
   const jobs = new Map<string, Job>();
@@ -561,12 +604,21 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       verify();
       const link = peer.remote!;
       const cached = identity?.mesh?.peers.find(row => row.pin === link.fingerprint)?.endpoints ?? [];
-      const endpoints = group.candidates(link.endpoint, nearbyRoutes.get(link.fingerprint) ?? [], cached, network.port === 0);
+      const endpoints = group.candidates(link.endpoint, nearbyRoutes.get(link.fingerprint) ?? [], [...cached, relay.relayAddress(relayHost,link.fingerprint)], network.port === 0).filter(allowedRoute);
       // Bound each attempt even when old addresses time out. Rotate the tail so every
       // cached route gets a turn, always trying the saved and freshest routes first.
       const tail = endpoints.slice(3);
       const offset = (job.routeOffset ?? 0) % (tail.length || 1);
       const batch = [...endpoints.slice(0, 3), ...tail.slice(offset), ...tail.slice(0, offset)].slice(0, 6);
+      // Probe only certificates. A single authenticated hello commits the winning route.
+      const relayRoute = endpoints.find(value => connectionPath(value) === 'relay');
+      if (relayRoute && !batch.includes(relayRoute)) batch.push(relayRoute);
+      if (batch.length > 1 && (job.failures || !job.wsOpen || link.endpoint === relayRoute) && Date.now() >= (job.nextProbe ?? 0)) {
+        job.nextProbe = Date.now() + 30000;
+        const winner = await desktop.preferredRoute(batch, link.fingerprint, signal);
+        verify();
+        if (winner) batch.unshift(...batch.splice(batch.indexOf(winner), 1));
+      }
       // Only reuse membership on a healthy, scoped exchange with the same listener.
       const membership = packet();
       const revisionSent = meshRevision(membership);
@@ -697,7 +749,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const isProtocol400 = !!(error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 400);
       const prev = reports.get(peer.id);
       const issue = !exchangingData && process.platform === 'darwin' && ['EHOSTUNREACH', 'EACCES', 'EPERM'].includes(error.code)
-        ? '无法访问设备，请检查网络和 macOS「隐私与安全性 → 本地网络」中的 Desket 权限' : error.message;
+        ? '无法访问设备，请检查网络和 macOS「隐私与安全性 → 本地网络」中的 Desket 权限' : !exchangingData ? desktop.connectionIssue(error) : error.message;
       reports.set(peer.id, { ...prev, conflicts: prev?.conflicts ?? [], issue });
       message = peer.label + ' · ' + issue;
       job.failures++;
@@ -806,6 +858,12 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
 
   function stop() {
     generation++;
+    unmap?.();
+    unmap = undefined;
+    mapped = '';
+    unpublish?.();
+    unpublish = undefined;
+    relayState = '';
     clearTimeout(notificationTimer);
     notificationTimer = undefined;
     notifications.clear();
@@ -852,8 +910,22 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     emitStatus();
   }
 
+  function externalEndpoints() {
+    if (!listener || mode === 'lan') return [];
+    return [...new Set([publicEndpoint, mapped, relay.relayAddress(relayHost, fingerprint)].filter(Boolean).filter(allowedRoute))];
+  }
+
   function boundEndpoints(): string[] {
-    return bound.map(ip => formatEndpoint(ip, listeners.get(ip)!.port));
+    const endpoints = bound.map(ip => formatEndpoint(ip, listeners.get(ip)!.port));
+    endpoints.splice(1, 0, ...externalEndpoints());
+    return endpoints;
+  }
+
+  function invitationEndpoints(): string[] {
+    const hosts = [bound[0], bound.find(globalIpv6), bound.find(tailscale), ...bound].filter(Boolean);
+    const direct = [...new Set(hosts)].map(ip => formatEndpoint(ip, listeners.get(ip)!.port));
+    direct.splice(1, 0, ...externalEndpoints());
+    return direct.slice(0,4);
   }
 
   function rememberPlatform(peer: Peer, platform: unknown) {
@@ -893,6 +965,15 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     }
   }
 
+  function connectionPath(endpoint: string) {
+    if (!URL.canParse('https://' + endpoint)) return 'incoming';
+    const host = new URL('https://' + endpoint).hostname.replace(/^\[|\]$/g, '');
+    if (/^dk-[a-f0-9]{32}[.]/.test(host)) return 'relay';
+    if (tailscale(host)) return 'private';
+    if (lan(host)) return 'lan';
+    return 'direct';
+  }
+
   function members() {
     const now = Date.now();
     const peerList = directory?.peers.map(peer => {
@@ -908,7 +989,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       const name = remote && peer.platform ? peer.platform + ' · ' + remote.fingerprint.slice(0, 6) : label;
       return {
         id,
-        label: name,
+        label: peer.alias || name,
+        alias: peer.alias,
+        outbound: !!remote,
+        path: remote ? connectionPath(remote.endpoint) : 'incoming',
         platform,
         needsReview: review,
         pending: requests.has(id),
@@ -939,10 +1023,10 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
 
   function status() {
     if (listener && expiresAt && Date.now() >= expiresAt) stop();
-    if (refreshBindings) refreshBindings(network.addresses());
+    if (refreshBindings) refreshBindings(interfaces());
     const pending = [...requests.values()][0];
     const paired = !!json(settings.root, file)?.sealed;
-    const available = listener ? bound : network.addresses();
+    const available = listener ? bound : interfaces();
     const peerList = members();
     const onlineCount = peerList.filter(p => p.connected).length;
     const realtime = peerList.some(p => p.realtime);
@@ -962,7 +1046,11 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       selected: directory?.selected,
       group: directory?.group ?? true,
       addresses: available,
-      endpoints: listener ? boundEndpoints() : [],
+      endpoints: listener ? bound.map(ip => formatEndpoint(ip, listeners.get(ip)!.port)) : [],
+      relayHost,
+      mode, nat, mapped, publicEndpoint, externalEndpoints: externalEndpoints(),
+      relayReady: !!relayState,
+      relayEndpoint: listener ? relay.relayAddress(relayHost,fingerprint) : '',
       tailscale: available.filter(tailscale),
       running: !!listener,
       paired,
@@ -1044,7 +1132,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     attempts = 0;
     pin = String(randomInt(100_000_000)).padStart(8, '0');
     inviteHash = digest(code).toString('hex');
-    invite = boundEndpoints().slice(0, 4).join(',') + '#' + fingerprint + '.' + code;
+    invite = invitationEndpoints().join(',') + '#' + fingerprint + '.' + code;
     clearTimeout(inviteTimer);
     inviteTimer = setTimeout(() => { invite = inviteHash = pin = ''; }, lifetime);
   }
@@ -1267,7 +1355,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   }
 
   async function start(host: string, background = false) {
-    const initial = network.addresses();
+    const initial = interfaces();
     const chosen = host || initial[0] || '';
     if (listener || !initial.includes(chosen)) throw Error('请先关闭当前同步，选择有效的局域网或 Tailscale 地址');
     const current = ++generation;
@@ -1362,6 +1450,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         const pathname = new URL(request.url).pathname;
         const auth = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43}|\d{8})$/)?.[1];
         if (!auth || current !== generation ||
+            (pathname === '/desket/v1/pin' && network.port && (!ipv4Lan(server.requestIP(request)?.address ?? '') || server.requestIP(request)?.address === hostname)) ||
+            (mode === 'lan' && !lan(server.requestIP(request)?.address ?? '')) ||
             !network.local(server.requestIP(request)?.address ?? '', hostname) ||
             request.headers.has('origin')) {
           return respond({ error: '无效的设备请求' }, 403);
@@ -1452,7 +1542,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         }
       },
     });
-    const available = network.addresses();
+    const available = interfaces();
     if (!available.includes(chosen)) throw Error('网络地址已变化，请刷新');
     try { listeners.set(chosen, bind(chosen)); } catch (failure) {
       if (!background && available.length === 1) throw failure;
@@ -1476,9 +1566,9 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       bound = active;
       address = bound[0];
       listener = listeners.get(address)!;
-      if (invite) invite = invite.replace(/^[^#]+/, boundEndpoints().slice(0, 4).join(','));
+      if (invite) invite = invite.replace(/^[^#]+/, invitationEndpoints().join(','));
       retire?.();
-      const broadcast = bound.filter(ipv4Lan);
+      const broadcast = bound.filter(lan);
       retire = undefined;
       if (broadcast.length && network.port) {
         try {
@@ -1492,7 +1582,14 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         } catch { /* Cached addresses work without multicast. */ }
       }
       if (identity) {
-        for (const job of jobs.values()) job.failures = 0;
+        publish();
+        for (const job of jobs.values()) {
+          job.failures = 0;
+          job.routeOffset = 0;
+          job.nextProbe = 0;
+          job.fullRequested = true;
+        }
+        for (const peer of identity.peers) if (peer.remote) schedule(peer, 0);
         persist(); changed();
       }
     }
@@ -1500,6 +1597,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
     updateBindings(available);
     if (!listener) throw Error('同步地址暂时不可用');
     identity = credentials;
+    publish();
     connectGroup();
     for (const peer of identity.peers) if (peer.remote) schedule(peer);
     if (!credentials.peers.length) issueInvite();
@@ -1510,15 +1608,15 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
   }
 
   async function resume() {
-    if (refreshBindings) { refreshBindings(network.addresses()); connectGroup(); return; }
+    if (refreshBindings) { refreshBindings(interfaces()); connectGroup(); return; }
     if (paused || !json(settings.root, file)?.sealed) return;
     const peers = readDirectory();
     if (!peers?.peers.some(p => !p.needsReview && p.automatic)) return;
-    const available = network.addresses();
+    const available = interfaces();
     if (available.length) await start(available[0], true);
   }
 
-  async function command(name: string, input: { invite?: string; endpoint?: string; fingerprint?: string; code?: string; choice?: object; address?: string; id?: string; group?: boolean; scopes?: string[]; automatic?: boolean }) {
+  async function command(name: string, input: { mode?: string; nat?: boolean; alias?: string; invite?: string; endpoint?: string; fingerprint?: string; code?: string; choice?: object; address?: string; id?: string; group?: boolean; scopes?: string[]; automatic?: boolean }) {
     if (listener && expiresAt && Date.now() >= expiresAt) stop();
     if (name !== 'pocket-forget' && !directory && json(settings.root, file)?.sealed) readDirectory();
     const pending = [...requests.values()][0];
@@ -1527,7 +1625,7 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
       case 'pocket-discover': {
         stopDiscovery?.();
         nearby.clear();
-        const own = network.addresses().map(ip => formatEndpoint(ip, network.port));
+        const own = interfaces().map(ip => formatEndpoint(ip, network.port));
         stopDiscovery = discover((endpoint, hash) => {
           if (nearby.size >= 64 || own.includes(endpoint) || hash === fingerprint || directory?.peers.some(p => p.remote?.fingerprint === hash)) return;
           nearby.set(endpoint, hash);
@@ -1544,6 +1642,8 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         if (!listener) await start(input.address ?? '');
         invite = inviteHash = pin = '';
         const current = identity!;
+        const split = invitation.indexOf('#');
+        if (split > 0) invitation = invitation.slice(0, split).split(',').filter(allowedRoute).join(',') + invitation.slice(split);
         const remote = await desktop.connect(invitation, [fingerprint], network.port === 0, input.endpoint ? input.code : undefined, input.endpoint ? undefined : packet());
         stopDiscovery?.();
         nearby.clear();
@@ -1596,6 +1696,55 @@ function createPocketSync(settings: Repository, guard: (scope: Scope, writing: b
         issueInvite();
         pin = '';
         break;
+      case 'pocket-relay': {
+        const host = input.address?.trim().toLowerCase() ?? '';
+        if (host && !relay.validRelay(host)) throw Error('请填写有效的中继域名');
+        const endpoint = input.endpoint?.trim().toLowerCase() ?? '';
+        if (endpoint && !group.candidates('', [], [endpoint]).includes(endpoint)) throw Error('请核对公网地址和端口');
+        const previous = { relayHost, nat, publicEndpoint, mode };
+        mode = input.mode === 'lan' || input.mode === 'direct' ? input.mode : 'auto';
+        relayHost = host;
+        publicEndpoint = endpoint;
+        nat = input.nat === true;
+        try { persist(); } catch (error) {
+          ({ relayHost, nat, publicEndpoint, mode } = previous);
+          throw error;
+        }
+        if (mode !== previous.mode) {
+          refreshBindings?.(interfaces());
+          for (const peer of identity?.peers ?? []) {
+            invalidate(peer.id);
+            if (peer.remote) schedule(peer, 0);
+          }
+        }
+        publish();
+        if (invite) invite = invitationEndpoints().join(',') + invite.slice(invite.indexOf('#'));
+        changed();
+        break;
+      }
+      case 'pocket-device': {
+        const peer = directory?.peers.find(row => row.id === input.id);
+        if (!directory || !peer || typeof input.alias !== 'string' || input.alias.length > 48 || /[\x00-\x1f]/.test(input.alias)) throw Error('请核对设备名称');
+        const endpoint = input.endpoint?.trim();
+        if (endpoint) {
+          if (!peer.remote || !allowedRoute(endpoint) || !group.candidates(endpoint, [], [], network.port === 0).includes(endpoint)) throw Error('无效的设备地址');
+          await desktop.client({...peer.remote,endpoint}).post('hello', {platform:'PC'});
+          if (!directory.peers.includes(peer)) throw Error('设备已移出组');
+        }
+        const previous = { alias: peer.alias, endpoint:peer.remote?.endpoint };
+        peer.alias = input.alias.trim();
+        if (endpoint && peer.remote) peer.remote.endpoint = endpoint;
+        try { saveDirectory(directory); } catch (error) {
+          peer.alias = previous.alias;
+          if (peer.remote && previous.endpoint) peer.remote.endpoint = previous.endpoint;
+          throw error;
+        }
+        if (endpoint && endpoint !== previous.endpoint) {
+          cancelJob(peer.id);
+          schedule(peer, 0);
+        }
+        break;
+      }
       case 'pocket-select': {
         if (!directory || !directory.peers.some(p => p.id === input.id)) throw Error('请核对设备和待确认事项');
         saveDirectory({ ...directory, selected: input.id!, group: true });

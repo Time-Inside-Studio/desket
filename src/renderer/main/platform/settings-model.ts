@@ -26,6 +26,7 @@ export type Field = {
   tip?: UiLabel;
   impact?: (text: SettingsTranslator) => string;
   attach?: (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => void;
+  commit?: () => void;
   change: (value: string | boolean) => void;
 };
 export type SettingsIcon =
@@ -142,6 +143,8 @@ export type Model = {
   tabs: Tab[];
   busy: boolean;
   save?: () => void;
+  automatic?: boolean;
+  retry?: boolean;
   saveLabel?: UiLabel;
   assets?: { characterId: string; version: string; name: string };
   grouping?: Block[];

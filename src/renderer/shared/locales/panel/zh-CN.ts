@@ -420,7 +420,7 @@ const catalog = {
   'panel-current-character-entries': '当前角色：{{name}} / {{count}} 条',
   'panel-current-character': '当前角色',
   'panel-reload-and-discard-unsaved-worldbook-changes': '重新载入会放弃未保存的世界书修改，继续吗？',
-  'panel-loaded-edit-and-save-to-apply-changes': '已载入；可直接编辑，保存后生效',
+  'panel-loaded-edit-and-save-to-apply-changes': '已载入；编辑后保存，从下一次文字对话使用',
   'panel-no-entries-yet-choose-add-entry-to-begin': '还没有条目，点击“新增条目”开始',
   'panel-the-limit-is-200-entries-remove-an-entry-first': '最多200条，请先删除不需要的条目',
   'panel-delete-the-change-takes-effect-when-the-worldbook-is-saved': '删除“{{title}}”？保存世界书后生效',
@@ -491,7 +491,7 @@ const catalog = {
   'panel-memory-summary': '记忆总结',
   'panel-prompt': '{{role}}提示词',
   'panel-characters-fixed-output-rules-are-maintained-by-the-application-leave-blank-to-use-the-general-preset-save-to-apply':
-    '{{count}} / {{max}} 字。固定输出规则由程序维护。留空使用通用预设，保存后生效',
+    '{{count}} / {{max}} 字。固定输出规则由程序维护。留空使用通用预设，保存后用于后续请求',
   'panel-loading-current-rules': '正在读取当前规则……',
   'panel-could-not-load-rules-collapse-and-reopen-to-retry': '规则读取失败，请收起后重新展开',
 } as const;

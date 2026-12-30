@@ -36,6 +36,21 @@ function globalIpv6(ip: string): boolean {
   return isIPv6(ip) && !ip.includes('%') && /^[23][0-9a-f]{3}:/i.test(ip);
 }
 
+function publicIpv4(ip: string): boolean {
+  if (!isIPv4(ip) || ipv4Lan(ip)) return false;
+  const [a,b,c] = ip.split('.').map(Number);
+  return a > 0 && a < 224 && a !== 127 && !(a === 100 && b >= 64 && b <= 127) &&
+    !(a === 169 && b === 254) && !(a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) &&
+    !(a === 192 && b === 0 && (c === 0 || c === 2)) && !(a === 203 && b === 0 && c === 113);
+}
+
+function publicHost(host: string): boolean {
+  if (publicIpv4(host)) return true;
+  const labels = host.split('.');
+  return host.length <= 90 && labels.length >= 2 && /^[a-z]{2,63}$/i.test(labels.at(-1)!) &&
+    labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
 function lan(ip: string): boolean {
   const clean = stripZone(ip);
   return ipv4Lan(clean) || ulaIpv6(clean);
@@ -63,6 +78,7 @@ function lanInterfaceRank(name: string): number {
 function addresses(interfaces: NodeJS.Dict<import('node:os').NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
   const lanEntries: { ip: string; rank: number; order: number }[] = [];
   const lanSeen = new Set<string>();
+  const publicV4 = new Set<string>();
   const tailV4 = new Set<string>();
   const otherV6 = new Set<string>();
   const tailV6 = new Set<string>();
@@ -82,6 +98,7 @@ function addresses(interfaces: NodeJS.Dict<import('node:os').NetworkInterfaceInf
             lanEntries.push({ ip: addr, rank, order: order++ });
           }
         } else if (tailnet && tailscaleIpv4(addr)) tailV4.add(addr);
+        else if (rank < 3 && publicIpv4(addr)) publicV4.add(addr);
       } else if (item.family === 'IPv6' && !item.address.includes('%')) {
         if (tailnet && tailscaleIpv6(addr)) tailV6.add(addr);
         else if (ulaIpv6(addr) || globalIpv6(addr)) otherV6.add(addr);
@@ -89,14 +106,14 @@ function addresses(interfaces: NodeJS.Dict<import('node:os').NetworkInterfaceInf
     }
   }
   lanEntries.sort((a, b) => a.rank - b.rank || a.order - b.order);
-  return [...lanEntries.map(entry => entry.ip), ...tailV4, ...otherV6, ...tailV6];
+  return [...lanEntries.map(entry => entry.ip), ...tailV4, ...otherV6, ...tailV6, ...publicV4];
 }
 
 function local(ip: string, hostname: string): boolean {
   const peer = stripZone(ip);
   const host = stripZone(hostname);
   if (tailscale(host)) return tailscale(peer);
-  if (lan(host)) return lan(peer);
+  if (lan(host) || publicIpv4(host)) return lan(peer) || publicIpv4(peer);
   if (globalIpv6(host)) return globalIpv6(peer) || lan(peer);
   return false;
 }
@@ -167,4 +184,4 @@ function discover(onFound: (endpoint: string, fingerprint: string) => void, onSt
   return stop;
 }
 
-module.exports = { addresses, announce, discover, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale };
+module.exports = { publicHost, publicIpv4, addresses, announce, discover, formatEndpoint, globalIpv6, ipv4Lan, lan, local, routable, tailscale };

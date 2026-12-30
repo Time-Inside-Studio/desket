@@ -41,13 +41,13 @@ const catalog = {
   'package-security-storage-help':
     'Characters and profiles must be started first. World storage lasts only for this plugin session.',
   'package-security-grant-saved': 'Permissions saved. You can enable the plugin manually.',
-  'package-security-grant-save': 'Save selected permissions',
+  'package-security-grant-save': 'Save',
   'package-security-settings-help': 'Save after editing. Reopen if settings are changed elsewhere.',
   'package-security-invalid-settings':
     'Some saved values do not match the current declaration. Defaults are shown and will replace them when saved.',
   'package-security-integer': 'Enter an integer.',
   'package-security-settings-saved': 'Plugin settings saved.',
-  'package-security-settings-save': 'Save plugin settings',
+  'package-security-settings-save': 'Save',
   'package-security-trust-title': 'Trust this publisher?',
   'package-security-trust-help': 'Verify that the fingerprint matches a trusted source before continuing.',
   'package-security-trusted': 'Public key added to trusted publishers.',

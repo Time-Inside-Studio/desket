@@ -460,7 +460,7 @@ module.exports = {
   "native-confirm-title": "確認",
   "native-unsaved-settings-title": "有未儲存的設定",
   "native-unsaved-settings-detail": "離開前是否儲存目前分區？",
-  "native-unsaved-settings-save": "儲存並繼續",
+  "native-unsaved-settings-save": "儲存",
   "native-unsaved-settings-discard": "放棄修改",
   "native-preview-sample-speech": "這是創作工坊的獨立發言預覽。對話泡泡、表情與口形沿用桌寵實際播放流程",
   "native-preview-window-title": "創作工坊 / 桌面預覽控制",
