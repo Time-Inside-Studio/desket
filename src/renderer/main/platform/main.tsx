@@ -201,6 +201,13 @@ export function App({ onStartup }: { onStartup: (status: 'ready' | 'failed') => 
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const leaveRequest = useRef<Promise<boolean> | null>(null);
   const syncDraft = useRef(false);
+  useEffect(() => {
+    window.__desketCanRelease = () =>
+      !syncDraft.current && !importInProgress.current && !pendingFiles.length && !document.querySelector('[data-chat-draft]');
+    return () => {
+      delete window.__desketCanRelease;
+    };
+  }, [pendingFiles]);
   const graphOpening = useRef<Promise<GraphRoute & { error?: string }> | null>(null);
   const navigationSequence = useRef(0);
   const pagePositions = useRef(new Map<string, { top: number; focus: HTMLElement | null; key?: string }>());

@@ -162,6 +162,7 @@ function createChat({
     },
   };
 
+  const chatRelease = require('./platform/window-release.cjs').createWindowRelease();
   let loadingChat, wantedChat;
   function showChat(w) {
     const wanted = () => !live.quitting && live.longChat === w && wantedChat === w;
@@ -169,6 +170,7 @@ function createChat({
   }
   function openLongChat() {
     if (live.quitting) return;
+    chatRelease.cancel();
     ensureChatSession();
     if (live.longChat && !live.longChat.isDestroyed()) {
       wantedChat = live.longChat;
@@ -201,7 +203,7 @@ function createChat({
         e.preventDefault();
         if (wantedChat === w) wantedChat = null;
         roleWindowVisibility.forget(w);
-        w.hide();
+        void chatRelease.hide(w);
       }
     });
     w.on('closed', () => {

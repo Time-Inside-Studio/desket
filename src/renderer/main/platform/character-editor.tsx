@@ -125,6 +125,13 @@ export function CharacterEditor({ call }: { call: Call }) {
     return wear[extra.kind] === undefined ? extra.default : wear[extra.kind] === key;
   });
   const dirty = draft && (draft.dirty || Object.entries(details(draft)).some(([key, value]) => form[key] !== value));
+  useEffect(() => {
+    window.__desketCanRelease = () =>
+      !lock.current && !busy && !dirty && !properties && !newName && !newId && !signing && !keyId;
+    return () => {
+      delete window.__desketCanRelease;
+    };
+  }, [busy, dirty, properties, newName, newId, signing, keyId]);
 
   function selectSlot(key: string) {
     setSlot(key);

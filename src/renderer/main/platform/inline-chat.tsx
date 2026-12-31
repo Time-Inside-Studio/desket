@@ -227,6 +227,7 @@ export function InlineChat({
         <Button
           ref={toggle}
           id="open-multi-chat"
+          data-chat-draft={insert || topic || sceneDraft ? 'true' : undefined}
           type="button"
           disabled={!manageable && !open}
           aria-controls="inline-chat"

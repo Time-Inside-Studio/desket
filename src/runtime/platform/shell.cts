@@ -32,8 +32,27 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
   function notifyChanged(){if(changeTimer)return;changeTimer=setTimeout(()=>{changeTimer=null;updateTray();inbox?.changed();if(window&&!window.isDestroyed())window.webContents.send('platform:changed');},40);changeTimer.unref?.();}
   // Management probes are platform-owned and must not borrow a role's log store.
   let probeLogger;
-  const show=()=>{exiting=false;if(!window||window.isDestroyed())return;if(window.isMinimized())window.restore();window.show();window.focus();};
-  const navigate=target=>{show();if(window&&!window.isDestroyed())window.webContents.send('platform:navigate',target);};
+  const managementRelease = require('./platform/window-release.cjs').createWindowRelease();
+  let shellReady = false, activationPending = false;
+  let managementReady = false, pendingNavigation, managementBounds;
+  function show() {
+    managementRelease.cancel();
+    exiting = false;
+    if (!window) {
+      if (shellReady) void reopenManagementWindow();
+      else activationPending = true;
+      return;
+    }
+    if (window.isDestroyed() || (shellReady && window.webContents.isLoading?.())) return;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+  }
+  function navigate(target) {
+    show();
+    if (managementReady) window.webContents.send('platform:navigate', target);
+    else pendingNavigation = target;
+  }
   const chatsHidden = () => runtimeServices?.windowsHidden?.() === true;
   const chatVisibility = require('./role-window-visibility.cjs').createRoleWindowVisibility();
   runtimeServices?.attachChatVisibility?.({
@@ -220,13 +239,24 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     onBotError,
     onClosed:async()=>{
       const keepInTray=await trayAvailable();
-      if(!exiting&&!keepInTray&&!hasRuntime()&&window&&!window.isDestroyed()&&!window.isVisible())app.quit();
+      if(!exiting&&!keepInTray&&!hasRuntime()&&!window?.isVisible())app.quit();
     },
   });
   const startupMark=stage=>diagnostics?.event('platform.startup.'+stage,{module:'platform',category:'performance',details:{durationMs:Math.round(require('node:perf_hooks').performance.now())}});
   const startupCore=Promise.resolve(plugins?.ready).then(()=>startupMark('core-ready'));
   const startupServices=Promise.all([startupCore,...startupTasks]).then(()=>packageService?.restore()).then(()=>{startupMark('services-ready');notifyChanged();});
   startupServices.catch(()=>{});
+  // The workspace subscribes to navigation and loads its role list after the document loads.
+  const workspaceReady = (event, stage) => {
+    if (stage !== 'data-ready' || !trusted(event)) return;
+    managementReady = true;
+    if (pendingNavigation) {
+      window.webContents.send('platform:navigate', pendingNavigation);
+      pendingNavigation = undefined;
+    }
+  };
+  ipcMain.on('platform:startup', workspaceReady);
+  onShellClose(() => ipcMain.removeListener('platform:startup', workspaceReady));
   if(diagnostics){
     const seen=new Set();
     const reportStartup=(event,stage,durationMs,page,sourceEpochMs)=>{
@@ -780,13 +810,12 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     try{return requestBudget?await requestBudget.scope('platform',ticket.signal,execute,2):await execute();}catch(error){diagnostics?.event('settings.operation.failed',{module:'settings',category:'error',level:'error',status:'failed',details:{command},error});return {error:error.message||'设置操作未完成，资料已保留'};}finally{settings.busy=false;}
   });
 
-  let loaded=false;
-  app.on('second-instance',()=>{if(loaded)show();notifyChanged();});
+  app.on('second-instance',()=>{show();notifyChanged();});
   let hostDisconnected=false,rememberQuit=false;
   async function rememberCloseAction(action){
     try{
       General.rememberCloseAction(settings,action);
-      if(action==='tray'&&loaded)await window.webContents.executeJavaScript('window.PlatformSettings.refreshPlatform()');
+      if(action==='tray'&&shellReady)await window.webContents.executeJavaScript('window.PlatformSettings.refreshPlatform()');
     }catch(error){
       diagnostics?.event('settings.operation.failed',{module:'settings',category:'error',level:'error',status:'failed',details:{command:'close-action'},error});
       if(!hostDisconnected)await dialog.showMessageBox(window,{type:'warning',message:native($=>$['native-error-settings-operation-failed'])});
@@ -802,8 +831,8 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       diagnostics?.event('shutdown.phase.changed',{module:'platform',category:error?'error':'state',level:error?'error':'info',status:error?'failed':state.phase==='idle'?'cancelled':'succeeded',details:{phase:state.phase,count:state.stage,...(state.purpose?{operation:state.purpose}:{})},error});
     },
     prepareForms:async()=>{
-      if(!loaded||hostDisconnected)return true;
-      if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings.leave()'))return false;
+      if(!shellReady||hostDisconnected)return true;
+      if(window&&!window.isDestroyed()&&!await window.webContents.executeJavaScript('window.PlatformSettings?.leave() ?? true'))return false;
       if(!await leaveGraph())return false;
       if(!await editor.prepareQuit())return false;
       return true;
@@ -827,29 +856,43 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
     }).catch(()=>{if(hostDisconnected){const timer=setTimeout(()=>app.quit(),200);timer.unref?.();}else show();}).finally(()=>{quitPending=false;rememberQuit=false;});
   });
   const hasRuntime=()=>!!inbox.get()||controller.view().instances.some(r=>r.leaseHeld);
-  app.on('window-all-closed',()=>{if(!hasRuntime())app.quit();});
-  app.whenReady().then(async()=>{
-    window=new BrowserWindow({...platformWindowOptions,title:Product.DISPLAY_NAME,backgroundColor:windowColors.light.color,
-      ...caption('light'),
+  app.on('window-all-closed',async()=>{
+    if(exiting||window||hasRuntime()||await trayAvailable())return;
+    if(!exiting&&!window&&!hasRuntime())app.quit();
+  });
+  function createManagementWindow(){
+    const created=new BrowserWindow({...platformWindowOptions,...managementBounds,title:Product.DISPLAY_NAME,backgroundColor:windowColors[currentAppearance].color,
+      ...caption(currentAppearance),
       webPreferences:{preload:path.join(ROOT,'dist/host/platform-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,offscreen:smoke,
         ...(devTools?{additionalArguments:['--desket-devtools']}:{}),}});
-    if (process.platform === 'win32') window.setWindowButtonsTheme?.('light');
-    window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    window=created;
+    if (process.platform === 'win32') created.setWindowButtonsTheme?.(currentAppearance);
+    created.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     const platformPage=rendererPage('platform.html');
     const developmentPageUrl=!app.isPackaged&&process.argv.includes('--frontend-dev')?pathToFileURL(platformPage).href:null;
-    window.webContents.on('will-navigate',event=>{
+    created.webContents.on('will-navigate',event=>{
       // Rsbuild reloads the current document when a hot update cannot be applied.
-      if(!developmentPageUrl||event.url!==developmentPageUrl||window.webContents.getURL()!==developmentPageUrl)event.preventDefault();
+      if(!developmentPageUrl||event.url!==developmentPageUrl||created.webContents.getURL()!==developmentPageUrl)event.preventDefault();
     });
-    for(const event of ['hide','minimize','closed'])window.on(event,()=>multiChat?.stopText());
-    window.webContents.on('did-start-loading',()=>multiChat?.stopText());
-    window.webContents.on('render-process-gone',()=>multiChat?.stopText());
-    if(smoke)window.webContents.on('console-message',(_event,details)=>{if(details.level>=3)errors.push(details.message);});
+    for(const event of ['move','resize'])created.on(event,()=>{
+      if(window===created&&!created.isMinimized())managementBounds=created.getBounds();
+    });
+    created.once('closed',()=>{
+      if(window!==created)return;
+      window=undefined;
+      managementReady=false;
+      pendingNavigation=undefined;
+      multiChat?.stopText();
+    });
+    for(const event of ['hide','minimize'])created.on(event,()=>multiChat?.stopText());
+    created.webContents.on('did-start-loading',()=>multiChat?.stopText());
+    created.webContents.on('render-process-gone',()=>multiChat?.stopText());
+    if(smoke)created.webContents.on('console-message',(_event,details)=>{if(details.level>=3)errors.push(details.message);});
     let closing=false;
-    window.on('close',event=>{
+    created.on('close',event=>{
       if(exiting&&shutdown.view().phase==='ready')return;
       event.preventDefault();
-      if(closing||exiting)return;
+      if(closing||exiting||window!==created)return;
       closing=true;
       void (async()=>{
         const canHide=await trayAvailable();
@@ -859,7 +902,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           const minimize=canHide
             ? native(process.platform==='darwin'?$=>$['native-close-menu']:$=>$['native-close-tray'])
             : native($=>$['native-close-minimize']);
-          const choice=await dialog.showMessageBox(window,{
+          const choice=await dialog.showMessageBox(created,{
             type:'question',message:native($=>$['native-close-title']),detail:native($=>$['native-close-detail']),
             buttons:[native($=>$['native-tray-quit']),minimize,native($=>$['native-confirm-cancel'])],
             defaultId:1,cancelId:2,checkboxLabel:native($=>$['native-close-remember']),
@@ -869,38 +912,59 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
           remember=choice.checkboxChecked===true;
         }
         if(action==='quit'){rememberQuit=remember;app.quit();return;}
-        if(loaded&&(!await window.webContents.executeJavaScript('window.PlatformSettings.leave()')||!await leaveGraph()))return;
-        if(exiting)return;
+        if(shellReady&&(!await created.webContents.executeJavaScript('window.PlatformSettings?.leave() ?? true')||!await leaveGraph()))return;
+        if(exiting||window!==created)return;
         if(remember)await rememberCloseAction('tray');
-        if(canHide||smoke)window.hide();
-        else window.minimize();
+        if(smoke)created.hide();
+        else if(!canHide)created.minimize();
+        else await managementRelease.hide(created);
       })().catch(error=>diagnostics?.event('platform.close.failed',{module:'platform',category:'error',level:'error',status:'failed',error})).finally(()=>{closing=false;});
     });
-    startupMark('window-created');
-    const pageReady=window.loadFile(platformPage);
-    startupMark('navigation-started');
+    if(!shellReady)startupMark('window-created');
+    const pageReady=created.loadFile(platformPage);
+    if(!shellReady)startupMark('navigation-started');
+    return pageReady;
+  }
+  async function reopenManagementWindow() {
+    let created;
+    try {
+      const pageReady = createManagementWindow();
+      created = window;
+      await pageReady;
+      if (exiting || window !== created) return;
+      applyGeneralSettings(General.read(settings));
+      show();
+    } catch (error) {
+      if (created && window !== created) return;
+      window?.destroy();
+      diagnostics?.event('platform.window.reopen.failed', { module: 'platform', category: 'error', level: 'error', status: 'failed', error });
+      if (!exiting) dialog.showErrorBox(nativeUi($ => $['native-could-not-open-platform']), nativeUi($ => $['native-platform-start-failure-detail']));
+    }
+  }
+  app.whenReady().then(async()=>{
     const startupPreferences=smoke?null:General.read(settings);
-    vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
-    applyGeneralSettings(startupPreferences);
     const silent=startupPreferences&&startupPreferences.silentMode!=='off'&&!app.packageOpens?.size;
     let betaNoticePending=SHOW_BETA_NOTICE;
     try{betaNoticePending=SHOW_BETA_NOTICE&&JSON.parse(fs.readFileSync(path.join(settings.root,'beta-notice.json'),'utf8')).version!==app.getVersion();}catch{}
-    if(!smoke&&(!silent||betaNoticePending)){show();startupMark('window-shown');}
+    const pageReady=!silent||betaNoticePending?createManagementWindow():null;
+    vibrancySupported=!smoke&&await app.supportsVibrancy?.().catch(()=>false)===true;
+    applyGeneralSettings(startupPreferences);
+    if(!smoke&&window){show();startupMark('window-shown');}
     await Promise.all([pageReady,startupCore]);
-    if(exiting||window.isDestroyed())return;
+    if(exiting)return;
     if(!smoke){
       const iconPath=path.join(ROOT,'assets/icon.png');
       const icon=!fs.existsSync(iconPath)?await app.getFileIcon(process.execPath,{size:'small'}):nativeImage.createFromPath(iconPath);
-      if(exiting||window.isDestroyed())return;
+      if(exiting)return;
       tray=new Tray(icon);tray.setToolTip(Product.DISPLAY_NAME);tray.on('double-click',show);updateTray();
     }
     startupStage='loaded';
-    diagnostics?.event('platform.window.loaded',{module:'platform',category:'state'});
-    loaded=true;
-    if(app.packageOpens?.size){show();notifyChanged();}
+    if(window)diagnostics?.event('platform.window.loaded',{module:'platform',category:'state'});
+    shellReady=true;
+    if(activationPending||app.packageOpens?.size){show();notifyChanged();}
     if(smoke)window.showInactive();
     await startupServices;
-    if(exiting||window.isDestroyed())return;
+    if(exiting)return;
     restoreBots();
     if(silent){
       try{
@@ -913,7 +977,7 @@ module.exports=function({app,characterLibrary,settings,plugins,content,packageSe
       }catch(error){
         diagnostics?.event('platform.startup.silent.failed',{module:'platform',category:'error',level:'warn',status:'failed',error});
       }
-      if(!exiting&&!window.isDestroyed()){show();startupMark('window-shown');}
+      if(!exiting){show();startupMark('window-shown');}
     }
     if(smoke&&process.argv.includes('--platform-smoke-test')){
       require(path.join(ROOT,'tools/platform-shell-smoke.cts'))({app,characterLibrary,controller,QA,window,errors});

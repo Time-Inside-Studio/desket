@@ -36,6 +36,7 @@ type EditorOptions = {
 };
 
 function createEditorWindow(options: EditorOptions) {
+  const release: import('./window-release.cjs').WindowRelease = require('./window-release.cjs').createWindowRelease();
   let editor: EditorWindow | undefined;
   let loading: Promise<void> | undefined;
 
@@ -44,6 +45,7 @@ function createEditorWindow(options: EditorOptions) {
   }
 
   async function show(title?: unknown) {
+    release.cancel();
     if (!editor || editor.isDestroyed()) {
       const appearance = options.appearance();
       const created = new options.BrowserWindow({
@@ -59,7 +61,7 @@ function createEditorWindow(options: EditorOptions) {
       created.on('close', event => {
         if (options.isQuitting()) return;
         event.preventDefault();
-        created.hide();
+        void release.hide(created);
       });
       created.once('closed', () => { if (editor === created) editor = undefined; });
       loading = created.loadFile(options.rendererPage('platform.html'), { hash: 'character-editor' }).catch(error => {

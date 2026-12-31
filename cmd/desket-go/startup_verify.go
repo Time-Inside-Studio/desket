@@ -107,18 +107,18 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 					return errors.New("could not verify general preferences")
 				}
 				window.Close()
-				for window.IsVisible() {
+				for !window.IsDestroyed() {
 					if allowTaskbarFallback && window.IsMinimized() && !host.TrayRegistered() {
 						fmt.Println("Desket minimized to the taskbar because the tray icon was unavailable")
 						return nil
 					}
 					select {
 					case <-ctx.Done():
-						return errors.New("closing the management window did not leave it in the background")
+						return errors.New("closing the management window did not release its WebView")
 					case <-ticker.C:
 					}
 				}
-				if window.IsDestroyed() || !host.TrayRegistered() {
+				if !host.TrayRegistered() {
 					return errors.New("Desket did not stay in the tray after closing the management window")
 				}
 				fmt.Println("Desket stayed in the tray after closing the management window")

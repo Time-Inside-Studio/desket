@@ -47,6 +47,7 @@ declare global {
       THREE: typeof import('three');
     };
     __platformReady?: boolean;
+    __desketCanRelease?: () => boolean;
     __creativeReady?: boolean;
     __creativeView?: unknown;
     __creativeArtView?: unknown;

@@ -361,6 +361,9 @@ func run() (resultErr error) {
 	client, runErr = sidecar.Start(root, program, args, func(method string, params json.RawMessage) (any, error) {
 		if method == "app.profile-ready" {
 			diagnostic.Event("host.profile.owned", "host", "info", "succeeded", "performance", map[string]any{"durationMs": time.Since(startedAt).Milliseconds()}, nil, nil)
+			return nil, nil
+		}
+		if method == "app.preload-management" {
 			scheduleWindow()
 			return nil, nil
 		}

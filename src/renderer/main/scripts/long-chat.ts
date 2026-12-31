@@ -670,6 +670,10 @@ async function bindLongChat(api, signal) {
   fitInput();
   syncDockSpace();
   input.focus();
+  if (!window.inbox) {
+    window.__desketCanRelease = () =>
+      !switching && !pending && !hasDraft() && !drafts.size && !document.querySelector('[role="dialog"]');
+  }
   window.__longChatReady = true;
 }
 if (window.inbox) {

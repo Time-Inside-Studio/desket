@@ -30,7 +30,7 @@ test('closing from the chat cancels both a late page load and a pending batch re
   const batch=createRoleWindowVisibility(),live={chatSession:[],longChat:null},listeners=new Map();
   let loaded,failed,shows=0,notices=0;
   class ChatWindow extends EventEmitter {
-    constructor(){super();Object.assign(this,window(false),{webContents:{}});}
+    constructor(){super();Object.assign(this,window(false),{webContents:{executeJavaScript:async()=>false}});}
     loadFile(){return new Promise((resolve,reject)=>{loaded=resolve;failed=reject;});}
     close(){this.emit('close',{preventDefault(){}});}
     destroy(){this.emit('closed');}
@@ -47,6 +47,18 @@ test('closing from the chat cancels both a late page load and a pending batch re
   close();loaded();await Promise.resolve();assert.equal(shows,0);
   openLongChat();assert.equal(shows,1);assert.equal(chat.visible,true);
   batch.hide([chat]);close();batch.restore();assert.equal(chat.visible,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(live.longChat,chat);
+  const check=Promise.withResolvers();
+  chat.webContents.executeJavaScript=()=>check.promise;
+  openLongChat();close();openLongChat();
+  check.resolve(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(live.longChat,chat);
+  assert.equal(chat.visible,true);
+  close();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(live.longChat,null);
 });
 
 test('a close after the first show prevents the delayed retry from reopening a chat',async()=>{

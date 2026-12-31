@@ -32,7 +32,9 @@ async function runShell({platform='win32',trayRegistered=false,smoke=true,loadEr
         navigation[name]=prevented;
       }
     }
-    showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return false;}isMinimized(){return !!this.minimized;}
+    showInactive(){}show(){this.visible=true;}hide(){this.visible=false;}focus(){}isDestroyed(){return !!this.destroyed;}isMinimized(){return !!this.minimized;}
+    destroy(){this.destroyed=true;this.visible=false;this.emit('closed');}
+    isVisible(){return !!this.visible;}
     minimize(){this.minimized=true;}restore(){this.minimized=false;}
     setHideOnFullscreen(enabled){this.hideOnFullscreen=enabled;}
   }
@@ -76,10 +78,11 @@ test('Windows applies the general fullscreen preference at launch and after savi
   assert.equal(result.error,undefined);
   assert.equal(main.hideOnFullscreen,false);
 });
-test('macOS hides the custom management window only while the menu bar can restore it',async t=>{
+test('macOS releases the management window only while the menu bar can restore it',async t=>{
   for(const trayRegistered of [true,false]){
     const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
-    const {app,windows:[main]}=await runShell({platform:'darwin',trayRegistered,smoke:false,packageService});
+    const {app,windows}=await runShell({platform:'darwin',trayRegistered,smoke:false,packageService});
+    const main=windows[0];
     t.after(()=>app.emit('will-quit'));
     let quit=false;
     app.quit=()=>{quit=true;};
@@ -89,18 +92,23 @@ test('macOS hides the custom management window only while the menu bar can resto
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(quit,false);
     assert.equal(main.isMinimized(),!trayRegistered);
+    assert.equal(main.isDestroyed(),trayRegistered);
     if(trayRegistered){
-      assert.equal(main.visible,false);
+      app.emit('window-all-closed');
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(quit,false);
       app.emit('second-instance');
-      assert.equal(main.visible,true);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(windows[1].visible,true);
     }
   }
 });
 test('closing remembers the tray choice only after confirmation and restores without prompting again',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
-  const {app,windows:[main],choices,dialogs,settingsData}=await runShell({smoke:false,trayRegistered:true,packageService,general:{backgroundMode:'off'}});
+  const {app,windows,choices,dialogs,settingsData}=await runShell({smoke:false,trayRegistered:true,packageService,general:{backgroundMode:'off'}});
+  const main=windows[0];
   t.after(()=>app.emit('will-quit'));
-  async function close(){main.emit('close',{preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));}
+  async function close(){windows.at(-1).emit('close',{preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));}
   choices.push({response:2,checkboxChecked:true},{response:1,checkboxChecked:true});
   await close();
   assert.ok(dialogs[0][1].checkboxLabel);
@@ -108,10 +116,73 @@ test('closing remembers the tray choice only after confirmation and restores wit
   assert.equal(settingsData.ui.general.closeAction,undefined);
   await close();
   assert.deepEqual(settingsData.ui.general,{backgroundMode:'off',closeAction:'tray'});
+  assert.ok(main.isDestroyed());
   app.emit('second-instance');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(windows[1].visible,true);
   await close();
   assert.equal(dialogs.length,2);
+  assert.ok(windows[1].isDestroyed());
+});
+test('a role menu restores one window and delivers the latest target after its first refresh',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,shell,windows,ipcMain,handlers}=await runShell({smoke:false,trayRegistered:true,packageService,general:{closeAction:'tray',hideOnFullscreen:true}});
+  t.after(()=>app.emit('will-quit'));
+  const original=windows[0];
+  const sender=win=>({sender:win.webContents,senderFrame:win.webContents.mainFrame});
+  ipcMain.emit('platform:startup',sender(original),'data-ready',10);
+  original.emit('close',{preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(shell.window(),undefined);
+  const target={page:'settings',section:'chat-setup'};
+  shell.navigate({page:'library'});
+  shell.navigate(target);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(windows.length,2);
+  const restored=windows[1];
+  assert.ok(restored.visible&&restored.hideOnFullscreen);
+  assert.ok((await handlers.get('platform:library')(sender(original),'view')).error);
+  const navigations=()=>restored.messages.filter(([channel])=>channel==='platform:navigate');
+  ipcMain.emit('platform:startup',sender(original),'data-ready',10);
+  assert.deepEqual(navigations(),[]);
+  ipcMain.emit('platform:startup',sender(restored),'data-ready',10);
+  assert.deepEqual(navigations(),[['platform:navigate',target]]);
+});
+test('a failed management page reload releases its window and allows another tray activation',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,shell,windows,dialogs}=await runShell({smoke:false,trayRegistered:true,packageService,general:{closeAction:'tray'}});
+  t.after(()=>app.emit('will-quit'));
+  const main=windows[0];
+  main.emit('close',{preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const prototype=main.constructor.prototype;
+  const load=prototype.loadFile;
+  prototype.loadFile=async()=>{throw Error('load failed');};
+  shell.show();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(windows[1].isDestroyed());
+  assert.equal(dialogs.length,1);
+  prototype.loadFile=load;
+  shell.show();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(windows[2].visible);
+});
+test('closing to tray retains pending work and releases the WebView after it clears',async t=>{
+  const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
+  const {app,shell,windows:[main]}=await runShell({smoke:false,trayRegistered:true,packageService,general:{closeAction:'tray'}});
+  t.after(()=>app.emit('will-quit'));
+  async function close(){main.emit('close',{preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));}
+  main.webContents.executeJavaScript=async script=>!script.includes('PlatformSettings?.leave');
+  await close();
+  assert.equal(main.visible,true);
+  main.webContents.executeJavaScript=async script=>!script.includes('__desketCanRelease');
+  await close();
   assert.equal(main.visible,false);
+  assert.equal(shell.window(),main);
+  shell.show();
+  main.webContents.executeJavaScript=async()=>true;
+  await close();
+  assert.equal(main.isDestroyed(),true);
 });
 test('remembering quit respects cancellation of unsaved work and the normal shutdown sequence',async t=>{
   const packageService={onChange(){},restore(){},close(){},registry:{state:{records:[]}}};
@@ -201,7 +272,7 @@ test('auxiliary windows receive the current appearance and one update per change
   assert.deepEqual(colors, ['#18181c', '#f4f4f6']);
   assert.deepEqual(auxiliary.messages, [['appearance:changed', 'light']]);
 });
-test('silent startup waits for services and launches the last version without showing the main window',async t=>{
+test('silent startup waits for services and launches the last version without creating a WebView',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
   const items=[{characterId:'test.role',version:'2',current:true},{characterId:'test.role',version:'1'}];
   let release;
@@ -212,10 +283,12 @@ test('silent startup waits for services and launches the last version without sh
     return {context:{profile:{profileId:'test'}},ready:Promise.resolve({phase:'ready'}),view:()=>({phase:'ready',writable:true})};
   }});
   t.after(()=>app.emit('will-quit'));
-  assert.equal(windows[0].options.show,false);assert.ok(!windows[0].visible);assert.equal(launches.length,0);
+  assert.equal(windows.length,0);assert.equal(launches.length,0);
   release();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(launches.length,1);assert.equal(launches[0].version,'1');assert.ok(!windows[0].visible);
-  app.emit('second-instance');assert.equal(windows[0].visible,true);
+  assert.equal(launches.length,1);assert.equal(launches[0].version,'1');assert.equal(windows.length,0);
+  app.emit('second-instance');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(windows[0].visible,true);
 });
 test('beta notice shows the main window during silent startup without stopping role launch',async t=>{
   const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
@@ -235,7 +308,7 @@ test('silent startup opens the main window for missing history, missing characte
   const attempts=[];
   for(const general of [{silentMode:'recent'},{silentMode:'character',characterId:'missing'},{silentMode:'character',characterId:'test.role'}]){
     const packageService={onChange(){},restore(){},registry:{state:{records:[]}}};
-    const {app,windows}=await runShell({smoke:false,packageService,general,items,launch:selection=>{attempts.push(selection.version);throw Error('failed');}});
+    const {app,windows}=await runShell({smoke:false,packageService,general,items,betaNotice:false,launch:selection=>{attempts.push(selection.version);throw Error('failed');}});
     t.after(()=>app.emit('will-quit'));
     assert.equal(windows[0].visible,true);
   }
@@ -429,6 +502,7 @@ test('the character editor reuses its window, isolates commands and allows cance
   editor.webContents.takeUpload=token=>token==='drop'?fs.readFileSync(path.resolve(__dirname,'../../docs/package-examples/character/payload/body.png')):null;
   const draft=await send(editor,'character-editor:new',{upload:'drop',fileName:'body.png',name:'伙伴'});
   assert.ok(draft.token);
+  editor.webContents.executeJavaScript=async script=>!script.includes('__desketCanRelease');
   editor.emit('close',{preventDefault(){}});
   assert.equal(editor.visible,false);
   await send(main,'open-character-editor');
@@ -499,7 +573,7 @@ test('platform quit barrier survives partial role disposal and coalesces duplica
     constructor(){super();window=this;this.webContents={setWindowOpenHandler(){},on(){},send(){},executeJavaScript:async()=>true};}
     async loadFile(){}show(){}focus(){}isDestroyed(){return false;}isMinimized(){return false;}
   }
-  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')||id==='./role-window-visibility.cjs'||id==='./model-usage.cjs'?require('../../dist/runtime/'+id.slice(2)):require(id);
+  const mockRequire=id=>id==='desket-host'?{Tray:class extends EventEmitter{isDestroyed(){return false;}setContextMenu(){}setToolTip(){}},Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({})},BrowserWindow:Window,ipcMain:Object.assign(new EventEmitter(),{handle:(name,fn)=>handlers.set(name,fn)}),dialog:{showErrorBox(){}}}:id==='./renderer-page.cjs'?require('../../dist/runtime/renderer-page.cjs'):id==='./product.cjs'?require('../../dist/runtime/product.cjs'):id==='../../src/desktop/platform-window.json'?require('../../src/desktop/platform-window.json'):id.startsWith('./platform/')||id==='./role-window-visibility.cjs'||id==='./model-usage.cjs'?require('../../dist/runtime/'+id.slice(2)):require(id);
   const context={module:{exports:{}},require:mockRequire,__dirname:path.resolve(__dirname,'../../src'),process:{argv:[]},setTimeout,clearTimeout,setInterval,clearInterval,Buffer};vm.runInNewContext(source,context);
   const pack={schemaVersion:1,characterId:'test.b03',packageVersion:'1.0.0'},profile={schemaVersion:1,characterId:pack.characterId,profileId:randomUUID()};
   context.module.exports({app,settings:{liveRoles:new Map(),multiRole:()=>({version:1,maxInstances:4,autoRestore:false,roster:[]}),saveMultiRole(){},recordLaunch(){}},characterLibrary:{view:()=>({items:[]}),resolve:()=>({manifest:pack}),select(){}},plugins:{ready:Promise.resolve(),ui:()=>({revision:0,items:[{kind:'action',command:'launch'}]}),get:()=>true,dispose:async()=>{pluginDisposals++;}},launch:()=>host=createLegacyHost({binding:{pack,profile,instance:{...pack,profileId:profile.profileId,instanceId:randomUUID(),worldId:randomUUID()}},leases:new ProfileLeases(),create:scope=>{

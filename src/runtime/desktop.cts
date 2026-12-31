@@ -60,11 +60,14 @@ function startApplication() {
       safeStorage,
       profiles,
     });
+    const initialSettings = platformSettings.core().data;
+    const general = require('./platform/general-settings.cjs').read(platformSettings, initialSettings);
+    if (general.silentMode === 'off') app.preloadManagementWindow();
     const runtimeServices = require('./platform/runtime-services.cjs').createRuntimeServices({
       app,
       ipcMain,
       globalShortcut,
-      initialShortcuts: platformSettings.shortcutBindings(),
+      initialShortcuts: platformSettings.shortcutBindings(initialSettings),
       onFocus: (id) => {
         const live = platformSettings?.liveRoles.get(id);
         if (live) platformSettings.live = live;
