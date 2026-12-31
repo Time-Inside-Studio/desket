@@ -607,6 +607,9 @@ export default function Diagnostics({
   };
 
   const selectedAttempt = captureState.selection.result?.attempt;
+  const isConfirmPreviewValid =
+    !!captureState.selection.selected?.entryId &&
+    exportSummary.items.some((item) => item.entryId === captureState.selection.selected?.entryId);
   const detailSelection = captureState.detailSelection;
   const detailAttempt = detailSelection.result?.attempt;
   const selectedOutcome = latestItem ? outcomeBadge(describeAttemptOutcome(latestItem)) : null;
@@ -1063,8 +1066,12 @@ export default function Diagnostics({
                 })}
               </div>
               <CaptureSelectionPreview
-                selection={captureState.selection}
-                selectedAttempt={selectedAttempt}
+                selection={
+                  isConfirmPreviewValid
+                    ? captureState.selection
+                    : { selected: null, loading: false, readSeq: 0, result: null, error: false }
+                }
+                selectedAttempt={isConfirmPreviewValid ? selectedAttempt : undefined}
                 onRetry={() => void captureController.retrySelected()}
                 onCopyStatus={(next) => captureController.setCopyStatus(next)}
                 text={text}
