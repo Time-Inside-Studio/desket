@@ -2,23 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next';
 import { Download, RefreshCw } from 'lucide-react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
+import { Input } from '../../shared/ui/input';
 import { EmptyState, Notice, PageToolbar } from '../../shared/ui/page-layout';
 import { SearchInput } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { registerNamespacedResources } from '../../shared/i18n';
 import {
+  buildExportSelectionSummary,
   createCaptureStateController,
   describeAttemptOutcome,
   formatRemaining,
   getLatestCapturedItem,
   groupCapturedAttempts,
+  isExportableAttempt,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
+  validateExportSelection,
   type CaptureAttemptOutcome,
   type CaptureAttemptRecord,
+  type ExportBodiesFeedback,
 } from './diagnostics-capture';
 import { diagnosticEvents, diagnosticsCatalogs, type DiagnosticsKey } from './diagnostics-text';
 
@@ -171,6 +176,63 @@ function CapturedAttemptViewer({
         );
       })}
     </section>
+  );
+}
+
+function CaptureSelectionPreview({
+  selection,
+  selectedAttempt,
+  onRetry,
+  onCopyStatus,
+  text,
+  maxHeightClass,
+}: {
+  selection: ReturnType<typeof createCaptureStateController>['getState'] extends () => infer S
+    ? S extends { selection: infer Sel }
+      ? Sel
+      : never
+    : never;
+  selectedAttempt: CapturedAttempt | undefined;
+  onRetry: () => void;
+  onCopyStatus: (next: DiagnosticsKey) => void;
+  text: (key: DiagnosticsKey, options?: Record<string, string | number>) => string;
+  maxHeightClass: string;
+}) {
+  return (
+    <div className={`grid ${maxHeightClass} min-w-0 content-start gap-field overflow-auto`}>
+      {selection.unavailableReason === 'evicted' ? (
+        <Notice tone="warning">{text('captureEvictedNotice')}</Notice>
+      ) : selection.unavailableReason === 'not-found' ? (
+        <Notice tone="warning">{text('captureNotFoundNotice')}</Notice>
+      ) : !selection.selected ? (
+        <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
+      ) : selection.loading ? (
+        <p className="text-body text-muted-foreground">{text('captureLoadingBody')}</p>
+      ) : selection.error ? (
+        <Notice tone="error" className="flex flex-wrap items-center justify-between gap-tight">
+          <span>{text('captureReadError')}</span>
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            {text('captureRetry')}
+          </Button>
+        </Notice>
+      ) : selection.result?.found && !selection.result.attempt ? (
+        <Notice className="flex flex-wrap items-center justify-between gap-tight">
+          <span>{text('captureInProgressNotice')}</span>
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            {text('refresh')}
+          </Button>
+        </Notice>
+      ) : selectedAttempt ? (
+        <CapturedAttemptViewer
+          item={selectedAttempt}
+          copyStatus={selection.copyStatus as DiagnosticsKey | undefined}
+          onCopyStatus={onCopyStatus}
+          text={text}
+        />
+      ) : (
+        <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
+      )}
+    </div>
   );
 }
 
@@ -368,6 +430,90 @@ export default function Diagnostics({
 
   const latestItem = useMemo(() => getLatestCapturedItem(captureStatus?.items ?? []), [captureStatus?.items]);
   const captureGroups = useMemo(() => groupCapturedAttempts(captureStatus?.items ?? []), [captureStatus?.items]);
+  const exportState = captureState.exportSelection;
+  const exportValidation = useMemo(
+    () => validateExportSelection(exportState.selected, captureStatus),
+    [exportState.selected, captureStatus],
+  );
+  const exportSummary = useMemo(
+    () => buildExportSelectionSummary(exportState.selected, captureStatus),
+    [exportState.selected, captureStatus],
+  );
+  const hasSelectedExportEntries = Object.keys(exportState.selected).length > 0;
+
+  const exportFeedbackNotice = useMemo(() => {
+    const feedback: ExportBodiesFeedback | null = exportState.feedback;
+    if (!feedback) return null;
+    switch (feedback.kind) {
+      case 'success':
+        return { tone: 'success' as const, text: text('exportModelBodiesSuccess', { count: feedback.count }) };
+      case 'cancelled':
+        return { tone: undefined, text: text('exportModelBodiesCancelled') };
+      case 'selection-invalidated':
+        return { tone: 'warning' as const, text: text('exportSelectionInvalidated') };
+      case 'file-exists':
+        return { tone: 'warning' as const, text: text('exportFileExists') };
+      case 'write-failed':
+        return { tone: 'error' as const, text: text('exportWriteFailed') };
+      case 'cleanup-failed':
+        return { tone: 'error' as const, text: text('exportCleanupFailed') };
+      case 'export-in-progress':
+        return { tone: 'warning' as const, text: text('exportInProgress') };
+      case 'window-untrusted':
+        return { tone: 'error' as const, text: text('exportWindowUntrusted') };
+      case 'failed':
+        return { tone: 'error' as const, text: feedback.message || text('exportWriteFailed') };
+    }
+  }, [exportState.feedback, text]);
+
+  const exportModelBodies = async () => {
+    if (!captureStatus?.active || !captureStatus.batchId || !exportValidation.valid || exportState.exporting) {
+      captureController.setExportFeedback({ kind: 'selection-invalidated' });
+      return;
+    }
+    captureController.setExporting(true);
+    try {
+      const result = (await window.platform.diagnostics('export-model-bodies', {
+        batchId: captureStatus.batchId,
+        items: exportValidation.items,
+      })) as
+        | { ok?: boolean; count?: number; cancelled?: boolean; error?: string; code?: string }
+        | undefined;
+      if (result?.cancelled) {
+        captureController.closeExportConfirm();
+        captureController.setExportFeedback({ kind: 'cancelled' });
+        return;
+      }
+      if (result?.ok && typeof result.count === 'number') {
+        captureController.closeExportConfirm();
+        captureController.setExportFeedback({ kind: 'success', count: result.count });
+        return;
+      }
+      if (
+        result?.code === 'selection-invalidated' ||
+        result?.code === 'file-exists' ||
+        result?.code === 'write-failed' ||
+        result?.code === 'cleanup-failed' ||
+        result?.code === 'export-in-progress' ||
+        result?.code === 'window-untrusted'
+      ) {
+        if (result.code === 'selection-invalidated') {
+          captureController.closeExportConfirm();
+          void captureController.pollOnce();
+        }
+        captureController.setExportFeedback({ kind: result.code });
+        return;
+      }
+      captureController.setExportFeedback({ kind: 'failed', message: result?.error });
+    } catch (error) {
+      captureController.setExportFeedback({
+        kind: 'failed',
+        message: error instanceof Error ? error.message : text('exportWriteFailed'),
+      });
+    } finally {
+      captureController.setExporting(false);
+    }
+  };
 
   const exportLog = async () => {
     setBusy(true);
@@ -632,7 +778,15 @@ export default function Diagnostics({
         )}
       </div>
 
-      <Dialog open={captureDialogOpen} onOpenChange={setCaptureDialogOpen}>
+      <Dialog
+        open={captureDialogOpen && !exportState.confirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !exportState.exporting) {
+            captureController.closeExportConfirm();
+            setCaptureDialogOpen(false);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>{text('capturedRequestsTitle')}</DialogTitle>
@@ -648,6 +802,49 @@ export default function Diagnostics({
                 <Button size="sm" variant="outline" onClick={() => void captureController.pollOnce()}>
                   {text('captureRetry')}
                 </Button>
+              </div>
+            )}
+            {exportSummary.invalidEntryIds.length > 0 && (
+              <Notice tone="warning" className="flex flex-wrap items-center justify-between gap-tight">
+                <span>{text('exportSelectionInvalidated')}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={exportState.exporting}
+                  onClick={() => captureController.clearExportSelection()}
+                >
+                  {text('exportClearSelection')}
+                </Button>
+              </Notice>
+            )}
+            {exportFeedbackNotice && <Notice tone={exportFeedbackNotice.tone}>{exportFeedbackNotice.text}</Notice>}
+            {captureActive && captureGroups.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-tight rounded-control bg-muted px-field py-tight">
+                <span className="text-caption text-muted-foreground tabular-nums">
+                  {hasSelectedExportEntries
+                    ? text('exportSelectedCount', { count: Object.keys(exportState.selected).length })
+                    : text('exportModelBodies')}
+                </span>
+                <div className="flex flex-wrap items-center gap-tight">
+                  {hasSelectedExportEntries && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={exportState.exporting}
+                      onClick={() => captureController.clearExportSelection()}
+                    >
+                      {text('exportClearSelection')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    disabled={!exportValidation.valid || exportState.exporting}
+                    onClick={() => captureController.openExportConfirm()}
+                  >
+                    <Download />
+                    {text('exportModelBodies')}
+                  </Button>
+                </div>
               </div>
             )}
             {!captureActive ? (
@@ -672,101 +869,227 @@ export default function Diagnostics({
                         {group.items.map((item) => {
                           const isSelected = captureState.selection.selected?.entryId === item.id;
                           const outcome = outcomeBadge(describeAttemptOutcome(item));
+                          const exportable = isExportableAttempt(item);
+                          const selectedExport = exportState.selected[item.id];
+                          const isExportChecked = Object.hasOwn(exportState.selected, item.id);
                           return (
-                            <button
+                            <div
                               key={item.id}
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() =>
-                                void captureController.selectAttempt({
-                                  batchId: item.batchId,
-                                  requestId: item.requestId,
-                                  entryId: item.id,
-                                })
-                              }
                               className={
-                                'grid min-w-0 gap-1 rounded-control border p-tight text-left text-caption focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ' +
+                                'grid min-w-0 gap-1 rounded-control border p-tight text-caption ' +
                                 (isSelected
                                   ? 'border-primary bg-selection text-foreground'
-                                  : 'border-border bg-card hover:bg-accent')
+                                  : 'border-border bg-card')
                               }
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-tight">
-                                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono font-medium">
-                                  <span className="whitespace-nowrap">
-                                    {text('captureAttemptLabel', { attempt: item.attempt })}
-                                  </span>
-                                  {' '}
-                                  <span className="whitespace-nowrap">{item.method}</span>
-                                  {' '}
-                                  <span className="break-words">{item.routeCategory}</span>
-                                  {typeof item.status === 'number' && (
-                                    <>
+                              <div className="flex min-w-0 items-start gap-tight">
+                                <Input
+                                  type="checkbox"
+                                  className="mt-0.5"
+                                  checked={isExportChecked}
+                                  disabled={!exportable || exportState.exporting}
+                                  aria-label={text('exportSelectAttemptLabel', { attempt: item.attempt })}
+                                  onChange={() => captureController.toggleExportAttempt(item)}
+                                />
+                                <button
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  onClick={() =>
+                                    void captureController.selectAttempt({
+                                      batchId: item.batchId,
+                                      requestId: item.requestId,
+                                      entryId: item.id,
+                                    })
+                                  }
+                                  className="grid min-w-0 flex-1 gap-1 rounded-control text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-tight">
+                                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono font-medium">
+                                      <span className="whitespace-nowrap">
+                                        {text('captureAttemptLabel', { attempt: item.attempt })}
+                                      </span>
                                       {' '}
-                                      <span className="whitespace-nowrap tabular-nums">{item.status}</span>
-                                    </>
-                                  )}
-                                </span>
-                                {' '}
-                                <Badge variant={outcome.variant}>{text(outcome.key)}</Badge>
-                              </div>
-                              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground">
-                                <span className="whitespace-nowrap tabular-nums">
-                                  {new Date(item.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
-                                </span>
-                                {(item.characterId || item.operation) && (
-                                  <>
-                                    {' '}
-                                    <span className="min-w-0 break-all">
-                                      {[item.characterId, item.operation].filter(Boolean).join(' / ')}
+                                      <span className="whitespace-nowrap">{item.method}</span>
+                                      {' '}
+                                      <span className="break-words">{item.routeCategory}</span>
+                                      {typeof item.status === 'number' && (
+                                        <>
+                                          {' '}
+                                          <span className="whitespace-nowrap tabular-nums">{item.status}</span>
+                                        </>
+                                      )}
                                     </span>
-                                  </>
-                                )}
+                                    {' '}
+                                    <Badge variant={outcome.variant}>{text(outcome.key)}</Badge>
+                                  </div>
+                                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground">
+                                    <span className="whitespace-nowrap tabular-nums">
+                                      {new Date(item.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
+                                    </span>
+                                    {(item.characterId || item.operation) && (
+                                      <>
+                                        {' '}
+                                        <span className="min-w-0 break-all">
+                                          {[item.characterId, item.operation].filter(Boolean).join(' / ')}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </button>
                               </div>
-                            </button>
+                              {isExportChecked && selectedExport && (
+                                <div className="flex flex-wrap items-center gap-control pl-6">
+                                  {(['request', 'response'] as const).map((side) => {
+                                    const available = side === 'request' ? item.requestAvailable : item.responseAvailable;
+                                    const unsafe = side === 'request' ? item.requestUnsafe : item.responseUnsafe;
+                                    const sideChecked = available && selectedExport.sides.includes(side);
+                                    return (
+                                      <label
+                                        key={side}
+                                        className={
+                                          'inline-flex items-center gap-1.5 ' +
+                                          (available
+                                            ? 'cursor-pointer text-foreground'
+                                            : 'cursor-not-allowed text-muted-foreground')
+                                        }
+                                      >
+                                        <Input
+                                          type="checkbox"
+                                          checked={sideChecked}
+                                          disabled={!available || exportState.exporting}
+                                          onChange={() => captureController.toggleExportSide(item, side)}
+                                        />
+                                        <span>{text(side === 'request' ? 'exportSideRequest' : 'exportSideResponse')}</span>
+                                        {!available && (
+                                          <span className="text-muted-foreground">
+                                            ({text(unsafe ? 'exportSideUnsafe' : 'exportSideEmpty')})
+                                          </span>
+                                        )}
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
                     </section>
                   ))}
                 </div>
-                <div className="grid max-h-[55vh] min-w-0 content-start gap-field overflow-auto">
-                  {captureState.selection.unavailableReason === 'evicted' ? (
-                    <Notice tone="warning">{text('captureEvictedNotice')}</Notice>
-                  ) : captureState.selection.unavailableReason === 'not-found' ? (
-                    <Notice tone="warning">{text('captureNotFoundNotice')}</Notice>
-                  ) : !captureState.selection.selected ? (
-                    <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
-                  ) : captureState.selection.loading ? (
-                    <p className="text-body text-muted-foreground">{text('captureLoadingBody')}</p>
-                  ) : captureState.selection.error ? (
-                    <Notice tone="error" className="flex flex-wrap items-center justify-between gap-tight">
-                      <span>{text('captureReadError')}</span>
-                      <Button size="sm" variant="outline" onClick={() => void captureController.retrySelected()}>
-                        {text('captureRetry')}
-                      </Button>
-                    </Notice>
-                  ) : captureState.selection.result?.found && !captureState.selection.result.attempt ? (
-                    <Notice className="flex flex-wrap items-center justify-between gap-tight">
-                      <span>{text('captureInProgressNotice')}</span>
-                      <Button size="sm" variant="outline" onClick={() => void captureController.retrySelected()}>
-                        {text('refresh')}
-                      </Button>
-                    </Notice>
-                  ) : selectedAttempt ? (
-                    <CapturedAttemptViewer
-                      item={selectedAttempt}
-                      copyStatus={captureState.selection.copyStatus as DiagnosticsKey | undefined}
-                      onCopyStatus={(next) => captureController.setCopyStatus(next)}
-                      text={text}
-                    />
-                  ) : (
-                    <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
-                  )}
-                </div>
+                <CaptureSelectionPreview
+                  selection={captureState.selection}
+                  selectedAttempt={selectedAttempt}
+                  onRetry={() => void captureController.retrySelected()}
+                  onCopyStatus={(next) => captureController.setCopyStatus(next)}
+                  text={text}
+                  maxHeightClass="max-h-[55vh]"
+                />
               </div>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={captureDialogOpen && exportState.confirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !exportState.exporting) {
+            captureController.closeExportConfirm();
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>{text('exportModelBodiesConfirmTitle')}</DialogTitle>
+            <DialogDescription>{text('exportModelBodiesConfirmDesc')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid min-w-0 gap-field">
+            <Notice tone="warning">{text('exportModelBodiesPrivacyWarning')}</Notice>
+            {exportSummary.invalidEntryIds.length > 0 && (
+              <Notice tone="error">{text('exportSelectionInvalidated')}</Notice>
+            )}
+            {exportFeedbackNotice && <Notice tone={exportFeedbackNotice.tone}>{exportFeedbackNotice.text}</Notice>}
+            <p className="text-body font-medium tabular-nums">
+              {text('exportSelectedCount', { count: exportSummary.totalCount })}
+            </p>
+            <div className="grid min-w-0 gap-panel md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
+              <div className="grid max-h-[45vh] min-w-0 content-start gap-tight overflow-auto pr-1">
+                {exportSummary.items.map((item) => {
+                  const isPreviewSelected = captureState.selection.selected?.entryId === item.entryId;
+                  return (
+                    <button
+                      key={item.entryId}
+                      type="button"
+                      aria-pressed={isPreviewSelected}
+                      onClick={() =>
+                        void captureController.selectAttempt({
+                          batchId: item.batchId,
+                          requestId: item.requestId,
+                          entryId: item.entryId,
+                        })
+                      }
+                      className={
+                        'grid min-w-0 gap-1 rounded-control border p-tight text-left text-caption focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ' +
+                        (isPreviewSelected
+                          ? 'border-primary bg-selection text-foreground'
+                          : 'border-border bg-card hover:bg-accent')
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-tight">
+                        <span className="font-medium break-all">
+                          {item.characterId || item.operation || item.routeCategory}
+                        </span>
+                        <span className="font-mono whitespace-nowrap">
+                          {text('captureAttemptLabel', { attempt: item.attempt })}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground">
+                        <span className="whitespace-nowrap tabular-nums">
+                          {new Date(item.startedAt).toLocaleString(i18n.language, { hour12: false })}
+                        </span>
+                        <span className="font-mono">{item.method} {item.routeCategory}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-tight">
+                        {item.sides.map((side) => (
+                          <Badge key={side} variant="secondary">
+                            {text(side === 'request' ? 'exportSideRequest' : 'exportSideResponse')}
+                          </Badge>
+                        ))}
+                        {item.hasPartial && <Badge variant="warning">{text('partialBody')}</Badge>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <CaptureSelectionPreview
+                selection={captureState.selection}
+                selectedAttempt={selectedAttempt}
+                onRetry={() => void captureController.retrySelected()}
+                onCopyStatus={(next) => captureController.setCopyStatus(next)}
+                text={text}
+                maxHeightClass="max-h-[45vh]"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exportState.exporting}
+              onClick={() => captureController.closeExportConfirm()}
+            >
+              {text('back')}
+            </Button>
+            <Button
+              type="button"
+              disabled={!exportSummary.valid || exportState.exporting}
+              onClick={() => void exportModelBodies()}
+            >
+              <Download />
+              {text('exportChooseSaveLocation')}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

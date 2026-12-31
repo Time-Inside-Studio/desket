@@ -58,4 +58,48 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     i18n.getFixedT('zh-TW', 'diagnostics')(($) => $.eventCount, { count: 2 }),
     '包含 2 個事件',
   );
+  const requiredExportKeys = [
+    'exportModelBodies',
+    'exportModelBodiesConfirmTitle',
+    'exportModelBodiesPrivacyWarning',
+    'exportModelBodiesConfirmDesc',
+    'exportSelectedCount',
+    'exportSelectAttemptLabel',
+    'exportSideRequest',
+    'exportSideResponse',
+    'exportSideUnsafe',
+    'exportSideEmpty',
+    'exportClearSelection',
+    'exportChooseSaveLocation',
+    'exportInspectPreview',
+    'exportModelBodiesSuccess',
+    'exportModelBodiesCancelled',
+    'exportSelectionInvalidated',
+    'exportFileExists',
+    'exportWriteFailed',
+    'exportCleanupFailed',
+    'exportInProgress',
+    'exportWindowUntrusted',
+  ] as const;
+  for (const language of languages) {
+    for (const key of requiredExportKeys) {
+      assert.ok(diagnosticsCatalogs[language][key], `missing ${key} in ${language}`);
+    }
+  }
+  assert.equal(
+    english(($) => $.exportSelectedCount, { count: 1 }),
+    '1 attempt selected',
+  );
+  assert.equal(
+    english(($) => $.exportSelectedCount, { count: 3 }),
+    '3 attempts selected',
+  );
+  assert.equal(
+    english(($) => $.exportModelBodiesSuccess, { count: 1 }),
+    'Exported bodies for 1 attempt.',
+  );
+  assert.equal(
+    english(($) => $.exportModelBodiesSuccess, { count: 2 }),
+    'Exported bodies for 2 attempts.',
+  );
 });

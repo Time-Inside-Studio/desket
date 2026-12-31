@@ -104,10 +104,79 @@ export interface CaptureSelectionState {
   copyStatus?: string;
 }
 
+export type ExportSide = 'request' | 'response';
+
+export interface ExportSelectionEntry {
+  requestId: string;
+  sides: ExportSide[];
+}
+
+export type ExportSelectionMap = Record<string, ExportSelectionEntry>;
+
+export interface ExportSelectionItem {
+  entryId: string;
+  requestId: string;
+  sides: ExportSide[];
+}
+
+export interface ExportSelectionValidation {
+  valid: boolean;
+  invalidEntryIds: string[];
+  items: ExportSelectionItem[];
+}
+
+export interface ExportSelectionSummaryItem {
+  entryId: string;
+  batchId: string;
+  requestId: string;
+  attempt: number;
+  startedAt: string;
+  method: string;
+  routeCategory: string;
+  characterId?: string;
+  operation?: string;
+  sides: ExportSide[];
+  requestTruncated: boolean;
+  responseTruncated: boolean;
+  responseExceeded: boolean;
+  responseInterrupted: boolean;
+  hasPartial: boolean;
+}
+
+export interface ExportSelectionSummary {
+  valid: boolean;
+  totalCount: number;
+  items: ExportSelectionSummaryItem[];
+  invalidEntryIds: string[];
+}
+
+export type ExportBodiesFeedback =
+  | { kind: 'success'; count: number }
+  | {
+      kind:
+        | 'cancelled'
+        | 'selection-invalidated'
+        | 'file-exists'
+        | 'write-failed'
+        | 'cleanup-failed'
+        | 'export-in-progress'
+        | 'window-untrusted'
+        | 'failed';
+      message?: string;
+    };
+
+export interface ExportSelectionState {
+  selected: ExportSelectionMap;
+  confirmOpen: boolean;
+  exporting: boolean;
+  feedback: ExportBodiesFeedback | null;
+}
+
 export interface CaptureState {
   summary: CaptureSummaryState;
   selection: CaptureSelectionState;
   detailSelection: CaptureSelectionState;
+  exportSelection: ExportSelectionState;
 }
 
 export type TimelineCaptureMatchKind =
@@ -323,6 +392,144 @@ function sameRef(a: CaptureAttemptRef | null, b: CaptureAttemptRef): boolean {
 
 type SelectionChannel = 'selection' | 'detailSelection';
 
+export function getSelectableSides(item: CaptureSummaryItem): ExportSide[] {
+  if (item.complete !== true) return [];
+  const sides: ExportSide[] = [];
+  if (item.requestAvailable === true) sides.push('request');
+  if (item.responseAvailable === true) sides.push('response');
+  return sides;
+}
+
+export function isExportableAttempt(item: CaptureSummaryItem): boolean {
+  return item.complete === true && getSelectableSides(item).length > 0;
+}
+
+function orderedDisplayItems(status: CaptureStatus | null): CaptureSummaryItem[] {
+  if (!status || !status.items.length) return [];
+  return groupCapturedAttempts(status.items).flatMap((group) => group.items);
+}
+
+function normalizeSelectedSides(sides: ExportSide[], available: ExportSide[]): ExportSide[] | null {
+  if (!Array.isArray(sides) || sides.length === 0 || sides.length > 2) return null;
+  const unique = new Set<ExportSide>();
+  for (const side of sides) {
+    if ((side !== 'request' && side !== 'response') || unique.has(side) || !available.includes(side)) {
+      return null;
+    }
+    unique.add(side);
+  }
+  return (['request', 'response'] as const).filter((side) => unique.has(side));
+}
+
+export function validateExportSelection(
+  selected: ExportSelectionMap,
+  status: CaptureStatus | null,
+): ExportSelectionValidation {
+  const entries = selected && typeof selected === 'object' ? Object.entries(selected) : [];
+  if (!entries.length) {
+    return { valid: false, invalidEntryIds: [], items: [] };
+  }
+  if (!status || !status.active || !status.batchId) {
+    return {
+      valid: false,
+      invalidEntryIds: entries.map(([entryId]) => entryId),
+      items: [],
+    };
+  }
+  const byId = new Map<string, CaptureSummaryItem>();
+  for (const item of status.items) {
+    if (item.batchId === status.batchId) byId.set(item.id, item);
+  }
+  const invalidEntryIds: string[] = [];
+  const validById = new Map<string, ExportSelectionItem>();
+
+  for (const [entryId, sel] of entries) {
+    const item = byId.get(entryId);
+    if (!item || !sel || item.requestId !== sel.requestId || !isExportableAttempt(item)) {
+      invalidEntryIds.push(entryId);
+      continue;
+    }
+    const normalizedSides = normalizeSelectedSides(sel.sides, getSelectableSides(item));
+    if (!normalizedSides) {
+      invalidEntryIds.push(entryId);
+      continue;
+    }
+    validById.set(entryId, {
+      entryId,
+      requestId: item.requestId,
+      sides: normalizedSides,
+    });
+  }
+
+  if (invalidEntryIds.length > 0 || validById.size === 0 || validById.size > 8) {
+    return { valid: false, invalidEntryIds, items: [] };
+  }
+
+  const orderedItems: ExportSelectionItem[] = [];
+  for (const displayItem of orderedDisplayItems(status)) {
+    const match = validById.get(displayItem.id);
+    if (match) orderedItems.push(match);
+  }
+  return {
+    valid: orderedItems.length > 0 && orderedItems.length === validById.size,
+    invalidEntryIds: [],
+    items: orderedItems,
+  };
+}
+
+export function buildExportSelectionSummary(
+  selected: ExportSelectionMap,
+  status: CaptureStatus | null,
+): ExportSelectionSummary {
+  const validation = validateExportSelection(selected, status);
+  if (!status || !status.active || !status.batchId) {
+    return {
+      valid: false,
+      totalCount: 0,
+      items: [],
+      invalidEntryIds: validation.invalidEntryIds,
+    };
+  }
+
+  const summaryItems: ExportSelectionSummaryItem[] = [];
+  for (const item of orderedDisplayItems(status)) {
+    const sel = selected[item.id];
+    if (!sel || item.batchId !== status.batchId || item.requestId !== sel.requestId || !isExportableAttempt(item)) {
+      continue;
+    }
+    const sides = normalizeSelectedSides(sel.sides, getSelectableSides(item));
+    if (!sides) continue;
+    const reqPartial = sides.includes('request') && item.requestTruncated === true;
+    const respTruncated = sides.includes('response') && item.responseTruncated === true;
+    const respExceeded = sides.includes('response') && item.responseExceeded === true;
+    const respInterrupted = sides.includes('response') && item.responseInterrupted === true;
+    summaryItems.push({
+      entryId: item.id,
+      batchId: item.batchId,
+      requestId: item.requestId,
+      attempt: item.attempt,
+      startedAt: item.startedAt,
+      method: item.method,
+      routeCategory: item.routeCategory,
+      ...(item.characterId !== undefined ? { characterId: item.characterId } : {}),
+      ...(item.operation !== undefined ? { operation: item.operation } : {}),
+      sides,
+      requestTruncated: reqPartial,
+      responseTruncated: respTruncated,
+      responseExceeded: respExceeded,
+      responseInterrupted: respInterrupted,
+      hasPartial: reqPartial || respTruncated || respExceeded || respInterrupted,
+    });
+  }
+
+  return {
+    valid: validation.valid,
+    totalCount: summaryItems.length,
+    items: summaryItems,
+    invalidEntryIds: validation.invalidEntryIds,
+  };
+}
+
 function initialSelection(): CaptureSelectionState {
   return {
     selected: null,
@@ -330,6 +537,15 @@ function initialSelection(): CaptureSelectionState {
     readSeq: 0,
     result: null,
     error: false,
+  };
+}
+
+function initialExportSelection(feedback: ExportBodiesFeedback | null = null): ExportSelectionState {
+  return {
+    selected: {},
+    confirmOpen: false,
+    exporting: false,
+    feedback,
   };
 }
 
@@ -354,6 +570,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     },
     selection: initialSelection(),
     detailSelection: initialSelection(),
+    exportSelection: initialExportSelection(),
   };
 
   function emit() {
@@ -425,6 +642,15 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       nextStoppedOrExpired = prevStatus.until > 0 && timestamp >= prevStatus.until ? 'expired' : 'stopped';
     }
     const nextLastKnownBatchId = isActive ? normalized.batchId : (prevBatchId ?? state.summary.lastKnownBatchId ?? null);
+    const batchChangedOrInactive = !isActive || !normalized.batchId || prevBatchId !== normalized.batchId;
+    const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
+    const nextExportSelection = batchChangedOrInactive
+      ? initialExportSelection(
+          hadExportSelection && state.exportSelection.confirmOpen
+            ? { kind: 'selection-invalidated' }
+            : state.exportSelection.feedback,
+        )
+      : state.exportSelection;
 
     setState({
       summary: {
@@ -439,6 +665,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       },
       selection: reconcileSelectionOnStatus(state.selection, isActive, prevBatchId, normalized),
       detailSelection: reconcileSelectionOnStatus(state.detailSelection, isActive, prevBatchId, normalized),
+      exportSelection: nextExportSelection,
     });
   }
 
@@ -446,6 +673,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (disposed) return;
     const current = state.summary.status;
     if (!current || !current.active || !current.until || timestamp < current.until) return;
+    const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
     setState({
       summary: {
         ...state.summary,
@@ -456,6 +684,11 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       },
       selection: clearedSelection(state.selection.readSeq + 1),
       detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
+      exportSelection: initialExportSelection(
+        hadExportSelection && state.exportSelection.confirmOpen
+          ? { kind: 'selection-invalidated' }
+          : state.exportSelection.feedback,
+      ),
     });
   }
 
@@ -513,6 +746,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (!result.active || result.reason === 'inactive') {
       const prev = state.summary.status;
       const stopReason = prev?.active && prev.until > 0 && now() >= prev.until ? 'expired' : 'stopped';
+      const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
       setState({
         summary: {
           ...state.summary,
@@ -523,6 +757,11 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
         },
         selection: clearedSelection(state.selection.readSeq + 1),
         detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
+        exportSelection: initialExportSelection(
+          hadExportSelection && state.exportSelection.confirmOpen
+            ? { kind: 'selection-invalidated' }
+            : state.exportSelection.feedback,
+        ),
       });
       return true;
     }
@@ -737,6 +976,125 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     };
   }
 
+  function toggleExportAttempt(item: CaptureSummaryItem) {
+    if (disposed || state.exportSelection.exporting) return;
+    const status = state.summary.status;
+    if (!status?.active || status.batchId !== item.batchId) return;
+    const current = state.exportSelection.selected;
+    if (Object.hasOwn(current, item.id)) {
+      const nextSelected = { ...current };
+      delete nextSelected[item.id];
+      setState({
+        ...state,
+        exportSelection: {
+          ...state.exportSelection,
+          selected: nextSelected,
+          confirmOpen: false,
+          feedback: null,
+        },
+      });
+      return;
+    }
+    const availableSides = getSelectableSides(item);
+    if (!availableSides.length) return;
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        selected: {
+          ...current,
+          [item.id]: { requestId: item.requestId, sides: availableSides },
+        },
+        confirmOpen: false,
+        feedback: null,
+      },
+    });
+  }
+
+  function toggleExportSide(item: CaptureSummaryItem, side: ExportSide) {
+    if (disposed || state.exportSelection.exporting) return;
+    const availableSides = getSelectableSides(item);
+    if (!availableSides.includes(side)) return;
+    const current = state.exportSelection.selected;
+    const entry = current[item.id];
+    if (!entry) return;
+    const hasSide = entry.sides.includes(side);
+    const nextSides = hasSide
+      ? entry.sides.filter((s) => s !== side)
+      : (['request', 'response'] as const).filter((s) => s === side || entry.sides.includes(s));
+    const nextSelected = { ...current };
+    if (nextSides.length === 0) {
+      delete nextSelected[item.id];
+    } else {
+      nextSelected[item.id] = { requestId: entry.requestId, sides: nextSides };
+    }
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        selected: nextSelected,
+        confirmOpen: false,
+        feedback: null,
+      },
+    });
+  }
+
+  function clearExportSelection() {
+    if (disposed || state.exportSelection.exporting) return;
+    setState({
+      ...state,
+      exportSelection: initialExportSelection(),
+    });
+  }
+
+  function openExportConfirm() {
+    if (disposed || state.exportSelection.exporting) return;
+    const check = validateExportSelection(state.exportSelection.selected, state.summary.status);
+    if (!check.valid) return;
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        confirmOpen: true,
+        feedback: null,
+      },
+    });
+  }
+
+  function closeExportConfirm() {
+    if (disposed || state.exportSelection.exporting) return;
+    if (!state.exportSelection.confirmOpen) return;
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        confirmOpen: false,
+      },
+    });
+  }
+
+  function setExporting(exporting: boolean) {
+    if (disposed) return;
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        exporting,
+      },
+    });
+  }
+
+  function setExportFeedback(feedback: ExportBodiesFeedback | null) {
+    if (disposed) return;
+    setState({
+      ...state,
+      exportSelection: {
+        ...state.exportSelection,
+        feedback,
+      },
+    });
+  }
+
   function dispose() {
     disposed = true;
     statusEpoch++;
@@ -745,6 +1103,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       ...state,
       selection: clearedSelection(state.selection.readSeq + 1),
       detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
+      exportSelection: initialExportSelection(),
     };
     listeners.clear();
   }
@@ -776,6 +1135,13 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     clearDetailSelection: () => clearSelectionOn('detailSelection'),
     markDetailEvicted: () => clearSelectionOn('detailSelection', 'evicted'),
     setDetailCopyStatus: (copyStatus?: string) => setCopyStatusOn('detailSelection', copyStatus),
+    toggleExportAttempt,
+    toggleExportSide,
+    clearExportSelection,
+    openExportConfirm,
+    closeExportConfirm,
+    setExporting,
+    setExportFeedback,
     pollOnce,
     toggleCapture,
     cancelInFlight,

@@ -1,14 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildExportSelectionSummary,
   CAPTURE_WINDOW_MS,
   createCaptureStateController,
   describeAttemptOutcome,
   formatRemaining,
   getLatestCapturedItem,
+  getSelectableSides,
   groupCapturedAttempts,
+  isExportableAttempt,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
+  validateExportSelection,
   type CaptureReadAttemptResult,
   type CaptureStatus,
   type CaptureSummaryItem,
@@ -879,4 +883,134 @@ test('detail selection handles eviction via readAttempt, read error retry, out-o
   await pLate;
   assert.equal(controller.getState().detailSelection.result, null);
   assert.equal(controller.getState().detailSelection.selected, null);
+});
+
+test('export selection helpers enforce selectable sides, block partial invalidation without shrinking, and format summary', () => {
+  const inProgress = makeItem({ id: 'e-prog', complete: false, requestAvailable: true, responseAvailable: false });
+  const bothUnsafe = makeItem({ id: 'e-unsafe', complete: true, requestUnsafe: true, requestAvailable: false, responseUnsafe: true, responseAvailable: false });
+  const noBody = makeItem({ id: 'e-empty', complete: true, requestHasContent: false, requestAvailable: false, responseHasContent: false, responseAvailable: false });
+  const reqOnly = makeItem({ id: 'e-req', requestId: 'r-1', attempt: 1, startedAt: '2026-01-01T00:00:01.000Z', requestAvailable: true, requestTruncated: true, responseAvailable: false, responseUnsafe: true });
+  const both = makeItem({ id: 'e-both', requestId: 'r-2', attempt: 2, startedAt: '2026-01-01T00:00:02.000Z', characterId: 'char.alice', operation: 'dialogue', requestAvailable: true, responseAvailable: true, responseTruncated: true, responseInterrupted: true });
+
+  assert.deepEqual(getSelectableSides(inProgress), []);
+  assert.equal(isExportableAttempt(inProgress), false);
+  assert.deepEqual(getSelectableSides(bothUnsafe), []);
+  assert.equal(isExportableAttempt(bothUnsafe), false);
+  assert.deepEqual(getSelectableSides(noBody), []);
+  assert.equal(isExportableAttempt(noBody), false);
+  assert.deepEqual(getSelectableSides(reqOnly), ['request']);
+  assert.equal(isExportableAttempt(reqOnly), true);
+  assert.deepEqual(getSelectableSides(both), ['request', 'response']);
+  assert.equal(isExportableAttempt(both), true);
+
+  const status = makeStatus({ active: true, batchId: 'batch-1', count: 2, items: [reqOnly, both] });
+  // Empty selection invalid
+  assert.deepEqual(validateExportSelection({}, status), { valid: false, invalidEntryIds: [], items: [] });
+
+  // Valid selection preserves display order (newest group/attempt first)
+  const validSel = {
+    'e-req': { requestId: 'r-1', sides: ['request'] as Array<'request' | 'response'> },
+    'e-both': { requestId: 'r-2', sides: ['response'] as Array<'request' | 'response'> },
+  };
+  const validRes = validateExportSelection(validSel, status);
+  assert.equal(validRes.valid, true);
+  assert.deepEqual(validRes.invalidEntryIds, []);
+  assert.deepEqual(
+    validRes.items.map((x) => x.entryId),
+    ['e-both', 'e-req'],
+  );
+
+  const summary = buildExportSelectionSummary(validSel, status);
+  assert.equal(summary.valid, true);
+  assert.equal(summary.totalCount, 2);
+  assert.deepEqual(
+    summary.items.map((x) => ({ id: x.entryId, sides: x.sides, hasPartial: x.hasPartial, characterId: x.characterId })),
+    [
+      { id: 'e-both', sides: ['response'], hasPartial: true, characterId: 'char.alice' },
+      { id: 'e-req', sides: ['request'], hasPartial: true, characterId: undefined },
+    ],
+  );
+
+  // Partial invalidation (1 item evicted) blocks the ENTIRE export without silently shrinking
+  const afterEviction = makeStatus({ active: true, batchId: 'batch-1', count: 1, items: [both] });
+  const invalidRes = validateExportSelection(validSel, afterEviction);
+  assert.equal(invalidRes.valid, false);
+  assert.deepEqual(invalidRes.invalidEntryIds, ['e-req']);
+  assert.deepEqual(invalidRes.items, []);
+
+  // Inactive status invalidates all selected
+  const inactiveRes = validateExportSelection(validSel, makeStatus({ active: false, batchId: null, items: [] }));
+  assert.equal(inactiveRes.valid, false);
+  assert.deepEqual(inactiveRes.invalidEntryIds.sort(), ['e-both', 'e-req']);
+  assert.deepEqual(inactiveRes.items, []);
+});
+
+test('capture controller export selection defaults unselected, resets confirmation on change, and resets on batch change/stop/expiry', async () => {
+  const item1 = makeItem({ id: 'e-1', batchId: 'b1', requestId: 'r-1', attempt: 1, requestAvailable: true, responseAvailable: true });
+  const item2 = makeItem({ id: 'e-2', batchId: 'b1', requestId: 'r-2', attempt: 1, requestAvailable: true, responseAvailable: false, responseUnsafe: true });
+  let nowMs = 10_000;
+  let statusResp = makeStatus({ active: true, batchId: 'b1', until: 610_000, count: 2, items: [item1, item2] });
+
+  const controller = createCaptureStateController({
+    now: () => nowMs,
+    callStatus: async () => statusResp,
+    callReadAttempt: async ({ batchId, requestId, entryId }) => ({
+      active: true,
+      until: 610_000,
+      batchId,
+      found: true,
+      item: makeItem({ id: entryId, batchId, requestId }),
+      attempt: { ...makeItem({ id: entryId, batchId, requestId }), route: '/v1/chat/completions', request: 'req', response: 'resp' },
+    }),
+  });
+
+  await controller.pollOnce();
+  // Default unselected
+  assert.deepEqual(controller.getState().exportSelection.selected, {});
+  assert.equal(controller.getState().exportSelection.confirmOpen, false);
+
+  // Checking an attempt defaults to all available sides
+  controller.toggleExportAttempt(item1);
+  assert.deepEqual(controller.getState().exportSelection.selected['e-1'], {
+    requestId: 'r-1',
+    sides: ['request', 'response'],
+  });
+
+  // Open confirmation, then changing a side resets confirmation cleanly
+  controller.openExportConfirm();
+  assert.equal(controller.getState().exportSelection.confirmOpen, true);
+  controller.toggleExportSide(item1, 'request');
+  assert.equal(controller.getState().exportSelection.confirmOpen, false);
+  assert.deepEqual(controller.getState().exportSelection.selected['e-1'], {
+    requestId: 'r-1',
+    sides: ['response'],
+  });
+
+  // Toggling off the last side unchecks the attempt cleanly
+  controller.toggleExportSide(item1, 'response');
+  assert.equal('e-1' in controller.getState().exportSelection.selected, false);
+
+  // Partial eviction in same active batch preserves selected id so validation blocks without shrinking
+  controller.toggleExportAttempt(item1);
+  controller.toggleExportAttempt(item2);
+  statusResp = makeStatus({ active: true, batchId: 'b1', until: 610_000, count: 1, items: [item2] });
+  await controller.pollOnce();
+  const checkAfterEvict = validateExportSelection(controller.getState().exportSelection.selected, controller.getState().summary.status);
+  assert.equal(checkAfterEvict.valid, false);
+  assert.deepEqual(checkAfterEvict.invalidEntryIds, ['e-1']);
+
+  // Batch change resets selection
+  statusResp = makeStatus({ active: true, batchId: 'b2', until: 700_000, count: 0, items: [] });
+  await controller.pollOnce();
+  assert.deepEqual(controller.getState().exportSelection.selected, {});
+
+  // Stop / expire resets selection
+  const itemB2 = makeItem({ id: 'e-b2', batchId: 'b2', requestId: 'r-b2', attempt: 1 });
+  statusResp = makeStatus({ active: true, batchId: 'b2', until: 700_000, count: 1, items: [itemB2] });
+  await controller.pollOnce();
+  controller.toggleExportAttempt(itemB2);
+  assert.equal('e-b2' in controller.getState().exportSelection.selected, true);
+  nowMs = 700_000;
+  controller.checkExpiry(nowMs);
+  assert.deepEqual(controller.getState().exportSelection.selected, {});
 });

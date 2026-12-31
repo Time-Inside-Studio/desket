@@ -6,6 +6,41 @@ const diagnosticExport: {
 } = require('./diagnostic-export.cjs');
 
 type DiagnosticEvent = { sender: { id: number } };
+type ExportSide = 'request' | 'response';
+type ExportItemInput = { entryId: string; requestId: string; sides: ExportSide[] };
+type ExportBodyErrorCode =
+  | 'export-in-progress'
+  | 'selection-invalidated'
+  | 'window-untrusted'
+  | 'write-failed'
+  | 'cleanup-failed'
+  | 'file-exists';
+type CaptureAttemptRecord = {
+  id: string;
+  batchId: string;
+  requestId: string;
+  attempt: number;
+  startedAt: string;
+  method: string;
+  routeCategory: string;
+  complete: boolean;
+  captureFailed: boolean;
+  requestHasContent: boolean;
+  requestTruncated: boolean;
+  requestUnsafe: boolean;
+  requestAvailable: boolean;
+  request: string;
+  responseHasContent: boolean;
+  responseTruncated: boolean;
+  responseExceeded: boolean;
+  responseInterrupted: boolean;
+  responseUnsafe: boolean;
+  responseAvailable: boolean;
+  response: string;
+  operation?: string;
+  characterId?: string;
+  status?: number;
+};
 type DiagnosticLogger = {
   query(input: Record<string, unknown>, options?: Record<string, unknown>): Promise<{ events: Array<{ traceId?: string }>; overview?: unknown }>;
   runs(): unknown;
@@ -38,8 +73,146 @@ type DiagnosticOptions = {
   writeClipboard(text: string): void;
 };
 
+function parseExportBodiesInput(input: Record<string, unknown>): { batchId: string; items: ExportItemInput[] } {
+  const keys = Object.keys(input);
+  if (keys.length !== 2 || !keys.includes('batchId') || !keys.includes('items')) {
+    throw Error('Invalid diagnostic request');
+  }
+  if (typeof input.batchId !== 'string' || !input.batchId.trim()) {
+    throw Error('Invalid diagnostic request');
+  }
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 8) {
+    throw Error('Invalid diagnostic request');
+  }
+  const seenEntries = new Set<string>();
+  const items: ExportItemInput[] = [];
+  for (const rawItem of input.items) {
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+      throw Error('Invalid diagnostic request');
+    }
+    const itemObj = rawItem as Record<string, unknown>;
+    const itemKeys = Object.keys(itemObj);
+    if (
+      itemKeys.length !== 3 ||
+      !itemKeys.includes('entryId') ||
+      !itemKeys.includes('requestId') ||
+      !itemKeys.includes('sides')
+    ) {
+      throw Error('Invalid diagnostic request');
+    }
+    if (typeof itemObj.entryId !== 'string' || !itemObj.entryId.trim()) {
+      throw Error('Invalid diagnostic request');
+    }
+    if (typeof itemObj.requestId !== 'string' || !itemObj.requestId.trim()) {
+      throw Error('Invalid diagnostic request');
+    }
+    if (seenEntries.has(itemObj.entryId)) {
+      throw Error('Invalid diagnostic request');
+    }
+    seenEntries.add(itemObj.entryId);
+    if (!Array.isArray(itemObj.sides) || itemObj.sides.length < 1 || itemObj.sides.length > 2) {
+      throw Error('Invalid diagnostic request');
+    }
+    const seenSides = new Set<ExportSide>();
+    for (const side of itemObj.sides) {
+      if ((side !== 'request' && side !== 'response') || seenSides.has(side)) {
+        throw Error('Invalid diagnostic request');
+      }
+      seenSides.add(side);
+    }
+    items.push({ entryId: itemObj.entryId, requestId: itemObj.requestId, sides: [...seenSides] });
+  }
+  return { batchId: input.batchId, items };
+}
+
+function resolveSelectedAttempts(
+  diagnostics: DiagnosticLogger,
+  batchId: string,
+  items: ExportItemInput[],
+): Array<{ item: ExportItemInput; record: CaptureAttemptRecord }> | null {
+  const status = diagnostics.captureStatus() as { active?: boolean; batchId?: string | null } | null;
+  if (!status || status.active !== true || status.batchId !== batchId) {
+    return null;
+  }
+  const resolved: Array<{ item: ExportItemInput; record: CaptureAttemptRecord }> = [];
+  for (const item of items) {
+    const read = diagnostics.readCaptureAttempt({
+      batchId,
+      requestId: item.requestId,
+      entryId: item.entryId,
+    }) as {
+      active?: boolean;
+      batchId?: string | null;
+      found?: boolean;
+      item?: { complete?: boolean };
+      attempt?: CaptureAttemptRecord;
+    } | null;
+    if (
+      !read ||
+      read.active !== true ||
+      read.batchId !== batchId ||
+      read.found !== true ||
+      !read.item?.complete ||
+      !read.attempt?.complete
+    ) {
+      return null;
+    }
+    const attempt = read.attempt;
+    if (attempt.batchId !== batchId || attempt.requestId !== item.requestId || attempt.id !== item.entryId) {
+      return null;
+    }
+    if (item.sides.includes('request') && (attempt.requestAvailable !== true || attempt.requestUnsafe === true)) {
+      return null;
+    }
+    if (item.sides.includes('response') && (attempt.responseAvailable !== true || attempt.responseUnsafe === true)) {
+      return null;
+    }
+    resolved.push({ item, record: attempt });
+  }
+  return resolved;
+}
+
+function serializeExportRow(item: ExportItemInput, record: CaptureAttemptRecord): Record<string, unknown> {
+  const row: Record<string, unknown> = {
+    format: 'desket-model-bodies',
+    schemaVersion: 1,
+    startedAt: record.startedAt,
+    requestId: record.requestId,
+    attempt: record.attempt,
+    ...(typeof record.operation === 'string' && record.operation ? { operation: record.operation } : {}),
+    method: record.method,
+    routeCategory: record.routeCategory,
+    ...(typeof record.status === 'number' && Number.isFinite(record.status) ? { httpStatus: record.status } : {}),
+  };
+  if (item.sides.includes('request')) {
+    row.request = record.request;
+    const truncated = record.requestTruncated === true;
+    row.requestTruncated = truncated;
+    if (truncated) {
+      row.requestIncompleteReason = 'size-limit';
+    }
+  }
+  if (item.sides.includes('response')) {
+    row.response = record.response;
+    const exceeded = record.responseExceeded === true;
+    const interrupted = record.responseInterrupted === true;
+    const truncated = record.responseTruncated === true || exceeded || interrupted;
+    row.responseTruncated = truncated;
+    if (truncated) {
+      row.responseIncompleteReason =
+        exceeded && interrupted
+          ? 'size-limit-and-interrupted'
+          : interrupted
+            ? 'interrupted'
+            : 'size-limit';
+    }
+  }
+  return row;
+}
+
 function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, window, native, dialog, writeClipboard }: DiagnosticOptions) {
   const pendingExports = new Map<string, { report: Record<string, unknown>; expires: number; busy: boolean; timer: ReturnType<typeof setTimeout> }>();
+  let exportingBodies = false;
   const forgetExport = (token: string) => {
     const item = pendingExports.get(token);
     if (item) clearTimeout(item.timer);
@@ -99,6 +272,111 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
           return diagnostics.readCapture(input.requestId);
         }
         throw Error('Invalid diagnostic request');
+      }
+      if (command === 'export-model-bodies') {
+        const parsed = parseExportBodiesInput(input);
+        if (exportingBodies) {
+          diagnostics.event('diagnostics.command.failed', {
+            module: 'log',
+            category: 'error',
+            level: 'error',
+            status: 'failed',
+            details: { command, reason: 'export-in-progress' },
+          });
+          return { error: native($ => $['native-diagnostic-failed']), code: 'export-in-progress' };
+        }
+        exportingBodies = true;
+        try {
+          const failBodies = (code: ExportBodyErrorCode) => {
+            diagnostics.event('diagnostics.command.failed', {
+              module: 'log',
+              category: 'error',
+              level: 'error',
+              status: 'failed',
+              details: { command, reason: code },
+            });
+            return { error: native($ => $['native-diagnostic-failed']), code };
+          };
+          const isSameTrustedWindow = (ownerWindow: unknown, originalSenderId: unknown) =>
+            trusted(event) &&
+            typeof originalSenderId === 'number' &&
+            event.sender?.id === originalSenderId &&
+            Boolean(ownerWindow) &&
+            window() === ownerWindow;
+
+          if (!resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items)) {
+            return failBodies('selection-invalidated');
+          }
+
+          const originalSenderId = event.sender?.id;
+          const ownerWindow = window();
+          const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+          const selected = await dialog.showSaveDialog(ownerWindow, {
+            title: native($ => $['native-diagnostic-export']),
+            defaultPath: `desket-model-bodies-${stamp}.jsonl`,
+            filters: [{ name: 'JSONL', extensions: ['jsonl'] }],
+          });
+          if (selected.canceled || typeof selected.filePath !== 'string' || !selected.filePath) {
+            return { cancelled: true };
+          }
+          if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
+            return failBodies('window-untrusted');
+          }
+          if (!resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items)) {
+            return failBodies('selection-invalidated');
+          }
+
+          const destination = selected.filePath;
+          let handle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
+          try {
+            handle = await fs.promises.open(destination, 'wx', 0o600);
+          } catch (openError) {
+            const errCode = (openError as NodeJS.ErrnoException | null)?.code;
+            return failBodies(errCode === 'EEXIST' ? 'file-exists' : 'write-failed');
+          }
+
+          const cleanupCreatedFile = async (reason: ExportBodyErrorCode) => {
+            if (handle) {
+              const activeHandle = handle;
+              handle = null;
+              await activeHandle.close().catch(() => {});
+            }
+            try {
+              await fs.promises.unlink(destination);
+            } catch {
+              return failBodies('cleanup-failed');
+            }
+            return failBodies(reason);
+          };
+
+          if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
+            return await cleanupCreatedFile('window-untrusted');
+          }
+          const liveResolved = resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items);
+          if (!liveResolved) {
+            return await cleanupCreatedFile('selection-invalidated');
+          }
+
+          try {
+            const lines = liveResolved.map(({ item, record }) => JSON.stringify(serializeExportRow(item, record)));
+            const payload = Buffer.from(lines.join('\n') + '\n', 'utf8');
+            await handle.writeFile(payload);
+            if (typeof handle.sync === 'function') await handle.sync();
+            const closingHandle = handle;
+            handle = null;
+            await closingHandle.close();
+            diagnostics.event('diagnostics.exported', {
+              module: 'log',
+              category: 'action',
+              details: { count: lines.length, kind: 'model-bodies' },
+            });
+            return { ok: true, count: lines.length };
+          } catch {
+            return await cleanupCreatedFile('write-failed');
+          }
+        } finally {
+          exportingBodies = false;
+        }
       }
       if (command === 'settings') return input.level ? await diagnostics.setLevel(input.level) : { health: diagnostics.health() };
       if (command === 'export-log') {

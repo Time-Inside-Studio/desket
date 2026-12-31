@@ -274,3 +274,75 @@ test('CAP-01 root logger exposes capture status/attempt reads while child remain
   assert.equal(log.captureStatus().active,false);
   assert.equal(log.readCaptureAttempt({batchId:started.batchId,requestId:'req-child',entryId:st.items[0].id}).reason,'inactive');
 });
+test('CAP-04 ordinary JSONL and diagnostic ZIP exclude model bodies even when capture is active and export-model-bodies writes selected JSONL',async t=>{
+  const {EventEmitter}=require('node:events');
+  const {registerDiagnosticsController}=require('../../dist/runtime/platform/diagnostics-controller.cjs');
+  const {prepareExport,writeExport}=require('../../dist/runtime/platform/diagnostic-export.cjs');
+  const Native=require('../../dist/runtime/platform/native-dialog-i18n.cjs');
+  const {root,log}=fixture(t);
+  const started=log.setCapture(true);
+  assert.equal(started.active,true);
+  const reqSentinel='CAP04_JOINT_REQ_SENTINEL_9911';
+  const respSentinel='CAP04_JOINT_RESP_SENTINEL_8822';
+  const keySentinel='sk-cap04-joint-key-7733';
+  const child=log.child({characterId:'test.character'});
+  const handle=child.captureModel('req-joint',1,'POST','/v1/chat/completions',JSON.stringify({msg:reqSentinel,api_key:keySentinel}),keySentinel,{operation:'dialogue',characterId:'test.character',routeCategory:'chat/completions'});
+  handle.chunk(Buffer.from('data: '+respSentinel+'\r\ndata: [DONE]\n\n'));
+  handle.finish(200,true);
+  const st=log.captureStatus();
+  assert.equal(st.count,1);
+  const handlers=new Map();
+  const ipcMain=Object.assign(new EventEmitter(),{handle:(name,fn)=>handlers.set(name,fn),removeHandler:name=>handlers.delete(name)});
+  const app=Object.assign(new EventEmitter(),{getVersion:()=>'test'});
+  const bodiesFile=path.join(root,'model-bodies.jsonl');
+  const ordinaryLogFile=path.join(root,'runtime-export.jsonl');
+  let nextSavePath=bodiesFile;
+  registerDiagnosticsController({
+    app,ipcMain,diagnostics:log,trusted:e=>e.trusted===true,window:()=>'main',
+    native:selector=>Native.text('zh-CN',selector),writeClipboard(){},
+    dialog:{showMessageBox:async()=>({response:1}),showSaveDialog:async()=>({canceled:false,filePath:nextSavePath})},
+  });
+  t.after(()=>app.emit('will-quit'));
+  const invoke=handlers.get('platform:diagnostics'),trusted={trusted:true,sender:{id:1}};
+  const exportedBodies=await invoke(trusted,'export-model-bodies',{
+    batchId:started.batchId,
+    items:[{entryId:st.items[0].id,requestId:'req-joint',sides:['request','response']}],
+  });
+  assert.deepEqual(exportedBodies,{ok:true,count:1});
+  const bodiesText=fs.readFileSync(bodiesFile,'utf8');
+  assert.equal(bodiesText.includes(reqSentinel),true);
+  assert.equal(bodiesText.includes(respSentinel),true);
+  assert.equal(bodiesText.includes(keySentinel),false);
+  nextSavePath=ordinaryLogFile;
+  const ordinaryExport=await invoke(trusted,'export-log',{});
+  assert.equal(ordinaryExport.count>0,true);
+  const ordinaryText=fs.readFileSync(ordinaryLogFile,'utf8');
+  for(const secret of [reqSentinel,respSentinel,keySentinel,bodiesFile]){
+    assert.equal(ordinaryText.includes(secret),false);
+  }
+  const report=await prepareExport(log,{});
+  const zipFile=path.join(root,'joint-diagnostics.zip');
+  assert.equal((await writeExport(zipFile,report,{version:'test'})).ok,true);
+  const zipContents=await new Promise((resolve,reject)=>require('yauzl').open(zipFile,{lazyEntries:true},(error,zip)=>{
+    if(error)return reject(error);
+    const chunks=[];
+    zip.on('error',reject);
+    zip.on('end',()=>resolve(chunks.join('\n')));
+    zip.on('entry',entry=>{
+      zip.openReadStream(entry,(streamErr,stream)=>{
+        if(streamErr)return reject(streamErr);
+        const buf=[];
+        stream.on('data',c=>buf.push(c));
+        stream.on('error',reject);
+        stream.on('end',()=>{chunks.push(Buffer.concat(buf).toString('utf8'));zip.readEntry();});
+      });
+    });
+    zip.readEntry();
+  }));
+  const logDirFiles=fs.readdirSync(path.join(root,'platform-diagnostics'),{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile());
+  const diskLogs=logDirFiles.map(entry=>fs.readFileSync(path.join(entry.parentPath,entry.name),'utf8')).join('\n');
+  for(const secret of [reqSentinel,respSentinel,keySentinel,bodiesFile]){
+    assert.equal(zipContents.includes(secret),false);
+    assert.equal(diskLogs.includes(secret),false);
+  }
+});
