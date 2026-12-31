@@ -548,7 +548,7 @@ export default function Diagnostics({
             ) : !captureGroups.length ? (
               <EmptyState className="text-body">{text('captureEmptyHint')}</EmptyState>
             ) : (
-              <div className="grid min-w-0 gap-panel md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+              <div className="grid min-w-0 gap-panel md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
                 <div className="grid max-h-[55vh] min-w-0 content-start gap-control overflow-auto pr-1">
                   {captureGroups.map((group) => (
                     <section
@@ -585,19 +585,26 @@ export default function Diagnostics({
                               }
                             >
                               <div className="flex flex-wrap items-center justify-between gap-tight">
-                                <span className="font-mono font-medium break-all">
-                                  {text('captureAttemptLabel', { attempt: item.attempt })} / {item.method}{' '}
-                                  {item.routeCategory}
-                                  {typeof item.status === 'number' ? ` / ${item.status}` : ''}
+                                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono font-medium">
+                                  <span className="whitespace-nowrap">
+                                    {text('captureAttemptLabel', { attempt: item.attempt })}
+                                  </span>
+                                  <span className="whitespace-nowrap">{item.method}</span>
+                                  <span className="break-words">{item.routeCategory}</span>
+                                  {typeof item.status === 'number' && (
+                                    <span className="whitespace-nowrap tabular-nums">{item.status}</span>
+                                  )}
                                 </span>
                                 <Badge variant={outcome.variant}>{text(outcome.key)}</Badge>
                               </div>
-                              <div className="flex flex-wrap items-center gap-tight text-muted-foreground break-all">
-                                <span className="tabular-nums">
+                              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground">
+                                <span className="whitespace-nowrap tabular-nums">
                                   {new Date(item.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
                                 </span>
                                 {(item.characterId || item.operation) && (
-                                  <span>/ {[item.characterId, item.operation].filter(Boolean).join(' / ')}</span>
+                                  <span className="min-w-0 break-all">
+                                    {[item.characterId, item.operation].filter(Boolean).join(' / ')}
+                                  </span>
                                 )}
                               </div>
                             </button>
