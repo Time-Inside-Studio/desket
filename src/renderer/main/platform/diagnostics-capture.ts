@@ -1,3 +1,5 @@
+export const CAPTURE_WINDOW_MS = 10 * 60 * 1000;
+
 export interface CaptureSummaryItem {
   id: string;
   batchId: string;
@@ -82,11 +84,14 @@ export interface CaptureRequestGroup {
 
 export interface CaptureSummaryState {
   status: CaptureStatus | null;
+  loaded: boolean;
   stale: boolean;
   toggling: boolean;
   error: boolean;
   toggleError: boolean;
   lastUpdatedAt: number;
+  lastKnownBatchId?: string | null;
+  stoppedOrExpired?: 'stopped' | 'expired' | null;
 }
 
 export interface CaptureSelectionState {
@@ -102,6 +107,44 @@ export interface CaptureSelectionState {
 export interface CaptureState {
   summary: CaptureSummaryState;
   selection: CaptureSelectionState;
+  detailSelection: CaptureSelectionState;
+}
+
+export type TimelineCaptureMatchKind =
+  | 'none'
+  | 'turn-ready'
+  | 'summary-unknown'
+  | 'inactive'
+  | 'pre-capture'
+  | 'not-captured'
+  | 'evicted'
+  | 'matched';
+
+export interface TimelineCaptureEventInput {
+  code: string;
+  utcTime: string;
+  details?: Record<string, unknown>;
+}
+
+export interface TimelineCaptureSummaryInput {
+  status: CaptureStatus | null;
+  loaded: boolean;
+  stale: boolean;
+  error: boolean;
+  lastKnownBatchId?: string | null;
+  stoppedOrExpired?: 'stopped' | 'expired' | null;
+}
+
+export interface TimelineCaptureMatch {
+  kind: TimelineCaptureMatchKind;
+  attempts: CaptureSummaryItem[];
+  evicted: CaptureEvictedRef[];
+  stopReason?: 'stopped' | 'expired' | null;
+}
+
+export interface TimelineAttemptSummary {
+  attempt: number;
+  outcome: CaptureAttemptOutcome;
 }
 
 export interface CaptureControllerDeps {
@@ -197,6 +240,69 @@ export function describeAttemptOutcome(item: CaptureSummaryItem): CaptureAttempt
   return 'available';
 }
 
+export function summarizeTimelineBadgeKeys(attempts: CaptureSummaryItem[]): TimelineAttemptSummary[] {
+  return [...attempts]
+    .sort((a, b) => a.attempt - b.attempt || parseTimestamp(a.startedAt) - parseTimestamp(b.startedAt))
+    .map((item) => ({
+      attempt: item.attempt,
+      outcome: describeAttemptOutcome(item),
+    }));
+}
+
+export function resolveTimelineCaptureMatch(
+  event: TimelineCaptureEventInput,
+  summary: TimelineCaptureSummaryInput,
+): TimelineCaptureMatch {
+  if (event.code !== 'model.request.finished') {
+    return { kind: 'none', attempts: [], evicted: [] };
+  }
+  if (event.details?.operation === 'turn-ready') {
+    return { kind: 'turn-ready', attempts: [], evicted: [] };
+  }
+  if (!summary.loaded && !summary.status) {
+    return { kind: 'summary-unknown', attempts: [], evicted: [] };
+  }
+  const status = summary.status;
+  if (!status || !status.active) {
+    if (summary.stale || summary.error) {
+      return { kind: 'summary-unknown', attempts: [], evicted: [] };
+    }
+    return {
+      kind: 'inactive',
+      attempts: [],
+      evicted: [],
+      stopReason: summary.stoppedOrExpired ?? null,
+    };
+  }
+  const rawRequestId = event.details?.requestId;
+  const requestId = typeof rawRequestId === 'string' && rawRequestId.trim() ? rawRequestId : null;
+  const attempts = requestId
+    ? status.items
+        .filter((item) => item.requestId === requestId)
+        .sort((a, b) => a.attempt - b.attempt || parseTimestamp(a.startedAt) - parseTimestamp(b.startedAt))
+    : [];
+  const evicted = requestId
+    ? status.evicted
+        .filter((item) => item.requestId === requestId)
+        .sort((a, b) => a.attempt - b.attempt || parseTimestamp(a.startedAt) - parseTimestamp(b.startedAt))
+    : [];
+
+  if (attempts.length > 0) {
+    return { kind: 'matched', attempts, evicted };
+  }
+  if (evicted.length > 0) {
+    return { kind: 'evicted', attempts: [], evicted };
+  }
+  if (summary.stale || summary.error) {
+    return { kind: 'summary-unknown', attempts: [], evicted: [] };
+  }
+  const eventTimeMs = Date.parse(event.utcTime);
+  if (status.until > 0 && Number.isFinite(eventTimeMs) && eventTimeMs < status.until - CAPTURE_WINDOW_MS) {
+    return { kind: 'pre-capture', attempts: [], evicted: [] };
+  }
+  return { kind: 'not-captured', attempts: [], evicted: [] };
+}
+
 function toInactiveStatus(prev: CaptureStatus | null, next?: CaptureStatus | null): CaptureStatus {
   const capacity = next?.capacity ?? prev?.capacity ?? 8;
   return {
@@ -215,6 +321,18 @@ function sameRef(a: CaptureAttemptRef | null, b: CaptureAttemptRef): boolean {
   return !!a && a.batchId === b.batchId && a.requestId === b.requestId && a.entryId === b.entryId;
 }
 
+type SelectionChannel = 'selection' | 'detailSelection';
+
+function initialSelection(): CaptureSelectionState {
+  return {
+    selected: null,
+    loading: false,
+    readSeq: 0,
+    result: null,
+    error: false,
+  };
+}
+
 export function createCaptureStateController(deps: CaptureControllerDeps) {
   const now = deps.now ?? Date.now;
   const listeners = new Set<() => void>();
@@ -225,19 +343,17 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
   let state: CaptureState = {
     summary: {
       status: null,
+      loaded: false,
       stale: false,
       toggling: false,
       error: false,
       toggleError: false,
       lastUpdatedAt: 0,
+      lastKnownBatchId: null,
+      stoppedOrExpired: null,
     },
-    selection: {
-      selected: null,
-      loading: false,
-      readSeq: 0,
-      result: null,
-      error: false,
-    },
+    selection: initialSelection(),
+    detailSelection: initialSelection(),
   };
 
   function emit() {
@@ -261,44 +377,68 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     };
   }
 
-  function applyStatus(next: CaptureStatus, timestamp = now()) {
-    if (disposed) return;
-    const isActive = next.active && !!next.batchId && next.until > timestamp;
-    const normalized = isActive ? next : toInactiveStatus(state.summary.status, next);
-    const prevBatchId = state.summary.status?.active ? state.summary.status.batchId : null;
+  function hasSelectionContent(sel: CaptureSelectionState): boolean {
+    return (
+      sel.selected !== null ||
+      sel.result !== null ||
+      sel.loading ||
+      sel.error ||
+      sel.unavailableReason !== undefined ||
+      sel.copyStatus !== undefined
+    );
+  }
 
-    let nextSelection = state.selection;
+  function reconcileSelectionOnStatus(
+    sel: CaptureSelectionState,
+    isActive: boolean,
+    prevBatchId: string | null,
+    normalized: CaptureStatus,
+  ): CaptureSelectionState {
     if (!isActive || !normalized.batchId || prevBatchId !== normalized.batchId) {
-      if (
-        state.selection.selected !== null ||
-        state.selection.result !== null ||
-        state.selection.loading ||
-        state.selection.error ||
-        state.selection.unavailableReason !== undefined ||
-        state.selection.copyStatus !== undefined
-      ) {
-        nextSelection = clearedSelection(state.selection.readSeq + 1);
-      }
-    } else if (state.selection.selected) {
-      const selected = state.selection.selected;
+      return hasSelectionContent(sel) ? clearedSelection(sel.readSeq + 1) : sel;
+    }
+    if (sel.selected) {
+      const selected = sel.selected;
       const stillPresent = normalized.items.some((item) => item.id === selected.entryId);
       if (!stillPresent) {
         const wasEvicted = normalized.evicted.some(
           (ev) => ev.id === selected.entryId && ev.requestId === selected.requestId,
         );
-        nextSelection = clearedSelection(state.selection.readSeq + 1, wasEvicted ? 'evicted' : 'not-found');
+        return clearedSelection(sel.readSeq + 1, wasEvicted ? 'evicted' : 'not-found');
       }
     }
+    return sel;
+  }
+
+  function applyStatus(next: CaptureStatus, timestamp = now()) {
+    if (disposed) return;
+    const prevStatus = state.summary.status;
+    const prevActive = prevStatus?.active === true;
+    const prevBatchId = prevActive ? prevStatus.batchId : null;
+    const isActive = next.active && !!next.batchId && next.until > timestamp;
+    const normalized = isActive ? next : toInactiveStatus(prevStatus, next);
+
+    let nextStoppedOrExpired = state.summary.stoppedOrExpired ?? null;
+    if (isActive) {
+      nextStoppedOrExpired = null;
+    } else if (prevActive) {
+      nextStoppedOrExpired = prevStatus.until > 0 && timestamp >= prevStatus.until ? 'expired' : 'stopped';
+    }
+    const nextLastKnownBatchId = isActive ? normalized.batchId : (prevBatchId ?? state.summary.lastKnownBatchId ?? null);
 
     setState({
       summary: {
         ...state.summary,
         status: normalized,
+        loaded: true,
         stale: false,
         error: false,
         lastUpdatedAt: timestamp,
+        lastKnownBatchId: nextLastKnownBatchId,
+        stoppedOrExpired: nextStoppedOrExpired,
       },
-      selection: nextSelection,
+      selection: reconcileSelectionOnStatus(state.selection, isActive, prevBatchId, normalized),
+      detailSelection: reconcileSelectionOnStatus(state.detailSelection, isActive, prevBatchId, normalized),
     });
   }
 
@@ -309,17 +449,21 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     setState({
       summary: {
         ...state.summary,
+        loaded: true,
         status: toInactiveStatus(current),
+        lastKnownBatchId: current.batchId ?? state.summary.lastKnownBatchId ?? null,
+        stoppedOrExpired: 'expired',
       },
       selection: clearedSelection(state.selection.readSeq + 1),
+      detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
     });
   }
 
-  function beginSelect(ref: CaptureAttemptRef): number {
-    const nextSeq = state.selection.readSeq + 1;
+  function beginSelectOn(channel: SelectionChannel, ref: CaptureAttemptRef): number {
+    const nextSeq = state[channel].readSeq + 1;
     setState({
       ...state,
-      selection: {
+      [channel]: {
         selected: ref,
         loading: true,
         readSeq: nextSeq,
@@ -332,50 +476,88 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     return nextSeq;
   }
 
-  function isCurrentRead(seq: number, ref: CaptureAttemptRef): boolean {
+  function isCurrentReadOn(channel: SelectionChannel, seq: number, ref: CaptureAttemptRef): boolean {
     if (disposed) return false;
-    if (seq !== state.selection.readSeq) return false;
+    if (seq !== state[channel].readSeq) return false;
     const status = state.summary.status;
     if (!status || !status.active || status.batchId !== ref.batchId) return false;
-    return sameRef(state.selection.selected, ref);
+    return sameRef(state[channel].selected, ref);
   }
 
-  function resolveRead(seq: number, ref: CaptureAttemptRef, result: CaptureReadAttemptResult): boolean {
-    if (!isCurrentRead(seq, ref)) return false;
+  function markStatusEntryEvicted(status: CaptureStatus | null, ref: CaptureAttemptRef): CaptureStatus | null {
+    if (!status || status.batchId !== ref.batchId) return status;
+    const idx = status.items.findIndex((item) => item.id === ref.entryId && item.requestId === ref.requestId);
+    if (idx === -1) return status;
+    const target = status.items[idx];
+    const nextItems = status.items.filter((_, i) => i !== idx);
+    const alreadyEvicted = status.evicted.some((ev) => ev.id === target.id && ev.requestId === target.requestId);
+    const nextEvicted = alreadyEvicted
+      ? status.evicted
+      : [...status.evicted, { id: target.id, requestId: target.requestId, attempt: target.attempt, startedAt: target.startedAt }];
+    return {
+      ...status,
+      count: nextItems.length,
+      inProgressCount: nextItems.filter((item) => !item.complete).length,
+      items: nextItems,
+      evicted: nextEvicted,
+    };
+  }
+
+  function resolveReadOn(
+    channel: SelectionChannel,
+    seq: number,
+    ref: CaptureAttemptRef,
+    result: CaptureReadAttemptResult,
+  ): boolean {
+    if (!isCurrentReadOn(channel, seq, ref)) return false;
     if (!result.active || result.reason === 'inactive') {
+      const prev = state.summary.status;
+      const stopReason = prev?.active && prev.until > 0 && now() >= prev.until ? 'expired' : 'stopped';
       setState({
         summary: {
           ...state.summary,
-          status: toInactiveStatus(state.summary.status),
+          loaded: true,
+          status: toInactiveStatus(prev),
+          lastKnownBatchId: prev?.batchId ?? state.summary.lastKnownBatchId ?? null,
+          stoppedOrExpired: stopReason,
         },
         selection: clearedSelection(state.selection.readSeq + 1),
+        detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
       });
       return true;
     }
     if (result.reason === 'batch-mismatch') {
       setState({
         ...state,
-        selection: clearedSelection(state.selection.readSeq + 1),
+        [channel]: clearedSelection(state[channel].readSeq + 1),
       });
       return true;
     }
     if (!result.found) {
+      const unavailableReason = result.reason === 'evicted' ? 'evicted' : 'not-found';
+      const nextSummaryStatus =
+        unavailableReason === 'evicted' ? markStatusEntryEvicted(state.summary.status, ref) : state.summary.status;
       setState({
         ...state,
-        selection: {
-          ...state.selection,
+        summary:
+          nextSummaryStatus === state.summary.status
+            ? state.summary
+            : { ...state.summary, status: nextSummaryStatus },
+        [channel]: {
+          ...state[channel],
           loading: false,
-          result,
+          result: null,
           error: false,
-          unavailableReason: result.reason === 'evicted' ? 'evicted' : 'not-found',
+          unavailableReason,
+          copyStatus: undefined,
         },
       });
       return true;
     }
     setState({
       ...state,
-      selection: {
-        ...state.selection,
+      [channel]: {
+        ...state[channel],
         loading: false,
         result,
         error: false,
@@ -385,12 +567,12 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     return true;
   }
 
-  function rejectRead(seq: number, ref: CaptureAttemptRef): boolean {
-    if (!isCurrentRead(seq, ref)) return false;
+  function rejectReadOn(channel: SelectionChannel, seq: number, ref: CaptureAttemptRef): boolean {
+    if (!isCurrentReadOn(channel, seq, ref)) return false;
     setState({
       ...state,
-      selection: {
-        ...state.selection,
+      [channel]: {
+        ...state[channel],
         loading: false,
         result: null,
         error: true,
@@ -399,36 +581,37 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     return true;
   }
 
-  async function selectAttempt(ref: CaptureAttemptRef): Promise<void> {
+  async function selectAttemptOn(channel: SelectionChannel, ref: CaptureAttemptRef): Promise<void> {
     if (disposed) return;
-    const seq = beginSelect(ref);
+    const seq = beginSelectOn(channel, ref);
     try {
       const result = await deps.callReadAttempt(ref);
-      resolveRead(seq, ref, result);
+      resolveReadOn(channel, seq, ref, result);
     } catch {
-      rejectRead(seq, ref);
+      rejectReadOn(channel, seq, ref);
     }
   }
 
-  async function retrySelected(): Promise<void> {
-    if (!state.selection.selected) return;
-    await selectAttempt(state.selection.selected);
+  async function retrySelectedOn(channel: SelectionChannel): Promise<void> {
+    const selected = state[channel].selected;
+    if (!selected) return;
+    await selectAttemptOn(channel, selected);
   }
 
-  function clearSelection() {
+  function clearSelectionOn(channel: SelectionChannel, unavailableReason?: 'evicted' | 'not-found') {
     if (disposed) return;
     setState({
       ...state,
-      selection: clearedSelection(state.selection.readSeq + 1),
+      [channel]: clearedSelection(state[channel].readSeq + 1, unavailableReason),
     });
   }
 
-  function setCopyStatus(copyStatus?: string) {
+  function setCopyStatusOn(channel: SelectionChannel, copyStatus?: string) {
     if (disposed) return;
     setState({
       ...state,
-      selection: {
-        ...state.selection,
+      [channel]: {
+        ...state[channel],
         copyStatus,
       },
     });
@@ -504,6 +687,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
           ...state.summary,
           toggling: false,
           toggleError: false,
+          ...(targetEnabled ? {} : { stoppedOrExpired: 'stopped' }),
         },
       });
     } catch {
@@ -529,6 +713,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
           stale: true,
           error: true,
           toggleError: false,
+          ...(targetEnabled ? {} : { stoppedOrExpired: 'stopped' }),
         },
       });
     }
@@ -544,6 +729,11 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
         readSeq: state.selection.readSeq + 1,
         loading: false,
       },
+      detailSelection: {
+        ...state.detailSelection,
+        readSeq: state.detailSelection.readSeq + 1,
+        loading: false,
+      },
     };
   }
 
@@ -554,6 +744,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     state = {
       ...state,
       selection: clearedSelection(state.selection.readSeq + 1),
+      detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
     };
     listeners.clear();
   }
@@ -568,13 +759,23 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     },
     applyStatus,
     checkExpiry,
-    beginSelect,
-    resolveRead,
-    rejectRead,
-    selectAttempt,
-    retrySelected,
-    clearSelection,
-    setCopyStatus,
+    beginSelect: (ref: CaptureAttemptRef) => beginSelectOn('selection', ref),
+    resolveRead: (seq: number, ref: CaptureAttemptRef, result: CaptureReadAttemptResult) =>
+      resolveReadOn('selection', seq, ref, result),
+    rejectRead: (seq: number, ref: CaptureAttemptRef) => rejectReadOn('selection', seq, ref),
+    selectAttempt: (ref: CaptureAttemptRef) => selectAttemptOn('selection', ref),
+    retrySelected: () => retrySelectedOn('selection'),
+    clearSelection: () => clearSelectionOn('selection'),
+    setCopyStatus: (copyStatus?: string) => setCopyStatusOn('selection', copyStatus),
+    beginDetailSelect: (ref: CaptureAttemptRef) => beginSelectOn('detailSelection', ref),
+    resolveDetailRead: (seq: number, ref: CaptureAttemptRef, result: CaptureReadAttemptResult) =>
+      resolveReadOn('detailSelection', seq, ref, result),
+    rejectDetailRead: (seq: number, ref: CaptureAttemptRef) => rejectReadOn('detailSelection', seq, ref),
+    selectDetailAttempt: (ref: CaptureAttemptRef) => selectAttemptOn('detailSelection', ref),
+    retryDetailSelected: () => retrySelectedOn('detailSelection'),
+    clearDetailSelection: () => clearSelectionOn('detailSelection'),
+    markDetailEvicted: () => clearSelectionOn('detailSelection', 'evicted'),
+    setDetailCopyStatus: (copyStatus?: string) => setCopyStatusOn('detailSelection', copyStatus),
     pollOnce,
     toggleCapture,
     cancelInFlight,

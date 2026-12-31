@@ -15,6 +15,8 @@ import {
   formatRemaining,
   getLatestCapturedItem,
   groupCapturedAttempts,
+  resolveTimelineCaptureMatch,
+  summarizeTimelineBadgeKeys,
   type CaptureAttemptOutcome,
   type CaptureAttemptRecord,
 } from './diagnostics-capture';
@@ -76,6 +78,26 @@ function outcomeBadge(outcome: CaptureAttemptOutcome): {
       return { key: 'noBody', variant: 'secondary' };
     case 'available':
       return { key: 'outcomeAvailable', variant: 'success' };
+  }
+}
+
+function timelineOutcomeMeta(outcome: CaptureAttemptOutcome): {
+  key: DiagnosticsKey;
+  variant: 'default' | 'secondary' | 'success' | 'warning' | 'destructive';
+} {
+  switch (outcome) {
+    case 'in-progress':
+      return { key: 'timelineBodyInProgress', variant: 'default' };
+    case 'capture-failed':
+      return { key: 'timelineBodyFailed', variant: 'destructive' };
+    case 'partial':
+      return { key: 'timelineBodyPartial', variant: 'warning' };
+    case 'unavailable':
+      return { key: 'timelineBodyUnavailable', variant: 'warning' };
+    case 'no-body':
+      return { key: 'timelineBodyNoBody', variant: 'secondary' };
+    case 'available':
+      return { key: 'timelineBodyAvailable', variant: 'success' };
   }
 }
 
@@ -174,8 +196,8 @@ export default function Diagnostics({
 
   const [detail, setDetail] = useState<LogEvent | null>(null);
   const request = useRef(0);
-  const [bodies, setBodies] = useState<CapturedAttempt[] | null>(null);
-  const [copyStatus, setCopyStatus] = useState<DiagnosticsKey>();
+  const detailAutoSelectedRef = useRef<string | null>(null);
+  const [detailEvictedAttempt, setDetailEvictedAttempt] = useState<number | null>(null);
 
   const captureControllerRef = useRef<ReturnType<typeof createCaptureStateController> | null>(null);
   if (!captureControllerRef.current) {
@@ -264,23 +286,47 @@ export default function Diagnostics({
     };
   }, [captureActive, captureUntil, captureController]);
 
+  const detailMatch = useMemo(
+    () => (detail ? resolveTimelineCaptureMatch(detail, captureState.summary) : null),
+    [detail, captureState.summary],
+  );
+
+  const detailSlots = useMemo(() => {
+    if (!detailMatch || detailMatch.kind !== 'matched') return [];
+    const retained = detailMatch.attempts.map((item) => ({
+      kind: 'retained' as const,
+      attempt: item.attempt,
+      item,
+    }));
+    const evicted = detailMatch.evicted.map((ev) => ({
+      kind: 'evicted' as const,
+      attempt: ev.attempt,
+      evicted: ev,
+    }));
+    return [...retained, ...evicted].sort((a, b) => a.attempt - b.attempt);
+  }, [detailMatch]);
+
   useEffect(() => {
-    setBodies(null);
-    setCopyStatus(undefined);
-    const requestId = detail?.details?.requestId;
-    if (detail?.code !== 'model.request.finished' || typeof requestId !== 'string' || !captureActive) return;
-    let current = true;
-    void logger('model-bodies', { requestId })
-      .then((result) => {
-        if (current && result.until > Date.now()) setBodies(result.attempts);
-      })
-      .catch(() => {
-        if (current) setBodies([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [detail, captureActive]);
+    detailAutoSelectedRef.current = null;
+    setDetailEvictedAttempt(null);
+    captureController.clearDetailSelection();
+  }, [detail?.eventId, captureController]);
+
+  useEffect(() => {
+    if (!detail || !detailMatch || detailMatch.kind !== 'matched' || !detailMatch.attempts.length) return;
+    const batchId = captureStatus?.batchId;
+    if (!batchId) return;
+    const key = `${detail.eventId}:${batchId}`;
+    if (detailAutoSelectedRef.current === key) return;
+    detailAutoSelectedRef.current = key;
+    const first = detailMatch.attempts[0];
+    setDetailEvictedAttempt(null);
+    void captureController.selectDetailAttempt({
+      batchId: first.batchId,
+      requestId: first.requestId,
+      entryId: first.id,
+    });
+  }, [detail, detailMatch, captureStatus?.batchId, captureController]);
 
   const load = useCallback(async () => {
     const generation = ++request.current;
@@ -351,8 +397,56 @@ export default function Diagnostics({
   };
 
   const eventTitle = (row: LogEvent) => {
+    if (row.code === 'model.request.finished' && row.details?.operation === 'turn-ready') {
+      return text('turnReadyTitle');
+    }
     const label = Object.hasOwn(diagnosticEvents, row.code) ? diagnosticEvents[row.code] : undefined;
     return label ? text(label) : row.code;
+  };
+  const timelineIndicator = (row: LogEvent) => {
+    const match = resolveTimelineCaptureMatch(row, captureState.summary);
+    if (match.kind === 'turn-ready') {
+      return { label: text('turnReadyTitle'), variant: 'secondary' as const };
+    }
+    if (match.kind === 'evicted') {
+      return { label: text('timelineBodyEvicted'), variant: 'warning' as const };
+    }
+    if (match.kind !== 'matched') return null;
+
+    const summaries = summarizeTimelineBadgeKeys(match.attempts);
+    if (summaries.length === 1 && match.evicted.length === 0) {
+      const meta = timelineOutcomeMeta(summaries[0].outcome);
+      return { label: text(meta.key), variant: meta.variant };
+    }
+    const entries = [
+      ...summaries.map((item) => ({
+        attempt: item.attempt,
+        label: text(timelineOutcomeMeta(item.outcome).key),
+        outcome: item.outcome as CaptureAttemptOutcome | 'evicted',
+      })),
+      ...match.evicted.map((item) => ({
+        attempt: item.attempt,
+        label: text('timelineBodyEvicted'),
+        outcome: 'evicted' as const,
+      })),
+    ].sort((a, b) => a.attempt - b.attempt);
+
+    const variant = entries.some((entry) => entry.outcome === 'capture-failed')
+      ? ('destructive' as const)
+      : entries.some(
+            (entry) => entry.outcome === 'partial' || entry.outcome === 'unavailable' || entry.outcome === 'evicted',
+          )
+        ? ('warning' as const)
+        : entries.some((entry) => entry.outcome === 'in-progress')
+          ? ('default' as const)
+          : entries.every((entry) => entry.outcome === 'available')
+            ? ('success' as const)
+            : ('secondary' as const);
+
+    return {
+      label: entries.map((entry) => `#${entry.attempt} ${entry.label}`).join(' / '),
+      variant,
+    };
   };
   const switchLevel = async () => {
     setBusy(true);
@@ -367,6 +461,8 @@ export default function Diagnostics({
   };
 
   const selectedAttempt = captureState.selection.result?.attempt;
+  const detailSelection = captureState.detailSelection;
+  const detailAttempt = detailSelection.result?.attempt;
   const selectedOutcome = latestItem ? outcomeBadge(describeAttemptOutcome(latestItem)) : null;
 
   return (
@@ -500,23 +596,34 @@ export default function Diagnostics({
         </div>
         {visible.length ? (
           <div className="max-h-[65vh] overflow-auto p-inset font-mono text-caption leading-relaxed select-text">
-            {visible.map((row) => (
-              <button
-                key={row.eventId}
-                type="button"
-                onClick={() => setDetail(row)}
-                className={
-                  'block w-full whitespace-pre-wrap break-all rounded-control text-left select-text hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ' +
-                  (row.level === 'error' || row.level === 'fatal'
-                    ? 'text-destructive'
-                    : row.level === 'warn'
-                      ? 'text-warning'
-                      : '')
-                }
-              >
-                {formatLine(row, i18n.language)}
-              </button>
-            ))}
+            {visible.map((row) => {
+              const indicator = timelineIndicator(row);
+              return (
+                <button
+                  key={row.eventId}
+                  type="button"
+                  onClick={() => setDetail(row)}
+                  className={
+                    'block w-full whitespace-pre-wrap break-all rounded-control text-left select-text hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ' +
+                    (row.level === 'error' || row.level === 'fatal'
+                      ? 'text-destructive'
+                      : row.level === 'warn'
+                        ? 'text-warning'
+                        : '')
+                  }
+                >
+                  {formatLine(row, i18n.language)}
+                  {indicator && (
+                    <>
+                      {' '}
+                      <Badge variant={indicator.variant} className="align-middle font-sans">
+                        {indicator.label}
+                      </Badge>
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </div>
         ) : busy ? (
           <PageSkeleton layout="logs" label={text('loading')} />
@@ -589,12 +696,18 @@ export default function Diagnostics({
                                   <span className="whitespace-nowrap">
                                     {text('captureAttemptLabel', { attempt: item.attempt })}
                                   </span>
+                                  {' '}
                                   <span className="whitespace-nowrap">{item.method}</span>
+                                  {' '}
                                   <span className="break-words">{item.routeCategory}</span>
                                   {typeof item.status === 'number' && (
-                                    <span className="whitespace-nowrap tabular-nums">{item.status}</span>
+                                    <>
+                                      {' '}
+                                      <span className="whitespace-nowrap tabular-nums">{item.status}</span>
+                                    </>
                                   )}
                                 </span>
+                                {' '}
                                 <Badge variant={outcome.variant}>{text(outcome.key)}</Badge>
                               </div>
                               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-muted-foreground">
@@ -602,9 +715,12 @@ export default function Diagnostics({
                                   {new Date(item.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
                                 </span>
                                 {(item.characterId || item.operation) && (
-                                  <span className="min-w-0 break-all">
-                                    {[item.characterId, item.operation].filter(Boolean).join(' / ')}
-                                  </span>
+                                  <>
+                                    {' '}
+                                    <span className="min-w-0 break-all">
+                                      {[item.characterId, item.operation].filter(Boolean).join(' / ')}
+                                    </span>
+                                  </>
                                 )}
                               </div>
                             </button>
@@ -668,17 +784,106 @@ export default function Diagnostics({
             </DialogDescription>
           </DialogHeader>
           <div className="grid max-h-[60vh] min-w-0 gap-field overflow-auto">
-            {bodies?.length === 0 && <Notice>{text('captureMissing')}</Notice>}
-            {bodies && copyStatus && (
-              <p role="status" className="text-caption">
-                {text(copyStatus)}
-              </p>
+            {detailMatch?.kind === 'turn-ready' && <Notice>{text('turnReadyDetailHint')}</Notice>}
+            {detailMatch?.kind === 'summary-unknown' && (
+              <Notice tone="warning" className="flex flex-wrap items-center justify-between gap-tight">
+                <span>{text('captureSummaryUnknownNotice')}</span>
+                <Button size="sm" variant="outline" onClick={() => void captureController.pollOnce()}>
+                  {text('captureRetry')}
+                </Button>
+              </Notice>
             )}
-            {bodies?.map((item) => (
-              <div key={item.attempt} className="grid min-w-0">
-                <CapturedAttemptViewer item={item} onCopyStatus={(next) => setCopyStatus(next)} text={text} />
+            {detailMatch?.kind === 'inactive' && (
+              <Notice>
+                {text(
+                  detailMatch.stopReason === 'stopped'
+                    ? 'captureStoppedNotice'
+                    : detailMatch.stopReason === 'expired'
+                      ? 'captureExpiredNotice'
+                      : 'captureGenericUnavailableNotice',
+                )}
+              </Notice>
+            )}
+            {detailMatch?.kind === 'pre-capture' && <Notice>{text('capturePreCaptureNotice')}</Notice>}
+            {detailMatch?.kind === 'not-captured' && <Notice>{text('captureNotCapturedNotice')}</Notice>}
+            {detailMatch?.kind === 'evicted' && <Notice tone="warning">{text('captureEvictedNotice')}</Notice>}
+            {detailMatch?.kind === 'matched' && (
+              <div className="grid min-w-0 gap-field">
+                {detailSlots.length > 1 && (
+                  <div className="flex flex-wrap gap-tight" role="group" aria-label={text('capturedRequestsTitle')}>
+                    {detailSlots.map((slot) => {
+                      const isSelected =
+                        slot.kind === 'retained'
+                          ? detailSelection.selected?.entryId === slot.item.id
+                          : detailEvictedAttempt === slot.attempt && detailSelection.unavailableReason === 'evicted';
+                      const badge =
+                        slot.kind === 'retained'
+                          ? timelineOutcomeMeta(describeAttemptOutcome(slot.item))
+                          : { key: 'timelineBodyEvicted' as const, variant: 'warning' as const };
+                      return (
+                        <Button
+                          key={slot.kind === 'retained' ? slot.item.id : `evicted-${slot.evicted.id}`}
+                          type="button"
+                          size="sm"
+                          variant={isSelected ? 'secondary' : 'outline'}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            if (slot.kind === 'evicted') {
+                              setDetailEvictedAttempt(slot.attempt);
+                              captureController.markDetailEvicted();
+                            } else {
+                              setDetailEvictedAttempt(null);
+                              void captureController.selectDetailAttempt({
+                                batchId: slot.item.batchId,
+                                requestId: slot.item.requestId,
+                                entryId: slot.item.id,
+                              });
+                            }
+                          }}
+                        >
+                          <span>#{slot.attempt}</span>
+                          {' '}
+                          <Badge variant={badge.variant}>{text(badge.key)}</Badge>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
+                {detailSelection.unavailableReason === 'evicted' ? (
+                  <Notice tone="warning">{text('captureEvictedNotice')}</Notice>
+                ) : detailSelection.unavailableReason === 'not-found' ? (
+                  <Notice tone="warning">{text('captureNotFoundNotice')}</Notice>
+                ) : detailSelection.loading ? (
+                  <p className="text-body text-muted-foreground">{text('captureLoadingBody')}</p>
+                ) : detailSelection.error ? (
+                  <Notice tone="error" className="flex flex-wrap items-center justify-between gap-tight">
+                    <span>{text('captureReadError')}</span>
+                    <Button size="sm" variant="outline" onClick={() => void captureController.retryDetailSelected()}>
+                      {text('captureRetry')}
+                    </Button>
+                  </Notice>
+                ) : detailSelection.result?.found && !detailSelection.result.attempt ? (
+                  <Notice className="flex flex-wrap items-center justify-between gap-tight">
+                    <span>{text('captureInProgressNotice')}</span>
+                    <Button size="sm" variant="outline" onClick={() => void captureController.retryDetailSelected()}>
+                      {text('refresh')}
+                    </Button>
+                  </Notice>
+                ) : detailAttempt ? (
+                  <>
+                    {describeAttemptOutcome(detailAttempt) === 'no-body' && (
+                      <Notice>{text('captureNoBodyNotice')}</Notice>
+                    )}
+                    <CapturedAttemptViewer
+                      item={detailAttempt}
+                      copyStatus={detailSelection.copyStatus as DiagnosticsKey | undefined}
+                      onCopyStatus={(next) => captureController.setDetailCopyStatus(next)}
+                      text={text}
+                    />
+                  </>
+                ) : null}
               </div>
-            ))}
+            )}
             <pre className="whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">
               {JSON.stringify(detail, null, 2)}
             </pre>

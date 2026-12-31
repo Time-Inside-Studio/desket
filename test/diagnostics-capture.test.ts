@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CAPTURE_WINDOW_MS,
   createCaptureStateController,
   describeAttemptOutcome,
   formatRemaining,
   getLatestCapturedItem,
   groupCapturedAttempts,
+  resolveTimelineCaptureMatch,
+  summarizeTimelineBadgeKeys,
   type CaptureReadAttemptResult,
   type CaptureStatus,
   type CaptureSummaryItem,
@@ -489,4 +492,391 @@ test('toggle failure retains previous status and unlocks button, and read failur
   await controller.retrySelected();
   assert.equal(controller.getState().selection.error, false);
   assert.equal(controller.getState().selection.result?.attempt?.response, 'ok-resp');
+});
+
+test('resolveTimelineCaptureMatch matches strictly by requestId, isolates turn-ready, and preserves non-dialogue HTTP', () => {
+  const until = 1_700_000_600_000;
+  const startedAt = new Date(until - 300_000).toISOString();
+  const dialogueItem = makeItem({
+    id: 'e-dlg',
+    batchId: 'b1',
+    requestId: 'req-dlg',
+    attempt: 1,
+    startedAt,
+    operation: 'dialogue',
+    characterId: 'char-a',
+  });
+  const modelsItem = makeItem({
+    id: 'e-models',
+    batchId: 'b1',
+    requestId: 'req-models',
+    attempt: 1,
+    startedAt,
+    method: 'GET',
+    routeCategory: 'models',
+    operation: 'models',
+    requestHasContent: false,
+    requestAvailable: false,
+    responseHasContent: true,
+    responseAvailable: true,
+  });
+  const probeFailedItem = makeItem({
+    id: 'e-probe',
+    batchId: 'b1',
+    requestId: 'req-probe',
+    attempt: 1,
+    startedAt,
+    operation: 'probe',
+    captureFailed: true,
+    status: 500,
+  });
+  const summary = {
+    status: makeStatus({
+      active: true,
+      batchId: 'b1',
+      until,
+      count: 3,
+      items: [dialogueItem, modelsItem, probeFailedItem],
+    }),
+    loaded: true,
+    stale: false,
+    error: false,
+  };
+
+  assert.equal(
+    resolveTimelineCaptureMatch({ code: 'model.request.started', utcTime: startedAt, details: { requestId: 'req-dlg' } }, summary).kind,
+    'none',
+  );
+
+  // Same-second turn-ready event never matches captured HTTP item even with same timestamp / traceId / character
+  const turnReadyMatch = resolveTimelineCaptureMatch(
+    {
+      code: 'model.request.finished',
+      utcTime: startedAt,
+      details: { operation: 'turn-ready', traceId: 't1', characterId: 'char-a' },
+    },
+    summary,
+  );
+  assert.equal(turnReadyMatch.kind, 'turn-ready');
+  assert.deepEqual(turnReadyMatch.attempts, []);
+
+  // Cross-character same-second event with a different requestId does NOT match char-a's item
+  const otherCharSameSecond = resolveTimelineCaptureMatch(
+    {
+      code: 'model.request.finished',
+      utcTime: startedAt,
+      details: { operation: 'dialogue', requestId: 'req-other-char', route: 'chat/completions', characterId: 'char-b' },
+    },
+    summary,
+  );
+  assert.equal(otherCharSameSecond.kind, 'not-captured');
+  assert.deepEqual(otherCharSameSecond.attempts, []);
+
+  // Route present without requestId match is NOT labeled available
+  const routeWithoutMatch = resolveTimelineCaptureMatch(
+    {
+      code: 'model.request.finished',
+      utcTime: startedAt,
+      details: { operation: 'dialogue', route: 'interactions', traceId: 'trace-x' },
+    },
+    summary,
+  );
+  assert.equal(routeWithoutMatch.kind, 'not-captured');
+
+  // Exact requestId matches dialogue and non-dialogue real HTTP attempts
+  const dlgMatch = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: startedAt, details: { operation: 'dialogue', requestId: 'req-dlg' } },
+    summary,
+  );
+  assert.equal(dlgMatch.kind, 'matched');
+  assert.deepEqual(summarizeTimelineBadgeKeys(dlgMatch.attempts), [{ attempt: 1, outcome: 'available' }]);
+
+  const modelsMatch = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: startedAt, details: { operation: 'models', requestId: 'req-models' } },
+    summary,
+  );
+  assert.equal(modelsMatch.kind, 'matched');
+  assert.deepEqual(summarizeTimelineBadgeKeys(modelsMatch.attempts), [{ attempt: 1, outcome: 'available' }]);
+
+  const probeMatch = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: startedAt, details: { operation: 'probe', requestId: 'req-probe' } },
+    summary,
+  );
+  assert.equal(probeMatch.kind, 'matched');
+  assert.deepEqual(summarizeTimelineBadgeKeys(probeMatch.attempts), [{ attempt: 1, outcome: 'capture-failed' }]);
+});
+
+test('multi-attempt request preserves attempt order and partial eviction flags evicted vs retained', () => {
+  const until = 1_700_000_600_000;
+  const startedAt = new Date(until - 100_000).toISOString();
+  const attempt2 = makeItem({
+    id: 'e-2',
+    batchId: 'b1',
+    requestId: 'req-multi',
+    attempt: 2,
+    startedAt: new Date(until - 99_000).toISOString(),
+    responseTruncated: true,
+  });
+  const attempt3 = makeItem({
+    id: 'e-3',
+    batchId: 'b1',
+    requestId: 'req-multi',
+    attempt: 3,
+    startedAt: new Date(until - 98_000).toISOString(),
+  });
+  const summary = {
+    status: makeStatus({
+      active: true,
+      batchId: 'b1',
+      until,
+      count: 2,
+      // Deliberately unsorted in input
+      items: [attempt3, attempt2],
+      evicted: [{ id: 'e-1', requestId: 'req-multi', attempt: 1, startedAt }],
+    }),
+    loaded: true,
+    stale: false,
+    error: false,
+  };
+
+  const match = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: startedAt, details: { operation: 'dialogue', requestId: 'req-multi' } },
+    summary,
+  );
+  assert.equal(match.kind, 'matched');
+  assert.deepEqual(
+    match.attempts.map((a) => a.attempt),
+    [2, 3],
+  );
+  assert.deepEqual(
+    match.evicted.map((e) => e.attempt),
+    [1],
+  );
+  assert.deepEqual(summarizeTimelineBadgeKeys(match.attempts), [
+    { attempt: 2, outcome: 'partial' },
+    { attempt: 3, outcome: 'available' },
+  ]);
+
+  // All attempts evicted -> kind: 'evicted'
+  const fullyEvicted = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: startedAt, details: { operation: 'dialogue', requestId: 'req-gone' } },
+    {
+      ...summary,
+      status: makeStatus({
+        active: true,
+        batchId: 'b1',
+        until,
+        count: 0,
+        items: [],
+        evicted: [{ id: 'e-g1', requestId: 'req-gone', attempt: 1, startedAt }],
+      }),
+    },
+  );
+  assert.equal(fullyEvicted.kind, 'evicted');
+  assert.equal(fullyEvicted.evicted.length, 1);
+});
+
+test('pre-capture timestamp, stale summary unknown, and inactive stopReason transitions do not infer across toggles', async () => {
+  const until = 1_700_000_600_000;
+  const batchStart = until - CAPTURE_WINDOW_MS;
+  const beforeBatch = new Date(batchStart - 1).toISOString();
+  const insideBatch = new Date(batchStart + 1000).toISOString();
+
+  // Never loaded -> summary-unknown
+  assert.equal(
+    resolveTimelineCaptureMatch(
+      { code: 'model.request.finished', utcTime: insideBatch, details: { requestId: 'r1' } },
+      { status: null, loaded: false, stale: false, error: false },
+    ).kind,
+    'summary-unknown',
+  );
+
+  // Never active -> inactive with stopReason null
+  const neverActive = resolveTimelineCaptureMatch(
+    { code: 'model.request.finished', utcTime: insideBatch, details: { requestId: 'r1' } },
+    { status: makeStatus({ active: false, batchId: null, until: 0 }), loaded: true, stale: false, error: false },
+  );
+  assert.equal(neverActive.kind, 'inactive');
+  assert.equal(neverActive.stopReason, null);
+
+  // Active batch: pre-capture vs not-captured
+  const activeSummary = {
+    status: makeStatus({ active: true, batchId: 'b1', until, count: 0, items: [] }),
+    loaded: true,
+    stale: false,
+    error: false,
+  };
+  assert.equal(
+    resolveTimelineCaptureMatch(
+      { code: 'model.request.finished', utcTime: beforeBatch, details: { requestId: 'r-old' } },
+      activeSummary,
+    ).kind,
+    'pre-capture',
+  );
+  assert.equal(
+    resolveTimelineCaptureMatch(
+      { code: 'model.request.finished', utcTime: insideBatch, details: { requestId: 'r-missing' } },
+      activeSummary,
+    ).kind,
+    'not-captured',
+  );
+
+  // Stale summary without match -> summary-unknown (NOT not-captured!)
+  assert.equal(
+    resolveTimelineCaptureMatch(
+      { code: 'model.request.finished', utcTime: insideBatch, details: { requestId: 'r-missing' } },
+      { ...activeSummary, stale: true, error: true },
+    ).kind,
+    'summary-unknown',
+  );
+
+  // Controller tracks stopped vs expired
+  let nowMs = batchStart + 10_000;
+  let statusResp = makeStatus({ active: true, batchId: 'b1', until, count: 0, items: [] });
+  const controller = createCaptureStateController({
+    now: () => nowMs,
+    callStatus: async () => statusResp,
+    callReadAttempt: async () => ({ active: false, until: 0, batchId: null, found: false, reason: 'inactive' }),
+    callToggle: async (enabled) => ({
+      active: enabled,
+      batchId: enabled ? 'b2' : null,
+      until: enabled ? nowMs + CAPTURE_WINDOW_MS : 0,
+    }),
+  });
+  await controller.pollOnce();
+  assert.equal(controller.getState().summary.stoppedOrExpired, null);
+
+  // Stop capture
+  statusResp = makeStatus({ active: false, batchId: null, until: 0 });
+  await controller.toggleCapture();
+  assert.equal(controller.getState().summary.stoppedOrExpired, 'stopped');
+
+  // Reopen capture -> resets stoppedOrExpired; prior events before new batch are pre-capture
+  const reopenUntil = nowMs + CAPTURE_WINDOW_MS;
+  statusResp = makeStatus({ active: true, batchId: 'b2', until: reopenUntil, count: 0, items: [] });
+  await controller.toggleCapture();
+  assert.equal(controller.getState().summary.stoppedOrExpired, null);
+  assert.equal(
+    resolveTimelineCaptureMatch(
+      { code: 'model.request.finished', utcTime: insideBatch, details: { requestId: 'r-from-b1' } },
+      controller.getState().summary,
+    ).kind,
+    'pre-capture',
+  );
+
+  // Expire capture locally
+  nowMs = reopenUntil;
+  controller.checkExpiry(nowMs);
+  assert.equal(controller.getState().summary.stoppedOrExpired, 'expired');
+});
+
+test('detail selection handles eviction via readAttempt, read error retry, out-of-order A->B, and post-stop discard', async () => {
+  const ref1 = { batchId: 'b1', requestId: 'req-1', entryId: 'e-1' };
+  const ref2 = { batchId: 'b1', requestId: 'req-2', entryId: 'e-2' };
+  const item1 = makeItem({ id: 'e-1', batchId: 'b1', requestId: 'req-1', attempt: 1 });
+  const item2 = makeItem({ id: 'e-2', batchId: 'b1', requestId: 'req-2', attempt: 1 });
+  let mode: 'normal' | 'evicted' | 'error' | 'deferred' = 'normal';
+  const pendingReads: Array<ReturnType<typeof deferred<CaptureReadAttemptResult>>> = [];
+
+  const controller = createCaptureStateController({
+    now: () => 10_000,
+    callStatus: async () =>
+      makeStatus({
+        active: true,
+        batchId: 'b1',
+        until: 610_000,
+        count: 2,
+        items: [item1, item2],
+      }),
+    callReadAttempt: async ({ batchId, requestId, entryId }) => {
+      if (mode === 'deferred') {
+        const d = deferred<CaptureReadAttemptResult>();
+        pendingReads.push(d);
+        return d.promise;
+      }
+      if (mode === 'error') throw new Error('ipc timeout');
+      if (mode === 'evicted') {
+        return { active: true, until: 610_000, batchId, found: false, reason: 'evicted' };
+      }
+      return {
+        active: true,
+        until: 610_000,
+        batchId,
+        found: true,
+        item: makeItem({ id: entryId, batchId, requestId }),
+        attempt: {
+          ...makeItem({ id: entryId, batchId, requestId }),
+          route: '/v1/chat/completions',
+          request: `req-${entryId}`,
+          response: `resp-${entryId}`,
+        },
+      };
+    },
+  });
+
+  await controller.pollOnce();
+
+  // Normal read succeeds
+  await controller.selectDetailAttempt(ref1);
+  assert.equal(controller.getState().detailSelection.result?.attempt?.response, 'resp-e-1');
+
+  // Eviction discovered on readAttempt clears open preview and flags evicted
+  mode = 'evicted';
+  await controller.selectDetailAttempt(ref1);
+  assert.equal(controller.getState().detailSelection.result, null);
+  assert.equal(controller.getState().detailSelection.unavailableReason, 'evicted');
+  assert.equal(
+    controller.getState().summary.status?.evicted.some((e) => e.id === 'e-1'),
+    true,
+  );
+
+  // Read error sets error: true (not empty array) and local retry recovers
+  mode = 'error';
+  await controller.selectDetailAttempt(ref2);
+  assert.equal(controller.getState().detailSelection.error, true);
+  assert.equal(controller.getState().detailSelection.result, null);
+
+  mode = 'normal';
+  await controller.retryDetailSelected();
+  assert.equal(controller.getState().detailSelection.error, false);
+  assert.equal(controller.getState().detailSelection.result?.attempt?.response, 'resp-e-2');
+
+  // A -> B out-of-order discard + post-stop discard
+  mode = 'deferred';
+  const pA = controller.selectDetailAttempt(ref1);
+  const pB = controller.selectDetailAttempt(ref2);
+  pendingReads[1].resolve({
+    active: true,
+    until: 610_000,
+    batchId: 'b1',
+    found: true,
+    item: item2,
+    attempt: { ...item2, route: '/v1/chat/completions', request: 'B', response: 'B-ok' },
+  });
+  await pB;
+  pendingReads[0].resolve({
+    active: true,
+    until: 610_000,
+    batchId: 'b1',
+    found: true,
+    item: item1,
+    attempt: { ...item1, route: '/v1/chat/completions', request: 'A', response: 'A-stale' },
+  });
+  await pA;
+  assert.equal(controller.getState().detailSelection.result?.attempt?.response, 'B-ok');
+
+  // Post-stop discard
+  const pLate = controller.selectDetailAttempt(ref2);
+  controller.applyStatus(makeStatus({ active: false, batchId: null, until: 0 }), 12_000);
+  pendingReads[2].resolve({
+    active: true,
+    until: 610_000,
+    batchId: 'b1',
+    found: true,
+    item: item2,
+    attempt: { ...item2, route: '/v1/chat/completions', request: 'late', response: 'late' },
+  });
+  await pLate;
+  assert.equal(controller.getState().detailSelection.result, null);
+  assert.equal(controller.getState().detailSelection.selected, null);
 });
