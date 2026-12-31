@@ -176,7 +176,7 @@ Windows x64 历史实验中，空资料的管理窗口创建请求中位数从 2
 
 业务进程和样例角色指标来自 RPC 测试，角色计时从已安装样例角色收到启动请求开始。最终便携版加入本文后共有 611 个文件，Setup.exe 约 53.0 MiB。
 
-Windows 打包还会以临时空档案启动真实 WebView。验证检查首次数据刷新、管理页标题可见、Windows 托盘注册，以及关闭窗口后托盘继续可用。可用 `--verify-startup --profile-root <空档案的绝对路径>` 单独运行同一项验证，输出从 Go 进程启动到管理页就绪的耗时。
+Windows 打包还会以临时空档案启动真实 WebView。验证检查首次数据刷新、管理页标题可见、Windows 托盘注册，以及关闭窗口后托盘继续可用。GitHub 的 Windows ARM64 发布任务在系统托盘不可用时验证关闭窗口后最小化到任务栏。可用 `--verify-startup --profile-root <空档案的绝对路径>` 单独运行启动验证，输出从 Go 进程启动到管理页就绪的耗时。
 
 ```powershell
 ./tools/measure-mygo-startup.ps1 -AppDirectory dist/mygo-release/windows-x64 -Runs 5

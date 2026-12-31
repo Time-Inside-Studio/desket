@@ -51,7 +51,7 @@ func managementNavigation(params json.RawMessage) int {
 	return command.ID
 }
 
-func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.Time) error {
+func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.Time, allowTaskbarFallback bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(40 * time.Millisecond)
@@ -78,10 +78,13 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 				lastStatus = err.Error()
 			}
 		}
-		if pageReady && (!checkTray || host.TrayRegistered()) {
+		trayRegistered := pageReady && checkTray && host.TrayRegistered()
+		if pageReady && (!checkTray || trayRegistered || allowTaskbarFallback && host.TrayCreated()) {
 			fmt.Printf("Management page ready in %d ms\n", time.Since(startedAt).Milliseconds())
 			if checkTray {
-				fmt.Println("Desket tray icon registered on", runtime.GOOS)
+				if trayRegistered {
+					fmt.Println("Desket tray icon registered on", runtime.GOOS)
+				}
 				window, err := host.Window(int(id.Load()))
 				if err != nil {
 					return err
@@ -105,9 +108,13 @@ func verifyManagementPage(host *desktop.Host, id *atomic.Int64, startedAt time.T
 				}
 				window.Close()
 				for window.IsVisible() {
+					if allowTaskbarFallback && window.IsMinimized() && !host.TrayRegistered() {
+						fmt.Println("Desket minimized to the taskbar because the tray icon was unavailable")
+						return nil
+					}
 					select {
 					case <-ctx.Done():
-						return errors.New("closing the management window did not hide it")
+						return errors.New("closing the management window did not leave it in the background")
 					case <-ticker.C:
 					}
 				}

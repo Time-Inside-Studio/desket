@@ -96,6 +96,13 @@ func (h *Host) trayEvent(id int, event string, action int) {
 	}
 }
 
+// TrayCreated reports whether the runtime created a native tray object.
+func (h *Host) TrayCreated() bool {
+	var created bool
+	mygo.RunOnMain(func() { created = len(h.trays) > 0 })
+	return created
+}
+
 // TrayRegistered queries the native shell for the icon's bounds.
 func (h *Host) TrayRegistered() bool {
 	var registered bool

@@ -41,6 +41,7 @@ jobs:
         shell: pwsh
         env:
           TARGET: ${{ matrix.rust }}
+          DESKET_VERIFY_STARTUP_ALLOW_TASKBAR_FALLBACK: ${{ matrix.arch == 'arm64' && '1' || '0' }}
           DESKET_WIN_SIGN_PFX_BASE64: ${{ secrets.DESKET_WIN_SIGN_PFX_BASE64 }}
           DESKET_WIN_SIGN_PFX_PASSWORD: ${{ secrets.DESKET_WIN_SIGN_PFX_PASSWORD }}
         run: |

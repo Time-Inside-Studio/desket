@@ -523,7 +523,8 @@ func run() (resultErr error) {
 				}
 				diagnostic.Event("host.runtime.initialized", "host", "info", "succeeded", "system", nil, nil, nil)
 				if *verifyStartup {
-					err := verifyManagementPage(host, &managementWindow, startedAt)
+					allowTaskbarFallback := runtime.GOOS == "windows" && os.Getenv("DESKET_VERIFY_STARTUP_ALLOW_TASKBAR_FALLBACK") == "1"
+					err := verifyManagementPage(host, &managementWindow, startedAt, allowTaskbarFallback)
 					if err != nil {
 						_ = client.Close()
 						finished <- err
