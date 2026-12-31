@@ -12,7 +12,9 @@ type DiagnosticLogger = {
   health(): unknown;
   setLevel(level: unknown): unknown;
   setCapture(enabled: boolean): unknown;
+  captureStatus(): unknown;
   readCapture(requestId: string): unknown;
+  readCaptureAttempt(input: { batchId: string; requestId: string; entryId: string }): unknown;
   clearHistory(input: { runId: unknown }): unknown;
   event(name: string, details: Record<string, unknown>): unknown;
   info?(module: string, code: string, details?: Record<string, unknown>): unknown;
@@ -70,7 +72,34 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
         return { ok: true };
       }
       if (command === 'model-capture' && typeof input.enabled === 'boolean') return diagnostics.setCapture(input.enabled);
-      if (command === 'model-bodies' && typeof input.requestId === 'string') return diagnostics.readCapture(input.requestId);
+      if (command === 'model-capture-status') {
+        if (Object.keys(input).length > 0) throw Error('Invalid diagnostic request');
+        return diagnostics.captureStatus();
+      }
+      if (command === 'model-bodies') {
+        const keys = Object.keys(input);
+        if ('batchId' in input || 'entryId' in input) {
+          if (keys.length !== 3 || keys.some(k => !['batchId', 'requestId', 'entryId'].includes(k))) {
+            throw Error('Invalid diagnostic request');
+          }
+          if (
+            typeof input.batchId !== 'string' || !input.batchId.trim() ||
+            typeof input.requestId !== 'string' || !input.requestId.trim() ||
+            typeof input.entryId !== 'string' || !input.entryId.trim()
+          ) {
+            throw Error('Invalid diagnostic request');
+          }
+          return diagnostics.readCaptureAttempt({
+            batchId: input.batchId,
+            requestId: input.requestId,
+            entryId: input.entryId,
+          });
+        }
+        if (keys.length === 1 && typeof input.requestId === 'string' && input.requestId.trim()) {
+          return diagnostics.readCapture(input.requestId);
+        }
+        throw Error('Invalid diagnostic request');
+      }
       if (command === 'settings') return input.level ? await diagnostics.setLevel(input.level) : { health: diagnostics.health() };
       if (command === 'export-log') {
         const result = await diagnostics.query({ ...input, limit: 1000 });

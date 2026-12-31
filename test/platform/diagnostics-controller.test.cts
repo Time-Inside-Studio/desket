@@ -12,7 +12,10 @@ test('diagnostic commands require the management window and localize native conf
   });
   const app = Object.assign(new EventEmitter(), { getVersion: () => 'test' });
   const diagnostics = {
-    setCapture: enabled => ({ enabled }), readCapture: requestId => ({ requestId }),
+    setCapture: enabled => ({ enabled }),
+    captureStatus: () => ({ active: true, batchId: 'b1', until: 1234, capacity: 8, count: 0, inProgressCount: 0, items: [], evicted: [] }),
+    readCapture: requestId => ({ requestId }),
+    readCaptureAttempt: ({ batchId, requestId, entryId }) => ({ active: true, until: 1234, batchId, found: false, reason: 'evicted', requestId, entryId }),
     query: async (...args) => { queries.push(args); return { events: [], overview: { ready: true } }; },
     runs: async () => [], health: () => ({}), setLevel: () => ({}), clearHistory: () => ({ deleted: 1 }),
     event: (...args) => events.push(args),
@@ -24,9 +27,27 @@ test('diagnostic commands require the management window and localize native conf
   });
   const invoke = handlers.get('platform:diagnostics'), trusted = { trusted: true, sender: { id: 1 } };
   assert.deepEqual(await invoke({ trusted: false }, 'overview'), { error: 'Diagnostic access denied' });
-  for (const [command, input] of [['model-capture', {enabled:true}], ['model-bodies', {requestId:'example'}]]) {
+  for (const [command, input] of [
+    ['model-capture', { enabled: true }],
+    ['model-bodies', { requestId: 'example' }],
+    ['model-capture-status', {}],
+  ]) {
     assert.deepEqual(await invoke({ trusted: false }, command, input), { error: 'Diagnostic access denied' });
-    assert.deepEqual(await invoke(trusted, command, input), input);
+    assert.deepEqual(await invoke(trusted, command, input), command === 'model-capture-status' ? diagnostics.captureStatus() : input);
+  }
+  assert.deepEqual(await invoke({ trusted: false }, 'model-bodies', { batchId: 'b1', requestId: 'r1', entryId: 'e1' }), { error: 'Diagnostic access denied' });
+  assert.deepEqual(await invoke(trusted, 'model-bodies', { batchId: 'b1', requestId: 'r1', entryId: 'e1' }), {
+    active: true, until: 1234, batchId: 'b1', found: false, reason: 'evicted', requestId: 'r1', entryId: 'e1',
+  });
+  for (const [command, bad] of [
+    ['model-capture-status', { extra: 1 }],
+    ['model-bodies', { requestId: '' }],
+    ['model-bodies', { requestId: 'r1', extra: 1 }],
+    ['model-bodies', { batchId: 'b1', requestId: 'r1' }],
+    ['model-bodies', { batchId: '', requestId: 'r1', entryId: 'e1' }],
+    ['model-bodies', { batchId: 'b1', requestId: 'r1', entryId: 'e1', extra: 1 }],
+  ]) {
+    assert.deepEqual(await invoke(trusted, command, bad), { error: '診斷操作未完成' });
   }
   assert.equal(queries.length, 0);
   assert.deepEqual(await invoke(trusted, 'overview'), { ready: true });

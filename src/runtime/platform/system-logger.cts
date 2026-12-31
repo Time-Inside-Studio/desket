@@ -356,6 +356,6 @@ function createSystemLogger({root,runId=randomUUID(),processBootId=randomUUID(),
   const error=(module,code,details={},cause)=>log('error',module,code,details,cause);
   const fatal=(module,code,details={},cause)=>log('fatal',module,code,details,cause);
   void prune().catch(()=>{retentionFailures++;});
-  return Object.freeze({captureModel:capture.start,readCapture:capture.read,setCapture:enabled=>capture.set(!closed&&enabled),event,trace,debug,info,warn,error,fatal,log,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
+  return Object.freeze({captureModel:capture.start,readCapture:capture.read,readCaptureAttempt:capture.readAttempt,captureStatus:capture.status,setCapture:enabled=>closed?{until:0,batchId:null,active:false}:capture.set(enabled),event,trace,debug,info,warn,error,fatal,log,emergency:(code,options)=>event(code,{...options,emergency:true}),operation,withScope,child,context,query,runs,health,setLevel,clearHistory,flush:()=>writer.flush(),close,runId,processBootId});
 }
 module.exports={createSystemLogger,validRecord,safeScope,safeDetails,safeError,safeResource,fileHash,compareEvents};
