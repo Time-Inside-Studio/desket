@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, RefreshCw } from 'lucide-react';
 import { PageSkeleton } from '../../shared/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../shared/ui/dialog';
+import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { EmptyState, Notice, PageToolbar } from '../../shared/ui/page-layout';
 import { SearchInput } from '../../shared/ui/input';
 import { NativeSelect } from '../../shared/ui/native-select';
 import { registerNamespacedResources } from '../../shared/i18n';
+import {
+  createCaptureStateController,
+  describeAttemptOutcome,
+  formatRemaining,
+  getLatestCapturedItem,
+  groupCapturedAttempts,
+  type CaptureAttemptOutcome,
+  type CaptureAttemptRecord,
+} from './diagnostics-capture';
 import { diagnosticEvents, diagnosticsCatalogs, type DiagnosticsKey } from './diagnostics-text';
 
 registerNamespacedResources('diagnostics', diagnosticsCatalogs);
@@ -22,7 +32,7 @@ type LogEvent = {
   details?: Record<string, unknown>;
   error?: { code?: string; type?: string };
 };
-type CapturedAttempt = {
+type CapturedAttempt = Partial<CaptureAttemptRecord> & {
   attempt: number;
   method: string;
   route: string;
@@ -49,6 +59,99 @@ function formatLine(row: LogEvent, locale: string) {
   );
 }
 
+function outcomeBadge(outcome: CaptureAttemptOutcome): {
+  key: DiagnosticsKey;
+  variant: 'default' | 'secondary' | 'success' | 'warning' | 'destructive';
+} {
+  switch (outcome) {
+    case 'in-progress':
+      return { key: 'outcomeInProgress', variant: 'default' };
+    case 'capture-failed':
+      return { key: 'outcomeCaptureFailed', variant: 'destructive' };
+    case 'partial':
+      return { key: 'outcomePartial', variant: 'warning' };
+    case 'unavailable':
+      return { key: 'outcomeUnavailable', variant: 'warning' };
+    case 'no-body':
+      return { key: 'noBody', variant: 'secondary' };
+    case 'available':
+      return { key: 'outcomeAvailable', variant: 'success' };
+  }
+}
+
+function CapturedAttemptViewer({
+  item,
+  copyStatus,
+  onCopyStatus,
+  text,
+}: {
+  item: CapturedAttempt;
+  copyStatus?: DiagnosticsKey;
+  onCopyStatus: (status: DiagnosticsKey) => void;
+  text: (key: DiagnosticsKey, options?: Record<string, string | number>) => string;
+}) {
+  return (
+    <section className="grid min-w-0 gap-tight">
+      <h4 className="font-mono text-caption break-all">
+        #{item.attempt} {item.method} {item.route || item.routeCategory} {item.status ?? ''}
+      </h4>
+      {item.captureFailed && <Notice tone="warning">{text('captureFailedNotice')}</Notice>}
+      {copyStatus && (
+        <p role="status" className="text-caption">
+          {text(copyStatus)}
+        </p>
+      )}
+      {(['request', 'response'] as const).map((side) => {
+        const truncated = side === 'request' ? item.requestTruncated : item.responseTruncated;
+        const unsafe = side === 'request' ? item.requestUnsafe === true : item.responseUnsafe === true;
+        const exceeded = side === 'response' && item.responseExceeded === true;
+        const interrupted = side === 'response' && item.responseInterrupted === true;
+        const content = item[side];
+        return (
+          <details key={side} open={side === 'response'}>
+            <summary className="cursor-pointer text-body font-medium">
+              {text(side === 'request' ? 'requestBody' : 'responseBody')}
+              {truncated && ' / ' + text('partialBody')}
+            </summary>
+            {exceeded && <p className="text-caption text-muted-foreground">{text('captureExceededHint')}</p>}
+            {interrupted && <p className="text-caption text-muted-foreground">{text('captureInterruptedHint')}</p>}
+            {unsafe ? (
+              <Notice tone="warning" className="mt-1">
+                {text('captureUnsafeNotice')}
+              </Notice>
+            ) : (
+              <>
+                {content && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(content);
+                        onCopyStatus('bodyCopied');
+                      } catch {
+                        onCopyStatus('copyManually');
+                      }
+                    }}
+                  >
+                    {text(side === 'request' ? 'copyRequest' : 'copyResponse')}
+                  </Button>
+                )}
+                <pre
+                  tabIndex={0}
+                  className="max-h-[32vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text"
+                >
+                  {content || text('noBody')}
+                </pre>
+              </>
+            )}
+          </details>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function Diagnostics({
   initialTrace = '',
   initialIncident = '',
@@ -57,7 +160,10 @@ export default function Diagnostics({
   initialIncident?: string;
 }) {
   const { t, i18n } = useTranslation('diagnostics');
-  const text = useCallback((key: DiagnosticsKey, options?: { count: number }) => t(($) => $[key], options), [t]);
+  const text = useCallback(
+    (key: DiagnosticsKey, options?: Record<string, string | number>) => t(($) => $[key], options),
+    [t],
+  );
   const [events, setEvents] = useState<LogEvent[]>([]);
   const [level, setLevel] = useState('');
   const [module, setModule] = useState('');
@@ -70,23 +176,99 @@ export default function Diagnostics({
   const request = useRef(0);
   const [bodies, setBodies] = useState<CapturedAttempt[] | null>(null);
   const [copyStatus, setCopyStatus] = useState<DiagnosticsKey>();
-  const captureUntil = health.captureUntil || 0;
+
+  const captureControllerRef = useRef<ReturnType<typeof createCaptureStateController> | null>(null);
+  if (!captureControllerRef.current) {
+    captureControllerRef.current = createCaptureStateController({
+      callStatus: () => logger('model-capture-status'),
+      callReadAttempt: (input) =>
+        logger('model-bodies', { batchId: input.batchId, requestId: input.requestId, entryId: input.entryId }),
+      callToggle: (enabled) => logger('model-capture', { enabled }),
+    });
+  }
+  const captureController = captureControllerRef.current;
+  const captureState = useSyncExternalStore(
+    captureController.subscribe,
+    captureController.getState,
+    captureController.getState,
+  );
+  const captureStatus = captureState.summary.status;
+  const captureActive = captureStatus?.active === true;
+  const captureUntil = captureActive ? captureStatus.until : 0;
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
+
   useEffect(() => {
-    if (!captureUntil) return;
-    const timer = window.setTimeout(
-      () => {
-        setBodies(null);
-        setHealth((current) => ({ ...current, captureUntil: 0 }));
-      },
-      Math.max(0, captureUntil - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [captureUntil]);
+    const syncVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+        void captureController.pollOnce();
+      }
+    };
+    if (document.visibilityState === 'visible') {
+      void captureController.pollOnce();
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      captureController.cancelInFlight();
+    };
+  }, [captureController]);
+
+  useEffect(() => {
+    if (!captureActive || !captureUntil) return;
+    let pollTimer: number | undefined;
+    let tickTimer: number | undefined;
+
+    const stopTimers = () => {
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+      if (tickTimer !== undefined) {
+        window.clearInterval(tickTimer);
+        tickTimer = undefined;
+      }
+    };
+
+    const startTimers = () => {
+      stopTimers();
+      if (document.visibilityState !== 'visible') return;
+      const current = Date.now();
+      setNowMs(current);
+      captureController.checkExpiry(current);
+      pollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void captureController.pollOnce();
+        }
+      }, 2000);
+      tickTimer = window.setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        const tickNow = Date.now();
+        setNowMs(tickNow);
+        captureController.checkExpiry(tickNow);
+      }, 1000);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') startTimers();
+      else stopTimers();
+    };
+
+    startTimers();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stopTimers();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [captureActive, captureUntil, captureController]);
+
   useEffect(() => {
     setBodies(null);
     setCopyStatus(undefined);
     const requestId = detail?.details?.requestId;
-    if (detail?.code !== 'model.request.finished' || typeof requestId !== 'string' || !captureUntil) return;
+    if (detail?.code !== 'model.request.finished' || typeof requestId !== 'string' || !captureActive) return;
     let current = true;
     void logger('model-bodies', { requestId })
       .then((result) => {
@@ -98,7 +280,7 @@ export default function Diagnostics({
     return () => {
       current = false;
     };
-  }, [detail, captureUntil]);
+  }, [detail, captureActive]);
 
   const load = useCallback(async () => {
     const generation = ++request.current;
@@ -138,6 +320,9 @@ export default function Diagnostics({
     return events.filter((row) => JSON.stringify(row).toLowerCase().includes(needle));
   }, [events, initialIncident, initialTrace, search]);
 
+  const latestItem = useMemo(() => getLatestCapturedItem(captureStatus?.items ?? []), [captureStatus?.items]);
+  const captureGroups = useMemo(() => groupCapturedAttempts(captureStatus?.items ?? []), [captureStatus?.items]);
+
   const exportLog = async () => {
     setBusy(true);
     try {
@@ -165,19 +350,6 @@ export default function Diagnostics({
     }
   };
 
-  const switchCapture = async () => {
-    setBusy(true);
-    try {
-      const { until } = await logger('model-capture', { enabled: !captureUntil });
-      setBodies(null);
-      setHealth((current) => ({ ...current, captureUntil: until }));
-      await load();
-    } catch {
-      setMessage(text('settingsUnavailable'));
-    } finally {
-      setBusy(false);
-    }
-  };
   const eventTitle = (row: LogEvent) => {
     const label = Object.hasOwn(diagnosticEvents, row.code) ? diagnosticEvents[row.code] : undefined;
     return label ? text(label) : row.code;
@@ -193,6 +365,9 @@ export default function Diagnostics({
       setBusy(false);
     }
   };
+
+  const selectedAttempt = captureState.selection.result?.attempt;
+  const selectedOutcome = latestItem ? outcomeBadge(describeAttemptOutcome(latestItem)) : null;
 
   return (
     <section
@@ -228,23 +403,64 @@ export default function Diagnostics({
               </Button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-field rounded-control bg-muted p-field">
-            <div className="min-w-0 flex-1 basis-64 text-caption text-muted-foreground">
-              {!!captureUntil && (
-                <p className="font-medium text-foreground" role="status">
-                  {text('captureHelp')}
+          <div className="flex flex-wrap items-start gap-field rounded-control bg-muted p-field">
+            <div className="grid min-w-0 flex-1 basis-64 gap-tight text-caption text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-tight">
+                <Badge variant={captureActive ? 'success' : 'secondary'} className="tabular-nums">
+                  {captureActive
+                    ? text('captureStatusActive', { remaining: formatRemaining(captureUntil, nowMs) })
+                    : text('captureInactive')}
+                </Badge>
+                {captureActive && captureStatus && (
+                  <span className="font-medium text-foreground tabular-nums">
+                    {text('captureCount', { count: captureStatus.count, capacity: captureStatus.capacity })}
+                  </span>
+                )}
+                {captureActive && captureStatus && captureStatus.inProgressCount > 0 && (
+                  <Badge variant="default" className="tabular-nums">
+                    {text('captureInProgressCount', { count: captureStatus.inProgressCount })}
+                  </Badge>
+                )}
+              </div>
+              {captureActive && latestItem && selectedOutcome && (
+                <p className="min-w-0 break-all text-foreground">
+                  {text('captureLatestPrefix')}
+                  {new Date(latestItem.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
+                  {' / '}
+                  {latestItem.characterId || latestItem.operation || latestItem.routeCategory}
+                  {' / '}
+                  {text(selectedOutcome.key)}
                 </p>
               )}
+              {captureActive && !latestItem && <p className="text-foreground">{text('captureEmptyHint')}</p>}
               <p>{text('capturePrivacy')}</p>
+              <p>{text('captureIndependence')}</p>
+              {(captureState.summary.stale || captureState.summary.error) && (
+                <div
+                  className="flex flex-wrap items-center gap-tight rounded-control border border-warning/30 bg-warning-soft px-control py-tight text-warning"
+                  role="status"
+                >
+                  <span className="min-w-0 flex-1">{text('captureStale')}</span>
+                  <Button size="sm" variant="outline" onClick={() => void captureController.pollOnce()}>
+                    {text('captureRetry')}
+                  </Button>
+                </div>
+              )}
+              {captureState.summary.toggleError && <Notice tone="error">{text('captureToggleFailed')}</Notice>}
             </div>
-            <Button
-              size="sm"
-              variant={captureUntil ? 'secondary' : 'outline'}
-              disabled={busy}
-              onClick={() => void switchCapture()}
-            >
-              {text(captureUntil ? 'captureStop' : 'captureStart')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-tight">
+              <Button size="sm" variant="outline" onClick={() => setCaptureDialogOpen(true)}>
+                {text('viewCapturedRequests')}
+              </Button>
+              <Button
+                size="sm"
+                variant={captureActive ? 'secondary' : 'outline'}
+                disabled={captureState.summary.toggling}
+                onClick={() => void captureController.toggleCapture()}
+              >
+                {text(captureActive ? 'captureStop' : 'captureStart')}
+              </Button>
+            </div>
           </div>
           <div className="flex flex-wrap gap-control">
             <SearchInput
@@ -308,6 +524,129 @@ export default function Diagnostics({
           <EmptyState className="border-0 text-body">{text('empty')}</EmptyState>
         )}
       </div>
+
+      <Dialog open={captureDialogOpen} onOpenChange={setCaptureDialogOpen}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>{text('capturedRequestsTitle')}</DialogTitle>
+            <DialogDescription>{text('capturedRequestsDesc')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid min-w-0 gap-field">
+            {(captureState.summary.stale || captureState.summary.error) && (
+              <div
+                className="flex flex-wrap items-center gap-tight rounded-control border border-warning/30 bg-warning-soft px-control py-tight text-caption text-warning"
+                role="status"
+              >
+                <span className="min-w-0 flex-1">{text('captureStale')}</span>
+                <Button size="sm" variant="outline" onClick={() => void captureController.pollOnce()}>
+                  {text('captureRetry')}
+                </Button>
+              </div>
+            )}
+            {!captureActive ? (
+              <EmptyState className="text-body">{text('capturedInactiveEmpty')}</EmptyState>
+            ) : !captureGroups.length ? (
+              <EmptyState className="text-body">{text('captureEmptyHint')}</EmptyState>
+            ) : (
+              <div className="grid min-w-0 gap-panel md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+                <div className="grid max-h-[55vh] min-w-0 content-start gap-control overflow-auto pr-1">
+                  {captureGroups.map((group) => (
+                    <section
+                      key={group.requestId}
+                      className="grid min-w-0 gap-tight rounded-control border border-border p-tight"
+                    >
+                      <div className="min-w-0 text-caption font-medium text-muted-foreground break-all">
+                        {group.characterId || group.operation || group.requestId}
+                        {(group.characterId || group.operation) && (
+                          <span className="ml-1 font-mono text-muted-foreground/80">/ {group.requestId}</span>
+                        )}
+                      </div>
+                      <div className="grid min-w-0 gap-tight">
+                        {group.items.map((item) => {
+                          const isSelected = captureState.selection.selected?.entryId === item.id;
+                          const outcome = outcomeBadge(describeAttemptOutcome(item));
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() =>
+                                void captureController.selectAttempt({
+                                  batchId: item.batchId,
+                                  requestId: item.requestId,
+                                  entryId: item.id,
+                                })
+                              }
+                              className={
+                                'grid min-w-0 gap-1 rounded-control border p-tight text-left text-caption focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ' +
+                                (isSelected
+                                  ? 'border-primary bg-selection text-foreground'
+                                  : 'border-border bg-card hover:bg-accent')
+                              }
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-tight">
+                                <span className="font-mono font-medium break-all">
+                                  {text('captureAttemptLabel', { attempt: item.attempt })} / {item.method}{' '}
+                                  {item.routeCategory}
+                                  {typeof item.status === 'number' ? ` / ${item.status}` : ''}
+                                </span>
+                                <Badge variant={outcome.variant}>{text(outcome.key)}</Badge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-tight text-muted-foreground break-all">
+                                <span className="tabular-nums">
+                                  {new Date(item.startedAt).toLocaleTimeString(i18n.language, { hour12: false })}
+                                </span>
+                                {(item.characterId || item.operation) && (
+                                  <span>/ {[item.characterId, item.operation].filter(Boolean).join(' / ')}</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <div className="grid max-h-[55vh] min-w-0 content-start gap-field overflow-auto">
+                  {captureState.selection.unavailableReason === 'evicted' ? (
+                    <Notice tone="warning">{text('captureEvictedNotice')}</Notice>
+                  ) : captureState.selection.unavailableReason === 'not-found' ? (
+                    <Notice tone="warning">{text('captureNotFoundNotice')}</Notice>
+                  ) : !captureState.selection.selected ? (
+                    <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
+                  ) : captureState.selection.loading ? (
+                    <p className="text-body text-muted-foreground">{text('captureLoadingBody')}</p>
+                  ) : captureState.selection.error ? (
+                    <Notice tone="error" className="flex flex-wrap items-center justify-between gap-tight">
+                      <span>{text('captureReadError')}</span>
+                      <Button size="sm" variant="outline" onClick={() => void captureController.retrySelected()}>
+                        {text('captureRetry')}
+                      </Button>
+                    </Notice>
+                  ) : captureState.selection.result?.found && !captureState.selection.result.attempt ? (
+                    <Notice className="flex flex-wrap items-center justify-between gap-tight">
+                      <span>{text('captureInProgressNotice')}</span>
+                      <Button size="sm" variant="outline" onClick={() => void captureController.retrySelected()}>
+                        {text('refresh')}
+                      </Button>
+                    </Notice>
+                  ) : selectedAttempt ? (
+                    <CapturedAttemptViewer
+                      item={selectedAttempt}
+                      copyStatus={captureState.selection.copyStatus as DiagnosticsKey | undefined}
+                      onCopyStatus={(next) => captureController.setCopyStatus(next)}
+                      text={text}
+                    />
+                  ) : (
+                    <p className="text-body text-muted-foreground">{text('captureSelectPrompt')}</p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={!!detail}
         onOpenChange={(open) => {
@@ -329,42 +668,9 @@ export default function Diagnostics({
               </p>
             )}
             {bodies?.map((item) => (
-              <section key={item.attempt} className="grid min-w-0 gap-tight">
-                <h4 className="font-mono text-caption">
-                  #{item.attempt} {item.method} {item.route} {item.status}
-                </h4>
-                {(['request', 'response'] as const).map((side) => (
-                  <details key={side} open={side === 'response'}>
-                    <summary className="cursor-pointer text-body font-medium">
-                      {text(side === 'request' ? 'requestBody' : 'responseBody')}
-                      {item[side === 'request' ? 'requestTruncated' : 'responseTruncated'] &&
-                        ' / ' + text('partialBody')}
-                    </summary>
-                    {item[side] && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(item[side]);
-                            setCopyStatus('bodyCopied');
-                          } catch {
-                            setCopyStatus('copyManually');
-                          }
-                        }}
-                      >
-                        {text(side === 'request' ? 'copyRequest' : 'copyResponse')}
-                      </Button>
-                    )}
-                    <pre
-                      tabIndex={0}
-                      className="max-h-[32vh] overflow-auto whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text"
-                    >
-                      {item[side] || text('noBody')}
-                    </pre>
-                  </details>
-                ))}
-              </section>
+              <div key={item.attempt} className="grid min-w-0">
+                <CapturedAttemptViewer item={item} onCopyStatus={(next) => setCopyStatus(next)} text={text} />
+              </div>
             ))}
             <pre className="whitespace-pre-wrap break-all rounded-control bg-muted p-field text-caption select-text">
               {JSON.stringify(detail, null, 2)}

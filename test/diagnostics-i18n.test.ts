@@ -12,6 +12,16 @@ test('diagnostic catalogs share keys and translate event codes in four languages
       Object.values(diagnosticsCatalogs[language]).every((value) => value.length > 0),
       true,
     );
+    assert.equal(
+      Object.values(diagnosticsCatalogs[language]).every((value) => !value.includes('·')),
+      true,
+    );
+    if (language !== 'en') {
+      assert.equal(
+        Object.values(diagnosticsCatalogs[language]).every((value) => !value.endsWith('。')),
+        true,
+      );
+    }
     for (const key of Object.values(diagnosticEvents)) assert.ok(diagnosticsCatalogs[language][key]);
   }
   const i18n = createInstance();
