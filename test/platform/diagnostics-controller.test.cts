@@ -484,6 +484,7 @@ test('export-model-bodies preserves EEXIST files and cleans up newly created fil
       return {
         writeFile: async () => { throw Object.assign(Error('EACCES: secret/disk/path/write-fail.jsonl'), { code: 'EACCES' }); },
         sync: async () => {},
+        stat: options => realHandle.stat(options),
         close: () => realHandle.close(),
       };
     };
@@ -508,6 +509,7 @@ test('export-model-bodies preserves EEXIST files and cleans up newly created fil
       return {
         writeFile: async () => { throw Object.assign(Error('EIO: disk failure'), { code: 'EIO' }); },
         sync: async () => {},
+        stat: options => realHandle.stat(options),
         close: () => realHandle.close(),
       };
     };
@@ -558,7 +560,7 @@ test('export-model-bodies does not unlink replaced destination on write failure 
           throw Object.assign(Error('EIO: simulated write error'), { code: 'EIO' });
         },
         sync: async () => {},
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: () => realHandle.close(),
       };
     };
@@ -640,7 +642,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
       return {
         writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
         sync: () => realHandle.sync(),
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: async () => {
           await realHandle.close();
           h.setWindow({ id: 999 });
@@ -666,7 +668,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
       return {
         writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
         sync: () => realHandle.sync(),
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: async () => {
           await realHandle.close();
           h.setStatus({ ...h.getStatus(), active: false, batchId: null, items: [] });
@@ -699,7 +701,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
           throw Object.assign(Error('EIO: disk write error'), { code: 'EIO' });
         },
         sync: async () => {},
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: async () => {
           await realHandle.close();
           fs.writeFileSync(filePath + '.foreign', 'FOREIGN_FILE_SENTINEL', 'utf8');
@@ -737,7 +739,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
       stagingPathForSymlink = src;
       return origLink(src, dst);
     };
-    fs.promises.lstat = async (targetPath) => {
+    fs.promises.lstat = async (targetPath, options) => {
       if (targetPath === stagingPathForSymlink) {
         return {
           isSymbolicLink: () => true,
@@ -746,7 +748,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
           ino: 1,
         };
       }
-      return origLstat(targetPath);
+      return origLstat(targetPath, options);
     };
     fs.promises.unlink = async (targetPath) => {
       if (targetPath === stagingPathForSymlink) symlinkCleanupUnlink = true;
@@ -799,7 +801,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
       return {
         writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
         sync: async () => { throw Object.assign(Error('EIO: secret sync failure'), { code: 'EIO' }); },
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: () => realHandle.close(),
       };
     };
@@ -827,7 +829,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
       return {
         writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
         sync: () => realHandle.sync(),
-        stat: () => realHandle.stat(),
+        stat: options => realHandle.stat(options),
         close: async () => {
           await realHandle.close();
           throw Object.assign(Error('ENOSPC: secret/close/body leak'), { code: 'ENOSPC' });
@@ -940,7 +942,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
             throw Object.assign(Error('EIO: direct write failed'), { code: 'EIO' });
           },
           sync: async () => {},
-          stat: () => realHandle.stat(),
+          stat: options => realHandle.stat(options),
           close: () => realHandle.close(),
         };
       }
@@ -1108,5 +1110,82 @@ for (const fault of ['stop', 'expiry', 'batch', 'evict', 'side', 'window', 'befo
     h.setSaveDialog(async () => ({ canceled: false, filePath: path.join(h.tempDir, 'retry.jsonl') }));
     assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', input), { ok: true, count: 2 });
     assert.deepEqual(fs.readFileSync(dest), disk);
+  });
+}
+
+for (const fault of ['stat', 'stat-close', 'unknown-id', 'replace', 'symlink', 'missing', 'window', 'stop', 'link-race', 'unverified']) {
+  test('model export verifies staging ownership: ' + fault, async t => {
+    const h = createExportHarness(t);
+    const input = { batchId: 'b1', items: [{ entryId: 'e-bob-1', requestId: 'req-bob-1', sides: ['request'] }] };
+    const dest = path.join(h.tempDir, 'out.jsonl');
+    const { open, lstat, link, unlink } = fs.promises;
+    const calls = [];
+    const removed = [];
+    let staged;
+    const replace = () => {
+      fs.renameSync(staged, staged + '.moved');
+      fs.writeFileSync(staged, 'FOREIGN', { flag: 'wx' });
+    };
+    const failure = () => Object.assign(Error('private ' + dest), { code: 'EIO' });
+    fs.promises.open = async (file, ...args) => {
+      staged = file;
+      const handle = await open(file, ...args);
+      return {
+        stat: async options => {
+          if (fault === 'stat' || fault === 'stat-close') throw failure();
+          if (fault === 'unknown-id') return { isFile: () => true, dev: 0n, ino: 0n };
+          return handle.stat(options);
+        },
+        writeFile: data => { calls.push('write'); return handle.writeFile(data); },
+        sync: () => handle.sync(),
+        close: async () => {
+          calls.push('close');
+          await handle.close();
+          if (['stat', 'stat-close', 'unknown-id', 'replace'].includes(fault)) replace();
+          if (fault === 'stat-close') throw failure();
+          if (fault === 'missing') await unlink(staged);
+        },
+      };
+    };
+    fs.promises.lstat = async (file, ...args) => {
+      if (file === staged) {
+        if (fault === 'symlink') return { isSymbolicLink: () => true, isFile: () => false };
+        if (fault === 'window') h.setWindow({ id: 201 });
+        if (fault === 'stop') h.getStatus().active = false;
+      }
+      if (file === dest && fault === 'unverified') throw failure();
+      return lstat(file, ...args);
+    };
+    fs.promises.link = async (src, dst) => {
+      calls.push('link');
+      if (fault === 'link-race') replace();
+      return link(src, dst);
+    };
+    fs.promises.unlink = async file => { removed.push(file); return unlink(file); };
+    let result;
+    try {
+      result = await h.invoke(h.trustedEvent, 'export-model-bodies', input);
+    } finally {
+      Object.assign(fs.promises, { open, lstat, link, unlink });
+    }
+    const linked = fault === 'link-race' || fault === 'unverified';
+    const unknown = ['stat', 'stat-close', 'unknown-id'].includes(fault);
+    assert.deepEqual(calls, unknown ? ['close'] : linked ? ['write', 'close', 'link'] : ['write', 'close']);
+    assert.equal(fs.existsSync(dest), linked);
+    assert.deepEqual(removed, ['window', 'stop', 'unverified'].includes(fault) ? [staged] : []);
+    if (unknown || fault === 'replace' || fault === 'link-race') assert.equal(fs.readFileSync(staged, 'utf8'), 'FOREIGN');
+    if (fault === 'link-race') assert.equal(fs.readFileSync(dest, 'utf8'), 'FOREIGN');
+    if (fault === 'unverified') assert.equal(JSON.parse(fs.readFileSync(dest, 'utf8')).request, 'SENTINEL_BOB_REQ');
+    const code = { window: 'window-untrusted', stop: 'selection-invalidated', missing: 'write-failed' }[fault];
+    assert.deepEqual(result, { error: '診斷操作未完成', ...(linked ? {} : { code: code || 'cleanup-failed' }) });
+    assert.equal(h.events.some(([name]) => name === 'diagnostics.exported'), false);
+    assert.doesNotMatch(JSON.stringify([result, h.events]), /private |SENTINEL_BOB_REQ|out\.jsonl/);
+    if (fault === 'stat') assert.equal(h.events[0][1].details.errorCode, 'EIO');
+    if (fault === 'stat-close') {
+      assert.deepEqual(h.events.map(([, event]) => event.details.stage), ['open', 'close', 'cleanup']);
+    }
+    h.getStatus().active = true;
+    h.setSaveDialog(async () => ({ canceled: false, filePath: path.join(h.tempDir, 'retry.jsonl') }));
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', input), { ok: true, count: 1 });
   });
 }

@@ -359,31 +359,27 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
           let stagingDir: string | null = null;
           let stagingFile: string | null = null;
           let stagingFileCreated = false;
-          let stagingIdentity: { dev: number | bigint; ino: number | bigint } | null = null;
+          let stagingIdentity: { dev: bigint; ino: bigint } | null = null;
           let handle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
+
+          const verifyStagedFile = async (file: string) => {
+            if (!stagingIdentity) throw Error('Staging file identity unavailable');
+            const st = await fs.promises.lstat(file, { bigint: true });
+            if (st.isSymbolicLink() || !st.isFile() || st.dev !== stagingIdentity.dev || st.ino !== stagingIdentity.ino) {
+              throw Error('Staging file identity mismatch');
+            }
+          };
 
           const cleanupStaging = async (): Promise<{ ok: boolean; error?: unknown }> => {
             try {
               if (stagingFile && stagingFileCreated) {
-                let lst: import('node:fs').Stats | null = null;
                 try {
-                  lst = await fs.promises.lstat(stagingFile);
-                } catch (lstatError) {
-                  if ((lstatError as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
-                    return { ok: false, error: lstatError };
-                  }
-                }
-                if (lst) {
-                  if (lst.isSymbolicLink() || !lst.isFile()) {
-                    return { ok: false, error: Error('Staging file identity mismatch') };
-                  }
-                  if (
-                    stagingIdentity &&
-                    (lst.dev !== stagingIdentity.dev || lst.ino !== stagingIdentity.ino)
-                  ) {
-                    return { ok: false, error: Error('Staging file identity mismatch') };
-                  }
+                  await verifyStagedFile(stagingFile);
                   await fs.promises.unlink(stagingFile);
+                } catch (cleanupError) {
+                  if ((cleanupError as NodeJS.ErrnoException).code !== 'ENOENT') {
+                    return { ok: false, error: cleanupError };
+                  }
                 }
               }
               if (stagingDir) {
@@ -414,7 +410,8 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
             if (!cleaned.ok) {
               if (overrideStage) {
                 recordBodyFailure(reason, overrideStage, overrideErr);
-              } else if (closeFailedErr) {
+              }
+              if (closeFailedErr) {
                 recordBodyFailure('write-failed', 'close', closeFailedErr);
               }
               return failBodies('cleanup-failed', 'cleanup', cleaned.error);
@@ -435,16 +432,11 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
             stagingFile = path.join(stagingDir, `${randomUUID()}.jsonl`);
             handle = await fs.promises.open(stagingFile, 'wx', 0o600);
             stagingFileCreated = true;
-            if (typeof handle.stat === 'function') {
-              const st = await handle.stat();
-              if (
-                st &&
-                (typeof st.dev === 'number' || typeof st.dev === 'bigint') &&
-                (typeof st.ino === 'number' || typeof st.ino === 'bigint')
-              ) {
-                stagingIdentity = { dev: st.dev, ino: st.ino };
-              }
+            const st = await handle.stat({ bigint: true });
+            if (!st.isFile() || typeof st.dev !== 'bigint' || typeof st.ino !== 'bigint' || st.ino === 0n) {
+              throw Error('Staging file identity unavailable');
             }
+            stagingIdentity = { dev: st.dev, ino: st.ino };
           } catch (openError) {
             return await abortWithStagingCleanup('write-failed', 'open', openError);
           }
@@ -473,6 +465,11 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
             return await abortWithStagingCleanup('write-failed', stage, ioError);
           }
 
+          try {
+            await verifyStagedFile(stagingFile);
+          } catch (verifyError) {
+            return await abortWithStagingCleanup('write-failed', 'publish', verifyError);
+          }
           if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
             return await abortWithStagingCleanup('window-untrusted');
           }
@@ -561,6 +558,15 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
           }
 
           if (committed) {
+            // A path can change between the source check and link. Never remove the destination.
+            try {
+              await verifyStagedFile(destination);
+            } catch (verifyError) {
+              const cleanup = await cleanupStaging();
+              recordBodyFailure('write-failed', 'publish', verifyError);
+              if (!cleanup.ok) recordBodyFailure('cleanup-failed', 'cleanup', cleanup.error);
+              return { error: native($ => $['native-diagnostic-failed']) };
+            }
             const cleaned = await cleanupStaging();
             if (!cleaned.ok) {
               try {
