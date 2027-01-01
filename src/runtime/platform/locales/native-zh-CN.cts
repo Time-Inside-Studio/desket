@@ -478,6 +478,7 @@ module.exports = {
   "native-diagnostic-clear-confirm": "清理已结束的历史日志？",
   "native-diagnostic-clear": "清理",
   "native-diagnostic-export": "导出诊断包",
+  "native-diagnostic-export-model-bodies": "导出模型原文",
   "native-diagnostic-package": "诊断包",
   "native-diagnostic-failed": "诊断操作未完成"
 };

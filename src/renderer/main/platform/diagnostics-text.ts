@@ -11,9 +11,9 @@ const labels = {
     'Exported content may include private conversations, prompts, images and references to other characters. Saved files are not deleted when capture stops or expires, and free text is not anonymized. Review manually before sharing.',
   ],
   exportModelBodiesConfirmDesc: [
-    '请核对下方待导出的尝试与方向，点击任意条目可预览将导出的原文内容',
-    '請核對下方待匯出的嘗試與方向，點擊任意項目可預覽將匯出的原文內容',
-    'Review the selected attempts and sides below. Select any item to inspect its preview before saving.',
+    '点击条目仅预览所选内容',
+    '點擊項目僅預覽所選內容',
+    'Select an item to preview only the selected sides.',
   ],
   exportSelectedCount: ['已选择 {{count}} 次尝试', '已選擇 {{count}} 次嘗試', '{{count}} attempts selected'],
   exportSelectedCount_one: ['已选择 {{count}} 次尝试', '已選擇 {{count}} 次嘗試', '{{count}} attempt selected'],

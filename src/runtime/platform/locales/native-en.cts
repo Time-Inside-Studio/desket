@@ -478,6 +478,7 @@ module.exports = {
   "native-diagnostic-clear-confirm": "Clear logs from completed sessions?",
   "native-diagnostic-clear": "Clear",
   "native-diagnostic-export": "Export diagnostics",
+  "native-diagnostic-export-model-bodies": "Export model bodies",
   "native-diagnostic-package": "Diagnostics",
   "native-diagnostic-failed": "The diagnostic operation could not be completed."
 };

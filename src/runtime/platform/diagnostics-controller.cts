@@ -340,7 +340,7 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
           const ownerWindow = window();
           const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
           const selected = await dialog.showSaveDialog(ownerWindow, {
-            title: native($ => $['native-diagnostic-export']),
+            title: native($ => $['native-diagnostic-export-model-bodies']),
             defaultPath: `desket-model-bodies-${stamp}.jsonl`,
             filters: [{ name: 'JSONL', extensions: ['jsonl'] }],
           });

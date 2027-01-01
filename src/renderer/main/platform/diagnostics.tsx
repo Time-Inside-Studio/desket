@@ -15,10 +15,12 @@ import {
   createCaptureStateController,
   describeAttemptOutcome,
   describeExportBodiesFeedback,
+  filterAttemptSides,
   formatRemaining,
   getLatestCapturedItem,
   groupCapturedAttempts,
   isExportableAttempt,
+  resolveConfirmPreviewItem,
   resolveExportBodiesResult,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
@@ -26,6 +28,7 @@ import {
   type CaptureAttemptOutcome,
   type CaptureAttemptRecord,
   type ExportBodiesIpcResponse,
+  type ExportSide,
 } from './diagnostics-capture';
 import { diagnosticEvents, diagnosticsCatalogs, type DiagnosticsKey } from './diagnostics-text';
 
@@ -108,17 +111,48 @@ function timelineOutcomeMeta(outcome: CaptureAttemptOutcome): {
   }
 }
 
-function CapturedAttemptViewer({
+export async function copyAllowedAttemptSide({
+  side,
+  allowedSides,
+  content,
+  writeClipboard,
+  onCopyStatus,
+}: {
+  side: ExportSide;
+  allowedSides?: ReadonlyArray<ExportSide>;
+  content: string;
+  writeClipboard: (text: string) => Promise<void>;
+  onCopyStatus: (status: DiagnosticsKey) => void;
+}): Promise<boolean> {
+  if (!filterAttemptSides(allowedSides).includes(side)) {
+    return false;
+  }
+  try {
+    await writeClipboard(content);
+    onCopyStatus('bodyCopied');
+    return true;
+  } catch {
+    onCopyStatus('copyManually');
+    return false;
+  }
+}
+
+export function CapturedAttemptViewer({
   item,
+  allowedSides,
   copyStatus,
   onCopyStatus,
   text,
 }: {
   item: CapturedAttempt;
+  allowedSides?: ReadonlyArray<ExportSide>;
   copyStatus?: DiagnosticsKey;
   onCopyStatus: (status: DiagnosticsKey) => void;
   text: (key: DiagnosticsKey, options?: Record<string, string | number>) => string;
 }) {
+  const sides = filterAttemptSides(allowedSides);
+  if (sides.length === 0) return null;
+  const requestOnly = sides.length === 1 && sides[0] === 'request';
   return (
     <section className="grid min-w-0 gap-tight">
       <h4 className="font-mono text-caption break-all">
@@ -130,14 +164,15 @@ function CapturedAttemptViewer({
           {text(copyStatus)}
         </p>
       )}
-      {(['request', 'response'] as const).map((side) => {
+      {sides.map((side) => {
         const truncated = side === 'request' ? item.requestTruncated : item.responseTruncated;
         const unsafe = side === 'request' ? item.requestUnsafe === true : item.responseUnsafe === true;
         const exceeded = side === 'response' && item.responseExceeded === true;
         const interrupted = side === 'response' && item.responseInterrupted === true;
         const content = item[side];
+        const defaultOpen = side === 'response' || requestOnly;
         return (
-          <details key={side} open={side === 'response'}>
+          <details key={`${item.id ?? item.attempt}-${side}-${sides.join(',')}`} open={defaultOpen}>
             <summary className="cursor-pointer text-body font-medium">
               {text(side === 'request' ? 'requestBody' : 'responseBody')}
               {truncated && ' / ' + text('partialBody')}
@@ -154,14 +189,15 @@ function CapturedAttemptViewer({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(content);
-                        onCopyStatus('bodyCopied');
-                      } catch {
-                        onCopyStatus('copyManually');
-                      }
-                    }}
+                    onClick={() =>
+                      void copyAllowedAttemptSide({
+                        side,
+                        allowedSides,
+                        content,
+                        writeClipboard: (value) => navigator.clipboard.writeText(value),
+                        onCopyStatus,
+                      })
+                    }
                   >
                     {text(side === 'request' ? 'copyRequest' : 'copyResponse')}
                   </Button>
@@ -181,9 +217,10 @@ function CapturedAttemptViewer({
   );
 }
 
-function CaptureSelectionPreview({
+export function CaptureSelectionPreview({
   selection,
   selectedAttempt,
+  allowedSides,
   onRetry,
   onCopyStatus,
   text,
@@ -195,6 +232,7 @@ function CaptureSelectionPreview({
       : never
     : never;
   selectedAttempt: CapturedAttempt | undefined;
+  allowedSides?: ReadonlyArray<ExportSide>;
   onRetry: () => void;
   onCopyStatus: (next: DiagnosticsKey) => void;
   text: (key: DiagnosticsKey, options?: Record<string, string | number>) => string;
@@ -227,6 +265,7 @@ function CaptureSelectionPreview({
       ) : selectedAttempt ? (
         <CapturedAttemptViewer
           item={selectedAttempt}
+          allowedSides={allowedSides}
           copyStatus={selection.copyStatus as DiagnosticsKey | undefined}
           onCopyStatus={onCopyStatus}
           text={text}
@@ -579,9 +618,7 @@ export default function Diagnostics({
   };
 
   const selectedAttempt = captureState.selection.result?.attempt;
-  const isConfirmPreviewValid =
-    !!captureState.selection.selected?.entryId &&
-    exportSummary.items.some((item) => item.entryId === captureState.selection.selected?.entryId);
+  const confirmPreviewItem = resolveConfirmPreviewItem(captureState.selection.selected, exportSummary.items);
   const detailSelection = captureState.detailSelection;
   const detailAttempt = detailSelection.result?.attempt;
   const selectedOutcome = latestItem ? outcomeBadge(describeAttemptOutcome(latestItem)) : null;
@@ -989,9 +1026,9 @@ export default function Diagnostics({
               {text('exportSelectedCount', { count: exportSummary.totalCount })}
             </p>
             <div className="grid min-w-0 gap-panel md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
-              <div className="grid max-h-[45vh] min-w-0 content-start gap-tight overflow-auto pr-1">
+              <div className="grid max-h-[45vh] min-w-0 content-start gap-tight overflow-auto p-1 pr-2">
                 {exportSummary.items.map((item) => {
-                  const isPreviewSelected = captureState.selection.selected?.entryId === item.entryId;
+                  const isPreviewSelected = confirmPreviewItem?.entryId === item.entryId;
                   return (
                     <button
                       key={item.entryId}
@@ -1005,7 +1042,7 @@ export default function Diagnostics({
                         })
                       }
                       className={
-                        'grid min-w-0 gap-1 rounded-control border p-tight text-left text-caption focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ' +
+                        'box-border grid w-full min-w-0 gap-1 rounded-control border p-tight text-left text-caption focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ' +
                         (isPreviewSelected
                           ? 'border-primary bg-selection text-foreground'
                           : 'border-border bg-card hover:bg-accent')
@@ -1023,7 +1060,7 @@ export default function Diagnostics({
                         <span className="whitespace-nowrap tabular-nums">
                           {new Date(item.startedAt).toLocaleString(i18n.language, { hour12: false })}
                         </span>
-                        <span className="font-mono">{item.method} {item.routeCategory}</span>
+                        <span className="font-mono break-all">{item.method} {item.routeCategory}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-tight">
                         {item.sides.map((side) => (
@@ -1039,11 +1076,12 @@ export default function Diagnostics({
               </div>
               <CaptureSelectionPreview
                 selection={
-                  isConfirmPreviewValid
+                  confirmPreviewItem
                     ? captureState.selection
                     : { selected: null, loading: false, readSeq: 0, result: null, error: false }
                 }
-                selectedAttempt={isConfirmPreviewValid ? selectedAttempt : undefined}
+                selectedAttempt={confirmPreviewItem ? selectedAttempt : undefined}
+                allowedSides={confirmPreviewItem ? confirmPreviewItem.sides : []}
                 onRetry={() => void captureController.retrySelected()}
                 onCopyStatus={(next) => captureController.setCopyStatus(next)}
                 text={text}

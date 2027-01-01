@@ -630,6 +630,30 @@ export function buildExportSelectionSummary(
   };
 }
 
+export function resolveConfirmPreviewItem(
+  selected: CaptureAttemptRef | null,
+  exportItems: ReadonlyArray<ExportSelectionSummaryItem>,
+): ExportSelectionSummaryItem | null {
+  if (!selected) return null;
+  return (
+    exportItems.find(
+      (item) =>
+        item.batchId === selected.batchId &&
+        item.requestId === selected.requestId &&
+        item.entryId === selected.entryId,
+    ) ?? null
+  );
+}
+
+export function filterAttemptSides(allowedSides: ReadonlyArray<ExportSide> | undefined): ExportSide[] {
+  if (allowedSides === undefined) return ['request', 'response'];
+  return (['request', 'response'] as const).filter((side) => allowedSides.includes(side));
+}
+
+function clearSelectionCopyStatus(sel: CaptureSelectionState): CaptureSelectionState {
+  return sel.copyStatus !== undefined ? { ...sel, copyStatus: undefined } : sel;
+}
+
 function initialSelection(): CaptureSelectionState {
   return {
     selected: null,
@@ -1086,6 +1110,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       delete nextSelected[item.id];
       setState({
         ...state,
+        selection: clearSelectionCopyStatus(state.selection),
         exportSelection: {
           ...state.exportSelection,
           selected: nextSelected,
@@ -1099,6 +1124,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (!availableSides.length) return;
     setState({
       ...state,
+      selection: clearSelectionCopyStatus(state.selection),
       exportSelection: {
         ...state.exportSelection,
         selected: {
@@ -1130,6 +1156,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     }
     setState({
       ...state,
+      selection: clearSelectionCopyStatus(state.selection),
       exportSelection: {
         ...state.exportSelection,
         selected: nextSelected,
@@ -1143,6 +1170,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (disposed || state.exportSelection.exporting) return;
     setState({
       ...state,
+      selection: clearSelectionCopyStatus(state.selection),
       exportSelection: initialExportSelection(),
     });
   }
@@ -1153,6 +1181,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (!check.valid) return;
     setState({
       ...state,
+      selection: clearSelectionCopyStatus(state.selection),
       exportSelection: {
         ...state.exportSelection,
         confirmOpen: true,
@@ -1166,6 +1195,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (!state.exportSelection.confirmOpen) return;
     setState({
       ...state,
+      selection: clearSelectionCopyStatus(state.selection),
       exportSelection: {
         ...state.exportSelection,
         confirmOpen: false,

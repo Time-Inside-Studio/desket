@@ -1,16 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   buildExportSelectionSummary,
   CAPTURE_WINDOW_MS,
   createCaptureStateController,
   describeAttemptOutcome,
   describeExportBodiesFeedback,
+  filterAttemptSides,
   formatRemaining,
   getLatestCapturedItem,
   getSelectableSides,
   groupCapturedAttempts,
   isExportableAttempt,
+  resolveConfirmPreviewItem,
   resolveExportBodiesResult,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
@@ -18,7 +22,14 @@ import {
   type CaptureReadAttemptResult,
   type CaptureStatus,
   type CaptureSummaryItem,
+  type ExportSelectionSummaryItem,
 } from '../src/renderer/main/platform/diagnostics-capture';
+import {
+  CapturedAttemptViewer,
+  CaptureSelectionPreview,
+  copyAllowedAttemptSide,
+} from '../src/renderer/main/platform/diagnostics';
+import { diagnosticsCatalogs, type DiagnosticsKey } from '../src/renderer/main/platform/diagnostics-text';
 
 function makeItem(overrides: Partial<CaptureSummaryItem> = {}): CaptureSummaryItem {
   return {
@@ -1069,4 +1080,253 @@ test('export bodies feedback mapping distinguishes full success, saved-cleanup-f
     tone: 'warning',
     textKey: 'exportSelectionInvalidated',
   });
+});
+
+test('resolveConfirmPreviewItem strictly checks batchId, requestId, and entryId', () => {
+  const exportItems: ExportSelectionSummaryItem[] = [
+    {
+      entryId: 'e-1',
+      batchId: 'b-1',
+      requestId: 'r-1',
+      attempt: 1,
+      startedAt: '2026-01-01T00:00:01.000Z',
+      method: 'POST',
+      routeCategory: 'chat/completions',
+      sides: ['request'],
+      requestTruncated: false,
+      responseTruncated: false,
+      responseExceeded: false,
+      responseInterrupted: false,
+      hasPartial: false,
+    },
+  ];
+  assert.equal(resolveConfirmPreviewItem(null, exportItems), null);
+  assert.equal(resolveConfirmPreviewItem({ batchId: 'b-1', requestId: 'r-1', entryId: 'e-1' }, exportItems), exportItems[0]);
+  assert.equal(resolveConfirmPreviewItem({ batchId: 'b-2', requestId: 'r-1', entryId: 'e-1' }, exportItems), null);
+  assert.equal(resolveConfirmPreviewItem({ batchId: 'b-1', requestId: 'r-2', entryId: 'e-1' }, exportItems), null);
+  assert.equal(resolveConfirmPreviewItem({ batchId: 'b-1', requestId: 'r-1', entryId: 'e-2' }, exportItems), null);
+  assert.equal(resolveConfirmPreviewItem({ batchId: 'b-1', requestId: 'r-1', entryId: 'e-1' }, []), null);
+});
+
+test('filterAttemptSides preserves canonical order and never falls back to both when empty', () => {
+  assert.deepEqual(filterAttemptSides(undefined), ['request', 'response']);
+  assert.deepEqual(filterAttemptSides(['request']), ['request']);
+  assert.deepEqual(filterAttemptSides(['response']), ['response']);
+  assert.deepEqual(filterAttemptSides(['response', 'request']), ['request', 'response']);
+  assert.deepEqual(filterAttemptSides([]), []);
+});
+
+test('confirm preview clears copyStatus and preview on item switch, side change, A->B->A, and eviction', async () => {
+  const itemA = makeItem({ id: 'e-a', batchId: 'b1', requestId: 'r-a', attempt: 1, requestAvailable: true, responseAvailable: true });
+  const itemB = makeItem({ id: 'e-b', batchId: 'b1', requestId: 'r-b', attempt: 1, requestAvailable: true, responseAvailable: true });
+  let statusResp = makeStatus({ active: true, batchId: 'b1', until: 610_000, count: 2, items: [itemA, itemB] });
+
+  const controller = createCaptureStateController({
+    now: () => 10_000,
+    callStatus: async () => statusResp,
+    callReadAttempt: async ({ batchId, requestId, entryId }) => ({
+      active: true,
+      until: 610_000,
+      batchId,
+      found: true,
+      item: makeItem({ id: entryId, batchId, requestId }),
+      attempt: {
+        ...makeItem({ id: entryId, batchId, requestId }),
+        route: '/v1/chat/completions',
+        request: `req-${entryId}`,
+        response: `resp-${entryId}`,
+      },
+    }),
+  });
+
+  await controller.pollOnce();
+  controller.toggleExportAttempt(itemA);
+  controller.toggleExportAttempt(itemB);
+
+  // Copy in list view, then open confirm -> copyStatus must be cleared
+  await controller.selectAttempt({ batchId: 'b1', requestId: 'r-a', entryId: 'e-a' });
+  controller.setCopyStatus('bodyCopied');
+  assert.equal(controller.getState().selection.copyStatus, 'bodyCopied');
+  controller.openExportConfirm();
+  assert.equal(controller.getState().selection.copyStatus, undefined);
+
+  // Copy in confirm view, then switch to item B -> old result & copyStatus clear immediately
+  controller.setCopyStatus('bodyCopied');
+  const pB = controller.selectAttempt({ batchId: 'b1', requestId: 'r-b', entryId: 'e-b' });
+  assert.equal(controller.getState().selection.result, null);
+  assert.equal(controller.getState().selection.copyStatus, undefined);
+  await pB;
+  assert.equal(controller.getState().selection.result?.attempt?.id, 'e-b');
+
+  // Switch back B -> A and modify export side -> copyStatus clears cleanly
+  controller.setCopyStatus('bodyCopied');
+  await controller.selectAttempt({ batchId: 'b1', requestId: 'r-a', entryId: 'e-a' });
+  assert.equal(controller.getState().selection.copyStatus, undefined);
+  controller.setCopyStatus('bodyCopied');
+  controller.toggleExportSide(itemA, 'response');
+  assert.equal(controller.getState().selection.copyStatus, undefined);
+
+  // Remove A from export selection -> resolveConfirmPreviewItem returns null
+  controller.toggleExportSide(itemA, 'request');
+  const summaryAfterRemove = buildExportSelectionSummary(
+    controller.getState().exportSelection.selected,
+    controller.getState().summary.status,
+  );
+  assert.equal(resolveConfirmPreviewItem(controller.getState().selection.selected, summaryAfterRemove.items), null);
+
+  // Evict B while selected -> immediately clears selection & preview
+  controller.openExportConfirm();
+  await controller.selectAttempt({ batchId: 'b1', requestId: 'r-b', entryId: 'e-b' });
+  controller.setCopyStatus('bodyCopied');
+  statusResp = makeStatus({
+    active: true,
+    batchId: 'b1',
+    until: 610_000,
+    count: 1,
+    items: [itemA],
+    evicted: [{ id: 'e-b', requestId: 'r-b', attempt: 1, startedAt: itemB.startedAt }],
+  });
+  await controller.pollOnce();
+  assert.equal(controller.getState().selection.selected, null);
+  assert.equal(controller.getState().selection.result, null);
+  assert.equal(controller.getState().selection.copyStatus, undefined);
+});
+
+test('CapturedAttemptViewer and copy guard enforce allowedSides without CSS hiding', async () => {
+  const catalog = diagnosticsCatalogs['zh-CN'];
+  const text = (key: DiagnosticsKey) => catalog[key];
+  const attempt = {
+    ...makeItem({
+      id: 'e-viewer',
+      requestTruncated: true,
+      requestUnsafe: false,
+      responseTruncated: true,
+      responseExceeded: true,
+      responseInterrupted: true,
+      responseUnsafe: true,
+    }),
+    route: '/v1/chat/completions',
+    request: 'REQ_SENTINEL_ONLY',
+    response: 'RESP_SENTINEL_ONLY',
+  };
+
+  // Omitted allowedSides -> renders both, response open by default
+  const bothHtml = renderToStaticMarkup(
+    React.createElement(CapturedAttemptViewer, {
+      item: attempt,
+      onCopyStatus: () => {},
+      text,
+    }),
+  );
+  assert.equal(bothHtml.includes(catalog.requestBody), true);
+  assert.equal(bothHtml.includes(catalog.responseBody), true);
+  assert.equal(bothHtml.includes('REQ_SENTINEL_ONLY'), true);
+  assert.equal(bothHtml.includes(catalog.captureUnsafeNotice), true);
+
+  // Request-only -> zero response DOM, request <details> open by default
+  const reqOnlyHtml = renderToStaticMarkup(
+    React.createElement(CapturedAttemptViewer, {
+      item: attempt,
+      allowedSides: ['request'],
+      onCopyStatus: () => {},
+      text,
+    }),
+  );
+  assert.equal(reqOnlyHtml.includes(catalog.requestBody), true);
+  assert.equal(reqOnlyHtml.includes('REQ_SENTINEL_ONLY'), true);
+  assert.equal(reqOnlyHtml.includes(catalog.copyRequest), true);
+  assert.equal(reqOnlyHtml.includes('<details open="">'), true);
+  assert.equal(reqOnlyHtml.includes(catalog.responseBody), false);
+  assert.equal(reqOnlyHtml.includes(catalog.copyResponse), false);
+  assert.equal(reqOnlyHtml.includes(catalog.captureExceededHint), false);
+  assert.equal(reqOnlyHtml.includes(catalog.captureInterruptedHint), false);
+  assert.equal(reqOnlyHtml.includes(catalog.captureUnsafeNotice), false);
+
+  // Response-only -> zero request DOM
+  const respOnlyHtml = renderToStaticMarkup(
+    React.createElement(CapturedAttemptViewer, {
+      item: { ...attempt, responseUnsafe: false },
+      allowedSides: ['response'],
+      onCopyStatus: () => {},
+      text,
+    }),
+  );
+  assert.equal(respOnlyHtml.includes(catalog.responseBody), true);
+  assert.equal(respOnlyHtml.includes('RESP_SENTINEL_ONLY'), true);
+  assert.equal(respOnlyHtml.includes(catalog.copyResponse), true);
+  assert.equal(respOnlyHtml.includes(catalog.requestBody), false);
+  assert.equal(respOnlyHtml.includes('REQ_SENTINEL_ONLY'), false);
+  assert.equal(respOnlyHtml.includes(catalog.copyRequest), false);
+
+  // Explicitly empty allowedSides -> renders nothing (never falls back to both)
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(CapturedAttemptViewer, {
+      item: attempt,
+      allowedSides: [],
+      onCopyStatus: () => {},
+      text,
+    }),
+  );
+  assert.equal(emptyHtml, '');
+
+  // Neutral prompt when confirmPreviewItem is null
+  const neutralHtml = renderToStaticMarkup(
+    React.createElement(CaptureSelectionPreview, {
+      selection: { selected: null, loading: false, readSeq: 0, result: null, error: false },
+      selectedAttempt: undefined,
+      allowedSides: [],
+      onRetry: () => {},
+      onCopyStatus: () => {},
+      text,
+      maxHeightClass: 'max-h-[45vh]',
+    }),
+  );
+  assert.equal(neutralHtml.includes(catalog.captureSelectPrompt), true);
+  assert.equal(neutralHtml.includes('<details'), false);
+  assert.equal(neutralHtml.includes('<summary'), false);
+  assert.equal(neutralHtml.includes('<pre'), false);
+  assert.equal(neutralHtml.includes('<h4'), false);
+  assert.equal(neutralHtml.includes('REQ_SENTINEL_ONLY'), false);
+  assert.equal(neutralHtml.includes('RESP_SENTINEL_ONLY'), false);
+
+  // Copy callback guard refuses disallowed sides before calling clipboard
+  const copiedValues: string[] = [];
+  const statuses: DiagnosticsKey[] = [];
+  const blockedResp = await copyAllowedAttemptSide({
+    side: 'response',
+    allowedSides: ['request'],
+    content: 'SECRET_RESP',
+    writeClipboard: async (val) => {
+      copiedValues.push(val);
+    },
+    onCopyStatus: (s) => statuses.push(s),
+  });
+  assert.equal(blockedResp, false);
+  assert.deepEqual(copiedValues, []);
+  assert.deepEqual(statuses, []);
+
+  const blockedEmpty = await copyAllowedAttemptSide({
+    side: 'request',
+    allowedSides: [],
+    content: 'SECRET_REQ',
+    writeClipboard: async (val) => {
+      copiedValues.push(val);
+    },
+    onCopyStatus: (s) => statuses.push(s),
+  });
+  assert.equal(blockedEmpty, false);
+  assert.deepEqual(copiedValues, []);
+
+  const allowedReq = await copyAllowedAttemptSide({
+    side: 'request',
+    allowedSides: ['request'],
+    content: 'ALLOWED_REQ',
+    writeClipboard: async (val) => {
+      copiedValues.push(val);
+    },
+    onCopyStatus: (s) => statuses.push(s),
+  });
+  assert.equal(allowedReq, true);
+  assert.deepEqual(copiedValues, ['ALLOWED_REQ']);
+  assert.deepEqual(statuses, ['bodyCopied']);
 });

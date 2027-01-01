@@ -117,4 +117,20 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     assert.equal(localized.includes('·'), false);
     assert.equal(localized.endsWith('。'), false);
   }
+  assert.equal(
+    diagnosticsCatalogs['zh-CN'].exportModelBodiesConfirmDesc.includes('点击条目仅预览所选内容'),
+    true,
+  );
+  assert.equal(
+    diagnosticsCatalogs['zh-HK'].exportModelBodiesConfirmDesc.includes('點擊項目僅預覽所選內容'),
+    true,
+  );
+  assert.equal(
+    diagnosticsCatalogs['zh-TW'].exportModelBodiesConfirmDesc.includes('點擊項目僅預覽所選內容'),
+    true,
+  );
+  assert.equal(
+    diagnosticsCatalogs.en.exportModelBodiesConfirmDesc.includes('Select an item to preview only the selected sides.'),
+    true,
+  );
 });

@@ -182,7 +182,7 @@ function createExportHarness(t) {
       if (!hit.item.complete) return { active: true, until: statusState.until, batchId: statusState.batchId, found: true, item: { ...hit.item } };
       return { active: true, until: statusState.until, batchId: statusState.batchId, found: true, item: { ...hit.item }, attempt: { ...hit.record } };
     },
-    query: async () => ({ events: [], overview: {} }),
+    query: async () => ({ events: [], gaps: [], health: {}, overview: {} }),
     runs: async () => [],
     health: () => ({}),
     setLevel: () => ({}),
@@ -190,6 +190,7 @@ function createExportHarness(t) {
     event: (...args) => onEvent(...args),
   };
 
+  let currentLocale = 'zh-TW';
   let nextSaveDialog = async (owner, options) => {
     saveDialogs.push({ owner, options });
     return { canceled: false, filePath: path.join(tempDir, 'out.jsonl') };
@@ -201,7 +202,7 @@ function createExportHarness(t) {
     diagnostics,
     trusted: event => isTrusted && event.trusted === true,
     window: () => currentWindow,
-    native: selector => Native.text('zh-TW', selector),
+    native: selector => Native.text(currentLocale, selector),
     writeClipboard() {},
     dialog: {
       showMessageBox: async () => ({ response: 1 }),
@@ -218,6 +219,7 @@ function createExportHarness(t) {
     trustedEvent: { trusted: true, sender: { id: 1 } },
     setWindow: w => { currentWindow = w; },
     setTrusted: v => { isTrusted = v; },
+    setLocale: l => { currentLocale = l; },
     getStatus: () => statusState,
     setStatus: s => { statusState = s; },
     setSaveDialog: fn => { nextSaveDialog = fn; },
@@ -958,5 +960,43 @@ test('export-model-bodies staging publish handles replacement at link, staging i
     fs.promises.link = origLink;
     fs.promises.open = origOpen;
     fs.promises.unlink = origUnlink;
+  }
+});
+
+test('export-model-bodies save dialog uses model-bodies title while ZIP export keeps diagnostic package title', async t => {
+  const h = createExportHarness(t);
+  const expectedTitles = {
+    'zh-CN': { modelBodies: '导出模型原文', zip: '导出诊断包' },
+    'zh-HK': { modelBodies: '匯出模型原文', zip: '匯出診斷包' },
+    'zh-TW': { modelBodies: '匯出模型原文', zip: '匯出診斷包' },
+    en: { modelBodies: 'Export model bodies', zip: 'Export diagnostics' },
+  };
+
+  for (const [locale, titles] of Object.entries(expectedTitles)) {
+    h.setLocale(locale);
+    h.saveDialogs.length = 0;
+    h.setSaveDialog(async (owner, options) => {
+      h.saveDialogs.push({ owner, options });
+      return { canceled: true };
+    });
+
+    const bodiesRes = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(bodiesRes, { cancelled: true });
+
+    const preview = await h.invoke(h.trustedEvent, 'export-preview', {});
+    assert.equal(typeof preview.token, 'string');
+    const zipRes = await h.invoke(h.trustedEvent, 'export', { token: preview.token });
+    assert.deepEqual(zipRes, { cancelled: true });
+
+    const logRes = await h.invoke(h.trustedEvent, 'export-log', {});
+    assert.deepEqual(logRes, { cancelled: true });
+
+    assert.equal(h.saveDialogs.length, 3);
+    assert.equal(h.saveDialogs[0].options.title, titles.modelBodies, `${locale} export-model-bodies title`);
+    assert.equal(h.saveDialogs[1].options.title, titles.zip, `${locale} export ZIP title`);
+    assert.equal(h.saveDialogs[2].options.title, titles.zip, `${locale} export-log title`);
   }
 });
