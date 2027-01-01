@@ -696,3 +696,44 @@ test('CAP-R01 truncation and interruption: mid-escape, mid-key, mid-surrogate-pa
 
   capture.clear();
 });
+
+for (const [name, head, tail, extra, unsafe] of [
+  ['json', '{"message":"', 'demo/fixture-va', 'l', true],
+  ['plain', '', 'demo/fixture-va', 'l', true],
+  ['uri', '', 'demo%2Ffixture-', 'va', true],
+  ['escaped', '{"message":"', String.raw`\u0064emo\/fixture-v`, 'al', true],
+  ['split escape', '{"message":"', String.raw`demo\u00`, '2Ffi', true],
+  ['mismatch', '{"message":"', 'demo/fixture-va', 'z', false],
+  ['overflow only', '{"message":"', 'ordinary', 'demo/fi', false],
+  ['unfinished escape in overflow only', '{"message":"', 'ordinary', String.raw`demo\u002`, false],
+  ['escaped mismatch', '{"message":"', String.raw`demo\/fi`, String.raw`\u004`, false],
+  ['escaped partial', '{"message":"', String.raw`demo\/fi`, String.raw`\u007`, true],
+  ['closed string', '{"message":"', String.raw`demo\/fix`, '"}', false],
+] as const) {
+  test('interrupted response beyond capture limit: ' + name, () => {
+    const capture = createModelCapture();
+    const { batchId } = capture.set(true);
+    const requestId = 'overflow';
+    const h = capture.start(requestId, 1, 'POST', '/messages', 'public request', 'demo/fixture-value');
+    const retained = head + 'x'.repeat(512 * 1024 - Buffer.byteLength(head + tail)) + tail;
+    h.chunk(Buffer.from(retained));
+    for (const byte of Buffer.from(extra)) h.chunk(Buffer.from([byte]));
+    h.finish(200, false);
+
+    const item = capture.status().items[0];
+    const single = capture.readAttempt({ batchId, requestId, entryId: item.id }).attempt;
+    const legacy = capture.read(requestId).attempts[0];
+    for (const row of [item, single, legacy]) {
+      assert.equal(row.responseExceeded, true);
+      assert.equal(row.responseInterrupted, true);
+      assert.equal(row.responseUnsafe, unsafe);
+      assert.equal(row.responseAvailable, !unsafe);
+      assert.equal(row.requestAvailable, true);
+    }
+    for (const row of [single, legacy]) {
+      assert.equal(row.response, unsafe ? '' : retained);
+      assert.equal(row.request, 'public request');
+    }
+    capture.clear();
+  });
+}

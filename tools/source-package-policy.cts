@@ -42,7 +42,7 @@ const fixtures={
   'tools/verify_log_panel.cts':{sha256:'9cf2d471c0d5d248303ce18ad1a4df82b7c53b65243a340d4d783ed0d4827f20',previousSha256:'2408957260ac3ecf28685a526fc8d604115932b2e0100de580d833274e3d6f2f',rules:['credential-literal']},
   'tools/verify-mygo-runtime.ts':{sha256:'8ac55c587194b3c7ee180adc606982a4f9f830c24f2f624058bf3d2e3c16a472',previousSha256:'6f92d4888ad6e4084ed56b8df2f36ae9922a57be6032b17bf828b13de189e184',rules:['credential-literal']},
   'test/bot-gateway.test.cts':{sha256:'37db46c463f95210d4a9f7c08442241621e8e02ed6987da6e922513c1ccb7af3',rules:['personal-path','credential-literal']},
-  'test/model-http.test.cts':{sha256:'667326e4aff0bbfca71235e6780131fa5a7c7f232570c28502e5f01858c8c070',rules:['credential-literal']},
+  'test/model-http.test.cts':{sha256:'cfdee83ca3b037e6c92fb248e7cdd5f86dc949a071ab0d0d7e31c262937399e5',rules:['credential-literal']},
   'test/platform/pocket-data.test.cts':{sha256:'a36fc5579b84871ff261cf6b6b77f28539cfefa3c0c51fc5ffea1d840f345fb1',rules:['url-credential']},
   'test/platform/pocket-sync.test.cts':{sha256:'83b697f5251586f361ae95cef4159979637bd2f85647f21d53ee6fd579e02912',rules:['credential-literal']},
   'test/system-proxy.test.cts':{sha256:'64f8eeacc407432cbf16bb7a2f90ff1510094ec8034f4233e10d6e34b34b0ccb',rules:['url-credential']},

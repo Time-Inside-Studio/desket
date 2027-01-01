@@ -102,13 +102,21 @@ function trimUtf8Tail(buf, truncated) {
   return buf;
 }
 
-function hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers) {
+function hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers, interrupted: boolean) {
   if (!overflowBytes || overflowBytes.length === 0 || variantBuffers.length === 0) return false;
   for (const vBuf of variantBuffers) {
     if (vBuf.length < 2) continue;
     const tail = rawBytes.subarray(Math.max(0, rawBytes.length - (vBuf.length - 1)));
     const head = overflowBytes.subarray(0, vBuf.length - 1);
-    if (tail.length && head.length && Buffer.concat([tail, head]).includes(vBuf)) return true;
+    const boundary = Buffer.concat([tail, head]);
+    if (boundary.includes(vBuf)) return true;
+    if (interrupted) {
+      // The stream can end inside the credential even after crossing the capture limit.
+      // Only a suffix starting in retained bytes can expose a prefix to the reader.
+      for (let len = Math.min(boundary.length, vBuf.length - 1); len > head.length; len--) {
+        if (boundary.subarray(-len).equals(vBuf.subarray(0, len))) return true;
+      }
+    }
   }
   return false;
 }
@@ -284,13 +292,14 @@ function canIncompleteEscapeMatchTarget(
   incompleteKind: 'none' | 'backslash' | 'unicode',
   hexPrefix: string,
   targets: string[],
+  minLength = 0,
 ) {
   if (incompleteKind === 'none') return false;
   const minCode = incompleteKind === 'unicode' ? parseInt(hexPrefix.padEnd(4, '0'), 16) : 0;
   const maxCode = incompleteKind === 'unicode' ? parseInt(hexPrefix.padEnd(4, 'f'), 16) : 0xffff;
   for (const target of targets) {
     const maxP = Math.min(decoded.length, target.length - 1);
-    for (let p = 0; p <= maxP; p++) {
+    for (let p = minLength; p <= maxP; p++) {
       if (p > 0 && !decoded.endsWith(target.slice(0, p))) continue;
       const nextCode = target.charCodeAt(p);
       if (nextCode >= minCode && nextCode <= maxCode) return true;
@@ -314,18 +323,17 @@ function canLoneHighSurrogateMatchTarget(decoded: string, targets: string[]) {
   return false;
 }
 
-function hasTrailingPrefix(text: string, targets: string[]) {
+function hasTrailingPrefix(text: string, targets: string[], minLength = 4) {
   for (const target of targets) {
-    if (target.length < 4) continue;
     const maxPrefix = Math.min(target.length - 1, text.length);
-    for (let len = maxPrefix; len >= 4; len--) {
+    for (let len = maxPrefix; len >= minLength; len--) {
       if (text.endsWith(target.slice(0, len))) return true;
     }
   }
   return false;
 }
 
-function redactSide(rawBytes, truncated, key, overflowBytes = null) {
+function redactSide(rawBytes, truncated, key, overflowBytes = null, interrupted = false) {
   const safeBytes = trimUtf8Tail(rawBytes, truncated);
   const rawText = safeBytes.toString('utf8');
   const variants = keyVariants(key);
@@ -429,7 +437,7 @@ function redactSide(rawBytes, truncated, key, overflowBytes = null) {
 
   if (truncated && !maskedAtEnd && variants.length) {
     const variantBuffers = variants.map(v => Buffer.from(v, 'utf8'));
-    if (hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers)) {
+    if (hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers, interrupted)) {
       return { text: '', unsafe: true };
     }
     if (trailingString) {
@@ -443,6 +451,14 @@ function redactSide(rawBytes, truncated, key, overflowBytes = null) {
         const contDec = decodeJsonStringContent(straddleText, 0, contBounds.contentEnd, contBounds.stoppedAtEof);
         const fullTail = trailingString.decodedTail + contDec.decoded;
         const rawBoundaryPrefix = incompleteByteStart < rawBytes.length;
+        // A character completed in overflow may have started in the retained escape.
+        const minOverlap = interrupted ? contDec.decoded.length + (rawBoundaryPrefix ? 0 : 1) : 0;
+        if (
+          interrupted && contBounds.stoppedAtEof && contDec.incompleteKind === 'none' &&
+          hasTrailingPrefix(fullTail, targets, Math.max(1, minOverlap))
+        ) {
+          return { text: '', unsafe: true };
+        }
         for (const target of targets) {
           const matchIdx = fullTail.indexOf(target);
           if (
@@ -453,10 +469,10 @@ function redactSide(rawBytes, truncated, key, overflowBytes = null) {
             return { text: '', unsafe: true };
           }
         }
-        if (canIncompleteEscapeMatchTarget(fullTail, contDec.incompleteKind, contDec.incompleteHexPrefix, targets)) {
+        if (canIncompleteEscapeMatchTarget(fullTail, contDec.incompleteKind, contDec.incompleteHexPrefix, targets, minOverlap)) {
           return { text: '', unsafe: true };
         }
-        if (contDec.loneHighSurrogateAtEnd && canLoneHighSurrogateMatchTarget(fullTail, targets)) {
+        if (!interrupted && contDec.loneHighSurrogateAtEnd && canLoneHighSurrogateMatchTarget(fullTail, targets)) {
           return { text: '', unsafe: true };
         }
       } else {
@@ -679,7 +695,7 @@ function createModelCapture(options: { now?: () => number } = {}) {
           if (hasContent && !entry.record.captureFailed) {
             const rawBytes = entry.buffer.subarray(0, entry.size);
             const overflow = entry.overflow ? entry.overflow.subarray(0, entry.overflowSize) : null;
-            const redaction = redactSide(rawBytes, entry.record.responseTruncated, key, overflow);
+            const redaction = redactSide(rawBytes, entry.record.responseTruncated, key, overflow, !complete);
             entry.record.response = redaction.text;
             entry.record.responseUnsafe = redaction.unsafe;
             entry.record.responseAvailable = !redaction.unsafe;
