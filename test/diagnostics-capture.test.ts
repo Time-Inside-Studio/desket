@@ -5,11 +5,13 @@ import {
   CAPTURE_WINDOW_MS,
   createCaptureStateController,
   describeAttemptOutcome,
+  describeExportBodiesFeedback,
   formatRemaining,
   getLatestCapturedItem,
   getSelectableSides,
   groupCapturedAttempts,
   isExportableAttempt,
+  resolveExportBodiesResult,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
   validateExportSelection,
@@ -1013,4 +1015,58 @@ test('capture controller export selection defaults unselected, resets confirmati
   nowMs = 700_000;
   controller.checkExpiry(nowMs);
   assert.deepEqual(controller.getState().exportSelection.selected, {});
+});
+
+test('export bodies feedback mapping distinguishes full success, saved-cleanup-failed warning, and failures', () => {
+  assert.deepEqual(resolveExportBodiesResult({ cancelled: true }), {
+    feedback: { kind: 'cancelled' },
+    closeConfirm: true,
+    pollStatus: false,
+  });
+
+  const okRes = resolveExportBodiesResult({ ok: true, count: 2 });
+  assert.deepEqual(okRes, {
+    feedback: { kind: 'success', count: 2 },
+    closeConfirm: true,
+    pollStatus: false,
+  });
+  assert.deepEqual(describeExportBodiesFeedback(okRes.feedback), {
+    tone: 'success',
+    textKey: 'exportModelBodiesSuccess',
+    count: 2,
+  });
+
+  const savedCleanupRes = resolveExportBodiesResult({ ok: true, count: 3, code: 'saved-cleanup-failed' });
+  assert.deepEqual(savedCleanupRes, {
+    feedback: { kind: 'saved-cleanup-failed', count: 3 },
+    closeConfirm: true,
+    pollStatus: false,
+  });
+  assert.deepEqual(describeExportBodiesFeedback(savedCleanupRes.feedback), {
+    tone: 'warning',
+    textKey: 'exportModelBodiesSavedCleanupFailed',
+    count: 3,
+  });
+
+  const preCommitCleanupRes = resolveExportBodiesResult({ error: 'failed', code: 'cleanup-failed' });
+  assert.deepEqual(preCommitCleanupRes, {
+    feedback: { kind: 'cleanup-failed' },
+    closeConfirm: false,
+    pollStatus: false,
+  });
+  assert.deepEqual(describeExportBodiesFeedback(preCommitCleanupRes.feedback), {
+    tone: 'error',
+    textKey: 'exportCleanupFailed',
+  });
+
+  const invalidatedRes = resolveExportBodiesResult({ error: 'failed', code: 'selection-invalidated' });
+  assert.deepEqual(invalidatedRes, {
+    feedback: { kind: 'selection-invalidated' },
+    closeConfirm: true,
+    pollStatus: true,
+  });
+  assert.deepEqual(describeExportBodiesFeedback(invalidatedRes.feedback), {
+    tone: 'warning',
+    textKey: 'exportSelectionInvalidated',
+  });
 });

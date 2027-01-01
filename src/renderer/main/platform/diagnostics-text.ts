@@ -29,6 +29,21 @@ const labels = {
   exportModelBodiesSuccess: ['已导出 {{count}} 次尝试的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempts.'],
   exportModelBodiesSuccess_one: ['已导出 {{count}} 次尝试的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempt.'],
   exportModelBodiesSuccess_other: ['已导出 {{count}} 次嘗試的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempts.'],
+  exportModelBodiesSavedCleanupFailed: [
+    '已导出 {{count}} 次尝试的模型原文并保存文件，无需重新导出，但未能清理临时文件，请检查目标目录',
+    '已匯出 {{count}} 次嘗試的模型原文並儲存檔案，無需重新匯出，但未能清理暫存檔案，請檢查目標目錄',
+    'Exported bodies for {{count}} attempts and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
+  ],
+  exportModelBodiesSavedCleanupFailed_one: [
+    '已导出 {{count}} 次尝试的模型原文并保存文件，无需重新导出，但未能清理临时文件，请检查目标目录',
+    '已匯出 {{count}} 次嘗試的模型原文並儲存檔案，無需重新匯出，但未能清理暫存檔案，請檢查目標目錄',
+    'Exported bodies for {{count}} attempt and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
+  ],
+  exportModelBodiesSavedCleanupFailed_other: [
+    '已导出 {{count}} 次尝试的模型原文并保存文件，无需重新导出，但未能清理临时文件，请检查目标目录',
+    '已匯出 {{count}} 次嘗試的模型原文並儲存檔案，無需重新匯出，但未能清理暫存檔案，請檢查目標目錄',
+    'Exported bodies for {{count}} attempts and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
+  ],
   exportModelBodiesCancelled: ['已取消导出模型原文', '已取消匯出模型原文', 'Model body export cancelled.'],
   exportSelectionInvalidated: [
     '部分或全部所选记录已失效、停止、到期或被挤出，已阻止整批导出，请重新选择',

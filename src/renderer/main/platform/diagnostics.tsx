@@ -14,16 +14,18 @@ import {
   buildExportSelectionSummary,
   createCaptureStateController,
   describeAttemptOutcome,
+  describeExportBodiesFeedback,
   formatRemaining,
   getLatestCapturedItem,
   groupCapturedAttempts,
   isExportableAttempt,
+  resolveExportBodiesResult,
   resolveTimelineCaptureMatch,
   summarizeTimelineBadgeKeys,
   validateExportSelection,
   type CaptureAttemptOutcome,
   type CaptureAttemptRecord,
-  type ExportBodiesFeedback,
+  type ExportBodiesIpcResponse,
 } from './diagnostics-capture';
 import { diagnosticEvents, diagnosticsCatalogs, type DiagnosticsKey } from './diagnostics-text';
 
@@ -442,28 +444,18 @@ export default function Diagnostics({
   const hasSelectedExportEntries = Object.keys(exportState.selected).length > 0;
 
   const exportFeedbackNotice = useMemo(() => {
-    const feedback: ExportBodiesFeedback | null = exportState.feedback;
-    if (!feedback) return null;
-    switch (feedback.kind) {
-      case 'success':
-        return { tone: 'success' as const, text: text('exportModelBodiesSuccess', { count: feedback.count }) };
-      case 'cancelled':
-        return { tone: undefined, text: text('exportModelBodiesCancelled') };
-      case 'selection-invalidated':
-        return { tone: 'warning' as const, text: text('exportSelectionInvalidated') };
-      case 'file-exists':
-        return { tone: 'warning' as const, text: text('exportFileExists') };
-      case 'write-failed':
-        return { tone: 'error' as const, text: text('exportWriteFailed') };
-      case 'cleanup-failed':
-        return { tone: 'error' as const, text: text('exportCleanupFailed') };
-      case 'export-in-progress':
-        return { tone: 'warning' as const, text: text('exportInProgress') };
-      case 'window-untrusted':
-        return { tone: 'error' as const, text: text('exportWindowUntrusted') };
-      case 'failed':
-        return { tone: 'error' as const, text: feedback.message || text('exportWriteFailed') };
+    const descriptor = describeExportBodiesFeedback(exportState.feedback);
+    if (!descriptor) return null;
+    if (descriptor.textKey) {
+      return {
+        tone: descriptor.tone,
+        text: text(descriptor.textKey, descriptor.count !== undefined ? { count: descriptor.count } : undefined),
+      };
     }
+    return {
+      tone: descriptor.tone,
+      text: descriptor.message || text('exportWriteFailed'),
+    };
   }, [exportState.feedback, text]);
 
   const exportModelBodies = async () => {
@@ -476,35 +468,15 @@ export default function Diagnostics({
       const result = (await window.platform.diagnostics('export-model-bodies', {
         batchId: captureStatus.batchId,
         items: exportValidation.items,
-      })) as
-        | { ok?: boolean; count?: number; cancelled?: boolean; error?: string; code?: string }
-        | undefined;
-      if (result?.cancelled) {
+      })) as ExportBodiesIpcResponse | undefined;
+      const resolution = resolveExportBodiesResult(result);
+      if (resolution.closeConfirm) {
         captureController.closeExportConfirm();
-        captureController.setExportFeedback({ kind: 'cancelled' });
-        return;
       }
-      if (result?.ok && typeof result.count === 'number') {
-        captureController.closeExportConfirm();
-        captureController.setExportFeedback({ kind: 'success', count: result.count });
-        return;
+      if (resolution.pollStatus) {
+        void captureController.pollOnce();
       }
-      if (
-        result?.code === 'selection-invalidated' ||
-        result?.code === 'file-exists' ||
-        result?.code === 'write-failed' ||
-        result?.code === 'cleanup-failed' ||
-        result?.code === 'export-in-progress' ||
-        result?.code === 'window-untrusted'
-      ) {
-        if (result.code === 'selection-invalidated') {
-          captureController.closeExportConfirm();
-          void captureController.pollOnce();
-        }
-        captureController.setExportFeedback({ kind: result.code });
-        return;
-      }
-      captureController.setExportFeedback({ kind: 'failed', message: result?.error });
+      captureController.setExportFeedback(resolution.feedback);
     } catch (error) {
       captureController.setExportFeedback({
         kind: 'failed',

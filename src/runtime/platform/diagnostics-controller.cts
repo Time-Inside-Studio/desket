@@ -1,5 +1,6 @@
 const { randomUUID }: typeof import('node:crypto') = require('node:crypto');
 const fs: typeof import('node:fs') = require('node:fs');
+const path: typeof import('node:path') = require('node:path');
 const diagnosticExport: {
   prepareExport(logger: DiagnosticLogger, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   writeExport(file: string, report: Record<string, unknown>, options: { version: string }): Promise<{ count: number }>;
@@ -15,6 +16,13 @@ type ExportBodyErrorCode =
   | 'write-failed'
   | 'cleanup-failed'
   | 'file-exists';
+type ExportFailureStage = 'open' | 'write' | 'sync' | 'close' | 'publish' | 'cleanup';
+const UNSUPPORTED_HARDLINK_CODES = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EINVAL', 'EPERM']);
+
+function safeErrorCode(error: unknown): string | undefined {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined;
+}
 type CaptureAttemptRecord = {
   id: string;
   batchId: string;
@@ -287,15 +295,35 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
         }
         exportingBodies = true;
         try {
-          const failBodies = (code: ExportBodyErrorCode) => {
+          const recordBodyFailure = (reason: string, stage?: ExportFailureStage, err?: unknown) => {
+            const errorCode = safeErrorCode(err);
             diagnostics.event('diagnostics.command.failed', {
               module: 'log',
               category: 'error',
               level: 'error',
               status: 'failed',
-              details: { command, reason: code },
+              details: {
+                command,
+                reason,
+                ...(stage ? { stage } : {}),
+                ...(errorCode ? { errorCode } : {}),
+              },
             });
+          };
+          const failBodies = (code: ExportBodyErrorCode, stage?: ExportFailureStage, err?: unknown) => {
+            recordBodyFailure(code, stage, err);
             return { error: native($ => $['native-diagnostic-failed']), code };
+          };
+          const emitExportedEvent = (count: number) => {
+            try {
+              diagnostics.event('diagnostics.exported', {
+                module: 'log',
+                category: 'action',
+                details: { count, kind: 'model-bodies' },
+              });
+            } catch {
+              // Post-commit diagnostic logging failure must never undo or fail a saved export.
+            }
           };
           const isSameTrustedWindow = (ownerWindow: unknown, originalSenderId: unknown) =>
             trusted(event) &&
@@ -327,52 +355,213 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
           }
 
           const destination = selected.filePath;
+          const destDir = path.dirname(destination);
+          let stagingDir: string | null = null;
+          let stagingFile: string | null = null;
+          let stagingFileCreated = false;
+          let stagingIdentity: { dev: number | bigint; ino: number | bigint } | null = null;
           let handle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
-          try {
-            handle = await fs.promises.open(destination, 'wx', 0o600);
-          } catch (openError) {
-            const errCode = (openError as NodeJS.ErrnoException | null)?.code;
-            return failBodies(errCode === 'EEXIST' ? 'file-exists' : 'write-failed');
-          }
 
-          const cleanupCreatedFile = async (reason: ExportBodyErrorCode) => {
+          const cleanupStaging = async (): Promise<{ ok: boolean; error?: unknown }> => {
+            try {
+              if (stagingFile && stagingFileCreated) {
+                let lst: import('node:fs').Stats | null = null;
+                try {
+                  lst = await fs.promises.lstat(stagingFile);
+                } catch (lstatError) {
+                  if ((lstatError as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+                    return { ok: false, error: lstatError };
+                  }
+                }
+                if (lst) {
+                  if (lst.isSymbolicLink() || !lst.isFile()) {
+                    return { ok: false, error: Error('Staging file identity mismatch') };
+                  }
+                  if (
+                    stagingIdentity &&
+                    (lst.dev !== stagingIdentity.dev || lst.ino !== stagingIdentity.ino)
+                  ) {
+                    return { ok: false, error: Error('Staging file identity mismatch') };
+                  }
+                  await fs.promises.unlink(stagingFile);
+                }
+              }
+              if (stagingDir) {
+                await fs.promises.rmdir(stagingDir);
+              }
+              return { ok: true };
+            } catch (cleanupError) {
+              return { ok: false, error: cleanupError };
+            }
+          };
+
+          const abortWithStagingCleanup = async (
+            reason: ExportBodyErrorCode,
+            overrideStage?: ExportFailureStage,
+            overrideErr?: unknown,
+          ) => {
+            let closeFailedErr: unknown = null;
             if (handle) {
               const activeHandle = handle;
               handle = null;
-              await activeHandle.close().catch(() => {});
+              try {
+                await activeHandle.close();
+              } catch (closeErr) {
+                closeFailedErr = closeErr;
+              }
             }
-            try {
-              await fs.promises.unlink(destination);
-            } catch {
-              return failBodies('cleanup-failed');
+            const cleaned = await cleanupStaging();
+            if (!cleaned.ok) {
+              if (overrideStage) {
+                recordBodyFailure(reason, overrideStage, overrideErr);
+              } else if (closeFailedErr) {
+                recordBodyFailure('write-failed', 'close', closeFailedErr);
+              }
+              return failBodies('cleanup-failed', 'cleanup', cleaned.error);
             }
-            return failBodies(reason);
+            if (closeFailedErr && !overrideStage) {
+              return failBodies('write-failed', 'close', closeFailedErr);
+            }
+            return failBodies(reason, overrideStage, overrideErr);
           };
 
+          try {
+            stagingDir = await fs.promises.mkdtemp(path.join(destDir, '.desket-export-'));
+            try {
+              await fs.promises.chmod(stagingDir, 0o700);
+            } catch {
+              // Best-effort mode bits; Windows and some filesystems ignore or reject chmod.
+            }
+            stagingFile = path.join(stagingDir, `${randomUUID()}.jsonl`);
+            handle = await fs.promises.open(stagingFile, 'wx', 0o600);
+            stagingFileCreated = true;
+            if (typeof handle.stat === 'function') {
+              const st = await handle.stat();
+              if (
+                st &&
+                (typeof st.dev === 'number' || typeof st.dev === 'bigint') &&
+                (typeof st.ino === 'number' || typeof st.ino === 'bigint')
+              ) {
+                stagingIdentity = { dev: st.dev, ino: st.ino };
+              }
+            }
+          } catch (openError) {
+            return await abortWithStagingCleanup('write-failed', 'open', openError);
+          }
+
           if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
-            return await cleanupCreatedFile('window-untrusted');
+            return await abortWithStagingCleanup('window-untrusted');
           }
           const liveResolved = resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items);
           if (!liveResolved) {
-            return await cleanupCreatedFile('selection-invalidated');
+            return await abortWithStagingCleanup('selection-invalidated');
           }
 
+          const lines = liveResolved.map(({ item, record }) => JSON.stringify(serializeExportRow(item, record)));
+          const payload = Buffer.from(lines.join('\n') + '\n', 'utf8');
+
+          let stage: ExportFailureStage = 'write';
           try {
-            const lines = liveResolved.map(({ item, record }) => JSON.stringify(serializeExportRow(item, record)));
-            const payload = Buffer.from(lines.join('\n') + '\n', 'utf8');
             await handle.writeFile(payload);
+            stage = 'sync';
             if (typeof handle.sync === 'function') await handle.sync();
+            stage = 'close';
             const closingHandle = handle;
             handle = null;
             await closingHandle.close();
-            diagnostics.event('diagnostics.exported', {
-              module: 'log',
-              category: 'action',
-              details: { count: lines.length, kind: 'model-bodies' },
-            });
+          } catch (ioError) {
+            return await abortWithStagingCleanup('write-failed', stage, ioError);
+          }
+
+          if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
+            return await abortWithStagingCleanup('window-untrusted');
+          }
+          if (!resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items)) {
+            return await abortWithStagingCleanup('selection-invalidated');
+          }
+
+          let committed = false;
+          try {
+            await fs.promises.link(stagingFile, destination);
+            committed = true;
+          } catch (linkError) {
+            const linkCode = (linkError as NodeJS.ErrnoException | null)?.code;
+            if (linkCode === 'EEXIST') {
+              const cleaned = await cleanupStaging();
+              if (!cleaned.ok) {
+                recordBodyFailure('file-exists', 'publish', linkError);
+                return failBodies('cleanup-failed', 'cleanup', cleaned.error);
+              }
+              return failBodies('file-exists', 'publish', linkError);
+            }
+            if (typeof linkCode === 'string' && UNSUPPORTED_HARDLINK_CODES.has(linkCode)) {
+              const cleaned = await cleanupStaging();
+              if (!cleaned.ok) {
+                return failBodies('cleanup-failed', 'cleanup', cleaned.error);
+              }
+              if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
+                return failBodies('window-untrusted');
+              }
+              const fallbackResolved = resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items);
+              if (!fallbackResolved) {
+                return failBodies('selection-invalidated');
+              }
+              const fallbackLines = fallbackResolved.map(({ item, record }) =>
+                JSON.stringify(serializeExportRow(item, record)),
+              );
+              const fallbackPayload = Buffer.from(fallbackLines.join('\n') + '\n', 'utf8');
+              let directHandle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
+              try {
+                directHandle = await fs.promises.open(destination, 'wx', 0o600);
+              } catch (directOpenErr) {
+                const openCode = (directOpenErr as NodeJS.ErrnoException | null)?.code;
+                return failBodies(openCode === 'EEXIST' ? 'file-exists' : 'write-failed', 'open', directOpenErr);
+              }
+              let directStage: ExportFailureStage = 'write';
+              try {
+                await directHandle.writeFile(fallbackPayload);
+                directStage = 'sync';
+                if (typeof directHandle.sync === 'function') await directHandle.sync();
+                directStage = 'close';
+                const closingDirect = directHandle;
+                directHandle = null;
+                await closingDirect.close();
+              } catch (directIoErr) {
+                if (directHandle) {
+                  const activeDirect = directHandle;
+                  directHandle = null;
+                  try {
+                    await activeDirect.close();
+                  } catch (directCloseErr) {
+                    recordBodyFailure('write-failed', 'close', directCloseErr);
+                  }
+                }
+                return failBodies('write-failed', directStage, directIoErr);
+              }
+              emitExportedEvent(fallbackLines.length);
+              return { ok: true, count: fallbackLines.length };
+            }
+            const cleaned = await cleanupStaging();
+            if (!cleaned.ok) {
+              recordBodyFailure('write-failed', 'publish', linkError);
+              return failBodies('cleanup-failed', 'cleanup', cleaned.error);
+            }
+            return failBodies('write-failed', 'publish', linkError);
+          }
+
+          if (committed) {
+            const cleaned = await cleanupStaging();
+            if (!cleaned.ok) {
+              try {
+                recordBodyFailure('saved-cleanup-failed', 'cleanup', cleaned.error);
+              } catch {
+                // Never fail or delete destination after commit.
+              }
+              emitExportedEvent(lines.length);
+              return { ok: true, count: lines.length, code: 'saved-cleanup-failed' };
+            }
+            emitExportedEvent(lines.length);
             return { ok: true, count: lines.length };
-          } catch {
-            return await cleanupCreatedFile('write-failed');
           }
         } finally {
           exportingBodies = false;

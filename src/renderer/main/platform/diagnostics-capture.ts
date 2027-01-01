@@ -151,7 +151,7 @@ export interface ExportSelectionSummary {
 }
 
 export type ExportBodiesFeedback =
-  | { kind: 'success'; count: number }
+  | { kind: 'success' | 'saved-cleanup-failed'; count: number }
   | {
       kind:
         | 'cancelled'
@@ -164,6 +164,106 @@ export type ExportBodiesFeedback =
         | 'failed';
       message?: string;
     };
+
+export interface ExportBodiesIpcResponse {
+  ok?: boolean;
+  count?: number;
+  cancelled?: boolean;
+  error?: string;
+  code?: string;
+}
+
+export interface ExportBodiesResolution {
+  feedback: ExportBodiesFeedback;
+  closeConfirm: boolean;
+  pollStatus: boolean;
+}
+
+export type ExportBodiesNoticeTone = 'success' | 'warning' | 'error' | undefined;
+
+export interface ExportBodiesNoticeDescriptor {
+  tone: ExportBodiesNoticeTone;
+  textKey?:
+    | 'exportModelBodiesSuccess'
+    | 'exportModelBodiesSavedCleanupFailed'
+    | 'exportModelBodiesCancelled'
+    | 'exportSelectionInvalidated'
+    | 'exportFileExists'
+    | 'exportWriteFailed'
+    | 'exportCleanupFailed'
+    | 'exportInProgress'
+    | 'exportWindowUntrusted';
+  count?: number;
+  message?: string;
+}
+
+export function resolveExportBodiesResult(result: ExportBodiesIpcResponse | undefined): ExportBodiesResolution {
+  if (result?.cancelled) {
+    return {
+      feedback: { kind: 'cancelled' },
+      closeConfirm: true,
+      pollStatus: false,
+    };
+  }
+  if (result?.ok && typeof result.count === 'number') {
+    return {
+      feedback:
+        result.code === 'saved-cleanup-failed'
+          ? { kind: 'saved-cleanup-failed', count: result.count }
+          : { kind: 'success', count: result.count },
+      closeConfirm: true,
+      pollStatus: false,
+    };
+  }
+  if (
+    result?.code === 'selection-invalidated' ||
+    result?.code === 'file-exists' ||
+    result?.code === 'write-failed' ||
+    result?.code === 'cleanup-failed' ||
+    result?.code === 'export-in-progress' ||
+    result?.code === 'window-untrusted'
+  ) {
+    const isInvalidated = result.code === 'selection-invalidated';
+    return {
+      feedback: { kind: result.code },
+      closeConfirm: isInvalidated,
+      pollStatus: isInvalidated,
+    };
+  }
+  return {
+    feedback: { kind: 'failed', message: result?.error },
+    closeConfirm: false,
+    pollStatus: false,
+  };
+}
+
+export function describeExportBodiesFeedback(
+  feedback: ExportBodiesFeedback | null,
+): ExportBodiesNoticeDescriptor | null {
+  if (!feedback) return null;
+  switch (feedback.kind) {
+    case 'success':
+      return { tone: 'success', textKey: 'exportModelBodiesSuccess', count: feedback.count };
+    case 'saved-cleanup-failed':
+      return { tone: 'warning', textKey: 'exportModelBodiesSavedCleanupFailed', count: feedback.count };
+    case 'cancelled':
+      return { tone: undefined, textKey: 'exportModelBodiesCancelled' };
+    case 'selection-invalidated':
+      return { tone: 'warning', textKey: 'exportSelectionInvalidated' };
+    case 'file-exists':
+      return { tone: 'warning', textKey: 'exportFileExists' };
+    case 'write-failed':
+      return { tone: 'error', textKey: 'exportWriteFailed' };
+    case 'cleanup-failed':
+      return { tone: 'error', textKey: 'exportCleanupFailed' };
+    case 'export-in-progress':
+      return { tone: 'warning', textKey: 'exportInProgress' };
+    case 'window-untrusted':
+      return { tone: 'error', textKey: 'exportWindowUntrusted' };
+    case 'failed':
+      return { tone: 'error', message: feedback.message };
+  }
+}
 
 export interface ExportSelectionState {
   selected: ExportSelectionMap;

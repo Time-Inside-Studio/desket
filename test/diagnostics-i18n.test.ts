@@ -73,6 +73,7 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     'exportChooseSaveLocation',
     'exportInspectPreview',
     'exportModelBodiesSuccess',
+    'exportModelBodiesSavedCleanupFailed',
     'exportModelBodiesCancelled',
     'exportSelectionInvalidated',
     'exportFileExists',
@@ -102,4 +103,18 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     english(($) => $.exportModelBodiesSuccess, { count: 2 }),
     'Exported bodies for 2 attempts.',
   );
+  assert.equal(
+    english(($) => $.exportModelBodiesSavedCleanupFailed, { count: 1 }),
+    'Exported bodies for 1 attempt and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
+  );
+  assert.equal(
+    english(($) => $.exportModelBodiesSavedCleanupFailed, { count: 2 }),
+    'Exported bodies for 2 attempts and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
+  );
+  for (const language of ['zh-CN', 'zh-HK', 'zh-TW'] as const) {
+    const localized = i18n.getFixedT(language, 'diagnostics')(($) => $.exportModelBodiesSavedCleanupFailed, { count: 2 });
+    assert.equal(localized.includes('2'), true);
+    assert.equal(localized.includes('·'), false);
+    assert.equal(localized.endsWith('。'), false);
+  }
 });

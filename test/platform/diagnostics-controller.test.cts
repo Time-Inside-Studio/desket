@@ -167,6 +167,7 @@ function createExportHarness(t) {
   });
   statusState.items = [e1, e2, e3];
 
+  let onEvent = (...args) => events.push(args);
   const diagnostics = {
     setCapture: enabled => ({ enabled }),
     captureStatus: () => ({ ...statusState, items: [...statusState.items], evicted: [...statusState.evicted] }),
@@ -186,7 +187,7 @@ function createExportHarness(t) {
     health: () => ({}),
     setLevel: () => ({}),
     clearHistory: () => ({ deleted: 0 }),
-    event: (...args) => events.push(args),
+    event: (...args) => onEvent(...args),
   };
 
   let nextSaveDialog = async (owner, options) => {
@@ -220,6 +221,7 @@ function createExportHarness(t) {
     getStatus: () => statusState,
     setStatus: s => { statusState = s; },
     setSaveDialog: fn => { nextSaveDialog = fn; },
+    setOnEvent: fn => { onEvent = fn; },
     makeAttempt,
   };
 }
@@ -286,6 +288,7 @@ test('export-model-bodies writes selected attempt & side verbatim as UTF-8 JSONL
   }
   assert.equal(JSON.stringify(h.events).includes('CAP04_SSE_OK'), false);
   assert.equal(h.events.some(([name, payload]) => name === 'diagnostics.exported' && payload?.details?.count === 1), true);
+  assert.equal(fs.readdirSync(h.tempDir).some(name => name.startsWith('.desket-export-')), false);
 
   // Also verify request-only size-limit & optional fields omitted & both-reason response
   const outFile2 = path.join(h.tempDir, 'selective-2.jsonl');
@@ -295,6 +298,7 @@ test('export-model-bodies writes selected attempt & side verbatim as UTF-8 JSONL
     items: [{ entryId: 'e-bob-1', requestId: 'req-bob-1', sides: ['request', 'response'] }],
   });
   assert.deepEqual(res2, { ok: true, count: 1 });
+  assert.equal(fs.readdirSync(h.tempDir).some(name => name.startsWith('.desket-export-')), false);
   const row2 = JSON.parse(fs.readFileSync(outFile2, 'utf8').trimEnd());
   assert.deepEqual(row2, {
     format: 'desket-model-bodies',
@@ -531,6 +535,427 @@ test('export-model-bodies preserves EEXIST files and cleans up newly created fil
     assert.equal(unlinkCalled, false);
     assert.equal(JSON.stringify(h.events).includes('secret/dir/open-eacces.jsonl'), false);
   } finally {
+    fs.promises.open = origOpen;
+    fs.promises.unlink = origUnlink;
+  }
+});
+
+test('export-model-bodies does not unlink replaced destination on write failure or post-commit event failure', async t => {
+  const h = createExportHarness(t);
+  const origOpen = fs.promises.open;
+
+  // 1. Replace destination with a sentinel file after open('wx'), then throw on writeFile
+  const replacedDest = path.join(h.tempDir, 'replaced-dest.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: replacedDest }));
+  try {
+    fs.promises.open = async (...args) => {
+      const realHandle = await origOpen(...args);
+      return {
+        writeFile: async () => {
+          fs.writeFileSync(replacedDest, 'SENTINEL_REPLACEMENT_CONTENT', 'utf8');
+          throw Object.assign(Error('EIO: simulated write error'), { code: 'EIO' });
+        },
+        sync: async () => {},
+        stat: () => realHandle.stat(),
+        close: () => realHandle.close(),
+      };
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.equal(Boolean(res && res.error), true);
+    assert.equal(fs.existsSync(replacedDest), true);
+    assert.equal(fs.readFileSync(replacedDest, 'utf8'), 'SENTINEL_REPLACEMENT_CONTENT');
+  } finally {
+    fs.promises.open = origOpen;
+  }
+
+  // 2. diagnostics.event('diagnostics.exported', ...) throws after publish -> delivered file intact and ok: true
+  const deliveredDest = path.join(h.tempDir, 'delivered-despite-event-error.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: deliveredDest }));
+  h.setOnEvent((name, details) => {
+    if (name === 'diagnostics.exported') {
+      throw Error('logger failed after publish');
+    }
+    h.events.push([name, details]);
+  });
+  const res2 = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+    batchId: 'b1',
+    items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+  });
+  assert.deepEqual(res2, { ok: true, count: 1 });
+  assert.equal(fs.existsSync(deliveredDest), true);
+  assert.equal(fs.readFileSync(deliveredDest, 'utf8').includes('req-alice-1'), true);
+  assert.equal(fs.readdirSync(h.tempDir).some(name => name.startsWith('.desket-export-')), false);
+});
+
+test('export-model-bodies staging publish handles replacement at link, staging identity mismatch, fault injection, and hardlink fallback', async t => {
+  const h = createExportHarness(t);
+  const origOpen = fs.promises.open;
+  const origLink = fs.promises.link;
+  const origUnlink = fs.promises.unlink;
+  const origLstat = fs.promises.lstat;
+  const origMkdtemp = fs.promises.mkdtemp;
+
+  const hasLeftoverStaging = () => fs.readdirSync(h.tempDir).some(name => name.startsWith('.desket-export-'));
+
+  // 1. Pre-existing destination leaves zero staging leftovers
+  const preExisting = path.join(h.tempDir, 'already-here.jsonl');
+  fs.writeFileSync(preExisting, 'PRE_EXISTING', 'utf8');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: preExisting }));
+  assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+    batchId: 'b1',
+    items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+  }), { error: '診斷操作未完成', code: 'file-exists' });
+  assert.equal(fs.readFileSync(preExisting, 'utf8'), 'PRE_EXISTING');
+  assert.equal(hasLeftoverStaging(), false);
+
+  // 2. Destination created before publish (link hits EEXIST) -> replacement untouched, staging cleaned up
+  const raceDest = path.join(h.tempDir, 'race-before-link.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: raceDest }));
+  try {
+    fs.promises.link = async (src, dst) => {
+      fs.writeFileSync(raceDest, 'RACE_DEST_SENTINEL', 'utf8');
+      return origLink(src, dst);
+    };
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    }), { error: '診斷操作未完成', code: 'file-exists' });
+    assert.equal(fs.readFileSync(raceDest, 'utf8'), 'RACE_DEST_SENTINEL');
+    assert.equal(hasLeftoverStaging(), false);
+  } finally {
+    fs.promises.link = origLink;
+  }
+
+  // 3. Window replacement & selection invalidation right before publish (link) -> cleans staging, never creates destination
+  const beforePublishWindow = path.join(h.tempDir, 'window-before-publish.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: beforePublishWindow }));
+  try {
+    fs.promises.open = async (...args) => {
+      const realHandle = await origOpen(...args);
+      return {
+        writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
+        sync: () => realHandle.sync(),
+        stat: () => realHandle.stat(),
+        close: async () => {
+          await realHandle.close();
+          h.setWindow({ id: 999 });
+        },
+      };
+    };
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    }), { error: '診斷操作未完成', code: 'window-untrusted' });
+    assert.equal(fs.existsSync(beforePublishWindow), false);
+    assert.equal(hasLeftoverStaging(), false);
+  } finally {
+    fs.promises.open = origOpen;
+    h.setWindow({ id: 100 });
+  }
+
+  const beforePublishEvicted = path.join(h.tempDir, 'evicted-before-publish.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: beforePublishEvicted }));
+  try {
+    fs.promises.open = async (...args) => {
+      const realHandle = await origOpen(...args);
+      return {
+        writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
+        sync: () => realHandle.sync(),
+        stat: () => realHandle.stat(),
+        close: async () => {
+          await realHandle.close();
+          h.setStatus({ ...h.getStatus(), active: false, batchId: null, items: [] });
+        },
+      };
+    };
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    }), { error: '診斷操作未完成', code: 'selection-invalidated' });
+    assert.equal(fs.existsSync(beforePublishEvicted), false);
+    assert.equal(hasLeftoverStaging(), false);
+  } finally {
+    fs.promises.open = origOpen;
+    const e1 = h.records.get('e-alice-1').item;
+    h.setStatus({ active: true, batchId: 'b1', until: 9999999999999, capacity: 8, count: 1, inProgressCount: 0, items: [e1], evicted: [] });
+  }
+
+  // 4. Replaced stagingFile before cleanup (ino mismatch & symlink) -> cleanup stops and never deletes replacement
+  const mismatchDest = path.join(h.tempDir, 'mismatch-staging.jsonl');
+  let capturedStagingPath = null;
+  let unlinkCalledForReplacement = false;
+  h.setSaveDialog(async () => ({ canceled: false, filePath: mismatchDest }));
+  try {
+    fs.promises.open = async (filePath, ...rest) => {
+      capturedStagingPath = filePath;
+      const realHandle = await origOpen(filePath, ...rest);
+      return {
+        writeFile: async () => {
+          throw Object.assign(Error('EIO: disk write error'), { code: 'EIO' });
+        },
+        sync: async () => {},
+        stat: () => realHandle.stat(),
+        close: async () => {
+          await realHandle.close();
+          fs.writeFileSync(filePath + '.foreign', 'FOREIGN_FILE_SENTINEL', 'utf8');
+          fs.rmSync(filePath, { force: true });
+          fs.renameSync(filePath + '.foreign', filePath);
+        },
+      };
+    };
+    fs.promises.unlink = async (targetPath, ...rest) => {
+      if (targetPath === capturedStagingPath) {
+        unlinkCalledForReplacement = true;
+      }
+      return origUnlink(targetPath, ...rest);
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { error: '診斷操作未完成', code: 'cleanup-failed' });
+    assert.equal(unlinkCalledForReplacement, false);
+    assert.equal(fs.readFileSync(capturedStagingPath, 'utf8'), 'FOREIGN_FILE_SENTINEL');
+    fs.rmSync(path.dirname(capturedStagingPath), { recursive: true, force: true });
+  } finally {
+    fs.promises.open = origOpen;
+    fs.promises.unlink = origUnlink;
+  }
+
+  // Symlink replacement at stagingFile post-commit -> stops cleanup, returns ok: true + saved-cleanup-failed, destination intact
+  const symlinkDest = path.join(h.tempDir, 'symlink-staging.jsonl');
+  let symlinkCleanupUnlink = false;
+  let stagingPathForSymlink = null;
+  h.setSaveDialog(async () => ({ canceled: false, filePath: symlinkDest }));
+  try {
+    fs.promises.link = async (src, dst) => {
+      stagingPathForSymlink = src;
+      return origLink(src, dst);
+    };
+    fs.promises.lstat = async (targetPath) => {
+      if (targetPath === stagingPathForSymlink) {
+        return {
+          isSymbolicLink: () => true,
+          isFile: () => false,
+          dev: 1,
+          ino: 1,
+        };
+      }
+      return origLstat(targetPath);
+    };
+    fs.promises.unlink = async (targetPath) => {
+      if (targetPath === stagingPathForSymlink) symlinkCleanupUnlink = true;
+      return origUnlink(targetPath);
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { ok: true, count: 1, code: 'saved-cleanup-failed' });
+    assert.equal(symlinkCleanupUnlink, false);
+    assert.equal(fs.existsSync(symlinkDest), true);
+    assert.equal(fs.readFileSync(symlinkDest, 'utf8').includes('req-alice-1'), true);
+    if (stagingPathForSymlink) {
+      fs.rmSync(path.dirname(stagingPathForSymlink), { recursive: true, force: true });
+    }
+  } finally {
+    fs.promises.link = origLink;
+    fs.promises.lstat = origLstat;
+    fs.promises.unlink = origUnlink;
+  }
+
+  // 5. Fault injection: mkdtemp failure, sync failure, close failure (stage: 'close', safe errorCode), link failure
+  const mkdtempFailDest = path.join(h.tempDir, 'mkdtemp-fail.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: mkdtempFailDest }));
+  h.events.length = 0;
+  try {
+    fs.promises.mkdtemp = async () => {
+      throw Object.assign(Error('EACCES: secret/path/denied'), { code: 'EACCES' });
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { error: '診斷操作未完成', code: 'write-failed' });
+    const failEvent = h.events.find(([name]) => name === 'diagnostics.command.failed');
+    assert.equal(failEvent?.[1]?.details?.stage, 'open');
+    assert.equal(failEvent?.[1]?.details?.errorCode, 'EACCES');
+    assert.equal(JSON.stringify(h.events).includes('secret/path/denied'), false);
+  } finally {
+    fs.promises.mkdtemp = origMkdtemp;
+  }
+
+  const syncFailDest = path.join(h.tempDir, 'sync-fail.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: syncFailDest }));
+  h.events.length = 0;
+  try {
+    fs.promises.open = async (...args) => {
+      const realHandle = await origOpen(...args);
+      return {
+        writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
+        sync: async () => { throw Object.assign(Error('EIO: secret sync failure'), { code: 'EIO' }); },
+        stat: () => realHandle.stat(),
+        close: () => realHandle.close(),
+      };
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { error: '診斷操作未完成', code: 'write-failed' });
+    assert.equal(fs.existsSync(syncFailDest), false);
+    assert.equal(hasLeftoverStaging(), false);
+    const failEvent = h.events.find(([name]) => name === 'diagnostics.command.failed');
+    assert.equal(failEvent?.[1]?.details?.stage, 'sync');
+    assert.equal(failEvent?.[1]?.details?.errorCode, 'EIO');
+    assert.equal(JSON.stringify(h.events).includes('secret sync failure'), false);
+  } finally {
+    fs.promises.open = origOpen;
+  }
+
+  const closeFailDest = path.join(h.tempDir, 'close-fail.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: closeFailDest }));
+  h.events.length = 0;
+  try {
+    fs.promises.open = async (...args) => {
+      const realHandle = await origOpen(...args);
+      return {
+        writeFile: (...wArgs) => realHandle.writeFile(...wArgs),
+        sync: () => realHandle.sync(),
+        stat: () => realHandle.stat(),
+        close: async () => {
+          await realHandle.close();
+          throw Object.assign(Error('ENOSPC: secret/close/body leak'), { code: 'ENOSPC' });
+        },
+      };
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { error: '診斷操作未完成', code: 'write-failed' });
+    assert.equal(fs.existsSync(closeFailDest), false);
+    assert.equal(hasLeftoverStaging(), false);
+    const failEvent = h.events.find(([name]) => name === 'diagnostics.command.failed');
+    assert.equal(failEvent?.[1]?.details?.stage, 'close');
+    assert.equal(failEvent?.[1]?.details?.errorCode, 'ENOSPC');
+    assert.equal(JSON.stringify(h.events).includes('secret/close/body'), false);
+  } finally {
+    fs.promises.open = origOpen;
+  }
+
+  const linkFailDest = path.join(h.tempDir, 'link-eacces.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: linkFailDest }));
+  h.events.length = 0;
+  try {
+    fs.promises.link = async () => {
+      throw Object.assign(Error('EACCES: cannot link secret'), { code: 'EACCES' });
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { error: '診斷操作未完成', code: 'write-failed' });
+    assert.equal(fs.existsSync(linkFailDest), false);
+    assert.equal(hasLeftoverStaging(), false);
+    const failEvent = h.events.find(([name]) => name === 'diagnostics.command.failed');
+    assert.equal(failEvent?.[1]?.details?.stage, 'publish');
+    assert.equal(failEvent?.[1]?.details?.errorCode, 'EACCES');
+  } finally {
+    fs.promises.link = origLink;
+  }
+
+  // 6. Post-commit staging cleanup failure + diagnostics.event throw -> returns ok: true + saved-cleanup-failed, destination intact
+  const postCommitFailDest = path.join(h.tempDir, 'post-commit-cleanup-fail.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: postCommitFailDest }));
+  let leftStagingDir = null;
+  try {
+    fs.promises.link = async (src, dst) => {
+      leftStagingDir = path.dirname(src);
+      return origLink(src, dst);
+    };
+    fs.promises.unlink = async () => {
+      throw Object.assign(Error('EPERM: cannot remove staging'), { code: 'EPERM' });
+    };
+    h.setOnEvent((name, details) => {
+      h.events.push([name, details]);
+      if (name === 'diagnostics.exported') {
+        throw Error('event bus down');
+      }
+    });
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { ok: true, count: 1, code: 'saved-cleanup-failed' });
+    assert.equal(fs.existsSync(postCommitFailDest), true);
+    assert.equal(fs.readFileSync(postCommitFailDest, 'utf8').includes('req-alice-1'), true);
+    if (leftStagingDir) fs.rmSync(leftStagingDir, { recursive: true, force: true });
+  } finally {
+    fs.promises.link = origLink;
+    fs.promises.unlink = origUnlink;
+    h.setOnEvent((...args) => h.events.push(args));
+  }
+
+  // 7. Hardlink fallback on ENOTSUP: succeeds, handles EEXIST, and never unlinks destination on direct write failure
+  const fallbackSuccessDest = path.join(h.tempDir, 'fallback-ok.jsonl');
+  h.setSaveDialog(async () => ({ canceled: false, filePath: fallbackSuccessDest }));
+  try {
+    fs.promises.link = async () => {
+      throw Object.assign(Error('ENOTSUP: hardlinks not supported'), { code: 'ENOTSUP' });
+    };
+    const res = await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    });
+    assert.deepEqual(res, { ok: true, count: 1 });
+    assert.equal(fs.readFileSync(fallbackSuccessDest, 'utf8').includes('req-alice-1'), true);
+    assert.equal(hasLeftoverStaging(), false);
+
+    // Fallback EEXIST
+    const fallbackExistsDest = path.join(h.tempDir, 'fallback-exists.jsonl');
+    fs.writeFileSync(fallbackExistsDest, 'KEEP_FALLBACK_EXISTING', 'utf8');
+    h.setSaveDialog(async () => ({ canceled: false, filePath: fallbackExistsDest }));
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    }), { error: '診斷操作未完成', code: 'file-exists' });
+    assert.equal(fs.readFileSync(fallbackExistsDest, 'utf8'), 'KEEP_FALLBACK_EXISTING');
+    assert.equal(hasLeftoverStaging(), false);
+
+    // Fallback direct write failure must NOT unlink destination
+    const fallbackWriteFailDest = path.join(h.tempDir, 'fallback-write-fail.jsonl');
+    let unlinkCalledOnFallback = false;
+    h.setSaveDialog(async () => ({ canceled: false, filePath: fallbackWriteFailDest }));
+    fs.promises.open = async (filePath, ...rest) => {
+      const realHandle = await origOpen(filePath, ...rest);
+      if (filePath === fallbackWriteFailDest) {
+        return {
+          writeFile: async () => {
+            throw Object.assign(Error('EIO: direct write failed'), { code: 'EIO' });
+          },
+          sync: async () => {},
+          stat: () => realHandle.stat(),
+          close: () => realHandle.close(),
+        };
+      }
+      return realHandle;
+    };
+    fs.promises.unlink = async (targetPath, ...rest) => {
+      if (targetPath === fallbackWriteFailDest) unlinkCalledOnFallback = true;
+      return origUnlink(targetPath, ...rest);
+    };
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
+      batchId: 'b1',
+      items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
+    }), { error: '診斷操作未完成', code: 'write-failed' });
+    assert.equal(unlinkCalledOnFallback, false);
+    assert.equal(hasLeftoverStaging(), false);
+  } finally {
+    fs.promises.link = origLink;
     fs.promises.open = origOpen;
     fs.promises.unlink = origUnlink;
   }
