@@ -284,7 +284,7 @@ test('CAP-04 ordinary JSONL and diagnostic ZIP exclude model bodies even when ca
   assert.equal(started.active,true);
   const reqSentinel='CAP04_JOINT_REQ_SENTINEL_9911';
   const respSentinel='CAP04_JOINT_RESP_SENTINEL_8822';
-  const keySentinel='sk-cap04-joint-key-7733';
+  const keySentinel='CAP04_JOINT_KEY_SENTINEL_7733';
   const child=log.child({characterId:'test.character'});
   const handle=child.captureModel('req-joint',1,'POST','/v1/chat/completions',JSON.stringify({msg:reqSentinel,api_key:keySentinel}),keySentinel,{operation:'dialogue',characterId:'test.character',routeCategory:'chat/completions'});
   handle.chunk(Buffer.from('data: '+respSentinel+'\r\ndata: [DONE]\n\n'));

@@ -519,7 +519,7 @@ test('CAP-01 redaction: escaped/URI keys, 512 KiB boundaries, UTF-8 cut, unsafe 
   assert.equal(recUtf8.response.length, MAX - 2);
 
   // Meta sanitization & no body/key/route in status()
-  const hMeta = capture.start('meta-check', 1, 'POST', '/v1/secret?api_key=k', 'secret-req', 'k', {
+  const hMeta = capture.start('meta-check', 1, 'POST', '/v1/secret?mode=demo', 'secret-req', 'fixture-meta-key', {
     operation: 'bad op/with spaces', characterId: 'valid.char_1', routeCategory: 'https://evil.test/v1',
   });
   hMeta.finish(200, true);

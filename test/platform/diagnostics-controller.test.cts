@@ -135,7 +135,7 @@ function createExportHarness(t) {
     requestId: 'req-alice-1',
     attempt: 1,
     characterId: 'char.alice',
-    request: 'SENTINEL_UNSELECTED_ENTRY_REQ sk-secret-api-key-sentinel',
+    request: 'SENTINEL_UNSELECTED_ENTRY_REQ UNSELECTED_SECRET_SENTINEL_CAP04',
     response: 'SENTINEL_UNSELECTED_ENTRY_RESP',
   });
   const e2 = makeAttempt({
@@ -281,7 +281,7 @@ test('export-model-bodies writes selected attempt & side verbatim as UTF-8 JSONL
     'SENTINEL_UNSELECTED_SIDE_REQ',
     'SENTINEL_BOB_REQ',
     'SENTINEL_BOB_RESP_BOTH',
-    'sk-secret-api-key-sentinel',
+    'UNSELECTED_SECRET_SENTINEL_CAP04',
     'https://secret.provider.example',
     outFile,
   ]) {
