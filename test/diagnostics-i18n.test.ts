@@ -112,6 +112,12 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     'Exported bodies for 2 attempts and saved the file; no need to export again. Temporary staging cleanup failed, so check the destination folder.',
   );
   for (const language of ['zh-CN', 'zh-HK', 'zh-TW'] as const) {
+    for (const count of [1, 2]) {
+      assert.equal(
+        i18n.getFixedT(language, 'diagnostics')(($) => $.exportModelBodiesSuccess, { count }),
+        language === 'zh-CN' ? `已导出 ${count} 次尝试的模型原文` : `已匯出 ${count} 次嘗試的模型原文`,
+      );
+    }
     const localized = i18n.getFixedT(language, 'diagnostics')(($) => $.exportModelBodiesSavedCleanupFailed, { count: 2 });
     assert.equal(localized.includes('2'), true);
     assert.equal(localized.includes('·'), false);

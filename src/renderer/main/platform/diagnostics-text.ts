@@ -28,7 +28,7 @@ const labels = {
   exportInspectPreview: ['预览原文', '預覽原文', 'Preview'],
   exportModelBodiesSuccess: ['已导出 {{count}} 次尝试的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempts.'],
   exportModelBodiesSuccess_one: ['已导出 {{count}} 次尝试的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempt.'],
-  exportModelBodiesSuccess_other: ['已导出 {{count}} 次嘗試的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempts.'],
+  exportModelBodiesSuccess_other: ['已导出 {{count}} 次尝试的模型原文', '已匯出 {{count}} 次嘗試的模型原文', 'Exported bodies for {{count}} attempts.'],
   exportModelBodiesSavedCleanupFailed: [
     '已导出 {{count}} 次尝试的模型原文并保存文件，无需重新导出，但未能清理临时文件，请检查目标目录',
     '已匯出 {{count}} 次嘗試的模型原文並儲存檔案，無需重新匯出，但未能清理暫存檔案，請檢查目標目錄',
