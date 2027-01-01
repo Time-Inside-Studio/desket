@@ -8,8 +8,18 @@ const ERROR_READ_MS = 1500; // Bound extra work when a server rejects a request.
 const ERROR_JSON_BYTES = 16 * 1024; // Only classify small, complete Gemini error envelopes.
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
 const ROUTE_CATEGORIES = new Set(['models', 'chat/completions', 'responses', 'messages', 'interactions']);
-const SENSITIVE_FIELD_RE = /("(?:authorization|api[_-]?key|x-goog-api-key|cookie|set-cookie|password|token|(?:access|refresh|continuation)_token|client_secret|signature)"\s*:\s*")(?:\\[\s\S]|[^"\\]|\\$)*/gi;
+const SENSITIVE_FIELD_NAME_RE = /^(?:authorization|api[_-]?key|x-goog-api-key|cookie|set-cookie|password|token|(?:access|refresh|continuation)_token|client_secret|signature)$/i;
 const BEARER_RE = /Bearer\s+[^\s"'<>]+/gi;
+const SIMPLE_JSON_ESCAPES: Record<number, string> = {
+  0x22: '"',
+  0x5c: '\\',
+  0x2f: '/',
+  0x62: '\b',
+  0x66: '\f',
+  0x6e: '\n',
+  0x72: '\r',
+  0x74: '\t',
+};
 
 // ListModels uses Google RPC errors. Interactions can instead return a string code.
 // Neither provider messages nor arbitrary error codes may enter ordinary logs or UI.
@@ -60,6 +70,22 @@ function keyVariants(key) {
   return [...candidates].filter(Boolean).sort((a, b) => b.length - a.length);
 }
 
+function decodedTargets(key) {
+  if (typeof key !== 'string' || !key) return [];
+  const candidates = new Set<string>([key]);
+  try { candidates.add(encodeURIComponent(key)); } catch {}
+  return [...candidates].filter(Boolean).sort((a, b) => b.length - a.length);
+}
+
+function maxOverflowForKey(key) {
+  if (typeof key !== 'string' || !key) return 0;
+  let maxBytes = 0;
+  for (const variant of keyVariants(key)) {
+    maxBytes = Math.max(maxBytes, Buffer.byteLength(variant, 'utf8'), variant.length * 6);
+  }
+  return Math.min(maxBytes, 16384);
+}
+
 function trimUtf8Tail(buf, truncated) {
   if (!truncated || buf.length === 0) return buf;
   let i = buf.length - 1;
@@ -87,35 +113,373 @@ function hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers) {
   return false;
 }
 
-function redactSide(rawBytes, truncated, key, overflowBytes = null) {
-  const safeBytes = trimUtf8Tail(rawBytes, truncated);
-  let value = safeBytes.toString('utf8');
-  const variants = keyVariants(key);
+function scanStringContent(text: string, contentStart: number) {
+  const len = text.length;
+  let p = contentStart;
+  let hasBackslash = false;
+  while (p < len) {
+    const ch = text.charCodeAt(p);
+    if (ch === 0x22) {
+      return { contentStart, contentEnd: p, nextPos: p + 1, closed: true, stoppedAtEof: false, hasBackslash };
+    }
+    if (ch === 0x0a || ch === 0x0d) {
+      return { contentStart, contentEnd: p, nextPos: p, closed: false, stoppedAtEof: false, hasBackslash };
+    }
+    if (ch === 0x5c) {
+      hasBackslash = true;
+      if (p + 1 >= len) {
+        return { contentStart, contentEnd: p + 1, nextPos: p + 1, closed: false, stoppedAtEof: true, hasBackslash };
+      }
+      const nextCh = text.charCodeAt(p + 1);
+      if (nextCh === 0x0a || nextCh === 0x0d) {
+        return { contentStart, contentEnd: p + 1, nextPos: p + 1, closed: false, stoppedAtEof: false, hasBackslash };
+      }
+      p += 2;
+      continue;
+    }
+    p++;
+  }
+  return { contentStart, contentEnd: len, nextPos: len, closed: false, stoppedAtEof: true, hasBackslash };
+}
+
+function decodeJsonStringContent(text: string, start: number, end: number, stoppedAtEof: boolean) {
+  let decoded = '';
+  const spanStarts: number[] = [];
+  const spanEnds: number[] = [];
+  let incompleteKind: 'none' | 'backslash' | 'unicode' = 'none';
+  let incompleteEscapeStart = -1;
+  let incompleteHexPrefix = '';
+  let p = start;
+  while (p < end) {
+    const ch = text.charCodeAt(p);
+    if (ch !== 0x5c) {
+      decoded += text[p];
+      spanStarts.push(p);
+      spanEnds.push(p + 1);
+      p++;
+      continue;
+    }
+    if (p + 1 >= end) {
+      if (stoppedAtEof) {
+        incompleteKind = 'backslash';
+        incompleteEscapeStart = p;
+      } else {
+        decoded += '\\';
+        spanStarts.push(p);
+        spanEnds.push(p + 1);
+      }
+      break;
+    }
+    const esc = text.charCodeAt(p + 1);
+    const simple = SIMPLE_JSON_ESCAPES[esc];
+    if (simple !== undefined) {
+      decoded += simple;
+      spanStarts.push(p);
+      spanEnds.push(p + 2);
+      p += 2;
+      continue;
+    }
+    if (esc === 0x75) {
+      const hex = text.slice(p + 2, p + 6);
+      if (p + 6 <= end && /^[0-9a-fA-F]{4}$/.test(hex)) {
+        decoded += String.fromCharCode(parseInt(hex, 16));
+        spanStarts.push(p);
+        spanEnds.push(p + 6);
+        p += 6;
+        continue;
+      }
+      if (stoppedAtEof && p + 6 > end && /^[0-9a-fA-F]*$/.test(hex)) {
+        incompleteKind = 'unicode';
+        incompleteEscapeStart = p;
+        incompleteHexPrefix = hex;
+        break;
+      }
+    }
+    decoded += '\\';
+    spanStarts.push(p);
+    spanEnds.push(p + 1);
+    p++;
+  }
+  const lastCode = decoded.length > 0 ? decoded.charCodeAt(decoded.length - 1) : 0;
+  const loneHighSurrogateAtEnd = stoppedAtEof && incompleteKind === 'none' && lastCode >= 0xd800 && lastCode <= 0xdbff;
+  return { decoded, spanStarts, spanEnds, incompleteKind, incompleteEscapeStart, incompleteHexPrefix, loneHighSurrogateAtEnd };
+}
+
+function findSensitiveValueQuote(text: string, pos: number) {
+  let p = pos;
+  while (p < text.length && (text[p] === ' ' || text[p] === '\t' || text[p] === '\r' || text[p] === '\n')) p++;
+  if (p >= text.length || text[p] !== ':') return -1;
+  p++;
+  while (p < text.length && (text[p] === ' ' || text[p] === '\t' || text[p] === '\r' || text[p] === '\n')) p++;
+  return p < text.length && text[p] === '"' ? p : -1;
+}
+
+function collectDecodedRedactions(
+  decoded: string,
+  spanStarts: number[] | null,
+  spanEnds: number[] | null,
+  baseOffset: number,
+  targets: string[],
+  stoppedAtEof: boolean,
+) {
+  const hits: Array<{ start: number; end: number; replacement: string; atEof: boolean }> = [];
+  for (const target of targets) {
+    let idx = decoded.indexOf(target);
+    while (idx !== -1) {
+      const matchEnd = idx + target.length;
+      const origStart = spanStarts ? spanStarts[idx] : baseOffset + idx;
+      const origEnd = spanEnds ? spanEnds[matchEnd - 1] : baseOffset + matchEnd;
+      hits.push({ start: origStart, end: origEnd, replacement: '[redacted]', atEof: false });
+      idx = decoded.indexOf(target, matchEnd);
+    }
+  }
+  BEARER_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = BEARER_RE.exec(decoded)) !== null) {
+    const matchEnd = match.index + match[0].length;
+    const origStart = spanStarts ? spanStarts[match.index] : baseOffset + match.index;
+    const origEnd = spanEnds ? spanEnds[matchEnd - 1] : baseOffset + matchEnd;
+    hits.push({
+      start: origStart,
+      end: origEnd,
+      replacement: 'Bearer [redacted]',
+      atEof: stoppedAtEof && matchEnd === decoded.length,
+    });
+  }
+  if (hits.length === 0) return hits;
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged = [hits[0]];
+  for (let i = 1; i < hits.length; i++) {
+    const prev = merged[merged.length - 1];
+    const cur = hits[i];
+    if (cur.start < prev.end) {
+      if (cur.end > prev.end) {
+        prev.end = cur.end;
+        prev.replacement = '[redacted]';
+      }
+      prev.atEof = prev.atEof || cur.atEof;
+    } else {
+      merged.push(cur);
+    }
+  }
+  return merged;
+}
+
+function redactPlainSegment(segment: string, variants: string[], isFinalTruncatedSegment: boolean) {
+  let out = segment;
   let maskedAtEnd = false;
-  const rawLen = value.length;
-  value = value.replace(SENSITIVE_FIELD_RE, (match, prefix, offset) => {
-    if (truncated && offset + match.length === rawLen) maskedAtEnd = true;
-    return prefix + '[redacted]';
-  });
-  const afterFieldsLen = value.length;
-  value = value.replace(BEARER_RE, (match, offset) => {
-    if (truncated && offset + match.length === afterFieldsLen) maskedAtEnd = true;
+  const len = out.length;
+  out = out.replace(BEARER_RE, (match, offset) => {
+    if (isFinalTruncatedSegment && offset + match.length === len) maskedAtEnd = true;
     return 'Bearer [redacted]';
   });
   for (const variant of variants) {
-    value = value.split(variant).join('[redacted]');
+    if (out.includes(variant)) out = out.split(variant).join('[redacted]');
   }
+  return { text: out, maskedAtEnd };
+}
+
+function canIncompleteEscapeMatchTarget(
+  decoded: string,
+  incompleteKind: 'none' | 'backslash' | 'unicode',
+  hexPrefix: string,
+  targets: string[],
+) {
+  if (incompleteKind === 'none') return false;
+  const minCode = incompleteKind === 'unicode' ? parseInt(hexPrefix.padEnd(4, '0'), 16) : 0;
+  const maxCode = incompleteKind === 'unicode' ? parseInt(hexPrefix.padEnd(4, 'f'), 16) : 0xffff;
+  for (const target of targets) {
+    const maxP = Math.min(decoded.length, target.length - 1);
+    for (let p = 0; p <= maxP; p++) {
+      if (p > 0 && !decoded.endsWith(target.slice(0, p))) continue;
+      const nextCode = target.charCodeAt(p);
+      if (nextCode >= minCode && nextCode <= maxCode) return true;
+    }
+  }
+  return false;
+}
+
+function canLoneHighSurrogateMatchTarget(decoded: string, targets: string[]) {
+  if (!decoded) return false;
+  const lastCode = decoded.charCodeAt(decoded.length - 1);
+  if (lastCode < 0xd800 || lastCode > 0xdbff) return false;
+  for (const target of targets) {
+    const maxP = Math.min(decoded.length, target.length - 1);
+    for (let p = 1; p <= maxP; p++) {
+      if (target.charCodeAt(p - 1) === lastCode && decoded.endsWith(target.slice(0, p))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasTrailingPrefix(text: string, targets: string[]) {
+  for (const target of targets) {
+    if (target.length < 4) continue;
+    const maxPrefix = Math.min(target.length - 1, text.length);
+    for (let len = maxPrefix; len >= 4; len--) {
+      if (text.endsWith(target.slice(0, len))) return true;
+    }
+  }
+  return false;
+}
+
+function redactSide(rawBytes, truncated, key, overflowBytes = null) {
+  const safeBytes = trimUtf8Tail(rawBytes, truncated);
+  const rawText = safeBytes.toString('utf8');
+  const variants = keyVariants(key);
+  const targets = decodedTargets(key);
+  const maxKeep = targets.length ? Math.max(...targets.map(t => t.length)) + 2 : 0;
+
+  const segments: Array<{ text: string; redacted: boolean }> = [];
+  const pushPlain = (text: string) => {
+    if (!text) return;
+    const last = segments[segments.length - 1];
+    if (last && !last.redacted) last.text += text;
+    else segments.push({ text, redacted: false });
+  };
+  const pushRedacted = (text: string) => {
+    segments.push({ text, redacted: true });
+  };
+
+  let cursor = 0;
+  let pos = 0;
+  let maskedAtEnd = false;
+  let trailingString: {
+    decodedTail: string;
+    incompleteKind: 'none' | 'backslash' | 'unicode';
+    incompleteEscapeStart: number;
+    incompleteHexPrefix: string;
+    loneHighSurrogateAtEnd: boolean;
+  } | null = null;
+
+  while (pos < rawText.length) {
+    const q = rawText.indexOf('"', pos);
+    if (q === -1) {
+      pushPlain(rawText.slice(cursor));
+      cursor = rawText.length;
+      break;
+    }
+    const bounds = scanStringContent(rawText, q + 1);
+    const decInfo = bounds.hasBackslash
+      ? decodeJsonStringContent(rawText, bounds.contentStart, bounds.contentEnd, bounds.stoppedAtEof)
+      : {
+          decoded: rawText.slice(bounds.contentStart, bounds.contentEnd),
+          spanStarts: null as number[] | null,
+          spanEnds: null as number[] | null,
+          incompleteKind: 'none' as const,
+          incompleteEscapeStart: -1,
+          incompleteHexPrefix: '',
+          loneHighSurrogateAtEnd: false,
+        };
+
+    const hits = collectDecodedRedactions(
+      decInfo.decoded,
+      decInfo.spanStarts,
+      decInfo.spanEnds,
+      bounds.contentStart,
+      targets,
+      bounds.stoppedAtEof,
+    );
+    for (const hit of hits) {
+      if (hit.start > cursor) pushPlain(rawText.slice(cursor, hit.start));
+      pushRedacted(hit.replacement);
+      if (hit.atEof) maskedAtEnd = true;
+      cursor = hit.end;
+    }
+
+    if (bounds.closed && SENSITIVE_FIELD_NAME_RE.test(decInfo.decoded)) {
+      const valQuote = findSensitiveValueQuote(rawText, bounds.nextPos);
+      if (valQuote !== -1) {
+        const valBounds = scanStringContent(rawText, valQuote + 1);
+        if (valBounds.contentStart > cursor) pushPlain(rawText.slice(cursor, valBounds.contentStart));
+        pushRedacted('[redacted]');
+        if (valBounds.stoppedAtEof) maskedAtEnd = true;
+        cursor = valBounds.contentEnd;
+        pos = valBounds.nextPos;
+        continue;
+      }
+    }
+
+    if (bounds.stoppedAtEof && !maskedAtEnd) {
+      trailingString = {
+        decodedTail: maxKeep > 0 ? decInfo.decoded.slice(-maxKeep) : '',
+        incompleteKind: decInfo.incompleteKind,
+        incompleteEscapeStart: decInfo.incompleteEscapeStart,
+        incompleteHexPrefix: decInfo.incompleteHexPrefix,
+        loneHighSurrogateAtEnd: decInfo.loneHighSurrogateAtEnd,
+      };
+    }
+    pos = bounds.nextPos;
+  }
+  if (cursor < rawText.length) pushPlain(rawText.slice(cursor));
+
+  let value = '';
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.redacted) {
+      value += seg.text;
+      continue;
+    }
+    const plain = redactPlainSegment(seg.text, variants, truncated && i === segments.length - 1);
+    if (plain.maskedAtEnd) maskedAtEnd = true;
+    value += plain.text;
+  }
+
   if (truncated && !maskedAtEnd && variants.length) {
     const variantBuffers = variants.map(v => Buffer.from(v, 'utf8'));
     if (hasStraddlingVariant(rawBytes, overflowBytes, variantBuffers)) {
       return { text: '', unsafe: true };
     }
-    for (const variant of variants) {
-      if (variant.length < 4) continue;
-      const maxPrefix = Math.min(variant.length - 1, value.length);
-      for (let len = maxPrefix; len >= 4; len--) {
-        if (value.endsWith(variant.slice(0, len))) return { text: '', unsafe: true };
+    if (trailingString) {
+      if (overflowBytes && overflowBytes.length > 0) {
+        const incompleteCharStart =
+          trailingString.incompleteEscapeStart !== -1 ? trailingString.incompleteEscapeStart : rawText.length;
+        const incompleteByteStart = safeBytes.length - (rawText.length - incompleteCharStart);
+        const straddleBytes = Buffer.concat([rawBytes.subarray(incompleteByteStart), overflowBytes]);
+        const straddleText = trimUtf8Tail(straddleBytes, true).toString('utf8');
+        const contBounds = scanStringContent(straddleText, 0);
+        const contDec = decodeJsonStringContent(straddleText, 0, contBounds.contentEnd, contBounds.stoppedAtEof);
+        const fullTail = trailingString.decodedTail + contDec.decoded;
+        const rawBoundaryPrefix = incompleteByteStart < rawBytes.length;
+        for (const target of targets) {
+          const matchIdx = fullTail.indexOf(target);
+          if (
+            matchIdx !== -1 &&
+            (matchIdx < trailingString.decodedTail.length ||
+              (rawBoundaryPrefix && matchIdx === trailingString.decodedTail.length))
+          ) {
+            return { text: '', unsafe: true };
+          }
+        }
+        if (canIncompleteEscapeMatchTarget(fullTail, contDec.incompleteKind, contDec.incompleteHexPrefix, targets)) {
+          return { text: '', unsafe: true };
+        }
+        if (contDec.loneHighSurrogateAtEnd && canLoneHighSurrogateMatchTarget(fullTail, targets)) {
+          return { text: '', unsafe: true };
+        }
+      } else {
+        if (
+          canIncompleteEscapeMatchTarget(
+            trailingString.decodedTail,
+            trailingString.incompleteKind,
+            trailingString.incompleteHexPrefix,
+            targets,
+          )
+        ) {
+          return { text: '', unsafe: true };
+        }
+        if (trailingString.loneHighSurrogateAtEnd && canLoneHighSurrogateMatchTarget(trailingString.decodedTail, targets)) {
+          return { text: '', unsafe: true };
+        }
+        if (hasTrailingPrefix(trailingString.decodedTail, targets)) {
+          return { text: '', unsafe: true };
+        }
       }
+    }
+    if ((!overflowBytes || overflowBytes.length === 0) && hasTrailingPrefix(value, variants)) {
+      return { text: '', unsafe: true };
     }
   }
   return { text: value, unsafe: false };
@@ -198,8 +562,7 @@ function createModelCapture(options: { now?: () => number } = {}) {
         if (evicted.length > MAX_ATTEMPTS) evicted.shift();
       }
     }
-    const variants = keyVariants(key);
-    const maxOverflow = variants.length ? Math.min(Math.max(...variants.map(v => Buffer.byteLength(v, 'utf8'))), 16384) : 0;
+    const maxOverflow = maxOverflowForKey(key);
     const operation = safeIdentifier(meta?.operation);
     const characterId = safeIdentifier(meta?.characterId);
     const record: Record<string, unknown> = {

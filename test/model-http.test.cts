@@ -530,3 +530,169 @@ test('CAP-01 redaction: escaped/URI keys, 512 KiB boundaries, UTF-8 cut, unsafe 
   assert.equal(JSON.stringify(metaItem).includes('secret-req'), false);
   capture.clear();
 });
+
+test('CAP-R01 redacts semantically equivalent JSON escapes on both request and response without altering normal escapes', () => {
+  const capture = createModelCapture();
+  const { batchId } = capture.set(true);
+  const key = 'demo/fixture-value';
+
+  // 1. Literal, \/, \u0064, mixed uppercase/lowercase hex escapes in both request and response
+  const reqWire = String.raw`{"message":"lit demo/fixture-value | slash demo\/fixture-value | uni \u0064emo/fixture-value | mix \u0064emo\u002Ffixture\u002dvalue"}`;
+  const resWire = String.raw`{"message":"res slash demo\/fixture-value | uni \u0064emo\u002ffixture-value"}`;
+  const h1 = capture.start('r01-equiv', 1, 'POST', '/messages', reqWire, key);
+  h1.chunk(Buffer.from(resWire));
+  h1.finish(200, true);
+
+  const recRead = capture.read('r01-equiv').attempts[0];
+  const stItem = capture.status().items.find(x => x.requestId === 'r01-equiv');
+  const recAttempt = capture.readAttempt({ batchId, requestId: 'r01-equiv', entryId: stItem.id }).attempt;
+
+  for (const rec of [recRead, recAttempt]) {
+    assert.equal(rec.requestAvailable, true);
+    assert.equal(rec.requestUnsafe, false);
+    assert.equal(rec.responseAvailable, true);
+    assert.equal(rec.responseUnsafe, false);
+    const parsedReq = JSON.parse(rec.request);
+    const parsedRes = JSON.parse(rec.response);
+    assert.equal(parsedReq.message.includes(key), false);
+    assert.equal(parsedRes.message.includes(key), false);
+    assert.match(parsedReq.message, /\[redacted\]/);
+    assert.match(parsedRes.message, /\[redacted\]/);
+  }
+
+  // 2. Uppercase letter escape (\u0044) & surrogate pair secret (\uD83D\uDD11 and lowercase \ud83d\udd11)
+  const upperKey = 'Demo/Fixture-Value';
+  const hUpper = capture.start('r01-upper', 1, 'POST', '/messages', String.raw`{"m":"\u0044emo\u002F\u0046ixture-Value"}`, upperKey);
+  hUpper.chunk(Buffer.from(String.raw`{"m":"\u0044emo\/Fixture-Value"}`));
+  hUpper.finish(200, true);
+  const recUpper = capture.read('r01-upper').attempts[0];
+  assert.equal(JSON.parse(recUpper.request).m.includes(upperKey), false);
+  assert.equal(JSON.parse(recUpper.response).m.includes(upperKey), false);
+
+  const emojiKey = 'demo/🔑-val';
+  const hEmoji = capture.start('r01-emoji', 1, 'POST', '/messages', String.raw`{"m":"prefix demo\/\uD83D\uDD11-val suffix"}`, emojiKey);
+  hEmoji.chunk(Buffer.from(String.raw`{"m":"\u0064emo\/\ud83d\udd11-val"}`));
+  hEmoji.finish(200, true);
+  const recEmoji = capture.read('r01-emoji').attempts[0];
+  assert.equal(JSON.parse(recEmoji.request).m, 'prefix [redacted] suffix');
+  assert.equal(JSON.parse(recEmoji.response).m, '[redacted]');
+
+  // 3. Escaped sensitive field names
+  const hField = capture.start('r01-field', 1, 'POST', '/messages', String.raw`{"\u0061pi_key":"hidden-val","auth\u006frization":"Bearer abc"}`, 'unrelated');
+  hField.chunk(Buffer.from(String.raw`{"\u0061pi_key":"hidden-res","auth\u006frization":"Bearer xyz"}`));
+  hField.finish(200, true);
+  const recField = capture.read('r01-field').attempts[0];
+  assert.deepEqual(JSON.parse(recField.request), { api_key: '[redacted]', authorization: '[redacted]' });
+  assert.deepEqual(JSON.parse(recField.response), { api_key: '[redacted]', authorization: '[redacted]' });
+
+  // 4. Normal non-secret JSON with legitimate escapes stays verbatim identical
+  const normalEscapes = String.raw`{"path":"a\/b\nc\"d\\e","note":"ok"}`;
+  const hNormal = capture.start('r01-normal', 1, 'POST', '/messages', normalEscapes, key);
+  hNormal.chunk(Buffer.from(normalEscapes));
+  hNormal.finish(200, true);
+  const recNormal = capture.read('r01-normal').attempts[0];
+  assert.equal(recNormal.requestAvailable, true);
+  assert.equal(recNormal.requestUnsafe, false);
+  assert.equal(recNormal.responseAvailable, true);
+  assert.equal(recNormal.responseUnsafe, false);
+  assert.equal(recNormal.request, normalEscapes);
+  assert.equal(recNormal.response, normalEscapes);
+
+  // 5. SSE multi-chunk stream with \r\n boundaries, field order, whitespace, and secret split across chunks
+  const sseP1 = 'event: message\r\nid: 1\r\ndata: {"order":"first", "msg": "hi \\u0064em';
+  const sseP2 = String.raw`o\/fixture-value", "extra":"a\/b\nc"}` + '\r\n\r\n';
+  const sseP3 = 'event: done\r\ndata: [DONE]\r\n\r\n';
+  const hSse = capture.start('r01-sse', 1, 'POST', '/messages', '{"ok":true}', key);
+  hSse.chunk(Buffer.from(sseP1));
+  hSse.chunk(Buffer.from(sseP2));
+  hSse.chunk(Buffer.from(sseP3));
+  hSse.finish(200, true);
+  const recSse = capture.read('r01-sse').attempts[0];
+  assert.equal(recSse.responseAvailable, true);
+  assert.equal(recSse.responseUnsafe, false);
+  const expectedSse = 'event: message\r\nid: 1\r\ndata: {"order":"first", "msg": "hi [redacted]", "extra":"a\\/b\\nc"}\r\n\r\nevent: done\r\ndata: [DONE]\r\n\r\n';
+  assert.equal(recSse.response, expectedSse);
+
+  capture.clear();
+});
+
+test('CAP-R01 truncation and interruption: mid-escape, mid-key, mid-surrogate-pair isolation vs non-secret escapes', () => {
+  const capture = createModelCapture();
+  capture.set(true);
+  const MAX = 512 * 1024;
+  const key = 'demo/fixture-value';
+  const emojiKey = 'demo/🔑-val';
+
+  // 1. 512 KiB truncation with escaped key straddling cut (response side only)
+  const padStraddle = '{"msg":"' + 'x'.repeat(MAX - 16) + String.raw`\u0064em`;
+  const hResStraddle = capture.start('r01-res-straddle', 1, 'POST', '/messages', '{"ok":"req-safe"}', key);
+  hResStraddle.chunk(Buffer.from(padStraddle + String.raw`o\/fixture-value"}`));
+  hResStraddle.finish(200, true);
+  const recResStraddle = capture.read('r01-res-straddle').attempts[0];
+  assert.equal(recResStraddle.requestAvailable, true);
+  assert.equal(recResStraddle.requestUnsafe, false);
+  assert.equal(recResStraddle.request, '{"ok":"req-safe"}');
+  assert.equal(recResStraddle.responseUnsafe, true);
+  assert.equal(recResStraddle.responseAvailable, false);
+  assert.equal(recResStraddle.response, '');
+
+  // 2. 512 KiB truncation cutting mid-escape (\u006 at 512 KiB boundary) on request side only
+  const padMidEsc = '{"msg":"' + 'x'.repeat(MAX - 13) + String.raw`\u006`;
+  const hReqMidEsc = capture.start('r01-req-midesc', 1, 'POST', '/messages', padMidEsc + String.raw`4emo\/fixture-value"}`, key);
+  hReqMidEsc.chunk(Buffer.from('{"ok":"res-safe"}'));
+  hReqMidEsc.finish(200, true);
+  const recReqMidEsc = capture.read('r01-req-midesc').attempts[0];
+  assert.equal(recReqMidEsc.requestUnsafe, true);
+  assert.equal(recReqMidEsc.requestAvailable, false);
+  assert.equal(recReqMidEsc.request, '');
+  assert.equal(recReqMidEsc.responseUnsafe, false);
+  assert.equal(recReqMidEsc.responseAvailable, true);
+  assert.equal(recReqMidEsc.response, '{"ok":"res-safe"}');
+
+  // 3. Early interruption ending mid-escape (\u006) without overflowBytes
+  const hIntMidEsc = capture.start('r01-int-midesc', 1, 'POST', '/messages', '{"ok":"req-safe"}', key);
+  hIntMidEsc.chunk(Buffer.from(String.raw`{"msg":"hello \u006`));
+  hIntMidEsc.finish(200, false);
+  const recIntMidEsc = capture.read('r01-int-midesc').attempts[0];
+  assert.equal(recIntMidEsc.requestAvailable, true);
+  assert.equal(recIntMidEsc.requestUnsafe, false);
+  assert.equal(recIntMidEsc.responseInterrupted, true);
+  assert.equal(recIntMidEsc.responseUnsafe, true);
+  assert.equal(recIntMidEsc.responseAvailable, false);
+  assert.equal(recIntMidEsc.response, '');
+
+  // 4. Mid-surrogate-pair at 512 KiB cut and early interruption
+  const padSurr = '{"msg":"' + 'x'.repeat(MAX - 19) + String.raw`demo\/\uD83D`;
+  const hSurrCut = capture.start('r01-surr-cut', 1, 'POST', '/messages', '{"ok":"req-safe"}', emojiKey);
+  hSurrCut.chunk(Buffer.from(padSurr + String.raw`\uDD11-val"}`));
+  hSurrCut.finish(200, true);
+  const recSurrCut = capture.read('r01-surr-cut').attempts[0];
+  assert.equal(recSurrCut.requestAvailable, true);
+  assert.equal(recSurrCut.responseUnsafe, true);
+  assert.equal(recSurrCut.responseAvailable, false);
+  assert.equal(recSurrCut.response, '');
+
+  const hSurrInt = capture.start('r01-surr-int', 1, 'POST', '/messages', '{"ok":"req-safe"}', '🔑-secret');
+  hSurrInt.chunk(Buffer.from(String.raw`{"msg":"cut \uD83D`));
+  hSurrInt.finish(200, false);
+  const recSurrInt = capture.read('r01-surr-int').attempts[0];
+  assert.equal(recSurrInt.requestAvailable, true);
+  assert.equal(recSurrInt.responseUnsafe, true);
+  assert.equal(recSurrInt.responseAvailable, false);
+  assert.equal(recSurrInt.response, '');
+
+  // 5. Non-secret truncated and ordinary backslash text must NOT spuriously mark unsafe
+  const safeTruncated = String.raw`{"path":"a\/b\nc\"d\\e","pad":"` + 'z'.repeat(MAX) + '"}';
+  const hSafeTrunc = capture.start('r01-safe-trunc', 1, 'POST', '/messages', safeTruncated, key);
+  hSafeTrunc.chunk(Buffer.from(String.raw`{"msg":"ordinary \\ text \u4e2`));
+  hSafeTrunc.finish(200, false);
+  const recSafeTrunc = capture.read('r01-safe-trunc').attempts[0];
+  assert.equal(recSafeTrunc.requestTruncated, true);
+  assert.equal(recSafeTrunc.requestUnsafe, false);
+  assert.equal(recSafeTrunc.requestAvailable, true);
+  assert.equal(recSafeTrunc.responseInterrupted, true);
+  assert.equal(recSafeTrunc.responseUnsafe, false);
+  assert.equal(recSafeTrunc.responseAvailable, true);
+
+  capture.clear();
+});
