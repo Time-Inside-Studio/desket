@@ -485,15 +485,11 @@ export default function Diagnostics({
   const exportFeedbackNotice = useMemo(() => {
     const descriptor = describeExportBodiesFeedback(exportState.feedback);
     if (!descriptor) return null;
-    if (descriptor.textKey) {
-      return {
-        tone: descriptor.tone,
-        text: text(descriptor.textKey, descriptor.count !== undefined ? { count: descriptor.count } : undefined),
-      };
-    }
+    const message = text(descriptor.textKey, descriptor.count !== undefined ? { count: descriptor.count } : undefined);
     return {
       tone: descriptor.tone,
-      text: descriptor.message || text('exportWriteFailed'),
+      text: descriptor.detailKey ? <>{message}<br />{text(descriptor.detailKey)}</> : message,
+      diskNotice: !!descriptor.detailKey || descriptor.textKey === 'exportContentPossible' || descriptor.textKey === 'exportUnknown',
     };
   }, [exportState.feedback, text]);
 
@@ -503,27 +499,26 @@ export default function Diagnostics({
       return;
     }
     captureController.setExporting(true);
+    let result: ExportBodiesIpcResponse | undefined;
     try {
-      const result = (await window.platform.diagnostics('export-model-bodies', {
+      result = (await window.platform.diagnostics('export-model-bodies', {
         batchId: captureStatus.batchId,
         items: exportValidation.items,
       })) as ExportBodiesIpcResponse | undefined;
-      const resolution = resolveExportBodiesResult(result);
-      if (resolution.closeConfirm) {
-        captureController.closeExportConfirm();
-      }
-      if (resolution.pollStatus) {
-        void captureController.pollOnce();
-      }
-      captureController.setExportFeedback(resolution.feedback);
-    } catch (error) {
-      captureController.setExportFeedback({
-        kind: 'failed',
-        message: error instanceof Error ? error.message : text('exportWriteFailed'),
-      });
+    } catch {
+      captureController.setExportFeedback({ kind: 'failed' });
+      return;
     } finally {
       captureController.setExporting(false);
     }
+    const resolution = resolveExportBodiesResult(result);
+    if (resolution.feedback.kind === 'selection-invalidated') {
+      captureController.clearExportSelection();
+    } else if (resolution.closeConfirm) {
+      captureController.closeExportConfirm();
+    }
+    captureController.setExportFeedback(resolution.feedback);
+    if (resolution.pollStatus) void captureController.pollOnce();
   };
 
   const exportLog = async () => {
@@ -699,6 +694,9 @@ export default function Diagnostics({
                     {text('captureRetry')}
                   </Button>
                 </div>
+              )}
+              {!captureDialogOpen && exportFeedbackNotice?.diskNotice && (
+                <Notice tone={exportFeedbackNotice.tone}>{exportFeedbackNotice.text}</Notice>
               )}
               {captureState.summary.toggleError && <Notice tone="error">{text('captureToggleFailed')}</Notice>}
             </div>

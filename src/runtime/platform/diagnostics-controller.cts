@@ -16,7 +16,7 @@ type ExportBodyErrorCode =
   | 'write-failed'
   | 'cleanup-failed'
   | 'file-exists';
-type ExportFailureStage = 'open' | 'write' | 'sync' | 'close' | 'publish' | 'cleanup';
+type ExportFailureStage = 'serialize' | 'open' | 'write' | 'sync' | 'close' | 'publish' | 'cleanup';
 const UNSUPPORTED_HARDLINK_CODES = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EINVAL', 'EPERM']);
 
 function safeErrorCode(error: unknown): string | undefined {
@@ -502,44 +502,55 @@ function registerDiagnosticsController({ app, ipcMain, diagnostics, trusted, win
               if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
                 return failBodies('window-untrusted');
               }
-              const fallbackResolved = resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items);
-              if (!fallbackResolved) {
+              if (!resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items)) {
                 return failBodies('selection-invalidated');
               }
-              const fallbackLines = fallbackResolved.map(({ item, record }) =>
-                JSON.stringify(serializeExportRow(item, record)),
-              );
-              const fallbackPayload = Buffer.from(fallbackLines.join('\n') + '\n', 'utf8');
-              let directHandle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
+              let directHandle: Awaited<ReturnType<typeof fs.promises.open>>;
               try {
                 directHandle = await fs.promises.open(destination, 'wx', 0o600);
               } catch (directOpenErr) {
                 const openCode = (directOpenErr as NodeJS.ErrnoException | null)?.code;
                 return failBodies(openCode === 'EEXIST' ? 'file-exists' : 'write-failed', 'open', directOpenErr);
               }
-              let directStage: ExportFailureStage = 'write';
+
+              let directStage: ExportFailureStage = 'serialize';
+              let closeFailed = false;
               try {
-                await directHandle.writeFile(fallbackPayload);
-                directStage = 'sync';
-                if (typeof directHandle.sync === 'function') await directHandle.sync();
-                directStage = 'close';
-                const closingDirect = directHandle;
-                directHandle = null;
-                await closingDirect.close();
-              } catch (directIoErr) {
-                if (directHandle) {
-                  const activeDirect = directHandle;
-                  directHandle = null;
-                  try {
-                    await activeDirect.close();
-                  } catch (directCloseErr) {
-                    recordBodyFailure('write-failed', 'close', directCloseErr);
-                  }
+                if (!isSameTrustedWindow(ownerWindow, originalSenderId)) {
+                  return { ...failBodies('window-untrusted'), targetState: 'empty-possible' };
                 }
-                return failBodies('write-failed', directStage, directIoErr);
+                const directResolved = resolveSelectedAttempts(diagnostics, parsed.batchId, parsed.items);
+                if (!directResolved) {
+                  return { ...failBodies('selection-invalidated'), targetState: 'empty-possible' };
+                }
+                try {
+                  const directLines = directResolved.map(({ item, record }) =>
+                    JSON.stringify(serializeExportRow(item, record)),
+                  );
+                  const directPayload = Buffer.from(directLines.join('\n') + '\n', 'utf8');
+                  directStage = 'write';
+                  await directHandle.writeFile(directPayload);
+                  directStage = 'sync';
+                  await directHandle.sync();
+                } catch (directError) {
+                  return {
+                    ...failBodies('write-failed', directStage, directError),
+                    targetState: directStage === 'serialize' ? 'empty-possible' : 'content-possible',
+                  };
+                }
+              } finally {
+                try {
+                  await directHandle.close();
+                } catch (closeError) {
+                  recordBodyFailure('write-failed', 'close', closeError);
+                  closeFailed = true;
+                }
               }
-              emitExportedEvent(fallbackLines.length);
-              return { ok: true, count: fallbackLines.length };
+              if (closeFailed) {
+                return { error: native($ => $['native-diagnostic-failed']), code: 'write-failed', targetState: 'content-possible' };
+              }
+              emitExportedEvent(parsed.items.length);
+              return { ok: true, count: parsed.items.length };
             }
             const cleaned = await cleanupStaging();
             if (!cleaned.ok) {

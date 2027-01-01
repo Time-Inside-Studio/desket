@@ -953,7 +953,7 @@ test('export-model-bodies staging publish handles replacement at link, staging i
     assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', {
       batchId: 'b1',
       items: [{ entryId: 'e-alice-1', requestId: 'req-alice-1', sides: ['request'] }],
-    }), { error: '診斷操作未完成', code: 'write-failed' });
+    }), { error: '診斷操作未完成', code: 'write-failed', targetState: 'content-possible' });
     assert.equal(unlinkCalledOnFallback, false);
     assert.equal(hasLeftoverStaging(), false);
   } finally {
@@ -1000,3 +1000,113 @@ test('export-model-bodies save dialog uses model-bodies title while ZIP export k
     assert.equal(h.saveDialogs[2].options.title, titles.zip, `${locale} export-log title`);
   }
 });
+
+for (const fault of ['stop', 'expiry', 'batch', 'evict', 'side', 'window', 'before-open', 'denied',
+  'serialize', 'write', 'sync', 'close', 'write+close', 'success']) {
+  test('direct fallback revalidates and reports actual disk state: ' + fault, async t => {
+    const h = createExportHarness(t);
+    const dest = path.join(h.tempDir, 'direct.jsonl');
+    const input = { batchId: 'b1', items: [
+      { entryId: 'e-alice-2', requestId: 'req-alice-1', sides: ['response'] },
+      { entryId: 'e-bob-1', requestId: 'req-bob-1', sides: ['request'] },
+    ] };
+    const { link, open, unlink } = fs.promises;
+    t.after(() => Object.assign(fs.promises, { link, open, unlink }));
+    const calls = [];
+    const entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+    const ioError = code => Object.assign(Error('private ' + dest), { code });
+    h.setSaveDialog(async () => ({ canceled: false, filePath: dest }));
+    fs.promises.link = async () => {
+      if (fault === 'before-open') h.getStatus().active = false;
+      throw ioError('ENOTSUP');
+    };
+    fs.promises.unlink = async (file, ...args) => {
+      if (file === dest) calls.push('unlink');
+      return unlink(file, ...args);
+    };
+    const prefix = Buffer.from('{"format":"desket-model-bodies","schemaVersion":1');
+    fs.promises.open = async (file, ...args) => {
+      if (file !== dest) return open(file, ...args);
+      calls.push('open');
+      assert.deepEqual(args, ['wx', 0o600]);
+      if (fault === 'denied') throw ioError('EACCES');
+      const handle = await open(file, ...args);
+      entered.resolve();
+      await resume.promise;
+      return {
+        async writeFile(data) {
+          calls.push('write');
+          if (fault.startsWith('write')) {
+            await handle.writeFile(data.subarray(0, prefix.length));
+            throw ioError('EIO');
+          }
+          await handle.writeFile(data);
+        },
+        async sync() {
+          calls.push('sync');
+          if (fault === 'sync') throw ioError('EIO');
+          await handle.sync();
+        },
+        async close() {
+          calls.push('close');
+          await handle.close();
+          if (fault.endsWith('close')) throw ioError('EBADF');
+        },
+      };
+    };
+    const pending = h.invoke(h.trustedEvent, 'export-model-bodies', input);
+    await Promise.race([entered.promise, pending]);
+    const status = h.getStatus();
+    const bob = h.records.get('e-bob-1').record;
+    switch (fault) {
+      case 'stop': status.active = false; break;
+      case 'expiry': h.setStatus({ ...status, active: false, until: 0, batchId: null, items: [] }); break;
+      case 'batch': status.batchId = 'b2'; break;
+      case 'evict': status.items = status.items.filter(item => item.id !== bob.id); break;
+      case 'side': bob.requestAvailable = false; break;
+      case 'window': h.setWindow({ id: 101 }); break;
+      case 'serialize': bob.request = 1n; break;
+      case 'success': bob.request = 'FRESH_AFTER_OPEN'; break;
+    }
+    resume.resolve();
+    const result = await pending;
+    assert.equal(h.events.some(([name]) => name === 'diagnostics.exported'), fault === 'success');
+    assert.equal(JSON.stringify([result, h.events]).includes('private '), false);
+    assert.deepEqual(fs.readdirSync(h.tempDir), ['denied', 'before-open'].includes(fault) ? [] : ['direct.jsonl']);
+    if (fault === 'before-open' || fault === 'denied') {
+      assert.deepEqual(calls, fault === 'denied' ? ['open'] : []);
+      assert.deepEqual(result, { error: '診斷操作未完成', code: fault === 'denied' ? 'write-failed' : 'selection-invalidated' });
+      return;
+    }
+    const disk = fs.readFileSync(dest);
+    if (['stop', 'expiry', 'batch', 'evict', 'side', 'window', 'serialize'].includes(fault)) {
+      assert.deepEqual(calls, ['open', 'close']);
+      assert.equal(disk.length, 0);
+      const code = fault === 'window' ? 'window-untrusted' : fault === 'serialize' ? 'write-failed' : 'selection-invalidated';
+      assert.deepEqual(result, { error: '診斷操作未完成', code, targetState: 'empty-possible' });
+      return;
+    }
+    if (fault.startsWith('write')) {
+      assert.deepEqual(disk, prefix);
+      assert.deepEqual(calls, ['open', 'write', 'close']);
+    } else {
+      assert.deepEqual(calls, ['open', 'write', 'sync', 'close']);
+      const rows = disk.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+      assert.equal(rows.length, 2);
+      assert.equal(rows[0].response, h.records.get('e-alice-2').record.response);
+      assert.equal('request' in rows[0], false);
+      assert.equal(rows[1].request, bob.request);
+      assert.equal('response' in rows[1], false);
+    }
+    if (fault === 'success') {
+      assert.deepEqual(result, { ok: true, count: 2 });
+      return;
+    }
+    assert.deepEqual(result, { error: '診斷操作未完成', code: 'write-failed', targetState: 'content-possible' });
+    const failures = h.events.map(([, event]) => [event.details.stage, event.details.errorCode]);
+    assert.deepEqual(failures, fault.split('+').map(stage => [stage, stage === 'close' ? 'EBADF' : 'EIO']));
+    h.setSaveDialog(async () => ({ canceled: false, filePath: path.join(h.tempDir, 'retry.jsonl') }));
+    assert.deepEqual(await h.invoke(h.trustedEvent, 'export-model-bodies', input), { ok: true, count: 2 });
+    assert.deepEqual(fs.readFileSync(dest), disk);
+  });
+}

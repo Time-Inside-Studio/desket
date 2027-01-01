@@ -60,6 +60,22 @@ const labels = {
     '寫入匯出檔案失敗，未保留殘缺檔案，請檢查磁碟權限或空間後重試',
     'Failed to write the export file. No partial file was kept.',
   ],
+  exportEmptyWriteFailed: ['导出未完成', '匯出未完成', 'Export failed.'],
+  exportEmptyPossible: [
+    '未写入模型原文，所选位置可能已创建空文件',
+    '未寫入模型原文，所選位置可能已建立空白檔案',
+    'No model bodies were written. An empty file may have been created at the selected location.',
+  ],
+  exportContentPossible: [
+    '导出未完成，目标文件可能已包含模型原文。请检查所选位置，确认后再分享或重试',
+    '匯出未完成，目標檔案可能已包含模型原文。請檢查所選位置，確認後再分享或重試',
+    'Export failed. The file may contain model bodies. Check the selected location before sharing or trying again.',
+  ],
+  exportUnknown: [
+    '无法确认导出结果，请先检查所选位置再分享或重试',
+    '無法確認匯出結果，請先檢查所選位置再分享或重試',
+    'Could not confirm the export result. Check the selected location before sharing or trying again.',
+  ],
   exportCleanupFailed: [
     '写入失败且未能清理新建的残缺文件，请检查目标目录',
     '寫入失敗且未能清理新建的殘缺檔案，請檢查目標目錄',

@@ -134,3 +134,15 @@ test('diagnostic catalogs share keys and translate event codes in four languages
     true,
   );
 });
+
+test('export notices distinguish possible empty files, partial content and unknown outcomes', () => {
+  for (const catalog of Object.values(diagnosticsCatalogs)) {
+    assert.match(catalog.exportEmptyPossible, /空文件|空白檔案|empty file/i);
+    assert.match(catalog.exportContentPossible, /模型原文|model bodies/i);
+    assert.match(catalog.exportContentPossible, /分享|shar/i);
+    assert.match(catalog.exportUnknown, /无法确认|無法確認|could not confirm/i);
+    for (const message of [catalog.exportEmptyPossible, catalog.exportContentPossible, catalog.exportUnknown]) {
+      assert.doesNotMatch(message, /未保留|no partial file/i);
+    }
+  }
+});

@@ -150,6 +150,8 @@ export interface ExportSelectionSummary {
   invalidEntryIds: string[];
 }
 
+type ExportTargetState = 'empty-possible' | 'content-possible';
+
 export type ExportBodiesFeedback =
   | { kind: 'success' | 'saved-cleanup-failed'; count: number }
   | {
@@ -162,10 +164,11 @@ export type ExportBodiesFeedback =
         | 'export-in-progress'
         | 'window-untrusted'
         | 'failed';
-      message?: string;
+      targetState?: ExportTargetState;
     };
 
 export interface ExportBodiesIpcResponse {
+  targetState?: ExportTargetState;
   ok?: boolean;
   count?: number;
   cancelled?: boolean;
@@ -183,7 +186,11 @@ export type ExportBodiesNoticeTone = 'success' | 'warning' | 'error' | undefined
 
 export interface ExportBodiesNoticeDescriptor {
   tone: ExportBodiesNoticeTone;
-  textKey?:
+  detailKey?: 'exportEmptyPossible';
+  textKey:
+    | 'exportUnknown'
+    | 'exportEmptyWriteFailed'
+    | 'exportContentPossible'
     | 'exportModelBodiesSuccess'
     | 'exportModelBodiesSavedCleanupFailed'
     | 'exportModelBodiesCancelled'
@@ -194,7 +201,6 @@ export interface ExportBodiesNoticeDescriptor {
     | 'exportInProgress'
     | 'exportWindowUntrusted';
   count?: number;
-  message?: string;
 }
 
 export function resolveExportBodiesResult(result: ExportBodiesIpcResponse | undefined): ExportBodiesResolution {
@@ -225,13 +231,13 @@ export function resolveExportBodiesResult(result: ExportBodiesIpcResponse | unde
   ) {
     const isInvalidated = result.code === 'selection-invalidated';
     return {
-      feedback: { kind: result.code },
+      feedback: result.targetState ? { kind: result.code, targetState: result.targetState } : { kind: result.code },
       closeConfirm: isInvalidated,
       pollStatus: isInvalidated,
     };
   }
   return {
-    feedback: { kind: 'failed', message: result?.error },
+    feedback: { kind: 'failed' },
     closeConfirm: false,
     pollStatus: false,
   };
@@ -241,6 +247,8 @@ export function describeExportBodiesFeedback(
   feedback: ExportBodiesFeedback | null,
 ): ExportBodiesNoticeDescriptor | null {
   if (!feedback) return null;
+  const empty = 'targetState' in feedback && feedback.targetState === 'empty-possible';
+  const detail = empty ? { detailKey: 'exportEmptyPossible' as const } : {};
   switch (feedback.kind) {
     case 'success':
       return { tone: 'success', textKey: 'exportModelBodiesSuccess', count: feedback.count };
@@ -249,19 +257,21 @@ export function describeExportBodiesFeedback(
     case 'cancelled':
       return { tone: undefined, textKey: 'exportModelBodiesCancelled' };
     case 'selection-invalidated':
-      return { tone: 'warning', textKey: 'exportSelectionInvalidated' };
+      return { tone: 'warning', textKey: 'exportSelectionInvalidated', ...detail };
     case 'file-exists':
       return { tone: 'warning', textKey: 'exportFileExists' };
     case 'write-failed':
+      if (empty) return { tone: 'error', textKey: 'exportEmptyWriteFailed', ...detail };
+      if (feedback.targetState === 'content-possible') return { tone: 'error', textKey: 'exportContentPossible' };
       return { tone: 'error', textKey: 'exportWriteFailed' };
     case 'cleanup-failed':
       return { tone: 'error', textKey: 'exportCleanupFailed' };
     case 'export-in-progress':
       return { tone: 'warning', textKey: 'exportInProgress' };
     case 'window-untrusted':
-      return { tone: 'error', textKey: 'exportWindowUntrusted' };
+      return { tone: 'error', textKey: 'exportWindowUntrusted', ...detail };
     case 'failed':
-      return { tone: 'error', message: feedback.message };
+      return { tone: 'error', textKey: 'exportUnknown' };
   }
 }
 
@@ -673,6 +683,15 @@ function initialExportSelection(feedback: ExportBodiesFeedback | null = null): E
   };
 }
 
+function invalidatedExportSelection(current: ExportSelectionState): ExportSelectionState {
+  const { feedback, confirmOpen, exporting } = current;
+  const diskNotice = feedback && (feedback.kind === 'failed' || ('targetState' in feedback && feedback.targetState));
+  return {
+    ...initialExportSelection(confirmOpen && !diskNotice ? { kind: 'selection-invalidated' } : feedback),
+    exporting,
+  };
+}
+
 export function createCaptureStateController(deps: CaptureControllerDeps) {
   const now = deps.now ?? Date.now;
   const listeners = new Set<() => void>();
@@ -767,13 +786,8 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     }
     const nextLastKnownBatchId = isActive ? normalized.batchId : (prevBatchId ?? state.summary.lastKnownBatchId ?? null);
     const batchChangedOrInactive = !isActive || !normalized.batchId || prevBatchId !== normalized.batchId;
-    const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
     const nextExportSelection = batchChangedOrInactive
-      ? initialExportSelection(
-          hadExportSelection && state.exportSelection.confirmOpen
-            ? { kind: 'selection-invalidated' }
-            : state.exportSelection.feedback,
-        )
+      ? invalidatedExportSelection(state.exportSelection)
       : state.exportSelection;
 
     setState({
@@ -797,7 +811,6 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (disposed) return;
     const current = state.summary.status;
     if (!current || !current.active || !current.until || timestamp < current.until) return;
-    const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
     setState({
       summary: {
         ...state.summary,
@@ -808,11 +821,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
       },
       selection: clearedSelection(state.selection.readSeq + 1),
       detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
-      exportSelection: initialExportSelection(
-        hadExportSelection && state.exportSelection.confirmOpen
-          ? { kind: 'selection-invalidated' }
-          : state.exportSelection.feedback,
-      ),
+      exportSelection: invalidatedExportSelection(state.exportSelection),
     });
   }
 
@@ -870,7 +879,6 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
     if (!result.active || result.reason === 'inactive') {
       const prev = state.summary.status;
       const stopReason = prev?.active && prev.until > 0 && now() >= prev.until ? 'expired' : 'stopped';
-      const hadExportSelection = Object.keys(state.exportSelection.selected).length > 0;
       setState({
         summary: {
           ...state.summary,
@@ -881,11 +889,7 @@ export function createCaptureStateController(deps: CaptureControllerDeps) {
         },
         selection: clearedSelection(state.selection.readSeq + 1),
         detailSelection: clearedSelection(state.detailSelection.readSeq + 1),
-        exportSelection: initialExportSelection(
-          hadExportSelection && state.exportSelection.confirmOpen
-            ? { kind: 'selection-invalidated' }
-            : state.exportSelection.feedback,
-        ),
+        exportSelection: invalidatedExportSelection(state.exportSelection),
       });
       return true;
     }

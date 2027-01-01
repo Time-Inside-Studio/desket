@@ -1330,3 +1330,20 @@ test('CapturedAttemptViewer and copy guard enforce allowedSides without CSS hidi
   assert.deepEqual(copiedValues, ['ALLOWED_REQ']);
   assert.deepEqual(statuses, ['bodyCopied']);
 });
+
+test('direct export disk feedback retains failure reason and never interpolates IPC errors', () => {
+  for (const code of ['selection-invalidated', 'window-untrusted', 'write-failed']) {
+    const resolution = resolveExportBodiesResult({ code, targetState: 'empty-possible' });
+    assert.equal(resolution.feedback.kind, code);
+    assert.equal(resolution.pollStatus, code === 'selection-invalidated');
+    assert.equal(resolution.closeConfirm, code === 'selection-invalidated');
+    assert.equal(describeExportBodiesFeedback(resolution.feedback)?.detailKey, 'exportEmptyPossible');
+  }
+  const partial = resolveExportBodiesResult({ code: 'write-failed', targetState: 'content-possible' });
+  assert.deepEqual(describeExportBodiesFeedback(partial.feedback), { tone: 'error', textKey: 'exportContentPossible' });
+  for (const result of [undefined, { error: 'PRIVATE_DATA' }]) {
+    const resolution = resolveExportBodiesResult(result);
+    assert.deepEqual(resolution.feedback, { kind: 'failed' });
+    assert.deepEqual(describeExportBodiesFeedback(resolution.feedback), { tone: 'error', textKey: 'exportUnknown' });
+  }
+});
